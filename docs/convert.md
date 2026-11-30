@@ -357,3 +357,41 @@ ported, and suggests what to change; nothing is applied.
 `upgrade accept <id>` writes `.migrate/upgrades/<id>.md`, the agent's task. An accepted entry goes through the
 same pipeline: `check --old <pre-upgrade build> --new <upgraded build> --all` must be green on every route.
 
+## Recording one page on its own: upgrade record
+
+`check` needs an old side and a new side and keeps only the differences. To look at one page on its own, for
+example a docs demo before anyone is shown it, use:
+
+```bash
+markless-migrate upgrade record --new http://localhost:4800 --route /concepts/events --scope .result --scope figure --leave .cm-editor
+```
+
+- Only what matches `--scope` is touched: nothing outside it is clicked, hovered, focused or typed into. A match
+  that holds another match gives way to the inner one (a figure wrapping a playground is recorded as its result).
+  `--leave` keeps controls inside a scope alone (an embedded code editor). The command refuses to run without
+  `--scope`.
+- Every control in a scope is used as a person would: a click, Enter, Space, three quick presses and a press while
+  the first one still animates; drag, hold and wheel for anything with a grab, move or resize cursor; drag, arrow
+  keys, Home and End for sliders; typing into text fields; a tap at 390 px on a touch phone page.
+- Each use records whether the scope changed by 300 ms and by 2 s (its pixels, outside what moves on its own at
+  rest, its text and its accessibility tree), what changed, the sounds the page played (by file), console errors and
+  failed requests, with a filmstrip of four frames.
+- Flags: `dead` (no use changed anything), `number-only` (only a number changed, the picture did not),
+  `label-mismatch` (the label promises motion, such as "Shake", and the picture did not move), `first-press-lost`,
+  `stuck` (a state no control leaves), `unreachable` (no point of the control takes the pointer), `silent` (no
+  sound while its sibling controls play one), `touch-dead`, `console-error`, `failed-request` and `tab-trap`.
+  `record.md` lists the first six at the top.
+- Per scope: shots at rest in light and dark at 1280 and 390 px, axe, the Tab order, and whether Tab can leave
+  every control (checked against stand-ins put at the scope's edges, so nothing outside is focused).
+- A scope's controls are shared across pages working side by side, three per page (`--parallel` caps the pages,
+  default 10), and at most three pages load at once, so a dev server is not swamped. A use during which the server
+  stopped answering or reloaded the page is made again once it answers, and is noted, not judged. `--budget` caps the
+  seconds spent using controls (default 120); what is left is listed as not used.
+- Writes `.migrate/record/<route>/record.json` and `record.md`, with the shots beside them. `--against <dir>`
+  compares the run with a kept record (a copy of that folder): what each use changed, flags, sounds, axe, Tab order
+  and the shots at rest. There is no verdict.
+
+What it cannot see: whether a change is the right one (it reports that something moved, not that the right thing
+moved), sound it can only name by file (audio is muted), and states reached only by a sequence of several
+different controls.
+

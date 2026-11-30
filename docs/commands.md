@@ -22,6 +22,7 @@ markless-migrate parity <library> [--route <path>]... [--new-source <path>]
 markless-migrate embeds [study | install <adapter>]
 markless-migrate upgrade --new <origin> [--route <path>]... [--ui <dir>] [--no-load]
 markless-migrate upgrade accept <id> [--baseline <origin>]
+markless-migrate upgrade record --new <origin> --route <path>... --scope <selector>... [--leave <selector>]... [--against <dir>] [--budget <s>] [--parallel <n>]
 markless-migrate network <url>... [--profile <name>]... [--browser <name>]... [--runs <n>]
 markless-migrate waste <url>... [--profile <name>] [--control <selector>] [--maps <build output>] [--budget <kB>]
 markless-migrate dev (--route <path>... | --routes <glob> | --part <module>) [--control <regex>] [--watch] [--build] [--old <origin>]   # see "How to iterate on a port" in docs/convert.md

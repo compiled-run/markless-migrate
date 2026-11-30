@@ -308,6 +308,7 @@
 		"test/unlisted-routes.test.ts": {"shard":4,"seconds":30},
 		"test/unreachable.test.ts": {"shard":5,"seconds":171},
 		"test/upgrade-fonts.test.ts": {"shard":5,"seconds":11},
+		"test/upgrade-record.test.ts": {"shard":4,"seconds":160},
 		"test/upgrade.test.ts": {"shard":1,"seconds":1},
 		"test/usage.test.ts": {"shard":2,"seconds":1},
 		"test/use-settle-requests.test.ts": {"shard":3,"seconds":1},
