@@ -8,7 +8,7 @@ const MAX_TABS = 60;
 const LANDMARKS = new Set(['banner', 'navigation', 'main', 'contentinfo', 'complementary', 'region', 'search', 'form']);
 
 let axeSource: string | undefined;
-function axe(): string {
+export function axe(): string {
 	axeSource ??= (createRequire(import.meta.url)('axe-core') as { source: string }).source;
 	return axeSource;
 }

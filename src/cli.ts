@@ -67,6 +67,7 @@ import { CLI_CONFIG, CLI_REPORT, readCliConfig, runCliCheck, summarizeCli } from
 import { implementations, readUsage, readUsageMap, routeBrief, scanUsage, summarizeUsage, usagePages, writeUsage } from './usage/index.ts';
 import { guardPages, readAllowances, scanBuild, summarizeBuild } from './client/index.ts';
 import { acceptUpgrade, findUi, summarizeUpgrade, upgrade, writeUpgrade } from './upgrade/index.ts';
+import { profileLine, record, RECORD_DIR } from './upgrade/record.ts';
 import { scanLibraries } from './library/index.ts';
 import { buildLedger, summarizeLedger, writeLedger } from './ledger/index.ts';
 
@@ -507,6 +508,19 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           only in its stylesheet (nothing preloads it) gets a font preload, measured with Lighthouse mobile
           (--load-runs a side) with and without it through a local proxy; it is suggested only when the
           LCP comes sooner beyond noise. --no-load leaves that out. Nothing is applied. Writes .migrate/upgrade.json.
+  upgrade record --new <origin> --route <path>... --scope <selector>... [--leave <selector>]... [--against <dir>] [--budget <s>] [--parallel <n>]
+          Records one page on its own, with no other side and no verdict. Every control inside each
+          --scope match is used as a person would, and nothing outside the scopes is clicked, hovered,
+          focused or typed into (Tab is checked against stand-ins placed at the scope's edges): clicks, Enter and Space, three quick
+          presses, a press mid-animation; drag, hold and wheel for grab or resize cursors; drag, arrows,
+          Home and End for sliders; a tap at 390 px. --leave keeps controls in those regions (code
+          editors) alone. Each use records what changed within 300 ms and 2 s (pixels, text, accessibility
+          tree), the sounds played, console errors and failed requests, with a filmstrip. Flags dead
+          controls, number-only changes, labels that promise motion nothing shows, lost first presses,
+          stuck states, silent controls among sounding ones, Tab traps and axe violations; shots at rest in
+          light and dark at 1280 and 390. Scopes run in parallel pages, three controls each (--parallel, default 10); --budget
+          caps the seconds spent using controls (default 120). Writes .migrate/record/<route>/record.json
+          and record.md with images beside them; --against <dir> compares with a kept record.
   upgrade accept <id> [--baseline <origin>]
           Writes the agent task for one suggestion to .migrate/upgrades/<id>.md: what to build, and the
           check it must pass against the pre-upgrade version (--baseline serves it).
@@ -1466,6 +1480,22 @@ async function main(argv: string[]): Promise<number> {
 				if (positionals.length !== 1) fail('upgrade accept needs one suggestion id, as upgrade printed it');
 				const file = await acceptUpgrade(join(cwd, STATE_DIR), positionals[0]!, values.baseline).catch((error: Error) => fail(error.message));
 				out(`Wrote ${file}: the task for your agent (markless-migrate run, or by hand). Nothing else changed.\n`);
+				return 0;
+			}
+			if (rest[0] === 'record') {
+				const { values } = parseArgs({ args: rest.slice(1), options: { new: { type: 'string' }, route: { type: 'string', multiple: true }, scope: { type: 'string', multiple: true }, leave: { type: 'string', multiple: true }, against: { type: 'string' }, budget: { type: 'string' }, parallel: { type: 'string' } } });
+				if (!values.new) fail('upgrade record needs --new <origin>, the site to record');
+				if (!values.route?.length) fail('upgrade record needs --route <path>');
+				if (!values.scope?.length) fail('upgrade record needs --scope <selector>: the regions it may touch (for docs pages, --scope .result --scope figure). Nothing outside them is used.');
+				const budget = values.budget === undefined ? undefined : Number(values.budget);
+				if (budget !== undefined && !(budget > 0)) fail('--budget takes seconds, more than 0');
+				const parallel = values.parallel === undefined ? undefined : Number(values.parallel);
+				if (parallel !== undefined && !(Number.isInteger(parallel) && parallel > 0)) fail('--parallel takes a whole number of pages, at least 1');
+				const results = await record({ origin: values.new, routes: values.route, scopes: values.scope ?? [], leave: values.leave ?? [], dir: join(cwd, STATE_DIR, RECORD_DIR), ...(values.against ? { against: resolve(values.against) } : {}), ...(budget ? { budgetSeconds: budget } : {}), ...(parallel ? { parallel } : {}), progress: (line) => out(`${line}\n`) });
+				for (const { record: r, dir } of results) {
+					const flags = r.scopes.flatMap((sc) => [...sc.flags, ...sc.controls.flatMap((c) => c.flags.map((f) => ({ ...f, detail: `"${c.name}" ${f.detail}` })))]);
+					out(`\n${profileLine(r)}\n${flags.length ? flags.map((f) => `  ${f.kind}: ${f.detail}`).join('\n') : '  no flags'}\n${r.against ? `  against ${r.against.dir}: ${r.against.differences.length ? r.against.differences.join('; ') : 'no difference'}\n` : ''}Wrote ${join(dir, 'record.md')}\n`);
+				}
 				return 0;
 			}
 			const { values } = parseArgs({ args: rest, options: { new: { type: 'string' }, route: { type: 'string', multiple: true }, limit: { type: 'string' }, 'new-source': { type: 'string' }, build: { type: 'string' }, ui: { type: 'string' }, 'no-load': { type: 'boolean' }, 'load-runs': { type: 'string' }, 'load-cpu': { type: 'string' }, 'psi-key': { type: 'string' }, 'psi-runs': { type: 'string' }, 'no-psi': { type: 'boolean' } } });
