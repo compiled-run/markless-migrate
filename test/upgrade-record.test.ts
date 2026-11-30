@@ -37,6 +37,7 @@ const page = (spinWorks: boolean) => `<!doctype html><html lang="en"><head><titl
 	<label>Wind <input id="wind" type="range" min="0" max="10" value="0"></label> <output id="speed">Wind 0</output>
 	<button id="lazy">Wake</button> <span id="awake">asleep</span>
 	<input aria-label="Trap" id="trap">
+	<button id="lot" style="width: 60px; height: 40px; position: relative">Build<i id="house" style="position: absolute; left: 6px; top: 22px; width: 14px; height: 14px; background: navy; display: none"></i></button> <span id="people">Population 0</span>
 </section>
 </main><script>
 const box = document.querySelector('.box');
@@ -47,6 +48,8 @@ document.getElementById('spin').addEventListener('click', () => {
 document.getElementById('wind').addEventListener('input', (e) => { document.getElementById('speed').textContent = 'Wind ' + e.target.value; });
 let ready = false;
 document.getElementById('lazy').addEventListener('click', () => { if (!ready) { ready = true; return; } document.getElementById('awake').textContent = 'awake'; });
+let people = 0;
+document.getElementById('lot').addEventListener('click', () => { document.getElementById('house').style.display = 'block'; document.getElementById('people').textContent = 'Population ' + (people += 4); });
 document.getElementById('trap').addEventListener('keydown', (e) => { if (e.key === 'Tab') e.preventDefault(); });
 for (const type of ['click', 'pointerover', 'focus', 'keydown']) document.getElementById('outside').addEventListener(type, () => fetch('/outside-used?' + type));
 </script></body></html>`;
@@ -81,7 +84,7 @@ test('upgrade record uses each control in the scope, flags what does not do what
 		const [first] = await record(options);
 		const r = first!.record;
 		assert.equal(r.scopes.length, 1);
-		assert.deepEqual(r.scopes[0]!.controls.map((c) => c.name).sort(), ['Shake the box', 'Spin the box', 'Trap', 'Wake', 'Wind'].sort());
+		assert.deepEqual(r.scopes[0]!.controls.map((c) => c.name).sort(), ['Build', 'Shake the box', 'Spin the box', 'Trap', 'Wake', 'Wind'].sort());
 
 		assert.deepEqual(flags(r, 'Spin the box'), []);
 		assert.ok(control(r, 'Spin the box')!.uses[0]!.picture, 'the spin moves the picture');
@@ -90,6 +93,9 @@ test('upgrade record uses each control in the scope, flags what does not do what
 		assert.ok(flags(r, 'Shake the box').includes('label-mismatch'));
 		assert.ok(flags(r, 'Shake the box').includes('silent'), 'silent while its sibling plays a sound');
 		assert.ok(flags(r, 'Wind').includes('number-only'));
+		// What a small control draws on itself is its answer, not its own look.
+		assert.ok(control(r, 'Build')!.uses[0]!.picture, 'the house drawn on the lot is a change in the picture');
+		assert.ok(!flags(r, 'Build').includes('number-only'));
 		assert.ok(flags(r, 'Wake').includes('first-press-lost'));
 		assert.match(r.scopes[0]!.traps.join(), /Trap \(Tab\)/);
 

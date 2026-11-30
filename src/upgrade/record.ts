@@ -292,6 +292,8 @@ interface Act {
 	readonly act: () => Promise<void>;
 	/** Wait for the whole 2 s even when the quick frames saw nothing. */
 	readonly full?: boolean;
+	/** Keys pressed on the focused control: the focus ring they bring is its own look. */
+	readonly keys?: boolean;
 	/** The input finishes before the first frame (a wheel whose page scroll is put back first). */
 	readonly before?: boolean;
 }
@@ -307,11 +309,11 @@ async function watchUseOnce(w: Watched, c: ScopeCtx, control: { id: string; kind
 	await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.()).catch(() => {});
 	await step.prep?.();
 	if (!(await controlLocator(page, control.id).count().catch(() => 0))) await retag(page, c, control);
-	// A small control's own look (hover, press, focus ring) is no answer; a control as big as a scene (a planet to spin) is the picture.
+	// A slider's thumb, and the focus ring a key press brings to a small control, are no answer. Otherwise what a control draws on itself (a house on a lot) is.
 	const own = await ownBox(page, c, control.id);
 	const room = await scope.boundingBox({ timeout: 1_000 }).catch(() => null);
 	const small = own && room ? area(own) < 0.25 * area(room) : false;
-	const exclude = [...c.ambient, ...(own && (control.kind === 'range' || small) ? [pad(own, 6)] : [])];
+	const exclude = [...c.ambient, ...(own && (control.kind === 'range' || (small && step.keys)) ? [pad(own, 6)] : [])];
 	await page.evaluate(watchScope, sc).catch(() => {});
 	const before = await shot(scope);
 	const beforeText = (await page.evaluate(readScope, sc).catch(() => undefined))?.lines ?? [];
@@ -450,7 +452,7 @@ function plan(page: Page, c: ScopeCtx, control: FoundControl, bounds: () => Prom
 		await target.focus({ timeout: 2_000 }).catch(() => {});
 		await sleep(80);
 	};
-	const key = (how: string, keys: readonly string[]): Act => ({ how, frames: QUICK, prep: focus, act: async () => {
+	const key = (how: string, keys: readonly string[]): Act => ({ how, frames: QUICK, keys: true, prep: focus, act: async () => {
 		for (const k of keys) {
 			await page.keyboard.press(k);
 			await sleep(40);
