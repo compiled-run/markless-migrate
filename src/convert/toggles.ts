@@ -6,6 +6,7 @@ import { openPage } from '../check/browser.ts';
 import { captureEnv } from './capture-env.ts';
 import { finishAnimations } from '../check/capture.ts';
 import { loadPage } from '../check/infrastructure.ts';
+import { documentWords, newWords } from './reached-words.ts';
 import { LATE_MARKS_MS } from './reveal.ts';
 import { VIEWPORTS } from '../check/types.ts';
 import { attr, elementChildren, setAttr, walk, type Element as Tree } from './dom.ts';
@@ -59,6 +60,8 @@ export interface ToggleCapture {
 	readonly skipped: readonly string[];
 	/** Controls the page visibly switched that using twice did not put back: the capture is incomplete, so it is never stored. */
 	readonly unrecorded?: readonly string[];
+	/** The class and id words the document held after a use that it did not hold at load (documentWords). */
+	readonly reached?: readonly string[];
 }
 
 const UNRESTORED = 'using it twice did not restore it';
@@ -314,11 +317,19 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 	const groups: ToggleGroup[] = [];
 	const skipped: string[] = [];
 	const unrecorded: string[] = [];
+	let atLoad: string[] = [];
+	const seen = new Set<string>();
+	const useSeen = async (page: Page, id: number) => {
+		const failed = await use(page, id);
+		for (const w of await documentWords(page).catch(() => [])) seen.add(w);
+		return failed;
+	};
 	const { context, page } = await openPage(browser, captureEnv(origin), VIEWPORTS[0]!);
 	try {
 		await loadPage(page, new URL(route, origin).href);
 		await page.waitForTimeout(300);
 		if (settled) await awaitSettled(page, settled, SELECTOR);
+		atLoad = await documentWords(page);
 		const found = await find(page);
 		// One choice among buttons: a radio group, or a single-choice toggle group whose pressed buttons unpress each other.
 		const chooseOne = async (members: Found[]): Promise<void> => {
@@ -334,7 +345,7 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 			const snaps: string[][] = [];
 			let failed: string | undefined;
 			for (let i = 0; i < members.length && !failed; i++) {
-				failed = await use(page, members[i]!.id);
+				failed = await useSeen(page, members[i]!.id);
 				const after = await Promise.all(members.map((m) => stateOf(page, m.id)));
 				after.forEach((s, k) => {
 					if (s.on && !on.has(k)) on.set(k, s);
@@ -344,11 +355,11 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 			}
 			// Choosing the chosen one again: a radio group keeps it, a single-choice toggle group clears.
 			const last = members.length - 1;
-			await use(page, members[last]!.id);
+			await useSeen(page, members[last]!.id);
 			const clears = !(await stateOf(page, members[last]!.id)).on;
 			if (clears) snaps.push(await snapshot(page));
 			const chosen = initial.findIndex((s) => s.on);
-			if (chosen >= 0) await use(page, members[chosen]!.id);
+			if (chosen >= 0) await useSeen(page, members[chosen]!.id);
 			if (failed || members.some((_, k) => !on.has(k) || !off.has(k))) {
 				skipped.push(`${members[0]!.sig}#${members[0]!.nth}: ${failed ?? 'a radio never showed both states'}`);
 				return;
@@ -359,16 +370,16 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 				const states = found.map(() => ({}) as Record<string, ToggleState>);
 				const record = async (state: string) => (await dependentMarkup(page, found.map((d) => d.index))).forEach((m, k) => (states[k]![state] = m));
 				for (let i = 0; i < members.length; i++) {
-					await use(page, members[i]!.id);
+					await useSeen(page, members[i]!.id);
 					// Choosing the chosen one of a group that clears clears it: once more chooses it.
-					if (!(await stateOf(page, members[i]!.id)).on) await use(page, members[i]!.id);
+					if (!(await stateOf(page, members[i]!.id)).on) await useSeen(page, members[i]!.id);
 					await record(String(i));
 				}
 				if (clears) {
-					await use(page, members[last]!.id);
+					await useSeen(page, members[last]!.id);
 					await record('-1');
 				}
-				if (chosen >= 0) await use(page, members[chosen]!.id);
+				if (chosen >= 0) await useSeen(page, members[chosen]!.id);
 				dependents = found.map((d, k) => ({ sig: d.sig, nth: d.nth, states: states[k]! }));
 			}
 			groups.push({ kind: 'radio', ...(clears ? { clears } : {}), controls: members.map((m, k) => ({ sig: m.sig, nth: m.nth, role: m.role, initial: initial[k]!.on, on: on.get(k)!, off: off.get(k)! })), ...(dependents ? { dependents } : {}) });
@@ -385,15 +396,15 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 			if (ia < 0 || ib < 0) continue;
 			const a = members[ia]!;
 			const b = members[ib]!;
-			if (await use(page, a.id)) continue;
+			if (await useSeen(page, a.id)) continue;
 			const pressedA = (await stateOf(page, a.id)).on;
-			if (await use(page, b.id)) continue;
+			if (await useSeen(page, b.id)) continue;
 			const afterB = await Promise.all(members.map((m) => stateOf(page, m.id)));
 			if (pressedA && afterB[ib]!.on && !afterB[ia]!.on) {
 				const chosen = before.findIndex((st) => st.on);
 				if (chosen >= 0) {
-					if (!(await stateOf(page, members[chosen]!.id)).on) await use(page, members[chosen]!.id);
-				} else await use(page, b.id);
+					if (!(await stateOf(page, members[chosen]!.id)).on) await useSeen(page, members[chosen]!.id);
+				} else await useSeen(page, b.id);
 				const restored = await Promise.all(members.map((m) => stateOf(page, m.id)));
 				if (restored.some((st, k) => st.on !== before[k]!.on)) {
 					unrecorded.push(`${a.sig}#${a.nth}: its single-choice group did not go back to its first state`);
@@ -402,8 +413,8 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 				for (const m of members) exclusive.add(m.id);
 				await chooseOne(members);
 			} else {
-				await use(page, b.id);
-				await use(page, a.id);
+				await useSeen(page, b.id);
+				await useSeen(page, a.id);
 			}
 		}
 		// By the control chosen at load: the controls whose use unchose it and stayed chosen, which choosing it again undid.
@@ -418,7 +429,7 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 			const peers = controls.filter((f) => f !== c && f.role === c.role && f.visible && !exclusive.has(f.id));
 			const peersBefore = await Promise.all(peers.map((p) => stateOf(page, p.id)));
 			const base = await snapshot(page);
-			const failed = await use(page, c.id);
+			const failed = await useSeen(page, c.id);
 			if (failed) {
 				skipped.push(`${c.sig}#${c.nth}: ${failed}`);
 				continue;
@@ -426,21 +437,21 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 			const peersUsed = await Promise.all(peers.map((p) => stateOf(page, p.id)));
 			const second = await stateOf(page, c.id);
 			const used = await snapshot(page);
-			const again = await use(page, c.id);
+			const again = await useSeen(page, c.id);
 			const back = await stateOf(page, c.id);
 			if (same(first, second)) {
 				skipped.push(`${c.sig}#${c.nth}: using it changed nothing in place`);
 				continue;
 			}
 			// Loaded mixed, it switches between its other two states from then on: a third use shows the second's again.
-			if (!same(first, back) && first.mixed && !second.mixed && !back.mixed && !same(second, back) && !again && !(await use(page, c.id)) && same(await stateOf(page, c.id), second)) {
+			if (!same(first, back) && first.mixed && !second.mixed && !back.mixed && !same(second, back) && !again && !(await useSeen(page, c.id)) && same(await stateOf(page, c.id), second)) {
 				const [on, off] = second.on ? [second, back] : [back, second];
 				groups.push({ kind: 'toggle', controls: [{ sig: c.sig, nth: c.nth, role: c.role, initial: false, mixed: { attrs: first.attrs, inner: first.inner }, on: { attrs: on.attrs, inner: on.inner }, off: { attrs: off.attrs, inner: off.inner } }] });
 				continue;
 			}
 			if (!same(first, back)) {
 				const unchosen = !again && !first.on && second.on && back.on ? peersBefore.findIndex((s, k) => s.on && !peersUsed[k]!.on) : -1;
-				if (unchosen >= 0 && !(await use(page, peers[unchosen]!.id)) && same(await stateOf(page, c.id), first) && (await Promise.all(peers.map((p) => stateOf(page, p.id)))).every((s, k) => s.on === peersBefore[k]!.on)) {
+				if (unchosen >= 0 && !(await useSeen(page, peers[unchosen]!.id)) && same(await stateOf(page, c.id), first) && (await Promise.all(peers.map((p) => stateOf(page, p.id)))).every((s, k) => s.on === peersBefore[k]!.on)) {
 					const chosen = peers[unchosen]!;
 					(selections.get(chosen.id) ?? selections.set(chosen.id, [chosen]).get(chosen.id)!).push(c);
 					continue;
@@ -456,9 +467,9 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 			let dependents: Dependent[] | undefined;
 			if (found.length) {
 				const now = await dependentMarkup(page, found.map((d) => d.index));
-				await use(page, c.id);
+				await useSeen(page, c.id);
 				const other = await dependentMarkup(page, found.map((d) => d.index));
-				await use(page, c.id);
+				await useSeen(page, c.id);
 				dependents = found.map((d, k) => ({ sig: d.sig, nth: d.nth, states: { [first.on ? 'on' : 'off']: now[k]!, [first.on ? 'off' : 'on']: other[k]! } }));
 			}
 			groups.push({ kind: 'toggle', controls: [{ sig: c.sig, nth: c.nth, role: c.role, initial: first.on, on: { attrs: on.attrs, inner: on.inner }, off: { attrs: off.attrs, inner: off.inner } }], ...(dependents ? { dependents } : {}) });
@@ -475,8 +486,9 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 	} finally {
 		await context.close().catch(() => {});
 	}
-	if (unrecorded.length) return { route, groups, skipped, unrecorded };
-	const capture: ToggleCapture = { route, groups, skipped };
+	const reached = newWords(atLoad, seen);
+	if (unrecorded.length) return { route, groups, skipped, unrecorded, ...(reached.length ? { reached } : {}) };
+	const capture: ToggleCapture = { route, groups, skipped, ...(reached.length ? { reached } : {}) };
 	await mkdir(dir, { recursive: true });
 	await writeRecording(file, JSON.stringify(capture));
 	return capture;

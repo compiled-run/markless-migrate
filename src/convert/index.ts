@@ -32,7 +32,7 @@ import { captureClock, DATED, type ClockMark } from './clock.ts';
 import { captureScenes, type Scene } from './scenes.ts';
 import { ScenePlan } from './scene-plan.ts';
 import { bindScroller, captureScrollers, useScrollerOpenings, type ScrollerOpening } from './scrollers.ts';
-import { captureAccordions, captureCarousels, restCarousel, captureComboboxEmpties, captureRacEmpties, type ComboboxEmpty, type EmptyReach, captureHoverDelays, captureForms, captureSwitches, captureToggles, unrecordedToggles, captureNotifications, type AccordionMode, type CarouselFacts, type FormCapture, type HoverDelay, type Notify, type Switch, type ToggleGroup } from './toggles.ts';
+import { captureAccordions, captureCarousels, restCarousel, captureComboboxEmpties, captureRacEmpties, type ComboboxEmpty, type EmptyReach, captureHoverDelays, captureForms, captureSwitches, captureToggles, unrecordedToggles, captureNotifications, type AccordionMode, type CarouselFacts, type FormCapture, type HoverDelay, type Notify, type Switch, type ToggleCapture, type ToggleGroup } from './toggles.ts';
 import { QWIK_CONTEXT_PROPS, QWIK_HANDLER_MARKS, announced, triggerPorts, useMarkupLibraries, bindMount, bindParts, bodyHandlers, mountingPorts, registryPath, writeRegistries, candidatesOf, docsearchConfigured, docsearchShell, useDocSearch, handledBy, portAttributes, portFor, onRoute, renamedFrom, UNPORTED, useMeasuredProps, useMounts, useResolver, writeParts, type PartUse } from './parts.ts';
 import { sourceSlotResolver, usageResolver, type PartResolver } from './usage.ts';
 import { markCompositions, useCompositions, type CompositionFact } from './compositions.ts';
@@ -50,7 +50,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { framesAsServed, nextImageWidths, pairImages, planImages, type ImagePlan, type Optimizer } from './images.ts';
 import { nextThemesOptions, themeToggleOf } from './theme.ts';
 import { applyLateFonts, swapFontPreloadsAfterStylesheets, fontPreloads, lateFaces, withoutFontPreloads } from './fonts.ts';
-import { usedStylesheets } from './used-css.ts';
+import { classTokens, type Reached, usedStylesheets } from './used-css.ts';
+import { capturedWords, reachedTexts } from './reached-words.ts';
 import { importIntoDocument, importStylesheets } from './stylesheet-imports.ts';
 import { scrollSpyAsServed } from './served-marks.ts';
 import { codeClasses, together as togetherIn, type Together } from './class-facts.ts';
@@ -254,6 +255,12 @@ export interface ConvertReport {
 	readonly unported: readonly { readonly part: string; readonly routes: number }[];
 	/** Where the app's code builds a class with no fixed start (`${size}-text`, `[a, b].join('-')`): the stylesheet cut cannot see those classes, so their rules may be cut. */
 	readonly unseenClassBuilders?: readonly string[];
+	/**
+	 * The cut stylesheets' bytes summed over the pages that link them: `before` the cut, `kept` after it, and of `kept`
+	 * what the page's markup and code can match (`markup`), what more the old page showed at another viewport or under
+	 * reduced motion (`viewports`), and what more only a control's use showed (`uses`).
+	 */
+	readonly stylesheetBytes?: { readonly before: number; readonly kept: number; readonly markup: number; readonly viewports: number; readonly uses: number };
 	/** Recorded recharts charts convert could not place on their route: that route ships the chart without its tooltip, so the run fails. */
 	readonly unplacedCharts: readonly { readonly route: string; readonly chart: string }[];
 	/** Pages still drawing when capture's wait for their scripts ran out, by viewport: written from a mid-frame document. */
@@ -1476,6 +1483,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	let captures: CapturedRef[];
 	let prefetchDecision: (PrefetchDecision & { readonly fromLastConvert: readonly { readonly route: string; readonly why: string }[] }) | undefined;
 	const revealed = new Map<string, readonly Reveal[]>();
+	const reachedWords = new Map<string, readonly string[]>();
+	const viewportWords = new Map<string, readonly string[]>();
 	const toggled = new Map<string, readonly ToggleGroup[]>();
 	const switched = new Map<string, readonly Switch[]>();
 	const submitted = new Map<string, FormCapture['forms']>();
@@ -1598,6 +1607,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		// Everything one route's old page is read for, each capture taking a slot of the limit; set in the maps in route order once all are in.
 		interface RouteFacts {
 			reveals?: readonly Reveal[];
+			reached?: readonly string[];
 			racEmpties?: readonly ComboboxEmpty[];
 			accordions?: readonly AccordionMode[];
 			hoverDelays?: readonly HoverDelay[];
@@ -1674,12 +1684,13 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 				})(),
 				(async () => {
 					if (!reveal || !routes.includes(route)) return;
-					const toggles = await limit(async () => record('toggles', captureToggles, browser, route, (await page()).settled.desktop)).catch((error: Error) => ({ route, groups: [] as ToggleGroup[], skipped: [`the route: ${error.message.split('\n')[0]}`] }));
+					const toggles = await limit(async () => record('toggles', captureToggles, browser, route, (await page()).settled.desktop)).catch((error: Error): ToggleCapture => ({ route, groups: [], skipped: [`the route: ${error.message.split('\n')[0]}`] }));
 					const incomplete = unrecordedToggles(toggles);
 					if (incomplete) throw new Error(incomplete);
 					toggledCount++;
 					if (toggles.groups.length) log(`toggles ${toggledCount}/${routes.length} ${route} (${toggles.groups.length} groups)`);
 					facts.toggles = toggles.groups;
+					if (toggles.reached) facts.reached = [...(facts.reached ?? []), ...toggles.reached];
 				})(),
 				(async () => {
 					if (!reveal || !routes.includes(route) || !switchSelectors.length) return;
@@ -1697,6 +1708,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 				const incomplete = incompleteCapture(own);
 				if (incomplete) throw new Error(incomplete);
 				log(`revealed ${++revealedCount}/${routes.length} ${route} (${own.reveals.length} controls)`);
+				if (own.reached) facts.reached = [...(facts.reached ?? []), ...own.reached];
 				for (const why of own.skipped.filter((s) => s.startsWith('the route: '))) log(`  controls on ${route} not used: ${why.slice('the route: '.length)}`);
 				await scenesRead;
 				reveals = own.reveals.filter((r) => !r.sig || !played(route).has(r.sig));
@@ -1846,6 +1858,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			if (failed.has(route)) return;
 			const f = read[i]!;
 			if (f.reveals) revealed.set(route, f.reveals);
+			if (f.reached) reachedWords.set(route, f.reached);
 			if (f.racEmpties) racPageEmpties.set(route, f.racEmpties);
 			if (f.accordions) accordionModes.set(route, f.accordions);
 			if (f.hoverDelays) hoverDelays.set(route, f.hoverDelays);
@@ -1960,6 +1973,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		racLayer.route = ref.route;
 		templatePorts.routes = [ref.route];
 		const capture = await ref.load();
+		viewportWords.set(ref.route, capturedWords(capture));
 		if (capture.stillCapped?.length) stillCapped.push({ route: ref.route, viewports: capture.stillCapped });
 		runtimeScripts = await runtimes.among(capture.server);
 		prepared.set(ref.route, prepare(capture, revealed.get(ref.route) ?? [], options.old, dropped, styles, optimizer, images));
@@ -2610,13 +2624,18 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const queried = [...paths].filter((p) => p.includes('?'));
 	const assets = await copyAssets(options.old, [...paths].filter((p) => !p.includes('?')), publicDir, log, options.reuse);
 	const pageOf = new Map(out.map((r) => [r.route, r.page]));
-	const used = await usedStylesheets(app, new Map([...prepared].flatMap(([route, p]) => (pageOf.has(route) ? [[route, { page: pageOf.get(route)!, head: p.head, texts: [JSON.stringify(p.htmlAttrs), JSON.stringify(p.bodyAttrs), JSON.stringify(p.head)], withheld: p.lateFontPaths }] as const] : []))));
+	const reachedOf = (route: string): Reached[] => [
+		['viewports', viewportWords.get(route) ?? []],
+		['uses', reachedTexts({ reveals: revealed.get(route), toggles: toggled.get(route), switches: switched.get(route), reached: reachedWords.get(route) })],
+	];
+	const used = await usedStylesheets(app, new Map([...prepared].flatMap(([route, p]) => (pageOf.has(route) ? [[route, { page: pageOf.get(route)!, head: p.head, texts: [JSON.stringify(p.htmlAttrs), JSON.stringify(p.bodyAttrs), JSON.stringify(p.head)], reached: reachedOf(route), withheld: p.lateFontPaths }] as const] : []))));
 	for (const [route, head] of used.heads) prepared.get(route)!.head.splice(0, Infinity, ...head);
 	const bodyCssAppended = new Map<string, { readonly from: string; readonly extra: string }>();
 	const folded = await appendBodyCss(publicDir, prepared.values(), bodyCssAppended);
 	if (folded) log(`stylesheets: ${folded} pages' own <style> elements appended to their last stylesheet, not fetched apart`);
 	if (used.unseen.length) log(`stylesheets: ${used.unseen.length} places build a class with no fixed start, which the cut cannot see (their rules may be cut): ${used.unseen.join(', ')}`);
-	if (used.sheets) log(`stylesheets: each page links only the rules its markup can match, ${used.sheets} cut sheets (${Math.round(used.bytes[1] / 1024)} of ${Math.round(used.bytes[0] / 1024)} kB across the pages)`);
+	const keptFor = { viewports: used.reachedBytes.viewports ?? 0, uses: used.reachedBytes.uses ?? 0 };
+	if (used.sheets) log(`stylesheets: each page links only the rules its markup can match or the old page showed at another viewport or after a use, ${used.sheets} cut sheets (${Math.round(used.bytes[1] / 1024)} of ${Math.round(used.bytes[0] / 1024)} kB across the pages: ${Math.round((used.bytes[1] - keptFor.viewports - keptFor.uses) / 1024)} kB its markup and code can match, ${Math.round(keptFor.viewports / 1024)} kB more the old page showed at another viewport, ${Math.round(keptFor.uses / 1024)} kB more only after a use)`);
 	const importedUrls: string[] = [];
 	// A route's own stylesheets its page module could not import with its other routes': linked first in the body.
 	let bodySheets = new Map<string, string[]>();
@@ -2639,7 +2658,9 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			const page = pageOfRoute.get(route)!;
 			if (current?.page !== page) {
 				const routes = pagesOf.get(page)!;
-				current = { page, oracle: codeOf([page, 'document.tsrx']).then((code) => togetherIn([...routes.flatMap((r) => (prepared.has(r) ? elementClasses(prepared.get(r)!) : [])), ...code.elements], code.floating)) };
+				// A class the old page showed only after a use may be on any element.
+				const reached = classTokens(routes.flatMap((r) => reachedOf(r).flatMap(([, texts]) => texts)));
+				current = { page, oracle: codeOf([page, 'document.tsrx']).then((code) => togetherIn([...routes.flatMap((r) => (prepared.has(r) ? elementClasses(prepared.get(r)!) : [])), ...code.elements], { has: (t) => code.floating.has(t) || reached.has(t) })) };
 			}
 			return current.oracle;
 		};
@@ -2754,6 +2775,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		endpoints,
 		unported: [...UNPORTED].map(([part, routes]) => ({ part, routes: routes.size })).sort((a, b) => b.routes - a.routes),
 		...(used.unseen.length ? { unseenClassBuilders: used.unseen } : {}),
+		...(used.sheets ? { stylesheetBytes: { before: used.bytes[0], kept: used.bytes[1], markup: used.bytes[1] - keptFor.viewports - keptFor.uses, ...keptFor } } : {}),
 		unplacedCharts,
 		stillCapped,
 		...(prefetchReport ? { prefetch: prefetchReport } : {}),

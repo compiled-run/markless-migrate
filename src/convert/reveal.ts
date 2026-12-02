@@ -14,6 +14,7 @@ import { instancePropMarks, instanceSpecs, markInstanceProps } from './instance-
 import { marksOf, missingMarks, type Mark, type Marked } from './marks.ts';
 import type { Limit } from './limit.ts';
 import { writeRecording } from './recording-file.ts';
+import { documentWords, newWords } from './reached-words.ts';
 
 // What the old page's React tree knows of the content a gesture added, written on it before it is read.
 async function markAdded(page: Page): Promise<void> {
@@ -77,6 +78,8 @@ export interface RevealCapture {
 	readonly lost?: readonly string[];
 	/** Controls shown at one viewport whose layer was recorded only at another, as `key (shown at a, recorded at b)`: never stored, as with lost. */
 	readonly oneViewport?: readonly string[];
+	/** The class and id words the document held after a use that it did not hold before it (documentWords), whether or not the use added content. */
+	readonly reached?: readonly string[];
 	/** The version of each mark written on what the gestures added (addedMarks): a reveal lacking one that applies to it is taken again. */
 	readonly marks?: Marked;
 	/** Before marks: COMMAND_EMPTY when the commands' empty states were kept. */
@@ -483,13 +486,15 @@ async function fresh(browser: Browser, origin: string, route: string, viewport: 
 type Open = { context: BrowserContext; page: Page; baseline: string };
 
 /** Uses one candidate the way captureReveals does, then puts the page back; `clean` is false when it could not, and the page must be loaded again. */
-async function useCandidate(open: Open, candidate: Candidate): Promise<{ added: Revealed[] | string; changed?: ChangedAttribute[]; clean: boolean }> {
+async function useCandidate(open: Open, candidate: Candidate): Promise<{ added: Revealed[] | string; changed?: ChangedAttribute[]; reached?: string[]; clean: boolean }> {
 	try {
 		const previous = await selectedSibling(open.page, candidate.path);
+		const before = await documentWords(open.page);
 		const raw = await reveal(open.page, candidate);
 		const added = candidate.extra && typeof raw !== 'string' ? raw.filter((a) => a.into === 'replace' || a.into === 'clipboard' || a.into === 'download') : raw;
 		const changed = typeof raw !== 'string' && !candidate.extra ? await tabChanges(open.page) : [];
-		return { added, ...(changed.length ? { changed } : {}), clean: await undo(open.page, previous, open.baseline) };
+		const reached = typeof raw !== 'string' ? newWords(before, await documentWords(open.page)) : [];
+		return { added, ...(changed.length ? { changed } : {}), ...(reached.length ? { reached } : {}), clean: await undo(open.page, previous, open.baseline) };
 	} catch (error) {
 		return { added: `could not use it: ${(error as Error).message.split('\n')[0]}`, clean: false };
 	}
@@ -560,13 +565,14 @@ export async function captureReveals(browser: Browser, origin: string, route: st
 		if (!stale.length) return cached;
 		// Only the controls whose content a newer mark reads are used again; every other reveal is kept as it was.
 		const taken = await retake(browser, origin, route, stale, extra, controls, viewports, pass.dismiss);
-		const capture: RevealCapture = { route, reveals: cached.reveals.map((r) => taken.get(r) ?? r), skipped: cached.skipped, marks: marksOf(marks) };
+		const capture: RevealCapture = { route, reveals: cached.reveals.map((r) => taken.get(r) ?? r), skipped: cached.skipped, marks: marksOf(marks), ...(cached.reached ? { reached: cached.reached } : {}) };
 		await writeRecording(file, JSON.stringify(capture));
 		return capture;
 	}
 	const reveals: Reveal[] = [];
 	const skipped: string[] = [];
 	const lost: string[] = [];
+	const reachedWords = new Set<string>();
 	const done = new Set<string>(taken);
 	const selectors = [...controls, ...extra].map(([selector]) => selector);
 	// Where each control was first seen shown, for the reveals recorded only at a later viewport.
@@ -608,6 +614,7 @@ export async function captureReveals(browser: Browser, origin: string, route: st
 					waited = false;
 				}
 				const added = used.added;
+				for (const w of used.reached ?? []) reachedWords.add(w);
 				if (typeof added === 'string') {
 					skipped.push(`${candidate.key} (${viewport.name}): ${added}`);
 					if (!failed.has(candidate.key)) failed.set(candidate.key, `${viewport.name}: ${added}`);
@@ -627,8 +634,9 @@ export async function captureReveals(browser: Browser, origin: string, route: st
 		const why = failed.get(r.key);
 		return [`${r.key} (shown at ${at}, recorded at ${r.viewport}${why?.startsWith(`${at}: `) ? `; at ${why}` : ''})`];
 	});
+	const reached = [...reachedWords].sort();
 	if (lost.length || oneViewport.length) return { route, reveals, skipped, ...(lost.length ? { lost } : {}), ...(oneViewport.length ? { oneViewport } : {}) };
-	const capture: RevealCapture = { route, reveals, skipped, marks: marksOf(marks) };
+	const capture: RevealCapture = { route, reveals, skipped, marks: marksOf(marks), ...(reached.length ? { reached } : {}) };
 	await mkdir(dir, { recursive: true });
 	await writeRecording(file, JSON.stringify(capture));
 	return capture;
@@ -723,7 +731,8 @@ export async function captureRouteReveals(browser: Browser, origin: string, rout
 	const passes = [own, listed, child, opened, scroll, wide, dismissed, dismissedOpens];
 	const lost = passes.flatMap((c) => c?.lost ?? []);
 	const oneViewport = passes.flatMap((c) => c?.oneViewport ?? []);
-	return { route: own.route, reveals: [...base, ...more.filter((r) => !keys.has(r.key))].flatMap(ownLayers), ...(lost.length ? { lost } : {}), ...(oneViewport.length ? { oneViewport } : {}), skipped: [...own.skipped, ...(listed?.skipped ?? []), ...child.skipped, ...(opened?.skipped ?? []), ...wide.skipped, ...(dismissed?.skipped ?? []), ...(dismissedOpens?.skipped ?? [])] };
+	const reached = [...new Set(passes.flatMap((c) => c?.reached ?? []))].sort();
+	return { route: own.route, reveals: [...base, ...more.filter((r) => !keys.has(r.key))].flatMap(ownLayers), ...(lost.length ? { lost } : {}), ...(oneViewport.length ? { oneViewport } : {}), ...(reached.length ? { reached } : {}), skipped: [...own.skipped, ...(listed?.skipped ?? []), ...child.skipped, ...(opened?.skipped ?? []), ...wide.skipped, ...(dismissed?.skipped ?? []), ...(dismissedOpens?.skipped ?? [])] };
 }
 
 // React Aria's TooltipTrigger renders no element and marks nothing on its child, a PreviewTrigger's press opens nothing,
