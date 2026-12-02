@@ -69,6 +69,18 @@ app's tool palette, a segmented control without `role="group"`). Every button fo
 at load, is recorded as one single-choice group. A control that unpresses another which then cannot bring the page
 back still fails the capture.
 
+Each page links a cut copy of the old stylesheets: a rule stays when every class and id one of its selectors needs is
+a word the page can hold. Those words come from the page's markup and code (its module, the Document, `lib/`), and
+from what the old page showed beyond that first screen, as convert recorded it: the documents captured at the other
+viewport and under reduced motion (a phone layout's `--mobile` class), what each control revealed, each state of its
+toggles and switches, and every class and id the document held after a control was used that it did not hold
+before (a theme class a menu item puts on the root, the panel a tool button shows elsewhere on the page). So a port
+never has to name a class in its code to keep its rules. A rule whose classes neither the page nor any of those
+captures shows is still cut. A class only the old app's code can apply, in a state no capture reaches (a context
+menu on right-click, a theme no capture switched to), is not among those words, and its rules are cut too. The log
+line and `stylesheetBytes` in `.migrate/convert/report.json` say how many bytes stayed for each reason: `markup`,
+then `viewports` and `uses` for what each added beyond it.
+
 Images load the way a visitor's first screen needs them, from where the old page drew each one at the desktop and
 phone captures (and at 767, 768, 1279 and 1920 px, the desktop page resized). An image no first screen shows (below
 the fold, or not drawn at all, as a dark-mode twin) becomes `loading="lazy"` and loses the head preload that fetched

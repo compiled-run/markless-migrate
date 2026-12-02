@@ -1,0 +1,53 @@
+import type { Page } from 'playwright';
+import type { CapturedPage } from './capture.ts';
+import { attr, parseDocument, walk } from './dom.ts';
+import type { Reveal } from './reveal.ts';
+import type { Switch, ToggleGroup, ToggleState } from './toggles.ts';
+
+/** The class and id words the document's elements hold now, `<html>` and `<body>` included (a template's content is not the document's). */
+export function documentWords(page: Page): Promise<string[]> {
+	return page.evaluate(() => {
+		const words = new Set<string>();
+		for (const el of document.querySelectorAll('[class], [id]')) {
+			for (const c of (el.getAttribute('class') ?? '').split(/\s+/)) if (c) words.add(c);
+			if (el.id) words.add(el.id);
+		}
+		return [...words];
+	});
+}
+
+/** The words of `now` that `before` did not hold, sorted. */
+export const newWords = (before: Iterable<string>, now: Iterable<string>): string[] => {
+	const had = new Set(before);
+	return [...new Set(now)].filter((w) => !had.has(w)).sort();
+};
+
+/** The class and id words of every document a capture holds of the old page: each viewport's, and each under reduced motion. */
+export function capturedWords(capture: Pick<CapturedPage, 'settled' | 'reducedMotion'>): string[] {
+	const words = new Set<string>();
+	for (const html of [...Object.values(capture.settled), ...Object.values(capture.reducedMotion ?? {})]) {
+		for (const el of walk(parseDocument(html))) {
+			for (const c of (attr(el, 'class') ?? '').split(/\s+/)) if (c) words.add(c);
+			const id = attr(el, 'id');
+			if (id) words.add(id);
+		}
+	}
+	return [...words].sort();
+}
+
+const stateTexts = (s: ToggleState | undefined): string[] => (s ? [...Object.values(s.attrs), s.inner] : []);
+
+/**
+ * What the old page showed beyond the document its page is written from, as texts whose class and id words the
+ * stylesheet cut keeps rules for: what each control revealed and the attributes it set, each state of its toggles and
+ * switches, and `reached`, words the document held after a use that its load did not or at another viewport
+ * (capturedWords).
+ */
+export function reachedTexts(facts: { readonly reveals?: readonly Reveal[]; readonly toggles?: readonly ToggleGroup[]; readonly switches?: readonly Switch[]; readonly reached?: readonly string[] }): string[] {
+	return [
+		...(facts.reveals ?? []).flatMap((r) => [...r.added.flatMap((a) => [a.html, ...(a.label ? [a.label] : [])]), ...(r.changed ?? []).flatMap((c) => (c.value === null ? [] : [c.value]))]),
+		...(facts.toggles ?? []).flatMap((g) => [...g.controls.flatMap((c) => [...stateTexts(c.on), ...stateTexts(c.off), ...stateTexts(c.mixed)]), ...(g.dependents ?? []).flatMap((d) => Object.values(d.states).flatMap(stateTexts))]),
+		...(facts.switches ?? []).flatMap((s) => s.changes.flatMap((c) => [c.before ?? '', c.after ?? ''])),
+		...(facts.reached ?? []),
+	];
+}
