@@ -1,7 +1,7 @@
 // What using each in-place control did on the old page (src/convert/toggles.ts captureToggles), on a page whose radio
 // group is named by a caption and whose switch disables a field, and on one with groups of pressed buttons.
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -84,6 +84,64 @@ test('pressed buttons that unpress each other are one choice, read by a caption;
 		assert.equal(single.dependents?.[0]?.sig, 'code||left');
 		const multi = groups.filter((g) => g.controls.some((c) => /\|(Bold|Italic)$/.test(c.sig)));
 		assert.deepEqual(multi.map((g) => [g.kind, g.controls.length, g.dependents]), [['toggle', 1, undefined], ['toggle', 1, undefined]]);
+	} finally {
+		await browser.close();
+		server.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+// A tool palette outside any role="group": a second press of a tool leaves it chosen, and choosing the tool chosen at
+// load brings the page back. Lock beside it switches on and off. On ONE_WAY, nothing brings Idle back once Start is used.
+const PALETTE_PAGE = `<!doctype html><html><body><main>
+<div class="toolbar"><button aria-pressed="false" id="lock">Lock</button><button aria-pressed="true">Pick</button><button aria-pressed="false">Box</button><button aria-pressed="false">Pen</button></div>
+<p>Tool: <code id="caption">pick</code></p>
+<script>
+const tools = [...document.querySelectorAll('.toolbar button:not(#lock)')];
+for (const t of tools) t.addEventListener('click', () => {
+	for (const o of tools) o.setAttribute('aria-pressed', String(o === t));
+	document.getElementById('caption').textContent = t.textContent.toLowerCase();
+});
+const lock = document.getElementById('lock');
+lock.addEventListener('click', () => lock.setAttribute('aria-pressed', String(lock.getAttribute('aria-pressed') !== 'true')));
+</script></main></body></html>`;
+
+const ONE_WAY_PAGE = `<!doctype html><html><body><main>
+<div><button aria-pressed="true" id="idle">Idle</button><button aria-pressed="false" id="start">Start</button></div>
+<script>
+const idle = document.getElementById('idle');
+const start = document.getElementById('start');
+start.addEventListener('click', () => { start.setAttribute('aria-pressed', 'true'); idle.setAttribute('aria-pressed', 'false'); });
+idle.addEventListener('click', () => idle.setAttribute('aria-pressed', 'true'));
+</script></main></body></html>`;
+
+test('pressed buttons of which one stays chosen are one choice, and a toggle beside them stays a toggle', async () => {
+	const server = createServer((request, res) => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(request.url === '/one-way' ? ONE_WAY_PAGE : PALETTE_PAGE));
+	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+	const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	const dir = await mkdtemp(join(tmpdir(), 'mm-toggles-'));
+	const browser = await chromium.launch();
+	try {
+		const capture = await captureToggles(browser, origin, '/', dir);
+		assert.equal(capture.unrecorded, undefined, JSON.stringify(capture.unrecorded));
+		const tools = capture.groups.find((g) => g.kind === 'radio');
+		assert.ok(tools, `a single choice recorded; skipped: ${JSON.stringify(capture.skipped)}`);
+		assert.equal(tools.clears, undefined);
+		assert.deepEqual(tools.controls.map((c) => [c.sig, c.role, c.initial, c.on.attrs['aria-pressed'], c.off.attrs['aria-pressed']]), [
+			['button||Pick', 'pressed', true, 'true', 'false'],
+			['button||Box', 'pressed', false, 'true', 'false'],
+			['button||Pen', 'pressed', false, 'true', 'false'],
+		]);
+		assert.deepEqual(Object.fromEntries(Object.entries(tools.dependents?.[0]?.states ?? {}).map(([k, v]) => [k, v.inner])), { '0': 'pick', '1': 'box', '2': 'pen' });
+		const lock = capture.groups.find((g) => g.controls[0]!.sig === 'button||Lock');
+		assert.equal(lock?.kind, 'toggle');
+		assert.deepEqual([lock.controls[0]!.on.attrs['aria-pressed'], lock.controls[0]!.off.attrs['aria-pressed']], ['true', 'false']);
+		assert.deepEqual(capture.skipped, []);
+		assert.equal((await readdir(dir)).length, 1);
+
+		const oneWay = await captureToggles(browser, origin, '/one-way', dir);
+		assert.deepEqual(oneWay.unrecorded, ['button||Start#0: using it twice did not restore it']);
+		assert.equal((await readdir(dir)).length, 1);
 	} finally {
 		await browser.close();
 		server.close();
