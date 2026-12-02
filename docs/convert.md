@@ -62,6 +62,8 @@ trigger) is used on the old page, and what it shows is kept in an inert `<templa
 opens where its control is, rather than at the end of the body (a Radix menu it does not portal), is written there,
 in the same parent and before the same sibling, hidden until its part opens it, so the stylesheet rules that reach it
 through the elements around it still match. Only what the old page portals to the end of the body is written there.
+A menubar's menus are the exception for now: the menubar part reads every menu item inside the bar as one of its
+triggers, so they stay at the end of the body until the part tells them apart.
 
 Controls that switch state in place (checkboxes, switches, pressed buttons, radios) are used on the old page too, and
 each state's markup is recorded so Markless state renders it. A control must come back to its first state when used

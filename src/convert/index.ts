@@ -1069,9 +1069,12 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 					continue;
 				}
 				const parent = elementAt(root, loadedInto(reveal, added.into));
-				// A Radix menu's popper not portaled stays where it mounted: its rules match nothing at the end of the body.
+				// A Radix menu's popper not portaled stays where it mounted (its rules match nothing at the end of the body), except
+				// a menubar's: the menubar part reads every item inside the bar as one of its triggers (parts/radix/dropdown-menu.ts barTriggers).
 				if (attr(trigger, 'aria-haspopup') === 'menu' && kept.every((e) => attr(e, 'data-radix-popper-content-wrapper') !== undefined)) {
-					pendingLayers.push({ reveal, added, trigger, kept, ...(parent ? { at: { parent, before: added.before >= 0 ? (elementChildren(parent)[added.before] ?? null) : null } } : {}) });
+					let inBar = false;
+					for (let el = trigger.parentNode as Element | null; el && isElement(el) && !inBar; el = el.parentNode as Element | null) inBar = attr(trigger, 'role') === 'menuitem' && attr(el, 'role') === 'menubar';
+					pendingLayers.push({ reveal, added, trigger, kept, ...(parent && !inBar ? { at: { parent, before: added.before >= 0 ? (elementChildren(parent)[added.before] ?? null) : null } } : {}) });
 					continue;
 				}
 				// A disclosure that mounts its content where it opens (Base UI Collapsible and Accordion, a Radix
