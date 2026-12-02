@@ -38,6 +38,9 @@ export function classTokens(texts: Iterable<string>): Set<string> {
 	return tokens;
 }
 
+/** Texts whose class and id words keep rules beyond the page's markup, under the reason they are kept for. */
+export type Reached = readonly [reason: string, texts: readonly string[]];
+
 export const unescape = (name: string) => name.replace(/\\([0-9a-fA-F]{1,6})[ \t\n]?|\\(.)/g, (_, hex: string | undefined, ch: string | undefined) => (hex ? String.fromCodePoint(parseInt(hex, 16)) : ch!));
 
 const ANY_OF = new Set(['is', 'where', 'matches', '-webkit-any', '-moz-any', 'has']);
@@ -159,9 +162,11 @@ async function filesUnder(dir: string): Promise<string[]> {
  * imports, the Document and what it imports, the served layers they name, and every module under lib/ (the parts and
  * the site's own code, which set classes from script, with every class their template literals build). The cut sheet is written beside the original, so its relative
  * url()s still resolve, and the page's link names it. `texts` is what else the page's markup holds (its <html> and <body>
- * attributes, its head). Returns the pages' head tags with the new hrefs.
+ * attributes, its head); `reached`, what else the old page showed, as texts under a reason (another viewport's
+ * document, what a control's use showed), whose rules stay too. Returns the pages' head tags with the new hrefs, and in
+ * `reachedBytes` the kept bytes by the first reason, in `reached`'s order, that keeps them beyond the page's markup.
  */
-export async function usedStylesheets<T extends Tag>(app: string, heads: ReadonlyMap<string, { readonly page: string; readonly head: readonly T[]; readonly texts: readonly string[]; readonly withheld?: readonly string[] }>): Promise<{ heads: Map<string, T[]>; sheets: number; written: string[]; bytes: [number, number]; cuts: Map<string, Cut>; unseen: string[] }> {
+export async function usedStylesheets<T extends Tag>(app: string, heads: ReadonlyMap<string, { readonly page: string; readonly head: readonly T[]; readonly texts: readonly string[]; readonly reached?: readonly Reached[]; readonly withheld?: readonly string[] }>): Promise<{ heads: Map<string, T[]>; sheets: number; written: string[]; bytes: [number, number]; reachedBytes: Record<string, number>; cuts: Map<string, Cut>; unseen: string[] }> {
 	const publicDir = join(app, 'public');
 	const texts = new Map<string, Promise<string>>();
 	const read = (file: string) => {
@@ -197,6 +202,7 @@ export async function usedStylesheets<T extends Tag>(app: string, heads: Readonl
 	const written = new Map<string, string>();
 	const cuts = new Map<string, Cut>();
 	const bytes: [number, number] = [0, 0];
+	const reachedBytes: Record<string, number> = {};
 	const out = new Map<string, T[]>();
 	const ownFiles = async (route: string) => {
 		const own = new Set<string>();
@@ -231,7 +237,14 @@ export async function usedStylesheets<T extends Tag>(app: string, heads: Readonl
 		if (group && !groupTokens.has(group)) groupTokens.set(group, Promise.all(members.get(group)!.map(ownTexts)).then((texts) => classTokens(texts.flat())));
 		const ownTokens = group ? await groupTokens.get(group)! : classTokens(await ownTexts(route));
 		const ownFacts = await factsIn((await Promise.all((group ? members.get(group)! : [route]).map(ownFiles))).flat());
-		const tokens = withBuilt({ has: (t: string) => sharedTokens.has(t) || ownTokens.has(t) }, builtStarts([...sharedFacts, ...ownFacts]));
+		const starts = builtStarts([...sharedFacts, ...ownFacts]);
+		const reached = new Map<string, string[]>();
+		for (const r of group ? members.get(group)! : [route]) for (const [reason, texts] of heads.get(r)!.reached ?? []) reached.set(reason, [...(reached.get(reason) ?? []), ...texts]);
+		const reasons = [...reached].map(([reason, texts]) => [reason, classTokens(texts)] as const);
+		const upTo = (n: number) => withBuilt({ has: (t: string) => sharedTokens.has(t) || ownTokens.has(t) || reasons.slice(0, n).some(([, set]) => set.has(t)) }, starts);
+		// The page's markup alone, then with each reason added in turn: the last is what the cut keeps.
+		const levels = [upTo(0), ...reasons.map((_, i) => upTo(i + 1))];
+		const tokens = levels.at(-1)!;
 		const tags: T[] = [];
 		for (const tag of head) {
 			const href = tag.attrs.href;
@@ -255,6 +268,7 @@ export async function usedStylesheets<T extends Tag>(app: string, heads: Readonl
 				tags.push(tag);
 				continue;
 			}
+			const lengths = levels.map((level) => (level === tokens || !ast ? used.length : keptText(css, ast, (leaf) => usedLeaf(css, leaf, level, late)).length));
 			const path = href.replace(/\.css$/, `.used-${createHash('sha256').update(used).digest('hex').slice(0, 12)}.css`);
 			if (!written.has(path)) {
 				written.set(path, used);
@@ -263,6 +277,7 @@ export async function usedStylesheets<T extends Tag>(app: string, heads: Readonl
 			}
 			bytes[0] += css.length;
 			bytes[1] += used.length;
+			reasons.forEach(([reason], i) => (reachedBytes[reason] = (reachedBytes[reason] ?? 0) + lengths[i + 1]! - lengths[i]!));
 			tags.push({ ...tag, attrs: { ...tag.attrs, href: path } });
 		}
 		out.set(route, tags);
@@ -275,5 +290,5 @@ export async function usedStylesheets<T extends Tag>(app: string, heads: Readonl
 		const text = await read(file);
 		for (const at of f.unseen) unseen.push(`${relative(app, file)}:${text.slice(0, at).split('\n').length}`);
 	}
-	return { heads: out, sheets: written.size, written: [...written.keys()], bytes, cuts, unseen: unseen.sort() };
+	return { heads: out, sheets: written.size, written: [...written.keys()], bytes, reachedBytes, cuts, unseen: unseen.sort() };
 }
