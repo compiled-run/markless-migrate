@@ -473,3 +473,100 @@ call as resizing, but untested), arrow labels and binding to shapes beyond what 
 on its own, snapping, grid, frames, groups, image, sticky note, laser, lasso, double-click to edit text, text inside
 shapes, copy and paste, alt-drag duplicate, context menu, zoom and scroll by wheel, menus, theme, the eraser's own
 cursor (the port shows a crosshair), and touch and pen input.
+
+## 2026-12-02: the drawing kept across a reload, zoom and scroll, the theme, and the live toolbar states
+
+**What works now.** The drawing survives a reload: every update is saved to local storage under the original's keys,
+300 ms after the last change as `LocalData.save` debounces it, skipped while the page is hidden and flushed on blur,
+hide and unload; a reload restores elements, scroll, zoom, the active tool and the theme. The wheel scrolls the canvas,
+Shift+wheel scrolls it sideways, Ctrl/Cmd+wheel (Chromium's trackpad pinch) zooms around the pointer, and Cmd/Ctrl
+with `+`, `-` and `0` (or Shift with them) zoom in, out and back to 100% around the canvas middle; the footer's zoom
+button shows the percentage. Alt+Shift+D switches between light and dark: the canvas is drawn in the dark theme, the
+editor gets `theme--dark`, the app theme is stored in `excalidraw-theme`, and a reload comes back dark (the page's
+own head script then also sets `html.dark`). The Undo and Redo buttons now look enabled and disabled as their
+history allows, the hint line under the toolbar follows the tool and the selection, and the eraser has its own
+cursor. The tool's cursor is applied when the tool changes and a hover cursor (`move` over a selected shape) is kept
+across other updates, as `AppCursor` does.
+
+**How.** `deploy/excalidraw/vendor-engine.ts` now also copies `data/restore.ts`, `viewport.ts`, `shortcut.ts`,
+`components/App.viewport.ts`, `components/App.wheel.ts` and two files of the app itself,
+`excalidraw-app/app_constants.ts` (the storage keys and the 300 ms timeout) and `excalidraw-app/data/tabSync.ts`
+(the `version-*` timestamps): 199 files, still no React, react-dom, jotai or `.tsx`. `LocalData.ts` and
+`localStorage.ts` stay out (jotai, idb-keyval, and an import of `@excalidraw/excalidraw` itself), so their few lines
+of glue are in `parts/excalidraw/storage.ts`: `importFromLocalStorage` plus the restore that both the app and
+`App.initializeScene` run, and `saveDataStateToLocalStorage`, calling the engine's `restoreElements`,
+`restoreAppState`, `clearAppStateForLocalStorage`, `getNonDeletedElements`, `debounce` and `updateBrowserStateVersion`.
+Wheel and zoom are the engine's own classes: `parts/excalidraw/viewport.ts` gives the app view the few members
+`AppViewport` and `AppWheel` read (`setState` with an updater, `pan.isActive`, `resetShouldCacheIgnoreZoomDebounced`)
+and listens for `wheel` on the editor and the pointer on the document, as App.tsx does; the zoom keys run the zoom
+actions' `perform` (`getViewportForZoomWithScrollConstraints`, `getNormalizedZoom`). Safari's `gesture*` events are
+handled as App.tsx handles them, untested here. `theme.ts` is `actionToggleTheme` with the app's `onThemeChange`,
+`hints.ts` is `HintViewer`'s `getHints` for the states this editor has (calling the engine's `t` and
+`getShortcutKey`), `cursor.ts` is `AppCursor` (its memo, `set`, `applyEraser`). The editor also applies
+`componentDidUpdate`'s two state rules the storage shows (`exportWithDarkMode` follows the theme, an empty scene sets
+`showWelcomeScreen`), names the drawing `Untitled-<date>` as App's constructor does, and re-sends the pointer's
+position after a release as `AppCursor.refreshHover` does.
+
+The page shows these states by writing into the converted markup only, as the parts guard allows: attributes and
+classes on the elements convert wrote, and the `data` of their text nodes. The hint line was captured as text, key,
+text, key, text; a hint is written into those five nodes in order, a key it does not need is hidden, a third key
+stays as text in the last node (only the text-editing hint has three), and no hint hides the line.
+
+**The Undo and Redo look was not the stylesheet.** The previous section blamed the cut stylesheet. The disabled
+rules were kept (`.excalidraw .ToolIcon .ToolIcon__icon[aria-disabled=true]` and the `:disabled` ones); `ToolButton`
+also sets `aria-disabled` on the button's icon, and the port toggled only the button's `disabled`. It now sets both.
+
+**The stylesheet does drop every rule for a state that appears only after interaction.** In `src/convert/used-css.ts`,
+`usedStylesheets` gathers the class words of the page module, the Document and everything under `lib/` (`classTokens`
+and `classFacts`), and `usedCss`/`usedLeaf` keep a style rule only if `possible` finds every class and id of one of
+its selectors among them. A class React adds at run time, after a click or a scroll, is in neither the captured
+markup nor the port's code, so its rules are cut: on this page all of `.excalidraw.theme--dark ...` (the cut sheet
+was 101 kB of 423), the properties panel, the context menu, `.scroll-back-to-content`'s own rules and the phone
+layout's `excalidraw--mobile`. A part that names a class keeps its rules (once `theme.ts` named `theme--dark` the cut
+sheet grew to 118 kB and the dark toolbar matches the original), but an element that is not in the markup at all
+(the scroll-back button, the properties panel) has no node to show. The fix belongs in convert, as its own change:
+take the class words of what the reveal stage captures (PR #771 now captures the menus) and the old source's class
+names for the components it maps, not only the first screen's markup.
+
+**Proof.** The same Playwright input on the original (port 4560) and the port (4561) at 1280x800, device scale 1,
+with `Date`, `Math.random` and `crypto.getRandomValues` frozen the same way on both pages; the canvases read as PNGs,
+crops as screenshots, pixelmatch with threshold 0.1 (1,024,000 pixels per canvas). The "page" column is the whole
+window; I looked at each of its difference images.
+
+| Input | Static | Interactive | Crops | Local storage | What differs visibly |
+| --- | --- | --- | --- | --- | --- |
+| rectangle, ellipse, pen stroke; wait | 0 | 0 | | same keys; `excalidraw-state`, `excalidraw-theme`, both `version-*` equal byte for byte; `excalidraw` differs only in the three element ids | properties panel (port has none) |
+| the same, reloaded | 0 | 0 | | as above | properties panel; cursor the same before and after a pointer move |
+| rectangle, Ctrl+wheel up x3 at (300,200) | 0 | 0 | zoom button 0 (144%) | | properties panel |
+| then Cmd+wheel down 250 at (900,600) | 0 | 0 | zoom button 0 | | properties panel |
+| rectangle, Cmd+= twice / Cmd+- three times / Shift+0 | 0 / 0 / 0 | 0 / 0 / 0 | zoom button 0 each | | properties panel |
+| then Cmd+=, reload | 0 | 0 | | element ids only | properties panel |
+| rectangle, wheel (120,200), Shift+wheel 150 | 0 | 0 | | | properties panel |
+| the same, reloaded | 0 | 0 | | element ids only | properties panel |
+| rectangle, Escape, Alt+Shift+D | 0 | 0 | toolbar 0, footer 0 | element ids only | none (window 0) |
+| dark, reloaded | 0 | 0 | toolbar 0, footer 64 | | the original shows a dot on the Minimap button after the reload |
+| Alt+Shift+D again | 0 | 0 | | element ids only | 16 pixels |
+| first screen | | | footer 0, hint 0 | | none |
+| R, A, L, P, T, E, H (each) | | | hint 0 each | | properties panel for R, A, L, P, T; none for E, H |
+| rectangle drawn / then Cmd+Z | | | footer (Undo, Redo) 0, hint 0 / 0, 0 | | properties panel / none |
+
+The element ids differ because ids are nanoids drawn from `crypto.getRandomValues`, and the original draws two
+21-character ids at load before the first element: counted by wrapping that function, the original page calls it
+twice from its own bundle, through nanoid with 21 characters. The two ids the upstream source creates at load are
+`App`'s editor id (`App.tsx:830`) and `TTDContext`'s default id (`TTDContext.tsx:14`); which call is which was not
+traced. The port draws neither (its editor id is in the captured markup). Every other call comes from the analytics
+script on both pages. The cursor matched in every step above.
+
+The migrator's drawing check, from the port folder with the PR #772 worktree's CLI (`check --old
+http://127.0.0.1:4560 --new http://127.0.0.1:4561 --route / --only drawing --no-cache`): `pass`, `"verdict": "same",
+"differs": 0`. Build exit 0; the build guard finds no framework runtime in 56 files.
+
+**Still missing, most important first.** The properties panel (stroke, background, width, style, sloppiness, edges,
+opacity, layers, actions), shown for every selection and drawing tool. The main menu and the zoom menu: the theme
+switch in the menu, Zoom in/out/Reset and Zoom to fit as menu items, Preferences, Export, Open, Clear canvas; PR #771
+captures the menus, and this branch still has to take main and convert again (it waits for #772). The
+scroll-back-to-content button: the port scrolls and zooms as the original does but has no element to show when
+everything is off screen. Tab sync (`syncData` on focus and visibility: another tab's newer save is not loaded),
+images and their file storage, the `i18nextLng` key the language detector writes, Space+drag and wheel-button panning,
+the held-Alt hint, touch and pen input, Safari's pinch (handled, not tested). Everything listed as missing in the
+previous section that is not named here is still missing.

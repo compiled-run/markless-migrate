@@ -1,4 +1,5 @@
 // Line and arrow: App.tsx's handleLinearElementOnPointerDown, the linear branch of the pointer move and up, and the point placed by hovering (multiElement).
+import { setCursor } from './cursor.ts';
 import { finalize, finalizeWithEvent } from './finalize.ts';
 import { coords, insertNewElement, isToolLocked, setState, strokeWidth, type Editor, type Press, type Session } from './state.ts';
 import { setActiveTool } from './toolbar.ts';
@@ -19,7 +20,7 @@ export function linearDown(ed: Editor, event: PointerEvent, type: string, press:
 			return undefined;
 		}
 		setState(ed, { selectedElementIds: e.makeNextSelectedElementIds({ ...state.selectedElementIds, [multiElement.id]: true }, state) });
-		ed.interactive.style.cursor = e.CURSOR_TYPE.POINTER;
+		setCursor(ed, e.CURSOR_TYPE.POINTER);
 	} else {
 		const [x, y] = e.getGridPoint(press.origin.x, press.origin.y, null);
 		const common = { type, x, y, strokeColor: state.currentItemStrokeColor, backgroundColor: state.currentItemBackgroundColor, fillStyle: state.currentItemFillStyle, strokeWidth: strokeWidth(ed, type), strokeStyle: state.currentItemStrokeStyle, roughness: state.currentItemRoughness, opacity: state.currentItemOpacity, locked: false, frameId: null };
@@ -88,14 +89,14 @@ export function linearHover(ed: Editor, event: PointerEvent): void {
 			ed.store.scheduleCapture();
 			setState(ed, { selectedLinearElement: { ...selectedLinearElement, lastCommittedPoint: points[points.length - 1], selectedPointsIndices: [points.length], initialState: { ...selectedLinearElement.initialState, lastClickedPoint: points.length } } });
 			scene.mutateElement(multiElement, { points: [...points, e.pointFrom(pointer.x - rx, pointer.y - ry)] }, { informMutation: false, isDragging: false });
-		} else ed.interactive.style.cursor = e.CURSOR_TYPE.POINTER;
+		} else setCursor(ed, e.CURSOR_TYPE.POINTER);
 	} else if (points.length > 2 && lastCommittedPoint && e.pointDistance(e.pointFrom(pointer.x - rx, pointer.y - ry), lastCommittedPoint) < e.LINE_CONFIRM_THRESHOLD) {
-		ed.interactive.style.cursor = e.CURSOR_TYPE.POINTER;
+		setCursor(ed, e.CURSOR_TYPE.POINTER);
 		scene.mutateElement(multiElement, { points: points.slice(0, -1) }, { informMutation: false, isDragging: false });
 		const lastIndex = multiElement.points.length - 1;
 		setState(ed, { selectedLinearElement: { ...selectedLinearElement, selectedPointsIndices: selectedLinearElement.selectedPointsIndices ? [...new Set(selectedLinearElement.selectedPointsIndices.map((i: number) => Math.min(i, lastIndex)))] : null, lastCommittedPoint: multiElement.points[lastIndex], initialState: { ...selectedLinearElement.initialState, lastClickedPoint: lastIndex } } });
 	} else {
-		if (e.isPathALoop(points, state.zoom.value)) ed.interactive.style.cursor = e.CURSOR_TYPE.POINTER;
+		if (e.isPathALoop(points, state.zoom.value)) setCursor(ed, e.CURSOR_TYPE.POINTER);
 		const next = e.LinearElementEditor.handlePointerMove(event, ed.host, pointer.x, pointer.y, ed.state.selectedLinearElement);
 		if (next) setState(ed, next);
 	}

@@ -1,4 +1,5 @@
 // The selection tool: AppSelectionTool's pointer down (handles, hit, selection), drag to move, handles to resize, box selection, and its pointer up.
+import { setCursor } from './cursor.ts';
 import { createGeneric, dragGeneric } from './shape.ts';
 import { coords, elementAt, elementsAt, hitThreshold, select, setState, type Editor, type El, type Press, type Session } from './state.ts';
 
@@ -167,7 +168,7 @@ export function hoverCursor(ed: Editor, event: PointerEvent): void {
 	const pointer = coords(ed, event);
 	const selected = scene.getSelectedElements(ed.state);
 	const handle = transformHandleAt(ed, selected, pointer.x, pointer.y, event.pointerType);
-	if (handle) ed.interactive.style.cursor = e.getCursorForResizingElement(handle);
-	else if (elementsAt(ed, pointer.x, pointer.y).length || hitsCommonBounds(ed, pointer, selected)) ed.interactive.style.cursor = e.CURSOR_TYPE.MOVE;
-	else ed.interactive.style.cursor = '';
+	if (handle) setCursor(ed, e.getCursorForResizingElement(handle));
+	else if (elementsAt(ed, pointer.x, pointer.y).length || hitsCommonBounds(ed, pointer, selected)) setCursor(ed, e.CURSOR_TYPE.MOVE);
+	else setCursor(ed, '');
 }

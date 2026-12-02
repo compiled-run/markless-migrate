@@ -2,17 +2,22 @@
 // rendering), with each tool's glue in its own module. The engine is a module the site loads when the canvases are shown.
 import type { Part } from '../index.ts';
 import { eraserDown } from './eraser.ts';
+import { applyForTool, setCursor } from './cursor.ts';
 import { finalize } from './finalize.ts';
 import { freedrawDown } from './freedraw.ts';
 import { capture, commit, startHistory, travel } from './history.ts';
 import { panStart } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
 import { layout, paint } from './render.ts';
+import { showHint } from './hints.ts';
 import { hitsCommonBounds, hoverCursor, selectionDown } from './selection.ts';
 import { createGeneric, dragGeneric, finishGeneric } from './shape.ts';
 import { coords, ENGINE_NAMES, setState, type Editor, type Engine, type Press, type Session } from './state.ts';
+import { restoreSaved, startSaving } from './storage.ts';
 import { textDown } from './text.ts';
+import { isThemeKey, showTheme, toggleTheme } from './theme.ts';
 import { setActiveTool, showTool, toggleLock, toolForKey, TOOLS } from './toolbar.ts';
+import { showZoom, startViewport, zoom, zoomForKey } from './viewport.ts';
 
 export { toolForKey, TOOLS } from './toolbar.ts';
 export type { Engine } from './state.ts';
@@ -93,9 +98,24 @@ function pointerDown(ed: Editor, event: PointerEvent): void {
 		setState(ed, { cursorButton: 'up' });
 		showTool(ed);
 		ed.repaint();
+		refreshHover(ed, ev);
 	};
 	window.addEventListener('pointermove', move);
 	window.addEventListener('pointerup', up);
+}
+
+/** AppCursor.refreshHover once the release has settled: the hover cursor where a mouse pointer now rests. */
+function refreshHover(ed: Editor, event: PointerEvent): void {
+	if (event.pointerType && event.pointerType !== 'mouse') return;
+	const { clientX, clientY, altKey, shiftKey, ctrlKey, metaKey } = event;
+	ed.interactive.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, clientX, clientY, altKey, shiftKey, ctrlKey, metaKey }));
+}
+
+/** componentDidUpdate's state rules: export follows the theme, and an empty scene shows the welcome screen again. */
+function didUpdate(ed: Editor): void {
+	const exportWithDarkMode = ed.state.theme === ed.e.THEME.DARK;
+	if (ed.state.exportWithDarkMode !== exportWithDarkMode) setState(ed, { exportWithDarkMode });
+	if (!ed.state.showWelcomeScreen && !ed.scene.getElementsIncludingDeleted().length) setState(ed, { showWelcomeScreen: true });
 }
 
 /** The capture at the end of onPointerUpFromPointerDownHandler, for the tools whose release reaches it (shapes, text, selection). */
@@ -110,7 +130,9 @@ function hover(ed: Editor, event: PointerEvent): void {
 	if (event.buttons) return;
 	ed.host.lastPointerMoveEvent = event;
 	ed.host.lastPointerMoveCoords = coords(ed, event);
-	if (ed.state.multiElement) linearHover(ed, event);
+	const { newElement, selectionElement, selectedElementsAreBeingDragged, multiElement } = ed.state;
+	if (!newElement && !selectionElement && !selectedElementsAreBeingDragged && !multiElement) applyForTool(ed);
+	if (multiElement) linearHover(ed, event);
 	else hoverCursor(ed, event);
 }
 
@@ -122,6 +144,15 @@ function keyDown(ed: Editor, event: KeyboardEvent): boolean {
 	const key = event.key.toLowerCase();
 	if (event[e.KEYS.CTRL_OR_CMD as 'metaKey' | 'ctrlKey'] && (key === 'z' || (key === 'y' && !event.shiftKey))) {
 		travel(ed, key === 'y' || event.shiftKey ? 'redo' : 'undo');
+		return true;
+	}
+	const step = zoomForKey(ed, event);
+	if (step) {
+		zoom(ed, step);
+		return true;
+	}
+	if (isThemeKey(ed, event)) {
+		toggleTheme(ed);
 		return true;
 	}
 	if ((event.key === 'Escape' || event.key === 'Enter') && state.multiElement) {
@@ -142,6 +173,7 @@ function keyDown(ed: Editor, event: KeyboardEvent): boolean {
 		const activeTool = TOOLS[state.activeTool.type]?.toggle ? e.updateActiveTool(state, { ...(state.activeTool.lastActiveTool || { type: 'selection' }), lastActiveTool: null }) : e.updateActiveTool(state, { type: 'selection' });
 		ed.store.scheduleAction(e.CaptureUpdateAction.IMMEDIATELY);
 		setState(ed, { activeEmbeddable: null, activeTool, editingGroupId: null, selectedElementIds: e.makeNextSelectedElementIds({}, state), selectedGroupIds: {}, selectedLinearElement: null, selectionElement: null, suggestedBinding: null, frameToHighlight: null });
+		applyForTool(ed);
 		ed.toolChanged();
 		ed.repaint();
 		return true;
@@ -186,30 +218,51 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		state: { ...e.getDefaultAppState() },
 		pendingErasure: new Set(),
 		repaint: () => {
+			didUpdate(ed);
 			if (ed.store) commit(ed);
+			ed.save?.();
 			ed.frame ??= requestAnimationFrame(() => {
 				ed.frame = undefined;
 				paint(ed);
+				showHint(ed);
+				showZoom(ed);
+				showTheme(ed);
 			});
 		},
-		toolChanged: () => showTool(ed),
+		toolChanged: () => showState(ed),
 	};
 	Object.defineProperty(host, 'state', { get: () => ed.state });
 	editors.set(container, ed);
-	scene.replaceAllElements([]);
+	const saved = restoreSaved(ed);
 	startHistory(ed);
+	scene.replaceAllElements(saved.elements);
+	setState(ed, { ...saved.appState, name: saved.appState.name ?? `${e.t('labels.untitled')}-${e.getDateTime()}` });
+	ed.store!.scheduleAction(e.CaptureUpdateAction.NEVER);
+	startViewport(ed);
 	ed.eraserTrail = new e.EraserTrail(host);
 	ed.eraserTrail.start(trailLayer(container));
 	await Promise.all(e.Excalifont.map(({ uri, descriptors }: { uri: string; descriptors: FontFaceDescriptors }) => document.fonts.add(new FontFace('Excalifont', `url(${uri})`, { display: 'swap', style: 'normal', weight: '400', ...descriptors }))));
 	await document.fonts.load('20px Excalifont').catch(() => []);
 	layout(ed);
-	showTool(ed);
+	startSaving(ed);
+	showState(ed);
+	// App.tsx applies a tool's cursor when the tool changes or the pointer moves, not to the tool a reload restores.
+	setCursor(ed, '');
+	ed.repaint();
 	interactive.addEventListener('pointermove', (event) => hover(ed, event));
 	new ResizeObserver(() => {
 		layout(ed);
 		paint(ed);
 	}).observe(container);
 	paint(ed);
+}
+
+/** What the page shows of the editor's state: the toolbar and cursor, the hint line, the zoom, the theme. */
+function showState(ed: Editor): void {
+	showTool(ed);
+	showHint(ed);
+	showZoom(ed);
+	showTheme(ed);
 }
 
 /** SVGLayer's svg, which the eraser trail draws in, kept off the page Markless renders and laid over the canvas. */

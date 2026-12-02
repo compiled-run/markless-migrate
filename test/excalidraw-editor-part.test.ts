@@ -15,15 +15,27 @@ const engine = {
 	DEFAULT_TRANSFORM_HANDLE_SPACING: 2,
 };
 
-function element(attrs: Record<string, string>, hidden = false) {
+interface Fake {
+	attrs: Map<string, string>;
+	classes: Set<string>;
+	style: { display: string };
+	icon?: Fake;
+	getAttribute(n: string): string | null;
+	setAttribute(n: string, v: string): void;
+	toggleAttribute(n: string, on: boolean): void;
+	querySelector(s: string): Fake | null;
+	classList: { toggle(c: string, on: boolean): void };
+}
+
+function element(attrs: Record<string, string>, hidden = false, icon?: Fake): Fake {
 	const classes = new Set<string>();
-	return { attrs: new Map(Object.entries(attrs)), classes, style: { display: hidden ? 'none' : '' }, getAttribute(n: string) { return this.attrs.get(n) ?? null; }, setAttribute(n: string, v: string) { this.attrs.set(n, v); }, toggleAttribute(n: string, on: boolean) { if (on) this.attrs.set(n, ''); else this.attrs.delete(n); }, classList: { toggle: (c: string, on: boolean) => void (on ? classes.add(c) : classes.delete(c)) } };
+	return { attrs: new Map(Object.entries(attrs)), classes, icon, style: { display: hidden ? 'none' : '' }, getAttribute(n) { return this.attrs.get(n) ?? null; }, setAttribute(n, v) { this.attrs.set(n, v); }, toggleAttribute(n, on) { if (on) this.attrs.set(n, ''); else this.attrs.delete(n); }, querySelector() { return this.icon ?? null; }, classList: { toggle: (c, on) => void (on ? classes.add(c) : classes.delete(c)) } };
 }
 
 function editorWith(elements: number) {
 	const buttons = ['lock', 'hand', 'selection', 'rectangle', 'eraser'].map((t) => element({ 'data-testid': `toolbar-${t}`, 'aria-pressed': 'false' }));
 	const welcome = [element({ class: 'welcome-screen-center' })];
-	const history = [element({ 'data-testid': 'button-undo', disabled: '' }), element({ 'data-testid': 'button-redo', disabled: '' })];
+	const history = ['undo', 'redo'].map((n) => element({ 'data-testid': `button-${n}`, disabled: '' }, false, element({ class: 'ToolIcon__icon', 'aria-disabled': 'true' })));
 	let paints = 0;
 	const ed = {
 		container: { querySelectorAll: (s: string) => (s.startsWith('button') ? buttons : welcome), querySelector: (s: string) => history.find((b) => s.includes(b.getAttribute('data-testid')!)) },
@@ -79,10 +91,11 @@ test('a toggle tool chosen again by its key goes back to the tool before it; the
 	assert.deepEqual(pressed(buttons), ['toolbar-selection']);
 });
 
-test('the undo and redo buttons are enabled exactly when their history stacks hold an entry', () => {
+test('the undo and redo buttons are enabled, and look it, exactly when their history stacks hold an entry', () => {
 	const { ed, history } = editorWith(1);
 	showTool(ed);
 	assert.deepEqual(history.map((b) => b.attrs.has('disabled')), [false, true]);
+	assert.deepEqual(history.map((b) => b.icon!.getAttribute('aria-disabled')), ['false', 'true'], "the icon's aria-disabled carries the disabled look");
 });
 
 test('a press within the padded common bounds of a multiple selection hits it; a lone element has no common bounds', () => {

@@ -6,15 +6,26 @@ export {
 	getResizeOffsetXY, getResizeArrowDirection, transformElements, dragSelectedElements, getDragOffsetXY, getCommonBounds, getElementsWithinSelection,
 	getSelectedElements, isSomeElementSelected, makeNextSelectedElementIds, deepCopyElement, getCursorForResizingElement, bindOrUnbindBindingElement,
 	refreshTextDimensions, getMinTextElementWidth, getLineHeightInPx, isPathALoop, isValidPolygon, orderByFractionalIndex,
+	getNonDeletedElements, isArrowElement, isTextBindableContainer, isFlowchartNodeElement,
 } from '@excalidraw/element';
 export { Store, History, CaptureUpdateAction } from '@excalidraw/history';
 export {
 	ROUNDNESS, ARROW_TYPE, CURSOR_TYPE, DEFAULT_STROKE_STREAMLINE, DEFAULT_STROKE_STREAMLINE_PRECISE, DEFAULT_COLLISION_THRESHOLD, DRAGGING_THRESHOLD, MINIMUM_ARROW_SIZE,
 	TEXT_AUTOWRAP_THRESHOLD, LINE_CONFIRM_THRESHOLD, DEFAULT_TRANSFORM_HANDLE_SPACING, getGridPoint, getStrokeWidthByKey, shouldMaintainAspectRatio, shouldResizeFromCenter,
 	shouldRotateWithDiscreteAngle, viewportCoordsToSceneCoords, sceneCoordsToViewportCoords, throttleRAF, createUserAgentDescriptor, getLineHeight, getFontString, arrayToMap, isShallowEqual, KEYS,
+	debounce, DEFAULT_SIDEBAR, CANVAS_SEARCH_TAB, THEME, MIME_TYPES, CODES, ZOOM_STEP, getDateTime,
 } from '@excalidraw/common';
 export { pointFrom, pointDistance } from '@excalidraw/math';
-export { getDefaultAppState, updateActiveTool } from '../../vendor/excalidraw/packages/excalidraw/appState.ts';
+export { getDefaultAppState, updateActiveTool, clearAppStateForLocalStorage } from '../../vendor/excalidraw/packages/excalidraw/appState.ts';
+export { restoreElements, restoreAppState } from '../../vendor/excalidraw/packages/excalidraw/data/restore.ts';
+export { getViewportForZoomWithScrollConstraints } from '../../vendor/excalidraw/packages/excalidraw/viewport.ts';
+export { getNormalizedZoom } from '../../vendor/excalidraw/packages/excalidraw/scene/normalize.ts';
+export { AppViewport } from '../../vendor/excalidraw/packages/excalidraw/components/App.viewport.ts';
+export { AppWheel } from '../../vendor/excalidraw/packages/excalidraw/components/App.wheel.ts';
+export { t } from '../../vendor/excalidraw/packages/excalidraw/i18n.ts';
+export { getShortcutKey } from '../../vendor/excalidraw/packages/excalidraw/shortcut.ts';
+export { STORAGE_KEYS, SAVE_TO_LOCAL_STORAGE_TIMEOUT } from '../../vendor/excalidraw/excalidraw-app/app_constants.ts';
+export { updateBrowserStateVersion } from '../../vendor/excalidraw/excalidraw-app/data/tabSync.ts';
 export { renderStaticScene } from '../../vendor/excalidraw/packages/excalidraw/renderer/staticScene.ts';
 export { renderInteractiveScene } from '../../vendor/excalidraw/packages/excalidraw/renderer/interactiveScene.ts';
 export { renderNewElementScene } from '../../vendor/excalidraw/packages/excalidraw/renderer/renderNewElementScene.ts';

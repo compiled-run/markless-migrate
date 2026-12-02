@@ -10,7 +10,7 @@ const COMMIT = '30a4c631a5e4ffc1c1f9dab6a54b6dca495bc676';
 const upstream = join(process.env.MM_UPSTREAMS ?? join(import.meta.dirname, '../../../mm-upstreams'), 'excalidraw');
 const app = join(import.meta.dirname, '../../examples/excalidraw-markless');
 const out = join(app, 'vendor/excalidraw');
-// What the port's engine module (lib/site/excalidraw-engine.ts) imports; everything else is reached from these.
+// What the port's engine module (lib/site/excalidraw-engine.ts) imports; everything else is reached from these. The two excalidraw-app files are the app's storage keys and tab versions.
 const ENTRIES = [
 	'packages/element/src/index.ts',
 	'packages/excalidraw/appState.ts',
@@ -21,6 +21,13 @@ const ENTRIES = [
 	'packages/excalidraw/eraser/index.ts',
 	'packages/excalidraw/fonts/Excalifont/index.ts',
 	'packages/history/src/index.ts',
+	'packages/excalidraw/data/restore.ts',
+	'packages/excalidraw/viewport.ts',
+	'packages/excalidraw/components/App.viewport.ts',
+	'packages/excalidraw/components/App.wheel.ts',
+	'packages/excalidraw/shortcut.ts',
+	'excalidraw-app/app_constants.ts',
+	'excalidraw-app/data/tabSync.ts',
 ];
 // Upstream module -> its stand-in under the port's vendor-shims/ (same exports, no React or jotai).
 const SHIMS: Readonly<Record<string, string>> = {
@@ -78,7 +85,7 @@ await writeFile(join(out, 'LICENSE'), git('show', `${COMMIT}:LICENSE`));
 
 // Each workspace package the files import by name gets a manifest naming its sources, as the upstream `excalidraw-source` condition does.
 const manifest = async (dir: string) => JSON.parse(await readFile(join(upstream, dir, 'package.json'), 'utf8')) as { name: string; exports?: Record<string, Record<string, string> | string>; dependencies?: Record<string, string> };
-const workspaces = [...new Set(files.map((f) => f.split('/').slice(0, 2).join('/')))].filter((dir) => dir !== 'packages/excalidraw');
+const workspaces = [...new Set(files.map((f) => f.split('/').slice(0, 2).join('/')))].filter((dir) => dir.startsWith('packages/') && dir !== 'packages/excalidraw');
 const versions: Record<string, string> = {};
 for (const dir of [...workspaces, 'packages/excalidraw']) for (const [name, version] of Object.entries((await manifest(dir)).dependencies ?? {})) if (thirdParty.has(name)) versions[name] = version;
 const links: Record<string, string> = {};

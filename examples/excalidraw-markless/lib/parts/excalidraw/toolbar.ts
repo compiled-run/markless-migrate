@@ -1,4 +1,5 @@
 // The tools as Tools.tsx lists them, setActiveTool, and what the page shows for the active tool (pressed button, lock, cursor, welcome screen).
+import { followTool } from './cursor.ts';
 import { setState, type Editor } from './state.ts';
 
 /** Tools.tsx's TOOLS: the keys that choose each tool this editor has. `toggle` tools switch back on a second press of their key. */
@@ -62,9 +63,13 @@ export function showTool(ed: Editor): void {
 		button.setAttribute('aria-pressed', String(on));
 		button.classList.toggle('ToolIcon--checked', on);
 	}
-	const type = activeTool.type;
-	ed.interactive.style.cursor = type === 'selection' ? '' : type === 'hand' ? ed.e.CURSOR_TYPE.GRAB : ed.e.CURSOR_TYPE.CROSSHAIR;
+	followTool(ed);
 	const welcome = activeTool.type === 'selection' && ed.scene.getElementsIncludingDeleted().length === 0;
 	for (const el of ed.container.querySelectorAll<HTMLElement>('.welcome-screen-center, .welcome-screen-decor')) el.style.display = welcome ? '' : 'none';
-	for (const [id, empty] of [['button-undo', ed.history?.isUndoStackEmpty !== false], ['button-redo', ed.history?.isRedoStackEmpty !== false]] as const) ed.container.querySelector(`button[data-testid="${id}"]`)?.toggleAttribute('disabled', empty);
+	for (const [id, empty] of [['button-undo', ed.history?.isUndoStackEmpty !== false], ['button-redo', ed.history?.isRedoStackEmpty !== false]] as const) {
+		const button = ed.container.querySelector(`button[data-testid="${id}"]`);
+		button?.toggleAttribute('disabled', empty);
+		// ToolButton sets aria-disabled on its icon too, and the disabled look is keyed off the icon's.
+		button?.querySelector('.ToolIcon__icon')?.setAttribute('aria-disabled', String(empty));
+	}
 }

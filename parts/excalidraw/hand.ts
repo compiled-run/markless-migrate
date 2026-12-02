@@ -1,9 +1,11 @@
 // The hand tool: AppPan.start's drag, the view scrolled by the pointer's movement, throttled to a frame as upstream does.
+import { applyForTool, setCursor } from './cursor.ts';
 import { setState, type Editor } from './state.ts';
 
 export function panStart(ed: Editor, event: PointerEvent): void {
 	const { e } = ed;
-	ed.interactive.style.cursor = e.CURSOR_TYPE.GRABBING;
+	setCursor(ed, e.CURSOR_TYPE.GRABBING);
+	ed.panning = true;
 	let lastX = event.clientX;
 	let lastY = event.clientY;
 	const move = e.throttleRAF((ev: PointerEvent) => {
@@ -18,7 +20,9 @@ export function panStart(ed: Editor, event: PointerEvent): void {
 		window.removeEventListener('pointermove', move);
 		window.removeEventListener('pointerup', up);
 		move.flush();
+		ed.panning = false;
 		setState(ed, { cursorButton: 'up' });
+		applyForTool(ed);
 		ed.toolChanged();
 	};
 	window.addEventListener('pointermove', move, { passive: true });

@@ -15,6 +15,10 @@ export const ENGINE_NAMES = [
 	'throttleRAF', 'createUserAgentDescriptor', 'pointFrom', 'pointDistance',
 	'isLineElement', 'isFreeDrawElement', 'isPathALoop', 'isValidPolygon', 'arrayToMap', 'DEFAULT_STROKE_STREAMLINE_PRECISE', 'DEFAULT_TRANSFORM_HANDLE_SPACING', 'LINE_CONFIRM_THRESHOLD',
 	'KEYS', 'Store', 'History', 'CaptureUpdateAction', 'orderByFractionalIndex', 'isShallowEqual',
+	'restoreElements', 'restoreAppState', 'clearAppStateForLocalStorage', 'getNonDeletedElements', 'debounce', 'STORAGE_KEYS', 'SAVE_TO_LOCAL_STORAGE_TIMEOUT',
+	'updateBrowserStateVersion', 'DEFAULT_SIDEBAR', 'CANVAS_SEARCH_TAB', 'THEME', 'MIME_TYPES', 'CODES',
+	'AppViewport', 'AppWheel', 'getViewportForZoomWithScrollConstraints', 'getNormalizedZoom', 'ZOOM_STEP',
+	't', 'getShortcutKey', 'getDateTime', 'isArrowElement', 'isTextBindableContainer', 'isFlowchartNodeElement',
 ] as const;
 
 // The engine is Excalidraw's own TypeScript, typed in the port; here its values pass through untyped.
@@ -65,6 +69,10 @@ export interface Editor {
 	typing?: { readonly element: El; readonly input: HTMLTextAreaElement; submit(): void };
 	/** A line or arrow being placed point by point (App.tsx's multiElement). */
 	placing?: boolean;
+	/** A hand-tool drag is under way (AppPan.isActive). */
+	panning?: boolean;
+	/** Set by the editor once saving starts: LocalData.save of the current scene. */
+	save?: () => void;
 	/** Set by the editor: draws the scene on the next frame. */
 	readonly repaint: () => void;
 	/** Set by the editor: applies the tool's cursor and toolbar look after a state change. */
