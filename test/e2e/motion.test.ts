@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 import { serve as serveCanvas, type Variant as CanvasVariant } from '../../fixtures/motion-canvas/server.ts';
@@ -10,6 +13,7 @@ import { serve, type Variant } from '../../fixtures/motion/server.ts';
 import { pngBytes } from '../../src/check/artifacts.ts';
 import { renderHtml } from '../../src/check/html.ts';
 import { runCheck } from '../../src/check/run.ts';
+import { spawnNode } from '../spawn-node.ts';
 import type { Report } from '../../src/check/types.ts';
 
 const DESKTOP = [{ name: 'desktop', width: 1280, height: 800, isMobile: false }];
@@ -226,6 +230,17 @@ describe('drawing: the same drag on the page main canvas, old vs new', { concurr
 		assert.ok(row, JSON.stringify(route.failures));
 		assert.match(row.actual, /^could not be compared: the old page's canvas was still changing frame to frame after the drag/);
 		assert.equal(route.drawing?.verdict, 'not compared');
+	});
+
+	test('check --only drawing runs the journey alone from the command line: the board that ignores the drag is red in behaviour only', async () => {
+		const cwd = await mkdtemp(join(tmpdir(), 'mm-drawing-'));
+		const run = await spawnNode([join(import.meta.dirname, '../../src/cli.ts'), 'check', '--old', await board('base'), '--new', await board('ignores'), '--route', '/', '--only', 'drawing', '--no-cache'], { cwd, timeoutMs: 300_000 });
+		assert.equal(run.status, 1, run.stdout + run.stderr);
+		assert.match(run.stdout, /only the drawing journey compared \(--only drawing\)/);
+		const report = JSON.parse(await readFile(join(cwd, '.migrate', 'report.json'), 'utf8')) as Report;
+		const route = report.routes[0]!;
+		assert.equal(route.only, 'drawing');
+		assert.deepEqual(route.failures.map((f) => [f.dimension, f.actual.replace(/[\d.]+%/, 'N%')]), [['behaviour', 'new: the canvas did not change after the drag (N% of the canvas differs from the old drawing)']]);
 	});
 
 	test('a full check of a board asks for the drawing journey from the old load alone, and reports it beside the other rows', async () => {

@@ -251,7 +251,7 @@ It is a `behaviour` row, `drawing: click button "Rectangle", then drag from (384
 canvas where the drag starts), kept changing after it, or differs from the old drawing in any pixel, with the share of
 the canvas that differs. report.html shows both canvases and where they differ, and `report.json` carries the verdict
 under the route's `drawing`. When the two old runs do not hold still or draw different pixels, the row says `could not be
-compared` with why, rather than reporting the new page. The drawing journey alone is `CheckOptions.only: 'drawing'`.
+compared` with why, rather than reporting the new page. `check --only drawing` runs the drawing journey alone (a partial run, in seconds), for a fixer to loop on.
 
 ### Widget probes: what a library's widgets do between the clicks
 
