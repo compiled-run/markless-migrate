@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 import { serve as serveCanvas, type Variant as CanvasVariant } from '../../fixtures/motion-canvas/server.ts';
+import { serve as serveDrawing, type Variant as DrawingVariant } from '../../fixtures/drawing/server.ts';
 import { serve as serveDisclosure, type Variant as DisclosureVariant } from '../../fixtures/motion-disclosure/server.ts';
 import { serve as serveModal, type Variant as ModalVariant } from '../../fixtures/motion-exit/server.ts';
 import { serve as serveTimer } from '../../fixtures/motion-timer/server.ts';
@@ -9,6 +13,7 @@ import { serve, type Variant } from '../../fixtures/motion/server.ts';
 import { pngBytes } from '../../src/check/artifacts.ts';
 import { renderHtml } from '../../src/check/html.ts';
 import { runCheck } from '../../src/check/run.ts';
+import { spawnNode } from '../spawn-node.ts';
 import type { Report } from '../../src/check/types.ts';
 
 const DESKTOP = [{ name: 'desktop', width: 1280, height: 800, isMobile: false }];
@@ -175,5 +180,73 @@ describe('motion: the transitions and animations each interaction starts, old vs
 		assert.ok(failure, JSON.stringify(low.routes[0]!.motion?.canvases));
 		assert.match(failure.actual, /^new: [\d.]+% of the canvas differs from the best-matching old frame/);
 		assert.equal(low.routes[0]!.motion?.canvases?.[0]?.verdict, 'differs');
+	});
+});
+
+describe('drawing: the same drag on the page main canvas, old vs new', { concurrency: 3 }, () => {
+	let browser: Browser;
+	const servers: { close(): void }[] = [];
+	const board = async (variant: DrawingVariant) => {
+		const { origin, server } = await serveDrawing(variant);
+		servers.push(server);
+		return origin;
+	};
+	before(async () => {
+		browser = await chromium.launch();
+	});
+	after(async () => {
+		for (const s of servers) s.close();
+		await browser?.close();
+	});
+	const draw = async (oldVariant: DrawingVariant, newVariant: DrawingVariant) => (await runCheck({ oldOrigin: await board(oldVariant), newOrigin: await board(newVariant), routes: ['/'], browser, viewports: DESKTOP, only: 'drawing' })).routes[0]!;
+	const drawingRows = (route: Report['routes'][number]) => route.failures.filter((f) => f.check.startsWith('drawing: '));
+
+	test('the same board against itself draws the same rectangle: the tool after the chosen one is picked, two old runs agree, no row', async () => {
+		const route = await draw('base', 'base');
+		assert.equal(route.only, 'drawing');
+		assert.equal(route.drawing?.verdict, 'same', JSON.stringify(route.drawing));
+		assert.match(route.drawing!.journey, /^click button "Rectangle", then drag from \(\d+, \d+\) to \(\d+, \d+\) on the canvas at \(0, 0\) 1280x800$/);
+		assert.deepEqual(route.drawing!.tried, ['a drag with the tool the page starts with: the canvas did not change', 'button "Rectangle", then a drag: the canvas changed']);
+		assert.ok(route.drawing!.oldChanged! > 0, JSON.stringify(route.drawing));
+		assert.deepEqual(drawingRows(route), []);
+	});
+
+	test('a board that ignores the drag is red as a behaviour row that says the canvas did not change, with both canvases', async () => {
+		const route = await draw('base', 'ignores');
+		const [row, ...more] = drawingRows(route);
+		assert.ok(row && !more.length, JSON.stringify(route.failures));
+		assert.equal(row.dimension, 'behaviour');
+		assert.match(row.expected, /^old: the drag changes [\d.]+% of the canvas, the same on two runs$/);
+		assert.match(row.actual, /^new: the canvas did not change after the drag \([\d.]+% of the canvas differs from the old drawing\)$/);
+		assert.equal(route.dimensions.behaviour, 'fail');
+		const shot = route.shots.find((s) => s.label === row.check);
+		assert.ok(shot && shot.diff && shot.regions.length, 'old and new canvases and where they differ are in the report');
+		assert.equal(route.drawing?.verdict, 'differs');
+	});
+
+	test('a board whose drawing keeps moving after the drag could not be compared, rather than reported as a difference', async () => {
+		const route = await draw('animated', 'animated');
+		const [row] = drawingRows(route);
+		assert.ok(row, JSON.stringify(route.failures));
+		assert.match(row.actual, /^could not be compared: the old page's canvas was still changing frame to frame after the drag/);
+		assert.equal(route.drawing?.verdict, 'not compared');
+	});
+
+	test('check --only drawing runs the journey alone from the command line: the board that ignores the drag is red in behaviour only', async () => {
+		const cwd = await mkdtemp(join(tmpdir(), 'mm-drawing-'));
+		const run = await spawnNode([join(import.meta.dirname, '../../src/cli.ts'), 'check', '--old', await board('base'), '--new', await board('ignores'), '--route', '/', '--only', 'drawing', '--no-cache'], { cwd, timeoutMs: 300_000 });
+		assert.equal(run.status, 1, run.stdout + run.stderr);
+		assert.match(run.stdout, /only the drawing journey compared \(--only drawing\)/);
+		const report = JSON.parse(await readFile(join(cwd, '.migrate', 'report.json'), 'utf8')) as Report;
+		const route = report.routes[0]!;
+		assert.equal(route.only, 'drawing');
+		assert.deepEqual(route.failures.map((f) => [f.dimension, f.actual.replace(/[\d.]+%/, 'N%')]), [['behaviour', 'new: the canvas did not change after the drag (N% of the canvas differs from the old drawing)']]);
+	});
+
+	test('a full check of a board asks for the drawing journey from the old load alone, and reports it beside the other rows', async () => {
+		const report = await runCheck({ oldOrigin: await board('base'), newOrigin: await board('ignores'), routes: ['/'], browser, viewports: DESKTOP });
+		const route = report.routes[0]!;
+		assert.equal(route.drawing?.verdict, 'differs', JSON.stringify(route.drawing));
+		assert.equal(drawingRows(route).length, 1, JSON.stringify(route.failures));
 	});
 });

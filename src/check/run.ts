@@ -53,11 +53,13 @@ import { observeDialogs } from './dialogs.ts';
 import { checkNavigation, type NavigationOptions, type NavigationResult } from './nav-parity.ts';
 import { contractLines, type NetworkRecord } from './network.ts';
 import { observeProbes, type ProbeOptions, type SharedProbe } from './probes.ts';
+import { observeDrawing } from './drawing.ts';
+import type { DrawingRow } from './drawing-compare.ts';
 import { CheckProgress } from './progress.ts';
 import { measurePsi, psiKey } from './psi.ts';
 import { applyLoads, asRole, embedsOnly, finishReport, jsonReport, loadable, outOfPart, roleCompared, routeOutcome, templateGroups, withTemplate, type RunEvent, type RunHeader } from './report-judge.ts';
 import { checkResponsiveness, type ResponsivenessOptions } from './responsiveness.ts';
-import { deadlineResult, destructiveCoverage, loadTimeout, partialResult, probesOnly, roleCheck, stopped, unreachableAlike, unreachableTried, type Deadline, type JourneysRow, type RouteContext, type RouteStages } from './route-judge.ts';
+import { deadlineResult, destructiveCoverage, drawingOnly, loadTimeout, partialResult, probesOnly, roleCheck, stopped, unreachableAlike, unreachableTried, type Deadline, type JourneysRow, type RouteContext, type RouteStages } from './route-judge.ts';
 import { selfUrlFailures } from './self-urls.ts';
 import { CHECK_AFTER_ANSWER_MS, CHECK_RUN_TIMEOUT_MS, measureRoutesNetwork } from './slow-network.ts';
 import { DEFAULT_NAV_LAYOUTS, measureNavTiming, navTimedRoutes } from './nav-timing.ts';
@@ -135,8 +137,8 @@ export interface CheckOptions {
 	readonly navigation?: NavigationOptions;
 	/** Lighthouse's mobile page load (FCP, LCP, Speed Index, TBT, CLS and the score), a median of several runs per side, after every other check so nothing else competes for the machine. */
 	readonly load?: LoadOptions;
-	/** `load`: only page load is measured, after nothing else; `embeds`: only the embed step runs, on each page route; `probes`: only the widget probes and the moved clock; every other dimension is skipped. */
-	readonly only?: 'load' | 'embeds' | 'probes';
+	/** `load`: only page load is measured, after nothing else; `embeds`: only the embed step runs, on each page route; `probes`: only the widget probes and the moved clock; `drawing`: only the drawing journey; every other dimension is skipped. */
+	readonly only?: 'load' | 'embeds' | 'probes' | 'drawing';
 	/** The widget probes (probes.ts) and the moved-clock look (clock-shift.ts) on each page route; left out when absent. */
 	readonly probes?: Omit<ProbeOptions, 'shared'>;
 	/** Control parity (control-parity.ts) with the widget probes: controls at each width and their boxes, hit points, pop-up places (in WebKit too with `webkit`), pop-up motion, keys and field input. */
@@ -451,6 +453,7 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 		clock: () => checkClock(browser, later(), route, viewport),
 		probes: ({ notify, prefixes }) => observeProbes(browser, later(), route, viewport, notify, watched.probes, prefixes),
 		parity: ({ film, webkit }) => observeControlParity(browser, later(), route, viewport, { ...watched.controls, webkit: webkit ? watched.controls?.webkit : undefined, film }),
+		drawing: () => observeDrawing(browser, later(), route, viewport),
 		touch: ({ controls }) => observeTouch({ chromium: browser, ...(watched.touch?.webkit ? { webkit: watched.touch.webkit } : {}) }, later(), route, controls, watched.touch),
 		busy: () => checkBusyCpu(watched.busyCpu!.browsers, later(), route, viewport, watched.busyCpu),
 		motion: ({ journeys }) => observeMotion(browser, later(), route, viewport, journeys, { ...watched.motion, rules: motionRules(parseRules(load().olds[0]!.pages[viewport.name]?.stylesheets ?? [])) }),
@@ -955,6 +958,25 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 					routes.push(asRole(withTemplate(groupOf, { ...result, ok: result.failures.length === 0, only: 'probes' as const }), role));
 				}
 				routes.push(...outOfPart([...endpoints], [...redirects], 'probes', role));
+				continue;
+			}
+			if (options.only === 'drawing') {
+				for (const route of allPages) {
+					let seen: { row?: DrawingRow; error?: string } = {};
+					const producers = liveProducers(browser, roleRun, roleRun, { old: [], new: [] }, route, options.viewports ?? VIEWPORTS, loginPaths);
+					const result = await drawingOnly(async (stage, request) => {
+						if (stage !== 'drawing') throw new Error(`check --only drawing asked for the ${stage} stage`);
+						const row = await producers.drawing(request as RouteStages['drawing']['request']).catch((error: Error) => {
+							seen = { error: error.message.split('\n')[0]! };
+							throw error;
+						});
+						seen = { row };
+						return row;
+					}, routeContext(roleRun, route, role, options, false));
+					await event({ kind: 'drawing only', ...(role ? { role } : {}), route, ...seen });
+					routes.push(asRole(withTemplate(groupOf, { ...result, ok: result.failures.length === 0, only: 'drawing' as const }), role));
+				}
+				routes.push(...outOfPart([...endpoints], [...redirects], 'drawing', role));
 				continue;
 			}
 			const oldLanding = (env: SideEnv) => (route: string) => landing(browser, env, route, (options.viewports ?? VIEWPORTS)[0]!);
