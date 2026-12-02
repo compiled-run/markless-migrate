@@ -192,7 +192,7 @@ What it wrote:
 - `components/converted/body-after.tsrx`, `body-extras.tsrx`, `document.tsrx`, `head.ts`, `heads.ts`, `lib/parts/*`.
 - `server/routing.ts` with no redirects and `robots.txt` served from `server/built/0`, plus three Next.js shims in
   `server/handlers/__next-*.ts`. The old app is not a Next.js app (tool gap 7).
-- 11 public files copied byte for byte (the Assistant fonts, icons, `manifest.webmanifest`, `sitemap.xml`, the old
+- 11 public files copied byte for byte (four files named as Assistant fonts that are not fonts, see tool gap 9; icons, `manifest.webmanifest`, `sitemap.xml`, the old
   build's used CSS) and the cut stylesheets under `public/_converted/styles/`. One of the copied files is
   `public/assets/bundler-helpers-CEDABylm.js`, 1.3 kB of the old build's Vite loader code. The port's HTML
   preloads it (`<link rel="modulepreload" href="/assets/bundler-helpers-CEDABylm.js">`) (tool gap 7).
@@ -316,3 +316,9 @@ on 0.15.0 because this pass used `excalidraw-app/` as the source; the migrator c
 8. **Taps on phones are not answered** (follows from gap 1, `src/check/` touch replays). 154 rows read "answers a
    mouse click but not a tap", on both the iPhone (WebKit) and Android (Chromium) replays. These go away only when
    the controls have real handlers.
+
+9. **A page served in place of a missing file is copied as that file** (`src/convert/` asset copy). The old page asks
+   for `./Assistant-Bold.woff2`, `-Medium`, `-Regular` and `-SemiBold` under `/assets/`, which the upstream build
+   does not contain (only `Assistant-Regular.woff2` exists, at the root). The local server answers unknown paths
+   with `index.html`, and convert saved those four HTML answers as `public/assets/Assistant-*.woff2` and reported
+   `"missing": []`. `file` reports each as "HTML document text". Found by the audit after the pass, not by check.
