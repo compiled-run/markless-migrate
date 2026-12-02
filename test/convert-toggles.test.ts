@@ -482,3 +482,16 @@ test('a checkbox that loaded mixed starts with no value and shows its mixed mark
 	assert.match(out, /@if \(tg0 === null\) \{ <><span data-slot="checkbox-indicator"><svg data-minus=""><\/svg><\/span><\/> \} @else \{ @if \(tg0\) \{ <><span data-slot="checkbox-indicator"><svg data-check=""><\/svg><\/span><\/> \} @else \{ <><\/> \} \}/);
 	assert.match(out, /<input type="checkbox" aria-hidden="true" checked=\{tg0 === true\}/);
 });
+
+test("a container whose children a choice adds and removes keeps the children it loaded with as the page's, each shown in the states that hold it, and what a state added where it put it", () => {
+	const doc = parseDocument('<body><main><div role="group"><button role="radio" aria-checked="true">Pick</button><button role="radio" aria-checked="false">Box</button></div><p>Pick a tool</p></main></body>');
+	const [a, b] = [...walk(body(doc))].filter((el) => attr(el, 'role') === 'radio') as [Element, Element];
+	const main = find(body(doc), (el) => el.tagName === 'main')!;
+	const state = (checked: boolean) => ({ attrs: { role: 'radio', 'aria-checked': String(checked) }, inner: '' });
+	const plan = new CheckablePlan();
+	const ui = { sig: 'main', nth: 0, loaded: ['div', 'p'], states: { '0': { attrs: {}, inner: '', held: [0, 1] }, '1': { attrs: {}, inner: '', held: [0, '<aside>Stroke</aside>'] } } };
+	plan.add(body(doc), [{ kind: 'radio', controls: [{ sig: 'a', nth: 0, role: 'radio', initial: true, on: state(true), off: state(false) }, { sig: 'b', nth: 0, role: 'radio', initial: false, on: state(true), off: state(false) }], dependents: [ui] }], (sig) => ({ a, b, main })[sig as 'a' | 'b' | 'main'], (h) => h);
+	const out = emitElement(body(doc), { bind: (el) => plan.bind(el) });
+	assert.match(out, /<main><div role="group"><button role="radio" aria-checked=\{rg0 === 0 \? "true" : "false"\}.*?>Pick<\/button>/, 'the controls stay the page\'s, bound');
+	assert.match(out, /<\/div>@if \(rg0 === 0\) \{ <><p>Pick a tool<\/p><\/> \}@if \(rg0 === 1\) \{ <><aside>Stroke<\/aside><\/> \}<\/main>/);
+});
