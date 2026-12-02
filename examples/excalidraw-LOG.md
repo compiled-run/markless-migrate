@@ -378,3 +378,98 @@ interactive canvas, opens the properties panel, enables Undo and changes the hin
 new-element canvas, so the result is the same but costs more per frame on a full scene. Nothing is saved: after a
 reload the port's canvas is empty and the original's keeps both rectangles (slice 5). No grid, snapping, frames or
 other tools yet.
+
+## 2026-12-02: every drawing tool, selection, and the same random numbers as the original
+
+**What works now.** All the toolbar's drawing tools draw as in the original: rectangle, diamond and ellipse; arrow and
+line, by a drag or point by point (a click per point, Escape to finish; Enter, a click on the last point and closing a
+line's loop also finish, untested); the pen; text (a click opens a text box in Excalifont, Escape or clicking away commits it, an
+empty one is dropped); the eraser (the trail fades what it crosses, release erases it); the hand (drag to pan). Each
+tool is chosen by its letter or number (Tools.tsx's keys, `h` and `e` switch back on a second press) or its toolbar
+button, and the pressed button and canvas cursor follow. The lock button (or Q) keeps a tool chosen after drawing.
+Selection: a click selects (the engine's hit testing), Shift adds or removes (untested), a drag moves, the handles resize, a drag on
+empty canvas box-selects, Delete or Backspace deletes, Escape clears the selection. The interactive canvas draws the
+selection outline and handles, the element being drawn is layered between the two as in the original, and the
+welcome screen leaves when a tool is chosen or the first element exists. Undo and redo (Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z,
+Ctrl+Y and the Undo and Redo buttons, enabled as their history holds entries) work through the engine's own Store and
+History. The welcome text now renders in Excalifont, which the editor loads as the original does.
+
+**How.** `deploy/excalidraw/vendor-engine.ts` now copies 190 files: the four entry points of the first slice plus
+`renderer/interactiveScene.ts`, `renderer/renderNewElementScene.ts`, `eraser/index.ts`, `fonts/Excalifont/index.ts`
+(and its seven woff2 files) and `packages/history`. Two upstream modules are where that graph meets React or jotai:
+`reactUtils.ts` (React's `unstable_batchedUpdates` and version, imported by the trail animation) and `editor-jotai.ts`
+(jotai, imported by `i18n.ts`, which the scrollbars import). The script replaces exactly those two with stand-ins kept
+in `excalidraw-markless/vendor-shims/` (same exports: no batching needed, throttling as upstream decides it, a plain
+value store with the `atom` calls i18n makes; the React hooks throw) and records them in `SOURCE.json` under
+`replaced`; it still fails if anything else reaches React, react-dom, jotai or a `.tsx` file. Every other file is the
+commit's bytes. `textWysiwyg.tsx` and `App.*.ts` stay out: they import the React action panels. The 58 locale files
+`i18n.ts` can load come along (2 MB of the 4 MB in `vendor/`); the build splits each into its own chunk that this page
+never fetches. The engine is now four chunks the page fetches when the canvases are shown: 345 kB (124 kB gzipped).
+
+The controller is `parts/excalidraw/`: `editor.ts` (the part, the pointer session as handleCanvasPointerDown sets it
+up, keys), `render.ts` (the three canvases), `toolbar.ts` (Tools.tsx's keys, setActiveTool, toggleLock, the page's
+look of the tool), `shape.ts`, `linear.ts`, `freedraw.ts`, `text.ts`, `eraser.ts`, `hand.ts`, `selection.ts`,
+`finalize.ts` (actionFinalize's perform) and `history.ts`. Each is App.tsx's glue for that tool calling the engine's
+functions; no engine logic is rewritten. The Part interface is unchanged: a pointer session adds window listeners on
+pointer down, as App.tsx does, with the move throttled to a frame by the engine's own `throttleRAF`, and the part adds
+the canvas's own hover listener when it mounts. The editor's text box is a reduced textWysiwyg (position, font, colour,
+Escape and blur to commit); the original's is React-bound through its action imports. Markless owns every node of the page it
+renders (the migrator's parts guard test fails a part that inserts or removes one), so the three things the original
+adds to its page at run time stay off it: the new-element canvas is drawn off the page and composited onto the static
+canvas right after the static scene (the same layering, and the same pixels once the element is done; while dragging,
+the static canvas's own pixels include the element), and the text box and the eraser trail's SVG layer sit under
+`<html>`, fixed over the canvas.
+
+**The random numbers.** Every element's hand-drawn wobble comes from roughjs's `Random` seeded with `Date.now()` in
+`common/random.ts`, one shared stream that element seeds, version nonces (each mutation), scene nonces (each scene
+update) and the undo history's deltas all draw from. A test that freezes the clock and `Math.random` the same way on
+both pages gives the same drawing only if the port draws from that stream in the same order. Tracing which call drew
+each number on both pages (the caller of roughjs's `next` for every number of the stream) found the port two numbers
+short before the second element: the original's scene is replaced once at load (`initializeScene` calls `updateScene`,
+one scene nonce), and on every captured change its Store computes a history delta that draws one number per added or
+removed element. The port now does both, as the original does: the scene is replaced once when the editor starts, and
+the engine's Store and History are committed after every update with captures scheduled where App.tsx schedules them.
+With that, every element in the runs below gets the same seed as on the original, with no test-side alignment.
+
+**Proof.** The same Playwright input on the original (port 4560) and the port (4561) at 1280x800, clock and
+`Math.random` frozen the same way on both, then the static and interactive canvases read as PNGs and compared with
+pixelmatch (threshold 0.1, 1,024,000 pixels each):
+
+| Input | Static canvas | Interactive canvas |
+| --- | --- | --- |
+| R, drag; R, drag again (two rectangles) | 0 | 0 |
+| D, drag (diamond) | 0 | 0 |
+| O, drag (ellipse) | 0 | 0 |
+| A, drag (arrow) | 0 | 0 |
+| L, drag (line) | 0 | 0 |
+| P, a curved stroke (pen) | 0 | 0 |
+| T, click, type "Hello", Escape | 0 | 0 |
+| L, three clicks with moves between, Escape (line point by point) | 0 | 0 |
+| rectangle, click empty canvas, click its edge (select) | 0 | 0 |
+| rectangle, drag its edge (move) | 0 | 0 |
+| rectangle, drag its bottom-right handle (resize) | 0 | 0 |
+| rectangle, Delete | 0 | 0 |
+| two rectangles, a box drag around both | 0 | 0 |
+| rectangle, E, drag across its edge (erase) | 0 | 0 |
+| rectangle, H, drag (pan) | 0 | 0 |
+| Q, two rectangles (tool stays rectangle) | 0 | 0 |
+| click the Diamond button, drag | 0 | 0 |
+| rectangle, Escape | 0 | 0 |
+| two rectangles, Cmd+Z | 0 | 0 |
+| rectangle, Cmd+Z, Shift+Cmd+Z | 0 | 0 |
+
+The chosen toolbar button matched after each input. The migrator's drawing journey (PR #772, branch
+`check/drawing-journey`, run unmodified from its own worktree with `check --only drawing --no-cache`: click Rectangle,
+drag (384,240) to (624,400)) reports `"verdict": "same", "differs": 0`; on the first slice it reported 0.2%.
+
+**What still differs or is missing.** Screenshots of both pages show the canvases the same and these differences: the
+original opens its properties panel (stroke, background, sloppiness, layers, actions) for a selection; the port shows
+none. The hint line under the toolbar keeps its first text on the port; the original changes it with the tool and the
+selection. On the port the Undo and Redo buttons are enabled when they should be but keep their disabled look: the cut
+stylesheet holds only the rules the captured first screen matched. Nothing is saved, so a reload empties the port's
+canvas (the original keeps the drawing in local storage). Not ported, or not checked, yet: editing a line's points and its midpoint
+handles (the line editor's pointer down), rotation by its handle (drawn, and routed through the same `transformElements`
+call as resizing, but untested), arrow labels and binding to shapes beyond what the engine's binding call does
+on its own, snapping, grid, frames, groups, image, sticky note, laser, lasso, double-click to edit text, text inside
+shapes, copy and paste, alt-drag duplicate, context menu, zoom and scroll by wheel, menus, theme, the eraser's own
+cursor (the port shows a crosshair), and touch and pen input.

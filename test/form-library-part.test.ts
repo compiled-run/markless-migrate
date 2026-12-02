@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as z from 'zod';
 import { tanstackEngine } from '../parts/form-tanstack.ts';
-import { begin, choose, drag, end, toolForKey, type DrawnElement, type Editor, type Engine, type EngineScene } from '../parts/excalidraw/editor.ts';
 import { fieldsOf, formAct, formValues, initialState, issuesByField, type FormAction, type FormLibrary, type FormSpec, type FormState, type Issue, type Validate } from '../parts/form-library.ts';
 
 // shadcn's form demos, with the schemas their pages validate with; each sequence and what each field showed after every
@@ -156,102 +155,4 @@ test('TanStack Form\'s list validated on blur: a field shows the errors a blur f
 		[{ k: 'blur', field: 'emails.0.address' }, 'V | '],
 		[{ k: 'reset' }, ''],
 	]);
-});
-
-// Excalidraw's editor part, with an engine that records what the controller asks of it.
-const calls: [string, unknown][] = [];
-const fakeScene = (): EngineScene & { elements: DrawnElement[] } => {
-	const scene = {
-		elements: [] as DrawnElement[],
-		insertElement: (el: DrawnElement) => void scene.elements.push(el),
-		mutateElement: (el: DrawnElement, updates: object) => Object.assign(el, updates),
-		replaceAllElements: (els: readonly DrawnElement[]) => void (scene.elements = [...els]),
-		getElementsIncludingDeleted: () => scene.elements,
-		getNonDeletedElementsMap: () => new Map(scene.elements.map((el) => [el.id, el])),
-	};
-	return scene;
-};
-const engine = {
-	newElement: (options: object) => ({ id: 'a', width: 0, height: 0, ...options }) as DrawnElement,
-	dragNewElement: (options: { newElement: DrawnElement; x: number; y: number; originX: number; originY: number }) => {
-		calls.push(['drag', options]);
-		Object.assign(options.newElement, { width: options.x - options.originX, height: options.y - options.originY });
-	},
-	getNormalizedDimensions: (el: DrawnElement) => ({ x: el.x, y: el.y, width: Math.abs(el.width), height: Math.abs(el.height) }),
-	isInvisiblySmallElement: (el: DrawnElement) => el.width === 0 && el.height === 0,
-	isUsingAdaptiveRadius: (type: string) => type === 'rectangle',
-	getStrokeWidthByKey: () => 2,
-	viewportCoordsToSceneCoords: ({ clientX, clientY }: { clientX: number; clientY: number }, s: { offsetLeft: number; offsetTop: number }) => ({ x: clientX - s.offsetLeft, y: clientY - s.offsetTop }),
-	getGridPoint: (x: number, y: number) => [x, y] as const,
-	shouldMaintainAspectRatio: () => false,
-	shouldResizeFromCenter: () => false,
-	ROUNDNESS: { ADAPTIVE_RADIUS: 3, PROPORTIONAL_RADIUS: 2 },
-} as unknown as Engine;
-
-const button = (tool: string, pressed: boolean) => {
-	const classes = new Set(pressed ? ['ToolIcon--checked'] : []);
-	const attrs = new Map([['data-testid', `toolbar-${tool}`], ['aria-pressed', String(pressed)]]);
-	return { attrs, classes, getAttribute: (n: string) => attrs.get(n) ?? null, setAttribute: (n: string, v: string) => void attrs.set(n, v), classList: { toggle: (c: string, on: boolean) => void (on ? classes.add(c) : classes.delete(c)) } };
-};
-const editorFor = () => {
-	const buttons = [button('selection', true), button('rectangle', false)];
-	const ed: Editor = {
-		container: { querySelectorAll: () => buttons } as unknown as HTMLElement,
-		canvas: {} as HTMLCanvasElement,
-		interactive: { style: { cursor: '' } } as unknown as HTMLCanvasElement,
-		tool: 'selection',
-		engine,
-		scene: fakeScene(),
-		state: { zoom: { value: 1 }, scrollX: 0, scrollY: 0, offsetLeft: 10, offsetTop: 20, width: 800, height: 600, currentItemRoundness: 'round', currentItemStrokeWidthKey: 'medium', currentItemStrokeColor: '#1e1e1e', activeTool: { type: 'selection' }, selectedElementIds: {} },
-	};
-	return { ed, buttons };
-};
-const pointer = (clientX: number, clientY: number) => ({ clientX, clientY, shiftKey: false, altKey: false }) as MouseEvent;
-
-test('R and 2 choose the rectangle, V and 1 the selection; a modifier or another key chooses nothing', () => {
-	const key = (k: string, mods: Partial<KeyboardEvent> = {}) => toolForKey({ key: k, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods });
-	assert.equal(key('r'), 'rectangle');
-	assert.equal(key('R'), 'rectangle');
-	assert.equal(key('2'), 'rectangle');
-	assert.equal(key('v'), 'selection');
-	assert.equal(key('1'), 'selection');
-	assert.equal(key('r', { metaKey: true }), undefined);
-	assert.equal(key('x'), undefined);
-});
-
-test('choosing a tool presses its toolbar button only, and a drawing tool shows the crosshair', () => {
-	const { ed, buttons } = editorFor();
-	choose(ed, 'rectangle');
-	assert.deepEqual(buttons.map((b) => [b.attrs.get('aria-pressed'), b.classes.has('ToolIcon--checked')]), [['false', false], ['true', true]]);
-	assert.equal(ed.interactive.style.cursor, 'crosshair');
-	assert.deepEqual(ed.state!.activeTool, { type: 'rectangle' });
-	choose(ed, 'selection');
-	assert.equal(ed.interactive.style.cursor, '');
-});
-
-test('a drag with the rectangle tool makes one rectangle in scene coordinates, selects it and goes back to selection', () => {
-	const { ed, buttons } = editorFor();
-	assert.equal(begin(ed, pointer(110, 120)), undefined, 'the selection tool draws nothing');
-	choose(ed, 'rectangle');
-	const drawing = begin(ed, pointer(110, 120))!;
-	assert.deepEqual({ type: drawing.element.type, x: drawing.element.x, y: drawing.element.y }, { type: 'rectangle', x: 100, y: 100 });
-	assert.deepEqual((drawing.element as unknown as { roundness: unknown }).roundness, { type: 3 });
-	drag(ed, pointer(310, 220));
-	assert.deepEqual(calls.at(-1)![1], { ...(calls.at(-1)![1] as object), originX: 100, originY: 100, x: 300, y: 200, width: 200, height: 100, zoom: 1, informMutation: false });
-	end(ed);
-	const scene = ed.scene as ReturnType<typeof fakeScene>;
-	assert.deepEqual(scene.elements.map((el) => [el.type, el.x, el.y, el.width, el.height]), [['rectangle', 100, 100, 200, 100]]);
-	assert.deepEqual(ed.state!.selectedElementIds, { a: true });
-	assert.equal(ed.tool, 'selection');
-	assert.equal(buttons[0]!.attrs.get('aria-pressed'), 'true');
-	assert.equal(ed.drawing, undefined);
-});
-
-test('a click without a drag leaves no element and keeps the tool', () => {
-	const { ed } = editorFor();
-	choose(ed, 'rectangle');
-	begin(ed, pointer(50, 50));
-	end(ed);
-	assert.equal((ed.scene as ReturnType<typeof fakeScene>).elements.length, 0);
-	assert.equal(ed.tool, 'rectangle');
 });

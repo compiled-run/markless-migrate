@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { hitsCommonBounds } from '../parts/excalidraw/selection.ts';
+import type { Editor } from '../parts/excalidraw/state.ts';
+import { setActiveTool, showTool, toggleLock, toolForKey } from '../parts/excalidraw/toolbar.ts';
+
+// Excalidraw's editor part: the glue between the page and the engine, with an engine that does what appState.ts's
+// updateActiveTool and selection.ts's makeNextSelectedElementIds do, and a page reduced to the elements the part touches.
+const engine = {
+	updateActiveTool: (state: { activeTool: object }, tool: object) => ({ ...state.activeTool, lastActiveTool: null, locked: false, ...tool }),
+	makeNextSelectedElementIds: (ids: object) => ids,
+	getCommonBounds: (els: { x: number; y: number; width: number; height: number }[]) => [Math.min(...els.map((e) => e.x)), Math.min(...els.map((e) => e.y)), Math.max(...els.map((e) => e.x + e.width)), Math.max(...els.map((e) => e.y + e.height))],
+	CURSOR_TYPE: { GRAB: 'grab', CROSSHAIR: 'crosshair' },
+	DEFAULT_COLLISION_THRESHOLD: 10,
+	DEFAULT_TRANSFORM_HANDLE_SPACING: 2,
+};
+
+function element(attrs: Record<string, string>, hidden = false) {
+	const classes = new Set<string>();
+	return { attrs: new Map(Object.entries(attrs)), classes, style: { display: hidden ? 'none' : '' }, getAttribute(n: string) { return this.attrs.get(n) ?? null; }, setAttribute(n: string, v: string) { this.attrs.set(n, v); }, toggleAttribute(n: string, on: boolean) { if (on) this.attrs.set(n, ''); else this.attrs.delete(n); }, classList: { toggle: (c: string, on: boolean) => void (on ? classes.add(c) : classes.delete(c)) } };
+}
+
+function editorWith(elements: number) {
+	const buttons = ['lock', 'hand', 'selection', 'rectangle', 'eraser'].map((t) => element({ 'data-testid': `toolbar-${t}`, 'aria-pressed': 'false' }));
+	const welcome = [element({ class: 'welcome-screen-center' })];
+	const history = [element({ 'data-testid': 'button-undo', disabled: '' }), element({ 'data-testid': 'button-redo', disabled: '' })];
+	let paints = 0;
+	const ed = {
+		container: { querySelectorAll: (s: string) => (s.startsWith('button') ? buttons : welcome), querySelector: (s: string) => history.find((b) => s.includes(b.getAttribute('data-testid')!)) },
+		interactive: { style: { cursor: '' } },
+		e: engine,
+		scene: { getElementsIncludingDeleted: () => Array.from({ length: elements }) },
+		state: { activeTool: { type: 'selection', locked: false, lastActiveTool: null }, selectedElementIds: { a: true }, selectedLinearElement: null },
+		history: { isUndoStackEmpty: elements === 0, isRedoStackEmpty: true },
+		store: { scheduleCapture() {} },
+		toolChanged: () => showTool(ed as unknown as Editor),
+		repaint: () => void paints++,
+	};
+	return { ed: ed as unknown as Editor & typeof ed, buttons, welcome, history, paints: () => paints };
+}
+
+const pressed = (buttons: ReturnType<typeof element>[]) => buttons.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.getAttribute('data-testid'));
+
+test("each tool's letter and number choose it as Tools.tsx binds them; a modifier or an unbound key chooses nothing", () => {
+	const key = (k: string, mods: Partial<KeyboardEvent> = {}) => toolForKey({ key: k, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods });
+	assert.deepEqual(['v', '1', 'R', '2', 'd', '3', 'o', '4', 'a', '5', 'l', '6', 'p', 'x', '7', 't', '8', 'e', '0', 'h'].map((k) => key(k)), ['selection', 'selection', 'rectangle', 'rectangle', 'diamond', 'diamond', 'ellipse', 'ellipse', 'arrow', 'arrow', 'line', 'line', 'freedraw', 'freedraw', 'freedraw', 'text', 'text', 'eraser', 'eraser', 'hand']);
+	assert.equal(key('r', { metaKey: true }), undefined);
+	assert.equal(key('r', { shiftKey: true }), undefined);
+	assert.equal(key('z'), undefined);
+});
+
+test('choosing a tool presses its button only, sets the cursor, clears the selection and hides the welcome screen', () => {
+	const { ed, buttons, welcome } = editorWith(0);
+	showTool(ed);
+	assert.equal(welcome[0]!.style.display, '');
+	setActiveTool(ed, 'rectangle');
+	assert.deepEqual(pressed(buttons), ['toolbar-rectangle']);
+	assert.ok(buttons[3]!.classes.has('ToolIcon--checked'));
+	assert.equal(ed.interactive.style.cursor, 'crosshair');
+	assert.deepEqual(ed.state.selectedElementIds, {});
+	assert.equal(welcome[0]!.style.display, 'none');
+	setActiveTool(ed, 'selection');
+	assert.equal(welcome[0]!.style.display, '', 'nothing drawn yet: the welcome screen comes back with the selection tool');
+	assert.equal(ed.interactive.style.cursor, '');
+});
+
+test('a toggle tool chosen again by its key goes back to the tool before it; the lock keeps a tool and unlocking returns to selection', () => {
+	const { ed, buttons } = editorWith(1);
+	setActiveTool(ed, 'rectangle');
+	setActiveTool(ed, 'hand', true);
+	assert.equal(ed.state.activeTool.type, 'hand');
+	assert.equal(ed.interactive.style.cursor, 'grab');
+	setActiveTool(ed, 'hand', true);
+	assert.equal(ed.state.activeTool.type, 'rectangle');
+	toggleLock(ed);
+	assert.deepEqual(pressed(buttons), ['toolbar-lock', 'toolbar-rectangle']);
+	toggleLock(ed);
+	assert.equal(ed.state.activeTool.type, 'selection');
+	assert.deepEqual(pressed(buttons), ['toolbar-selection']);
+});
+
+test('the undo and redo buttons are enabled exactly when their history stacks hold an entry', () => {
+	const { ed, history } = editorWith(1);
+	showTool(ed);
+	assert.deepEqual(history.map((b) => b.attrs.has('disabled')), [false, true]);
+});
+
+test('a press within the padded common bounds of a multiple selection hits it; a lone element has no common bounds', () => {
+	const { ed } = editorWith(2);
+	const box = [{ x: 100, y: 100, width: 50, height: 50 }, { x: 200, y: 200, width: 50, height: 50 }];
+	Object.assign(ed.state, { zoom: { value: 1 } });
+	assert.equal(hitsCommonBounds(ed, { x: 180, y: 180 }, box), true);
+	assert.equal(hitsCommonBounds(ed, { x: 87, y: 100 }, box), true);
+	assert.equal(hitsCommonBounds(ed, { x: 85, y: 100 }, box), false);
+	assert.equal(hitsCommonBounds(ed, { x: 120, y: 120 }, box.slice(0, 1)), false);
+});

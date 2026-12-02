@@ -1,0 +1,120 @@
+// What every piece of the editor shares: the engine's names, the editor's state (App.tsx's fields) and a pointer session.
+
+/** The names the controller calls from Excalidraw's packages; the port's engine module exports exactly these. */
+export const ENGINE_NAMES = [
+	'Scene', 'Renderer', 'LinearElementEditor', 'EraserTrail', 'rough', 'Excalifont',
+	'getDefaultAppState', 'updateActiveTool', 'renderStaticScene', 'renderInteractiveScene', 'renderNewElementScene', 'getSelectionColor',
+	'newElement', 'newLinearElement', 'newArrowElement', 'newFreeDrawElement', 'newTextElement', 'newElementWith', 'dragNewElement',
+	'getNormalizedDimensions', 'isInvisiblySmallElement', 'isUsingAdaptiveRadius', 'isLinearElement', 'isTextElement', 'isBindingElement', 'isElbowArrow',
+	'hitElementItself', 'hitElementBoundingBox', 'hitElementBoundingBoxOnly', 'hasBoundingBox', 'getElementWithTransformHandleType', 'getTransformHandleTypeFromCoords',
+	'getResizeOffsetXY', 'getResizeArrowDirection', 'transformElements', 'dragSelectedElements', 'getDragOffsetXY', 'getCommonBounds',
+	'getElementsWithinSelection', 'getSelectedElements', 'isSomeElementSelected', 'makeNextSelectedElementIds', 'deepCopyElement', 'getCursorForResizingElement',
+	'bindOrUnbindBindingElement', 'refreshTextDimensions', 'getMinTextElementWidth', 'getLineHeightInPx', 'getLineHeight', 'getFontString',
+	'ROUNDNESS', 'ARROW_TYPE', 'CURSOR_TYPE', 'DEFAULT_STROKE_STREAMLINE', 'DEFAULT_COLLISION_THRESHOLD', 'DRAGGING_THRESHOLD', 'MINIMUM_ARROW_SIZE', 'TEXT_AUTOWRAP_THRESHOLD',
+	'getGridPoint', 'getStrokeWidthByKey', 'shouldMaintainAspectRatio', 'shouldResizeFromCenter', 'shouldRotateWithDiscreteAngle', 'viewportCoordsToSceneCoords', 'sceneCoordsToViewportCoords',
+	'throttleRAF', 'createUserAgentDescriptor', 'pointFrom', 'pointDistance',
+	'isLineElement', 'isFreeDrawElement', 'isPathALoop', 'isValidPolygon', 'arrayToMap', 'DEFAULT_STROKE_STREAMLINE_PRECISE', 'DEFAULT_TRANSFORM_HANDLE_SPACING', 'LINE_CONFIRM_THRESHOLD',
+	'KEYS', 'Store', 'History', 'CaptureUpdateAction', 'orderByFractionalIndex', 'isShallowEqual',
+] as const;
+
+// The engine is Excalidraw's own TypeScript, typed in the port; here its values pass through untyped.
+export type Engine = Readonly<Record<(typeof ENGINE_NAMES)[number], any>>;
+export type El = any;
+export type AppState = Record<string, any>;
+
+/** What App.tsx keeps for one pointer press (initialPointerDownState), as far as these tools read it. */
+export interface Press {
+	readonly origin: { x: number; y: number };
+	readonly originInGrid: { x: number; y: number };
+	readonly lastCoords: { x: number; y: number };
+	readonly originalElements: Map<string, El>;
+	readonly resize: { handleType: string | false; isResizing: boolean; offset: { x: number; y: number }; arrowDirection: string; center: { x: number; y: number } };
+	readonly hit: { element: El | null; allHitElements: El[]; wasAddedToSelection: boolean; hasHitCommonBoundingBoxOfSelectedElements: boolean };
+	readonly drag: { hasOccurred: boolean; offset: { x: number; y: number } | null; origin: { x: number; y: number }; blockDragging: boolean };
+	readonly boxSelection: { hasOccurred: boolean };
+	readonly withCmdOrCtrl: boolean;
+}
+
+/** A tool's answer to a press: what it does as the pointer moves and when it is released. */
+export interface Session {
+	move?(event: PointerEvent, coords: { x: number; y: number }): void;
+	up?(event: PointerEvent): void;
+}
+
+export interface Editor {
+	readonly container: HTMLElement;
+	readonly canvas: HTMLCanvasElement;
+	readonly interactive: HTMLCanvasElement;
+	readonly e: Engine;
+	readonly scene: El;
+	readonly renderer: El;
+	readonly rc: El;
+	/** The app as the engine's functions that take one read it (LinearElementEditor, renderInteractiveScene, EraserTrail). */
+	readonly host: El;
+	state: AppState;
+	store?: El;
+	history?: El;
+	newCanvas?: HTMLCanvasElement;
+	eraserTrail?: El;
+	pendingErasure: Set<string>;
+	frame?: number;
+	lastPointerDown?: PointerEvent;
+	lastPointerUp?: PointerEvent;
+	lastPointerMove?: PointerEvent;
+	/** The text being typed, with its overlay. */
+	typing?: { readonly element: El; readonly input: HTMLTextAreaElement; submit(): void };
+	/** A line or arrow being placed point by point (App.tsx's multiElement). */
+	placing?: boolean;
+	/** Set by the editor: draws the scene on the next frame. */
+	readonly repaint: () => void;
+	/** Set by the editor: applies the tool's cursor and toolbar look after a state change. */
+	readonly toolChanged: () => void;
+}
+
+export const setState = (ed: Editor, next: AppState): void => {
+	ed.state = { ...ed.state, ...next };
+};
+
+export const coords = (ed: Editor, event: { clientX: number; clientY: number }): { x: number; y: number } => ed.e.viewportCoordsToSceneCoords(event, ed.state);
+
+export const isToolLocked = (ed: Editor): boolean => ed.state.activeTool.locked === true;
+
+/** App.tsx's getCurrentItemStrokeWidth. */
+export const strokeWidth = (ed: Editor, type: string): number => ed.e.getStrokeWidthByKey(type, ed.state.currentItemStrokeWidthKey);
+
+/** App.tsx's insertNewElement for an element outside any frame. */
+export const insertNewElement = (ed: Editor, element: El): void => {
+	ed.scene.insertElementsAtIndex([element], null);
+};
+
+/** App.tsx's getElementHitThreshold. */
+export const hitThreshold = (ed: Editor, element: El): number => Math.max(element.strokeWidth / 2 + 0.1, 0.85 * (ed.e.DEFAULT_COLLISION_THRESHOLD / ed.state.zoom.value));
+
+/** App.tsx's hitElement: a selected element is hit anywhere on its bounding box. */
+export function hitElement(ed: Editor, x: number, y: number, element: El): boolean {
+	const map = ed.scene.getNonDeletedElementsMap();
+	if (ed.state.selectedElementIds[element.id] && ed.e.hasBoundingBox([element], ed.state, ed.host.editorInterface) && ed.e.hitElementBoundingBox(ed.e.pointFrom(x, y), element, map, hitThreshold(ed, element))) return true;
+	return ed.e.hitElementItself({ point: ed.e.pointFrom(x, y), element, threshold: hitThreshold(ed, element), elementsMap: map, frameNameBound: null });
+}
+
+/** App.tsx's getElementsAtPosition (no frames, no locked elements, no bound text). */
+export const elementsAt = (ed: Editor, x: number, y: number): El[] =>
+	ed.scene.getNonDeletedElements().filter((el: El) => !el.locked && !(ed.e.isTextElement(el) && el.containerId) && hitElement(ed, x, y, el));
+
+/** App.tsx's getElementAtPosition. */
+export function elementAt(ed: Editor, x: number, y: number, all: El[] = elementsAt(ed, x, y)): El | null {
+	if (all.length > 1) {
+		const top = all[all.length - 1];
+		return ed.e.hitElementItself({ point: ed.e.pointFrom(x, y), element: top, threshold: hitThreshold(ed, top) / 2, elementsMap: ed.scene.getNonDeletedElementsMap(), frameNameBound: null }) ? top : all[all.length - 2];
+	}
+	return all[0] ?? null;
+}
+
+/** Selects these elements only (App.selection's select), opening the line editor for a lone line or arrow. */
+export function select(ed: Editor, elements: readonly El[]): void {
+	const ids = Object.fromEntries(elements.map((el) => [el.id, true]));
+	setState(ed, {
+		selectedElementIds: ed.e.makeNextSelectedElementIds(ids, ed.state),
+		selectedLinearElement: elements.length === 1 && ed.e.isLinearElement(elements[0]) ? new ed.e.LinearElementEditor(elements[0], ed.scene.getNonDeletedElementsMap()) : null,
+	});
+}

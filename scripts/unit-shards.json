@@ -114,6 +114,7 @@
 		"test/endpoints.test.ts": {"shard":3,"seconds":1},
 		"test/explore-forms.test.ts": {"shard":4,"seconds":14},
 		"test/fonts.test.ts": {"shard":4,"seconds":1},
+		"test/excalidraw-editor-part.test.ts": {"shard":3,"seconds":1},
 		"test/form-library-part.test.ts": {"shard":5,"seconds":1},
 		"test/form-library-plan.test.ts": {"shard":1,"seconds":1},
 		"test/framework-storage.test.ts": {"shard":1,"seconds":64},

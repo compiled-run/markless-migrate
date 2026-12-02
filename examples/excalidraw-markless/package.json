@@ -30,7 +30,8 @@
 		"tinycolor2": "1.6.0",
 		"lodash.throttle": "4.1.1",
 		"perfect-freehand": "1.2.0",
-		"points-on-curve": "0.2.0"
+		"points-on-curve": "0.2.0",
+		"@excalidraw/history": "file:vendor/excalidraw/packages/history"
 	},
 	"devDependencies": {
 		"@markless/analyzer": "^0.15.0",

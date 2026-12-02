@@ -1,0 +1,9 @@
+{
+	"name": "@excalidraw/history",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./*": "./src/*.ts"
+	}
+}

@@ -1,5 +1,6 @@
-// Copies Excalidraw's React-free engine (element model, Scene, renderer, app state) from the pinned commit into the port, unmodified.
-// The file list is the module graph esbuild resolves from ENTRIES with the upstream app's own `excalidraw-source` condition.
+// Copies Excalidraw's React-free engine (element model, Scene, renderers, app state, eraser) from the pinned commit into the port, unmodified.
+// The file list is the module graph esbuild resolves from ENTRIES with the upstream app's own `excalidraw-source` condition;
+// the SHIMS modules, the only places that graph meets React or jotai, are replaced by the port's React-free stand-ins.
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -10,7 +11,22 @@ const upstream = join(process.env.MM_UPSTREAMS ?? join(import.meta.dirname, '../
 const app = join(import.meta.dirname, '../../examples/excalidraw-markless');
 const out = join(app, 'vendor/excalidraw');
 // What the port's engine module (lib/site/excalidraw-engine.ts) imports; everything else is reached from these.
-const ENTRIES = ['packages/element/src/index.ts', 'packages/excalidraw/appState.ts', 'packages/excalidraw/renderer/staticScene.ts', 'packages/excalidraw/scene/Renderer.ts'];
+const ENTRIES = [
+	'packages/element/src/index.ts',
+	'packages/excalidraw/appState.ts',
+	'packages/excalidraw/renderer/staticScene.ts',
+	'packages/excalidraw/renderer/interactiveScene.ts',
+	'packages/excalidraw/renderer/renderNewElementScene.ts',
+	'packages/excalidraw/scene/Renderer.ts',
+	'packages/excalidraw/eraser/index.ts',
+	'packages/excalidraw/fonts/Excalifont/index.ts',
+	'packages/history/src/index.ts',
+];
+// Upstream module -> its stand-in under the port's vendor-shims/ (same exports, no React or jotai).
+const SHIMS: Readonly<Record<string, string>> = {
+	'packages/excalidraw/reactUtils.ts': 'reactUtils.ts',
+	'packages/excalidraw/editor-jotai.ts': 'editor-jotai.ts',
+};
 const FRAMEWORKS = ['react', 'react-dom', 'jotai', 'jotai-scope'];
 
 const git = (...args: string[]) => execFileSync('git', ['-C', upstream, ...args], { maxBuffer: 1 << 28 });
@@ -30,6 +46,18 @@ const built = await esbuild.build({
 	conditions: ['excalidraw-source'],
 	metafile: true,
 	logLevel: 'error',
+	loader: { '.woff2': 'file' },
+	plugins: [
+		{
+			name: 'shims',
+			setup(build: { onLoad: (options: { filter: RegExp }, load: (args: { path: string }) => Promise<{ contents: string; loader: string; resolveDir: string } | undefined>) => void }) {
+				build.onLoad({ filter: /\.ts$/ }, async ({ path }) => {
+					const shim = SHIMS[relative(upstream, path)];
+					return shim ? { contents: await readFile(join(app, 'vendor-shims', shim), 'utf8'), loader: 'ts', resolveDir: dirname(path) } : undefined;
+				});
+			},
+		},
+	],
 });
 const inputs = Object.keys(built.metafile.inputs);
 const packageOf = (path: string) => {
@@ -44,7 +72,7 @@ if (framework.length || files.some((f) => f.endsWith('.tsx'))) throw new Error(`
 await rm(out, { recursive: true, force: true });
 for (const file of files) {
 	await mkdir(dirname(join(out, file)), { recursive: true });
-	await writeFile(join(out, file), git('show', `${COMMIT}:${file}`));
+	await writeFile(join(out, file), SHIMS[file] ? await readFile(join(app, 'vendor-shims', SHIMS[file])) : git('show', `${COMMIT}:${file}`));
 }
 await writeFile(join(out, 'LICENSE'), git('show', `${COMMIT}:LICENSE`));
 
@@ -67,5 +95,5 @@ for (const dir of workspaces) {
 const pkg = JSON.parse(await readFile(join(app, 'package.json'), 'utf8')) as { dependencies: Record<string, string> };
 pkg.dependencies = { ...pkg.dependencies, ...links, ...versions };
 await writeFile(join(app, 'package.json'), `${JSON.stringify(pkg, null, '\t')}\n`);
-await writeFile(join(out, 'SOURCE.json'), `${JSON.stringify({ repository: 'https://github.com/excalidraw/excalidraw', commit: COMMIT, licence: 'MIT', entries: ENTRIES, packages: { ...links, ...versions }, files }, null, '\t')}\n`);
+await writeFile(join(out, 'SOURCE.json'), `${JSON.stringify({ repository: 'https://github.com/excalidraw/excalidraw', commit: COMMIT, licence: 'MIT', entries: ENTRIES, replaced: SHIMS, packages: { ...links, ...versions }, files }, null, '\t')}\n`);
 console.log(`copied ${files.length} files of ${COMMIT.slice(0, 8)} into ${relative(process.cwd(), out)}; packages: ${Object.keys({ ...links, ...versions }).join(', ')}`);
