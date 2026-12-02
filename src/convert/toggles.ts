@@ -406,18 +406,24 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 				await use(page, a.id);
 			}
 		}
+		// By the control chosen at load: the controls whose use unchose it and stayed chosen, which choosing it again undid.
+		const selections = new Map<number, Found[]>();
+		const controls = found;
 		for (const c of found.filter((f) => f.role !== 'radio' && !exclusive.has(f.id))) {
 			if (!c.visible) {
 				skipped.push(`${c.sig}#${c.nth}: not visible`);
 				continue;
 			}
 			const first = await stateOf(page, c.id);
+			const peers = controls.filter((f) => f !== c && f.role === c.role && f.visible && !exclusive.has(f.id));
+			const peersBefore = await Promise.all(peers.map((p) => stateOf(page, p.id)));
 			const base = await snapshot(page);
 			const failed = await use(page, c.id);
 			if (failed) {
 				skipped.push(`${c.sig}#${c.nth}: ${failed}`);
 				continue;
 			}
+			const peersUsed = await Promise.all(peers.map((p) => stateOf(page, p.id)));
 			const second = await stateOf(page, c.id);
 			const used = await snapshot(page);
 			const again = await use(page, c.id);
@@ -433,6 +439,12 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 				continue;
 			}
 			if (!same(first, back)) {
+				const unchosen = !again && !first.on && second.on && back.on ? peersBefore.findIndex((s, k) => s.on && !peersUsed[k]!.on) : -1;
+				if (unchosen >= 0 && !(await use(page, peers[unchosen]!.id)) && same(await stateOf(page, c.id), first) && (await Promise.all(peers.map((p) => stateOf(page, p.id)))).every((s, k) => s.on === peersBefore[k]!.on)) {
+					const chosen = peers[unchosen]!;
+					(selections.get(chosen.id) ?? selections.set(chosen.id, [chosen]).get(chosen.id)!).push(c);
+					continue;
+				}
 				// The original itself puts the control out of a click's reach once used: it switches one way there too.
 				const cover = again ? await coveredBy(page, c.id) : undefined;
 				if (cover) skipped.push(`${c.sig}#${c.nth}: after its first use a click on it lands on ${cover} on the original`);
@@ -450,6 +462,12 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 				dependents = found.map((d, k) => ({ sig: d.sig, nth: d.nth, states: { [first.on ? 'on' : 'off']: now[k]!, [first.on ? 'off' : 'on']: other[k]! } }));
 			}
 			groups.push({ kind: 'toggle', controls: [{ sig: c.sig, nth: c.nth, role: c.role, initial: first.on, on: { attrs: on.attrs, inner: on.inner }, off: { attrs: off.attrs, inner: off.inner } }], ...(dependents ? { dependents } : {}) });
+		}
+		for (const members of selections.values()) {
+			const kept = skipped.filter((s) => !members.some((m) => s.startsWith(`${m.sig}#${m.nth}: `)));
+			skipped.splice(0, skipped.length, ...kept);
+			for (let i = groups.length - 1; i >= 0; i--) if (groups[i]!.controls.some((g) => members.some((m) => m.sig === g.sig && m.nth === g.nth))) groups.splice(i, 1);
+			await chooseOne(members.sort((a, b) => a.id - b.id));
 		}
 		const radios = new Map<number, Found[]>();
 		for (const r of found.filter((f) => f.role === 'radio')) (radios.get(r.group!) ?? radios.set(r.group!, []).get(r.group!)!).push(r);

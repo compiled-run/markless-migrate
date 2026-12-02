@@ -60,6 +60,15 @@ as components that take the page's path; the current page's link and per-page va
 Every control ARIA marks as holding content back (`aria-expanded="false"`, an unselected tab, a tooltip
 trigger) is used on the old page, and what it shows is kept in an inert `<template>` next to it.
 
+Controls that switch state in place (checkboxes, switches, pressed buttons, radios) are used on the old page too, and
+each state's markup is recorded so Markless state renders it. A control must come back to its first state when used
+twice, or the page's capture fails, since a state the recording does not hold would be missing from the port. One
+exception is decided from what the use did: a pressed button whose use unpressed the button pressed at load, and
+stays pressed when used again, is one choice of a group when pressing that first button brings both back (a drawing
+app's tool palette, a segmented control without `role="group"`). Every button found that way, with the one pressed
+at load, is recorded as one single-choice group. A control that unpresses another which then cannot bring the page
+back still fails the capture.
+
 Images load the way a visitor's first screen needs them, from where the old page drew each one at the desktop and
 phone captures (and at 767, 768, 1279 and 1920 px, the desktop page resized). An image no first screen shows (below
 the fold, or not drawn at all, as a dark-mode twin) becomes `loading="lazy"` and loses the head preload that fetched
