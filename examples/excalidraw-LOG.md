@@ -322,3 +322,59 @@ on 0.15.0 because this pass used `excalidraw-app/` as the source; the migrator c
    does not contain (only `Assistant-Regular.woff2` exists, at the root). The local server answers unknown paths
    with `index.html`, and convert saved those four HTML answers as `public/assets/Assistant-*.woff2` and reported
    `"missing": []`. `file` reports each as "HTML document text". Found by the audit after the pass, not by check.
+
+## 2026-12-02: the first drawing (a rectangle)
+
+**What works now.** On `/`, pressing R (or 2), or clicking the toolbar's Rectangle button, chooses the rectangle tool:
+the button shows as pressed (`aria-pressed="true"`, `ToolIcon--checked`) and the canvas cursor becomes a crosshair, as in
+the original. Dragging on the canvas draws a hand-drawn rectangle with the original's defaults (black stroke, width 2,
+roughness 1, rounded corners). On release the rectangle is kept and selected in the app state, and the tool goes back to
+Selection (the Selection button is pressed again). A click without a drag leaves nothing, as in the original. A second
+rectangle draws next to the first. Both canvases are sized for the device pixel ratio (at 2x: 2560x1600 backing store,
+1280x800 CSS pixels).
+
+**How the engine is brought in.** Excalidraw's own React-free code, unchanged. `deploy/excalidraw/vendor-engine.ts`
+asks esbuild (the upstream checkout's own copy) for the module graph of four entry points with the upstream app's
+`excalidraw-source` condition: `packages/element/src/index.ts`, `packages/excalidraw/appState.ts`,
+`packages/excalidraw/renderer/staticScene.ts` and `packages/excalidraw/scene/Renderer.ts`. It fails if that graph
+reaches React, react-dom, jotai or any `.tsx` file; it reached none. It then copies the 103 files of that graph with
+`git show 30a4c631:<path>` (so the bytes are the commit's) into `excalidraw-markless/vendor/excalidraw/`, with the
+upstream LICENSE and `SOURCE.json` (commit, entry points, file list, package versions). Each workspace package
+(`@excalidraw/common`, `element`, `math`, `fractional-indexing`, `laser-pointer`) gets a small `package.json` whose
+exports are the upstream `excalidraw-source` paths, and the port depends on it as `file:`. The third-party packages are
+the versions upstream pins (`roughjs` 4.6.4, `nanoid` 3.3.8, `tinycolor2` 1.6.0, `perfect-freehand` 1.2.0, and four
+more). Copying beats npm: `@excalidraw/element` 0.18.0 on npm is older code than this commit, and `renderStaticScene`,
+`getDefaultAppState` and `Renderer` live in the React package `@excalidraw/excalidraw`, whose entry is React. Copying
+those four files keeps React out without editing them.
+
+**The controller.** `parts/excalidraw/editor.ts` in the migrator: a framework-free part doing what App.tsx does for
+this slice (`createGenericElementOnPointerDown`, `maybeDragNewGenericElement`, the generic-element branch of
+`onPointerUpFromPointerDownHandler`, `setCursorForShape`, `findShapeByKey`, `updateDOMRect`) by calling the engine's
+`newElement`, `Scene.insertElement`, `dragNewElement`, `getNormalizedDimensions`, `isInvisiblySmallElement`,
+`Renderer.getRenderableElements` and `renderStaticScene`. Like App.tsx, it adds window `pointermove`/`pointerup`
+listeners on pointer down and removes them on release, so the Part interface did not need new event kinds. It reaches the
+page the way site parts do: `lib/site/parts.ts` lists it, `lib/site/mounts.json` names `canvas[class]`, and convert
+(run again, unchanged, with `--no-reveal`) wrote the registry's `SITE_PARTS`, the root's delegated handlers and
+`onVisible={() => mount("canvas[class]")}` on both canvases. When a canvas is shown, the part calls
+`import('./excalidraw-engine.ts')`: the engine is three chunks of its own (238 kB, 85 kB gzipped) that the page does not
+preload and the 404 page never fetches. The page now also preloads Markless's 164 kB runtime chunk, which the static
+first pass did not need, because its root now has handlers.
+
+**Proof.** Build exit 0; the build guard still finds no framework runtime. A Playwright script pressed R and dragged
+from (400,300) to (620,460) at 1280x800 on both sides, then read the static canvas's pixels. Excalidraw seeds each
+element's wobble from roughjs's `Random(Date.now())`, not `Math.random`, and the original's first element takes the
+stream's second number (something at startup draws one first), the port's its first. With `Date.now` pinned on
+both sides so the two streams line up (original 1700000000000, port 1699087718400, one LCG step apart), the first
+rectangle's static canvas differs in **0 of 1,024,000 pixels** (same seed 2130208768, x 400, y 300, 220 x 160). With
+the same clock on both sides it differs in 219 pixels (0.02%), only along the stroke. The second rectangle (720,220 to
+900,330) has the right place and size, but its wobble differs (263 pixels, 0.03%): the original's second seed is the
+stream's 19th number, because it draws more random numbers (scene and version nonces) between the two rectangles
+than the port does. Each side drew identically on
+two runs.
+
+**What differs still.** After drawing, the original hides the welcome screen, shows selection handles on the
+interactive canvas, opens the properties panel, enables Undo and changes the hint line; the port does none of those
+(slices 4 to 6). While dragging, the port draws the new element on the static canvas; the original uses a separate
+new-element canvas, so the result is the same but costs more per frame on a full scene. Nothing is saved: after a
+reload the port's canvas is empty and the original's keeps both rectangles (slice 5). No grid, snapping, frames or
+other tools yet.
