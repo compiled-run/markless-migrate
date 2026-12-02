@@ -1,0 +1,318 @@
+# Migration log: Excalidraw (React) to Markless, first pass
+
+Excalidraw is a whiteboard app: one page whose content is a drawing canvas run by a large React editor package
+(`@excalidraw/excalidraw`). This log records the first run of `markless-migrate` on it, from an empty folder to a
+check report: `plan`, `usage`, `convert`, the build, the build guard and `check`. Nothing in the port was written by
+hand. The point of this pass is an honest record of what the tool does today on a single-page canvas editor, and
+what it cannot do yet.
+
+Short version: convert wrote the editor's first screen (toolbar, menus, welcome text) as static Markless markup, and
+it builds and serves with no React. None of the editor works. The canvas is an empty element, 184 of the 213
+handlers check found on the original page have no answer on the port, and check reports 678 differences on `/`.
+
+## What was migrated
+
+| Part | Upstream | Commit | Licence |
+| --- | --- | --- | --- |
+| Old app | [excalidraw/excalidraw](https://github.com/excalidraw/excalidraw) `excalidraw-app/` (React 19.0.0, Vite 5.4.21, pnpm 11.28.12) | `30a4c631a5e4ffc1c1f9dab6a54b6dca495bc676` | MIT (`excalidraw-markless/LICENSE-excalidraw`) |
+
+`deploy/excalidraw/fetch-old.sh` clones the whole repository at that commit into `../mm-upstreams/excalidraw` and
+builds the app with `pnpm install --frozen-lockfile && pnpm build:app:docker`. That build script turns off Sentry
+error reporting and usage tracking, so the build needs no keys or network services. The output is
+`excalidraw-app/build`. Upstream source is not changed.
+
+`deploy/excalidraw/serve-old.ts` serves that build the way a single-page host does: files as they are, every other
+path gets `index.html` with status 200. It adds the file types Excalidraw needs (`.woff2`, `.webmanifest`, `.mjs`,
+`.wasm`, `.txt`). Served on port 4530, `/` answered `200 text/html` with `<title>Excalidraw Whiteboard</title>` and
+`/Cascadia.woff2` answered `200 font/woff2`.
+
+The new app was made with `npm create markless@0.15.0 -- excalidraw-markless --yes --starter minimal --agents
+claude-code --no-git --no-workspace`. Its `package.json` asks for `@markless/core`, `@markless/router`,
+`@markless/analyzer` and `@markless/typescript-plugin` at `^0.15.0`, and 0.15.0 is what got installed. The migrator
+itself was at `origin/main` `7302dca3` (its own development dependencies are still `@markless/*` 0.14.0).
+
+The original's online services were left in its build but blocked in check: `json.excalidraw.com`,
+`oss-collab.excalidraw.com`, `oss-ai.excalidraw.com`, `libraries.excalidraw.com`, `plus.excalidraw.com`,
+`app.excalidraw.com`, the three `excalidraw-room-persistence` Firebase hosts, its Cloud Functions host and
+`firebasestorage.googleapis.com`. Live collaboration, share links, the AI features and the public library therefore
+do nothing on either side in this pass.
+
+## Running it locally
+
+Every heavy command ran through `~/.claude/bin/heavy` (the machine's job queue); it is left out below.
+
+```bash
+deploy/excalidraw/fetch-old.sh                               # old app, built
+node deploy/excalidraw/serve-old.ts 4530                     # old on :4530
+cd examples/excalidraw-markless
+S=../../../mm-upstreams/excalidraw/excalidraw-app
+node ../../src/cli.ts plan --old http://127.0.0.1:4530 --source $S --limit 5000
+node ../../src/cli.ts usage --old http://127.0.0.1:4530 --source $S
+node ../../src/cli.ts convert --old http://127.0.0.1:4530 --source $S --ledger report --no-reveal
+npm install && npx vp build
+node ../../src/cli.ts guard build --dir .output
+PORT=4531 HOST=127.0.0.1 node .output/server/index.mjs       # new on :4531
+node ../../src/cli.ts check --old http://127.0.0.1:4530 --new http://127.0.0.1:4531 --route / \
+  --source $S --new-source . \
+  --block json.excalidraw.com --block oss-collab.excalidraw.com --block oss-ai.excalidraw.com \
+  --block libraries.excalidraw.com --block plus.excalidraw.com --block app.excalidraw.com \
+  --block excalidraw-room-persistence.firebaseio.com --block excalidraw-room-persistence.firebaseapp.com \
+  --block excalidraw-room-persistence.appspot.com \
+  --block us-central1-excalidraw-room-persistence.cloudfunctions.net --block firebasestorage.googleapis.com
+```
+
+## What each step did
+
+### Every command and its result
+
+| Step | Command | Result |
+| --- | --- | --- |
+| Original | `fetch-old.sh` | built, exit 0 (`build/assets/index-*.js` is 1,966 kB, 634 kB gzipped) |
+| Plan, repository root as source | `plan --source ../../../mm-upstreams/excalidraw` | exit 0; wrong route map (below) |
+| Usage, repository root | `usage --source ...excalidraw` | exit 0; 4 behaviours on 3 pages |
+| Plan, app folder as source | `plan --source ...excalidraw/excalidraw-app` | exit 0; this is the run the port uses |
+| Usage, app folder | `usage --source ...excalidraw-app` | exit 0; 106 behaviours on 1 page |
+| Convert | `convert ... --ledger report` | **exit 1**: `/` not written (capture failed) |
+| Convert, retry | `convert ... --ledger report --no-reveal` | exit 0; `/` written |
+| Install | `npm install` | exit 0 |
+| Build | `npx vp build` | exit 0 |
+| Build guard | `guard build --dir .output` | exit 0 |
+| Check | `check ... --route /` | exit 1 (the route is red); report written, see "What check found" |
+
+The repository-root runs happened with the same migrator commit before this app was scaffolded again on Markless
+0.15.0. Plan and usage read the old app and do not depend on the new app's Markless version.
+
+### Plan
+
+With the repository root as `--source`, plan found a Vite project but did not map it to the page that is served:
+
+```
+6 routes on the old site to port, from crawl 2, sitemap 1, source 5, endpoint 3, robots 1
+Source: vite at .../mm-upstreams/excalidraw
+  Routes: 2 in source; 2 only in source, 3 only in the crawl
+    /  (only in the crawl: no source route serves it)
+    /examples/with-script-in-browser/  (only in source: not reached by the crawl)  examples/with-script-in-browser/index.html:1
+    /excalidraw-app/  (only in source: not reached by the crawl)  excalidraw-app/index.html:1
+```
+
+It also read the repository's examples and documentation site as part of the app: 330 components, 51 libraries,
+including `@docusaurus/*` and a Next.js layout from `examples/with-nextjs`. In that run `@excalidraw/excalidraw` was
+not decided at all:
+
+```
+"class": "unknown",
+"reason": "not in the catalog and not installed, so what it binds to could not be read"
+```
+
+With `excalidraw-app/` as `--source`, plan mapped `/` to `index.html:1`:
+
+```
+4 routes on the old site to port, from crawl 2, sitemap 1, source 3, endpoint 3, robots 1
+1 routes inventoried in the browser (SEO, assets, locales) on http://127.0.0.1:4530
+  200 /  "Excalidraw Whiteboard"
+Source: vite at .../mm-upstreams/excalidraw/excalidraw-app
+  Routes: 1 in source; 0 only in source, 2 only in the crawl
+    /  index.html:1
+    /manifest.webmanifest  (only in the crawl: no source route serves it)
+    /robots.txt  (only in the crawl: no source route serves it)
+Caching for 4 routes answered 200 on http://127.0.0.1:4530: prerender 4 (100%), CDN with revalidation 0 (0%), never cached 0 (0%)
+```
+
+It found 23 components, no sign-in guards, 2 writes (the AI backend and the share-link upload) and 4 data clients,
+and 17 libraries. Its decision for the editor package, verbatim:
+
+```
+  Port the used surface (markless-migrate parity <library>): 2
+    @excalidraw/excalidraw workspace:*  152 exports, 86 members read, 383 sites
+```
+
+In `.migrate/libraries.json` that entry reads `"class": "parity", "framework": "react", "reason": "depends on react:
+port the used surface"`. The other decisions:
+
+| Library | Decision |
+| --- | --- |
+| `firebase` 11.3.1 | draws its own UI: "ports the parts of firebase this app uses, because the app uses 3 of its names (limit 120), drawn as page elements check compares" |
+| `jotai` 2.11.0 | port the used surface |
+| `@excalidraw/element`, `@excalidraw/common`, `@excalidraw/math`, `idb-keyval`, `@sentry/browser`, `socket.io-client`, `lodash.throttle`, `clsx`, `callsites`, `i18next-browser-languagedetector`, `nanoid`, `uqr` | use as-is (framework-agnostic) |
+| `react`, `react-dom` | replaced by Markless itself (`@markless/core`) |
+
+Usage, from the app folder:
+
+```
+Browser behaviour the old site uses: 106 behaviours on 1 pages ...
+  used 106 / implemented in Markless 0 (0%) / checked 105 (99%); 109 check obligations, 105 of them performed by this checker
+  Runtimes the old pages load, none of which the port may ship (what the pages use of them is listed below): React + Vue
+  @excalidraw/excalidraw       used 100  implemented   0  checked 100
+  script                       used   4  implemented   0  checked   3
+  jotai                        used   2  implemented   0  checked   2
+```
+
+The page loads no Vue. "React + Vue" is a misreading (tool gap 6 below).
+
+### Convert
+
+The first convert exited 1 without writing `/`:
+
+```
+captured 1/2 /_markless-migrate/not-found
+captured 2/2 /
+revealed 1/1 / (3 controls)
+  capture of / failed: capture incomplete: button||#2: using it twice did not restore it, button||R#0: using it twice did not restore it, button||D#0: using it twice did not restore it, button||O#0: using it twice did not restore it, button||A#0: using it twice did not restore it, button||L#0: using it twice did not restore it, button||P#0: using it twice did not restore it, button||T#0: using it twice did not restore it, button||N#0: using it twice did not restore it, button||E#0: using it twice did not restore it, so the page's state for them is missing
+...
+Converted 1 routes into 1 pages, 0 shared components; 11 assets copied byte for byte.
+  not converted /: its capture failed: ...
+```
+
+The buttons named are the toolbar's drawing tools (Rectangle is R, Diamond D, Ellipse O, Arrow A, Line L, Draw P, Text T,
+Sticky note N, Eraser E). Choosing a tool twice leaves it chosen; it does not switch it off. Convert expects a
+second click to undo the first, so it gives up on the whole page.
+
+Convert's own `--no-reveal` flag skips capturing what controls reveal. One retry with it wrote the page:
+
+```
+captured 1/2 /_markless-migrate/not-found
+captured 2/2 /
+app components on React state: 0 converted from the source, 5 not (effects, refs, library hooks, props in their markup); 0 found on these pages
+copied 11 assets byte for byte
+stylesheets: each page links only the rules its markup can match, 1 cut sheets (101 of 423 kB across the pages)
+assets: 1 the old pages loaded and the written app does not name left out (212 kB)
+endpoints: 0 handlers ported, 0 run at convert time; 1 outputs served as files
+Converted 2 routes into 2 pages, 1 shared components; 11 assets copied byte for byte.
+Left out of the pages (the old framework's own):
+  2 x script: the old framework build
+Handler ledger: 35 handler sites in the old source; 0 answered on the port, 0 not answered (0 port elements), 35 not found in the port, 0 not decidable outside a browser, 0 unanswered where the element was found by its slot and text alone (0.0 s).
+```
+
+What it wrote:
+
+- `pages/index.tsrx` (`/`) and `pages/404.tsrx`, each a few lines that render one shared component.
+- `components/converted/div.tsrx` (54 kB): the editor's first screen as static markup. That is 25 buttons, 32 SVG icons,
+  the menus' trigger buttons, the welcome text and two empty `<canvas>` elements. No library part is bound to it.
+  `.migrate/convert/report.json` lists `"unported": []`, so convert does not mark the editor as a missing port.
+- `components/converted/body-after.tsrx`, `body-extras.tsrx`, `document.tsrx`, `head.ts`, `heads.ts`, `lib/parts/*`.
+- `server/routing.ts` with no redirects and `robots.txt` served from `server/built/0`, plus three Next.js shims in
+  `server/handlers/__next-*.ts`. The old app is not a Next.js app (tool gap 7).
+- 11 public files copied byte for byte (the Assistant fonts, icons, `manifest.webmanifest`, `sitemap.xml`, the old
+  build's used CSS) and the cut stylesheets under `public/_converted/styles/`. One of the copied files is
+  `public/assets/bundler-helpers-CEDABylm.js`, 1.3 kB of the old build's Vite loader code. The port's HTML
+  preloads it (`<link rel="modulepreload" href="/assets/bundler-helpers-CEDABylm.js">`) (tool gap 7).
+
+The handler ledger could not match any of the 35 handler sites in the old source to an element of the port. Its
+first entry is the editor itself (`App.tsx:963`, `<Excalidraw onChange onExport onPointerUpdate onThemeChange
+onLinkOpen>`), with "neither it nor an element inside or beside it has text or an identifying attribute".
+
+### Build and build guard
+
+`npx vp build` exited 0. The server bundle's largest file is `_libs/@markless/router+[...].mjs` at 436 kB (116 kB
+gzipped). The guard:
+
+```
+Build guard: 52 script and HTML files in .../excalidraw-markless/.output; no page loads or runs another framework's runtime.
+  Loaded from another origin when a page runs (not in the build, listed): https://scripts.simpleanalyticscdn.com/latest.js
+```
+
+Served on port 4531, `/` answered 200 (74 kB of HTML, title "Excalidraw Whiteboard"). An unknown path answered 404.
+
+## What check found
+
+Check ran on `/` only, with the backend hosts blocked, and exited 1. It took 31 minutes for the route and another
+115 minutes for the slow-network timing. The report is `.migrate/report.json` (not committed: the folder is ignored).
+
+```
+FAIL  /      [rendered, visual, assets, css, a11y, i18n, behaviour, load, motion]  JS on the wire 1939.9 kB -> 79.6 kB, run at load 559.8 kB -> 49.2 kB (uncompressed)
+      interactions exercised: 205 of 213
+      widget probes: 8 controls driven (36 alike stood for by one of their kind), 1 not driven, 76 s
+      motion: 123 interactions recorded, 80 moved, 8 differently on new; 362 not recorded
+      page load, PageSpeed-equivalent (lab; Lighthouse mobile, median of 5, ...): score 55 -> 99, FCP 13.45 s -> 1.56 s, LCP 13.65 s -> 1.56 s, SI 13.65 s -> 1.60 s, TBT 101 ms -> 0 ms, CLS 0.000 -> 0.000
+      PageSpeed Insights: PageSpeed Insights cannot reach http://127.0.0.1:4530: it measures deployed URLs only
+      slow network: 9 of 9 browser and network cells measured, 114.6 min
+      Navigation timing: not measured: no shared navigation with two links to follow on this page at this width
+...
+0 of 1 routes green, 1 red.
+Partial run: 1 of 4 routes checked. A run limited by --route or --changed is never overall green; run check without --route to check every route.
+```
+
+Each dimension and its number of differences:
+
+| Dimension | Result | Differences | Top differences |
+| --- | --- | --- | --- |
+| http, auth, seo, network, data | pass | 0 | |
+| weight | pass | 0 | old downloads 1,986 kB and runs 573 kB of script; new downloads 82 kB and runs 50 kB |
+| responsiveness | pass | 0 | the few controls timed answer in 32 ms on the port (106 ms old, 4x slower CPU), because the port does nothing |
+| behaviour | fail | 501 | 107 rows of "click button X ... nothing changed on the port"; 85 of "click button, then choose ..." such as picking a language; 154 of "answers a mouse click but not a tap" on iPhone and Android |
+| css | fail | 70 | box sizes and positions of the toolbar and footer, 35 of them at phone widths |
+| rendered | fail | 45 | on a phone, the 10 phone-toolbar buttons are missing and 20 shortcut labels (`Cmd+O`, `?`) are visible |
+| motion | fail | 22 | the Help dialog's fade and slide do not happen ("new jumps") |
+| a11y | fail | 21 | Tab order starts at the welcome text instead of the "Open" menu button; menu keyboard handling does nothing |
+| load | fail | 9 | in all 9 slow-network cells, the old page answers its first click (12.4 s on slow 4G in Chromium, 75.2 s on 2G) and the port never does within 240 s |
+| visual | fail | 7 | at load, 0.59% of pixels differ at desktop width and 4.84% on a phone; whole-screen differences at the 379/380 and 450/451 px breakpoints |
+| assets | fail | 2 | welcome text in Times instead of the Excalifont web font |
+| i18n | fail | 1 | `<html dir="ltr">` missing on the port |
+| navigation | skipped | | "no shared navigation with two links to follow on this page" |
+
+Total: 678 differences. The lab page-load score improves from 55 to 99, but only because the port ships none of the
+editor's code. No row compares a drawing. Check's journeys click, tap and type on controls, and the one pointer
+journey ("move the pointer across surface") finds that the port does not react. Nothing checks that a stroke on
+the canvas draws a shape.
+
+## How much of the editor exists in the port
+
+The first screen exists as a picture of itself, and nothing behind it. A visitor sees the toolbar, the menu
+button, the Library and Share buttons, the zoom and undo controls and the welcome text, laid out as in the original
+(at load, 0.59% of pixels differ at desktop width and 4.84% on a phone). They cannot draw. The canvas is an empty element with nothing
+drawing on it. No tool can be picked, no menu or dialog opens, the theme does not change, nothing is saved to local
+storage, and buttons do not respond to taps on phones. Of the 213 handlers check found on the original page, it
+counts 29 as present on the port. Most of those are plain links that need no script, such as "Sign up" and the
+Excalidraw+ trial link; the rest are items it matched by name inside menus and dialogs. The other 184 are missing.
+Hover and focus styling (24 rules) carried across with the CSS. The
+port downloads 82 kB against the original's 1,986 kB, because none of the editor's code is in it.
+
+That is the expected first-pass result for this app. The editor is one React component that draws to a canvas, and
+the migrator has no way yet to take it across without React.
+
+## What the tool cannot do yet for this app, most important first
+
+Each gap is marked with whether the Markless 0.15.0 run reproduced it. The repository-root gaps were not run again
+on 0.15.0 because this pass used `excalidraw-app/` as the source; the migrator commit was the same.
+
+1. **No port for a React editor component that draws to a canvas** (`src/library/`: `catalog.ts`, `decide.ts`,
+   `package.ts`, and the `parity` command). Plan's decision for `@excalidraw/excalidraw` is "port the used surface"
+   (152 exports, 383 sites), and no port exists. `docs/convert.md` says a library that draws its own UI may be used
+   directly, but this one is both the drawing library and its React wrapper. Convert then marks nothing as unported
+   (`"unported": []`), and usage reports `used 100 implemented 0`. Evidence: 501 of the 678 check differences are
+   behaviour; the canvas is empty. On 0.14.0 with the repository root as source, the package was left
+   undecided: "not in the catalog and not installed". On 0.15.0 with `excalidraw-app/` it gets a decision but no
+   port. **Changed, not fixed.**
+2. **A whole page is lost when a control does not switch off on a second click** (`src/convert/toggles.ts`, the
+   `UNRESTORED` capture rule, and `src/convert/reveal.ts`). The drawing-tool buttons stay chosen when clicked twice,
+   so convert drops `/`, the only page, and exits 1. Only `--no-reveal` got a page out, and that also skips capturing
+   every menu and dialog the page can open. Evidence: the convert output quoted above. **Reproduced on 0.15.0.**
+3. **A layout the script picks by screen width is captured at one width only** (`src/convert/` capture and stylesheet
+   cutting). Excalidraw switches to a phone toolbar under a width threshold from script, not CSS. The port always
+   serves the desktop markup. On a phone, check finds 10 toolbar buttons missing (Undo, Redo, Hand, Selection, Draw,
+   Eraser, Rectangle, Arrow, Text, More tools) and 20 shortcut labels shown that the original hides (`Cmd+O`, `?`). It
+   also finds 70 CSS differences, 35 of them at phone widths. The welcome text renders in Times where the original
+   uses its Excalifont web font, which the editor loads from script at run time. Evidence: check's `rendered`, `css`
+   and `assets` rows. **First seen on 0.15.0; the 0.14.0 run never reached check.**
+4. **The handler ledger cannot place any handler of a component-based page** (`src/ledger/`). It found 35 handler
+   sites and matched 0 of them, all "not found in the port", because the editor's elements have no text or
+   identifying attribute in the source. **First seen on 0.15.0; on 0.14.0 convert failed before the ledger ran.**
+5. **A host-scoped redirect becomes a redirect for every page** (`src/convert/`, where the old config's redirects are
+   read). With the repository root as source, the root `vercel.json` rule `/:path*` to the VS Code Marketplace, which
+   applies only when the host is `vscode.excalidraw.com`, lost its host condition. Every path of the 0.14.0 port
+   answered `307` to `https://marketplace.visualstudio.com/items?itemName=pomdtr.excalidraw-editor`. **Not
+   reproduced on 0.15.0, because the app folder has no `vercel.json`. The converter code is unchanged, so the gap
+   stands.**
+6. **A monorepo root is read as one app** (`src/plan/` source routes and the library scan). With the repository
+   root, plan mapped the app to `/excalidraw-app/` instead of `/`. It also pulled in `examples/` and `dev-docs/`
+   (Docusaurus, a Next.js layout, 330 components). **Not run again on 0.15.0; worked around by pointing `--source`
+   at `excalidraw-app/`.**
+7. **Runtime misdetection and unneeded server code** (`src/client/` runtime detection; `src/convert/` server
+   routing). Usage reports "React + Vue" for a page that loads no Vue. **Reproduced on 0.15.0.** Convert writes three
+   Next.js shims into `server/handlers/` for an app that is not Next.js, and `server/routing.ts` imports two of them.
+   It also copies the old build's 1.3 kB Vite loader chunk into `public/assets/`, and the port preloads it. The
+   build guard does not count that chunk as a framework runtime. **Both also happened on the 0.14.0 run, and both
+   reproduced on 0.15.0.**
+8. **Taps on phones are not answered** (follows from gap 1, `src/check/` touch replays). 154 rows read "answers a
+   mouse click but not a tap", on both the iPhone (WebKit) and Android (Chromium) replays. These go away only when
+   the controls have real handlers.
