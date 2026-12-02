@@ -241,6 +241,9 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           is loaded again with the clock moved 40 days into Pacific/Auckland: text the old page changes with
           the clock must change on new.
           --no-probes leaves them out; --only probes runs them alone.
+          A page whose first screen is mostly a canvas is dragged across with the tool its own controls
+          choose, the same drag on both sides, and the canvas pixels compared after it (a behaviour row
+          with both canvases). --only drawing runs that journey alone, in seconds.
           Control parity, with the probes: each width's controls (1280, 1440, 390) are listed on both apps
           and a control the original shows at a width the port lacks is red; each control's box and its
           parent's and example frame's boxes must agree within 2 px; what a click reaches at five points
@@ -640,7 +643,7 @@ function slowNetworkOptions(values: SlowNetworkFlags): SlowNetworkOptions | unde
 /** Fails before any route is checked when CI would otherwise skip a browser's slow-network cells. */
 function requireNetworkBrowsers(load: CheckOptions['load'], values: { only?: string; header?: string[]; cookie?: string[] }): void {
 	const network = load?.network;
-	if (!network || values.only === 'embeds' || values.only === 'coverage' || values.only === 'probes' || values.header?.length || values.cookie?.length) return;
+	if (!network || values.only === 'embeds' || values.only === 'coverage' || values.only === 'probes' || values.only === 'drawing' || values.header?.length || values.cookie?.length) return;
 	const error = missingBrowsersError(network.browsers ?? ['chromium']);
 	if (error) fail(error);
 }
@@ -1142,12 +1145,13 @@ async function main(argv: string[]): Promise<number> {
 			const deadline = timeoutOption(values.timeout);
 			if (!values.old || !values.new) fail('check needs --old <origin> and --new <origin>');
 			const slicing = sliceOptions(values.slices, values['slice-dir'], values.slice, cwd);
-			if (values.only !== undefined && values.only !== 'coverage' && values.only !== 'load' && values.only !== 'embeds' && values.only !== 'probes') fail('--only takes coverage (whether every route of the old site exists on the new app), load (page load alone), embeds (the embed step alone) or probes (the widget probes alone)');
+			if (values.only !== undefined && values.only !== 'coverage' && values.only !== 'load' && values.only !== 'embeds' && values.only !== 'probes' && values.only !== 'drawing') fail('--only takes coverage (whether every route of the old site exists on the new app), load (page load alone), embeds (the embed step alone), probes (the widget probes alone) or drawing (the drawing journey on the page\'s main canvas alone)');
 			if (values.only === 'probes' && values['no-probes']) fail('--only probes and --no-probes leave nothing to check');
 			const coverageOnly = values.only === 'coverage';
 			const loadOnly = values.only === 'load';
 			const embedsOnly = values.only === 'embeds';
 			const probesOnly = values.only === 'probes';
+			const drawingOnly = values.only === 'drawing';
 			if (loadOnly && values['no-load']) fail('--only load and --no-load leave nothing to check');
 			const journeys = journeyOptions(values['journey-budget'], values['max-journeys'], values['journey-depth']);
 			const timing = timingOptions(values);
@@ -1190,7 +1194,7 @@ async function main(argv: string[]): Promise<number> {
 			const partial = !coverageOnly && Boolean(values.route?.length || values.targets || values.changed || loadOnly || embedsOnly);
 			let reuse: ReuseSelection | undefined;
 			if (values.reuse) {
-				if (auth || loadOnly || embedsOnly || probesOnly || coverageOnly) fail('--reuse keeps whole anonymous checks: leave out --auth and --only');
+				if (auth || loadOnly || embedsOnly || probesOnly || drawingOnly || coverageOnly) fail('--reuse keeps whole anonymous checks: leave out --auth and --only');
 				const migrateDir = fileURLToPath(new URL('..', import.meta.url));
 				const versions = await shipVersions(cwd, (args) => git(migrateDir, args));
 				const closuresFile = resolve(values.closures ?? join(cwd, '.vercel/output/.markless/static/interaction-closures.json'));
@@ -1265,15 +1269,15 @@ async function main(argv: string[]): Promise<number> {
 				...(values['no-embeds'] ? {} : { embeds: { dir: join(cwd, STATE_DIR, EMBEDS_DIR) } }),
 				...(values['no-probes'] ? {} : { probes: {} }),
 				...(values['no-probes'] || values['no-control-parity'] ? {} : { controls: values['control-webkit'] ? { webkit: true } : {} }),
-				...(values['busy-cpu'] && !probesOnly && !loadOnly && !embedsOnly ? { busyCpu: {} } : {}),
-				...(values['no-behaviours'] || probesOnly || loadOnly || embedsOnly || coverageOnly ? {} : { behaviours: true }),
-				...(values['no-media'] || probesOnly || loadOnly || embedsOnly || coverageOnly ? {} : { media: true }),
-				...(values['no-touch'] || probesOnly || loadOnly || embedsOnly || coverageOnly ? {} : { touch: touchOptions(values.touch) }),
-				...(navigation && !probesOnly ? { navigation } : {}),
-				...(load && !coverageOnly && !probesOnly ? { load } : {}),
-				...(loadOnly ? { only: 'load' as const } : embedsOnly ? { only: 'embeds' as const } : probesOnly ? { only: 'probes' as const } : {}),
+				...(values['busy-cpu'] && !probesOnly && !drawingOnly && !loadOnly && !embedsOnly ? { busyCpu: {} } : {}),
+				...(values['no-behaviours'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { behaviours: true }),
+				...(values['no-media'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { media: true }),
+				...(values['no-touch'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { touch: touchOptions(values.touch) }),
+				...(navigation && !probesOnly && !drawingOnly ? { navigation } : {}),
+				...(load && !coverageOnly && !probesOnly && !drawingOnly ? { load } : {}),
+				...(loadOnly ? { only: 'load' as const } : embedsOnly ? { only: 'embeds' as const } : probesOnly ? { only: 'probes' as const } : drawingOnly ? { only: 'drawing' as const } : {}),
 				switched: (await readSwitched(cwd)).routes.map((r) => r.route),
-				...(inventory && !probesOnly && !loadOnly && !embedsOnly ? { inventory: inventoryRoutes(inventory) } : {}),
+				...(inventory && !probesOnly && !drawingOnly && !loadOnly && !embedsOnly ? { inventory: inventoryRoutes(inventory) } : {}),
 				...(!values['new-source'] && !values.changed ? {} : { sourceDirs: { ...(values.source ? { old: resolve(values.source) } : {}), new: newDir } }),
 				...(partial ? { partial: { total: planned?.length ?? null } } : planned?.length ? { coverage: planned } : {}),
 				templates: values['every-dimension'] ? false : { patterns: inventory?.source?.routes.map((r) => r.path) ?? [], ...(site ? { site } : {}) },

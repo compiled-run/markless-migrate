@@ -5,6 +5,7 @@ import { storageOwner, unreachableCandidate, type StorageOwner } from './automat
 import { BlockedError, blockedResult } from './blocked.ts';
 import { assetsToProbe, compareRoute, noiseReport, withFailures, type Probe } from './compare.ts';
 import { judgeControlParity, type ControlParityResult, type ParityRow } from './control-parity-compare.ts';
+import { judgeDrawing, MIN_CANVAS_SHARE, type DrawingRow } from './drawing-compare.ts';
 import { shellRoute, type OldRouting } from './hash-routes.ts';
 import { HINTS } from './hints.ts';
 import { negotiationFailures } from './i18n.ts';
@@ -84,6 +85,8 @@ export interface RouteStages {
 	readonly scroll: { readonly request: Record<string, never>; readonly value: ScrollRow };
 	/** Each dialog the journeys opened, at each width: its box once open, its opening and its closing, old and new. */
 	readonly dialogs: { readonly request: { readonly journeys: readonly RecordedJourney[] }; readonly value: DialogsRow };
+	/** The drawing journey: the drag on the page's main canvas the old page draws with, its tool, and the canvases after it on two old runs and the new one. */
+	readonly drawing: { readonly request: Record<string, never>; readonly value: DrawingRow };
 	/** Each control a desktop journey clicked, tapped with a finger on each phone, old and new. */
 	readonly touch: { readonly request: { readonly controls: readonly (readonly Target[])[] }; readonly value: TouchRow };
 	readonly responsiveness: { readonly request: { readonly journeys: readonly RecordedJourney[] }; readonly value: { readonly responsiveness: Responsiveness; readonly failures: readonly Failure[] } };
@@ -251,7 +254,8 @@ export async function routeCheck(o: Observe, ctx: RouteContext): Promise<RouteRe
 	const result = reach(ctx, withFailures(compared, [...compared.failures, ...negotiationFailures(route, languages, [negotiatedA, negotiatedB], negotiatedNew), ...selfUrls], { noise, writes: loadWrites }));
 	const owner = storageOwner(olds.flatMap((x) => Object.values(x.pages)), Object.values(next.pages));
 	const journeyed = reach(ctx, await statesAndJourneys(ctx.writes, result, (input) => span(ctx, 'forced states', () => statesCheck(o, ctx, olds, input)), (input) => span(ctx, 'journeys', () => journeysCheck(o, ctx, input, owner))));
-	const explored = reach(ctx, ctx.stages.probes ? await span(ctx, 'widget probes', () => probeCheck(o, ctx, journeyed, true, Boolean(ctx.stages.controls?.webkit))) : journeyed);
+	const probed = reach(ctx, ctx.stages.probes ? await span(ctx, 'widget probes', () => probeCheck(o, ctx, journeyed, true, Boolean(ctx.stages.controls?.webkit))) : journeyed);
+	const explored = reach(ctx, drawsOn(oldA, viewports[0]!) ? await span(ctx, 'drawing', () => drawingCheck(o, ctx, probed)) : probed);
 	const tapped = reach(ctx, await touchCheck(o, ctx, explored));
 	const busy = ctx.stages.busyCpu ? await span(ctx, 'busy CPU', () => o('busy', {})) : undefined;
 	const lane = reach(ctx, busy?.failures.length ? withFailures(tapped, [...tapped.failures, ...busy.failures]) : tapped);
@@ -282,7 +286,8 @@ export async function lightCheck(o: Observe, ctx: RouteContext): Promise<RouteRe
 	const journeyed = reach(ctx, await span(ctx, 'journeys', () => journeysCheck(o, ctx, skipped, owner)));
 	// The second engine's pop-up places are compared on the template group's representative, as the other per-template checks are.
 	const probed = ctx.stages.probes ? await span(ctx, 'widget probes', () => probeCheck(o, ctx, journeyed, false, false)) : journeyed;
-	const located = await locateCheck(o, await unlistedCheck(o, ctx, olds, await behavioursCheck(o, ctx, await mediaCheck(o, ctx, olds, await touchCheck(o, ctx, probed), ctx.viewports.slice(0, 1)))));
+	const drawn = drawsOn(oldA, ctx.viewports[0]!) ? await span(ctx, 'drawing', () => drawingCheck(o, ctx, probed)) : probed;
+	const located = await locateCheck(o, await unlistedCheck(o, ctx, olds, await behavioursCheck(o, ctx, await mediaCheck(o, ctx, olds, await touchCheck(o, ctx, drawn), ctx.viewports.slice(0, 1)))));
 	return oldA.http.status < 400 && (next.http.status === 404 || next.http.status === 410) ? { ...located, notPorted: true } : located;
 }
 
@@ -438,6 +443,37 @@ export function probesOnly(o: Observe, ctx: RouteContext): Promise<RouteResult> 
 		if (error instanceof Unobserved) throw error;
 		return partialResult(route, [{ route, dimension: 'behaviour', check: 'the widget probes', expected: 'the widget probes run', actual: error.message.split('\n')[0]!, hint: 'The widget probes could not load the route on one side.' }], []);
 	});
+}
+
+/** The old page's load shows a canvas over at least `MIN_CANVAS_SHARE` of the first screen: a page the drawing journey may draw on. */
+function drawsOn(old: RouteCapture, viewport: Viewport): boolean {
+	const elements = old.pages[viewport.name]?.elements ?? [];
+	return elements.some((e) => e.tag === 'canvas' && Math.max(0, Math.min(e.box.x + e.box.width, viewport.width) - Math.max(e.box.x, 0)) * Math.max(0, Math.min(e.box.y + e.box.height, viewport.height) - Math.max(e.box.y, 0)) >= MIN_CANVAS_SHARE * viewport.width * viewport.height);
+}
+
+/** The drawing journey, old against new, as a behaviour row with both canvases in report.html. */
+async function drawingCheck(o: Observe, ctx: RouteContext, result: RouteResult): Promise<RouteResult> {
+	const row = await o('drawing', {}).catch((error: Error) => {
+		if (stops(ctx, error)) throw error;
+		return error;
+	});
+	if (row instanceof Error) return withFailures(result, [...result.failures, { route: ctx.route, dimension: 'behaviour', check: 'the drawing journey', expected: 'the drawing journey runs', actual: row.message.split('\n')[0]!, hint: HINTS.drawing }]);
+	const out = judgeDrawing(ctx.route, ctx.viewports[0]!, row);
+	if (!out.drawing) return result;
+	const judged = out.failures.length ? withFailures(result, [...result.failures, ...out.failures], out.shots.length ? { shots: [...result.shots, ...out.shots] } : {}) : result;
+	return { ...judged, drawing: out.drawing };
+}
+
+/** `check --only drawing`: the drawing journey alone, on a result that compares nothing else. */
+export async function drawingOnly(o: Observe, ctx: RouteContext): Promise<RouteResult> {
+	const { route } = ctx;
+	try {
+		const out = judgeDrawing(route, ctx.viewports[0]!, await o('drawing', {}));
+		return { ...partialResult(route, out.failures, ['behaviour']), ok: !out.failures.length, shots: out.shots, ...(out.drawing ? { drawing: out.drawing } : {}) };
+	} catch (error) {
+		if (error instanceof Unobserved) throw error;
+		return partialResult(route, [{ route, dimension: 'behaviour', check: 'the drawing journey', expected: 'the drawing journey runs', actual: (error as Error).message.split('\n')[0]!, hint: HINTS.drawing }], []);
+	}
 }
 
 async function motionCheck(o: Observe, ctx: RouteContext, result: RouteResult, sources: readonly StyleSource[]): Promise<RouteResult> {
