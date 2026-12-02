@@ -5,7 +5,7 @@ import { routeKey, type RouteKey } from '../data/observations.ts';
 import { replaying, type Row } from '../data/rows.ts';
 import { forgetFailures } from './compare.ts';
 import { applyLoads, asRole, embedsOnly, finishReport, jsonReport, outOfPart, roleCompared, routeOutcome, templateGroups, withTemplate, type RunEvent, type RunHeader } from './report-judge.ts';
-import { deadlineResult, loadTimeout, partialResult, probesOnly, roleCheck, stopped, Unobserved, type Deadline, type RouteContext } from './route-judge.ts';
+import { deadlineResult, drawingOnly, loadTimeout, partialResult, probesOnly, roleCheck, stopped, Unobserved, type Deadline, type RouteContext } from './route-judge.ts';
 import type { TemplateGroup } from './templates.ts';
 import { ANONYMOUS, type Failure, type LoginResult, type Report, type RouteCoverage, type RouteResult } from './types.ts';
 import type { NavigationResult } from './nav-parity.ts';
@@ -96,6 +96,19 @@ export async function judgeObserved(observed: Observed): Promise<Report> {
 				routes.push(asRole(withTemplate(groupOf, { ...result, ok: result.failures.length === 0, only: 'probes' as const }), role));
 			}
 			routes.push(...outOfPart(plan.endpoints, plan.redirects, 'probes', role));
+			continue;
+		}
+		if (header.only === 'drawing') {
+			for (const route of allPages) {
+				const { row, error } = next('drawing only');
+				const result = await drawingOnly(async (stage) => {
+					if (stage !== 'drawing') throw new Unobserved(stage);
+					if (!row) throw new Error(error ?? 'the drawing journey did not run');
+					return row;
+				}, headerContext(header, route, role, false));
+				routes.push(asRole(withTemplate(groupOf, { ...result, ok: result.failures.length === 0, only: 'drawing' as const }), role));
+			}
+			routes.push(...outOfPart(plan.endpoints, plan.redirects, 'drawing', role));
 			continue;
 		}
 		if (header.coverage) coverages.push(next('coverage').coverage);

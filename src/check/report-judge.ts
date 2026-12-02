@@ -1,5 +1,6 @@
 // A run's report from what it observed: each route's judged result, then the run's own rows (its plan, sign-ins, coverage,
 // navigation, endpoints and page loads). The live run and `check judge` both build the report here.
+import type { DrawingRow } from './drawing-compare.ts';
 import { accountSource } from './inventory-compare.ts';
 import { applyAccepted, type Accept } from './accepted.ts';
 import type { AutomaticRule } from './automatic.ts';
@@ -40,7 +41,7 @@ export interface RunHeader {
 	readonly unchecked?: Report['unchecked'];
 	readonly accepted: readonly Accept[];
 	readonly automaticOff: readonly AutomaticRule[];
-	readonly only?: 'load' | 'embeds' | 'probes';
+	readonly only?: 'load' | 'embeds' | 'probes' | 'drawing';
 	readonly stages: RouteContext['stages'] & { readonly load: boolean; readonly navigation: boolean };
 	readonly responsiveness?: ResponsivenessOptions;
 	readonly coverage: boolean;
@@ -56,6 +57,8 @@ export type RunEvent =
 	| { readonly kind: 'plan'; readonly endpoints: readonly string[]; readonly redirects: readonly string[]; readonly groups: readonly TemplateGroup[] }
 	| { readonly kind: 'login'; readonly role: string; readonly login: LoginResult; readonly signedIn: boolean }
 	| { readonly kind: 'embeds only'; readonly role?: string; readonly route: string; readonly out: { readonly failures: readonly Failure[]; readonly shots: RouteResult['shots'] } }
+	/** `row` is absent when the journey could not run: `error` says why. */
+	| { readonly kind: 'drawing only'; readonly role?: string; readonly route: string; readonly row?: DrawingRow; readonly error?: string }
 	| { readonly kind: 'coverage'; readonly coverage: RouteCoverage }
 	| { readonly kind: 'navigation'; readonly result: NavigationResult }
 	| { readonly kind: 'endpoint'; readonly role?: string; readonly route: string; readonly result: RouteResult }
@@ -87,7 +90,7 @@ export function routeOutcome(groupOf: ReadonlyMap<string, TemplateGroup>, done: 
 }
 
 /** A run of one part leaves endpoints and redirects to the full check; they are listed as that part's, not as not checked. */
-export function outOfPart(endpoints: readonly string[], redirects: readonly string[], only: 'load' | 'embeds' | 'probes', role: string | undefined): RouteResult[] {
+export function outOfPart(endpoints: readonly string[], redirects: readonly string[], only: 'load' | 'embeds' | 'probes' | 'drawing', role: string | undefined): RouteResult[] {
 	return [...endpoints, ...redirects].map((route) => asRole({ ...partialResult(route, [], []), ok: true, only }, role));
 }
 

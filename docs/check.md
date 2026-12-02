@@ -233,6 +233,26 @@ layout, so the default 3 layouts are about 2.2 runner-hours a check, spread over
 is about four times that. The check budget (`scripts/check-budget.ts`) times
 one cell, 7 runs a side, on its page, held to a bound of its own.
 
+### Drawing: the same drag on the page's main canvas
+
+A page whose content is a canvas the visitor draws on (a whiteboard, a diagram editor) does all its work in pixels: no
+journey above sees a drawing. So when the old page's load shows a canvas over at least a quarter of the first screen,
+check drags across it (`src/check/drawing.ts`). On one fresh old page it drags with the tool the page starts with, then,
+when that draws nothing, chooses each other control of the group the page shows as chosen (pressed buttons or radios
+under one holder, from the one after the chosen one, up to five) and drags again, until the canvas changes. The drag
+runs over 12 pointer moves between two points the pointer reaches on the canvas (start, middle and end). A page whose
+canvas no drag changes gets no drawing journey. The journey (the tool's control, found again by role, name and place as
+journeys find controls, and the drag's points) then runs on two fresh old pages and a fresh new one, and every canvas
+over the box is read, composited without what covers it, once 3 frames in a row show the same pixels (at most 3 s).
+The page's randomness and clock are seeded and frozen as for every load, so the same drag draws the same pixels.
+
+It is a `behaviour` row, `drawing: click button "Rectangle", then drag from (384, 240) to (624, 400) on the canvas at
+(0, 0) 1280x800`, red when the new canvas did not change after the drag, could not be used (the tool's control or no
+canvas where the drag starts), kept changing after it, or differs from the old drawing in any pixel, with the share of
+the canvas that differs. report.html shows both canvases and where they differ, and `report.json` carries the verdict
+under the route's `drawing`. When the two old runs do not hold still or draw different pixels, the row says `could not be
+compared` with why, rather than reporting the new page. The drawing journey alone is `CheckOptions.only: 'drawing'`.
+
 ### Widget probes: what a library's widgets do between the clicks
 
 Journeys compare what one use of a control changes. A library's widget also has behaviour between and

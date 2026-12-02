@@ -15,6 +15,7 @@ export const JUDGES = [
 	'src/check/probes-compare.ts',
 	'src/check/control-parity-compare.ts',
 	'src/check/motion-compare.ts',
+	'src/check/drawing-compare.ts',
 	'src/check/timing-verdicts.ts',
 	'src/check/stats.ts',
 	'src/check/accepted.ts',

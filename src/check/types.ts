@@ -279,8 +279,8 @@ export interface RouteResult {
 	readonly notPorted?: boolean;
 	/** Not checked this run: the route ships the same HTML and code as when this result was made (`check --reuse`). */
 	readonly reused?: { readonly key: string; readonly checkedAt: string };
-	/** Only this was compared (`check --only load`: page load; `--only embeds`: the embed step; `--only probes`: the widget probes and the moved clock); every other dimension is skipped, not passed. */
-	readonly only?: 'load' | 'embeds' | 'probes';
+	/** Only this was compared (`check --only load`: page load; `--only embeds`: the embed step; `--only probes`: the widget probes and the moved clock; `--only drawing`: the drawing journey); every other dimension is skipped, not passed. */
+	readonly only?: 'load' | 'embeds' | 'probes' | 'drawing';
 	/** Each control the widget probes drove, alike controls they let one of their kind stand for, and why any was not driven; how long they took. */
 	readonly probes?: { readonly controls: readonly { readonly control: string; readonly cls: string; readonly state: string; readonly ms?: number }[]; readonly ms: number; readonly stateMs?: number; readonly stateSpread?: Readonly<Record<string, number>> };
 	/** How many uses, keys and typed values control parity tried, how many its budget left out, and how long it took. */
@@ -299,6 +299,8 @@ export interface RouteResult {
 	readonly navigation?: RouteNavigation;
 	/** Lighthouse's mobile page-load metrics, old and new, a median of several runs each, and each metric's verdict. */
 	readonly load?: RouteLoad;
+	/** The drawing journey on the page's main canvas: the drag the old page drew with, run on both sides, and how much of the canvas differs after it. */
+	readonly drawing?: import('./drawing-compare.ts').DrawingResult;
 }
 
 /** The new app's in-place navigation to one route, compared with a fresh load of it (src/check/nav-parity.ts). */
