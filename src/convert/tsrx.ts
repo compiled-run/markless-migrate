@@ -58,6 +58,8 @@ export interface Binding {
 	readonly omit?: readonly string[];
 	/** Markup placed among the element's children, before the child given (at the end for null or a child that is gone). */
 	readonly inserts?: readonly { readonly before: Node | null; readonly markup: string }[];
+	/** The element is rendered only while this holds (an @if around it). */
+	readonly when?: string;
 }
 
 export interface EmitOptions {
@@ -109,6 +111,13 @@ function childrenWith(parent: ParentNode, pre: boolean, options: EmitOptions, in
 }
 
 export function node(n: Node, pre: boolean, options: EmitOptions): string {
+	if (n.nodeName === '#text' || !isElement(n) || n.tagName === 'style') return bare(n, pre, options);
+	const binding = options.bind?.(n);
+	const out = bare(n, pre, options, binding);
+	return binding?.when ? `@if (${binding.when}) { <>${out}</> }` : out;
+}
+
+function bare(n: Node, pre: boolean, options: EmitOptions, binding?: Binding): string {
 	if (n.nodeName === '#text') {
 		const t = (n as Text).value;
 		return pre ? textOut(t) : textOut(collapse(t));
@@ -120,7 +129,6 @@ export function node(n: Node, pre: boolean, options: EmitOptions): string {
 		options.style?.(rawText(el));
 		return '';
 	}
-	const binding = options.bind?.(el);
 	for (const line of binding?.declare ?? []) if (options.declarations && !options.declarations.includes(line)) options.declarations.push(line);
 	if (binding?.replace !== undefined) return binding.replace;
 	if (name === 'script') {

@@ -18,6 +18,7 @@ import { atRest } from './at-rest.ts';
 import { captureRouteReveals, incompleteCapture, openDialogAtLoad, captureBaseSubmenus, captureNestedReveals, captureRacComboInputs, captureRacHovers, captureRacSubmenus, captureRadixSubmenus, type Reveal } from './reveal.ts';
 import { captureChoices, copyBinding, markChosenHref, optionsShown, scrollBinding, type Choice } from './choices.ts';
 import { parseFragment, serialize } from 'parse5';
+import { parse as parseCss } from 'yuku-css';
 import { applyQwikFloating, captureQwikFloating, type QwikFloating } from './qwik-floating.ts';
 import { cleanDocument, frameworkBuilds, lateHead, type Dropped, type QwikHandlers } from './clean.ts';
 import { RuntimeScripts } from '../client/builds.ts';
@@ -32,7 +33,7 @@ import { captureClock, DATED, type ClockMark } from './clock.ts';
 import { captureScenes, type Scene } from './scenes.ts';
 import { ScenePlan } from './scene-plan.ts';
 import { bindScroller, captureScrollers, useScrollerOpenings, type ScrollerOpening } from './scrollers.ts';
-import { captureAccordions, captureCarousels, restCarousel, captureComboboxEmpties, captureRacEmpties, type ComboboxEmpty, type EmptyReach, captureHoverDelays, captureForms, captureSwitches, captureToggles, unrecordedToggles, captureNotifications, type AccordionMode, type CarouselFacts, type FormCapture, type HoverDelay, type Notify, type Switch, type ToggleCapture, type ToggleGroup } from './toggles.ts';
+import { captureAccordions, captureCarousels, restCarousel, captureComboboxEmpties, captureRacEmpties, type ComboboxEmpty, type EmptyReach, captureHoverDelays, captureForms, captureSwitches, captureToggles, unrecordedToggles, captureNotifications, type AccordionMode, type CarouselFacts, type FormCapture, type HoverDelay, type Notify, type Switch, type ToggleCapture, type ToggleGroup, type Dependent } from './toggles.ts';
 import { QWIK_CONTEXT_PROPS, QWIK_HANDLER_MARKS, announced, triggerPorts, useMarkupLibraries, bindMount, bindParts, bodyHandlers, mountingPorts, registryPath, writeRegistries, candidatesOf, docsearchConfigured, docsearchShell, useDocSearch, handledBy, portAttributes, portFor, onRoute, renamedFrom, UNPORTED, useMeasuredProps, useMounts, useResolver, writeParts, type PartUse } from './parts.ts';
 import { sourceSlotResolver, usageResolver, type PartResolver } from './usage.ts';
 import { markCompositions, useCompositions, type CompositionFact } from './compositions.ts';
@@ -340,6 +341,14 @@ function elementAt(root: Element, path: readonly number[]): Element | undefined 
 	return el;
 }
 
+// A use's own additions at the start of the body (Radix's focus guard) shift its recorded paths one along.
+function loadedInto(reveal: Reveal, into: readonly number[]): readonly number[] {
+	const before = reveal.added.flatMap((a) => (a.into === 'body' && a.before >= 0 ? [a.before] : []));
+	if (!before.length || !into.length) return into;
+	for (let at = 0; at <= into[0]!; at++) if (at + before.filter((b) => b <= at).length === into[0]) return [at, ...into.slice(1)];
+	return into;
+}
+
 function templateMarkup(reveal: Reveal, added: Reveal['added'][number], dropped: (what: string) => void): string {
 	if (added.into === 'download') return '';
 	if (added.into === 'clipboard') return `<template data-mm-reveal=${JSON.stringify(reveal.key)} data-mm-into="clipboard">{${JSON.stringify(added.html)}}</template>`;
@@ -517,6 +526,12 @@ const replaced = new Map<Element, { key: string; trigger: Element; markup: strin
 const replacedParts = new Map<Element, Binding>();
 const unplaced: string[] = [];
 const triggerKeys = new Map<Element, string>();
+// Layers the old page mounted inside the page (a menu not portaled), by the element it mounted them in.
+const inPlaceLayers = new Map<Element, { before: Element | null; markup: string; declare: readonly string[] }[]>();
+const withInPlace = (el: Element, binding: Binding | undefined): Binding | undefined => {
+	const opened = inPlaceLayers.get(el);
+	return opened ? mergeBindings(binding, { inserts: opened.map((o) => ({ before: o.before, markup: o.markup })), declare: opened.flatMap((o) => o.declare) }) : binding;
+};
 // Content disclosures mounted inside the page on opening, by trigger: rendered by Markless in an arm where they went.
 const inserted: { trigger: Element; parent: Element; before: Element | null; markup: string; nodes?: readonly Element[]; panelId?: string; panelDepth?: number }[] = [];
 
@@ -932,6 +947,33 @@ function locator(root: Element): (sig: string, nth: number) => Element | undefin
 	return (sig, nth) => bySig.get(sig)?.[nth] ?? asLoaded.get(sig)?.[nth];
 }
 
+function declarationsOf(style: string): { property: string; text: string }[] {
+	const { ast } = parseCss(style, { context: 'declarationList', parseValue: false });
+	return ast.type === 'DeclarationList' ? ast.children.flatMap((d) => (d.type === 'Declaration' ? [{ property: d.property, text: style.slice(d.start, d.end) }] : [])) : [];
+}
+
+// A declaration that differs between the viewport captures and not between the states was set for the window, not by the control.
+function withoutViewportStyles(groups: readonly ToggleGroup[], settled: Readonly<Record<string, string>>): readonly ToggleGroup[] {
+	const styled = groups.flatMap((g) => g.dependents ?? []).filter((d) => Object.values(d.states).some((s) => s.attrs['style'] !== undefined));
+	const docs = Object.values(settled);
+	if (!styled.length || docs.length < 2) return groups;
+	const locate = docs.map((doc) => locator(body(parseDocument(doc))));
+	const sized = new Map<Dependent, Set<string>>();
+	for (const d of styled) {
+		const atViewports = locate.map((l) => l(d.sig, d.nth)).map((el) => new Map(declarationsOf((el && attr(el, 'style')) ?? '').map((x) => [x.property, x.text])));
+		const inStates = Object.values(d.states).map((s) => new Map(declarationsOf(s.attrs['style'] ?? '').map((x) => [x.property, x.text])));
+		const props = new Set(atViewports.flatMap((m) => [...m.keys()]));
+		const drop = [...props].filter((p) => new Set(atViewports.map((m) => m.get(p))).size > 1 && inStates.every((m) => m.has(p)) && new Set(inStates.map((m) => m.get(p))).size === 1);
+		if (drop.length) sized.set(d, new Set(drop));
+	}
+	if (!sized.size) return groups;
+	const trimmed = (d: Dependent, drop: ReadonlySet<string>): Dependent => ({
+		...d,
+		states: Object.fromEntries(Object.entries(d.states).map(([k, s]) => [k, s.attrs['style'] === undefined ? s : { ...s, attrs: { ...s.attrs, style: declarationsOf(s.attrs['style']).filter((x) => !drop.has(x.property)).map((x) => `${x.text};`).join(' ') } }])),
+	});
+	return groups.map((g) => (g.dependents?.some((d) => sized.has(d)) ? { ...g, dependents: g.dependents.map((d) => (sized.has(d) ? trimmed(d, sized.get(d)!) : d)) } : g));
+}
+
 function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (what: string) => void): Map<Element, string> {
 	const appends = new Map<Element, string>();
 	const root = body(doc);
@@ -951,7 +993,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		const id = attr(el, 'id');
 		if (id) byId.set(id, el);
 	}
-	const pendingLayers: { reveal: Reveal; added: Reveal['added'][number]; trigger: Element | undefined; kept: Element[] }[] = [];
+	const pendingLayers: { reveal: Reveal; added: Reveal['added'][number]; trigger: Element | undefined; kept: Element[]; at?: { parent: Element; before: Element | null } }[] = [];
 	const companions: { parent: Element; before: Element | null; kept: Element[]; key: string; entry: number }[] = [];
 	for (const reveal of reveals) {
 		const atPath = elementAt(root, reveal.path);
@@ -1018,7 +1060,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 				if (!withGuards.length) continue;
 				const entry = reveal.added.indexOf(added);
 				if (!kept.length) {
-					const parent = trigger && attr(trigger, 'aria-haspopup') !== undefined ? elementAt(root, added.into) : undefined;
+					const parent = trigger && attr(trigger, 'aria-haspopup') !== undefined ? elementAt(root, loadedInto(reveal, added.into)) : undefined;
 					if (parent) companions.push({ parent, before: added.before >= 0 ? (elementChildren(parent)[added.before] ?? null) : null, kept: withGuards, key: reveal.key, entry });
 					continue;
 				}
@@ -1026,12 +1068,12 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 					unplaced.push(`${reveal.key}: its control is not on the converted page`);
 					continue;
 				}
-				// A Radix menu's popper not portaled (Menubar.Content alone) is fixed wherever it mounts: a layer, as a portaled one is.
+				const parent = elementAt(root, loadedInto(reveal, added.into));
+				// A Radix menu's popper not portaled stays where it mounted: its rules match nothing at the end of the body.
 				if (attr(trigger, 'aria-haspopup') === 'menu' && kept.every((e) => attr(e, 'data-radix-popper-content-wrapper') !== undefined)) {
-					pendingLayers.push({ reveal, added, trigger, kept });
+					pendingLayers.push({ reveal, added, trigger, kept, ...(parent ? { at: { parent, before: added.before >= 0 ? (elementChildren(parent)[added.before] ?? null) : null } } : {}) });
 					continue;
 				}
-				const parent = elementAt(root, added.into);
 				// A disclosure that mounts its content where it opens (Base UI Collapsible and Accordion, a Radix
 				// Collapsible whose content leaves while closed): a layer's trigger (aria-haspopup) is a portal's.
 				// Radix NavigationMenu mounts its viewport, with the trigger's content, beside the list: a layer of the trigger's.
@@ -1088,7 +1130,8 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		const rename = names.each[i]!;
 		const { markup, shell, fill, declare, site } = layerMarkup(l.reveal, l.added, dropped, rename, l.kept, l.trigger);
 		const key = rename.get(l.reveal.key) ?? l.reveal.key;
-		if (markup) currentLayers.push({ key, markup, shell, fill, ...(declare.length ? { declare } : {}), ...(site ? { imports: [componentImport(site, '../../..')] } : {}) });
+		if (markup && l.at && !site) (inPlaceLayers.get(l.at.parent) ?? inPlaceLayers.set(l.at.parent, []).get(l.at.parent)!).push({ before: l.at.before, markup, declare });
+		else if (markup) currentLayers.push({ key, markup, shell, fill, ...(declare.length ? { declare } : {}), ...(site ? { imports: [componentImport(site, '../../..')] } : {}) });
 		// A trigger that names its layer neither by id nor by aria-controls (a Radix tooltip's) is marked with the key.
 		if (markup && l.trigger && !attr(l.trigger, 'id') && !attr(l.trigger, 'aria-controls') && !triggerKeys.has(l.trigger)) triggerKeys.set(l.trigger, key);
 	}
@@ -1977,6 +2020,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		if (capture.stillCapped?.length) stillCapped.push({ route: ref.route, viewports: capture.stillCapped });
 		runtimeScripts = await runtimes.among(capture.server);
 		prepared.set(ref.route, prepare(capture, revealed.get(ref.route) ?? [], options.old, dropped, styles, optimizer, images));
+		const groups = toggled.get(ref.route);
+		if (groups) toggled.set(ref.route, withoutViewportStyles(groups, capture.settled));
 		for (const e of racPageEmpties.get(ref.route) ?? []) {
 			const p = prepared.get(ref.route)!;
 			const input = locator(p.root.parentNode as Element)(e.sig, e.nth);
@@ -2311,7 +2356,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		for (const markup of scenePlan.markupOf(el)) for (const shown of walk(parseFragment(markup) as unknown as Element)) if (isElement(shown)) needs(true, ...[portFor(shown)].filter((p): p is string => Boolean(p)));
 		binding = mergeBindings(reactState.bind(el), binding);
 		const own = mergeBindings(needs(scenePlan.bind(el), 'scene', 'form'), mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(tabs.bind(el), needs(baseTabs.bind(el), 'radix/roving')), needs(charts.bind(el), 'recharts')), needs(disclosures.bind(el), 'panel-motion')), needs(insertedDisclosures.bind(el), 'panel-motion')), selects.bind(el)), needs(checkables.bind(el), 'toggle')), needs(switchPlan.bind(el), 'switch')), mergeBindings(notifyPlan.bind(el), formOf(el))), mergeBindings(otps.bind(el), binding)), bindMount(el)));
-		return markup ? mergeBindings(own, { append: markup }) : own;
+		const withOpened = withInPlace(el, own);
+		return markup ? mergeBindings(withOpened, { append: markup }) : withOpened;
 	};
 	void appendOf;
 	// A table's rows and hideable cells are emitted by its plan, with every plan's bindings, as their page is.
@@ -2354,7 +2400,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	}
 	const ownContent = (el: Element): string | undefined => {
 		const panel = basePanels.get(el);
-		const own = [appended.get(el), replaced.get(el)?.markup, replaceKeys.get(el), groupContent.get(el), panelContent.get(el), panel && JSON.stringify(panel), insertedInto.get(el), triggerKeys.get(el), measuredOf(el) && JSON.stringify(measuredOf(el)), notifyPlan.nameOf(el), scenePlan.nameOf(el), tables.nameOf(el), charts.bind(el)?.declare?.[0]].filter((x): x is string => Boolean(x));
+		const own = [appended.get(el), inPlaceLayers.get(el)?.map((o) => o.markup).join(''), replaced.get(el)?.markup, replaceKeys.get(el), groupContent.get(el), panelContent.get(el), panel && JSON.stringify(panel), insertedInto.get(el), triggerKeys.get(el), measuredOf(el) && JSON.stringify(measuredOf(el)), notifyPlan.nameOf(el), scenePlan.nameOf(el), tables.nameOf(el), charts.bind(el)?.declare?.[0]].filter((x): x is string => Boolean(x));
 		return own.length ? own.join('\u0001') : undefined;
 	};
 	// Their bind is a lookup; a TanStack table's emits its rows on first bind, so it is left out.
@@ -2380,7 +2426,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const noteDropped = (what: string) => dropped.set(`${what}: not writable as an attribute`, (dropped.get(`${what}: not writable as an attribute`) ?? 0) + 1);
 	const layers = layerTable(new Map([...prepared].map(([route, p]) => [route, p.layers])));
 	const afterKeys = new Map<string, string>();
-	const bodyAfter = bodyAfterModule(bodyParts, (el) => bindParts(el, usedPorts), noteDropped, ownAfter.size > 0, afterKeys);
+	const bodyAfter = bodyAfterModule(bodyParts, (el) => withInPlace(el, bindParts(el, usedPorts)), noteDropped, ownAfter.size > 0, afterKeys);
 	// Markless wires no handler and no state the Document renders: a page's own body children that hold some (a header
 	// with a site component, a control on Markless state) are rendered by the page, in their place around its root.
 	const wired = (x: Element) => {
@@ -2561,7 +2607,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		documentParts.push({ part: 'next-themes', import: (dir) => `import { earlyThemeScript } from '${dir}/next-themes.ts';` });
 		log(`theme toggle "${toggle.name}" answers from the first paint (next-themes ${themeOptions.attribute}, key ${themeOptions.storageKey})`);
 	}
-	await writeFile(join(app, 'document.tsrx'), appUrlDeclaration(documentModule(bodyParts, (el) => bindParts(el, usedPorts), noteDropped, partsDir('document.tsrx'), documentParts, headScripts)));
+	await writeFile(join(app, 'document.tsrx'), appUrlDeclaration(documentModule(bodyParts, (el) => withInPlace(el, bindParts(el, usedPorts)), noteDropped, partsDir('document.tsrx'), documentParts, headScripts)));
 	await writeFile(join(app, 'head.ts'), HEAD_HELPER);
 	await writeParts(app, usedPorts, choices, [...(tables.used ? ['tanstack-table'] : []), ...(dayPickers.chrono ? ['chrono-date'] : []), ...(await siteImportedParts(app))], dayPickers.chrono ? { 'chrono-node': dayPickers.chrono } : {});
 	await writeRegistries(app, registrySets.values(), !options.only?.length);
@@ -2600,7 +2646,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	// recorded and the site's page components in place.
 	const extrasBind = (el: Element): Binding | undefined => {
 		const standIn = pageComponentOf(el, siteComponents);
-		return standIn ? { replace: `<${componentName(standIn)} />` } : bindParts(el, usedPorts);
+		return standIn ? { replace: `<${componentName(standIn)} />` } : withInPlace(el, bindParts(el, usedPorts));
 	};
 	const extrasFile = join('components', 'converted', 'body-extras.tsrx');
 	await writeFile(join(app, extrasFile), appUrlDeclaration(withSiteImports(extrasModule(documentExtras(bodyParts, new Set(ownExtras.keys())), noteDropped, layers, extrasBind), siteComponents, appDir(extrasFile))));

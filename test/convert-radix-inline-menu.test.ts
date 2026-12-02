@@ -50,7 +50,7 @@ before(async () => {
 });
 after(() => server.close());
 
-test("a Radix menu mounted inside its menubar, not portaled, is a layer of its trigger's, as a portaled one is", async () => {
+test("a Radix menu mounted inside its menubar, not portaled, is a layer of its trigger's, kept where it mounted", async () => {
 	const app = await mkdtemp(join(tmpdir(), 'radix-inline-menu-'));
 	try {
 		await mkdir(join(app, '.migrate'), { recursive: true });
@@ -61,9 +61,11 @@ test("a Radix menu mounted inside its menubar, not portaled, is a layer of its t
 		const page = await readFile(join(app, report.routes.find((r) => r.route === '/')!.page), 'utf8');
 		const dir = join(app, 'components', 'converted', 'layers');
 		const layers = await Promise.all((await readdir(dir).catch(() => [])).map((f) => readFile(join(dir, f), 'utf8')));
-		const holding = (text: string) => [page, ...layers].filter((source) => source.includes(text) && /data-mm-layer=/.test(source));
+		const document = await readFile(join(app, 'document.tsrx'), 'utf8');
+		const holding = (text: string) => [page, document, ...layers].filter((source) => source.includes(text) && /data-mm-layer=/.test(source));
 		assert.equal(holding('New Tab').length, 1, "File's menu is one layer");
 		assert.equal(holding('Undo').length, 1, "Edit's menu is one layer");
+		assert.match(document, />File<\/button>(?:\{" "\})?<div data-radix-popper-content-wrapper=""[^>]* hidden data-mm-layer="[^"]+"[^>]*>(?:(?!<\/button>).)*New Tab/s, "File's menu stays after its trigger in the menubar");
 	} finally {
 		await rm(app, { recursive: true, force: true });
 	}

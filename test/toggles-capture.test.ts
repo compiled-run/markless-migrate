@@ -148,3 +148,36 @@ test('pressed buttons of which one stays chosen are one choice, and a toggle bes
 		await rm(dir, { recursive: true, force: true });
 	}
 });
+
+// The tools sit in the container whose hint choosing a tool removes; choosing the first again renders the hint anew.
+const HINT_PAGE = `<!doctype html><html><body><main><div class="ui">
+<div class="toolbar"><button aria-pressed="true">Pick</button><button aria-pressed="false">Box</button></div>
+<p class="hint">Pick a tool</p>
+</div><script>
+const tools = [...document.querySelectorAll('.toolbar button')];
+for (const t of tools) t.addEventListener('click', () => {
+	for (const o of tools) o.setAttribute('aria-pressed', String(o === t));
+	document.querySelector('.hint')?.remove();
+	if (t.textContent === 'Pick') document.querySelector('.ui').insertAdjacentHTML('beforeend', '<p class="hint">Pick a tool</p>');
+});
+</script></main></body></html>`;
+
+test('children a choice removes, beside the controls in one container, are recorded per state, and one rendered anew as it was is the same child', async () => {
+	const server = createServer((_, res) => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(HINT_PAGE));
+	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+	const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	const dir = await mkdtemp(join(tmpdir(), 'mm-toggles-'));
+	const browser = await chromium.launch();
+	try {
+		const { groups } = await captureToggles(browser, origin, '/', dir);
+		const tools = groups.find((g) => g.kind === 'radio');
+		const ui = tools?.dependents?.find((d) => d.loaded);
+		assert.ok(ui, JSON.stringify(tools?.dependents));
+		assert.deepEqual(ui.loaded, ['div', 'p']);
+		assert.deepEqual(Object.fromEntries(Object.entries(ui.states).map(([k, v]) => [k, v.held])), { '0': [0, 1], '1': [0] });
+	} finally {
+		await browser.close();
+		server.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+});

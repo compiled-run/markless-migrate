@@ -1,7 +1,7 @@
 import { parseFragment } from 'parse5';
 import { attr, childrenOf, find, inner as innerOf, isElement, isText, outer as outerOf, textContent, walk, type Element, type Node } from './dom.ts';
 import { lit, mergeBindings, type Binding } from './tsrx.ts';
-import type { BaseToastCapture, Notify, SonnerToast, Switch, ToggleGroup, ToggleState } from './toggles.ts';
+import type { BaseToastCapture, DependentState, Notify, SonnerToast, Switch, ToggleGroup, ToggleState } from './toggles.ts';
 import { SONNER_STATE } from '../../parts/sonner.ts';
 import { BASE_TOAST_STATE } from '../../parts/base-ui/toast.ts';
 
@@ -361,8 +361,10 @@ export class CheckablePlan {
 				const value = (v: string | undefined) => (v === undefined ? 'undefined' : lit(v));
 				const pick = (values: readonly (string | undefined)[]) => values.reduceRight<string>((rest, v, k) => (k === values.length - 1 ? value(v) : `${when(states[k]![0])} ? ${value(v)} : ${rest}`), '');
 				const names = [...new Set(states.flatMap(([, st]) => Object.keys(st.attrs)))].filter((a) => new Set(states.map(([, st]) => st.attrs[a])).size > 1 && /^[A-Za-z_][\w.-]*$/.test(a));
-				const inner = new Set(states.map(([, st]) => st.inner)).size > 1;
-				this.bindings.set(el, { declare, omit: names, extra: names.map((a) => `${a}={${pick(states.map(([, st]) => st.attrs[a]))}}`), ...(inner ? { children: states.map(([state, st]) => `@if (${when(state)}) { <>${emit(st.inner)}</> }`).join('') } : {}) });
+				const held = d.loaded ? heldContent(el, d.loaded, states, when, emit) : undefined;
+				const inner = d.loaded ? held === 'text' : new Set(states.map(([, st]) => st.inner)).size > 1;
+				if (held && held !== 'text') for (const [kid, test] of held.kids) this.bindings.set(kid, mergeBindings(this.bindings.get(kid), { declare, when: test })!);
+				this.bindings.set(el, { declare, omit: names, extra: names.map((a) => `${a}={${pick(states.map(([, st]) => st.attrs[a]))}}`), ...(inner ? { children: states.map(([state, st]) => `@if (${when(state)}) { <>${emit(st.inner)}</> }`).join('') } : {}), ...(held && held !== 'text' && held.inserts.length ? { inserts: held.inserts } : {}) });
 			}
 			placed++;
 		}
@@ -406,6 +408,38 @@ type Arms = readonly (readonly [string | undefined, ToggleState])[];
 function pick(arms: readonly (readonly [string | undefined, string | undefined])[]): string {
 	const value = (v: string | undefined) => (v === undefined ? 'undefined' : lit(v));
 	return arms.reduceRight<string>((rest, [when, v], k) => (k === arms.length - 1 || when === undefined ? value(v) : `${when} ? ${value(v)} : ${rest}`), '');
+}
+
+/** Loaded children kept and shown per state, added ones in arms where they went; `text` when its own text differs too. */
+function heldContent(el: Element, loaded: readonly string[], states: readonly (readonly [string, DependentState])[], when: (state: string) => string, emit: (html: string) => string): { kids: Map<Element, string>; inserts: { before: Node | null; markup: string }[] } | 'text' | undefined {
+	const ownText = (html: string) => childrenOf(parseFragment(html) as unknown as Element).filter(isText).map((t) => t.value.trim()).join('');
+	if (new Set(states.map(([, st]) => ownText(st.inner))).size > 1) return 'text';
+	// Convert's own additions beside the page's children: what a layer put beside its trigger, a layer opened in place.
+	const page = childrenOf(el).filter((n): n is Element => isElement(n) && n.tagName !== 'template' && attr(n, 'data-mm-shown-with') === undefined && attr(n, 'data-mm-layer') === undefined);
+	if (page.length !== loaded.length || page.some((k, i) => k.tagName !== loaded[i]) || states.some(([, st]) => !st.held)) return undefined;
+	const any = (list: readonly string[]) => (list.length === 1 ? when(list[0]!) : list.map((s) => `(${when(s)})`).join(' || '));
+	const kids = new Map<Element, string>();
+	page.forEach((kid, k) => {
+		const shown = states.filter(([, st]) => st.held!.includes(k)).map(([s]) => s);
+		if (shown.length < states.length) kids.set(kid, shown.length ? any(shown) : 'false');
+	});
+	const added = new Map<number | null, Map<string, string[]>>();
+	for (const [state, st] of states) {
+		let run = '';
+		const flush = (at: number | null) => {
+			if (!run) return;
+			const runs = added.get(at) ?? added.set(at, new Map()).get(at)!;
+			(runs.get(run) ?? runs.set(run, []).get(run)!).push(state);
+			run = '';
+		};
+		for (const h of st.held!) {
+			if (typeof h === 'string') run += h;
+			else flush(h);
+		}
+		flush(null);
+	}
+	const inserts = [...added].flatMap(([at, runs]) => [...runs].map(([html, shown]) => ({ before: at === null ? null : (page[at] ?? null), markup: `@if (${any(shown)}) { <>${emit(html)}</> }` })));
+	return { kids, inserts };
 }
 
 /** Markup in an @if arm per state, the last in the final @else. */

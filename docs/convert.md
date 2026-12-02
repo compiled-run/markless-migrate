@@ -58,7 +58,10 @@ marker attributes and elements), plain scripts and every other tag stay as they 
 blocks become stylesheet files. Regions several pages render alike (a header, a docs sidebar) are written once
 as components that take the page's path; the current page's link and per-page values are expressions.
 Every control ARIA marks as holding content back (`aria-expanded="false"`, an unselected tab, a tooltip
-trigger) is used on the old page, and what it shows is kept in an inert `<template>` next to it.
+trigger) is used on the old page, and what it shows is kept in an inert `<template>` next to it. A menu the old page
+opens where its control is, rather than at the end of the body (a Radix menu it does not portal), is written there,
+in the same parent and before the same sibling, hidden until its part opens it, so the stylesheet rules that reach it
+through the elements around it still match. Only what the old page portals to the end of the body is written there.
 
 Controls that switch state in place (checkboxes, switches, pressed buttons, radios) are used on the old page too, and
 each state's markup is recorded so Markless state renders it. A control must come back to its first state when used
@@ -68,6 +71,14 @@ stays pressed when used again, is one choice of a group when pressing that first
 app's tool palette, a segmented control without `role="group"`). Every button found that way, with the one pressed
 at load, is recorded as one single-choice group. A control that unpresses another which then cannot bring the page
 back still fails the capture.
+
+What using a control changes elsewhere on the page is recorded for each state too: an element's attributes and text,
+and the children a state adds, removes or replaces (the properties panel a drawing tool shows in a container that is
+empty at load). The children such an element loaded with stay the page's own, each rendered in the states that hold
+it, and a child put back as it was counts as the same one; what a state added is written where that state put it,
+in one arm for the states that show it alike. A style declaration the old page's script set for the window (a canvas
+sized to the viewport) is not a state of the control: a declaration whose value differs between the page's desktop
+and phone captures, and is the same in every state of the control, is left out of what the control's state writes.
 
 Each page links a cut copy of the old stylesheets: a rule stays when every class and id one of its selectors needs is
 a word the page can hold. Those words come from the page's markup and code (its module, the Document, `lib/`), and

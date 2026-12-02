@@ -48,10 +48,18 @@ export interface ToggleGroup {
 	readonly dependents?: readonly Dependent[];
 }
 
+/** A dependent in one state; `held` when the group's states add, remove or replace its children. */
+export interface DependentState extends ToggleState {
+	/** Its element children in order: a number is the child it held when recording began, by position; a string, the markup of one added since. */
+	readonly held?: readonly (number | string)[];
+}
+
 export interface Dependent {
 	readonly sig: string;
 	readonly nth: number;
-	readonly states: Readonly<Record<string, ToggleState>>;
+	readonly states: Readonly<Record<string, DependentState>>;
+	/** The tags of the element children it held when recording began, which `held` numbers, when its children follow the state. */
+	readonly loaded?: readonly string[];
 }
 
 export interface ToggleCapture {
@@ -192,30 +200,50 @@ async function stateOf(page: Page, id: number): Promise<ToggleState & { on: bool
 	}, id);
 }
 
+// Between an element's own attributes and text, and the elements it holds, in a snapshot entry.
+const HOLDS = '\u0001';
+
 /**
- * Every element's own attributes and text (not its descendants'), aligned to the elements the page had when this was
- * first called: what using a control changed elsewhere is where two of these differ.
+ * Every element's own attributes and text, and the elements it holds (by index, or markup when added since), aligned
+ * to the elements the page had when this was first called: what using a control changed is where two of these differ.
  */
 async function snapshot(page: Page): Promise<string[]> {
-	return page.evaluate(() => {
-		const w = window as unknown as { __mmAll?: Element[] };
-		w.__mmAll ??= [...document.body.querySelectorAll('*')].filter((el) => !el.closest('template, [data-mm-layer]'));
+	return page.evaluate((holds) => {
+		const w = window as unknown as { __mmAll?: Element[]; __mmIndex?: Map<Element, number>; __mmKids?: Map<Element, Element[]> };
+		const outside = (el: Element) => !el.closest('template, [data-mm-layer]');
+		w.__mmAll ??= [...document.body.querySelectorAll('*')].filter(outside);
+		w.__mmIndex ??= new Map(w.__mmAll.map((el, i) => [el, i]));
+		w.__mmKids ??= new Map(w.__mmAll.map((el) => [el, [...el.children].filter(outside)]));
+		const index = w.__mmIndex;
 		// Focus, hover and press follow the pointer and keyboard, not a control's state.
 		const transient = /^(tabindex|data-(hovered|pressed|focused|focus-visible|focus-visible-within|focus-within|highlighted))$/;
-		return w.__mmAll.map((el) => (el.isConnected ? `${[...el.attributes].filter((a) => !transient.test(a.name)).map((a) => `${a.name}=${a.value}`).sort().join(' ')}|${[...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('')}` : '∅'));
-	});
+		return w.__mmAll.map((el) => {
+			if (!el.isConnected) return '∅';
+			// A child the page put back as it was (a framework rendering it anew) is the one it held.
+			const twin = (c: Element) => w.__mmKids!.get(el)?.find((k) => !k.isConnected && k.outerHTML === c.outerHTML);
+			const held = [...el.children].filter(outside).map((c) => (index.has(c) ? String(index.get(c)) : twin(c) ? String(index.get(twin(c)!)) : c.outerHTML)).join(',');
+			return `${[...el.attributes].filter((a) => !transient.test(a.name)).map((a) => `${a.name}=${a.value}`).sort().join(' ')}|${[...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('')}${holds}${held}`;
+		});
+	}, HOLDS);
 }
+
+const heldOf = (entry: string) => entry.slice(entry.indexOf(HOLDS) + 1);
+const ownOf = (entry: string) => entry.slice(0, entry.indexOf(HOLDS));
 
 /**
  * The elements outside the controls that differ from `base` in some state and are as they were once the group is back
- * in its first state (a clock or a carousel changing on its own is not): the innermost of each, by signature at load.
+ * in its first state (a clock or a carousel changing on its own is not), by signature at load: the innermost, and
+ * each whose children a state added, removed or replaced (a panel a tool shows), with the tags of those it held.
  */
-async function dependentsOf(page: Page, controls: readonly number[], base: readonly string[], states: readonly (readonly string[])[], restored: readonly string[]): Promise<{ index: number; sig: string; nth: number }[]> {
+async function dependentsOf(page: Page, controls: readonly number[], base: readonly string[], states: readonly (readonly string[])[], restored: readonly string[]): Promise<{ index: number; sig: string; nth: number; loaded?: string[] }[]> {
 	const changed = [...base.keys()].filter((i) => base[i] !== '∅' && restored[i] === base[i] && states.some((s) => s[i] !== base[i] && s[i] !== '∅'));
 	if (!changed.length) return [];
+	const holding = changed.filter((i) => states.some((s) => s[i] !== '∅' && heldOf(s[i]!) !== heldOf(base[i]!)));
+	// Only what it holds changed: its children around the controls stay the page's, so it may hold them.
+	const around = holding.filter((i) => states.every((s) => s[i] === '∅' || ownOf(s[i]!) === ownOf(base[i]!)));
 	return page.evaluate(
-		({ changed, controls }) => {
-			const w = window as unknown as { __mmAll: Element[]; __mmToggles: Element[] };
+		({ changed, holding, around, controls }) => {
+			const w = window as unknown as { __mmAll: Element[]; __mmToggles: Element[]; __mmKids: Map<Element, Element[]> };
 			const own = controls.map((id) => w.__mmToggles[id]!);
 			const sigOf = (el: Element) => `${el.tagName.toLowerCase()}|${el.getAttribute('data-slot') ?? ''}|${(el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 60)}`;
 			const counts = new Map<string, number>();
@@ -226,17 +254,21 @@ async function dependentsOf(page: Page, controls: readonly number[], base: reado
 				order.set(el, counts.get(sig) ?? 0);
 				counts.set(sig, (counts.get(sig) ?? 0) + 1);
 			}
-			const els = changed.map((i) => w.__mmAll[i]!).filter((el) => !own.some((c) => c.contains(el) || el.contains(c)));
-			return els.filter((el) => !els.some((o) => o !== el && el.contains(o))).map((el) => ({ index: w.__mmAll.indexOf(el), sig: sigOf(el), nth: order.get(el) ?? 0 }));
+			const holders = new Set(holding.map((i) => w.__mmAll[i]!));
+			const mayHold = new Set(around.map((i) => w.__mmAll[i]!));
+			const els = changed.map((i) => w.__mmAll[i]!).filter((el) => !own.some((c) => c.contains(el) || (el.contains(c) && !mayHold.has(el))));
+			return els
+				.filter((el) => holders.has(el) || !els.some((o) => o !== el && el.contains(o)))
+				.map((el) => ({ index: w.__mmAll.indexOf(el), sig: sigOf(el), nth: order.get(el) ?? 0, ...(holders.has(el) ? { loaded: (w.__mmKids.get(el) ?? []).map((c) => c.tagName.toLowerCase()) } : {}) }));
 		},
-		{ changed, controls },
+		{ changed, holding, around, controls },
 	);
 }
 
-/** The dependents' markup as the page shows them now. */
-async function dependentMarkup(page: Page, indexes: readonly number[]): Promise<ToggleState[]> {
-	return page.evaluate((indexes) => {
-		const w = window as unknown as { __mmAll: Element[] };
+/** The dependents' markup as the page shows them now, with which children each holder holds. */
+async function dependentMarkup(page: Page, found: readonly { readonly index: number; readonly loaded?: readonly string[] }[]): Promise<DependentState[]> {
+	return page.evaluate((found) => {
+		const w = window as unknown as { __mmAll: Element[]; __mmKids: Map<Element, Element[]> };
 		const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 		const value = (n: Element, a: Attr) => (a.name === 'style' && n instanceof HTMLElement ? n.style.cssText : a.value);
 		const canon = (n: Node): string => {
@@ -246,11 +278,14 @@ async function dependentMarkup(page: Page, indexes: readonly number[]): Promise<
 			const list = [...n.attributes].sort((a, b) => (a.name < b.name ? -1 : 1)).map((a) => ` ${a.name}="${value(n, a).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).join('');
 			return /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/.test(tag) ? `<${tag}${list}>` : `<${tag}${list}>${[...n.childNodes].map(canon).join('')}</${tag}>`;
 		};
-		return indexes.map((i) => {
-			const el = w.__mmAll[i]!;
-			return { attrs: Object.fromEntries([...el.attributes].map((a) => [a.name, value(el, a)])), inner: [...el.childNodes].map(canon).join('') };
+		return found.map(({ index, loaded }) => {
+			const el = w.__mmAll[index]!;
+			const kids = w.__mmKids.get(el) ?? [];
+			const at = (c: Element) => (kids.includes(c) ? kids.indexOf(c) : kids.findIndex((k) => !k.isConnected && k.outerHTML === c.outerHTML));
+			const held = loaded ? [...el.children].filter((c) => !c.closest('template, [data-mm-layer]')).map((c) => (at(c) >= 0 ? at(c) : canon(c))) : undefined;
+			return { attrs: Object.fromEntries([...el.attributes].map((a) => [a.name, value(el, a)])), inner: [...el.childNodes].map(canon).join(''), ...(held ? { held } : {}) };
 		});
-	}, indexes);
+	}, found);
 }
 
 /** The label a visitor clicks to use a control a click cannot reach: the one around it, else its hidden input's (Base UI's). */
@@ -367,8 +402,8 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 			const found = await dependentsOf(page, members.map((m) => m.id), base, snaps, await snapshot(page));
 			let dependents: Dependent[] | undefined;
 			if (found.length) {
-				const states = found.map(() => ({}) as Record<string, ToggleState>);
-				const record = async (state: string) => (await dependentMarkup(page, found.map((d) => d.index))).forEach((m, k) => (states[k]![state] = m));
+				const states = found.map(() => ({}) as Record<string, DependentState>);
+				const record = async (state: string) => (await dependentMarkup(page, found)).forEach((m, k) => (states[k]![state] = m));
 				for (let i = 0; i < members.length; i++) {
 					await useSeen(page, members[i]!.id);
 					// Choosing the chosen one of a group that clears clears it: once more chooses it.
@@ -380,7 +415,7 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 					await record('-1');
 				}
 				if (chosen >= 0) await useSeen(page, members[chosen]!.id);
-				dependents = found.map((d, k) => ({ sig: d.sig, nth: d.nth, states: states[k]! }));
+				dependents = found.map((d, k) => ({ sig: d.sig, nth: d.nth, states: states[k]!, ...(d.loaded ? { loaded: d.loaded } : {}) }));
 			}
 			groups.push({ kind: 'radio', ...(clears ? { clears } : {}), controls: members.map((m, k) => ({ sig: m.sig, nth: m.nth, role: m.role, initial: initial[k]!.on, on: on.get(k)!, off: off.get(k)! })), ...(dependents ? { dependents } : {}) });
 		};
@@ -466,11 +501,11 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 			const found = await dependentsOf(page, [c.id], base, [used], await snapshot(page));
 			let dependents: Dependent[] | undefined;
 			if (found.length) {
-				const now = await dependentMarkup(page, found.map((d) => d.index));
+				const now = await dependentMarkup(page, found);
 				await useSeen(page, c.id);
-				const other = await dependentMarkup(page, found.map((d) => d.index));
+				const other = await dependentMarkup(page, found);
 				await useSeen(page, c.id);
-				dependents = found.map((d, k) => ({ sig: d.sig, nth: d.nth, states: { [first.on ? 'on' : 'off']: now[k]!, [first.on ? 'off' : 'on']: other[k]! } }));
+				dependents = found.map((d, k) => ({ sig: d.sig, nth: d.nth, states: { [first.on ? 'on' : 'off']: now[k]!, [first.on ? 'off' : 'on']: other[k]! }, ...(d.loaded ? { loaded: d.loaded } : {}) }));
 			}
 			groups.push({ kind: 'toggle', controls: [{ sig: c.sig, nth: c.nth, role: c.role, initial: first.on, on: { attrs: on.attrs, inner: on.inner }, off: { attrs: off.attrs, inner: off.inner } }], ...(dependents ? { dependents } : {}) });
 		}
