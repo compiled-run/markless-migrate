@@ -2,20 +2,21 @@
 // rendering), with each tool's glue in its own module. The engine is a module the site loads when the canvases are shown.
 import type { Part } from '../index.ts';
 import { eraserDown } from './eraser.ts';
-import { applyForTool, setCursor } from './cursor.ts';
+import { applyForTool, keepCursor, setCursor } from './cursor.ts';
 import { finalize } from './finalize.ts';
 import { freedrawDown } from './freedraw.ts';
 import { capture, commit, startHistory, travel } from './history.ts';
 import { panStart } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
+import { actionForKey, afterOpen, fitForKey, markTrigger, markTriggers, MENU_TRIGGER, menuClick, runAction, showMenus, zoomToFit } from './menus.ts';
 import { layout, paint } from './render.ts';
 import { showHint } from './hints.ts';
 import { hitsCommonBounds, hoverCursor, selectionDown } from './selection.ts';
 import { createGeneric, dragGeneric, finishGeneric } from './shape.ts';
-import { coords, ENGINE_NAMES, setState, type Editor, type Engine, type Press, type Session } from './state.ts';
+import { coords, ENGINE_NAMES, gridSize, setState, type Editor, type Engine, type Press, type Session } from './state.ts';
 import { restoreSaved, startSaving } from './storage.ts';
 import { textDown } from './text.ts';
-import { isThemeKey, showTheme, toggleTheme } from './theme.ts';
+import { followSystem, isThemeKey, showTheme, toggleTheme } from './theme.ts';
 import { setActiveTool, showTool, toggleLock, toolForKey, TOOLS } from './toolbar.ts';
 import { showZoom, startViewport, zoom, zoomForKey } from './viewport.ts';
 
@@ -34,7 +35,8 @@ function pressOf(ed: Editor, event: PointerEvent): Press {
 	const origin = coords(ed, event);
 	const selected = scene.getSelectedElements(state);
 	const [minX, minY, maxX, maxY] = e.getCommonBounds(selected);
-	const [gx, gy] = e.getGridPoint(origin.x, origin.y, null);
+	const elbowOnly = selected.length === 1 && e.isElbowArrow(selected[0]);
+	const [gx, gy] = e.getGridPoint(origin.x, origin.y, elbowOnly ? null : gridSize(ed, event));
 	return {
 		origin,
 		originInGrid: { x: gx, y: gy },
@@ -155,6 +157,16 @@ function keyDown(ed: Editor, event: KeyboardEvent): boolean {
 		toggleTheme(ed);
 		return true;
 	}
+	const action = actionForKey(ed, event);
+	if (action) {
+		runAction(ed, action);
+		return true;
+	}
+	const fit = fitForKey(ed, event);
+	if (fit !== undefined) {
+		zoomToFit(ed, fit);
+		return true;
+	}
 	if ((event.key === 'Escape' || event.key === 'Enter') && state.multiElement) {
 		finalize(ed);
 		return true;
@@ -198,7 +210,6 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		scene,
 		renderEnvironment: undefined,
 		ownerWindow: window,
-		getEffectiveGridSize: () => null,
 		editorInterface: { formFactor: 'desktop', desktopUIMode: 'full', userAgent: e.createUserAgentDescriptor(navigator.userAgent), isTouchScreen: false, canFitSidebar: true, isLandscape: true },
 		visibleElements: [],
 		bindModeHandler: null,
@@ -224,14 +235,17 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 			ed.frame ??= requestAnimationFrame(() => {
 				ed.frame = undefined;
 				paint(ed);
+				keepCursor(ed);
 				showHint(ed);
 				showZoom(ed);
 				showTheme(ed);
+				showMenus(ed);
 			});
 		},
 		toolChanged: () => showState(ed),
 	};
 	Object.defineProperty(host, 'state', { get: () => ed.state });
+	host.getEffectiveGridSize = () => (ed.state.gridModeEnabled ? ed.state.gridSize : null);
 	editors.set(container, ed);
 	const saved = restoreSaved(ed);
 	startHistory(ed);
@@ -245,6 +259,8 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	await document.fonts.load('20px Excalifont').catch(() => []);
 	layout(ed);
 	startSaving(ed);
+	if (localStorage.getItem(e.STORAGE_KEYS.LOCAL_STORAGE_THEME) === 'system') followSystem(ed);
+	markTriggers(document);
 	showState(ed);
 	// App.tsx applies a tool's cursor when the tool changes or the pointer moves, not to the tool a reload restores.
 	setCursor(ed, '');
@@ -283,6 +299,18 @@ function editorOf(target: Element): Editor | undefined {
 	return container ? editors.get(container) : undefined;
 }
 
+// The menus are layers at the end of the body, outside every editor: they belong to the page's one editor.
+const pageEditor = (target: Element): Editor | undefined => editorOf(target) ?? editors.values().next().value;
+
+/** A menu button pressed: it is the Radix menu port's, which opens it after this part declines the press. */
+function menuButton(target: Element): boolean {
+	if (!target.closest(MENU_TRIGGER)) return false;
+	markTrigger(target);
+	const ed = pageEditor(target);
+	if (ed) afterOpen(ed);
+	return true;
+}
+
 const starting = new WeakSet<HTMLElement>();
 
 /** The editor's part: `load` imports the engine module, so the engine is fetched only when a page shows the canvas. */
@@ -298,6 +326,9 @@ export function editor(load: () => Promise<Engine>): Part {
 			void start(container, canvas, interactive, load);
 		},
 		click(target) {
+			const menuEditor = pageEditor(target);
+			const chosen = menuEditor && menuClick(menuEditor, target);
+			if (chosen) return !chosen.close;
 			const step = target.closest('button[data-testid="button-undo"], button[data-testid="button-redo"]');
 			const stepEditor = step && editorOf(step);
 			if (step && stepEditor) {
@@ -318,7 +349,12 @@ export function editor(load: () => Promise<Engine>): Part {
 			const ed = editorOf(target) ?? editors.values().next().value;
 			if (ed && keyDown(ed, event)) event.preventDefault();
 		},
+		keydown(target, event) {
+			if (['Enter', ' ', 'ArrowDown'].includes(event.key)) menuButton(target);
+			return false;
+		},
 		pointerdown(target, event) {
+			if (menuButton(target)) return false;
 			if (!target.matches(INTERACTIVE) || event.button !== 0) return false;
 			const ed = editorOf(target);
 			if (!ed) return false;

@@ -37,11 +37,23 @@ function toolCursor(ed: Editor): string {
 }
 
 const applied = new WeakMap<Editor, string>();
+const written = new WeakMap<Editor, string>();
+
+function write(ed: Editor, cursor: string): void {
+	ed.interactive.style.cursor = cursor;
+	written.set(ed, ed.interactive.style.cursor);
+}
+
+/** The cursor last applied, written again where the page's markup put back the cursor it captured with a tool's state. */
+export function keepCursor(ed: Editor): void {
+	const cursor = written.get(ed);
+	if (cursor !== undefined && ed.interactive.style.cursor !== cursor) ed.interactive.style.cursor = cursor;
+}
 
 /** AppCursor.set: a hover or interaction cursor, after which the next applyForTool applies the tool's again. */
 export function setCursor(ed: Editor, cursor: string): void {
 	applied.delete(ed);
-	ed.interactive.style.cursor = cursor;
+	write(ed, cursor);
 }
 
 const toolKey = (ed: Editor) => (ed.state.activeTool.type === 'eraser' ? `eraser:${ed.state.theme}` : ed.state.activeTool.type);
@@ -50,7 +62,7 @@ const toolKey = (ed: Editor) => (ed.state.activeTool.type === 'eraser' ? `eraser
 export function applyForTool(ed: Editor): void {
 	const key = toolKey(ed);
 	if (applied.get(ed) === key) return;
-	ed.interactive.style.cursor = toolCursor(ed);
+	write(ed, toolCursor(ed));
 	applied.set(ed, key);
 }
 

@@ -18,11 +18,17 @@
 		"packages/excalidraw/components/App.wheel.ts",
 		"packages/excalidraw/shortcut.ts",
 		"excalidraw-app/app_constants.ts",
-		"excalidraw-app/data/tabSync.ts"
+		"excalidraw-app/data/tabSync.ts",
+		"packages/excalidraw/actions/actionToggleGridMode.tsx",
+		"packages/excalidraw/actions/actionToggleObjectsSnapMode.tsx",
+		"packages/excalidraw/actions/actionToggleArrowBinding.tsx",
+		"packages/excalidraw/actions/actionToggleMidpointSnapping.tsx",
+		"packages/excalidraw/actions/actionToggleShowHints.tsx"
 	],
 	"replaced": {
 		"packages/excalidraw/reactUtils.ts": "reactUtils.ts",
-		"packages/excalidraw/editor-jotai.ts": "editor-jotai.ts"
+		"packages/excalidraw/editor-jotai.ts": "editor-jotai.ts",
+		"packages/excalidraw/components/icons.tsx": "icons.ts"
 	},
 	"packages": {
 		"@excalidraw/common": "file:vendor/excalidraw/packages/common",
@@ -120,12 +126,19 @@
 		"packages/element/src/utils.ts",
 		"packages/element/src/viewport.ts",
 		"packages/element/src/zindex.ts",
+		"packages/excalidraw/actions/actionToggleArrowBinding.tsx",
+		"packages/excalidraw/actions/actionToggleGridMode.tsx",
+		"packages/excalidraw/actions/actionToggleMidpointSnapping.tsx",
+		"packages/excalidraw/actions/actionToggleObjectsSnapMode.tsx",
+		"packages/excalidraw/actions/actionToggleShowHints.tsx",
+		"packages/excalidraw/actions/register.ts",
 		"packages/excalidraw/animatedTrail.ts",
 		"packages/excalidraw/appState.ts",
 		"packages/excalidraw/clients.ts",
 		"packages/excalidraw/components/App.viewport.ts",
 		"packages/excalidraw/components/App.wheel.ts",
 		"packages/excalidraw/components/hyperlink/helpers.ts",
+		"packages/excalidraw/components/icons.tsx",
 		"packages/excalidraw/data/restore.ts",
 		"packages/excalidraw/editor-jotai.ts",
 		"packages/excalidraw/eraser/index.ts",

@@ -1,7 +1,7 @@
 // The selection tool: AppSelectionTool's pointer down (handles, hit, selection), drag to move, handles to resize, box selection, and its pointer up.
 import { setCursor } from './cursor.ts';
 import { createGeneric, dragGeneric } from './shape.ts';
-import { coords, elementAt, elementsAt, hitThreshold, select, setState, type Editor, type El, type Press, type Session } from './state.ts';
+import { coords, elementAt, elementsAt, gridSize, hitThreshold, select, setState, type Editor, type El, type Press, type Session } from './state.ts';
 
 /** AppSelection's isHittingCommonBoundingBoxOfSelectedElements. */
 export function hitsCommonBounds(ed: Editor, point: { x: number; y: number }, selected: readonly El[]): boolean {
@@ -90,7 +90,7 @@ function resize(ed: Editor, press: Press, event: PointerEvent): boolean {
 	const type = press.resize.handleType;
 	if (selected.length === 1 && e.isElbowArrow(selected[0])) return false;
 	setState(ed, { isResizing: type && type !== 'rotation', isRotating: type === 'rotation', activeEmbeddable: null });
-	const [x, y] = e.getGridPoint(press.lastCoords.x - press.resize.offset.x, press.lastCoords.y - press.resize.offset.y, null);
+	const [x, y] = e.getGridPoint(press.lastCoords.x - press.resize.offset.x, press.lastCoords.y - press.resize.offset.y, gridSize(ed, event));
 	return e.transformElements(press.originalElements, type, selected, scene, e.shouldRotateWithDiscreteAngle(event), e.shouldResizeFromCenter(event), e.shouldMaintainAspectRatio(event), x, y, press.resize.center.x, press.resize.center.y, undefined);
 }
 

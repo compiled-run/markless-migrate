@@ -60,6 +60,8 @@ export function showTool(ed: Editor): void {
 	for (const button of ed.container.querySelectorAll('button[data-testid^="toolbar-"][aria-pressed]')) {
 		const name = buttonOf(button);
 		const on = name === 'lock' ? activeTool.locked === true : name === activeTool.type;
+		// The page holds the palette's choice and the lock in Markless state (convert's single-choice group and toggle): it is told first.
+		if (button.getAttribute('aria-pressed') !== String(on)) button.dispatchEvent(new CustomEvent('mmset', { detail: on }));
 		button.setAttribute('aria-pressed', String(on));
 		button.classList.toggle('ToolIcon--checked', on);
 	}

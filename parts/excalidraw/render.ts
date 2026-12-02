@@ -40,9 +40,18 @@ function newElementCanvas(ed: Editor): HTMLCanvasElement {
 	return ed.newCanvas;
 }
 
+/** The canvases' CSS size, written again where the page's markup put back a size captured with a tool's state. */
+function keepSize(ed: Editor): void {
+	for (const canvas of [ed.canvas, ed.interactive]) {
+		if (canvas.style.width !== `${ed.state.width}px`) canvas.style.width = `${ed.state.width}px`;
+		if (canvas.style.height !== `${ed.state.height}px`) canvas.style.height = `${ed.state.height}px`;
+	}
+}
+
 export function paint(ed: Editor): void {
 	const { e, scene, state } = ed;
 	const scale = window.devicePixelRatio;
+	keepSize(ed);
 	const selectedElements = scene.getSelectedElements(state);
 	const { elementsMap, visibleElements, newElementCanvasElement } = ed.renderer.getRenderableElements({
 		zoom: state.zoom,

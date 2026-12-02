@@ -1,0 +1,163 @@
+// The editor's menus as convert captured them (main menu, Preferences, zoom menu, More tools): the Radix menu port opens them, their items
+// run the editor's actions, and what an item shows of the state is written into its captured nodes.
+import { loadLayers } from '../reveal.ts';
+import { setState, type AppState, type Editor, type El } from './state.ts';
+import { appTheme } from './storage.ts';
+import { setAppTheme } from './theme.ts';
+import { toggleLock } from './toolbar.ts';
+import { zoom } from './viewport.ts';
+
+/** The editor's menu buttons; convert did not bind the Radix menu port to them, so they are given its part name. */
+export const MENU_TRIGGER = '.excalidraw .dropdown-menu-button[aria-haspopup="menu"]';
+const PORT_PART = 'dropdown-menu-trigger';
+const ITEM = '[role="menuitem"]';
+const CHOICE = '.RadioGroup__choice';
+
+export interface ActionResult {
+	readonly elements?: readonly El[];
+	readonly appState?: AppState;
+	readonly captureUpdate: string;
+}
+export interface Action {
+	readonly name: string;
+	perform(elements: readonly El[], appState: AppState, value: unknown, app: El): ActionResult | false;
+	readonly keyTest?: (event: KeyboardEvent, appState: AppState, elements: readonly El[], app: El) => boolean;
+	readonly checked?: (appState: AppState) => boolean;
+}
+
+/** The Preferences toggles Excalidraw has as actions, by their label's key. */
+const PREFERENCE_ACTIONS = {
+	'buttons.objectsSnapMode': 'actionToggleObjectsSnapMode',
+	'labels.toggleGrid': 'actionToggleGridMode',
+	'labels.arrowBinding': 'actionToggleArrowBinding',
+	'labels.midpointSnapping': 'actionToggleMidpointSnapping',
+	'labels.showHints': 'actionToggleShowHints',
+} as const;
+const TOOL_LOCK = 'labels.preferences_toolLock';
+
+/** The radio rows the main menu and Preferences render (DropdownMenuItemContentRadio), by input name: each choice's value in order. */
+const RADIOS: Readonly<Record<string, readonly string[]>> = { theme: ['light', 'dark', 'system'], boxSelectionMode: ['contain', 'overlap'], inputDevice: ['trackpad', 'mouse'] };
+
+export const preferenceActions = (ed: Editor): Action[] => Object.values(PREFERENCE_ACTIONS).map((name) => ed.e[name] as Action);
+
+export function markTrigger(target: Element): void {
+	const trigger = target.closest(MENU_TRIGGER);
+	if (trigger && trigger.getAttribute('data-mm-part') !== PORT_PART) trigger.setAttribute('data-mm-part', PORT_PART);
+}
+
+export function markTriggers(root: ParentNode): void {
+	for (const trigger of root.querySelectorAll(MENU_TRIGGER)) markTrigger(trigger);
+}
+
+/** ActionManager.executeAction with App's syncActionResult: the capture, the elements and the state the action returns. */
+export function runAction(ed: Editor, action: Action, value?: unknown): void {
+	const result = action.perform(ed.scene.getElementsIncludingDeleted(), ed.state, value, ed.host);
+	if (!result) return;
+	ed.store?.scheduleAction(result.captureUpdate);
+	if (result.elements) ed.scene.replaceAllElements(result.elements);
+	if (result.appState) setState(ed, { ...result.appState, contextMenu: null });
+	ed.toolChanged();
+	ed.repaint();
+}
+
+/** The actions' keyTest, for the vendored ones that have a key (grid, snap to objects). */
+export function actionForKey(ed: Editor, event: KeyboardEvent): Action | undefined {
+	return preferenceActions(ed).find((a) => a.keyTest?.(event, ed.state, ed.scene.getNonDeletedElements(), ed.host));
+}
+
+/** actionZoomToFit and actionZoomToFitSelectionInViewport: the selection's bounds, or every element's, fitted scaled down into the canvas. */
+export function zoomToFit(ed: Editor, selectionFirst: boolean): void {
+	const { e } = ed;
+	const selected = selectionFirst ? ed.scene.getSelectedElements(ed.state) : [];
+	const elements = e.getNonDeletedElements(selected.length ? selected : ed.scene.getElementsIncludingDeleted());
+	const result = e.zoomToFitBounds({ bounds: e.getCommonBounds(elements), appState: ed.state, fit: 'scale-down', canvasOffsets: ed.host.viewport.getOffsets() });
+	runAction(ed, { name: 'zoomToFit', perform: () => ({ ...result, appState: { ...result.appState, ...e.constrainScrollState(result.appState) } }) });
+}
+
+/** The zoom actions' keyTest for fitting: Shift+1 fits everything, Shift+2 the selection. */
+export function fitForKey(ed: Editor, event: KeyboardEvent): boolean | undefined {
+	const { CODES, KEYS } = ed.e;
+	if (!event.shiftKey || event.altKey || event[KEYS.CTRL_OR_CMD as 'metaKey' | 'ctrlKey']) return undefined;
+	if (event.code === CODES.ONE) return false;
+	if (event.code === CODES.TWO) return true;
+	return undefined;
+}
+
+const labelOf = (item: Element) => item.querySelector('.dropdown-menu-item__text')?.textContent?.trim() ?? '';
+
+/**
+ * A press in a menu: what the item does to the editor. `close` is whether the menu then closes as the port closes it
+ * (an item chosen); the Preferences toggles keep it open, as their onSelect prevents the close. Undefined: not the editor's.
+ */
+export function menuClick(ed: Editor, target: Element): { readonly close: boolean } | undefined {
+	const { e } = ed;
+	const zoomItem = target.closest('[data-testid^="zoom-menu-"]')?.getAttribute('data-testid')?.slice('zoom-menu-'.length);
+	if (zoomItem === 'zoomIn' || zoomItem === 'zoomOut' || zoomItem === 'resetZoom') {
+		zoom(ed, zoomItem === 'zoomIn' ? 'in' : zoomItem === 'zoomOut' ? 'out' : 'reset');
+		return { close: true };
+	}
+	if (zoomItem === 'zoomToFit' || zoomItem === 'zoomToFitSelectionInViewport') {
+		zoomToFit(ed, zoomItem !== 'zoomToFit');
+		return { close: true };
+	}
+	const pick = target.closest('[data-testid^="color-top-pick-"]');
+	if (pick) {
+		runAction(ed, { name: 'changeViewBackgroundColor', perform: (_, appState, value) => ({ appState: { ...appState, ...(value as AppState) }, captureUpdate: e.CaptureUpdateAction.IMMEDIATELY }) }, { viewBackgroundColor: pick.getAttribute('title') });
+		return { close: false };
+	}
+	const choice = target.closest(CHOICE);
+	const input = choice?.querySelector('input');
+	const values = input && RADIOS[input.name];
+	if (choice && input && values) {
+		const value = values[[...choice.parentElement!.querySelectorAll(CHOICE)].indexOf(choice)];
+		if (!value) return undefined;
+		if (input.name === 'theme') setAppTheme(ed, value);
+		else {
+			setState(ed, { [input.name]: value });
+			ed.repaint();
+		}
+		return { close: false };
+	}
+	const item = target.closest(ITEM);
+	if (!item) return undefined;
+	const label = labelOf(item);
+	if (label === e.t(TOOL_LOCK)) {
+		toggleLock(ed);
+		return { close: false };
+	}
+	for (const [key, name] of Object.entries(PREFERENCE_ACTIONS)) {
+		if (label !== e.t(key)) continue;
+		runAction(ed, ed.e[name] as Action);
+		return { close: false };
+	}
+	return undefined;
+}
+
+/** What the menus show of the state: the radio rows' choice, the canvas background's swatches and the Preferences checks. */
+export function showMenus(ed: Editor): void {
+	const { e, state } = ed;
+	const chosen: Readonly<Record<string, string>> = { theme: localStorage.getItem(e.STORAGE_KEYS.LOCAL_STORAGE_THEME) || appTheme(ed), boxSelectionMode: state.boxSelectionMode, inputDevice: e.resolveInputDevice(state.inputDevice) };
+	for (const input of document.querySelectorAll<HTMLInputElement>(`${CHOICE} > input`)) {
+		const values = RADIOS[input.name];
+		const choice = input.parentElement!;
+		if (!values) continue;
+		const on = values[[...choice.parentElement!.querySelectorAll(CHOICE)].indexOf(choice)] === chosen[input.name];
+		choice.classList.toggle('active', on);
+		input.checked = on;
+		input.toggleAttribute('checked', on);
+	}
+	for (const pick of document.querySelectorAll('[data-testid^="color-top-pick-"]')) pick.classList.toggle('active', pick.getAttribute('title') === state.viewBackgroundColor);
+	for (const swatch of document.querySelectorAll<HTMLElement>('.color-picker__button.active-color[data-openpopup="canvasBackground"]')) swatch.style.setProperty('--swatch-color', state.viewBackgroundColor);
+	const checks: Record<string, boolean> = { [e.t(TOOL_LOCK)]: state.activeTool.locked === true };
+	for (const [key, name] of Object.entries(PREFERENCE_ACTIONS)) checks[e.t(key)] = (ed.e[name] as Action).checked?.(state) === true;
+	for (const item of document.querySelectorAll(`.excalidraw-main-menu-preferences-submenu ${ITEM}`)) {
+		const on = checks[labelOf(item)];
+		// DropdownMenuItemCheckbox draws checkIcon or an empty box; only the icon captured is on the page, so a check is hidden, never added.
+		if (on !== undefined) item.querySelector<SVGElement>('.dropdown-menu-item__icon > svg')?.style.setProperty('visibility', on ? '' : 'hidden');
+	}
+}
+
+/** After a menu button is pressed: the menu the port mounts is filled from its file, then shows the state. */
+export function afterOpen(ed: Editor): void {
+	queueMicrotask(() => void loadLayers().then(() => showMenus(ed)));
+}

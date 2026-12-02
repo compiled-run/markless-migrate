@@ -20,6 +20,8 @@ interface Fake {
 	classes: Set<string>;
 	style: { display: string };
 	icon?: Fake;
+	sets: boolean[];
+	dispatchEvent(event: Event): boolean;
 	getAttribute(n: string): string | null;
 	setAttribute(n: string, v: string): void;
 	toggleAttribute(n: string, on: boolean): void;
@@ -29,7 +31,7 @@ interface Fake {
 
 function element(attrs: Record<string, string>, hidden = false, icon?: Fake): Fake {
 	const classes = new Set<string>();
-	return { attrs: new Map(Object.entries(attrs)), classes, icon, style: { display: hidden ? 'none' : '' }, getAttribute(n) { return this.attrs.get(n) ?? null; }, setAttribute(n, v) { this.attrs.set(n, v); }, toggleAttribute(n, on) { if (on) this.attrs.set(n, ''); else this.attrs.delete(n); }, querySelector() { return this.icon ?? null; }, classList: { toggle: (c, on) => void (on ? classes.add(c) : classes.delete(c)) } };
+	return { attrs: new Map(Object.entries(attrs)), classes, icon, sets: [], dispatchEvent(event) { if (event.type === 'mmset') this.sets.push((event as CustomEvent<boolean>).detail); return true; }, style: { display: hidden ? 'none' : '' }, getAttribute(n) { return this.attrs.get(n) ?? null; }, setAttribute(n, v) { this.attrs.set(n, v); }, toggleAttribute(n, on) { if (on) this.attrs.set(n, ''); else this.attrs.delete(n); }, querySelector() { return this.icon ?? null; }, classList: { toggle: (c, on) => void (on ? classes.add(c) : classes.delete(c)) } };
 }
 
 function editorWith(elements: number) {
@@ -67,6 +69,7 @@ test('choosing a tool presses its button only, sets the cursor, clears the selec
 	assert.equal(welcome[0]!.style.display, '');
 	setActiveTool(ed, 'rectangle');
 	assert.deepEqual(pressed(buttons), ['toolbar-rectangle']);
+	assert.deepEqual([buttons[2]!.sets, buttons[3]!.sets, buttons[4]!.sets], [[true, false], [true], []], "the page's Markless state is told of each button that changes");
 	assert.ok(buttons[3]!.classes.has('ToolIcon--checked'));
 	assert.equal(ed.interactive.style.cursor, 'crosshair');
 	assert.deepEqual(ed.state.selectedElementIds, {});

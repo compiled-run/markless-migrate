@@ -19,6 +19,8 @@ export const ENGINE_NAMES = [
 	'updateBrowserStateVersion', 'DEFAULT_SIDEBAR', 'CANVAS_SEARCH_TAB', 'THEME', 'MIME_TYPES', 'CODES',
 	'AppViewport', 'AppWheel', 'getViewportForZoomWithScrollConstraints', 'getNormalizedZoom', 'ZOOM_STEP',
 	't', 'getShortcutKey', 'getDateTime', 'isArrowElement', 'isTextBindableContainer', 'isFlowchartNodeElement',
+	'zoomToFitBounds', 'constrainScrollState', 'resolveInputDevice',
+	'actionToggleGridMode', 'actionToggleObjectsSnapMode', 'actionToggleArrowBinding', 'actionToggleMidpointSnapping', 'actionToggleShowHints',
 ] as const;
 
 // The engine is Excalidraw's own TypeScript, typed in the port; here its values pass through untyped.
@@ -86,6 +88,10 @@ export const setState = (ed: Editor, next: AppState): void => {
 export const coords = (ed: Editor, event: { clientX: number; clientY: number }): { x: number; y: number } => ed.e.viewportCoordsToSceneCoords(event, ed.state);
 
 export const isToolLocked = (ed: Editor): boolean => ed.state.activeTool.locked === true;
+
+/** App.tsx's getEffectiveGridSize, as its pointer handlers pass it: none while Cmd or Ctrl is held. */
+export const gridSize = (ed: Editor, event?: Pick<MouseEvent, 'metaKey' | 'ctrlKey'> | null): number | null =>
+	ed.state.gridModeEnabled && !event?.[ed.e.KEYS.CTRL_OR_CMD as 'metaKey' | 'ctrlKey'] ? ed.state.gridSize : null;
 
 /** App.tsx's getCurrentItemStrokeWidth. */
 export const strokeWidth = (ed: Editor, type: string): number => ed.e.getStrokeWidthByKey(type, ed.state.currentItemStrokeWidthKey);

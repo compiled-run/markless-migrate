@@ -1,11 +1,11 @@
 // Rectangle, diamond and ellipse, and the selection box: App.tsx's createGenericElementOnPointerDown, maybeDragNewGenericElement and their pointer-up.
-import { insertNewElement, isToolLocked, setState, strokeWidth, type Editor, type El, type Press } from './state.ts';
+import { gridSize, insertNewElement, isToolLocked, setState, strokeWidth, type Editor, type El, type Press } from './state.ts';
 import { setActiveTool, showTool } from './toolbar.ts';
 
-/** createGenericElementOnPointerDown (no grid, no frames, no sticky notes). */
+/** createGenericElementOnPointerDown (no frames, no sticky notes). */
 export function createGeneric(ed: Editor, type: string, press: Press): El {
 	const { e, state } = ed;
-	const [x, y] = e.getGridPoint(press.origin.x, press.origin.y, null);
+	const [x, y] = e.getGridPoint(press.origin.x, press.origin.y, gridSize(ed, ed.lastPointerDown));
 	const element = e.newElement({
 		type,
 		x,
@@ -41,7 +41,7 @@ export function dragGeneric(ed: Editor, press: Press, event: MouseEvent, informM
 	}
 	const element = state.newElement;
 	if (!element) return;
-	const [x, y] = e.getGridPoint(pointer.x, pointer.y, null);
+	const [x, y] = e.getGridPoint(pointer.x, pointer.y, gridSize(ed, event));
 	e.dragNewElement({ ...common, newElement: element, elementType: state.activeTool.type, originX: press.originInGrid.x, originY: press.originInGrid.y, x, y, width: Math.abs(press.originInGrid.x - x), height: Math.abs(press.originInGrid.y - y), shouldMaintainAspectRatio: e.shouldMaintainAspectRatio(event), shouldResizeFromCenter: e.shouldResizeFromCenter(event), widthAspectRatio: null, originOffset: null, informMutation });
 	setState(ed, { newElement: element });
 }

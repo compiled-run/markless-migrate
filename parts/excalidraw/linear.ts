@@ -1,7 +1,7 @@
 // Line and arrow: App.tsx's handleLinearElementOnPointerDown, the linear branch of the pointer move and up, and the point placed by hovering (multiElement).
 import { setCursor } from './cursor.ts';
 import { finalize, finalizeWithEvent } from './finalize.ts';
-import { coords, insertNewElement, isToolLocked, setState, strokeWidth, type Editor, type Press, type Session } from './state.ts';
+import { coords, gridSize, insertNewElement, isToolLocked, setState, strokeWidth, type Editor, type Press, type Session } from './state.ts';
 import { setActiveTool } from './toolbar.ts';
 
 export function linearDown(ed: Editor, event: PointerEvent, type: string, press: Press): Session | undefined {
@@ -22,7 +22,7 @@ export function linearDown(ed: Editor, event: PointerEvent, type: string, press:
 		setState(ed, { selectedElementIds: e.makeNextSelectedElementIds({ ...state.selectedElementIds, [multiElement.id]: true }, state) });
 		setCursor(ed, e.CURSOR_TYPE.POINTER);
 	} else {
-		const [x, y] = e.getGridPoint(press.origin.x, press.origin.y, null);
+		const [x, y] = e.getGridPoint(press.origin.x, press.origin.y, gridSize(ed, event));
 		const common = { type, x, y, strokeColor: state.currentItemStrokeColor, backgroundColor: state.currentItemBackgroundColor, fillStyle: state.currentItemFillStyle, strokeWidth: strokeWidth(ed, type), strokeStyle: state.currentItemStrokeStyle, roughness: state.currentItemRoughness, opacity: state.currentItemOpacity, locked: false, frameId: null };
 		const element =
 			type === 'arrow'
@@ -49,7 +49,7 @@ export function linearDown(ed: Editor, event: PointerEvent, type: string, press:
 			press.drag.hasOccurred = true;
 			let editor = ed.state.selectedLinearElement;
 			if (!editor || editor.elementId !== element.id) editor = new e.LinearElementEditor(element, scene.getNonDeletedElementsMap());
-			const [gx, gy] = e.getGridPoint(pointer.x, pointer.y, null);
+			const [gx, gy] = e.getGridPoint(pointer.x, pointer.y, gridSize(ed, ev));
 			setState(ed, { newElement: element, ...e.LinearElementEditor.handlePointDragging(ev, ed.host, gx, gy, editor) });
 		},
 		up(ev) {

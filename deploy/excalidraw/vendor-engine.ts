@@ -1,6 +1,7 @@
 // Copies Excalidraw's React-free engine (element model, Scene, renderers, app state, eraser) from the pinned commit into the port, unmodified.
 // The file list is the module graph esbuild resolves from ENTRIES with the upstream app's own `excalidraw-source` condition;
 // the SHIMS modules, the only places that graph meets React or jotai, are replaced by the port's React-free stand-ins.
+// The actions it takes are the toggles whose files hold no JSX; their icons, drawn only by React menus, are a stand-in's.
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -28,11 +29,17 @@ const ENTRIES = [
 	'packages/excalidraw/shortcut.ts',
 	'excalidraw-app/app_constants.ts',
 	'excalidraw-app/data/tabSync.ts',
+	'packages/excalidraw/actions/actionToggleGridMode.tsx',
+	'packages/excalidraw/actions/actionToggleObjectsSnapMode.tsx',
+	'packages/excalidraw/actions/actionToggleArrowBinding.tsx',
+	'packages/excalidraw/actions/actionToggleMidpointSnapping.tsx',
+	'packages/excalidraw/actions/actionToggleShowHints.tsx',
 ];
 // Upstream module -> its stand-in under the port's vendor-shims/ (same exports, no React or jotai).
 const SHIMS: Readonly<Record<string, string>> = {
 	'packages/excalidraw/reactUtils.ts': 'reactUtils.ts',
 	'packages/excalidraw/editor-jotai.ts': 'editor-jotai.ts',
+	'packages/excalidraw/components/icons.tsx': 'icons.ts',
 };
 const FRAMEWORKS = ['react', 'react-dom', 'jotai', 'jotai-scope'];
 
@@ -54,11 +61,13 @@ const built = await esbuild.build({
 	metafile: true,
 	logLevel: 'error',
 	loader: { '.woff2': 'file' },
+	// JSX anywhere in the graph imports react/jsx-runtime, which the framework check below then reports.
+	jsx: 'automatic',
 	plugins: [
 		{
 			name: 'shims',
 			setup(build: { onLoad: (options: { filter: RegExp }, load: (args: { path: string }) => Promise<{ contents: string; loader: string; resolveDir: string } | undefined>) => void }) {
-				build.onLoad({ filter: /\.ts$/ }, async ({ path }) => {
+				build.onLoad({ filter: /\.tsx?$/ }, async ({ path }) => {
 					const shim = SHIMS[relative(upstream, path)];
 					return shim ? { contents: await readFile(join(app, 'vendor-shims', shim), 'utf8'), loader: 'ts', resolveDir: dirname(path) } : undefined;
 				});
@@ -74,7 +83,9 @@ const packageOf = (path: string) => {
 const thirdParty = new Set(inputs.filter((p) => p.includes('node_modules/')).map(packageOf));
 const files = inputs.filter((p) => !p.includes('node_modules/')).sort();
 const framework = [...thirdParty].filter((p) => FRAMEWORKS.includes(p));
-if (framework.length || files.some((f) => f.endsWith('.tsx'))) throw new Error(`the engine reaches a framework: ${[...framework, ...files.filter((f) => f.endsWith('.tsx'))].join(', ')}`);
+// A .tsx file is taken only as an entry (an action whose file holds no JSX) or replaced by its stand-in.
+const components = files.filter((f) => f.endsWith('.tsx') && !ENTRIES.includes(f) && !SHIMS[f]);
+if (framework.length || components.length) throw new Error(`the engine reaches a framework: ${[...framework, ...components].join(', ')}`);
 
 await rm(out, { recursive: true, force: true });
 for (const file of files) {

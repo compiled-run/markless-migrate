@@ -16,9 +16,9 @@ export {
 	debounce, DEFAULT_SIDEBAR, CANVAS_SEARCH_TAB, THEME, MIME_TYPES, CODES, ZOOM_STEP, getDateTime,
 } from '@excalidraw/common';
 export { pointFrom, pointDistance } from '@excalidraw/math';
-export { getDefaultAppState, updateActiveTool, clearAppStateForLocalStorage } from '../../vendor/excalidraw/packages/excalidraw/appState.ts';
+export { getDefaultAppState, updateActiveTool, clearAppStateForLocalStorage, resolveInputDevice } from '../../vendor/excalidraw/packages/excalidraw/appState.ts';
 export { restoreElements, restoreAppState } from '../../vendor/excalidraw/packages/excalidraw/data/restore.ts';
-export { getViewportForZoomWithScrollConstraints } from '../../vendor/excalidraw/packages/excalidraw/viewport.ts';
+export { getViewportForZoomWithScrollConstraints, zoomToFitBounds, constrainScrollState } from '../../vendor/excalidraw/packages/excalidraw/viewport.ts';
 export { getNormalizedZoom } from '../../vendor/excalidraw/packages/excalidraw/scene/normalize.ts';
 export { AppViewport } from '../../vendor/excalidraw/packages/excalidraw/components/App.viewport.ts';
 export { AppWheel } from '../../vendor/excalidraw/packages/excalidraw/components/App.wheel.ts';
@@ -34,3 +34,8 @@ export { Renderer } from '../../vendor/excalidraw/packages/excalidraw/scene/Rend
 export { EraserTrail } from '../../vendor/excalidraw/packages/excalidraw/eraser/index.ts';
 export { ExcalifontFontFaces as Excalifont } from '../../vendor/excalidraw/packages/excalidraw/fonts/Excalifont/index.ts';
 export { default as rough } from 'roughjs/bin/rough';
+export { actionToggleGridMode } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleGridMode.tsx';
+export { actionToggleObjectsSnapMode } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleObjectsSnapMode.tsx';
+export { actionToggleArrowBinding } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleArrowBinding.tsx';
+export { actionToggleMidpointSnapping } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleMidpointSnapping.tsx';
+export { actionToggleShowHints } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleShowHints.tsx';

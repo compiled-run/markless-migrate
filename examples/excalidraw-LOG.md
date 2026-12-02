@@ -570,3 +570,149 @@ everything is off screen. Tab sync (`syncData` on focus and visibility: another 
 images and their file storage, the `i18nextLng` key the language detector writes, Space+drag and wheel-button panning,
 the held-Alt hint, touch and pen input, Safari's pinch (handled, not tested). Everything listed as missing in the
 previous section that is not named here is still missing.
+
+## 2026-12-02: main merged, `/` converted with reveals, the menus wired; the properties panel cannot be captured yet
+
+**Main and the conversion.** The branch took `origin/main` twice (PR #771, then PR #772 at `2028b1d8`), with no
+conflicts. `/` was converted again without `--no-reveal`, and the capture no longer fails: #771 records the tool
+palette as one single-choice group (`rg2`, eleven buttons), so the page now holds the chosen tool, the lock (`tg0`)
+and the minimap toggle (`tg1`) in Markless state. The convert output:
+
+```
+revealed 1/1 / (3 controls)
+toggles 1/1 / (3 groups)
+layers: 4 distinct, each compiled once; 0 on every page; 1 served as files and mounted on use
+2 revealed contents not placed (no Markless state drives them yet): radix-:rm:: its control is not on the converted page; radix-:ro:: content shown inside the page by a control no Markless state drives yet
+stylesheets: each page links only the rules its markup can match, 2 cut sheets (127 of 423 kB across the pages)
+```
+
+What it captured:
+
+| Layer | What | Items |
+| --- | --- | --- |
+| served file (`public/_converted/layers/73533abbcaa0594c/`, 23 kB) | main menu | Open, Save to..., Export image..., Live collaboration..., Command palette, Find on canvas, Help, Reset the canvas, Excalidraw+, GitHub, Follow us, Discord chat, Sign up, Preferences, Theme (light, dark, system), the language list, Canvas background (five swatches and the custom colour button) |
+| `layer-3` | Preferences submenu | Select on (Wrap, Overlap), Input (Trackpad, Mouse), Tool lock, Snap to objects, Toggle grid, Zen mode, View mode, Minimap, Canvas & Shape properties, Arrow binding, Snap to midpoints, Toolbar hints |
+| `layer-2` | zoom menu | Zoom in, Zoom out, Zoom to fit, Zoom to selection, Reset zoom |
+| `layer-1` | More tools | Insert image, Frame tool, Web Embed, Draw to shape, Laser pointer, Bucket fill, Lasso selection; Generate: Text to diagram, Mermaid to Excalidraw, Wireframe to code |
+
+The toggle capture skipped one control (`button||#5: after its first use a click on it lands on svg on the
+original`). The two contents not placed: `radix-:rm:` is the Preferences submenu as the main menu's sub-trigger
+reveals it, and that trigger lives in the served file, not on the page (the nested capture `radix-:r4:-sub-0` still
+became `layer-3`); `radix-:ro:` is the canvas background's colour picker popover, opened by a button inside the main
+menu. `src/convert/index.ts` puts it in neither the in-place branch nor the layer branch of the reveal placement
+(`unplaced.push(... no Markless state drives yet)`), so the custom colour picker is missing.
+
+Not captured: every dialog a menu item opens (Help, the Reset the canvas confirmation, Save to's export dialog,
+Export image, Command palette, the Find on canvas sidebar, Live collaboration). `src/convert/reveal.ts` `candidates`
+takes only controls ARIA marks as revealing (`aria-expanded`, `aria-haspopup`), and `captureNestedReveals` descends
+only into in-place reveals; a menu item that opens a dialog carries no such mark. `lib/site/controls.json` can list
+controls convert should also use, but only controls on the loaded page (the footer's Help button and the welcome
+screen's Open and Help could be listed; not done here).
+
+**The properties panel cannot be captured by convert.** It exists in the original only after a shape tool is chosen
+or an element is selected: choosing Rectangle inserts the whole panel (stroke and background swatches, stroke width,
+stroke style, sloppiness, edges, opacity, layers; 12.5 kB of markup) as the first child of
+`.selected-shape-actions-container`, which is empty at load (measured with a Playwright run on the original). The
+tool palette is exactly the control that reveals it, and #771 now records that palette, but its dependents are only
+the canvas (its cursor style per tool). The reason is in `src/convert/toggles.ts`: `snapshot` records, for every
+element present at load, its own attributes and its own text nodes, not its children; `dependentsOf` finds the
+elements whose snapshot differs between choices. Inserting a child changes neither, so the container is never a
+dependent and `dependentMarkup` never records its inner markup. The fix is a convert change: count an element's
+child elements (their tags in order) in `snapshot`, so the container becomes a dependent of the tool group and each
+tool's panel is recorded as one of its states. The panel a canvas selection opens (no tool chosen, an element
+clicked) needs a capture that draws and selects, which convert does not have at all. Per the task's rule, the panel
+was not written by hand, so the properties (stroke, background, fill, width, style, sloppiness, edges, opacity,
+layers, fonts, arrowheads, the actions row) are not in this change.
+
+**The menus.** Convert did not bind the Radix menu port to the editor's menu buttons, because its usage resolver
+(`src/convert/usage.ts` `usageResolver`) reads the app's own imports, and the `radix-ui` imports are inside
+`packages/excalidraw/components/dropdownMenu/`. The site names the port in `lib/site/parts.ts`, after the editor's
+part, and the editor gives its three menu buttons the port's part name (`data-mm-part="dropdown-menu-trigger"`, the
+attribute convert writes on a trigger it binds). The menus then open and close as the port does, and
+`parts/excalidraw/menus.ts` runs their items:
+
+- the zoom menu: Zoom in, Zoom out and Reset zoom as the keys do, Zoom to fit and Zoom to selection as
+  `actionZoomToFit` and `actionZoomToFitSelectionInViewport` perform them (the engine's `zoomToFitBounds` and
+  `constrainScrollState`; Shift+1 and Shift+2 too);
+- the main menu's theme row: excalidraw-app's `onThemeChange` (light, dark, or system, which follows the colour
+  scheme while chosen) and the canvas background swatches (`actionChangeViewBackgroundColor`, captured at once);
+- Preferences: Select on and Input set `boxSelectionMode` and `inputDevice` as the menu's `setAppState` does; Tool lock
+  is `App.toggleLock`; Snap to objects, Toggle grid, Arrow binding, Snap to midpoints and Toolbar hints run
+  Excalidraw's own actions, vendored (below), with their keys (Alt+S, Cmd+'). These keep the menu open, as their
+  `onSelect` prevents the close. The grid now also snaps drawing, resizing and line points as App.tsx's
+  `getEffectiveGridSize` does (none while Cmd/Ctrl is held).
+- What each menu shows of the state (the radio rows, the active swatch, the Preferences checks) is written into the
+  captured nodes. A check captured off (Tool lock, Snap to objects, Toggle grid) has no check icon on the page, so it
+  cannot be shown on; one captured on (Arrow binding, Snap to midpoints, Toolbar hints) is hidden when turned off.
+
+Left inert: Open, Save to..., Export image..., Command palette, Find on canvas, Help, Reset the canvas (their dialogs
+or the file picker are not captured), Live collaboration (out of scope), the language list (the page's text is
+captured in English), the custom background colour (popover not placed), Zen mode, View mode, Minimap and Canvas &
+Shape properties (each changes the editor's layout, which the port does not render), and every More tools item
+(frame, laser, lasso, embed, image, draw to shape, bucket fill, and the AI items, out of scope): none is cheap.
+
+**The menus are not drawn as the original's.** The zoom menu, More tools and the main menu are rendered in place in
+the original, inside `.excalidraw ... .dropdown-menu-event-wrapper`, not portaled. The reveal placement in
+`src/convert/index.ts` ("A Radix menu's popper not portaled ... is fixed wherever it mounts: a layer") makes them
+layers at the end of the body. There the stylesheet's rules (`.excalidraw .dropdown-menu .dropdown-menu-item-base`
+and the rest, all kept in the cut sheet) match nothing, and the layer (`z-index: auto`) paints beneath the static
+canvas, which ignores the pointer. The zoom menu opens invisibly yet takes clicks; the main menu opens unstyled,
+8,000 px tall, its items below the window. Tried and dropped: the class `excalidraw` on the body breaks the page's
+layout, and on the layer wrapper it shows every hidden layer (`.excalidraw { display: flex }` beats `[hidden]`). The
+fix belongs in convert: keep an unportaled popper inside its trigger's ancestors, or keep their classes on the layer.
+No CSS was copied.
+
+**Markless now owns the toolbar's look.** Since the palette is Markless state, the editor tells it of every tool or
+lock change from a key or a release (an `mmset` event on each button whose pressed state changes, the event the
+form-library part uses), so a click and a key agree, and the lock's icon now switches as the original's does. The
+palette's dependent is the interactive canvas's whole `style` as captured at 1280x800, so choosing a tool rewrote the
+canvas's CSS size to 1280x800 at any window size; the editor writes its size and cursor back on the next frame. That
+is a convert gap too: `dependentMarkup` records attributes whole, so a size the page's script set is recorded as a
+tool's state.
+
+**Vendored.** `deploy/excalidraw/vendor-engine.ts` now also takes `actions/actionToggleGridMode.tsx`,
+`actionToggleObjectsSnapMode.tsx`, `actionToggleArrowBinding.tsx`, `actionToggleMidpointSnapping.tsx` and
+`actionToggleShowHints.tsx` (their files hold no JSX; `register.ts` comes with them), byte for byte. Three of them
+import an icon from `components/icons.tsx` for the React menus; that file is replaced by a stand-in
+(`vendor-shims/icons.ts`, the three icon names as `null`), listed in `SOURCE.json` under `replaced`. esbuild now
+compiles with `jsx: 'automatic'`, so any JSX that reaches the graph pulls in `react/jsx-runtime` and fails the
+framework check; a `.tsx` file is accepted only as one of those entries or as a replaced file. 206 files, still no
+React, react-dom or jotai. The engine module also exports `zoomToFitBounds`, `constrainScrollState` and
+`resolveInputDevice`.
+
+**Proof.** The same Playwright input on the original (4560) and the port (4561) at 1280x800, with `Date.now`,
+`Math.random` and `crypto.getRandomValues` frozen the same way; canvases read as PNGs and compared with pixelmatch
+(threshold 0.1, 1,024,000 pixels each); crops are element screenshots. In the port's main menu and Preferences the
+items lie outside the window or under the canvas, so the harness pressed them with a click event where a real click
+could not reach (marked "event"). I looked at every difference image.
+
+| Input | Static | Interactive | Crops | Stored state | What differs visibly |
+| --- | --- | --- | --- | --- | --- |
+| rectangle, zoom menu, Zoom in | 0 | 0 | footer 0 | | properties panel |
+| rectangle, zoom menu, Zoom out | 0 | 0 | footer 0 | | properties panel |
+| rectangle, Cmd+=, zoom menu, Reset zoom | 0 | 0 | footer 0 | | properties panel |
+| rectangle, Escape, zoom menu, Zoom to fit | 0 | 0 | footer 179 | | the port's zoom button keeps a focus ring after the menu closes |
+| rectangle, Escape, Shift+1 | 0 | 0 | footer 0 | | none |
+| rectangle and ellipse selected, zoom menu, Zoom to selection | 2,950 | 1,258 | footer 179 | | the fit differs: the original keeps room for its properties panel (`AppViewport.getOffsets` measures it), the port has none; the same with Shift+2 |
+| rectangle, main menu, Dark (event), Escape | 0 | 0 | toolbar 0, footer 0 | `excalidraw-theme` dark on both | the menu button's outline after Escape (83 px) |
+| the same, then System (event) | 0 | 0 | toolbar 0 | `system` on both | the menu button's outline |
+| rectangle, main menu, swatch #fffce8 (event) | 0 | 0 | | `viewBackgroundColor` #fffce8 on both | the menu button's outline |
+| rectangle, Preferences, Toggle grid (event) | 0 | 0 | | `gridModeEnabled` true on both | the menu button's outline |
+| Cmd+', R, a drag off the grid (403,297 to 617,463) | 0 | 0 | | | properties panel |
+| Preferences, Toolbar hints (event), R | 0 | 0 | | the hint line hidden on both | properties panel |
+| Preferences, Tool lock (event), R, two drags | 0 | 0 | toolbar 0 (lock icon, rectangle kept) | | properties panel |
+| Alt+S, R, a drag | 0 | 0 | | `objectsSnapModeEnabled` true on both | properties panel |
+| Preferences, Select on: Overlap (event) | 0 | 0 | | `boxSelectionMode` overlap on both | the menu button's outline |
+| click Rectangle, drag; click Ellipse, drag; D, drag; click the lock | 0 | 0 | toolbar 0 | | properties panel |
+| each menu opened (main, zoom, More tools, Preferences) | 0 | 0 | | | the port's menus are not drawn as the original's (above) |
+| at 1000x700: click Rectangle; V; click Rectangle; click the lock | | | | | none: the interactive canvas stays 1000x700 px with the crosshair, Rectangle and the lock pressed on both |
+
+The migrator's drawing check, from the port folder with this branch's own CLI (`check --old http://127.0.0.1:4560
+--new http://127.0.0.1:4561 --route / --only drawing --no-cache`): `pass`, `"verdict": "same", "differs": 0`. Build
+exit 0; the build guard finds no framework runtime in 59 files.
+
+**Still missing, most important first.** The properties panel (needs the convert snapshot change above, then a
+capture of the panel a selection opens). The menus' look (needs convert to keep an unportaled popper where it was).
+The dialogs behind the main menu (Help, Reset the canvas, export, Find on canvas, command palette) and the custom
+colour picker (not captured or not placed). Then, from the previous section: scroll-back-to-content, tab sync, images,
+Space+drag panning, touch and pen input.
