@@ -9,6 +9,7 @@ import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { convert } from '../src/convert/index.ts';
 import { attr, body, parseDocument, walk } from '../src/convert/dom.ts';
+import { readDeclaredLists, type DeclaredList } from '../src/convert/declared-lists.ts';
 import type { DeclaredState } from '../src/convert/declared-states.ts';
 import { learnBreakpoint, phoneCopies, viewportDiff, viewportsDiffer } from '../src/convert/viewport-copies.ts';
 
@@ -17,7 +18,7 @@ const PHONE = '<div class="mobile-bar"><button type="button" aria-controls="draw
 
 // `live` re-renders when the width crosses 600 px; otherwise the page reads its width once, at load.
 const page = (live: boolean) => `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Notes</title><style>body { margin: 0 } .bar, .mobile-bar { display: flex }</style></head><body>
-<div id="app"><header id="top"></header><main class="main"><h1>Notes</h1><p id="hint"></p></main><canvas class="board" aria-label="Board" width="300" height="200" style="position: fixed; top: 300px; left: 0; width: 300px; height: 200px"></canvas></div><script>
+<div id="app"><header id="top"></header><main class="main"><h1>Notes</h1><p id="hint"></p><ul class="notes"><li class="note"><span class="title">Groceries</span></li><li class="note"><span class="title">Trip</span></li></ul></main><canvas class="board" aria-label="Board" width="300" height="200" style="position: fixed; top: 300px; left: 0; width: 300px; height: 200px"></canvas></div><script>
 const q = matchMedia('(max-width: 599px)');
 const render = () => {
 	document.getElementById('top').innerHTML = q.matches ? ${JSON.stringify(PHONE)} : ${JSON.stringify(DESKTOP)};
@@ -60,11 +61,15 @@ const STATES: DeclaredState[] = [
 	{ name: 'more-open', viewport: 'mobile', steps: [{ action: 'click', target: { role: 'button', name: 'More', nth: 0 } }] },
 ];
 
-async function convertApp(origin: string, name: string, states: readonly DeclaredState[] = STATES, routes: readonly string[] = ['/']): Promise<{ app: string; page: string; css: string }> {
+// A list of rows shown at load in markup both layouts share.
+const LISTS: DeclaredList[] = [{ name: 'notes', container: '.notes', row: '.note', key: 'title', fields: { title: { text: '.title' } } }];
+
+async function convertApp(origin: string, name: string, states: readonly DeclaredState[] = STATES, routes: readonly string[] = ['/'], lists: readonly DeclaredList[] = LISTS): Promise<{ app: string; page: string; css: string }> {
 	const app = await mkdtemp(join(tmpdir(), name));
 	await mkdir(join(app, '.migrate'), { recursive: true });
 	await mkdir(join(app, 'lib', 'site'), { recursive: true });
 	await writeFile(join(app, 'lib', 'site', 'states.json'), JSON.stringify(states));
+	await writeFile(join(app, 'lib', 'site', 'lists.json'), JSON.stringify(lists));
 	await writeFile(join(app, '.migrate', 'inventory.json'), JSON.stringify({ origin, routes: routes.map((route) => ({ route, status: 200 })) }));
 	await writeFile(join(app, 'package.json'), JSON.stringify({ name, private: true, type: 'module', dependencies: {} }));
 	await writeFile(join(app, '.migrate', 'libraries.json'), JSON.stringify({ libraries: [] }));
@@ -202,7 +207,7 @@ q.addEventListener('change', render);
 render();
 </script></body></html>`;
 	const { server: two, origin } = await serve(html, ['/', '/two']);
-	const { app: shared, page } = await convertApp(origin, 'viewport-shared-', [], ['/', '/two']);
+	const { app: shared, page } = await convertApp(origin, 'viewport-shared-', [], ['/', '/two'], []);
 	try {
 		const pens = page.split('>Pen</button>').slice(0, -1).map((before) => before.slice(before.lastIndexOf('<button')));
 		assert.equal(pens.length, 2, page);
@@ -211,5 +216,25 @@ render();
 	} finally {
 		two.close();
 		await rm(shared, { recursive: true, force: true });
+	}
+});
+
+test('a declared list beside phone copies and a phone state is written once, from page state', () => {
+	const v = /let (ml\d+) = state\(/.exec(out)?.[1];
+	assert.ok(v, out);
+	assert.equal(out.split(`@for (const item of ${v}; key item.key)`).length, 2, out);
+	assert.match(out, new RegExp(`<ul class="notes"[^]*?\\}\\}>@for \\(const item of ${v}; key item\\.key\\) \\{ <li class="note" data-mm-item=\\{item\\.key\\} data-mm-of="notes"><span class="title">\\{item\\.f0\\}</span></li> \\}</ul>`), out);
+});
+
+test('a list cannot continue from a state replayed at the phone viewport', async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'viewport-lists-'));
+	try {
+		await mkdir(join(dir, 'lib', 'site'), { recursive: true });
+		await writeFile(join(dir, 'lib', 'site', 'lists.json'), JSON.stringify([{ ...LISTS[0]!, after: 'more-open' }]));
+		await assert.rejects(readDeclaredLists(dir, STATES), /replayed at another viewport/);
+		await writeFile(join(dir, 'lib', 'site', 'lists.json'), JSON.stringify([{ ...LISTS[0]!, after: 'shape-picked' }]));
+		assert.equal((await readDeclaredLists(dir, STATES)).length, 1);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
 	}
 });
