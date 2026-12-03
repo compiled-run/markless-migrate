@@ -93,6 +93,7 @@ export async function readDeclaredLists(app: string, states: readonly DeclaredSt
 		if (l.group && (typeof l.group.element !== 'string' || typeof l.group.heading !== 'string')) throw new Error(`${FILE}: "${l.name}" has a group without an element and a heading selector`);
 		if (l.steps !== undefined && (!Array.isArray(l.steps) || l.steps.some((s) => typeof s?.action !== 'string'))) throw new Error(`${FILE}: "${l.name}" has steps that are not a list of steps`);
 		if (typeof l.after === 'string' && !states.some((s) => s.name === l.after)) throw new Error(`${FILE}: "${l.name}" continues from "${l.after}", which is not a declared state`);
+		if (typeof l.after === 'string' && states.some((s) => s.name === l.after && s.viewport !== undefined && s.viewport !== VIEWPORTS[0]!.name)) throw new Error(`${FILE}: "${l.name}" continues from "${l.after}", which is replayed at another viewport than the desktop the list is read at`);
 		if (l.after !== undefined && typeof l.after !== 'string' && (typeof l.after?.role !== 'string' || typeof l.after.name !== 'string' || !Number.isInteger(l.after.nth))) throw new Error(`${FILE}: "${l.name}" continues from something that is neither a state's name nor a control found by role, name and occurrence`);
 		const fields = Object.entries(l.fields ?? {});
 		for (const [name, f] of fields) {

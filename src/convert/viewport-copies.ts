@@ -98,11 +98,17 @@ export interface ViewportDiff {
  * The whole subtrees present in only one of two documents, at anchors both share: children are paired by tag, then by
  * same markup, id or a shared class, so a difference of attributes, classes or text alone is never one.
  */
-export function viewportDiff(desktop: Element, phone: Element, covered: (el: Element) => boolean = () => false): ViewportDiff {
+export function viewportDiff(desktop: Element, phone: Element, covered: (el: Element) => boolean = () => false, pair?: (phone: Element, desktop: Element) => void): ViewportDiff {
 	const desktopOnly: Element[] = [];
 	const phoneOnly: { node: Element; parent: Element; before: Element | null }[] = [];
+	const same = (a: Element, b: Element): void => {
+		pair!(b, a);
+		const bs = drawnChildren(b);
+		drawnChildren(a).forEach((x, i) => same(x, bs[i]!));
+	};
 	const visit = (a: Element, b: Element) => {
-		if (shapeOf(a) === shapeOf(b)) return;
+		if (shapeOf(a) === shapeOf(b)) return pair && same(a, b);
+		pair?.(b, a);
 		const as = drawnChildren(a);
 		const bs = drawnChildren(b);
 		const pairs = align(as, bs);
@@ -301,21 +307,34 @@ export function viewportsDiffer(settled: Readonly<Record<string, string>>): bool
 	return viewportDiff(body(parseDocument(desktop)), body(parseDocument(phone))).phone.length > 0;
 }
 
+export interface PhoneCopies {
+	readonly write: () => string | undefined;
+	readonly phone: Element;
+	readonly desktopOf: (el: Element) => Element | undefined;
+}
+
 /**
  * The phone document's own subtrees for the desktop document `doc` a page is written from, read before anything changes
  * that document; `write` puts them in. Nothing when the breakpoint is unknown or the documents show the same subtrees.
- * `layers` is the markup reveals recorded: what a control shows is its layer's, never a copy.
+ * `layers` is the markup reveals recorded: what a control shows is its layer's, never a copy. `phone` is the phone
+ * document's body, whose elements `desktopOf` maps to the element the port writes for them: a copy's own, or the
+ * desktop element it pairs with.
  */
-export function phoneCopies(doc: Document, settled: Readonly<Record<string, string>>, breakpoint: Breakpoint | undefined, layers: readonly string[]): { readonly write: () => string | undefined } | undefined {
+export function phoneCopies(doc: Document, settled: Readonly<Record<string, string>>, breakpoint: Breakpoint | undefined, layers: readonly string[]): PhoneCopies | undefined {
 	const phone = settled[phoneName];
 	if (breakpoint?.desktopFrom === undefined || phone === undefined || settled[desktopName] === phone) return undefined;
 	const from = breakpoint.desktopFrom;
-	const shown = new Set(layers.flatMap((html) => childrenOf(parseFragment(html) as unknown as Element).filter(isElement).map(sigOf)));
+	const shown = new Set(layers.flatMap((html) => childrenOf(parseFragment(html) as unknown as Element).filter(isElement).map(layerKey)));
 	const root = body(doc);
-	const diff = viewportDiff(root, body(parseDocument(phone)), (el) => shown.has(sigOf(el)));
+	const phoneRoot = body(parseDocument(phone));
+	const desktopOf = new Map<Element, Element>();
+	const diff = viewportDiff(root, phoneRoot, (el) => shown.has(layerKey(el)), (b, a) => desktopOf.set(b, a));
 	if (!diff.phone.length) return undefined;
-	return { write: () => writeCopies(root, diff, from) };
+	return { write: () => writeCopies(root, diff, from), phone: phoneRoot, desktopOf: (el) => (inCopy.has(el) ? el : desktopOf.get(el)) };
 }
+
+// A layer's markup as the phone page shows it: its element tree and its signature, so a look-alike top element is not it.
+const layerKey = (el: Element) => `${shapeOf(el)}|${sigOf(el)}`;
 
 /** What a binding writes on the element's own attributes and the state it declares: what a twin in a phone copy takes. */
 export function attributeBinding(b: Binding | undefined): Binding | undefined {

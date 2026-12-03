@@ -185,6 +185,20 @@ inside the page can be bound to the state; what a state changes in one written a
 is logged and not written. Opening is one more step of the state's own capture page, no page of its own: a click and the
 150 ms every step waits; a control that is not there fails the state after 2 s.
 
+A state only the phone layout reaches (a popover of the phone's own toolbar) names its viewport, `"viewport": "mobile"`
+(390 by 844, a touch phone; `"desktop"` is the default). Its steps are replayed on a load at that size, drag and click
+points in that viewport's pixels, and what it changes is bound where the port writes the elements it changed: inside the
+phone copy (`data-mm-media="(max-width: ...)"`) for markup only the phone shows, on the page's own element for markup both
+widths show. Its `state(false)` and `mmstate` name are the page's like any other's; the part sets it on the phone only.
+Such a state neither continues from another (`after`), opens a popover first (`open`), nor is continued from, and the
+controls inside what it inserts are not used yet. It costs one page load at the phone's size, like a desktop state.
+
+```json
+{ "name": "phone-shapes-open", "routes": "^/$", "viewport": "mobile",
+  "steps": [{ "action": "click", "target": { "role": "button", "name": "Rectangle", "nth": 0 } },
+            { "action": "click", "target": { "role": "button", "name": "Rectangle", "nth": 0 } }] }
+```
+
 Some lists are data the page computes while it is used: search results sorted by score and grouped by kind, one row
 per match of a find box, the items a visitor saved. A part cannot add or reorder rows, and a declared state holds one
 fixed snapshot, so the site declares such a list in `lib/site/lists.json` and Markless renders its rows from state:
