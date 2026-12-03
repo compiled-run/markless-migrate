@@ -129,6 +129,11 @@ and selected, a dialog a plain menu item opens. A part never adds page nodes, so
 A step is one of `check`'s journey steps (`click`, `press`, `hover`, `fill` and the rest, on a control found by role,
 accessible name and occurrence, replayed by check's own code), or a `drag` in viewport pixels at the desktop viewport
 (1280 by 800): pointer down at `from`, `steps` moves (12 when absent) to `to`, pointer up, as the drawing journey drags.
+A context menu is reached with `rightclick`: on a control (`{ "action": "rightclick", "target": { ... } }`, check's
+step), or at a point in the same viewport pixels for a canvas (`{ "action": "rightclick", "at": { "x": 600, "y": 400 } }`).
+The menu it opens is captured like any other added markup: in place where it mounted, or after the page root when
+portaled to the body. Its position is captured as the old page set it for that click (an inline `top` and `left`);
+the port's part places it at the pointer of each right click.
 `routes` is a pattern over the route; a state without it is declared on every route. Convert loads the route, replays
 the steps and compares the page with how it loaded, as it does for a control's states: an element whose attributes or
 text the state changed binds them to the state, and children the state added are written where they mounted, shown

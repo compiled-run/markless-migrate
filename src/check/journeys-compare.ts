@@ -22,6 +22,8 @@ export function describeStep(step: Step): string {
 	switch (step.action) {
 		case 'click':
 			return `click ${describeTarget(step.target)}`;
+		case 'rightclick':
+			return `right-click ${describeTarget(step.target)}`;
 		case 'press':
 			return `press ${step.key} on ${describeTarget(step.target)}`;
 		case 'key': {
