@@ -57,6 +57,24 @@ test('a page with nothing left to run settles after it has been still a while, w
 	assert.ok(ms >= STILL_MS && ms < 600, `${ms} ms`);
 });
 
+test('a still page is read when it can have been still long enough, not every poll before that', async () => {
+	const context = await browser.newContext();
+	await trackSettling(context);
+	const page = await context.newPage();
+	await page.goto(origin + '/still');
+	await settle(page, 1000);
+	await page.click('button');
+	const evaluate = page.evaluate.bind(page);
+	let reads = 0;
+	page.evaluate = ((...args: Parameters<Page['evaluate']>) => (reads++, evaluate(...args))) as Page['evaluate'];
+	const start = Date.now();
+	await settle(page, 1500);
+	const ms = Date.now() - start;
+	await context.close();
+	assert.ok(ms >= STILL_MS, `${ms} ms`);
+	assert.ok(reads <= 3, `${reads} reads in ${ms} ms`);
+});
+
 test('a timer due within the pause, a frame chain and a request are waited for, and what they did is in the page', async () => {
 	for (const [path, text] of [['/timer', 'late'], ['/fetch', 'fetched']] as const) {
 		const { ms, page, close } = await timed(path, 1500);
