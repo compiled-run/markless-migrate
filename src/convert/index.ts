@@ -19,6 +19,7 @@ import { captureRouteReveals, incompleteCapture, openDialogAtLoad, captureBaseSu
 import { captureChoices, copyBinding, markChosenHref, optionsShown, scrollBinding, type Choice } from './choices.ts';
 import { parseFragment, serialize } from 'parse5';
 import { captureDeclaredStates, readDeclaredStates, statesOn, type CapturedState } from './declared-states.ts';
+import { captureDeclaredLists, listsOn, ListPlan, readDeclaredLists, type CapturedList } from './declared-lists.ts';
 import { captureInserted, insertedOwners, insideChange, markInserted, type InsideChange } from './inserted.ts';
 import { parse as parseCss } from 'yuku-css';
 import { applyQwikFloating, captureQwikFloating, type QwikFloating } from './qwik-floating.ts';
@@ -1622,6 +1623,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const toggled = new Map<string, readonly ToggleGroup[]>();
 	const breakpoints = new Map<string, Breakpoint>();
 	const declaredRead = new Map<string, readonly CapturedState[]>();
+	const listsRead = new Map<string, readonly CapturedList[]>();
 	const switched = new Map<string, readonly Switch[]>();
 	const submitted = new Map<string, FormCapture['forms']>();
 	const notified = new Map<string, readonly Notify[]>();
@@ -1690,6 +1692,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		const switchSelectors = listed.filter((c) => c.action === 'toggle').map((c) => c.selector);
 		// States only scripted input reaches, which the site declares with the steps that reach them (lib/site/states.json).
 		const declared = await readDeclaredStates(app);
+		// Lists whose rows a part supplies, with the steps that show rows on the old page (lib/site/lists.json).
+		const declaredLists = await readDeclaredLists(app, declared);
 		// TanStack tables are read when the usage inventory finds a TanStack table library (or there is none).
 		const usesTables = await readFile(join(state, 'usage.json'), 'utf8').then((text) => /"library":\s*"@tanstack\/(react|vue|solid|svelte)-table"/.test(text), () => true);
 		// Form-library forms are read when the usage inventory finds one of the form libraries the port runs.
@@ -1762,6 +1766,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			formLibs?: readonly CapturedForm[];
 			toggles?: readonly ToggleGroup[];
 			states?: readonly CapturedState[];
+			lists?: readonly CapturedList[];
 			switches?: readonly Switch[];
 			floating?: readonly QwikFloating[];
 			otps?: OtpCapture['fields'];
@@ -1843,6 +1848,13 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 					log(`declared states ${route} (${states.states.map((s) => `${s.name}: ${s.dependents.length} changed, ${s.layers.length} added to the body`).join('; ')})`);
 					facts.states = states.states;
 					if (states.reached) facts.reached = [...(facts.reached ?? []), ...states.reached];
+				})(),
+				(async () => {
+					const own = listsOn(declaredLists, route);
+					if (!reveal || !routes.includes(route) || !own.length) return;
+					const lists = await limit(async () => record('toggles', captureDeclaredLists, browser, route, own, statesOn(declared, route)));
+					log(`declared lists ${route} (${lists.lists.map((l) => `${l.name}: ${l.rows.length} rows`).join('; ')})`);
+					facts.lists = lists.lists;
 				})(),
 				(async () => {
 					if (!reveal || !routes.includes(route) || !switchSelectors.length) return;
@@ -2040,6 +2052,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			if (f.formLibs) formLibsRead.set(route, f.formLibs);
 			if (f.toggles) toggled.set(route, f.toggles);
 			if (f.states) declaredRead.set(route, f.states);
+			if (f.lists) listsRead.set(route, f.lists);
 			if (f.switches) switched.set(route, f.switches);
 			if (f.floating?.length) floatingRead.set(route, f.floating);
 			if (f.otps) otpsRead.set(route, f.otps);
@@ -2374,6 +2387,16 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		if (marked.changes.size) insideChanges.set(route, marked.changes);
 		for (const line of notes) log(`  ${route}: ${line}`);
 	}
+	const lists = new ListPlan();
+	let listCount = 0;
+	const portRoutes = templatePorts.routes;
+	for (const [route, p] of prepared) {
+		templatePorts.routes = [route];
+		listCount += lists.add(route, p.root, listsRead.get(route) ?? [], (fragment, bind) => emitChildren(fragment, { bind: (x) => mergeBindings(bindParts(x, templatePorts), bind(x)), dropped: (what) => dropped.set(`${what}: not writable as an attribute`, (dropped.get(`${what}: not writable as an attribute`) ?? 0) + 1) }));
+	}
+	templatePorts.routes = portRoutes;
+	for (const line of lists.notes.splice(0)) log(`  ${line}`);
+	if (listCount) log(`declared lists on Markless state: ${listCount}`);
 	const emitInserted = (route: string) => {
 		const own = (html: string, top?: Binding): string => {
 			const fragment = parseFragment(html) as unknown as Element;
@@ -2383,7 +2406,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 				bind: (x) => {
 					const was = templatePorts.routes;
 					templatePorts.routes = [route];
-					const binding = mergeBindings(bindParts(x, templatePorts), kids.get(x));
+					const binding = mergeBindings(mergeBindings(bindParts(x, templatePorts), kids.get(x)), lists.within(route)(x));
 					templatePorts.routes = was;
 					const id = insideChange(x);
 					if (id === undefined) return binding;
@@ -2525,6 +2548,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		for (const markup of scenePlan.markupOf(el)) for (const shown of walk(parseFragment(markup) as unknown as Element)) if (isElement(shown)) needs(true, ...[portFor(shown)].filter((p): p is string => Boolean(p)));
 		binding = mergeBindings(reactState.bind(el), binding);
 		binding = mergeBindings(declaredStates.bind(el), binding);
+		binding = mergeBindings(lists.bind(el), binding);
 		const own = mergeBindings(needs(scenePlan.bind(el), 'scene', 'form'), mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(tabs.bind(el), needs(baseTabs.bind(el), 'radix/roving')), needs(charts.bind(el), 'recharts')), needs(disclosures.bind(el), 'panel-motion')), needs(insertedDisclosures.bind(el), 'panel-motion')), selects.bind(el)), needs(checkables.bind(el), 'toggle')), needs(switchPlan.bind(el), 'switch')), mergeBindings(notifyPlan.bind(el), formOf(el))), mergeBindings(otps.bind(el), binding)), bindMount(el)));
 		const withOpened = withInPlace(el, own);
 		return markup ? mergeBindings(withOpened, { append: markup }) : withOpened;
@@ -2570,11 +2594,11 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	}
 	const ownContent = (el: Element): string | undefined => {
 		const panel = basePanels.get(el);
-		const own = [appended.get(el), inPlaceLayers.get(el)?.map((o) => o.markup).join(''), replaced.get(el)?.markup, replaceKeys.get(el), groupContent.get(el), panelContent.get(el), panel && JSON.stringify(panel), insertedInto.get(el), triggerKeys.get(el), measuredOf(el) && JSON.stringify(measuredOf(el)), notifyPlan.nameOf(el), declaredStates.nameOf(el), scenePlan.nameOf(el), tables.nameOf(el), charts.bind(el)?.declare?.[0]].filter((x): x is string => Boolean(x));
+		const own = [appended.get(el), inPlaceLayers.get(el)?.map((o) => o.markup).join(''), replaced.get(el)?.markup, replaceKeys.get(el), groupContent.get(el), panelContent.get(el), panel && JSON.stringify(panel), insertedInto.get(el), triggerKeys.get(el), measuredOf(el) && JSON.stringify(measuredOf(el)), notifyPlan.nameOf(el), declaredStates.nameOf(el), lists.nameOf(el), scenePlan.nameOf(el), tables.nameOf(el), charts.bind(el)?.declare?.[0]].filter((x): x is string => Boolean(x));
 		return own.length ? own.join('\u0001') : undefined;
 	};
 	// Their bind is a lookup; a TanStack table's emits its rows on first bind, so it is left out.
-	const statePlans: { bind(el: Element): Binding | undefined }[] = [tabs, baseTabs, disclosures, insertedDisclosures, selects, checkables, switchPlan, declaredStates, notifyPlan, otps, scenePlan, dayPickers, racCalendars, racTables, charts];
+	const statePlans: { bind(el: Element): Binding | undefined }[] = [tabs, baseTabs, disclosures, insertedDisclosures, selects, checkables, switchPlan, declaredStates, lists, notifyPlan, otps, scenePlan, dayPickers, racCalendars, racTables, charts];
 	// An app component's state is found last, on elements no other plan binds.
 	const bound = (el: Element) => statePlans.some((plan) => plan.bind(el)) || tables.nameOf(el) !== undefined;
 	let stateInstances = 0;
@@ -2681,14 +2705,16 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		// A copy control's text rides in the page's HTML as the old page's props did (an attribute: template content must be literal).
 		const copied = Object.entries(p.clipboard).map(([key, text]) => `<template data-mm-clipboard=${lit(key)} data-mm-text={${lit(text)}}${p.copyLabels[key] !== undefined ? ` data-mm-label=${lit(p.copyLabels[key]!)}` : ''}></template>`).join('') + Object.entries(p.downloads).map(([key, file]) => { const { name, type, text } = JSON.parse(file) as { name: string; type: string; text: string }; return `<template data-mm-download=${lit(key)} data-mm-name=${lit(name)} data-mm-type=${lit(type)} data-mm-text={${lit(text)}}></template>`; }).join('');
 		// What a declared state added at the end of the old body, shown while the state holds.
-		for (const l of declaredStates.layersOf(route)) after.push({ markup: `@if (${l.when}) { <>${emitChildren(parseFragment(l.html) as unknown as Element, { declarations, bind: (x) => bindParts(x, usedPorts), dropped: noteDropped })}</> }` });
+		for (const l of declaredStates.layersOf(route)) after.push({ markup: `@if (${l.when}) { <>${emitChildren(parseFragment(l.html) as unknown as Element, { declarations, bind: (x) => mergeBindings(bindParts(x, usedPorts), lists.within(route)(x)), dropped: noteDropped })}</> }` });
 		after.push(...pageLayers.map((n) => ({ markup: `<${n} />`, layer: n })), ...p.siteLayers.map((c) => ({ markup: `<${layersName(c)} />` })), { markup: copied });
 		const list = byFile.get(file) ?? [];
 		list.push({ route, search: url.search, markup: pageMarkup(rootMarkup, leading, after), root: rootMarkup, ...(plannedRoot !== undefined ? { planned: plannedRoot } : {}), leading, after, parts, declarations, layers: pageLayers });
 		byFile.set(file, list);
 	}
 	usedPorts.routes = undefined;
-	const partsDir = (from: string) => relative(dirname(join(app, from)), join(app, 'lib', 'parts')).replace(/^(?!\.)/, './');
+	lists.unplaced();
+	for (const line of lists.notes) log(`  ${line}`);
+	const partsDir =(from: string) => relative(dirname(join(app, from)), join(app, 'lib', 'parts')).replace(/^(?!\.)/, './');
 	for (const [file, variants] of byFile) {
 		const variant = variantPlans.get(file);
 		const base = variants.find((v) => v.route === variant?.base) ?? variants.find((v) => v.search === '') ?? variants[0]!;

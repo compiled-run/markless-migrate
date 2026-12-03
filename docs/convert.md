@@ -165,6 +165,67 @@ as loaded. What it changes inside the markup that state inserted (a Fill row a s
 markup, bound to its own `state(false)`, which a part sets by `mmstate` with its name as for any declared state. A declared
 state continues from one that continues from none, declared on the same routes.
 
+Some lists are data the page computes while it is used: search results sorted by score and grouped by kind, one row
+per match of a find box, the items a visitor saved. A part cannot add or reorder rows, and a declared state holds one
+fixed snapshot, so the site declares such a list in `lib/site/lists.json` and Markless renders its rows from state:
+
+```json
+[
+	{ "name": "palette-results", "routes": "^/$", "after": "palette-open",
+	  "steps": [{ "action": "fill", "target": { "role": "searchbox", "name": "Search", "nth": 0 }, "value": "re" }],
+	  "container": ".palette .results",
+	  "group": { "element": ".category", "heading": ".category-title" },
+	  "row": ".item",
+	  "fields": {
+		"class": { "attr": "class" },
+		"label": { "text": ".label" },
+		"match": { "text": ".label > b" },
+		"icon": { "markup": ".icon", "by": "label" }
+	  } }
+]
+```
+
+`after` (a declared state's name or a control, as for a declared state) and `steps` reach a page that shows rows;
+`container` is a CSS selector that must match one element there, `row` the selector its rows match among its children,
+and `group`, when the rows sit in groups, the selector the groups match among the container's children and the element
+in a group whose text names it. Each field says what differs from row to row, by a selector inside the row (`:scope`
+for the row itself): `text` is an element's text, one string per gap around its child elements when it has some (the
+text before and after a highlighted `<b>`); `attr` is an attribute's value on the row or on the element `in` selects;
+`markup` is an element's whole markup (an icon), one of those the capture showed, named by the value of the row's
+`by` field there. Convert replays the steps on a fresh load and writes the container's children as they were, with the
+rows (or groups) replaced by a keyed `@for` over a `state()` of the page:
+
+```tsx
+<div class="results" onClick={...} onKeyDown={...}>@for (const g of ml0; key g.key) { <section class="category">
+	<h4 class="category-title">{g.group}</h4>@for (const item of g.items; key item.key) {
+		<div class={item.f0} data-mm-item={item.key} data-mm-of="palette-results"><span class="label">{item.f1_0}<b>{item.f2}</b>{item.f1_1}</span>
+		@if (item.f3 === "Rectangle" || item.f3 === "Ellipse") { <><span class="icon"><svg>...</svg></span></> }</div> }</section> }</div>
+```
+
+The row is the first row shown that holds an element for every field, and the group the first group, both with the
+old page's markup; what is not a field stays as captured. A list whose rows the old page shows at load (no `after`, no
+`steps`) starts with those rows as its items, keyed by the field `key` names (their order otherwise); any other list
+starts empty. A part supplies the items by dispatching `mmlist` from inside the page root, in the order to show:
+`el.dispatchEvent(new CustomEvent('mmlist', { bubbles: true, detail: { name: 'palette-results', items: [{ key: 'rect',
+group: 'Tools', class: 'item', label: ['', 'angle'], match: 'Rect', icon: 'Rectangle' }] } }))`. Each item has a `key`,
+unique in the list, and in a grouped list a `group`: consecutive items with the same group are one group under that
+heading. The page's handler turns each item into a row of plain properties (`f0`, `f1_0`, ...), so a row reads nothing
+Markless cannot rebuild: a field an item leaves out is empty text, no markup, or for an attribute the value most captured
+rows had, and `null` removes the attribute. A markup field shows the markup of the captured row whose `by` field had
+the value given, and nothing for any other value. Each row carries `data-mm-item` with its key; one handler on the
+container answers a click or Enter on a row by dispatching `mmpick` with `detail: { name, key }` from the row, bubbling
+to the part (a handler on each row would keep Markless from building rows that arrive later). Markless renders, keys
+and orders the rows; the part never touches them. The container is found in the converted page by its tag and class
+and those of its ancestors, wherever it was written (the page as loaded, a declared state's inserted markup or the
+dialog it added at the end of the body); a list whose container is in none of those is logged and not written. Only a
+page that declares a list holds its state and its handler.
+
+Markless 0.15 renders such a list from state wherever it is. A list with groups or a markup field, written inside a
+state's markup (an `@if` inside the page's own `@if`), is rendered in the browser each time that markup appears
+(`MARKLESS_BRANCH_ARM_RENDERS_IN_BROWSER`), and then keeps the rows it had while it stays shown: items dispatched while
+it is shown appear the next time it opens. A flat list of text and attributes, in markup nothing else makes Markless
+render in the browser, updates while shown.
+
 Each page links a cut copy of the old stylesheets: a rule stays when every class and id one of its selectors needs is
 a word the page can hold. Those words come from the page's markup and code (its module, the Document, `lib/`), and
 from what the old page showed beyond that first screen, as convert recorded it: the documents captured at the other
