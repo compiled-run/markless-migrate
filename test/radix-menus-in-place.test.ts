@@ -45,7 +45,7 @@ async function press(page: Page, key: string): Promise<void> {
 
 const item = (text: string) => `<div role="menuitem" tabindex="-1">${text}</div>`;
 const sub = (id: string, text: string, items: readonly string[]) =>
-	`<div role="menuitem" id="${id}" aria-haspopup="menu" aria-expanded="false" aria-controls="${id}-content" data-state="closed" tabindex="-1">${text}</div><div data-mm-layer="${id}" hidden data-radix-popper-content-wrapper><div role="menu" id="${id}-content" aria-labelledby="${id}" data-state="closed" tabindex="-1" data-radix-menu-content="">${items.map(item).join('')}</div></div>`;
+	`<div role="menuitem" id="${id}" aria-haspopup="menu" aria-expanded="false" aria-controls="${id}-content" data-state="closed" tabindex="-1">${text}</div><div data-mm-layer="${id}" hidden data-radix-popper-content-wrapper><div role="menu" id="${id}-content" aria-labelledby="${id}" data-state="closed" tabindex="-1" data-radix-menu-content="" data-side="right" data-align="start">${items.map(item).join('')}</div></div>`;
 
 // File's menu holds a submenu; each menu's wrapper follows its trigger inside the bar, as Radix mounts Menubar.Content without a portal.
 const MENUS: Record<string, string> = { File: item('New Tab') + sub('share', 'Share', ['Email', 'Messages']) + item('Print'), Edit: item('Undo') + item('Redo'), View: item('Reload') };
@@ -111,6 +111,30 @@ test("Radix DropdownMenu with a submenu written inside its content: the menu's a
 	assert.equal(await focused(page), 'Email');
 	await press(page, 'End');
 	assert.equal(await focused(page), 'Wiki');
+	await page.close();
+});
+
+test('Radix DropdownMenu with a submenu written inside its content: a mouse press on a submenu item keeps the submenu open, so the click lands on the item and closes the whole menu', async () => {
+	const page = await open(dropdown(), ['radix/dropdown-menu']);
+	await page.evaluate(() => document.addEventListener('click', (e) => ((window as unknown as { chosen?: string }).chosen = (e.target as Element).textContent ?? '')));
+	await page.getByText('Open').click();
+	await settled(page);
+	const trigger = (await page.getByText('Invite users').boundingBox())!;
+	await page.mouse.move(trigger.x + 10, trigger.y + trigger.height / 2, { steps: 2 });
+	await page.waitForTimeout(150);
+	assert.equal(await page.locator('#invite').getAttribute('aria-expanded'), 'true');
+	// Straight onto the item, as the pointer grace area allows: the stub's placement leaves no path that avoids the menu's other items.
+	const box = (await page.getByText('Message', { exact: true }).boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await settled(page);
+	await page.mouse.down();
+	await settled(page);
+	assert.equal(await page.locator('#invite').getAttribute('aria-expanded'), 'true', 'the press leaves the submenu open');
+	await page.mouse.up();
+	await settled(page);
+	assert.equal(await page.evaluate(() => (window as unknown as { chosen?: string }).chosen), 'Message');
+	assert.equal(await page.locator('#menu').getAttribute('aria-expanded'), 'false');
+	assert.equal(await page.locator('#invite-content').isVisible(), false);
 	await page.close();
 });
 
