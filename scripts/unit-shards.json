@@ -82,6 +82,7 @@
 		"test/convert-viewport-copies.test.ts": {"shard":1,"seconds":45},
 		"test/convert-inserted-panel.test.ts": {"shard":3,"seconds":30},
 		"test/convert-inside-inserted.test.ts": {"shard":4,"seconds":30},
+		"test/convert-inserted-popovers.test.ts": {"shard":1,"seconds":25},
 		"test/convert-nested-layer-reveals.test.ts": {"shard":2,"seconds":8},
 		"test/convert-radix-inline-menu.test.ts": {"shard":3,"seconds":5},
 		"test/convert-reached-css.test.ts": {"shard":1,"seconds":3},

@@ -19,7 +19,7 @@ import { captureRouteReveals, incompleteCapture, openDialogAtLoad, captureBaseSu
 import { captureChoices, copyBinding, markChosenHref, optionsShown, scrollBinding, type Choice } from './choices.ts';
 import { parseFragment, serialize } from 'parse5';
 import { captureDeclaredStates, readDeclaredStates, statesOn, type CapturedState } from './declared-states.ts';
-import { captureInserted, insertedOwners, insideChange, markInserted, type InsideChange } from './inserted.ts';
+import { captureInserted, insertedOwners, insideChange, markInserted, popoverChanges, type InsideChange, type PopoverMark } from './inserted.ts';
 import { parse as parseCss } from 'yuku-css';
 import { applyQwikFloating, captureQwikFloating, type QwikFloating } from './qwik-floating.ts';
 import { cleanDocument, frameworkBuilds, lateHead, type Dropped, type QwikHandlers } from './clean.ts';
@@ -509,6 +509,8 @@ let siteComponents: readonly SiteComponent[] = [];
 let portedCall: (el: Element, port: string) => PortedCall | undefined = () => undefined;
 let currentRoute = '';
 let layerPickers: ((route: string, reveal: Reveal, kept: readonly Element[]) => { readonly bind: (el: Element) => Binding | undefined; readonly declare: readonly string[] } | undefined) | undefined;
+// What declared states change inside the popovers they open on the route being prepared, by the popover's reveal key.
+let popoverEdits: { readonly marks: ReadonlyMap<string, readonly PopoverMark[]>; readonly bind: (el: Element, inPage: boolean) => Binding | undefined } | undefined;
 // The TanStack tables whose visibility menus are layers (convert's TablePlan): their items bind the table's shared state.
 let layerTables: TablePlan | undefined;
 // The React Aria calendars the popovers of the route being prepared show (convert's RacCalendarPlan, set per route).
@@ -761,6 +763,21 @@ function panelOf(kept: readonly Element[], controls: string | undefined): { pane
 
 const layerElements = (added: Reveal['added'][number]) => childrenOf(parseFragment(added.html) as unknown as Element).filter((n): n is Element => isElement(n) && !n.attrs.some((a) => FOCUS_GUARD.test(a.name)));
 
+// Copies keep what a selector matches but no id, focus or name of their own, and make no box: the layer places itself.
+const ancestorKeeps = (name: string) => name !== 'id' && name !== 'tabindex' && name !== 'role' && !name.startsWith('aria-');
+
+/** A body layer that mounted inside markup a state inserted, in copies of the elements it mounted under (data-mm-ancestor), so rules scoped to them still match. */
+function underAncestors(markup: string, ancestors: readonly string[] | undefined, dropped: (what: string) => void): string {
+	if (!markup || !ancestors?.length) return markup;
+	return ancestors.reduceRight((inner, html) => {
+		const el = elementChildren(parseFragment(html) as unknown as Element)[0];
+		if (!el) return inner;
+		const style = attr(el, 'style')?.trim();
+		el.attrs = [...el.attrs.filter((a) => ancestorKeeps(a.name) && a.name !== 'style'), { name: 'style', value: style ? `${style}${style.endsWith(';') ? '' : ';'} display: contents` : 'display: contents' }, { name: 'data-mm-ancestor', value: '' }];
+		return emitElement(el, { dropped, bind: (x) => (x === el ? { children: inner } : undefined) });
+	}, markup);
+}
+
 /**
  * A layer as tsrx; its shell (the same with its largest content emptied and marked with LAYER_FILL); and that content as
  * HTML, for a layer served as a file: the shell renders at once on use, the content when the file lands.
@@ -826,7 +843,7 @@ function remountedCommand(own: Binding | undefined, n: number): Binding | undefi
 	return mergeBindings(own, { declare: [`let ${mounted} = state(true);`], extra: [`onMmunmount={() => (${mounted} = false)}`, `onMmmount={() => (${mounted} = true)}`], wrap: (children) => `@if (${mounted}) { <>${own?.wrap ? own.wrap(children) : children}</> }` });
 }
 
-function layerMarkup(reveal: Reveal, added: Reveal['added'][number], dropped: (what: string) => void, rename: ReadonlyMap<string, string> = new Map(), kept: Element[] = layerElements(added), trigger?: Element): { markup: string; shell: string; fill: string; declare: string[]; site?: SiteComponent } {
+function layerMarkup(reveal: Reveal, added: Reveal['added'][number], dropped: (what: string) => void, rename: ReadonlyMap<string, string> = new Map(), kept: Element[] = layerElements(added), trigger?: Element, inside?: (el: Element) => Binding | undefined): { markup: string; shell: string; fill: string; declare: string[]; site?: SiteComponent } {
 	// A calendar in the layer is bound on the view its opener shares (DayPickerPlan.layer): read before ids are renamed.
 	const pickers = layerPickers?.(currentRoute, reveal, kept);
 	const tableMenu = layerTables?.layer(currentRoute, reveal, kept);
@@ -872,7 +889,7 @@ function layerMarkup(reveal: Reveal, added: Reveal['added'][number], dropped: (w
 					dropped,
 					declarations,
 					bind: (x) => {
-						const own = mergeBindings(mergeBindings(mergeBindings(racLayer?.plan.bind(x), mergeBindings(x === top ? mergeBindings(bindParts(x, templatePorts), extra.length ? { extra } : undefined) : bindParts(x, templatePorts), dayPickerIn(pickers?.bind(x)))), mergeBindings(tableMenu?.bind(x), mergeBindings(copyBinding(x, copies), scrollBinding(x, copies)))), carriedBinding(x, announced, false, portedCall));
+						const own = mergeBindings(mergeBindings(mergeBindings(mergeBindings(racLayer?.plan.bind(x), mergeBindings(x === top ? mergeBindings(bindParts(x, templatePorts), extra.length ? { extra } : undefined) : bindParts(x, templatePorts), dayPickerIn(pickers?.bind(x)))), mergeBindings(tableMenu?.bind(x), mergeBindings(copyBinding(x, copies), scrollBinding(x, copies)))), carriedBinding(x, announced, false, portedCall)), inside?.(x));
 						const command = commands.indexOf(x);
 						const bound = withInPlace(x, command < 0 ? own : remountedCommand(own, command));
 						return shell && x === hollow ? mergeBindings(bound, { children: '', extra: [`data-mm-layer-fill="${LAYER_FILL}"`] }) : bound;
@@ -1206,11 +1223,21 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 	for (const [i, l] of pendingLayers.entries()) for (const top of l.kept) for (const el of [top, ...walkAll(top)]) owner.set(el, i);
 	const depth = (i: number, seen = 0): number => (pendingLayers[i]!.at && owner.has(pendingLayers[i]!.at!.parent) && seen < pendingLayers.length ? 1 + depth(owner.get(pendingLayers[i]!.at!.parent)!, seen + 1) : 0);
 	const order = [...pendingLayers.keys()].sort((a, b) => depth(b) - depth(a));
+	for (const [key, marks] of popoverEdits?.marks ?? []) {
+		const reveal = byKey.get(aliases.get(key) ?? key);
+		const tops = reveal?.added.filter((a) => besideTrigger(a.html).length) ?? [];
+		for (const m of marks) {
+			const top = pendingLayers.find((l) => l.reveal === reveal && l.added === tops[m.top])?.kept[0];
+			const el = top && elementAt(top, m.path);
+			if (el?.tagName === m.tag) setAttr(el, 'data-mm-inside', m.id);
+			else unplaced.push(`${key}: a change "${m.id.slice(0, m.id.lastIndexOf('#'))}" makes inside it is not where its capture found it`);
+		}
+	}
 	const written: ReturnType<typeof layerMarkup>[] = [];
 	for (const i of order) {
 		const l = pendingLayers[i]!;
 		const rename = names.each[i]!;
-		written[i] = layerMarkup(l.reveal, l.added, dropped, rename, l.kept, l.trigger);
+		written[i] = layerMarkup(l.reveal, l.added, dropped, rename, l.kept, l.trigger, popoverEdits && ((x) => popoverEdits!.bind(x, l.at !== undefined)));
 		const { markup, declare, site } = written[i]!;
 		const key = rename.get(l.reveal.key) ?? l.reveal.key;
 		if (markup && l.at && !site) (inPlaceLayers.get(l.at.parent) ?? inPlaceLayers.set(l.at.parent, []).get(l.at.parent)!).push({ before: l.at.before, markup, declare });
@@ -1219,7 +1246,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 	for (const [i, l] of pendingLayers.entries()) {
 		const { markup, shell, fill, declare, site } = written[i]!;
 		const key = names.each[i]!.get(l.reveal.key) ?? l.reveal.key;
-		if (markup && !(l.at && !site)) currentLayers.push({ key, markup, shell, fill, ...(declare.length ? { declare } : {}), ...(site ? { imports: [componentImport(site, '../../..')] } : {}) });
+		if (markup && !(l.at && !site)) currentLayers.push({ key, markup: underAncestors(markup, l.added.ancestors, dropped), shell: shell && underAncestors(shell, l.added.ancestors, dropped), fill, ...(declare.length ? { declare } : {}), ...(site ? { imports: [componentImport(site, '../../..')] } : {}) });
 		// A trigger that names its layer neither by id nor by aria-controls (a Radix tooltip's) is marked with the key.
 		if (markup && l.trigger && !owner.has(l.trigger) && !attr(l.trigger, 'id') && !attr(l.trigger, 'aria-controls') && !triggerKeys.has(l.trigger)) triggerKeys.set(l.trigger, key);
 	}
@@ -2133,6 +2160,39 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	}
 	useMounts([...(await readFile(join(app, 'lib', 'site', 'mounts.json'), 'utf8').then((t) => JSON.parse(t) as string[], () => [])), ...([...carouselFacts.values()].some((f) => f.some((c) => c.autoplay)) ? ['data-mm-autoplay'] : []), ...([...clockMarks.values()].some((m) => m.length) ? ['data-mm-clock'] : [])]);
 	const runtimes = new RuntimeScripts(options.old);
+	// A declared state's change inside a popover it opened is bound in that popover's layer, so its variable is named here.
+	const declaredStates = new DeclaredStatePlan();
+	const editsOf = (route: string): typeof popoverEdits => {
+		const notes: string[] = [];
+		const { marks, changes } = popoverChanges(toggled.get(route) ?? [], declaredRead.get(route) ?? [], revealed.get(route) ?? [], notes);
+		for (const line of notes) log(`  ${route}: ${line}`);
+		if (!marks.size) return undefined;
+		const kids = new Map<Element, Binding>();
+		const said = new Set<string>();
+		const say = (line: string) => void (said.has(line) || (said.add(line), log(`  ${route}: ${line}`)));
+		const emitIn = (html: string, top?: Binding): string => {
+			const fragment = parseFragment(html) as unknown as Element;
+			const tops = new Set(elementChildren(fragment));
+			return emitChildren(fragment, { dropped: (what) => dropped.set(`${what}: not writable as an attribute`, (dropped.get(`${what}: not writable as an attribute`) ?? 0) + 1), bind: (x) => mergeBindings(bindParts(x, templatePorts), tops.has(x) ? top : undefined) });
+		};
+		return {
+			marks,
+			bind: (x, inPage) => {
+				const id = insideChange(x);
+				if (id === undefined) return kids.get(x);
+				const change = changes.get(id);
+				const v = change && inPage ? declaredStates.names(route, declaredRead.get(route) ?? []).get(change.state) : undefined;
+				if (!change || !v) {
+					say(`"${change?.state ?? id}" changes the content of a popover written at the end of the body, outside the page's state, which is not written`);
+					return mergeBindings(kids.get(x), { omit: ['data-mm-inside'] });
+				}
+				const inside = insideBinding(x, change.dependent, v, emitIn);
+				if (inside.refused) say(`"${change.state}" changes ${inside.refused} of a <${x.tagName}> inside a popover, which is not written`);
+				for (const [kid, bound] of inside.kids) kids.set(kid, bound);
+				return mergeBindings(kids.get(x), inside.binding);
+			},
+		};
+	};
 	for (const ref of captures) {
 		if (ref.status !== 200 && !(ref.route === NOT_FOUND && ref.status === 404)) {
 			unconverted.push({ route: ref.route, reason: `the old site answered ${ref.status} while capturing` });
@@ -2144,7 +2204,9 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		viewportWords.set(ref.route, capturedWords(capture));
 		if (capture.stillCapped?.length) stillCapped.push({ route: ref.route, viewports: capture.stillCapped });
 		runtimeScripts = await runtimes.among(capture.server);
+		popoverEdits = editsOf(ref.route);
 		prepared.set(ref.route, prepare(capture, revealed.get(ref.route) ?? [], options.old, dropped, styles, optimizer, images, breakpoints.get(ref.route)));
+		popoverEdits = undefined;
 		const groups = toggled.get(ref.route);
 		if (groups) toggled.set(ref.route, withoutViewportStyles(groups, capture.settled));
 		for (const e of racPageEmpties.get(ref.route) ?? []) {
@@ -2364,7 +2426,6 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	let racTableCount = 0;
 	for (const [route, p] of prepared) racTableCount += racTables.add(p.root, toggled.get(route) ?? [], locator(p.root.parentNode as Element), emitHtml, (el) => tables.claims(el));
 	if (racTableCount) log(`React Aria tables with row selection on Markless state: ${racTableCount}`);
-	const declaredStates = new DeclaredStatePlan();
 	const insideChanges = new Map<string, ReadonlyMap<string, InsideChange>>();
 	for (const route of prepared.keys()) {
 		const notes: string[] = [];
