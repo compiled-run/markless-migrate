@@ -22,6 +22,9 @@ async function markAdded(page: Page): Promise<void> {
 	await page.evaluate(markInstanceProps, { specs: instanceSpecs(), added: true }).catch(() => {});
 }
 
+// A Radix menu a use opened without making the page modal (modal={false}) carries data-mm-modal="false" (reveal).
+const modalMark: Mark = { id: 'menu-modal', version: 1, applies: (html) => html.includes('data-radix-menu-content') };
+
 // A cache of content gestures added and markAdded marked: kept while it holds every mark that applies to it.
 async function markedCache(file: string, route: string): Promise<Reveal[] | undefined> {
 	const cached = await readFile(file, 'utf8').then((text) => JSON.parse(text) as { route: string; reveals: Reveal[]; marks?: Marked }, () => undefined);
@@ -91,7 +94,7 @@ export interface RevealCapture {
 const textValuesMark: Mark = { id: 'text-values', version: 1, applies: (html) => html.includes('data-rac') && /role="(option|menuitem)/.test(html) };
 
 /** The marks written on what a gesture added before it is read. */
-export const addedMarks = (): Mark[] => [commandEmptyMark, textValuesMark, ...instancePropMarks()];
+export const addedMarks = (): Mark[] => [commandEmptyMark, textValuesMark, modalMark, ...instancePropMarks()];
 
 // Controls ARIA marks as holding content back, and the gesture that shows it.
 const CONTROLS: readonly (readonly [selector: string, action: RevealAction])[] = [
@@ -342,6 +345,11 @@ async function reveal(page: Page, candidate: Candidate): Promise<Revealed[] | st
 			return out;
 		};
 		const added = (w.__mmAdded ?? []).filter((a) => a.node.isConnected && !(w.__mmAdded ?? []).some((b) => b !== a && b.node.contains(a.node)));
+		// Radix's modal menu turns outside pointer events off, hides the rest of the body and locks its scroll; modal={false} does none.
+		const body = document.body;
+		const modal = body.style.pointerEvents === 'none' || body.hasAttribute('data-scroll-locked') || [...body.children].some((c) => c.getAttribute('data-aria-hidden') === 'true');
+		const MENU = '[data-radix-menu-content][role="menu"]';
+		if (!modal) for (const { node } of added) for (const menu of [node, ...node.querySelectorAll(MENU)]) if (menu.matches(MENU)) menu.setAttribute('data-mm-modal', 'false');
 		// A tooltip whose trigger another added subtree holds is that trigger's layer: the trigger is marked with its key
 		// and read as it was before the tooltip showed.
 		const copies = new Map<Element, Element>();
