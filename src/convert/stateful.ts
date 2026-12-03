@@ -461,7 +461,7 @@ export class DeclaredStatePlan {
 			declare.push(`let ${v} = state(false);`);
 			const when = (s: string) => (s === 'on' ? v : `!${v}`);
 			for (const d of state.dependents) {
-				if (d.inside) continue;
+				if (d.inside || d.inLayer) continue;
 				const el = locate(d.sig, d.nth);
 				if (!el) {
 					this.notes.push(`${route}: "${state.name}" changed ${d.sig}#${d.nth}, which is not on the converted page`);

@@ -48,7 +48,7 @@ function choiceOf(groups: readonly ToggleGroup[], control: { readonly sig: strin
 
 /** The dependents a state's markup is recorded in, each with the state key holding that state's markup. */
 function dependentsIn(owner: StateOwner, groups: readonly ToggleGroup[], states: readonly CapturedState[]): { dependent: Dependent; key: string }[] {
-	if ('state' in owner) return (states.find((s) => s.name === owner.state)?.dependents ?? []).map((dependent) => ({ dependent, key: 'on' }));
+	if ('state' in owner) return (states.find((s) => s.name === owner.state)?.dependents ?? []).filter((d) => !d.inLayer).map((dependent) => ({ dependent, key: 'on' }));
 	const choice = choiceOf(groups, owner.control);
 	return choice ? (choice.group.dependents ?? []).map((dependent) => ({ dependent, key: choice.key })) : [];
 }
@@ -101,7 +101,7 @@ async function choose(page: Page, control: { readonly sig: string; readonly nth:
 	await finishAnimations(page).catch(() => {});
 }
 
-const key = (route: string, owners: readonly InsertedOwner[], steps: readonly (readonly [string, readonly DeclaredStep[]])[]) => createHash('sha256').update(`inserted:2:${route}|${JSON.stringify(owners)}|${JSON.stringify(steps)}`).digest('hex').slice(0, 16);
+const key = (route: string, owners: readonly InsertedOwner[], steps: readonly (readonly [string, readonly DeclaredStep[]])[]) => createHash('sha256').update(`inserted:3:${route}|${JSON.stringify(owners)}|${JSON.stringify(steps)}`).digest('hex').slice(0, 16);
 
 /** At most this many controls inside inserted markup are used on one route. */
 const INSERTED_MAX = 60;
@@ -226,11 +226,14 @@ async function asLoaded(page: Page, added: readonly Revealed[]): Promise<Reveale
 			if (!Array.isArray(a.into)) return a;
 			let el: Element | undefined = document.body;
 			for (const i of a.into as number[]) el = el?.children[i];
-			if (!el || !w.__mmLoadKids.has(el)) return { ...a, into: 'body' as const, before: -1 };
+			const ancestors: string[] = [];
+			for (let node = el; node && node !== document.body; node = node.parentElement ?? undefined) ancestors.unshift((node.cloneNode(false) as Element).outerHTML);
+			const atBody = { ...a, into: 'body' as const, before: -1, ...(ancestors.length ? { ancestors } : {}) };
+			if (!el || !w.__mmLoadKids.has(el)) return atBody;
 			const path: number[] = [];
 			for (let node: Element = el; node !== document.body; node = node.parentElement!) {
 				const at = w.__mmLoadKids.get(node.parentElement!)?.indexOf(node) ?? -1;
-				if (at < 0) return { ...a, into: 'body' as const, before: -1 };
+				if (at < 0) return atBody;
 				path.unshift(at);
 			}
 			const loaded = w.__mmLoadKids.get(el)!;
@@ -305,3 +308,40 @@ export function markInserted(groups: readonly ToggleGroup[], states: readonly Ca
 
 /** Whether an element of inserted markup is one a continuing state changes. */
 export const insideChange = (el: Tree): string | undefined => attr(el, 'data-mm-inside');
+
+/** A change a declared state makes inside the popover it opened: which element of the popover's reveal (as `inLayer` counts them), the path below it, and the change's id. */
+export interface PopoverMark {
+	readonly top: number;
+	readonly path: readonly number[];
+	readonly tag: string;
+	readonly id: string;
+}
+
+/** What each declared state that opens a popover changes inside it, by the key of each reveal that captured that popover. */
+export function popoverChanges(groups: readonly ToggleGroup[], states: readonly CapturedState[], reveals: readonly Reveal[], notes: string[]): { marks: Map<string, PopoverMark[]>; changes: Map<string, InsideChange> } {
+	const marks = new Map<string, PopoverMark[]>();
+	const changes = new Map<string, InsideChange>();
+	const markup = (owner: StateOwner, at: InsideAt) => insertedMarkup(owner, at.holder, at.child, groups, states);
+	for (const s of states) {
+		const opened = s.opened;
+		if (!opened || !s.dependents.some((d) => d.inLayer)) continue;
+		const keys = reveals
+			.filter((r) => {
+				if ('control' in opened) return !r.within && r.sig === opened.control.sig && (r.nth ?? 0) === opened.control.nth;
+				if (!r.within || !s.after || r.within.at.tag !== opened.at.tag || r.within.at.path.join() !== opened.at.path.join()) return false;
+				const html = markup(s.after, opened.at);
+				return html !== undefined && markup(r.within.owner, r.within.at) === html;
+			})
+			.map((r) => r.key);
+		if (!keys.length) notes.push(`declared state "${s.name}" opens a popover no capture holds; what it changes there is not written`);
+		s.dependents.forEach((dependent, i) => {
+			const at = dependent.inLayer;
+			if (!at) return;
+			const id = `${s.name}#${i}`;
+			// The popover's own element is placed by its part: where the old page put it is not the state's.
+			changes.set(id, { state: s.name, dependent: at.path.length ? dependent : { ...dependent, states: Object.fromEntries(Object.entries(dependent.states).map(([k, st]) => [k, { ...st, attrs: Object.fromEntries(Object.entries(st.attrs).filter(([a]) => a !== 'style')) }])) } });
+			for (const key of keys) (marks.get(key) ?? marks.set(key, []).get(key)!).push({ top: at.top, path: at.path, tag: at.tag, id });
+		});
+	}
+	return { marks, changes };
+}

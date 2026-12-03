@@ -62,6 +62,8 @@ export interface Dependent {
 	readonly loaded?: readonly string[];
 	/** Where it is inside markup the state this one continues from inserted, when the page as loaded does not hold it. */
 	readonly inside?: InsideAt;
+	/** Where it is inside the popover the state opened before its steps: which element that opening added (focus guards left out) and the path below it. */
+	readonly inLayer?: { readonly top: number; readonly path: readonly number[]; readonly tag: string };
 }
 
 export interface ToggleCapture {
