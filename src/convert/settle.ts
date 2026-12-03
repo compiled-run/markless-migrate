@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { BrowserContext, Frame, Page, Request } from 'playwright';
 
 /** How long a page must have been still (no change to the document, no request ending, no scheduler slice) to be settled. */
@@ -168,8 +169,11 @@ export async function settle(page: Page, capMs: number): Promise<void> {
 			// A timer due after the pause (a tooltip group's skip-delay window) makes what comes next depend on how long this step took: the whole pause, as before.
 			if (!net || !seen || seen.later) return void (await page.waitForTimeout(Math.max(0, capMs - (Date.now() - start))));
 			const requests = [...net.open.values()].filter((at) => at >= since).length;
-			if (seen.busy === 0 && requests === 0 && Math.min(seen.still, Date.now() - start, Date.now() - net.ended) >= STILL_MS) return;
-			await page.waitForTimeout(Math.min(POLL_MS, left));
+			const now = Date.now();
+			const short = STILL_MS - Math.min(seen.still, now - start, now - net.ended);
+			if (seen.busy === 0 && requests === 0 && short <= 0) return;
+			// No poll before the page can have been still for STILL_MS, and a Node timer: each Playwright call costs this process CPU.
+			await sleep(Math.min(Math.max(1, Math.ceil(short / POLL_MS)) * POLL_MS, capMs - (Date.now() - start)));
 		}
 	} finally {
 		if (net) net.settled = Date.now();

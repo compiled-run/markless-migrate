@@ -38,13 +38,24 @@ const isOption = (el: Tree) => el.tagName !== 'a' && (attr(el, 'cmdk-item') !== 
 /** What choosing `el` is recorded under: cmdk's data-value, else the option's text, as captureChoices reads it in the page. */
 export const optionKey = (el: Tree): string => attr(el, 'data-value') ?? textContent(el).trim();
 
+// A palette every page shows is parsed once, not once per page.
+const shownByMarkup = new Map<string, string>();
+
 /**
  * The options a reveal shows, by the keys their choices are recorded under. A control showing other options on another page
  * (a docs palette listing the components of the page's own library) is chosen again there; the same options, never.
  */
 export function optionsShown(reveal: Reveal): string {
-	const keys = reveal.added.flatMap((a) => [...walk(body(parseDocument(`<body>${a.html}</body>`)))].filter(isOption).map(optionKey));
-	return createHash('sha256').update(JSON.stringify(keys)).digest('hex').slice(0, 8);
+	const markup = createHash('sha256');
+	for (const a of reveal.added) markup.update(a.html).update('\0');
+	const key = markup.digest('hex');
+	let shown = shownByMarkup.get(key);
+	if (shown === undefined) {
+		const keys = reveal.added.flatMap((a) => [...walk(body(parseDocument(`<body>${a.html}</body>`)))].filter(isOption).map(optionKey));
+		shown = createHash('sha256').update(JSON.stringify(keys)).digest('hex').slice(0, 8);
+		shownByMarkup.set(key, shown);
+	}
+	return shown;
 }
 
 /** A cmdk item whose choosing went somewhere on the old page names that address, which the cmdk part goes to when it is chosen. */
@@ -283,8 +294,10 @@ export async function captureChoices(browser: Browser, origin: string, route: st
 				const early = scrollers ? await page.waitForTimeout(40).then(() => page.evaluate(scrollTops)) : [];
 				await afterChoosing(page, before, requests, earlier);
 				const scrolled = scrollers ? await page.evaluate(scrolledTo, { tops, early }) : undefined;
-				const copied = await page.evaluate(() => (window as unknown as { __mmCopied?: string[] }).__mmCopied?.at(-1));
-				const went = await page.evaluate(() => (window as unknown as { __mmWent?: string[] }).__mmWent?.at(-1));
+				const { copied, went } = await page.evaluate(() => {
+					const w = window as unknown as { __mmCopied?: string[]; __mmWent?: string[] };
+					return { copied: w.__mmCopied?.at(-1), went: w.__mmWent?.at(-1) };
+				});
 				const after = page.url();
 				const chosen = listbox && after === before ? await chosenOf(page, reveal.path) : {};
 				const moved = after !== before || went === before;
