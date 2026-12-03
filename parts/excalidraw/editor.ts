@@ -1,6 +1,7 @@
 // Excalidraw's editor on its own React-free engine: what App.tsx does between the page's events and the engine (tools, pointer sessions, keys,
 // rendering), with each tool's glue in its own module. The engine is a module the site loads when the canvases are shown.
 import type { Part } from '../index.ts';
+import { dialogClick, dialogKey } from './dialogs.ts';
 import { eraserDown } from './eraser.ts';
 import { applyForTool, keepCursor, setCursor } from './cursor.ts';
 import { finalize } from './finalize.ts';
@@ -8,13 +9,13 @@ import { freedrawDown } from './freedraw.ts';
 import { capture, commit, startHistory, travel } from './history.ts';
 import { panStart } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
-import { actionForKey, afterOpen, fitForKey, markTrigger, markTriggers, MENU_TRIGGER, menuClick, runAction, showMenus, zoomToFit } from './menus.ts';
-import { panelClick, panelInput, propertyActions, propertyForKey, showProperties } from './properties.ts';
+import { actionForKey, fitForKey, markTrigger, markTriggers, MENU_TRIGGER, menuClick, runAction, showMenus, zoomToFit } from './menus.ts';
+import { panelClick, panelInput, propertyActions, propertyForKey, selectionState, showProperties } from './properties.ts';
 import { layout, paint } from './render.ts';
 import { showHint } from './hints.ts';
 import { hitsCommonBounds, hoverCursor, selectionDown } from './selection.ts';
 import { createGeneric, dragGeneric, finishGeneric } from './shape.ts';
-import { coords, ENGINE_NAMES, gridSize, setState, type Editor, type Engine, type Press, type Session } from './state.ts';
+import { coords, ENGINE_NAMES, gridSize, setState, showDeclared, type Editor, type Engine, type Press, type Session } from './state.ts';
 import { restoreSaved, startSaving } from './storage.ts';
 import { textDown } from './text.ts';
 import { followSystem, isThemeKey, showTheme, toggleTheme } from './theme.ts';
@@ -141,10 +142,32 @@ function hover(ed: Editor, event: PointerEvent): void {
 
 const isWritable = (t: Element) => (t instanceof HTMLElement && t.isContentEditable) || t.matches('input, textarea, select');
 
+/** actionDeleteSelected for whole elements: each selected one marked deleted, the selection cleared. */
+function deleteSelection(ed: Editor): void {
+	const { e, state } = ed;
+	if (!e.isSomeElementSelected(ed.scene.getNonDeletedElements(), state)) return;
+	ed.scene.replaceAllElements(ed.scene.getElementsIncludingDeleted().map((el: { id: string }) => (state.selectedElementIds[el.id] ? e.newElementWith(el, { isDeleted: true }) : el)));
+	ed.store.scheduleAction(e.CaptureUpdateAction.IMMEDIATELY);
+	setState(ed, { activeTool: e.updateActiveTool(state, { type: 'selection' }), multiElement: null, newElement: null, activeEmbeddable: null, selectedLinearElement: null, selectedElementIds: e.makeNextSelectedElementIds({}, state) });
+	ed.toolChanged();
+	ed.repaint();
+}
+
+/** The selection's panel: the declared state for the selected type on, every other selection state off. */
+function showSelection(ed: Editor): void {
+	const name = selectionState(ed);
+	const before = [...ed.shown].join();
+	for (const shown of [...ed.shown]) if (shown.endsWith('-selected') && shown !== name) showDeclared(ed, shown, false);
+	if (name) showDeclared(ed, name, true);
+	// Markless renders the state's panel after this event; its controls then show the values.
+	if ([...ed.shown].join() !== before) requestAnimationFrame(() => showProperties(ed));
+}
+
 /** App.tsx's onKeyDown for what this editor has: finalize (Escape, Enter), delete, deselect, the lock (Q) and the tool keys. */
 function keyDown(ed: Editor, event: KeyboardEvent): boolean {
 	const { e, state } = ed;
 	const key = event.key.toLowerCase();
+	if (dialogKey(ed, event)) return true;
 	if (event[e.KEYS.CTRL_OR_CMD as 'metaKey' | 'ctrlKey'] && (key === 'z' || (key === 'y' && !event.shiftKey))) {
 		travel(ed, key === 'y' || event.shiftKey ? 'redo' : 'undo');
 		return true;
@@ -173,11 +196,7 @@ function keyDown(ed: Editor, event: KeyboardEvent): boolean {
 		return true;
 	}
 	if ((event.key === 'Delete' || event.key === 'Backspace') && e.isSomeElementSelected(ed.scene.getNonDeletedElements(), state)) {
-		ed.scene.replaceAllElements(ed.scene.getElementsIncludingDeleted().map((el: { id: string }) => (state.selectedElementIds[el.id] ? e.newElementWith(el, { isDeleted: true }) : el)));
-		ed.store.scheduleAction(e.CaptureUpdateAction.IMMEDIATELY);
-		setState(ed, { activeTool: e.updateActiveTool(state, { type: 'selection' }), multiElement: null, newElement: null, activeEmbeddable: null, selectedLinearElement: null, selectedElementIds: e.makeNextSelectedElementIds({}, state) });
-		ed.toolChanged();
-		ed.repaint();
+		ed.deleteSelection();
 		return true;
 	}
 	if (event.key === 'Escape') {
@@ -230,6 +249,8 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		state: { ...e.getDefaultAppState() },
 		pendingErasure: new Set(),
 		properties: propertyActions(e),
+		shown: new Set(),
+		deleteSelection: () => deleteSelection(ed),
 		repaint: () => {
 			didUpdate(ed);
 			if (ed.store) commit(ed);
@@ -242,6 +263,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 				showZoom(ed);
 				showTheme(ed);
 				showMenus(ed);
+				showSelection(ed);
 				showProperties(ed);
 			});
 		},
@@ -305,15 +327,13 @@ function editorOf(target: Element): Editor | undefined {
 	return container ? editors.get(container) : undefined;
 }
 
-// The menus are layers at the end of the body, outside every editor: they belong to the page's one editor.
+// The Preferences submenu and the dialogs are written after the page root, outside every editor: they belong to the page's one editor.
 const pageEditor = (target: Element): Editor | undefined => editorOf(target) ?? editors.values().next().value;
 
-/** A menu button pressed: it is the Radix menu port's, which opens it after this part declines the press. */
+/** A menu button pressed: it is the Radix menu port's, which opens the menu written in place after this part declines the press. */
 function menuButton(target: Element): boolean {
 	if (!target.closest(MENU_TRIGGER)) return false;
 	markTrigger(target);
-	const ed = pageEditor(target);
-	if (ed) afterOpen(ed);
 	return true;
 }
 
@@ -335,6 +355,8 @@ export function editor(load: () => Promise<Engine>): Part {
 			const panelEditor = editorOf(target);
 			if (panelEditor && panelClick(panelEditor, target, event)) return true;
 			const menuEditor = pageEditor(target);
+			const dialog = menuEditor && dialogClick(menuEditor, target);
+			if (dialog) return !dialog.close;
 			const chosen = menuEditor && menuClick(menuEditor, target);
 			if (chosen) return !chosen.close;
 			const step = target.closest('button[data-testid="button-undo"], button[data-testid="button-redo"]');
@@ -362,6 +384,8 @@ export function editor(load: () => Promise<Engine>): Part {
 			return ed ? panelInput(ed, target) : false;
 		},
 		keydown(target, event) {
+			const ed = target.closest('.Modal') ? pageEditor(target) : undefined;
+			if (ed && event.key === 'Escape' && dialogKey(ed, event)) return true;
 			if (['Enter', ' ', 'ArrowDown'].includes(event.key)) menuButton(target);
 			return false;
 		},

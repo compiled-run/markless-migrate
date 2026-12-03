@@ -789,3 +789,79 @@ The migrator's drawing check (`check --only drawing --no-cache` from the port fo
 picker are popovers inside the panel that convert does not capture (nested reveals). The font family buttons need the
 other fonts (Nunito, Lilita One, Comic Shanns), which the port does not load, so they stay inert. Layers act on a
 selection, which the tool's panel never has. The panel for a selected element is not captured yet.
+
+## 2026-12-03: declared states (#776): the panel for a selected shape, Layers and Actions, and the Help and Export image dialogs
+
+**Main and the states.** The branch took `origin/main` at #776 (`4ba56465`). `examples/excalidraw-markless/lib/site/states.json`
+declares seven page states only scripted input reaches, each with the steps convert replays on the original: a shape
+drawn and left selected (`rectangle-selected`, `diamond-selected`, `ellipse-selected`, `arrow-selected`,
+`line-selected`: click the tool's button, drag from (300, 450) to (500, 600)), and two dialogs opened from the main
+menu (`help-open`, `export-image-open`). Convert reports each one: 8, 8, 8, 8 and 7 changes in the page for the
+selections, and one dialog added after the page root for each dialog. A pen stroke was tried as an eighth state and
+dropped: the pen stays chosen after a stroke and leaves nothing selected, so that state is the Draw tool's own panel,
+which the palette state already holds. Each state is `state(false)` in the page (`ds0` to `ds6` in declaration order);
+the selection panels are `@if (dsN)` arms of `.selected-shape-actions-container`, the welcome screen and the hint line
+follow them, and the two dialogs are written after the page root.
+
+**What the editor does with them.** On every repaint the editor works out the state the page should show and tells the
+page with an `mmstate` event from inside the editor (`showDeclared` in `parts/excalidraw/state.ts`): the selection
+state of the selected elements' one type while `showSelectedShapeActions` (the engine's own test) says the panel is
+shown for a selection, and none for a tool, a mixed selection or no selection. The selection panel's controls are the
+same captured controls as a tool's, so the same code runs them; with a selection, `changeProperty` changes the selected
+elements and the panel shows their common value (`getFormValue`). New in the panel:
+
+- Layers: `actionZindex.tsx`'s four performs (`moveAllLeft`, `moveOneLeft`, `moveOneRight`, `moveAllRight`), copied
+  out because the file renders buttons in JSX, with their keys (Cmd/Ctrl with `[` and `]`, plus Alt on macOS or Shift
+  elsewhere for the ends).
+- Actions: Duplicate is `actionDuplicateSelection`'s perform (`duplicateElements`, `syncMovedIndices`,
+  `getSelectionStateForElements`, with Cmd/Ctrl+D), without the host's `onDuplicate`, font loading and list markers,
+  which this editor has none of. `components/App.selection.ts` is vendored for it (its only import of `App` is a type,
+  so no React): 208 files. Delete runs the same deletion as the Delete key. The link button is inert.
+
+The Help dialog and the Export image dialog open from their main menu items, the footer's Help button, `?` and
+Cmd/Ctrl+Shift+E (App's `onKeyDown`), and close on Escape or a press on the backdrop, as Modal and Dialog do; on open
+the focus moves to the dialog's second focusable element (Dialog's effect), and goes back on close. Inside Export
+image nothing works yet: the preview canvas is empty and the switches and export buttons are inert.
+
+The hint line in a selection state is written by the page itself (the states record it, keys boxed); the editor's hint
+code now leaves a line alone when it already reads as the hint. Before, it wrote the text into the wrong nodes for a
+line that starts with a key, and the second key lost its box.
+
+**Proof.** `deploy/excalidraw/compare-panel.ts`, as above (original on 4560, port on 4561, clock and random numbers
+frozen the same way, 1,024,000 pixels per canvas, threshold 0.1):
+
+| Input | Static | Interactive | Stored elements | Controls missing (original/port) |
+| --- | --- | --- | --- | --- |
+| rectangle drawn; then red stroke, blue background, bold, dotted from the selection panel | 0 | 0 | same | 0/0 |
+| rectangle drawn; then cartoonist, sharp, opacity 50 | 0 | 0 | same | 0/0 |
+| diamond drawn; then green background | 0 | 0 | same | 0/0 |
+| ellipse drawn; then architect, dashed | 0 | 0 | same | 0/0 |
+| arrow drawn; then elbow arrow type | 0 | 0 | same | 0/0 |
+| line drawn; then blue stroke, bold | 0 | 0 | same | 0/0 |
+| two filled rectangles; the second sent to back / sent backward | 0 / 0 | 0 / 0 | same | 0/0 |
+| rectangle drawn; Duplicate / Delete from the panel | 0 / 0 | 0 / 0 | same | 0/0 |
+| Help from the main menu / then Escape / `?` then a press on the backdrop | 0 / 0 / 0 | 0 / 0 / 0 | same | 0/0 |
+| Export image from the main menu | 0 | 0 | same | 0/0 |
+
+Cartoonist on a selected shape draws a new seed from the shared random stream (`randomInteger` in `changeSloppiness`),
+so a 0 there also says the port draws from that stream in the same order as the original. The tool-panel journeys of
+the previous section were run again in the same pass and gave the same numbers. Screenshots of the selected
+rectangle's panel and of the Help dialog show the two pages alike, focus ring on "Read our blog" included; the
+selection panel misses the Fill row, as the tool panel does.
+
+**Still missing, most important first.**
+
+1. The Fill row (hachure, cross-hatch, solid). The original adds it to the panel once the background is not
+   transparent, a change inside the inserted panel that convert does not record as its own state. Gap in
+   `src/convert/toggles.ts` and `src/convert/declared-states.ts`: a change a control inside an inserted arm makes to
+   that arm is not captured (the panel's children are recorded once per tool state). A declared state could reach it
+   (choose Rectangle, pick a background) but would then be a second, separate panel arm; the clean fix is in convert.
+2. Popovers inside the panel: the colour picker (the swatch after the five picks), the arrowhead pickers, the font
+   picker. Nested reveals inside an inserted arm (T015's area: `src/convert/reveal.ts` `captureNestedReveals`).
+3. The panel for a text element, for a mixed selection and for a group; Align and Distribute for several elements. Each
+   needs a declared state of its own (text needs a step that types into the editor's text box).
+4. Font family (needs the other font families loaded), the link button (a dialog of its own), and everything inside
+   Export image (the preview is the engine's `exportToCanvas`, the buttons write files).
+5. The Preferences submenu still opens as a layer at the end of the body, and the Radix menu port is still bound by the
+   editor giving the triggers its part name (`src/convert/usage.ts` `usageResolver` does not read workspace packages);
+   both are T015's.

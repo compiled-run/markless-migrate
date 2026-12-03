@@ -35,6 +35,7 @@ const ENTRIES = [
 	'packages/excalidraw/actions/actionToggleMidpointSnapping.tsx',
 	'packages/excalidraw/actions/actionToggleShowHints.tsx',
 	'packages/excalidraw/actions/colorTargets.ts',
+	'packages/excalidraw/components/App.selection.ts',
 ];
 // Upstream module -> its stand-in under the port's vendor-shims/ (same exports, no React or jotai).
 const SHIMS: Readonly<Record<string, string>> = {

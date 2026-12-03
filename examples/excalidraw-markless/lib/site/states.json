@@ -1,0 +1,171 @@
+[
+	{
+		"name": "rectangle-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			}
+		]
+	},
+	{
+		"name": "help-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Help",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "export-image-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Export image...",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "diamond-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Diamond",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			}
+		]
+	},
+	{
+		"name": "ellipse-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Ellipse",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			}
+		]
+	},
+	{
+		"name": "arrow-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Arrow",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			}
+		]
+	},
+	{
+		"name": "line-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Line",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			}
+		]
+	}
+]

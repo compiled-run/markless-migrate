@@ -10,6 +10,7 @@ export {
 	isStickyNoteElement, normalizeStickyNote, syncStickyNoteInk, hasStrokeColor, hasFillStyle, getColorUpdate, getColorTargetElement, canBecomePolygon, toggleLinePolygonState,
 	getBaseFontSize, getBaseFontSizeUpdate, getBoundTextElement, redrawTextBoundingBox, updateBoundElements, getTargetElements,
 	updateElbowArrowPoints, calculateFixedPointForElbowArrowBinding, bindBindingElement,
+	moveOneLeft, moveOneRight, moveAllLeft, moveAllRight, duplicateElements, syncMovedIndices, showSelectedShapeActions,
 } from '@excalidraw/element';
 export { Store, History, CaptureUpdateAction } from '@excalidraw/history';
 export {
@@ -18,6 +19,7 @@ export {
 	shouldRotateWithDiscreteAngle, viewportCoordsToSceneCoords, sceneCoordsToViewportCoords, throttleRAF, createUserAgentDescriptor, getLineHeight, getFontString, arrayToMap, isShallowEqual, KEYS,
 	debounce, DEFAULT_SIDEBAR, CANVAS_SEARCH_TAB, THEME, MIME_TYPES, CODES, ZOOM_STEP, getDateTime,
 	isTransparent, isColorDark, applyDarkModeFilter, COLOR_OUTLINE_CONTRAST_THRESHOLD, STROKE_WIDTH_KEYS, FONT_SIZES, DEFAULT_FONT_SIZE, randomInteger, reduceToCommonValue, invariant,
+	isDarwin, DEFAULT_GRID_SIZE,
 } from '@excalidraw/common';
 export { pointFrom, pointDistance } from '@excalidraw/math';
 export { getDefaultAppState, updateActiveTool, clearAppStateForLocalStorage, resolveInputDevice } from '../../vendor/excalidraw/packages/excalidraw/appState.ts';
@@ -44,3 +46,4 @@ export { actionToggleArrowBinding } from '../../vendor/excalidraw/packages/excal
 export { actionToggleMidpointSnapping } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleMidpointSnapping.tsx';
 export { actionToggleShowHints } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleShowHints.tsx';
 export { resolveColorTarget, getColorTargetAppStateUpdates } from '../../vendor/excalidraw/packages/excalidraw/actions/colorTargets.ts';
+export { getSelectionStateForElements } from '../../vendor/excalidraw/packages/excalidraw/components/App.selection.ts';

@@ -27,6 +27,8 @@ export const ENGINE_NAMES = [
 	'updateElbowArrowPoints', 'calculateFixedPointForElbowArrowBinding', 'bindBindingElement',
 	'isTransparent', 'isColorDark', 'applyDarkModeFilter', 'COLOR_OUTLINE_CONTRAST_THRESHOLD', 'STROKE_WIDTH_KEYS', 'FONT_SIZES', 'DEFAULT_FONT_SIZE', 'randomInteger', 'reduceToCommonValue', 'invariant',
 	'resolveColorTarget', 'getColorTargetAppStateUpdates',
+	'moveOneLeft', 'moveOneRight', 'moveAllLeft', 'moveAllRight', 'isDarwin', 'duplicateElements', 'syncMovedIndices', 'DEFAULT_GRID_SIZE',
+	'getSelectionStateForElements', 'showSelectedShapeActions',
 ] as const;
 
 // The engine is Excalidraw's own TypeScript, typed in the port; here its values pass through untyped.
@@ -83,10 +85,22 @@ export interface Editor {
 	save?: () => void;
 	/** The property actions the panel runs (actionProperties' performs), by name. */
 	readonly properties: Readonly<Record<string, Action>>;
+	/** Set by the editor: deletes the selected elements (the Delete key and the panel's Delete button). */
+	readonly deleteSelection: () => void;
+	/** The declared page states (lib/site/states.json) the page now shows, by name. */
+	readonly shown: Set<string>;
 	/** Set by the editor: draws the scene on the next frame. */
 	readonly repaint: () => void;
 	/** Set by the editor: applies the tool's cursor and toolbar look after a state change. */
 	readonly toolChanged: () => void;
+}
+
+/** Turns a declared page state (lib/site/states.json) on or off: the page holds it in Markless state and is told from inside its root. */
+export function showDeclared(ed: Editor, name: string, on: boolean): void {
+	if (ed.shown.has(name) === on) return;
+	if (on) ed.shown.add(name);
+	else ed.shown.delete(name);
+	ed.container.dispatchEvent(new CustomEvent('mmstate', { bubbles: true, detail: { name, on } }));
 }
 
 export const setState = (ed: Editor, next: AppState): void => {

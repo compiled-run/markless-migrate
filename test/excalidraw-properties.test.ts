@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
 import { menuClick } from '../parts/excalidraw/menus.ts';
-import { panelClick, panelInput, propertyActions, showProperties } from '../parts/excalidraw/properties.ts';
+import { panelClick, panelInput, propertyActions, selectionState, showProperties } from '../parts/excalidraw/properties.ts';
 import type { Editor } from '../parts/excalidraw/state.ts';
 
 // The properties panel as convert captures it for a drawing tool: its controls run the property actions and show the current item's values.
@@ -17,7 +17,8 @@ const engine = {
 	ROUNDNESS: { LEGACY: 1, PROPORTIONAL_RADIUS: 2, ADAPTIVE_RADIUS: 3 },
 	STROKE_WIDTH_KEYS: ['thin', 'medium', 'bold'],
 	THEME: { LIGHT: 'light', DARK: 'dark' },
-	KEYS: { CTRL_OR_CMD: 'metaKey' },
+	KEYS: { CTRL_OR_CMD: 'metaKey', D: 'd' },
+	CODES: { BRACKET_LEFT: 'BracketLeft', BRACKET_RIGHT: 'BracketRight' },
 	DEFAULT_FONT_SIZE: 20,
 	COLOR_OUTLINE_CONTRAST_THRESHOLD: 240,
 	STORAGE_KEYS: { LOCAL_STORAGE_THEME: 'excalidraw-theme' },
@@ -132,4 +133,39 @@ test("the panel shows the current item's values: chosen options, the colour swat
 	assert.equal(($('input[data-testid="opacity"]') as HTMLInputElement).value, '0');
 	assert.equal($('.value-bubble').textContent, '');
 	assert.equal(($('.range-wrapper') as HTMLElement).style.getPropertyValue('--range-progress'), '0');
+});
+
+test('the Layers row runs the four z-order actions in order, and the actions row deletes through the editor', () => {
+	document.body.innerHTML = `<div class="selected-shape-actions"><fieldset><div class="buttonList">${'<button class="zIndexButton"><svg></svg></button>'.repeat(4)}</div></fieldset>
+<fieldset><div class="buttonList"><button aria-label="labels.duplicateSelection"></button><button aria-label="labels.delete"></button></div></fieldset></div>`;
+	const { ed } = editor();
+	const moved: string[] = [];
+	Object.assign(engine, {
+		moveAllLeft: (els: unknown[]) => (moved.push('sendToBack'), els),
+		moveOneLeft: (els: unknown[]) => (moved.push('sendBackward'), els),
+		moveOneRight: (els: unknown[]) => (moved.push('bringForward'), els),
+		moveAllRight: (els: unknown[]) => (moved.push('bringToFront'), els),
+	});
+	const deleted: boolean[] = [];
+	const withDelete = Object.assign(ed, { properties: propertyActions(engine as never), deleteSelection: () => void deleted.push(true) });
+	for (const button of document.querySelectorAll('.zIndexButton')) assert.equal(panelClick(withDelete, button.querySelector('svg')! as unknown as Element), true);
+	assert.deepEqual(moved, ['sendToBack', 'sendBackward', 'bringForward', 'bringToFront']);
+	assert.equal(panelClick(withDelete, $('[aria-label="labels.delete"]')), true);
+	assert.deepEqual(deleted, [true]);
+});
+
+test('a selection of one shape type asks for that type\'s declared panel state; a tool, a mixed selection or none asks for none', () => {
+	const { ed } = editor();
+	let selected: { type: string }[] = [{ type: 'rectangle' }];
+	Object.assign(engine, { showSelectedShapeActions: () => selected.length > 0 });
+	Object.assign(ed.scene, { getSelectedElements: () => selected });
+	ed.state.activeTool = { type: 'selection' };
+	assert.equal(selectionState(ed), 'rectangle-selected');
+	selected = [{ type: 'rectangle' }, { type: 'ellipse' }];
+	assert.equal(selectionState(ed), null);
+	selected = [];
+	assert.equal(selectionState(ed), null);
+	selected = [{ type: 'ellipse' }];
+	ed.state.activeTool = { type: 'rectangle' };
+	assert.equal(selectionState(ed), null);
 });

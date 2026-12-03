@@ -70,6 +70,8 @@ export function showHint(ed: Editor): void {
 	line.style.display = hints ? '' : 'none';
 	if (!hints) return;
 	const parts = hintParts(hints);
+	// A declared state's line already reads as its hint, keys boxed where the original boxes them.
+	if (span.textContent === parts.join('')) return;
 	const slots = [...span.childNodes];
 	const texts = slots.filter((n): n is Text => n.nodeType === TEXT_NODE);
 	const keys = slots.filter((n): n is HTMLElement => n.nodeType === ELEMENT_NODE);

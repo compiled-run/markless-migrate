@@ -205,8 +205,51 @@ export function propertyActions(e: Engine): Readonly<Record<string, Action>> {
 			}),
 		},
 		{ name: 'changeArrowType', perform: (elements, appState, value, app) => changeArrowType(e, elements, appState, value as string, app) },
+		...layerActions(e),
+		{
+			name: 'duplicateSelection',
+			perform: (elements, appState) => duplicateSelection(e, elements, appState),
+			keyTest: (event) => event[e.KEYS.CTRL_OR_CMD as 'metaKey'] && event.key === e.KEYS.D,
+		},
 	];
 	return Object.fromEntries(actions.map((action) => [action.name, action]));
+}
+
+/** actionZindex.tsx's four actions, in the Layers row's order. */
+function layerActions(e: Engine): Action[] {
+	const { CODES, KEYS, isDarwin } = e;
+	const cmd = (event: KeyboardEvent) => event[KEYS.CTRL_OR_CMD as 'metaKey'];
+	const result = (elements: readonly El[], appState: AppState) => ({ elements, appState, captureUpdate: e.CaptureUpdateAction.IMMEDIATELY });
+	return [
+		{ name: 'sendToBack', perform: (elements, appState) => result(e.moveAllLeft(elements, appState), appState), keyTest: (event) => (isDarwin ? cmd(event) && event.altKey : cmd(event) && event.shiftKey) && event.code === CODES.BRACKET_LEFT },
+		{ name: 'sendBackward', perform: (elements, appState, _v, app) => result(e.moveOneLeft(elements, appState, app.scene), appState), keyTest: (event) => cmd(event) && !event.shiftKey && event.code === CODES.BRACKET_LEFT },
+		{ name: 'bringForward', perform: (elements, appState, _v, app) => result(e.moveOneRight(elements, appState, app.scene), appState), keyTest: (event) => cmd(event) && !event.shiftKey && event.code === CODES.BRACKET_RIGHT },
+		{ name: 'bringToFront', perform: (elements, appState) => result(e.moveAllRight(elements, appState), appState), keyTest: (event) => (isDarwin ? cmd(event) && event.altKey : cmd(event) && event.shiftKey) && event.code === CODES.BRACKET_RIGHT },
+	];
+}
+const LAYERS = ['sendToBack', 'sendBackward', 'bringForward', 'bringToFront'] as const;
+
+/** actionDuplicateSelection's perform without the host's onDuplicate, font loading and list markers, which this editor has none of. */
+function duplicateSelection(e: Engine, elements: readonly El[], appState: AppState) {
+	if (appState.selectedElementsAreBeingDragged) return false;
+	const duplication = e.duplicateElements({
+		type: 'in-place',
+		elements,
+		idsOfElementsToDuplicate: e.arrayToMap(e.getSelectedElements(elements, appState, { includeBoundTextElement: true, includeElementsInFrames: true })),
+		appState,
+		randomizeSeed: true,
+		overrides: ({ origElement, origIdToDuplicateId }: { origElement: El; origIdToDuplicateId: Map<string, string> }) => ({
+			x: origElement.x + e.DEFAULT_GRID_SIZE / 2,
+			y: origElement.y + e.DEFAULT_GRID_SIZE / 2,
+			frameId: (origElement.frameId && origIdToDuplicateId.get(origElement.frameId)) ?? origElement.frameId,
+		}),
+	});
+	const { duplicatedElements, elementsWithDuplicates } = duplication;
+	return {
+		elements: e.syncMovedIndices(elementsWithDuplicates, e.arrayToMap(duplicatedElements)),
+		appState: { ...appState, ...e.getSelectionStateForElements(duplicatedElements, e.getNonDeletedElements(elementsWithDuplicates), appState) },
+		captureUpdate: e.CaptureUpdateAction.IMMEDIATELY,
+	};
 }
 
 /** actionChangeArrowType's perform. */
@@ -300,6 +343,22 @@ export function panelClick(ed: Editor, target: Element, event?: MouseEvent): boo
 		runAction(ed, actions[color.action]!, { color: pick.getAttribute('title') });
 		return true;
 	}
+	const layer = target.closest('.zIndexButton');
+	if (layer) {
+		const name = LAYERS[[...layer.parentElement!.querySelectorAll('.zIndexButton')].indexOf(layer)];
+		if (name) runAction(ed, actions[name]!);
+		return name !== undefined;
+	}
+	const button = target.closest('button[aria-label]');
+	const label = button?.getAttribute('aria-label');
+	if (button && label === ed.e.t('labels.duplicateSelection')) {
+		runAction(ed, actions.duplicateSelection!);
+		return true;
+	}
+	if (button && label === ed.e.t('labels.delete')) {
+		ed.deleteSelection();
+		return true;
+	}
 	const fill = target.closest(FILL);
 	if (fill) {
 		const value = FILLS[[...fill.parentElement!.querySelectorAll(FILL)].indexOf(fill)];
@@ -324,9 +383,23 @@ export function panelInput(ed: Editor, target: Element): boolean {
 	return true;
 }
 
-/** The font size keys (Cmd/Ctrl+Shift with < or >). */
+/** The keys of these actions: font size (Cmd/Ctrl+Shift with < or >), the layers (Cmd/Ctrl with [ or ]) and duplicate (Cmd/Ctrl+D). */
 export const propertyForKey = (ed: Editor, event: KeyboardEvent): Action | undefined =>
-	[ed.properties.decreaseFontSize!, ed.properties.increaseFontSize!].find((a) => a.keyTest?.(event, ed.state, ed.scene.getNonDeletedElements(), ed.host));
+	Object.values(ed.properties).find((a) => a.keyTest?.(event, ed.state, ed.scene.getNonDeletedElements(), ed.host));
+
+/** The page states convert recorded for a selection (lib/site/states.json), by element type: one is on while the panel shows that selection. */
+const SELECTED = new Set(['rectangle', 'diamond', 'ellipse', 'arrow', 'line']);
+
+/** Which declared selection state the page should show: the selected elements' one type, while the panel is shown for a selection. */
+export function selectionState(ed: Editor): string | null {
+	const { e, state } = ed;
+	if (state.activeTool.type !== 'selection' || state.editingTextElement || state.selectedElementsAreBeingDragged || state.newElement || state.multiElement) return null;
+	const elements = ed.scene.getNonDeletedElements();
+	if (!e.showSelectedShapeActions(state, elements)) return null;
+	const types = new Set(ed.scene.getSelectedElements(state).map((el: El) => el.type));
+	const [type] = types;
+	return types.size === 1 && SELECTED.has(type as string) ? `${type}-selected` : null;
+}
 
 /** What each PanelComponent shows of the state, written into the captured controls: the chosen option, the colour, the opacity. */
 export function showProperties(ed: Editor): void {

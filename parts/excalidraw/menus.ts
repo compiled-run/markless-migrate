@@ -1,6 +1,5 @@
 // The editor's menus as convert captured them (main menu, Preferences, zoom menu, More tools): the Radix menu port opens them, their items
 // run the editor's actions, and what an item shows of the state is written into its captured nodes.
-import { loadLayers } from '../reveal.ts';
 import { setState, type AppState, type Editor, type El } from './state.ts';
 import { appTheme } from './storage.ts';
 import { setAppTheme } from './theme.ts';
@@ -158,9 +157,4 @@ export function showMenus(ed: Editor): void {
 		// DropdownMenuItemCheckbox draws checkIcon or an empty box; only the icon captured is on the page, so a check is hidden, never added.
 		if (on !== undefined) item.querySelector<SVGElement>('.dropdown-menu-item__icon > svg')?.style.setProperty('visibility', on ? '' : 'hidden');
 	}
-}
-
-/** After a menu button is pressed: the menu the port mounts is filled from its file, then shows the state. */
-export function afterOpen(ed: Editor): void {
-	queueMicrotask(() => void loadLayers().then(() => showMenus(ed)));
 }

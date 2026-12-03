@@ -43,6 +43,12 @@ const drag = (x0: number, y0: number, x1: number, y1: number): Step => async (pa
 	for (let i = 1; i <= 8; i++) await page.mouse.move(x0 + ((x1 - x0) * i) / 8, y0 + ((y1 - y0) * i) / 8);
 	await page.mouse.up();
 };
+const action = (label: string): Step => (page) => page.click(`${PANEL} button[aria-label="${label}"]`);
+const layer = (i: number): Step => (page) => page.locator(`${PANEL} .zIndexButton`).nth(i).click();
+const menuItem = (testId: string): Step => async (page) => {
+	await page.click('[data-testid="main-menu-trigger"]');
+	await page.click(`[data-testid="${testId}"]`);
+};
 const type = (text: string): Step => (page) => page.keyboard.type(text);
 const click = (x: number, y: number): Step => (page) => page.mouse.click(x, y);
 
@@ -65,6 +71,20 @@ const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	'text, large, right aligned, colour': [tool('text'), pick('#e03131'), radio('font-size', 2), radio('text-align', 2), click(500, 400), type('Hello'), key('Escape')],
 	'arrow panel open': [tool('arrow'), pick('#1971c2'), radio('arrowtypes', 2)],
 	'text panel open': [tool('text'), radio('font-size', 3), radio('text-align', 1)],
+	'rectangle drawn, then stroke, background, bold, dotted from the selection panel': [tool('rectangle'), drag(400, 300, 640, 480), pick('#e03131'), pick('#a5d8ff'), radio('stroke-width', 2), radio('strokeStyle', 2)],
+	'rectangle drawn, then cartoonist, sharp, opacity 50 from the selection panel': [tool('rectangle'), drag(400, 300, 640, 480), radio('sloppiness', 2), radio('edges', 0), opacity(50)],
+	'diamond drawn, then green background from the selection panel': [tool('diamond'), drag(400, 300, 640, 480), pick('#b2f2bb')],
+	'ellipse drawn, then architect, dashed from the selection panel': [tool('ellipse'), drag(400, 300, 640, 480), radio('sloppiness', 0), radio('strokeStyle', 1)],
+	'arrow drawn, then elbow arrow type from the selection panel': [tool('arrow'), drag(400, 300, 640, 480), radio('arrowtypes', 2)],
+	'line drawn, then blue stroke, bold from the selection panel': [tool('line'), drag(400, 300, 640, 480), pick('#1971c2'), radio('stroke-width', 2)],
+	'two filled rectangles, the second sent to back': [tool('rectangle'), pick('#ffc9c9'), drag(400, 300, 640, 480), tool('rectangle'), pick('#a5d8ff'), drag(500, 380, 740, 560), layer(0)],
+	'two filled rectangles, the second sent backward': [tool('rectangle'), pick('#ffc9c9'), drag(400, 300, 640, 480), tool('rectangle'), pick('#a5d8ff'), drag(500, 380, 740, 560), layer(1)],
+	'rectangle drawn, duplicated from the panel': [tool('rectangle'), drag(400, 300, 640, 480), action('Duplicate')],
+	'rectangle drawn, deleted from the panel': [tool('rectangle'), drag(400, 300, 640, 480), action('Delete')],
+	'help dialog from the main menu': [menuItem('help-menu-item')],
+	'help dialog from the menu, then Escape': [menuItem('help-menu-item'), key('Escape')],
+	'help dialog from ?, then a press on the backdrop': [key('Shift+Slash'), click(20, 400)],
+	'export image dialog from the main menu': [menuItem('image-export-button')],
 	'two rectangles, settings kept for the second': [tool('rectangle'), pick('#e03131'), radio('stroke-width', 2), drag(300, 200, 500, 350), tool('rectangle'), drag(700, 300, 900, 500)],
 };
 
