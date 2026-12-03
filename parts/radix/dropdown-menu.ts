@@ -1,8 +1,8 @@
 import { closeLayer, layerOf, openLayer, type Layer } from '../layer.ts';
-import { closestTrigger, layerKey } from '../reveal.ts';
+import { closestTrigger, layerKey, layersFor } from '../reveal.ts';
 
-// Radix DropdownMenu (@radix-ui/react-dropdown-menu), modal as by default: pressing the trigger (or Enter, Space or
-// ArrowDown on it) opens the menu with outside pointer events off; the content takes focus (the first item from the
+// Radix DropdownMenu (@radix-ui/react-dropdown-menu), modal unless the old page opened it with modal={false}: pressing
+// the trigger (or Enter, Space or ArrowDown on it) opens the menu (a modal one with outside pointer events off); the content takes focus (the first item from the
 // keyboard); arrows, Home and End move focus between the items; choosing an item or Escape closes it and focus returns.
 // An item is highlighted (data-highlighted) while it has focus: the mouse moving onto it focuses it, leaving it (or
 // moving onto a disabled one) focuses the content. A sub-trigger opens its submenu (a layer keyed by its id, not modal)
@@ -20,13 +20,18 @@ const triggerOf = (target: Element) => target.closest<HTMLElement>(TRIGGER) ?? c
 const BAR = '[role="menubar"]';
 // Radix's MenubarTrigger always carries data-state; Base UI's (base-ui/menu.ts) never does.
 const BAR_TRIGGER = '[role="menuitem"][data-state]';
-const barTriggers = (bar: Element) => [...bar.querySelectorAll<HTMLElement>(BAR_TRIGGER)].filter((t) => t.closest(BAR) === bar);
-const barOf = (trigger: Element) => (trigger.matches(BAR_TRIGGER) ? trigger.closest<HTMLElement>(BAR) : null);
+// The bar an item belongs to: none for an item of a menu written inside the bar.
+const ownBar = (el: Element) => {
+	const up = el.closest<HTMLElement>(`${BAR}, [role="menu"]`);
+	return up?.matches(BAR) ? up : null;
+};
+const barTriggers = (bar: Element) => [...bar.querySelectorAll<HTMLElement>(BAR_TRIGGER)].filter((t) => ownBar(t) === bar);
+const barOf = (trigger: Element) => (trigger.matches(BAR_TRIGGER) ? ownBar(trigger) : null);
 // Menubar's loop (true by default), as convert read it off the instance.
 const loops = (bar: Element) => bar.getAttribute('data-mm-loop') !== 'false';
 // The item `step` places on from `at` in `list`, wrapping round when the bar loops.
 const stepIn = <T,>(list: readonly T[], at: number, step: number, loop: boolean) => (loop ? list[(at + step + list.length) % list.length] : list[at + step]);
-const openOf = (trigger: HTMLElement) => layerOf(document.getElementById(trigger.getAttribute('aria-controls') ?? '') ?? trigger);
+const openOf = (trigger: HTMLElement) => menuOf(document.getElementById(trigger.getAttribute('aria-controls') ?? '') ?? trigger);
 const ITEM = '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]';
 const keyOf = (trigger: HTMLElement) => layerKey(trigger);
 const disabled = (el: Element) => el.hasAttribute('data-disabled') || el.hasAttribute('disabled');
@@ -56,7 +61,7 @@ function setTrigger(trigger: HTMLElement, open: boolean, layer?: Layer): void {
 // The open submenu of each open menu, and what closes each root menu (a context menu's port registers its own).
 const subOf = new Map<Layer, Layer>();
 const closers = new WeakMap<Layer, () => void>();
-const parentOf = (layer: Layer) => (isSubTrigger(layer.trigger) ? layerOf(layer.trigger) : undefined);
+const parentOf = (layer: Layer) => (isSubTrigger(layer.trigger) ? menuOf(layer.trigger) : undefined);
 
 /** The menu a submenu (or a submenu of one) opened from; the layer itself when it is no submenu. */
 export function menuRoot(layer: Layer): Layer {
@@ -86,7 +91,19 @@ const closeMenu = (layer: Layer) => {
 	(closers.get(root) ?? (() => close(root)))();
 };
 
-const items = (layer: Layer) => [...layer.content.querySelectorAll<HTMLElement>(ITEM)].filter((i) => !disabled(i));
+// A menu's own items: a submenu written inside its content keeps its items.
+const ownItems = (layer: Layer) => [...layer.content.querySelectorAll<HTMLElement>(ITEM)].filter((i) => i.closest('[role="menu"]') === layer.content);
+const items = (layer: Layer) => ownItems(layer).filter((i) => !disabled(i));
+
+/** The open menu an element is in: the innermost, where a submenu is written inside its menu. */
+function menuOf(el: Element): Layer | undefined {
+	let layer = layerOf(el);
+	for (let sub = layer && subOf.get(layer); sub?.nodes.some((n) => n.contains(el)); sub = subOf.get(sub)) layer = sub;
+	return layer;
+}
+
+/** Whether a menu opens modal: Radix's default, unless the old page showed it open without hiding the rest of the page. */
+export const modalMenu = (key: string) => !layersFor(key).some((n) => n.matches('[data-mm-modal="false"]') || n.querySelector(':scope > [data-mm-modal="false"]'));
 
 const marked = new WeakSet<HTMLElement>();
 function mark(el: HTMLElement): void {
@@ -118,7 +135,8 @@ function close(layer: Layer, keepFocus = false): void {
 }
 
 function openMenu(trigger: HTMLElement, first: boolean): boolean {
-	const layer = openLayer(trigger, keyOf(trigger), { modal: !barOf(trigger), onDismiss: (l) => close(l) });
+	const key = keyOf(trigger);
+	const layer = openLayer(trigger, key, { modal: !barOf(trigger) && modalMenu(key), onDismiss: (l) => close(l) });
 	if (!layer) return false;
 	takeDir(layer, rootDir(trigger));
 	setTrigger(trigger, true, layer);
@@ -138,7 +156,7 @@ function setTabStop(trigger: HTMLElement): void {
 export function pointerdown(target: Element, event: PointerEvent): boolean {
 	const trigger = triggerOf(target);
 	if (!trigger || event.button !== 0 || event.ctrlKey || trigger.hasAttribute('disabled')) return false;
-	const layer = layerOf(document.getElementById(trigger.getAttribute('aria-controls') ?? '') ?? trigger);
+	const layer = menuOf(document.getElementById(trigger.getAttribute('aria-controls') ?? '') ?? trigger);
 	if (trigger.getAttribute('aria-expanded') === 'true' && layer) close(layer);
 	else if (openMenu(trigger, false)) event.preventDefault();
 	return true;
@@ -146,7 +164,7 @@ export function pointerdown(target: Element, event: PointerEvent): boolean {
 
 export function click(target: Element): boolean {
 	const item = target.closest<HTMLElement>(ITEM);
-	const layer = item && layerOf(item);
+	const layer = item && menuOf(item);
 	if (!item || !layer || disabled(item)) return false;
 	if (isSubTrigger(item)) {
 		item.focus();
@@ -157,7 +175,7 @@ export function click(target: Element): boolean {
 	if (shows !== null) showOnTrigger(menuRoot(layer).trigger, JSON.parse(shows) as [number, string][]);
 	const variants = item.getAttribute('data-mm-trigger-svg');
 	if (variants !== null) showVariants(menuRoot(layer).trigger, JSON.parse(variants) as [number, number][]);
-	if (item.querySelector(':scope > [data-mm-chosen-mark]')) for (const other of layer.content.querySelectorAll(ITEM)) other.querySelector(':scope > [data-mm-chosen-mark]')?.toggleAttribute('hidden', other !== item);
+	if (item.querySelector(':scope > [data-mm-chosen-mark]')) for (const other of ownItems(layer)) other.querySelector(':scope > [data-mm-chosen-mark]')?.toggleAttribute('hidden', other !== item);
 	closeMenu(layer);
 	return true;
 }
@@ -179,7 +197,7 @@ function showVariants(trigger: HTMLElement, picks: readonly (readonly [number, n
 }
 
 function openSub(trigger: HTMLElement, keyboard: boolean): Layer | undefined {
-	const parent = layerOf(trigger);
+	const parent = menuOf(trigger);
 	if (!parent) return undefined;
 	clearTimeout(openTimer);
 	if (subOf.get(parent)?.trigger === trigger) return subOf.get(parent);
@@ -229,11 +247,11 @@ function watchMoves(): void {
 		'pointermove',
 		(event) => {
 			if (event.pointerType !== 'mouse' || !(event.target instanceof Element)) return;
-			const layer = layerOf(event.target);
+			const layer = menuOf(event.target);
 			if (!layer?.content.contains(event.target)) return;
 			// MenuItem's onPointerMove: an item the pointer moves on takes focus again, though the pointer never left it.
 			const item = event.target.closest<HTMLElement>(ITEM);
-			if (item && layerOf(item) === layer && !item.contains(document.activeElement)) enter(item, layer, event);
+			if (item && menuOf(item) === layer && !item.contains(document.activeElement)) enter(item, layer, event);
 			track(layer, event);
 		},
 		true,
@@ -261,14 +279,14 @@ function switchTo(from: HTMLElement, to: HTMLElement | undefined, first: boolean
 
 export function pointerover(target: Element, event: PointerEvent): boolean {
 	const bar = target.closest<HTMLElement>('[data-slot="menubar-trigger"][data-state]');
-	if (bar) {
+	if (bar && barOf(bar)) {
 		const open = barTriggers(bar.closest(BAR) ?? bar).find((t) => t !== bar && t.getAttribute('aria-expanded') === 'true');
 		return open ? switchTo(open, bar, false) : false;
 	}
-	const within = event.pointerType === 'mouse' ? layerOf(target) : undefined;
+	const within = event.pointerType === 'mouse' ? menuOf(target) : undefined;
 	if (within?.content.contains(target)) watchMoves();
 	const item = target.closest<HTMLElement>(ITEM);
-	const layer = item && layerOf(item);
+	const layer = item && menuOf(item);
 	if (!item || !layer || event.pointerType !== 'mouse') return false;
 	enter(item, layer, event);
 	return true;
@@ -284,14 +302,14 @@ function enter(item: HTMLElement, layer: Layer, event: PointerEvent): void {
 	if (isSubTrigger(item) && subOf.get(layer)?.trigger !== item) {
 		grace = undefined;
 		clearTimeout(openTimer);
-		openTimer = window.setTimeout(() => layerOf(item) === layer && openSub(item, false), 100);
+		openTimer = window.setTimeout(() => menuOf(item) === layer && openSub(item, false), 100);
 	}
 }
 
 // MenuItem's onPointerLeave: the content takes focus back from the item.
 export function pointerout(target: Element, event: PointerEvent): boolean {
 	const item = target.closest<HTMLElement>(ITEM);
-	const layer = item && layerOf(item);
+	const layer = item && menuOf(item);
 	if (!item || !layer || event.pointerType !== 'mouse') return false;
 	const to = event.relatedTarget instanceof Node ? event.relatedTarget : null;
 	if (to && item.contains(to)) return true;
@@ -329,7 +347,7 @@ export function focusin(target: Element, event: FocusEvent): boolean {
 		mark(target);
 		return false;
 	}
-	const layer = layerOf(target);
+	const layer = menuOf(target);
 	if (!layer) return false;
 	// Focus moving in a menu closes each open submenu it is not in or on the trigger of (their onFocusOutside).
 	const sub = subOf.get(layer);
@@ -366,7 +384,7 @@ export function keydown(target: Element, event: KeyboardEvent): boolean {
 		setTimeout(() => bar.setAttribute('tabindex', '0'));
 		return false;
 	}
-	const layer = layerOf(target);
+	const layer = menuOf(target);
 	if (!layer || !layer.content.contains(target) || !layer.content.matches('[role="menu"]')) return false;
 	const root = menuRoot(layer);
 	const inlineEnd = rtl(layer.content) ? 'ArrowLeft' : 'ArrowRight';

@@ -22,6 +22,17 @@ async function markAdded(page: Page): Promise<void> {
 	await page.evaluate(markInstanceProps, { specs: instanceSpecs(), added: true }).catch(() => {});
 }
 
+const modalMark: Mark = { id: 'menu-modal', version: 1, applies: (html) => html.includes('data-radix-menu-content') };
+
+/** Runs in the old page: a Radix menu the use opened without making the page modal (no outside pointer events off, no other content hidden, no scroll lock: modal={false}) is marked data-mm-modal="false". */
+export function markModal(): void {
+	const body = document.body;
+	const modal = body.style.pointerEvents === 'none' || body.hasAttribute('data-scroll-locked') || [...body.children].some((c) => c.getAttribute('data-aria-hidden') === 'true');
+	if (modal) return;
+	const added = ((window as unknown as { __mmAdded?: { node: Element }[] }).__mmAdded ?? []).map((a) => a.node).filter((n) => n.isConnected);
+	for (const root of added) for (const menu of [root, ...root.querySelectorAll('[data-radix-menu-content][role="menu"]')]) if (menu.matches('[data-radix-menu-content][role="menu"]')) menu.setAttribute('data-mm-modal', 'false');
+}
+
 // A cache of content gestures added and markAdded marked: kept while it holds every mark that applies to it.
 async function markedCache(file: string, route: string): Promise<Reveal[] | undefined> {
 	const cached = await readFile(file, 'utf8').then((text) => JSON.parse(text) as { route: string; reveals: Reveal[]; marks?: Marked }, () => undefined);
@@ -91,7 +102,7 @@ export interface RevealCapture {
 const textValuesMark: Mark = { id: 'text-values', version: 1, applies: (html) => html.includes('data-rac') && /role="(option|menuitem)/.test(html) };
 
 /** The marks written on what a gesture added before it is read. */
-export const addedMarks = (): Mark[] => [commandEmptyMark, textValuesMark, ...instancePropMarks()];
+export const addedMarks = (): Mark[] => [commandEmptyMark, textValuesMark, modalMark, ...instancePropMarks()];
 
 // Controls ARIA marks as holding content back, and the gesture that shows it.
 const CONTROLS: readonly (readonly [selector: string, action: RevealAction])[] = [
@@ -332,6 +343,7 @@ async function reveal(page: Page, candidate: Candidate): Promise<Revealed[] | st
 		});
 		return kept ? [{ into: 'replace', before: kept.depth, html: kept.html }] : [];
 	}
+	await page.evaluate(markModal);
 	await markAdded(page);
 	return page.evaluate((key) => {
 		const w = window as unknown as { __mmAdded?: { parent: Element; node: Element; next: Element | null }[]; __mmObserver?: MutationObserver };
