@@ -1,6 +1,7 @@
 // A drawing editor's page: choosing a tool inserts its properties panel. The panel's Ends picker opens its popover inside
 // the panel itself, where only rules scoped to the editor style it; its Colour picker's popover is portaled into the
-// editor, and choosing a palette colour there swaps the popover's "no shades" placeholder for a row of shades.
+// editor, and choosing a palette colour there swaps the popover's "no shades" placeholder for a row of shades and adds a
+// Fill row to the panel, as the panel's own Red swatch does.
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
@@ -17,7 +18,7 @@ const PAGE = `<!doctype html><html lang="en"><head><title>Editor</title><style>b
 </main><script>
 const panels = {
 	Pick: '',
-	Box: '<section class="panel" aria-label="Box"><div class="ends"><button type="button" class="ends-trigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="ends-1" data-state="closed">Ends</button></div><button type="button" class="picker" aria-haspopup="dialog" aria-expanded="false" aria-controls="pop-1" data-state="closed">Colour</button></section>',
+	Box: '<section class="panel" aria-label="Box"><div class="ends"><button type="button" class="ends-trigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="ends-1" data-state="closed">Ends</button></div><button type="button" class="picker" aria-haspopup="dialog" aria-expanded="false" aria-controls="pop-1" data-state="closed">Colour</button><button type="button" class="red">Red</button></section>',
 	Pen: '<section class="panel"><h3>Ink</h3></section>',
 };
 const tools = [...document.querySelectorAll('.tools button')];
@@ -29,6 +30,7 @@ const closeAll = () => {
 		t.setAttribute('data-state', 'closed');
 	}
 };
+const fill = () => props.querySelector('.fill-row') || props.querySelector('.panel').insertAdjacentHTML('beforeend', '<fieldset class="fill-row"><legend>Fill</legend></fieldset>');
 const toggle = (trigger, open) => {
 	if (trigger.getAttribute('aria-expanded') === 'true') return closeAll();
 	trigger.setAttribute('aria-expanded', 'true');
@@ -38,6 +40,7 @@ const toggle = (trigger, open) => {
 for (const t of tools) t.addEventListener('click', () => {
 	for (const o of tools) o.setAttribute('aria-pressed', String(o === t));
 	props.innerHTML = panels[t.textContent];
+	props.querySelector('.red')?.addEventListener('click', fill);
 	props.querySelector('.ends-trigger')?.addEventListener('click', (event) => toggle(event.currentTarget, () => {
 		props.querySelector('.ends').insertAdjacentHTML('beforeend', '<div class="ends-pop" style="position: fixed; left: 0; top: 0"><div role="dialog" id="ends-1" data-state="open"><button type="button">Arrow</button><button type="button">Dot</button></div></div>');
 	}));
@@ -45,13 +48,14 @@ for (const t of tools) t.addEventListener('click', () => {
 		document.querySelector('.editor').insertAdjacentHTML('beforeend', '<div class="pop"><div role="dialog" id="pop-1" data-state="open"><button type="button" class="swatch">Blue</button><div class="shades"><span class="no-shades">No shades</span></div></div></div>');
 		document.querySelector('.pop .swatch').addEventListener('click', () => {
 			document.querySelector('.pop .shades').innerHTML = '<button type="button" class="shade">Blue 1</button><button type="button" class="shade">Blue 2</button>';
+			fill();
 		});
 	}));
 });
 document.addEventListener('keydown', (event) => event.key === 'Escape' && closeAll());
 </script></body></html>`;
 
-const STATES: DeclaredState[] = [{ name: 'box-blue', after: { role: 'button', name: 'Box', nth: 0 }, open: { role: 'button', name: 'Colour', nth: 0 }, steps: [{ action: 'click', target: { role: 'button', name: 'Blue', nth: 0 } }] }];
+const STATES: DeclaredState[] = [{ name: 'box-red', after: { role: 'button', name: 'Box', nth: 0 }, steps: [{ action: 'click', target: { role: 'button', name: 'Red', nth: 0 } }] }, { name: 'box-blue', after: { role: 'button', name: 'Box', nth: 0 }, open: { role: 'button', name: 'Colour', nth: 0 }, steps: [{ action: 'click', target: { role: 'button', name: 'Blue', nth: 0 } }] }];
 
 let server: Server;
 let origin: string;
@@ -102,6 +106,10 @@ test("a declared state that opens the Colour popover from the tool's panel write
 	assert.match(page, new RegExp(`<div class="shades"><span class="no-shades" hidden=\\{${v}\\}>No shades</span><button class="shade" type="button" hidden=\\{!${v}\\}>Blue 1</button><button class="shade" type="button" hidden=\\{!${v}\\}>Blue 2</button></div>`), page);
 	assert.doesNotMatch(page, /data-mm-inside/, "the mark convert puts on the popover is not the page's");
 	assert.equal(page.split('>Blue 1<').length, 2, 'the shades are written once');
+	const red = /if \(name === "box-red"\) (ds\d+) = on;/.exec(page)?.[1];
+	assert.match(page, new RegExp(`<fieldset class="fill-row" hidden=\\{!${red}\\}>`), 'the Fill row both states add is written for the one declared first');
+	assert.equal(page.split('class="fill-row"').length, 2, 'the Fill row is written once');
+	assert.ok(lines.some((l) => l.includes('changed by "box-red" and "box-blue"; it is written for the first')), lines.join('\n'));
 	assert.ok(seconds < 120, `convert took ${seconds.toFixed(1)} s`);
 });
 

@@ -265,6 +265,11 @@ function marked(html: string, marks: readonly Mark[], notes: string[]): string {
 			notes.push(`a <${m.tag}> inside inserted markup is not where its capture found it (${m.name}="${m.value}")`);
 			continue;
 		}
+		const first = m.name === 'data-mm-inside' ? attr(el, m.name) : undefined;
+		if (first !== undefined && first !== m.value) {
+			notes.push(`a <${m.tag}> inside inserted markup is changed by "${first.slice(0, first.lastIndexOf('#'))}" and "${m.value.slice(0, m.value.lastIndexOf('#'))}"; it is written for the first`);
+			continue;
+		}
 		setAttr(el, m.name, m.value);
 	}
 	return childrenOf(fragment).map((n) => outer(n)).join('');
