@@ -217,6 +217,7 @@
 		"test/radix-disclosure-measure.test.ts": {"shard":4,"seconds":1},
 		"test/radix-form.test.ts": {"shard":5,"seconds":4},
 		"test/radix-menus.test.ts": {"shard":4,"seconds":17},
+		"test/radix-menus-in-place.test.ts": {"shard":2,"seconds":3},
 		"test/radix-submenus-capture.test.ts": {"shard":3,"seconds":5},
 		"test/rapid-journeys.test.ts": {"shard":3,"seconds":276},
 		"test/react-aria-port.test.ts": {"shard":1,"seconds":20},

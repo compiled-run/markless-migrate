@@ -63,8 +63,10 @@ opens where its control is, rather than at the end of the body (a Radix menu it 
 in the same parent and before the same sibling, hidden until its part opens it, so the stylesheet rules that reach it
 through the elements around it still match. A popover the old page portals into a container of the page rather than the
 body is written in that container the same way. Only what the old page portals to the end of the body is written there.
-A menubar's menus are the exception for now: the menubar part reads every menu item inside the bar as one of its
-triggers, so they stay at the end of the body until the part tells them apart. A control inside such a menu that opens
+A menubar's menus are written in place too: the menubar part counts as its triggers only the items whose nearest menu or
+menubar is the bar, not the items of a menu written inside it. A Radix menu the old page opened without making the page
+modal (body pointer events left on, nothing else marked `aria-hidden`, no scroll lock: the source's `modal={false}`)
+gets `data-mm-modal="false"` on its content, and its part opens it the same way. A control inside a menu written in place that opens
 something of its own (a submenu, a colour picker's popover) is used with the menu open, and what it opens is written where
 it mounted too: a submenu inside the menu's content, a popover in its container. Its control is found in the menu's
 recorded content, not the page as it loaded, and the focus guards the menu put at the start of the body are taken off its

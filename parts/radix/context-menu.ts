@@ -1,8 +1,8 @@
 import { closeLayer, layerOf, openLayer, type Layer } from '../layer.ts';
 import { layersFor, closestTrigger, layerKey } from '../reveal.ts';
-import { clearHighlight, closeSubs, menuRoot, takeDir, trackMenu } from './dropdown-menu.ts';
+import { clearHighlight, closeSubs, menuRoot, modalMenu, takeDir, trackMenu } from './dropdown-menu.ts';
 
-// Radix ContextMenu: a right press (or a long touch) on the trigger area opens the menu at the pointer, modal, with
+// Radix ContextMenu: a right press (or a long touch) on the trigger area opens the menu at the pointer, modal by default, with
 // its content focused; the dropdown-menu port's item rules (arrows, typeahead, choosing closes) apply to it as to any
 // Radix menu. The trigger area carries data-state.
 const TRIGGER = ':is([data-slot="context-menu-trigger"], [data-mm-part="context-menu-trigger"])[data-state]';
@@ -31,7 +31,7 @@ export function contextmenu(target: Element, event: MouseEvent): boolean {
 	const key = keyOf(trigger);
 	// ContextMenu's content sits 2 px off the pointer (Radix passes sideOffset 2 itself).
 	if (key) for (const n of layersFor(key)) if (n.hasAttribute('data-radix-popper-content-wrapper') && n.dataset.mmSideOffset === undefined) n.dataset.mmSideOffset = '2';
-	const layer = key ? openLayer(trigger, key, { modal: true, anchor, onDismiss: (l) => close(trigger, l) }) : undefined;
+	const layer = key ? openLayer(trigger, key, { modal: modalMenu(key), anchor, onDismiss: (l) => close(trigger, l) }) : undefined;
 	if (!layer) return false;
 	takeDir(layer, trigger.getAttribute('data-mm-dir'));
 	open.set(trigger, layer);
