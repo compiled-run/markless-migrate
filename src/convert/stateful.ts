@@ -3,6 +3,7 @@ import { attr, childrenOf, find, inner as innerOf, isElement, isText, outer as o
 import { lit, mergeBindings, type Binding } from './tsrx.ts';
 import type { BaseToastCapture, Dependent, DependentState, Notify, SonnerToast, Switch, ToggleGroup, ToggleState } from './toggles.ts';
 import type { CapturedState } from './declared-states.ts';
+import { inPhoneCopy } from './viewport-copies.ts';
 import { SONNER_STATE } from '../../parts/sonner.ts';
 import { BASE_TOAST_STATE } from '../../parts/base-ui/toast.ts';
 
@@ -441,7 +442,7 @@ export class DeclaredStatePlan {
 	}
 	private readonly named = new Map<string, Map<string, string>>();
 
-	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined, inserted: (html: string) => string = emit, holders: readonly { readonly sig: string; readonly nth: number }[] = []): number {
+	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number, viewport?: string) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined, inserted: (html: string) => string = emit, holders: readonly { readonly sig: string; readonly nth: number }[] = []): number {
 		const named: { name: string; v: string }[] = [];
 		const declare: string[] = [];
 		const vars = this.names(route, states);
@@ -462,7 +463,7 @@ export class DeclaredStatePlan {
 			const when = (s: string) => (s === 'on' ? v : `!${v}`);
 			for (const d of state.dependents) {
 				if (d.inside || d.inLayer) continue;
-				const el = locate(d.sig, d.nth);
+				const el = locate(d.sig, d.nth, state.viewport);
 				if (!el) {
 					this.notes.push(`${route}: "${state.name}" changed ${d.sig}#${d.nth}, which is not on the converted page`);
 					continue;
@@ -554,8 +555,8 @@ export function insideBinding(el: Element, d: Dependent, v: string, emit: (html:
 function heldContent(el: Element, loaded: readonly string[], states: readonly (readonly [string, DependentState])[], when: (state: string) => string, emit: (html: string) => string): { kids: Map<Element, string>; inserts: { before: Node | null; markup: string }[] } | 'text' | undefined {
 	const ownText = (html: string) => childrenOf(parseFragment(html) as unknown as Element).filter(isText).map((t) => t.value.trim()).join('');
 	if (new Set(states.map(([, st]) => ownText(st.inner))).size > 1) return 'text';
-	// Convert's own additions beside the page's children: what a layer put beside its trigger, a layer opened in place.
-	const page = childrenOf(el).filter((n): n is Element => isElement(n) && n.tagName !== 'template' && attr(n, 'data-mm-shown-with') === undefined && attr(n, 'data-mm-layer') === undefined);
+	// Convert's own additions beside the page's children: what a layer put beside its trigger, a layer opened in place, a phone copy.
+	const page = childrenOf(el).filter((n): n is Element => isElement(n) && n.tagName !== 'template' && attr(n, 'data-mm-shown-with') === undefined && attr(n, 'data-mm-layer') === undefined && (inPhoneCopy(el) || !inPhoneCopy(n)));
 	if (page.length !== loaded.length || page.some((k, i) => k.tagName !== loaded[i]) || states.some(([, st]) => !st.held)) return undefined;
 	const any = (list: readonly string[]) => (list.length === 1 ? when(list[0]!) : list.map((s) => `(${when(s)})`).join(' || '));
 	const kids = new Map<Element, string>();

@@ -8,15 +8,16 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { convert } from '../src/convert/index.ts';
-import { body, parseDocument } from '../src/convert/dom.ts';
-import { learnBreakpoint, viewportDiff, viewportsDiffer } from '../src/convert/viewport-copies.ts';
+import { attr, body, parseDocument, walk } from '../src/convert/dom.ts';
+import type { DeclaredState } from '../src/convert/declared-states.ts';
+import { learnBreakpoint, phoneCopies, viewportDiff, viewportsDiffer } from '../src/convert/viewport-copies.ts';
 
 const DESKTOP = '<nav class="bar"><a href="/docs">Docs</a><input id="q" aria-label="Find"><button type="button" class="tool" aria-pressed="false">Pen</button></nav>';
-const PHONE = '<div class="mobile-bar"><button type="button" aria-controls="drawer">Menu</button><div id="drawer"><label for="q">Search</label><input id="q"></div><button type="button" class="tool" aria-pressed="false">Pen</button></div>';
+const PHONE = '<div class="mobile-bar"><button type="button" aria-controls="drawer">Menu</button><div id="drawer"><label for="q">Search</label><input id="q"></div><button type="button" class="tool" aria-pressed="false">Pen</button><button type="button" class="more" aria-expanded="false">More</button></div>';
 
 // `live` re-renders when the width crosses 600 px; otherwise the page reads its width once, at load.
 const page = (live: boolean) => `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Notes</title><style>body { margin: 0 } .bar, .mobile-bar { display: flex }</style></head><body>
-<div id="app"><header id="top"></header><main class="main"><h1>Notes</h1><p id="hint"></p></main></div><script>
+<div id="app"><header id="top"></header><main class="main"><h1>Notes</h1><p id="hint"></p></main><canvas class="board" aria-label="Board" width="300" height="200" style="position: fixed; top: 300px; left: 0; width: 300px; height: 200px"></canvas></div><script>
 const q = matchMedia('(max-width: 599px)');
 const render = () => {
 	document.getElementById('top').innerHTML = q.matches ? ${JSON.stringify(PHONE)} : ${JSON.stringify(DESKTOP)};
@@ -26,27 +27,48 @@ const render = () => {
 document.addEventListener('click', (event) => {
 	const tool = event.target.closest('.tool');
 	if (tool) tool.setAttribute('aria-pressed', tool.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+	const more = event.target.closest('.more');
+	if (more && more.getAttribute('aria-expanded') === 'false') {
+		more.setAttribute('aria-expanded', 'true');
+		more.insertAdjacentHTML('afterend', '<div class="tools"><span>Lasso</span></div>');
+	}
+});
+let from;
+const board = document.querySelector('canvas');
+board.addEventListener('pointerdown', (event) => (from = event.clientX));
+board.addEventListener('pointerup', (event) => {
+	if (from !== undefined && Math.abs(event.clientX - from) > 10 && !q.matches) document.getElementById('top').insertAdjacentHTML('beforeend', '<p class="picked">1 shape selected</p>');
+	from = undefined;
 });
 ${live ? "q.addEventListener('change', render);" : ''}
 render();
 </script></body></html>`;
 
-const serve = (html: string): Promise<{ server: Server; origin: string }> =>
+const serve = (html: string, routes: readonly string[] = ['/']): Promise<{ server: Server; origin: string }> =>
 	new Promise((done) => {
 		const server = createServer((req, res) => {
 			const path = new URL(req.url ?? '/', 'http://x').pathname;
-			res.writeHead(path === '/' ? 200 : 404, { 'content-type': 'text/html' }).end(path === '/' ? html : '<!doctype html><title>Not found</title><body><main><h1>Not found</h1></main></body>');
+			const ok = routes.includes(path);
+			res.writeHead(ok ? 200 : 404, { 'content-type': 'text/html' }).end(ok ? html : '<!doctype html><title>Not found</title><body><main><h1>Not found</h1></main></body>');
 		});
 		server.listen(0, '127.0.0.1', () => done({ server, origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }));
 	});
 
-async function convertApp(origin: string, name: string): Promise<{ app: string; page: string; css: string }> {
+// A drag only the desktop layout answers, and a control only the phone layout shows.
+const STATES: DeclaredState[] = [
+	{ name: 'shape-picked', steps: [{ action: 'drag', from: { x: 50, y: 350 }, to: { x: 200, y: 400 } }] },
+	{ name: 'more-open', viewport: 'mobile', steps: [{ action: 'click', target: { role: 'button', name: 'More', nth: 0 } }] },
+];
+
+async function convertApp(origin: string, name: string, states: readonly DeclaredState[] = STATES, routes: readonly string[] = ['/']): Promise<{ app: string; page: string; css: string }> {
 	const app = await mkdtemp(join(tmpdir(), name));
 	await mkdir(join(app, '.migrate'), { recursive: true });
-	await writeFile(join(app, '.migrate', 'inventory.json'), JSON.stringify({ origin, routes: [{ route: '/', status: 200 }] }));
+	await mkdir(join(app, 'lib', 'site'), { recursive: true });
+	await writeFile(join(app, 'lib', 'site', 'states.json'), JSON.stringify(states));
+	await writeFile(join(app, '.migrate', 'inventory.json'), JSON.stringify({ origin, routes: routes.map((route) => ({ route, status: 200 })) }));
 	await writeFile(join(app, 'package.json'), JSON.stringify({ name, private: true, type: 'module', dependencies: {} }));
 	await writeFile(join(app, '.migrate', 'libraries.json'), JSON.stringify({ libraries: [] }));
-	const report = await convert({ old: origin, app, only: ['/'] });
+	const report = await convert({ old: origin, app, only: [...routes] });
 	const out = await readFile(join(app, report.routes.find((r) => r.route === '/')!.page), 'utf8');
 	const css: string[] = [];
 	const read = async (dir: string): Promise<void> => {
@@ -136,4 +158,58 @@ test('attribute, class and text differences alone are no subtree, and a page tha
 	assert.deepEqual(viewportDiff(a, b), { desktop: [], phone: [] });
 	assert.equal(viewportsDiffer({ desktop: '<main><p>Hi</p></main>', mobile: '<main class="m"><p>Hey</p></main>' }), false);
 	assert.equal(viewportsDiffer({ desktop: '<main><nav><a href="/">Home</a></nav></main>', mobile: '<main><details><summary>Menu</summary></details></main>' }), true);
+});
+
+test('a phone-only subtree is kept when only its top element looks like a layer root', () => {
+	const desktop = parseDocument('<main><div class="desk"><a href="/">Home</a></div></main>');
+	const phone = '<main><div class="tip-anchor"></div><div class="phone-bar"><button type="button"><svg></svg></button></div></main>';
+	const layer = '<div class="tooltip"></div>';
+	const copies = phoneCopies(desktop, { desktop: '<main></main>', mobile: phone }, { route: '/', desktopFrom: 600, probes: 0, ms: 0 }, [layer]);
+	assert.ok(copies);
+	copies.write();
+	const written = [...walk(body(desktop))].map((el) => attr(el, 'class'));
+	assert.ok(written.includes('phone-bar'), String(written));
+	assert.ok(!written.includes('tip-anchor'), 'markup that draws nothing is no copy');
+});
+
+test("a desktop state that adds a child beside a phone copy is kept, the copy not counted as the page's child", () => {
+	const picked = /@if \((ds\d+)\) \{ <><p class="picked">1 shape selected<\/p><\/> \}/.exec(out);
+	assert.ok(picked, out);
+	assert.ok(out.indexOf('class="mobile-bar"') < out.indexOf('class="picked"'), out);
+});
+
+test('a state declared at the phone viewport is captured there and bound inside the phone copy', () => {
+	const more = /<button type="button" class="more"[^>]*aria-expanded=\{(ds\d+) \? "true" : "false"\}/.exec(out);
+	assert.ok(more, out);
+	const bar = out.slice(out.indexOf('class="mobile-bar"'), out.indexOf('class="bar"'));
+	assert.ok(bar.includes(`@if (${more[1]}) { <><div class="tools"><span>Lasso</span></div></> }`), bar);
+});
+
+test("a phone copy two pages share stays each page's own when its controls read the page's state", { timeout: 180_000 }, async () => {
+	const icon = (k: number) => `<button type="button" aria-label="Shape ${k}"><svg viewBox="0 0 24 24"><path d="${Array.from({ length: 40 }, (_, i) => `L${(i * 7 + k) % 24} ${(i * 11 + k) % 24}`).join(' ')}"></path></svg></button>`;
+	const phoneBar = `<div class="phone-tools"><button type="button" class="tool" aria-pressed="false">Pen</button>${[1, 2, 3, 4, 5, 6].map(icon).join('')}</div>`;
+	const html = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Board</title></head><body>
+<div id="app"><header id="top"></header><main><h1>Board</h1></main></div><script>
+const q = matchMedia('(max-width: 599px)');
+const render = () => {
+	document.getElementById('top').innerHTML = q.matches ? ${JSON.stringify(phoneBar)} : '<nav class="bar"><span class="here">' + location.pathname + '</span><button type="button" class="tool" aria-pressed="false">Pen</button></nav>';
+};
+document.addEventListener('click', (event) => {
+	const tool = event.target.closest('.tool');
+	if (tool) tool.setAttribute('aria-pressed', tool.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+});
+q.addEventListener('change', render);
+render();
+</script></body></html>`;
+	const { server: two, origin } = await serve(html, ['/', '/two']);
+	const { app: shared, page } = await convertApp(origin, 'viewport-shared-', [], ['/', '/two']);
+	try {
+		const pens = page.split('>Pen</button>').slice(0, -1).map((before) => before.slice(before.lastIndexOf('<button')));
+		assert.equal(pens.length, 2, page);
+		assert.match(pens[1]!, /aria-pressed=\{\w+ \? "true" : "false"\}/, page);
+		assert.equal(pens[1], pens[0], 'the copy reads the state the desktop control sets');
+	} finally {
+		two.close();
+		await rm(shared, { recursive: true, force: true });
+	}
 });

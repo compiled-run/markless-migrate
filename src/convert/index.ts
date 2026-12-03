@@ -28,7 +28,7 @@ import { attr, body, childrenOf, elementChildren, head, html, isElement, outer, 
 import { factor, type Factored, type SharedComponent } from './factor.ts';
 import { besideTrigger } from './beside-trigger.ts';
 import { authorIdNames, hollowOf, layerIds, layerNames, renameAuthorIds } from './layer-ids.ts';
-import { attributeBinding, inPhoneCopy, learnBreakpoint, phoneCopies, twinOf, viewportsDiffer, type Breakpoint } from './viewport-copies.ts';
+import { attributeBinding, inPhoneCopy, learnBreakpoint, phoneCopies, twinOf, viewportsDiffer, type Breakpoint, type PhoneCopies } from './viewport-copies.ts';
 import { BaseTabsPlan, CheckablePlan, DeclaredStatePlan, RacTablePlan, DisclosurePlan, radixDisclosurePanel, holdsRadixDisclosure, insideBinding, InsertedDisclosurePlan, NotifyPlan, SelectPlan, SwitchPlan, TabsPlan, type TabChange } from './stateful.ts';
 import { captureCharts, CHART_CSS, ChartPlan, type ChartFacts } from './charts.ts';
 import { captureSliders, type SliderFacts } from './sliders.ts';
@@ -333,6 +333,8 @@ export interface Prepared {
 	readonly lateFontPaths: readonly string[];
 	/** The CSS of the page's own body <style> elements, in order, appended to its last head stylesheet instead of fetched apart. */
 	readonly bodyCss: string[];
+	/** The phone document's body and the written element each of its elements is, when the page holds phone copies. */
+	readonly phone?: Pick<PhoneCopies, 'phone' | 'desktopOf'>;
 }
 
 // What a library's runtime adds around revealed content for focus handling; its Markless port adds its own.
@@ -953,16 +955,19 @@ function chartRegion(wrapper: Element | undefined): Element | undefined {
 	return wrapper?.parentNode && isElement(wrapper.parentNode as Element) ? (wrapper.parentNode as Element) : undefined;
 }
 
-function locator(root: Element): (sig: string, nth: number) => Element | undefined {
+function locator(root: Element, copies = false): (sig: string, nth: number) => Element | undefined {
 	const bySig = new Map<string, Element[]>();
 	const asLoaded = new Map<string, Element[]>();
+	// The desktop page as captured held no phone copy, nor its text.
+	const others = copies ? new Set<Element>() : new Set([...walk(root)].filter((x) => inPhoneCopy(x) && !inPhoneCopy(x.parentNode as Element)));
+	const loadedSkip = others.size ? new Set([...insertedContent, ...others]) : insertedContent;
 	const index = (el: Element) => {
 		for (const child of childrenOf(el)) {
-			if (!isElement(child) || child.tagName === 'template' || inPhoneCopy(child)) continue;
-			const sig = sigOf(child);
+			if (!isElement(child) || child.tagName === 'template' || (!copies && inPhoneCopy(child))) continue;
+			const sig = sigOf(child, others.size ? others : undefined);
 			(bySig.get(sig) ?? bySig.set(sig, []).get(sig)!).push(child);
 			if (insertedContent.size && !insertedContent.has(child)) {
-				const loaded = sigOf(child, insertedContent);
+				const loaded = sigOf(child, loadedSkip);
 				if (loaded !== sig) (asLoaded.get(loaded) ?? asLoaded.set(loaded, []).get(loaded)!).push(child);
 			}
 			index(child);
@@ -970,6 +975,13 @@ function locator(root: Element): (sig: string, nth: number) => Element | undefin
 	};
 	index(root);
 	return (sig, nth) => bySig.get(sig)?.[nth] ?? asLoaded.get(sig)?.[nth];
+}
+
+// A desktop state's elements are named in the desktop document, another viewport's in the document written from it.
+function viewportLocator(p: Prepared): (sig: string, nth: number, viewport?: string) => Element | undefined {
+	const desktop = locator(p.root.parentNode as Element);
+	const phone = p.phone && locator(p.phone.phone, true);
+	return (sig, nth, viewport) => (viewport === undefined ? desktop(sig, nth) : phone && ((el) => el && p.phone!.desktopOf(el))(phone(sig, nth)));
 }
 
 function declarationsOf(style: string): { property: string; text: string }[] {
@@ -1488,7 +1500,7 @@ function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: stri
 	const kids = bodyChildren(doc);
 	const root = pageRoot(kids);
 	const at = kids.indexOf(root);
-	return { resources: resourcePaths(doc, origin), htmlAttrs: attrsOf(html(served)), bodyAttrs: attrsOf(body(doc)), head: tags, root, before: kids.slice(0, at), after: kids.slice(at + 1), appends, layers, siteLayers: [...new Set([...walk(body(doc))].map((el) => pageComponentOf(el, siteComponents)).filter((c) => c?.layers))] as SiteComponent[], clipboard, copyLabels, downloads, late, lateFontPaths, bodyCss };
+	return { resources: resourcePaths(doc, origin), htmlAttrs: attrsOf(html(served)), bodyAttrs: attrsOf(body(doc)), head: tags, root, before: kids.slice(0, at), after: kids.slice(at + 1), appends, layers, siteLayers: [...new Set([...walk(body(doc))].map((el) => pageComponentOf(el, siteComponents)).filter((c) => c?.layers))] as SiteComponent[], clipboard, copyLabels, downloads, late, lateFontPaths, bodyCss, ...(copies ? { phone: copies } : {}) };
 }
 
 const markupOf = (p: Prepared): string[] => [...p.appends.values(), ...p.layers.flatMap((l) => [l.markup, l.shell, l.fill])];
@@ -2466,7 +2478,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		templatePorts.plan('toggle');
 	}
 	let declaredCount = 0;
-	for (const [route, p] of prepared) declaredCount += declaredStates.add(route, p.root, declaredRead.get(route) ?? [], locator(p.root.parentNode as Element), emitHtml, (el) => mergeBindings(checkables.bind(el), switchPlan.bind(el)), emitInserted(route), [...(insideChanges.get(route)?.values() ?? [])].map((c) => c.dependent.inside!.holder));
+	for (const [route, p] of prepared) declaredCount += declaredStates.add(route, p.root, declaredRead.get(route) ?? [], viewportLocator(p), emitHtml, (el) => mergeBindings(checkables.bind(el), switchPlan.bind(el)), emitInserted(route), [...(insideChanges.get(route)?.values() ?? [])].map((c) => c.dependent.inside!.holder));
 	for (const line of declaredStates.notes) log(`  ${line}`);
 	if (declaredCount) log(`declared states on Markless state: ${declaredCount}`);
 	const charts = new ChartPlan();
@@ -2552,7 +2564,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	// An element of a phone copy takes what the plans bound on the same control of the desktop markup, on its attributes.
 	const withAppend = (el: Element, binding: Binding | undefined): Binding | undefined => {
 		const twin = twinOf(el);
-		return twin ? mergeBindings(binding, attributeBinding(ownBinding(twin, undefined))) : ownBinding(el, binding);
+		return twin ? mergeBindings(mergeBindings(binding, declaredStates.bind(el)), attributeBinding(ownBinding(twin, undefined))) : ownBinding(el, binding);
 	};
 	const ownBinding = (el: Element, binding: Binding | undefined): Binding | undefined => {
 		// A site component the site lists for a page element renders it, and what it shows, itself.
@@ -2646,7 +2658,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const stateFacts = libraries?.stateComponents ?? [];
 	if (stateFacts.length) log(`app components on React state: ${stateFacts.length - stateFacts.filter((c) => c.refused).length} converted from the source, ${stateFacts.filter((c) => c.refused).length} not (effects, refs, library hooks, props in their markup); ${stateInstances} found on these pages${reactState.counts.size ? ` (${[...reactState.counts].map(([c, n]) => `${c} ${n}`).join(', ')})` : ''}`);
 	statePlans.push(reactState);
-	const declares = (el: Element) => statePlans.flatMap((plan) => plan.bind(el)?.declare ?? []);
+	// A phone copy's element reads the state its desktop twin's bindings declare.
+	const declares = (el: Element) => [twinOf(el), el].flatMap((x) => (x ? statePlans.flatMap((plan) => plan.bind(x)?.declare ?? []) : []));
 	const factored: Factored = factor(new Map([...prepared].map(([route, p]) => [route, p.root])), { bind: (el) => withAppend(el, bindParts(el, usedPorts)), extra: ownContent, enter: (routes) => (usedPorts.routes = routes), declares, computed: (line) => reactState.declaresComputed(line) });
 	usedPorts.routes = undefined;
 	const pathnames = [...new Set(htmlRoutes.map((r) => pathOf(r)))];
