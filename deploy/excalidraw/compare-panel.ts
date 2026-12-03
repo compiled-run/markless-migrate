@@ -131,6 +131,12 @@ const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	'command palette by key, then Escape': [key('ControlOrMeta+/'), key('Escape')],
 	'Save to dialog from the main menu': [menuItem('json-export-button')],
 	'Find on canvas from the main menu': [menuItem('search-menu-button')],
+	'rectangle drawn, double-click inside, text typed in it, Escape': [tool('rectangle'), drag(400, 300, 640, 480), (page) => page.mouse.dblclick(520, 390), type('Hello inside'), key('Escape')],
+	'rectangle drawn, Enter, text typed in it, Escape': [tool('rectangle'), drag(400, 300, 640, 480), key('Enter'), type('Typed after Enter'), key('Escape')],
+	'small ellipse with a background, double-click, long text grows it': [tool('ellipse'), pick('#ffc9c9'), drag(500, 350, 580, 400), (page) => page.mouse.dblclick(540, 375), type('A label long enough to wrap inside the ellipse'), key('Escape')],
+	'rectangle with text inside, then moved': [tool('rectangle'), drag(400, 300, 640, 480), key('Enter'), type('Moves along'), key('Escape'), drag(420, 310, 520, 410)],
+	'rectangle with text inside, double-click to edit it again': [tool('rectangle'), drag(400, 300, 640, 480), key('Enter'), type('First'), key('Escape'), click(1000, 700), (page) => page.mouse.dblclick(520, 390), type('Second'), key('Escape')],
+	'free text, double-click on empty canvas': [(page) => page.mouse.dblclick(300, 600), type('Free text'), key('Escape')],
 	'two rectangles, settings kept for the second': [tool('rectangle'), pick('#e03131'), radio('stroke-width', 2), drag(300, 200, 500, 350), tool('rectangle'), drag(700, 300, 900, 500)],
 };
 

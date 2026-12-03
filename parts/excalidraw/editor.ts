@@ -20,7 +20,7 @@ import { hitsCommonBounds, hoverCursor, selectionDown } from './selection.ts';
 import { createGeneric, dragGeneric, finishGeneric } from './shape.ts';
 import { coords, ENGINE_NAMES, gridSize, setState, showDeclared, type Editor, type Engine, type Press, type Session } from './state.ts';
 import { restoreSaved, startSaving, startTabSync } from './storage.ts';
-import { textDown } from './text.ts';
+import { canvasClick, canvasDoubleClick, enterKey, textDown } from './text.ts';
 import { followSystem, isThemeKey, showTheme, toggleTheme } from './theme.ts';
 import { setActiveTool, showTool, toggleLock, toolForKey, TOOLS } from './toolbar.ts';
 import { showZoom, startViewport, zoom, zoomForKey } from './viewport.ts';
@@ -216,6 +216,7 @@ function keyDown(ed: Editor, event: KeyboardEvent): boolean {
 		finalize(ed);
 		return true;
 	}
+	if (enterKey(ed, event)) return true;
 	if ((event.key === 'Delete' || event.key === 'Backspace') && e.isSomeElementSelected(ed.scene.getNonDeletedElements(), state)) {
 		ed.deleteSelection();
 		return true;
@@ -322,6 +323,8 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	setCursor(ed, '');
 	ed.repaint();
 	interactive.addEventListener('pointermove', (event) => hover(ed, event));
+	interactive.addEventListener('click', (event) => canvasClick(ed, event));
+	interactive.addEventListener('dblclick', (event) => canvasDoubleClick(ed, event));
 	// componentDidMount's focusContainer: the app is mounted with autoFocus.
 	container.focus();
 	new ResizeObserver(() => {

@@ -34,6 +34,11 @@ export const ENGINE_NAMES = [
 	'selectGroupsForSelectedElements', 'isBoundToContainer', 'getFrameLikeElements', 'replaceAllElementsInFrame', 'getElementsInResizingFrame', 'randomId',
 	'getContainingFrame', 'mutateElement', 'isInitializedImageElement', 'EXPORT_DATA_TYPES', 'isWritableElement', 'excludeElementsInFramesFromSelection', 'normalizeLink', 'getElementAbsoluteCoords',
 	'isBrowserStorageStateNewer', 'SYNC_BROWSER_TABS_TIMEOUT', 'getScrollToContentState',
+	'hasBoundTextElement', 'getContainerCenter', 'isValidTextContainer', 'isOpaqueForBinding', 'getApproxMinLineWidth', 'getApproxMinLineHeight', 'DEFAULT_BOUND_TEXT_LABEL_POSITION',
+	'getElementBounds', 'getContainerElement', 'fixBindingsAfterDeletion', 'getBoundTextMaxHeight', 'updateOriginalContainerCache', 'originalContainerCache',
+	'computeContainerDimensionForBoundText', 'computeBoundTextPosition', 'getTextElementAngle', 'normalizeText', 'getBoundTextElementId', 'bumpVersion', 'getSelectedGroupIdForElement',
+	'TEXT_TO_CENTER_SNAP_THRESHOLD', 'VERTICAL_ALIGN', 'DEFAULT_VERTICAL_ALIGN', 'TEXT_VIEWPORT_PADDING', 'TEXT_MAX_WRAP_WIDTH', 'TEXT_MAX_WRAP_WIDTH_ZOOMED_OUT',
+	'pointRotateRads', 'scrollBoundsIntoView',
 ] as const;
 
 // The engine is Excalidraw's own TypeScript, typed in the port; here its values pass through untyped.
@@ -142,9 +147,9 @@ export function hitElement(ed: Editor, x: number, y: number, element: El): boole
 	return ed.e.hitElementItself({ point: ed.e.pointFrom(x, y), element, threshold: hitThreshold(ed, element), elementsMap: map, frameNameBound: null });
 }
 
-/** App.tsx's getElementsAtPosition (no frames, no locked elements, no bound text). */
-export const elementsAt = (ed: Editor, x: number, y: number): El[] =>
-	ed.scene.getNonDeletedElements().filter((el: El) => !el.locked && !(ed.e.isTextElement(el) && el.containerId) && hitElement(ed, x, y, el));
+/** App.tsx's getElementsAtPosition (no frames, no locked elements; bound text only when asked for). */
+export const elementsAt = (ed: Editor, x: number, y: number, includeBoundText = false): El[] =>
+	ed.scene.getNonDeletedElements().filter((el: El) => !el.locked && (includeBoundText || !(ed.e.isTextElement(el) && el.containerId)) && hitElement(ed, x, y, el));
 
 /** App.tsx's getElementAtPosition. */
 export function elementAt(ed: Editor, x: number, y: number, all: El[] = elementsAt(ed, x, y)): El | null {

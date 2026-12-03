@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
-import { actionForKey, fitForKey, menuClick, runAction, showMenus, type Action } from '../parts/excalidraw/menus.ts';
+import { actionForKey, fitForKey, menuClick, runAction, showMenus, syncActionResult, type Action } from '../parts/excalidraw/menus.ts';
 import type { Editor } from '../parts/excalidraw/state.ts';
 
 // The editor's menus as convert captured them: the items run the editor's actions and show its state. The engine does what the
@@ -40,7 +40,7 @@ function editor() {
 	const ed = {
 		e: engine,
 		state: { theme: 'light', zoom: { value: 1 }, width: 1000, height: 800, offsetLeft: 0, offsetTop: 0, viewBackgroundColor: '#ffffff', boxSelectionMode: 'contain', inputDevice: 'auto', activeTool: { type: 'selection', locked: false }, showHints: true, gridModeEnabled: false } as Record<string, any>,
-		scene: { getElementsIncludingDeleted: () => elements, getNonDeletedElements: () => elements, getSelectedElements: () => elements.filter((el) => el.selected), replaceAllElements() {} },
+		scene: { updates: 0, replaced: 0, getElementsIncludingDeleted: () => elements, getNonDeletedElements: () => elements, getSelectedElements: () => elements.filter((el) => el.selected), replaceAllElements() { this.replaced++; }, triggerUpdate() { this.updates++; } },
 		store: { scheduleAction: (a: string) => void scheduled.push(a) },
 		host: { viewport: { getOffsets: () => ({}) } } as Record<string, any>,
 		toolChanged() {},
@@ -132,4 +132,14 @@ test("the keys: Shift+1 fits everything, Shift+2 the selection; an action's keyT
 	runAction(ed, actionForKey(ed, key('KeyS', { altKey: true }))!);
 	assert.equal(ed.state.objectsSnapModeEnabled, true);
 	assert.equal(ed.state.contextMenu, null, "syncActionResult closes the context menu");
+});
+
+test("an action's result as App's syncActionResult takes it: one that changes neither the elements nor the state still updates the scene once", () => {
+	const { ed, scheduled } = editor();
+	syncActionResult(ed, { captureUpdate: 'EVENTUALLY' });
+	assert.deepEqual([ed.scene.updates, ed.scene.replaced, scheduled], [1, 0, ['EVENTUALLY']]);
+	syncActionResult(ed, { captureUpdate: 'IMMEDIATELY', elements: [] });
+	assert.deepEqual([ed.scene.updates, ed.scene.replaced], [1, 1]);
+	syncActionResult(ed, { captureUpdate: 'IMMEDIATELY', appState: { ...ed.state, showHyperlinkPopup: 'editor' } });
+	assert.deepEqual([ed.scene.updates, ed.state.showHyperlinkPopup], [1, 'editor']);
 });

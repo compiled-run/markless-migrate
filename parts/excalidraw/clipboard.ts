@@ -1,6 +1,7 @@
 // Copy, cut and paste of elements: App.clipboard's onCopy, onCut and pasteFromClipboard, actionCopy's perform, and App's
 // addElementsFromPasteOrLibrary with AppDuplicate's duplicateAtSceneCoords (no frames, files or host callbacks here).
 // clipboard.ts reaches PNG metadata code the browser build rejects, so its functions for elements are copied out of it.
+import { syncActionResult, type ActionResult } from './menus.ts';
 import { setActiveTool } from './toolbar.ts';
 import { setState, type Editor, type El } from './state.ts';
 
@@ -53,15 +54,17 @@ async function copyTextToSystemClipboard(ed: Editor, text: Record<string, string
 }
 
 /** actionCopy's perform: the selection, its bound text and frame children, on the clipboard as Excalidraw's JSON (copyToClipboard). */
-async function copy(ed: Editor, event: ClipboardEvent | null): Promise<void> {
+async function copy(ed: Editor, event: ClipboardEvent | null): Promise<ActionResult> {
 	const { MIME_TYPES } = ed.e;
 	const elementsToCopy = ed.scene.getSelectedElements({ selectedElementIds: ed.state.selectedElementIds, includeBoundTextElement: true, includeElementsInFrames: true });
+	const captureUpdate = ed.e.CaptureUpdateAction.EVENTUALLY;
 	try {
 		const json = serializeAsClipboardJSON(ed, elementsToCopy, {});
 		await copyTextToSystemClipboard(ed, { [MIME_TYPES.excalidrawClipboard]: json, [MIME_TYPES.text]: json }, event);
 	} catch (error) {
-		setState(ed, { errorMessage: (error as Error).message });
+		return { captureUpdate, appState: { ...ed.state, errorMessage: (error as Error).message } };
 	}
+	return { captureUpdate };
 }
 
 /** parseClipboard for a paste event's text (HTML mixed content is not ported): its elements when it holds Excalidraw's JSON, else its text. */
@@ -132,7 +135,8 @@ export const cutForKey = (ed: Editor, event: KeyboardEvent): boolean => event[ed
 export function startClipboard(ed: Editor): void {
 	document.addEventListener('copy', (event) => {
 		if (!isActive(ed) || ed.e.isWritableElement(event.target)) return;
-		void copy(ed, event);
+		// executeAction(actionCopy): its perform is async, and the updater syncs what it resolves to.
+		void copy(ed, event).then((result) => syncActionResult(ed, result));
 		event.preventDefault();
 		event.stopPropagation();
 	});

@@ -14,6 +14,9 @@ export {
 	alignElements, distributeElements, updateFrameMembershipOfSelectedElements, getSelectedElementsByGroup, isFrameLikeElement, getRootElements, getSelectedGroupIds,
 	getElementsInGroup, addToGroup, selectGroup, isElementInGroup, frameAndChildrenSelectedTogether, groupByFrameLikes, removeElementsFromFrame, removeFromSelectedGroups,
 	isBoundToContainer, getFrameLikeElements, replaceAllElementsInFrame, getElementsInResizingFrame, excludeElementsInFramesFromSelection, getElementAbsoluteCoords, getContainingFrame, mutateElement, isInitializedImageElement,
+	hasBoundTextElement, getContainerCenter, isValidTextContainer, isOpaqueForBinding, getApproxMinLineWidth, getApproxMinLineHeight, DEFAULT_BOUND_TEXT_LABEL_POSITION, getElementBounds,
+	getContainerElement, fixBindingsAfterDeletion, getBoundTextMaxHeight, updateOriginalContainerCache, originalContainerCache, computeContainerDimensionForBoundText,
+	computeBoundTextPosition, getTextElementAngle, normalizeText, getBoundTextElementId, bumpVersion, getSelectedGroupIdForElement,
 } from '@excalidraw/element';
 export { Store, History, CaptureUpdateAction } from '@excalidraw/history';
 export {
@@ -23,11 +26,12 @@ export {
 	debounce, DEFAULT_SIDEBAR, CANVAS_SEARCH_TAB, THEME, MIME_TYPES, CODES, ZOOM_STEP, getDateTime,
 	isTransparent, isColorDark, applyDarkModeFilter, COLOR_OUTLINE_CONTRAST_THRESHOLD, STROKE_WIDTH_KEYS, FONT_SIZES, DEFAULT_FONT_SIZE, randomInteger, reduceToCommonValue, invariant,
 	isDarwin, DEFAULT_GRID_SIZE, normalizeInputColor, randomId, isWritableElement, normalizeLink, EXPORT_DATA_TYPES,
+	TEXT_TO_CENTER_SNAP_THRESHOLD, VERTICAL_ALIGN, DEFAULT_VERTICAL_ALIGN, TEXT_VIEWPORT_PADDING, TEXT_MAX_WRAP_WIDTH, TEXT_MAX_WRAP_WIDTH_ZOOMED_OUT,
 } from '@excalidraw/common';
-export { pointFrom, pointDistance } from '@excalidraw/math';
+export { pointFrom, pointDistance, pointRotateRads } from '@excalidraw/math';
 export { getDefaultAppState, updateActiveTool, clearAppStateForLocalStorage, resolveInputDevice } from '../../vendor/excalidraw/packages/excalidraw/appState.ts';
 export { restoreElements, restoreAppState } from '../../vendor/excalidraw/packages/excalidraw/data/restore.ts';
-export { getViewportForZoomWithScrollConstraints, zoomToFitBounds, constrainScrollState, getScrollToContentState } from '../../vendor/excalidraw/packages/excalidraw/viewport.ts';
+export { getViewportForZoomWithScrollConstraints, zoomToFitBounds, constrainScrollState, getScrollToContentState, scrollBoundsIntoView } from '../../vendor/excalidraw/packages/excalidraw/viewport.ts';
 export { getNormalizedZoom } from '../../vendor/excalidraw/packages/excalidraw/scene/normalize.ts';
 export { AppViewport } from '../../vendor/excalidraw/packages/excalidraw/components/App.viewport.ts';
 export { AppWheel } from '../../vendor/excalidraw/packages/excalidraw/components/App.wheel.ts';

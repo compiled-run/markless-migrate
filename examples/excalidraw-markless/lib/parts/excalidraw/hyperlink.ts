@@ -1,5 +1,6 @@
 // The link editor: actionLink's perform and key, Hyperlink's editor popup placed by getCoordsForPopover, and its handleSubmit for a
 // shape (embeddables are not ported). The popup's info view, shown after a submit upstream, is not captured, so a submit closes it.
+import { runAction } from './menus.ts';
 import { showDeclared, setState, type Editor, type El } from './state.ts';
 
 const STATE = 'link-open';
@@ -15,9 +16,7 @@ const linked = (ed: Editor): El | undefined => {
 /** actionLink's perform (its predicate: one element selected), and the editor's autoFocus with the input's text selected. */
 export function openLink(ed: Editor): boolean {
 	if (!linked(ed) || ed.state.showHyperlinkPopup === 'editor') return false;
-	setState(ed, { showHyperlinkPopup: 'editor', openMenu: null });
-	ed.store.scheduleAction(ed.e.CaptureUpdateAction.IMMEDIATELY);
-	ed.repaint();
+	runAction(ed, { name: 'hyperlink', perform: (elements, appState) => ({ elements, appState: { ...appState, showHyperlinkPopup: 'editor', openMenu: null }, captureUpdate: ed.e.CaptureUpdateAction.IMMEDIATELY }) });
 	return true;
 }
 

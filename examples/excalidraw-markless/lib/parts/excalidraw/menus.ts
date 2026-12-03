@@ -42,10 +42,16 @@ export const preferenceActions = (ed: Editor): Action[] => Object.values(PREFERE
 /** ActionManager.executeAction with App's syncActionResult: the capture, the elements and the state the action returns. */
 export function runAction(ed: Editor, action: Action, value?: unknown): void {
 	const result = action.perform(ed.scene.getElementsIncludingDeleted(), ed.state, value, ed.host);
-	if (!result) return;
+	if (result) syncActionResult(ed, result);
+}
+
+/** App's syncActionResult: an action that changes neither the elements nor the state still triggers a scene update. */
+export function syncActionResult(ed: Editor, result: ActionResult): void {
 	ed.store?.scheduleAction(result.captureUpdate);
 	if (result.elements) ed.scene.replaceAllElements(result.elements);
-	if (result.appState) setState(ed, { ...result.appState, contextMenu: null });
+	const stateChanged = result.appState !== undefined || ed.state.contextMenu;
+	if (stateChanged) setState(ed, { ...result.appState, contextMenu: null });
+	if (!result.elements && !stateChanged) ed.scene.triggerUpdate();
 	ed.toolChanged();
 	ed.repaint();
 }
