@@ -19,6 +19,7 @@ import { captureRouteReveals, incompleteCapture, openDialogAtLoad, captureBaseSu
 import { captureChoices, copyBinding, markChosenHref, optionsShown, scrollBinding, type Choice } from './choices.ts';
 import { parseFragment, serialize } from 'parse5';
 import { captureDeclaredStates, readDeclaredStates, statesOn, type CapturedState } from './declared-states.ts';
+import { captureInserted, insertedOwners, insideChange, markInserted, type InsideChange } from './inserted.ts';
 import { parse as parseCss } from 'yuku-css';
 import { applyQwikFloating, captureQwikFloating, type QwikFloating } from './qwik-floating.ts';
 import { cleanDocument, frameworkBuilds, lateHead, type Dropped, type QwikHandlers } from './clean.ts';
@@ -26,8 +27,8 @@ import { RuntimeScripts } from '../client/builds.ts';
 import { attr, body, childrenOf, elementChildren, head, html, isElement, outer, parseDocument, setAttr, textContent, walk, type Document, type Element } from './dom.ts';
 import { factor, type Factored, type SharedComponent } from './factor.ts';
 import { besideTrigger } from './beside-trigger.ts';
-import { authorIdNames, hollowOf, layerNames, renameAuthorIds } from './layer-ids.ts';
-import { BaseTabsPlan, CheckablePlan, DeclaredStatePlan, RacTablePlan, DisclosurePlan, radixDisclosurePanel, holdsRadixDisclosure, InsertedDisclosurePlan, NotifyPlan, SelectPlan, SwitchPlan, TabsPlan, type TabChange } from './stateful.ts';
+import { authorIdNames, hollowOf, layerIds, layerNames, renameAuthorIds } from './layer-ids.ts';
+import { BaseTabsPlan, CheckablePlan, DeclaredStatePlan, RacTablePlan, DisclosurePlan, radixDisclosurePanel, holdsRadixDisclosure, insideBinding, InsertedDisclosurePlan, NotifyPlan, SelectPlan, SwitchPlan, TabsPlan, type TabChange } from './stateful.ts';
 import { captureCharts, CHART_CSS, ChartPlan, type ChartFacts } from './charts.ts';
 import { captureSliders, type SliderFacts } from './sliders.ts';
 import { captureClock, DATED, type ClockMark } from './clock.ts';
@@ -529,6 +530,8 @@ const replaced = new Map<Element, { key: string; trigger: Element; markup: strin
 const replacedParts = new Map<Element, Binding>();
 const unplaced: string[] = [];
 const triggerKeys = new Map<Element, string>();
+// By route, a control inside inserted markup whose layer is another's alike, by its reveal's key: the key of the layer written.
+const withinAliases = new Map<string, Map<string, string>>();
 // Layers the old page mounted inside the page (a menu not portaled), by the element it mounted them in.
 const inPlaceLayers = new Map<Element, { before: Element | null; markup: string; declare: readonly string[] }[]>();
 const withInPlace = (el: Element, binding: Binding | undefined): Binding | undefined => {
@@ -998,6 +1001,9 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		if (id) byId.set(id, el);
 	}
 	const pendingLayers: { reveal: Reveal; added: Reveal['added'][number]; trigger: Element | undefined; kept: Element[]; at?: { parent: Element; before: Element | null } }[] = [];
+	const withinLayers = new Map<string, string>();
+	const aliases = new Map<string, string>();
+	withinAliases.set(currentRoute, aliases);
 	const companions: { parent: Element; before: Element | null; kept: Element[]; key: string; entry: number }[] = [];
 	const byKey = new Map(reveals.map((r) => [r.key, r]));
 	// What each layer written in place holds, by its reveal's key, with where the use put it (`index` among that parent's
@@ -1019,6 +1025,33 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		return first;
 	};
 	for (const reveal of reveals) {
+		// Its control is in inserted markup, not this tree: the layer goes where it mounted, opened by the key marked on the control.
+		if (reveal.within) {
+			// Alike content from alike places (each tool's stroke picker) is one layer: only one panel shows at a time.
+			const alike = JSON.stringify(
+				reveal.added.map((a) => {
+					const copy = besideTrigger(a.html);
+					const names = layerIds(reveal.key, copy);
+					for (const top of copy) renameIds([top, ...walkAll(top)], names);
+					return [a.into, a.before, copy.map((e) => outer(e)).join('')];
+				}),
+			);
+			const first = withinLayers.get(alike);
+			if (first !== undefined) {
+				aliases.set(reveal.key, first);
+				continue;
+			}
+			withinLayers.set(alike, reveal.key);
+			for (const added of reveal.added) {
+				const parent = Array.isArray(added.into) ? elementAt(root, added.into as readonly number[]) : undefined;
+				const kept = added.into === 'body' ? layerElements(added) : besideTrigger(added.html);
+				if (!kept.length) continue;
+				if (added.into === 'body') pendingLayers.push({ reveal, added, trigger: undefined, kept });
+				else if (parent) pendingLayers.push({ reveal, added, trigger: undefined, kept, at: { parent, before: added.before >= 0 ? (elementChildren(parent)[added.before] ?? null) : null } });
+				else unplaced.push(`${reveal.key}: the container it mounted in is not on the converted page`);
+			}
+			continue;
+		}
 		const opener = reveal.from !== undefined ? byKey.get(reveal.from) : undefined;
 		// A control captured inside a layer's content is found there: the page as it loaded does not hold it.
 		const inLayer = reveal.from !== undefined && heldBy.has(reveal.from) && reveal.path.length > 0 && reveal.path.every((i) => i >= 0);
@@ -1580,6 +1613,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	let captures: CapturedRef[];
 	let prefetchDecision: (PrefetchDecision & { readonly fromLastConvert: readonly { readonly route: string; readonly why: string }[] }) | undefined;
 	const revealed = new Map<string, readonly Reveal[]>();
+	const withinRead = new Map<string, readonly Reveal[]>();
 	const reachedWords = new Map<string, readonly string[]>();
 	const viewportWords = new Map<string, readonly string[]>();
 	const toggled = new Map<string, readonly ToggleGroup[]>();
@@ -1811,6 +1845,16 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			// Awaited after the reveals; a failure meanwhile is not unhandled. The caller waits for it however the route ends.
 			running.push(side);
 			side.catch(() => {});
+			// Controls inside the markup a toggle's choice or a declared state inserted, used with that state on.
+			const inner = side.then(async () => {
+				if (!reveal || !routes.includes(route) || !insertedOwners(facts.toggles ?? [], facts.states ?? []).length) return [];
+				const got = await record('reveals', captureInserted, browser, route, facts.toggles ?? [], facts.states ?? [], statesOn(declared, route), limit);
+				if (got.reveals.length || got.skipped.length) log(`inside inserted markup ${route} (${got.reveals.length} controls${got.skipped.length ? `; not used: ${got.skipped.join('; ')}` : ''})`);
+				if (got.reached) facts.reached = [...(facts.reached ?? []), ...got.reached];
+				return got.reveals;
+			});
+			running.push(inner);
+			inner.catch(() => {});
 			if (reveal && routes.includes(route)) {
 				const loadDialog = Object.values((await page()).settled).some(openDialogAtLoad);
 				const own = await record('reveals', captureRouteReveals, browser, route, { extra, opens, loadDialog, settled: (await page()).settled }, limit);
@@ -1904,7 +1948,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 				if (opening.length || settled.some(racCalendar)) facts.racCalendars = await limit(async () => record('rac-calendars', captureRacCalendars, browser, route, opening));
 			}
 			await side;
-			facts.reveals = reveals;
+			const within = await inner;
+			facts.reveals = within.length ? [...(reveals ?? []), ...within] : reveals;
 			return facts;
 		};
 		// What each route's capture took, for the next run's shards to be packed by (scripts/pipeline.ts deal).
@@ -1943,6 +1988,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		for (const [i, pending] of reads.entries()) {
 			const route = captureRoutes[i]!;
 			for (const reveal of (await pending).reveals ?? []) {
+				if (reveal.within) continue;
 				if (!reveal.added.some((a) => a.into === 'body' && /cmdk-item|role="option"|role="menuitem"/.test(a.html))) continue;
 				// A Base UI listbox's values are its page's: generated ids repeat across pages.
 				const listbox = reveal.added.some((a) => a.html.includes('data-base-ui-portal') && a.html.includes('role="listbox"'));
@@ -1967,6 +2013,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			if (failed.has(route)) return;
 			const f = read[i]!;
 			if (f.reveals) revealed.set(route, f.reveals);
+			if (f.reveals?.some((r) => r.within)) withinRead.set(route, f.reveals.filter((r) => r.within));
 			if (f.reached) reachedWords.set(route, f.reached);
 			if (f.racEmpties) racPageEmpties.set(route, f.racEmpties);
 			if (f.accordions) accordionModes.set(route, f.accordions);
@@ -2306,14 +2353,48 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	let racTableCount = 0;
 	for (const [route, p] of prepared) racTableCount += racTables.add(p.root, toggled.get(route) ?? [], locator(p.root.parentNode as Element), emitHtml, (el) => tables.claims(el));
 	if (racTableCount) log(`React Aria tables with row selection on Markless state: ${racTableCount}`);
-	for (const [route, p] of prepared) checkableGroups += checkables.add(p.root, toggled.get(route) ?? [], locator(p.root.parentNode as Element), emitHtml, (el) => racTables.claims(el) || tables.claims(el));
+	const declaredStates = new DeclaredStatePlan();
+	const insideChanges = new Map<string, ReadonlyMap<string, InsideChange>>();
+	for (const route of prepared.keys()) {
+		const notes: string[] = [];
+		const marked = markInserted(toggled.get(route) ?? [], declaredRead.get(route) ?? [], (withinRead.get(route) ?? []).map((r) => ({ ...r, key: withinAliases.get(route)?.get(r.key) ?? r.key })), notes);
+		if (toggled.has(route)) toggled.set(route, marked.groups);
+		if (declaredRead.has(route)) declaredRead.set(route, marked.states);
+		if (marked.changes.size) insideChanges.set(route, marked.changes);
+		for (const line of notes) log(`  ${route}: ${line}`);
+	}
+	const emitInserted = (route: string) => {
+		const own = (html: string, top?: Binding): string => {
+			const fragment = parseFragment(html) as unknown as Element;
+			const kids = new Map<Element, Binding>(top ? elementChildren(fragment).map((el) => [el, top] as const) : []);
+			return emitChildren(fragment, {
+				dropped: (what) => dropped.set(`${what}: not writable as an attribute`, (dropped.get(`${what}: not writable as an attribute`) ?? 0) + 1),
+				bind: (x) => {
+					const was = templatePorts.routes;
+					templatePorts.routes = [route];
+					const binding = mergeBindings(bindParts(x, templatePorts), kids.get(x));
+					templatePorts.routes = was;
+					const id = insideChange(x);
+					if (id === undefined) return binding;
+					const change = insideChanges.get(route)?.get(id);
+					const v = change && declaredStates.names(route, declaredRead.get(route) ?? []).get(change.state);
+					if (!change || !v) return mergeBindings(binding, { omit: ['data-mm-inside'] });
+					const inside = insideBinding(x, change.dependent, v, own);
+					if (inside.refused) log(`  ${route}: "${change.state}" changes ${inside.refused} of a <${x.tagName}> inside inserted markup, which is not written`);
+					for (const [kid, bound] of inside.kids) kids.set(kid, mergeBindings(kids.get(kid), bound)!);
+					return mergeBindings(binding, inside.binding);
+				},
+			});
+		};
+		return own;
+	};
+	for (const [route, p] of prepared) checkableGroups += checkables.add(p.root, toggled.get(route) ?? [], locator(p.root.parentNode as Element), emitHtml, (el) => racTables.claims(el) || tables.claims(el), emitInserted(route));
 	if (checkableGroups) {
 		log(`checkboxes, switches, toggles and radio groups on Markless state: ${checkableGroups}`);
 		templatePorts.plan('toggle');
 	}
-	const declaredStates = new DeclaredStatePlan();
 	let declaredCount = 0;
-	for (const [route, p] of prepared) declaredCount += declaredStates.add(route, p.root, declaredRead.get(route) ?? [], locator(p.root.parentNode as Element), emitHtml, (el) => mergeBindings(checkables.bind(el), switchPlan.bind(el)));
+	for (const [route, p] of prepared) declaredCount += declaredStates.add(route, p.root, declaredRead.get(route) ?? [], locator(p.root.parentNode as Element), emitHtml, (el) => mergeBindings(checkables.bind(el), switchPlan.bind(el)), emitInserted(route), [...(insideChanges.get(route)?.values() ?? [])].map((c) => c.dependent.inside!.holder));
 	for (const line of declaredStates.notes) log(`  ${line}`);
 	if (declaredCount) log(`declared states on Markless state: ${declaredCount}`);
 	const charts = new ChartPlan();

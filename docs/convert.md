@@ -119,6 +119,27 @@ page; a part sets it by dispatching `mmstate` from inside the page root:
 `el.dispatchEvent(new CustomEvent('mmstate', { bubbles: true, detail: { name: 'shape-selected', on: true } }))`. A
 change another state already binds on the same attribute (a tool group's) is left to that state and logged.
 
+Markup a state inserts is used like the page's own. Convert turns on each choice of a toggle group and each declared state
+whose inserted markup holds a control that holds content back (a colour picker's swatch with `aria-expanded="false"` in the
+panel a tool shows), on a fresh load, and uses each such control as the page's own are used. What it opens is written
+where it mounted, hidden until its part opens it, as a layer keyed `mm-in-<hash>`, and the control in the inserted markup
+carries that key as `data-mm-key`, so the part finds the layer whichever copy of the markup is shown. A popover portaled
+into a container the page loaded with goes into that container; one that went into the inserted markup itself is written
+at the end of the body. Inserted markup alike in several states (two tools showing one panel) is used once, and every copy
+is marked. The parts of the library the source renders are bound in inserted markup too (`data-mm-part`). Toggles inside
+inserted markup are not captured yet: a change a control there makes is declared as a state that continues from another,
+with `after`, either a declared state's name or the control whose choice inserted the markup:
+
+```json
+{ "name": "box-background", "routes": "^/$", "after": { "role": "button", "name": "Rectangle", "nth": 0 },
+  "steps": [{ "action": "click", "target": { "role": "button", "name": "#ffc9c9", "nth": 0 } }] }
+```
+
+Its steps run after the other state's (or a click on the control), and it is compared with that state rather than the page
+as loaded. What it changes inside the markup that state inserted (a Fill row a swatch adds to the panel) is written in that
+markup, bound to its own `state(false)`, which a part sets by `mmstate` with its name as for any declared state. A declared
+state continues from one that continues from none, declared on the same routes.
+
 Each page links a cut copy of the old stylesheets: a rule stays when every class and id one of its selectors needs is
 a word the page can hold. Those words come from the page's markup and code (its module, the Document, `lib/`), and
 from what the old page showed beyond that first screen, as convert recorded it: the documents captured at the other

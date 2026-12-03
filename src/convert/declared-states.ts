@@ -9,11 +9,13 @@ import { finishAnimations } from '../check/capture.ts';
 import type { DrawingJourney } from '../check/drawing-compare.ts';
 import { loadPage } from '../check/infrastructure.ts';
 import { describeStep } from '../check/journeys-compare.ts';
-import { perform, type Step } from '../check/journeys.ts';
+import { locate, perform, type Step, type Target } from '../check/journeys.ts';
 import { VIEWPORTS } from '../check/types.ts';
 import { captureEnv } from './capture-env.ts';
+import { insideOf, markLoaded } from './inside.ts';
 import { documentWords, newWords } from './reached-words.ts';
 import { writeRecording } from './recording-file.ts';
+import type { StateOwner } from './reveal.ts';
 import { dependentMarkup, dependentsOf, keepLoaded, loadedSigs, snapshot, type Dependent } from './toggles.ts';
 
 /** A drag in viewport pixels at the desktop viewport, as the drawing journey drags: down at `from`, `steps` moves to `to`, up. */
@@ -28,15 +30,19 @@ export interface DeclaredState {
 	/** The routes it is declared on, as a pattern over the route; every route when absent. */
 	readonly routes?: string;
 	readonly steps: readonly DeclaredStep[];
+	/** The state its steps continue from and it is compared with: a declared state's name, or the control whose choice inserted the markup. */
+	readonly after?: string | Target;
 }
 
-/** One declared state as the old page showed it after its steps, against the page as it loaded. */
+/** One declared state as the old page showed it after its steps, against the page as it loaded (or the state it continues from). */
 export interface CapturedState {
 	readonly name: string;
 	/** Elements whose attributes, text or children differ: `off` as loaded, `on` in the state. */
 	readonly dependents: readonly Dependent[];
 	/** What the state added at the end of the body (a dialog portaled there), in order. */
 	readonly layers: readonly string[];
+	/** The state it continued from; a dependent inside what that state inserted says where (`inside`). */
+	readonly after?: StateOwner;
 }
 
 export interface StatesCapture {
@@ -65,13 +71,37 @@ export async function readDeclaredStates(app: string): Promise<DeclaredState[]> 
 			if (step.action !== 'drag' && step.target.structure) throw new Error(`lib/site/states.json: "${s.name}" finds a control by structure, which convert cannot`);
 		}
 	}
+	for (const s of list as DeclaredState[]) {
+		if (s.after === undefined) continue;
+		if (typeof s.after === 'string') {
+			const owner = (list as DeclaredState[]).find((o) => o.name === s.after);
+			if (!owner || owner === s) throw new Error(`lib/site/states.json: "${s.name}" continues from "${s.after}", which is not another declared state`);
+			if (owner.after !== undefined) throw new Error(`lib/site/states.json: "${s.name}" continues from "${s.after}", which continues from another state itself`);
+			if ((owner.routes ?? null) !== (s.routes ?? null)) throw new Error(`lib/site/states.json: "${s.name}" continues from "${s.after}", which is declared on other routes`);
+		} else if (typeof s.after?.role !== 'string' || typeof s.after.name !== 'string' || !Number.isInteger(s.after.nth) || s.after.structure) throw new Error(`lib/site/states.json: "${s.name}" continues from something that is neither a state's name nor a control found by role, name and occurrence`);
+	}
 	return list as DeclaredState[];
 }
+
+/** The steps that reach the state `after` names from a fresh load: the named state's, or a click on the control. */
+export const stepsOf = (after: string | Target, states: readonly DeclaredState[]): readonly DeclaredStep[] => (typeof after === 'string' ? (states.find((s) => s.name === after)?.steps ?? []) : [{ action: 'click', target: after }]);
 
 /** The declared states whose `routes` match the route. */
 export const statesOn = (states: readonly DeclaredState[], route: string): DeclaredState[] => states.filter((s) => s.routes === undefined || new RegExp(s.routes).test(route));
 
 const describe = (step: DeclaredStep) => (step.action === 'drag' ? `drag from (${step.from.x}, ${step.from.y}) to (${step.to.x}, ${step.to.y})` : describeStep(step));
+
+/** Replays steps in order; a step that fails throws, naming what they reach (`label`) and the step. */
+export async function replaySteps(page: Page, label: string, steps: readonly DeclaredStep[]): Promise<void> {
+	for (const [i, step] of steps.entries()) {
+		const failed = await replay(page, step).then(() => undefined, (error: Error) => error.message.split('\n')[0]!);
+		if (failed) throw new Error(`${label}: step ${i + 1} (${describe(step)}) failed: ${failed}`);
+	}
+	// The marks check's steps leave on what they used are this tool's, not the page's.
+	await page.evaluate(() => {
+		for (const el of document.querySelectorAll('*')) for (const a of [...el.attributes]) if (a.name.startsWith('data-markless-migrate-')) el.removeAttribute(a.name);
+	});
+}
 
 async function replay(page: Page, step: DeclaredStep): Promise<void> {
 	if (step.action === 'drag') {
@@ -122,24 +152,28 @@ export async function captureDeclaredStates(browser: Browser, origin: string, ro
 			await page.waitForTimeout(300);
 			await finishAnimations(page).catch(() => {});
 			const atLoad = await documentWords(page);
+			let after: StateOwner | undefined;
+			if (state.after !== undefined) {
+				await markLoaded(page);
+				if (typeof state.after !== 'string') {
+					const control = await locate(page, state.after).elementHandle({ timeout: 2000 }).catch(() => null);
+					const at = control && (await control.evaluate((el) => (window as unknown as { __mmLoadSig: Map<Element, [string, number]> }).__mmLoadSig.get(el) ?? null));
+					if (!at) throw new Error(`declared state "${state.name}": the control it continues from is not on the page as loaded`);
+					after = { control: { sig: at[0], nth: at[1] } };
+				} else after = { state: state.after };
+				await replaySteps(page, `declared state "${state.name}", reaching the state it continues from`, stepsOf(state.after, declared));
+			}
 			const base = await snapshot(page);
 			await keepLoaded(page);
 			await page.evaluate(() => void ((window as unknown as { __mmBodyKids: Element[] }).__mmBodyKids = [...document.body.children]));
-			for (const [i, step] of state.steps.entries()) {
-				const failed = await replay(page, step).then(() => undefined, (error: Error) => error.message.split('\n')[0]!);
-				if (failed) throw new Error(`declared state "${state.name}": step ${i + 1} (${describe(step)}) failed: ${failed}`);
-			}
-			// The marks check's steps leave on what they used are this tool's, not the page's.
-			await page.evaluate(() => {
-				for (const el of document.querySelectorAll('*')) for (const a of [...el.attributes]) if (a.name.startsWith('data-markless-migrate-')) el.removeAttribute(a.name);
-			});
+			await replaySteps(page, `declared state "${state.name}"`, state.steps);
 			const now = await snapshot(page);
 			const found = await dependentsOf(page, [], base, [now], base);
-			const [on, off, sigs] = await Promise.all([dependentMarkup(page, found), dependentMarkup(page, found, true), loadedSigs(page, found.map((f) => f.index))]);
-			const dependents = found.map((d, k) => ({ ...sigs[k]!, states: { on: on[k]!, off: off[k]! }, ...(d.loaded ? { loaded: d.loaded } : {}) }));
+			const [on, off, sigs, inside] = await Promise.all([dependentMarkup(page, found), dependentMarkup(page, found, true), loadedSigs(page, found.map((f) => f.index)), after ? insideOf(page, (indexes) => indexes.map((i) => (window as unknown as { __mmAll: Element[] }).__mmAll[i]!), found.map((f) => f.index)) : []]);
+			const dependents = found.map((d, k) => ({ ...sigs[k]!, states: { on: on[k]!, off: off[k]! }, ...(d.loaded ? { loaded: d.loaded } : {}), ...(inside[k] ? { inside: inside[k] } : {}) }));
 			const layers = await addedToBody(page);
 			for (const w of newWords(atLoad, await documentWords(page))) reached.add(w);
-			states.push({ name: state.name, dependents, layers });
+			states.push({ name: state.name, dependents, layers, ...(after ? { after } : {}) });
 		} finally {
 			await context.close().catch(() => {});
 		}
