@@ -175,3 +175,15 @@ export function showMenus(ed: Editor): void {
 		if (on !== undefined) item.querySelector<SVGElement>('.dropdown-menu-item__icon > svg')?.style.setProperty('visibility', on ? '' : 'hidden');
 	}
 }
+
+/** MainMenu's onToggle and onSelect: the app's openMenu follows the main menu the menu port opens and closes (and App's onChange saves). */
+export function followMainMenu(ed: Editor): void {
+	const trigger = ed.container.querySelector('[data-testid="main-menu-trigger"]');
+	if (!trigger) return;
+	new MutationObserver(() => {
+		const open = trigger.getAttribute('aria-expanded') === 'true';
+		if (open === (ed.state.openMenu === 'canvas')) return;
+		setState(ed, open ? { openMenu: 'canvas', openPopup: null, openDialog: null } : { openMenu: null });
+		ed.repaint();
+	}).observe(trigger, { attributes: true, attributeFilter: ['aria-expanded'] });
+}

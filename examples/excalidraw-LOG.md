@@ -1168,9 +1168,14 @@ arrow (`shapes-and-arrow-selected`: a rectangle and an arrow box-selected; conve
 (`shapes-and-text-selected`: 8 changes). `selectionState` shows them for any shapes plus exactly one other type, arrow or
 text. Other mixes (a line, a pen stroke, an arrow and a text together) still show no panel.
 
-**Language and saving.** Choosing a language now repaints at once, before the locale file arrives, as the original
-renders again with the new code at once; its `onChange` save (and so `version-dataState` and `version-files`) then comes at
-the same moment as the original's. Check had found the port's save missing after the choice in 100 journeys.
+**The main menu and saving.** Check found 100 journeys through the language list where the original wrote
+`version-dataState` and `version-files` and the port did not. The write comes from opening the main menu, not from the
+language: MainMenu's `onToggle` sets `openMenu` to `canvas`, App's `componentDidUpdate` calls `onChange`, and
+excalidraw-app's `LocalData.save` runs. The port's menu is opened by the migrator's menu part, so the editor never heard
+of it. `followMainMenu` (`parts/excalidraw/menus.ts`) now sets `openMenu` from the trigger's `aria-expanded` as the menu
+port opens and closes it, and the repaint saves as the original does (both pages write the two keys on open, checked with
+Playwright). Choosing a language also repaints at once, before its locale file arrives, as the original renders again
+with the new code at once.
 
 **Proof.** `compare-panel.ts` now runs 75 journeys (same setup as before). 70 are exact on both canvases and in the stored
 elements; the 5 that differ:
@@ -1193,6 +1198,37 @@ rectangle and an arrow selected, red and bold from the panel; a rectangle and a 
 the browser instead of rebuilt from compiled markup), for example `pages/index.tsrx:32:7048: when (rg2 === 1) && (((... (!ds14))
 changes, the browser renders this @if's content by running <Div>`. None is `MARKLESS_BRANCH_ARM_UPDATE_UNSUPPORTED`, and
 nothing misbehaves because of them in the 75 journeys.
+
+**Check on `/`, section by section, on the final tree** (same flags and `--block` list as the last pass; original on 4560,
+port on 4561):
+
+| Section | Before (`4b5101a9`) | Now |
+| --- | --- | --- |
+| Drawing (`--only drawing --no-cache`) | same, 0 differ | same, 0 differ |
+| Widget probes (`--only probes`) | 35 (behaviour 9, css 16, a11y 5, rendered 5) | 35 (behaviour 8, css 16, a11y 6, rendered 5) |
+| Everything else but load (`--no-load --no-slow-network --no-probes --no-embeds --no-psi --no-waste --no-nav-timing`) | 822 | 743 |
+
+The 743, by dimension: behaviour 567 (676 before), css 52 (52), rendered 43 (40), a11y 42 (28), motion 21 (21), visual 9
+(2), responsiveness 4 (2), assets 4 (0), i18n 1 (1). JS on the wire 1,940 kB -> 394 kB, run at load 560 kB -> 239 kB (the
+port's own code grew with the language part and the popover wiring; locale files are not loaded at first). What the
+behaviour rows are now:
+
+- Taps on phones, 154 (unchanged): the phone layout (#781, not merged in this pass).
+- The language list, 130 (200 before). No row is about text any more. 100 are one difference: after the main menu
+  opens, the original writes `version-dataState` and `version-files` and the port does not. Opened by hand in Playwright,
+  both pages write them (above); under check's replay the port's write does not show, and why is not pinned down (the
+  save is debounced by `SAVE_TO_LOCAL_STORAGE_TIMEOUT` on both). The other 30: dialogs this port does not have (Live
+  collaboration, 16; the Library's tabs, 7) and Help and panels reached after the language change.
+- The panel's controls, 122: rows for Stroke, Background, the arrowheads, Text colour and the font picker, most of them
+  controls inside popovers that now open (the shade row, the font list, the colour picker's keyboard) and the trigger icon.
+- Rectangle and Arrow tool rows (69 and 68 in all, counted by the first control named) overlap the panel rows above.
+- Live collaboration (21), Sticky note (18), Library (18), Save to (10): features out of scope or not wired.
+
+The a11y rows (28 to 42) are keyboard probes on controls that are now in the page: the Stroke and Canvas background
+popups (open with Enter, Tab through, Escape), the opacity slider's keys in each tool's panel, menu-button keys, the Tab
+order from its 26th stop. The visual rows (2 to 9) are the page size, two `:focus-visible` screenshots of the toolbar
+buttons, the 379/380 and 450/451 px breakpoints and reduced motion. The 4 assets rows are the welcome screen's text
+measured in a fallback font before Excalifont arrived.
 
 **Still missing, most important first.**
 

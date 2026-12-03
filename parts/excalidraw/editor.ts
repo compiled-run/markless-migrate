@@ -12,7 +12,7 @@ import { cut, cutForKey, pasteShortcut, startClipboard } from './clipboard.ts';
 import { isLinkButton, linkForKey, linkKey, openLink, showLink } from './hyperlink.ts';
 import { panStart } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
-import { actionForKey, fitForKey, menuClick, menuInput, runAction, showMenus, zoomToFit } from './menus.ts';
+import { actionForKey, fitForKey, followMainMenu, menuClick, menuInput, runAction, showMenus, zoomToFit } from './menus.ts';
 import { panelClick, panelInput, popoverClick, popoverInput, propertyActions, propertyForKey, selectionState, showProperties, showsFill } from './properties.ts';
 import { layout, paint } from './render.ts';
 import { showHint } from './hints.ts';
@@ -322,6 +322,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	startSaving(ed);
 	startTabSync(ed);
 	startClipboard(ed);
+	followMainMenu(ed);
 	if (localStorage.getItem(e.STORAGE_KEYS.LOCAL_STORAGE_THEME) === 'system') followSystem(ed);
 	showState(ed);
 	void startLanguage(ed);
