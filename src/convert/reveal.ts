@@ -48,6 +48,8 @@ export interface Revealed {
 	readonly label?: string;
 	/** The key of its own trigger, which another subtree the same use added holds (a tooltip a sheet's opening focus showed). */
 	readonly layer?: string;
+	/** `body` for content that mounted inside markup a state inserted: the elements it mounted under, from the body's child down, each as its empty tag. */
+	readonly ancestors?: readonly string[];
 }
 
 export interface Reveal {

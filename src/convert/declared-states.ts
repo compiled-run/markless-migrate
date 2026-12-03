@@ -15,7 +15,7 @@ import { captureEnv } from './capture-env.ts';
 import { insideOf, markLoaded } from './inside.ts';
 import { documentWords, newWords } from './reached-words.ts';
 import { writeRecording } from './recording-file.ts';
-import type { StateOwner } from './reveal.ts';
+import type { InsideAt, StateOwner } from './reveal.ts';
 import { dependentMarkup, dependentsOf, keepLoaded, loadedSigs, snapshot, type Dependent } from './toggles.ts';
 
 /** A drag in viewport pixels at the desktop viewport, as the drawing journey drags: down at `from`, `steps` moves to `to`, up. */
@@ -38,6 +38,8 @@ export interface DeclaredState {
 	readonly steps: readonly DeclaredStep[];
 	/** The state its steps continue from and it is compared with: a declared state's name, or the control whose choice inserted the markup. */
 	readonly after?: string | Target;
+	/** A control that opens a popover (inside what `after` inserted, or on the page as loaded), used before the steps: the state is compared with that popover open. */
+	readonly open?: Target;
 }
 
 /** One declared state as the old page showed it after its steps, against the page as it loaded (or the state it continues from). */
@@ -49,6 +51,8 @@ export interface CapturedState {
 	readonly layers: readonly string[];
 	/** The state it continued from; a dependent inside what that state inserted says where (`inside`). */
 	readonly after?: StateOwner;
+	/** The control `open` used: on the page as loaded, or where it is inside what `after` inserted; a dependent inside its popover says where (`inLayer`). */
+	readonly opened?: { readonly control: { readonly sig: string; readonly nth: number } } | { readonly at: InsideAt };
 }
 
 export interface StatesCapture {
@@ -78,6 +82,7 @@ export async function readDeclaredStates(app: string): Promise<DeclaredState[]> 
 		}
 	}
 	for (const s of list as DeclaredState[]) {
+		if (s.open !== undefined && (typeof s.open?.role !== 'string' || typeof s.open.name !== 'string' || !Number.isInteger(s.open.nth) || s.open.structure)) throw new Error(`lib/site/states.json: "${s.name}" opens something that is not a control found by role, name and occurrence`);
 		if (s.after === undefined) continue;
 		if (typeof s.after === 'string') {
 			const owner = (list as DeclaredState[]).find((o) => o.name === s.after);
@@ -142,6 +147,41 @@ async function addedToBody(page: Page): Promise<string[]> {
 	});
 }
 
+/** Uses the control that opens the state's popover, noting what the page held before and what the opening added. */
+async function openPopover(page: Page, name: string, open: Target): Promise<NonNullable<CapturedState['opened']>> {
+	const control = await locate(page, open).elementHandle({ timeout: 2000 }).catch(() => null);
+	if (!control) throw new Error(`declared state "${name}": the control that opens its popover is not on the page`);
+	const loaded = await control.evaluate((el) => (window as unknown as { __mmLoadSig: Map<Element, [string, number]> }).__mmLoadSig.get(el) ?? null);
+	const [at] = loaded ? [null] : await insideOf(page, (el) => [el as unknown as Element], control);
+	if (!loaded && !at) throw new Error(`declared state "${name}": the control that opens its popover is neither on the page as loaded nor inside what the state it continues from inserted`);
+	await page.evaluate(() => void ((window as unknown as { __mmBeforeOpen: Set<Element> }).__mmBeforeOpen = new Set(document.querySelectorAll('*'))));
+	await replaySteps(page, `declared state "${name}", opening its popover`, [{ action: 'click', target: open }]);
+	await page.evaluate(() => {
+		const w = window as unknown as { __mmBeforeOpen: Set<Element>; __mmOpened: Element[] };
+		const guard = (el: Element) => [...el.attributes].some((a) => a.name.startsWith('data-') && a.name.endsWith('focus-guard'));
+		w.__mmOpened = [...document.querySelectorAll('*')].filter((el) => !w.__mmBeforeOpen.has(el) && el.parentElement && w.__mmBeforeOpen.has(el.parentElement) && !guard(el) && !['script', 'style', 'link', 'template', 'noscript'].includes(el.tagName.toLowerCase()));
+	});
+	return loaded ? { control: { sig: loaded[0], nth: loaded[1] } } : { at: at! };
+}
+
+/** Where each element sits in what opening the popover added: null for one the page held before. */
+async function inPopover(page: Page, indexes: readonly number[]): Promise<(Dependent['inLayer'] | null)[]> {
+	return page.evaluate((indexes) => {
+		const w = window as unknown as { __mmAll: Element[]; __mmOpened: Element[] };
+		return indexes.map((i) => {
+			const el = w.__mmAll[i]!;
+			const path: number[] = [];
+			for (let node: Element | null = el; node; node = node.parentElement) {
+				const top = w.__mmOpened.indexOf(node);
+				if (top >= 0) return { top, path, tag: el.tagName.toLowerCase() };
+				if (!node.parentElement) break;
+				path.unshift([...node.parentElement.children].indexOf(node));
+			}
+			return null;
+		});
+	}, indexes);
+}
+
 // The declarations are part of the key: a state declared anew is captured anew.
 const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:1:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
 
@@ -160,8 +200,9 @@ export async function captureDeclaredStates(browser: Browser, origin: string, ro
 			await finishAnimations(page).catch(() => {});
 			const atLoad = await documentWords(page);
 			let after: StateOwner | undefined;
+			let opened: CapturedState['opened'];
+			if (state.after !== undefined || state.open !== undefined) await markLoaded(page);
 			if (state.after !== undefined) {
-				await markLoaded(page);
 				if (typeof state.after !== 'string') {
 					const control = await locate(page, state.after).elementHandle({ timeout: 2000 }).catch(() => null);
 					const at = control && (await control.evaluate((el) => (window as unknown as { __mmLoadSig: Map<Element, [string, number]> }).__mmLoadSig.get(el) ?? null));
@@ -170,6 +211,7 @@ export async function captureDeclaredStates(browser: Browser, origin: string, ro
 				} else after = { state: state.after };
 				await replaySteps(page, `declared state "${state.name}", reaching the state it continues from`, stepsOf(state.after, declared));
 			}
+			if (state.open !== undefined) opened = await openPopover(page, state.name, state.open);
 			const base = await snapshot(page);
 			await keepLoaded(page);
 			await page.evaluate(() => void ((window as unknown as { __mmBodyKids: Element[] }).__mmBodyKids = [...document.body.children]));
@@ -177,10 +219,11 @@ export async function captureDeclaredStates(browser: Browser, origin: string, ro
 			const now = await snapshot(page);
 			const found = await dependentsOf(page, [], base, [now], base);
 			const [on, off, sigs, inside] = await Promise.all([dependentMarkup(page, found), dependentMarkup(page, found, true), loadedSigs(page, found.map((f) => f.index)), after ? insideOf(page, (indexes) => indexes.map((i) => (window as unknown as { __mmAll: Element[] }).__mmAll[i]!), found.map((f) => f.index)) : []]);
-			const dependents = found.map((d, k) => ({ ...sigs[k]!, states: { on: on[k]!, off: off[k]! }, ...(d.loaded ? { loaded: d.loaded } : {}), ...(inside[k] ? { inside: inside[k] } : {}) }));
+			const inLayer = opened ? await inPopover(page, found.map((f) => f.index)) : [];
+			const dependents = found.map((d, k) => ({ ...sigs[k]!, states: { on: on[k]!, off: off[k]! }, ...(d.loaded ? { loaded: d.loaded } : {}), ...(inLayer[k] ? { inLayer: inLayer[k] } : inside[k] ? { inside: inside[k] } : {}) }));
 			const layers = await addedToBody(page);
 			for (const w of newWords(atLoad, await documentWords(page))) reached.add(w);
-			states.push({ name: state.name, dependents, layers, ...(after ? { after } : {}) });
+			states.push({ name: state.name, dependents, layers, ...(after ? { after } : {}), ...(opened ? { opened } : {}) });
 		} finally {
 			await context.close().catch(() => {});
 		}

@@ -124,7 +124,7 @@ export async function captureDeclaredLists(browser: Browser, origin: string, rou
 			await loadPage(page, new URL(route, origin).href);
 			await page.waitForTimeout(300);
 			await finishAnimations(page).catch(() => {});
-			const steps = [...(list.after !== undefined ? stepsOf(list.after, states) : []), ...(list.steps ?? [])];
+			const steps = [...(list.after !== undefined ? reach(list.after, states) : []), ...(list.steps ?? [])];
 			if (steps.length) await replaySteps(page, `declared list "${list.name}"`, steps);
 			const got = await page.evaluate(readList, { list, mark: MARK, heading: HEADING, rows: ROWS });
 			if ('error' in got) throw new Error(`declared list "${list.name}": ${got.error}`);
@@ -138,6 +138,13 @@ export async function captureDeclaredLists(browser: Browser, origin: string, rou
 	await mkdir(dir, { recursive: true });
 	await writeRecording(file, JSON.stringify(capture));
 	return capture;
+}
+
+// The whole way to a declared state from a fresh load: what it continues from, its popover opened, then its own steps.
+function reach(after: string | Target, states: readonly DeclaredState[]): DeclaredStep[] {
+	const state = typeof after === 'string' ? states.find((s) => s.name === after) : undefined;
+	if (!state) return [...stepsOf(after, states)];
+	return [...(state.after !== undefined ? stepsOf(state.after, states) : []), ...(state.open ? [{ action: 'click' as const, target: state.open }] : []), ...state.steps];
 }
 
 type Read = Omit<CapturedList, 'name' | 'atLoad' | 'key' | 'by'> | { error: string };

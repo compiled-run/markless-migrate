@@ -149,8 +149,12 @@ whose inserted markup holds a control that holds content back (a colour picker's
 panel a tool shows), on a fresh load, and uses each such control as the page's own are used. What it opens is written
 where it mounted, hidden until its part opens it, as a layer keyed `mm-in-<hash>`, and the control in the inserted markup
 carries that key as `data-mm-key`, so the part finds the layer whichever copy of the markup is shown. A popover portaled
-into a container the page loaded with goes into that container; one that went into the inserted markup itself is written
-at the end of the body. Inserted markup alike in several states (two tools showing one panel) is used once, and every copy
+into a container the page loaded with goes into that container; one that went into the inserted markup itself (a picker
+Radix renders where its trigger is, with no portal) is written at the end of the body, inside copies of the elements it
+mounted under, from the body's child down, so rules scoped to them (`.editor .panel .picker button`) still match. Each copy
+keeps its tag and attributes but its id, `tabindex`, `role` and `aria-*`, gets `display: contents` (it makes no box; the
+popover places itself) and is marked `data-mm-ancestor`. A class the page's script changes on the original (a theme class)
+is not followed by the copies: the part that changes it changes the copies too. Inserted markup alike in several states (two tools showing one panel) is used once, and every copy
 is marked. The parts of the library the source renders are bound in inserted markup too (`data-mm-part`). Toggles inside
 inserted markup are not captured yet: a change a control there makes is declared as a state that continues from another,
 with `after`, either a declared state's name or the control whose choice inserted the markup:
@@ -164,6 +168,22 @@ Its steps run after the other state's (or a click on the control), and it is com
 as loaded. What it changes inside the markup that state inserted (a Fill row a swatch adds to the panel) is written in that
 markup, bound to its own `state(false)`, which a part sets by `mmstate` with its name as for any declared state. A declared
 state continues from one that continues from none, declared on the same routes.
+
+A declared state can also start with a popover open: `open` names the control that opens it, inside what `after` inserted
+or on the page as loaded. Convert reaches `after`, clicks `open`, and compares the state with the popover open, so what the
+steps change inside the popover (a colour picker's row of shades, shown once a palette colour is chosen) is written in
+that popover's layer, the same way as a change inside a panel:
+
+```json
+{ "name": "box-background-shades", "routes": "^/$", "after": { "role": "button", "name": "Rectangle", "nth": 0 },
+  "open": { "role": "button", "name": "Background", "nth": 0 },
+  "steps": [{ "action": "click", "target": { "role": "button", "name": "Red", "nth": 0 } }] }
+```
+
+The popover's own element keeps the placement its part gives it: a change of its `style` is left out. Only a popover written
+inside the page can be bound to the state; what a state changes in one written at the end of the body (its own component)
+is logged and not written. Opening is one more step of the state's own capture page, no page of its own: a click and the
+150 ms every step waits; a control that is not there fails the state after 2 s.
 
 Some lists are data the page computes while it is used: search results sorted by score and grouped by kind, one row
 per match of a find box, the items a visitor saved. A part cannot add or reorder rows, and a declared state holds one

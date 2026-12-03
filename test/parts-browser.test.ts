@@ -224,6 +224,27 @@ test('asChild: a Radix dropdown menu trigger with the child data-slot opens the 
 	await page.close();
 });
 
+test("Escape that closes a Radix popover, alert dialog or dropdown menu still reaches the page's own document listener, marked handled, as DismissableLayer leaves it", async () => {
+	const page = await open(
+		`<main><button data-slot="button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="pop" data-state="closed">Open popover</button>
+		<button data-slot="button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="ad" data-state="closed">Show dialog</button>
+		<button data-slot="button" type="button" id="menu" aria-haspopup="menu" aria-expanded="false" data-state="closed">Open menu</button></main>${popoverLayer('pop')}${dialogLayer('ad')}
+		<div data-mm-layer="menu" hidden><div data-radix-popper-content-wrapper style="position:fixed"><div data-slot="dropdown-menu-content" role="menu" id="menu-content" aria-labelledby="menu" data-state="closed" tabindex="-1"><div role="menuitem" tabindex="-1">Profile</div></div></div></div>
+		<script>window.heard = []; document.addEventListener('keydown', (e) => window.heard.push(e.key + ':' + e.defaultPrevented));</script>`,
+		['radix/dialog', 'radix/dropdown-menu', 'radix/popover'],
+	);
+	const heard = () => page.evaluate(() => (window as unknown as { heard: string[] }).heard.splice(0));
+	for (const trigger of ['Open popover', 'Show dialog', 'Open menu']) {
+		await page.getByText(trigger).click();
+		assert.equal(await page.getByText(trigger).getAttribute('aria-expanded'), 'true', trigger);
+		await heard();
+		await page.keyboard.press('Escape');
+		assert.equal(await page.getByText(trigger).getAttribute('aria-expanded'), 'false', `${trigger}: Escape closes it`);
+		assert.deepEqual(await heard(), ['Escape:true'], `${trigger}: the page's listener hears the key`);
+	}
+	await page.close();
+});
+
 // Radix Tooltip as convert renders it: the content and its hidden role="tooltip" text a layer keyed by the trigger's id.
 const tooltipLayer = (key: string, text: string) => `<div data-mm-layer="${key}" hidden data-radix-popper-content-wrapper style="position:fixed"><div data-slot="tooltip-content" data-state="closed">${text}<span id="${key}-text" role="tooltip" style="position:absolute;width:1px;height:1px;overflow:hidden">${text}</span></div></div>`;
 
