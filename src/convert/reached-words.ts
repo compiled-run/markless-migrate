@@ -25,7 +25,7 @@ export const newWords = (before: Iterable<string>, now: Iterable<string>): strin
 /** The class and id words of every document a capture holds of the old page: each viewport's, and each under reduced motion. */
 export function capturedWords(capture: Pick<CapturedPage, 'settled' | 'reducedMotion'>): string[] {
 	const words = new Set<string>();
-	for (const html of [...Object.values(capture.settled), ...Object.values(capture.reducedMotion ?? {})]) {
+	for (const html of new Set([...Object.values(capture.settled), ...Object.values(capture.reducedMotion ?? {})])) {
 		for (const el of walk(parseDocument(html))) {
 			for (const c of (attr(el, 'class') ?? '').split(/\s+/)) if (c) words.add(c);
 			const id = attr(el, 'id');
