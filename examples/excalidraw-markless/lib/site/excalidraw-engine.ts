@@ -11,6 +11,9 @@ export {
 	getBaseFontSize, getBaseFontSizeUpdate, getBoundTextElement, redrawTextBoundingBox, updateBoundElements, getTargetElements,
 	updateElbowArrowPoints, calculateFixedPointForElbowArrowBinding, bindBindingElement,
 	moveOneLeft, moveOneRight, moveAllLeft, moveAllRight, duplicateElements, syncMovedIndices, showSelectedShapeActions,
+	alignElements, distributeElements, updateFrameMembershipOfSelectedElements, getSelectedElementsByGroup, isFrameLikeElement, getRootElements, getSelectedGroupIds,
+	getElementsInGroup, addToGroup, selectGroup, isElementInGroup, frameAndChildrenSelectedTogether, groupByFrameLikes, removeElementsFromFrame, removeFromSelectedGroups,
+	isBoundToContainer, getFrameLikeElements, replaceAllElementsInFrame, getElementsInResizingFrame, excludeElementsInFramesFromSelection, getElementAbsoluteCoords, getContainingFrame, mutateElement, isInitializedImageElement,
 } from '@excalidraw/element';
 export { Store, History, CaptureUpdateAction } from '@excalidraw/history';
 export {
@@ -19,19 +22,19 @@ export {
 	shouldRotateWithDiscreteAngle, viewportCoordsToSceneCoords, sceneCoordsToViewportCoords, throttleRAF, createUserAgentDescriptor, getLineHeight, getFontString, arrayToMap, isShallowEqual, KEYS,
 	debounce, DEFAULT_SIDEBAR, CANVAS_SEARCH_TAB, THEME, MIME_TYPES, CODES, ZOOM_STEP, getDateTime,
 	isTransparent, isColorDark, applyDarkModeFilter, COLOR_OUTLINE_CONTRAST_THRESHOLD, STROKE_WIDTH_KEYS, FONT_SIZES, DEFAULT_FONT_SIZE, randomInteger, reduceToCommonValue, invariant,
-	isDarwin, DEFAULT_GRID_SIZE, normalizeInputColor,
+	isDarwin, DEFAULT_GRID_SIZE, normalizeInputColor, randomId, isWritableElement, normalizeLink, EXPORT_DATA_TYPES,
 } from '@excalidraw/common';
 export { pointFrom, pointDistance } from '@excalidraw/math';
 export { getDefaultAppState, updateActiveTool, clearAppStateForLocalStorage, resolveInputDevice } from '../../vendor/excalidraw/packages/excalidraw/appState.ts';
 export { restoreElements, restoreAppState } from '../../vendor/excalidraw/packages/excalidraw/data/restore.ts';
-export { getViewportForZoomWithScrollConstraints, zoomToFitBounds, constrainScrollState } from '../../vendor/excalidraw/packages/excalidraw/viewport.ts';
+export { getViewportForZoomWithScrollConstraints, zoomToFitBounds, constrainScrollState, getScrollToContentState } from '../../vendor/excalidraw/packages/excalidraw/viewport.ts';
 export { getNormalizedZoom } from '../../vendor/excalidraw/packages/excalidraw/scene/normalize.ts';
 export { AppViewport } from '../../vendor/excalidraw/packages/excalidraw/components/App.viewport.ts';
 export { AppWheel } from '../../vendor/excalidraw/packages/excalidraw/components/App.wheel.ts';
 export { t } from '../../vendor/excalidraw/packages/excalidraw/i18n.ts';
 export { getShortcutKey } from '../../vendor/excalidraw/packages/excalidraw/shortcut.ts';
-export { STORAGE_KEYS, SAVE_TO_LOCAL_STORAGE_TIMEOUT } from '../../vendor/excalidraw/excalidraw-app/app_constants.ts';
-export { updateBrowserStateVersion } from '../../vendor/excalidraw/excalidraw-app/data/tabSync.ts';
+export { STORAGE_KEYS, SAVE_TO_LOCAL_STORAGE_TIMEOUT, SYNC_BROWSER_TABS_TIMEOUT } from '../../vendor/excalidraw/excalidraw-app/app_constants.ts';
+export { updateBrowserStateVersion, isBrowserStorageStateNewer } from '../../vendor/excalidraw/excalidraw-app/data/tabSync.ts';
 export { renderStaticScene } from '../../vendor/excalidraw/packages/excalidraw/renderer/staticScene.ts';
 export { renderInteractiveScene } from '../../vendor/excalidraw/packages/excalidraw/renderer/interactiveScene.ts';
 export { renderNewElementScene } from '../../vendor/excalidraw/packages/excalidraw/renderer/renderNewElementScene.ts';
@@ -46,4 +49,4 @@ export { actionToggleArrowBinding } from '../../vendor/excalidraw/packages/excal
 export { actionToggleMidpointSnapping } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleMidpointSnapping.tsx';
 export { actionToggleShowHints } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleShowHints.tsx';
 export { resolveColorTarget, getColorTargetAppStateUpdates } from '../../vendor/excalidraw/packages/excalidraw/actions/colorTargets.ts';
-export { getSelectionStateForElements } from '../../vendor/excalidraw/packages/excalidraw/components/App.selection.ts';
+export { getSelectionStateForElements, selectGroupsForSelectedElements } from '../../vendor/excalidraw/packages/excalidraw/components/App.selection.ts';

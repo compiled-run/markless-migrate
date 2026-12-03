@@ -388,17 +388,22 @@ export const propertyForKey = (ed: Editor, event: KeyboardEvent): Action | undef
 	Object.values(ed.properties).find((a) => a.keyTest?.(event, ed.state, ed.scene.getNonDeletedElements(), ed.host));
 
 /** The page states convert recorded for a selection (lib/site/states.json), by element type: one is on while the panel shows that selection. */
-const SELECTED = new Set(['rectangle', 'diamond', 'ellipse', 'arrow', 'line']);
+const SELECTED = new Set(['rectangle', 'diamond', 'ellipse', 'arrow', 'line', 'text']);
+/** The types whose selection together shows the panel recorded as `shapes-selected` (several shapes, a group). */
+const SHAPES = new Set(['rectangle', 'diamond', 'ellipse']);
 
-/** Which declared selection state the page should show: the selected elements' one type, while the panel is shown for a selection. */
+/** Which declared selection state the page should show: the selected elements' one type, or several shapes, while the panel is shown for a selection. */
 export function selectionState(ed: Editor): string | null {
 	const { e, state } = ed;
-	if (state.activeTool.type !== 'selection' || state.editingTextElement || state.selectedElementsAreBeingDragged || state.newElement || state.multiElement) return null;
+	// LayerUI keeps the panel through a drag of the selection (showSelectedShapeActions alone decides).
+	if (state.activeTool.type !== 'selection' || state.editingTextElement || state.newElement || state.multiElement) return null;
 	const elements = ed.scene.getNonDeletedElements();
 	if (!e.showSelectedShapeActions(state, elements)) return null;
-	const types = new Set(ed.scene.getSelectedElements(state).map((el: El) => el.type));
+	const selected = ed.scene.getSelectedElements(state);
+	const types = new Set<string>(selected.map((el: El) => el.type));
+	if (selected.length > 1 && [...types].every((type) => SHAPES.has(type))) return 'shapes-selected';
 	const [type] = types;
-	return types.size === 1 && SELECTED.has(type as string) ? `${type}-selected` : null;
+	return selected.length === 1 && SELECTED.has(type!) ? `${type}-selected` : null;
 }
 
 /** What each PanelComponent shows of the state, written into the captured controls: the chosen option, the colour, the opacity. */

@@ -154,14 +154,22 @@ test('the Layers row runs the four z-order actions in order, and the actions row
 	assert.deepEqual(deleted, [true]);
 });
 
-test('a selection of one shape type asks for that type\'s declared panel state; a tool, a mixed selection or none asks for none', () => {
+test("one selected element asks for its type's declared panel state, several shapes (a group too) for the shapes' one; a tool, shapes mixed with a line, or none asks for none", () => {
 	const { ed } = editor();
 	let selected: { type: string }[] = [{ type: 'rectangle' }];
 	Object.assign(engine, { showSelectedShapeActions: () => selected.length > 0 });
 	Object.assign(ed.scene, { getSelectedElements: () => selected });
 	ed.state.activeTool = { type: 'selection' };
 	assert.equal(selectionState(ed), 'rectangle-selected');
+	selected = [{ type: 'text' }];
+	assert.equal(selectionState(ed), 'text-selected');
 	selected = [{ type: 'rectangle' }, { type: 'ellipse' }];
+	assert.equal(selectionState(ed), 'shapes-selected');
+	selected = [{ type: 'diamond' }, { type: 'diamond' }];
+	assert.equal(selectionState(ed), 'shapes-selected');
+	selected = [{ type: 'rectangle' }, { type: 'arrow' }];
+	assert.equal(selectionState(ed), null);
+	selected = [{ type: 'line' }, { type: 'line' }];
 	assert.equal(selectionState(ed), null);
 	selected = [];
 	assert.equal(selectionState(ed), null);

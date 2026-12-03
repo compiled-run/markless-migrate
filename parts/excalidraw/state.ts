@@ -29,6 +29,11 @@ export const ENGINE_NAMES = [
 	'resolveColorTarget', 'getColorTargetAppStateUpdates',
 	'moveOneLeft', 'moveOneRight', 'moveAllLeft', 'moveAllRight', 'isDarwin', 'duplicateElements', 'syncMovedIndices', 'DEFAULT_GRID_SIZE',
 	'getSelectionStateForElements', 'showSelectedShapeActions', 'normalizeInputColor',
+	'alignElements', 'distributeElements', 'updateFrameMembershipOfSelectedElements', 'getSelectedElementsByGroup', 'isFrameLikeElement', 'getRootElements', 'getSelectedGroupIds',
+	'getElementsInGroup', 'addToGroup', 'selectGroup', 'isElementInGroup', 'frameAndChildrenSelectedTogether', 'groupByFrameLikes', 'removeElementsFromFrame', 'removeFromSelectedGroups',
+	'selectGroupsForSelectedElements', 'isBoundToContainer', 'getFrameLikeElements', 'replaceAllElementsInFrame', 'getElementsInResizingFrame', 'randomId',
+	'getContainingFrame', 'mutateElement', 'isInitializedImageElement', 'EXPORT_DATA_TYPES', 'isWritableElement', 'excludeElementsInFramesFromSelection', 'normalizeLink', 'getElementAbsoluteCoords',
+	'isBrowserStorageStateNewer', 'SYNC_BROWSER_TABS_TIMEOUT', 'getScrollToContentState',
 ] as const;
 
 // The engine is Excalidraw's own TypeScript, typed in the port; here its values pass through untyped.
@@ -85,6 +90,8 @@ export interface Editor {
 	save?: () => void;
 	/** The property actions the panel runs (actionProperties' performs), by name. */
 	readonly properties: Readonly<Record<string, Action>>;
+	/** Align, distribute, group and ungroup (their action files' performs), by name. */
+	readonly arrange: Readonly<Record<string, Action>>;
 	/** Set by the editor: deletes the selected elements (the Delete key and the panel's Delete button). */
 	readonly deleteSelection: () => void;
 	/** The declared page states (lib/site/states.json) the page now shows, by name. */
@@ -146,11 +153,7 @@ export function elementAt(ed: Editor, x: number, y: number, all: El[] = elements
 	return all[0] ?? null;
 }
 
-/** Selects these elements only (App.selection's select), opening the line editor for a lone line or arrow. */
+/** Selects these elements only, with their groups (App.selection's getSelectionStateForElements, as a press selects). */
 export function select(ed: Editor, elements: readonly El[]): void {
-	const ids = Object.fromEntries(elements.map((el) => [el.id, true]));
-	setState(ed, {
-		selectedElementIds: ed.e.makeNextSelectedElementIds(ids, ed.state),
-		selectedLinearElement: elements.length === 1 && ed.e.isLinearElement(elements[0]) ? new ed.e.LinearElementEditor(elements[0], ed.scene.getNonDeletedElementsMap()) : null,
-	});
+	setState(ed, ed.e.getSelectionStateForElements(elements, ed.scene.getNonDeletedElements(), ed.state));
 }

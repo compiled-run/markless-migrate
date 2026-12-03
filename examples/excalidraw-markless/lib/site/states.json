@@ -167,5 +167,288 @@
 				}
 			}
 		]
+	},
+	{
+		"name": "text-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Text",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 500,
+					"y": 400
+				},
+				"to": {
+					"x": 500,
+					"y": 400
+				}
+			},
+			{
+				"action": "type",
+				"target": {
+					"role": "textbox",
+					"name": "",
+					"nth": 0
+				},
+				"value": "Hello",
+				"delayMs": 0
+			},
+			{
+				"action": "press",
+				"key": "Escape",
+				"target": {
+					"role": "textbox",
+					"name": "",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "shapes-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 300
+				},
+				"to": {
+					"x": 400,
+					"y": 400
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Ellipse",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 500,
+					"y": 300
+				},
+				"to": {
+					"x": 600,
+					"y": 400
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Diamond",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 700,
+					"y": 300
+				},
+				"to": {
+					"x": 800,
+					"y": 400
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 250,
+					"y": 250
+				},
+				"to": {
+					"x": 850,
+					"y": 450
+				}
+			}
+		]
+	},
+	{
+		"name": "link-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Add link",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "reset-canvas-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Reset the canvas",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "save-to-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Save to...",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "command-palette-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Command palette",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "find-on-canvas-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Find on canvas",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "scrolled-away",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Hand (panning tool)",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 100,
+					"y": 400
+				},
+				"to": {
+					"x": 1200,
+					"y": 400
+				}
+			}
+		]
 	}
 ]

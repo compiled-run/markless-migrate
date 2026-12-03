@@ -1,9 +1,9 @@
 // excalidraw-app's local storage: importFromLocalStorage and the restore initializeScene runs at load, LocalData's debounced save on every
-// update, flushed when the page is hidden, blurred or unloaded, and the app theme useHandleAppTheme keeps.
-import type { AppState, Editor, El } from './state.ts';
+// update, flushed when the page is hidden, blurred or unloaded, the sync between tabs, and the app theme useHandleAppTheme keeps.
+import { setState, type AppState, type Editor, type El } from './state.ts';
 
-/** importFromLocalStorage, then App.initializeScene's restore of it: the scene a reload starts from, with the theme the app passes in. */
-export function restoreSaved(ed: Editor, storage: Storage = localStorage): { elements: El[]; appState: AppState } {
+/** excalidraw-app's importFromLocalStorage: the stored elements as saved, and the stored state over the default one (null when none). */
+function importFromLocalStorage(ed: Editor, storage: Storage): { elements: El[]; appState: AppState | null } {
 	const { e } = ed;
 	const keys = e.STORAGE_KEYS;
 	const read = (key: string) => {
@@ -15,9 +15,16 @@ export function restoreSaved(ed: Editor, storage: Storage = localStorage): { ele
 	};
 	const savedElements = read(keys.LOCAL_STORAGE_ELEMENTS);
 	const savedState = read(keys.LOCAL_STORAGE_APP_STATE);
+	return { elements: Array.isArray(savedElements) ? savedElements : [], appState: savedState ? { ...e.getDefaultAppState(), ...e.clearAppStateForLocalStorage(savedState) } : null };
+}
+
+/** importFromLocalStorage, then App.initializeScene's restore of it: the scene a reload starts from, with the theme the app passes in. */
+export function restoreSaved(ed: Editor, storage: Storage = localStorage): { elements: El[]; appState: AppState } {
+	const { e } = ed;
+	const saved = importFromLocalStorage(ed, storage);
 	const local = {
-		elements: e.restoreElements(Array.isArray(savedElements) ? savedElements : [], null, { repairBindings: true, deleteInvisibleElements: true }),
-		appState: e.restoreAppState(savedState ? { ...e.getDefaultAppState(), ...e.clearAppStateForLocalStorage(savedState) } : null, null),
+		elements: e.restoreElements(saved.elements, null, { repairBindings: true, deleteInvisibleElements: true }),
+		appState: e.restoreAppState(saved.appState, null),
 	};
 	const elements = e.restoreElements(local.elements, null, { repairBindings: true, deleteInvisibleElements: true });
 	const restored = e.restoreAppState(local.appState, null);
@@ -33,6 +40,22 @@ export function restoreSaved(ed: Editor, storage: Storage = localStorage): { ele
 			isLoading: false,
 		},
 	};
+}
+
+/** excalidraw-app's syncData: when the tab is shown or focused and another tab saved later, its scene replaces this one (App.updateScene, not captured). */
+export function startTabSync(ed: Editor): void {
+	const { e } = ed;
+	const sync = e.debounce(() => {
+		if (document.hidden || !e.isBrowserStorageStateNewer(e.STORAGE_KEYS.VERSION_DATA_STATE)) return;
+		const { elements, appState } = importFromLocalStorage(ed, localStorage);
+		if (appState) setState(ed, { ...appState, editingTextElement: ed.state.editingTextElement });
+		ed.scene.replaceAllElements(elements);
+		ed.store.scheduleAction(e.CaptureUpdateAction.NEVER);
+		ed.toolChanged();
+		ed.repaint();
+	}, e.SYNC_BROWSER_TABS_TIMEOUT);
+	window.addEventListener('focus', () => sync());
+	document.addEventListener('visibilitychange', () => sync());
 }
 
 /** useHandleAppTheme: the stored app theme, "system" following the colour scheme, light when unset. */

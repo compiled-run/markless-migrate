@@ -65,6 +65,10 @@ const zoomItem = (testId: string): Step => async (page) => {
 	await page.click(`[data-testid="${testId}"]`);
 };
 const type = (text: string): Step => (page) => page.keyboard.type(text);
+const move = (x: number, y: number): Step => (page) => page.mouse.move(x, y);
+const button = (text: string): Step => (page) => page.getByRole('button', { name: text, exact: true }).click();
+const THREE: readonly Step[] = [tool('rectangle'), drag(300, 300, 400, 400), tool('ellipse'), drag(460, 340, 560, 440), tool('diamond'), drag(700, 280, 820, 380), drag(250, 250, 850, 470)];
+const TWO: readonly Step[] = [tool('rectangle'), drag(300, 300, 400, 400), tool('rectangle'), drag(500, 300, 600, 400), drag(250, 250, 650, 450)];
 const click = (x: number, y: number): Step => (page) => page.mouse.click(x, y);
 
 const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
@@ -107,11 +111,35 @@ const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	'canvas background typed as ffd8a8, then a rectangle': [canvasColour('ffd8a8'), key('Escape'), key('Escape'), tool('rectangle'), drag(400, 300, 640, 480)],
 	'zoom menu, Zoom in, then a rectangle': [zoomItem('zoom-menu-zoomIn'), tool('rectangle'), drag(400, 300, 640, 480)],
 	'More tools open': [(page) => page.click('[title="More tools"]')],
+	'three shapes box-selected, Align left from the panel': [...THREE, action('Align left')],
+	'three shapes box-selected, Center vertically from the panel': [...THREE, action('Center vertically')],
+	'three shapes box-selected, Distribute horizontally from the panel': [...THREE, action('Distribute horizontally')],
+	'three shapes box-selected, Align top by key': [...THREE, key('ControlOrMeta+Shift+ArrowUp')],
+	'two rectangles grouped from the panel, then dragged together': [...TWO, action('Group selection'), drag(350, 350, 350, 520)],
+	'two rectangles grouped by key, ungrouped from the panel, then one dragged': [...TWO, key('ControlOrMeta+g'), action('Ungroup selection'), click(1000, 700), drag(350, 350, 350, 520)],
+	'text typed, then very large from the selection panel': [tool('text'), click(500, 400), type('Hello'), key('Escape'), radio('font-size', 3)],
+	'rectangle drawn, Reset the canvas, Confirm': [tool('rectangle'), drag(400, 300, 640, 480), menuItem('clear-canvas-button'), button('Confirm')],
+	'rectangle drawn, Reset the canvas, Cancel': [tool('rectangle'), drag(400, 300, 640, 480), menuItem('clear-canvas-button'), button('Cancel')],
+	'rectangle drawn, a link added from the panel': [tool('rectangle'), drag(400, 300, 640, 480), action('Add link'), type('excalidraw.com'), key('Enter')],
+	'rectangle drawn, copied and pasted at the pointer': [tool('rectangle'), drag(400, 300, 640, 480), key('ControlOrMeta+c'), move(900, 600), key('ControlOrMeta+v')],
+	'rectangle drawn, cut and pasted at the pointer': [tool('rectangle'), drag(400, 300, 640, 480), key('ControlOrMeta+x'), move(900, 600), key('ControlOrMeta+v')],
+	'arrow from a rectangle, then the rectangle moved': [tool('rectangle'), pick('#ffc9c9'), drag(300, 300, 500, 450), tool('arrow'), drag(400, 375, 800, 375), click(1000, 700), drag(350, 320, 350, 520)],
+	'export image: background off, dark mode on, scale 3': [menuItem('image-export-button'), (page) => page.click('label[for="exportBackgroundSwitch"] ~ div .Switch'), (page) => page.click('label[for="exportDarkModeSwitch"] ~ div .Switch'), (page) => page.locator('.ImageExportModal .RadioGroup__choice').nth(2).click()],
+	'rectangle drawn, export image dialog': [tool('rectangle'), pick('#e03131'), drag(400, 300, 640, 480), key('Escape'), menuItem('image-export-button')],
+	'rectangle drawn, panned out of view, Scroll back to content': [tool('rectangle'), drag(300, 450, 500, 600), tool('hand'), drag(100, 400, 1200, 400), (page) => page.click('.scroll-back-to-content')],
+	'command palette from the main menu': [menuItem('command-palette-button')],
+	'command palette by key, then Escape': [key('ControlOrMeta+/'), key('Escape')],
+	'Save to dialog from the main menu': [menuItem('json-export-button')],
+	'Find on canvas from the main menu': [menuItem('search-menu-button')],
 	'two rectangles, settings kept for the second': [tool('rectangle'), pick('#e03131'), radio('stroke-width', 2), drag(300, 200, 500, 350), tool('rectangle'), drag(700, 300, 900, 500)],
 };
 
 async function canvases(page: Page): Promise<Record<string, Buffer>> {
-	const urls = await page.evaluate(() => Object.fromEntries(['static', 'interactive'].map((kind) => [kind, document.querySelector<HTMLCanvasElement>(`canvas.excalidraw__canvas.${kind}`)!.toDataURL('image/png')])));
+	const urls = await page.evaluate(() => {
+		const found = Object.fromEntries(['static', 'interactive'].map((kind) => [kind, document.querySelector<HTMLCanvasElement>(`canvas.excalidraw__canvas.${kind}`)!.toDataURL('image/png')]));
+		const preview = document.querySelector<HTMLCanvasElement>('.ImageExportModal__preview__canvas canvas');
+		return preview ? { ...found, preview: preview.toDataURL('image/png') } : found;
+	});
 	return Object.fromEntries(Object.entries(urls).map(([kind, url]) => [kind, Buffer.from(url.split(',')[1]!, 'base64')]));
 }
 
@@ -145,6 +173,25 @@ async function run(url: string, steps: readonly Step[], shot?: string): Promise<
 	}
 }
 
+/** Element and group ids are random draws, so each is replaced by its order of first appearance wherever the elements name it. */
+function canonicalIds(elements: Record<string, unknown>[]): Record<string, unknown>[] {
+	const names = new Map<string, string>();
+	const name = (id: unknown, kind: string) => typeof id === 'string' && !names.has(id) && names.set(id, `${kind}${names.size}`);
+	for (const el of elements) {
+		name(el.id, 'element');
+		for (const group of (el.groupIds as string[] | undefined) ?? []) name(group, 'group');
+	}
+	const swap = (value: unknown): unknown => (typeof value === 'string' ? (names.get(value) ?? value) : Array.isArray(value) ? value.map(swap) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, swap(v)])) : value);
+	return elements.map((el) => swap(el) as Record<string, unknown>);
+}
+
+/** The stored fields that differ, element by element: `field old->new`, or the element counts. */
+function storedFields(a: string | null, b: string | null): string {
+	const [xs, ys] = [a, b].map((s) => canonicalIds(JSON.parse(s ?? '[]') as Record<string, unknown>[]));
+	if (xs!.length !== ys!.length) return `${xs!.length} elements -> ${ys!.length}`;
+	return xs!.flatMap((x, i) => Object.keys({ ...x, ...ys![i] }).filter((k) => k !== 'id' && k !== 'updated' && JSON.stringify(x[k]) !== JSON.stringify(ys![i]![k])).map((k) => `#${i} ${k} ${JSON.stringify(x[k])}->${JSON.stringify(ys![i]![k])}`)).join(', ');
+}
+
 const only = process.env.ONLY;
 const shots = process.env.SHOTS !== '0';
 await mkdir(out, { recursive: true });
@@ -156,12 +203,14 @@ for (const [name, steps] of Object.entries(JOURNEYS)) {
 	const old = await run(oldUrl, steps, shots ? join(out, `${slug}-original.png`) : undefined);
 	const port = await run(newUrl, steps, shots ? join(out, `${slug}-port.png`) : undefined);
 	const diffs = ['static', 'interactive'].map((kind) => differ(old.canvases[kind]!, port.canvases[kind]!));
-	const strip = (s: string | null) => JSON.stringify((JSON.parse(s ?? '[]') as Record<string, unknown>[]).map(({ id, updated, ...rest }) => rest));
-	const stored = strip(old.storage) === strip(port.storage) ? 'same' : 'differs';
-	if (diffs.some((d) => d !== 0)) failed++;
+	const preview = old.canvases.preview || port.canvases.preview ? (old.canvases.preview && port.canvases.preview ? differ(old.canvases.preview, port.canvases.preview) : 'missing') : null;
+	const strip = (s: string | null) => JSON.stringify(canonicalIds(JSON.parse(s ?? '[]') as Record<string, unknown>[]).map(({ id, updated, ...rest }) => rest));
+	const stored = strip(old.storage) === strip(port.storage) ? 'same' : `differs (${storedFields(old.storage, port.storage)})`;
+	if (diffs.some((d) => d !== 0) || (preview !== null && preview !== 0)) failed++;
 	const missing = `${old.missing}/${port.missing}`;
-	rows.push(`| ${name} | ${diffs[0]} | ${diffs[1]} | ${stored} | ${missing} |`);
-	console.log(`${name}: static ${diffs[0]}, interactive ${diffs[1]}, stored elements ${stored}, controls missing (original/port) ${missing}`);
+	const shownPreview = preview === null ? '' : `, export preview ${preview}`;
+	rows.push(`| ${name} | ${diffs[0]} | ${diffs[1]}${shownPreview} | ${stored} | ${missing} |`);
+	console.log(`${name}: static ${diffs[0]}, interactive ${diffs[1]}${shownPreview}, stored elements ${stored}, controls missing (original/port) ${missing}`);
 	if (diffs.some((d) => d !== 0)) {
 		await writeFile(join(out, `${slug}-static-original.png`), old.canvases.static!);
 		await writeFile(join(out, `${slug}-static-port.png`), port.canvases.static!);

@@ -914,3 +914,109 @@ font picker have no `data-mm-part` and no captured content. Their triggers exist
 declared state (`@if (rg2 === ...)`, `@if (dsN)`); convert's reveal pass (`src/convert/reveal.ts` `candidates`, run on
 the page as loaded) never sees them, and #775's nested capture descends only into reveals written in place. Capturing
 them needs the reveal pass to run inside each toggle state and declared state, on the controls that state added.
+
+## 2026-12-03: check on `/` section by section, and the panels, dialogs and editing that were still inert
+
+**What check says, one section at a time.** The full check on `/` takes over two hours, most of it the slow-network
+timing, so it ran in sections, each through the machine's job queue, on the port as it stood at `4b5101a9` (original
+on 4560, port on 4561, the same `--block` list as above). Every section is a partial run (`--route /`), so none is an
+overall green.
+
+| Section | Command (after `check ... --route /`) | Verdict | Time |
+| --- | --- | --- | --- |
+| Drawing | `--only drawing --no-cache` | pass: `"verdict": "same", "differs": 0` | 11 s |
+| Embeds | `--only embeds` | pass | about 1 min once admitted |
+| Coverage | `--only coverage` | 4 of 4 old routes present | 1 s |
+| Widget probes | `--only probes` | fail: 35 differences (behaviour 9, css 16, a11y 5, rendered 5) | 2 min |
+| Everything else but load | `--no-load --no-slow-network --no-probes --no-embeds --no-psi --no-waste --no-nav-timing` | fail: 822 differences | 29 min |
+| Page load and slow network | not run again | (the first pass: score 55 -> 99; 115 min for the slow network) | |
+
+The 822 differences of the long section, by dimension: behaviour 676, css 52, rendered 40, a11y 28, motion 21,
+visual 2, responsiveness 2, i18n 1. http, auth, seo, assets, network, data and weight pass. JS on the wire 1,940 kB ->
+339 kB, run at load 560 kB -> 214 kB. What they are, largest first:
+
+1. **The language picker (200 behaviour differences).** Choosing "id-ID" redraws the whole interface in Indonesian on
+   the original; the port has one language. The page's text comes from the capture, so a second language needs its own
+   capture per locale (a convert question, not a port fix).
+2. **Taps on phones (154).** Every toolbar button answers a mouse click but not a tap on the iPhone and Android rows,
+   and the 390 px layout differs (40 rendered differences, all on the phone): Excalidraw draws a different interface
+   for a phone (its `formFactor`), and convert captured the desktop one. The phone capture and pointer type are the
+   gap; the port's toolbar handler is `click`.
+3. **Popovers inside the panel (about 120: Stroke, Background, arrowheads, font picker, Text color).** Not captured
+   yet; another worker owns this in convert.
+4. **Live collaboration, Library (about 50).** The collaboration dialog and the library sidebar open on the original;
+   both need backends this port blocks, and neither was declared as a state.
+5. **Focus.** The original focuses the editor's container on load and after a tool is chosen (App's `focusContainer`);
+   the port left focus on the body. Fixed below.
+6. **Menus open modal (the zoom menu's probes: `aria-hidden` on the rest of the page).** `parts/radix/dropdown-menu.ts`,
+   another worker's.
+7. **css: the 450 px and 380 px breakpoints, `unicode-bidi` on `html`, the Excalidraw+ link 18 px to the right at
+   1440 px.** The desktop screenshot at 1280 px is the same on both; the two visual differences are the phone and the
+   450 px width. The welcome screen draws in Excalifont on both in this run (no serif fallback seen).
+8. **motion (21):** the Help, Save to and Live collaboration dialogs fade in on the original
+   (`Modal__content_fade-in`, `Modal__background__fade-in`) and appear at once on the port: the dialogs are declared
+   states, which mount without their entry animation.
+9. **responsiveness (2):** the first press of Text and Eraser on a phone at 4x CPU, 40 ms -> 60 ms and 33 ms -> 59 ms.
+
+**New declared states.** `lib/site/states.json` now declares 15 states; convert reports each:
+
+| State | Steps replayed on the original | What convert recorded |
+| --- | --- | --- |
+| `text-selected` | Text, a click at (500, 400), type "Hello" into the text box, Escape | 8 changes (the text's panel) |
+| `shapes-selected` | a rectangle, an ellipse and a diamond, then a box around all three | 7 changes (Align, Distribute, Group) |
+| `link-open` | a rectangle, then Add link | 9 changes (the link editor) |
+| `reset-canvas-open` | main menu, Reset the canvas | the confirmation, after the page root |
+| `save-to-open` | main menu, Save to... | the Save to dialog, after the page root |
+| `command-palette-open` | main menu, Command palette | the palette, after the page root |
+| `find-on-canvas-open` | main menu, Find on canvas | 2 changes (the docked search sidebar) |
+| `scrolled-away` | a rectangle, the hand tool, a drag of 1,100 px | 9 changes (Scroll back to content) |
+
+One `shapes-selected` arm serves every selection of several rectangles, diamonds or ellipses and every group of them:
+the panel's Align, Distribute, Group and Ungroup buttons are in it, and their `hidden` follows each action's predicate
+(IconButton's `hidden` and its classes), as on the original. A selection that mixes shapes with lines, arrows or text
+shows no panel (not declared).
+
+**What the editor does with them.**
+
+- `parts/excalidraw/arrange.ts`: the performs and keys of `actionAlign.tsx` (six alignments, Cmd/Ctrl+Shift with an
+  arrow), `actionDistribute.tsx` (Alt+H, Alt+V) and `actionGroup.tsx` (group, ungroup, Cmd/Ctrl+G and Shift), copied out
+  because the files render buttons in JSX. A press or a box now selects whole groups
+  (`getSelectionStateForElements`, `selectGroupsForSelectedElements` from the vendored `App.selection.ts`).
+- The panel stays through a drag of the selection, as LayerUI keeps it (`showSelectedShapeActions` decides alone).
+- `parts/excalidraw/hyperlink.ts`: actionLink (the panel's Add link and Cmd/Ctrl+K) opens the link editor over the
+  element where `getCoordsForPopover` puts it, with the input focused and selected; Enter or Escape stores the
+  normalized link (`handleSubmit`) and closes it. The editor's info view, shown after a submit on the original, was not
+  captured, so the port closes the popup there.
+- `parts/excalidraw/dialogs.ts`: Save to, Command palette (also Cmd/Ctrl+/ and Cmd/Ctrl+Shift+P) and Reset the canvas
+  (also Cmd/Ctrl+Delete) open and close like Help; the confirmation's Confirm runs `actionClearCanvas`'s perform, Cancel
+  closes. Find on canvas opens the docked sidebar on its search tab with the input focused; its close button closes it.
+- `parts/excalidraw/clipboard.ts`: copy, cut and paste of elements: App.clipboard's `onCopy`, `onCut` and
+  `pasteFromClipboard`, `actionCut`'s keyTest (Cmd/Ctrl+X goes through the system clipboard, not the cut event, as on
+  the original), and `addElementsFromPasteOrLibrary` with `duplicateAtSceneCoords`. `clipboard.ts` itself cannot be
+  vendored: through `data/blob.ts` it reaches `data/image.ts`, whose `png-chunks-encode` uses `crc-32`, and Markless's
+  browser build rejects `crc-32`'s guarded `Buffer` (`MARKLESS_NODE_IN_BROWSER`). Its element functions
+  (`serializeAsClipboardJSON`, `copyTextToSystemClipboard`, `parseClipboard`'s JSON branch) are copied out instead.
+  Pasting plain text as a text element, images and embeds are not ported.
+- `parts/excalidraw/storage.ts`: excalidraw-app's `syncData`: when the tab is shown or focused and another tab saved
+  later (`isBrowserStorageStateNewer`), its scene replaces this one, not recorded for undo.
+- Scroll back to content: componentDidUpdate's `scrolledOutside` (nothing in view though something could be) shows the
+  button; a press runs `getScrollToContentState`.
+- Focus: the container is focused once the editor starts (the app mounts with `autoFocus`) and after a tool is chosen
+  from the toolbar (setActiveTool's `focusContainer`). By hand, with Playwright on both: focus after load, after Help
+  from the footer, after Escape, after choosing Rectangle and in the search sidebar is the same element on both pages.
+- The tool's look is written again on every frame, since an `@if` arm Markless renders again holds its captured
+  attributes (the welcome screen came back after Reset the canvas until then).
+
+**Export image's contents are still not wired.** Its preview needs `exportScene` from `scene/export.ts`, which imports
+`data/image.ts` (the same `crc-32`) and `fonts/Fonts.ts`, whose subsetting reaches the Emscripten woff2 bindings
+(`subset/woff2/woff2-bindings.ts`, with `process`, `require` and `__dirname` in their Node branch). Markless's browser
+build stops on both (`MARKLESS_NODE_IN_BROWSER`, `@markless/bundler` `browser-node-guard`). The same holds for loading
+every font family through the engine's `Fonts`, so the font family buttons stay inert.
+
+**The text `versionNonce`.** Measured, not fixed. Element versions are equal on both pages; the nonces are draws from
+the engine's seeded `Random` (`Date.now()` frozen), so a nonce's place in that sequence says how many draws came before
+it. After the click that starts a text both pages are at draw 2; the first typed letter takes 4 draws on the original and
+3 on the port, every later letter 2 on both. The link, paste and Fill-row journeys show the same single extra draw on the
+original. A key press, a canvas click and typing into a plain input draw the same on both pages, so the extra draw
+belongs to something the original runs once on these paths (the text editor's first change, the link editor) that the
+port does not; it is not pinned down.

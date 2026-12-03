@@ -68,6 +68,7 @@ export function paint(ed: Editor): void {
 		frameToHighlight: state.frameToHighlight,
 	});
 	ed.host.visibleElements = visibleElements;
+	ed.host.hasRenderableElements = elementsMap.size > 0;
 	const allElementsMap = scene.getNonDeletedElementsMap();
 	e.renderStaticScene({ canvas: ed.canvas, rc: ed.rc, scale, elementsMap, allElementsMap, visibleElements, appState: state, renderConfig: staticConfig(ed, scale, state.gridModeEnabled === true) });
 	if (newElementCanvasElement) {

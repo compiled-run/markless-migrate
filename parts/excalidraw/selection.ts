@@ -117,7 +117,7 @@ function dragSelection(ed: Editor, press: Press, event: PointerEvent, pointer: {
 	return false;
 }
 
-/** handleBoxSelectionOnPointerMove (no groups, no line editor). */
+/** handleBoxSelectionOnPointerMove (no line editor). */
 function boxSelect(ed: Editor, press: Press, event: PointerEvent): void {
 	const { e, scene } = ed;
 	if (ed.state.activeTool.type !== 'selection') return;
@@ -130,9 +130,9 @@ function boxSelect(ed: Editor, press: Press, event: PointerEvent): void {
 		if (!within.length) ids[press.hit.element.id] = true;
 		else delete ids[press.hit.element.id];
 	}
+	const prev = reuse ? ed.state : { ...ed.state, selectedGroupIds: {}, editingGroupId: null };
 	setState(ed, {
-		...(reuse ? {} : { selectedGroupIds: {}, editingGroupId: null }),
-		selectedElementIds: e.makeNextSelectedElementIds(ids, ed.state),
+		...e.selectGroupsForSelectedElements({ editingGroupId: prev.editingGroupId, selectedElementIds: ids }, elements, prev, ed.host),
 		selectedLinearElement: within.length === 1 && e.isLinearElement(within[0]) ? new e.LinearElementEditor(within[0], scene.getNonDeletedElementsMap()) : null,
 	});
 }

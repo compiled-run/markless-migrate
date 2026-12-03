@@ -1,12 +1,15 @@
 // Excalidraw's editor on its own React-free engine: what App.tsx does between the page's events and the engine (tools, pointer sessions, keys,
 // rendering), with each tool's glue in its own module. The engine is a module the site loads when the canvases are shown.
 import type { Part } from '../index.ts';
+import { arrangeActions, arrangeForButton, showArrange } from './arrange.ts';
 import { dialogClick, dialogKey } from './dialogs.ts';
 import { eraserDown } from './eraser.ts';
 import { applyForTool, keepCursor, setCursor } from './cursor.ts';
 import { finalize } from './finalize.ts';
 import { freedrawDown } from './freedraw.ts';
 import { capture, commit, startHistory, travel } from './history.ts';
+import { cut, cutForKey, pasteShortcut, startClipboard } from './clipboard.ts';
+import { isLinkButton, linkForKey, linkKey, openLink, showLink } from './hyperlink.ts';
 import { panStart } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
 import { actionForKey, fitForKey, menuClick, menuInput, runAction, showMenus, zoomToFit } from './menus.ts';
@@ -16,7 +19,7 @@ import { showHint } from './hints.ts';
 import { hitsCommonBounds, hoverCursor, selectionDown } from './selection.ts';
 import { createGeneric, dragGeneric, finishGeneric } from './shape.ts';
 import { coords, ENGINE_NAMES, gridSize, setState, showDeclared, type Editor, type Engine, type Press, type Session } from './state.ts';
-import { restoreSaved, startSaving } from './storage.ts';
+import { restoreSaved, startSaving, startTabSync } from './storage.ts';
 import { textDown } from './text.ts';
 import { followSystem, isThemeKey, showTheme, toggleTheme } from './theme.ts';
 import { setActiveTool, showTool, toggleLock, toolForKey, TOOLS } from './toolbar.ts';
@@ -153,6 +156,11 @@ function deleteSelection(ed: Editor): void {
 	ed.repaint();
 }
 
+/** componentDidUpdate's scrolledOutside: nothing drawn is in view though something could be (not while text is edited); the button scrolls back. */
+function showScrolledOutside(ed: Editor): void {
+	showDeclared(ed, 'scrolled-away', !ed.state.editingTextElement && !ed.host.visibleElements.length && ed.host.hasRenderableElements === true);
+}
+
 /** The selection's panel: the declared state for the selected type on, every other selection state off. */
 function showSelection(ed: Editor): void {
 	const name = selectionState(ed);
@@ -160,7 +168,10 @@ function showSelection(ed: Editor): void {
 	for (const shown of [...ed.shown]) if (shown.endsWith('-selected') && shown !== name) showDeclared(ed, shown, false);
 	if (name) showDeclared(ed, name, true);
 	// Markless renders the state's panel after this event; its controls then show the values.
-	if ([...ed.shown].join() !== before) requestAnimationFrame(() => showProperties(ed));
+	if ([...ed.shown].join() !== before) requestAnimationFrame(() => {
+		showProperties(ed);
+		showArrange(ed);
+	});
 }
 
 /** App.tsx's onKeyDown for what this editor has: finalize (Escape, Enter), delete, deselect, the lock (Q) and the tool keys. */
@@ -168,6 +179,11 @@ function keyDown(ed: Editor, event: KeyboardEvent): boolean {
 	const { e, state } = ed;
 	const key = event.key.toLowerCase();
 	if (dialogKey(ed, event)) return true;
+	// The paste event that follows does the paste; the key only says whether it is plain.
+	if (event[e.KEYS.CTRL_OR_CMD as 'metaKey' | 'ctrlKey'] && key === e.KEYS.V) {
+		pasteShortcut(event);
+		return false;
+	}
 	if (event[e.KEYS.CTRL_OR_CMD as 'metaKey' | 'ctrlKey'] && (key === 'z' || (key === 'y' && !event.shiftKey))) {
 		travel(ed, key === 'y' || event.shiftKey ? 'redo' : 'undo');
 		return true;
@@ -181,7 +197,12 @@ function keyDown(ed: Editor, event: KeyboardEvent): boolean {
 		toggleTheme(ed);
 		return true;
 	}
-	const action = actionForKey(ed, event) ?? propertyForKey(ed, event);
+	if (linkForKey(ed, event)) return openLink(ed);
+	if (cutForKey(ed, event)) {
+		cut(ed, null);
+		return true;
+	}
+	const action = actionForKey(ed, event) ?? propertyForKey(ed, event) ?? Object.values(ed.arrange).find((a) => a.keyTest?.(event, state, ed.scene.getNonDeletedElements(), ed.host));
 	if (action) {
 		runAction(ed, action);
 		return true;
@@ -249,6 +270,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		state: { ...e.getDefaultAppState() },
 		pendingErasure: new Set(),
 		properties: propertyActions(e),
+		arrange: arrangeActions(e),
 		shown: new Set(),
 		deleteSelection: () => deleteSelection(ed),
 		repaint: () => {
@@ -258,6 +280,9 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 			ed.frame ??= requestAnimationFrame(() => {
 				ed.frame = undefined;
 				paint(ed);
+				showScrolledOutside(ed);
+				// An @if arm Markless rendered again holds its captured attributes: the tool's look is written again.
+				showTool(ed);
 				keepCursor(ed);
 				showHint(ed);
 				showZoom(ed);
@@ -265,6 +290,8 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 				showMenus(ed);
 				showSelection(ed);
 				showProperties(ed);
+				showArrange(ed);
+				showLink(ed);
 			});
 		},
 		toolChanged: () => showState(ed),
@@ -287,12 +314,16 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	await document.fonts.load('20px Excalifont').catch(() => []);
 	layout(ed);
 	startSaving(ed);
+	startTabSync(ed);
+	startClipboard(ed);
 	if (localStorage.getItem(e.STORAGE_KEYS.LOCAL_STORAGE_THEME) === 'system') followSystem(ed);
 	showState(ed);
 	// App.tsx applies a tool's cursor when the tool changes or the pointer moves, not to the tool a reload restores.
 	setCursor(ed, '');
 	ed.repaint();
 	interactive.addEventListener('pointermove', (event) => hover(ed, event));
+	// componentDidMount's focusContainer: the app is mounted with autoFocus.
+	container.focus();
 	new ResizeObserver(() => {
 		layout(ed);
 		paint(ed);
@@ -346,11 +377,28 @@ export function editor(load: () => Promise<Engine>): Part {
 		click(target, event) {
 			const panelEditor = editorOf(target);
 			if (panelEditor && panelClick(panelEditor, target, event)) return true;
+			if (panelEditor && isLinkButton(panelEditor, target)) {
+				openLink(panelEditor);
+				return true;
+			}
+			const arrangeButton = panelEditor && target.closest('.selected-shape-actions button[aria-label]');
+			const arranged = arrangeButton && arrangeForButton(panelEditor, arrangeButton);
+			if (arranged) {
+				runAction(panelEditor, arranged);
+				return true;
+			}
 			const menuEditor = pageEditor(target);
 			const dialog = menuEditor && dialogClick(menuEditor, target);
 			if (dialog) return !dialog.close;
 			const chosen = menuEditor && menuClick(menuEditor, target);
 			if (chosen) return !chosen.close;
+			const back = target.closest('button.scroll-back-to-content');
+			const backEditor = back && editorOf(back);
+			if (backEditor) {
+				setState(backEditor, backEditor.e.getScrollToContentState(backEditor.scene.getNonDeletedElements(), backEditor.state));
+				backEditor.repaint();
+				return true;
+			}
 			const step = target.closest('button[data-testid="button-undo"], button[data-testid="button-redo"]');
 			const stepEditor = step && editorOf(step);
 			if (step && stepEditor) {
@@ -364,6 +412,8 @@ export function editor(load: () => Promise<Engine>): Part {
 			if (name === 'lock') toggleLock(ed);
 			else if (TOOLS[name]) setActiveTool(ed, name);
 			else return false;
+			// setActiveTool's focusContainer when the pressed tool icon has the focus.
+			ed.container.focus();
 			return true;
 		},
 		shortcut(target, event) {
@@ -376,6 +426,8 @@ export function editor(load: () => Promise<Engine>): Part {
 			return ed ? panelInput(ed, target) || menuInput(ed, target) : false;
 		},
 		keydown(target, event) {
+			const linkEditor = editorOf(target);
+			if (linkEditor && linkKey(linkEditor, target, event)) return true;
 			const ed = target.closest('.Modal') ? pageEditor(target) : undefined;
 			return ed !== undefined && event.key === 'Escape' && dialogKey(ed, event);
 		},
