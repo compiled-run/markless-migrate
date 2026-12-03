@@ -1020,3 +1020,53 @@ it. After the click that starts a text both pages are at draw 2; the first typed
 original. A key press, a canvas click and typing into a plain input draw the same on both pages, so the extra draw
 belongs to something the original runs once on these paths (the text editor's first change, the link editor) that the
 port does not; it is not pinned down.
+
+**Proof.** `deploy/excalidraw/compare-panel.ts` now runs 60 journeys (original on 4560, port on 4561, 1280x800, clock,
+`Math.random` and `crypto.getRandomValues` frozen the same way, 1,024,000 pixels per canvas, threshold 0.1). It also
+compares Export image's preview canvas when either page shows one, names the stored fields that differ, and gives
+element and group ids (random draws) by order of first appearance. **49 match exactly** (both canvases 0 pixels, same
+stored elements); 3 more match in pixels and differ only in the text or link `versionNonce` described above. The new
+ones:
+
+| Input | Static | Interactive | Stored elements |
+| --- | --- | --- | --- |
+| three shapes box-selected; Align left / Center vertically / Distribute horizontally from the panel | 0 / 0 / 0 | 0 / 0 / 0 | same |
+| three shapes box-selected; Cmd/Ctrl+Shift+Up | 0 | 0 | same |
+| two rectangles grouped from the panel, then dragged together | 0 | 0 | same |
+| two rectangles grouped by key, ungrouped from the panel, one dragged | 0 | 0 | same |
+| an arrow from inside a rectangle, then the rectangle moved (the arrow follows) | 0 | 0 | same |
+| a rectangle; Reset the canvas; Confirm / Cancel | 0 / 0 | 0 / 0 | same |
+| a rectangle panned out of view; Scroll back to content | 0 | 0 | same |
+| a rectangle cut (Cmd/Ctrl+X) and pasted at the pointer | 0 | 0 | same |
+| Command palette from the menu / by Cmd/Ctrl+/ then Escape; Save to; Find on canvas | 0 | 0 | same |
+| text typed, then very large from the text's panel; a link added from the panel | 0 / 0 | 0 / 0 | `versionNonce` only |
+| a rectangle copied (Cmd/Ctrl+C) and pasted at the pointer | 417 | 0 | the copy's `seed` and `versionNonce` |
+| Export image from the menu (empty scene) / after a rectangle | 0 / 0, preview 400 / sizes differ | 0 | same |
+
+The paste row is the same single extra draw: the copy's seed is the original's next draw, so its roughness differs by
+417 pixels. The export rows are the unwired preview (the port's preview canvas stays as captured). The Fill rows (3)
+and Preferences, Toggle grid (1) are unchanged and remain other workers' gaps. Whole-page screenshots of every journey
+are in `~/reports/excalidraw-port/`; for the new dialogs and panels the two pages' screenshots are pixel for pixel the
+same (Reset confirm, Command palette, Save to, the selection panel for three shapes, the text's panel, the grouped
+drag, cut and paste), except Find on canvas (19,733 pixels: the original moves the toolbar, the menu button row and the
+footer left by the sidebar's width, which the declared state does not record) and the link journey (1,554 pixels: after
+Enter the original shows the link editor's info view, which was not captured, and the port closes the popup). By hand with Playwright, focus after
+load, after Help from the footer, after Escape, after choosing a tool and in the search sidebar lands on the same
+element on both pages.
+
+**Still missing, most important first.**
+
+1. Text inside a shape (double click on a shape or a text with the selection tool): the bound-text path of AppText's
+   `startTextEditing` and textWysiwyg's container layout are not copied out yet.
+2. The context menu (right click). A declared state cannot press the right button: `src/convert/declared-states.ts`
+   `DeclaredStep` is a drag or one of check's journey steps, and `src/check/journeys.ts` `Step` has no right click
+   (check's own context menu probe does right-click), so the menu's markup is never captured.
+3. Export image's preview and file buttons, Save to's Save to disk, Open, image insert and pasting images: each needs
+   `scene/export.ts`, `data/blob.ts` or `fonts/Fonts.ts`, which reach `crc-32` (a `Buffer` guarded by
+   `typeof Buffer !== 'undefined'`) and Emscripten's Node branch in `subset/woff2/woff2-bindings.ts`;
+   `@markless/bundler`'s `browser-node-guard` stops the build on both (`MARKLESS_NODE_IN_BROWSER`).
+4. The phone layout and taps (the 390 px capture, `pointerType` touch), pinch zoom on touch screens, the language
+   picker (a capture per locale), the docked sidebar's shift of the toolbar, the dialogs' fade-in.
+5. Command palette and Find on canvas open and close but do not search; panels for a selection that mixes shapes with
+   lines, arrows or text are not declared; the link editor's info view is not captured.
+6. The single extra draw from the engine's seeded `Random` on the original's text, link and paste paths.

@@ -108,6 +108,8 @@ export function showDeclared(ed: Editor, name: string, on: boolean): void {
 	if (on) ed.shown.add(name);
 	else ed.shown.delete(name);
 	ed.container.dispatchEvent(new CustomEvent('mmstate', { bubbles: true, detail: { name, on } }));
+	// The @if arms Markless renders for the change hold their captured attributes until the editor writes its state into them again.
+	requestAnimationFrame(() => ed.repaint());
 }
 
 export const setState = (ed: Editor, next: AppState): void => {
