@@ -82,6 +82,36 @@ in one arm for the states that show it alike. A style declaration the old page's
 sized to the viewport) is not a state of the control: a declaration whose value differs between the page's desktop
 and phone captures, and is the same in every state of the control, is left out of what the control's state writes.
 
+Some markup only appears after input convert cannot guess: a properties panel shown once a shape is drawn on a canvas
+and selected, a dialog a plain menu item opens. A part never adds page nodes, so the site declares such states in
+`lib/site/states.json`, each with a name and the steps that reach it from a fresh load:
+
+```json
+[
+	{ "name": "shape-selected", "routes": "^/$", "steps": [
+		{ "action": "click", "target": { "role": "button", "name": "Rectangle", "nth": 0 } },
+		{ "action": "drag", "from": { "x": 300, "y": 450 }, "to": { "x": 500, "y": 600 } }
+	] },
+	{ "name": "export-open", "steps": [
+		{ "action": "click", "target": { "role": "button", "name": "Menu", "nth": 0 } },
+		{ "action": "click", "target": { "role": "menuitem", "name": "Export image", "nth": 0 } }
+	] }
+]
+```
+
+A step is one of `check`'s journey steps (`click`, `press`, `hover`, `fill` and the rest, on a control found by role,
+accessible name and occurrence, replayed by check's own code), or a `drag` in viewport pixels at the desktop viewport
+(1280 by 800): pointer down at `from`, `steps` moves (12 when absent) to `to`, pointer up, as the drawing journey drags.
+`routes` is a pattern over the route; a state without it is declared on every route. Convert loads the route, replays
+the steps and compares the page with how it loaded, as it does for a control's states: an element whose attributes or
+text the state changed binds them to the state, and children the state added are written where they mounted, shown
+only in the state, while the ones it removed are shown only outside it. What the state added at the end of the body (a
+dialog portaled there) is written after the page root, shown only in the state. A step that fails fails the route's
+capture, naming the state and the step; a state that changes nothing is logged. Each state is a `state(false)` of the
+page; a part sets it by dispatching `mmstate` from inside the page root:
+`el.dispatchEvent(new CustomEvent('mmstate', { bubbles: true, detail: { name: 'shape-selected', on: true } }))`. A
+change another state already binds on the same attribute (a tool group's) is left to that state and logged.
+
 Each page links a cut copy of the old stylesheets: a rule stays when every class and id one of its selectors needs is
 a word the page can hold. Those words come from the page's markup and code (its module, the Document, `lib/`), and
 from what the old page showed beyond that first screen, as convert recorded it: the documents captured at the other
