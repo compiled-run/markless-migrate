@@ -164,6 +164,7 @@ export function mergeBindings(a: Binding | undefined, b: Binding | undefined): B
 		...(a.wrap || b.wrap ? { wrap: b.wrap ?? a.wrap } : {}),
 		...(a.omit || b.omit ? { omit: [...(a.omit ?? []), ...(b.omit ?? [])] } : {}),
 		...(a.inserts || b.inserts ? { inserts: [...(a.inserts ?? []), ...(b.inserts ?? [])] } : {}),
+		...(a.when && b.when ? { when: `(${a.when}) && (${b.when})` } : a.when || b.when ? { when: (a.when ?? b.when)! } : {}),
 	};
 }
 

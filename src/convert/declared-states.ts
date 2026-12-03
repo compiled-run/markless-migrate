@@ -1,0 +1,151 @@
+// Page states only scripted input reaches (a shape drawn and selected on a canvas, a dialog a menu item opens), declared
+// by the site in lib/site/states.json: each is replayed on the old page and recorded as a dependent's states are.
+import { createHash } from 'node:crypto';
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { Browser, Page } from 'playwright';
+import { openPage } from '../check/browser.ts';
+import { finishAnimations } from '../check/capture.ts';
+import type { DrawingJourney } from '../check/drawing-compare.ts';
+import { loadPage } from '../check/infrastructure.ts';
+import { describeStep } from '../check/journeys-compare.ts';
+import { perform, type Step } from '../check/journeys.ts';
+import { VIEWPORTS } from '../check/types.ts';
+import { captureEnv } from './capture-env.ts';
+import { documentWords, newWords } from './reached-words.ts';
+import { writeRecording } from './recording-file.ts';
+import { dependentMarkup, dependentsOf, keepLoaded, loadedSigs, snapshot, type Dependent } from './toggles.ts';
+
+/** A drag in viewport pixels at the desktop viewport, as the drawing journey drags: down at `from`, `steps` moves to `to`, up. */
+export type DragStep = { readonly action: 'drag' } & Pick<DrawingJourney, 'from' | 'to'> & { readonly steps?: number };
+
+/** A step of a declared state: one of check's journey steps (a control found by role, name and occurrence), or a drag. */
+export type DeclaredStep = Step | DragStep;
+
+export interface DeclaredState {
+	/** What the port's parts set it by (the `mmstate` event's `name`). */
+	readonly name: string;
+	/** The routes it is declared on, as a pattern over the route; every route when absent. */
+	readonly routes?: string;
+	readonly steps: readonly DeclaredStep[];
+}
+
+/** One declared state as the old page showed it after its steps, against the page as it loaded. */
+export interface CapturedState {
+	readonly name: string;
+	/** Elements whose attributes, text or children differ: `off` as loaded, `on` in the state. */
+	readonly dependents: readonly Dependent[];
+	/** What the state added at the end of the body (a dialog portaled there), in order. */
+	readonly layers: readonly string[];
+}
+
+export interface StatesCapture {
+	readonly route: string;
+	readonly states: readonly CapturedState[];
+	/** The class and id words the document held in a state that it did not hold at load. */
+	readonly reached?: readonly string[];
+}
+
+const DRAG_STEPS = 12;
+
+/** The states the site declares (lib/site/states.json), checked for shape; none when the file is absent. */
+export async function readDeclaredStates(app: string): Promise<DeclaredState[]> {
+	const text = await readFile(join(app, 'lib', 'site', 'states.json'), 'utf8').catch(() => undefined);
+	if (text === undefined) return [];
+	const list = JSON.parse(text) as unknown;
+	if (!Array.isArray(list)) throw new Error('lib/site/states.json: not a list of states');
+	const names = new Set<string>();
+	for (const s of list as DeclaredState[]) {
+		if (typeof s?.name !== 'string' || !s.name) throw new Error('lib/site/states.json: a state has no name');
+		if (names.has(s.name)) throw new Error(`lib/site/states.json: "${s.name}" is declared twice`);
+		names.add(s.name);
+		if (!Array.isArray(s.steps) || !s.steps.length) throw new Error(`lib/site/states.json: "${s.name}" has no steps`);
+		for (const step of s.steps) {
+			if (step.action === 'drag' ? !(Number.isFinite(step.from?.x) && Number.isFinite(step.from?.y) && Number.isFinite(step.to?.x) && Number.isFinite(step.to?.y)) : typeof step.target?.role !== 'string' || typeof step.target?.name !== 'string') throw new Error(`lib/site/states.json: "${s.name}" has a step that is neither a drag with from and to nor a step with a target`);
+			if (step.action !== 'drag' && step.target.structure) throw new Error(`lib/site/states.json: "${s.name}" finds a control by structure, which convert cannot`);
+		}
+	}
+	return list as DeclaredState[];
+}
+
+/** The declared states whose `routes` match the route. */
+export const statesOn = (states: readonly DeclaredState[], route: string): DeclaredState[] => states.filter((s) => s.routes === undefined || new RegExp(s.routes).test(route));
+
+const describe = (step: DeclaredStep) => (step.action === 'drag' ? `drag from (${step.from.x}, ${step.from.y}) to (${step.to.x}, ${step.to.y})` : describeStep(step));
+
+async function replay(page: Page, step: DeclaredStep): Promise<void> {
+	if (step.action === 'drag') {
+		await page.mouse.move(step.from.x, step.from.y);
+		await page.mouse.down();
+		await page.mouse.move(step.to.x, step.to.y, { steps: step.steps ?? DRAG_STEPS });
+		await page.mouse.up();
+	} else await perform(page, step);
+	await page.waitForTimeout(150);
+	await finishAnimations(page).catch(() => {});
+}
+
+/** The body's children the page has now that it did not at load (`keepBody`), each as markup with its attributes in name order. */
+async function addedToBody(page: Page): Promise<string[]> {
+	return page.evaluate(() => {
+		const w = window as unknown as { __mmBodyKids: Element[] };
+		const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+		const value = (n: Element, a: Attr) => (a.name === 'style' && n instanceof HTMLElement ? n.style.cssText : a.value);
+		const canon = (n: Node): string => {
+			if (n.nodeType === Node.TEXT_NODE) return esc(n.textContent ?? '');
+			if (!(n instanceof Element)) return '';
+			const tag = n.tagName.toLowerCase();
+			const list = [...n.attributes].sort((a, b) => (a.name < b.name ? -1 : 1)).map((a) => ` ${a.name}="${value(n, a).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).join('');
+			return /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/.test(tag) ? `<${tag}${list}>` : `<${tag}${list}>${[...n.childNodes].map(canon).join('')}</${tag}>`;
+		};
+		const had = new Set(w.__mmBodyKids);
+		const markup = new Set(w.__mmBodyKids.map((el) => el.outerHTML));
+		// What a library adds around a layer for focus handling is not the layer; its Markless port adds its own.
+		const guard = (el: Element) => [...el.attributes].some((a) => a.name.startsWith('data-') && a.name.endsWith('focus-guard'));
+		return [...document.body.children].filter((el) => !had.has(el) && !markup.has(el.outerHTML) && !['script', 'style', 'link', 'template', 'noscript'].includes(el.tagName.toLowerCase()) && !guard(el) && !el.hasAttribute('data-mm-layer')).map(canon);
+	});
+}
+
+// The declarations are part of the key: a state declared anew is captured anew.
+const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:1:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
+
+/** Replays each declared state on a fresh load of the route at the desktop viewport and records what it changed. Cached by route and declarations. */
+export async function captureDeclaredStates(browser: Browser, origin: string, route: string, dir: string, declared: readonly DeclaredState[]): Promise<StatesCapture> {
+	const file = join(dir, `${key(route, declared)}.json`);
+	const cached = await readFile(file, 'utf8').then((text) => JSON.parse(text) as StatesCapture, () => undefined);
+	if (cached?.route === route) return cached;
+	const states: CapturedState[] = [];
+	const reached = new Set<string>();
+	for (const state of declared) {
+		const { context, page } = await openPage(browser, captureEnv(origin), VIEWPORTS[0]!);
+		try {
+			await loadPage(page, new URL(route, origin).href);
+			await page.waitForTimeout(300);
+			await finishAnimations(page).catch(() => {});
+			const atLoad = await documentWords(page);
+			const base = await snapshot(page);
+			await keepLoaded(page);
+			await page.evaluate(() => void ((window as unknown as { __mmBodyKids: Element[] }).__mmBodyKids = [...document.body.children]));
+			for (const [i, step] of state.steps.entries()) {
+				const failed = await replay(page, step).then(() => undefined, (error: Error) => error.message.split('\n')[0]!);
+				if (failed) throw new Error(`declared state "${state.name}": step ${i + 1} (${describe(step)}) failed: ${failed}`);
+			}
+			// The marks check's steps leave on what they used are this tool's, not the page's.
+			await page.evaluate(() => {
+				for (const el of document.querySelectorAll('*')) for (const a of [...el.attributes]) if (a.name.startsWith('data-markless-migrate-')) el.removeAttribute(a.name);
+			});
+			const now = await snapshot(page);
+			const found = await dependentsOf(page, [], base, [now], base);
+			const [on, off, sigs] = await Promise.all([dependentMarkup(page, found), dependentMarkup(page, found, true), loadedSigs(page, found.map((f) => f.index))]);
+			const dependents = found.map((d, k) => ({ ...sigs[k]!, states: { on: on[k]!, off: off[k]! }, ...(d.loaded ? { loaded: d.loaded } : {}) }));
+			const layers = await addedToBody(page);
+			for (const w of newWords(atLoad, await documentWords(page))) reached.add(w);
+			states.push({ name: state.name, dependents, layers });
+		} finally {
+			await context.close().catch(() => {});
+		}
+	}
+	const capture: StatesCapture = { route, states, ...(reached.size ? { reached: [...reached].sort() } : {}) };
+	await mkdir(dir, { recursive: true });
+	await writeRecording(file, JSON.stringify(capture));
+	return capture;
+}

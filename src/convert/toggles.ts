@@ -207,7 +207,7 @@ const HOLDS = '\u0001';
  * Every element's own attributes and text, and the elements it holds (by index, or markup when added since), aligned
  * to the elements the page had when this was first called: what using a control changed is where two of these differ.
  */
-async function snapshot(page: Page): Promise<string[]> {
+export async function snapshot(page: Page): Promise<string[]> {
 	return page.evaluate((holds) => {
 		const w = window as unknown as { __mmAll?: Element[]; __mmIndex?: Map<Element, number>; __mmKids?: Map<Element, Element[]> };
 		const outside = (el: Element) => !el.closest('template, [data-mm-layer]');
@@ -235,7 +235,7 @@ const ownOf = (entry: string) => entry.slice(0, entry.indexOf(HOLDS));
  * in its first state (a clock or a carousel changing on its own is not), by signature at load: the innermost, and
  * each whose children a state added, removed or replaced (a panel a tool shows), with the tags of those it held.
  */
-async function dependentsOf(page: Page, controls: readonly number[], base: readonly string[], states: readonly (readonly string[])[], restored: readonly string[]): Promise<{ index: number; sig: string; nth: number; loaded?: string[] }[]> {
+export async function dependentsOf(page: Page, controls: readonly number[], base: readonly string[], states: readonly (readonly string[])[], restored: readonly string[]): Promise<{ index: number; sig: string; nth: number; loaded?: string[] }[]> {
 	const changed = [...base.keys()].filter((i) => base[i] !== '∅' && restored[i] === base[i] && states.some((s) => s[i] !== base[i] && s[i] !== '∅'));
 	if (!changed.length) return [];
 	const holding = changed.filter((i) => states.some((s) => s[i] !== '∅' && heldOf(s[i]!) !== heldOf(base[i]!)));
@@ -265,10 +265,10 @@ async function dependentsOf(page: Page, controls: readonly number[], base: reado
 	);
 }
 
-/** The dependents' markup as the page shows them now, with which children each holder holds. */
-async function dependentMarkup(page: Page, found: readonly { readonly index: number; readonly loaded?: readonly string[] }[]): Promise<DependentState[]> {
-	return page.evaluate((found) => {
-		const w = window as unknown as { __mmAll: Element[]; __mmKids: Map<Element, Element[]> };
+/** The dependents' markup as the page shows them now, with which children each holder holds; `atLoad`: as `keepLoaded` kept them. */
+export async function dependentMarkup(page: Page, found: readonly { readonly index: number; readonly loaded?: readonly string[] }[], atLoad = false): Promise<DependentState[]> {
+	return page.evaluate(({ found, atLoad }) => {
+		const w = window as unknown as { __mmAll: Element[]; __mmKids: Map<Element, Element[]>; __mmLoaded?: Map<Element, Element> };
 		const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 		const value = (n: Element, a: Attr) => (a.name === 'style' && n instanceof HTMLElement ? n.style.cssText : a.value);
 		const canon = (n: Node): string => {
@@ -279,13 +279,45 @@ async function dependentMarkup(page: Page, found: readonly { readonly index: num
 			return /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/.test(tag) ? `<${tag}${list}>` : `<${tag}${list}>${[...n.childNodes].map(canon).join('')}</${tag}>`;
 		};
 		return found.map(({ index, loaded }) => {
-			const el = w.__mmAll[index]!;
-			const kids = w.__mmKids.get(el) ?? [];
+			const el = atLoad ? w.__mmLoaded!.get(w.__mmAll[index]!)! : w.__mmAll[index]!;
+			const kids = atLoad ? [...el.children].filter((c) => !c.closest('template, [data-mm-layer]')) : (w.__mmKids.get(el) ?? []);
 			const at = (c: Element) => (kids.includes(c) ? kids.indexOf(c) : kids.findIndex((k) => !k.isConnected && k.outerHTML === c.outerHTML));
 			const held = loaded ? [...el.children].filter((c) => !c.closest('template, [data-mm-layer]')).map((c) => (at(c) >= 0 ? at(c) : canon(c))) : undefined;
 			return { attrs: Object.fromEntries([...el.attributes].map((a) => [a.name, value(el, a)])), inner: [...el.childNodes].map(canon).join(''), ...(held ? { held } : {}) };
 		});
-	}, found);
+	}, { found, atLoad });
+}
+
+/** Keeps a copy of the body as it is now, each element of it found from the element it copies, for `dependentMarkup(…, true)` and `loadedSigs`. */
+export async function keepLoaded(page: Page): Promise<void> {
+	await page.evaluate(() => {
+		const w = window as unknown as { __mmLoaded?: Map<Element, Element> };
+		const copy = document.body.cloneNode(true) as HTMLElement;
+		const now = [...document.body.querySelectorAll('*')];
+		const kept = [...copy.querySelectorAll('*')];
+		w.__mmLoaded = new Map(now.map((el, i) => [el, kept[i]!]));
+		(w as unknown as { __mmLoadedBody: Element }).__mmLoadedBody = copy;
+	});
+}
+
+/** Each snapshot element's signature and occurrence in the body `keepLoaded` kept, as the converted page holds it. */
+export async function loadedSigs(page: Page, indexes: readonly number[]): Promise<{ sig: string; nth: number }[]> {
+	return page.evaluate((indexes) => {
+		const w = window as unknown as { __mmAll: Element[]; __mmLoaded: Map<Element, Element>; __mmLoadedBody: Element };
+		const sigOf = (el: Element) => `${el.tagName.toLowerCase()}|${el.getAttribute('data-slot') ?? ''}|${(el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 60)}`;
+		const counts = new Map<string, number>();
+		const order = new Map<Element, number>();
+		for (const el of w.__mmLoadedBody.querySelectorAll('*')) {
+			if (el.closest('template')) continue;
+			const sig = sigOf(el);
+			order.set(el, counts.get(sig) ?? 0);
+			counts.set(sig, (counts.get(sig) ?? 0) + 1);
+		}
+		return indexes.map((i) => {
+			const el = w.__mmLoaded.get(w.__mmAll[i]!)!;
+			return { sig: sigOf(el), nth: order.get(el) ?? 0 };
+		});
+	}, indexes);
 }
 
 /** The label a visitor clicks to use a control a click cannot reach: the one around it, else its hidden input's (Base UI's). */
