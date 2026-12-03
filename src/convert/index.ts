@@ -28,6 +28,7 @@ import { attr, body, childrenOf, elementChildren, head, html, isElement, outer, 
 import { factor, type Factored, type SharedComponent } from './factor.ts';
 import { besideTrigger } from './beside-trigger.ts';
 import { authorIdNames, hollowOf, layerIds, layerNames, renameAuthorIds } from './layer-ids.ts';
+import { attributeBinding, inPhoneCopy, learnBreakpoint, phoneCopies, twinOf, viewportsDiffer, type Breakpoint } from './viewport-copies.ts';
 import { BaseTabsPlan, CheckablePlan, DeclaredStatePlan, RacTablePlan, DisclosurePlan, radixDisclosurePanel, holdsRadixDisclosure, insideBinding, InsertedDisclosurePlan, NotifyPlan, SelectPlan, SwitchPlan, TabsPlan, type TabChange } from './stateful.ts';
 import { captureCharts, CHART_CSS, ChartPlan, type ChartFacts } from './charts.ts';
 import { captureSliders, type SliderFacts } from './sliders.ts';
@@ -940,7 +941,7 @@ function locator(root: Element): (sig: string, nth: number) => Element | undefin
 	const asLoaded = new Map<string, Element[]>();
 	const index = (el: Element) => {
 		for (const child of childrenOf(el)) {
-			if (!isElement(child) || child.tagName === 'template') continue;
+			if (!isElement(child) || child.tagName === 'template' || inPhoneCopy(child)) continue;
 			const sig = sigOf(child);
 			(bySig.get(sig) ?? bySig.set(sig, []).get(sig)!).push(child);
 			if (insertedContent.size && !insertedContent.has(child)) {
@@ -1375,11 +1376,12 @@ async function readQwikSymbols(origin: string): Promise<QwikHandlers['symbols'] 
 	return new Map(Object.entries(manifest.symbols).flatMap(([symbol, s]) => (s.origin && s.displayName ? [[symbol, { origin: s.origin, name: s.displayName }] as const] : [])));
 }
 
-function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: string, dropped: Dropped, styles: Map<string, string>, optimizer: Optimizer | undefined, images: ImagePlan): Prepared {
+function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: string, dropped: Dropped, styles: Map<string, string>, optimizer: Optimizer | undefined, images: ImagePlan, breakpoint?: Breakpoint): Prepared {
 	currentRoute = capture.route;
 	const builds = frameworkBuilds(capture.server).map((b) => b.path);
 	const ctx = { builds, frameworkScripts: runtimeScripts, origin, ...(qwikHandlers ? { qwik: qwikHandlers } : {}) };
 	const doc = parseDocument(capture.settled.desktop ?? Object.values(capture.settled)[0] ?? capture.server);
+	const copies = phoneCopies(doc, capture.settled, breakpoint, reveals.flatMap((r) => r.added.map((a) => a.html)));
 	const servedDoc = parseDocument(capture.server);
 	framesAsServed(doc, servedDoc, (el) => bindMount(el) !== undefined);
 	scrollSpyAsServed(doc, servedDoc);
@@ -1390,6 +1392,7 @@ function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: stri
 	currentDownloads = {};
 	comboboxChips(doc, reveals);
 	const appends = resolveReveals(doc, reveals, (what) => dropped.set(`${what}: not writable as an attribute`, (dropped.get(`${what}: not writable as an attribute`) ?? 0) + 1));
+	const copyCss = copies?.write();
 	markCompositions([body(doc)]);
 	markHandlers([body(doc)]);
 	const layers = currentLayers;
@@ -1416,7 +1419,7 @@ function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: stri
 	const plan = planImages(doc, paired, optimizer, dropped);
 	for (const k of Object.keys(plan) as (keyof ImagePlan)[]) images[k] += plan[k];
 	extractStyles(head(doc), styles);
-	const bodyCss = [...lateStyles.css, ...foldBodyStyles(body(doc))];
+	const bodyCss = [...lateStyles.css, ...foldBodyStyles(body(doc)), ...(copyCss ? [copyCss] : [])];
 	extractStyles(body(doc), styles);
 	const tags: HeadTag[] = [];
 	for (const node of childrenOf(head(doc))) {
@@ -1617,6 +1620,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const reachedWords = new Map<string, readonly string[]>();
 	const viewportWords = new Map<string, readonly string[]>();
 	const toggled = new Map<string, readonly ToggleGroup[]>();
+	const breakpoints = new Map<string, Breakpoint>();
 	const declaredRead = new Map<string, readonly CapturedState[]>();
 	const switched = new Map<string, readonly Switch[]>();
 	const submitted = new Map<string, FormCapture['forms']>();
@@ -1761,6 +1765,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			switches?: readonly Switch[];
 			floating?: readonly QwikFloating[];
 			otps?: OtpCapture['fields'];
+			breakpoint?: Breakpoint;
 		}
 		const readRoute = async (route: string, ref: CapturedRef, browser: Browser, running: Promise<unknown>[]): Promise<RouteFacts> => {
 			const facts: RouteFacts = {};
@@ -1783,6 +1788,10 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 						facts.dated && limit(async () => record('clock', captureClock, browser, route)).then((r) => void (facts.clock = r.marks)),
 						facts.chart && record('toggles', captureCharts, browser, route, limit).then((r) => void (facts.charts = r.charts)),
 					]);
+				})(),
+				(async () => {
+					// A route whose script mounts other subtrees at the phone's width: the width it switches at.
+					if (ref.status === 200 && viewportsDiffer((await page()).settled)) facts.breakpoint = await limit(async () => record('viewports', learnBreakpoint, browser, route, (await page()).settled));
 				})(),
 				(async () => {
 					// Where the old page placed each Qwik UI floating panel: its gutter and side are in no markup.
@@ -2034,6 +2043,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			if (f.switches) switched.set(route, f.switches);
 			if (f.floating?.length) floatingRead.set(route, f.floating);
 			if (f.otps) otpsRead.set(route, f.otps);
+			if (f.breakpoint) breakpoints.set(route, f.breakpoint);
+			if (f.breakpoint) log(`${route}: ${f.breakpoint.desktopFrom !== undefined ? `phone markup below ${f.breakpoint.desktopFrom} px` : `phone markup at no learned width (${f.breakpoint.unknown})`}, ${f.breakpoint.probes} probes by ${f.breakpoint.mode ?? 'resize'} in ${(f.breakpoint.ms / 1000).toFixed(1)} s`);
 		});
 		const chosenBy = new Map(await Promise.all([...choosing].map(async ([run, chosen]) => [run, await chosen] as const)));
 		for (const { route, reveal, run } of shownOn) {
@@ -2133,7 +2144,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		viewportWords.set(ref.route, capturedWords(capture));
 		if (capture.stillCapped?.length) stillCapped.push({ route: ref.route, viewports: capture.stillCapped });
 		runtimeScripts = await runtimes.among(capture.server);
-		prepared.set(ref.route, prepare(capture, revealed.get(ref.route) ?? [], options.old, dropped, styles, optimizer, images));
+		prepared.set(ref.route, prepare(capture, revealed.get(ref.route) ?? [], options.old, dropped, styles, optimizer, images, breakpoints.get(ref.route)));
 		const groups = toggled.get(ref.route);
 		if (groups) toggled.set(ref.route, withoutViewportStyles(groups, capture.settled));
 		for (const e of racPageEmpties.get(ref.route) ?? []) {
@@ -2477,7 +2488,12 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		for (const child of childrenOf(container)) if (isElement(child)) replacedParts.set(child, mergeBindings(replacedParts.get(child), { extra: [`data-mm-before=${JSON.stringify(r.key)}`] })!);
 		replacedParts.set(r.trigger, mergeBindings(replacedParts.get(r.trigger), { extra: [`data-mm-replace=${JSON.stringify(r.key)}`] })!);
 	}
+	// An element of a phone copy takes what the plans bound on the same control of the desktop markup, on its attributes.
 	const withAppend = (el: Element, binding: Binding | undefined): Binding | undefined => {
+		const twin = twinOf(el);
+		return twin ? mergeBindings(binding, attributeBinding(ownBinding(twin, undefined))) : ownBinding(el, binding);
+	};
+	const ownBinding = (el: Element, binding: Binding | undefined): Binding | undefined => {
 		// A site component the site lists for a page element renders it, and what it shows, itself.
 		const standIn = pageComponentOf(el, siteComponents);
 		if (standIn) {
