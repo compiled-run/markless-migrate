@@ -1,7 +1,7 @@
 import { parseFragment } from 'parse5';
 import { attr, childrenOf, find, inner as innerOf, isElement, isText, outer as outerOf, textContent, walk, type Element, type Node } from './dom.ts';
 import { lit, mergeBindings, type Binding } from './tsrx.ts';
-import type { BaseToastCapture, DependentState, Notify, SonnerToast, Switch, ToggleGroup, ToggleState } from './toggles.ts';
+import type { BaseToastCapture, Dependent, DependentState, Notify, SonnerToast, Switch, ToggleGroup, ToggleState } from './toggles.ts';
 import type { CapturedState } from './declared-states.ts';
 import { SONNER_STATE } from '../../parts/sonner.ts';
 import { BASE_TOAST_STATE } from '../../parts/base-ui/toast.ts';
@@ -294,7 +294,7 @@ export class CheckablePlan {
 		return this.bindings.get(el);
 	}
 
-	add(root: Element, groups: readonly ToggleGroup[], locate: (sig: string, nth: number) => Element | undefined, emit: (html: string) => string, skip: (el: Element) => boolean = () => false): number {
+	add(root: Element, groups: readonly ToggleGroup[], locate: (sig: string, nth: number) => Element | undefined, emit: (html: string) => string, skip: (el: Element) => boolean = () => false, inserted: (html: string) => string = emit): number {
 		let placed = 0;
 		// A control another group's state reads (a select-all box) stays its own group's: it is no dependent.
 		const controls = new Set(groups.flatMap((g) => g.controls.map((c) => locate(c.sig, c.nth))));
@@ -362,7 +362,7 @@ export class CheckablePlan {
 				const value = (v: string | undefined) => (v === undefined ? 'undefined' : lit(v));
 				const pick = (values: readonly (string | undefined)[]) => values.reduceRight<string>((rest, v, k) => (k === values.length - 1 ? value(v) : `${when(states[k]![0])} ? ${value(v)} : ${rest}`), '');
 				const names = [...new Set(states.flatMap(([, st]) => Object.keys(st.attrs)))].filter((a) => new Set(states.map(([, st]) => st.attrs[a])).size > 1 && /^[A-Za-z_][\w.-]*$/.test(a));
-				const held = d.loaded ? heldContent(el, d.loaded, states, when, emit) : undefined;
+				const held = d.loaded ? heldContent(el, d.loaded, states, when, inserted) : undefined;
 				const inner = d.loaded ? held === 'text' : new Set(states.map(([, st]) => st.inner)).size > 1;
 				if (held && held !== 'text') for (const [kid, test] of held.kids) this.bindings.set(kid, mergeBindings(this.bindings.get(kid), { declare, when: test })!);
 				this.bindings.set(el, { declare, omit: names, extra: names.map((a) => `${a}={${pick(states.map(([, st]) => st.attrs[a]))}}`), ...(inner ? { children: states.map(([state, st]) => `@if (${when(state)}) { <>${emit(st.inner)}</> }`).join('') } : {}), ...(held && held !== 'text' && held.inserts.length ? { inserts: held.inserts } : {}) });
@@ -431,9 +431,20 @@ export class DeclaredStatePlan {
 		return this.layers.get(route) ?? [];
 	}
 
-	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined): number {
+	/** Each state's variable on the route (`ds<n>`), for the states that changed something; named once, before or by `add`. */
+	names(route: string, states: readonly CapturedState[]): ReadonlyMap<string, string> {
+		const known = this.named.get(route);
+		if (known) return known;
+		const names = new Map(states.filter((s) => s.dependents.length || s.layers.length).map((s) => [s.name, `ds${this.n++}`] as const));
+		this.named.set(route, names);
+		return names;
+	}
+	private readonly named = new Map<string, Map<string, string>>();
+
+	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined, inserted: (html: string) => string = emit, holders: readonly { readonly sig: string; readonly nth: number }[] = []): number {
 		const named: { name: string; v: string }[] = [];
 		const declare: string[] = [];
+		const vars = this.names(route, states);
 		const attrArms = new Map<Element, Map<string, { base: string | undefined; arms: [string, string | undefined][] }>>();
 		const innerArms = new Map<Element, { base: string; arms: [string, string][] }>();
 		const touch = (el: Element, binding: Binding) => {
@@ -445,11 +456,12 @@ export class DeclaredStatePlan {
 				this.notes.push(`${route}: declared state "${state.name}" changed nothing on the old page`);
 				continue;
 			}
-			const v = `ds${this.n++}`;
+			const v = vars.get(state.name)!;
 			named.push({ name: state.name, v });
 			declare.push(`let ${v} = state(false);`);
 			const when = (s: string) => (s === 'on' ? v : `!${v}`);
 			for (const d of state.dependents) {
+				if (d.inside) continue;
 				const el = locate(d.sig, d.nth);
 				if (!el) {
 					this.notes.push(`${route}: "${state.name}" changed ${d.sig}#${d.nth}, which is not on the converted page`);
@@ -468,7 +480,7 @@ export class DeclaredStatePlan {
 					const arm = own.get(a) ?? own.set(a, { base: off.attrs[a], arms: [] }).get(a)!;
 					arm.arms.push([v, on.attrs[a]]);
 				}
-				const held = d.loaded ? heldContent(el, d.loaded, entries, when, emit) : undefined;
+				const held = d.loaded ? heldContent(el, d.loaded, entries, when, inserted) : undefined;
 				if (held && held !== 'text') {
 					for (const [kid, test] of held.kids) touch(kid, { declare, when: test });
 					touch(el, { declare, ...(held.inserts.length ? { inserts: held.inserts } : {}) });
@@ -489,6 +501,10 @@ export class DeclaredStatePlan {
 		const value = (x: string | undefined) => (x === undefined ? 'undefined' : lit(x));
 		for (const [el, attrs] of attrArms) touch(el, { declare, omit: [...attrs.keys()], extra: [...attrs].map(([a, { base, arms }]) => `${a}={${arms.reduceRight((rest, [w, x]) => `${w} ? ${value(x)} : ${rest}`, value(base))}}`) });
 		for (const [el, { base, arms }] of innerArms) touch(el, { declare, children: arms.reduceRight((rest, [w, html]) => `@if (${w}) { <>${emit(html)}</> } @else { ${rest} }`, `<>${emit(base)}</>`) });
+		for (const h of holders) {
+			const el = locate(h.sig, h.nth);
+			if (el) touch(el, { declare });
+		}
 		const sets = named.map(({ name, v }) => `if (name === ${lit(name)}) ${v} = on;`).join(' ');
 		touch(root, { declare, extra: [`onMmstate={(event) => { const { name, on } = (event as CustomEvent<{ name: string; on: boolean }>).detail; ${sets} }}`] });
 		return named.length;
@@ -501,6 +517,37 @@ type Arms = readonly (readonly [string | undefined, ToggleState])[];
 function pick(arms: readonly (readonly [string | undefined, string | undefined])[]): string {
 	const value = (v: string | undefined) => (v === undefined ? 'undefined' : lit(v));
 	return arms.reduceRight<string>((rest, [when, v], k) => (k === arms.length - 1 || when === undefined ? value(v) : `${when} ? ${value(v)} : ${rest}`), '');
+}
+
+/** A continuing state's change inside inserted markup; children are hidden by attribute, as that markup is an arm and holds no branch. */
+export function insideBinding(el: Element, d: Dependent, v: string, emit: (html: string, top?: Binding) => string): { binding: Binding; kids: Map<Element, Binding>; refused?: string } {
+	const { on, off } = d.states as { on: DependentState; off: DependentState };
+	const value = (x: string | undefined) => (x === undefined ? 'undefined' : lit(x));
+	const names = [...new Set([...Object.keys(on.attrs), ...Object.keys(off.attrs)])].filter((a) => on.attrs[a] !== off.attrs[a] && /^[A-Za-z_][\w.-]*$/.test(a));
+	const base: Binding = { omit: [...names, 'data-mm-inside'], extra: names.map((a) => `${a}={${v} ? ${value(on.attrs[a])} : ${value(off.attrs[a])}}`) };
+	const kids = new Map<Element, Binding>();
+	const shownIn = (states: readonly string[]): Binding | undefined => (states.length === 2 ? undefined : { omit: ['hidden'], extra: [`hidden={${states.length ? (states[0] === 'on' ? `!${v}` : v) : 'true'}}`] });
+	const ownText = (html: string) => childrenOf(parseFragment(html) as unknown as Element).filter(isText).map((t) => t.value.trim()).join('');
+	const page = childrenOf(el).filter((n): n is Element => isElement(n) && n.tagName !== 'template');
+	if (!d.loaded || !on.held || !off.held) return on.inner === off.inner ? { binding: base, kids } : { binding: base, kids, refused: 'its content' };
+	if (ownText(on.inner) !== ownText(off.inner)) return { binding: base, kids, refused: 'its own text' };
+	if (page.length !== d.loaded.length || page.some((k, i) => k.tagName !== d.loaded![i])) return { binding: base, kids, refused: 'its children, which this copy holds otherwise' };
+	page.forEach((kid, k) => {
+		const shown = shownIn((['on', 'off'] as const).filter((s) => d.states[s]!.held!.includes(k)));
+		if (shown && attr(kid, 'hidden') === undefined) kids.set(kid, shown);
+	});
+	const inserts: { before: Node | null; markup: string }[] = [];
+	for (const s of ['on', 'off'] as const) {
+		const held = d.states[s]!.held!;
+		held.forEach((h, i) => {
+			if (typeof h !== 'string' || (s === 'off' && on.held!.includes(h))) return;
+			const next = held.slice(i + 1).find((x): x is number => typeof x === 'number');
+			const top = (childrenOf(parseFragment(h) as unknown as Element).find(isElement) as Element | undefined) ?? undefined;
+			const both = s === 'on' && off.held!.includes(h);
+			inserts.push({ before: next === undefined ? null : (page[next] ?? null), markup: emit(h, both || (top && attr(top, 'hidden') !== undefined) ? undefined : shownIn([s])) });
+		});
+	}
+	return { binding: { ...base, ...(inserts.length ? { inserts } : {}) }, kids };
 }
 
 /** Loaded children kept and shown per state, added ones in arms where they went; `text` when its own text differs too. */

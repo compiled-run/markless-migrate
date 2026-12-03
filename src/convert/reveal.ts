@@ -61,6 +61,19 @@ export interface Reveal {
 	readonly from?: string;
 	/** A tab's use: the attributes it set outside its tab list on elements it did not add. */
 	readonly changed?: readonly ChangedAttribute[];
+	/** A control inside markup a state inserted (a panel a tool shows): the state, and where in that markup the control is. */
+	readonly within?: { readonly owner: StateOwner; readonly at: InsideAt };
+}
+
+/** A state that inserts markup: a declared state by name, or the choice a control makes (a tool of a palette, by signature at load). */
+export type StateOwner = { readonly state: string } | { readonly control: { readonly sig: string; readonly nth: number } };
+
+/** An element inside what a state inserted: the element at load it went into, which of its children holds it, and the path below that child. */
+export interface InsideAt {
+	readonly holder: { readonly sig: string; readonly nth: number };
+	readonly child: number;
+	readonly path: readonly number[];
+	readonly tag: string;
 }
 
 /** An attribute a use set: the element's path as `Revealed.into` gives one, and what it then read (null: removed). */
@@ -94,7 +107,7 @@ const textValuesMark: Mark = { id: 'text-values', version: 1, applies: (html) =>
 export const addedMarks = (): Mark[] => [commandEmptyMark, textValuesMark, ...instancePropMarks()];
 
 // Controls ARIA marks as holding content back, and the gesture that shows it.
-const CONTROLS: readonly (readonly [selector: string, action: RevealAction])[] = [
+export const CONTROLS: readonly (readonly [selector: string, action: RevealAction])[] = [
 	['[aria-expanded="false"]:not([aria-disabled="true"]):not([disabled])', 'click'],
 	['[role="tab"][aria-selected="false"]:not([aria-disabled="true"]):not([disabled])', 'click'],
 	['[data-slot="tooltip-trigger"], [data-slot="hover-card-trigger"]', 'hover'],
@@ -116,7 +129,7 @@ export const WIDE: Viewport = { name: 'wide', width: 1920, height: 1080, isMobil
 // reveal:3: older captures could hold another page's content for a control several pages share.
 const key = (route: string, extra: readonly (readonly [string, string])[] = []) => createHash('sha256').update(`reveal:3:${route}${extra.length ? `|${JSON.stringify(extra)}` : ''}`).digest('hex').slice(0, 16);
 
-interface Candidate {
+export interface Candidate {
 	/** Listed by the site: only a control that takes itself away is recorded. */
 	readonly extra?: boolean;
 	readonly path: number[];
@@ -166,7 +179,7 @@ async function candidates(page: Page, extra: readonly (readonly [string, RevealA
 	return found.map(({ selector, ...c }) => ({ ...c, ...(listed.has(selector) ? { extra: true } : {}) }));
 }
 
-async function bodyHash(page: Page): Promise<string> {
+export async function bodyHash(page: Page): Promise<string> {
 	return page.evaluate(() => {
 		let h = 0;
 		const text = document.body.outerHTML;
@@ -195,7 +208,7 @@ async function refind(page: Page, candidate: Candidate): Promise<ElementHandle<E
 }
 
 /** Uses one control and records the subtrees its use added to the page. */
-async function reveal(page: Page, candidate: Candidate): Promise<Revealed[] | string> {
+export async function reveal(page: Page, candidate: Candidate): Promise<Revealed[] | string> {
 	await page.evaluate(() => {
 		const w = window as unknown as { __mmAdded?: { parent: Element; node: Element; next: Element | null }[]; __mmObserver?: MutationObserver };
 		w.__mmAdded = [];
@@ -429,7 +442,7 @@ async function settleScroll(page: Page): Promise<void> {
 }
 
 /** Waits for what a gesture started: until the page settles (at most `ms`), with the requests it made, then finishes the animations it ran. */
-async function quiet(page: Page, ms: number): Promise<void> {
+export async function quiet(page: Page, ms: number): Promise<void> {
 	await settle(page, ms);
 	await finishAnimations(page).catch(() => {});
 }
@@ -449,7 +462,7 @@ async function selectedSibling(page: Page, path: readonly number[]): Promise<num
 	}, path);
 }
 
-async function undo(page: Page, previous: number[] | undefined, baseline: string): Promise<boolean> {
+export async function undo(page: Page, previous: number[] | undefined, baseline: string): Promise<boolean> {
 	if (previous) {
 		await page
 			.evaluate((path) => {

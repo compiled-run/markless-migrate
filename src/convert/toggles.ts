@@ -7,7 +7,7 @@ import { captureEnv } from './capture-env.ts';
 import { finishAnimations } from '../check/capture.ts';
 import { loadPage } from '../check/infrastructure.ts';
 import { documentWords, newWords } from './reached-words.ts';
-import { LATE_MARKS_MS } from './reveal.ts';
+import { LATE_MARKS_MS, type InsideAt } from './reveal.ts';
 import { VIEWPORTS } from '../check/types.ts';
 import { attr, elementChildren, setAttr, walk, type Element as Tree } from './dom.ts';
 import { writeRecording } from './recording-file.ts';
@@ -60,6 +60,8 @@ export interface Dependent {
 	readonly states: Readonly<Record<string, DependentState>>;
 	/** The tags of the element children it held when recording began, which `held` numbers, when its children follow the state. */
 	readonly loaded?: readonly string[];
+	/** Where it is inside markup the state this one continues from inserted, when the page as loaded does not hold it. */
+	readonly inside?: InsideAt;
 }
 
 export interface ToggleCapture {
