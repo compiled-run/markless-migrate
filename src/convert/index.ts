@@ -23,7 +23,7 @@ import { parse as parseCss } from 'yuku-css';
 import { applyQwikFloating, captureQwikFloating, type QwikFloating } from './qwik-floating.ts';
 import { cleanDocument, frameworkBuilds, lateHead, type Dropped, type QwikHandlers } from './clean.ts';
 import { RuntimeScripts } from '../client/builds.ts';
-import { attr, body, childrenOf, elementChildren, head, html, isElement, outer, parseDocument, textContent, walk, type Document, type Element } from './dom.ts';
+import { attr, body, childrenOf, elementChildren, head, html, isElement, outer, parseDocument, setAttr, textContent, walk, type Document, type Element } from './dom.ts';
 import { factor, type Factored, type SharedComponent } from './factor.ts';
 import { besideTrigger } from './beside-trigger.ts';
 import { authorIdNames, hollowOf, layerNames, renameAuthorIds } from './layer-ids.ts';
@@ -342,9 +342,11 @@ function elementAt(root: Element, path: readonly number[]): Element | undefined 
 	return el;
 }
 
-// A use's own additions at the start of the body (Radix's focus guard) shift its recorded paths one along.
-function loadedInto(reveal: Reveal, into: readonly number[]): readonly number[] {
-	const before = reveal.added.flatMap((a) => (a.into === 'body' && a.before >= 0 ? [a.before] : []));
+// A use's own additions at the start of the body (Radix's focus guard) shift its recorded paths one along; a use made with
+// another's content open was recorded after that one's.
+function loadedInto(reveal: Reveal, into: readonly number[], opener?: Reveal): readonly number[] {
+	const at = (r: Reveal) => r.added.flatMap((a) => (a.into === 'body' && a.before >= 0 ? [a.before] : []));
+	const before = at(reveal).length || !opener ? at(reveal) : at(opener);
 	if (!before.length || !into.length) return into;
 	for (let at = 0; at <= into[0]!; at++) if (at + before.filter((b) => b <= at).length === into[0]) return [at, ...into.slice(1)];
 	return into;
@@ -868,7 +870,7 @@ function layerMarkup(reveal: Reveal, added: Reveal['added'][number], dropped: (w
 					bind: (x) => {
 						const own = mergeBindings(mergeBindings(mergeBindings(racLayer?.plan.bind(x), mergeBindings(x === top ? mergeBindings(bindParts(x, templatePorts), extra.length ? { extra } : undefined) : bindParts(x, templatePorts), dayPickerIn(pickers?.bind(x)))), mergeBindings(tableMenu?.bind(x), mergeBindings(copyBinding(x, copies), scrollBinding(x, copies)))), carriedBinding(x, announced, false, portedCall));
 						const command = commands.indexOf(x);
-						const bound = command < 0 ? own : remountedCommand(own, command);
+						const bound = withInPlace(x, command < 0 ? own : remountedCommand(own, command));
 						return shell && x === hollow ? mergeBindings(bound, { children: '', extra: [`data-mm-layer-fill="${LAYER_FILL}"`] }) : bound;
 					},
 				}),
@@ -915,6 +917,7 @@ function combined(first: PartResolver, then: PartResolver): PartResolver {
 		prop: (library, exportName, prop) => first.prop(library, exportName, prop) ?? then.prop(library, exportName, prop),
 		slotProp: (library, exportName, slot, prop) => first.slotProp?.(library, exportName, slot, prop) ?? then.slotProp?.(library, exportName, slot, prop),
 		forwardedProp: (slot, prop, library) => first.forwardedProp?.(slot, prop, library) ?? then.forwardedProp?.(slot, prop, library),
+		renders: (library, exportName) => first.renders?.(library, exportName) === true || then.renders?.(library, exportName) === true,
 	};
 }
 
@@ -996,9 +999,32 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 	}
 	const pendingLayers: { reveal: Reveal; added: Reveal['added'][number]; trigger: Element | undefined; kept: Element[]; at?: { parent: Element; before: Element | null } }[] = [];
 	const companions: { parent: Element; before: Element | null; kept: Element[]; key: string; entry: number }[] = [];
+	const byKey = new Map(reveals.map((r) => [r.key, r]));
+	// What each layer written in place holds, by its reveal's key, with where the use put it (`index` among that parent's
+	// children). A body layer is not: a served one's file is written from its content alone.
+	const heldBy = new Map<string, { into: readonly number[]; index: number; node: Element }[]>();
+	const hold = (reveal: Reveal, added: Reveal['added'][number], kept: readonly Element[], parent: Element) => {
+		const index = added.before >= 0 ? added.before : elementChildren(parent).length;
+		heldBy.set(reveal.key, [...(heldBy.get(reveal.key) ?? []), ...kept.map((node) => ({ into: added.into as readonly number[], index, node }))]);
+	};
+	// A path recorded with a layer open, inside what that layer holds: the element there, one with the signature first.
+	const heldAt = (key: string, path: readonly number[], sig?: string): Element | undefined => {
+		let first: Element | undefined;
+		for (const h of heldBy.get(key) ?? []) {
+			if (path.length <= h.into.length || !h.into.every((v, i) => path[i] === v) || path[h.into.length] !== h.index) continue;
+			const el = elementAt(h.node, path.slice(h.into.length + 1));
+			if (el && (sig === undefined || sigOf(el) === sig)) return el;
+			first ??= el;
+		}
+		return first;
+	};
 	for (const reveal of reveals) {
-		const atPath = elementAt(root, reveal.path);
-		const trigger = reveal.sig !== undefined && (!atPath || sigOf(atPath) !== reveal.sig) ? (bySig.get(reveal.sig)?.[reveal.nth ?? 0] ?? atPath) : atPath;
+		const opener = reveal.from !== undefined ? byKey.get(reveal.from) : undefined;
+		// A control captured inside a layer's content is found there: the page as it loaded does not hold it.
+		const inLayer = reveal.from !== undefined && heldBy.has(reveal.from) && reveal.path.length > 0 && reveal.path.every((i) => i >= 0);
+		const placeOf = (into: readonly number[]) => (inLayer ? heldAt(reveal.from!, into) : undefined) ?? elementAt(root, loadedInto(reveal, into, opener));
+		const atPath = inLayer ? heldAt(reveal.from!, reveal.path, reveal.sig) : elementAt(root, reveal.path);
+		const trigger = !inLayer && reveal.sig !== undefined && (!atPath || sigOf(atPath) !== reveal.sig) ? (bySig.get(reveal.sig)?.[reveal.nth ?? 0] ?? atPath) : atPath;
 		// What a control a page site component renders opens is that component's own.
 		if (trigger && inPageComponent(trigger, siteComponents)) continue;
 		const controlled = trigger ? byId.get(attr(trigger, 'aria-controls') ?? '') : undefined;
@@ -1061,7 +1087,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 				if (!withGuards.length) continue;
 				const entry = reveal.added.indexOf(added);
 				if (!kept.length) {
-					const parent = trigger && attr(trigger, 'aria-haspopup') !== undefined ? elementAt(root, loadedInto(reveal, added.into)) : undefined;
+					const parent = trigger && attr(trigger, 'aria-haspopup') !== undefined ? placeOf(added.into) : undefined;
 					if (parent) companions.push({ parent, before: added.before >= 0 ? (elementChildren(parent)[added.before] ?? null) : null, kept: withGuards, key: reveal.key, entry });
 					continue;
 				}
@@ -1069,12 +1095,14 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 					unplaced.push(`${reveal.key}: its control is not on the converted page`);
 					continue;
 				}
-				const parent = elementAt(root, loadedInto(reveal, added.into));
-				// A Radix menu's popper not portaled stays where it mounted (its rules match nothing at the end of the body), except
-				// a menubar's: the menubar part reads every item inside the bar as one of its triggers (parts/radix/dropdown-menu.ts barTriggers).
-				if (attr(trigger, 'aria-haspopup') === 'menu' && kept.every((e) => attr(e, 'data-radix-popper-content-wrapper') !== undefined)) {
+				const parent = placeOf(added.into);
+				// A Radix popper not portaled to the body (a menu, or a popover portaled into a container) stays where it mounted (its
+				// rules match nothing at the end of the body), except a menubar's menu: the menubar part reads every item inside the bar
+				// as one of its triggers (parts/radix/dropdown-menu.ts barTriggers).
+				if (attr(trigger, 'aria-haspopup') !== undefined && kept.every((e) => attr(e, 'data-radix-popper-content-wrapper') !== undefined)) {
 					let inBar = false;
 					for (let el = trigger.parentNode as Element | null; el && isElement(el) && !inBar; el = el.parentNode as Element | null) inBar = attr(trigger, 'role') === 'menuitem' && attr(el, 'role') === 'menubar';
+					if (parent && !inBar) hold(reveal, added, kept, parent);
 					pendingLayers.push({ reveal, added, trigger, kept, ...(parent && !inBar ? { at: { parent, before: added.before >= 0 ? (elementChildren(parent)[added.before] ?? null) : null } } : {}) });
 					continue;
 				}
@@ -1102,6 +1130,18 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 			}
 		}
 	}
+	// A submenu captured on hover as a body layer, which its trigger's own use inside a layer placed where it mounted, is that
+	// one: it is left out with what only it held, and the trigger loses the mark naming it.
+	const hovered = (key: string) => pendingLayers.some((o) => o.reveal.key === key && !o.at && !o.trigger);
+	const superseded = new Set<string>();
+	for (const l of pendingLayers) {
+		const mark = l.at && l.trigger && heldBy.has(l.reveal.from ?? '') ? attr(l.trigger, 'data-mm-key') : undefined;
+		if (!mark || mark === l.reveal.key || !hovered(mark)) continue;
+		superseded.add(mark);
+		l.trigger!.attrs = l.trigger!.attrs.filter((a) => a.name !== 'data-mm-key');
+	}
+	for (const key of superseded) for (const o of pendingLayers.filter((p) => p.reveal.key === key)) for (const top of o.kept) for (const el of [top, ...walkAll(top)]) if (attr(el, 'data-mm-key') && hovered(attr(el, 'data-mm-key')!)) superseded.add(attr(el, 'data-mm-key')!);
+	for (let i = pendingLayers.length - 1; i >= 0; i--) if (superseded.has(pendingLayers[i]!.reveal.key)) pendingLayers.splice(i, 1);
 	// Two triggers the old page gave one id (shadcn's React Aria date pickers): each later one takes the id its key names, or both would open one layer.
 	for (const l of pendingLayers) {
 		const id = l.trigger && attr(l.trigger, 'id');
@@ -1130,14 +1170,27 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 	const authored = authorIdNames(pendingLayers.map((l) => ({ key: l.reveal.key, kept: l.kept })), walk(root));
 	for (const [i, l] of pendingLayers.entries()) for (const top of l.kept) renameAuthorIds([top, ...walkAll(top)], authored[i]!);
 	comboboxIndicatorFallback = comboboxIndicatorIn(pendingLayers.flatMap((l) => l.kept)) ?? comboboxIndicatorFallback;
-	for (const [i, l] of pendingLayers.entries()) {
+	// A layer placed inside another's content is written first, so the one holding it writes it in.
+	const owner = new Map<Element, number>();
+	for (const [i, l] of pendingLayers.entries()) for (const top of l.kept) for (const el of [top, ...walkAll(top)]) owner.set(el, i);
+	const depth = (i: number, seen = 0): number => (pendingLayers[i]!.at && owner.has(pendingLayers[i]!.at!.parent) && seen < pendingLayers.length ? 1 + depth(owner.get(pendingLayers[i]!.at!.parent)!, seen + 1) : 0);
+	const order = [...pendingLayers.keys()].sort((a, b) => depth(b) - depth(a));
+	const written: ReturnType<typeof layerMarkup>[] = [];
+	for (const i of order) {
+		const l = pendingLayers[i]!;
 		const rename = names.each[i]!;
-		const { markup, shell, fill, declare, site } = layerMarkup(l.reveal, l.added, dropped, rename, l.kept, l.trigger);
+		written[i] = layerMarkup(l.reveal, l.added, dropped, rename, l.kept, l.trigger);
+		const { markup, declare, site } = written[i]!;
 		const key = rename.get(l.reveal.key) ?? l.reveal.key;
 		if (markup && l.at && !site) (inPlaceLayers.get(l.at.parent) ?? inPlaceLayers.set(l.at.parent, []).get(l.at.parent)!).push({ before: l.at.before, markup, declare });
-		else if (markup) currentLayers.push({ key, markup, shell, fill, ...(declare.length ? { declare } : {}), ...(site ? { imports: [componentImport(site, '../../..')] } : {}) });
+		if (markup && l.trigger && owner.has(l.trigger) && !attr(l.trigger, 'id') && !attr(l.trigger, 'aria-controls')) setAttr(l.trigger, 'data-mm-key', key);
+	}
+	for (const [i, l] of pendingLayers.entries()) {
+		const { markup, shell, fill, declare, site } = written[i]!;
+		const key = names.each[i]!.get(l.reveal.key) ?? l.reveal.key;
+		if (markup && !(l.at && !site)) currentLayers.push({ key, markup, shell, fill, ...(declare.length ? { declare } : {}), ...(site ? { imports: [componentImport(site, '../../..')] } : {}) });
 		// A trigger that names its layer neither by id nor by aria-controls (a Radix tooltip's) is marked with the key.
-		if (markup && l.trigger && !attr(l.trigger, 'id') && !attr(l.trigger, 'aria-controls') && !triggerKeys.has(l.trigger)) triggerKeys.set(l.trigger, key);
+		if (markup && l.trigger && !owner.has(l.trigger) && !attr(l.trigger, 'id') && !attr(l.trigger, 'aria-controls') && !triggerKeys.has(l.trigger)) triggerKeys.set(l.trigger, key);
 	}
 	return appends;
 }

@@ -8,6 +8,7 @@ import type { Binding } from './tsrx.ts';
 import { APPLE_KEY, CTRL_KEYS } from '../../parts/docsearch.ts';
 import { LAYER_OPEN_ATTRIBUTE, LAYER_OPEN_EVENT } from '../../parts/open-state.ts';
 import { SLIDER_VALUE_EVENT } from '../../parts/slider.ts';
+import { PART_MARK } from './compositions.ts';
 import type { PartResolver, PartUsage } from './usage.ts';
 
 /** The Markless ports of library behaviour, each written once and used on every site whose markup shows that library. */
@@ -66,6 +67,11 @@ export interface Port {
 	 * written on the element whose id `element` gives: `props` maps each prop to the attribute the port reads.
 	 */
 	readonly qwikContext?: QwikContextProps;
+	/**
+	 * For a site that renders the library's parts with markup of its own and no `data-slot`: the trigger the source renders
+	 * (`export`), known by the library's own markup contract, marked as `part` for the port.
+	 */
+	readonly bare?: readonly { readonly export: string; readonly part: string; readonly locate: (el: Element) => boolean }[];
 }
 
 export interface QwikContextProps {
@@ -111,15 +117,18 @@ function narrow(el: Element, candidates: readonly PartUsage[]): PartUsage[] {
 const quiFloating = (el: Element) => attr(el, 'data-floating') !== undefined && attr(el, 'popover') !== undefined;
 const QWIK_UI = '@qwik-ui/headless';
 
+// A Radix trigger of a layer: its data-state, aria-haspopup naming the layer and no role (a menubar's or submenu's is a menuitem).
+const radixTrigger = (el: Element, popup: string) => radix(el) && attr(el, 'data-state') !== undefined && attr(el, 'aria-haspopup') === popup && attr(el, 'role') === undefined;
+
 const followsOpen = (...roots: string[]) => ({ roots, props: { open: { attribute: LAYER_OPEN_ATTRIBUTE, event: LAYER_OPEN_EVENT } } });
 
 export const PORTS: readonly Port[] = [
 	// Radix Tabs are Markless state (convert's TabsPlan); the part is only the roving focus the triggers' keydown calls.
 	{ module: 'radix/roving', library: 'radix-ui', exports: ['Tabs.Root', 'Tabs.List', 'Tabs.Trigger', 'Tabs.Content', 'ToggleGroup.Root', 'ToggleGroup.Item', 'RadioGroup.Root', 'RadioGroup.Item'], events: ['pointerdown', 'focusin', 'keydown'], locate: (el) => radix(el) },
-	{ module: 'radix/dialog', library: 'radix-ui', needs: ['radix/dialog-engine'], exports: ['Dialog.Root', 'Dialog.Trigger', 'Dialog.Content', 'Dialog.Overlay', 'Dialog.Close', 'AlertDialog.Root', 'AlertDialog.Trigger', 'AlertDialog.Content', 'AlertDialog.Cancel', 'AlertDialog.Action'], events: ['click'], follows: followsOpen('Dialog.Root', 'AlertDialog.Root'), locate: (el) => radix(el) },
+	{ module: 'radix/dialog', library: 'radix-ui', needs: ['radix/dialog-engine'], exports: ['Dialog.Root', 'Dialog.Trigger', 'Dialog.Content', 'Dialog.Overlay', 'Dialog.Close', 'AlertDialog.Root', 'AlertDialog.Trigger', 'AlertDialog.Content', 'AlertDialog.Cancel', 'AlertDialog.Action'], events: ['click'], follows: followsOpen('Dialog.Root', 'AlertDialog.Root'), locate: (el) => radix(el), bare: [{ export: 'Dialog.Trigger', part: 'dialog-trigger', locate: (el) => radixTrigger(el, 'dialog') }, { export: 'AlertDialog.Trigger', part: 'alert-dialog-trigger', locate: (el) => radixTrigger(el, 'dialog') }] },
 	{ module: 'cmdk', library: 'cmdk', exports: ['Command', 'Command.Input', 'Command.List', 'Command.Item', 'Command.Group', 'Command.Empty'], events: ['input', 'keydown', 'pointerover', 'click', 'focusin', 'focusout'], locate: () => true, needs: ['choices'] },
-	{ module: 'radix/popover', library: 'radix-ui', needs: ['layer', 'popper', 'presence', 'aria-hidden', 'remove-scroll'], exports: ['Popover.Root', 'Popover.Trigger', 'Popover.Content', 'Popover.Portal', 'Popover.Anchor', 'Popover.Close'], events: ['click'], locate: (el) => radix(el) },
-	{ module: 'radix/dropdown-menu', library: 'radix-ui', needs: ['layer', 'popper', 'presence', 'aria-hidden', 'remove-scroll'], exports: ['DropdownMenu.Root', 'DropdownMenu.Trigger', 'DropdownMenu.Content', 'DropdownMenu.Item', 'Menubar.Root', 'Menubar.Menu', 'Menubar.Trigger', 'Menubar.Content', 'Menubar.Item'], events: ['pointerdown', 'click', 'pointerover', 'pointerout', 'focusin', 'keydown'], locate: (el) => radix(el) },
+	{ module: 'radix/popover', library: 'radix-ui', needs: ['layer', 'popper', 'presence', 'aria-hidden', 'remove-scroll'], exports: ['Popover.Root', 'Popover.Trigger', 'Popover.Content', 'Popover.Portal', 'Popover.Anchor', 'Popover.Close'], events: ['click'], locate: (el) => radix(el), bare: [{ export: 'Popover.Trigger', part: 'popover-trigger', locate: (el) => radixTrigger(el, 'dialog') && attr(el, 'aria-controls') !== undefined }] },
+	{ module: 'radix/dropdown-menu', library: 'radix-ui', needs: ['layer', 'popper', 'presence', 'aria-hidden', 'remove-scroll'], exports: ['DropdownMenu.Root', 'DropdownMenu.Trigger', 'DropdownMenu.Content', 'DropdownMenu.Item', 'Menubar.Root', 'Menubar.Menu', 'Menubar.Trigger', 'Menubar.Content', 'Menubar.Item'], events: ['pointerdown', 'click', 'pointerover', 'pointerout', 'focusin', 'keydown'], locate: (el) => radix(el), bare: [{ export: 'DropdownMenu.Trigger', part: 'dropdown-menu-trigger', locate: (el) => radixTrigger(el, 'menu') }] },
 	{ module: 'base-ui/popover', library: '@base-ui/react', exports: ['Popover.Root', 'Popover.Trigger', 'Popover.Popup', 'Popover.Positioner', 'Popover.Portal', 'Popover.Close'], events: ['click'], locate: base, needs: ['base-ui/popup', 'base-ui/positioner', 'base-ui/transition'] },
 	{ module: 'base-ui/menu', library: '@base-ui/react', exports: ['Menu.Root', 'Menu.Trigger', 'Menu.Popup', 'Menu.Item'], events: ['pointerdown', 'click', 'pointerover', 'keydown'], locate: base, needs: ['base-ui/popup', 'base-ui/positioner', 'base-ui/transition'] },
 	{ module: 'base-ui/tooltip', library: '@base-ui/react', exports: ['Tooltip.Root', 'Tooltip.Trigger', 'Tooltip.Popup'], events: ['pointerover', 'pointerout', 'pointerdown', 'focusin', 'focusout'], locate: base, needs: ['base-ui/popup', 'base-ui/positioner', 'base-ui/transition'] },
@@ -399,7 +408,8 @@ export function bindParts(el: Element, uses: PartUse[] | Set<string>): Binding |
 		else if (!uses.some((u) => u.part === module)) uses.push({ part: module, import: () => '' });
 	}
 	const s = slot(el);
-	if (!s || !resolver) return undefined;
+	if (!s) return bareBinding(el, uses);
+	if (!resolver) return undefined;
 	const candidates = narrow(el, resolver.candidates(s));
 	let placed = false;
 	for (const port of PORTS) {
@@ -410,6 +420,16 @@ export function bindParts(el: Element, uses: PartUse[] | Set<string>): Binding |
 	}
 	if (!placed && route && !handled(el)) for (const c of candidates.filter((x) => !native(x))) (UNPORTED.get(`${c.library} ${c.export}`) ?? UNPORTED.set(`${c.library} ${c.export}`, new Set()).get(`${c.library} ${c.export}`)!).add(route);
 	return undefined;
+}
+
+/** A trigger with no data-slot that only one port's parts the source renders fit: that port is used, and the trigger named as the part. */
+function bareBinding(el: Element, uses: PartUse[] | Set<string>): Binding | undefined {
+	if (!resolver?.renders) return undefined;
+	const fits = PORTS.flatMap((port) => (port.bare ?? []).filter((b) => b.locate(el) && resolver!.renders!(port.library, b.export)).map((b) => ({ module: port.module, part: b.part })));
+	if (!fits.length || fits.some((f) => f.module !== fits[0]!.module)) return undefined;
+	if (uses instanceof Set) uses.add(fits[0]!.module);
+	else if (!uses.some((u) => u.part === fits[0]!.module)) uses.push({ part: fits[0]!.module, import: () => '' });
+	return attr(el, PART_MARK) === undefined ? { extra: [`${PART_MARK}=${JSON.stringify(fits[0]!.part)}`] } : undefined;
 }
 
 /** The page root's event attributes, one per event a used port listens to, and the document listeners installed when idle. */

@@ -1203,15 +1203,16 @@ const NESTED_MAX = 60;
 
 /**
  * Controls that hold content back inside what another one revealed in place (a file tree's nested folders): each is used on
- * a fresh load with the controls it sits under opened first, to NESTED_DEPTH levels, and recorded like a page's own. The
- * reveals come in the order they can be placed: a control's after the one whose content holds it. Cached by route.
+ * a fresh load with the controls it sits under opened first, to NESTED_DEPTH levels, and recorded like a page's own, its
+ * paths as the page then was and `from` the reveal whose content holds it. The reveals come in the order they can be
+ * placed: a control's after the one whose content holds it. Cached by route.
  */
 export async function captureNestedReveals(browser: Browser, origin: string, route: string, dir: string, reveals: readonly Reveal[]): Promise<readonly Reveal[]> {
 	const [selector] = CONTROLS[0]!;
 	const inPlace = (r: Reveal) => r.action === 'click' && r.viewport === VIEWPORTS[0]!.name && r.added.some((a) => Array.isArray(a.into) && /aria-expanded="false"/.test(a.html));
 	const roots = reveals.filter(inPlace);
 	if (!roots.length) return [];
-	const file = join(dir, `${createHash('sha256').update(`nested:1:${route}|${JSON.stringify(roots.map((r) => [r.key, r.path]))}`).digest('hex').slice(0, 16)}.json`);
+	const file = join(dir, `${createHash('sha256').update(`nested:2:${route}|${JSON.stringify(roots.map((r) => [r.key, r.path]))}`).digest('hex').slice(0, 16)}.json`);
 	const cached = await readFile(file, 'utf8').then((text) => JSON.parse(text) as { route: string; reveals: Reveal[] }, () => undefined);
 	if (cached && cached.route === route) return cached.reveals;
 	const viewport = VIEWPORTS[0]!;
@@ -1250,7 +1251,7 @@ export async function captureNestedReveals(browser: Browser, origin: string, rou
 				const added = await reveal(opened.page, c);
 				seen.add(c.key);
 				if (typeof added === 'string' || !added.length) continue;
-				const found: Reveal = { key: c.key, path: c.path, sig: c.sig, nth: c.nth, action: 'click', viewport: viewport.name, added };
+				const found: Reveal = { key: c.key, path: c.path, sig: c.sig, nth: c.nth, action: 'click', viewport: viewport.name, added, from: last.key };
 				out.push(found);
 				if (chain.length < NESTED_DEPTH) queue.push([...chain, found]);
 			}

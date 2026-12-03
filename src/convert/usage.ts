@@ -41,13 +41,15 @@ export interface PartResolver {
 	 * library, only sites that end on that library's parts count.
 	 */
 	forwardedProp?(slot: string, prop: string, library?: string): string | undefined;
+	/** Whether the source renders this library export anywhere, with or without a `data-slot`. */
+	renders?(library: string, exportName: string): boolean;
 }
 
 interface LibrariesFile {
 	readonly libraries: readonly {
 		readonly name: string;
 		readonly class: string;
-		readonly exports: readonly { readonly name: string; readonly sites?: readonly { readonly file: string; readonly line: number; readonly in?: string; readonly kind?: string; readonly props?: Readonly<Record<string, string>> }[] }[];
+		readonly exports: readonly { readonly name: string; readonly kind?: string; readonly sites?: readonly { readonly file: string; readonly line: number; readonly in?: string; readonly kind?: string; readonly props?: Readonly<Record<string, string>> }[] }[];
 	}[];
 }
 
@@ -72,8 +74,10 @@ export async function usageResolver(usagePath: string, source?: string): Promise
 	const counts = new Map<string, number>();
 	const sitesOf = new Map<string, { file: string; line: number }[]>();
 	const literalProps = new Map<string, string>();
+	const rendered = new Set<string>();
 	for (const b of usage.behaviours) {
 		if (b.kind === 'request' || b.library === 'script' || b.library === 'embed') continue;
+		if ((b.details as { kind?: string }).kind === 'component') rendered.add(`${b.library} ${b.feature}`);
 		const props = (b.details.props ?? {}) as Record<string, unknown>;
 		const fileSites = b.sites.filter((s): s is { file: string; line: number } => 'file' in s);
 		const key = `${b.library} ${b.feature}`;
@@ -115,6 +119,7 @@ export async function usageResolver(usagePath: string, source?: string): Promise
 		name: `the semantic usage inventory (${usagePath.split('/').slice(-2).join('/')})`,
 		candidates: (slot) => bySlot.get(slot) ?? [],
 		libraries: () => counts,
+		renders: (library, exportName) => rendered.has(`${library} ${exportName}`),
 		prop(library, exportName, prop) {
 			const key = `${library} ${exportName} ${prop}`;
 			if (literalProps.has(key)) return literalProps.get(key);
@@ -236,10 +241,12 @@ export async function sourceSlotResolver(librariesPath: string, source?: string)
 			for (const [key, votes] of seen) (key.includes(' ') ? slotProps : props).set(`${lib.name} ${e.name} ${key}`, [...votes].sort((a, b) => b[1] - a[1])[0]?.[0]);
 		}
 	}
+	const rendered = new Set(file.libraries.filter((lib) => RENDERING.has(lib.class)).flatMap((lib) => lib.exports.filter((e) => e.kind === 'component' && e.sites?.length).map((e) => `${lib.name} ${e.name}`)));
 	return {
 		name: 'libraries.json data-slot sites',
 		candidates: (slot) => bySlot.get(slot) ?? [],
 		libraries: () => counts,
+		renders: (library, exportName) => rendered.has(`${library} ${exportName}`),
 		prop: (library, exportName, prop) => props.get(`${library} ${exportName} ${prop}`),
 		slotProp: (library, exportName, slot, prop) => slotProps.get(`${library} ${exportName} ${slot} ${prop}`),
 		forwardedProp: (slot, prop, library) => forwarded.props(slot, prop, library),
