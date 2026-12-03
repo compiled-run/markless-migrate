@@ -44,6 +44,7 @@
 		"test/clickable-long-names.test.ts": {"shard":5,"seconds":14},
 		"test/client-redirect.test.ts": {"shard":1,"seconds":34},
 		"test/clock-dates.test.ts": {"shard":5,"seconds":1},
+		"test/clock-order.test.ts": {"shard":1,"seconds":3},
 		"test/clock-shift.test.ts": {"shard":1,"seconds":3},
 		"test/clock.test.ts": {"shard":2,"seconds":31},
 		"test/code-closure.test.ts": {"shard":1,"seconds":1},
