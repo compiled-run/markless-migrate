@@ -72,6 +72,26 @@ it mounted too: a submenu inside the menu's content, a popover in its container.
 recorded content, not the page as it loaded, and the focus guards the menu put at the start of the body are taken off its
 recorded paths. A submenu also captured by hovering its trigger, as a layer at the end of the body, is then left out.
 
+The page is written from the desktop capture (1280 px wide). When the old page's script mounts other markup at the
+phone's width (390 px), not just other styles (a drawing app's bottom toolbar instead of its top one), the port holds
+both. Convert pairs the two documents' elements from the body down, child by child, by tag and then by the same
+markup, id or a shared class, and keeps the whole subtrees only one of them has. A difference of attributes, classes or
+text alone is never such a subtree, nor is one more or fewer of a repeated child (a chart's ticks), nor what a control's
+layer shows. Only a route whose phone document has a subtree of its own is probed: the old page is loaded at the
+desktop width and resized to the phone's, then back, and the widths between are halved (at most 10 times) to find
+the narrowest width that shows the desktop markup, say 600 px. A page that does not render again on resize is loaded
+afresh at each width instead; one that shows its phone markup only on a phone device, or whose desktop markup does not
+come back, gets no copies. Each copy's top element is marked with the media query it is shown under
+(`data-mm-media="(min-width: 600px)"` on the desktop one, `data-mm-media="(max-width: 599.98px)"` on the phone one,
+written where the phone page mounted it), and the page's stylesheet hides each one where its query does not apply, so
+the first paint is right with no script and a resize shows the other. Ids in the phone copy that the page holds too
+get a `-mobile` suffix, with the copy's own references (`for`, `aria-*`, `href="#..."`) following. A control of the
+phone copy that is the same control as one of the desktop markup (same tag, text, accessible name and form identity)
+takes the attributes and handlers the plans bound on that one, so a state either copy sets shows in both. A part
+tells which copy is live from the element it was handed: `matchMedia(el.closest('[data-mm-media]')?.dataset.mmMedia)`,
+or none for markup both widths show. Learning a width costs about 12 probes on a route with copies and nothing on a
+route without.
+
 Controls that switch state in place (checkboxes, switches, pressed buttons, radios) are used on the old page too, and
 each state's markup is recorded so Markless state renders it. A control must come back to its first state when used
 twice, or the page's capture fails, since a state the recording does not hold would be missing from the port. One
