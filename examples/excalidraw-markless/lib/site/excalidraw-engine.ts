@@ -7,6 +7,9 @@ export {
 	getSelectedElements, isSomeElementSelected, makeNextSelectedElementIds, deepCopyElement, getCursorForResizingElement, bindOrUnbindBindingElement,
 	refreshTextDimensions, getMinTextElementWidth, getLineHeightInPx, isPathALoop, isValidPolygon, orderByFractionalIndex,
 	getNonDeletedElements, isArrowElement, isTextBindableContainer, isFlowchartNodeElement,
+	isStickyNoteElement, normalizeStickyNote, syncStickyNoteInk, hasStrokeColor, hasFillStyle, getColorUpdate, getColorTargetElement, canBecomePolygon, toggleLinePolygonState,
+	getBaseFontSize, getBaseFontSizeUpdate, getBoundTextElement, redrawTextBoundingBox, updateBoundElements, getTargetElements,
+	updateElbowArrowPoints, calculateFixedPointForElbowArrowBinding, bindBindingElement,
 } from '@excalidraw/element';
 export { Store, History, CaptureUpdateAction } from '@excalidraw/history';
 export {
@@ -14,6 +17,7 @@ export {
 	TEXT_AUTOWRAP_THRESHOLD, LINE_CONFIRM_THRESHOLD, DEFAULT_TRANSFORM_HANDLE_SPACING, getGridPoint, getStrokeWidthByKey, shouldMaintainAspectRatio, shouldResizeFromCenter,
 	shouldRotateWithDiscreteAngle, viewportCoordsToSceneCoords, sceneCoordsToViewportCoords, throttleRAF, createUserAgentDescriptor, getLineHeight, getFontString, arrayToMap, isShallowEqual, KEYS,
 	debounce, DEFAULT_SIDEBAR, CANVAS_SEARCH_TAB, THEME, MIME_TYPES, CODES, ZOOM_STEP, getDateTime,
+	isTransparent, isColorDark, applyDarkModeFilter, COLOR_OUTLINE_CONTRAST_THRESHOLD, STROKE_WIDTH_KEYS, FONT_SIZES, DEFAULT_FONT_SIZE, randomInteger, reduceToCommonValue, invariant,
 } from '@excalidraw/common';
 export { pointFrom, pointDistance } from '@excalidraw/math';
 export { getDefaultAppState, updateActiveTool, clearAppStateForLocalStorage, resolveInputDevice } from '../../vendor/excalidraw/packages/excalidraw/appState.ts';
@@ -39,3 +43,4 @@ export { actionToggleObjectsSnapMode } from '../../vendor/excalidraw/packages/ex
 export { actionToggleArrowBinding } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleArrowBinding.tsx';
 export { actionToggleMidpointSnapping } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleMidpointSnapping.tsx';
 export { actionToggleShowHints } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleShowHints.tsx';
+export { resolveColorTarget, getColorTargetAppStateUpdates } from '../../vendor/excalidraw/packages/excalidraw/actions/colorTargets.ts';

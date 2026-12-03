@@ -1,0 +1,394 @@
+// actionProperties.tsx without its React panels: each action's `perform` as upstream writes it, on the engine's functions, and the
+// captured panel's controls read as the value their PanelComponent passes, with the panel showing the state as it renders it.
+import { runAction, type Action } from './menus.ts';
+import type { AppState, Editor, El, Engine } from './state.ts';
+
+const PANEL = '.selected-shape-actions';
+const PICK = '[data-testid^="color-top-pick-"]';
+const PICKER = '.color-picker-container';
+const TRIGGER = '.color-picker__button.active-color[data-openpopup]';
+const FILL = 'button[data-testid^="fill-"]';
+const OPACITY = 'input.range-input[data-testid="opacity"]';
+const FONT_SIZE_RELATIVE_INCREASE_STEP = 0.1;
+
+/** actionProperties' changeProperty: the callback on every selected or edited element; a sticky note keeps its invariants. */
+function changeProperty(e: Engine, elements: readonly El[], appState: AppState, callback: (element: El) => El, includeBoundText = false): El[] {
+	const selectedElementIds = e.arrayToMap(e.getSelectedElements(elements, appState, { includeBoundTextElement: includeBoundText }));
+	return elements.map((element) => {
+		if (!selectedElementIds.get(element.id) && element.id !== appState.editingTextElement?.id) return element;
+		const nextElement = callback(element);
+		return e.isStickyNoteElement(nextElement) ? e.normalizeStickyNote(nextElement) : nextElement;
+	});
+}
+
+/** actionProperties' getFormValue: the edited text's value, else the selection's common value, else the default. */
+export function getFormValue<T>(ed: Editor, getValue: (element: El) => T, elementPredicate: true | ((element: El) => boolean), defaultValue: T | ((hasSelection: boolean) => T)): T | null {
+	const { e, state } = ed;
+	const elements = ed.scene.getElementsIncludingDeleted();
+	const fallback = (hasSelection: boolean) => (typeof defaultValue === 'function' ? (defaultValue as (h: boolean) => T)(hasSelection) : defaultValue);
+	let ret: T | null = null;
+	if (state.editingTextElement) ret = getValue(state.editingTextElement);
+	if (!ret) {
+		if (e.isSomeElementSelected(e.getNonDeletedElements(elements), state)) {
+			const selected = ed.scene.getSelectedElements(state);
+			const targets = elementPredicate === true ? selected : selected.filter(elementPredicate);
+			ret = e.reduceToCommonValue(targets, getValue) ?? fallback(true);
+		} else ret = fallback(false);
+	}
+	return ret;
+}
+
+function offsetElementAfterFontResize(prevElement: El, nextElement: El, scene: El): El {
+	if (prevElement.containerId || !nextElement.autoResize) return nextElement;
+	return scene.mutateElement(nextElement, {
+		x: prevElement.textAlign === 'left' ? prevElement.x : prevElement.x + (prevElement.width - nextElement.width) / (prevElement.textAlign === 'center' ? 2 : 1),
+		y: prevElement.y + (prevElement.height - nextElement.height) / 2,
+	});
+}
+
+function changeFontSize(e: Engine, elements: readonly El[], appState: AppState, app: El, getNewFontSize: (element: El) => number, fallbackValue?: number) {
+	const newFontSizes = new Set<number>();
+	const elementsMap = app.scene.getNonDeletedElementsMap();
+	const updatedElements = changeProperty(
+		e,
+		elements,
+		appState,
+		(oldElement) => {
+			if (!e.isTextElement(oldElement)) return oldElement;
+			const newFontSize = getNewFontSize(oldElement);
+			newFontSizes.add(newFontSize);
+			const container = app.scene.getContainerElement(oldElement);
+			const newElement = e.newElementWith(oldElement, e.getBaseFontSizeUpdate(oldElement, newFontSize, elementsMap));
+			e.redrawTextBoundingBox(newElement, container, app.scene, app.renderEnvironment);
+			return offsetElementAfterFontResize(oldElement, newElement, app.scene);
+		},
+		true,
+	);
+	for (const element of e.getSelectedElements(elements, appState, { includeBoundTextElement: true })) {
+		if (e.isTextElement(element)) e.updateBoundElements(element, app.scene, { renderEnvironment: app.renderEnvironment });
+	}
+	return {
+		elements: updatedElements,
+		appState: { ...appState, currentItemFontSize: newFontSizes.size === 1 ? [...newFontSizes][0] : (fallbackValue ?? appState.currentItemFontSize) },
+		captureUpdate: e.CaptureUpdateAction.IMMEDIATELY,
+	};
+}
+
+/** The property actions the captured panels render, by upstream name. */
+export function propertyActions(e: Engine): Readonly<Record<string, Action>> {
+	const { CaptureUpdateAction } = e;
+	const changeColor = (property: 'strokeColor' | 'backgroundColor'): Action['perform'] => (elements, appState, value, app) => {
+		const { color, ...appStateUpdates } = (value ?? {}) as { color?: string };
+		if (color === undefined) return { appState: { ...appState, ...appStateUpdates }, captureUpdate: CaptureUpdateAction.EVENTUALLY };
+		const target = e.resolveColorTarget(appState, elements, property);
+		const elementsMap = e.arrayToMap(elements);
+		let nextElements: El[];
+		if (property === 'strokeColor') {
+			nextElements = e.syncStickyNoteInk(changeProperty(e, elements, appState, (el) => (e.hasStrokeColor(el.type) ? e.newElementWith(el, e.getColorUpdate(el, 'strokeColor', color, elementsMap)) : el), true), elementsMap);
+		} else {
+			const selectedElements = app.scene.getSelectedElements(appState);
+			const shouldEnablePolygon = !e.isTransparent(color) && selectedElements.length > 0 && selectedElements.every((el: El) => e.isLineElement(el) && e.canBecomePolygon(el.points));
+			if (shouldEnablePolygon) {
+				const selectedElementsMap = e.arrayToMap(selectedElements);
+				nextElements = elements.map((el) => (selectedElementsMap.has(el.id) && e.isLineElement(el) ? e.newElementWith(el, { backgroundColor: color, ...e.toggleLinePolygonState(el, true) }) : el));
+			} else {
+				nextElements = changeProperty(e, elements, appState, (el) => (e.getColorTargetElement(el, 'backgroundColor', elementsMap) === el ? e.newElementWith(el, e.getColorUpdate(el, 'backgroundColor', color, elementsMap)) : el));
+				const editingText = appState.editingTextElement && elementsMap.get(appState.editingTextElement.id);
+				const editingTarget = editingText && e.getColorTargetElement(editingText, 'backgroundColor', elementsMap);
+				if (editingTarget && editingTarget !== editingText) nextElements = nextElements.map((el) => (el.id === editingTarget.id ? e.newElementWith(el, e.getColorUpdate(el, 'backgroundColor', color, elementsMap)) : el));
+			}
+		}
+		return { elements: nextElements, appState: { ...appState, ...appStateUpdates, ...e.getColorTargetAppStateUpdates(target, color) }, captureUpdate: CaptureUpdateAction.IMMEDIATELY };
+	};
+	const actions: Action[] = [
+		{ name: 'changeStrokeColor', perform: changeColor('strokeColor') },
+		{ name: 'changeBackgroundColor', perform: changeColor('backgroundColor') },
+		{
+			name: 'changeFillStyle',
+			perform: (elements, appState, value) => ({
+				elements: changeProperty(e, elements, appState, (el) => (e.hasFillStyle(el.type) ? e.newElementWith(el, { fillStyle: value }) : el)),
+				appState: { ...appState, currentItemFillStyle: value },
+				captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+			}),
+		},
+		{
+			name: 'changeStrokeWidth',
+			perform: (elements, appState, value) => {
+				e.invariant(value, 'actionChangeStrokeWidth: value must be defined');
+				return {
+					elements: changeProperty(e, elements, appState, (el) => e.newElementWith(el, { strokeWidth: e.getStrokeWidthByKey(el.type, value) })),
+					appState: { ...appState, currentItemStrokeWidthKey: value },
+					captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+				};
+			},
+		},
+		{
+			name: 'changeSloppiness',
+			perform: (elements, appState, value) => ({
+				elements: changeProperty(e, elements, appState, (el) => e.newElementWith(el, { seed: e.randomInteger(), roughness: value })),
+				appState: { ...appState, currentItemRoughness: value },
+				captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+			}),
+		},
+		{
+			name: 'changeFreedrawMode',
+			perform: (elements, appState, value) => {
+				const variability = value || 'constant';
+				return {
+					elements: changeProperty(e, elements, appState, (el) => (el.type !== 'freedraw' ? el : e.newElementWith(el, { strokeOptions: { ...el.strokeOptions, variability } }))),
+					appState: { ...appState, currentItemStrokeVariability: variability },
+					captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+				};
+			},
+		},
+		{
+			name: 'changeStrokeStyle',
+			perform: (elements, appState, value) => ({
+				elements: changeProperty(e, elements, appState, (el) => e.newElementWith(el, { strokeStyle: value })),
+				appState: { ...appState, currentItemStrokeStyle: value },
+				captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+			}),
+		},
+		{
+			name: 'changeOpacity',
+			perform: (elements, appState, value) => ({
+				elements: changeProperty(e, elements, appState, (el) => e.newElementWith(el, { opacity: value }), true),
+				appState: { ...appState, currentItemOpacity: value },
+				captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+			}),
+		},
+		{
+			name: 'changeFontSize',
+			perform: (elements, appState, value, app) =>
+				changeFontSize(e, elements, appState, app, () => {
+					e.invariant(value, 'actionChangeFontSize: Expected a font size value');
+					return value as number;
+				}, value as number),
+		},
+		{
+			name: 'decreaseFontSize',
+			perform: (elements, appState, _value, app) => changeFontSize(e, elements, appState, app, (element) => Math.round((1 / (1 + FONT_SIZE_RELATIVE_INCREASE_STEP)) * e.getBaseFontSize(element, app.scene.getNonDeletedElementsMap()))),
+			keyTest: (event) => event[e.KEYS.CTRL_OR_CMD as 'metaKey'] && event.shiftKey && (event.key === e.KEYS.CHEVRON_LEFT || event.key === e.KEYS.COMMA),
+		},
+		{
+			name: 'increaseFontSize',
+			perform: (elements, appState, _value, app) => changeFontSize(e, elements, appState, app, (element) => Math.round(e.getBaseFontSize(element, app.scene.getNonDeletedElementsMap()) * (1 + FONT_SIZE_RELATIVE_INCREASE_STEP))),
+			keyTest: (event) => event[e.KEYS.CTRL_OR_CMD as 'metaKey'] && event.shiftKey && (event.key === e.KEYS.CHEVRON_RIGHT || event.key === e.KEYS.PERIOD),
+		},
+		{
+			name: 'changeTextAlign',
+			perform: (elements, appState, value, app) => ({
+				elements: changeProperty(
+					e,
+					elements,
+					appState,
+					(oldElement) => {
+						if (!e.isTextElement(oldElement)) return oldElement;
+						const newElement = e.newElementWith(oldElement, { textAlign: value });
+						e.redrawTextBoundingBox(newElement, app.scene.getContainerElement(oldElement), app.scene, app.renderEnvironment);
+						return newElement;
+					},
+					true,
+				),
+				appState: { ...appState, currentItemTextAlign: value },
+				captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+			}),
+		},
+		{
+			name: 'changeRoundness',
+			perform: (elements, appState, value) => ({
+				elements: changeProperty(e, elements, appState, (el) =>
+					e.isElbowArrow(el) ? el : e.newElementWith(el, { roundness: value === 'round' ? { type: e.isUsingAdaptiveRadius(el.type) ? e.ROUNDNESS.ADAPTIVE_RADIUS : e.ROUNDNESS.PROPORTIONAL_RADIUS } : null }),
+				),
+				appState: { ...appState, currentItemRoundness: value },
+				captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+			}),
+		},
+		{ name: 'changeArrowType', perform: (elements, appState, value, app) => changeArrowType(e, elements, appState, value as string, app) },
+	];
+	return Object.fromEntries(actions.map((action) => [action.name, action]));
+}
+
+/** actionChangeArrowType's perform. */
+function changeArrowType(e: Engine, elements: readonly El[], appState: AppState, value: string, app: El) {
+	const { ARROW_TYPE, LinearElementEditor } = e;
+	const newElements = changeProperty(e, elements, appState, (el) => {
+		if (!e.isArrowElement(el)) return el;
+		const elementsMap = app.scene.getNonDeletedElementsMap();
+		const startPoint = LinearElementEditor.getPointAtIndexGlobalCoordinates(el, 0, elementsMap);
+		const endPoint = LinearElementEditor.getPointAtIndexGlobalCoordinates(el, -1, elementsMap);
+		const at = { ...el, x: startPoint[0], y: startPoint[1], angle: 0 };
+		let newElement = e.newElementWith(el, {
+			x: value === ARROW_TYPE.elbow ? startPoint[0] : el.x,
+			y: value === ARROW_TYPE.elbow ? startPoint[1] : el.y,
+			roundness: value === ARROW_TYPE.round ? { type: e.ROUNDNESS.PROPORTIONAL_RADIUS } : null,
+			elbowed: value === ARROW_TYPE.elbow,
+			angle: value === ARROW_TYPE.elbow ? 0 : el.angle,
+			points: value === ARROW_TYPE.elbow || el.elbowed ? [LinearElementEditor.pointFromAbsoluteCoords(at, startPoint, elementsMap), LinearElementEditor.pointFromAbsoluteCoords(at, endPoint, elementsMap)] : el.points,
+		});
+		if (e.isElbowArrow(newElement)) {
+			newElement.fixedSegments = null;
+			const map = app.scene.getNonDeletedElementsMap();
+			app.dismissLinearEditor();
+			const startGlobalPoint = LinearElementEditor.getPointAtIndexGlobalCoordinates(newElement, 0, map);
+			const endGlobalPoint = LinearElementEditor.getPointAtIndexGlobalCoordinates(newElement, -1, map);
+			const startElement = newElement.startBinding && map.get(newElement.startBinding.elementId);
+			const endElement = newElement.endBinding && map.get(newElement.endBinding.elementId);
+			const toElbowBinding = (arrow: El, binding: El, bindable: El, startOrEnd: 'start' | 'end') =>
+				bindable && binding ? (binding.mode === 'inside' ? binding : { ...binding, ...e.calculateFixedPointForElbowArrowBinding(arrow, bindable, startOrEnd, map, appState.zoom, appState.isBindingEnabled) }) : null;
+			const startBinding = toElbowBinding(newElement, newElement.startBinding, startElement, 'start');
+			const endBinding = toElbowBinding(newElement, newElement.endBinding, endElement, 'end');
+			newElement = {
+				...newElement,
+				startBinding,
+				endBinding,
+				...e.updateElbowArrowPoints(newElement, map, {
+					points: [startGlobalPoint, endGlobalPoint].map((p: number[]) => e.pointFrom(p[0]! - newElement.x, p[1]! - newElement.y)),
+					startBinding,
+					endBinding,
+					fixedSegments: null,
+				}),
+			};
+		} else {
+			const map = app.scene.getNonDeletedElementsMap();
+			for (const end of ['start', 'end'] as const) {
+				const binding = newElement[`${end}Binding`];
+				const bound = binding && map.get(binding.elementId);
+				if (bound) e.bindBindingElement(newElement, bound, binding.mode, end, app.scene, appState.zoom);
+			}
+		}
+		return newElement;
+	});
+	const newState: AppState = { ...appState, currentItemArrowType: value };
+	const selectedId = appState.selectedLinearElement?.elementId;
+	const selected = selectedId && newElements.find((el) => el.id === selectedId);
+	if (selected) newState.selectedLinearElement = new LinearElementEditor(selected, e.arrayToMap(elements));
+	return { elements: newElements, appState: newState, captureUpdate: e.CaptureUpdateAction.IMMEDIATELY };
+}
+
+/** The RadioSelection groups the panel renders, by input name: the action and each option's value in order. */
+const RADIOS = (e: Engine): Readonly<Record<string, { readonly action: string; readonly values: readonly unknown[] }>> => ({
+	'stroke-width': { action: 'changeStrokeWidth', values: ['thin', 'medium', 'bold'] },
+	strokeStyle: { action: 'changeStrokeStyle', values: ['solid', 'dashed', 'dotted'] },
+	sloppiness: { action: 'changeSloppiness', values: [0, 1, 2] },
+	edges: { action: 'changeRoundness', values: ['sharp', 'round'] },
+	arrowtypes: { action: 'changeArrowType', values: [e.ARROW_TYPE.sharp, e.ARROW_TYPE.round, e.ARROW_TYPE.elbow] },
+	'strokeOptions.variability': { action: 'changeFreedrawMode', values: ['constant', 'variable'] },
+	'font-size': { action: 'changeFontSize', values: [e.FONT_SIZES.sm, e.FONT_SIZES.md, e.FONT_SIZES.lg, e.FONT_SIZES.xl] },
+	'text-align': { action: 'changeTextAlign', values: ['left', 'center', 'right'] },
+});
+const FILLS = ['hachure', 'cross-hatch', 'solid'] as const;
+const COLOR_ACTION: Readonly<Record<string, { readonly action: string; readonly property: 'strokeColor' | 'backgroundColor' }>> = {
+	elementStroke: { action: 'changeStrokeColor', property: 'strokeColor' },
+	elementBackground: { action: 'changeBackgroundColor', property: 'backgroundColor' },
+};
+
+const inPanel = (el: Element) => el.closest(PANEL) !== null;
+const optionIndex = (input: HTMLInputElement) => [...input.closest('.buttonList, fieldset')!.querySelectorAll(`input[type="radio"][name="${CSS.escape(input.name)}"]`)].indexOf(input);
+const pickerType = (el: Element) => el.closest(PICKER)?.querySelector(TRIGGER)?.getAttribute('data-openpopup') ?? '';
+
+/**
+ * A press in the panel: the action and value its PanelComponent's handler passes. Undefined: not one of the panel's controls.
+ * The colour picker's popover, the arrowhead and font pickers are popovers convert does not capture yet.
+ */
+export function panelClick(ed: Editor, target: Element, event?: MouseEvent): boolean {
+	if (!inPanel(target)) return false;
+	const actions = ed.properties;
+	const pick = target.closest(PICK);
+	const color = pick && COLOR_ACTION[pickerType(pick)];
+	if (pick && color) {
+		runAction(ed, actions[color.action]!, { color: pick.getAttribute('title') });
+		return true;
+	}
+	const fill = target.closest(FILL);
+	if (fill) {
+		const value = FILLS[[...fill.parentElement!.querySelectorAll(FILL)].indexOf(fill)];
+		const zigzag = event?.altKey && value === 'hachure' && ed.scene.getSelectedElements(ed.state).filter((el: El) => ed.e.hasFillStyle(el.type)).every((el: El) => el.fillStyle === 'hachure');
+		if (value) runAction(ed, actions.changeFillStyle!, zigzag ? 'zigzag' : value);
+		return value !== undefined;
+	}
+	return false;
+}
+
+/** A radio chosen or the opacity slider moved (RadioSelection's and Range's onChange). */
+export function panelInput(ed: Editor, target: Element): boolean {
+	if (!inPanel(target) || !(target instanceof HTMLInputElement)) return false;
+	if (target.matches(OPACITY)) {
+		runAction(ed, ed.properties.changeOpacity!, +target.value);
+		return true;
+	}
+	const group = target.type === 'radio' ? RADIOS(ed.e)[target.name] : undefined;
+	const value = group?.values[optionIndex(target)];
+	if (!group || value === undefined) return false;
+	runAction(ed, ed.properties[group.action]!, value);
+	return true;
+}
+
+/** The font size keys (Cmd/Ctrl+Shift with < or >). */
+export const propertyForKey = (ed: Editor, event: KeyboardEvent): Action | undefined =>
+	[ed.properties.decreaseFontSize!, ed.properties.increaseFontSize!].find((a) => a.keyTest?.(event, ed.state, ed.scene.getNonDeletedElements(), ed.host));
+
+/** What each PanelComponent shows of the state, written into the captured controls: the chosen option, the colour, the opacity. */
+export function showProperties(ed: Editor): void {
+	const { e, state } = ed;
+	const elementsMap = ed.scene.getNonDeletedElementsMap();
+	const elements = ed.scene.getElementsIncludingDeleted();
+	const has = (key: string) => (element: El) => Object.hasOwn(element, key);
+	const textOf = (element: El) => (e.isTextElement(element) ? element : e.getBoundTextElement(element, elementsMap));
+	const hasText = (element: El) => e.isTextElement(element) || e.getBoundTextElement(element, elementsMap) !== null;
+	const values: Record<string, unknown> = {
+		'stroke-width': getFormValue(ed, (el) => e.STROKE_WIDTH_KEYS.find((key: string) => e.getStrokeWidthByKey(el.type, key) === el.strokeWidth) ?? null, has('strokeWidth'), (s) => (s ? null : state.currentItemStrokeWidthKey)),
+		strokeStyle: getFormValue(ed, (el) => el.strokeStyle, has('strokeStyle'), (s) => (s ? null : state.currentItemStrokeStyle)),
+		sloppiness: getFormValue(ed, (el) => el.roughness, has('roughness'), (s) => (s ? null : state.currentItemRoughness)),
+		edges: getFormValue(ed, (el) => (e.getTargetElements(e.getNonDeletedElements(elements), state).some((t: El) => t.roundness?.type === e.ROUNDNESS.LEGACY) ? null : el.roundness ? 'round' : 'sharp'), (el) => !e.isArrowElement(el) && has('roundness')(el), (s) => (s ? null : state.currentItemRoundness)),
+		arrowtypes: getFormValue(ed, (el) => (e.isArrowElement(el) ? (el.elbowed ? e.ARROW_TYPE.elbow : el.roundness ? e.ARROW_TYPE.round : e.ARROW_TYPE.sharp) : null), (el) => e.isArrowElement(el), (s) => (s ? null : state.currentItemArrowType)),
+		'strokeOptions.variability': getFormValue(ed, (el) => el.strokeOptions?.variability, (el) => el.type === 'freedraw', (s) => (s ? null : state.currentItemStrokeVariability)) ?? state.currentItemStrokeVariability,
+		'font-size': getFormValue(ed, (el) => (textOf(el) ? e.getBaseFontSize(textOf(el), elementsMap) : null), hasText, (s) => (s ? null : state.currentItemFontSize || e.DEFAULT_FONT_SIZE)),
+		'text-align': getFormValue(ed, (el) => textOf(el)?.textAlign ?? null, hasText, (s) => (s ? null : state.currentItemTextAlign)),
+	};
+	const radios = RADIOS(e);
+	for (const input of document.querySelectorAll<HTMLInputElement>(`${PANEL} input[type="radio"]`)) {
+		const group = radios[input.name];
+		if (!group) continue;
+		const on = group.values[optionIndex(input)] === values[input.name];
+		input.closest('label')?.classList.toggle('active', on);
+		input.checked = on;
+	}
+	const fillStyle = getFormValue(ed, (el) => el.fillStyle, (el) => e.hasFillStyle(el.type), (s) => (s ? null : state.currentItemFillStyle));
+	const fills = ed.scene.getSelectedElements(state).filter((el: El) => e.hasFillStyle(el.type));
+	const zigzag = fills.length > 0 && fills.every((el: El) => el.fillStyle === 'zigzag');
+	for (const button of document.querySelectorAll(`${PANEL} ${FILL}`)) {
+		const value = FILLS[[...button.parentElement!.querySelectorAll(FILL)].indexOf(button)];
+		button.classList.toggle('active', (value === 'hachure' && zigzag) || value === fillStyle);
+	}
+	for (const trigger of document.querySelectorAll<HTMLElement>(`${PANEL} ${TRIGGER}`)) {
+		const kind = COLOR_ACTION[trigger.getAttribute('data-openpopup')!];
+		if (!kind) continue;
+		const target = e.resolveColorTarget(state, elements, kind.property);
+		const color = getFormValue(ed, (el) => (kind.property === 'backgroundColor' ? e.getColorTargetElement(el, 'backgroundColor', elementsMap).backgroundColor : el.strokeColor), true, (s) => (!s ? target.currentValue : null));
+		const display = color ? e.applyDarkModeFilter(color, state.theme === e.THEME.DARK) : null;
+		if (display) trigger.style.setProperty('--swatch-color', display);
+		else trigger.style.removeProperty('--swatch-color');
+		trigger.classList.toggle('is-transparent', !color || color === 'transparent');
+		trigger.classList.toggle('has-outline', !color || !e.isColorDark(color, e.COLOR_OUTLINE_CONTRAST_THRESHOLD));
+		for (const pick of trigger.closest(PICKER)!.querySelectorAll<HTMLElement>(PICK)) {
+			const pickColor = pick.getAttribute('title')!;
+			pick.classList.toggle('active', pickColor === color);
+			pick.style.setProperty('--swatch-color', e.applyDarkModeFilter(pickColor, state.theme === e.THEME.DARK));
+		}
+	}
+	const opacity = getFormValue(ed, (el) => el.opacity, true, (s) => (s ? null : state.currentItemOpacity));
+	for (const input of document.querySelectorAll<HTMLInputElement>(`${PANEL} ${OPACITY}`)) {
+		const value = opacity ?? state.currentItemOpacity;
+		const min = +input.min || 0;
+		const max = +input.max || 100;
+		input.value = String(value);
+		input.style.setProperty('--color-slider-track', opacity !== null ? '' : 'var(--button-bg)');
+		const wrapper = input.closest<HTMLElement>('.range-wrapper');
+		wrapper?.style.setProperty('--range-progress', String((value - min) / (max - min || 1)));
+		const bubble = wrapper?.querySelector('.value-bubble');
+		// Range renders the value only when it is above the minimum; the captured bubble's text node carries it.
+		const text = bubble?.firstChild;
+		if (text?.nodeType === Node.TEXT_NODE) (text as Text).data = value !== min ? String(value) : '';
+	}
+}

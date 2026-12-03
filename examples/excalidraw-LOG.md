@@ -716,3 +716,76 @@ capture of the panel a selection opens). The menus' look (needs convert to keep 
 The dialogs behind the main menu (Help, Reset the canvas, export, Find on canvas, command palette) and the custom
 colour picker (not captured or not placed). Then, from the previous section: scroll-back-to-content, tab sync, images,
 Space+drag panning, touch and pen input.
+
+## 2026-12-02: main merged with #773 and #774, the properties panel a tool shows is wired, and the menus open in place
+
+**Main and the conversion.** The branch took `origin/main` at #774 (`9333c757`) with no conflicts, and `/` was converted
+again from the port folder (`convert --old http://127.0.0.1:4560 --source ../../../mm-upstreams/excalidraw/excalidraw-app
+--ledger report`, the old app served on 4560). What changed in the written page:
+
+- The panel a drawing tool shows is in the page. `.selected-shape-actions-container` now holds one `@if` arm per tool
+  choice of the palette's state `rg2`: Rectangle and Diamond share one (Stroke, Background, Stroke width, Stroke style,
+  Sloppiness, Edges, Opacity, Layers), and Ellipse, Arrow (with Arrow type and Arrowheads), Line, Draw (with Pressure),
+  Text (Font family, Font size, Text align) and Sticky note each have their own.
+- The main menu, the zoom menu and More tools are written inside the editor, where the original mounts them (hidden
+  until opened), not as layers at the end of the body. They now open styled, topmost, in the original's boxes: the
+  main menu at (16, 60) 230 x 648 on both, the zoom menu at (16, 546) 213 x 194 on both, More tools at x 713 against
+  the original's 715. The Preferences submenu is still a layer at the end of the body. No menu is a served file any more.
+- The cut stylesheet keeps 150 of 423 kB (135 kB for the markup and code, 8 kB more for the phone capture, 7 kB more
+  for what the old page showed only after a use).
+
+**The panel's controls run Excalidraw's own property actions.** `parts/excalidraw/properties.ts` holds the `perform`
+of each action in `actions/actionProperties.tsx` as upstream writes it, with its `changeProperty`, `getFormValue` and
+`changeFontSize` helpers: stroke and background colour, fill style, stroke width, sloppiness, pressure, stroke style,
+opacity, font size (and its Cmd/Ctrl+Shift+< and > keys), text align, edges and arrow type. That file is a `.tsx`
+that imports React for its panels, so it cannot be vendored; the performs are copied out of it and call the engine for
+everything they do (`newElementWith`, `getColorUpdate`, `redrawTextBoundingBox`, `updateElbowArrowPoints` and the
+rest). Its colour targets file, `actions/colorTargets.ts`, holds no JSX and is vendored byte for byte (207 files, still
+no React, react-dom or jotai). A press in the panel is read as its PanelComponent's handler reads it: a colour swatch is
+the stroke or background action according to the picker it sits in (the trigger's `data-openpopup`), a radio is its
+group's option by position, the opacity slider is its value. The actions go through the same `runAction` as the
+menus (App's `syncActionResult`). On every repaint the panel shows the state as its PanelComponent renders it, by
+writing only attributes, classes and text into the captured nodes: the chosen swatch and option (`active`, `checked`),
+the trigger's `--swatch-color`, `is-transparent` and `has-outline`, the slider's value, `--range-progress` and bubble.
+The canvas background swatches in the main menu share the swatches' test id, so the menu's handler now leaves the
+panel's alone.
+
+**Proof.** `deploy/excalidraw/compare-panel.ts` runs the same input on the original (4560) and the port (4561) at
+1280x800, with `Date.now`, `Math.random` and `crypto.getRandomValues` frozen the same way, reads both canvases as PNGs
+and compares them with pixelmatch (threshold 0.1, 1,024,000 pixels each), compares the stored elements (ids aside) and
+saves a screenshot of each side under `~/reports/excalidraw-port/`. A control one page does not show is counted, and
+the journey goes on.
+
+| Input | Static | Interactive | Stored elements | Controls missing (original/port) |
+| --- | --- | --- | --- | --- |
+| Rectangle; red stroke, pink background, bold, dashed, architect, sharp, opacity 60 (panel open, nothing drawn) | 0 | 0 | same | 0/0 |
+| the same, then a drag | 0 | 0 | same | 0/0 |
+| Rectangle; blue stroke; drag | 0 | 0 | same | 0/0 |
+| Rectangle; thin; drag / dotted; drag / cartoonist; drag | 0 / 0 / 0 | 0 / 0 / 0 | same | 0/0 |
+| Rectangle; yellow background, opacity 30; drag | 0 | 0 | same | 0/0 |
+| Diamond; green stroke, yellow background, sharp; drag | 0 | 0 | same | 0/0 |
+| Ellipse; orange stroke, blue background, bold, dashed; drag | 0 | 0 | same | 0/0 |
+| Arrow; red stroke, sharp arrow type; drag | 0 | 0 | same | 0/0 |
+| Line; dashed, architect; drag | 0 | 0 | same | 0/0 |
+| Draw; blue stroke, constant pressure; a stroke | 0 | 0 | same | 0/0 |
+| Text; red, large, right aligned; click, type "Hello", Escape | 0 | 0 | `versionNonce` only | 0/0 |
+| Arrow; blue, elbow (panel open) / Text; very large, centred (panel open) | 0 / 0 | 0 / 0 | same | 0/0 |
+| Rectangle; red, bold; drag; Rectangle; drag (the second keeps the settings) | 0 | 0 | same | 0/0 |
+| Rectangle; red, pink, cross-hatch fill, ...; drag | 27,357 | 0 | differs | 0/1 |
+| Rectangle; blue background, solid fill; drag | 390 | 0 | differs | 0/1 |
+| Rectangle; green background, hachure fill; drag | 31,564 | 0 | differs | 0/1 |
+
+The three red rows are the Fill row: the original inserts it into the panel only once a background other than
+transparent is chosen, a change inside the inserted panel that convert does not record, so the port has no Fill
+buttons and draws with the default solid fill. The text's `versionNonce` differs because the port's reduced text box
+mutates the element a different number of times; the pixels are the same. Screenshots of the open Rectangle panel
+show the two pages alike apart from the missing Fill row. Each journey also ran original against original: 0 pixels
+and the same stored elements every time, so the original is deterministic under this input.
+
+The migrator's drawing check (`check --only drawing --no-cache` from the port folder): `"verdict": "same",
+"differs": 0`. Build exit 0; the build guard finds no framework runtime in 58 files.
+
+**Not wired yet.** The colour picker's popover (the swatch beside the five picks), the arrowhead pickers and the font
+picker are popovers inside the panel that convert does not capture (nested reveals). The font family buttons need the
+other fonts (Nunito, Lilita One, Comic Shanns), which the port does not load, so they stay inert. Layers act on a
+selection, which the tool's panel never has. The panel for a selected element is not captured yet.

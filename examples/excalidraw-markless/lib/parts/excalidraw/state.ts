@@ -1,4 +1,5 @@
 // What every piece of the editor shares: the engine's names, the editor's state (App.tsx's fields) and a pointer session.
+import type { Action } from './menus.ts';
 
 /** The names the controller calls from Excalidraw's packages; the port's engine module exports exactly these. */
 export const ENGINE_NAMES = [
@@ -21,6 +22,11 @@ export const ENGINE_NAMES = [
 	't', 'getShortcutKey', 'getDateTime', 'isArrowElement', 'isTextBindableContainer', 'isFlowchartNodeElement',
 	'zoomToFitBounds', 'constrainScrollState', 'resolveInputDevice',
 	'actionToggleGridMode', 'actionToggleObjectsSnapMode', 'actionToggleArrowBinding', 'actionToggleMidpointSnapping', 'actionToggleShowHints',
+	'isStickyNoteElement', 'normalizeStickyNote', 'syncStickyNoteInk', 'hasStrokeColor', 'hasFillStyle', 'getColorUpdate', 'getColorTargetElement', 'canBecomePolygon', 'toggleLinePolygonState',
+	'getBaseFontSize', 'getBaseFontSizeUpdate', 'getBoundTextElement', 'redrawTextBoundingBox', 'updateBoundElements', 'getTargetElements',
+	'updateElbowArrowPoints', 'calculateFixedPointForElbowArrowBinding', 'bindBindingElement',
+	'isTransparent', 'isColorDark', 'applyDarkModeFilter', 'COLOR_OUTLINE_CONTRAST_THRESHOLD', 'STROKE_WIDTH_KEYS', 'FONT_SIZES', 'DEFAULT_FONT_SIZE', 'randomInteger', 'reduceToCommonValue', 'invariant',
+	'resolveColorTarget', 'getColorTargetAppStateUpdates',
 ] as const;
 
 // The engine is Excalidraw's own TypeScript, typed in the port; here its values pass through untyped.
@@ -75,6 +81,8 @@ export interface Editor {
 	panning?: boolean;
 	/** Set by the editor once saving starts: LocalData.save of the current scene. */
 	save?: () => void;
+	/** The property actions the panel runs (actionProperties' performs), by name. */
+	readonly properties: Readonly<Record<string, Action>>;
 	/** Set by the editor: draws the scene on the next frame. */
 	readonly repaint: () => void;
 	/** Set by the editor: applies the tool's cursor and toolbar look after a state change. */

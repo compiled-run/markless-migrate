@@ -12,6 +12,9 @@ export const MENU_TRIGGER = '.excalidraw .dropdown-menu-button[aria-haspopup="me
 const PORT_PART = 'dropdown-menu-trigger';
 const ITEM = '[role="menuitem"]';
 const CHOICE = '.RadioGroup__choice';
+const PICK = '[data-testid^="color-top-pick-"]';
+// The properties panel's colour swatches share the canvas background swatches' test id.
+const isBackgroundPick = (pick: Element | null): pick is Element => pick !== null && pick.closest('.selected-shape-actions') === null;
 
 export interface ActionResult {
 	readonly elements?: readonly El[];
@@ -100,8 +103,8 @@ export function menuClick(ed: Editor, target: Element): { readonly close: boolea
 		zoomToFit(ed, zoomItem !== 'zoomToFit');
 		return { close: true };
 	}
-	const pick = target.closest('[data-testid^="color-top-pick-"]');
-	if (pick) {
+	const pick = target.closest(PICK);
+	if (isBackgroundPick(pick)) {
 		runAction(ed, { name: 'changeViewBackgroundColor', perform: (_, appState, value) => ({ appState: { ...appState, ...(value as AppState) }, captureUpdate: e.CaptureUpdateAction.IMMEDIATELY }) }, { viewBackgroundColor: pick.getAttribute('title') });
 		return { close: false };
 	}
@@ -146,7 +149,7 @@ export function showMenus(ed: Editor): void {
 		input.checked = on;
 		input.toggleAttribute('checked', on);
 	}
-	for (const pick of document.querySelectorAll('[data-testid^="color-top-pick-"]')) pick.classList.toggle('active', pick.getAttribute('title') === state.viewBackgroundColor);
+	for (const pick of [...document.querySelectorAll(PICK)].filter(isBackgroundPick)) pick.classList.toggle('active', pick.getAttribute('title') === state.viewBackgroundColor);
 	for (const swatch of document.querySelectorAll<HTMLElement>('.color-picker__button.active-color[data-openpopup="canvasBackground"]')) swatch.style.setProperty('--swatch-color', state.viewBackgroundColor);
 	const checks: Record<string, boolean> = { [e.t(TOOL_LOCK)]: state.activeTool.locked === true };
 	for (const [key, name] of Object.entries(PREFERENCE_ACTIONS)) checks[e.t(key)] = (ed.e[name] as Action).checked?.(state) === true;

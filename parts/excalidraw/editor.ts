@@ -9,6 +9,7 @@ import { capture, commit, startHistory, travel } from './history.ts';
 import { panStart } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
 import { actionForKey, afterOpen, fitForKey, markTrigger, markTriggers, MENU_TRIGGER, menuClick, runAction, showMenus, zoomToFit } from './menus.ts';
+import { panelClick, panelInput, propertyActions, propertyForKey, showProperties } from './properties.ts';
 import { layout, paint } from './render.ts';
 import { showHint } from './hints.ts';
 import { hitsCommonBounds, hoverCursor, selectionDown } from './selection.ts';
@@ -157,7 +158,7 @@ function keyDown(ed: Editor, event: KeyboardEvent): boolean {
 		toggleTheme(ed);
 		return true;
 	}
-	const action = actionForKey(ed, event);
+	const action = actionForKey(ed, event) ?? propertyForKey(ed, event);
 	if (action) {
 		runAction(ed, action);
 		return true;
@@ -228,6 +229,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		host,
 		state: { ...e.getDefaultAppState() },
 		pendingErasure: new Set(),
+		properties: propertyActions(e),
 		repaint: () => {
 			didUpdate(ed);
 			if (ed.store) commit(ed);
@@ -240,12 +242,16 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 				showZoom(ed);
 				showTheme(ed);
 				showMenus(ed);
+				showProperties(ed);
 			});
 		},
 		toolChanged: () => showState(ed),
 	};
 	Object.defineProperty(host, 'state', { get: () => ed.state });
 	host.getEffectiveGridSize = () => (ed.state.gridModeEnabled ? ed.state.gridSize : null);
+	host.dismissLinearEditor = () => setTimeout(() => {
+		if (ed.state.selectedLinearElement?.isEditing) setState(ed, { selectedLinearElement: { ...ed.state.selectedLinearElement, isEditing: false } });
+	});
 	editors.set(container, ed);
 	const saved = restoreSaved(ed);
 	startHistory(ed);
@@ -325,7 +331,9 @@ export function editor(load: () => Promise<Engine>): Part {
 			starting.add(container);
 			void start(container, canvas, interactive, load);
 		},
-		click(target) {
+		click(target, event) {
+			const panelEditor = editorOf(target);
+			if (panelEditor && panelClick(panelEditor, target, event)) return true;
 			const menuEditor = pageEditor(target);
 			const chosen = menuEditor && menuClick(menuEditor, target);
 			if (chosen) return !chosen.close;
@@ -348,6 +356,10 @@ export function editor(load: () => Promise<Engine>): Part {
 			if (event.defaultPrevented || isWritable(target)) return;
 			const ed = editorOf(target) ?? editors.values().next().value;
 			if (ed && keyDown(ed, event)) event.preventDefault();
+		},
+		input(target) {
+			const ed = editorOf(target);
+			return ed ? panelInput(ed, target) : false;
 		},
 		keydown(target, event) {
 			if (['Enter', ' ', 'ArrowDown'].includes(event.key)) menuButton(target);
