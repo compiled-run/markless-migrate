@@ -19,7 +19,8 @@ import { captureRouteReveals, incompleteCapture, openDialogAtLoad, captureBaseSu
 import { captureChoices, copyBinding, markChosenHref, optionsShown, scrollBinding, type Choice } from './choices.ts';
 import { parseFragment, serialize } from 'parse5';
 import { captureDeclaredStates, readDeclaredStates, statesOn, type CapturedState } from './declared-states.ts';
-import { captureInserted, insertedOwners, insideChange, markInserted, type InsideChange } from './inserted.ts';
+import { captureDeclaredLists, listsOn, ListPlan, readDeclaredLists, type CapturedList } from './declared-lists.ts';
+import { captureInserted, insertedOwners, insideChange, markInserted, popoverChanges, type InsideChange, type PopoverMark } from './inserted.ts';
 import { parse as parseCss } from 'yuku-css';
 import { applyQwikFloating, captureQwikFloating, type QwikFloating } from './qwik-floating.ts';
 import { cleanDocument, frameworkBuilds, lateHead, type Dropped, type QwikHandlers } from './clean.ts';
@@ -28,7 +29,7 @@ import { attr, body, childrenOf, elementChildren, head, html, isElement, outer, 
 import { factor, type Factored, type SharedComponent } from './factor.ts';
 import { besideTrigger } from './beside-trigger.ts';
 import { authorIdNames, hollowOf, layerIds, layerNames, renameAuthorIds } from './layer-ids.ts';
-import { attributeBinding, inPhoneCopy, learnBreakpoint, phoneCopies, twinOf, viewportsDiffer, type Breakpoint } from './viewport-copies.ts';
+import { attributeBinding, inPhoneCopy, learnBreakpoint, phoneCopies, twinOf, viewportsDiffer, type Breakpoint, type PhoneCopies } from './viewport-copies.ts';
 import { BaseTabsPlan, CheckablePlan, DeclaredStatePlan, RacTablePlan, DisclosurePlan, radixDisclosurePanel, holdsRadixDisclosure, insideBinding, InsertedDisclosurePlan, NotifyPlan, SelectPlan, SwitchPlan, TabsPlan, type TabChange } from './stateful.ts';
 import { captureCharts, CHART_CSS, ChartPlan, type ChartFacts } from './charts.ts';
 import { captureSliders, type SliderFacts } from './sliders.ts';
@@ -333,6 +334,8 @@ export interface Prepared {
 	readonly lateFontPaths: readonly string[];
 	/** The CSS of the page's own body <style> elements, in order, appended to its last head stylesheet instead of fetched apart. */
 	readonly bodyCss: string[];
+	/** The phone document's body and the written element each of its elements is, when the page holds phone copies. */
+	readonly phone?: Pick<PhoneCopies, 'phone' | 'desktopOf'>;
 }
 
 // What a library's runtime adds around revealed content for focus handling; its Markless port adds its own.
@@ -509,6 +512,8 @@ let siteComponents: readonly SiteComponent[] = [];
 let portedCall: (el: Element, port: string) => PortedCall | undefined = () => undefined;
 let currentRoute = '';
 let layerPickers: ((route: string, reveal: Reveal, kept: readonly Element[]) => { readonly bind: (el: Element) => Binding | undefined; readonly declare: readonly string[] } | undefined) | undefined;
+// What declared states change inside the popovers they open on the route being prepared, by the popover's reveal key.
+let popoverEdits: { readonly marks: ReadonlyMap<string, readonly PopoverMark[]>; readonly bind: (el: Element, inPage: boolean) => Binding | undefined } | undefined;
 // The TanStack tables whose visibility menus are layers (convert's TablePlan): their items bind the table's shared state.
 let layerTables: TablePlan | undefined;
 // The React Aria calendars the popovers of the route being prepared show (convert's RacCalendarPlan, set per route).
@@ -761,6 +766,21 @@ function panelOf(kept: readonly Element[], controls: string | undefined): { pane
 
 const layerElements = (added: Reveal['added'][number]) => childrenOf(parseFragment(added.html) as unknown as Element).filter((n): n is Element => isElement(n) && !n.attrs.some((a) => FOCUS_GUARD.test(a.name)));
 
+// Copies keep what a selector matches but no id, focus or name of their own, and make no box: the layer places itself.
+const ancestorKeeps = (name: string) => name !== 'id' && name !== 'tabindex' && name !== 'role' && !name.startsWith('aria-');
+
+/** A body layer that mounted inside markup a state inserted, in copies of the elements it mounted under (data-mm-ancestor), so rules scoped to them still match. */
+function underAncestors(markup: string, ancestors: readonly string[] | undefined, dropped: (what: string) => void): string {
+	if (!markup || !ancestors?.length) return markup;
+	return ancestors.reduceRight((inner, html) => {
+		const el = elementChildren(parseFragment(html) as unknown as Element)[0];
+		if (!el) return inner;
+		const style = attr(el, 'style')?.trim();
+		el.attrs = [...el.attrs.filter((a) => ancestorKeeps(a.name) && a.name !== 'style'), { name: 'style', value: style ? `${style}${style.endsWith(';') ? '' : ';'} display: contents` : 'display: contents' }, { name: 'data-mm-ancestor', value: '' }];
+		return emitElement(el, { dropped, bind: (x) => (x === el ? { children: inner } : undefined) });
+	}, markup);
+}
+
 /**
  * A layer as tsrx; its shell (the same with its largest content emptied and marked with LAYER_FILL); and that content as
  * HTML, for a layer served as a file: the shell renders at once on use, the content when the file lands.
@@ -826,7 +846,7 @@ function remountedCommand(own: Binding | undefined, n: number): Binding | undefi
 	return mergeBindings(own, { declare: [`let ${mounted} = state(true);`], extra: [`onMmunmount={() => (${mounted} = false)}`, `onMmmount={() => (${mounted} = true)}`], wrap: (children) => `@if (${mounted}) { <>${own?.wrap ? own.wrap(children) : children}</> }` });
 }
 
-function layerMarkup(reveal: Reveal, added: Reveal['added'][number], dropped: (what: string) => void, rename: ReadonlyMap<string, string> = new Map(), kept: Element[] = layerElements(added), trigger?: Element): { markup: string; shell: string; fill: string; declare: string[]; site?: SiteComponent } {
+function layerMarkup(reveal: Reveal, added: Reveal['added'][number], dropped: (what: string) => void, rename: ReadonlyMap<string, string> = new Map(), kept: Element[] = layerElements(added), trigger?: Element, inside?: (el: Element) => Binding | undefined): { markup: string; shell: string; fill: string; declare: string[]; site?: SiteComponent } {
 	// A calendar in the layer is bound on the view its opener shares (DayPickerPlan.layer): read before ids are renamed.
 	const pickers = layerPickers?.(currentRoute, reveal, kept);
 	const tableMenu = layerTables?.layer(currentRoute, reveal, kept);
@@ -872,7 +892,7 @@ function layerMarkup(reveal: Reveal, added: Reveal['added'][number], dropped: (w
 					dropped,
 					declarations,
 					bind: (x) => {
-						const own = mergeBindings(mergeBindings(mergeBindings(racLayer?.plan.bind(x), mergeBindings(x === top ? mergeBindings(bindParts(x, templatePorts), extra.length ? { extra } : undefined) : bindParts(x, templatePorts), dayPickerIn(pickers?.bind(x)))), mergeBindings(tableMenu?.bind(x), mergeBindings(copyBinding(x, copies), scrollBinding(x, copies)))), carriedBinding(x, announced, false, portedCall));
+						const own = mergeBindings(mergeBindings(mergeBindings(mergeBindings(racLayer?.plan.bind(x), mergeBindings(x === top ? mergeBindings(bindParts(x, templatePorts), extra.length ? { extra } : undefined) : bindParts(x, templatePorts), dayPickerIn(pickers?.bind(x)))), mergeBindings(tableMenu?.bind(x), mergeBindings(copyBinding(x, copies), scrollBinding(x, copies)))), carriedBinding(x, announced, false, portedCall)), inside?.(x));
 						const command = commands.indexOf(x);
 						const bound = withInPlace(x, command < 0 ? own : remountedCommand(own, command));
 						return shell && x === hollow ? mergeBindings(bound, { children: '', extra: [`data-mm-layer-fill="${LAYER_FILL}"`] }) : bound;
@@ -936,16 +956,19 @@ function chartRegion(wrapper: Element | undefined): Element | undefined {
 	return wrapper?.parentNode && isElement(wrapper.parentNode as Element) ? (wrapper.parentNode as Element) : undefined;
 }
 
-function locator(root: Element): (sig: string, nth: number) => Element | undefined {
+function locator(root: Element, copies = false): (sig: string, nth: number) => Element | undefined {
 	const bySig = new Map<string, Element[]>();
 	const asLoaded = new Map<string, Element[]>();
+	// The desktop page as captured held no phone copy, nor its text.
+	const others = copies ? new Set<Element>() : new Set([...walk(root)].filter((x) => inPhoneCopy(x) && !inPhoneCopy(x.parentNode as Element)));
+	const loadedSkip = others.size ? new Set([...insertedContent, ...others]) : insertedContent;
 	const index = (el: Element) => {
 		for (const child of childrenOf(el)) {
-			if (!isElement(child) || child.tagName === 'template' || inPhoneCopy(child)) continue;
-			const sig = sigOf(child);
+			if (!isElement(child) || child.tagName === 'template' || (!copies && inPhoneCopy(child))) continue;
+			const sig = sigOf(child, others.size ? others : undefined);
 			(bySig.get(sig) ?? bySig.set(sig, []).get(sig)!).push(child);
 			if (insertedContent.size && !insertedContent.has(child)) {
-				const loaded = sigOf(child, insertedContent);
+				const loaded = sigOf(child, loadedSkip);
 				if (loaded !== sig) (asLoaded.get(loaded) ?? asLoaded.set(loaded, []).get(loaded)!).push(child);
 			}
 			index(child);
@@ -953,6 +976,13 @@ function locator(root: Element): (sig: string, nth: number) => Element | undefin
 	};
 	index(root);
 	return (sig, nth) => bySig.get(sig)?.[nth] ?? asLoaded.get(sig)?.[nth];
+}
+
+// A desktop state's elements are named in the desktop document, another viewport's in the document written from it.
+function viewportLocator(p: Prepared): (sig: string, nth: number, viewport?: string) => Element | undefined {
+	const desktop = locator(p.root.parentNode as Element);
+	const phone = p.phone && locator(p.phone.phone, true);
+	return (sig, nth, viewport) => (viewport === undefined ? desktop(sig, nth) : phone && ((el) => el && p.phone!.desktopOf(el))(phone(sig, nth)));
 }
 
 function declarationsOf(style: string): { property: string; text: string }[] {
@@ -1206,11 +1236,21 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 	for (const [i, l] of pendingLayers.entries()) for (const top of l.kept) for (const el of [top, ...walkAll(top)]) owner.set(el, i);
 	const depth = (i: number, seen = 0): number => (pendingLayers[i]!.at && owner.has(pendingLayers[i]!.at!.parent) && seen < pendingLayers.length ? 1 + depth(owner.get(pendingLayers[i]!.at!.parent)!, seen + 1) : 0);
 	const order = [...pendingLayers.keys()].sort((a, b) => depth(b) - depth(a));
+	for (const [key, marks] of popoverEdits?.marks ?? []) {
+		const reveal = byKey.get(aliases.get(key) ?? key);
+		const tops = reveal?.added.filter((a) => besideTrigger(a.html).length) ?? [];
+		for (const m of marks) {
+			const top = pendingLayers.find((l) => l.reveal === reveal && l.added === tops[m.top])?.kept[0];
+			const el = top && elementAt(top, m.path);
+			if (el?.tagName === m.tag) setAttr(el, 'data-mm-inside', m.id);
+			else unplaced.push(`${key}: a change "${m.id.slice(0, m.id.lastIndexOf('#'))}" makes inside it is not where its capture found it`);
+		}
+	}
 	const written: ReturnType<typeof layerMarkup>[] = [];
 	for (const i of order) {
 		const l = pendingLayers[i]!;
 		const rename = names.each[i]!;
-		written[i] = layerMarkup(l.reveal, l.added, dropped, rename, l.kept, l.trigger);
+		written[i] = layerMarkup(l.reveal, l.added, dropped, rename, l.kept, l.trigger, popoverEdits && ((x) => popoverEdits!.bind(x, l.at !== undefined)));
 		const { markup, declare, site } = written[i]!;
 		const key = rename.get(l.reveal.key) ?? l.reveal.key;
 		if (markup && l.at && !site) (inPlaceLayers.get(l.at.parent) ?? inPlaceLayers.set(l.at.parent, []).get(l.at.parent)!).push({ before: l.at.before, markup, declare });
@@ -1219,7 +1259,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 	for (const [i, l] of pendingLayers.entries()) {
 		const { markup, shell, fill, declare, site } = written[i]!;
 		const key = names.each[i]!.get(l.reveal.key) ?? l.reveal.key;
-		if (markup && !(l.at && !site)) currentLayers.push({ key, markup, shell, fill, ...(declare.length ? { declare } : {}), ...(site ? { imports: [componentImport(site, '../../..')] } : {}) });
+		if (markup && !(l.at && !site)) currentLayers.push({ key, markup: underAncestors(markup, l.added.ancestors, dropped), shell: shell && underAncestors(shell, l.added.ancestors, dropped), fill, ...(declare.length ? { declare } : {}), ...(site ? { imports: [componentImport(site, '../../..')] } : {}) });
 		// A trigger that names its layer neither by id nor by aria-controls (a Radix tooltip's) is marked with the key.
 		if (markup && l.trigger && !owner.has(l.trigger) && !attr(l.trigger, 'id') && !attr(l.trigger, 'aria-controls') && !triggerKeys.has(l.trigger)) triggerKeys.set(l.trigger, key);
 	}
@@ -1461,7 +1501,7 @@ function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: stri
 	const kids = bodyChildren(doc);
 	const root = pageRoot(kids);
 	const at = kids.indexOf(root);
-	return { resources: resourcePaths(doc, origin), htmlAttrs: attrsOf(html(served)), bodyAttrs: attrsOf(body(doc)), head: tags, root, before: kids.slice(0, at), after: kids.slice(at + 1), appends, layers, siteLayers: [...new Set([...walk(body(doc))].map((el) => pageComponentOf(el, siteComponents)).filter((c) => c?.layers))] as SiteComponent[], clipboard, copyLabels, downloads, late, lateFontPaths, bodyCss };
+	return { resources: resourcePaths(doc, origin), htmlAttrs: attrsOf(html(served)), bodyAttrs: attrsOf(body(doc)), head: tags, root, before: kids.slice(0, at), after: kids.slice(at + 1), appends, layers, siteLayers: [...new Set([...walk(body(doc))].map((el) => pageComponentOf(el, siteComponents)).filter((c) => c?.layers))] as SiteComponent[], clipboard, copyLabels, downloads, late, lateFontPaths, bodyCss, ...(copies ? { phone: copies } : {}) };
 }
 
 const markupOf = (p: Prepared): string[] => [...p.appends.values(), ...p.layers.flatMap((l) => [l.markup, l.shell, l.fill])];
@@ -1622,6 +1662,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const toggled = new Map<string, readonly ToggleGroup[]>();
 	const breakpoints = new Map<string, Breakpoint>();
 	const declaredRead = new Map<string, readonly CapturedState[]>();
+	const listsRead = new Map<string, readonly CapturedList[]>();
 	const switched = new Map<string, readonly Switch[]>();
 	const submitted = new Map<string, FormCapture['forms']>();
 	const notified = new Map<string, readonly Notify[]>();
@@ -1690,6 +1731,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		const switchSelectors = listed.filter((c) => c.action === 'toggle').map((c) => c.selector);
 		// States only scripted input reaches, which the site declares with the steps that reach them (lib/site/states.json).
 		const declared = await readDeclaredStates(app);
+		// Lists whose rows a part supplies, with the steps that show rows on the old page (lib/site/lists.json).
+		const declaredLists = await readDeclaredLists(app, declared);
 		// TanStack tables are read when the usage inventory finds a TanStack table library (or there is none).
 		const usesTables = await readFile(join(state, 'usage.json'), 'utf8').then((text) => /"library":\s*"@tanstack\/(react|vue|solid|svelte)-table"/.test(text), () => true);
 		// Form-library forms are read when the usage inventory finds one of the form libraries the port runs.
@@ -1762,6 +1805,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			formLibs?: readonly CapturedForm[];
 			toggles?: readonly ToggleGroup[];
 			states?: readonly CapturedState[];
+			lists?: readonly CapturedList[];
 			switches?: readonly Switch[];
 			floating?: readonly QwikFloating[];
 			otps?: OtpCapture['fields'];
@@ -1843,6 +1887,13 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 					log(`declared states ${route} (${states.states.map((s) => `${s.name}: ${s.dependents.length} changed, ${s.layers.length} added to the body`).join('; ')})`);
 					facts.states = states.states;
 					if (states.reached) facts.reached = [...(facts.reached ?? []), ...states.reached];
+				})(),
+				(async () => {
+					const own = listsOn(declaredLists, route);
+					if (!reveal || !routes.includes(route) || !own.length) return;
+					const lists = await limit(async () => record('toggles', captureDeclaredLists, browser, route, own, statesOn(declared, route)));
+					log(`declared lists ${route} (${lists.lists.map((l) => `${l.name}: ${l.rows.length} rows`).join('; ')})`);
+					facts.lists = lists.lists;
 				})(),
 				(async () => {
 					if (!reveal || !routes.includes(route) || !switchSelectors.length) return;
@@ -2040,6 +2091,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			if (f.formLibs) formLibsRead.set(route, f.formLibs);
 			if (f.toggles) toggled.set(route, f.toggles);
 			if (f.states) declaredRead.set(route, f.states);
+			if (f.lists) listsRead.set(route, f.lists);
 			if (f.switches) switched.set(route, f.switches);
 			if (f.floating?.length) floatingRead.set(route, f.floating);
 			if (f.otps) otpsRead.set(route, f.otps);
@@ -2133,6 +2185,39 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	}
 	useMounts([...(await readFile(join(app, 'lib', 'site', 'mounts.json'), 'utf8').then((t) => JSON.parse(t) as string[], () => [])), ...([...carouselFacts.values()].some((f) => f.some((c) => c.autoplay)) ? ['data-mm-autoplay'] : []), ...([...clockMarks.values()].some((m) => m.length) ? ['data-mm-clock'] : [])]);
 	const runtimes = new RuntimeScripts(options.old);
+	// A declared state's change inside a popover it opened is bound in that popover's layer, so its variable is named here.
+	const declaredStates = new DeclaredStatePlan();
+	const editsOf = (route: string): typeof popoverEdits => {
+		const notes: string[] = [];
+		const { marks, changes } = popoverChanges(toggled.get(route) ?? [], declaredRead.get(route) ?? [], revealed.get(route) ?? [], notes);
+		for (const line of notes) log(`  ${route}: ${line}`);
+		if (!marks.size) return undefined;
+		const kids = new Map<Element, Binding>();
+		const said = new Set<string>();
+		const say = (line: string) => void (said.has(line) || (said.add(line), log(`  ${route}: ${line}`)));
+		const emitIn = (html: string, top?: Binding): string => {
+			const fragment = parseFragment(html) as unknown as Element;
+			const tops = new Set(elementChildren(fragment));
+			return emitChildren(fragment, { dropped: (what) => dropped.set(`${what}: not writable as an attribute`, (dropped.get(`${what}: not writable as an attribute`) ?? 0) + 1), bind: (x) => mergeBindings(bindParts(x, templatePorts), tops.has(x) ? top : undefined) });
+		};
+		return {
+			marks,
+			bind: (x, inPage) => {
+				const id = insideChange(x);
+				if (id === undefined) return kids.get(x);
+				const change = changes.get(id);
+				const v = change && inPage ? declaredStates.names(route, declaredRead.get(route) ?? []).get(change.state) : undefined;
+				if (!change || !v) {
+					say(`"${change?.state ?? id}" changes the content of a popover written at the end of the body, outside the page's state, which is not written`);
+					return mergeBindings(kids.get(x), { omit: ['data-mm-inside'] });
+				}
+				const inside = insideBinding(x, change.dependent, v, emitIn);
+				if (inside.refused) say(`"${change.state}" changes ${inside.refused} of a <${x.tagName}> inside a popover, which is not written`);
+				for (const [kid, bound] of inside.kids) kids.set(kid, bound);
+				return mergeBindings(kids.get(x), inside.binding);
+			},
+		};
+	};
 	for (const ref of captures) {
 		if (ref.status !== 200 && !(ref.route === NOT_FOUND && ref.status === 404)) {
 			unconverted.push({ route: ref.route, reason: `the old site answered ${ref.status} while capturing` });
@@ -2144,7 +2229,9 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		viewportWords.set(ref.route, capturedWords(capture));
 		if (capture.stillCapped?.length) stillCapped.push({ route: ref.route, viewports: capture.stillCapped });
 		runtimeScripts = await runtimes.among(capture.server);
+		popoverEdits = editsOf(ref.route);
 		prepared.set(ref.route, prepare(capture, revealed.get(ref.route) ?? [], options.old, dropped, styles, optimizer, images, breakpoints.get(ref.route)));
+		popoverEdits = undefined;
 		const groups = toggled.get(ref.route);
 		if (groups) toggled.set(ref.route, withoutViewportStyles(groups, capture.settled));
 		for (const e of racPageEmpties.get(ref.route) ?? []) {
@@ -2364,7 +2451,6 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	let racTableCount = 0;
 	for (const [route, p] of prepared) racTableCount += racTables.add(p.root, toggled.get(route) ?? [], locator(p.root.parentNode as Element), emitHtml, (el) => tables.claims(el));
 	if (racTableCount) log(`React Aria tables with row selection on Markless state: ${racTableCount}`);
-	const declaredStates = new DeclaredStatePlan();
 	const insideChanges = new Map<string, ReadonlyMap<string, InsideChange>>();
 	for (const route of prepared.keys()) {
 		const notes: string[] = [];
@@ -2374,6 +2460,16 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		if (marked.changes.size) insideChanges.set(route, marked.changes);
 		for (const line of notes) log(`  ${route}: ${line}`);
 	}
+	const lists = new ListPlan();
+	let listCount = 0;
+	const portRoutes = templatePorts.routes;
+	for (const [route, p] of prepared) {
+		templatePorts.routes = [route];
+		listCount += lists.add(route, p.root, listsRead.get(route) ?? [], (fragment, bind) => emitChildren(fragment, { bind: (x) => mergeBindings(bindParts(x, templatePorts), bind(x)), dropped: (what) => dropped.set(`${what}: not writable as an attribute`, (dropped.get(`${what}: not writable as an attribute`) ?? 0) + 1) }));
+	}
+	templatePorts.routes = portRoutes;
+	for (const line of lists.notes.splice(0)) log(`  ${line}`);
+	if (listCount) log(`declared lists on Markless state: ${listCount}`);
 	const emitInserted = (route: string) => {
 		const own = (html: string, top?: Binding): string => {
 			const fragment = parseFragment(html) as unknown as Element;
@@ -2383,7 +2479,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 				bind: (x) => {
 					const was = templatePorts.routes;
 					templatePorts.routes = [route];
-					const binding = mergeBindings(bindParts(x, templatePorts), kids.get(x));
+					const binding = mergeBindings(mergeBindings(bindParts(x, templatePorts), kids.get(x)), lists.within(route)(x));
 					templatePorts.routes = was;
 					const id = insideChange(x);
 					if (id === undefined) return binding;
@@ -2405,7 +2501,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		templatePorts.plan('toggle');
 	}
 	let declaredCount = 0;
-	for (const [route, p] of prepared) declaredCount += declaredStates.add(route, p.root, declaredRead.get(route) ?? [], locator(p.root.parentNode as Element), emitHtml, (el) => mergeBindings(checkables.bind(el), switchPlan.bind(el)), emitInserted(route), [...(insideChanges.get(route)?.values() ?? [])].map((c) => c.dependent.inside!.holder));
+	for (const [route, p] of prepared) declaredCount += declaredStates.add(route, p.root, declaredRead.get(route) ?? [], viewportLocator(p), emitHtml, (el) => mergeBindings(checkables.bind(el), switchPlan.bind(el)), emitInserted(route), [...(insideChanges.get(route)?.values() ?? [])].map((c) => c.dependent.inside!.holder));
 	for (const line of declaredStates.notes) log(`  ${line}`);
 	if (declaredCount) log(`declared states on Markless state: ${declaredCount}`);
 	const charts = new ChartPlan();
@@ -2491,7 +2587,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	// An element of a phone copy takes what the plans bound on the same control of the desktop markup, on its attributes.
 	const withAppend = (el: Element, binding: Binding | undefined): Binding | undefined => {
 		const twin = twinOf(el);
-		return twin ? mergeBindings(binding, attributeBinding(ownBinding(twin, undefined))) : ownBinding(el, binding);
+		return twin ? mergeBindings(mergeBindings(mergeBindings(binding, declaredStates.bind(el)), lists.bind(el)), attributeBinding(ownBinding(twin, undefined))) : ownBinding(el, binding);
 	};
 	const ownBinding = (el: Element, binding: Binding | undefined): Binding | undefined => {
 		// A site component the site lists for a page element renders it, and what it shows, itself.
@@ -2525,6 +2621,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		for (const markup of scenePlan.markupOf(el)) for (const shown of walk(parseFragment(markup) as unknown as Element)) if (isElement(shown)) needs(true, ...[portFor(shown)].filter((p): p is string => Boolean(p)));
 		binding = mergeBindings(reactState.bind(el), binding);
 		binding = mergeBindings(declaredStates.bind(el), binding);
+		binding = mergeBindings(lists.bind(el), binding);
 		const own = mergeBindings(needs(scenePlan.bind(el), 'scene', 'form'), mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(tabs.bind(el), needs(baseTabs.bind(el), 'radix/roving')), needs(charts.bind(el), 'recharts')), needs(disclosures.bind(el), 'panel-motion')), needs(insertedDisclosures.bind(el), 'panel-motion')), selects.bind(el)), needs(checkables.bind(el), 'toggle')), needs(switchPlan.bind(el), 'switch')), mergeBindings(notifyPlan.bind(el), formOf(el))), mergeBindings(otps.bind(el), binding)), bindMount(el)));
 		const withOpened = withInPlace(el, own);
 		return markup ? mergeBindings(withOpened, { append: markup }) : withOpened;
@@ -2570,11 +2667,11 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	}
 	const ownContent = (el: Element): string | undefined => {
 		const panel = basePanels.get(el);
-		const own = [appended.get(el), inPlaceLayers.get(el)?.map((o) => o.markup).join(''), replaced.get(el)?.markup, replaceKeys.get(el), groupContent.get(el), panelContent.get(el), panel && JSON.stringify(panel), insertedInto.get(el), triggerKeys.get(el), measuredOf(el) && JSON.stringify(measuredOf(el)), notifyPlan.nameOf(el), declaredStates.nameOf(el), scenePlan.nameOf(el), tables.nameOf(el), charts.bind(el)?.declare?.[0]].filter((x): x is string => Boolean(x));
+		const own = [appended.get(el), inPlaceLayers.get(el)?.map((o) => o.markup).join(''), replaced.get(el)?.markup, replaceKeys.get(el), groupContent.get(el), panelContent.get(el), panel && JSON.stringify(panel), insertedInto.get(el), triggerKeys.get(el), measuredOf(el) && JSON.stringify(measuredOf(el)), notifyPlan.nameOf(el), declaredStates.nameOf(el), lists.nameOf(el), scenePlan.nameOf(el), tables.nameOf(el), charts.bind(el)?.declare?.[0]].filter((x): x is string => Boolean(x));
 		return own.length ? own.join('\u0001') : undefined;
 	};
 	// Their bind is a lookup; a TanStack table's emits its rows on first bind, so it is left out.
-	const statePlans: { bind(el: Element): Binding | undefined }[] = [tabs, baseTabs, disclosures, insertedDisclosures, selects, checkables, switchPlan, declaredStates, notifyPlan, otps, scenePlan, dayPickers, racCalendars, racTables, charts];
+	const statePlans: { bind(el: Element): Binding | undefined }[] = [tabs, baseTabs, disclosures, insertedDisclosures, selects, checkables, switchPlan, declaredStates, lists, notifyPlan, otps, scenePlan, dayPickers, racCalendars, racTables, charts];
 	// An app component's state is found last, on elements no other plan binds.
 	const bound = (el: Element) => statePlans.some((plan) => plan.bind(el)) || tables.nameOf(el) !== undefined;
 	let stateInstances = 0;
@@ -2585,7 +2682,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const stateFacts = libraries?.stateComponents ?? [];
 	if (stateFacts.length) log(`app components on React state: ${stateFacts.length - stateFacts.filter((c) => c.refused).length} converted from the source, ${stateFacts.filter((c) => c.refused).length} not (effects, refs, library hooks, props in their markup); ${stateInstances} found on these pages${reactState.counts.size ? ` (${[...reactState.counts].map(([c, n]) => `${c} ${n}`).join(', ')})` : ''}`);
 	statePlans.push(reactState);
-	const declares = (el: Element) => statePlans.flatMap((plan) => plan.bind(el)?.declare ?? []);
+	// A phone copy's element reads the state its desktop twin's bindings declare.
+	const declares = (el: Element) => [twinOf(el), el].flatMap((x) => (x ? statePlans.flatMap((plan) => plan.bind(x)?.declare ?? []) : []));
 	const factored: Factored = factor(new Map([...prepared].map(([route, p]) => [route, p.root])), { bind: (el) => withAppend(el, bindParts(el, usedPorts)), extra: ownContent, enter: (routes) => (usedPorts.routes = routes), declares, computed: (line) => reactState.declaresComputed(line) });
 	usedPorts.routes = undefined;
 	const pathnames = [...new Set(htmlRoutes.map((r) => pathOf(r)))];
@@ -2681,13 +2779,15 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		// A copy control's text rides in the page's HTML as the old page's props did (an attribute: template content must be literal).
 		const copied = Object.entries(p.clipboard).map(([key, text]) => `<template data-mm-clipboard=${lit(key)} data-mm-text={${lit(text)}}${p.copyLabels[key] !== undefined ? ` data-mm-label=${lit(p.copyLabels[key]!)}` : ''}></template>`).join('') + Object.entries(p.downloads).map(([key, file]) => { const { name, type, text } = JSON.parse(file) as { name: string; type: string; text: string }; return `<template data-mm-download=${lit(key)} data-mm-name=${lit(name)} data-mm-type=${lit(type)} data-mm-text={${lit(text)}}></template>`; }).join('');
 		// What a declared state added at the end of the old body, shown while the state holds.
-		for (const l of declaredStates.layersOf(route)) after.push({ markup: `@if (${l.when}) { <>${emitChildren(parseFragment(l.html) as unknown as Element, { declarations, bind: (x) => bindParts(x, usedPorts), dropped: noteDropped })}</> }` });
+		for (const l of declaredStates.layersOf(route)) after.push({ markup: `@if (${l.when}) { <>${emitChildren(parseFragment(l.html) as unknown as Element, { declarations, bind: (x) => mergeBindings(bindParts(x, usedPorts), lists.within(route)(x)), dropped: noteDropped })}</> }` });
 		after.push(...pageLayers.map((n) => ({ markup: `<${n} />`, layer: n })), ...p.siteLayers.map((c) => ({ markup: `<${layersName(c)} />` })), { markup: copied });
 		const list = byFile.get(file) ?? [];
 		list.push({ route, search: url.search, markup: pageMarkup(rootMarkup, leading, after), root: rootMarkup, ...(plannedRoot !== undefined ? { planned: plannedRoot } : {}), leading, after, parts, declarations, layers: pageLayers });
 		byFile.set(file, list);
 	}
 	usedPorts.routes = undefined;
+	lists.unplaced();
+	for (const line of lists.notes) log(`  ${line}`);
 	const partsDir = (from: string) => relative(dirname(join(app, from)), join(app, 'lib', 'parts')).replace(/^(?!\.)/, './');
 	for (const [file, variants] of byFile) {
 		const variant = variantPlans.get(file);

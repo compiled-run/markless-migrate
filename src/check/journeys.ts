@@ -31,6 +31,8 @@ export type Key = 'Enter' | 'Space' | 'Escape' | 'ArrowDown' | 'ArrowUp' | 'Arro
 
 export type Step =
 	| { readonly action: 'click'; readonly target: Target }
+	/** The right mouse button pressed on the target, as a person opens its context menu. */
+	| { readonly action: 'rightclick'; readonly target: Target }
 	| { readonly action: 'press'; readonly key: Key; readonly target: Target }
 	/** A key pressed where focus is now (`focus`: on the target first, or where Tab enters it when it is a composite widget); `choose` presses Enter unless the item would leave the page or end the session, then Escape. */
 	| { readonly action: 'key'; readonly key: PatternKey; readonly target: Target; readonly focus?: boolean; readonly choose?: boolean }
@@ -1501,6 +1503,8 @@ export async function perform(page: Page, step: Step, patience = QUICK): Promise
 	switch (step.action) {
 		case 'click':
 			return reach(page, target, (t, timeout) => clickOnce(t, { timeout }), true, patience);
+		case 'rightclick':
+			return reach(page, target, (t, timeout) => t.click({ button: 'right', timeout }), false, patience);
 		case 'press':
 			await reach(page, target, (t, timeout) => t.focus({ timeout }), false, patience);
 			return page.keyboard.press(step.key);

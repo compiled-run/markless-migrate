@@ -6,23 +6,29 @@ import { join } from 'node:path';
 import type { Browser, Page } from 'playwright';
 import { openPage } from '../check/browser.ts';
 import { finishAnimations } from '../check/capture.ts';
-import type { DrawingJourney } from '../check/drawing-compare.ts';
+import type { DrawingJourney, Point } from '../check/drawing-compare.ts';
 import { loadPage } from '../check/infrastructure.ts';
 import { describeStep } from '../check/journeys-compare.ts';
 import { locate, perform, type Step, type Target } from '../check/journeys.ts';
-import { VIEWPORTS } from '../check/types.ts';
+import { VIEWPORTS, type Viewport } from '../check/types.ts';
 import { captureEnv } from './capture-env.ts';
 import { insideOf, markLoaded } from './inside.ts';
 import { documentWords, newWords } from './reached-words.ts';
 import { writeRecording } from './recording-file.ts';
-import type { StateOwner } from './reveal.ts';
+import type { InsideAt, StateOwner } from './reveal.ts';
 import { dependentMarkup, dependentsOf, keepLoaded, loadedSigs, snapshot, type Dependent } from './toggles.ts';
 
-/** A drag in viewport pixels at the desktop viewport, as the drawing journey drags: down at `from`, `steps` moves to `to`, up. */
+/** A drag in viewport pixels at the state's viewport, as the drawing journey drags: down at `from`, `steps` moves to `to`, up. */
 export type DragStep = { readonly action: 'drag' } & Pick<DrawingJourney, 'from' | 'to'> & { readonly steps?: number };
 
-/** A step of a declared state: one of check's journey steps (a control found by role, name and occurrence), or a drag. */
-export type DeclaredStep = Step | DragStep;
+/** The right mouse button pressed at a point in viewport pixels at the state's viewport (a canvas's context menu). */
+export type RightClickAtStep = { readonly action: 'rightclick'; readonly at: Point };
+
+/** A step of a declared state: one of check's journey steps (a control found by role, name and occurrence), a drag, or a right click at a point. */
+export type DeclaredStep = Step | DragStep | RightClickAtStep;
+
+const atPoint = (step: DeclaredStep): step is RightClickAtStep => step.action === 'rightclick' && 'at' in step;
+const isPoint = (p: Point | undefined) => Number.isFinite(p?.x) && Number.isFinite(p?.y);
 
 export interface DeclaredState {
 	/** What the port's parts set it by (the `mmstate` event's `name`). */
@@ -32,6 +38,10 @@ export interface DeclaredState {
 	readonly steps: readonly DeclaredStep[];
 	/** The state its steps continue from and it is compared with: a declared state's name, or the control whose choice inserted the markup. */
 	readonly after?: string | Target;
+	/** A control that opens a popover (inside what `after` inserted, or on the page as loaded), used before the steps: the state is compared with that popover open. */
+	readonly open?: Target;
+	/** The viewport it is replayed at, by name (`mobile`): a state only that layout reaches, bound in the copy written from it. The desktop when absent. */
+	readonly viewport?: string;
 }
 
 /** One declared state as the old page showed it after its steps, against the page as it loaded (or the state it continues from). */
@@ -43,6 +53,10 @@ export interface CapturedState {
 	readonly layers: readonly string[];
 	/** The state it continued from; a dependent inside what that state inserted says where (`inside`). */
 	readonly after?: StateOwner;
+	/** The control `open` used: on the page as loaded, or where it is inside what `after` inserted; a dependent inside its popover says where (`inLayer`). */
+	readonly opened?: { readonly control: { readonly sig: string; readonly nth: number } } | { readonly at: InsideAt };
+	/** The viewport it was replayed at, when not the desktop: its dependents are named in that viewport's document. */
+	readonly viewport?: string;
 }
 
 export interface StatesCapture {
@@ -67,11 +81,17 @@ export async function readDeclaredStates(app: string): Promise<DeclaredState[]> 
 		names.add(s.name);
 		if (!Array.isArray(s.steps) || !s.steps.length) throw new Error(`lib/site/states.json: "${s.name}" has no steps`);
 		for (const step of s.steps) {
-			if (step.action === 'drag' ? !(Number.isFinite(step.from?.x) && Number.isFinite(step.from?.y) && Number.isFinite(step.to?.x) && Number.isFinite(step.to?.y)) : typeof step.target?.role !== 'string' || typeof step.target?.name !== 'string') throw new Error(`lib/site/states.json: "${s.name}" has a step that is neither a drag with from and to nor a step with a target`);
-			if (step.action !== 'drag' && step.target.structure) throw new Error(`lib/site/states.json: "${s.name}" finds a control by structure, which convert cannot`);
+			if (step.action === 'drag' ? !(isPoint(step.from) && isPoint(step.to)) : atPoint(step) ? !isPoint(step.at) : typeof step.target?.role !== 'string' || typeof step.target?.name !== 'string') throw new Error(`lib/site/states.json: "${s.name}" has a step that is neither a drag with from and to, a right click at a point, nor a step with a target`);
+			if (step.action !== 'drag' && !atPoint(step) && step.target.structure) throw new Error(`lib/site/states.json: "${s.name}" finds a control by structure, which convert cannot`);
 		}
 	}
+	const desktop = VIEWPORTS.find((v) => !v.isMobile)!.name;
 	for (const s of list as DeclaredState[]) {
+		if (s.viewport !== undefined) {
+			if (!VIEWPORTS.some((v) => v.name === s.viewport)) throw new Error(`lib/site/states.json: "${s.name}" is replayed at viewport "${s.viewport}", which is none of ${VIEWPORTS.map((v) => `"${v.name}"`).join(', ')}`);
+			if (s.viewport !== desktop && (s.after !== undefined || s.open !== undefined || (list as DeclaredState[]).some((o) => o.after === s.name))) throw new Error(`lib/site/states.json: "${s.name}" is replayed at viewport "${s.viewport}" and continues from, opens, or is continued from another state, which only desktop states can`);
+		}
+		if (s.open !== undefined && (typeof s.open?.role !== 'string' || typeof s.open.name !== 'string' || !Number.isInteger(s.open.nth) || s.open.structure)) throw new Error(`lib/site/states.json: "${s.name}" opens something that is not a control found by role, name and occurrence`);
 		if (s.after === undefined) continue;
 		if (typeof s.after === 'string') {
 			const owner = (list as DeclaredState[]).find((o) => o.name === s.after);
@@ -89,7 +109,7 @@ export const stepsOf = (after: string | Target, states: readonly DeclaredState[]
 /** The declared states whose `routes` match the route. */
 export const statesOn = (states: readonly DeclaredState[], route: string): DeclaredState[] => states.filter((s) => s.routes === undefined || new RegExp(s.routes).test(route));
 
-const describe = (step: DeclaredStep) => (step.action === 'drag' ? `drag from (${step.from.x}, ${step.from.y}) to (${step.to.x}, ${step.to.y})` : describeStep(step));
+const describe = (step: DeclaredStep) => (step.action === 'drag' ? `drag from (${step.from.x}, ${step.from.y}) to (${step.to.x}, ${step.to.y})` : atPoint(step) ? `right-click at (${step.at.x}, ${step.at.y})` : describeStep(step));
 
 /** Replays steps in order; a step that fails throws, naming what they reach (`label`) and the step. */
 export async function replaySteps(page: Page, label: string, steps: readonly DeclaredStep[]): Promise<void> {
@@ -109,7 +129,8 @@ async function replay(page: Page, step: DeclaredStep): Promise<void> {
 		await page.mouse.down();
 		await page.mouse.move(step.to.x, step.to.y, { steps: step.steps ?? DRAG_STEPS });
 		await page.mouse.up();
-	} else await perform(page, step);
+	} else if (atPoint(step)) await page.mouse.click(step.at.x, step.at.y, { button: 'right' });
+	else await perform(page, step);
 	await page.waitForTimeout(150);
 	await finishAnimations(page).catch(() => {});
 }
@@ -135,10 +156,48 @@ async function addedToBody(page: Page): Promise<string[]> {
 	});
 }
 
+/** Uses the control that opens the state's popover, noting what the page held before and what the opening added. */
+async function openPopover(page: Page, name: string, open: Target): Promise<NonNullable<CapturedState['opened']>> {
+	const control = await locate(page, open).elementHandle({ timeout: 2000 }).catch(() => null);
+	if (!control) throw new Error(`declared state "${name}": the control that opens its popover is not on the page`);
+	const loaded = await control.evaluate((el) => (window as unknown as { __mmLoadSig: Map<Element, [string, number]> }).__mmLoadSig.get(el) ?? null);
+	const [at] = loaded ? [null] : await insideOf(page, (el) => [el as unknown as Element], control);
+	if (!loaded && !at) throw new Error(`declared state "${name}": the control that opens its popover is neither on the page as loaded nor inside what the state it continues from inserted`);
+	await page.evaluate(() => void ((window as unknown as { __mmBeforeOpen: Set<Element> }).__mmBeforeOpen = new Set(document.querySelectorAll('*'))));
+	await replaySteps(page, `declared state "${name}", opening its popover`, [{ action: 'click', target: open }]);
+	await page.evaluate(() => {
+		const w = window as unknown as { __mmBeforeOpen: Set<Element>; __mmOpened: Element[] };
+		const guard = (el: Element) => [...el.attributes].some((a) => a.name.startsWith('data-') && a.name.endsWith('focus-guard'));
+		w.__mmOpened = [...document.querySelectorAll('*')].filter((el) => !w.__mmBeforeOpen.has(el) && el.parentElement && w.__mmBeforeOpen.has(el.parentElement) && !guard(el) && !['script', 'style', 'link', 'template', 'noscript'].includes(el.tagName.toLowerCase()));
+	});
+	return loaded ? { control: { sig: loaded[0], nth: loaded[1] } } : { at: at! };
+}
+
+/** Where each element sits in what opening the popover added: null for one the page held before. */
+async function inPopover(page: Page, indexes: readonly number[]): Promise<(Dependent['inLayer'] | null)[]> {
+	return page.evaluate((indexes) => {
+		const w = window as unknown as { __mmAll: Element[]; __mmOpened: Element[] };
+		return indexes.map((i) => {
+			const el = w.__mmAll[i]!;
+			const path: number[] = [];
+			for (let node: Element | null = el; node; node = node.parentElement) {
+				const top = w.__mmOpened.indexOf(node);
+				if (top >= 0) return { top, path, tag: el.tagName.toLowerCase() };
+				if (!node.parentElement) break;
+				path.unshift([...node.parentElement.children].indexOf(node));
+			}
+			return null;
+		});
+	}, indexes);
+}
+
 // The declarations are part of the key: a state declared anew is captured anew.
 const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:1:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
 
-/** Replays each declared state on a fresh load of the route at the desktop viewport and records what it changed. Cached by route and declarations. */
+/** The viewport a declared state is replayed at. */
+export const viewportOf = (state: Pick<DeclaredState, 'viewport'>): Viewport => VIEWPORTS.find((v) => v.name === state.viewport) ?? VIEWPORTS.find((v) => !v.isMobile)!;
+
+/** Replays each declared state on a fresh load of the route at its viewport (the desktop's unless it names one) and records what it changed. Cached by route and declarations. */
 export async function captureDeclaredStates(browser: Browser, origin: string, route: string, dir: string, declared: readonly DeclaredState[]): Promise<StatesCapture> {
 	const file = join(dir, `${key(route, declared)}.json`);
 	const cached = await readFile(file, 'utf8').then((text) => JSON.parse(text) as StatesCapture, () => undefined);
@@ -146,15 +205,17 @@ export async function captureDeclaredStates(browser: Browser, origin: string, ro
 	const states: CapturedState[] = [];
 	const reached = new Set<string>();
 	for (const state of declared) {
-		const { context, page } = await openPage(browser, captureEnv(origin), VIEWPORTS[0]!);
+		const viewport = viewportOf(state);
+		const { context, page } = await openPage(browser, captureEnv(origin), viewport);
 		try {
 			await loadPage(page, new URL(route, origin).href);
 			await page.waitForTimeout(300);
 			await finishAnimations(page).catch(() => {});
 			const atLoad = await documentWords(page);
 			let after: StateOwner | undefined;
+			let opened: CapturedState['opened'];
+			if (state.after !== undefined || state.open !== undefined) await markLoaded(page);
 			if (state.after !== undefined) {
-				await markLoaded(page);
 				if (typeof state.after !== 'string') {
 					const control = await locate(page, state.after).elementHandle({ timeout: 2000 }).catch(() => null);
 					const at = control && (await control.evaluate((el) => (window as unknown as { __mmLoadSig: Map<Element, [string, number]> }).__mmLoadSig.get(el) ?? null));
@@ -163,6 +224,7 @@ export async function captureDeclaredStates(browser: Browser, origin: string, ro
 				} else after = { state: state.after };
 				await replaySteps(page, `declared state "${state.name}", reaching the state it continues from`, stepsOf(state.after, declared));
 			}
+			if (state.open !== undefined) opened = await openPopover(page, state.name, state.open);
 			const base = await snapshot(page);
 			await keepLoaded(page);
 			await page.evaluate(() => void ((window as unknown as { __mmBodyKids: Element[] }).__mmBodyKids = [...document.body.children]));
@@ -170,10 +232,11 @@ export async function captureDeclaredStates(browser: Browser, origin: string, ro
 			const now = await snapshot(page);
 			const found = await dependentsOf(page, [], base, [now], base);
 			const [on, off, sigs, inside] = await Promise.all([dependentMarkup(page, found), dependentMarkup(page, found, true), loadedSigs(page, found.map((f) => f.index)), after ? insideOf(page, (indexes) => indexes.map((i) => (window as unknown as { __mmAll: Element[] }).__mmAll[i]!), found.map((f) => f.index)) : []]);
-			const dependents = found.map((d, k) => ({ ...sigs[k]!, states: { on: on[k]!, off: off[k]! }, ...(d.loaded ? { loaded: d.loaded } : {}), ...(inside[k] ? { inside: inside[k] } : {}) }));
+			const inLayer = opened ? await inPopover(page, found.map((f) => f.index)) : [];
+			const dependents = found.map((d, k) => ({ ...sigs[k]!, states: { on: on[k]!, off: off[k]! }, ...(d.loaded ? { loaded: d.loaded } : {}), ...(inLayer[k] ? { inLayer: inLayer[k] } : inside[k] ? { inside: inside[k] } : {}) }));
 			const layers = await addedToBody(page);
 			for (const w of newWords(atLoad, await documentWords(page))) reached.add(w);
-			states.push({ name: state.name, dependents, layers, ...(after ? { after } : {}) });
+			states.push({ name: state.name, dependents, layers, ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}) });
 		} finally {
 			await context.close().catch(() => {});
 		}
