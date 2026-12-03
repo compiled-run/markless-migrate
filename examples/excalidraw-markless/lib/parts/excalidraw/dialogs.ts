@@ -109,6 +109,12 @@ export function dialogClick(ed: Editor, target: Element): { readonly close: bool
 		openDialog(ed, 'help');
 		return { close: true };
 	}
+	// WelcomeScreen's MenuItemHelp runs actionShortcuts, which opens Help.
+	const welcome = target.closest('button.welcome-screen-menu-item');
+	if (welcome && welcome.querySelector('.welcome-screen-menu-item__text')?.textContent?.trim() === ed.e.t('helpDialog.title')) {
+		openDialog(ed, 'help');
+		return { close: true };
+	}
 	const item = target.closest('[data-testid]');
 	const name = item && ITEMS[item.getAttribute('data-testid')!];
 	if (!name) return undefined;

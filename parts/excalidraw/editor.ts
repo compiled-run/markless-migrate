@@ -458,7 +458,10 @@ export function editor(load: () => Promise<Engine>): Part {
 			return true;
 		},
 		shortcut(target, event) {
-			if (event.defaultPrevented || isWritable(target)) return;
+			// App.onKeyDown takes Escape from inputs too, and a layer closing on it does not stop it.
+			if (event.key !== 'Escape' && (event.defaultPrevented || isWritable(target))) return;
+			// Picker's colorPickerKeyNavHandler handles Escape inside the palette and stops it (its hex input does not).
+			if (event.key === 'Escape' && target.closest('.color-picker-content') && !target.matches('input.color-picker-input')) return;
 			const ed = editorOf(target) ?? editors.values().next().value;
 			if (ed && keyDown(ed, event)) event.preventDefault();
 		},
@@ -470,7 +473,10 @@ export function editor(load: () => Promise<Engine>): Part {
 			const linkEditor = editorOf(target);
 			if (linkEditor && linkKey(linkEditor, target, event)) return true;
 			const ed = target.closest('.Modal') ? pageEditor(target) : undefined;
-			return ed !== undefined && event.key === 'Escape' && dialogKey(ed, event);
+			if (ed === undefined || event.key !== 'Escape' || !dialogKey(ed, event)) return false;
+			// Modal's handleKeydown: the Escape that closes it goes no further.
+			event.stopPropagation();
+			return true;
 		},
 		pointerdown(target, event) {
 			if (!target.matches(INTERACTIVE)) return false;

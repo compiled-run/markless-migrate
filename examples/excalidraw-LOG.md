@@ -1324,7 +1324,8 @@ has the face: the original's text waits on a CDN fetch, the port's on its own se
 
 **The storage write under check.** Replayed with check's own session (`openSession` from `src/check/journeys.ts`, its
 frozen still clock and `defaultEnv`), clicking the main menu trigger: the original changes `version-dataState` and
-`version-files` from `…300` to `…800`; the port on this tree writes them too, but at `…600`. Check's still clock only
+`version-files` from `…300` to `…800`; the port (with this pass's font change, before the fix below) wrote them too, but
+at `…600`. The last pass's port, whose editor started only after its own Excalifont load, was not replayed again here. Check's still clock only
 moves when a timer fires, to that timer's due time; after load the original's clock reads `…500` and the port's `…300`.
 Tracing `setTimeout` in both pages names the timer: App's `scheduleImageRefresh`, a `lodash.throttle` of
 `IMAGE_RENDER_TIMEOUT` (500 ms) that `renderInteractiveSceneCallback` calls after every interactive render. The port now
@@ -1338,3 +1339,76 @@ opens.
 
 **Proof.** `deploy/excalidraw/compare-panel.ts` now has 88 journeys: four font journeys and nine phone journeys
 (390x844, `isMobile`, `hasTouch`, touch input through CDP `Input.dispatchTouchEvent`, two fingers for pinch and pan).
+
+**Check on `/`, section by section** (same flags and `--block` list as before; original on 4560, port on 4561), on the port
+as committed at `cc6d89f0`, before the Escape fix below:
+
+| Section | Before (`9f40c150`) | Now |
+| --- | --- | --- |
+| Drawing (`--only drawing --no-cache`) | same, 0 differ | same, 0 differ |
+| Widget probes (`--only probes`) | 35 (behaviour 8, css 16, a11y 6, rendered 5) | 33 (behaviour 7, css 13, a11y 6, rendered 7) |
+| Everything else but load (`--no-load --no-slow-network --no-probes --no-embeds --no-psi --no-waste --no-nav-timing`) | 743 | 690 |
+
+The 690 by dimension: behaviour 499 (567 before), a11y 62 (42), css 46 (52), rendered 43 (43), motion 21 (21), visual 10
+(9), assets 4 (4), responsiveness 4 (4), i18n 1 (1). Largest groups, counted by the control a row starts from:
+
+- The language list, 129 (130 before). No row is a missing save any more: opening the main menu now writes both version
+  keys at the same clock reading on both pages. 83 of them differ in when the save after choosing a language lands:
+  `…800 → …1100` on the original, `…800 → …2000` or later on the port (the debounced save is armed again by the port's
+  later repaints, so check's still clock reads it later). The rest are dialogs this port does not have.
+- Taps on phones, 154 (unchanged) and 40 of the 43 rendered rows, all at 390 px: the phone toolbar convert left out
+  (gap 1 above).
+- The panel's popover controls (Arrow 50, Rectangle 48, Text 16 on the desktop), Live collaboration (26), Library (28),
+  Sticky note (18): as in the last pass.
+- The save's timing elsewhere: 244 behaviour and a11y rows show a different `version-dataState` write: in 135 both
+  pages write but at other clock readings, in 98 only the original writes (opening Help, for example: the original saves
+  on every state change, the port saves on its next repaint), in 11 only the port does. Only 18 of these rows differ in
+  nothing else. This is what moved a11y from 42 to 62: keyboard journeys whose steps now show the port's save at another
+  step.
+- Visual: the page size at both widths, the toolbar buttons' `:disabled` and `:focus-visible` screenshots, the 379/380 and
+  450/451 px breakpoints and reduced motion.
+
+**Escape, after the check run.** The popover worker found that Escape is the port's: Radix and the migrator's layer and
+dialog parts close a layer on Escape with `preventDefault` and never stop the key, while App.onKeyDown skips a writable
+target only when the key is not Escape and does not look at `defaultPrevented`. The editor's `shortcut` now lets Escape
+through both checks; Modal's `handleKeydown` stops the Escape that closes it, and so does the port's modal keydown; and
+Escape with the focus inside the colour palette is left to the picker, whose `colorPickerKeyNavHandler` stops it (its hex
+input does not). The two Escape journeys that differed (hex typed, arrowhead chosen) are now exact, and the palette one
+stays exact.
+
+**The welcome screen's Help.** Many "only the original saves" rows began with `click button "Help ?"`: that is the
+welcome screen's Help item, which on the original runs `actionShortcuts` (opens Help, and App saves on the state change)
+and on the port did nothing. `dialogClick` now opens Help from it. Replayed with check's session, both pages now change
+the two version keys from `…300` to `…800`. One difference stays on that step: the original leaves `<html>` at
+`overscroll-behavior-x: none`, the port at `auto`, because the port's Help dialog is a layer at the end of the body, so
+the pointer leaves the editor's container when it opens (the original portals the dialog inside the container).
+
+**Proof, final.** `compare-panel.ts`, all 88 journeys, on the build with the first Escape change: 80 exact on both
+canvases and in the stored elements; the palette journey then became exact with the picker rule (re-run alone, with the
+other Escape and Help journeys). The 7 that differ:
+
+| Input | Static | Interactive | Stored | Cause |
+| --- | --- | --- | --- | --- |
+| Export image dialog / after a rectangle / switches and scale | 0 | 0, preview 400 / sizes / 0 | same | the preview needs `scene/export.ts` (crc-32, waits on a Markless release) |
+| rectangle with text inside, then Code font from the panel | 230 | 0 | the label's `fontFamily` | the panel for a rectangle holding text is not a declared state, so the port has no font row there |
+| phone: a pen stroke by touch | 248 | 0 | 1 element -> 0 | the page shows the desktop layout at 390 px (convert gap 1): the browser cancels the touch |
+| phone: pinch to zoom in / two fingers pan | 0 | 909 / 1,052 | same | zoom and scroll match; the original keeps the rectangle selected through the gesture and the port clears it (not pinned down) |
+
+Exact among the new ones: the three font journeys, Find on canvas (also its whole-page screenshot: 0 pixels, 19,733
+before), and on the phone: load, a rectangle by key and by tapping the toolbar, an arrow, a tap selecting a shape, the
+main menu tapped open, and the zoom and scroll a pinch and a two-finger pan reach. Unit tests: 1987 pass.
+
+**Still missing, most important first.**
+
+1. The phone layout: convert gaps 1 and 2 above (`src/convert/viewport-copies.ts` `phoneCopies`, `src/convert/stateful.ts`
+   `heldContent`), then the phone's tool popovers, which need declared states recorded at phone width
+   (`src/convert/declared-states.ts` `captureDeclaredStates` and `DeclaredState` have no viewport).
+2. The context menu: #779 (right-click steps) was still open, so the two context menu states were not declared and the
+   menu is not wired. The touch long-press that opens it (`maybeOpenContextMenuAfterPointerDownOnTouchDevices`) is not
+   ported either.
+3. The save's timing under check (above): after choosing a language, and on steps where the port saves on its next
+   repaint rather than on the state change.
+4. After #782: class changes on `.excalidraw` (theme, the phone root classes) must also reach the `[data-mm-ancestor]`
+   copies of it, and the two shade states for the colour pickers need declaring.
+5. The font list (search, more fonts, hover previews); the selection a pinch keeps; mixed selections beyond the two
+   declared.
