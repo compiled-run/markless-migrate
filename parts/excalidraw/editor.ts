@@ -9,7 +9,7 @@ import { freedrawDown } from './freedraw.ts';
 import { capture, commit, startHistory, travel } from './history.ts';
 import { panStart } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
-import { actionForKey, fitForKey, markTrigger, markTriggers, MENU_TRIGGER, menuClick, runAction, showMenus, zoomToFit } from './menus.ts';
+import { actionForKey, fitForKey, menuClick, menuInput, runAction, showMenus, zoomToFit } from './menus.ts';
 import { panelClick, panelInput, propertyActions, propertyForKey, selectionState, showProperties } from './properties.ts';
 import { layout, paint } from './render.ts';
 import { showHint } from './hints.ts';
@@ -288,7 +288,6 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	layout(ed);
 	startSaving(ed);
 	if (localStorage.getItem(e.STORAGE_KEYS.LOCAL_STORAGE_THEME) === 'system') followSystem(ed);
-	markTriggers(document);
 	showState(ed);
 	// App.tsx applies a tool's cursor when the tool changes or the pointer moves, not to the tool a reload restores.
 	setCursor(ed, '');
@@ -329,13 +328,6 @@ function editorOf(target: Element): Editor | undefined {
 
 // The Preferences submenu and the dialogs are written after the page root, outside every editor: they belong to the page's one editor.
 const pageEditor = (target: Element): Editor | undefined => editorOf(target) ?? editors.values().next().value;
-
-/** A menu button pressed: it is the Radix menu port's, which opens the menu written in place after this part declines the press. */
-function menuButton(target: Element): boolean {
-	if (!target.closest(MENU_TRIGGER)) return false;
-	markTrigger(target);
-	return true;
-}
 
 const starting = new WeakSet<HTMLElement>();
 
@@ -380,17 +372,14 @@ export function editor(load: () => Promise<Engine>): Part {
 			if (ed && keyDown(ed, event)) event.preventDefault();
 		},
 		input(target) {
-			const ed = editorOf(target);
-			return ed ? panelInput(ed, target) : false;
+			const ed = pageEditor(target);
+			return ed ? panelInput(ed, target) || menuInput(ed, target) : false;
 		},
 		keydown(target, event) {
 			const ed = target.closest('.Modal') ? pageEditor(target) : undefined;
-			if (ed && event.key === 'Escape' && dialogKey(ed, event)) return true;
-			if (['Enter', ' ', 'ArrowDown'].includes(event.key)) menuButton(target);
-			return false;
+			return ed !== undefined && event.key === 'Escape' && dialogKey(ed, event);
 		},
 		pointerdown(target, event) {
-			if (menuButton(target)) return false;
 			if (!target.matches(INTERACTIVE) || event.button !== 0) return false;
 			const ed = editorOf(target);
 			if (!ed) return false;

@@ -6,9 +6,6 @@ import { setAppTheme } from './theme.ts';
 import { toggleLock } from './toolbar.ts';
 import { zoom } from './viewport.ts';
 
-/** The editor's menu buttons; convert did not bind the Radix menu port to them, so they are given its part name. */
-export const MENU_TRIGGER = '.excalidraw .dropdown-menu-button[aria-haspopup="menu"]';
-const PORT_PART = 'dropdown-menu-trigger';
 const ITEM = '[role="menuitem"]';
 const CHOICE = '.RadioGroup__choice';
 const PICK = '[data-testid^="color-top-pick-"]';
@@ -41,15 +38,6 @@ const TOOL_LOCK = 'labels.preferences_toolLock';
 const RADIOS: Readonly<Record<string, readonly string[]>> = { theme: ['light', 'dark', 'system'], boxSelectionMode: ['contain', 'overlap'], inputDevice: ['trackpad', 'mouse'] };
 
 export const preferenceActions = (ed: Editor): Action[] => Object.values(PREFERENCE_ACTIONS).map((name) => ed.e[name] as Action);
-
-export function markTrigger(target: Element): void {
-	const trigger = target.closest(MENU_TRIGGER);
-	if (trigger && trigger.getAttribute('data-mm-part') !== PORT_PART) trigger.setAttribute('data-mm-part', PORT_PART);
-}
-
-export function markTriggers(root: ParentNode): void {
-	for (const trigger of root.querySelectorAll(MENU_TRIGGER)) markTrigger(trigger);
-}
 
 /** ActionManager.executeAction with App's syncActionResult: the capture, the elements and the state the action returns. */
 export function runAction(ed: Editor, action: Action, value?: unknown): void {
@@ -135,6 +123,27 @@ export function menuClick(ed: Editor, target: Element): { readonly close: boolea
 	return undefined;
 }
 
+const CANVAS_BACKGROUND = '.color-picker__button.active-color[data-openpopup="canvasBackground"]';
+const HEX = 'input.color-picker-input';
+
+/** The colour picker popover a trigger opens, by the trigger's aria-controls; the popover port names it while open. */
+const pickerTrigger = (input: Element): Element | null => {
+	const dialog = input.closest('[role="dialog"][id]');
+	return dialog && document.querySelector(`[aria-controls="${CSS.escape(dialog.id)}"]`);
+};
+
+/** ColorInput's changeColor for the canvas background: a colour normalizeInputColor accepts is applied, anything else marks the input. */
+export function menuInput(ed: Editor, target: Element): boolean {
+	if (!(target instanceof HTMLInputElement) || !target.matches(HEX) || !pickerTrigger(target)?.matches(CANVAS_BACKGROUND)) return false;
+	const value = target.value.toLowerCase().trim();
+	const color = ed.e.normalizeInputColor(value);
+	if (color) runAction(ed, { name: 'changeViewBackgroundColor', perform: (_, appState, v) => ({ appState: { ...appState, ...(v as AppState) }, captureUpdate: ed.e.CaptureUpdateAction.IMMEDIATELY }) }, { viewBackgroundColor: color });
+	const invalid = !color && value.length > 0;
+	target.setAttribute('aria-invalid', String(invalid));
+	target.closest('.color-picker__input-label')?.classList.toggle('has-error', invalid);
+	return true;
+}
+
 /** What the menus show of the state: the radio rows' choice, the canvas background's swatches and the Preferences checks. */
 export function showMenus(ed: Editor): void {
 	const { e, state } = ed;
@@ -149,7 +158,9 @@ export function showMenus(ed: Editor): void {
 		input.toggleAttribute('checked', on);
 	}
 	for (const pick of [...document.querySelectorAll(PICK)].filter(isBackgroundPick)) pick.classList.toggle('active', pick.getAttribute('title') === state.viewBackgroundColor);
-	for (const swatch of document.querySelectorAll<HTMLElement>('.color-picker__button.active-color[data-openpopup="canvasBackground"]')) swatch.style.setProperty('--swatch-color', state.viewBackgroundColor);
+	for (const swatch of document.querySelectorAll<HTMLElement>(CANVAS_BACKGROUND)) swatch.style.setProperty('--swatch-color', state.viewBackgroundColor);
+	// ColorInput shows the colour without its hash, except while it is being typed in.
+	for (const input of document.querySelectorAll<HTMLInputElement>(HEX)) if (input !== document.activeElement && pickerTrigger(input)?.matches(CANVAS_BACKGROUND)) input.value = state.viewBackgroundColor.replace(/^#/, '');
 	const checks: Record<string, boolean> = { [e.t(TOOL_LOCK)]: state.activeTool.locked === true };
 	for (const [key, name] of Object.entries(PREFERENCE_ACTIONS)) checks[e.t(key)] = (ed.e[name] as Action).checked?.(state) === true;
 	for (const item of document.querySelectorAll(`.excalidraw-main-menu-preferences-submenu ${ITEM}`)) {

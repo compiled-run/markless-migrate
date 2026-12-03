@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
-import { actionForKey, fitForKey, markTriggers, menuClick, runAction, showMenus, type Action } from '../parts/excalidraw/menus.ts';
+import { actionForKey, fitForKey, menuClick, runAction, showMenus, type Action } from '../parts/excalidraw/menus.ts';
 import type { Editor } from '../parts/excalidraw/state.ts';
 
 // The editor's menus as convert captured them: the items run the editor's actions and show its state. The engine does what the
@@ -64,13 +64,6 @@ const MENUS = `
 
 const $ = (selector: string) => document.querySelector(selector)! as unknown as Element;
 const item = (label: string) => [...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent?.trim() === label)! as unknown as Element;
-
-test("only the editor's own menu buttons are given the Radix menu port's part name", () => {
-	document.body.innerHTML = MENUS;
-	markTriggers(document);
-	assert.equal($('[data-testid="main-menu-trigger"]').getAttribute('data-mm-part'), 'dropdown-menu-trigger');
-	assert.equal($('.ToolIcon').getAttribute('data-mm-part'), null);
-});
 
 test('the zoom menu zooms in a step, fits every element, and fits the selection; each closes the menu', () => {
 	document.body.innerHTML = MENUS;

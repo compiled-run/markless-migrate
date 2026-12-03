@@ -28,7 +28,7 @@ export const ENGINE_NAMES = [
 	'isTransparent', 'isColorDark', 'applyDarkModeFilter', 'COLOR_OUTLINE_CONTRAST_THRESHOLD', 'STROKE_WIDTH_KEYS', 'FONT_SIZES', 'DEFAULT_FONT_SIZE', 'randomInteger', 'reduceToCommonValue', 'invariant',
 	'resolveColorTarget', 'getColorTargetAppStateUpdates',
 	'moveOneLeft', 'moveOneRight', 'moveAllLeft', 'moveAllRight', 'isDarwin', 'duplicateElements', 'syncMovedIndices', 'DEFAULT_GRID_SIZE',
-	'getSelectionStateForElements', 'showSelectedShapeActions',
+	'getSelectionStateForElements', 'showSelectedShapeActions', 'normalizeInputColor',
 ] as const;
 
 // The engine is Excalidraw's own TypeScript, typed in the port; here its values pass through untyped.

@@ -865,3 +865,52 @@ selection panel misses the Fill row, as the tool panel does.
 5. The Preferences submenu still opens as a layer at the end of the body, and the Radix menu port is still bound by the
    editor giving the triggers its part name (`src/convert/usage.ts` `usageResolver` does not read workspace packages);
    both are T015's.
+
+## 2026-12-03: main merged with #775; the menus are the Radix port's, and the canvas background picker works
+
+**Main and the conversion.** The branch took `origin/main` at #775 (`58f80d79`). `usage` ran again before `convert`
+(`usage --old http://127.0.0.1:4560 --source ../../../mm-upstreams/excalidraw/excalidraw-app`), and with it convert now
+reads the imports of the workspace packages the app consumes, so it binds the editor's menus to their parts by
+itself: the main menu, More tools and zoom triggers carry `data-mm-part="dropdown-menu-trigger"` and the page's
+registry loads `radix/dropdown-menu`, `radix/popover` and `toggle`. The Preferences submenu is written inside the
+main menu, after its trigger, and the canvas background colour picker's popover is captured (its trigger
+`button[aria-label="Canvas background"]` is a `popover-trigger`) and written last in the editor's container. Convert
+reports no unplaced reveals and no layers at the end of the body any more.
+
+**What the port dropped.** The editor no longer gives the menu buttons the port's part name, and `lib/site/parts.ts`
+no longer lists the menu port by hand; `parts/excalidraw/menus.ts` keeps only what maps menu items to the editor's
+actions and what the menus show of the state.
+
+**What it added.** The canvas background popover's hex input runs ColorInput's `changeColor`: a value the engine's
+`normalizeInputColor` accepts is applied as `actionChangeViewBackgroundColor` does, anything else marks the input
+(`aria-invalid`, `has-error` on its label; ColorInput's error text is a node the capture does not hold). The input
+shows the current colour without its hash while it is not being typed in.
+
+**Proof.** `compare-panel.ts` now runs 40 journeys; with the new menus 35 match exactly (both canvases 0 pixels,
+same stored elements), including:
+
+| Input | Static | Interactive | Stored elements |
+| --- | --- | --- | --- |
+| main menu open; Preferences submenu open; More tools open | 0 | 0 | same |
+| canvas background picker open (screenshot identical, hex `ffffff`) | 0 | 0 | same |
+| canvas background typed as `ffd8a8`, Escape twice, a rectangle | 0 | 0 | same |
+| zoom menu, Zoom in, a rectangle | 0 | 0 | same |
+
+The five that differ: the three Fill-row journeys and the text's `versionNonce`, as before, and **Preferences, Toggle
+grid, then a rectangle** (22,336 and 2,478 pixels: the port has no grid). Pressing a Preferences item with the mouse
+closes the submenu on pointer down, so the click lands on the page. The cause is in `parts/radix/dropdown-menu.ts`
+`focusin`: "focus moving in a menu closes each open submenu it is not in" tests `layer.content.contains(target)`,
+which is now true for an item of the submenu, since #775 writes the submenu inside the main menu's content; the
+submenu's own content should be excluded. The editor's handler for the item is unchanged and works when the item
+gets its click (`element.click()` turns the grid on). Another worker owns that file, so it was not changed here; the
+keyboard shortcuts (Cmd/Ctrl+' for the grid, Alt+S for snapping) still work.
+
+The drawing check (`check --only drawing --no-cache`): `"verdict": "same", "differs": 0`. Build exit 0; the build
+guard finds no framework runtime in 55 files.
+
+**Popovers in the properties panel are still not captured.** The stroke and background colour pickers (the swatch
+after the five picks, `data-openpopup="elementStroke"` and `"elementBackground"`), the two arrowhead pickers and the
+font picker have no `data-mm-part` and no captured content. Their triggers exist only inside an arm of a tool or
+declared state (`@if (rg2 === ...)`, `@if (dsN)`); convert's reveal pass (`src/convert/reveal.ts` `candidates`, run on
+the page as loaded) never sees them, and #775's nested capture descends only into reveals written in place. Capturing
+them needs the reveal pass to run inside each toggle state and declared state, on the controls that state added.

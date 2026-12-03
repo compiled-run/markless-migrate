@@ -49,6 +49,21 @@ const menuItem = (testId: string): Step => async (page) => {
 	await page.click('[data-testid="main-menu-trigger"]');
 	await page.click(`[data-testid="${testId}"]`);
 };
+const preference = (label: string): Step => async (page) => {
+	await page.click('[data-testid="main-menu-trigger"]');
+	await page.click('.dropdown-menu__submenu-trigger');
+	await page.locator('.excalidraw-main-menu-preferences-submenu [role="menuitem"]').filter({ hasText: label }).first().click();
+	await page.keyboard.press('Escape');
+};
+const canvasColour = (hex: string): Step => async (page) => {
+	await page.click('[data-testid="main-menu-trigger"]');
+	await page.click('[aria-label="Canvas background"][data-openpopup="canvasBackground"]');
+	await page.locator('input.color-picker-input[aria-label="Canvas background"]').fill(hex);
+};
+const zoomItem = (testId: string): Step => async (page) => {
+	await page.click('[data-testid="zoom-menu-trigger"]');
+	await page.click(`[data-testid="${testId}"]`);
+};
 const type = (text: string): Step => (page) => page.keyboard.type(text);
 const click = (x: number, y: number): Step => (page) => page.mouse.click(x, y);
 
@@ -85,6 +100,13 @@ const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	'help dialog from the menu, then Escape': [menuItem('help-menu-item'), key('Escape')],
 	'help dialog from ?, then a press on the backdrop': [key('Shift+Slash'), click(20, 400)],
 	'export image dialog from the main menu': [menuItem('image-export-button')],
+	'main menu open': [(page) => page.click('[data-testid="main-menu-trigger"]')],
+	'Preferences submenu open': [(page) => page.click('[data-testid="main-menu-trigger"]'), (page) => page.click('.dropdown-menu__submenu-trigger')],
+	'Preferences, Toggle grid, then a rectangle off the grid': [preference('Toggle grid'), tool('rectangle'), drag(403, 297, 617, 463)],
+	'canvas background colour picker open': [(page) => page.click('[data-testid="main-menu-trigger"]'), (page) => page.click('[aria-label="Canvas background"][data-openpopup="canvasBackground"]')],
+	'canvas background typed as ffd8a8, then a rectangle': [canvasColour('ffd8a8'), key('Escape'), key('Escape'), tool('rectangle'), drag(400, 300, 640, 480)],
+	'zoom menu, Zoom in, then a rectangle': [zoomItem('zoom-menu-zoomIn'), tool('rectangle'), drag(400, 300, 640, 480)],
+	'More tools open': [(page) => page.click('[title="More tools"]')],
 	'two rectangles, settings kept for the second': [tool('rectangle'), pick('#e03131'), radio('stroke-width', 2), drag(300, 200, 500, 350), tool('rectangle'), drag(700, 300, 900, 500)],
 };
 
