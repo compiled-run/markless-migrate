@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { Browser, Page } from 'playwright';
 import { openPage } from '../check/browser.ts';
 import { finishAnimations } from '../check/capture.ts';
-import type { DrawingJourney } from '../check/drawing-compare.ts';
+import type { DrawingJourney, Point } from '../check/drawing-compare.ts';
 import { loadPage } from '../check/infrastructure.ts';
 import { describeStep } from '../check/journeys-compare.ts';
 import { perform, type Step } from '../check/journeys.ts';
@@ -19,8 +19,14 @@ import { dependentMarkup, dependentsOf, keepLoaded, loadedSigs, snapshot, type D
 /** A drag in viewport pixels at the desktop viewport, as the drawing journey drags: down at `from`, `steps` moves to `to`, up. */
 export type DragStep = { readonly action: 'drag' } & Pick<DrawingJourney, 'from' | 'to'> & { readonly steps?: number };
 
-/** A step of a declared state: one of check's journey steps (a control found by role, name and occurrence), or a drag. */
-export type DeclaredStep = Step | DragStep;
+/** The right mouse button pressed at a point in viewport pixels at the desktop viewport (a canvas's context menu). */
+export type RightClickAtStep = { readonly action: 'rightclick'; readonly at: Point };
+
+/** A step of a declared state: one of check's journey steps (a control found by role, name and occurrence), a drag, or a right click at a point. */
+export type DeclaredStep = Step | DragStep | RightClickAtStep;
+
+const atPoint = (step: DeclaredStep): step is RightClickAtStep => step.action === 'rightclick' && 'at' in step;
+const isPoint = (p: Point | undefined) => Number.isFinite(p?.x) && Number.isFinite(p?.y);
 
 export interface DeclaredState {
 	/** What the port's parts set it by (the `mmstate` event's `name`). */
@@ -61,8 +67,8 @@ export async function readDeclaredStates(app: string): Promise<DeclaredState[]> 
 		names.add(s.name);
 		if (!Array.isArray(s.steps) || !s.steps.length) throw new Error(`lib/site/states.json: "${s.name}" has no steps`);
 		for (const step of s.steps) {
-			if (step.action === 'drag' ? !(Number.isFinite(step.from?.x) && Number.isFinite(step.from?.y) && Number.isFinite(step.to?.x) && Number.isFinite(step.to?.y)) : typeof step.target?.role !== 'string' || typeof step.target?.name !== 'string') throw new Error(`lib/site/states.json: "${s.name}" has a step that is neither a drag with from and to nor a step with a target`);
-			if (step.action !== 'drag' && step.target.structure) throw new Error(`lib/site/states.json: "${s.name}" finds a control by structure, which convert cannot`);
+			if (step.action === 'drag' ? !(isPoint(step.from) && isPoint(step.to)) : atPoint(step) ? !isPoint(step.at) : typeof step.target?.role !== 'string' || typeof step.target?.name !== 'string') throw new Error(`lib/site/states.json: "${s.name}" has a step that is neither a drag with from and to, a right click at a point, nor a step with a target`);
+			if (step.action !== 'drag' && !atPoint(step) && step.target.structure) throw new Error(`lib/site/states.json: "${s.name}" finds a control by structure, which convert cannot`);
 		}
 	}
 	return list as DeclaredState[];
@@ -71,7 +77,7 @@ export async function readDeclaredStates(app: string): Promise<DeclaredState[]> 
 /** The declared states whose `routes` match the route. */
 export const statesOn = (states: readonly DeclaredState[], route: string): DeclaredState[] => states.filter((s) => s.routes === undefined || new RegExp(s.routes).test(route));
 
-const describe = (step: DeclaredStep) => (step.action === 'drag' ? `drag from (${step.from.x}, ${step.from.y}) to (${step.to.x}, ${step.to.y})` : describeStep(step));
+const describe = (step: DeclaredStep) => (step.action === 'drag' ? `drag from (${step.from.x}, ${step.from.y}) to (${step.to.x}, ${step.to.y})` : atPoint(step) ? `right-click at (${step.at.x}, ${step.at.y})` : describeStep(step));
 
 async function replay(page: Page, step: DeclaredStep): Promise<void> {
 	if (step.action === 'drag') {
@@ -79,7 +85,8 @@ async function replay(page: Page, step: DeclaredStep): Promise<void> {
 		await page.mouse.down();
 		await page.mouse.move(step.to.x, step.to.y, { steps: step.steps ?? DRAG_STEPS });
 		await page.mouse.up();
-	} else await perform(page, step);
+	} else if (atPoint(step)) await page.mouse.click(step.at.x, step.at.y, { button: 'right' });
+	else await perform(page, step);
 	await page.waitForTimeout(150);
 	await finishAnimations(page).catch(() => {});
 }
