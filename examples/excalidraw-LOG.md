@@ -1412,3 +1412,121 @@ main menu tapped open, and the zoom and scroll a pinch and a two-finger pan reac
    copies of it, and the two shade states for the colour pickers need declaring.
 5. The font list (search, more fonts, hover previews); the selection a pinch keeps; mixed selections beyond the two
    declared.
+
+## 2026-12-03: the save on the original's timers, the selection a pinch keeps, the touch long-press, root classes on ancestor copies
+
+Parts only: convert was not run again (the last convert on main lost the phone toolbar, the link editor and the search
+sidebar), so the generated pages are as before. Every change is in `parts/excalidraw/*.ts` (copied byte for byte into
+`examples/excalidraw-markless/lib/parts/excalidraw/`), the engine module's export list, and `compare-panel.ts`.
+
+**Why the port saved at other moments.** Each step was replayed with check's own session (`openSession`, its still clock,
+`defaultEnv`) on both pages, with `setTimeout` and the `version-dataState` write traced. Three causes, each fixed with the
+original's own logic:
+
+1. **The image refresh after a render that the original never draws.** InteractiveCanvas is a `React.memo` whose
+   `areEqual` compares a list of props and `getRelevantAppStateProps`; it renders (and so calls
+   `renderInteractiveSceneCallback`, which arms the 500 ms `scheduleImageRefresh` throttle) only when one changed. The port
+   drew the interactive layer on every repaint. Opening the main menu changes no such prop, so the original's clock stayed
+   at `…800` while the port's throttle moved it to `…1000`, and every save after it landed 200 ms later. `render.ts` now
+   keeps the props it last drew with and skips the draw when `areEqual` would (the list is copied out of the component,
+   which cannot be imported); resizing a canvas clears it, so `layout` forces the next draw.
+2. **A save on every frame drawn.** App saves from `componentDidUpdate` (excalidraw-app's `onChange`, once per update of
+   its state). The port called the debounced save from every repaint, including the frames a declared state or a font load
+   asks for, so a late frame armed the 300 ms debounce again later. The repaint now calls it only when the state object or
+   the scene nonce changed since the last call. The language list's two updates are kept as the original makes them: the
+   props change (`setState(ed, {})` before the repaint) and `updateLanguage`'s `setAppState({})` once the locale arrives.
+3. **Updates the port did not make.**
+   - The panel's colour and font pickers: ColorPicker's and FontPickerTrigger's `onToggle` and `onClose` set `openPopup`,
+     so the original saves when one opens or closes. `followPopups` in `menus.ts` sets it from the trigger's
+     `aria-expanded` (the `[data-openpopup]` triggers), as `followMainMenu` does for the main menu.
+   - More tools: ExtraToolsDropdown's `onToggle` sets `openMenu: null, openPopup: null` on every press
+     (`extraToolsClick`).
+   - A tool already active: `createToolButton`'s `onSelect` only calls `setActiveTool` when the tool changes, so a second
+     press does nothing on the original; the port chose the tool again and saved. (The selection tool's second press turns
+     to lasso on the original; lasso is not ported, so that press is left as it was.)
+   - The lock button: the page renders the pressed button's content again (`@if (tg0)`) before the click reaches the
+     document, so `target.closest('button[data-testid^="toolbar-"]')` found nothing and the lock never reached the
+     editor (the button looked pressed, the tool was not locked, nothing was saved). The click handler now also looks
+     through `event.composedPath()`, which keeps the nodes the click went through.
+
+Replayed with check's session after the fixes, both pages write the same values on: choosing Indonesian and then a tool
+(`…800`, `…1100`, `…2300`), Rectangle then a colour, Background, Bring forward, Stroke; the theme radios; the canvas
+background; Save to; the lock; More tools twice; a tool pressed twice.
+
+**The selection after a pinch or a two-finger pan.** Two causes:
+
+- `onTouchEnd` was not ported: when a finger lifts while another stays, App gives back `previousSelectedElementIds`; when
+  the last lifts it clears the gesture's pointers. `onTouchStart` was not ported either (its tap-twice window, and a second
+  finger dropping the selection while the fingers move). Both are in `gesture.ts` now, on the interactive canvas as App
+  adds them. The double tap's text creation in `onTouchStart` is left to the canvas's `dblclick` the browser fires for it.
+- `selectionDown` stored `previousSelectedElementIds` from the state after the press had cleared the selection. App
+  reads `this.state` there, which inside one React batch is still the state from before the press, so it stores the
+  selection the press set aside. The port now does the same (this also changes `shouldCapture`'s comparison after a press
+  that deselects).
+
+Both phone journeys are now exact (they differed by 909 and 1,052 pixels on the interactive canvas).
+
+**Touch long-press.** `context-menu.ts`: `maybeOpenContextMenuAfterPointerDownOnTouchDevices` (the 500 ms
+`TOUCH_CTX_MENU_TIMEOUT` from the first touch, cancelled by a second touch, a touch move, `removePointer` and
+`onTouchEnd`), and `openContextMenu`, which the right-click will use too: only with the preferred selection tool on touch,
+the element under the finger (`preferSelected`) selected first, `contextMenu` set. The menu itself is a declared state the
+next convert records: the part turns `canvas-context-menu-open` or `shape-context-menu-open` on through the `mmstate`
+event (`showDeclared`) and off when `contextMenu` is cleared (a press on the canvas, an action). **The two states are
+declared in the next convert**; until then the event reaches no arm. Not ported: the menu's items
+(`getContextMenuItems`), the right-click's pan session (`App.pan` with the secondary button), locked elements under the
+finger (the port's `elementsAt` leaves them out). A new compare-panel journey, a long press on a rectangle's edge on the
+phone, is exact (the press selects it on both pages).
+
+**Ancestor copies.** `rootClass` in `state.ts` sets a root class on the editor's container and on every
+`[data-mm-ancestor].excalidraw`; the theme class and the two phone classes go through it. Before the next convert there are
+no such copies, so nothing else changes.
+
+**Check on `/`** (original on 4560, port on 4561, same flags and `--block` list as before), on the port as committed here:
+
+| Section | Before (`cc6d89f0`) | Now |
+| --- | --- | --- |
+| Drawing (`--only drawing --no-cache`) | same, 0 differ | same, 0 differ |
+| Everything else but load (`--no-load --no-slow-network --no-probes --no-embeds --no-psi --no-waste --no-nav-timing`) | 690 | 681 |
+
+The 681 by dimension: behaviour 490 (499 before), a11y 66 (62), css 46 (46), rendered 43 (43), motion 16 (21),
+visual 10 (10), responsiveness 5 (4), assets 4 (4), i18n 1 (1). The rows that show a `version-dataState` write at another
+step went from 245 to 110: both pages write at other readings 39 (135), only the original 60 (98), only the port 11 (11).
+None of them is in the language list any more (83 before). The total moved less than that because most of those rows
+differed in something else too (18 of the 245 differed in nothing else).
+
+What the save rows left are:
+
+- Controls the port does not have, which update the original's state: Library (16), Sticky note (14), Live collaboration
+  (18), Minimap (2), the selection tool's second press (lasso).
+- Rectangle or Text, then a panel control (33): under check the port's save lands at `…2000` where the original's lands
+  at `…1300`. Replayed alone with the same session, both pages write `…1300` for these same steps (Rectangle then
+  `#1e1e1e`, Background, Bring forward; Text then `#1e1e1e`), so this is the port answering later in real time under the
+  full run's load: check's own 1,500 ms step timer fires first and moves the still clock. Not pinned down further.
+- The keyboard rows where the port writes and the original does not (11): the main menu and More tools opened with Enter
+  (the original's Radix trigger does not open on that key here; the menus are `parts/radix/dropdown-menu.ts`'s), Space on
+  the lock.
+
+The largest groups of the 681, counted by the control a row starts from: the main menu (170, mostly the language list's
+popovers and dialogs this port does not have), the Rectangle and Arrow panels' popover controls (58 and 53), taps on
+phones (154, unchanged: the phone toolbar convert leaves out), Sticky note (20), Text (20), Library (18 and 10 on phones), Live
+collaboration (26), and the phone layout's accessibility tree and text (40).
+
+**Proof.** `compare-panel.ts` now has 89 journeys. All 88 earlier ones: 83 exact (81 before); the long press: exact. The 5
+that differ are the 5 of the last pass that were not the gestures: Export image's preview (3, `scene/export.ts` needs
+crc-32), the Code font on a rectangle holding text (not a declared panel state), and the pen stroke on the phone (the
+desktop layout at 390 px). Typecheck passes; unit tests: 1987, 1985 pass, 0 fail (the theme test now also checks the
+class on an ancestor copy).
+
+**CI on PR #770.** `radix` fails the same 10 tests on main's latest Upstream suites run (`47133255979`) and on this branch
+(`47147401165`): Select 2, Dialog 2, Form 4, Toast 2. `vaul` failed once, on `9f40c150` (run `47120071396`, drawers that
+stay visible after closing), and passed on the two runs since (`cc6d89f0`, `d3a8bc7d`); this branch changes no shared part,
+so neither red is the branch's.
+
+**Still missing, most important first.**
+
+1. The phone layout (convert gaps 1 and 2 of the last pass), then the phone's tool popovers.
+2. Declaring `canvas-context-menu-open` and `shape-context-menu-open` in the next convert, then the menu's items and the
+   right-click (#779).
+3. The save rows above that belong to missing features (Library, Sticky note, Live collaboration, lasso), and the panel
+   rows that only differ under the full run's load.
+4. The font list; the colour shade states (#782).

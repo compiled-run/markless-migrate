@@ -84,6 +84,14 @@ const touches = (from: readonly Touch[], to: readonly Touch[]): Step => async (p
 	await cdp.detach();
 };
 const touchDrag = (x0: number, y0: number, x1: number, y1: number): Step => touches([{ x: x0, y: y0 }], [{ x: x1, y: y1 }]);
+/** One finger held still past the long-press delay, then lifted. */
+const hold = (x: number, y: number): Step => async (page) => {
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 0 }] });
+	await page.waitForTimeout(800);
+	await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	await cdp.detach();
+};
 const tap = (selector: string): Step => (page) => page.locator(selector).locator('visible=true').first().tap();
 const tapAt = (x: number, y: number): Step => (page) => page.touchscreen.tap(x, y);
 
@@ -174,6 +182,7 @@ const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	[`${PHONE}a rectangle, then tapped to select it`]: [key('r'), touchDrag(240, 300, 370, 450), tapAt(240, 380)],
 	[`${PHONE}main menu tapped open`]: [tap('[data-testid="main-menu-trigger"]')],
 	[`${PHONE}a rectangle, then pinched to zoom in`]: [key('r'), touchDrag(240, 300, 370, 450), touches([{ x: 270, y: 400 }, { x: 340, y: 400 }], [{ x: 240, y: 400 }, { x: 370, y: 400 }])],
+	[`${PHONE}a rectangle, Escape, then a long press on its edge`]: [key('r'), touchDrag(240, 300, 370, 450), key('Escape'), hold(240, 380)],
 	[`${PHONE}a rectangle, then two fingers pan`]: [key('r'), touchDrag(240, 300, 370, 450), touches([{ x: 270, y: 500 }, { x: 340, y: 500 }], [{ x: 270, y: 600 }, { x: 340, y: 600 }])],
 	'two rectangles, settings kept for the second': [tool('rectangle'), pick('#e03131'), radio('stroke-width', 2), drag(300, 200, 500, 350), tool('rectangle'), drag(700, 300, 900, 500)],
 };

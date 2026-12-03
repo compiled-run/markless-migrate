@@ -187,3 +187,29 @@ export function followMainMenu(ed: Editor): void {
 	});
 	for (const trigger of ed.container.querySelectorAll('[data-testid="main-menu-trigger"]')) observer.observe(trigger, { attributes: true, attributeFilter: ['aria-expanded'] });
 }
+
+/** ColorPicker's and FontPickerTrigger's onToggle and onClose: the app's openPopup follows the panel popover the popover port opens and closes. */
+export function followPopups(ed: Editor): void {
+	const observer = new MutationObserver((changes) => {
+		let changed = false;
+		for (const change of changes) {
+			const trigger = change.target as Element;
+			const type = trigger.getAttribute('data-openpopup');
+			if (!type || !ed.container.ownerDocument.contains(trigger)) continue;
+			const open = trigger.getAttribute('aria-expanded') === 'true';
+			if (open && ed.state.openPopup !== type) setState(ed, { openPopup: type });
+			else if (!open && ed.state.openPopup === type) setState(ed, { openPopup: null });
+			else continue;
+			changed = true;
+		}
+		if (changed) ed.repaint();
+	});
+	observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['aria-expanded'] });
+}
+
+/** Toolbar's ExtraToolsDropdown onToggle: each press of More tools closes the app's menus and popups (the dropdown port opens it). */
+export function extraToolsClick(ed: Editor, target: Element): void {
+	if (!target.closest('.App-toolbar__extra-tools-trigger')) return;
+	setState(ed, { openMenu: null, openPopup: null });
+	ed.repaint();
+}

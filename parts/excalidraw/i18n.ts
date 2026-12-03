@@ -1,6 +1,6 @@
 // The interface's language: excalidraw-app's language detection and LanguageList, the engine's setLanguage (its locale files are chunks
 // loaded on demand), and the captured English text and labels set from the chosen locale by the key en.json gives each string.
-import type { Editor } from './state.ts';
+import { setState, type Editor } from './state.ts';
 import { TOOLS } from './toolbar.ts';
 
 const SELECT = 'select.dropdown-select__language';
@@ -166,6 +166,8 @@ export async function applyLanguage(ed: Editor, code: string): Promise<void> {
 	if (language.code !== e.defaultLang.code) follow();
 	setAll(ed, document.body);
 	for (const select of document.querySelectorAll<HTMLSelectElement>(SELECT)) select.value = language.code;
+	// App.updateLanguage's setAppState({}).
+	setState(ed, {});
 	ed.toolChanged();
 	ed.repaint();
 }
@@ -198,7 +200,8 @@ export async function startLanguage(ed: Editor): Promise<void> {
 export function languageInput(ed: Editor, target: Element): boolean {
 	if (!(target instanceof HTMLSelectElement) || !target.matches(SELECT)) return false;
 	ed.e.languageDetector.cacheUserLanguage(target.value);
-	// The app renders again with the new code at once (its onChange, and so the save, come before the locale file arrives).
+	// The app renders again with the new code at once, a props update (its onChange, and so the save, come before the locale file arrives).
+	setState(ed, {});
 	ed.repaint();
 	void applyLanguage(ed, target.value);
 	return true;

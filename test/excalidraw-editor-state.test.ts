@@ -53,12 +53,18 @@ function engine() {
 function editor(state: Record<string, unknown> = {}) {
 	const e = engine();
 	const classes = new Set<string>();
+	const copyClasses = new Set<string>();
+	const ancestorCopy = { classList: { toggle: (c: string, on: boolean) => void (on ? copyClasses.add(c) : copyClasses.delete(c)) } };
 	const trigger = { attrs: new Map<string, string>(), firstChild: { nodeType: 3, data: '100%' }, setAttribute(n: string, v: string) { this.attrs.set(n, v); } };
 	const scheduled: string[] = [];
 	const ed = {
 		e,
 		state: { ...structuredClone(DEFAULTS), width: 1000, height: 800, offsetLeft: 0, offsetTop: 0, ...state },
-		container: { classList: { toggle: (c: string, on: boolean) => void (on ? classes.add(c) : classes.delete(c)) }, querySelector: () => trigger },
+		container: {
+			classList: { toggle: (c: string, on: boolean) => void (on ? classes.add(c) : classes.delete(c)) },
+			querySelector: () => trigger,
+			ownerDocument: { querySelectorAll: (selector: string) => (selector === '[data-mm-ancestor].excalidraw' ? [ancestorCopy] : []) },
+		},
 		interactive: { style: { cursor: '' } },
 		store: { scheduleAction: (a: string) => void scheduled.push(a) },
 		host: {} as Record<string, unknown>,
@@ -66,7 +72,7 @@ function editor(state: Record<string, unknown> = {}) {
 		repaint() {},
 	};
 	ed.host.setState = (next: object) => Object.assign(ed.state, next);
-	return { ed: ed as unknown as Editor & typeof ed, classes, trigger, scheduled };
+	return { ed: ed as unknown as Editor & typeof ed, classes, copyClasses, trigger, scheduled };
 }
 
 test('the hint is split as HintViewer splits it: text and the keys between <kbd> tags, two hints joined without their full stops', () => {
@@ -148,9 +154,9 @@ test('the zoom keys are the zoom actions\' (Cmd/Ctrl or Shift with plus, minus o
 	assert.deepEqual(ed.state.zoom, { value: 1 });
 });
 
-test('Alt+Shift+D toggles the theme, stores it as the app theme and sets the editor class', () => {
+test('Alt+Shift+D toggles the theme, stores it as the app theme and sets the editor class, on the copies of the root too', () => {
 	storage.items.clear();
-	const { ed, classes } = editor();
+	const { ed, classes, copyClasses } = editor();
 	assert.equal(isThemeKey(ed, { altKey: true, shiftKey: true, metaKey: false, code: 'KeyD' } as KeyboardEvent), true);
 	assert.equal(isThemeKey(ed, { altKey: true, shiftKey: true, metaKey: true, code: 'KeyD' } as KeyboardEvent), false);
 	toggleTheme(ed);
@@ -158,9 +164,11 @@ test('Alt+Shift+D toggles the theme, stores it as the app theme and sets the edi
 	assert.equal(ed.state.theme, 'dark');
 	assert.equal(storage.getItem('excalidraw-theme'), 'dark');
 	assert.ok(classes.has('theme--dark'));
+	assert.ok(copyClasses.has('theme--dark'), 'a layer written inside a copy of the root is themed alike');
 	toggleTheme(ed);
 	showTheme(ed);
 	assert.ok(!classes.has('theme--dark'));
+	assert.ok(!copyClasses.has('theme--dark'));
 });
 
 test("the tool's cursor is applied once per tool, until a hover cursor replaces it", () => {

@@ -4,7 +4,7 @@ import type { Action } from './menus.ts';
 
 /** The names the controller calls from Excalidraw's packages; the port's engine module exports exactly these. */
 export const ENGINE_NAMES = [
-	'Scene', 'Renderer', 'LinearElementEditor', 'EraserTrail', 'rough', 'AppFonts', 'throttle', 'IMAGE_RENDER_TIMEOUT', 'FONT_FAMILY', 'DEFAULT_FONT_FAMILY', 'isFontMetadataAvailable', 'getFontFamilyString',
+	'Scene', 'Renderer', 'LinearElementEditor', 'EraserTrail', 'rough', 'AppFonts', 'throttle', 'IMAGE_RENDER_TIMEOUT', 'TOUCH_CTX_MENU_TIMEOUT', 'TAP_TWICE_TIMEOUT', 'FONT_FAMILY', 'DEFAULT_FONT_FAMILY', 'isFontMetadataAvailable', 'getFontFamilyString',
 	'getDefaultAppState', 'updateActiveTool', 'renderStaticScene', 'renderInteractiveScene', 'renderNewElementScene', 'getSelectionColor',
 	'newElement', 'newLinearElement', 'newArrowElement', 'newFreeDrawElement', 'newTextElement', 'newElementWith', 'dragNewElement',
 	'getNormalizedDimensions', 'isInvisiblySmallElement', 'isUsingAdaptiveRadius', 'isLinearElement', 'isTextElement', 'isBindingElement', 'isElbowArrow',
@@ -99,6 +99,10 @@ export interface Editor {
 	readonly gesture: Gesture;
 	/** The release of the press under way, run early when another press lands first (maybeCleanupAfterMissingPointerUp). */
 	endSession?: (event: PointerEvent) => void;
+	/** The props the interactive layer last rendered with (InteractiveCanvas's memo compares the next ones to them). */
+	interactiveProps?: Readonly<Record<string, unknown>>;
+	/** The state and scene nonce of the last update the app reported (componentDidUpdate's onChange). */
+	updated?: { readonly state: AppState; readonly nonce: number | undefined };
 	/** Set by the editor once saving starts: LocalData.save of the current scene. */
 	save?: () => void;
 	/** The property actions the panel runs (actionProperties' performs), by name. */
@@ -133,6 +137,12 @@ export function isLive(el: Element): boolean {
 
 /** The first element matching `selector` in the copy that shows at this width. */
 export const liveOne = <T extends Element = HTMLElement>(root: ParentNode, selector: string): T | null => [...root.querySelectorAll<T>(selector)].find(isLive) ?? null;
+
+/** A class of the editor's root (App's render), also on the copies of it the page writes its layers inside (`data-mm-ancestor`). */
+export function rootClass(ed: Editor, name: string, on: boolean): void {
+	ed.container.classList.toggle(name, on);
+	for (const copy of ed.container.ownerDocument.querySelectorAll('[data-mm-ancestor].excalidraw')) copy.classList.toggle(name, on);
+}
 
 export const setState = (ed: Editor, next: AppState): void => {
 	ed.state = { ...ed.state, ...next };

@@ -1,5 +1,5 @@
 // App.tsx's two-finger gesture on touch screens: the pointers down, pinch zoom and pan (updateGestureOnPointerDown, updateMultiTouchGesture, removePointer).
-import type { Editor } from './state.ts';
+import { setState, type Editor } from './state.ts';
 
 export interface Gesture {
 	readonly pointers: Map<number, { x: number; y: number }>;
@@ -62,4 +62,42 @@ export function gestureUp(ed: Editor, event: PointerEvent): void {
 	const wasMultiTouch = gesture.pointers.size >= 2;
 	gesture.pointers.delete(event.pointerId);
 	if (wasMultiTouch && gesture.pointers.size < 2 && ed.state.scrollConstraints) ed.host.viewport.releaseOverscroll();
+}
+
+// App.tsx's module-level didTapTwice, tappedTwiceTimer and firstTapPosition.
+let didTapTwice = false;
+let tappedTwiceTimer = 0;
+let firstTapPosition: { x: number; y: number } | null = null;
+
+const resetTapTwice = () => {
+	didTapTwice = false;
+	firstTapPosition = null;
+};
+
+/** onTouchStart: the first touch arms the tap-twice window; a second finger down then drops the selection while the fingers zoom and pan. */
+export function touchStart(ed: Editor, event: TouchEvent): void {
+	if (!didTapTwice) {
+		didTapTwice = true;
+		if (event.touches.length === 1) firstTapPosition = { x: event.touches[0]!.clientX, y: event.touches[0]!.clientY };
+		clearTimeout(tappedTwiceTimer);
+		tappedTwiceTimer = window.setTimeout(resetTapTwice, ed.e.TAP_TWICE_TIMEOUT);
+		return;
+	}
+	// The double tap's text is the canvas's dblclick here (text.ts), which the browser fires for it.
+	if (event.touches.length === 1 && firstTapPosition) {
+		didTapTwice = false;
+		clearTimeout(tappedTwiceTimer);
+	}
+	if (event.touches.length === 2) {
+		setState(ed, { selectedElementIds: ed.e.makeNextSelectedElementIds({}, ed.state), activeEmbeddable: null });
+		ed.repaint();
+	}
+}
+
+/** onTouchEnd: a finger lifted while another stays gives back the selection the gesture's press set aside; the last one ends the gesture. */
+export function touchEnd(ed: Editor, event: TouchEvent): void {
+	if (event.touches.length > 0) {
+		setState(ed, { previousSelectedElementIds: {}, selectedElementIds: ed.e.makeNextSelectedElementIds(ed.state.previousSelectedElementIds, ed.state) });
+		ed.repaint();
+	} else ed.gesture.pointers.clear();
 }

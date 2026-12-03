@@ -1,5 +1,5 @@
 // The light and dark theme: actionToggleTheme's perform and key, handed to the app as onThemeChange, and the editor's class for it.
-import { setState, type Editor } from './state.ts';
+import { rootClass, setState, type Editor } from './state.ts';
 import { storeTheme } from './storage.ts';
 
 /** actionToggleTheme's keyTest. */
@@ -42,5 +42,5 @@ export function setAppTheme(ed: Editor, value: string): void {
 
 /** The editor container's theme class, as App.tsx's render sets it. */
 export function showTheme(ed: Editor): void {
-	ed.container.classList.toggle('theme--dark', ed.state.theme === ed.e.THEME.DARK);
+	rootClass(ed, 'theme--dark', ed.state.theme === ed.e.THEME.DARK);
 }

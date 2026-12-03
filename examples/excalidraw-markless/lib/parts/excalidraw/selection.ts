@@ -44,6 +44,8 @@ export function selectionDown(ed: Editor, event: PointerEvent, press: Press): Se
 		const [ox, oy] = e.getResizeOffsetXY(handle.transformHandleType, selected, scene.getNonDeletedElementsMap(), press.origin.x, press.origin.y);
 		press.resize.offset = { x: ox, y: oy };
 	} else {
+		// The press's updates are one React batch: App's this.state still holds the selection from before it.
+		const before = ed.state.selectedElementIds;
 		const all = elementsAt(ed, press.origin.x, press.origin.y);
 		const hit = elementAt(ed, press.origin.x, press.origin.y, all);
 		press.hit.element = hit;
@@ -55,7 +57,7 @@ export function selectionDown(ed: Editor, event: PointerEvent, press: Press): Se
 			else select(ed, [hit]);
 			press.hit.wasAddedToSelection = true;
 		}
-		setState(ed, { previousSelectedElementIds: ed.state.selectedElementIds });
+		setState(ed, { previousSelectedElementIds: before });
 	}
 	createGeneric(ed, 'selection', press);
 	return {

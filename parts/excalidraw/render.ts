@@ -15,6 +15,27 @@ export function layout(ed: Editor): void {
 	const scale = window.devicePixelRatio;
 	for (const canvas of [ed.canvas, ed.interactive, ...(ed.newCanvas ? [ed.newCanvas] : [])]) sizeCanvas(canvas, width, height, scale);
 	ed.state = { ...ed.state, width, height, offsetLeft: left, offsetTop: top };
+	// Sizing a canvas clears it: the interactive layer is drawn again.
+	ed.interactiveProps = undefined;
+}
+
+// InteractiveCanvas's getRelevantAppStateProps: the app state its memo compares.
+const INTERACTIVE_STATE = [
+	'zoom', 'scrollX', 'scrollY', 'width', 'height', 'viewModeEnabled', 'activeTool', 'openDialog', 'editingGroupId', 'selectedElementIds', 'frameToHighlight', 'offsetLeft', 'offsetTop',
+	'theme', 'selectionElement', 'selectedGroupIds', 'selectedLinearElement', 'multiElement', 'newElement', 'isBindingEnabled', 'isMidpointSnappingEnabled', 'gridModeEnabled',
+	'suggestedBinding', 'textToolHover', 'isRotating', 'elementsToHighlight', 'collaborators', 'activeEmbeddable', 'snapLines', 'zenModeEnabled', 'editingTextElement', 'isCropping',
+	'croppingElementId', 'searchMatches', 'activeLockedId', 'hoveredElementIds', 'frameRendering', 'shouldCacheIgnoreZoom', 'exportScale', 'currentItemArrowType',
+] as const;
+
+/** InteractiveCanvas's memo (areEqual): whether these props differ from the ones it last rendered, so it renders again (and calls back). */
+function interactiveChanged(ed: Editor, props: Readonly<Record<string, unknown>>): boolean {
+	const last = ed.interactiveProps;
+	ed.interactiveProps = props;
+	if (!last) return true;
+	for (const key of ['selectionNonce', 'canvasNonce', 'scale', 'elementsMap', 'visibleElements', 'selectedElements'] as const) if (last[key] !== props[key]) return true;
+	const before = last.appState as Record<string, unknown>;
+	const after = props.appState as Record<string, unknown>;
+	return INTERACTIVE_STATE.some((key) => before[key] !== after[key]);
 }
 
 const staticConfig = (ed: Editor, scale: number, renderGrid: boolean) => ({
@@ -54,7 +75,7 @@ export function paint(ed: Editor): void {
 	const scale = window.devicePixelRatio;
 	keepSize(ed);
 	const selectedElements = scene.getSelectedElements(state);
-	const { elementsMap, visibleElements, newElementCanvasElement } = ed.renderer.getRenderableElements({
+	const { elementsMap, visibleElements, canvasNonce, newElementCanvasElement } = ed.renderer.getRenderableElements({
 		zoom: state.zoom,
 		offsetLeft: state.offsetLeft,
 		offsetTop: state.offsetTop,
@@ -81,6 +102,7 @@ export function paint(ed: Editor): void {
 		context.drawImage(canvas, 0, 0);
 		context.restore();
 	}
+	if (!interactiveChanged(ed, { selectionNonce: state.selectionElement?.versionNonce, canvasNonce, scale, elementsMap, visibleElements, selectedElements, appState: state })) return;
 	e.renderInteractiveScene({
 		app: ed.host,
 		canvas: ed.interactive,

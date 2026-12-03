@@ -2,6 +2,7 @@
 // rendering), with each tool's glue in its own module. The engine is a module the site loads when the canvases are shown.
 import type { Part } from '../index.ts';
 import { arrangeActions, arrangeForButton, showArrange } from './arrange.ts';
+import { pointerRemovedForMenu, resetMenuTimer, showContextMenu, touchDownForMenu, touchMovedForMenu } from './context-menu.ts';
 import { dialogClick, dialogKey, showSidebarDock } from './dialogs.ts';
 import { eraserDown } from './eraser.ts';
 import { applyForTool, keepCursor, setCursor } from './cursor.ts';
@@ -9,13 +10,13 @@ import { finalize } from './finalize.ts';
 import { fontPickClick, showFontPicks, startFonts } from './fonts.ts';
 import { notePointerType, refreshEditorInterface, showFormFactor } from './form-factor.ts';
 import { freedrawDown } from './freedraw.ts';
-import { gestureDown, gestureMove, gestureUp, newGesture } from './gesture.ts';
+import { gestureDown, gestureMove, gestureUp, newGesture, touchEnd, touchStart } from './gesture.ts';
 import { capture, commit, startHistory, travel } from './history.ts';
 import { cut, cutForKey, pasteShortcut, startClipboard } from './clipboard.ts';
 import { isLinkButton, linkForKey, linkKey, openLink, showLink } from './hyperlink.ts';
 import { panStart } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
-import { actionForKey, fitForKey, followMainMenu, menuClick, menuInput, runAction, showMenus, zoomToFit } from './menus.ts';
+import { actionForKey, extraToolsClick, fitForKey, followMainMenu, followPopups, menuClick, menuInput, runAction, showMenus, zoomToFit } from './menus.ts';
 import { panelClick, panelInput, popoverClick, popoverInput, propertyActions, propertyForKey, selectionState, showProperties, showsFill } from './properties.ts';
 import { layout, paint } from './render.ts';
 import { showHint } from './hints.ts';
@@ -64,7 +65,9 @@ function pressOf(ed: Editor, event: PointerEvent): Press {
 /** handleCanvasPointerDown: the active tool's handler, then window listeners for the move (one per frame) and the release. */
 function pointerDown(ed: Editor, event: PointerEvent): boolean {
 	ed.endSession?.(event);
+	if (ed.state.contextMenu) setState(ed, { contextMenu: null });
 	gestureDown(ed, event);
+	touchDownForMenu(ed, event);
 	notePointerType(ed, event);
 	if (event.button !== 0) return false;
 	// Not while two fingers are down: they zoom and pan.
@@ -295,7 +298,12 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		repaint: () => {
 			didUpdate(ed);
 			if (ed.store) commit(ed);
-			ed.save?.();
+			// componentDidUpdate's onChange: once per update of the app's state or scene, not per frame drawn.
+			const nonce = ed.scene.getSceneNonce();
+			if (ed.state !== ed.updated?.state || nonce !== ed.updated.nonce) {
+				ed.updated = { state: ed.state, nonce };
+				ed.save?.();
+			}
 			ed.frame ??= requestAnimationFrame(() => {
 				ed.frame = undefined;
 				paint(ed);
@@ -310,6 +318,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 				showTheme(ed);
 				showMenus(ed);
 				showSelection(ed);
+				showContextMenu(ed);
 				showProperties(ed);
 				showArrange(ed);
 				showFontPicks(ed);
@@ -342,6 +351,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	startTabSync(ed);
 	startClipboard(ed);
 	followMainMenu(ed);
+	followPopups(ed);
 	if (localStorage.getItem(e.STORAGE_KEYS.LOCAL_STORAGE_THEME) === 'system') followSystem(ed);
 	showState(ed);
 	void startLanguage(ed);
@@ -352,8 +362,18 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		gestureMove(ed, event);
 		hover(ed, event);
 	});
-	document.addEventListener('pointerup', (event) => gestureUp(ed, event));
+	document.addEventListener('pointerup', (event) => {
+		pointerRemovedForMenu();
+		gestureUp(ed, event);
+	});
+	interactive.addEventListener('touchmove', touchMovedForMenu);
+	interactive.addEventListener('touchstart', (event) => touchStart(ed, event), { passive: false });
+	interactive.addEventListener('touchend', (event) => {
+		resetMenuTimer();
+		touchEnd(ed, event);
+	});
 	interactive.addEventListener('pointercancel', (event) => {
+		pointerRemovedForMenu();
 		gestureUp(ed, event);
 		ed.endSession?.(event);
 	});
@@ -446,11 +466,16 @@ export function editor(load: () => Promise<Engine>): Part {
 				travel(stepEditor, step.getAttribute('data-testid') === 'button-undo' ? 'undo' : 'redo');
 				return true;
 			}
-			const button = target.closest('button[data-testid^="toolbar-"]');
+			const extraEditor = editorOf(target);
+			if (extraEditor) extraToolsClick(extraEditor, target);
+			// The page may render the pressed button's content again (a toggle's @if) before the click reaches the document.
+			const button = target.closest('button[data-testid^="toolbar-"]') ?? event.composedPath().find((node): node is Element => node instanceof Element && node.matches('button[data-testid^="toolbar-"]'));
 			const name = button?.getAttribute('data-testid')?.slice('toolbar-'.length);
 			const ed = button && editorOf(button);
 			if (!ed || !name) return false;
 			if (name === 'lock') toggleLock(ed);
+			// createToolButton's onSelect: the tool already active is not chosen again (the selection tool's turns to lasso, not ported).
+			else if (TOOLS[name] && name !== 'selection' && ed.state.activeTool.type === name) return true;
 			else if (TOOLS[name]) setActiveTool(ed, name);
 			else return false;
 			// setActiveTool's focusContainer when the pressed tool icon has the focus.
