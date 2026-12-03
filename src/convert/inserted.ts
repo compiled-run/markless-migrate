@@ -109,6 +109,7 @@ const INSERTED_MAX = 60;
 /** Uses each control inside inserted markup with its state on, on fresh desktop loads; cached by route, owners and declarations. */
 export async function captureInserted(browser: Browser, origin: string, route: string, dir: string, groups: readonly ToggleGroup[], states: readonly CapturedState[], declared: readonly DeclaredState[], limit: Limit = (task) => task()): Promise<InsertedCapture> {
 	const planned = insertedOwners(groups, states);
+	if (!planned.length) return { route, reveals: [], skipped: [] };
 	const steps = planned.flatMap(({ owner }) => ('state' in owner ? [[owner.state, declared.find((s) => s.name === owner.state)?.steps ?? []] as const] : []));
 	const file = join(dir, `${key(route, planned, steps)}.json`);
 	const cached = await readFile(file, 'utf8').then((text) => JSON.parse(text) as InsertedCapture, () => undefined);

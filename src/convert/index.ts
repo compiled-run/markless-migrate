@@ -19,7 +19,7 @@ import { captureRouteReveals, incompleteCapture, openDialogAtLoad, captureBaseSu
 import { captureChoices, copyBinding, markChosenHref, optionsShown, scrollBinding, type Choice } from './choices.ts';
 import { parseFragment, serialize } from 'parse5';
 import { captureDeclaredStates, readDeclaredStates, statesOn, type CapturedState } from './declared-states.ts';
-import { captureInserted, insideChange, markInserted, type InsideChange } from './inserted.ts';
+import { captureInserted, insertedOwners, insideChange, markInserted, type InsideChange } from './inserted.ts';
 import { parse as parseCss } from 'yuku-css';
 import { applyQwikFloating, captureQwikFloating, type QwikFloating } from './qwik-floating.ts';
 import { cleanDocument, frameworkBuilds, lateHead, type Dropped, type QwikHandlers } from './clean.ts';
@@ -1850,7 +1850,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			side.catch(() => {});
 			// Controls inside the markup a toggle's choice or a declared state inserted, used with that state on.
 			const inner = side.then(async () => {
-				if (!reveal || !routes.includes(route) || (!facts.toggles?.length && !facts.states?.length)) return [];
+				if (!reveal || !routes.includes(route) || !insertedOwners(facts.toggles ?? [], facts.states ?? []).length) return [];
 				const got = await record('reveals', captureInserted, browser, route, facts.toggles ?? [], facts.states ?? [], statesOn(declared, route), limit);
 				if (got.reveals.length || got.skipped.length) log(`inside inserted markup ${route} (${got.reveals.length} controls${got.skipped.length ? `; not used: ${got.skipped.join('; ')}` : ''})`);
 				if (got.reached) facts.reached = [...(facts.reached ?? []), ...got.reached];
