@@ -117,7 +117,9 @@ menu button carries Radix's generated id, `data-state` and `aria-haspopup="menu"
 and only one port's trigger fits; the trigger is then marked with its part (`data-mm-part="dropdown-menu-trigger"`). The
 source is the app's and that of every workspace package it imports (a monorepo's editor package that renders the Radix
 menus): `usage` reads each package the app's imports resolve to outside `node_modules`, and the packages it imports in
-turn, and counts what they render on the routes that render what the app imports of them. Each part is then driven by
+turn, and counts what they render on the routes that render what the app imports of them. A package the library catalog
+knows (cmdk, developed beside its own test app) is that library and is not read, and a package whose source cannot be read
+is named in the usage limits. Each part is then driven by
 a Markless port of that library (`parts/`: Radix Dialog on the shared dialog engine, Popover, DropdownMenu,
 Tabs, Collapsible and Accordion on Floating UI as Radix uses it; Base UI Popover, Menu, Tooltip and Select),
 written once and used on every site, delegated from each page's root element. The site's own client

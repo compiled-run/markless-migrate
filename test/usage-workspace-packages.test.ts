@@ -62,3 +62,19 @@ test('without the workspace package read, a trigger with no data-slot is bound t
 		await rm(root, { recursive: true, force: true });
 	}
 });
+
+test('a workspace package the library catalog knows is that library, and its own imports are not the app\'s', async () => {
+	const { root, app } = await monorepo();
+	try {
+		const cmdk = join(root, 'packages', 'cmdk');
+		await mkdir(cmdk, { recursive: true });
+		await writeFile(join(cmdk, 'package.json'), JSON.stringify({ name: 'cmdk', main: 'index.tsx' }));
+		await writeFile(join(cmdk, 'index.tsx'), 'import { Dialog } from "radix-ui";\nexport function Command() {\n\treturn <Dialog.Trigger>Open</Dialog.Trigger>;\n}\n');
+		await symlink(cmdk, join(app, 'node_modules', 'cmdk'), 'dir');
+		const libraries = { libraries: [{ name: 'cmdk', class: 'parity', exports: [{ name: 'Command', kind: 'component', imports: [], sites: [{ file: 'App.tsx', line: 3, kind: 'element', routes: ['/'] }], props: {}, options: {}, reads: [], members: {} }] }] } as unknown as LibrariesFile;
+		const usage = await scanUsage({ routes: [], source: app, libraries });
+		assert.equal(usage.behaviours.some((b) => b.library === 'radix-ui'), false);
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});
