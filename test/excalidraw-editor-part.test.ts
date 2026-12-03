@@ -40,7 +40,7 @@ function editorWith(elements: number) {
 	const history = ['undo', 'redo'].map((n) => element({ 'data-testid': `button-${n}`, disabled: '' }, false, element({ class: 'ToolIcon__icon', 'aria-disabled': 'true' })));
 	let paints = 0;
 	const ed = {
-		container: { querySelectorAll: (s: string) => (s.startsWith('button') ? buttons : welcome), querySelector: (s: string) => history.find((b) => s.includes(b.getAttribute('data-testid')!)) },
+		container: { querySelectorAll: (s: string) => (s.includes('button-undo') || s.includes('button-redo') ? history.filter((b) => s.includes(b.getAttribute('data-testid')!)) : s.startsWith('button') ? buttons : welcome), querySelector: (s: string) => history.find((b) => s.includes(b.getAttribute('data-testid')!)) },
 		interactive: { style: { cursor: '' } },
 		e: engine,
 		scene: { getElementsIncludingDeleted: () => Array.from({ length: elements }) },

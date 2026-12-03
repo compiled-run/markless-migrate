@@ -79,10 +79,10 @@ test("a hint is written into the line's captured text and keys; spare keys are h
 	const text = (data: string) => ({ nodeType: 3, data });
 	const key = (data: string) => ({ nodeType: 1, style: { display: '' }, firstChild: text(data) });
 	const nodes = [text('To move canvas, hold '), key('Scroll wheel'), text(' or '), key('Space'), text(' while dragging')];
-	const line = { style: { display: '' }, firstElementChild: { childNodes: nodes } };
+	const line = { style: { display: '' }, firstElementChild: { childNodes: nodes }, closest: () => null };
 	const shown = () => nodes.map((n) => ('firstChild' in n ? (n.style.display === 'none' ? '' : `[${n.firstChild.data}]`) : n.data)).join('');
 	const { ed } = editor();
-	Object.assign(ed.container, { querySelector: () => line });
+	Object.assign(ed.container, { querySelector: () => line, querySelectorAll: () => [line] });
 	Object.assign(ed, { scene: { getSelectedElements: () => [] } });
 	Object.assign(ed.e, { getShortcutKey: (k: string) => k, t: (k: string, r: Record<string, string> = {}) => `${k}${Object.values(r).join('')}` });
 	ed.state.activeTool = { type: 'eraser' };

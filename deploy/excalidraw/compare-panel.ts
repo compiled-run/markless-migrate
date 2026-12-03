@@ -9,6 +9,9 @@ import { PNG } from 'pngjs';
 
 const [oldUrl = 'http://127.0.0.1:4560/', newUrl = 'http://127.0.0.1:4561/', out = join(process.env.HOME ?? '.', 'reports/excalidraw-port')] = process.argv.slice(2);
 const SIZE = { width: 1280, height: 800 };
+// A phone journey's name starts with PHONE: 390x844, touch, a phone's user agent and pointer.
+const PHONE = 'phone: ';
+const PHONE_CONTEXT = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true };
 
 const FREEZE = () => {
 	let seed = 42;
@@ -70,6 +73,19 @@ const button = (text: string): Step => (page) => page.getByRole('button', { name
 const THREE: readonly Step[] = [tool('rectangle'), drag(300, 300, 400, 400), tool('ellipse'), drag(460, 340, 560, 440), tool('diamond'), drag(700, 280, 820, 380), drag(250, 250, 850, 470)];
 const TWO: readonly Step[] = [tool('rectangle'), drag(300, 300, 400, 400), tool('rectangle'), drag(500, 300, 600, 400), drag(250, 250, 650, 450)];
 const click = (x: number, y: number): Step => (page) => page.mouse.click(x, y);
+type Touch = { x: number; y: number };
+/** Touch points moved together in 8 steps from `from` to `to`, as CDP touch events (one finger draws, two pinch). */
+const touches = (from: readonly Touch[], to: readonly Touch[]): Step => async (page) => {
+	const cdp = await page.context().newCDPSession(page);
+	const at = (t: number) => from.map((f, i) => ({ x: f.x + (to[i]!.x - f.x) * t, y: f.y + (to[i]!.y - f.y) * t, id: i }));
+	await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+	for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(i / 8) });
+	await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	await cdp.detach();
+};
+const touchDrag = (x0: number, y0: number, x1: number, y1: number): Step => touches([{ x: x0, y: y0 }], [{ x: x1, y: y1 }]);
+const tap = (selector: string): Step => (page) => page.locator(selector).locator('visible=true').first().tap();
+const tapAt = (x: number, y: number): Step => (page) => page.touchscreen.tap(x, y);
 
 const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	'rectangle panel open, every property set, no drawing': [tool('rectangle'), pick('#e03131'), pick('#ffc9c9'), radio('stroke-width', 2), radio('strokeStyle', 1), radio('sloppiness', 0), radio('edges', 0), opacity(60)],
@@ -146,6 +162,19 @@ const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	'arrow drawn, end arrowhead none from the selection panel': [tool('arrow'), drag(400, 300, 640, 480), (page) => page.click(`${PANEL} button[aria-label="arrowhead_end"]`), (page) => page.locator('.picker-content .picker-option:visible').nth(0).click()],
 	'a rectangle and an arrow box-selected, red stroke and bold from the panel': [tool('rectangle'), drag(300, 300, 400, 400), tool('arrow'), drag(460, 350, 620, 350), drag(250, 250, 680, 470), pick('#e03131'), radio('stroke-width', 2)],
 	'a rectangle and a text box-selected, large font from the panel': [tool('rectangle'), drag(300, 300, 400, 400), tool('text'), click(500, 350), type('Hello'), key('Escape'), drag(250, 250, 680, 470), radio('font-size', 2)],
+	'text tool, Normal font, typed': [tool('text'), (page) => page.click(`${PANEL} [data-testid="font-family-normal"]`), click(500, 400), type('Hello Nunito'), key('Escape')],
+	'text tool, Code font, typed': [tool('text'), (page) => page.click(`${PANEL} [data-testid="font-family-code"]`), click(500, 400), type('Hello code'), key('Escape')],
+	'text typed, then Normal font from the selection panel': [tool('text'), click(500, 400), type('Hello'), key('Escape'), (page) => page.click(`${PANEL} [data-testid="font-family-normal"]`)],
+	'rectangle with text inside, then Code font from the panel': [tool('rectangle'), drag(400, 300, 640, 480), key('Enter'), type('Label'), key('Escape'), (page) => page.click(`${PANEL} [data-testid="font-family-code"]`)],
+	[`${PHONE}load`]: [],
+	[`${PHONE}R, a rectangle by touch`]: [key('r'), touchDrag(240, 300, 370, 450)],
+	[`${PHONE}tap Rectangle, a rectangle by touch`]: [tap('[data-testid="toolbar-rectangle"]'), touchDrag(240, 300, 370, 450)],
+	[`${PHONE}tap Draw, a pen stroke by touch`]: [tap('[data-testid="toolbar-freedraw"]'), touchDrag(240, 350, 370, 420)],
+	[`${PHONE}tap Arrow, an arrow by touch`]: [tap('[data-testid="toolbar-arrow"]'), touchDrag(240, 350, 370, 420)],
+	[`${PHONE}a rectangle, then tapped to select it`]: [key('r'), touchDrag(240, 300, 370, 450), tapAt(240, 380)],
+	[`${PHONE}main menu tapped open`]: [tap('[data-testid="main-menu-trigger"]')],
+	[`${PHONE}a rectangle, then pinched to zoom in`]: [key('r'), touchDrag(240, 300, 370, 450), touches([{ x: 270, y: 400 }, { x: 340, y: 400 }], [{ x: 240, y: 400 }, { x: 370, y: 400 }])],
+	[`${PHONE}a rectangle, then two fingers pan`]: [key('r'), touchDrag(240, 300, 370, 450), touches([{ x: 270, y: 500 }, { x: 340, y: 500 }], [{ x: 270, y: 600 }, { x: 340, y: 600 }])],
 	'two rectangles, settings kept for the second': [tool('rectangle'), pick('#e03131'), radio('stroke-width', 2), drag(300, 200, 500, 350), tool('rectangle'), drag(700, 300, 900, 500)],
 };
 
@@ -164,10 +193,10 @@ function differ(a: Buffer, b: Buffer): number {
 	return pixelmatch(pa.data, pb.data, null, pa.width, pa.height, { threshold: 0.1 });
 }
 
-async function run(url: string, steps: readonly Step[], shot?: string): Promise<{ canvases: Record<string, Buffer>; storage: string | null; missing: number }> {
+async function run(url: string, steps: readonly Step[], phone: boolean, shot?: string): Promise<{ canvases: Record<string, Buffer>; storage: string | null; missing: number }> {
 	const browser = await chromium.launch();
 	try {
-		const page = await browser.newPage({ viewport: SIZE, deviceScaleFactor: 1 });
+		const page = await browser.newPage(phone ? PHONE_CONTEXT : { viewport: SIZE, deviceScaleFactor: 1 });
 		await page.addInitScript(FREEZE);
 		await page.goto(url, { waitUntil: 'load' });
 		await page.waitForSelector('canvas.excalidraw__canvas.interactive');
@@ -215,8 +244,9 @@ let failed = 0;
 for (const [name, steps] of Object.entries(JOURNEYS)) {
 	if (only && !name.includes(only)) continue;
 	const slug = name.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
-	const old = await run(oldUrl, steps, shots ? join(out, `${slug}-original.png`) : undefined);
-	const port = await run(newUrl, steps, shots ? join(out, `${slug}-port.png`) : undefined);
+	const phone = name.startsWith(PHONE);
+	const old = await run(oldUrl, steps, phone, shots ? join(out, `${slug}-original.png`) : undefined);
+	const port = await run(newUrl, steps, phone, shots ? join(out, `${slug}-port.png`) : undefined);
 	const diffs = ['static', 'interactive'].map((kind) => differ(old.canvases[kind]!, port.canvases[kind]!));
 	const preview = old.canvases.preview || port.canvases.preview ? (old.canvases.preview && port.canvases.preview ? differ(old.canvases.preview, port.canvases.preview) : 'missing') : null;
 	const strip = (s: string | null) => JSON.stringify(canonicalIds(JSON.parse(s ?? '[]') as Record<string, unknown>[]).map(({ id, updated, ...rest }) => rest));

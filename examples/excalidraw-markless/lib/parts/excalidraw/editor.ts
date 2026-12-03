@@ -2,11 +2,14 @@
 // rendering), with each tool's glue in its own module. The engine is a module the site loads when the canvases are shown.
 import type { Part } from '../index.ts';
 import { arrangeActions, arrangeForButton, showArrange } from './arrange.ts';
-import { dialogClick, dialogKey } from './dialogs.ts';
+import { dialogClick, dialogKey, showSidebarDock } from './dialogs.ts';
 import { eraserDown } from './eraser.ts';
 import { applyForTool, keepCursor, setCursor } from './cursor.ts';
 import { finalize } from './finalize.ts';
+import { fontPickClick, showFontPicks, startFonts } from './fonts.ts';
+import { notePointerType, refreshEditorInterface, showFormFactor } from './form-factor.ts';
 import { freedrawDown } from './freedraw.ts';
+import { gestureDown, gestureMove, gestureUp, newGesture } from './gesture.ts';
 import { capture, commit, startHistory, travel } from './history.ts';
 import { cut, cutForKey, pasteShortcut, startClipboard } from './clipboard.ts';
 import { isLinkButton, linkForKey, linkKey, openLink, showLink } from './hyperlink.ts';
@@ -59,12 +62,18 @@ function pressOf(ed: Editor, event: PointerEvent): Press {
 }
 
 /** handleCanvasPointerDown: the active tool's handler, then window listeners for the move (one per frame) and the release. */
-function pointerDown(ed: Editor, event: PointerEvent): void {
+function pointerDown(ed: Editor, event: PointerEvent): boolean {
+	ed.endSession?.(event);
+	gestureDown(ed, event);
+	notePointerType(ed, event);
+	if (event.button !== 0) return false;
+	// Not while two fingers are down: they zoom and pan.
+	if (ed.gesture.pointers.size > 1) return true;
 	if (ed.typing) ed.typing.submit();
 	const type = ed.state.activeTool.type;
 	if (type === 'hand') {
 		panStart(ed, event);
-		return;
+		return true;
 	}
 	ed.lastPointerDown = event;
 	const press = pressOf(ed, event);
@@ -98,6 +107,7 @@ function pointerDown(ed: Editor, event: PointerEvent): void {
 		ed.repaint();
 	});
 	const up = (ev: PointerEvent) => {
+		ed.endSession = undefined;
 		window.removeEventListener('pointermove', move);
 		window.removeEventListener('pointerup', up);
 		move.flush();
@@ -112,6 +122,8 @@ function pointerDown(ed: Editor, event: PointerEvent): void {
 	};
 	window.addEventListener('pointermove', move);
 	window.addEventListener('pointerup', up);
+	ed.endSession = up;
+	return true;
 }
 
 /** AppCursor.refreshHover once the release has settled: the hover cursor where a mouse pointer now rests. */
@@ -275,6 +287,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		host,
 		state: { ...e.getDefaultAppState() },
 		pendingErasure: new Set(),
+		gesture: newGesture(),
 		properties: propertyActions(e),
 		arrange: arrangeActions(e),
 		shown: new Set(),
@@ -286,6 +299,8 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 			ed.frame ??= requestAnimationFrame(() => {
 				ed.frame = undefined;
 				paint(ed);
+				showFormFactor(ed);
+				showSidebarDock(ed);
 				showScrolledOutside(ed);
 				// An @if arm Markless rendered again holds its captured attributes: the tool's look is written again.
 				showTool(ed);
@@ -297,12 +312,15 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 				showSelection(ed);
 				showProperties(ed);
 				showArrange(ed);
+				showFontPicks(ed);
 				showLink(ed);
 			});
 		},
 		toolChanged: () => showState(ed),
 	};
 	Object.defineProperty(host, 'state', { get: () => ed.state });
+	// App's renderInteractiveSceneCallback: a throttled image cache refresh, with no image elements in this editor to refresh.
+	host.scheduleImageRefresh = e.throttle(() => {}, e.IMAGE_RENDER_TIMEOUT);
 	host.getEffectiveGridSize = () => (ed.state.gridModeEnabled ? ed.state.gridSize : null);
 	host.dismissLinearEditor = () => setTimeout(() => {
 		if (ed.state.selectedLinearElement?.isEditing) setState(ed, { selectedLinearElement: { ...ed.state.selectedLinearElement, isEditing: false } });
@@ -313,10 +331,11 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	scene.replaceAllElements(saved.elements);
 	setState(ed, { ...saved.appState, name: saved.appState.name ?? `${e.t('labels.untitled')}-${e.getDateTime()}` });
 	ed.store!.scheduleAction(e.CaptureUpdateAction.NEVER);
+	refreshEditorInterface(ed);
 	startViewport(ed);
 	ed.eraserTrail = new e.EraserTrail(host);
 	ed.eraserTrail.start(trailLayer(container));
-	await Promise.all(e.Excalifont.map(({ uri, descriptors }: { uri: string; descriptors: FontFaceDescriptors }) => document.fonts.add(new FontFace('Excalifont', `url(${uri})`, { display: 'swap', style: 'normal', weight: '400', ...descriptors }))));
+	startFonts(ed);
 	await document.fonts.load('20px Excalifont').catch(() => []);
 	layout(ed);
 	startSaving(ed);
@@ -329,12 +348,21 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	// App.tsx applies a tool's cursor when the tool changes or the pointer moves, not to the tool a reload restores.
 	setCursor(ed, '');
 	ed.repaint();
-	interactive.addEventListener('pointermove', (event) => hover(ed, event));
+	interactive.addEventListener('pointermove', (event) => {
+		gestureMove(ed, event);
+		hover(ed, event);
+	});
+	document.addEventListener('pointerup', (event) => gestureUp(ed, event));
+	interactive.addEventListener('pointercancel', (event) => {
+		gestureUp(ed, event);
+		ed.endSession?.(event);
+	});
 	interactive.addEventListener('click', (event) => canvasClick(ed, event));
 	interactive.addEventListener('dblclick', (event) => canvasDoubleClick(ed, event));
 	// componentDidMount's focusContainer: the app is mounted with autoFocus.
 	container.focus();
 	new ResizeObserver(() => {
+		refreshEditorInterface(ed);
 		layout(ed);
 		paint(ed);
 	}).observe(container);
@@ -388,6 +416,7 @@ export function editor(load: () => Promise<Engine>): Part {
 			const popoverEditor = pageEditor(target);
 			if (popoverEditor && popoverClick(popoverEditor, target)) return true;
 			const panelEditor = editorOf(target);
+			if (panelEditor && fontPickClick(panelEditor, target)) return true;
 			if (panelEditor && panelClick(panelEditor, target, event)) return true;
 			if (panelEditor && isLinkButton(panelEditor, target)) {
 				openLink(panelEditor);
@@ -444,11 +473,9 @@ export function editor(load: () => Promise<Engine>): Part {
 			return ed !== undefined && event.key === 'Escape' && dialogKey(ed, event);
 		},
 		pointerdown(target, event) {
-			if (!target.matches(INTERACTIVE) || event.button !== 0) return false;
+			if (!target.matches(INTERACTIVE)) return false;
 			const ed = editorOf(target);
-			if (!ed) return false;
-			pointerDown(ed, event);
-			return true;
+			return ed ? pointerDown(ed, event) : false;
 		},
 	};
 }

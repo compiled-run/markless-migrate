@@ -178,12 +178,12 @@ export function showMenus(ed: Editor): void {
 
 /** MainMenu's onToggle and onSelect: the app's openMenu follows the main menu the menu port opens and closes (and App's onChange saves). */
 export function followMainMenu(ed: Editor): void {
-	const trigger = ed.container.querySelector('[data-testid="main-menu-trigger"]');
-	if (!trigger) return;
-	new MutationObserver(() => {
-		const open = trigger.getAttribute('aria-expanded') === 'true';
+	// The desktop and phone layouts each have a trigger (convert's viewport copies).
+	const observer = new MutationObserver(([change]) => {
+		const open = (change!.target as Element).getAttribute('aria-expanded') === 'true';
 		if (open === (ed.state.openMenu === 'canvas')) return;
 		setState(ed, open ? { openMenu: 'canvas', openPopup: null, openDialog: null } : { openMenu: null });
 		ed.repaint();
-	}).observe(trigger, { attributes: true, attributeFilter: ['aria-expanded'] });
+	});
+	for (const trigger of ed.container.querySelectorAll('[data-testid="main-menu-trigger"]')) observer.observe(trigger, { attributes: true, attributeFilter: ['aria-expanded'] });
 }

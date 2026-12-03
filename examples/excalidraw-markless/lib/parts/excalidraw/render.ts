@@ -28,6 +28,7 @@ const staticConfig = (ed: Editor, scale: number, renderGrid: boolean) => ({
 	elementsPendingErasure: ed.pendingErasure,
 	pendingFlowchartNodes: null,
 	theme: ed.state.theme,
+	isFontBlocked: ed.host.fonts?.isFontBlocked,
 });
 
 /** NewElementCanvas's canvas, kept off the page: what it draws lands between the static scene and the interactive layer. */
@@ -100,7 +101,7 @@ export function paint(ed: Editor): void {
 			lastViewportPosition: ed.host.lastViewportPosition,
 		},
 		editorInterface: ed.host.editorInterface,
-		callback: () => {},
+		callback: () => ed.host.scheduleImageRefresh(),
 		animationState: { bindingHighlight: undefined },
 		deltaTime: 0,
 	});

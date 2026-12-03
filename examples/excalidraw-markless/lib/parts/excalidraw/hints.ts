@@ -1,5 +1,5 @@
 // The hint line under the toolbar: HintViewer's getHints for the states this editor has, written into the line's captured text and <kbd>s.
-import type { Editor, El } from './state.ts';
+import { liveOne, type Editor, type El } from './state.ts';
 
 const TEXT_NODE = 3;
 const ELEMENT_NODE = 1;
@@ -63,7 +63,7 @@ export function hintParts(hints: string | string[]): string[] {
  * the keys left over are hidden, and a hint with more keys than the line has keeps the rest as text. No hint hides the line.
  */
 export function showHint(ed: Editor): void {
-	const line = ed.container.querySelector<HTMLElement>('.HintViewer');
+	const line = liveOne(ed.container, '.HintViewer');
 	const span = line?.firstElementChild;
 	if (!line || !span) return;
 	const hints = ed.state.showHints === false ? null : hintFor(ed);

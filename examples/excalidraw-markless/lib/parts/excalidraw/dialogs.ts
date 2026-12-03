@@ -67,6 +67,15 @@ function clearCanvas(ed: Editor): void {
 
 const SEARCH = 'find-on-canvas-open';
 
+/** LayerUI's isSidebarDockedAndFits: the default sidebar open and docked (always on its search tab) where the editor can fit it narrows the UI by its width. */
+export function showSidebarDock(ed: Editor): void {
+	const { e, state } = ed;
+	const sidebar = state.openSidebar;
+	const docked = sidebar?.name === e.DEFAULT_SIDEBAR.name && (sidebar.tab === e.CANVAS_SEARCH_TAB || state.defaultSidebarDockedPreference === true);
+	const fits = docked && ed.host.editorInterface.canFitSidebar === true;
+	for (const wrapper of ed.container.querySelectorAll<HTMLElement>('.layer-ui__wrapper')) wrapper.style.width = fits ? 'calc(100% - var(--right-sidebar-width))' : '';
+}
+
 /** DefaultItems' SearchMenu item: the default sidebar opened on its search tab (docked, as the canvas can fit it); its close button closes it. */
 function sidebarClick(ed: Editor, target: Element): { readonly close: boolean } | undefined {
 	const { e } = ed;

@@ -22,7 +22,7 @@ export function startViewport(ed: Editor): void {
 		pan: { isActive: () => ed.panning === true, flushMove: () => {} },
 		resetShouldCacheIgnoreZoomDebounced: e.debounce(() => hostSetState(ed, { shouldCacheIgnoreZoom: false }), 300),
 	});
-	host.viewport = new e.AppViewport(host, { getContainer: () => ed.container, getStylesPanelMode: () => 'full', isGestureActive: () => ed.panning === true });
+	host.viewport = new e.AppViewport(host, { getContainer: () => ed.container, getStylesPanelMode: () => 'full', isGestureActive: () => ed.gesture.pointers.size >= 2 || ed.panning === true });
 	host.wheel = new e.AppWheel(host);
 	ed.container.addEventListener('wheel', host.wheel.handle, { passive: false });
 	const overscroll = (event: PointerEvent) => {

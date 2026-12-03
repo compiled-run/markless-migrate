@@ -1,9 +1,10 @@
 // What every piece of the editor shares: the engine's names, the editor's state (App.tsx's fields) and a pointer session.
+import type { Gesture } from './gesture.ts';
 import type { Action } from './menus.ts';
 
 /** The names the controller calls from Excalidraw's packages; the port's engine module exports exactly these. */
 export const ENGINE_NAMES = [
-	'Scene', 'Renderer', 'LinearElementEditor', 'EraserTrail', 'rough', 'Excalifont',
+	'Scene', 'Renderer', 'LinearElementEditor', 'EraserTrail', 'rough', 'AppFonts', 'throttle', 'IMAGE_RENDER_TIMEOUT', 'FONT_FAMILY', 'DEFAULT_FONT_FAMILY', 'isFontMetadataAvailable', 'getFontFamilyString',
 	'getDefaultAppState', 'updateActiveTool', 'renderStaticScene', 'renderInteractiveScene', 'renderNewElementScene', 'getSelectionColor',
 	'newElement', 'newLinearElement', 'newArrowElement', 'newFreeDrawElement', 'newTextElement', 'newElementWith', 'dragNewElement',
 	'getNormalizedDimensions', 'isInvisiblySmallElement', 'isUsingAdaptiveRadius', 'isLinearElement', 'isTextElement', 'isBindingElement', 'isElbowArrow',
@@ -40,6 +41,7 @@ export const ENGINE_NAMES = [
 	'TEXT_TO_CENTER_SNAP_THRESHOLD', 'VERTICAL_ALIGN', 'DEFAULT_VERTICAL_ALIGN', 'TEXT_VIEWPORT_PADDING', 'TEXT_MAX_WRAP_WIDTH', 'TEXT_MAX_WRAP_WIDTH_ZOOMED_OUT',
 	'pointRotateRads', 'scrollBoundsIntoView',
 	'setLanguage', 'getLanguage', 'languages', 'defaultLang', 'enLangData', 'languageDetector', 'getShortcutFromShortcutName', 'languageKeys',
+	'getFormFactor', 'loadDesktopUIModePreference', 'MQ_RIGHT_SIDEBAR_MIN_WIDTH',
 	'getColorNameAndShadeFromColor', 'DEFAULT_ELEMENT_STROKE_COLOR_INDEX', 'DEFAULT_ELEMENT_BACKGROUND_COLOR_INDEX', 'updateElbowArrowRoute', 'canHaveArrowheads', 'getArrowheadForPicker',
 ] as const;
 
@@ -93,6 +95,10 @@ export interface Editor {
 	placing?: boolean;
 	/** A hand-tool drag is under way (AppPan.isActive). */
 	panning?: boolean;
+	/** The pointers down on the canvas and the two-finger gesture they make. */
+	readonly gesture: Gesture;
+	/** The release of the press under way, run early when another press lands first (maybeCleanupAfterMissingPointerUp). */
+	endSession?: (event: PointerEvent) => void;
 	/** Set by the editor once saving starts: LocalData.save of the current scene. */
 	save?: () => void;
 	/** The property actions the panel runs (actionProperties' performs), by name. */
@@ -118,6 +124,15 @@ export function showDeclared(ed: Editor, name: string, on: boolean): void {
 	// The @if arms Markless renders for the change hold their captured attributes until the editor writes its state into them again.
 	requestAnimationFrame(() => ed.repaint());
 }
+
+/** Whether the element shows at this width: outside convert's viewport copies, or in the copy whose media query applies. */
+export function isLive(el: Element): boolean {
+	const media = el.closest<HTMLElement>('[data-mm-media]')?.dataset.mmMedia;
+	return !media || matchMedia(media).matches;
+}
+
+/** The first element matching `selector` in the copy that shows at this width. */
+export const liveOne = <T extends Element = HTMLElement>(root: ParentNode, selector: string): T | null => [...root.querySelectorAll<T>(selector)].find(isLive) ?? null;
 
 export const setState = (ed: Editor, next: AppState): void => {
 	ed.state = { ...ed.state, ...next };

@@ -1245,3 +1245,96 @@ measured in a fallback font before Excalifont arrived.
    per match, which no declared state can hold.
 5. The sidebar shifting the toolbar left, touch and pinch zoom (not started); mixed selections beyond the two declared.
 6. The context menu (#779, right-click steps) and the phone layout (#781): not merged when this pass ended.
+
+## 2026-12-03: main merged with #780 and #781; phone form factor, touch and pinch, fonts, the main menu's save under check, the docked sidebar
+
+**Main.** The branch took `origin/main` at `9f60e323` (#780, a faster convert; #781, phone-width markup). #779 (right-click
+steps) was still open when this pass ended: its `radix` job is red, so the context menu states were not declared.
+
+**The convert with #781 was not kept.** `/` was converted again (same command as before, original on 4560). Convert learned
+the 600 px breakpoint (`phone markup below 600 px, 12 probes by resize in 4.2 s`) and wrote two copies, but the result was
+worse than the last good pages on both widths, so the generated pages, components, registries and stylesheets were put back
+to the previous convert's output (`HEAD`), and the new output was kept aside for the record. Two convert gaps cause it, both
+outside this port:
+
+1. **The phone toolbar and top bar are left out.** At 390 px the original's editor container holds `App-welcome-screen`,
+   `App-bottom-bar` (the phone toolbar: Hand, Selection, Draw, Eraser, Rectangle, Arrow, Text, More tools, Undo, Redo) and
+   `App-top-bar` (main menu, Library), where the desktop holds `layer-ui__wrapper`. Convert wrote only the welcome screen
+   as the phone copy. `src/convert/viewport-copies.ts` `phoneCopies` drops any phone-only subtree whose `sigOf` (tag,
+   `data-slot`, text) equals the signature of a layer's top element, and a subtree with no text signs as just its tag:
+   the bar and the top bar sign as `div||`, as do the text-less layer roots (`excalidraw-tooltip-wrapper`,
+   `data-radix-popper-content-wrapper`). Run without that cover, `viewportDiff` on the same two documents returns
+   `App-welcome-screen`, `App-bottom-bar` and `App-top-bar`. At 390 px the converted page then shows the welcome screen
+   and no toolbar at all, because the desktop copy (`layer-ui__wrapper`) is hidden there.
+2. **Declared states that add children to the editor's container are dropped.** With the phone copy inserted, the
+   container has one more child than the captures recorded, and `src/convert/stateful.ts` `heldContent` (which leaves
+   out convert's own `data-mm-shown-with` and `data-mm-layer` children, but not a viewport copy) returns undefined, so
+   convert notes `"link-open" changes the children of div||Your drawings are saved…#2, which the converted page holds
+   otherwise`, and the same for `find-on-canvas-open`. The link editor and the docked search sidebar were then missing
+   on the desktop page: the link journey went from exact to `link "excalidraw.com" -> null`.
+
+Also: the phone copy's component (`components/converted/div.tsrx`) declares `rg2` and `ds0` to `ds20` again as its own
+states, which nothing sets (harmless, but a second copy of the page's state).
+
+**What the port does now on a phone, by its own code.**
+
+- `parts/excalidraw/form-factor.ts`: App's `refreshEditorInterface` with the engine's own `getFormFactor`,
+  `loadDesktopUIModePreference` and `MQ_RIGHT_SIDEBAR_MIN_WIDTH`, measured from the container when the editor starts and
+  on every resize; the root classes `excalidraw--mobile` and `excalidraw--mobile-toolbar` as App's render sets them; a
+  pen or touch press marks the screen as a touch screen (`isTouchScreen`). At 390x844 both pages' containers now carry
+  the same classes; at 1280 neither does.
+- `parts/excalidraw/gesture.ts`: App's two-finger gesture (`updateGestureOnPointerDown`, `updateMultiTouchGesture`,
+  `removePointer`): pinch zoom around the fingers' centre and two-finger pan, a press ends the one under way as App's
+  `maybeCleanupAfterMissingPointerUp` does (so the first finger's press is released when the second lands), and no
+  tool acts while two fingers are down. React applies the two pointer moves of one touch frame in one batch, so the
+  second overwrites the first; the port reads both moves against the state the batch started from, which is what makes
+  the numbers match (before that, a two-finger pan of 100 px scrolled 200 on the port and 100 on the original).
+- The parts act on the live copy where convert writes two: `isLive` / `liveOne` in `parts/excalidraw/state.ts`
+  (`matchMedia(el.closest('[data-mm-media]').dataset.mmMedia)`), the hint line taken from the live copy, the undo and
+  redo buttons and the main menu triggers handled in every copy. The phone toolbar's buttons carry the same
+  `data-testid="toolbar-*"` as the desktop's, so the toolbar code drives them once convert writes them; the phone's
+  `ToolPopover`s (a second tap on Selection, Rectangle or Arrow offers Lasso, Diamond and Ellipse, Line) need their
+  popovers captured at phone width, which a declared state cannot say: `src/convert/declared-states.ts`
+  `captureDeclaredStates` replays every state "at the desktop viewport" and `DeclaredState` has no viewport.
+
+**Fonts.** `deploy/excalidraw/vendor-engine.ts` now takes `fonts/Fonts.ts` and `components/App.fonts.ts` (React-free) as
+entries. They reach `subset/woff2/woff2-bindings.ts`, Emscripten's loader, whose Node branch reads `process`, `require`
+and `__dirname`. As it copies that file the step replaces each `if (ENVIRONMENT_IS_NODE)` statement by its `else` branch,
+found in the TypeScript syntax tree (`deploy/excalidraw/web-only.ts`), which is what an Emscripten web-only build emits;
+it fails if no such statement is found or if the engine stops reaching the file, and `SOURCE.json` records the transform
+under `transformed`. `test/excalidraw-web-only.test.ts` covers the three cases. The build passes with no
+`MARKLESS_NODE_IN_BROWSER` (461 vendored files; the 13 MB of font files are upstream's own, Xiaolai being most of it).
+
+`parts/excalidraw/fonts.ts` runs App's font setup: `AppFonts` over the engine's `Fonts` registry, `refreshSceneFonts`
+with the current default family, document font loads reported through `onDocumentFontsLoaded`, `isFontBlocked` passed to
+the renderer as App passes it. This replaces the port's own Excalifont `FontFace`. The upstream fonts are named by this
+build's bundler (`/assets/<name>-<hash>.woff2`), while the original's build names them `fonts/<Family>/<name>.woff2` for
+its CDN; the port therefore sets `window.EXCALIDRAW_ASSET_PATH` to its own origin, as the upstream app's non-CDN build
+does (the converted head sets it to the CDN list first). The font picker's three top picks (Hand-drawn, Normal, Code) run
+`actionChangeFontFamily`'s perform for a chosen family (copied out: the texts take the family and its line height, are
+laid out again at once if its faces are loaded and again through `runSceneRepair` once they load), and the active pick
+follows the selection as the PanelComponent's `selectedFontFamily` does. Not ported: hover previews and the full font
+list (search, more fonts, providers).
+
+**The welcome screen's font.** Both pages draw it in Excalifont. The original fetches Excalifont, Nunito, Comic Shanns and
+Assistant from `excalidraw.nyc3.cdn.digitaloceanspaces.com` (its build's `EXCALIDRAW_ASSET_PATH`); the port fetches
+Assistant and the preloaded Excalifont from the same CDN through the converted head, and the families the canvas uses from
+its own origin. The earlier `assets` rows (text measured in a fallback before Excalifont arrived) come from when each page
+has the face: the original's text waits on a CDN fetch, the port's on its own server.
+
+**The storage write under check.** Replayed with check's own session (`openSession` from `src/check/journeys.ts`, its
+frozen still clock and `defaultEnv`), clicking the main menu trigger: the original changes `version-dataState` and
+`version-files` from `…300` to `…800`; the port on this tree writes them too, but at `…600`. Check's still clock only
+moves when a timer fires, to that timer's due time; after load the original's clock reads `…500` and the port's `…300`.
+Tracing `setTimeout` in both pages names the timer: App's `scheduleImageRefresh`, a `lodash.throttle` of
+`IMAGE_RENDER_TIMEOUT` (500 ms) that `renderInteractiveSceneCallback` calls after every interactive render. The port now
+calls the same throttle from the interactive render's callback (its body has no images to refresh), and under check's
+session both pages change the two keys from `…300` to `…800`. Check is not at fault.
+
+**The docked sidebar.** LayerUI's `isSidebarDockedAndFits` (the default sidebar open and docked, always on its search tab,
+and `canFitSidebar`) narrows `layer-ui__wrapper` to `calc(100% - var(--right-sidebar-width))`; `showSidebarDock` in
+`parts/excalidraw/dialogs.ts` sets that style, so the toolbar, the menu row and the footer move left when Find on canvas
+opens.
+
+**Proof.** `deploy/excalidraw/compare-panel.ts` now has 88 journeys: four font journeys and nine phone journeys
+(390x844, `isMobile`, `hasTouch`, touch input through CDP `Input.dispatchTouchEvent`, two fingers for pinch and pan).

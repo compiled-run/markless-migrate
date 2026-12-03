@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
+import { webOnly } from './web-only.ts';
 
 const COMMIT = '30a4c631a5e4ffc1c1f9dab6a54b6dca495bc676';
 const upstream = join(process.env.MM_UPSTREAMS ?? join(import.meta.dirname, '../../../mm-upstreams'), 'excalidraw');
@@ -38,6 +39,8 @@ const ENTRIES = [
 	'packages/excalidraw/components/App.selection.ts',
 	'packages/excalidraw/actions/shortcuts.ts',
 	'packages/excalidraw/components/ColorPicker/colorPickerUtils.ts',
+	'packages/excalidraw/fonts/Fonts.ts',
+	'packages/excalidraw/components/App.fonts.ts',
 ];
 // Upstream module -> its stand-in under the port's vendor-shims/ (same exports, no React or jotai).
 const SHIMS: Readonly<Record<string, string>> = {
@@ -46,6 +49,11 @@ const SHIMS: Readonly<Record<string, string>> = {
 	'packages/excalidraw/components/icons.tsx': 'icons.ts',
 };
 const FRAMEWORKS = ['react', 'react-dom', 'jotai', 'jotai-scope'];
+
+// Upstream file -> the transform applied to it as it is copied (recorded in SOURCE.json).
+const TRANSFORMS: Readonly<Record<string, { readonly description: string; readonly apply: (source: string, file: string) => string }>> = {
+	'packages/excalidraw/subset/woff2/woff2-bindings.ts': { description: 'web-only build: each `if (ENVIRONMENT_IS_NODE)` statement replaced by its else branch (syntax tree)', apply: webOnly },
+};
 
 const git = (...args: string[]) => execFileSync('git', ['-C', upstream, ...args], { maxBuffer: 1 << 28 });
 const head = git('rev-parse', 'HEAD').toString().trim();
@@ -92,9 +100,12 @@ const components = files.filter((f) => f.endsWith('.tsx') && !ENTRIES.includes(f
 if (framework.length || components.length) throw new Error(`the engine reaches a framework: ${[...framework, ...components].join(', ')}`);
 
 await rm(out, { recursive: true, force: true });
+const untransformed = Object.keys(TRANSFORMS).filter((file) => !files.includes(file));
+if (untransformed.length) throw new Error(`the engine no longer reaches ${untransformed.join(', ')}; its transform has nothing to apply to`);
 for (const file of files) {
 	await mkdir(dirname(join(out, file)), { recursive: true });
-	await writeFile(join(out, file), SHIMS[file] ? await readFile(join(app, 'vendor-shims', SHIMS[file])) : git('show', `${COMMIT}:${file}`));
+	const transform = TRANSFORMS[file];
+	await writeFile(join(out, file), SHIMS[file] ? await readFile(join(app, 'vendor-shims', SHIMS[file])) : transform ? transform.apply(git('show', `${COMMIT}:${file}`).toString(), file) : git('show', `${COMMIT}:${file}`));
 }
 await writeFile(join(out, 'LICENSE'), git('show', `${COMMIT}:LICENSE`));
 
@@ -117,5 +128,5 @@ for (const dir of workspaces) {
 const pkg = JSON.parse(await readFile(join(app, 'package.json'), 'utf8')) as { dependencies: Record<string, string> };
 pkg.dependencies = { ...pkg.dependencies, ...links, ...versions };
 await writeFile(join(app, 'package.json'), `${JSON.stringify(pkg, null, '\t')}\n`);
-await writeFile(join(out, 'SOURCE.json'), `${JSON.stringify({ repository: 'https://github.com/excalidraw/excalidraw', commit: COMMIT, licence: 'MIT', entries: ENTRIES, replaced: SHIMS, packages: { ...links, ...versions }, files }, null, '\t')}\n`);
+await writeFile(join(out, 'SOURCE.json'), `${JSON.stringify({ repository: 'https://github.com/excalidraw/excalidraw', commit: COMMIT, licence: 'MIT', entries: ENTRIES, replaced: SHIMS, transformed: Object.fromEntries(Object.entries(TRANSFORMS).map(([file, { description }]) => [file, description])), packages: { ...links, ...versions }, files }, null, '\t')}\n`);
 console.log(`copied ${files.length} files of ${COMMIT.slice(0, 8)} into ${relative(process.cwd(), out)}; packages: ${Object.keys({ ...links, ...versions }).join(', ')}`);

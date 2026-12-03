@@ -29,8 +29,10 @@ export {
 	isTransparent, isColorDark, applyDarkModeFilter, COLOR_OUTLINE_CONTRAST_THRESHOLD, STROKE_WIDTH_KEYS, FONT_SIZES, DEFAULT_FONT_SIZE, randomInteger, reduceToCommonValue, invariant,
 	isDarwin, DEFAULT_GRID_SIZE, normalizeInputColor, randomId, isWritableElement, normalizeLink, EXPORT_DATA_TYPES,
 	TEXT_TO_CENTER_SNAP_THRESHOLD, VERTICAL_ALIGN, DEFAULT_VERTICAL_ALIGN, TEXT_VIEWPORT_PADDING, TEXT_MAX_WRAP_WIDTH, TEXT_MAX_WRAP_WIDTH_ZOOMED_OUT,
-	DEFAULT_ELEMENT_STROKE_COLOR_INDEX, DEFAULT_ELEMENT_BACKGROUND_COLOR_INDEX,
+	DEFAULT_ELEMENT_STROKE_COLOR_INDEX, DEFAULT_ELEMENT_BACKGROUND_COLOR_INDEX, getFormFactor, loadDesktopUIModePreference, MQ_RIGHT_SIDEBAR_MIN_WIDTH,
+	FONT_FAMILY, DEFAULT_FONT_FAMILY, isFontMetadataAvailable, getFontFamilyString, IMAGE_RENDER_TIMEOUT,
 } from '@excalidraw/common';
+export { default as throttle } from 'lodash.throttle';
 export { pointFrom, pointDistance, pointRotateRads } from '@excalidraw/math';
 export { getDefaultAppState, updateActiveTool, clearAppStateForLocalStorage, resolveInputDevice } from '../../vendor/excalidraw/packages/excalidraw/appState.ts';
 export { restoreElements, restoreAppState } from '../../vendor/excalidraw/packages/excalidraw/data/restore.ts';
@@ -52,7 +54,7 @@ export { renderNewElementScene } from '../../vendor/excalidraw/packages/excalidr
 export { getSelectionColor } from '../../vendor/excalidraw/packages/excalidraw/renderer/helpers.ts';
 export { Renderer } from '../../vendor/excalidraw/packages/excalidraw/scene/Renderer.ts';
 export { EraserTrail } from '../../vendor/excalidraw/packages/excalidraw/eraser/index.ts';
-export { ExcalifontFontFaces as Excalifont } from '../../vendor/excalidraw/packages/excalidraw/fonts/Excalifont/index.ts';
+export { AppFonts } from '../../vendor/excalidraw/packages/excalidraw/components/App.fonts.ts';
 export { default as rough } from 'roughjs/bin/rough';
 export { actionToggleGridMode } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleGridMode.tsx';
 export { actionToggleObjectsSnapMode } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleObjectsSnapMode.tsx';
