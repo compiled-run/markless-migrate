@@ -154,7 +154,7 @@ test('the Layers row runs the four z-order actions in order, and the actions row
 	assert.deepEqual(deleted, [true]);
 });
 
-test("one selected element asks for its type's declared panel state, several shapes (a group too) for the shapes' one; a tool, shapes mixed with a line, or none asks for none", () => {
+test("one selected element asks for its type's declared panel state, several shapes (a group too) for the shapes' one, shapes with one arrow or one text for that mix's; a tool, shapes mixed with a line, or none asks for none", () => {
 	const { ed } = editor();
 	let selected: { type: string }[] = [{ type: 'rectangle' }];
 	Object.assign(engine, { showSelectedShapeActions: () => selected.length > 0 });
@@ -168,6 +168,14 @@ test("one selected element asks for its type's declared panel state, several sha
 	selected = [{ type: 'diamond' }, { type: 'diamond' }];
 	assert.equal(selectionState(ed), 'shapes-selected');
 	selected = [{ type: 'rectangle' }, { type: 'arrow' }];
+	assert.equal(selectionState(ed), 'shapes-and-arrow-selected');
+	selected = [{ type: 'ellipse' }, { type: 'diamond' }, { type: 'text' }];
+	assert.equal(selectionState(ed), 'shapes-and-text-selected');
+	selected = [{ type: 'rectangle' }, { type: 'arrow' }, { type: 'text' }];
+	assert.equal(selectionState(ed), null);
+	selected = [{ type: 'rectangle' }, { type: 'line' }];
+	assert.equal(selectionState(ed), null);
+	selected = [{ type: 'arrow' }, { type: 'arrow' }];
 	assert.equal(selectionState(ed), null);
 	selected = [{ type: 'line' }, { type: 'line' }];
 	assert.equal(selectionState(ed), null);

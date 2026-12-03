@@ -144,6 +144,8 @@ const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	'arrow tool, start arrowhead triangle, draw': [tool('arrow'), (page) => page.click(`${PANEL} button[aria-label="arrowhead_start"]`), (page) => page.locator('.picker-content .picker-option:visible').nth(2).click(), key('Escape'), drag(400, 300, 640, 480)],
 	'arrow tool, start arrowhead triangle chosen': [tool('arrow'), (page) => page.click(`${PANEL} button[aria-label="arrowhead_start"]`), (page) => page.locator('.picker-content .picker-option:visible').nth(2).click()],
 	'arrow drawn, end arrowhead none from the selection panel': [tool('arrow'), drag(400, 300, 640, 480), (page) => page.click(`${PANEL} button[aria-label="arrowhead_end"]`), (page) => page.locator('.picker-content .picker-option:visible').nth(0).click()],
+	'a rectangle and an arrow box-selected, red stroke and bold from the panel': [tool('rectangle'), drag(300, 300, 400, 400), tool('arrow'), drag(460, 350, 620, 350), drag(250, 250, 680, 470), pick('#e03131'), radio('stroke-width', 2)],
+	'a rectangle and a text box-selected, large font from the panel': [tool('rectangle'), drag(300, 300, 400, 400), tool('text'), click(500, 350), type('Hello'), key('Escape'), drag(250, 250, 680, 470), radio('font-size', 2)],
 	'two rectangles, settings kept for the second': [tool('rectangle'), pick('#e03131'), radio('stroke-width', 2), drag(300, 200, 500, 350), tool('rectangle'), drag(700, 300, 900, 500)],
 };
 

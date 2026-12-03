@@ -1070,3 +1070,142 @@ element on both pages.
 5. Command palette and Find on canvas open and close but do not search; panels for a selection that mixes shapes with
    lines, arrows or text are not declared; the link editor's info view is not captured.
 6. The single extra draw from the engine's seeded `Random` on the original's text, link and paste paths.
+
+## 2026-12-03: the extra random draw found, text inside shapes, other languages, the panel's popovers and Fill row
+
+**Main.** The branch took `origin/main` twice: #777 (menus), then #778 (controls inside inserted markup, `after` states).
+With #777, Preferences, Toggle grid, then a rectangle is exact (it was 22,336 pixels off).
+
+**The extra random draw.** `deploy/excalidraw/random-draws.ts` wraps `Math.imul` in the page before it loads, and logs
+every call that advances the engine's seeded `Random` (roughjs `Random`, seeded from the frozen `Date.now()`) with its
+stack, mapped through the original build's source maps. Run on both pages for the text, link, paste and double-click
+journeys, the stacks name three places the port did not follow:
+
+- `App.text.ts:454`: `handleTextWysiwyg` ends with one `updateElement(element.originalText)`, a scene update (one draw)
+  the port skipped. So the extra draw comes when the editor opens, before the first letter, not with it.
+- `actions/manager.tsx:73`: `actionLink` returns `elements`, so `syncActionResult` replaces them (one draw).
+- `actions/manager.tsx:70`: `actionCopy` returns neither elements nor state, and `syncActionResult` then calls
+  `scene.triggerUpdate()` (one draw). That is the paste offset: the copy's draw comes before the paste's seed.
+
+The port now has `syncActionResult` (`parts/excalidraw/menus.ts`) as App has it, copy and the link editor go through it,
+and the text editor does the initial update. Every text, link, copy and paste journey is now exact, `versionNonce`
+included.
+
+**Text inside shapes.** `parts/excalidraw/text.ts` now holds AppText's `startTextEditing` (a selected text, a container's
+label, the text under the point, or a new one bound to the container when the point is near its centre, the container
+grown to fit one line), `handleTextWysiwyg` (the update with the wrap width `getMaxTextWidth` gives, the submit that
+selects the text or its container on Escape, `fixBindingsAfterDeletion`), App's `handleCanvasDoubleClick` (groups are
+entered first) with `shouldHandleBrowserCanvasDoubleClick`, Enter on one selected text or container, and textWysiwyg's
+layout (`getEditorPlacement`, the container growing and shrinking with the text, `redrawTextBoundingBox` on submit, the
+editor following scene updates). Not ported: arrow labels, sticky notes, the text tool's press on a container (its
+pending centre click), caret placement by click and Tab indenting.
+
+**Other languages.** The language list in the main menu works, and the language is detected at load as excalidraw-app
+does it (`i18next-browser-languagedetector` 6.1.4, the version upstream pins, set up as `language-detector.ts` sets it
+up, and the choice cached in `i18nextLng`). The engine's own `setLanguage` loads the chosen locale file: the 56 other
+locale files are chunks of their own, fetched only when that language is chosen (the build has 113 files instead of 57; the
+first load fetches none of them). `setLanguage` sets `dir` and `lang` on `<html>`, so Arabic, Persian and Hebrew are
+right to left as on the original.
+
+How the captured text gets translated (`parts/excalidraw/i18n.ts`): the part walks the page's text and its `aria-label`,
+`title`, `placeholder` and `aria-keyshortcuts` and replaces each English string by its key's translation, using en.json
+turned around (string to keys). A MutationObserver does the same for markup Markless renders later (a dialog, a panel).
+The English is kept per node, so switching back restores it, and a node a part rewrote since is taken as new English.
+en.json alone is not enough, for two reasons found by comparing the two pages:
+
+1. 35 English strings have more than one key, and 9 of those translate differently (`Rectangle` is `toolBar.rectangle`
+   and `element.rectangle`).
+2. Some English on the page is not `t()` output at all: keyboard key names (`Left`, `Right`), the command palette's
+   category names (`Export`, `Editor`, `Tools`) and excalidraw-app's own palette commands, which it translates once when
+   it mounts and never again (`Live collaboration...`, `Share`, `Follow us`).
+
+So the keys are recorded from the original, not guessed: `deploy/excalidraw/language-keys.ts` opens 16 states of the
+original (menus, Preferences, three panels, Help, the palette, Export image, Save to, Reset, Find on canvas, the zoom menu,
+More tools) in English, in Indonesian and in German, both chosen after load (as check does) and detected at load, reads
+the strings in document order, and keeps, per dialog (the closest `.Modal`'s class): the key whose translations match
+what the original showed, for a string with several keys; the strings the original keeps in English in every language;
+and the strings it translates only when the language is detected at load. It wrote
+`lib/site/excalidraw-language-keys.json` (331 strings, keys chosen for 22, 9 kept in English, 5 fixed at load). The
+labels the original composes from several strings (a tool's `Rectangle — R or 2`, the lock's `... — Q`, the theme
+choices' `Light mode - Shift+Option+D`, the layer buttons' `Send to back — Cmd+Option+[`) are composed again by the part
+the way Tools.tsx, LockButton, DefaultItems and actionZindex compose them.
+
+What it cannot cover: a string in a state the recorder did not open, if it has several keys that translate differently
+or is not `t()` output (it is then translated by its key, which can be wrong); composites other than the four above
+(`Text to diagram...` in the palette); text the original builds from data (`Untitled-<date>`). The canvas's fallback text
+(`Drawing canvas`) stays English on the original after a switch until the canvas renders again (React keeps it); the
+port translates it at once.
+
+`deploy/excalidraw/compare-language.ts` chooses a language from the menu on both pages and lists the strings that differ:
+
+| State after choosing Indonesian | Strings | Differ |
+| --- | --- | --- |
+| main menu open | 124 | 1 (the canvas fallback text above) |
+| rectangle tool panel | 92 | 0 |
+| Help dialog | 362 | 0 |
+| command palette | 190 | 2 (`Text to diagram...`, `Mermaid to Excalidraw...`) |
+
+Arabic: `<html dir="rtl" lang="ar-SA">` on both.
+
+**The panel's popovers and the Fill row (#778).** `lib/site/states.json` declares four `after` states (19 states in all):
+the Rectangle tool then the `#ffc9c9` swatch, the Ellipse tool then the swatch, and the same after `rectangle-selected`
+and `ellipse-selected`. Convert reports 4 changes for each and writes the Fill row as `<fieldset hidden={!ds15}>` to
+`{!ds18}` in the arms (the rectangle and diamond arms share theirs). It also captured 31 controls inside inserted markup:
+the stroke, background and text colour pickers and the font pickers written in the editor's container, the two
+arrowhead pickers as layers at the end of the body (`components/converted/layers/layer-0.tsrx`, `layer-1.tsrx`), and the
+Library sidebar's tabs.
+
+- The Fill row is shown as `getShapeActionPredicates` says (a fillable tool with a current background, or a selected
+  fillable element with a background): the part sets the four states by `mmstate`.
+- In a colour popover, a palette colour runs the stroke or background action with `PickerColorList`'s colour (the palette
+  entry at the active shade, from `getColorNameAndShadeFromColor`, vendored from `components/ColorPicker/colorPickerUtils.ts`),
+  the hex input runs `ColorInput`'s `changeColor`, and the palette shows the current colour as the original does.
+- In an arrowhead popover, the four options run `actionChangeArrowhead`'s perform (copied out), and the chosen one is
+  marked.
+
+**Mixed selections.** Two more declared states (21 in all) record the panel for a selection that mixes shapes with one
+arrow (`shapes-and-arrow-selected`: a rectangle and an arrow box-selected; convert reports 7 changes) and with one text
+(`shapes-and-text-selected`: 8 changes). `selectionState` shows them for any shapes plus exactly one other type, arrow or
+text. Other mixes (a line, a pen stroke, an arrow and a text together) still show no panel.
+
+**Language and saving.** Choosing a language now repaints at once, before the locale file arrives, as the original
+renders again with the new code at once; its `onChange` save (and so `version-dataState` and `version-files`) then comes at
+the same moment as the original's. Check had found the port's save missing after the choice in 100 journeys.
+
+**Proof.** `compare-panel.ts` now runs 75 journeys (same setup as before). 70 are exact on both canvases and in the stored
+elements; the 5 that differ:
+
+| Input | Static | Interactive | Stored | Cause |
+| --- | --- | --- | --- | --- |
+| Export image dialog / after a rectangle | 0 | 0, preview 400 / sizes differ | same | the preview needs `scene/export.ts` (blocked by `MARKLESS_NODE_IN_BROWSER`, T021) |
+| Export image, switches and scale | 0 | 0 | same | as above |
+| background popover, hex typed, Escape, draw | 42,858 | 1,472 | 0 elements on the original, 1 on the port | Escape in the popover: the original closes it and its App also sees the key and goes back to the selection tool; the port's popover layer keeps the key |
+| arrow tool, start arrowhead triangle, Escape, draw | 745 | 177 | as above | as above |
+
+New exact journeys include: double click inside a rectangle and type; Enter on a selected rectangle and type; a long
+label that grows a small ellipse; a labelled rectangle moved; a label edited again; free text by double click; the three
+Fill-row journeys (`hachure`, `cross-hatch`, `solid`), which were the oldest open differences; the stroke popover open;
+red from the palette; an ellipse's Fill; the arrowhead picker open and choosing an arrowhead from the selection panel; a
+rectangle and an arrow selected, red and bold from the panel; a rectangle and a text selected, a larger font from the panel.
+
+**Build.** Exit 0; the guard finds no framework runtime in 113 files (57 before; the rest are the locale chunks). The build prints 16 warnings, all
+`MARKLESS_BRANCH_ARM_RENDERS_IN_BROWSER` (an `@if` arm holding another declared state's arm is rendered by running it in
+the browser instead of rebuilt from compiled markup), for example `pages/index.tsrx:32:7048: when (rg2 === 1) && (((... (!ds14))
+changes, the browser renders this @if's content by running <Div>`. None is `MARKLESS_BRANCH_ARM_UPDATE_UNSUPPORTED`, and
+nothing misbehaves because of them in the 75 journeys.
+
+**Still missing, most important first.**
+
+1. The arrowhead trigger's icon does not change with the choice: the original draws the chosen arrowhead's SVG in the
+   trigger, and the capture holds one SVG (a node per value would be needed). The arrowhead popovers are body layers,
+   outside `.excalidraw`, so the original's `.excalidraw .picker` rules do not reach them and they render unstyled
+   (convert's body placement; the original portals them inside the editor's container).
+2. In the colour popover, a shaded colour's five shade buttons: the capture holds the "no shades" placeholder for the
+   default black, and the shade row is different markup; picking a shaded colour therefore cannot show its shades.
+3. Escape inside the arrowhead and hex popovers (above).
+4. Search in the command palette and Find on canvas (not started). The palette orders results by fuzzy score and groups
+   them by first appearance; a part can hide rows but not reorder them, so results would differ in order on most queries
+   (a keyed list in Markless state is what convert would need to write for the commands). Find on canvas lists one row
+   per match, which no declared state can hold.
+5. The sidebar shifting the toolbar left, touch and pinch zoom (not started); mixed selections beyond the two declared.
+6. The context menu (#779, right-click steps) and the phone layout (#781): not merged when this pass ended.

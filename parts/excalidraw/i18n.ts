@@ -198,6 +198,8 @@ export async function startLanguage(ed: Editor): Promise<void> {
 export function languageInput(ed: Editor, target: Element): boolean {
 	if (!(target instanceof HTMLSelectElement) || !target.matches(SELECT)) return false;
 	ed.e.languageDetector.cacheUserLanguage(target.value);
+	// The app renders again with the new code at once (its onChange, and so the save, come before the locale file arrives).
+	ed.repaint();
 	void applyLanguage(ed, target.value);
 	return true;
 }

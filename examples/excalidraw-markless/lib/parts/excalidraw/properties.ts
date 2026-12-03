@@ -521,6 +521,9 @@ export function selectionState(ed: Editor): string | null {
 	const selected = ed.scene.getSelectedElements(state);
 	const types = new Set<string>(selected.map((el: El) => el.type));
 	if (selected.length > 1 && [...types].every((type) => SHAPES.has(type))) return 'shapes-selected';
+	// A mix of shapes with one arrow or one text: the panels the two declared mixes recorded.
+	const others = [...types].filter((type) => !SHAPES.has(type));
+	if (selected.length > 1 && others.length === 1 && others.length < types.size && (others[0] === 'arrow' || others[0] === 'text')) return `shapes-and-${others[0]}-selected`;
 	const [type] = types;
 	return selected.length === 1 && SELECTED.has(type!) ? `${type}-selected` : null;
 }
