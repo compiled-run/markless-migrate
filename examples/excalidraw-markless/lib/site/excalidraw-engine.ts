@@ -1,4 +1,5 @@
 // Excalidraw's own engine at the pinned commit (vendor/excalidraw, copied by deploy/excalidraw/vendor-engine.ts): the names the editor part calls.
+import LanguageDetector from 'i18next-browser-languagedetector';
 export {
 	Scene, LinearElementEditor, newElement, newLinearElement, newArrowElement, newFreeDrawElement, newTextElement, newElementWith, dragNewElement,
 	getNormalizedDimensions, isInvisiblySmallElement, isUsingAdaptiveRadius, isLinearElement, isTextElement, isBindingElement, isElbowArrow, isLineElement, isFreeDrawElement,
@@ -35,8 +36,11 @@ export { getViewportForZoomWithScrollConstraints, zoomToFitBounds, constrainScro
 export { getNormalizedZoom } from '../../vendor/excalidraw/packages/excalidraw/scene/normalize.ts';
 export { AppViewport } from '../../vendor/excalidraw/packages/excalidraw/components/App.viewport.ts';
 export { AppWheel } from '../../vendor/excalidraw/packages/excalidraw/components/App.wheel.ts';
-export { t } from '../../vendor/excalidraw/packages/excalidraw/i18n.ts';
+export { t, setLanguage, getLanguage, languages, defaultLang } from '../../vendor/excalidraw/packages/excalidraw/i18n.ts';
+export { default as enLangData } from '../../vendor/excalidraw/packages/excalidraw/locales/en.json';
+export { default as languageKeys } from './excalidraw-language-keys.json';
 export { getShortcutKey } from '../../vendor/excalidraw/packages/excalidraw/shortcut.ts';
+export { getShortcutFromShortcutName } from '../../vendor/excalidraw/packages/excalidraw/actions/shortcuts.ts';
 export { STORAGE_KEYS, SAVE_TO_LOCAL_STORAGE_TIMEOUT, SYNC_BROWSER_TABS_TIMEOUT } from '../../vendor/excalidraw/excalidraw-app/app_constants.ts';
 export { updateBrowserStateVersion, isBrowserStorageStateNewer } from '../../vendor/excalidraw/excalidraw-app/data/tabSync.ts';
 export { renderStaticScene } from '../../vendor/excalidraw/packages/excalidraw/renderer/staticScene.ts';
@@ -54,3 +58,7 @@ export { actionToggleMidpointSnapping } from '../../vendor/excalidraw/packages/e
 export { actionToggleShowHints } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleShowHints.tsx';
 export { resolveColorTarget, getColorTargetAppStateUpdates } from '../../vendor/excalidraw/packages/excalidraw/actions/colorTargets.ts';
 export { getSelectionStateForElements, selectGroupsForSelectedElements } from '../../vendor/excalidraw/packages/excalidraw/components/App.selection.ts';
+
+// excalidraw-app/app-language/language-detector.ts: the app's detector, set up as the app sets it up.
+export const languageDetector = new LanguageDetector();
+languageDetector.init({ languageUtils: {} });

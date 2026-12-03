@@ -39,6 +39,7 @@ export const ENGINE_NAMES = [
 	'computeContainerDimensionForBoundText', 'computeBoundTextPosition', 'getTextElementAngle', 'normalizeText', 'getBoundTextElementId', 'bumpVersion', 'getSelectedGroupIdForElement',
 	'TEXT_TO_CENTER_SNAP_THRESHOLD', 'VERTICAL_ALIGN', 'DEFAULT_VERTICAL_ALIGN', 'TEXT_VIEWPORT_PADDING', 'TEXT_MAX_WRAP_WIDTH', 'TEXT_MAX_WRAP_WIDTH_ZOOMED_OUT',
 	'pointRotateRads', 'scrollBoundsIntoView',
+	'setLanguage', 'getLanguage', 'languages', 'defaultLang', 'enLangData', 'languageDetector', 'getShortcutFromShortcutName', 'languageKeys',
 ] as const;
 
 // The engine is Excalidraw's own TypeScript, typed in the port; here its values pass through untyped.

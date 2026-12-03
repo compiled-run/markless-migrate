@@ -16,6 +16,7 @@ import { actionForKey, fitForKey, menuClick, menuInput, runAction, showMenus, zo
 import { panelClick, panelInput, propertyActions, propertyForKey, selectionState, showProperties } from './properties.ts';
 import { layout, paint } from './render.ts';
 import { showHint } from './hints.ts';
+import { languageInput, startLanguage } from './i18n.ts';
 import { hitsCommonBounds, hoverCursor, selectionDown } from './selection.ts';
 import { createGeneric, dragGeneric, finishGeneric } from './shape.ts';
 import { coords, ENGINE_NAMES, gridSize, setState, showDeclared, type Editor, type Engine, type Press, type Session } from './state.ts';
@@ -319,6 +320,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	startClipboard(ed);
 	if (localStorage.getItem(e.STORAGE_KEYS.LOCAL_STORAGE_THEME) === 'system') followSystem(ed);
 	showState(ed);
+	void startLanguage(ed);
 	// App.tsx applies a tool's cursor when the tool changes or the pointer moves, not to the tool a reload restores.
 	setCursor(ed, '');
 	ed.repaint();
@@ -426,7 +428,7 @@ export function editor(load: () => Promise<Engine>): Part {
 		},
 		input(target) {
 			const ed = pageEditor(target);
-			return ed ? panelInput(ed, target) || menuInput(ed, target) : false;
+			return ed ? languageInput(ed, target) || panelInput(ed, target) || menuInput(ed, target) : false;
 		},
 		keydown(target, event) {
 			const linkEditor = editorOf(target);
