@@ -2,6 +2,7 @@ import { parseFragment } from 'parse5';
 import { attr, childrenOf, find, inner as innerOf, isElement, isText, outer as outerOf, textContent, walk, type Element, type Node } from './dom.ts';
 import { lit, mergeBindings, type Binding } from './tsrx.ts';
 import type { BaseToastCapture, DependentState, Notify, SonnerToast, Switch, ToggleGroup, ToggleState } from './toggles.ts';
+import type { CapturedState } from './declared-states.ts';
 import { SONNER_STATE } from '../../parts/sonner.ts';
 import { BASE_TOAST_STATE } from '../../parts/base-ui/toast.ts';
 
@@ -399,6 +400,98 @@ export class CheckablePlan {
 			if (names.length) this.bindings.set(z, mergeBindings(this.bindings.get(z), { declare, omit: names, extra: names.map((n) => `${n}={${pick(arms.map(([when], k) => [when, attr(els[k]!, n)] as const))}}`) })!);
 			this.diff(z, arms.map(([when], k) => [when, innerOf(els[k]!)] as const), declare, emit);
 		});
+	}
+}
+
+/**
+ * States the site declares (declared-states.ts) on Markless state: a state() per declared state, set by the `mmstate`
+ * event a part dispatches inside the page root (`detail: { name, on }`). What the state changed on an element is bound
+ * to it as a toggle's dependent is, and what it added at the end of the body is written after the page root, shown in it.
+ */
+export class DeclaredStatePlan {
+	private readonly bindings = new Map<Element, Binding>();
+	private readonly routes = new Map<Element, string>();
+	private readonly layers = new Map<string, { when: string; html: string }[]>();
+	private n = 0;
+	/** What was not written, and why. */
+	readonly notes: string[] = [];
+
+	bind(el: Element): Binding | undefined {
+		return this.bindings.get(el);
+	}
+
+	/** The route an element's states belong to: elements it binds are never shared with another page. */
+	nameOf(el: Element): string | undefined {
+		const route = this.routes.get(el);
+		return route === undefined ? undefined : `states:${route}`;
+	}
+
+	/** What the route's states add at the end of the body, each with the condition that shows it. */
+	layersOf(route: string): readonly { when: string; html: string }[] {
+		return this.layers.get(route) ?? [];
+	}
+
+	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined): number {
+		const named: { name: string; v: string }[] = [];
+		const declare: string[] = [];
+		const attrArms = new Map<Element, Map<string, { base: string | undefined; arms: [string, string | undefined][] }>>();
+		const innerArms = new Map<Element, { base: string; arms: [string, string][] }>();
+		const touch = (el: Element, binding: Binding) => {
+			this.bindings.set(el, mergeBindings(this.bindings.get(el), binding)!);
+			this.routes.set(el, route);
+		};
+		for (const state of states) {
+			if (!state.dependents.length && !state.layers.length) {
+				this.notes.push(`${route}: declared state "${state.name}" changed nothing on the old page`);
+				continue;
+			}
+			const v = `ds${this.n++}`;
+			named.push({ name: state.name, v });
+			declare.push(`let ${v} = state(false);`);
+			const when = (s: string) => (s === 'on' ? v : `!${v}`);
+			for (const d of state.dependents) {
+				const el = locate(d.sig, d.nth);
+				if (!el) {
+					this.notes.push(`${route}: "${state.name}" changed ${d.sig}#${d.nth}, which is not on the converted page`);
+					continue;
+				}
+				const taken = other(el);
+				const entries = Object.entries(d.states);
+				const { on, off } = d.states as { on: DependentState; off: DependentState };
+				const names = [...new Set([...Object.keys(on.attrs), ...Object.keys(off.attrs)])].filter((a) => on.attrs[a] !== off.attrs[a] && /^[A-Za-z_][\w.-]*$/.test(a));
+				for (const a of names) {
+					if (taken?.omit?.includes(a)) {
+						this.notes.push(`${route}: "${state.name}" sets ${a} on ${d.sig}#${d.nth}, which another state already binds`);
+						continue;
+					}
+					const own = attrArms.get(el) ?? attrArms.set(el, new Map()).get(el)!;
+					const arm = own.get(a) ?? own.set(a, { base: off.attrs[a], arms: [] }).get(a)!;
+					arm.arms.push([v, on.attrs[a]]);
+				}
+				const held = d.loaded ? heldContent(el, d.loaded, entries, when, emit) : undefined;
+				if (held && held !== 'text') {
+					for (const [kid, test] of held.kids) touch(kid, { declare, when: test });
+					touch(el, { declare, ...(held.inserts.length ? { inserts: held.inserts } : {}) });
+				} else if (d.loaded && held === undefined) {
+					this.notes.push(`${route}: "${state.name}" changes the children of ${d.sig}#${d.nth}, which the converted page holds otherwise`);
+				} else if (d.loaded ? held === 'text' : on.inner !== off.inner) {
+					if (taken?.children !== undefined) {
+						this.notes.push(`${route}: "${state.name}" changes what ${d.sig}#${d.nth} holds, which another state already renders`);
+						continue;
+					}
+					const arm = innerArms.get(el) ?? innerArms.set(el, { base: off.inner, arms: [] }).get(el)!;
+					arm.arms.push([v, on.inner]);
+				}
+			}
+			for (const html of state.layers) (this.layers.get(route) ?? this.layers.set(route, []).get(route)!).push({ when: v, html });
+		}
+		if (!named.length) return 0;
+		const value = (x: string | undefined) => (x === undefined ? 'undefined' : lit(x));
+		for (const [el, attrs] of attrArms) touch(el, { declare, omit: [...attrs.keys()], extra: [...attrs].map(([a, { base, arms }]) => `${a}={${arms.reduceRight((rest, [w, x]) => `${w} ? ${value(x)} : ${rest}`, value(base))}}`) });
+		for (const [el, { base, arms }] of innerArms) touch(el, { declare, children: arms.reduceRight((rest, [w, html]) => `@if (${w}) { <>${emit(html)}</> } @else { ${rest} }`, `<>${emit(base)}</>`) });
+		const sets = named.map(({ name, v }) => `if (name === ${lit(name)}) ${v} = on;`).join(' ');
+		touch(root, { declare, extra: [`onMmstate={(event) => { const { name, on } = (event as CustomEvent<{ name: string; on: boolean }>).detail; ${sets} }}`] });
+		return named.length;
 	}
 }
 
