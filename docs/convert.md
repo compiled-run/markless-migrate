@@ -61,9 +61,14 @@ Every control ARIA marks as holding content back (`aria-expanded="false"`, an un
 trigger) is used on the old page, and what it shows is kept in an inert `<template>` next to it. A menu the old page
 opens where its control is, rather than at the end of the body (a Radix menu it does not portal), is written there,
 in the same parent and before the same sibling, hidden until its part opens it, so the stylesheet rules that reach it
-through the elements around it still match. Only what the old page portals to the end of the body is written there.
+through the elements around it still match. A popover the old page portals into a container of the page rather than the
+body is written in that container the same way. Only what the old page portals to the end of the body is written there.
 A menubar's menus are the exception for now: the menubar part reads every menu item inside the bar as one of its
-triggers, so they stay at the end of the body until the part tells them apart.
+triggers, so they stay at the end of the body until the part tells them apart. A control inside such a menu that opens
+something of its own (a submenu, a colour picker's popover) is used with the menu open, and what it opens is written where
+it mounted too: a submenu inside the menu's content, a popover in its container. Its control is found in the menu's
+recorded content, not the page as it loaded, and the focus guards the menu put at the start of the body are taken off its
+recorded paths. A submenu also captured by hovering its trigger, as a layer at the end of the body, is then left out.
 
 Controls that switch state in place (checkboxes, switches, pressed buttons, radios) are used on the old page too, and
 each state's markup is recorded so Markless state renders it. A control must come back to its first state when used
@@ -136,7 +141,15 @@ picture (the `responsive-image` rule in [Intended differences](check.md#intended
 
 Which library part each element is comes from the old source, not the markup: the usage inventory names
 the export that renders each `data-slot`, and the markup only tells which of the source's candidates an
-element is when a site renders several (Radix's, Base UI's and React Aria's tabs). Each part is then driven by
+element is when a site renders several (Radix's, Base UI's and React Aria's tabs). A site that renders a library's
+parts in markup of its own, with no `data-slot`, has its triggers known by the library's own markup contract (a Radix
+menu button carries Radix's generated id, `data-state` and `aria-haspopup="menu"`) when the source renders that trigger,
+and only one port's trigger fits; the trigger is then marked with its part (`data-mm-part="dropdown-menu-trigger"`). The
+source is the app's and that of every workspace package it imports (a monorepo's editor package that renders the Radix
+menus): `usage` reads each package the app's imports resolve to outside `node_modules`, and the packages it imports in
+turn, and counts what they render on the routes that render what the app imports of them. A package the library catalog
+knows (cmdk, developed beside its own test app) is that library and is not read, and a package whose source cannot be read
+is named in the usage limits. Each part is then driven by
 a Markless port of that library (`parts/`: Radix Dialog on the shared dialog engine, Popover, DropdownMenu,
 Tabs, Collapsible and Accordion on Floating UI as Radix uses it; Base UI Popover, Menu, Tooltip and Select),
 written once and used on every site, delegated from each page's root element. The site's own client

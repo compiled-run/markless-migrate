@@ -13,6 +13,7 @@ import { obligationsFor } from './obligations.ts';
 import { captureDocSearchShell, docsearchConfig, type DocSearchUse } from './docsearch.ts';
 import { analyseScript } from './script.ts';
 import { readThemeConfig, THEME_FEATURES } from './themes.ts';
+import { workspaceLibraries } from './workspace.ts';
 import type { Behaviour, BehaviourKind, ScriptFacts, UsageInventory } from './types.ts';
 
 export const USAGE_FILE = 'usage.json';
@@ -179,7 +180,8 @@ export async function scanUsage(options: UsageOptions): Promise<UsageInventory> 
 		scripts.push({ script: name, routes: [...routes].sort(), bytes: Buffer.byteLength(text), effects: analysis.effects.length, parsed: analysis.parsed });
 		if (!analysis.parsed) limits.push(`script ${name} did not parse cleanly; the effects read may be incomplete`);
 	}
-	for (const lib of options.libraries?.libraries ?? []) libraryBehaviours(lib, into, limits);
+	const workspace = options.source && options.libraries ? await workspaceLibraries(options.source, options.libraries, limits) : [];
+	for (const lib of [...(options.libraries?.libraries ?? []), ...workspace]) libraryBehaviours(lib, into, limits);
 	const config = options.source ? await readThemeConfig(options.source) : [];
 	let behaviours = into.list();
 	behaviours = behaviours.map((b): Behaviour => {
