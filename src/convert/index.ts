@@ -999,18 +999,18 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 	const pendingLayers: { reveal: Reveal; added: Reveal['added'][number]; trigger: Element | undefined; kept: Element[]; at?: { parent: Element; before: Element | null } }[] = [];
 	const companions: { parent: Element; before: Element | null; kept: Element[]; key: string; entry: number }[] = [];
 	const byKey = new Map(reveals.map((r) => [r.key, r]));
-	// What each layer holds, by its reveal's key, with where the use put it as recorded (`index` among that parent's children).
-	const heldBy = new Map<string, { into: readonly number[]; index?: number; node: Element }[]>();
-	const hold = (reveal: Reveal, added: Reveal['added'][number], kept: readonly Element[], parent?: Element) => {
-		const into = Array.isArray(added.into) ? (added.into as readonly number[]) : [];
-		const index = parent ? (added.before >= 0 ? added.before : elementChildren(parent).length) : undefined;
-		heldBy.set(reveal.key, [...(heldBy.get(reveal.key) ?? []), ...kept.map((node) => ({ into, ...(index !== undefined ? { index } : {}), node }))]);
+	// What each layer written in place holds, by its reveal's key, with where the use put it (`index` among that parent's
+	// children). A body layer is not: a served one's file is written from its content alone.
+	const heldBy = new Map<string, { into: readonly number[]; index: number; node: Element }[]>();
+	const hold = (reveal: Reveal, added: Reveal['added'][number], kept: readonly Element[], parent: Element) => {
+		const index = added.before >= 0 ? added.before : elementChildren(parent).length;
+		heldBy.set(reveal.key, [...(heldBy.get(reveal.key) ?? []), ...kept.map((node) => ({ into: added.into as readonly number[], index, node }))]);
 	};
 	// A path recorded with a layer open, inside what that layer holds: the element there, one with the signature first.
 	const heldAt = (key: string, path: readonly number[], sig?: string): Element | undefined => {
 		let first: Element | undefined;
 		for (const h of heldBy.get(key) ?? []) {
-			if (path.length <= h.into.length || !h.into.every((v, i) => path[i] === v) || (h.index !== undefined && path[h.into.length] !== h.index)) continue;
+			if (path.length <= h.into.length || !h.into.every((v, i) => path[i] === v) || path[h.into.length] !== h.index) continue;
 			const el = elementAt(h.node, path.slice(h.into.length + 1));
 			if (el && (sig === undefined || sigOf(el) === sig)) return el;
 			first ??= el;
@@ -1065,9 +1065,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		}
 		for (const added of reveal.added) {
 			if (added.into === 'body') {
-				const kept = layerElements(added);
-				hold(reveal, added, kept);
-				pendingLayers.push({ reveal, added, trigger, kept });
+				pendingLayers.push({ reveal, added, trigger, kept: layerElements(added) });
 			} else if (added.into === 'clipboard') {
 				if (reveal.sig !== undefined) currentClipboard[`${reveal.sig}#${reveal.nth ?? 0}`] = added.html;
 				if (reveal.sig !== undefined && added.label !== undefined) currentCopyLabels[`${reveal.sig}#${reveal.nth ?? 0}`] = added.label;
@@ -1103,7 +1101,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 				if (attr(trigger, 'aria-haspopup') !== undefined && kept.every((e) => attr(e, 'data-radix-popper-content-wrapper') !== undefined)) {
 					let inBar = false;
 					for (let el = trigger.parentNode as Element | null; el && isElement(el) && !inBar; el = el.parentNode as Element | null) inBar = attr(trigger, 'role') === 'menuitem' && attr(el, 'role') === 'menubar';
-					hold(reveal, added, kept, parent && !inBar ? parent : undefined);
+					if (parent && !inBar) hold(reveal, added, kept, parent);
 					pendingLayers.push({ reveal, added, trigger, kept, ...(parent && !inBar ? { at: { parent, before: added.before >= 0 ? (elementChildren(parent)[added.before] ?? null) : null } } : {}) });
 					continue;
 				}
