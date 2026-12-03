@@ -18,6 +18,7 @@ export {
 	hasBoundTextElement, getContainerCenter, isValidTextContainer, isOpaqueForBinding, getApproxMinLineWidth, getApproxMinLineHeight, DEFAULT_BOUND_TEXT_LABEL_POSITION, getElementBounds,
 	getContainerElement, fixBindingsAfterDeletion, getBoundTextMaxHeight, updateOriginalContainerCache, originalContainerCache, computeContainerDimensionForBoundText,
 	computeBoundTextPosition, getTextElementAngle, normalizeText, getBoundTextElementId, bumpVersion, getSelectedGroupIdForElement,
+	updateElbowArrowRoute, canHaveArrowheads, getArrowheadForPicker,
 } from '@excalidraw/element';
 export { Store, History, CaptureUpdateAction } from '@excalidraw/history';
 export {
@@ -28,6 +29,7 @@ export {
 	isTransparent, isColorDark, applyDarkModeFilter, COLOR_OUTLINE_CONTRAST_THRESHOLD, STROKE_WIDTH_KEYS, FONT_SIZES, DEFAULT_FONT_SIZE, randomInteger, reduceToCommonValue, invariant,
 	isDarwin, DEFAULT_GRID_SIZE, normalizeInputColor, randomId, isWritableElement, normalizeLink, EXPORT_DATA_TYPES,
 	TEXT_TO_CENTER_SNAP_THRESHOLD, VERTICAL_ALIGN, DEFAULT_VERTICAL_ALIGN, TEXT_VIEWPORT_PADDING, TEXT_MAX_WRAP_WIDTH, TEXT_MAX_WRAP_WIDTH_ZOOMED_OUT,
+	DEFAULT_ELEMENT_STROKE_COLOR_INDEX, DEFAULT_ELEMENT_BACKGROUND_COLOR_INDEX,
 } from '@excalidraw/common';
 export { pointFrom, pointDistance, pointRotateRads } from '@excalidraw/math';
 export { getDefaultAppState, updateActiveTool, clearAppStateForLocalStorage, resolveInputDevice } from '../../vendor/excalidraw/packages/excalidraw/appState.ts';
@@ -40,6 +42,7 @@ export { t, setLanguage, getLanguage, languages, defaultLang } from '../../vendo
 export { default as enLangData } from '../../vendor/excalidraw/packages/excalidraw/locales/en.json';
 export { default as languageKeys } from './excalidraw-language-keys.json';
 export { getShortcutKey } from '../../vendor/excalidraw/packages/excalidraw/shortcut.ts';
+export { getColorNameAndShadeFromColor } from '../../vendor/excalidraw/packages/excalidraw/components/ColorPicker/colorPickerUtils.ts';
 export { getShortcutFromShortcutName } from '../../vendor/excalidraw/packages/excalidraw/actions/shortcuts.ts';
 export { STORAGE_KEYS, SAVE_TO_LOCAL_STORAGE_TIMEOUT, SYNC_BROWSER_TABS_TIMEOUT } from '../../vendor/excalidraw/excalidraw-app/app_constants.ts';
 export { updateBrowserStateVersion, isBrowserStorageStateNewer } from '../../vendor/excalidraw/excalidraw-app/data/tabSync.ts';

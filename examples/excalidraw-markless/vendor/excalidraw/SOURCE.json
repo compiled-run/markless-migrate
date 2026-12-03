@@ -26,7 +26,8 @@
 		"packages/excalidraw/actions/actionToggleShowHints.tsx",
 		"packages/excalidraw/actions/colorTargets.ts",
 		"packages/excalidraw/components/App.selection.ts",
-		"packages/excalidraw/actions/shortcuts.ts"
+		"packages/excalidraw/actions/shortcuts.ts",
+		"packages/excalidraw/components/ColorPicker/colorPickerUtils.ts"
 	],
 	"replaced": {
 		"packages/excalidraw/reactUtils.ts": "reactUtils.ts",
@@ -143,6 +144,7 @@
 		"packages/excalidraw/components/App.selection.ts",
 		"packages/excalidraw/components/App.viewport.ts",
 		"packages/excalidraw/components/App.wheel.ts",
+		"packages/excalidraw/components/ColorPicker/colorPickerUtils.ts",
 		"packages/excalidraw/components/hyperlink/helpers.ts",
 		"packages/excalidraw/components/icons.tsx",
 		"packages/excalidraw/data/restore.ts",

@@ -205,6 +205,21 @@ export function propertyActions(e: Engine): Readonly<Record<string, Action>> {
 			}),
 		},
 		{ name: 'changeArrowType', perform: (elements, appState, value, app) => changeArrowType(e, elements, appState, value as string, app) },
+		{
+			name: 'changeArrowhead',
+			perform: (elements, appState, value, app) => {
+				const { position, type } = value as { position: 'start' | 'end'; type: string | null };
+				return {
+					elements: changeProperty(e, elements, appState, (el) => {
+						if (!e.isLinearElement(el)) return el;
+						const element = e.newElementWith(el, position === 'start' ? { startArrowhead: type } : { endArrowhead: type });
+						return e.isElbowArrow(element) ? e.newElementWith(element, e.updateElbowArrowRoute(element, app.scene.getNonDeletedElementsMap())) : element;
+					}),
+					appState: { ...appState, [position === 'start' ? 'currentItemStartArrowhead' : 'currentItemEndArrowhead']: type },
+					captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+				};
+			},
+		},
 		...layerActions(e),
 		{
 			name: 'duplicateSelection',
@@ -369,6 +384,110 @@ export function panelClick(ed: Editor, target: Element, event?: MouseEvent): boo
 	return false;
 }
 
+// The popovers convert captured inside the panel: each is a layer keyed like its trigger, which says what it picks.
+const LAYER = '[data-mm-layer]';
+const PALETTE = '.color-picker-content--default:not(.shades) > button[data-testid^="color-"]';
+const HEX = 'input.color-picker-input';
+// getArrowheadOptions' visible section, in the picker's order.
+const ARROWHEADS = [null, 'arrow', 'triangle', 'triangle_outline'] as const;
+
+/** The trigger of the captured popover the element sits in (any copy of it: every copy picks the same). */
+function popoverTrigger(el: Element): Element | null {
+	const key = el.closest(LAYER)?.getAttribute('data-mm-layer');
+	return key ? document.querySelector(`[data-mm-key="${CSS.escape(key)}"]`) : null;
+}
+
+/** PickerColorList's colours: each palette entry at the active shade (the current colour's, else the picker type's default). */
+function paletteColors(ed: Editor, property: 'strokeColor' | 'backgroundColor', current: string | null): { readonly keys: string[]; readonly colors: string[]; readonly name: string | null } {
+	const { e } = ed;
+	const { palette } = e.resolveColorTarget(ed.state, ed.scene.getElementsIncludingDeleted(), property);
+	const found = e.getColorNameAndShadeFromColor({ color: current, palette });
+	const shade = found?.shade ?? (property === 'backgroundColor' ? e.DEFAULT_ELEMENT_BACKGROUND_COLOR_INDEX : e.DEFAULT_ELEMENT_STROKE_COLOR_INDEX);
+	const keys = Object.keys(palette);
+	return { keys, colors: keys.map((key) => (Array.isArray(palette[key]) ? palette[key][shade] : palette[key]) || 'transparent'), name: found?.colorName ?? null };
+}
+
+/** The colour the panel shows for a picker (its PanelComponent's getFormValue). */
+function currentColor(ed: Editor, property: 'strokeColor' | 'backgroundColor'): string | null {
+	const { e, state } = ed;
+	const elements = ed.scene.getElementsIncludingDeleted();
+	const elementsMap = ed.scene.getNonDeletedElementsMap();
+	const target = e.resolveColorTarget(state, elements, property);
+	return getFormValue(ed, (el) => (property === 'backgroundColor' ? e.getColorTargetElement(el, 'backgroundColor', elementsMap).backgroundColor : el.strokeColor), true, (s) => (!s ? target.currentValue : null));
+}
+
+/** A press in a captured popover: a palette colour (PickerColorList's onClick) or an arrowhead (IconPicker's onClick). */
+export function popoverClick(ed: Editor, target: Element): boolean {
+	const trigger = popoverTrigger(target);
+	if (!trigger) return false;
+	const color = COLOR_ACTION[trigger.getAttribute('data-openpopup') ?? ''];
+	const swatch = color && target.closest(PALETTE);
+	if (color && swatch) {
+		const { keys, colors } = paletteColors(ed, color.property, currentColor(ed, color.property));
+		const value = colors[keys.indexOf(swatch.getAttribute('data-testid')!.slice('color-'.length))];
+		if (value !== undefined) runAction(ed, ed.properties[color.action]!, { color: value });
+		return value !== undefined;
+	}
+	const option = target.closest('.picker-content .picker-option');
+	const position = trigger.getAttribute('aria-label') === 'arrowhead_start' ? 'start' : trigger.getAttribute('aria-label') === 'arrowhead_end' ? 'end' : null;
+	if (option && position) {
+		const type = ARROWHEADS[[...option.parentElement!.querySelectorAll('.picker-option')].indexOf(option)];
+		if (type === undefined) return false;
+		runAction(ed, ed.properties.changeArrowhead!, { position, type });
+		return true;
+	}
+	return false;
+}
+
+/** ColorInput's changeColor in a panel colour popover: a colour normalizeInputColor accepts is applied, anything else marks the input. */
+export function popoverInput(ed: Editor, target: Element): boolean {
+	if (!(target instanceof HTMLInputElement) || !target.matches(HEX)) return false;
+	const color = COLOR_ACTION[popoverTrigger(target)?.getAttribute('data-openpopup') ?? ''];
+	if (!color) return false;
+	const value = target.value.toLowerCase().trim();
+	const normalized = ed.e.normalizeInputColor(value);
+	if (normalized) runAction(ed, ed.properties[color.action]!, { color: normalized });
+	const invalid = !normalized && value.length > 0;
+	target.setAttribute('aria-invalid', String(invalid));
+	target.closest('.color-picker__input-label')?.classList.toggle('has-error', invalid);
+	return true;
+}
+
+/** What the captured popovers show: the palette at the active shade with the current colour marked, the hex, the arrowheads chosen. */
+function showPopovers(ed: Editor): void {
+	const { e, state } = ed;
+	for (const layer of document.querySelectorAll(LAYER)) {
+		const trigger = popoverTrigger(layer);
+		const color = trigger && COLOR_ACTION[trigger.getAttribute('data-openpopup') ?? ''];
+		if (color) {
+			const current = currentColor(ed, color.property);
+			const { keys, colors, name } = paletteColors(ed, color.property, current);
+			for (const swatch of layer.querySelectorAll<HTMLElement>(PALETTE)) {
+				const key = swatch.getAttribute('data-testid')!.slice('color-'.length);
+				const value = colors[keys.indexOf(key)];
+				if (value === undefined) continue;
+				swatch.style.setProperty('--swatch-color', e.applyDarkModeFilter(value, state.theme === e.THEME.DARK));
+				swatch.classList.toggle('active', name === key);
+				swatch.classList.toggle('is-transparent', value === 'transparent');
+				swatch.classList.toggle('has-outline', !e.isColorDark(value, 255));
+			}
+			for (const input of layer.querySelectorAll<HTMLInputElement>(HEX)) if (input !== document.activeElement && current) input.value = current.replace('#', '');
+			continue;
+		}
+		const position = trigger?.getAttribute('aria-label');
+		if (position !== 'arrowhead_start' && position !== 'arrowhead_end') continue;
+		const start = position === 'arrowhead_start';
+		const value = getFormValue(ed, (el) => (e.isLinearElement(el) && e.canHaveArrowheads(el.type) ? e.getArrowheadForPicker(start ? el.startArrowhead : el.endArrowhead) : start ? state.currentItemStartArrowhead : state.currentItemEndArrowhead), true, (s) => (s ? null : start ? state.currentItemStartArrowhead : state.currentItemEndArrowhead));
+		layer.querySelectorAll('.picker-content .picker-option').forEach((option, i) => option.classList.toggle('active', ARROWHEADS[i] === value));
+	}
+}
+
+/** getShapeActionPredicates' fill: the Fill row shows for a fillable tool or selection whose background is not transparent. */
+export function showsFill(ed: Editor): boolean {
+	const { e, state } = ed;
+	return (e.hasFillStyle(state.activeTool.type) && !e.isTransparent(state.currentItemBackgroundColor)) || ed.scene.getSelectedElements(state).some((el: El) => e.hasFillStyle(el.type) && !e.isTransparent(el.backgroundColor));
+}
+
 /** A radio chosen or the opacity slider moved (RadioSelection's and Range's onChange). */
 export function panelInput(ed: Editor, target: Element): boolean {
 	if (!inPanel(target) || !(target instanceof HTMLInputElement)) return false;
@@ -455,6 +574,7 @@ export function showProperties(ed: Editor): void {
 			pick.style.setProperty('--swatch-color', e.applyDarkModeFilter(pickColor, state.theme === e.THEME.DARK));
 		}
 	}
+	showPopovers(ed);
 	const opacity = getFormValue(ed, (el) => el.opacity, true, (s) => (s ? null : state.currentItemOpacity));
 	for (const input of document.querySelectorAll<HTMLInputElement>(`${PANEL} ${OPACITY}`)) {
 		const value = opacity ?? state.currentItemOpacity;

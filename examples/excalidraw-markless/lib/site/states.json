@@ -450,5 +450,73 @@
 				}
 			}
 		]
+	},
+	{
+		"name": "rectangle-tool-background",
+		"routes": "^/$",
+		"after": {
+			"role": "button",
+			"name": "Rectangle",
+			"nth": 0
+		},
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "#ffc9c9",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "ellipse-tool-background",
+		"routes": "^/$",
+		"after": {
+			"role": "button",
+			"name": "Ellipse",
+			"nth": 0
+		},
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "#ffc9c9",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "rectangle-selected-background",
+		"routes": "^/$",
+		"after": "rectangle-selected",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "#ffc9c9",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "ellipse-selected-background",
+		"routes": "^/$",
+		"after": "ellipse-selected",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "#ffc9c9",
+					"nth": 0
+				}
+			}
+		]
 	}
 ]

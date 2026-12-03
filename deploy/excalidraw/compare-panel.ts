@@ -137,6 +137,13 @@ const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	'rectangle with text inside, then moved': [tool('rectangle'), drag(400, 300, 640, 480), key('Enter'), type('Moves along'), key('Escape'), drag(420, 310, 520, 410)],
 	'rectangle with text inside, double-click to edit it again': [tool('rectangle'), drag(400, 300, 640, 480), key('Enter'), type('First'), key('Escape'), click(1000, 700), (page) => page.mouse.dblclick(520, 390), type('Second'), key('Escape')],
 	'free text, double-click on empty canvas': [(page) => page.mouse.dblclick(300, 600), type('Free text'), key('Escape')],
+	'rectangle tool, stroke colour picker open': [tool('rectangle'), (page) => page.click(`${PANEL} button[data-openpopup="elementStroke"]`)],
+	'rectangle tool, stroke picker, red from the palette, draw': [tool('rectangle'), (page) => page.click(`${PANEL} button[data-openpopup="elementStroke"]`), (page) => page.locator('.color-picker-content [data-testid="color-red"]').first().click(), key('Escape'), drag(400, 300, 640, 480)],
+	'rectangle tool, background picker, hex typed, draw': [tool('rectangle'), (page) => page.click(`${PANEL} button[data-openpopup="elementBackground"]`), (page) => page.locator('.color-picker-content input.color-picker-input:visible').fill('845ef7'), key('Escape'), drag(400, 300, 640, 480)],
+	'ellipse drawn, background from the panel, cross-hatch fill': [tool('ellipse'), drag(400, 300, 640, 480), pick('#ffc9c9'), fill('cross-hatch')],
+	'arrow tool, start arrowhead triangle, draw': [tool('arrow'), (page) => page.click(`${PANEL} button[aria-label="arrowhead_start"]`), (page) => page.locator('.picker-content .picker-option:visible').nth(2).click(), key('Escape'), drag(400, 300, 640, 480)],
+	'arrow tool, start arrowhead triangle chosen': [tool('arrow'), (page) => page.click(`${PANEL} button[aria-label="arrowhead_start"]`), (page) => page.locator('.picker-content .picker-option:visible').nth(2).click()],
+	'arrow drawn, end arrowhead none from the selection panel': [tool('arrow'), drag(400, 300, 640, 480), (page) => page.click(`${PANEL} button[aria-label="arrowhead_end"]`), (page) => page.locator('.picker-content .picker-option:visible').nth(0).click()],
 	'two rectangles, settings kept for the second': [tool('rectangle'), pick('#e03131'), radio('stroke-width', 2), drag(300, 200, 500, 350), tool('rectangle'), drag(700, 300, 900, 500)],
 };
 

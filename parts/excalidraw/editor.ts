@@ -13,7 +13,7 @@ import { isLinkButton, linkForKey, linkKey, openLink, showLink } from './hyperli
 import { panStart } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
 import { actionForKey, fitForKey, menuClick, menuInput, runAction, showMenus, zoomToFit } from './menus.ts';
-import { panelClick, panelInput, propertyActions, propertyForKey, selectionState, showProperties } from './properties.ts';
+import { panelClick, panelInput, popoverClick, popoverInput, propertyActions, propertyForKey, selectionState, showProperties, showsFill } from './properties.ts';
 import { layout, paint } from './render.ts';
 import { showHint } from './hints.ts';
 import { languageInput, startLanguage } from './i18n.ts';
@@ -34,6 +34,8 @@ const CONTAINER = '.excalidraw-container';
 const STATIC = 'canvas.excalidraw__canvas.static';
 const INTERACTIVE = 'canvas.excalidraw__canvas.interactive';
 const GENERIC = new Set(['rectangle', 'diamond', 'ellipse']);
+// The declared states that show the Fill row (lib/site/states.json), one per panel markup that holds it.
+const FILL_STATES = ['rectangle-tool-background', 'ellipse-tool-background', 'rectangle-selected-background', 'ellipse-selected-background'];
 
 /** App.tsx's initialPointerDownState. */
 function pressOf(ed: Editor, event: PointerEvent): Press {
@@ -168,6 +170,8 @@ function showSelection(ed: Editor): void {
 	const before = [...ed.shown].join();
 	for (const shown of [...ed.shown]) if (shown.endsWith('-selected') && shown !== name) showDeclared(ed, shown, false);
 	if (name) showDeclared(ed, name, true);
+	const fill = showsFill(ed);
+	for (const background of FILL_STATES) showDeclared(ed, background, fill);
 	// Markless renders the state's panel after this event; its controls then show the values.
 	if ([...ed.shown].join() !== before) requestAnimationFrame(() => {
 		showProperties(ed);
@@ -380,6 +384,8 @@ export function editor(load: () => Promise<Engine>): Part {
 			void start(container, canvas, interactive, load);
 		},
 		click(target, event) {
+			const popoverEditor = pageEditor(target);
+			if (popoverEditor && popoverClick(popoverEditor, target)) return true;
 			const panelEditor = editorOf(target);
 			if (panelEditor && panelClick(panelEditor, target, event)) return true;
 			if (panelEditor && isLinkButton(panelEditor, target)) {
@@ -428,7 +434,7 @@ export function editor(load: () => Promise<Engine>): Part {
 		},
 		input(target) {
 			const ed = pageEditor(target);
-			return ed ? languageInput(ed, target) || panelInput(ed, target) || menuInput(ed, target) : false;
+			return ed ? languageInput(ed, target) || popoverInput(ed, target) || panelInput(ed, target) || menuInput(ed, target) : false;
 		},
 		keydown(target, event) {
 			const linkEditor = editorOf(target);
