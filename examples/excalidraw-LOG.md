@@ -1254,7 +1254,7 @@ steps) was still open when this pass ended: its `radix` job is red, so the conte
 **The convert with #781 was not kept.** `/` was converted again (same command as before, original on 4560). Convert learned
 the 600 px breakpoint (`phone markup below 600 px, 12 probes by resize in 4.2 s`) and wrote two copies, but the result was
 worse than the last good pages on both widths, so the generated pages, components, registries and stylesheets were put back
-to the previous convert's output (`HEAD`), and the new output was kept aside for the record. Two convert gaps cause it, both
+to the previous convert's output (`HEAD`); the new output was not committed (rerunning convert on this branch writes it again). Two convert gaps cause it, both
 outside this port:
 
 1. **The phone toolbar and top bar are left out.** At 390 px the original's editor container holds `App-welcome-screen`,
