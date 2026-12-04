@@ -5,7 +5,7 @@ import type { Browser, Page } from 'playwright';
 import type { SideEnv } from './browser.ts';
 import { describeTarget } from './journeys-compare.ts';
 import { openSession, perform, snapshotName, type Target } from './journeys.ts';
-import { MIN_CANVAS_SHARE, type DrawingJourney, type DrawingRow, type DrawingSide, type Point } from './drawing-compare.ts';
+import { changedPixels, followUpGestures, MIN_CANVAS_SHARE, type DrawingJourney, type DrawingRow, type DrawingSide, type FollowSide, type FollowUp, type Point } from './drawing-compare.ts';
 import type { Box, Viewport } from './types.ts';
 import { compareScreenshots } from './visual.ts';
 import { writesSoFar } from './writes.ts';
@@ -188,7 +188,11 @@ async function exploreDrawing(browser: Browser, env: SideEnv, route: string, vie
 			if (changed(before.png, after.png)) {
 				const stored = (await writesSoFar(page)) > writes;
 				tried.push(`${what}: the canvas changed${stored ? ', and the page stored it' : ''}`);
-				return { journey: { box, ...(tool ? { tool } : {}), ...points, steps: DRAG_STEPS, ...(stored ? { reload: true as const } : {}) }, tried };
+				const drawn: DrawingJourney = { box, ...(tool ? { tool } : {}), ...points, steps: DRAG_STEPS, ...(stored ? { reload: true as const } : {}) };
+				const selection = await selectionOf(page, drawn, before.png, after.png);
+				if ('failed' in selection) return { journey: { ...drawn, selectionRead: selection.failed }, tried };
+				const around = { ...selection.around!, x: box.x + selection.around!.x, y: box.y + selection.around!.y };
+				return { journey: { ...drawn, selection: around, selectionRead: `the page painted a selection at (${around.x}, ${around.y}) ${around.width}x${around.height}, ${selection.how}`, followUps: followUpGestures(drawn, selection) }, tried };
 			}
 			tried.push(`${what}: the canvas did not change`);
 		}
@@ -196,6 +200,81 @@ async function exploreDrawing(browser: Browser, env: SideEnv, route: string, vie
 	} finally {
 		await session.close();
 	}
+}
+
+async function selectionOf(page: Page, journey: DrawingJourney, before: Buffer, after: Buffer): Promise<ReturnType<typeof changedPixels> & { how: string } | { failed: string }> {
+	await page.keyboard.press('Escape');
+	const escaped = await readCanvases(page, journey.box);
+	if ('failed' in escaped) return escaped;
+	const gone = changedPixels(after, escaped.png);
+	if (gone.around) return { ...gone, how: 'which Escape took away' };
+	const drawn = changedPixels(before, after).around!;
+	const { box } = journey;
+	const spots = [
+		{ x: box.x + 8, y: box.y + box.height - 9 },
+		{ x: box.x + box.width - 9, y: box.y + box.height - 9 },
+		{ x: box.x + box.width - 9, y: box.y + 8 },
+		{ x: box.x + 8, y: box.y + 8 },
+	].filter((p) => p.x < box.x + drawn.x - 16 || p.x > box.x + drawn.x + drawn.width + 16 || p.y < box.y + drawn.y - 16 || p.y > box.y + drawn.y + drawn.height + 16);
+	for (const spot of spots) {
+		if ((await page.evaluate(pointerAt, { box, point: spot })) !== 'canvas') continue;
+		await page.mouse.click(spot.x, spot.y);
+		const pressed = await readCanvases(page, box);
+		if ('failed' in pressed) return pressed;
+		const away = changedPixels(escaped.png, pressed.png);
+		const a = away.around;
+		if (!a) continue;
+		if (a.x < drawn.x || a.y < drawn.y || a.x + a.width > drawn.x + drawn.width || a.y + a.height > drawn.y + drawn.height) return { failed: 'a press on an empty spot drew there, and Escape changed nothing: no selection is painted' };
+		return { ...away, how: `which a press at (${spot.x}, ${spot.y}) took away` };
+	}
+	return { failed: 'neither Escape nor a press on an empty spot changed the canvas: no selection is painted' };
+}
+
+const FOLLOW_STEPS = 8;
+const FOLLOW_AT_ONCE = 3;
+
+async function followOnce(browser: Browser, env: SideEnv, route: string, viewport: Viewport, journey: DrawingJourney, gesture: FollowUp): Promise<FollowSide> {
+	const session = await openSession(browser, env, route, viewport);
+	try {
+		const page = session.page;
+		if (journey.tool) {
+			const used = await perform(page, { action: 'click', target: journey.tool }).then(() => undefined, (error: Error) => error.message.split('\n')[0]!);
+			if (used) return { failed: `${describeTarget(journey.tool)} could not be used: ${used}` };
+		}
+		if ((await page.evaluate(pointerAt, { box: journey.box, point: journey.from })) !== 'canvas') return { failed: 'no canvas where the drawing starts' };
+		await drag(page, journey);
+		const drawn = await readCanvases(page, journey.box);
+		if ('failed' in drawn) return { failed: drawn.failed };
+		const at = await page.evaluate(pointerAt, { box: journey.box, point: gesture.from });
+		if (at !== 'canvas') return { failed: `the pointer reaches ${at} where the gesture starts, not the canvas` };
+		const writes = await writesSoFar(page);
+		if (gesture.kind === 'double-click') await page.mouse.dblclick(gesture.from.x, gesture.from.y);
+		else await drag(page, { from: gesture.from, to: gesture.to!, steps: FOLLOW_STEPS });
+		const after = await readCanvases(page, journey.box);
+		if ('failed' in after) return { failed: after.failed };
+		const stored = (await writesSoFar(page)) > writes;
+		return { drawn: drawn.png, after: after.png, ...(stored ? { stored: true as const } : {}), ...(drawn.settled && after.settled ? {} : { unsettled: true as const }) };
+	} finally {
+		await session.close();
+	}
+}
+
+async function followAll(browser: Browser, envs: { readonly old: SideEnv; readonly new: SideEnv }, route: string, viewport: Viewport, journey: DrawingJourney): Promise<NonNullable<DrawingRow['followed']>> {
+	const gestures = journey.followUps ?? [];
+	const out: { olds: FollowSide[]; next: FollowSide }[] = [];
+	const failed = (error: Error): FollowSide => ({ failed: error.message.split('\n')[0]! });
+	for (let i = 0; i < gestures.length; i += FOLLOW_AT_ONCE) {
+		const batch = gestures.slice(i, i + FOLLOW_AT_ONCE);
+		out.push(
+			...(await Promise.all(
+				batch.map(async (g) => {
+					const [a, b, next] = await Promise.all([envs.old, envs.old, envs.new].map((env) => followOnce(browser, env, route, viewport, journey, g).catch(failed)));
+					return { olds: [a!, b!], next: next! };
+				}),
+			)),
+		);
+	}
+	return out;
 }
 
 /** The journey on a fresh page of one side. */
@@ -229,5 +308,7 @@ export async function observeDrawing(browser: Browser, envs: { readonly old: Sid
 	const { journey, tried } = await exploreDrawing(browser, envs.old, route, viewport);
 	if (!journey) return { tried, olds: [] };
 	const [a, b, next] = await Promise.all([drawOnce(browser, envs.old, route, viewport, journey), drawOnce(browser, envs.old, route, viewport, journey), drawOnce(browser, envs.new, route, viewport, journey)]);
-	return { journey, tried, olds: [a, b], next };
+	const drewAlike = a.after && next.after && !changed(a.after, next.after);
+	const followed = journey.followUps?.length && drewAlike ? await followAll(browser, envs, route, viewport, journey) : undefined;
+	return { journey, tried, olds: [a, b], next, ...(followed ? { followed } : {}) };
 }
