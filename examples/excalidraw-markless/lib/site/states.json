@@ -980,5 +980,78 @@
 				}
 			}
 		]
+	},
+	{
+		"name": "scene-drawn",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 1000,
+					"y": 200
+				},
+				"to": {
+					"x": 1000,
+					"y": 200
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-scene-drawn",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 100,
+					"y": 350
+				},
+				"to": {
+					"x": 250,
+					"y": 500
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 200
+				},
+				"to": {
+					"x": 300,
+					"y": 200
+				}
+			}
+		]
 	}
 ]

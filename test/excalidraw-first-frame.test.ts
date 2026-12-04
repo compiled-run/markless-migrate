@@ -3,12 +3,12 @@ import { test } from 'node:test';
 import { Window } from 'happy-dom';
 import { followContextMenu } from '../parts/excalidraw/context-menu.ts';
 import type { Editor } from '../parts/excalidraw/state.ts';
-import { followWelcome, showWelcome } from '../parts/excalidraw/toolbar.ts';
+import { showWelcome, welcomeBeforeStart } from '../parts/excalidraw/toolbar.ts';
 
 // Markless renders a declared state's arm again with the markup convert captured (the welcome screen shown, the context menu where it was
 // captured): the editor writes its own look into what was inserted before the frame paints, not on its next frame.
 const window = new Window({ url: 'http://localhost/' });
-Object.assign(globalThis, { window, document: window.document, MutationObserver: window.MutationObserver, Element: window.Element, Node: window.Node, CustomEvent: window.CustomEvent, CSS: { escape: (s: string) => s } });
+Object.assign(globalThis, { requestAnimationFrame: () => 0, window, localStorage: window.localStorage, document: window.document, MutationObserver: window.MutationObserver, Element: window.Element, Node: window.Node, CustomEvent: window.CustomEvent, CSS: { escape: (s: string) => s } });
 
 const settled = () => new Promise((resolve) => queueMicrotask(() => resolve(undefined)));
 
@@ -21,12 +21,24 @@ function editor(state: Record<string, unknown>, elements: unknown[] = []) {
 
 const WELCOME = '<div class="welcome-screen-center"><div class="welcome-screen-decor">Your drawings are saved in your browser\'s storage.</div></div>';
 
-test('the welcome screen Markless renders again after a delete is hidden as it is inserted, deleted elements counting as drawn', async () => {
+test("whether a scene was drawn is the page's state, so the welcome screen arm never renders again for a scene with elements (deleted ones count)", () => {
 	const ed = editor({}, [{ id: 'a', isDeleted: true }]);
-	followWelcome(ed);
-	ed.container.insertAdjacentHTML('beforeend', WELCOME);
-	await settled();
-	for (const el of ed.container.querySelectorAll<HTMLElement>('.welcome-screen-center, .welcome-screen-decor')) assert.equal(el.style.display, 'none');
+	const states: unknown[] = [];
+	ed.container.addEventListener('mmstate', (event) => states.push((event as CustomEvent).detail));
+	showWelcome(ed);
+	assert.deepEqual(states, [{ name: 'scene-drawn', on: true }, { name: 'phone-scene-drawn', on: true }]);
+});
+
+test('before the engine loads, a scene saved in browser storage sets that state; an empty or deleted-only one does not', () => {
+	const container = document.createElement('div');
+	const states: unknown[] = [];
+	container.addEventListener('mmstate', (event) => states.push((event as CustomEvent).detail));
+	for (const saved of [null, '[]', JSON.stringify([{ id: 'a', isDeleted: true }]), JSON.stringify([{ id: 'b', isDeleted: false }])]) {
+		if (saved === null) localStorage.removeItem('excalidraw');
+		else localStorage.setItem('excalidraw', saved);
+		welcomeBeforeStart(container);
+	}
+	assert.deepEqual(states, [{ name: 'scene-drawn', on: true }, { name: 'phone-scene-drawn', on: true }]);
 });
 
 test('renderWelcomeScreen: shown on an empty scene with the preferred selection tool, not with another tool or in zen mode', () => {

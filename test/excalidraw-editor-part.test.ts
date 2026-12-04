@@ -6,6 +6,7 @@ import { setActiveTool, showTool, toggleLock, toolForKey } from '../parts/excali
 
 // Excalidraw's editor part: the glue between the page and the engine, with an engine that does what appState.ts's
 // updateActiveTool and selection.ts's makeNextSelectedElementIds do, and a page reduced to the elements the part touches.
+Object.assign(globalThis, { requestAnimationFrame: () => 0 });
 const engine = {
 	updateActiveTool: (state: { activeTool: object }, tool: object) => ({ ...state.activeTool, lastActiveTool: null, locked: false, ...tool }),
 	makeNextSelectedElementIds: (ids: object) => ids,
@@ -42,7 +43,8 @@ function editorWith(elements: number) {
 	const history = ['undo', 'redo'].map((n) => element({ 'data-testid': `button-${n}`, disabled: '' }, false, element({ class: 'ToolIcon__icon', 'aria-disabled': 'true' })));
 	let paints = 0;
 	const ed = {
-		container: { querySelectorAll: (s: string) => (s.includes('button-undo') || s.includes('button-redo') ? history.filter((b) => s.includes(b.getAttribute('data-testid')!)) : s.startsWith('button') ? buttons : welcome), querySelector: (s: string) => history.find((b) => s.includes(b.getAttribute('data-testid')!)) },
+		shown: new Set<string>(),
+		container: { dispatchEvent: () => true, querySelectorAll: (s: string) => (s.includes('button-undo') || s.includes('button-redo') ? history.filter((b) => s.includes(b.getAttribute('data-testid')!)) : s.startsWith('button') ? buttons : welcome), querySelector: (s: string) => history.find((b) => s.includes(b.getAttribute('data-testid')!)) },
 		interactive: { style: { cursor: '' } },
 		e: engine,
 		scene: { getElementsIncludingDeleted: () => Array.from({ length: elements }) },

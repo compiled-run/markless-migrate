@@ -1,6 +1,6 @@
 // The tools as Tools.tsx lists them, setActiveTool, and what the page shows for the active tool (pressed button, lock, cursor, welcome screen).
 import { followTool } from './cursor.ts';
-import { setState, type Editor } from './state.ts';
+import { setState, showDeclared, type Editor } from './state.ts';
 
 /** Tools.tsx's TOOLS: the keys that choose each tool this editor has. `toggle` tools switch back on a second press of their key. */
 export const TOOLS: Readonly<Record<string, { readonly letters: readonly string[]; readonly numeric?: string; readonly toggle?: boolean }>> = {
@@ -56,23 +56,33 @@ export function toggleLock(ed: Editor): void {
 const buttonOf = (el: Element) => el.getAttribute('data-testid')?.slice('toolbar-'.length);
 
 const WELCOME = '.welcome-screen-center, .welcome-screen-decor';
+// The declared states that hold "an element was drawn" (desktop and phone): the welcome screen's arms read them, so no render shows it wrongly.
+const DRAWN = ['scene-drawn', 'phone-scene-drawn'];
 
-/** App.tsx's renderWelcomeScreen: loaded, showWelcomeScreen, the preferred selection tool, no zen mode, and no element ever drawn (deleted ones count). */
+/**
+ * App.tsx's renderWelcomeScreen: loaded, showWelcomeScreen, the preferred selection tool, no zen mode, and no element ever drawn (deleted
+ * ones count). The last is the page's state; the rest is written on what the arm shows.
+ */
 export function showWelcome(ed: Editor): void {
 	const { state } = ed;
-	const on = !state.isLoading && state.showWelcomeScreen && state.activeTool.type === state.preferredSelectionTool.type && !state.zenModeEnabled && ed.scene.getElementsIncludingDeleted().length === 0;
-	for (const el of ed.container.querySelectorAll<HTMLElement>(WELCOME)) el.style.display = on ? '' : 'none';
+	for (const name of DRAWN) showDeclared(ed, name, ed.scene.getElementsIncludingDeleted().length > 0);
+	const on = !state.isLoading && state.showWelcomeScreen && state.activeTool.type === state.preferredSelectionTool.type && !state.zenModeEnabled;
+	for (const el of ed.container.querySelectorAll<HTMLElement>(WELCOME)) if (el.style.display !== (on ? '' : 'none')) el.style.display = on ? '' : 'none';
 }
 
 /**
- * Markless renders the welcome screen's captured markup again whenever a declared state that removed it turns off (a selection cleared by a
- * delete): it is written as the rule says when it is inserted, before the frame paints, not on the editor's next frame.
+ * The part's first code, before the engine loads: what App's restore will read (excalidraw-app's importFromLocalStorage, under
+ * STORAGE_KEYS.LOCAL_STORAGE_ELEMENTS) decides whether a scene was drawn, so a saved scene's reload never renders the welcome screen again.
  */
-export function followWelcome(ed: Editor): void {
-	const inserted = (node: Node) => node instanceof Element && (node.matches(WELCOME) || node.querySelector(WELCOME) !== null);
-	new MutationObserver((records) => {
-		if (records.some((record) => [...record.addedNodes].some(inserted))) showWelcome(ed);
-	}).observe(ed.container, { childList: true, subtree: true });
+export function welcomeBeforeStart(container: HTMLElement): void {
+	let saved: unknown = null;
+	try {
+		saved = JSON.parse(localStorage.getItem('excalidraw') ?? 'null');
+	} catch {
+		saved = null;
+	}
+	const drawn = Array.isArray(saved) && saved.some((el) => el && typeof el === 'object' && !(el as { isDeleted?: boolean }).isDeleted);
+	if (drawn) for (const name of DRAWN) container.dispatchEvent(new CustomEvent('mmstate', { bubbles: true, detail: { name, on: true } }));
 }
 
 /** The page's look of the tool: the chosen button pressed, the lock's state, the canvas cursor (AppCursor.applyForTool) and the welcome screen. */
