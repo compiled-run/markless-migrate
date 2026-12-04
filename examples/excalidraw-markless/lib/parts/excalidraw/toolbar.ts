@@ -65,6 +65,8 @@ export function showTool(ed: Editor): void {
 		button.setAttribute('aria-pressed', String(on));
 		button.classList.toggle('ToolIcon--checked', on);
 	}
+	// A tool's ToolButton puts no aria-disabled on its icon (only the undo and redo buttons do, below).
+	for (const icon of ed.container.querySelectorAll('button[data-testid^="toolbar-"] > .ToolIcon__icon[aria-disabled]')) icon.removeAttribute('aria-disabled');
 	followTool(ed);
 	const welcome = activeTool.type === 'selection' && ed.scene.getElementsIncludingDeleted().length === 0;
 	for (const el of ed.container.querySelectorAll<HTMLElement>('.welcome-screen-center, .welcome-screen-decor')) el.style.display = welcome ? '' : 'none';
