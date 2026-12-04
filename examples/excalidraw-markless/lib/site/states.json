@@ -505,6 +505,46 @@
 		]
 	},
 	{
+		"name": "rectangle-selected-background-shades",
+		"routes": "^/$",
+		"after": "rectangle-selected",
+		"open": {
+			"role": "button",
+			"name": "Background",
+			"nth": 0
+		},
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Red — b",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "rectangle-selected-stroke-shades",
+		"routes": "^/$",
+		"after": "rectangle-selected",
+		"open": {
+			"role": "button",
+			"name": "Stroke",
+			"nth": 0
+		},
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Blue — s",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
 		"name": "ellipse-selected-background",
 		"routes": "^/$",
 		"after": "ellipse-selected",
@@ -644,6 +684,141 @@
 				"to": {
 					"x": 680,
 					"y": 470
+				}
+			}
+		]
+	},
+	{
+		"name": "canvas-context-menu-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "rightclick",
+				"at": {
+					"x": 700,
+					"y": 300
+				}
+			}
+		]
+	},
+	{
+		"name": "shape-context-menu-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			},
+			{
+				"action": "rightclick",
+				"at": {
+					"x": 300,
+					"y": 525
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-selection-open",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Selection",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-freedraw-open",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Draw",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-shapes-open",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-linear-open",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Arrow",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-extra-tools-open",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "More tools",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-main-menu-open",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
 				}
 			}
 		]

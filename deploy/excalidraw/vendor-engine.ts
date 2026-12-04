@@ -1,7 +1,7 @@
 // Copies Excalidraw's React-free engine (element model, Scene, renderers, app state, eraser) from the pinned commit into the port, unmodified.
 // The file list is the module graph esbuild resolves from ENTRIES with the upstream app's own `excalidraw-source` condition;
 // the SHIMS modules, the only places that graph meets React or jotai, are replaced by the port's React-free stand-ins.
-// The actions it takes are the toggles whose files hold no JSX (their icons, drawn only by React menus, are a stand-in's) and the colour targets the property actions resolve.
+// The actions it takes are those whose files hold no JSX (their icons, drawn only by React menus, are a stand-in's) and the colour targets the property actions resolve.
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -41,6 +41,14 @@ const ENTRIES = [
 	'packages/excalidraw/components/ColorPicker/colorPickerUtils.ts',
 	'packages/excalidraw/fonts/Fonts.ts',
 	'packages/excalidraw/components/App.fonts.ts',
+	'packages/excalidraw/actions/actionToggleZenMode.tsx',
+	'packages/excalidraw/actions/actionToggleViewMode.tsx',
+	'packages/excalidraw/actions/actionToggleStats.tsx',
+	'packages/excalidraw/actions/actionFlip.ts',
+	'packages/excalidraw/actions/actionSelectAll.ts',
+	'packages/excalidraw/actions/actionStyles.ts',
+	'packages/excalidraw/actions/actionElementLock.ts',
+	'packages/excalidraw/deburr.ts',
 ];
 // Upstream module -> its stand-in under the port's vendor-shims/ (same exports, no React or jotai).
 const SHIMS: Readonly<Record<string, string>> = {

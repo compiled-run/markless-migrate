@@ -18,7 +18,7 @@ export {
 	hasBoundTextElement, getContainerCenter, isValidTextContainer, isOpaqueForBinding, getApproxMinLineWidth, getApproxMinLineHeight, DEFAULT_BOUND_TEXT_LABEL_POSITION, getElementBounds,
 	getContainerElement, fixBindingsAfterDeletion, getBoundTextMaxHeight, updateOriginalContainerCache, originalContainerCache, computeContainerDimensionForBoundText,
 	computeBoundTextPosition, getTextElementAngle, normalizeText, getBoundTextElementId, bumpVersion, getSelectedGroupIdForElement,
-	updateElbowArrowRoute, canHaveArrowheads, getArrowheadForPicker,
+	updateElbowArrowRoute, canHaveArrowheads, getArrowheadForPicker, measureText, isElementCompletelyInViewport,
 } from '@excalidraw/element';
 export { Store, History, CaptureUpdateAction } from '@excalidraw/history';
 export {
@@ -30,7 +30,7 @@ export {
 	isDarwin, DEFAULT_GRID_SIZE, normalizeInputColor, randomId, isWritableElement, normalizeLink, EXPORT_DATA_TYPES,
 	TEXT_TO_CENTER_SNAP_THRESHOLD, VERTICAL_ALIGN, DEFAULT_VERTICAL_ALIGN, TEXT_VIEWPORT_PADDING, TEXT_MAX_WRAP_WIDTH, TEXT_MAX_WRAP_WIDTH_ZOOMED_OUT,
 	DEFAULT_ELEMENT_STROKE_COLOR_INDEX, DEFAULT_ELEMENT_BACKGROUND_COLOR_INDEX, getFormFactor, loadDesktopUIModePreference, MQ_RIGHT_SIDEBAR_MIN_WIDTH,
-	FONT_FAMILY, DEFAULT_FONT_FAMILY, isFontMetadataAvailable, getFontFamilyString, IMAGE_RENDER_TIMEOUT, TOUCH_CTX_MENU_TIMEOUT, TAP_TWICE_TIMEOUT,
+	FONT_FAMILY, DEFAULT_FONT_FAMILY, isFontMetadataAvailable, getFontFamilyString, IMAGE_RENDER_TIMEOUT, TOUCH_CTX_MENU_TIMEOUT, TAP_TWICE_TIMEOUT, FRAME_STYLE,
 } from '@excalidraw/common';
 export { default as throttle } from 'lodash.throttle';
 export { pointFrom, pointDistance, pointRotateRads } from '@excalidraw/math';
@@ -63,6 +63,15 @@ export { actionToggleMidpointSnapping } from '../../vendor/excalidraw/packages/e
 export { actionToggleShowHints } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleShowHints.tsx';
 export { resolveColorTarget, getColorTargetAppStateUpdates } from '../../vendor/excalidraw/packages/excalidraw/actions/colorTargets.ts';
 export { getSelectionStateForElements, selectGroupsForSelectedElements } from '../../vendor/excalidraw/packages/excalidraw/components/App.selection.ts';
+export { actionToggleZenMode } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleZenMode.tsx';
+export { actionToggleViewMode } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleViewMode.tsx';
+export { actionToggleStats } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleStats.tsx';
+export { actionFlipHorizontal, actionFlipVertical } from '../../vendor/excalidraw/packages/excalidraw/actions/actionFlip.ts';
+export { actionSelectAll } from '../../vendor/excalidraw/packages/excalidraw/actions/actionSelectAll.ts';
+export { actionCopyStyles, actionPasteStyles } from '../../vendor/excalidraw/packages/excalidraw/actions/actionStyles.ts';
+export { actionToggleElementLock, actionUnlockAllElements } from '../../vendor/excalidraw/packages/excalidraw/actions/actionElementLock.ts';
+export { deburr } from '../../vendor/excalidraw/packages/excalidraw/deburr.ts';
+export { default as fuzzy } from 'fuzzy';
 
 // excalidraw-app/app-language/language-detector.ts: the app's detector, set up as the app sets it up.
 export const languageDetector = new LanguageDetector();
