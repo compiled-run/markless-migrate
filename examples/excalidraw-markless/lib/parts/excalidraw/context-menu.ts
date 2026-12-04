@@ -124,6 +124,14 @@ export function showContextMenu(ed: Editor): void {
 	}
 }
 
+/** Markless inserts the declared menu with the place it was captured at: its items and place are written as it is inserted, before the frame paints. */
+export function followContextMenu(ed: Editor): void {
+	const inserted = (node: Node) => node instanceof Element && (node.matches(POPOVER) || node.querySelector(POPOVER) !== null);
+	new MutationObserver((records) => {
+		if (ed.state.contextMenu && records.some((record) => [...record.addedNodes].some(inserted))) showContextMenu(ed);
+	}).observe(ed.container, { childList: true, subtree: true });
+}
+
 /** ContextMenu's filteredItems: each captured item shown while its predicate holds, a separator only right after a shown item. */
 function showItems(ed: Editor, menu: HTMLElement): void {
 	const rows = [...menu.querySelectorAll<HTMLElement>(':scope > ul > li, :scope > ul > hr')];

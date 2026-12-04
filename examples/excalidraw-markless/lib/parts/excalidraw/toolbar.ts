@@ -55,7 +55,27 @@ export function toggleLock(ed: Editor): void {
 
 const buttonOf = (el: Element) => el.getAttribute('data-testid')?.slice('toolbar-'.length);
 
-/** The page's look of the tool: the chosen button pressed, the lock's state, the canvas cursor (AppCursor.applyForTool) and the welcome screen (shown while nothing was ever drawn and the selection tool is active). */
+const WELCOME = '.welcome-screen-center, .welcome-screen-decor';
+
+/** App.tsx's renderWelcomeScreen: loaded, showWelcomeScreen, the preferred selection tool, no zen mode, and no element ever drawn (deleted ones count). */
+export function showWelcome(ed: Editor): void {
+	const { state } = ed;
+	const on = !state.isLoading && state.showWelcomeScreen && state.activeTool.type === state.preferredSelectionTool.type && !state.zenModeEnabled && ed.scene.getElementsIncludingDeleted().length === 0;
+	for (const el of ed.container.querySelectorAll<HTMLElement>(WELCOME)) el.style.display = on ? '' : 'none';
+}
+
+/**
+ * Markless renders the welcome screen's captured markup again whenever a declared state that removed it turns off (a selection cleared by a
+ * delete): it is written as the rule says when it is inserted, before the frame paints, not on the editor's next frame.
+ */
+export function followWelcome(ed: Editor): void {
+	const inserted = (node: Node) => node instanceof Element && (node.matches(WELCOME) || node.querySelector(WELCOME) !== null);
+	new MutationObserver((records) => {
+		if (records.some((record) => [...record.addedNodes].some(inserted))) showWelcome(ed);
+	}).observe(ed.container, { childList: true, subtree: true });
+}
+
+/** The page's look of the tool: the chosen button pressed, the lock's state, the canvas cursor (AppCursor.applyForTool) and the welcome screen. */
 export function showTool(ed: Editor): void {
 	const { activeTool } = ed.state;
 	for (const button of ed.container.querySelectorAll('button[data-testid^="toolbar-"][aria-pressed]')) {
@@ -69,8 +89,7 @@ export function showTool(ed: Editor): void {
 		button.classList.toggle('ToolIcon--checked', on);
 	}
 	followTool(ed);
-	const welcome = activeTool.type === 'selection' && ed.scene.getElementsIncludingDeleted().length === 0;
-	for (const el of ed.container.querySelectorAll<HTMLElement>('.welcome-screen-center, .welcome-screen-decor')) el.style.display = welcome ? '' : 'none';
+	showWelcome(ed);
 	for (const [id, empty] of [['button-undo', ed.history?.isUndoStackEmpty !== false], ['button-redo', ed.history?.isRedoStackEmpty !== false]] as const) {
 		for (const button of ed.container.querySelectorAll(`button[data-testid="${id}"]`)) {
 			button.toggleAttribute('disabled', empty);

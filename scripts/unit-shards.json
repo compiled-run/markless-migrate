@@ -129,6 +129,7 @@
 		"test/excalidraw-i18n.test.ts": {"shard":3,"seconds":1},
 		"test/excalidraw-editor-state.test.ts": {"shard":3,"seconds":1},
 		"test/excalidraw-menus.test.ts": {"shard":3,"seconds":1},
+		"test/excalidraw-first-frame.test.ts": {"shard":3,"seconds":1},
 		"test/excalidraw-properties.test.ts": {"shard":3,"seconds":1},
 		"test/excalidraw-lists.test.ts": {"shard":3,"seconds":1},
 		"test/excalidraw-web-only.test.ts": {"shard":3,"seconds":1},

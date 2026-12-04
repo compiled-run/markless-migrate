@@ -2,7 +2,7 @@
 // rendering), with each tool's glue in its own module. The engine is a module the site loads when the canvases are shown.
 import type { Part } from '../index.ts';
 import { arrangeActions, arrangeForButton, showArrange } from './arrange.ts';
-import { contextMenuClick, contextMenuPointerDown, openContextMenu, pointerRemovedForMenu, resetMenuTimer, showContextMenu, touchDownForMenu, touchMovedForMenu } from './context-menu.ts';
+import { contextMenuClick, contextMenuPointerDown, followContextMenu, openContextMenu, pointerRemovedForMenu, resetMenuTimer, showContextMenu, touchDownForMenu, touchMovedForMenu } from './context-menu.ts';
 import { dialogClick, dialogKey, showSidebar, showSidebarDock, sidebarPointerDown } from './dialogs.ts';
 import { eraserDown } from './eraser.ts';
 import { applyForTool, keepCursor, setCursor } from './cursor.ts';
@@ -30,7 +30,7 @@ import { coords, ENGINE_NAMES, gridSize, setState, showDeclared, type Editor, ty
 import { restoreSaved, startSaving, startTabSync } from './storage.ts';
 import { canvasClick, canvasDoubleClick, enterKey, textDown } from './text.ts';
 import { followSystem, isThemeKey, showTheme, toggleTheme } from './theme.ts';
-import { setActiveTool, showTool, toggleLock, toolForKey, TOOLS } from './toolbar.ts';
+import { followWelcome, setActiveTool, showTool, toggleLock, toolForKey, TOOLS } from './toolbar.ts';
 import { showZoom, startViewport, zoom, zoomForKey } from './viewport.ts';
 
 export { toolForKey, TOOLS } from './toolbar.ts';
@@ -365,6 +365,8 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	startClipboard(ed);
 	followMainMenu(ed);
 	followPopups(ed);
+	followWelcome(ed);
+	followContextMenu(ed);
 	if (localStorage.getItem(e.STORAGE_KEYS.LOCAL_STORAGE_THEME) === 'system') followSystem(ed);
 	showState(ed);
 	void startLanguage(ed);

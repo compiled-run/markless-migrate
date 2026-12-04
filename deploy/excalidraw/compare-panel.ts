@@ -33,6 +33,21 @@ const FREEZE = () => {
 };
 
 type Step = (page: Page) => Promise<void>;
+
+// Every painted frame of the journey, after load: whether the welcome screen shows and where the context menu is (a screen that flashes in
+// and out, or a menu painted at one place then another, within one interaction), consecutive repeats dropped.
+const FRAMES = () => {
+	const seen: string[] = [];
+	(window as unknown as { __frames: string[] }).__frames = seen;
+	const tick = () => {
+		const welcome = [...document.querySelectorAll('.welcome-screen-center')].some((el) => el.checkVisibility());
+		const menu = [...document.querySelectorAll('.context-menu')].find((el) => el.checkVisibility())?.getBoundingClientRect();
+		const frame = `welcome ${welcome ? 'shown' : 'hidden'}${menu ? `, menu at ${Math.round(menu.x)},${Math.round(menu.y)}` : ''}`;
+		if (seen.at(-1) !== frame) seen.push(frame);
+		requestAnimationFrame(tick);
+	};
+	requestAnimationFrame(tick);
+};
 const PANEL = '.selected-shape-actions';
 // The port writes the phone layout's toolbar and menu button too, hidden at this width: a control is the one shown.
 const press = (page: Page, selector: string) => page.locator(selector).locator('visible=true').first().click();
@@ -190,6 +205,10 @@ const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	[`${PHONE}a rectangle, Escape, then a long press on its edge`]: [key('r'), touchDrag(240, 300, 370, 450), key('Escape'), hold(240, 380)],
 	[`${PHONE}a rectangle, then two fingers pan`]: [key('r'), touchDrag(240, 300, 370, 450), touches([{ x: 270, y: 500 }, { x: 340, y: 500 }], [{ x: 270, y: 600 }, { x: 340, y: 600 }])],
 	'canvas right-click, context menu open': [rightClick(700, 300)],
+	'canvas right-click away from where the menu was captured': [rightClick(300, 500)],
+	'rectangle drawn, Backspace deletes it': [tool('rectangle'), drag(300, 300, 450, 420), key('Backspace')],
+	'rectangle drawn, Delete deletes it': [tool('rectangle'), drag(300, 300, 450, 420), key('Delete')],
+	'two rectangles, the second deleted with Backspace': [tool('rectangle'), drag(300, 300, 450, 420), tool('rectangle'), drag(600, 300, 750, 420), key('Backspace')],
 	'canvas right-click, Toggle grid from the context menu': [rightClick(700, 300), contextItem('gridMode')],
 	'rectangle drawn, right-click on its edge, Duplicate': [tool('rectangle'), drag(300, 450, 500, 600), click(1000, 700), rightClick(300, 525), contextItem('duplicateSelection')],
 	'rectangle drawn, right-click on its edge, Delete': [tool('rectangle'), drag(300, 450, 500, 600), rightClick(300, 525), contextItem('deleteSelectedElements')],
@@ -227,7 +246,7 @@ function differ(a: Buffer, b: Buffer): number {
 	return pixelmatch(pa.data, pb.data, null, pa.width, pa.height, { threshold: 0.1 });
 }
 
-async function run(url: string, steps: readonly Step[], phone: boolean, shot?: string): Promise<{ canvases: Record<string, Buffer>; storage: string | null; missing: number }> {
+async function run(url: string, steps: readonly Step[], phone: boolean, shot?: string): Promise<{ canvases: Record<string, Buffer>; storage: string | null; missing: number; frames: string }> {
 	const browser = await chromium.launch();
 	try {
 		const page = await browser.newPage(phone ? PHONE_CONTEXT : { viewport: SIZE, deviceScaleFactor: 1 });
@@ -236,6 +255,7 @@ async function run(url: string, steps: readonly Step[], phone: boolean, shot?: s
 		await page.waitForSelector('canvas.excalidraw__canvas.interactive');
 		await page.waitForTimeout(1500);
 		page.setDefaultTimeout(3000);
+		await page.evaluate(FRAMES);
 		let missing = 0;
 		for (const step of steps) {
 			// A control the page does not show is counted, and the journey goes on as a visitor would.
@@ -245,7 +265,8 @@ async function run(url: string, steps: readonly Step[], phone: boolean, shot?: s
 		await page.waitForTimeout(800);
 		if (shot) await page.screenshot({ path: shot });
 		const state = await page.evaluate(() => localStorage.getItem('excalidraw'));
-		return { canvases: await canvases(page), storage: state, missing };
+		const frames = (await page.evaluate(() => (window as unknown as { __frames: string[] }).__frames)).join(' -> ');
+		return { canvases: await canvases(page), storage: state, missing, frames };
 	} finally {
 		await browser.close();
 	}
@@ -285,15 +306,16 @@ for (const [name, steps] of Object.entries(JOURNEYS)) {
 	const preview = old.canvases.preview || port.canvases.preview ? (old.canvases.preview && port.canvases.preview ? differ(old.canvases.preview, port.canvases.preview) : 'missing') : null;
 	const strip = (s: string | null) => JSON.stringify(canonicalIds(JSON.parse(s ?? '[]') as Record<string, unknown>[]).map(({ id, updated, ...rest }) => rest));
 	const stored = strip(old.storage) === strip(port.storage) ? 'same' : `differs (${storedFields(old.storage, port.storage)})`;
-	if (diffs.some((d) => d !== 0) || (preview !== null && preview !== 0)) failed++;
+	const frames = old.frames === port.frames ? 'same' : `differ (original: ${old.frames}; port: ${port.frames})`;
+	if (diffs.some((d) => d !== 0) || (preview !== null && preview !== 0) || frames !== 'same') failed++;
 	const missing = `${old.missing}/${port.missing}`;
 	const shownPreview = preview === null ? '' : `, export preview ${preview}`;
-	rows.push(`| ${name} | ${diffs[0]} | ${diffs[1]}${shownPreview} | ${stored} | ${missing} |`);
-	console.log(`${name}: static ${diffs[0]}, interactive ${diffs[1]}${shownPreview}, stored elements ${stored}, controls missing (original/port) ${missing}`);
+	rows.push(`| ${name} | ${diffs[0]} | ${diffs[1]}${shownPreview} | ${stored} | ${missing} | ${frames} |`);
+	console.log(`${name}: static ${diffs[0]}, interactive ${diffs[1]}${shownPreview}, stored elements ${stored}, controls missing (original/port) ${missing}, frames ${frames}`);
 	if (diffs.some((d) => d !== 0)) {
 		await writeFile(join(out, `${slug}-static-original.png`), old.canvases.static!);
 		await writeFile(join(out, `${slug}-static-port.png`), port.canvases.static!);
 	}
 }
-console.log(`| Input | Static | Interactive | Stored elements (ids aside) | Controls missing (original/port) |\n| --- | --- | --- | --- | --- |\n${rows.join('\n')}`);
+console.log(`| Input | Static | Interactive | Stored elements (ids aside) | Controls missing (original/port) | Frames painted |\n| --- | --- | --- | --- | --- | --- |\n${rows.join('\n')}`);
 process.exitCode = failed ? 1 : 0;

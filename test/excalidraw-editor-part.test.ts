@@ -46,7 +46,7 @@ function editorWith(elements: number) {
 		interactive: { style: { cursor: '' } },
 		e: engine,
 		scene: { getElementsIncludingDeleted: () => Array.from({ length: elements }) },
-		state: { activeTool: { type: 'selection', locked: false, lastActiveTool: null }, selectedElementIds: { a: true }, selectedLinearElement: null },
+		state: { activeTool: { type: 'selection', locked: false, lastActiveTool: null }, preferredSelectionTool: { type: 'selection', initialized: true }, showWelcomeScreen: true, isLoading: false, zenModeEnabled: false, selectedElementIds: { a: true }, selectedLinearElement: null },
 		history: { isUndoStackEmpty: elements === 0, isRedoStackEmpty: true },
 		store: { scheduleCapture() {} },
 		toolChanged: () => showTool(ed as unknown as Editor),
