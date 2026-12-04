@@ -31,7 +31,7 @@ import { coords, ENGINE_NAMES, gridSize, setState, showDeclared, type Editor, ty
 import { restoreSaved, startSaving, startTabSync } from './storage.ts';
 import { canvasClick, canvasDoubleClick, enterKey, textDown } from './text.ts';
 import { followSystem, isThemeKey, showTheme, toggleTheme } from './theme.ts';
-import { followWelcome, welcomeBeforeStart, setActiveTool, showTool, toggleLock, toolForKey, TOOLS } from './toolbar.ts';
+import { setActiveTool, welcomeBeforeStart, showTool, toggleLock, toolForKey, TOOLS } from './toolbar.ts';
 import { showZoom, startViewport, zoom, zoomForKey } from './viewport.ts';
 
 export { toolForKey, TOOLS } from './toolbar.ts';
@@ -367,7 +367,6 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	startClipboard(ed);
 	followMainMenu(ed);
 	followPopups(ed);
-	followWelcome(ed);
 	followContextMenu(ed);
 	if (localStorage.getItem(e.STORAGE_KEYS.LOCAL_STORAGE_THEME) === 'system') followSystem(ed);
 	showState(ed);

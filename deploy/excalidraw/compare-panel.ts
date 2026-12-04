@@ -85,6 +85,13 @@ const zoomItem = (testId: string): Step => async (page) => {
 	await press(page, `[data-testid="${testId}"]`);
 };
 const type = (text: string): Step => (page) => page.keyboard.type(text);
+// A reload with what the page saved in browser storage; every frame of the new load is recorded from its first.
+const reload: Step = async (page) => {
+	await page.addInitScript(FRAMES);
+	await page.reload({ waitUntil: 'load' });
+	await page.waitForSelector('canvas.excalidraw__canvas.interactive');
+	await page.waitForTimeout(1500);
+};
 const move = (x: number, y: number): Step => (page) => page.mouse.move(x, y);
 const button = (text: string): Step => (page) => page.getByRole('button', { name: text, exact: true }).click();
 const THREE: readonly Step[] = [tool('rectangle'), drag(300, 300, 400, 400), tool('ellipse'), drag(460, 340, 560, 440), tool('diamond'), drag(700, 280, 820, 380), drag(250, 250, 850, 470)];
@@ -206,6 +213,13 @@ const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	[`${PHONE}a rectangle, then two fingers pan`]: [key('r'), touchDrag(240, 300, 370, 450), touches([{ x: 270, y: 500 }, { x: 340, y: 500 }], [{ x: 270, y: 600 }, { x: 340, y: 600 }])],
 	'canvas right-click, context menu open': [rightClick(700, 300)],
 	'canvas right-click away from where the menu was captured': [rightClick(300, 500)],
+	'rectangle drawn, then a reload: the saved scene, no welcome screen': [tool('rectangle'), drag(300, 300, 450, 420), reload],
+	'text written, then a reload': [tool('text'), click(500, 400), type('Owner text'), key('Escape'), reload],
+	'rectangle drawn, undo, redo': [tool('rectangle'), drag(300, 300, 450, 420), key('ControlOrMeta+z'), key('ControlOrMeta+Shift+z')],
+	'rectangle drawn, then each tool in turn and back to selection': [tool('rectangle'), drag(300, 300, 450, 420), tool('ellipse'), tool('text'), tool('hand'), tool('selection')],
+	'rectangle drawn, Help opened and closed by Escape': [tool('rectangle'), drag(300, 300, 450, 420), key('Escape'), key('?'), key('Escape')],
+	'rectangle drawn, the Library sidebar opened and closed': [tool('rectangle'), drag(300, 300, 450, 420), (page) => press(page, 'button.sidebar-trigger__label-element'), (page) => press(page, '[data-testid="sidebar-close"]')],
+	[`${PHONE}a rectangle by touch, then a reload`]: [tap('[data-testid="toolbar-rectangle"]'), touchDrag(100, 350, 250, 500), reload],
 	'rectangle drawn, Backspace deletes it': [tool('rectangle'), drag(300, 300, 450, 420), key('Backspace')],
 	'rectangle drawn, Delete deletes it': [tool('rectangle'), drag(300, 300, 450, 420), key('Delete')],
 	'two rectangles, the second deleted with Backspace': [tool('rectangle'), drag(300, 300, 450, 420), tool('rectangle'), drag(600, 300, 750, 420), key('Backspace')],
