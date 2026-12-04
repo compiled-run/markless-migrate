@@ -1,5 +1,6 @@
 // The editor's menus as convert captured them (main menu, Preferences, zoom menu, More tools): the Radix menu port opens them, their items
 // run the editor's actions, and what an item shows of the state is written into its captured nodes.
+import { closeFontPicker, openFontPicker } from './font-picker.ts';
 import { focusPicker } from './properties.ts';
 import { setState, type AppState, type Editor, type El } from './state.ts';
 import { appTheme } from './storage.ts';
@@ -204,6 +205,8 @@ export function followPopups(ed: Editor): void {
 			const toggle = trigger.querySelector('[data-testid="font-family-show-fonts"]');
 			toggle?.setAttribute('aria-pressed', String(open));
 			toggle?.classList.toggle('ToolIcon--checked', open);
+			if (type === 'fontFamily' && open && ed.state.openPopup !== type) openFontPicker(ed, trigger);
+			else if (type === 'fontFamily' && !open && ed.state.openPopup === type) closeFontPicker(ed);
 			// The picker focuses its chosen colour once it has rendered.
 			if (open) requestAnimationFrame(() => requestAnimationFrame(() => focusPicker(ed, trigger)));
 			if (open && ed.state.openPopup !== type) setState(ed, { openPopup: type });

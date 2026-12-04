@@ -1,5 +1,6 @@
 // actionProperties.tsx without its React panels: each action's `perform` as upstream writes it, on the engine's functions, and the
 // captured panel's controls read as the value their PanelComponent passes, with the panel showing the state as it renders it.
+import { closeLayer, layerOf } from '../layer.ts';
 import { runAction, type Action } from './menus.ts';
 import { isLive, showDeclared, type AppState, type Editor, type El, type Engine } from './state.ts';
 
@@ -395,7 +396,7 @@ const HEX = 'input.color-picker-input';
 const ARROWHEADS = [null, 'arrow', 'triangle', 'triangle_outline'] as const;
 
 /** The trigger of the captured popover the element sits in (any copy of it: every copy picks the same). */
-function popoverTrigger(el: Element): Element | null {
+export function popoverTrigger(el: Element): Element | null {
 	const key = el.closest(LAYER)?.getAttribute('data-mm-layer');
 	return key ? document.querySelector(`[data-mm-key="${CSS.escape(key)}"]`) : null;
 }
@@ -469,6 +470,30 @@ export function popoverInput(ed: Editor, target: Element): boolean {
 	if (target.value !== value.replace(/^#/, '')) target.value = value.replace(/^#/, '');
 	target.setAttribute('aria-invalid', String(invalid));
 	target.closest('.color-picker__input-label')?.classList.toggle('has-error', invalid);
+	return true;
+}
+
+/**
+ * A press on a panel popover's trigger while it is open closes it, as Radix Popover's trigger toggles it (the popover part finds the open
+ * popover by the trigger's aria-controls, which convert's capture left naming the original's id).
+ */
+export function popoverToggleClick(ed: Editor, target: Element): boolean {
+	const trigger = target.closest<HTMLElement>('[data-openpopup][aria-expanded="true"][data-mm-key]');
+	return trigger ? closePopover(ed, trigger) : false;
+}
+
+/** The open panel popover of this trigger closed; PropertiesPopover's onCloseAutoFocus: the editor focused unless an interactive element outside it is. */
+export function closePopover(ed: Editor, trigger: Element): boolean {
+	const key = trigger.getAttribute('data-mm-key');
+	const shown = key ? [...document.querySelectorAll<HTMLElement>(`[data-mm-layer="${CSS.escape(key)}"]`)].find((el) => !el.hidden) : undefined;
+	const layer = shown && layerOf(shown.firstElementChild ?? shown);
+	if (!layer) return false;
+	trigger.setAttribute('aria-expanded', 'false');
+	trigger.setAttribute('data-state', 'closed');
+	const active = document.activeElement;
+	const gone = !active || layer.nodes.some((node) => node.contains(active));
+	closeLayer(layer, true);
+	if (gone || !ed.e.isInteractive(active)) ed.container.focus();
 	return true;
 }
 

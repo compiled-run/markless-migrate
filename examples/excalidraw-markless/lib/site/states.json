@@ -980,5 +980,49 @@
 				}
 			}
 		]
+	},
+	{
+		"name": "library-comments-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Library",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "tab",
+					"name": "",
+					"nth": 2
+				}
+			}
+		]
+	},
+	{
+		"name": "library-presentation-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Library",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "tab",
+					"name": "",
+					"nth": 3
+				}
+			}
+		]
 	}
 ]

@@ -8,6 +8,7 @@ import { eraserDown } from './eraser.ts';
 import { applyForTool, keepCursor, setCursor } from './cursor.ts';
 import { finalize } from './finalize.ts';
 import { fontPickClick, showFontPicks, startFonts } from './fonts.ts';
+import { fontPickerKey, fontRowClick, fontPointer, fontSearchInput, showFontRows } from './font-picker.ts';
 import { notePointerType, refreshEditorInterface, showFormFactor } from './form-factor.ts';
 import { freedrawDown } from './freedraw.ts';
 import { gestureDown, gestureMove, gestureUp, newGesture, touchEnd, touchStart } from './gesture.ts';
@@ -18,7 +19,7 @@ import { consumesContextMenuEvent, panStart, startsPan } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
 import { actionForKey, extraToolsClick, fitForKey, followMainMenu, followPopups, menuClick, menuInput, runAction, showMenus, zoomToFit } from './menus.ts';
 import { paletteHover, paletteInput, palettePick, paletteKey } from './palette.ts';
-import { panelClick, panelInput, popoverClick, popoverInput, propertyActions, propertyForKey, selectionState, showProperties, showsFill } from './properties.ts';
+import { panelClick, panelInput, popoverClick, popoverToggleClick, popoverInput, propertyActions, propertyForKey, selectionState, showProperties, showsFill } from './properties.ts';
 import { phoneCanvasDown, phoneExtraToolsClick, phoneMainMenuClick, phoneMenuChosen, phoneMenuKey, phoneMenuPointerDown, phoneToolClick, showPhone } from './phone.ts';
 import { layout, paint } from './render.ts';
 import { showHint } from './hints.ts';
@@ -30,7 +31,7 @@ import { coords, ENGINE_NAMES, gridSize, setState, showDeclared, type Editor, ty
 import { restoreSaved, startSaving, startTabSync } from './storage.ts';
 import { canvasClick, canvasDoubleClick, enterKey, textDown } from './text.ts';
 import { followSystem, isThemeKey, showTheme, toggleTheme } from './theme.ts';
-import { followWelcome, setActiveTool, showTool, toggleLock, toolForKey, TOOLS } from './toolbar.ts';
+import { followWelcome, welcomeBeforeStart, setActiveTool, showTool, toggleLock, toolForKey, TOOLS } from './toolbar.ts';
 import { showZoom, startViewport, zoom, zoomForKey } from './viewport.ts';
 
 export { toolForKey, TOOLS } from './toolbar.ts';
@@ -313,6 +314,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 			if (ed.state !== ed.updated?.state || nonce !== ed.updated.nonce) {
 				ed.updated = { state: ed.state, nonce };
 				ed.save?.();
+				showFontRows(ed);
 			}
 			ed.frame ??= requestAnimationFrame(() => {
 				ed.frame = undefined;
@@ -377,6 +379,9 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		gestureMove(ed, event);
 		hover(ed, event);
 	});
+	// FontPickerListItem's onMouseMove and the popover's onPointerLeave.
+	document.addEventListener('pointermove', (event) => fontPointer(ed, event));
+	document.addEventListener('pointerout', (event) => fontPointer(ed, event));
 	document.addEventListener('pointerdown', (event) => {
 		contextMenuPointerDown(ed, event.target);
 		phoneMenuPointerDown(ed, event.target);
@@ -457,6 +462,7 @@ export function editor(load: () => Promise<Engine>): Part {
 			const interactive = container.querySelector<HTMLCanvasElement>(INTERACTIVE);
 			if (!canvas || !interactive) return;
 			starting.add(container);
+			welcomeBeforeStart(container);
 			void start(container, canvas, interactive, load);
 		},
 		click(target, event) {
@@ -464,6 +470,8 @@ export function editor(load: () => Promise<Engine>): Part {
 			if (contextEditor && (contextMenuClick(contextEditor, target) || phoneToolClick(contextEditor, target) || phoneExtraToolsClick(contextEditor, target) || phoneMainMenuClick(contextEditor, target))) return true;
 			if (contextEditor) phoneMenuChosen(contextEditor, target);
 			const popoverEditor = pageEditor(target);
+			if (popoverEditor && popoverToggleClick(popoverEditor, target)) return true;
+			if (popoverEditor && fontRowClick(popoverEditor, target)) return true;
 			if (popoverEditor && popoverClick(popoverEditor, target)) return true;
 			const panelEditor = editorOf(target);
 			if (panelEditor && fontPickClick(panelEditor, target)) return true;
@@ -527,12 +535,14 @@ export function editor(load: () => Promise<Engine>): Part {
 		},
 		input(target) {
 			const ed = pageEditor(target);
-			return ed ? languageInput(ed, target) || paletteInput(ed, target) || searchInput(ed, target) || popoverInput(ed, target) || panelInput(ed, target) || menuInput(ed, target) : false;
+			return ed ? fontSearchInput(ed, target) || languageInput(ed, target) || paletteInput(ed, target) || searchInput(ed, target) || popoverInput(ed, target) || panelInput(ed, target) || menuInput(ed, target) : false;
 		},
 		keydown(target, event) {
 			const linkEditor = editorOf(target);
 			if (linkEditor && linkKey(linkEditor, target, event)) return true;
 			if (linkEditor && searchKey(linkEditor, target, event)) return true;
+			const fontEditor = pageEditor(target);
+			if (fontEditor && fontPickerKey(fontEditor, target, event)) return true;
 			const ed = target.closest('.Modal') ? pageEditor(target) : undefined;
 			if (ed && paletteKey(ed, event)) return true;
 			if (ed === undefined || event.key !== 'Escape' || !dialogKey(ed, event)) return false;

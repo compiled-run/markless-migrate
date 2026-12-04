@@ -61,7 +61,23 @@ const WELCOME = '.welcome-screen-center, .welcome-screen-decor';
 export function showWelcome(ed: Editor): void {
 	const { state } = ed;
 	const on = !state.isLoading && state.showWelcomeScreen && state.activeTool.type === state.preferredSelectionTool.type && !state.zenModeEnabled && ed.scene.getElementsIncludingDeleted().length === 0;
-	for (const el of ed.container.querySelectorAll<HTMLElement>(WELCOME)) el.style.display = on ? '' : 'none';
+	for (const el of ed.container.querySelectorAll<HTMLElement>(WELCOME)) if (el.style.display !== (on ? '' : 'none')) el.style.display = on ? '' : 'none';
+}
+
+/**
+ * Before the engine has loaded: App keeps the welcome screen away while isLoading, and then shows it only for a scene with no element. The
+ * part's first code reads what that restore will read (excalidraw-app's importFromLocalStorage, under STORAGE_KEYS.LOCAL_STORAGE_ELEMENTS),
+ * so a saved scene hides the page's welcome screen before the engine arrives.
+ */
+export function welcomeBeforeStart(container: HTMLElement): void {
+	let saved: unknown = null;
+	try {
+		saved = JSON.parse(localStorage.getItem('excalidraw') ?? 'null');
+	} catch {
+		saved = null;
+	}
+	if (!Array.isArray(saved) || !saved.some((el) => el && typeof el === 'object' && !(el as { isDeleted?: boolean }).isDeleted)) return;
+	for (const el of container.querySelectorAll<HTMLElement>(WELCOME)) el.style.display = 'none';
 }
 
 /**
@@ -70,9 +86,11 @@ export function showWelcome(ed: Editor): void {
  */
 export function followWelcome(ed: Editor): void {
 	const inserted = (node: Node) => node instanceof Element && (node.matches(WELCOME) || node.querySelector(WELCOME) !== null);
+	// An arm rendered again may also write the captured attributes back on the nodes it kept.
+	const rewritten = (record: MutationRecord) => record.type === 'attributes' && record.target instanceof Element && record.target.matches(WELCOME);
 	new MutationObserver((records) => {
-		if (records.some((record) => [...record.addedNodes].some(inserted))) showWelcome(ed);
-	}).observe(ed.container, { childList: true, subtree: true });
+		if (records.some((record) => rewritten(record) || [...record.addedNodes].some(inserted))) showWelcome(ed);
+	}).observe(ed.container, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
 }
 
 /** The page's look of the tool: the chosen button pressed, the lock's state, the canvas cursor (AppCursor.applyForTool) and the welcome screen. */
