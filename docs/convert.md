@@ -164,7 +164,8 @@ is not followed by the copies: the part that changes it changes the copies too. 
 `[data-mm-layer][hidden], [data-mm-shown-with][hidden] { display: none !important; }`, appended to its stylesheet: the old
 page's own rules (`.editor .picker-pop { display: flex }`, matching now through the copies) would otherwise outrank the
 browser's `[hidden]` and show a closed layer, fetching its background images. A page without layers gets no rule. Inserted markup alike in several states (two tools showing one panel) is used once, and every copy
-is marked. The parts of the library the source renders are bound in inserted markup too (`data-mm-part`). Toggles inside
+is marked. Markup that several states insert at one place (a phone toolbar's own toggle and a declared state that presses
+it) is written there once, shown while any of those states is on. The parts of the library the source renders are bound in inserted markup too (`data-mm-part`). Toggles inside
 inserted markup are not captured yet: a change a control there makes is declared as a state that continues from another,
 with `after`, either a declared state's name or the control whose choice inserted the markup:
 
