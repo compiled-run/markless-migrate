@@ -1859,3 +1859,27 @@ it); Export image's preview stays a 20 px canvas (the Markless block above).
 declared states added, `library-comments-open` and `library-presentation-open`, so convert sees the images load); the Library
 panel (its menu in each situation, adding the selection, items, insert by click and drag, persistence); Live collaboration's
 session; the Stats panel; the language and save-timing rows.
+
+**Owner: the sidebar's promo tabs (7122c09d).** Each tab of the default sidebar is now a declared state of its own
+(`library-open`, and new: `library-comments-open`, `library-presentation-open`); the part shows the one `openSidebar.tab` names.
+Their images are named only by an inline style's CSS variable (`--image-source: url(/sidebar-comments-promo-light.jpg)`) and load
+only once a tab shows, so convert copied none of them (gap 7); `deploy/excalidraw/copy-state-assets.ts` copies the four (light and
+dark) byte for byte from the original's build, run after convert. All four tabs are now pixel-identical to the original's, with no
+request on the page failing on either side. Declared for the next steps, and captured: `stats-open` (the Stats panel, from the canvas
+menu), `library-with-selection` and `library-item-added` (the Library panel with a shape selected, and after the element menu's Add
+to library).
+
+**Does check report a missing image inside a tab panel? No.** In `src/check/journeys.ts` `openSession`, a step's `requests` keep
+only documents and fetch/xhr requests (`appRequest`), so an image is never among them, and the console handler drops "Failed to load
+resource" errors on the premise that the assets check reports them; the assets check looks at the page as loaded only. So the promo
+images answering 404 on the port at the tab-click steps (`click button "Library", then click tab #2`, `#3`) gave no row at all on
+e7fe4303. Gap 8: each step should record the app-origin subresources it made the page load that failed (a status of 400 or more, or
+`requestfailed`) and compare them with the original's.
+
+7. **Assets a declared state loads through a CSS variable are not copied** (convert copies what the original loaded during the page's
+   capture).
+8. **A failed subresource load during a step is reported nowhere** (above).
+
+**Live collaboration's session is not declared.** Capturing Start session would have convert's browser open a room on
+excalidraw.com's collaboration server and write the scene to its Firebase store (convert has no `--block`); that is a write to a
+third party's service and was not done without the owner's say.
