@@ -11,6 +11,15 @@ function hostSetState(ed: Editor, update: AppState | null | ((prev: AppState) =>
 	ed.repaint();
 }
 
+/**
+ * The container as AppViewport measures it: only the viewport UI that renders a box, as on the original. Convert's hidden phone
+ * copy of the toolbar and the box-less copies of a layer's ancestors carry the same data-viewport-ui and would read as a full-height bar.
+ */
+function measuredContainer(container: HTMLElement) {
+	const rendered = (selector: string) => [...container.querySelectorAll<HTMLElement>(selector)].filter((el) => el.getClientRects().length > 0);
+	return { getBoundingClientRect: () => container.getBoundingClientRect(), querySelectorAll: rendered, querySelector: (selector: string) => rendered(selector)[0] ?? null };
+}
+
 /** Gives the engine's app view what AppViewport and AppWheel read, and listens for the wheel, the pointer and Safari's gestures. */
 export function startViewport(ed: Editor): void {
 	const { e, host } = ed;
@@ -22,7 +31,7 @@ export function startViewport(ed: Editor): void {
 		pan: { isActive: () => ed.panning === true, flushMove: () => {} },
 		resetShouldCacheIgnoreZoomDebounced: e.debounce(() => hostSetState(ed, { shouldCacheIgnoreZoom: false }), 300),
 	});
-	host.viewport = new e.AppViewport(host, { getContainer: () => ed.container, getStylesPanelMode: () => 'full', isGestureActive: () => ed.gesture.pointers.size >= 2 || ed.panning === true });
+	host.viewport = new e.AppViewport(host, { getContainer: () => measuredContainer(ed.container), getStylesPanelMode: () => 'full', isGestureActive: () => ed.gesture.pointers.size >= 2 || ed.panning === true });
 	host.wheel = new e.AppWheel(host);
 	ed.container.addEventListener('wheel', host.wheel.handle, { passive: false });
 	const overscroll = (event: PointerEvent) => {

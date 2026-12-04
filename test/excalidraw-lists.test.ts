@@ -37,6 +37,7 @@ function editor(elements: Record<string, any>[] = []) {
 		measureText: (text: string) => ({ width: text.length * 10, height: 25 }),
 		DEFAULT_SIDEBAR: { name: 'default' },
 		CANVAS_SEARCH_TAB: 'search',
+		lodashDebounce: () => Object.assign(() => {}, { cancel() {} }),
 	};
 	const ed = {
 		container,

@@ -33,6 +33,7 @@ export {
 	FONT_FAMILY, DEFAULT_FONT_FAMILY, isFontMetadataAvailable, getFontFamilyString, IMAGE_RENDER_TIMEOUT, TOUCH_CTX_MENU_TIMEOUT, TAP_TWICE_TIMEOUT, FRAME_STYLE,
 } from '@excalidraw/common';
 export { default as throttle } from 'lodash.throttle';
+export { default as lodashDebounce } from 'lodash.debounce';
 export { pointFrom, pointDistance, pointRotateRads } from '@excalidraw/math';
 export { getDefaultAppState, updateActiveTool, clearAppStateForLocalStorage, resolveInputDevice } from '../../vendor/excalidraw/packages/excalidraw/appState.ts';
 export { restoreElements, restoreAppState } from '../../vendor/excalidraw/packages/excalidraw/data/restore.ts';

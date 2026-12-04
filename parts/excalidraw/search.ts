@@ -26,12 +26,13 @@ interface Search {
 	focusIndex: number | null;
 	searchedQuery: string | null;
 	lastSceneNonce: number | undefined;
-	timer: number;
+	/** handleSearch: lodash's debounce of the search, as SearchMenu makes it. */
+	handle?: ((query: string, focus: boolean) => void) & { cancel(): void };
 }
 const searches = new WeakMap<Editor, Search>();
 const searchOf = (ed: Editor): Search => {
 	let search = searches.get(ed);
-	if (!search) searches.set(ed, (search = { input: '', items: [], focusIndex: null, searchedQuery: null, lastSceneNonce: undefined, timer: 0 }));
+	if (!search) searches.set(ed, (search = { input: '', items: [], focusIndex: null, searchedQuery: null, lastSceneNonce: undefined }));
 	return search;
 };
 const isOpen = (ed: Editor) => ed.state.openSidebar?.name === ed.e.DEFAULT_SIDEBAR.name && ed.state.openSidebar?.tab === ed.e.CANVAS_SEARCH_TAB;
@@ -186,18 +187,18 @@ function setFocus(ed: Editor, search: Search, index: number | null): void {
 /** handleSearch: debounced, then the matches, the first one in view focused, the canvas highlights. */
 function search(ed: Editor, query: string, focus: boolean): void {
 	const state = searchOf(ed);
-	clearTimeout(state.timer);
-	state.timer = window.setTimeout(() => {
-		const found = findMatches(ed, query);
+	state.handle ??= ed.e.lodashDebounce((q: string, withFocus: boolean) => {
+		const found = findMatches(ed, q);
 		state.items = found.items;
-		state.searchedQuery = query;
+		state.searchedQuery = q;
 		state.lastSceneNonce = ed.scene.getSceneNonce();
-		if (focus) state.focusIndex = found.focusIndex;
+		if (withFocus) state.focusIndex = found.focusIndex;
 		syncSearchMatches(ed, state);
 		showRows(ed, state);
-		if (focus) focusMatch(ed, state);
+		if (withFocus) focusMatch(ed, state);
 		ed.repaint();
 	}, SEARCH_DEBOUNCE);
+	state.handle!(query, focus);
 }
 
 /** The rows for the query kept from the last opening, given before the sidebar shows. */
@@ -214,7 +215,7 @@ export function startSearch(ed: Editor): void {
 /** SearchMenu's unmount: the focus and the highlights cleared. */
 export function stopSearch(ed: Editor): void {
 	const state = searchOf(ed);
-	clearTimeout(state.timer);
+	state.handle?.cancel();
 	state.focusIndex = null;
 	state.searchedQuery = null;
 	state.lastSceneNonce = undefined;
