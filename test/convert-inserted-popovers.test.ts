@@ -98,10 +98,36 @@ after(async () => {
 test('a popover that mounted inside the panel a tool inserted is written at the end of the body inside copies of the elements it mounted under, so rules scoped to them still match', () => {
 	const layer = layers.find((l) => l.includes('>Arrow<'));
 	assert.ok(layer, `the Ends popover is a body layer: ${layers.join('\n')}`);
-	const chain = /<main class="editor theme-light" style="display: contents" data-mm-ancestor="">\s*<div class="props" style="display: contents" data-mm-ancestor="">\s*<section class="panel" style="display: contents" data-mm-ancestor="">\s*<div class="ends" style="display: contents" data-mm-ancestor="">\s*<div class="ends-pop"[^>]* hidden data-mm-layer="(mm-in-\w+)"/.exec(layer);
-	assert.ok(chain, `the editor, the panel holder, the panel and its row wrap the popover, without ids, focus or names of their own: ${layer}`);
+	const chain = /<main class="editor theme-light" style="display: contents" data-mm-ancestor="">\s*<div class="props" style="display: contents" data-mm-ancestor="">\s*<section class="panel" aria-label="Box" style="display: contents" data-mm-ancestor="">\s*<div class="ends" style="display: contents" data-mm-ancestor="">\s*<div class="ends-pop"[^>]* hidden data-mm-layer="(mm-in-\w+)"/.exec(layer);
+	assert.ok(chain, `the editor, the panel holder, the panel and its row wrap the popover, without ids or focus of their own, the panel keeping the name that makes it a region: ${layer}`);
 	assert.match(page, new RegExp(`<button [^>]*class="ends-trigger"[^>]*data-mm-key="${chain[1]}"`), "the Ends trigger names the layer");
 	assert.equal(layer.split('data-mm-ancestor').length, 5, 'each element it mounted under is copied once');
+});
+
+test("an open layer sits in the region its ancestors' copies name, and a closed one adds no landmark to the page", { timeout: 60_000 }, async () => {
+	const layer = layers.find((l) => l.includes('>Arrow<'))!;
+	const markup = layer.slice(layer.indexOf('<>') + 2, layer.lastIndexOf('</>'));
+	const browser = await chromium.launch();
+	try {
+		const p = await browser.newPage();
+		await p.setContent(`<!doctype html><style>${css}</style><body><main class="editor"><section class="panel" aria-label="Box"><button>Ends</button></section></main>${markup}</body>`);
+		const session = await p.context().newCDPSession(p);
+		const tree = async () => {
+			const { nodes } = (await session.send('Accessibility.getFullAXTree')) as { nodes: { nodeId: string; parentId?: string; ignored?: boolean; role?: { value?: string }; name?: { value?: string } }[] };
+			const byId = new Map(nodes.map((n) => [n.nodeId, n]));
+			const label = (n: (typeof nodes)[number]) => `${n.role?.value} "${n.name?.value ?? ''}"`;
+			const landmarks = nodes.filter((n) => !n.ignored && /^(main|region)$/.test(n.role?.value ?? '')).map(label);
+			const dialog = nodes.find((n) => !n.ignored && n.role?.value === 'dialog');
+			const holders: string[] = [];
+			for (let n = dialog && byId.get(dialog.parentId ?? ''); n; n = byId.get(n.parentId ?? '')) if (!n.ignored && /^(main|region)$/.test(n.role?.value ?? '')) holders.push(label(n));
+			return { landmarks, holders };
+		};
+		assert.deepEqual((await tree()).landmarks, ['main ""', 'region "Box"'], 'closed, the page has its own landmarks only');
+		await p.evaluate(() => ((document.querySelector('[data-mm-layer]') as HTMLElement).hidden = false));
+		assert.deepEqual((await tree()).holders, ['region "Box"', 'main ""'], 'open, the popover is in the panel region inside main, as on the old page');
+	} finally {
+		await browser.close();
+	}
 });
 
 test("a closed layer stays hidden inside its ancestors' copies though the page's rules through them set its display, and nothing in it is fetched until it opens", { timeout: 60_000 }, async () => {

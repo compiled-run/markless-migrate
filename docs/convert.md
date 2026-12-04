@@ -158,8 +158,11 @@ reached is written without the part (`data-mm-part`), never as a trigger that op
 into a container the page loaded with goes into that container; one that went into the inserted markup itself (a picker
 Radix renders where its trigger is, with no portal) is written at the end of the body, inside copies of the elements it
 mounted under, from the body's child down, so rules scoped to them (`.editor .panel .picker button`) still match. Each copy
-keeps its tag and attributes but its id, `tabindex`, `role` and `aria-*`, gets `display: contents` (it makes no box; the
-popover places itself) and is marked `data-mm-ancestor`. A class the page's script changes on the original (a theme class)
+keeps its tag and attributes but its id, `tabindex` and the `aria-*` that are not its name, gets `display: contents` (it
+makes no box; the popover places itself) and is marked `data-mm-ancestor`. Its `role` and name (`aria-label`,
+`aria-labelledby`, `aria-roledescription`) stay, so the open popover sits in the region or landmark that holds it on the
+old page; a copy with no open layer inside is `display: none`, out of the accessibility tree, so the page's landmarks at
+rest are its own. A class the page's script changes on the original (a theme class)
 is not followed by the copies: the part that changes it changes the copies too. A page with layers gets one rule,
 `[data-mm-layer][hidden], [data-mm-shown-with][hidden] { display: none !important; }`, appended to its stylesheet: the old
 page's own rules (`.editor .picker-pop { display: flex }`, matching now through the copies) would otherwise outrank the
