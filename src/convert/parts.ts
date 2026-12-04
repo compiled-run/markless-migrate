@@ -399,8 +399,8 @@ export function markupPorts(el: Element): string[] {
 	return PORTS.filter((p) => p.markup && markupLibraries.has(p.library) && p.markup(el)).map((p) => p.module);
 }
 
-/** Records the ports an element of the old page needs. Behaviour is bound once on the body, so no element gets attributes. */
-export function bindParts(el: Element, uses: PartUse[] | Set<string>): Binding | undefined {
+/** Records the ports an element of the old page needs. Behaviour is bound once on the body, so no element gets attributes. `keyed`: a bare trigger is named only with the key of a layer convert captured. */
+export function bindParts(el: Element, uses: PartUse[] | Set<string>, keyed = false): Binding | undefined {
 	const found = docsearchBinding(el, uses);
 	if (found) return found;
 	for (const module of markupPorts(el)) {
@@ -408,7 +408,7 @@ export function bindParts(el: Element, uses: PartUse[] | Set<string>): Binding |
 		else if (!uses.some((u) => u.part === module)) uses.push({ part: module, import: () => '' });
 	}
 	const s = slot(el);
-	if (!s) return bareBinding(el, uses);
+	if (!s) return keyed && attr(el, 'data-mm-key') === undefined ? undefined : bareBinding(el, uses);
 	if (!resolver) return undefined;
 	const candidates = narrow(el, resolver.candidates(s));
 	let placed = false;
