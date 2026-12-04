@@ -72,7 +72,7 @@ export interface Reveal {
 }
 
 /** A state that inserts markup: a declared state by name, or the choice a control makes (a tool of a palette, by signature at load). */
-export type StateOwner = { readonly state: string } | { readonly control: { readonly sig: string; readonly nth: number } };
+export type StateOwner = { readonly state: string } | { readonly control: { readonly sig: string; readonly nth: number }; readonly viewport?: string };
 
 /** An element inside what a state inserted: the element at load it went into, which of its children holds it, and the path below that child. */
 export interface InsideAt {
@@ -213,6 +213,24 @@ async function refind(page: Page, candidate: Candidate): Promise<ElementHandle<E
 	return handle.asElement() ?? undefined;
 }
 
+/** Where a press reaches the control: its centre, else the first point of its box no other element (a fixed toolbar) lies over. */
+async function reachable(el: ElementHandle<Element>): Promise<{ position?: { x: number; y: number } }> {
+	const position = await el
+		.evaluate((e) => {
+			const r = e.getBoundingClientRect();
+			const hits = (x: number, y: number) => {
+				const top = document.elementFromPoint(r.left + x, r.top + y);
+				return top !== null && (top === e || e.contains(top));
+			};
+			if (hits(r.width / 2, r.height / 2)) return undefined;
+			const steps = [0.5, 0.25, 0.75, 0.1, 0.9];
+			for (const fy of steps) for (const fx of steps) if (hits(r.width * fx, r.height * fy)) return { x: r.width * fx, y: r.height * fy };
+			return undefined;
+		})
+		.catch(() => undefined);
+	return position ? { position } : {};
+}
+
 /** Uses one control and records the subtrees its use added to the page. */
 export async function reveal(page: Page, candidate: Candidate): Promise<Revealed[] | string> {
 	await page.evaluate(() => {
@@ -308,8 +326,9 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 			return;
 		}
 		const button = candidate.action === 'click' ? 'left' : 'right';
-		await el.click({ button, trial: true, timeout: 2000 });
-		await el.click({ button, force: true, timeout: INPUT_MS });
+		const at = await reachable(el);
+		await el.click({ button, trial: true, timeout: 2000, ...at });
+		await el.click({ button, force: true, timeout: INPUT_MS, ...at });
 	};
 	await ready(el);
 	try {

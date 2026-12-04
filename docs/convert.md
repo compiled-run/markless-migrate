@@ -154,7 +154,10 @@ Markup a state inserts is used like the page's own. Convert turns on each choice
 whose inserted markup holds a control that holds content back (a colour picker's swatch with `aria-expanded="false"` in the
 panel a tool shows), on a fresh load, and uses each such control as the page's own are used. What it opens is written
 where it mounted, hidden until its part opens it, as a layer keyed `mm-in-<hash>`, and the control in the inserted markup
-carries that key as `data-mm-key`, so the part finds the layer whichever copy of the markup is shown. A popover portaled
+carries that key as `data-mm-key`, so the part finds the layer whichever copy of the markup is shown. A control whose
+centre lies under another element (a phone's fixed toolbar over a panel's last row) is pressed at the first point of its
+box the page hits it at, as a tap on what shows of it would. A library's trigger in inserted markup that no capture
+reached is written without the part (`data-mm-part`), never as a trigger that opens nothing. A popover portaled
 into a container the page loaded with goes into that container; one that went into the inserted markup itself (a picker
 Radix renders where its trigger is, with no portal) is written at the end of the body, inside copies of the elements it
 mounted under, from the body's child down, so rules scoped to them (`.editor .panel .picker button`) still match. Each copy
@@ -164,7 +167,8 @@ is not followed by the copies: the part that changes it changes the copies too. 
 `[data-mm-layer][hidden], [data-mm-shown-with][hidden] { display: none !important; }`, appended to its stylesheet: the old
 page's own rules (`.editor .picker-pop { display: flex }`, matching now through the copies) would otherwise outrank the
 browser's `[hidden]` and show a closed layer, fetching its background images. A page without layers gets no rule. Inserted markup alike in several states (two tools showing one panel) is used once, and every copy
-is marked. The parts of the library the source renders are bound in inserted markup too (`data-mm-part`). Toggles inside
+is marked. Markup that several states insert at one place (a phone toolbar's own toggle and a declared state that presses
+it) is written there once, shown while any of those states is on. The parts of the library the source renders are bound in inserted markup too (`data-mm-part`). Toggles inside
 inserted markup are not captured yet: a change a control there makes is declared as a state that continues from another,
 with `after`, either a declared state's name or the control whose choice inserted the markup:
 
@@ -199,6 +203,8 @@ A state only the phone layout reaches (a popover of the phone's own toolbar) nam
 points in that viewport's pixels, and what it changes is bound where the port writes the elements it changed: inside the
 phone copy (`data-mm-media="(max-width: ...)"`) for markup only the phone shows, on the page's own element for markup both
 widths show. Its `state(false)` and `mmstate` name are the page's like any other's; the part sets it on the phone only.
+What a phone copy's own toggle inserts is used the same way, with that choice made at the phone's size, and every copy of
+markup alike to it carries the keys its controls were captured with.
 Such a state neither continues from another (`after`), opens a popover first (`open`), nor is continued from. The
 controls inside what it inserts are used with it on at the phone's size, as a desktop state's are at the desktop's. It
 costs one page load at the phone's size, like a desktop state.

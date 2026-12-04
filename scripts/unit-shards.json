@@ -83,6 +83,8 @@
 		"test/convert-declared-states.test.ts": {"shard":2,"seconds":30},
 		"test/convert-viewport-copies.test.ts": {"shard":1,"seconds":75},
 		"test/convert-phone-radios.test.ts": {"shard":3,"seconds":40},
+		"test/convert-phone-inserted-once.test.ts": {"shard":3,"seconds":40},
+		"test/convert-phone-inserted.test.ts": {"shard":3,"seconds":40},
 		"test/convert-inserted-panel.test.ts": {"shard":3,"seconds":30},
 		"test/convert-inside-inserted.test.ts": {"shard":4,"seconds":30},
 		"test/convert-inserted-popovers.test.ts": {"shard":1,"seconds":25},

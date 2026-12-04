@@ -1981,8 +1981,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			side.catch(() => {});
 			// Controls inside the markup a toggle's choice or a declared state inserted, used with that state on.
 			const inner = side.then(async () => {
-				if (!reveal || !routes.includes(route) || !insertedOwners(facts.toggles ?? [], facts.states ?? []).length) return [];
-				const got = await record('reveals', captureInserted, browser, route, facts.toggles ?? [], facts.states ?? [], statesOn(declared, route), limit);
+				if (!reveal || !routes.includes(route) || !insertedOwners(facts.toggles ?? [], facts.states ?? [], facts.phoneToggles).length) return [];
+				const got = await record('reveals', captureInserted, browser, route, facts.toggles ?? [], facts.states ?? [], statesOn(declared, route), limit, facts.phoneToggles);
 				if (got.reveals.length || got.skipped.length) log(`inside inserted markup ${route} (${got.reveals.length} controls${got.skipped.length ? `; not used: ${got.skipped.join('; ')}` : ''})`);
 				if (got.reached) facts.reached = [...(facts.reached ?? []), ...got.reached];
 				return got.reveals;
@@ -2530,8 +2530,9 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const insideChanges = new Map<string, ReadonlyMap<string, InsideChange>>();
 	for (const route of prepared.keys()) {
 		const notes: string[] = [];
-		const marked = markInserted(toggled.get(route) ?? [], declaredRead.get(route) ?? [], (withinRead.get(route) ?? []).map((r) => ({ ...r, key: withinAliases.get(route)?.get(r.key) ?? r.key })), notes);
+		const marked = markInserted(toggled.get(route) ?? [], declaredRead.get(route) ?? [], (withinRead.get(route) ?? []).map((r) => ({ ...r, key: withinAliases.get(route)?.get(r.key) ?? r.key })), notes, phoneToggled.get(route));
 		if (toggled.has(route)) toggled.set(route, marked.groups);
+		if (phoneToggled.has(route)) phoneToggled.set(route, marked.phone);
 		if (declaredRead.has(route)) declaredRead.set(route, marked.states);
 		if (marked.changes.size) insideChanges.set(route, marked.changes);
 		for (const line of notes) log(`  ${route}: ${line}`);
@@ -2560,7 +2561,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 					const was = templatePorts.routes;
 					templatePorts.routes = [route];
 					const radio = phoneRadioName(x, taken, tops);
-					const binding = mergeBindings(mergeBindings(mergeBindings(bindParts(x, templatePorts), kids.get(x)), lists.within(route)(x)), radio ? { omit: ['name'], extra: [`name=${JSON.stringify(radio)}`] } : undefined);
+					const binding = mergeBindings(mergeBindings(mergeBindings(bindParts(x, templatePorts, true), kids.get(x)), lists.within(route)(x)), radio ? { omit: ['name'], extra: [`name=${JSON.stringify(radio)}`] } : undefined);
 					templatePorts.routes = was;
 					const id = insideChange(x);
 					if (id === undefined) return binding;
@@ -2588,7 +2589,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		templatePorts.plan('toggle');
 	}
 	let declaredCount = 0;
-	for (const [route, p] of prepared) declaredCount += declaredStates.add(route, p.root, declaredRead.get(route) ?? [], viewportLocator(p), emitHtml, (el) => mergeBindings(checkables.bind(el), switchPlan.bind(el)), (html, viewport) => emitInserted(route, viewport)(html), [...(insideChanges.get(route)?.values() ?? [])].map((c) => c.dependent.inside!.holder));
+	for (const [route, p] of prepared) declaredCount += declaredStates.add(route, p.root, declaredRead.get(route) ?? [], viewportLocator(p), emitHtml, (el) => mergeBindings(checkables.bind(el), switchPlan.bind(el)), (html, viewport) => emitInserted(route, viewport)(html), [...(insideChanges.get(route)?.values() ?? [])].map((c) => c.dependent.inside!.holder), (el, before, html, when) => checkables.join(el, before, html, when));
 	for (const line of declaredStates.notes) log(`  ${line}`);
 	if (declaredCount) log(`declared states on Markless state: ${declaredCount}`);
 	const charts = new ChartPlan();
