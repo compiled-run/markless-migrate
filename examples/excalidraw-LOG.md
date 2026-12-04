@@ -1530,3 +1530,143 @@ so neither red is the branch's.
 3. The save rows above that belong to missing features (Library, Sticky note, Live collaboration, lasso), and the panel
    rows that only differ under the full run's load.
 4. The font list; the colour shade states (#782).
+
+## 2026-12-03: main merged with #779, #782, #783 and #784; the context menus, shade rows, palette and Find on canvas results, and the phone toolbar
+
+**Main and the convert.** The branch took `origin/main` at `43dc136a`: right-click steps (#779), popovers inside inserted
+markup kept inside copies of their ancestors (#782), declared lists (#783) and phone copies with phone states (#784). `/`
+was converted again with the same command as before (original on 4560) and this time the output was kept. Nothing earlier
+was lost: every earlier declared state is recorded with the same number of changes as before (`link-open` 9,
+`find-on-canvas-open` 2, `rectangle-selected` 8 and so on), no state is dropped for changing the editor container's
+children, and the phone copies hold `App-bottom-bar` (the phone toolbar), `App-top-bar` and the welcome screen.
+
+What was declared, in `lib/site/states.json` (31 states now) and the new `lib/site/lists.json`:
+
+| Declaration | Steps | What convert recorded |
+| --- | --- | --- |
+| `canvas-context-menu-open` | right-click at (700, 300) | the canvas menu, in place (10 items) |
+| `shape-context-menu-open` | Rectangle, a drag, right-click on its edge at (300, 525) | the element menu (20 items) and the panel |
+| `rectangle-selected-background-shades` / `-stroke-shades` | after `rectangle-selected`, the picker open, Red / Blue | the row of shades in the picker's popover |
+| `phone-selection-open`, `phone-freedraw-open`, `phone-shapes-open`, `phone-linear-open` | at 390x844, one tap on Selection, Draw, Rectangle, Arrow | each ToolPopover, and for the last three the compact style panel the tool shows |
+| `phone-extra-tools-open`, `phone-main-menu-open` | at 390x844, a tap on More tools / the menu button | the phone dropdown and the phone main menu, in place |
+| list `command-palette-results` | after `command-palette-open` | 55 rows in 6 categories, an icon and shortcut per row |
+| list `find-on-canvas-results` | two texts typed, Find on canvas, "hel" typed (three hovers wait out the 350 ms debounce) | 2 rows under "Texts" |
+
+**What the port does with them** (all in `parts/excalidraw/`, copied byte for byte into the app):
+
+- `context-menu.ts`: the right-click (`handleCanvasContextMenu`) and `openContextMenu` choose the menu; `ContextMenu`'s items
+  are the captured ones, each hidden while its predicate fails (the z-order items on a phone, the link item for more than one
+  element, unlock-all without locked elements), separators shown only right after a shown item, the lock and link labels and
+  the preference checks written into the captured nodes. A press closes the menu and runs the item through the engine's own
+  action: paste (the system clipboard, then `pasteFromClipboard`), cut, copy, select all, the grid, snapping, arrow binding,
+  midpoints, zen and view mode, stats, copy and paste styles, the four z-order moves, flip, link, duplicate, lock and delete.
+  The menu is placed at the pointer as `Popover`'s `fitInViewport` places it and focused; Escape (through the deselect path,
+  as `syncActionResult` clears `contextMenu`) and a press outside close it. Locked elements are found under the pointer for
+  the menu (`includeLockedElements`). `actionFlip`, `actionSelectAll`, `actionStyles`, `actionElementLock`, the zen, view
+  and stats toggles hold no JSX and are now vendored (`deploy/excalidraw/vendor-engine.ts`, eight more entries, 469 files).
+- `hand.ts`: `AppPan`'s secondary-button session: a right press is a pan only past 5 px; released before that it is a
+  right-click, and the `contextmenu` that came with the press is swallowed and the menu opens on release, as upstream.
+- `properties.ts`: `ShadeList` for the Background and Stroke pickers: the shade state is on while the current colour is a
+  palette colour with shades, each shade button takes its colour, title (`red - 4`) and active mark, and a press applies
+  that shade through the colour action.
+- `palette.ts`: `CommandPalette`'s command table (the editor's actions, its own items and excalidraw-app's), each command's
+  label, category order, predicate and haystack, the `fuzzy` filter over `deburr`, the recent command first, the arrows,
+  Enter, a hover and a press (`mmpick`); the rows go to the list by `mmlist` before the dialog opens.
+- `search.ts`: `SearchMenu`'s `handleSearch` (lodash's debounce, as upstream), `getMatchPreview`, `getMatchedLines`, the
+  canvas highlights (`appState.searchMatches`), Enter and the arrows, a press on a result, and bringing a match into view.
+- `phone.ts`: `MobileToolbar`'s four `ToolPopover`s (a tap opens the popover and chooses the group's last tool, a second tap
+  or a press on the canvas closes it, the button pressed and named for the tool it shows), More tools and the main menu;
+  each phone state is set only while the phone copy is the one shown.
+- `viewport.ts`: `AppViewport` measures only viewport UI that renders a box. The hidden phone toolbar carries
+  `data-viewport-ui="bottom"` and measured as a bar as tall as the screen, so every fit (Find on canvas bringing a match
+  into view) zoomed to 10 %.
+- `toolbar.ts`: a tool button's icon carries no `aria-disabled`, as ToolButton renders it (the phone Text button looked
+  greyed out, see gap 3).
+
+**Known limit, Markless 0.15.** A declared list inside a state's markup keeps the rows it was first rendered with while it
+stays shown (the compiler bug fixed in an unreleased Markless PR). The palette and the search dispatch their rows before
+they open, so the first render is right, and dispatch again on every change, but the shown rows do not change: typing "rect"
+in the palette still shows all 55 rows (Enter runs Rectangle, the selection is right), and typing "hel" in Find on canvas
+shows no rows until the sidebar is closed and opened again, when both pages show the same two rows. Nothing closes and
+reopens either to hide this. Journeys affected: in check, the palette's and the search's typing rows; in compare-panel,
+none (with the clock frozen neither page runs the debounced search, and the palette journey compares the canvas after
+Enter).
+
+**Migrator gaps found, most important first.**
+
+1. **Hidden layers inside ancestor copies show.** `src/convert/index.ts` `underAncestors` (#782) writes a layer inside copies
+   of its ancestors so scoped rules match; the copies keep `.excalidraw` and the sidebar classes, so the old page's rules
+   for the layer (`.excalidraw .app-sidebar-promo-container { display: flex }`, the tooltip wrapper, the library sidebar)
+   now outrank the browser's `[hidden] { display: none }`. Six hidden layers are laid out below the fold at load: check
+   counts them in the accessibility tree (most of the 52 rendered rows: the library sidebar's text, "Keep sidebar open",
+   "Browse libraries"), and the two promo images (`/sidebar-comments-promo-light.jpg`,
+   `/sidebar-presentation-promo-light.jpg`) are fetched and answer 404 (2 assets rows): the original never fetches them,
+   so convert never copied them. A hidden layer should stay `display: none` whatever the page's rules say.
+2. **Controls inside phone copies and phone states are not used.** The phone main menu's trigger kept the phone capture's
+   React id (`radix-:re:`) and was not given the desktop trigger's layer, whose content is written inside the desktop copy
+   (hidden below 600 px). Declaring `phone-main-menu-open` captured the menu, but its Preferences submenu and the compact
+   style panel's Stroke and Background pickers inside the phone states are not captured (`docs/convert.md`: "the controls
+   inside what it inserts are not used yet"): most of the 80 phone tap rows left ("tap button Rectangle, then tap button
+   Stroke ... answers a mouse click but not a tap").
+3. **A phone copy element takes a desktop element's binding by its signature alone.** In the phone toolbar, the Text
+   button's icon (`div.ToolIcon__icon`, no text) is bound to the declared states the desktop Undo button's icon follows
+   (`aria-disabled` "true" until something is drawn). `toolbar.ts` now writes the attribute ToolButton renders, but the
+   binding should not be there.
+4. **The phone group buttons' icons.** A ToolPopover's button shows the group's last tool (the diamond after Diamond is
+   chosen); convert captured only the first tool's icon, so the port names the button right but shows the rectangle.
+   Convert's switcher variants (`switcherVariants`) do this for menus.
+5. **Menu items the capture did not show.** A declared state holds one snapshot, so the canvas menu has no Copy to
+   clipboard as PNG/SVG (there were no elements), no unlock-all, and the element menu has no Group, Ungroup, line editor or
+   text binding items. They show on the original when their predicates hold.
+6. Stale stylesheet copies: each convert writes `public/assets/index-*.used-<hash>.css` and leaves the previous ones (two
+   tracked and five new ones no page names were removed by hand).
+
+**Proof.** `deploy/excalidraw/compare-panel.ts` now runs 104 journeys (15 new: the canvas and element context menus with
+Toggle grid, Duplicate, Delete and Escape; the darkest red and lightest blue shades; the palette by key with "rect" and
+Enter, and Dark mode clicked; Find on canvas typed and a result clicked; on the phone, Rectangle then Diamond, Arrow then
+Line, Selection then a tap, More tools). Controls the port writes twice (desktop and phone) are clicked where shown.
+**100 match exactly** (84 of 89 before). The pen stroke on the phone is now exact (the phone toolbar is there). The four
+that differ are the old ones: Export image's preview (3, needs `scene/export.ts`) and the Code font on a rectangle holding
+text (no font row in that panel). Every new journey is exact (the panel and the probes ran on `ab23af6b`, before the
+one-line icon fix). Typecheck passes; unit tests: 2014, 2012 pass, 0 fail, 2 skipped (a new
+`test/excalidraw-lists.test.ts` covers the palette's rows and search, the search's previews and the context menu's
+separators and labels).
+
+**Check on `/`** (original on 4560, port on 4561, same `--block` list); drawing, the long section and page load on the port
+as pushed:
+
+| Section | Before | Now |
+| --- | --- | --- |
+| Drawing (`--only drawing --no-cache`) | same, 0 differ | same, 0 differ |
+| Widget probes (`--only probes`) | 33 | 16 (behaviour 7, a11y 6, css 2, rendered 1) |
+| Everything else but load (`--no-load --no-slow-network --no-probes --no-embeds --no-psi --no-waste --no-nav-timing`) | 681 | 588 |
+
+The 588 by dimension: behaviour 414 (490 before), a11y 66 (66), rendered 52 (43), css 16 (46), motion 16 (16), visual 10
+(10), responsiveness 7 (5), assets 6 (4), i18n 1 (1). Taps on phones went from 154 to 80. Largest groups, by the control a
+row starts from: the language list (138, a capture per locale), the Rectangle and Arrow panels' popover controls (54 and
+53), Live collaboration (38), phone taps on Rectangle (36, the compact panel's pickers, gap 2) and Text (16), the
+accessibility tree and visible text (30 and 22, mostly the hidden layers of gap 1), Sticky note (20), Text (20), Library (19
+and 10 on phones), the canvas background swatches (15).
+
+**Page load and slow network, run again for the first time since the first pass.** `--only load` measures page load, the
+slow-network cells and first-click waste together:
+
+- Page load (Lighthouse mobile, median of 5): score 55 -> 98, FCP 13.45 s -> 1.70 s, LCP 13.65 s -> 1.70 s, SI 13.66 s ->
+  2.40 s, TBT 99 ms -> 117 ms, CLS 0.000 -> 0.033. The CLS is the section's one red row (beyond the 0.02 allowed); the
+  layers of gap 1, laid out under the fold, are the likely cause and were not pinned down.
+- Slow network: 9 of 9 cells in 6.5 min (the first pass took 115 min). Chromium and Firefox give no old first-click
+  numbers in the section (`-`); `markless-migrate network` on the two pages, Chromium at Regular 3G, median of 5 cold
+  loads: first painted frame 25.82 s -> 2.19 s, LCP 25.78 s -> 2.17 s, first click answered 25.93 s -> 6.01 s, downloaded
+  by the answer 2313 kB -> 520 kB, JS executed by the answer 618 kB -> 138 kB. WebKit at Slow 4G: first click answered
+  1.01 s -> 0.28 s.
+- First-click waste (a warning, not red): 309 kB of brotli JavaScript before the first click answers, 276 kB of it never
+  ran (the engine's chunks).
+
+**Still missing, most important first.**
+
+1. Gap 1 (hidden layers inside ancestor copies) and gap 2 (controls inside phone copies and phone states), both in convert.
+2. The language list (138 rows: a capture per locale).
+3. The panel popover controls on the desktop (Rectangle 54, Arrow 53) and the features this port does not have (Live
+   collaboration, Library, Sticky note).
+4. The palette's and the search's live rows wait on the Markless release with the list fix.
+5. Export image's preview and buttons (crc-32), the font list, the menu items the captures did not show (gap 5).
