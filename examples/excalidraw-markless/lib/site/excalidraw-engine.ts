@@ -22,6 +22,7 @@ export {
 	newStickyNoteElement, getStickyNoteLayout, getStickyNoteMinSize,
 	handleFocusPointPointerDown, handleFocusPointDrag, handleFocusPointPointerUp, handleFocusPointHover, isSimpleArrow,
 	advanceDuplicatedListMarkers, applyListMarkerAdvances, isBindableElement,
+	getFrameArrowIdsToReattach, isBoundToElementNotIn, moveFrameArrows, removeArrowsWithoutEndInFrame, bindOrUnbindBindingElements, calculateFixedPointForNonElbowArrowBinding,
 } from '@excalidraw/element';
 export { Store, History, CaptureUpdateAction } from '@excalidraw/history';
 export {
@@ -35,6 +36,7 @@ export {
 	DEFAULT_ELEMENT_STROKE_COLOR_INDEX, DEFAULT_ELEMENT_BACKGROUND_COLOR_INDEX, getFormFactor, loadDesktopUIModePreference, MQ_RIGHT_SIDEBAR_MIN_WIDTH,
 	FONT_FAMILY, DEFAULT_FONT_FAMILY, isFontMetadataAvailable, getFontFamilyString, IMAGE_RENDER_TIMEOUT, TOUCH_CTX_MENU_TIMEOUT, TAP_TWICE_TIMEOUT, FRAME_STYLE,
 	DEFAULT_STICKY_NOTE_SIZE, isInteractive,
+	ELEMENT_TRANSLATE_AMOUNT, ELEMENT_SHIFT_TRANSLATE_AMOUNT,
 } from '@excalidraw/common';
 export { default as throttle } from 'lodash.throttle';
 export { default as lodashDebounce } from 'lodash.debounce';

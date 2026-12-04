@@ -12,12 +12,13 @@ function apply(ed: Editor, elements: readonly El[], state: Record<string, unknow
 }
 
 /** A new line or arrow released after a drag (actionFinalize called with the pointer-up event). */
-export function finalizeWithEvent(ed: Editor, event: PointerEvent, sceneCoords: { x: number; y: number }, hitBoundText = false): void {
+/** `after`: state the same update sets after the finalize's (React batches it with the action's result). */
+export function finalizeWithEvent(ed: Editor, event: PointerEvent, sceneCoords: { x: number; y: number }, hitBoundText = false, after: Record<string, unknown> = {}): void {
 	const { e, state, scene } = ed;
 	const editor = state.selectedLinearElement;
 	const elementsMap = scene.getNonDeletedElementsMap();
 	const element = editor && e.LinearElementEditor.getElement(editor.elementId, elementsMap);
-	if (!editor || !element) return finalize(ed);
+	if (!editor || !element) return finalize(ed, after);
 	const next = e.LinearElementEditor.handlePointerUp(event, editor, state, scene);
 	if (e.isBindingElement(element) && !editor.segmentMidPointHoveredCoords && !hitBoundText) {
 		const newArrow = !!state.newElement;
@@ -27,7 +28,7 @@ export function finalizeWithEvent(ed: Editor, event: PointerEvent, sceneCoords: 
 		const dragged = new Map(indices.map((index: number) => [index, { point: angleLocked ? element.points[index] : e.LinearElementEditor.createPointAt(element, elementsMap, sceneCoords.x - next.pointerOffset.x, sceneCoords.y - next.pointerOffset.y, grid) }]));
 		e.bindOrUnbindBindingElement(element, dragged, sceneCoords.x, sceneCoords.y, scene, state, { newArrow, altKey: event.altKey, angleLocked, gridSize: ed.host.getEffectiveGridSize() });
 	} else if (e.isLineElement(element) && editor.isEditing && !state.newElement && !e.isValidPolygon(element.points)) scene.mutateElement(element, { polygon: false });
-	if (next === editor) return finalize(ed);
+	if (next === editor) return finalize(ed, after);
 	const elements = scene.getElementsIncludingDeleted();
 	const tiny = element.points.length < 2 || e.isInvisiblySmallElement(element);
 	apply(ed, tiny ? elements.map((el: El) => (el.id === element.id ? e.newElementWith(el, { isDeleted: true }) : el)) : elements, {
@@ -37,11 +38,12 @@ export function finalizeWithEvent(ed: Editor, event: PointerEvent, sceneCoords: 
 		suggestedBinding: null,
 		newElement: null,
 		multiElement: null,
+		...after,
 	});
 }
 
 /** actionFinalize without an event: Escape or Enter while placing points, a closed loop, a click in the commit zone, the end of a stroke. */
-export function finalize(ed: Editor): void {
+export function finalize(ed: Editor, after: Record<string, unknown> = {}): void {
 	const { e, state, scene } = ed;
 	let elements = scene.getElementsIncludingDeleted();
 	const elementsMap = scene.getNonDeletedElementsMap();
@@ -83,5 +85,6 @@ export function finalize(ed: Editor): void {
 		frameToHighlight: null,
 		selectedElementIds: element && state.activeTool.locked !== true && type !== 'freedraw' ? { ...state.selectedElementIds, [element.id]: true } : state.selectedElementIds,
 		selectedLinearElement,
+		...after,
 	});
 }

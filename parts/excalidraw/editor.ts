@@ -108,6 +108,7 @@ function pointerDown(ed: Editor, event: PointerEvent): boolean {
 		};
 	}
 	ed.repaint();
+	if (session?.handled) return true;
 	const move = ed.e.throttleRAF((ev: PointerEvent) => {
 		ed.lastPointerMove = ev;
 		ed.host.lastPointerMoveEvent = ev;
@@ -129,7 +130,8 @@ function pointerDown(ed: Editor, event: PointerEvent): boolean {
 		setState(ed, { cursorButton: 'up' });
 		showTool(ed);
 		ed.repaint();
-		refreshHover(ed, ev);
+		// The pointer up reaches its hover refresh for the selection tool and the shapes; a line, a stroke, the eraser or text being edited returned before it.
+		if ((type === 'selection' || GENERIC.has(type)) && !ed.state.editingTextElement) refreshHover(ed, ev);
 	};
 	window.addEventListener('pointermove', move);
 	window.addEventListener('pointerup', up);
@@ -172,9 +174,25 @@ function hover(ed: Editor, event: PointerEvent): void {
 
 const isWritable = (t: Element) => (t instanceof HTMLElement && t.isContentEditable) || t.matches('input, textarea, select');
 
-/** actionDeleteSelected for whole elements: each selected one marked deleted, the selection cleared. */
+/** actionDeleteSelected: in the line editor, its selected points (none selected deletes nothing, all of them the line); else each selected element marked deleted, the selection cleared. */
 function deleteSelection(ed: Editor): void {
 	const { e, state } = ed;
+	const editor = state.selectedLinearElement;
+	if (editor?.isEditing) {
+		const line = e.LinearElementEditor.getElement(editor.elementId, ed.scene.getNonDeletedElementsMap());
+		const indices = editor.selectedPointsIndices;
+		if (!line || indices == null) return;
+		ed.store.scheduleAction(e.CaptureUpdateAction.IMMEDIATELY);
+		if (indices.length >= line.points.length) {
+			ed.scene.replaceAllElements(ed.scene.getElementsIncludingDeleted().map((el: El) => (el.id === line.id ? e.newElementWith(el, { isDeleted: true }) : el)));
+			setState(ed, { selectedLinearElement: null });
+		} else {
+			e.LinearElementEditor.deletePoints(line, ed.host, indices);
+			setState(ed, { selectedLinearElement: { ...editor, selectedPointsIndices: indices[0] > 0 ? [indices[0] - 1] : [0] } });
+		}
+		ed.repaint();
+		return;
+	}
 	if (!e.isSomeElementSelected(ed.scene.getNonDeletedElements(), state)) return;
 	ed.scene.replaceAllElements(ed.scene.getElementsIncludingDeleted().map((el: { id: string }) => (state.selectedElementIds[el.id] ? e.newElementWith(el, { isDeleted: true }) : el)));
 	ed.store.scheduleAction(e.CaptureUpdateAction.IMMEDIATELY);
@@ -217,6 +235,48 @@ function closeDropdownOf(item: Element): void {
 }
 
 /** App.tsx's onKeyDown for what this editor has: finalize (Escape, Enter), delete, deselect, the lock (Q) and the tool keys. */
+const ARROW_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+
+/** onKeyDown's arrow keys: the selection (with its bound text and frame children) moved a step, an arrow bound outside it left to its binding. */
+function nudge(ed: Editor, event: KeyboardEvent): boolean {
+	const { e, state, scene } = ed;
+	if (!ARROW_KEYS.has(event.key) || event.ctrlKey || event.metaKey || event.altKey || state.viewModeEnabled) return false;
+	const selected = scene.getSelectedElements({ selectedElementIds: state.selectedElementIds, includeBoundTextElement: true, includeElementsInFrames: true });
+	const ids = new Set(selected.map((el: El) => el.id));
+	const frameArrows = e.getFrameArrowIdsToReattach(selected);
+	const moved = selected.filter((el: El) => !e.isBindingElement(el) || frameArrows.has(el.id) || !e.isBoundToElementNotIn(el, ids));
+	const grid = ed.host.getEffectiveGridSize();
+	const step = (grid && (event.shiftKey ? e.ELEMENT_TRANSLATE_AMOUNT : grid)) || (event.shiftKey ? e.ELEMENT_SHIFT_TRANSLATE_AMOUNT : e.ELEMENT_TRANSLATE_AMOUNT);
+	const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
+	const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
+	for (const el of moved) {
+		if (frameArrows.has(el.id)) continue;
+		scene.mutateElement(el, { x: el.x + dx, y: el.y + dy }, { informMutation: false, isDragging: false });
+		e.updateBoundElements(el, scene, { simultaneouslyUpdated: moved, renderEnvironment: ed.host.renderEnvironment });
+	}
+	e.moveFrameArrows(frameArrows, { x: dx, y: dy }, scene, { renderEnvironment: ed.host.renderEnvironment });
+	e.removeArrowsWithoutEndInFrame(moved, scene.getNonDeletedElementsMap());
+	scene.triggerUpdate();
+	ed.repaint();
+	return true;
+}
+
+/** onKeyUp's arrow keys: the selected arrows bound or unbound where they now are, their fixed points set again. */
+function nudgeUp(ed: Editor, event: KeyboardEvent): void {
+	const { e, scene } = ed;
+	if (!ARROW_KEYS.has(event.key)) return;
+	e.bindOrUnbindBindingElements(scene.getSelectedElements(ed.state).filter(e.isArrowElement), scene, ed.state);
+	const map = scene.getNonDeletedElementsMap();
+	for (const arrow of scene.getSelectedElements(ed.state).filter(e.isSimpleArrow)) {
+		for (const end of ['start', 'end'] as const) {
+			const binding = arrow[`${end}Binding`];
+			if (binding) scene.mutateElement(arrow, { [`${end}Binding`]: { ...binding, ...e.calculateFixedPointForNonElbowArrowBinding(arrow, map.get(binding.elementId), end, map) } });
+		}
+	}
+	setState(ed, { suggestedBinding: null });
+	ed.repaint();
+}
+
 function keyDown(ed: Editor, event: KeyboardEvent): boolean {
 	const { e, state } = ed;
 	const key = event.key.toLowerCase();
@@ -259,7 +319,8 @@ function keyDown(ed: Editor, event: KeyboardEvent): boolean {
 		return true;
 	}
 	if (enterKey(ed, event)) return true;
-	if ((event.key === 'Delete' || event.key === 'Backspace') && e.isSomeElementSelected(ed.scene.getNonDeletedElements(), state)) {
+	if (nudge(ed, event)) return true;
+	if ((event.key === 'Delete' || event.key === 'Backspace') && (state.selectedLinearElement?.isEditing || e.isSomeElementSelected(ed.scene.getNonDeletedElements(), state))) {
 		ed.deleteSelection();
 		return true;
 	}
@@ -420,6 +481,10 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		const { name, key } = (event as CustomEvent<{ name: string; key: string }>).detail;
 		if (name === 'command-palette-results') palettePick(ed, key);
 		else if (name === 'find-on-canvas-results') searchPick(ed, key);
+	});
+	// App's onKeyUp, on the document as App listens.
+	document.addEventListener('keyup', (event) => {
+		if (!(event.target instanceof Element) || !isWritable(event.target)) nudgeUp(ed, event);
 	});
 	document.addEventListener('pointerup', (event) => {
 		pointerRemovedForMenu();

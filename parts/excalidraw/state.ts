@@ -19,7 +19,7 @@ export const ENGINE_NAMES = [
 	'KEYS', 'Store', 'History', 'CaptureUpdateAction', 'orderByFractionalIndex', 'isShallowEqual',
 	'restoreElements', 'restoreAppState', 'clearAppStateForLocalStorage', 'getNonDeletedElements', 'debounce', 'STORAGE_KEYS', 'SAVE_TO_LOCAL_STORAGE_TIMEOUT',
 	'updateBrowserStateVersion', 'DEFAULT_SIDEBAR', 'CANVAS_SEARCH_TAB', 'LIBRARY_SIDEBAR_TAB', 'THEME', 'MIME_TYPES', 'CODES',
-	'AppViewport', 'AppWheel', 'AppArrowText', 'handleFocusPointPointerDown', 'handleFocusPointDrag', 'handleFocusPointPointerUp', 'handleFocusPointHover', 'isSimpleArrow', 'advanceDuplicatedListMarkers', 'applyListMarkerAdvances', 'isBindableElement', 'getViewportForZoomWithScrollConstraints', 'getNormalizedZoom', 'ZOOM_STEP',
+	'AppViewport', 'AppWheel', 'AppArrowText', 'handleFocusPointPointerDown', 'handleFocusPointDrag', 'handleFocusPointPointerUp', 'handleFocusPointHover', 'isSimpleArrow', 'advanceDuplicatedListMarkers', 'applyListMarkerAdvances', 'isBindableElement', 'getFrameArrowIdsToReattach', 'isBoundToElementNotIn', 'moveFrameArrows', 'removeArrowsWithoutEndInFrame', 'bindOrUnbindBindingElements', 'calculateFixedPointForNonElbowArrowBinding', 'ELEMENT_TRANSLATE_AMOUNT', 'ELEMENT_SHIFT_TRANSLATE_AMOUNT', 'getViewportForZoomWithScrollConstraints', 'getNormalizedZoom', 'ZOOM_STEP',
 	't', 'getShortcutKey', 'getDateTime', 'isArrowElement', 'isTextBindableContainer', 'isFlowchartNodeElement',
 	'zoomToFitBounds', 'constrainScrollState', 'resolveInputDevice',
 	'actionToggleGridMode', 'actionToggleObjectsSnapMode', 'actionToggleArrowBinding', 'actionToggleMidpointSnapping', 'actionToggleShowHints',
@@ -68,6 +68,8 @@ export interface Press {
 
 /** A tool's answer to a press: what it does as the pointer moves and when it is released. */
 export interface Session {
+	/** The press was handled completely on pointer down (handleCanvasPointerDown returns): no move or release follows it. */
+	readonly handled?: boolean;
 	move?(event: PointerEvent, coords: { x: number; y: number }): void;
 	up?(event: PointerEvent): void;
 }

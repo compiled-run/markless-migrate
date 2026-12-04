@@ -4,7 +4,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import pixelmatch from 'pixelmatch';
-import { chromium, type Page } from 'playwright';
+import { chromium, type Browser, type Page } from 'playwright';
 import { PNG } from 'pngjs';
 
 const [oldUrl = 'http://127.0.0.1:4560/', newUrl = 'http://127.0.0.1:4561/', out = join(process.env.HOME ?? '.', 'reports/excalidraw-port')] = process.argv.slice(2);
@@ -33,6 +33,8 @@ const FREEZE = () => {
 };
 
 type Step = (page: Page) => Promise<void>;
+/** A checkpoint inside a journey: the scene and canvases are compared here as well as at the end. */
+const MARK: Step = async () => {};
 
 // Every painted frame of the journey, after load: whether the welcome screen shows and where the context menu is (a screen that flashes in
 // and out, or a menu painted at one place then another, within one interaction), consecutive repeats dropped.
@@ -186,7 +188,8 @@ const EDITS: Readonly<Record<string, readonly Step[]>> = {
 	'three shapes box-selected, resized together from a corner': [...THREE, drag(830, 468, 900, 540)],
 	'three shapes box-selected, rotated together': [...THREE, drag(540, 245, 640, 230)],
 };
-const UNDONE = Object.fromEntries(Object.entries(EDITS).flatMap(([name, steps]) => [[name, steps], [`${name}, then undone`, [...steps, key('ControlOrMeta+z')]], [`${name}, undone and redone`, [...steps, key('ControlOrMeta+z'), key('ControlOrMeta+Shift+z')]]]));
+const undoRedo = (steps: readonly Step[]): readonly Step[] => [...steps, MARK, key('ControlOrMeta+z'), MARK, key('ControlOrMeta+Shift+z')];
+const UNDONE = Object.fromEntries(Object.entries(EDITS).map(([name, steps]) => [`${name}; undone; redone`, undoRedo(steps)]));
 const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	...UNDONE,
 	'rectangle panel open, every property set, no drawing': [tool('rectangle'), pick('#e03131'), pick('#ffc9c9'), radio('stroke-width', 2), radio('strokeStyle', 1), radio('sloppiness', 0), radio('edges', 0), opacity(60)],
@@ -353,10 +356,19 @@ function differ(a: Buffer, b: Buffer): number {
 	return pixelmatch(pa.data, pb.data, null, pa.width, pa.height, { threshold: 0.1 });
 }
 
-async function run(url: string, steps: readonly Step[], phone: boolean, shot?: string): Promise<{ canvases: Record<string, Buffer>; storage: string | null; missing: number; frames: string }> {
-	const browser = await chromium.launch();
+interface Checkpoint {
+	readonly canvases: Record<string, Buffer>;
+	readonly storage: string | null;
+}
+const browsers = new Map<string, Promise<Browser>>();
+const browserFor = (side: string): Promise<Browser> => {
+	if (!browsers.has(side)) browsers.set(side, chromium.launch());
+	return browsers.get(side)!;
+};
+async function run(side: string, url: string, steps: readonly Step[], phone: boolean, shot?: string): Promise<{ checkpoints: Checkpoint[]; missing: number; frames: string }> {
+	const context = await (await browserFor(side)).newContext(phone ? PHONE_CONTEXT : { viewport: SIZE, deviceScaleFactor: 1 });
 	try {
-		const page = await browser.newPage(phone ? PHONE_CONTEXT : { viewport: SIZE, deviceScaleFactor: 1 });
+		const page = await context.newPage();
 		await page.addInitScript(FREEZE);
 		await page.goto(url, { waitUntil: 'load' });
 		await page.waitForSelector('canvas.excalidraw__canvas.interactive');
@@ -364,18 +376,26 @@ async function run(url: string, steps: readonly Step[], phone: boolean, shot?: s
 		page.setDefaultTimeout(3000);
 		await page.evaluate(FRAMES);
 		let missing = 0;
+		const checkpoints: Checkpoint[] = [];
+		const checkpoint = async () => {
+			await page.waitForTimeout(800);
+			checkpoints.push({ canvases: await canvases(page), storage: await page.evaluate(() => localStorage.getItem('excalidraw')) });
+		};
 		for (const step of steps) {
+			if (step === MARK) {
+				await checkpoint();
+				continue;
+			}
 			// A control the page does not show is counted, and the journey goes on as a visitor would.
 			await step(page).catch(() => missing++);
 			await page.waitForTimeout(120);
 		}
-		await page.waitForTimeout(800);
+		await checkpoint();
 		if (shot) await page.screenshot({ path: shot });
-		const state = await page.evaluate(() => localStorage.getItem('excalidraw'));
 		const frames = (await page.evaluate(() => (window as unknown as { __frames: string[] }).__frames)).join(' -> ');
-		return { canvases: await canvases(page), storage: state, missing, frames };
+		return { checkpoints, missing, frames };
 	} finally {
-		await browser.close();
+		await context.close();
 	}
 }
 
@@ -395,7 +415,7 @@ function canonicalIds(elements: Record<string, unknown>[]): Record<string, unkno
 function storedFields(a: string | null, b: string | null): string {
 	const [xs, ys] = [a, b].map((s) => canonicalIds(JSON.parse(s ?? '[]') as Record<string, unknown>[]));
 	if (xs!.length !== ys!.length) return `${xs!.length} elements -> ${ys!.length}`;
-	return xs!.flatMap((x, i) => Object.keys({ ...x, ...ys![i] }).filter((k) => k !== 'id' && k !== 'updated' && JSON.stringify(x[k]) !== JSON.stringify(ys![i]![k])).map((k) => `#${i} ${k} ${JSON.stringify(x[k])}->${JSON.stringify(ys![i]![k])}`)).join(', ');
+	return xs!.flatMap((x, i) => Object.keys({ ...x, ...ys![i] }).filter((k) => !['id', 'updated', 'version', 'versionNonce'].includes(k) && JSON.stringify(x[k]) !== JSON.stringify(ys![i]![k])).map((k) => `#${i} ${k} ${JSON.stringify(x[k])}->${JSON.stringify(ys![i]![k])}`)).join(', ');
 }
 
 // ONLY: a part of the journeys' names, or `edits` for the edits of existing elements and their undo and redo.
@@ -404,27 +424,58 @@ const shots = process.env.SHOTS !== '0';
 await mkdir(out, { recursive: true });
 const rows: string[] = [];
 let failed = 0;
-for (const [name, steps] of Object.entries(JOURNEYS)) {
-	if (only && (only === 'edits' ? !(name in UNDONE) : !name.includes(only))) continue;
+// version and versionNonce count the engine's mutations and random draws on the way, not what the scene holds.
+const strip = (s: string | null) => JSON.stringify(canonicalIds(JSON.parse(s ?? '[]') as Record<string, unknown>[]).map(({ id, updated, version, versionNonce, ...rest }) => rest));
+/** One journey on both sides at once, compared at each checkpoint: its table row and log line. */
+async function compare(name: string, steps: readonly Step[]): Promise<string> {
 	const slug = name.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
 	const phone = name.startsWith(PHONE);
-	const old = await run(oldUrl, steps, phone, shots ? join(out, `${slug}-original.png`) : undefined);
-	const port = await run(newUrl, steps, phone, shots ? join(out, `${slug}-port.png`) : undefined);
-	const diffs = ['static', 'interactive', ...(old.canvases.minimap || port.canvases.minimap ? ['minimap'] : [])].map((kind) => (old.canvases[kind] && port.canvases[kind] ? differ(old.canvases[kind]!, port.canvases[kind]!) : Number.POSITIVE_INFINITY));
-	const preview = old.canvases.preview || port.canvases.preview ? (old.canvases.preview && port.canvases.preview ? differ(old.canvases.preview, port.canvases.preview) : 'missing') : null;
-	const strip = (s: string | null) => JSON.stringify(canonicalIds(JSON.parse(s ?? '[]') as Record<string, unknown>[]).map(({ id, updated, ...rest }) => rest));
-	const stored = strip(old.storage) === strip(port.storage) ? 'same' : `differs (${storedFields(old.storage, port.storage)})`;
+	const [old, port] = await Promise.all([run('original', oldUrl, steps, phone, shots ? join(out, `${slug}-original.png`) : undefined), run('port', newUrl, steps, phone, shots ? join(out, `${slug}-port.png`) : undefined)]);
+	const marks = old.checkpoints.map((at, i) => {
+		const other = port.checkpoints[i]!;
+		const diffs = ['static', 'interactive', ...(at.canvases.minimap || other.canvases.minimap ? ['minimap'] : [])].map((kind) => (at.canvases[kind] && other.canvases[kind] ? differ(at.canvases[kind]!, other.canvases[kind]!) : Number.POSITIVE_INFINITY));
+		const preview = at.canvases.preview || other.canvases.preview ? (at.canvases.preview && other.canvases.preview ? differ(at.canvases.preview, other.canvases.preview) : 'missing') : null;
+		const stored = strip(at.storage) === strip(other.storage) ? 'same' : `differs (${storedFields(at.storage, other.storage)})`;
+		return { diffs, preview, stored, at, other };
+	});
 	const frames = old.frames === port.frames ? 'same' : `differ (original: ${old.frames}; port: ${port.frames})`;
-	if (diffs.some((d) => d !== 0) || (preview !== null && preview !== 0) || frames !== 'same') failed++;
+	if (marks.some(({ diffs, preview, stored }) => diffs.some((d) => d !== 0) || (preview !== null && preview !== 0) || stored !== 'same') || frames !== 'same') failed++;
 	const missing = `${old.missing}/${port.missing}`;
-	const shownPreview = preview === null ? '' : `, export preview ${preview}`;
-	rows.push(`| ${name} | ${diffs[0]} | ${diffs[1]}${shownPreview} | ${stored} | ${missing} | ${frames} |`);
-	const shownMinimap = diffs[2] === undefined ? '' : `, minimap ${diffs[2]}`;
-	console.log(`${name}: static ${diffs[0]}, interactive ${diffs[1]}${shownMinimap}${shownPreview}, stored elements ${stored}, controls missing (original/port) ${missing}, frames ${frames}`);
-	if (diffs.some((d) => d !== 0)) {
-		await writeFile(join(out, `${slug}-static-original.png`), old.canvases.static!);
-		await writeFile(join(out, `${slug}-static-port.png`), port.canvases.static!);
+	// With checkpoints, each column lists every checkpoint's value, separated by slashes.
+	const column = (pick: (mark: (typeof marks)[number]) => string) => marks.map(pick).join(' / ');
+	const staticCol = column(({ diffs }) => String(diffs[0]));
+	const interactiveCol = column(({ diffs, preview }) => `${diffs[1]}${preview === null ? '' : `, export preview ${preview}`}`);
+	const storedCol = column(({ stored }) => stored);
+	const minimapCol = marks.some(({ diffs }) => diffs[2] !== undefined) ? `, minimap ${column(({ diffs }) => String(diffs[2]))}` : '';
+	console.log(`${name}: static ${staticCol}, interactive ${interactiveCol}${minimapCol}, stored elements ${storedCol}, controls missing (original/port) ${missing}, frames ${frames}`);
+	for (const [i, { diffs, at, other }] of marks.entries()) {
+		const suffix = marks.length > 1 ? `-${i}` : '';
+		for (const [k, kind] of ['static', 'interactive'].entries()) {
+			if (diffs[k] === 0 || !at.canvases[kind] || !other.canvases[kind]) continue;
+			await writeFile(join(out, `${slug}${suffix}-${kind}-original.png`), at.canvases[kind]!);
+			await writeFile(join(out, `${slug}${suffix}-${kind}-port.png`), other.canvases[kind]!);
+		}
 	}
+	return `| ${name} | ${staticCol} | ${interactiveCol} | ${storedCol} | ${missing} | ${frames} |`;
 }
+const chosen = Object.entries(JOURNEYS).filter(([name]) => !only || (only === 'edits' ? name in UNDONE : name.includes(only)));
+// PARALLEL journeys run at once (each its two sides at once); the table keeps the journeys' order.
+const parallel = Number(process.env.PARALLEL ?? 4);
+const results = new Map<string, string>();
+// The clipboard is the machine's: journeys that copy, cut or paste run one at a time, after the rest.
+const usesClipboard = ([name]: [string, unknown]) => /\b(cop|cut|paste|clipboard)/i.test(name);
+for (const [batch, width] of [[chosen.filter((entry) => !usesClipboard(entry)), parallel], [chosen.filter(usesClipboard), 1]] as const) {
+	let next = 0;
+	await Promise.all(
+		Array.from({ length: width }, async () => {
+			while (next < batch.length) {
+				const [name, steps] = batch[next++]!;
+				results.set(name, await compare(name, steps));
+			}
+		}),
+	);
+}
+rows.push(...chosen.flatMap(([name]) => results.get(name) ?? []));
+for (const browser of browsers.values()) await (await browser).close();
 console.log(`| Input | Static | Interactive | Stored elements (ids aside) | Controls missing (original/port) | Frames painted |\n| --- | --- | --- | --- | --- | --- |\n${rows.join('\n')}`);
 process.exitCode = failed ? 1 : 0;

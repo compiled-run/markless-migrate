@@ -48,7 +48,7 @@ export function selectionDown(ed: Editor, event: PointerEvent, press: Press): Se
 		press.resize.offset = { x: ox, y: oy };
 	} else {
 		const linear = linearDown(ed, event, press);
-		if (linear === 'added') return {};
+		if (linear === 'added') return { handled: true };
 		if (linear !== 'focus') {
 			// The press's updates are one React batch: App's this.state still holds the selection from before it.
 			const before = ed.state.selectedElementIds;
@@ -177,9 +177,8 @@ function linearUp(ed: Editor, press: Press, event: PointerEvent): void {
 			return;
 		}
 		const next = e.LinearElementEditor.handlePointerUp(event, editor, ed.state, scene);
-		finalizeWithEvent(ed, event, sceneCoords, press.hit.arrowLabel);
-		// The finalize's state is merged after this check reads the state before it: the editor stays as handlePointerUp left it.
-		if (next !== editor) setState(ed, { selectedLinearElement: next, suggestedBinding: null });
+		// The editor as handlePointerUp left it is set in the finalize's own update (one React batch, one history entry).
+		finalizeWithEvent(ed, event, sceneCoords, press.hit.arrowLabel, next !== editor ? { selectedLinearElement: next, suggestedBinding: null } : {});
 		return;
 	}
 	if (editor.elbowed) {
@@ -282,8 +281,9 @@ function duplicateDragged(ed: Editor, press: Press, event: PointerEvent): void {
 	if (press.hit.element) press.hit.element = cloneOf(press.hit.element) ?? null;
 	press.hit.allHitElements = press.hit.allHitElements.flatMap((el) => cloneOf(el) ?? []);
 	press.drag.origin = e.viewportCoordsToSceneCoords(event, ed.state);
-	setState(ed, e.getSelectionStateForElements(duplicatedElements, scene.getNonDeletedElements(), ed.state));
 	scene.replaceAllElements(withIndices);
+	// The selection's updater runs once the scene holds the duplicates (and so their new groups).
+	setState(ed, e.getSelectionStateForElements(duplicatedElements, scene.getNonDeletedElements(), ed.state));
 	press.hit.advancedListMarkers = e.advanceDuplicatedListMarkers(duplicatedElements, scene, ed.host.renderEnvironment);
 	for (const el of duplicatedElements) press.originalElements.set(el.id, e.deepCopyElement(el));
 	for (const el of selected) if (e.isBindableElement(el) && el.boundElements?.some((other: { type: string }) => other.type === 'arrow')) e.updateBoundElements(el, scene, { renderEnvironment: ed.host.renderEnvironment });
