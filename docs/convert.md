@@ -151,7 +151,11 @@ Markup a state inserts is used like the page's own. Convert turns on each choice
 whose inserted markup holds a control that holds content back (a colour picker's swatch with `aria-expanded="false"` in the
 panel a tool shows), on a fresh load, and uses each such control as the page's own are used. What it opens is written
 where it mounted, hidden until its part opens it, as a layer keyed `mm-in-<hash>`, and the control in the inserted markup
-carries that key as `data-mm-key`, so the part finds the layer whichever copy of the markup is shown. A control whose
+carries that key as `data-mm-key`, so the part finds the layer whichever copy of the markup is shown. An element there that
+listens for the pointer arriving itself, with no ARIA mark (a tooltip wrapper whose `pointerenter` appends one tooltip to the
+body), is found by its listeners as `check` finds hover targets, hovered, and keyed the same way; only what its hover
+appended to the body is kept, never a change to the inserted markup itself. So every state that inserts markup is turned
+on once, whether or not that markup holds a marked control. A control whose
 centre lies under another element (a phone's fixed toolbar over a panel's last row) is pressed at the first point of its
 box the page hits it at, as a tap on what shows of it would. A library's trigger in inserted markup that no capture
 reached is written without the part (`data-mm-part`), never as a trigger that opens nothing. A popover portaled
