@@ -13,8 +13,9 @@ import { readDeclaredLists, type DeclaredList } from '../src/convert/declared-li
 import type { DeclaredState } from '../src/convert/declared-states.ts';
 import { learnBreakpoint, phoneCopies, viewportDiff, viewportsDiffer } from '../src/convert/viewport-copies.ts';
 
-const DESKTOP = '<nav class="bar"><a href="/docs">Docs</a><input id="q" aria-label="Find"><button type="button" class="tool" aria-pressed="false">Pen</button></nav>';
-const PHONE = '<div class="mobile-bar"><button type="button" aria-controls="drawer">Menu</button><div id="drawer"><label for="q">Search</label><input id="q"></div><button type="button" class="tool" aria-pressed="false">Pen</button><button type="button" class="more" aria-expanded="false">More</button></div>';
+const DESKTOP = '<nav class="bar"><a href="/docs">Docs</a><input id="q" aria-label="Find"><button type="button" class="tool" aria-pressed="false">Pen</button><button type="button" class="undo" aria-label="Undo"><div class="icon" aria-disabled="true"></div></button></nav>';
+// The Text button's icon signs like the Undo button's (a div with no text), and the menu button is only the phone's.
+const PHONE = '<div class="mobile-bar"><button type="button" aria-controls="drawer">Menu</button><div id="drawer"><label for="q">Search</label><input id="q"></div><button type="button" class="tool" aria-pressed="false">Pen</button><button type="button" class="text-tool" aria-label="Text"><div class="icon"></div></button><button type="button" class="phone-menu" aria-haspopup="menu" aria-expanded="false">Open menu</button><button type="button" class="more" data-open="false">More</button></div>';
 
 // `live` re-renders when the width crosses 600 px; otherwise the page reads its width once, at load.
 const page = (live: boolean) => `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Notes</title><style>body { margin: 0 } .bar, .mobile-bar { display: flex }</style></head><body>
@@ -29,16 +30,31 @@ document.addEventListener('click', (event) => {
 	const tool = event.target.closest('.tool');
 	if (tool) tool.setAttribute('aria-pressed', tool.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
 	const more = event.target.closest('.more');
-	if (more && more.getAttribute('aria-expanded') === 'false') {
-		more.setAttribute('aria-expanded', 'true');
-		more.insertAdjacentHTML('afterend', '<div class="tools"><span>Lasso</span></div>');
+	if (more && more.getAttribute('data-open') === 'false') {
+		more.setAttribute('data-open', 'true');
+		more.insertAdjacentHTML('afterend', '<div class="tools"><span>Lasso</span><button type="button" class="pick" aria-haspopup="dialog" aria-expanded="false">Colour</button></div>');
+	}
+	const pick = event.target.closest('.pick');
+	if (pick && pick.getAttribute('aria-expanded') === 'false') {
+		pick.setAttribute('aria-expanded', 'true');
+		document.body.insertAdjacentHTML('beforeend', '<div role="dialog" class="picker"><span>Red</span></div>');
+	}
+	const menu = event.target.closest('.phone-menu');
+	if (menu) {
+		const open = menu.getAttribute('aria-expanded') === 'true';
+		menu.setAttribute('aria-expanded', String(!open));
+		if (open) document.querySelector('.menu-popup')?.remove();
+		else document.body.insertAdjacentHTML('beforeend', '<div role="menu" class="menu-popup"><span role="menuitem">Export</span></div>');
 	}
 });
 let from;
 const board = document.querySelector('canvas');
 board.addEventListener('pointerdown', (event) => (from = event.clientX));
 board.addEventListener('pointerup', (event) => {
-	if (from !== undefined && Math.abs(event.clientX - from) > 10 && !q.matches) document.getElementById('top').insertAdjacentHTML('beforeend', '<p class="picked">1 shape selected</p>');
+	if (from !== undefined && Math.abs(event.clientX - from) > 10 && !q.matches) {
+		document.getElementById('top').insertAdjacentHTML('beforeend', '<p class="picked">1 shape selected</p>');
+		document.querySelector('.undo .icon').setAttribute('aria-disabled', 'false');
+	}
 	from = undefined;
 });
 ${live ? "q.addEventListener('change', render);" : ''}
@@ -64,7 +80,7 @@ const STATES: DeclaredState[] = [
 // A list of rows shown at load in markup both layouts share.
 const LISTS: DeclaredList[] = [{ name: 'notes', container: '.notes', row: '.note', key: 'title', fields: { title: { text: '.title' } } }];
 
-async function convertApp(origin: string, name: string, states: readonly DeclaredState[] = STATES, routes: readonly string[] = ['/'], lists: readonly DeclaredList[] = LISTS): Promise<{ app: string; page: string; css: string }> {
+async function convertApp(origin: string, name: string, states: readonly DeclaredState[] = STATES, routes: readonly string[] = ['/'], lists: readonly DeclaredList[] = LISTS): Promise<{ app: string; page: string; css: string; components: Map<string, string> }> {
 	const app = await mkdtemp(join(tmpdir(), name));
 	await mkdir(join(app, '.migrate'), { recursive: true });
 	await mkdir(join(app, 'lib', 'site'), { recursive: true });
@@ -83,17 +99,22 @@ async function convertApp(origin: string, name: string, states: readonly Declare
 		}
 	};
 	await read(join(app, 'public'));
-	return { app, page: out, css: css.join('\n') };
+	const components = new Map<string, string>();
+	for (const entry of await readdir(join(app, 'components', 'converted'), { recursive: true }).catch((): string[] => [])) if (entry.endsWith('.tsrx')) components.set(entry, await readFile(join(app, 'components', 'converted', entry), 'utf8'));
+	return { app, page: out, css: css.join('\n'), components };
 }
 
 let server: Server;
 let app: string;
 let out: string;
 let css: string;
+let written: string;
 before(async () => {
 	const served = await serve(page(true));
 	server = served.server;
-	({ app, page: out, css } = await convertApp(served.origin, 'viewport-copies-'));
+	let components: Map<string, string>;
+	({ app, page: out, css, components } = await convertApp(served.origin, 'viewport-copies-'));
+	written = [out, ...components.values()].join('\n');
 });
 after(async () => {
 	server.close();
@@ -119,12 +140,35 @@ test("the phone copy's ids that the desktop markup holds too are its own, with i
 	assert.match(out, /aria-controls="drawer"[^>]*>Menu/, 'an id only the copy holds keeps its name');
 });
 
-test('the toggle captured on the desktop markup is bound on the same control of the phone copy', () => {
+test("the phone copy's toggle is used at the phone's width and bound on its own state", () => {
 	const pens = out.split('>Pen</button>').slice(0, -1).map((before) => before.slice(before.lastIndexOf('<button')));
 	assert.equal(pens.length, 2, out);
-	const state = /aria-pressed=\{(\w+) \? "true" : "false"\}/.exec(pens[0]!)?.[1];
-	assert.ok(state, out);
-	assert.equal(pens[1], pens[0], 'both copies take the same binding');
+	const states = pens.map((pen) => /aria-pressed=\{(\w+) \? "true" : "false"\}/.exec(pen)?.[1]);
+	assert.ok(states[0] && states[1], out);
+	assert.notEqual(states[0], states[1], 'the phone toggle was observed at the phone width, so it carries a state of its own');
+});
+
+test("a phone copy's element never takes a desktop element's binding because the two sign alike", () => {
+	const undo = /<button type="button" class="undo" aria-label="Undo"><div class="icon"[^>]*>/.exec(out)?.[0];
+	assert.ok(undo && /aria-disabled=\{ds\d+/.test(undo), `the desktop icon follows the desktop state: ${out}`);
+	const text = /<button type="button" class="text-tool" aria-label="Text"><div class="icon"[^>]*>/.exec(out)?.[0];
+	assert.equal(text, '<button type="button" class="text-tool" aria-label="Text"><div class="icon">', out);
+});
+
+test('a control only the phone copy holds is used at the phone width and opens its own layer', () => {
+	const trigger = /<button type="button" class="phone-menu"[^>]*>/.exec(out)?.[0];
+	assert.ok(trigger, out);
+	const key = /data-mm-key="([^"]+)"/.exec(trigger)?.[1];
+	assert.ok(key, `the phone menu button names the layer it opens: ${trigger}`);
+	assert.match(written, new RegExp(`<div role="menu" class="menu-popup" hidden data-mm-layer=${JSON.stringify(key)} data-mm-viewport="mobile">`), written);
+});
+
+test("a control inside what a phone state inserts is used with that state on at the phone width", () => {
+	const pick = /<button[^>]*class="pick"[^>]*>Colour<\/button>/.exec(out)?.[0];
+	assert.ok(pick, out);
+	const key = /data-mm-key="([^"]+)"/.exec(pick)?.[1];
+	assert.ok(key, `the picker button inside the phone state names its layer: ${pick}`);
+	assert.match(written, new RegExp(`<div role="dialog" class="picker" hidden data-mm-layer=${JSON.stringify(key)} data-mm-viewport="mobile">`), written);
 });
 
 test('the page with both copies compiles', async () => {
@@ -184,13 +228,13 @@ test("a desktop state that adds a child beside a phone copy is kept, the copy no
 });
 
 test('a state declared at the phone viewport is captured there and bound inside the phone copy', () => {
-	const more = /<button type="button" class="more"[^>]*aria-expanded=\{(ds\d+) \? "true" : "false"\}/.exec(out);
+	const more = /<button type="button" class="more"[^>]*data-open=\{(ds\d+) \? "true" : "false"\}/.exec(out);
 	assert.ok(more, out);
 	const bar = out.slice(out.indexOf('class="mobile-bar"'), out.indexOf('class="bar"'));
-	assert.ok(bar.includes(`@if (${more[1]}) { <><div class="tools"><span>Lasso</span></div></> }`), bar);
+	assert.match(bar, new RegExp(`@if \\(${more[1]}\\) \\{ <><div class="tools"><span>Lasso</span><button[^>]*class="pick"`), bar);
 });
 
-test("a phone copy two pages share stays each page's own when its controls read the page's state", { timeout: 180_000 }, async () => {
+test("a phone copy two pages share holds its own toggle's state wherever it is written", { timeout: 180_000 }, async () => {
 	const icon = (k: number) => `<button type="button" aria-label="Shape ${k}"><svg viewBox="0 0 24 24"><path d="${Array.from({ length: 40 }, (_, i) => `L${(i * 7 + k) % 24} ${(i * 11 + k) % 24}`).join(' ')}"></path></svg></button>`;
 	const phoneBar = `<div class="phone-tools"><button type="button" class="tool" aria-pressed="false">Pen</button>${[1, 2, 3, 4, 5, 6].map(icon).join('')}</div>`;
 	const html = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Board</title></head><body>
@@ -207,12 +251,18 @@ q.addEventListener('change', render);
 render();
 </script></body></html>`;
 	const { server: two, origin } = await serve(html, ['/', '/two']);
-	const { app: shared, page } = await convertApp(origin, 'viewport-shared-', [], ['/', '/two'], []);
+	const { app: shared, page, components } = await convertApp(origin, 'viewport-shared-', [], ['/', '/two'], []);
 	try {
-		const pens = page.split('>Pen</button>').slice(0, -1).map((before) => before.slice(before.lastIndexOf('<button')));
-		assert.equal(pens.length, 2, page);
-		assert.match(pens[1]!, /aria-pressed=\{\w+ \? "true" : "false"\}/, page);
-		assert.equal(pens[1], pens[0], 'the copy reads the state the desktop control sets');
+		const files = new Map([['pages/index.tsrx', page], ...[...components].map(([name, source]) => [`components/converted/${name}`, source] as const)]);
+		const all = [...files.values()].join('\n');
+		const pens = [...all.matchAll(/<button type="button" class="tool" aria-pressed=\{(\w+) \? "true" : "false"\}/g)].map(([, state]) => state);
+		assert.equal(pens.length, 2, all);
+		assert.notEqual(pens[0], pens[1], all);
+		const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
+		for (const [filename, source] of files) {
+			const result = await compileTsrxModule({ filename, source, symbols: [] });
+			assert.deepEqual(collectTsrxModuleDiagnostics(result).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), [], `${filename} reads only state declared where it is written`);
+		}
 	} finally {
 		two.close();
 		await rm(shared, { recursive: true, force: true });

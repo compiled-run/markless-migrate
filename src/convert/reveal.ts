@@ -15,6 +15,7 @@ import { marksOf, missingMarks, type Mark, type Marked } from './marks.ts';
 import type { Limit } from './limit.ts';
 import { writeRecording } from './recording-file.ts';
 import { documentWords, newWords } from './reached-words.ts';
+import { underPaths } from './viewport-copies.ts';
 
 // What the old page's React tree knows of the content a gesture added, written on it before it is read.
 async function markAdded(page: Page): Promise<void> {
@@ -576,9 +577,10 @@ async function awaitMarks(page: Page, ids: readonly string[], selectors: readonl
 }
 
 /** Uses every control on a route that holds content back, on each viewport where it can be used, and records what each showed. */
-export async function captureReveals(browser: Browser, origin: string, route: string, dir: string, viewports: readonly Viewport[] = VIEWPORTS, extra: readonly (readonly [string, RevealAction])[] = [], pass: { readonly controls?: readonly (readonly [string, RevealAction])[]; readonly tag?: string; readonly dismiss?: boolean; readonly settled?: Readonly<Record<string, string>> } = {}, marks: readonly Mark[] = addedMarks(), taken: ReadonlySet<string> = new Set()): Promise<RevealCapture> {
+export async function captureReveals(browser: Browser, origin: string, route: string, dir: string, viewports: readonly Viewport[] = VIEWPORTS, extra: readonly (readonly [string, RevealAction])[] = [], pass: { readonly controls?: readonly (readonly [string, RevealAction])[]; readonly tag?: string; readonly dismiss?: boolean; readonly settled?: Readonly<Record<string, string>>; readonly phoneOwn?: readonly (readonly number[])[] } = {}, marks: readonly Mark[] = addedMarks(), taken: ReadonlySet<string> = new Set()): Promise<RevealCapture> {
 	const controls = pass.controls ?? CONTROLS;
-	const file = join(dir, `${key(`${pass.tag ?? ''}${route}`, extra)}.json`);
+	const phoneOwn = pass.phoneOwn ?? [];
+	const file = join(dir, `${key(`${pass.tag ?? ''}${phoneOwn.length ? `phone-own:${JSON.stringify(phoneOwn)}:` : ''}${route}`, extra)}.json`);
 	const cached = await readFile(file, 'utf8').then((text) => JSON.parse(text) as RevealCapture, () => undefined);
 	// Stored before an incomplete capture was refused, a control lost on a reload was kept among the skips.
 	if (cached && cached.route === route && !cached.lost?.length && !cached.oneViewport?.length && !cached.skipped.some((s) => s.endsWith(LOST))) {
@@ -604,8 +606,10 @@ export async function captureReveals(browser: Browser, origin: string, route: st
 	const failed = new Map<string, string>();
 	let hidden = true;
 	for (const viewport of viewports) {
-		// A control another viewport could not show is the only reason to load the page again at this one.
-		if (!hidden) break;
+		// A control another viewport could not show, or markup only the phone holds, is the only reason to load the page again at this one.
+		const own = viewport.isMobile && phoneOwn.length > 0;
+		if (!hidden && !own) break;
+		const all = hidden;
 		hidden = false;
 		const load = () => fresh(browser, origin, route, viewport, pass.dismiss);
 		let open = await load();
@@ -620,7 +624,12 @@ export async function captureReveals(browser: Browser, origin: string, route: st
 			let current = found;
 			let waited = false;
 			for (const first of found) {
-				if (!first.visible || done.has(first.key)) continue;
+				const ownHere = own && underPaths(phoneOwn, first.path);
+				if (!first.visible || !(all || ownHere)) continue;
+				if (done.has(first.key)) {
+					if (ownHere && !all && !taken.has(first.key)) skipped.push(`${first.key} (${viewport.name}): a control of the phone's own markup with the key of one used at another viewport`);
+					continue;
+				}
 				let candidate = current === found ? first : foundAgain(current, first);
 				if (!candidate?.visible && current !== found && !waited) {
 					waited = true;
@@ -718,14 +727,14 @@ export interface ListedControls {
 }
 
 /** Every pass over one route's controls (ARIA-marked, listed, child-rendered hovers, listed openers, scroll areas), joined. */
-export async function captureRouteReveals(browser: Browser, origin: string, route: string, dir: string, options: ListedControls & { readonly settled?: Readonly<Record<string, string>> } = {}, limit: Limit = (task) => task()): Promise<RevealCapture> {
+export async function captureRouteReveals(browser: Browser, origin: string, route: string, dir: string, options: ListedControls & { readonly settled?: Readonly<Record<string, string>>; readonly phoneOwn?: readonly (readonly number[])[] } = {}, limit: Limit = (task) => task()): Promise<RevealCapture> {
 	const failed = (error: Error): RevealCapture => ({ route, reveals: [], skipped: [`the route: ${error.message.split('\n')[0]}`] });
 	// A listed control with routes is the site's on those routes only.
 	const extra = (options.extra ?? []).filter(([, , only]) => !only || new RegExp(only).test(route)).map(([selector, action]) => [selector, action] as const);
 	const opens = (options.opens ?? []).filter((o) => !o.routes || new RegExp(o.routes).test(route)).map((o) => [o.selector, 'click'] as const);
 	// Each pass loads the page afresh, so the passes run at once, each in a slot of `limit`; the wide screen's and the
 	// dismissed dialog's passes need the keys the ARIA-marked and listed controls found.
-	const pass = (viewports: readonly Viewport[], extraOf: readonly (readonly [string, RevealAction])[], tagged?: { readonly controls: readonly (readonly [string, RevealAction])[]; readonly tag: string; readonly dismiss?: boolean }, marks?: readonly Mark[], taken?: ReadonlySet<string>) => limit(() => captureReveals(browser, origin, route, dir, viewports, extraOf, { ...tagged, settled: options.settled }, marks, taken)).catch(failed);
+	const pass = (viewports: readonly Viewport[], extraOf: readonly (readonly [string, RevealAction])[], tagged?: { readonly controls: readonly (readonly [string, RevealAction])[]; readonly tag: string; readonly dismiss?: boolean }, marks?: readonly Mark[], taken?: ReadonlySet<string>) => limit(() => captureReveals(browser, origin, route, dir, viewports, extraOf, { ...tagged, settled: options.settled, ...(options.phoneOwn?.length ? { phoneOwn: options.phoneOwn } : {}) }, marks, taken)).catch(failed);
 	const [first, child, opened, scroll] = await Promise.all([
 		(async () => {
 			const [own, listed] = await Promise.all([
