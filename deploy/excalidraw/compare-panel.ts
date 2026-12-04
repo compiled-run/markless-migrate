@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import pixelmatch from 'pixelmatch';
 import { chromium, type Browser, type Page } from 'playwright';
 import { PNG } from 'pngjs';
+import { ROWS, type Fixture, type Row } from './inventory.ts';
 
 const [oldUrl = 'http://127.0.0.1:4560/', newUrl = 'http://127.0.0.1:4561/', out = join(process.env.HOME ?? '.', 'reports/excalidraw-port')] = process.argv.slice(2);
 const SIZE = { width: 1280, height: 800 };
@@ -209,6 +210,7 @@ const EDITS: Readonly<Record<string, readonly Step[]>> = {
 	'three shapes box-selected, resized together from a corner': [...THREE, drag(830, 468, 900, 540)],
 	'three shapes box-selected, rotated together': [...THREE, drag(540, 245, 640, 230)],
 };
+const undoRedo = (steps: readonly Step[]): readonly Step[] => [...steps, MARK, key('ControlOrMeta+z'), MARK, key('ControlOrMeta+Shift+z')];
 const SCENE_FILE = join(import.meta.dirname, 'fixtures/scene.excalidraw');
 const exportButton = (i: number): Step => (page) => page.locator('.ImageExportModal__settings__buttons__button').locator('visible=true').nth(i).click();
 // Files out and in: each download compared with the original's, each opened file's scene compared after it loads.
@@ -225,11 +227,60 @@ const FILES: Readonly<Record<string, readonly Step[]>> = {
 	'empty canvas, the welcome screen Open, a saved scene chosen': [choosing(SCENE_FILE, (page) => press(page, '.welcome-screen-menu-item:has-text("Open")'))],
 	'a scene opened from a file, then undone and redone': [choosing(SCENE_FILE, menuItem('load-button')), MARK, key('ControlOrMeta+z'), MARK, key('ControlOrMeta+Shift+z')],
 };
-const undoRedo = (steps: readonly Step[]): readonly Step[] => [...steps, MARK, key('ControlOrMeta+z'), MARK, key('ControlOrMeta+Shift+z')];
+const FIXTURES: Readonly<Record<Fixture, readonly Step[]>> = {
+	empty: [],
+	rectangle: [tool('rectangle'), drag(400, 300, 640, 480)],
+	label: [tool('rectangle'), drag(400, 300, 640, 480), key('Enter'), type('Hello'), key('Escape')],
+	text: [tool('text'), click(500, 400), type('Hello'), key('Escape')],
+	arrow: [tool('arrow'), drag(400, 300, 640, 420)],
+	line: [tool('line'), drag(400, 300, 640, 420)],
+	freedraw: [tool('freedraw'), drag(400, 300, 640, 480), key('Escape')],
+	two: [tool('rectangle'), drag(300, 300, 400, 400), tool('rectangle'), drag(500, 300, 600, 400), drag(250, 250, 650, 450)],
+	group: [tool('rectangle'), drag(300, 300, 400, 400), tool('rectangle'), drag(500, 300, 600, 400), drag(250, 250, 650, 450), key('ControlOrMeta+g')],
+	locked: [tool('rectangle'), drag(400, 300, 640, 480), key('ControlOrMeta+Shift+l')],
+	sticky: [key('Escape'), key('n'), click(600, 400), key('Escape')],
+};
+// Where the context menu is opened for each fixture: on the selection, or on the empty canvas.
+const MENU_AT: Readonly<Record<Fixture, readonly [number, number]>> = { empty: [1000, 650], rectangle: [520, 390], label: [520, 390], text: [515, 412], arrow: [520, 360], line: [520, 360], freedraw: [520, 390], two: [350, 350], group: [350, 350], locked: [400, 390], sticky: [600, 400] };
+const THEN: Readonly<Record<NonNullable<Row['then']>, readonly Step[]>> = {
+	draw: [drag(700, 200, 900, 350)],
+	click: [click(520, 390)],
+	type: [type('Typed'), key('Escape')],
+	text: [click(800, 250), type('Typed'), key('Escape')],
+	link: [type('excalidraw.com'), key('Enter')],
+	find: [type('Hello')],
+	erase: [drag(380, 390, 420, 390)],
+	'drag-selection': [drag(250, 250, 700, 520)],
+	pan: [drag(700, 600, 500, 500)],
+};
+const paletteRun = (label: string): Step => async (page) => {
+	await page.keyboard.press('ControlOrMeta+/');
+	await page.keyboard.type(label);
+	await page.waitForTimeout(200);
+	await page.keyboard.press('Enter');
+};
+const menuRun = (fixture: Fixture, label: string): Step => async (page) => {
+	const [x, y] = MENU_AT[fixture];
+	await page.mouse.click(x, y, { button: 'right' });
+	if (!label) return;
+	await page.locator('.context-menu li').filter({ hasText: label }).locator('visible=true').first().click();
+};
+/** The inventory's rows the panel runs from their data: the fixture, then the keys, palette entry or menu item, then what follows. */
+const inventoryJourney = (row: Row): readonly Step[] | undefined => {
+	if (row.journey || row.reason || !row.fixture) return undefined;
+	const action = row.keys ? row.keys.map(key) : row.palette !== undefined ? [paletteRun(row.palette)] : row.menu !== undefined ? [menuRun(row.fixture, row.menu)] : undefined;
+	return action && undoRedo([...FIXTURES[row.fixture], ...action, ...(row.then ? THEN[row.then] : [])]);
+};
+const inventoryName = (row: Row): string => `${row.source}: ${row.name}`;
+const INVENTORY = Object.fromEntries(ROWS.flatMap((row) => {
+	const steps = inventoryJourney(row);
+	return steps ? [[inventoryName(row), steps]] : [];
+}));
 const UNDONE = Object.fromEntries(Object.entries(EDITS).map(([name, steps]) => [`${name}; undone; redone`, undoRedo(steps)]));
 const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	...UNDONE,
 	...FILES,
+	...INVENTORY,
 	'rectangle panel open, every property set, no drawing': [tool('rectangle'), pick('#e03131'), pick('#ffc9c9'), radio('stroke-width', 2), radio('strokeStyle', 1), radio('sloppiness', 0), radio('edges', 0), opacity(60)],
 	'rectangle, every captured shape property, draw': [tool('rectangle'), pick('#e03131'), pick('#ffc9c9'), radio('stroke-width', 2), radio('strokeStyle', 1), radio('sloppiness', 0), radio('edges', 0), opacity(60), drag(400, 300, 640, 480)],
 	'rectangle, every shape property, draw': [tool('rectangle'), pick('#e03131'), pick('#ffc9c9'), fill('cross-hatch'), radio('stroke-width', 2), radio('strokeStyle', 1), radio('sloppiness', 0), radio('edges', 0), opacity(60), drag(400, 300, 640, 480)],
@@ -481,7 +532,7 @@ function storedFields(a: string | null, b: string | null): string {
 	return xs!.flatMap((x, i) => Object.keys({ ...x, ...ys![i] }).filter((k) => !['id', 'updated', 'version', 'versionNonce'].includes(k) && JSON.stringify(x[k]) !== JSON.stringify(ys![i]![k])).map((k) => `#${i} ${k} ${JSON.stringify(x[k])}->${JSON.stringify(ys![i]![k])}`)).join(', ');
 }
 
-// ONLY: a part of the journeys' names, `edits` for the edits of existing elements (each undone and redone), or `files` for files out and in.
+// ONLY: a part of the journeys' names, `edits` for the edits of existing elements (each undone and redone), `files` for files out and in, or `inventory` for the original's inventory rows run from their data.
 const only = process.env.ONLY;
 const shots = process.env.SHOTS !== '0';
 await mkdir(out, { recursive: true });
@@ -523,7 +574,7 @@ async function compare(name: string, steps: readonly Step[]): Promise<string> {
 	}
 	return `| ${name} | ${staticCol} | ${interactiveCol} | ${storedCol} | ${missing} | ${frames}${files === 'none' ? '' : `, files ${files}`} |`;
 }
-const chosen = Object.entries(JOURNEYS).filter(([name]) => !only || (only === 'edits' ? name in UNDONE : only === 'files' ? name in FILES : name.includes(only)));
+const chosen = Object.entries(JOURNEYS).filter(([name]) => !only || (only === 'edits' ? name in UNDONE : only === 'files' ? name in FILES : only === 'inventory' ? name in INVENTORY : name.includes(only)));
 // PARALLEL journeys run at once (each its two sides at once); the table keeps the journeys' order.
 const parallel = Number(process.env.PARALLEL ?? 4);
 const results = new Map<string, string>();
