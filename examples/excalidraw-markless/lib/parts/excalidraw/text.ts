@@ -51,7 +51,28 @@ export function canvasDoubleClick(ed: Editor, event: MouseEvent): void {
 	if (state.activeTool.type !== state.preferredSelectionTool.type) return;
 	const selected = scene.getSelectedElements(state);
 	let { x: sceneX, y: sceneY } = e.viewportCoordsToSceneCoords(event, state);
-	if (selected.length === 1 && e.isLinearElement(selected[0])) return;
+	if (selected.length === 1 && e.isLinearElement(selected[0])) {
+		const line = selected[0];
+		const editor = state.selectedLinearElement;
+		if (((event[e.KEYS.CTRL_OR_CMD as 'metaKey'] && e.isSimpleArrow(line)) || e.isLineElement(line)) && (!editor?.isEditing || editor.elementId !== line.id)) {
+			toggleLinearEditor(ed);
+			return;
+		}
+		if (editor && e.isElbowArrow(line)) {
+			const map = scene.getNonDeletedElementsMap();
+			const hitCoords = e.LinearElementEditor.getSegmentMidpointHitCoords(editor, { x: sceneX, y: sceneY }, state, map);
+			const midPoint = hitCoords ? e.LinearElementEditor.getSegmentMidPointIndex(editor, state, hitCoords, map) : -1;
+			if (midPoint && midPoint > -1) {
+				ed.store.scheduleCapture();
+				e.LinearElementEditor.deleteFixedSegment(line, scene, midPoint);
+				const nextCoords = e.LinearElementEditor.getSegmentMidpointHitCoords({ ...editor, segmentMidPointHoveredCoords: null }, { x: sceneX, y: sceneY }, state, map);
+				const nextIndex = nextCoords ? e.LinearElementEditor.getSegmentMidPointIndex(editor, state, nextCoords, map) : null;
+				setState(ed, { selectedLinearElement: { ...editor, initialState: { ...editor.initialState, segmentMidpoint: { index: nextIndex, value: hitCoords, added: false } }, segmentMidPointHoveredCoords: nextCoords } });
+				ed.repaint();
+				return;
+			}
+		} else if (editor?.isEditing && editor.elementId === line.id && e.isLineElement(line)) return;
+	}
 	const selectedGroupIds = e.getSelectedGroupIds(state);
 	if (selectedGroupIds.length > 0) {
 		const hit = elementAt(ed, sceneX, sceneY);
@@ -77,18 +98,35 @@ export function canvasDoubleClick(ed: Editor, event: MouseEvent): void {
 	ed.repaint();
 }
 
-/** onKeyDown's Enter on one selected text or text container (Cmd/Ctrl+Enter and lines go to the line editor, not ported). */
+/** onKeyDown's Enter on one selected element: a line (or any linear element with Cmd/Ctrl) into the line editor, a text or text container edited. */
 export function enterKey(ed: Editor, event: KeyboardEvent): boolean {
 	const { e, state } = ed;
-	if (event.key !== e.KEYS.ENTER || event[e.KEYS.CTRL_OR_CMD as 'metaKey']) return false;
+	if (event.key !== e.KEYS.ENTER) return false;
 	const selected = ed.scene.getSelectedElements(state);
-	if (selected.length !== 1 || e.isLineElement(selected[0])) return false;
+	if (selected.length !== 1) return false;
 	const element = selected[0];
+	if (event[e.KEYS.CTRL_OR_CMD as 'metaKey'] || e.isLineElement(element)) {
+		if (e.isLinearElement(element) && (!state.selectedLinearElement?.isEditing || state.selectedLinearElement.elementId !== element.id)) {
+			ed.store.scheduleCapture();
+			if (!e.isElbowArrow(element)) toggleLinearEditor(ed);
+			return true;
+		}
+		return false;
+	}
 	if (!e.isTextElement(element) && !e.isValidTextContainer(element)) return false;
 	const mid = e.getContainerCenter(element, ed.scene.getNonDeletedElementsMap());
 	startTextEditing(ed, { sceneX: mid.x, sceneY: mid.y, container: e.isTextElement(element) ? undefined : element });
 	ed.repaint();
 	return true;
+}
+
+/** actionToggleLinearEditor: the selected line's editor on or off, captured at once. */
+function toggleLinearEditor(ed: Editor): void {
+	const editor = ed.state.selectedLinearElement;
+	if (!editor) return;
+	setState(ed, { selectedLinearElement: { ...editor, isEditing: !editor.isEditing } });
+	ed.store.scheduleAction(ed.e.CaptureUpdateAction.IMMEDIATELY);
+	ed.repaint();
 }
 
 /** getTextBindableContainerAtPosition: the innermost container centred on the point, else the top one under it. */
@@ -151,10 +189,12 @@ interface StartText {
 	container?: El | null;
 	autoEdit?: boolean;
 	textElement?: El | null;
+	/** Where an existing text's caret goes (initialCaretSceneCoords), as the press that started the editing was on the screen. */
+	caretAt?: { clientX: number; clientY: number };
 }
 
 /** AppText.startTextEditing: the text to edit (one selected, a container's label, the one there) or a new one, bound to the container when centred on it. */
-export function startTextEditing(ed: Editor, { sceneX, sceneY, insertAtParentCenter = true, container, autoEdit = true, textElement }: StartText): void {
+export function startTextEditing(ed: Editor, { sceneX, sceneY, insertAtParentCenter = true, container, autoEdit = true, textElement, caretAt }: StartText): void {
 	const { e, scene, state } = ed;
 	let shouldBindToContainer = false;
 	let parentCenterPosition = insertAtParentCenter ? snappedToCenter(ed, sceneX, sceneY, container) : undefined;
@@ -212,7 +252,7 @@ export function startTextEditing(ed: Editor, { sceneX, sceneY, insertAtParentCen
 		if (container && shouldBindToContainer) scene.insertElementsAtIndex([element], scene.getElementIndex(container.id) + 1);
 		else insertNewElement(ed, element);
 	}
-	if (autoEdit || existing || shouldBindToContainer) handleTextWysiwyg(ed, element, { isExistingElement: !!existing });
+	if (autoEdit || existing || shouldBindToContainer) handleTextWysiwyg(ed, element, { isExistingElement: !!existing, caretAt: existing ? caretAt : undefined });
 	else setState(ed, { newElement: element, multiElement: null });
 }
 
@@ -232,7 +272,7 @@ function maxTextWidth(ed: Editor, bounds: readonly number[]): { offsets: Record<
 }
 
 /** AppText.handleTextWysiwyg: the editor, its change and submit, the selection cleared, and an initial update of the element. */
-export function handleTextWysiwyg(ed: Editor, element: El, { isExistingElement = false }: { isExistingElement?: boolean }): void {
+export function handleTextWysiwyg(ed: Editor, element: El, { isExistingElement = false, caretAt }: { isExistingElement?: boolean; caretAt?: StartText['caretAt'] }): void {
 	const { e, scene } = ed;
 	const elementsMap = scene.getElementsMapIncludingDeleted();
 	const updateElement = (nextOriginalText: string, isDeleted: boolean) => {
@@ -262,6 +302,7 @@ export function handleTextWysiwyg(ed: Editor, element: El, { isExistingElement =
 		if (note) e.updateBoundElements(note, scene, { renderEnvironment: ed.host.renderEnvironment });
 	};
 	textWysiwyg(ed, element, {
+		caretAt,
 		onChange(nextOriginalText) {
 			updateElement(nextOriginalText, false);
 			if (!element.isDeleted) e.updateBoundElements(element, scene, { renderEnvironment: ed.host.renderEnvironment });
@@ -286,6 +327,7 @@ export function handleTextWysiwyg(ed: Editor, element: El, { isExistingElement =
 }
 
 interface Wysiwyg {
+	caretAt?: StartText['caretAt'];
 	onChange(nextOriginalText: string): void;
 	onSubmit(data: { viaKeyboard: boolean; nextOriginalText: string }): void;
 }
@@ -301,7 +343,7 @@ function placement(ed: Editor, p: { x: number; y: number; textWidth: number; tex
 }
 
 /** textWysiwyg: a textarea over the text's place on the canvas, in its font, growing its container as the text does; Escape, Cmd/Ctrl+Enter or leaving it submits. */
-function textWysiwyg(ed: Editor, element: El, { onChange, onSubmit }: Wysiwyg): void {
+function textWysiwyg(ed: Editor, element: El, { onChange, onSubmit, caretAt }: Wysiwyg): void {
 	const { e, scene } = ed;
 	const editable = document.createElement('textarea');
 	let font: string | null = null;
@@ -465,9 +507,17 @@ function textWysiwyg(ed: Editor, element: El, { onChange, onSubmit }: Wysiwyg): 
 		if (document.activeElement !== editable) submit();
 	};
 	editable.onpointerdown = (event) => event.stopPropagation();
-	editable.select();
+	// The text is selected on init unless the caret goes where the press was.
+	if (!caretAt) editable.select();
 	// outside the page Markless renders, placed over the canvas
 	document.documentElement.append(editable);
 	ed.typing = { element, input: editable, submit };
-	requestAnimationFrame(() => editable.focus());
+	requestAnimationFrame(() => {
+		editable.focus();
+		if (!caretAt) return;
+		// getCaretIndexFromInitialSceneCoords: the caret where the text, as the editor lays it out, is under the press.
+		const at = document.caretPositionFromPoint?.(caretAt.clientX, caretAt.clientY);
+		if (at?.offsetNode === editable) editable.setSelectionRange(at.offset, at.offset);
+		else editable.select();
+	});
 }

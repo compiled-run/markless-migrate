@@ -29,7 +29,7 @@ import { languageInput, startLanguage } from './i18n.ts';
 import { followScene, searchInput, searchKey, searchPick } from './search.ts';
 import { hitsCommonBounds, hoverCursor, selectionDown } from './selection.ts';
 import { createGeneric, dragGeneric, finishGeneric } from './shape.ts';
-import { coords, ENGINE_NAMES, gridSize, setState, showDeclared, type Editor, type Engine, type Press, type Session } from './state.ts';
+import { coords, elementAt, elementsAt, ENGINE_NAMES, gridSize, hitElement, setState, showDeclared, type Editor, type El, type Engine, type Press, type Session } from './state.ts';
 import { restoreSaved, startSaving, startTabSync } from './storage.ts';
 import { canvasClick, canvasDoubleClick, enterKey, textDown } from './text.ts';
 import { followSystem, isThemeKey, showTheme, toggleTheme } from './theme.ts';
@@ -121,6 +121,7 @@ function pointerDown(ed: Editor, event: PointerEvent): boolean {
 		window.removeEventListener('pointermove', move);
 		window.removeEventListener('pointerup', up);
 		move.flush();
+		ed.lastPointerUpIsDoubleClick = ed.lastPointerUp !== undefined && ev.timeStamp - ed.lastPointerUp.timeStamp <= ed.e.TAP_TWICE_TIMEOUT;
 		ed.lastPointerUp = ev;
 		const before = ed.state;
 		session?.up?.(ev);
@@ -366,6 +367,15 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	// App's renderInteractiveSceneCallback: a throttled image cache refresh, with no image elements in this editor to refresh.
 	host.scheduleImageRefresh = e.throttle(() => {}, e.IMAGE_RENDER_TIMEOUT);
 	host.getEffectiveGridSize = () => (ed.state.gridModeEnabled ? ed.state.gridSize : null);
+	// What AppArrowText and LinearElementEditor ask App for: hits, the cursor and state.
+	Object.assign(host, {
+		getElementAtPosition: (x: number, y: number, options?: { includeLockedElements?: boolean }) => elementAt(ed, x, y, elementsAt(ed, x, y, false, options?.includeLockedElements)),
+		getElementsAtPosition: (x: number, y: number) => elementsAt(ed, x, y),
+		hitElement: (x: number, y: number, element: El) => hitElement(ed, x, y, element),
+		cursor: { set: (cursor: string) => setCursor(ed, cursor) },
+		setState: (update: Record<string, unknown>) => setState(ed, update),
+	});
+	host.arrowText = new e.AppArrowText(host);
 	host.dismissLinearEditor = () => setTimeout(() => {
 		if (ed.state.selectedLinearElement?.isEditing) setState(ed, { selectedLinearElement: { ...ed.state.selectedLinearElement, isEditing: false } });
 	});

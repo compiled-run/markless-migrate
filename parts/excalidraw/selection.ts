@@ -1,7 +1,10 @@
-// The selection tool: AppSelectionTool's pointer down (handles, hit, selection), drag to move, handles to resize, box selection, and its pointer up.
+// The selection tool: AppSelectionTool's pointer down (handles, the selected line's points, hit, selection), drag to move, handles to resize, a
+// line's points and segments dragged, box selection, and its pointer up.
 import { setCursor } from './cursor.ts';
+import { finalize, finalizeWithEvent } from './finalize.ts';
 import { createGeneric, dragGeneric } from './shape.ts';
-import { coords, elementAt, elementsAt, gridSize, hitThreshold, select, setState, type Editor, type El, type Press, type Session } from './state.ts';
+import { startTextEditing } from './text.ts';
+import { coords, elementAt, elementsAt, gridSize, hitElement, hitThreshold, select, setState, type Editor, type El, type Press, type Session } from './state.ts';
 
 /** AppSelection's isHittingCommonBoundingBoxOfSelectedElements. */
 export function hitsCommonBounds(ed: Editor, point: { x: number; y: number }, selected: readonly El[]): boolean {
@@ -44,24 +47,35 @@ export function selectionDown(ed: Editor, event: PointerEvent, press: Press): Se
 		const [ox, oy] = e.getResizeOffsetXY(handle.transformHandleType, selected, scene.getNonDeletedElementsMap(), press.origin.x, press.origin.y);
 		press.resize.offset = { x: ox, y: oy };
 	} else {
-		// The press's updates are one React batch: App's this.state still holds the selection from before it.
-		const before = ed.state.selectedElementIds;
-		const all = elementsAt(ed, press.origin.x, press.origin.y);
-		const hit = elementAt(ed, press.origin.x, press.origin.y, all);
-		press.hit.element = hit;
-		press.hit.allHitElements = all;
-		const someHitSelected = all.some((el) => ed.state.selectedElementIds[el.id]);
-		if ((hit === null || !someHitSelected) && !event.shiftKey && !press.hit.hasHitCommonBoundingBoxOfSelectedElements) clearSelection(ed);
-		if (hit && !ed.state.selectedElementIds[hit.id] && !someHitSelected && !press.hit.hasHitCommonBoundingBoxOfSelectedElements) {
-			if (event.shiftKey) setState(ed, { selectedElementIds: e.makeNextSelectedElementIds({ ...ed.state.selectedElementIds, [hit.id]: true }, ed.state) });
-			else select(ed, [hit]);
-			press.hit.wasAddedToSelection = true;
+		const linear = linearDown(ed, event, press);
+		if (linear === 'added') return {};
+		if (linear !== 'focus') {
+			// The press's updates are one React batch: App's this.state still holds the selection from before it.
+			const before = ed.state.selectedElementIds;
+			const editing = ed.state.selectedLinearElement?.isEditing ? ed.state.selectedLinearElement : null;
+			const all = elementsAt(ed, press.origin.x, press.origin.y);
+			// A hit LinearElementEditor.handlePointerDown reported (a point handle, the midpoint knob, the label) stands.
+			const hit = press.hit.element ?? elementAt(ed, press.origin.x, press.origin.y, all);
+			press.hit.element = hit;
+			press.hit.allHitElements = all;
+			const someHitSelected = all.some((el) => ed.state.selectedElementIds[el.id]) || (hit !== null && ed.state.selectedElementIds[hit.id] === true);
+			const cleared = (hit === null || !someHitSelected) && !event.shiftKey && !press.hit.hasHitCommonBoundingBoxOfSelectedElements && (!editing || (hit !== null && hit.id !== editing.elementId));
+			if (cleared) clearSelection(ed);
+			if (editing) {
+				// The updater reads the state clearSelection left: with it cleared, no line stays selected.
+				if (!cleared) setState(ed, { selectedLinearElement: { ...editing, isEditing: hit !== null && hit.id === editing.elementId }, selectedElementIds: e.makeNextSelectedElementIds({ [editing.elementId]: true }, ed.state) });
+			} else if (hit && !ed.state.selectedElementIds[hit.id] && !someHitSelected && !press.hit.hasHitCommonBoundingBoxOfSelectedElements) {
+				if (event.shiftKey) setState(ed, { selectedElementIds: e.makeNextSelectedElementIds({ ...ed.state.selectedElementIds, [hit.id]: true }, ed.state) });
+				else select(ed, [hit]);
+				press.hit.wasAddedToSelection = true;
+			}
+			setState(ed, { previousSelectedElementIds: before });
 		}
-		setState(ed, { previousSelectedElementIds: before });
 	}
 	createGeneric(ed, 'selection', press);
 	return {
 		move(event, pointer) {
+			if (elbowSegmentMove(ed, event, pointer)) return;
 			if (press.drag.offset === null) {
 				const [dx, dy] = e.getDragOffsetXY(scene.getSelectedElements(ed.state), press.origin.x, press.origin.y);
 				press.drag.offset = { x: dx, y: dy };
@@ -71,6 +85,7 @@ export function selectionDown(ed: Editor, event: PointerEvent, press: Press): Se
 				press.lastCoords.y = pointer.y;
 				if (resize(ed, press, event)) return;
 			}
+			if (linearMove(ed, press, event, pointer)) return;
 			if (dragSelection(ed, press, event, pointer)) return;
 			if (ed.state.selectionElement) {
 				press.lastCoords.x = pointer.x;
@@ -83,6 +98,120 @@ export function selectionDown(ed: Editor, event: PointerEvent, press: Press): Se
 			selectionUp(ed, press, event);
 		},
 	};
+}
+
+/** handleSelectionOnPointerDown's selected line or arrow: LinearElementEditor.handlePointerDown, then the arrow's focus points. */
+function linearDown(ed: Editor, event: PointerEvent, press: Press): 'added' | 'focus' | null {
+	const { e, scene } = ed;
+	const editor = ed.state.selectedLinearElement;
+	if (!editor) return null;
+	const ret = e.LinearElementEditor.handlePointerDown(event, ed.host, ed.store, press.origin, editor, scene);
+	if (ret.hitElement) press.hit.element = ret.hitElement;
+	press.hit.arrowLabel = ret.hitBoundText;
+	if (ret.linearElementEditor) setState(ed, { selectedLinearElement: ret.linearElementEditor });
+	if (ret.didAddPoint) return 'added';
+	const map = scene.getNonDeletedElementsMap();
+	const arrow = e.LinearElementEditor.getElement(editor.elementId, map);
+	if (!arrow || !e.isBindingElement(arrow)) return null;
+	const { hitFocusPoint, pointerOffset, arrowOtherEndpointInitialBinding } = e.handleFocusPointPointerDown(arrow, press, map, ed.state);
+	if (!hitFocusPoint) return null;
+	setState(ed, { selectedLinearElement: { ...editor, hoveredFocusPointBinding: hitFocusPoint, draggedFocusPointBinding: hitFocusPoint, pointerOffset, initialState: { ...editor.initialState, arrowOtherEndpointInitialBinding } } });
+	return 'focus';
+}
+
+/** onPointerMoveFromPointerDownHandler's first case: an elbow arrow's segment, pressed at its midpoint, moves (moveFixedSegment). */
+function elbowSegmentMove(ed: Editor, event: PointerEvent, pointer: { x: number; y: number }): boolean {
+	const { e, scene } = ed;
+	const editor = ed.state.selectedLinearElement;
+	if (!editor?.elbowed || !editor.initialState.segmentMidpoint.index) return false;
+	const [gridX, gridY] = e.getGridPoint(pointer.x, pointer.y, gridSize(ed, event));
+	const map = scene.getNonDeletedElementsMap();
+	let index = editor.initialState.segmentMidpoint.index;
+	if (index < 0) {
+		const next = e.LinearElementEditor.getSegmentMidpointHitCoords({ ...editor, segmentMidPointHoveredCoords: null }, { x: gridX, y: gridY }, ed.state, map);
+		index = next ? e.LinearElementEditor.getSegmentMidPointIndex(editor, ed.state, next, map) : -1;
+	}
+	const ret = e.LinearElementEditor.moveFixedSegment(editor, index, gridX, gridY, scene);
+	setState(ed, { selectedLinearElement: { ...editor, isDragging: true, segmentMidPointHoveredCoords: ret.segmentMidPointHoveredCoords, initialState: ret.initialState } });
+	return true;
+}
+
+/** The pointer move's selected line: a focus point, the label, a segment midpoint (a point added) or the pressed points dragged. */
+function linearMove(ed: Editor, press: Press, event: PointerEvent, pointer: { x: number; y: number }): boolean {
+	const { e, scene } = ed;
+	const editor = ed.state.selectedLinearElement;
+	if (!editor) return false;
+	const map = scene.getNonDeletedElementsMap();
+	if (editor.draggedFocusPointBinding) {
+		e.handleFocusPointDrag(editor, map, pointer, scene, ed.state, ed.host.getEffectiveGridSize(), event.altKey);
+		setState(ed, { selectedLinearElement: { ...editor, isDragging: false, selectedPointsIndices: [], initialState: { ...editor.initialState, lastClickedPoint: -1 } } });
+		return true;
+	}
+	if (ed.host.arrowText.maybeDragLabel(editor, press, pointer)) return true;
+	if (e.LinearElementEditor.shouldAddMidpoint(editor, pointer, ed.state, map)) {
+		const ret = e.LinearElementEditor.addMidpoint(editor, pointer, ed.host, !event[e.KEYS.CTRL_OR_CMD as 'metaKey'], scene);
+		if (ret) setState(ed, { selectedLinearElement: { ...ed.state.selectedLinearElement, initialState: ret.pointerDownState, selectedPointsIndices: ret.selectedPointsIndices, segmentMidPointHoveredCoords: null, isDragging: true } });
+		return true;
+	}
+	if (editor.initialState.segmentMidpoint.value !== null && !editor.initialState.segmentMidpoint.added) return true;
+	if (editor.initialState.lastClickedPoint < 0) return false;
+	if (e.LinearElementEditor.getElement(editor.elementId, map)?.isDeleted) return true;
+	const next = e.LinearElementEditor.handlePointDragging(event, ed.host, pointer.x, pointer.y, editor);
+	if (!next) return false;
+	press.lastCoords.x = pointer.x;
+	press.lastCoords.y = pointer.y;
+	press.drag.hasOccurred = true;
+	setState(ed, next);
+	return true;
+}
+
+/** onPointerUpFromPointerDownHandler's selected line: the line editor's release, a focus point let go, a drag of points finalized. */
+function linearUp(ed: Editor, press: Press, event: PointerEvent): void {
+	const { e, scene } = ed;
+	const editor = ed.state.selectedLinearElement;
+	if (!editor) return;
+	const sceneCoords = coords(ed, event);
+	if (editor.isEditing && !ed.state.newElement && editor.draggedFocusPointBinding === null) {
+		if (!press.boxSelection.hasOccurred && press.hit.element?.id !== editor.elementId) {
+			finalize(ed);
+			return;
+		}
+		const next = e.LinearElementEditor.handlePointerUp(event, editor, ed.state, scene);
+		finalizeWithEvent(ed, event, sceneCoords, press.hit.arrowLabel);
+		// The finalize's state is merged after this check reads the state before it: the editor stays as handlePointerUp left it.
+		if (next !== editor) setState(ed, { selectedLinearElement: next, suggestedBinding: null });
+		return;
+	}
+	if (editor.elbowed) {
+		const element = e.LinearElementEditor.getElement(editor.elementId, scene.getNonDeletedElementsMap());
+		if (element) scene.mutateElement(element, {});
+	}
+	if (editor.draggedFocusPointBinding) {
+		e.handleFocusPointPointerUp(editor, scene);
+		setState(ed, { selectedLinearElement: { ...editor, draggedFocusPointBinding: null, initialState: { ...editor.initialState, arrowOtherEndpointInitialBinding: null } } });
+	} else if (press.hit.element?.id !== editor.elementId) {
+		if (scene.getSelectedElements(ed.state).length > 1) setState(ed, { selectedLinearElement: null });
+	} else if (editor.isDragging) finalizeWithEvent(ed, event, sceneCoords, press.hit.arrowLabel);
+}
+
+/** handleHoverSelectedLinearElement: the cursor over the selected line's points, midpoint knobs, label and body, and the hovered handle. */
+function hoverLinear(ed: Editor, pointer: { x: number; y: number }): void {
+	const { e, scene } = ed;
+	const editor = ed.state.selectedLinearElement;
+	const map = scene.getNonDeletedElementsMap();
+	const element = editor && e.LinearElementEditor.getElement(editor.elementId, map);
+	if (!element || ed.state.editingTextElement) return;
+	const hoverPointIndex = e.LinearElementEditor.getPointIndexUnderCursor(element, map, ed.state.zoom, pointer.x, pointer.y);
+	const onHandle = e.LinearElementEditor.isPointHandle(element, hoverPointIndex);
+	const segmentMidPointHoveredCoords = onHandle ? null : e.LinearElementEditor.getSegmentMidpointHitCoords(editor, pointer, ed.state, map);
+	if (onHandle || segmentMidPointHoveredCoords) setCursor(ed, e.CURSOR_TYPE.POINTER);
+	else if (ed.host.arrowText.isBoundTextGrabbable(element, pointer.x, pointer.y)) setCursor(ed, e.CURSOR_TYPE.GRAB);
+	else if (hitElement(ed, pointer.x, pointer.y, element) && (!e.isElbowArrow(element) || !(element.startBinding || element.endBinding))) setCursor(ed, e.CURSOR_TYPE.MOVE);
+	if (ed.state.selectedLinearElement.hoverPointIndex !== hoverPointIndex) setState(ed, { selectedLinearElement: { ...ed.state.selectedLinearElement, hoverPointIndex } });
+	if (!e.LinearElementEditor.arePointsEqual(ed.state.selectedLinearElement.segmentMidPointHoveredCoords, segmentMidPointHoveredCoords)) setState(ed, { selectedLinearElement: { ...ed.state.selectedLinearElement, segmentMidPointHoveredCoords } });
+	const hoveredFocusPointBinding = element.startBinding || element.endBinding ? e.handleFocusPointHover(element, pointer.x, pointer.y, scene, ed.state) : null;
+	if (ed.state.selectedLinearElement.hoveredFocusPointBinding !== hoveredFocusPointBinding) setState(ed, { selectedLinearElement: { ...ed.state.selectedLinearElement, isDragging: false, hoveredFocusPointBinding } });
+	if (hoveredFocusPointBinding) setCursor(ed, e.CURSOR_TYPE.POINTER);
 }
 
 /** maybeHandleResize, without snapping, frames or crop. */
@@ -99,13 +228,15 @@ function resize(ed: Editor, press: Press, event: PointerEvent): boolean {
 	return e.transformElements(press.originalElements, type, selected, scene, e.shouldRotateWithDiscreteAngle(event), e.shouldResizeFromCenter(event), proportional ? !e.shouldMaintainAspectRatio(event) : e.shouldMaintainAspectRatio(event), x, y, press.resize.center.x, press.resize.center.y, undefined);
 }
 
-/** handleSelectionDragOnPointerMove, without snapping, frames, crop or alt-duplicate. */
+/** handleSelectionDragOnPointerMove, without snapping, frames or crop. */
 function dragSelection(ed: Editor, press: Press, event: PointerEvent, pointer: { x: number; y: number }): boolean {
 	const { e, scene } = ed;
 	const hitSelected = press.hit.allHitElements.some((el) => ed.state.selectedElementIds[el.id]);
 	if (!(hitSelected || press.hit.hasHitCommonBoundingBoxOfSelectedElements) || press.drag.blockDragging) return false;
 	const selected = scene.getSelectedElements(ed.state);
 	if (selected.length > 0 && selected.every((el: El) => el.locked)) return true;
+	// An alt-drag duplicates only once it is a deliberate drag.
+	if (event.altKey && !press.drag.hasOccurred && e.pointDistance(e.pointFrom(press.origin.x, press.origin.y), e.pointFrom(pointer.x, pointer.y)) * ed.state.zoom.value < e.DRAGGING_THRESHOLD) return true;
 	press.drag.hasOccurred = true;
 	if (selected.length > 0 && !press.withCmdOrCtrl && !ed.state.editingTextElement) {
 		const offset = { x: pointer.x - press.drag.origin.x, y: pointer.y - press.drag.origin.y };
@@ -117,9 +248,59 @@ function dragSelection(ed: Editor, press: Press, event: PointerEvent, pointer: {
 		}
 		e.dragSelectedElements(press, selected, offset, scene, { x: 0, y: 0 }, null, undefined);
 		setState(ed, { selectedElementsAreBeingDragged: true, selectionElement: null });
+		if (event.altKey && !press.hit.hasBeenDuplicated) duplicateDragged(ed, press, event);
 		return true;
 	}
 	return false;
+}
+
+/**
+ * AppDuplicate's duplicateDraggedSelection: the selection duplicated in place, the originals put back where the drag started and the
+ * duplicates (above them, selected) dragged on; a duplicated list item's marker advances.
+ */
+function duplicateDragged(ed: Editor, press: Press, event: PointerEvent): void {
+	const { e, scene } = ed;
+	press.hit.hasBeenDuplicated = true;
+	const elements = scene.getElementsIncludingDeleted();
+	const hit = press.hit.element;
+	const selected = scene.getSelectedElements({ selectedElementIds: ed.state.selectedElementIds, includeBoundTextElement: true, includeElementsInFrames: true });
+	if (hit && press.hit.wasAddedToSelection && !selected.find((el: El) => el.id === hit.id)) selected.push(hit);
+	const ids = new Map(selected.map((el: El) => [el.id, el]));
+	const duplication = e.duplicateElements({ type: 'in-place', elements, appState: ed.state, randomizeSeed: true, idsOfElementsToDuplicate: ids, overrides: ({ duplicateElement, origElement }: { duplicateElement: El; origElement: El }) => ({ frameId: duplicateElement.frameId ?? origElement.frameId, seed: e.randomInteger() }) });
+	const { origElementsMap, origIdToDuplicateId, duplicatedElements } = duplication;
+	const next = duplication.elementsWithDuplicates.map((el: El) => {
+		const orig = ids.has(el.id) && press.originalElements.get(el.id);
+		if (!orig) return el;
+		const reset = e.newElementWith(el, { x: orig.x, y: orig.y });
+		if (origElementsMap.has(el.id)) origElementsMap.set(el.id, reset);
+		return reset;
+	});
+	if (!duplicatedElements.length) return;
+	const duplicates = e.arrayToMap(duplicatedElements);
+	const withIndices = e.syncMovedIndices(next, duplicates);
+	const cloneOf = (el: El): El | undefined => duplicates.get(origIdToDuplicateId.get(el.id));
+	if (press.hit.element) press.hit.element = cloneOf(press.hit.element) ?? null;
+	press.hit.allHitElements = press.hit.allHitElements.flatMap((el) => cloneOf(el) ?? []);
+	press.drag.origin = e.viewportCoordsToSceneCoords(event, ed.state);
+	setState(ed, e.getSelectionStateForElements(duplicatedElements, scene.getNonDeletedElements(), ed.state));
+	scene.replaceAllElements(withIndices);
+	press.hit.advancedListMarkers = e.advanceDuplicatedListMarkers(duplicatedElements, scene, ed.host.renderEnvironment);
+	for (const el of duplicatedElements) press.originalElements.set(el.id, e.deepCopyElement(el));
+	for (const el of selected) if (e.isBindableElement(el) && el.boundElements?.some((other: { type: string }) => other.type === 'arrow')) e.updateBoundElements(el, scene, { renderEnvironment: ed.host.renderEnvironment });
+	ed.host.fonts?.onElementsDuplicated(duplicatedElements);
+}
+
+/** AppDuplicate's commitDraggedDuplicates: advanced list markers are put back, then advanced again as an undo step of their own once the drop is committed. */
+function commitDuplicates(ed: Editor, press: Press): void {
+	const advances = press.hit.advancedListMarkers ?? [];
+	if (!advances.length) return;
+	const { e, scene } = ed;
+	e.applyListMarkerAdvances(advances, 'prev', scene, ed.host.renderEnvironment);
+	queueMicrotask(() => {
+		e.applyListMarkerAdvances(advances, 'next', scene, ed.host.renderEnvironment);
+		ed.store.scheduleCapture();
+		ed.repaint();
+	});
 }
 
 /** handleBoxSelectionOnPointerMove (no line editor). */
@@ -148,6 +329,8 @@ function selectionUp(ed: Editor, press: Press, event: PointerEvent): void {
 	const resizing = ed.state.resizingElement;
 	ed.host.activeResizeHandle = null;
 	setState(ed, { isResizing: false, isRotating: false, resizingElement: null, selectionElement: null, frameToHighlight: null, elementsToHighlight: null, cursorButton: 'up', selectedElementsAreBeingDragged: false, bindMode: 'orbit' });
+	if (press.hit.hasBeenDuplicated) commitDuplicates(ed, press);
+	linearUp(ed, press, event);
 	if (press.drag.hasOccurred) scene.replaceAllElements(scene.getElementsMapIncludingDeleted());
 	if (resizing && e.isInvisiblySmallElement(resizing)) scene.replaceAllElements(scene.getElementsIncludingDeleted().filter((el: El) => el.id !== resizing.id));
 	if (press.resize.isResizing) scene.replaceAllElements(scene.getElementsIncludingDeleted());
@@ -165,6 +348,32 @@ function selectionUp(ed: Editor, press: Press, event: PointerEvent): void {
 	const map = scene.getNonDeletedElementsMap();
 	const boundsOnly = hit && e.hitElementBoundingBoxOnly({ point: e.pointFrom(press.origin.x, press.origin.y), element: hit, elementsMap: map, threshold: hitThreshold(ed, hit), frameNameBound: null }, map);
 	if (!(hit && e.isElbowArrow(hit)) && !press.drag.hasOccurred && !ed.state.isResizing && (boundsOnly || (!hit && press.hit.hasHitCommonBoundingBoxOfSelectedElements))) clearSelection(ed);
+	clickToEdit(ed, press, event);
+}
+
+/** AppText.getSelectedTextEditingContainerAtPosition: the one selected container, when the press hit its label. */
+function selectedContainerAt(ed: Editor, hit: El | null, point: { x: number; y: number }): El | null | undefined {
+	const { e, scene } = ed;
+	const selected = scene.getSelectedElements(ed.state);
+	if (selected.length !== 1 || !hit || hit.id !== selected[0].id) return null;
+	const [element] = selected;
+	if (e.isTextElement(element)) return null;
+	if (!e.isValidTextContainer(element)) return undefined;
+	const label = e.getBoundTextElement(element, scene.getNonDeletedElementsMap());
+	const at = elementAt(ed, point.x, point.y, elementsAt(ed, point.x, point.y, true));
+	return label && at?.id === label.id ? element : undefined;
+}
+
+/** onPointerUpFromPointerDownHandler: a click (not a double click's second) on the one selected text, or on the selected container's label, edits it with the caret there. */
+function clickToEdit(ed: Editor, press: Press, event: PointerEvent): void {
+	const { e, scene, state } = ed;
+	const hit = press.hit.element;
+	const point = coords(ed, event);
+	const container = selectedContainerAt(ed, hit, point);
+	if (state.activeTool.type !== state.preferredSelectionTool.type || state.editingTextElement || press.drag.hasOccurred || press.hit.wasAddedToSelection || event.shiftKey || event[e.KEYS.CTRL_OR_CMD as 'metaKey'] || event.altKey || event.pointerType === 'touch' || !hit) return;
+	if (!((e.isTextElement(hit) && state.selectedElementIds[hit.id] && scene.getSelectedElements(state).length === 1) || container)) return;
+	startTextEditing(ed, { sceneX: point.x, sceneY: point.y, container, ...(ed.lastPointerUpIsDoubleClick ? {} : { caretAt: { clientX: event.clientX, clientY: event.clientY } }) });
+	ed.repaint();
 }
 
 /** The cursor over the selection tool's canvas (handleCanvasPointerMove): a handle's resize cursor, or move over an element. */
@@ -173,8 +382,20 @@ export function hoverCursor(ed: Editor, event: PointerEvent): void {
 	if (ed.state.activeTool.type !== 'selection') return;
 	const pointer = coords(ed, event);
 	const selected = scene.getSelectedElements(ed.state);
+	const editor = ed.state.selectedLinearElement;
+	// The line editor follows the pointer (a point hovered, Alt's next point) unless a point is being dragged.
+	if (editor?.isEditing && !editor.isDragging && !ed.state.newElement) {
+		const next = e.LinearElementEditor.handlePointerMoveInEditMode(event, pointer.x, pointer.y, ed.host);
+		if (next && next !== editor) setState(ed, { selectedLinearElement: next });
+	}
+	// A line's points come before the edges' resize handles.
+	if (selected.length === 1 && editor && !editor.isEditing) hoverLinear(ed, pointer);
 	const handle = transformHandleAt(ed, selected, pointer.x, pointer.y, event.pointerType);
-	if (handle) setCursor(ed, e.getCursorForResizingElement(handle));
-	else if (elementsAt(ed, pointer.x, pointer.y).length || hitsCommonBounds(ed, pointer, selected)) setCursor(ed, e.CURSOR_TYPE.MOVE);
+	if (handle) {
+		setCursor(ed, e.getCursorForResizingElement(handle));
+		return;
+	}
+	if (elementsAt(ed, pointer.x, pointer.y).length || hitsCommonBounds(ed, pointer, selected)) setCursor(ed, e.CURSOR_TYPE.MOVE);
 	else setCursor(ed, '');
+	if (ed.state.selectedLinearElement) hoverLinear(ed, pointer);
 }

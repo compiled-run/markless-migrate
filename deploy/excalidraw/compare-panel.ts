@@ -140,7 +140,55 @@ const savedTexts = (families: readonly number[]): Step => (page) =>
 		const text = (family: number, i: number) => ({ id: `t${i}`, type: 'text', x: 200, y: 150 + i * 120, width: 300, height: 45, angle: 0, strokeColor: '#1e1e1e', backgroundColor: 'transparent', fillStyle: 'solid', strokeWidth: 2, strokeStyle: 'solid', roughness: 1, opacity: 100, groupIds: [], frameId: null, index: `a${i}`, roundness: null, seed: i + 1, version: 1, versionNonce: i + 1, isDeleted: false, boundElements: null, updated: 1, link: null, locked: false, text: 'Old font 0123', fontSize: 36, fontFamily: family, textAlign: 'left', verticalAlign: 'top', containerId: null, originalText: 'Old font 0123', autoResize: true, lineHeight: 1.25 });
 		localStorage.setItem('excalidraw', JSON.stringify(list.map(text)));
 	}, families);
+// A step with a key held down through it (Shift, Alt, Control or Meta while a drag happens).
+const held = (k: string, step: Step): Step => async (page) => {
+	await page.keyboard.down(k);
+	await step(page);
+	await page.keyboard.up(k);
+};
+const dblclick = (x: number, y: number): Step => (page) => page.mouse.dblclick(x, y);
+const RECT: readonly Step[] = [tool('rectangle'), drag(400, 300, 640, 480)];
+const THREE_CLICKS = (name: string): readonly Step[] => [tool(name), click(300, 300), click(450, 350), click(600, 300), key('Escape')];
+const BOXES: readonly Step[] = [tool('rectangle'), drag(300, 300, 450, 420), tool('rectangle'), drag(700, 300, 850, 420)];
+// Edits of an element already on the canvas, each also undone: the gesture on the original's handles, points and labels.
+const EDITS: Readonly<Record<string, readonly Step[]>> = {
+	'arrow by three clicks, its middle point dragged': [...THREE_CLICKS('arrow'), drag(450, 350, 450, 480)],
+	'line by three clicks, its middle point dragged': [...THREE_CLICKS('line'), drag(450, 350, 450, 480)],
+	'arrow drawn, its segment midpoint dragged adds a point': [tool('arrow'), drag(300, 300, 600, 300), drag(450, 300, 450, 420)],
+	'line by three clicks, a segment midpoint dragged adds a point': [...THREE_CLICKS('line'), drag(375, 325, 360, 420)],
+	'line by three clicks, double-click opens the line editor, its end point dragged': [...THREE_CLICKS('line'), dblclick(450, 350), drag(600, 300, 650, 200)],
+	'line by three clicks, Enter opens the line editor, its end point dragged': [...THREE_CLICKS('line'), key('Enter'), drag(600, 300, 650, 200)],
+	'arrow by three clicks, Ctrl/Cmd+Enter opens the line editor, its end point dragged': [...THREE_CLICKS('arrow'), key('ControlOrMeta+Enter'), drag(600, 300, 650, 200)],
+	'line editor open, Alt-click adds a point': [...THREE_CLICKS('line'), key('Enter'), held('Alt', click(700, 360))],
+	'line editor open, a point clicked then deleted': [...THREE_CLICKS('line'), key('Enter'), click(450, 350), key('Delete')],
+	'arrow by three clicks, its end point dragged with Shift (angle locked)': [...THREE_CLICKS('arrow'), held('Shift', drag(600, 300, 680, 230))],
+	'rectangle, its bottom-right handle dragged': [...RECT, drag(648, 488, 700, 540)],
+	'rectangle, its corner dragged with Shift (aspect kept)': [...RECT, held('Shift', drag(648, 488, 720, 500))],
+	'rectangle, its corner dragged with Alt (from the centre)': [...RECT, held('Alt', drag(648, 488, 700, 540))],
+	'rectangle, its right edge dragged': [...RECT, drag(646, 390, 720, 390)],
+	'rectangle, its rotation handle dragged': [...RECT, drag(520, 284, 600, 260)],
+	'rectangle, its rotation handle dragged with Shift (15 degree steps)': [...RECT, held('Shift', drag(520, 284, 600, 260))],
+	'rectangle moved by a drag': [...RECT, drag(500, 300, 560, 360)],
+	'rectangle moved with Shift (one axis)': [...RECT, held('Shift', drag(500, 300, 580, 330))],
+	'rectangle Alt-dragged: a duplicate': [...RECT, held('Alt', drag(500, 300, 700, 400))],
+	'rectangle moved by arrow keys, Shift+arrow for larger steps': [...RECT, key('ArrowRight'), key('ArrowDown'), key('Shift+ArrowRight')],
+	'arrow between two rectangles, both ends bound': [...BOXES, tool('arrow'), drag(455, 360, 695, 360)],
+	'arrow between two rectangles, then the right one moved': [...BOXES, tool('arrow'), drag(455, 360, 695, 360), click(1000, 700), drag(780, 305, 780, 500)],
+	'arrow end point dragged onto a rectangle binds it': [tool('rectangle'), drag(700, 300, 850, 420), tool('arrow'), drag(300, 360, 500, 360), drag(500, 360, 705, 360)],
+	'elbow arrow between two rectangles': [...BOXES, tool('arrow'), radio('arrowtypes', 2), drag(455, 360, 695, 360)],
+	'elbow arrow between two rectangles, the right one moved down': [...BOXES, tool('arrow'), radio('arrowtypes', 2), drag(455, 360, 695, 360), click(1000, 700), drag(780, 305, 780, 520)],
+	'elbow arrow drawn bent, its middle segment dragged': [tool('arrow'), radio('arrowtypes', 2), drag(300, 300, 600, 450), drag(450, 375, 520, 375)],
+	'rectangle with a label, a click on the label edits it at the caret': [...RECT, dblclick(520, 390), type('Hi'), key('Escape'), dblclick(520, 390), type('X'), key('Escape')],
+	'text, a click on it edits it at the caret': [tool('text'), click(500, 400), type('Hello'), key('Escape'), click(510, 412), type('Z'), key('Escape')],
+	'text, double-click on it edits it': [tool('text'), click(500, 400), type('Hello'), key('Escape'), click(1000, 700), dblclick(510, 412), type('Z'), key('Escape')],
+	'two rectangles grouped, Alt-dragged: the group duplicated': [...TWO, key('ControlOrMeta+g'), held('Alt', drag(350, 350, 350, 560))],
+	'two rectangles grouped, double-click enters the group, one moved': [...TWO, key('ControlOrMeta+g'), click(1000, 700), dblclick(350, 302), drag(350, 302, 350, 520)],
+	'three shapes box-selected, resized together from a corner': [...THREE, drag(830, 468, 900, 540)],
+	'three shapes box-selected, rotated together': [...THREE, drag(540, 245, 640, 230)],
+};
+const UNDONE = Object.fromEntries(Object.entries(EDITS).flatMap(([name, steps]) => [[name, steps], [`${name}, then undone`, [...steps, key('ControlOrMeta+z')]], [`${name}, undone and redone`, [...steps, key('ControlOrMeta+z'), key('ControlOrMeta+Shift+z')]]]));
 const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
+	...UNDONE,
 	'rectangle panel open, every property set, no drawing': [tool('rectangle'), pick('#e03131'), pick('#ffc9c9'), radio('stroke-width', 2), radio('strokeStyle', 1), radio('sloppiness', 0), radio('edges', 0), opacity(60)],
 	'rectangle, every captured shape property, draw': [tool('rectangle'), pick('#e03131'), pick('#ffc9c9'), radio('stroke-width', 2), radio('strokeStyle', 1), radio('sloppiness', 0), radio('edges', 0), opacity(60), drag(400, 300, 640, 480)],
 	'rectangle, every shape property, draw': [tool('rectangle'), pick('#e03131'), pick('#ffc9c9'), fill('cross-hatch'), radio('stroke-width', 2), radio('strokeStyle', 1), radio('sloppiness', 0), radio('edges', 0), opacity(60), drag(400, 300, 640, 480)],
@@ -350,13 +398,14 @@ function storedFields(a: string | null, b: string | null): string {
 	return xs!.flatMap((x, i) => Object.keys({ ...x, ...ys![i] }).filter((k) => k !== 'id' && k !== 'updated' && JSON.stringify(x[k]) !== JSON.stringify(ys![i]![k])).map((k) => `#${i} ${k} ${JSON.stringify(x[k])}->${JSON.stringify(ys![i]![k])}`)).join(', ');
 }
 
+// ONLY: a part of the journeys' names, or `edits` for the edits of existing elements and their undo and redo.
 const only = process.env.ONLY;
 const shots = process.env.SHOTS !== '0';
 await mkdir(out, { recursive: true });
 const rows: string[] = [];
 let failed = 0;
 for (const [name, steps] of Object.entries(JOURNEYS)) {
-	if (only && !name.includes(only)) continue;
+	if (only && (only === 'edits' ? !(name in UNDONE) : !name.includes(only))) continue;
 	const slug = name.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
 	const phone = name.startsWith(PHONE);
 	const old = await run(oldUrl, steps, phone, shots ? join(out, `${slug}-original.png`) : undefined);

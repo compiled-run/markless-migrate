@@ -19,7 +19,7 @@ export const ENGINE_NAMES = [
 	'KEYS', 'Store', 'History', 'CaptureUpdateAction', 'orderByFractionalIndex', 'isShallowEqual',
 	'restoreElements', 'restoreAppState', 'clearAppStateForLocalStorage', 'getNonDeletedElements', 'debounce', 'STORAGE_KEYS', 'SAVE_TO_LOCAL_STORAGE_TIMEOUT',
 	'updateBrowserStateVersion', 'DEFAULT_SIDEBAR', 'CANVAS_SEARCH_TAB', 'LIBRARY_SIDEBAR_TAB', 'THEME', 'MIME_TYPES', 'CODES',
-	'AppViewport', 'AppWheel', 'getViewportForZoomWithScrollConstraints', 'getNormalizedZoom', 'ZOOM_STEP',
+	'AppViewport', 'AppWheel', 'AppArrowText', 'handleFocusPointPointerDown', 'handleFocusPointDrag', 'handleFocusPointPointerUp', 'handleFocusPointHover', 'isSimpleArrow', 'advanceDuplicatedListMarkers', 'applyListMarkerAdvances', 'isBindableElement', 'getViewportForZoomWithScrollConstraints', 'getNormalizedZoom', 'ZOOM_STEP',
 	't', 'getShortcutKey', 'getDateTime', 'isArrowElement', 'isTextBindableContainer', 'isFlowchartNodeElement',
 	'zoomToFitBounds', 'constrainScrollState', 'resolveInputDevice',
 	'actionToggleGridMode', 'actionToggleObjectsSnapMode', 'actionToggleArrowBinding', 'actionToggleMidpointSnapping', 'actionToggleShowHints',
@@ -60,7 +60,7 @@ export interface Press {
 	readonly lastCoords: { x: number; y: number };
 	readonly originalElements: Map<string, El>;
 	readonly resize: { handleType: string | false; isResizing: boolean; offset: { x: number; y: number }; arrowDirection: string; center: { x: number; y: number } };
-	readonly hit: { element: El | null; allHitElements: El[]; wasAddedToSelection: boolean; hasHitCommonBoundingBoxOfSelectedElements: boolean };
+	readonly hit: { element: El | null; allHitElements: El[]; wasAddedToSelection: boolean; hasHitCommonBoundingBoxOfSelectedElements: boolean; arrowLabel?: boolean; hasBeenDuplicated?: boolean; advancedListMarkers?: readonly { elementId: string; contentStart: number; nextOriginalText: string }[] };
 	readonly drag: { hasOccurred: boolean; offset: { x: number; y: number } | null; origin: { x: number; y: number }; blockDragging: boolean };
 	readonly boxSelection: { hasOccurred: boolean };
 	readonly withCmdOrCtrl: boolean;
@@ -91,6 +91,8 @@ export interface Editor {
 	frame?: number;
 	lastPointerDown?: PointerEvent;
 	lastPointerUp?: PointerEvent;
+	/** App's lastPointerUpIsDoubleClick: this release came within TAP_TWICE_TIMEOUT of the last. */
+	lastPointerUpIsDoubleClick?: boolean;
 	lastPointerMove?: PointerEvent;
 	/** The text being typed, with its overlay. */
 	typing?: { readonly element: El; readonly input: HTMLTextAreaElement; submit(): void };

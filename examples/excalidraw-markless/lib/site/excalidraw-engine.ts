@@ -20,6 +20,8 @@ export {
 	computeBoundTextPosition, getTextElementAngle, normalizeText, getBoundTextElementId, bumpVersion, getSelectedGroupIdForElement,
 	updateElbowArrowRoute, canHaveArrowheads, getArrowheadForPicker, measureText, isElementCompletelyInViewport,
 	newStickyNoteElement, getStickyNoteLayout, getStickyNoteMinSize,
+	handleFocusPointPointerDown, handleFocusPointDrag, handleFocusPointPointerUp, handleFocusPointHover, isSimpleArrow,
+	advanceDuplicatedListMarkers, applyListMarkerAdvances, isBindableElement,
 } from '@excalidraw/element';
 export { Store, History, CaptureUpdateAction } from '@excalidraw/history';
 export {
@@ -43,6 +45,7 @@ export { getViewportForZoomWithScrollConstraints, zoomToFitBounds, constrainScro
 export { getNormalizedZoom } from '../../vendor/excalidraw/packages/excalidraw/scene/normalize.ts';
 export { AppViewport } from '../../vendor/excalidraw/packages/excalidraw/components/App.viewport.ts';
 export { AppWheel } from '../../vendor/excalidraw/packages/excalidraw/components/App.wheel.ts';
+export { AppArrowText } from '../../vendor/excalidraw/packages/excalidraw/components/App.arrowText.ts';
 export { t, setLanguage, getLanguage, languages, defaultLang } from '../../vendor/excalidraw/packages/excalidraw/i18n.ts';
 export { default as enLangData } from '../../vendor/excalidraw/packages/excalidraw/locales/en.json';
 export { default as languageKeys } from './excalidraw-language-keys.json';

@@ -12,20 +12,21 @@ function apply(ed: Editor, elements: readonly El[], state: Record<string, unknow
 }
 
 /** A new line or arrow released after a drag (actionFinalize called with the pointer-up event). */
-export function finalizeWithEvent(ed: Editor, event: PointerEvent, sceneCoords: { x: number; y: number }): void {
+export function finalizeWithEvent(ed: Editor, event: PointerEvent, sceneCoords: { x: number; y: number }, hitBoundText = false): void {
 	const { e, state, scene } = ed;
 	const editor = state.selectedLinearElement;
 	const elementsMap = scene.getNonDeletedElementsMap();
 	const element = editor && e.LinearElementEditor.getElement(editor.elementId, elementsMap);
 	if (!editor || !element) return finalize(ed);
 	const next = e.LinearElementEditor.handlePointerUp(event, editor, state, scene);
-	if (e.isBindingElement(element) && !editor.segmentMidPointHoveredCoords) {
+	if (e.isBindingElement(element) && !editor.segmentMidPointHoveredCoords && !hitBoundText) {
 		const newArrow = !!state.newElement;
 		const indices = newArrow || !editor.selectedPointsIndices ? [element.points.length - 1] : editor.selectedPointsIndices;
 		const angleLocked = e.shouldRotateWithDiscreteAngle(event);
-		const dragged = new Map(indices.map((index: number) => [index, { point: angleLocked ? element.points[index] : e.LinearElementEditor.createPointAt(element, elementsMap, sceneCoords.x - next.pointerOffset.x, sceneCoords.y - next.pointerOffset.y, null) }]));
-		e.bindOrUnbindBindingElement(element, dragged, sceneCoords.x, sceneCoords.y, scene, state, { newArrow, altKey: event.altKey, angleLocked, gridSize: null });
-	}
+		const grid = event[e.KEYS.CTRL_OR_CMD as 'metaKey'] ? null : ed.host.getEffectiveGridSize();
+		const dragged = new Map(indices.map((index: number) => [index, { point: angleLocked ? element.points[index] : e.LinearElementEditor.createPointAt(element, elementsMap, sceneCoords.x - next.pointerOffset.x, sceneCoords.y - next.pointerOffset.y, grid) }]));
+		e.bindOrUnbindBindingElement(element, dragged, sceneCoords.x, sceneCoords.y, scene, state, { newArrow, altKey: event.altKey, angleLocked, gridSize: ed.host.getEffectiveGridSize() });
+	} else if (e.isLineElement(element) && editor.isEditing && !state.newElement && !e.isValidPolygon(element.points)) scene.mutateElement(element, { polygon: false });
 	if (next === editor) return finalize(ed);
 	const elements = scene.getElementsIncludingDeleted();
 	const tiny = element.points.length < 2 || e.isInvisiblySmallElement(element);

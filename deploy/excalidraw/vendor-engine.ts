@@ -27,6 +27,7 @@ const ENTRIES = [
 	'packages/excalidraw/viewport.ts',
 	'packages/excalidraw/components/App.viewport.ts',
 	'packages/excalidraw/components/App.wheel.ts',
+	'packages/excalidraw/components/App.arrowText.ts',
 	'packages/excalidraw/shortcut.ts',
 	'excalidraw-app/app_constants.ts',
 	'excalidraw-app/data/tabSync.ts',
