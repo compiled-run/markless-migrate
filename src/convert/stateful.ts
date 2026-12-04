@@ -442,7 +442,7 @@ export class DeclaredStatePlan {
 	}
 	private readonly named = new Map<string, Map<string, string>>();
 
-	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number, viewport?: string) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined, inserted: (html: string) => string = emit, holders: readonly { readonly sig: string; readonly nth: number }[] = []): number {
+	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number, viewport?: string) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined, inserted: (html: string, viewport?: string) => string = emit, holders: readonly { readonly sig: string; readonly nth: number }[] = []): number {
 		const named: { name: string; v: string }[] = [];
 		const declare: string[] = [];
 		const vars = this.names(route, states);
@@ -481,7 +481,7 @@ export class DeclaredStatePlan {
 					const arm = own.get(a) ?? own.set(a, { base: off.attrs[a], arms: [] }).get(a)!;
 					arm.arms.push([v, on.attrs[a]]);
 				}
-				const held = d.loaded ? heldContent(el, d.loaded, entries, when, inserted) : undefined;
+				const held = d.loaded ? heldContent(el, d.loaded, entries, when, (html) => inserted(html, state.viewport)) : undefined;
 				if (held && held !== 'text') {
 					for (const [kid, test] of held.kids) touch(kid, { declare, when: test });
 					touch(el, { declare, ...(held.inserts.length ? { inserts: held.inserts } : {}) });

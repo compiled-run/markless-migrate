@@ -30,7 +30,7 @@ import { attr, body, childrenOf, elementChildren, head, html, isElement, outer, 
 import { factor, type Factored, type SharedComponent } from './factor.ts';
 import { besideTrigger } from './beside-trigger.ts';
 import { authorIdNames, hollowOf, layerIds, layerNames, renameAuthorIds } from './layer-ids.ts';
-import { inPhoneCopy, learnBreakpoint, phoneCopies, phoneOwnPaths, type Breakpoint, type PhoneCopies } from './viewport-copies.ts';
+import { inPhoneCopy, learnBreakpoint, phoneCopies, phoneOwnPaths, phoneRadioName, radioGroups, type Breakpoint, type PhoneCopies } from './viewport-copies.ts';
 import { BaseTabsPlan, CheckablePlan, DeclaredStatePlan, RacTablePlan, DisclosurePlan, radixDisclosurePanel, holdsRadixDisclosure, insideBinding, InsertedDisclosurePlan, NotifyPlan, SelectPlan, SwitchPlan, TabsPlan, type TabChange } from './stateful.ts';
 import { captureCharts, CHART_CSS, ChartPlan, type ChartFacts } from './charts.ts';
 import { captureSliders, type SliderFacts } from './sliders.ts';
@@ -1279,6 +1279,12 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 	renameIds(pageEls, names.page);
 	const authored = authorIdNames(pendingLayers.map((l) => ({ key: l.reveal.key, kept: l.kept })), pageEls);
 	for (const [i, l] of pendingLayers.entries()) for (const top of l.kept) renameAuthorIds([top, ...walkAll(top)], authored[i]!);
+	const desktopRadios = radioGroups([root, ...pendingLayers.filter((l) => l.reveal.viewport !== PHONE.name).flatMap((l) => l.kept)]);
+	for (const l of pendingLayers.filter((l) => l.reveal.viewport === PHONE.name))
+		for (const el of l.kept.flatMap((top) => [...walk(top)])) {
+			const own = phoneRadioName(el, desktopRadios, l.kept);
+			if (own) setAttr(el, 'name', own);
+		}
 	comboboxIndicatorFallback = comboboxIndicatorIn(pendingLayers.flatMap((l) => l.kept)) ?? comboboxIndicatorFallback;
 	// A layer placed inside another's content is written first, so the one holding it writes it in.
 	const owner = new Map<Element, number>();
@@ -2540,16 +2546,21 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	templatePorts.routes = portRoutes;
 	for (const line of lists.notes.splice(0)) log(`  ${line}`);
 	if (listCount) log(`declared lists on Markless state: ${listCount}`);
-	const emitInserted = (route: string) => {
+	const desktopRadios = new Map<string, ReadonlySet<string>>();
+	const emitInserted = (route: string, viewport?: string) => {
+		const p = prepared.get(route);
+		const taken = viewport === PHONE.name && p ? (desktopRadios.get(route) ?? desktopRadios.set(route, radioGroups([...walk(p.root)].filter((el) => !inPhoneCopy(el)))).get(route)!) : new Set<string>();
 		const own = (html: string, top?: Binding): string => {
 			const fragment = parseFragment(html) as unknown as Element;
-			const kids = new Map<Element, Binding>(top ? elementChildren(fragment).map((el) => [el, top] as const) : []);
+			const tops = elementChildren(fragment);
+			const kids = new Map<Element, Binding>(top ? tops.map((el) => [el, top] as const) : []);
 			return emitChildren(fragment, {
 				dropped: (what) => dropped.set(`${what}: not writable as an attribute`, (dropped.get(`${what}: not writable as an attribute`) ?? 0) + 1),
 				bind: (x) => {
 					const was = templatePorts.routes;
 					templatePorts.routes = [route];
-					const binding = mergeBindings(mergeBindings(bindParts(x, templatePorts), kids.get(x)), lists.within(route)(x));
+					const radio = phoneRadioName(x, taken, tops);
+					const binding = mergeBindings(mergeBindings(mergeBindings(bindParts(x, templatePorts), kids.get(x)), lists.within(route)(x)), radio ? { omit: ['name'], extra: [`name=${JSON.stringify(radio)}`] } : undefined);
 					templatePorts.routes = was;
 					const id = insideChange(x);
 					if (id === undefined) return binding;
@@ -2570,14 +2581,14 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	for (const [route, p] of prepared) {
 		const groups = phoneToggled.get(route);
 		const at = groups && p.phone && viewportLocator(p);
-		if (at) checkableGroups += checkables.add(p.root, groups, (sig, nth) => at(sig, nth, PHONE.name), emitHtml, (el) => racTables.claims(el) || tables.claims(el), emitInserted(route));
+		if (at) checkableGroups += checkables.add(p.root, groups, (sig, nth) => at(sig, nth, PHONE.name), emitHtml, (el) => racTables.claims(el) || tables.claims(el), emitInserted(route, PHONE.name));
 	}
 	if (checkableGroups) {
 		log(`checkboxes, switches, toggles and radio groups on Markless state: ${checkableGroups}`);
 		templatePorts.plan('toggle');
 	}
 	let declaredCount = 0;
-	for (const [route, p] of prepared) declaredCount += declaredStates.add(route, p.root, declaredRead.get(route) ?? [], viewportLocator(p), emitHtml, (el) => mergeBindings(checkables.bind(el), switchPlan.bind(el)), emitInserted(route), [...(insideChanges.get(route)?.values() ?? [])].map((c) => c.dependent.inside!.holder));
+	for (const [route, p] of prepared) declaredCount += declaredStates.add(route, p.root, declaredRead.get(route) ?? [], viewportLocator(p), emitHtml, (el) => mergeBindings(checkables.bind(el), switchPlan.bind(el)), (html, viewport) => emitInserted(route, viewport)(html), [...(insideChanges.get(route)?.values() ?? [])].map((c) => c.dependent.inside!.holder));
 	for (const line of declaredStates.notes) log(`  ${line}`);
 	if (declaredCount) log(`declared states on Markless state: ${declaredCount}`);
 	const charts = new ChartPlan();
