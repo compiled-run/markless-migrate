@@ -154,7 +154,10 @@ Radix renders where its trigger is, with no portal) is written at the end of the
 mounted under, from the body's child down, so rules scoped to them (`.editor .panel .picker button`) still match. Each copy
 keeps its tag and attributes but its id, `tabindex`, `role` and `aria-*`, gets `display: contents` (it makes no box; the
 popover places itself) and is marked `data-mm-ancestor`. A class the page's script changes on the original (a theme class)
-is not followed by the copies: the part that changes it changes the copies too. Inserted markup alike in several states (two tools showing one panel) is used once, and every copy
+is not followed by the copies: the part that changes it changes the copies too. A page with layers gets one rule,
+`[data-mm-layer][hidden], [data-mm-shown-with][hidden] { display: none !important; }`, appended to its stylesheet: the old
+page's own rules (`.editor .picker-pop { display: flex }`, matching now through the copies) would otherwise outrank the
+browser's `[hidden]` and show a closed layer, fetching its background images. A page without layers gets no rule. Inserted markup alike in several states (two tools showing one panel) is used once, and every copy
 is marked. The parts of the library the source renders are bound in inserted markup too (`data-mm-part`). Toggles inside
 inserted markup are not captured yet: a change a control there makes is declared as a state that continues from another,
 with `after`, either a declared state's name or the control whose choice inserted the markup:
