@@ -18,7 +18,7 @@ const DESKTOP = '<nav class="bar"><a href="/docs">Docs</a><input id="q" aria-lab
 const PHONE = '<div class="mobile-bar"><button type="button" aria-controls="drawer">Menu</button><div id="drawer"><label for="q">Search</label><input id="q"></div><button type="button" class="tool" aria-pressed="false">Pen</button><button type="button" class="text-tool" aria-label="Text"><div class="icon"></div></button><button type="button" class="phone-menu" aria-haspopup="menu" aria-expanded="false">Open menu</button><button type="button" class="more" data-open="false">More</button></div>';
 
 // `live` re-renders when the width crosses 600 px; otherwise the page reads its width once, at load.
-const page = (live: boolean) => `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Notes</title><style>body { margin: 0 } .bar, .mobile-bar { display: flex }</style></head><body>
+const page = (live: boolean) => `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Notes</title><style>body { margin: 0 } .bar, .mobile-bar { display: flex } .mobile-bar { flex-wrap: wrap }</style></head><body>
 <div id="app"><header id="top"></header><main class="main"><h1>Notes</h1><p id="hint"></p><ul class="notes"><li class="note"><span class="title">Groceries</span></li><li class="note"><span class="title">Trip</span></li></ul></main><canvas class="board" aria-label="Board" width="300" height="200" style="position: fixed; top: 300px; left: 0; width: 300px; height: 200px"></canvas></div><script>
 const q = matchMedia('(max-width: 599px)');
 const render = () => {
