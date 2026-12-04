@@ -206,6 +206,11 @@ test("one selected element asks for its type's declared panel state, several sha
 	assert.equal(selectionState(ed), null);
 	selected = [];
 	assert.equal(selectionState(ed), null);
+	selected = [{ type: 'stickynote' }];
+	Object.assign(engine, { getBoundTextElement: () => null });
+	assert.equal(selectionState(ed), 'empty-stickynote-selected');
+	Object.assign(engine, { getBoundTextElement: () => ({ type: 'text' }) });
+	assert.equal(selectionState(ed), 'stickynote-selected');
 	selected = [{ type: 'ellipse' }];
 	ed.state.activeTool = { type: 'rectangle' };
 	assert.equal(selectionState(ed), null);

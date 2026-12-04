@@ -557,6 +557,8 @@ export function selectionState(ed: Editor): string | null {
 	const others = [...types].filter((type) => !SHAPES.has(type));
 	if (selected.length > 1 && others.length === 1 && others.length < types.size && (others[0] === 'arrow' || others[0] === 'text')) return `shapes-and-${others[0]}-selected`;
 	const [type] = types;
+	// A sticky note's panel has the font rows once it holds a label.
+	if (selected.length === 1 && type === 'stickynote') return e.getBoundTextElement(selected[0], ed.scene.getNonDeletedElementsMap()) ? 'stickynote-selected' : 'empty-stickynote-selected';
 	return selected.length === 1 && SELECTED.has(type!) ? `${type}-selected` : null;
 }
 

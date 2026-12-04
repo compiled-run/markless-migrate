@@ -204,7 +204,12 @@ const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	[`${PHONE}tap Arrow, tap Line, a line by touch`]: [tap('[data-testid="toolbar-arrow"]'), tap('.tool-popover-content [data-testid="toolbar-line"]'), touchDrag(240, 350, 370, 420)],
 	[`${PHONE}tap Rectangle, a rectangle, tap Selection, tap it`]: [tap('[data-testid="toolbar-rectangle"]'), touchDrag(240, 300, 370, 450), tap('[data-testid="toolbar-selection"]'), tapAt(240, 380)],
 	[`${PHONE}More tools tapped open`]: [tap('[title="More tools"]')],
-	'two rectangles, settings kept for the second': [tool('rectangle'), pick('#e03131'), radio('stroke-width', 2), drag(300, 200, 500, 350), tool('rectangle'), drag(700, 300, 900, 500)],
+	'sticky note placed by a click, a label typed': [tool('stickynote'), click(600, 400), type('Hello note'), key('Escape')],
+	'sticky note dragged to size, a label typed': [tool('stickynote'), drag(300, 200, 520, 380), type('Sized'), key('Escape')],
+	'sticky note dragged with Shift, its size kept free': [tool('stickynote'), (page) => page.keyboard.down('Shift'), drag(300, 200, 700, 320), (page) => page.keyboard.up('Shift'), key('Escape')],
+	'sticky note by key N, placed, its corner resized': [key('Escape'), key('n'), click(600, 400), key('Escape'), drag(725, 525, 800, 560)],
+	'sticky note tool, pink from the panel, placed': [tool('stickynote'), (page) => page.click(`${PANEL} [title="#fcc2d7"]`), click(600, 400), key('Escape')],
+	'two rectangles, settings kept for the second':[tool('rectangle'), pick('#e03131'), radio('stroke-width', 2), drag(300, 200, 500, 350), tool('rectangle'), drag(700, 300, 900, 500)],
 };
 
 async function canvases(page: Page): Promise<Record<string, Buffer>> {

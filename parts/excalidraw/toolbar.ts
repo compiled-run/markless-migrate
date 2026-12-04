@@ -13,6 +13,7 @@ export const TOOLS: Readonly<Record<string, { readonly letters: readonly string[
 	line: { letters: ['l'], numeric: '6' },
 	freedraw: { letters: ['p', 'x'], numeric: '7' },
 	text: { letters: ['t'], numeric: '8' },
+	stickynote: { letters: ['n'] },
 	eraser: { letters: ['e'], numeric: '0', toggle: true },
 };
 

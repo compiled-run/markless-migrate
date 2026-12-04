@@ -24,7 +24,7 @@ export function textDown(ed: Editor, press: Press): Session | undefined {
 			if (el.width < e.getMinTextElementWidth(e.getFontString({ fontSize: el.fontSize, fontFamily: el.fontFamily }), el.lineHeight)) ed.scene.mutateElement(el, { autoResize: true });
 			ed.toolChanged();
 			handleTextWysiwyg(ed, el, { isExistingElement: true });
-			finishGeneric(ed, el, event);
+			finishGeneric(ed, el, event, press);
 		},
 	};
 }
@@ -238,12 +238,18 @@ export function handleTextWysiwyg(ed: Editor, element: El, { isExistingElement =
 	const updateElement = (nextOriginalText: string, isDeleted: boolean) => {
 		const latest = scene.getElement(element.id);
 		if (!latest || !e.isTextElement(latest) || latest.isDeleted) return;
+		const container = e.getContainerElement(latest, elementsMap);
+		const sticky = container && e.isStickyNoteElement(container) ? container : null;
+		// Sticky notes: the fit owns both the label and the note's geometry.
+		const layout = sticky ? e.getStickyNoteLayout(sticky, latest, { originalText: nextOriginalText, renderEnvironment: ed.host.renderEnvironment }) : null;
 		const { offsets, maxWidth } = maxTextWidth(ed, e.getElementBounds(latest, elementsMap));
 		scene.replaceAllElements(
 			scene.getElementsIncludingDeleted().map((el: El) =>
-				el.id === latest.id && e.isTextElement(el)
-					? e.newElementWith(el, { originalText: nextOriginalText, isDeleted: isDeleted ?? el.isDeleted, ...e.refreshTextDimensions(el, e.getContainerElement(el, elementsMap), elementsMap, nextOriginalText, maxWidth, ed.host.renderEnvironment) })
-					: el,
+				layout && el.id === sticky.id && e.isStickyNoteElement(el)
+					? e.newElementWith(el, layout.container)
+					: el.id === latest.id && e.isTextElement(el)
+						? e.newElementWith(el, { originalText: nextOriginalText, isDeleted: isDeleted ?? el.isDeleted, ...(layout?.text ?? e.refreshTextDimensions(el, e.getContainerElement(el, elementsMap), elementsMap, nextOriginalText, maxWidth, ed.host.renderEnvironment)) })
+						: el,
 			),
 		);
 		const updated = scene.getNonDeletedElement(latest.id);
@@ -251,6 +257,9 @@ export function handleTextWysiwyg(ed: Editor, element: El, { isExistingElement =
 			const scroll = e.scrollBoundsIntoView({ bounds: e.getElementBounds(updated, scene.getNonDeletedElementsMap()), appState: ed.state, offsets, tooLarge: 'leave' });
 			if (scroll) ed.host.viewport.translate(scroll);
 		}
+		// The note may have grown or shrunk: arrows bound to it follow.
+		const note = sticky && scene.getNonDeletedElement(sticky.id);
+		if (note) e.updateBoundElements(note, scene, { renderEnvironment: ed.host.renderEnvironment });
 	};
 	textWysiwyg(ed, element, {
 		onChange(nextOriginalText) {
@@ -314,8 +323,13 @@ function textWysiwyg(ed: Editor, element: El, { onChange, onSubmit }: Wysiwyg): 
 			}
 			const maxHeight = e.getBoundTextMaxHeight(container, updated);
 			const propertiesUpdated = font !== null && font !== e.getFontString(updated);
-			const original = propertiesUpdated ? e.updateOriginalContainerCache(container.id, container.height) : (e.originalContainerCache[container.id] ?? e.updateOriginalContainerCache(container.id, container.height));
-			if (!e.isArrowElement(container) && height > maxHeight) {
+			const original = e.isStickyNoteElement(container) ? undefined : propertiesUpdated ? e.updateOriginalContainerCache(container.id, container.height) : (e.originalContainerCache[container.id] ?? e.updateOriginalContainerCache(container.id, container.height));
+			if (!original) {
+				// The sticky fit owns the note's height; the editor only follows the fitted label.
+				const at = e.computeBoundTextPosition(container, updated, map);
+				coordX = at.x;
+				coordY = at.y;
+			} else if (!e.isArrowElement(container) && height > maxHeight) {
 				scene.mutateElement(container, { height: e.computeContainerDimensionForBoundText(height, container.type) });
 				e.updateBoundElements(container, scene, { renderEnvironment: ed.host.renderEnvironment });
 				return;

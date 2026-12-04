@@ -45,6 +45,7 @@ export const ENGINE_NAMES = [
 	'getColorNameAndShadeFromColor', 'DEFAULT_ELEMENT_STROKE_COLOR_INDEX', 'DEFAULT_ELEMENT_BACKGROUND_COLOR_INDEX', 'updateElbowArrowRoute', 'canHaveArrowheads', 'getArrowheadForPicker',
 	'actionToggleZenMode', 'actionToggleViewMode', 'actionToggleStats', 'actionFlipHorizontal', 'actionFlipVertical', 'actionSelectAll', 'actionCopyStyles', 'actionPasteStyles',
 	'actionToggleElementLock', 'actionUnlockAllElements', 'deburr', 'fuzzy', 'measureText', 'isElementCompletelyInViewport', 'FRAME_STYLE', 'lodashDebounce',
+	'newStickyNoteElement', 'getStickyNoteLayout', 'getStickyNoteMinSize', 'DEFAULT_STICKY_NOTE_SIZE',
 ] as const;
 
 // The engine is Excalidraw's own TypeScript, typed in the port; here its values pass through untyped.

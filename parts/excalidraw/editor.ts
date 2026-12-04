@@ -40,7 +40,7 @@ const editors = new Map<HTMLElement, Editor>();
 const CONTAINER = '.excalidraw-container';
 const STATIC = 'canvas.excalidraw__canvas.static';
 const INTERACTIVE = 'canvas.excalidraw__canvas.interactive';
-const GENERIC = new Set(['rectangle', 'diamond', 'ellipse']);
+const GENERIC = new Set(['rectangle', 'diamond', 'ellipse', 'stickynote']);
 // The declared states that show the Fill row (lib/site/states.json), one per panel markup that holds it.
 const FILL_STATES = ['rectangle-tool-background', 'ellipse-tool-background', 'rectangle-selected-background', 'ellipse-selected-background'];
 
@@ -100,7 +100,7 @@ function pointerDown(ed: Editor, event: PointerEvent): boolean {
 				dragGeneric(ed, press, ev, false);
 			},
 			up(ev) {
-				finishGeneric(ed, element, ev);
+				finishGeneric(ed, element, ev, press);
 			},
 		};
 	}
@@ -150,7 +150,8 @@ function didUpdate(ed: Editor): void {
 /** The capture at the end of onPointerUpFromPointerDownHandler, for the tools whose release reaches it (shapes, text, selection). */
 function shouldCapture(ed: Editor, before: Editor['state']): boolean {
 	const type = before.activeTool.type;
-	if (!['selection', 'text', ...GENERIC].includes(type) || ed.state.editingTextElement) return false;
+	// A sticky note's release schedules its own capture and returns before this one.
+	if (!['selection', 'text', ...GENERIC].includes(type) || type === 'stickynote' || ed.state.editingTextElement) return false;
 	return type !== 'selection' || ed.e.isSomeElementSelected(ed.scene.getNonDeletedElements(), ed.state) || !ed.e.isShallowEqual(ed.state.previousSelectedElementIds, ed.state.selectedElementIds);
 }
 
@@ -191,6 +192,10 @@ function showSelection(ed: Editor): void {
 	if (name) showDeclared(ed, name, true);
 	const fill = showsFill(ed);
 	for (const background of FILL_STATES) showDeclared(ed, background, fill);
+	// Editing a sticky note's label shows the note's text panel.
+	const editing = ed.state.editingTextElement;
+	const container = editing?.containerId ? ed.scene.getNonDeletedElementsMap().get(editing.containerId) : null;
+	showDeclared(ed, 'stickynote-label-editing', !!container && ed.e.isStickyNoteElement(container));
 	// Markless renders the state's panel after this event; its controls then show the values.
 	if ([...ed.shown].join() !== before) requestAnimationFrame(() => {
 		showProperties(ed);

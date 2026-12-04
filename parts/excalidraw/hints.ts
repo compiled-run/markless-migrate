@@ -4,7 +4,7 @@ import { liveOne, type Editor, type El } from './state.ts';
 const TEXT_NODE = 3;
 const ELEMENT_NODE = 1;
 
-/** HintViewer's getHints, without the search sidebar, crop editor, sticky notes, images and the held-Alt hint, which this editor lacks. */
+/** HintViewer's getHints, without the search sidebar, crop editor, images and the held-Alt hint, which this editor lacks. */
 export function hintFor(ed: Editor): string | string[] | null {
 	const { e, state } = ed;
 	const tag = (key: string | string[]) => `<kbd>${Array.isArray(key) ? key.map(e.getShortcutKey).join(' + ') : e.getShortcutKey(key)}</kbd>`;
@@ -18,9 +18,12 @@ export function hintFor(ed: Editor): string | string[] | null {
 	}
 	if (activeTool.type === 'freedraw') return e.t('hints.freeDraw');
 	if (activeTool.type === 'text') return e.t('hints.text');
+	if (activeTool.type === 'stickynote') return e.t('hints.stickynote');
 	if (state.isResizing && state.lastPointerDownWith === 'mouse' && selected.length === 1) {
 		const [target] = selected;
 		if (e.isLinearElement(target) && target.points.length === 2) return e.t('hints.lockAngle', { shortcut: tag('Shift') });
+		// A note's corners are proportional by default; its edges get the generic hint.
+		if (e.isStickyNoteElement(target) && ed.host.activeResizeHandle?.length === 2) return e.t('hints.resizeStickyNote', { shortcut_1: tag('Shift'), shortcut_2: tag('Alt') });
 		return e.t('hints.resize', { shortcut_1: tag('Shift'), shortcut_2: tag('Alt') });
 	}
 	if (state.isRotating && state.lastPointerDownWith === 'mouse') return e.t('hints.rotate', { shortcut: tag('Shift') });

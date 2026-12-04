@@ -91,9 +91,12 @@ function resize(ed: Editor, press: Press, event: PointerEvent): boolean {
 	const selected = scene.getSelectedElements(ed.state);
 	const type = press.resize.handleType;
 	if (selected.length === 1 && e.isElbowArrow(selected[0])) return false;
+	ed.host.activeResizeHandle = type && type !== 'rotation' ? type : null;
 	setState(ed, { isResizing: type && type !== 'rotation', isRotating: type === 'rotation', activeEmbeddable: null });
 	const [x, y] = e.getGridPoint(press.lastCoords.x - press.resize.offset.x, press.lastCoords.y - press.resize.offset.y, gridSize(ed, event));
-	return e.transformElements(press.originalElements, type, selected, scene, e.shouldRotateWithDiscreteAngle(event), e.shouldResizeFromCenter(event), e.shouldMaintainAspectRatio(event), x, y, press.resize.center.x, press.resize.center.y, undefined);
+	// A sticky note's corner is proportional by default (Shift frees it); its edges are free (no images here).
+	const proportional = selected.length === 1 && e.isStickyNoteElement(selected[0]) && typeof type === 'string' && type.length === 2;
+	return e.transformElements(press.originalElements, type, selected, scene, e.shouldRotateWithDiscreteAngle(event), e.shouldResizeFromCenter(event), proportional ? !e.shouldMaintainAspectRatio(event) : e.shouldMaintainAspectRatio(event), x, y, press.resize.center.x, press.resize.center.y, undefined);
 }
 
 /** handleSelectionDragOnPointerMove, without snapping, frames, crop or alt-duplicate. */
@@ -143,6 +146,7 @@ function boxSelect(ed: Editor, press: Press, event: PointerEvent): void {
 function selectionUp(ed: Editor, press: Press, event: PointerEvent): void {
 	const { e, scene } = ed;
 	const resizing = ed.state.resizingElement;
+	ed.host.activeResizeHandle = null;
 	setState(ed, { isResizing: false, isRotating: false, resizingElement: null, selectionElement: null, frameToHighlight: null, elementsToHighlight: null, cursorButton: 'up', selectedElementsAreBeingDragged: false, bindMode: 'orbit' });
 	if (press.drag.hasOccurred) scene.replaceAllElements(scene.getElementsMapIncludingDeleted());
 	if (resizing && e.isInvisiblySmallElement(resizing)) scene.replaceAllElements(scene.getElementsIncludingDeleted().filter((el: El) => el.id !== resizing.id));
