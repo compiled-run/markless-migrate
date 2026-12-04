@@ -18,6 +18,7 @@ import { STRUCTURE_ENGINE, type Structure } from './structure.ts';
 import { closedBy, describeStep, describeTarget, near, SECTION } from './journeys-compare.ts';
 import { compositeWidgets, controlPattern, focusEntry, MAX_PATTERN_WIDGETS, outsidePoint, PATTERN_BUDGET_MS, PATTERN_SAMPLES, patternJourneys, TOOLTIP_PROBES, TOOLTIP_WAIT_MS, typeaheadLetter, unsafeChoice, widgetState, type PatternKey, type PatternWidget } from './patterns.ts';
 import { DESTRUCTIVE } from './destructive.ts';
+import { armFlashes, readFlashes, type Flashes } from './flashes.ts';
 
 export interface Target {
 	readonly role: string;
@@ -112,6 +113,7 @@ export interface Reaction {
 	readonly views?: Views;
 	/** Shapes a script moved frame by frame (a chart's path as recharts tweens it): `path in group "Series" d|24|400`, the element and attributes, then the frames it changed in and over how many ms. */
 	readonly tweened?: readonly string[];
+	readonly flashes?: Flashes;
 }
 
 /**
@@ -1700,6 +1702,7 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		const mark = await timerMark(page);
 		if (ownTimers) await holdTimers(page, true);
 		if (frameBefore) await page.evaluate(watchReaction).catch(() => {});
+		if (frameBefore) await page.evaluate(armFlashes).catch(() => {});
 		try {
 			await act();
 		} catch (error) {
@@ -1730,6 +1733,7 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		const state = stateChange(stateBefore, await readState(page, signedIn));
 		const stayed = !documentLoaded && new URL(shownUrl(page)).pathname === startPath;
 		let reaction: Reaction | undefined;
+		const flashes = frameBefore ? await page.evaluate(readFlashes).catch(() => undefined) : undefined;
 		if (frameBefore && !documentLoaded && !stayed) {
 			// A router that swapped the page in place: what morphed on the way is compared, the rest is the new page's own.
 			const read = await page.evaluate(readReaction).catch(() => undefined);
@@ -1742,7 +1746,7 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 			// What the page changes on its own (an autoplaying carousel, a ticking counter) is no step's answer.
 			// Where those widgets sit now is left out too: what moves on its own changes different pixels every second.
 			const own = read ? read.changes.filter((c) => ambient.changes.includes(c)).flatMap((c) => (read.boxes[c] ? [read.boxes[c]!] : [])) : [];
-			if (read && frameAfter) reaction = { regions: read.scrolled ? [] : changedRegions(frameBefore, frameAfter, [boxBefore, boxAfter, ...ambient.regions, ...own].filter((b): b is Box => Boolean(b))), changes: read.changes.filter((c) => !ambient.changes.includes(c)), affected: read.affected.filter((a) => !ambient.affected.includes(a)), ...(read.scrolled ? { scrolled: true } : {}), ...(read.answeredMs !== undefined ? { answeredMs: read.answeredMs } : {}), ...(read.shift.score || read.shift.x || read.shift.y ? { shift: read.shift } : {}), ...(read.transitions.length ? { transitions: read.transitions } : {}), ...(read.views ? { views: read.views } : {}), ...(read.tweened.length ? { tweened: read.tweened } : {}) };
+			if (read && frameAfter) reaction = { regions: read.scrolled ? [] : changedRegions(frameBefore, frameAfter, [boxBefore, boxAfter, ...ambient.regions, ...own].filter((b): b is Box => Boolean(b))), changes: read.changes.filter((c) => !ambient.changes.includes(c)), affected: read.affected.filter((a) => !ambient.affected.includes(a)), ...(read.scrolled ? { scrolled: true } : {}), ...(read.answeredMs !== undefined ? { answeredMs: read.answeredMs } : {}), ...(read.shift.score || read.shift.x || read.shift.y ? { shift: read.shift } : {}), ...(read.transitions.length ? { transitions: read.transitions } : {}), ...(read.views ? { views: read.views } : {}), ...(read.tweened.length ? { tweened: read.tweened } : {}), ...(flashes ? { flashes } : {}) };
 		}
 		const done: StepResult = {
 			url: redirected && here(page.url()) === landing ? 'the page the route redirected to' : here(page.url()),
