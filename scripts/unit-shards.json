@@ -148,6 +148,8 @@
 		"test/instance-props.test.ts": {"shard":5,"seconds":2},
 		"test/interaction-quality.test.ts": {"shard":3,"seconds":633},
 		"test/interim-views.test.ts": {"shard":4,"seconds":366},
+		"test/menus.test.ts": {"shard":2,"seconds":50},
+		"test/painted-on-the-way.test.ts": {"shard":3,"seconds":110},
 		"test/journey-alike-menus.test.ts": {"shard":4,"seconds":118},
 		"test/journey-cap-revealed.test.ts": {"shard":3,"seconds":341},
 		"test/journey-depth-revealing.test.ts": {"shard":4,"seconds":34},

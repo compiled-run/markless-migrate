@@ -3,6 +3,7 @@ import type { RecordedJourney, Step } from './journeys.ts';
 import type { ProbeControl } from './probe-page.ts';
 import { compareStates, firstDiffs, stateHint, stateSpread, type StateDiff, type StateReading } from './state-probe.ts';
 import type { Dimension, Failure } from './types.ts';
+import { inBetweenLine, newInBetween, PAINTED, paintedOf } from './flashes.ts';
 
 /**
  * Widget probes: one control of each kind, in each class of widget behaviour, is driven through its class's short sequence on
@@ -145,6 +146,11 @@ export function compareRuns(old: Run, next: Run, again?: Run): FieldDiff[][] {
 		const a = again?.[k];
 		for (const field of new Set([...Object.keys(o), ...Object.keys(n)])) {
 			if (field === 'step') continue;
+			if (field === PAINTED) {
+				const painted = newInBetween([o, ...(a ? [a] : [])].map(paintedOf), paintedOf(n));
+				if (painted.length) diffs.push({ field, old: inBetweenLine(paintedOf(o)), new: painted.join(' | ') });
+				continue;
+			}
 			if (isList(o, field) || isList(n, field)) {
 				// A line that varied between the two old runs may vary on new too, in the digits that varied there.
 				const noise = a ? [...minus(field, lines(o[field]), lines(a[field])), ...minus(field, lines(a[field]), lines(o[field]))].map(skeleton) : [];
