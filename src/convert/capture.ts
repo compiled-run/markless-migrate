@@ -8,7 +8,7 @@ import { finishAnimations, settle } from '../check/capture.ts';
 import { loadPage, servedHtml } from '../check/infrastructure.ts';
 import { VIEWPORTS, type Viewport } from '../check/types.ts';
 import { MEASURE_WIDTHS, readImages, readImageWidths, type ImageFacts } from './images.ts';
-import { fontPreloadsInFirstScreen, LATE_CANDIDATE, lateFontsInFirstScreen, markLateFontCandidates } from './fonts.ts';
+import { fontPreloadsInFirstScreen, LATE_CANDIDATE, lateFontsInFirstScreen, markLateFontCandidates, watchScriptFonts, type ScriptFace } from './fonts.ts';
 import { instancePropMarks, instanceSpecs, legacyInstanceProps, markInstanceProps } from './instance-props.ts';
 import { marksOf, missingMarks, type Mark, type Marked } from './marks.ts';
 import { restoreScrollState, watchScrollState } from './scroll-state.ts';
@@ -35,6 +35,8 @@ export interface CapturedPage {
 	readonly firstScreenFonts?: readonly string[];
 	/** The same for the `font-display: swap` faces. */
 	readonly swapFirstScreenFonts?: readonly string[];
+	/** The faces the page's script adds that a first screen draws: the port declares them in its stylesheet. */
+	readonly scriptFonts?: readonly ScriptFace[];
 	/** The font files the page preloads that no first screen draws. */
 	readonly offscreenFontPreloads?: readonly string[];
 	/** The font files the page preloads that a first screen draws, every face naming which is `font-display: swap`. */
@@ -53,8 +55,8 @@ export interface CapturedPage {
 	readonly stillCapped?: readonly string[];
 }
 
-/** The version of the font facts a capture records: lateFonts, the first-screen fonts, offscreenFontPreloads and swapFontPreloads. */
-export const FONT_FACTS = 4;
+/** The version of the font facts a capture records: lateFonts, the first-screen fonts, scriptFonts, offscreenFontPreloads and swapFontPreloads. */
+export const FONT_FACTS = 5;
 
 /**
  * The settled document is read once the page's scripts stop drawing, at most this long after it settled: recharts draws
@@ -130,6 +132,7 @@ export async function capturePage(browser: Browser, origin: string, route: strin
 	let lateFonts: NonNullable<CapturedPage['lateFonts']>[number][] = [];
 	let firstScreenFonts: string[] = [];
 	let swapFirstScreenFonts: string[] = [];
+	let scriptFonts: ScriptFace[] = [];
 	let offscreenFontPreloads: string[] = [];
 	let swapFontPreloads: string[] = [];
 	const stillCapped: string[] = [];
@@ -137,6 +140,7 @@ export async function capturePage(browser: Browser, origin: string, route: strin
 		const env = captureEnv(origin);
 		const { context, page } = await openPage(browser, env, viewport);
 		await context.addInitScript(watchMotionQuery);
+		await context.addInitScript(watchScriptFonts);
 		await trackSettling(context);
 		let asked = true;
 		try {
@@ -169,7 +173,9 @@ export async function capturePage(browser: Browser, origin: string, route: strin
 				}
 				offscreenFontPreloads = preloads.preloaded.filter((u) => !drawn.has(u));
 				swapFontPreloads = preloads.swap.filter((u) => drawn.has(u));
-				lateFonts = faces.filter((f) => !f.firstScreen && !shownOnPhone.includes(f.id)).map((f) => ({ id: f.id, key: f.key, urls: f.urls, face: f.face }));
+				// A face the page's script adds is added by the port's script too: only those a first screen draws are declared ahead of it.
+				lateFonts = faces.filter((f) => !f.script && !f.firstScreen && !shownOnPhone.includes(f.id)).map((f) => ({ id: f.id, key: f.key, urls: f.urls, face: f.face }));
+				scriptFonts = faces.filter((f) => f.script && (f.firstScreen || shownOnPhone.includes(f.id))).map((f) => f.face);
 				const first = faces.filter((f) => !f.preloaded && (f.firstScreen || shownOnPhone.includes(f.id)));
 				firstScreenFonts = first.filter((f) => f.face.descriptors.display !== 'swap').map((f) => f.url);
 				swapFirstScreenFonts = first.filter((f) => f.face.descriptors.display === 'swap').map((f) => f.url);
@@ -180,7 +186,7 @@ export async function capturePage(browser: Browser, origin: string, route: strin
 		}
 		if (asked) reducedMotion[viewport.name] = await reducedDocument(browser, origin, route, viewport);
 	}
-	const captured: CapturedPage = { route, status, server, settled, motion: CAPTURE_MOTION, ...(Object.keys(reducedMotion).length ? { reducedMotion } : {}), images, marks: marksOf(marks), fonts: FONT_FACTS, scripts: SCRIPTS_STILL, ...(stillCapped.length ? { stillCapped } : {}), ...(lateFonts.length ? { lateFonts } : {}), ...(firstScreenFonts.length ? { firstScreenFonts } : {}), ...(swapFirstScreenFonts.length ? { swapFirstScreenFonts } : {}), ...(offscreenFontPreloads.length ? { offscreenFontPreloads } : {}), ...(swapFontPreloads.length ? { swapFontPreloads } : {}) };
+	const captured: CapturedPage = { route, status, server, settled, motion: CAPTURE_MOTION, ...(Object.keys(reducedMotion).length ? { reducedMotion } : {}), images, marks: marksOf(marks), fonts: FONT_FACTS, scripts: SCRIPTS_STILL, ...(stillCapped.length ? { stillCapped } : {}), ...(lateFonts.length ? { lateFonts } : {}), ...(firstScreenFonts.length ? { firstScreenFonts } : {}), ...(swapFirstScreenFonts.length ? { swapFirstScreenFonts } : {}), ...(scriptFonts.length ? { scriptFonts } : {}), ...(offscreenFontPreloads.length ? { offscreenFontPreloads } : {}), ...(swapFontPreloads.length ? { swapFontPreloads } : {}) };
 	await mkdir(dir, { recursive: true });
 	await writeRecording(file, JSON.stringify(captured));
 	return captured;

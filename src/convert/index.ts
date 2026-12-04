@@ -55,7 +55,7 @@ import type { CalendarMessages } from '../../parts/react-aria/calendar.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { framesAsServed, nextImageWidths, pairImages, planImages, type ImagePlan, type Optimizer } from './images.ts';
 import { nextThemesOptions, themeToggleOf } from './theme.ts';
-import { applyLateFonts, swapFontPreloadsAfterStylesheets, fontPreloads, lateFaces, withoutFontPreloads } from './fonts.ts';
+import { applyLateFonts, swapFontPreloadsAfterStylesheets, fontPreloads, lateFaces, scriptFontFaces, withoutFontPreloads } from './fonts.ts';
 import { classTokens, type Reached, usedStylesheets } from './used-css.ts';
 import { capturedWords, reachedTexts } from './reached-words.ts';
 import { importIntoDocument, importStylesheets } from './stylesheet-imports.ts';
@@ -1508,7 +1508,7 @@ function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: stri
 	const plan = planImages(doc, paired, optimizer, dropped);
 	for (const k of Object.keys(plan) as (keyof ImagePlan)[]) images[k] += plan[k];
 	extractStyles(head(doc), styles);
-	const bodyCss = [...lateStyles.css, ...foldBodyStyles(body(doc)), ...(copyCss ? [copyCss] : []), ...(hides ? [HIDDEN_LAYER_CSS] : [])];
+	const bodyCss = [...scriptFontFaces(capture.scriptFonts ?? [], origin), ...lateStyles.css, ...foldBodyStyles(body(doc)), ...(copyCss ? [copyCss] : []), ...(hides ? [HIDDEN_LAYER_CSS] : [])];
 	extractStyles(body(doc), styles);
 	const tags: HeadTag[] = [];
 	for (const node of childrenOf(head(doc))) {
