@@ -103,6 +103,9 @@ export function paint(ed: Editor): void {
 		context.restore();
 	}
 	if (!interactiveChanged(ed, { selectionNonce: state.selectionElement?.versionNonce, canvasNonce, scale, elementsMap, visibleElements, selectedElements, appState: state })) return;
+	// InteractiveCanvas renders t("labels.drawingCanvas") as its fallback text, in the language it renders in.
+	const label = ed.interactive.firstChild;
+	if (label instanceof Text && label.data !== e.t('labels.drawingCanvas')) label.data = e.t('labels.drawingCanvas');
 	e.renderInteractiveScene({
 		app: ed.host,
 		canvas: ed.interactive,

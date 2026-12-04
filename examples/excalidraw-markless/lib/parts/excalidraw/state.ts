@@ -137,6 +137,7 @@ export function isLive(el: Element): boolean {
 	const layer = el.closest<HTMLElement>('[data-mm-viewport][data-mm-layer]');
 	const trigger = layer && el.ownerDocument.querySelector(`[data-mm-key="${CSS.escape(layer.dataset.mmLayer!)}"]`);
 	if (trigger) return isLive(trigger);
+	if (layer) return !layer.hidden;
 	const media = el.closest<HTMLElement>('[data-mm-media]')?.dataset.mmMedia;
 	return !media || matchMedia(media).matches;
 }

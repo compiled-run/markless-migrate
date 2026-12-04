@@ -465,6 +465,8 @@ export function popoverInput(ed: Editor, target: Element): boolean {
 	const normalized = ed.e.normalizeInputColor(value);
 	if (normalized) runAction(ed, ed.properties[color.action]!, { color: normalized });
 	const invalid = !normalized && value.length > 0;
+	// ColorInput keeps what it read, lowercased and trimmed, as the input's value.
+	if (target.value !== value.replace(/^#/, '')) target.value = value.replace(/^#/, '');
 	target.setAttribute('aria-invalid', String(invalid));
 	target.closest('.color-picker__input-label')?.classList.toggle('has-error', invalid);
 	return true;

@@ -145,6 +145,8 @@ export function menuInput(ed: Editor, target: Element): boolean {
 	const color = ed.e.normalizeInputColor(value);
 	if (color) runAction(ed, { name: 'changeViewBackgroundColor', perform: (_, appState, v) => ({ appState: { ...appState, ...(v as AppState) }, captureUpdate: ed.e.CaptureUpdateAction.IMMEDIATELY }) }, { viewBackgroundColor: color });
 	const invalid = !color && value.length > 0;
+	// ColorInput keeps what it read, lowercased and trimmed, as the input's value.
+	if (target.value !== value.replace(/^#/, '')) target.value = value.replace(/^#/, '');
 	target.setAttribute('aria-invalid', String(invalid));
 	target.closest('.color-picker__input-label')?.classList.toggle('has-error', invalid);
 	return true;

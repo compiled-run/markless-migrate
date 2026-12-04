@@ -147,6 +147,19 @@ test("a phone layer's copy of the radios is not written on the desktop, so it do
 	assert.equal(copy!.checked, false);
 });
 
+test("a closed phone layer whose trigger is not on the page is not written either; open, it is", () => {
+	const phone = PANEL.replace('class="selected-shape-actions"', 'class="selected-shape-actions" data-mm-layer="mm-in-gone" data-mm-viewport="mobile" hidden');
+	document.body.innerHTML = `${PANEL}${phone}`;
+	const { ed } = editor();
+	Object.assign(ed.state, { currentItemStrokeStyle: 'dotted' });
+	const radios = () => [...document.querySelectorAll<HTMLInputElement>('input[type="radio"][name="strokeStyle"]')];
+	showProperties(ed);
+	assert.deepEqual(radios().map((input) => input.checked), [false, false, true, false, false, false]);
+	(document.querySelector('[data-mm-layer]') as HTMLElement).hidden = false;
+	showProperties(ed);
+	assert.equal(radios()[5]!.checked, true);
+});
+
 test('the Layers row runs the four z-order actions in order, and the actions row deletes through the editor', () => {
 	document.body.innerHTML = `<div class="selected-shape-actions"><fieldset><div class="buttonList">${'<button class="zIndexButton"><svg></svg></button>'.repeat(4)}</div></fieldset>
 <fieldset><div class="buttonList"><button aria-label="labels.duplicateSelection"></button><button aria-label="labels.delete"></button></div></fieldset></div>`;

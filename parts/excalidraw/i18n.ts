@@ -5,8 +5,8 @@ import { TOOLS } from './toolbar.ts';
 
 const SELECT = 'select.dropdown-select__language';
 const ATTRIBUTES = ['aria-label', 'title', 'placeholder', 'aria-keyshortcuts'] as const;
-// Inside these the text is the scene's or the user's, never the interface's.
-const SKIP = 'script, style, textarea, svg, .excalidraw-wysiwyg';
+// Inside these the text is the scene's or the user's, never the interface's; a canvas's own text is written when it renders (render.ts).
+const SKIP = 'script, style, textarea, svg, canvas, .excalidraw-wysiwyg';
 // actionZindex's four panel buttons in the panel's order: each title's key and shortcut (macOS, elsewhere).
 const LAYERS = [['labels.sendToBack', 'CtrlOrCmd+Alt+[', 'CtrlOrCmd+Shift+['], ['labels.sendBackward', 'CtrlOrCmd+[', 'CtrlOrCmd+['], ['labels.bringForward', 'CtrlOrCmd+]', 'CtrlOrCmd+]'], ['labels.bringToFront', 'CtrlOrCmd+Alt+]', 'CtrlOrCmd+Shift+]']] as const;
 
