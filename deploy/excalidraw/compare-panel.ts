@@ -42,7 +42,9 @@ const FRAMES = () => {
 	const tick = () => {
 		const welcome = [...document.querySelectorAll('.welcome-screen-center')].some((el) => el.checkVisibility());
 		const menu = [...document.querySelectorAll('.context-menu')].find((el) => el.checkVisibility())?.getBoundingClientRect();
-		const frame = `welcome ${welcome ? 'shown' : 'hidden'}${menu ? `, menu at ${Math.round(menu.x)},${Math.round(menu.y)}` : ''}`;
+		// Menus and popovers shown at once: a doubled menu counts twice.
+		const popups = [...document.querySelectorAll('.dropdown-menu, .tool-popover-content, .properties-content')].filter((el) => el.checkVisibility()).length;
+		const frame = `welcome ${welcome ? 'shown' : 'hidden'}${menu ? `, menu at ${Math.round(menu.x)},${Math.round(menu.y)}` : ''}${popups ? `, ${popups} popup${popups > 1 ? 's' : ''}` : ''}`;
 		if (seen.at(-1) !== frame) seen.push(frame);
 		requestAnimationFrame(tick);
 	};
@@ -265,6 +267,17 @@ const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	[`${PHONE}tap Arrow, tap Line, a line by touch`]: [tap('[data-testid="toolbar-arrow"]'), tap('.tool-popover-content [data-testid="toolbar-line"]'), touchDrag(240, 350, 370, 420)],
 	[`${PHONE}tap Rectangle, a rectangle, tap Selection, tap it`]: [tap('[data-testid="toolbar-rectangle"]'), touchDrag(240, 300, 370, 450), tap('[data-testid="toolbar-selection"]'), tapAt(240, 380)],
 	[`${PHONE}More tools tapped open`]: [tap('[title="More tools"]')],
+	[`${PHONE}More tools, Sticky note tapped, a note placed`]: [tap('[title="More tools"]'), tap('.dropdown-menu [data-testid="toolbar-stickynote"]'), tapAt(200, 400)],
+	[`${PHONE}More tools, Frame tool tapped`]: [tap('[title="More tools"]'), tap('.dropdown-menu [data-testid="toolbar-frame"]')],
+	[`${PHONE}More tools, closed by a tap on the canvas`]: [tap('[title="More tools"]'), tapAt(200, 250)],
+	[`${PHONE}More tools, closed by Escape`]: [tap('[title="More tools"]'), key('Escape')],
+	[`${PHONE}main menu, Help tapped`]: [tap('[data-testid="main-menu-trigger"]'), tap('[data-testid="help-menu-item"]')],
+	[`${PHONE}main menu, closed by Escape`]: [tap('[data-testid="main-menu-trigger"]'), key('Escape')],
+	[`${PHONE}tap Selection, the selection popover`]: [tap('[data-testid="toolbar-selection"]')],
+	[`${PHONE}tap Draw, the freedraw popover`]: [tap('[data-testid="toolbar-freedraw"]')],
+	[`${PHONE}a rectangle, its Background picker, red`]: [tap('[data-testid="toolbar-rectangle"]'), touchDrag(100, 350, 250, 500), tap('.compact-action-item [title="Background"], .compact-action-item [aria-label="Background"]'), tap('.properties-content [data-testid="color-red"]')],
+	[`${PHONE}an arrow, its Arrow type popover`]: [tap('[data-testid="toolbar-arrow"]'), tap('.compact-action-item button[title="Arrow type"]')],
+	[`${PHONE}a rectangle, its Stroke picker`]: [tap('[data-testid="toolbar-rectangle"]'), touchDrag(100, 350, 250, 500), tap('.compact-action-item button[title="Stroke"]')],
 	'sticky note placed by a click, a label typed': [tool('stickynote'), click(600, 400), type('Hello note'), key('Escape')],
 	'sticky note dragged to size, a label typed': [tool('stickynote'), drag(300, 200, 520, 380), type('Sized'), key('Escape')],
 	'sticky note dragged with Shift, its size kept free': [tool('stickynote'), (page) => page.keyboard.down('Shift'), drag(300, 200, 700, 320), (page) => page.keyboard.up('Shift'), key('Escape')],

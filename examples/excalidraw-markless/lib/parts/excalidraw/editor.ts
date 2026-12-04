@@ -1,5 +1,6 @@
 // Excalidraw's editor on its own React-free engine: what App.tsx does between the page's events and the engine (tools, pointer sessions, keys,
 // rendering), with each tool's glue in its own module. The engine is a module the site loads when the canvases are shown.
+import { closeLayer, layerOf } from '../layer.ts';
 import { minimapClick, showMinimap } from './minimap.ts';
 import type { Part } from '../index.ts';
 import { arrangeActions, arrangeForButton, showArrange } from './arrange.ts';
@@ -21,7 +22,7 @@ import { linearDown, linearHover } from './linear.ts';
 import { actionForKey, extraToolsClick, fitForKey, followMainMenu, followPopups, menuClick, menuInput, runAction, showMenus, zoomToFit } from './menus.ts';
 import { paletteHover, paletteInput, palettePick, paletteKey } from './palette.ts';
 import { panelClick, panelInput, popoverClick, popoverToggleClick, popoverInput, propertyActions, propertyForKey, selectionState, showProperties, showsFill } from './properties.ts';
-import { phoneCanvasDown, phoneExtraToolsClick, phoneMainMenuClick, phoneMenuChosen, phoneMenuKey, phoneMenuPointerDown, phoneToolClick, showPhone } from './phone.ts';
+import { phoneCanvasDown, phoneExtraToolsClick, phoneToolClick, showPhone } from './phone.ts';
 import { layout, paint } from './render.ts';
 import { showHint } from './hints.ts';
 import { languageInput, startLanguage } from './i18n.ts';
@@ -205,11 +206,19 @@ function showSelection(ed: Editor): void {
 	});
 }
 
+/** The dropdown layer an item sits in closed, as the dropdown part closes it on a chosen item. */
+function closeDropdownOf(item: Element): void {
+	const layer = item.closest('[role="menu"]') ? layerOf(item) : undefined;
+	if (!layer) return;
+	layer.trigger.setAttribute('aria-expanded', 'false');
+	layer.trigger.setAttribute('data-state', 'closed');
+	closeLayer(layer, true);
+}
+
 /** App.tsx's onKeyDown for what this editor has: finalize (Escape, Enter), delete, deselect, the lock (Q) and the tool keys. */
 function keyDown(ed: Editor, event: KeyboardEvent): boolean {
 	const { e, state } = ed;
 	const key = event.key.toLowerCase();
-	if (phoneMenuKey(ed, event)) return true;
 	if (dialogKey(ed, event)) return true;
 	// The paste event that follows does the paste; the key only says whether it is plain.
 	if (event[e.KEYS.CTRL_OR_CMD as 'metaKey' | 'ctrlKey'] && key === e.KEYS.V) {
@@ -394,7 +403,6 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	document.addEventListener('pointerout', (event) => fontPointer(ed, event));
 	document.addEventListener('pointerdown', (event) => {
 		contextMenuPointerDown(ed, event.target);
-		phoneMenuPointerDown(ed, event.target);
 		sidebarPointerDown(ed, event.target);
 	});
 	// A declared list's row picked: its container answers the click or Enter with mmpick.
@@ -477,8 +485,7 @@ export function editor(load: () => Promise<Engine>): Part {
 		},
 		click(target, event) {
 			const contextEditor = editorOf(target);
-			if (contextEditor && (contextMenuClick(contextEditor, target) || phoneToolClick(contextEditor, target) || phoneExtraToolsClick(contextEditor, target) || phoneMainMenuClick(contextEditor, target))) return true;
-			if (contextEditor) phoneMenuChosen(contextEditor, target);
+			if (contextEditor && (contextMenuClick(contextEditor, target) || phoneToolClick(contextEditor, target) || phoneExtraToolsClick(contextEditor, target))) return true;
 			const popoverEditor = pageEditor(target);
 			if (popoverEditor && popoverToggleClick(popoverEditor, target)) return true;
 			if (popoverEditor && fontRowClick(popoverEditor, target)) return true;
@@ -522,11 +529,18 @@ export function editor(load: () => Promise<Engine>): Part {
 			const name = button?.getAttribute('data-testid')?.slice('toolbar-'.length);
 			const ed = button && editorOf(button);
 			if (!ed || !name) return false;
+			// ExtraToolsDropdown's Mermaid item carries the embeddable test id but opens the Text to diagram dialog (not ported here).
+			if (button.textContent?.trim() === ed.e.t('toolBar.mermaidToExcalidraw')) {
+				closeDropdownOf(button);
+				return true;
+			}
 			if (name === 'lock') toggleLock(ed);
 			// createToolButton's onSelect: the tool already active is not chosen again (the selection tool's turns to lasso, not ported).
 			else if (TOOLS[name] && name !== 'selection' && ed.state.activeTool.type === name) return true;
 			else if (TOOLS[name]) setActiveTool(ed, name);
 			else return false;
+			// A tool chosen from a dropdown (More tools): DropdownMenu's item onSelect closes it.
+			closeDropdownOf(button);
 			// setActiveTool's focusContainer when the pressed tool icon has the focus.
 			ed.container.focus();
 			return true;

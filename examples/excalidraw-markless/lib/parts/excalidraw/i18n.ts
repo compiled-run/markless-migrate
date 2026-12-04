@@ -99,8 +99,8 @@ function composed(ed: Editor, element: Element, name: string, english: string): 
 	const type = testId?.startsWith('toolbar-') ? testId.slice('toolbar-'.length) : undefined;
 	if (type === 'lock') return name === 'title' ? `${e.t('toolBar.lock')} — Q` : name === 'aria-label' ? e.t('toolBar.lock') : undefined;
 	const tool = type ? TOOLS[type] : undefined;
-	if (type && tool) {
-		const letter = capitalize(tool.letters[0]!);
+	if (type && tool?.letters[0]) {
+		const letter = capitalize(tool.letters[0]);
 		const shortcut = tool.numeric !== undefined ? `${letter} ${e.t('helpDialog.or')} ${tool.numeric}` : letter;
 		const label = capitalize(e.t(`toolBar.${type}`));
 		return name === 'title' ? `${label} — ${shortcut}` : name === 'aria-label' ? label : name === 'aria-keyshortcuts' ? shortcut : undefined;

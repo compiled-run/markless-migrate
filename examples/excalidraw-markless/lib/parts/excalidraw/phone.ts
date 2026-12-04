@@ -8,26 +8,24 @@ const BAR = '.App-bottom-bar';
 const POPOVER = '.tool-popover-content';
 
 interface Group {
+	/** The declared state with the group's popover open (and, but for selection, the compact style panel its tools show). */
 	readonly state: string;
+	/** The declared state with the compact style panel shown and the popover closed (its button tapped a second time). */
+	readonly panel?: string;
 	readonly options: readonly string[];
 }
 
 /** The ToolPopovers MobileToolbar renders, by their trigger's test id. */
 const GROUPS: Readonly<Record<string, Group>> = {
 	'toolbar-selection': { state: 'phone-selection-open', options: ['selection', 'lasso'] },
-	'toolbar-freedraw': { state: 'phone-freedraw-open', options: ['freedraw', 'autoshape'] },
-	'toolbar-rectangle': { state: 'phone-shapes-open', options: ['rectangle', 'diamond', 'ellipse'] },
-	'toolbar-arrow': { state: 'phone-linear-open', options: ['arrow', 'line'] },
+	'toolbar-freedraw': { state: 'phone-freedraw-open', panel: 'phone-freedraw-panel', options: ['freedraw', 'autoshape'] },
+	'toolbar-rectangle': { state: 'phone-shapes-open', panel: 'phone-shapes-panel', options: ['rectangle', 'diamond', 'ellipse'] },
+	'toolbar-arrow': { state: 'phone-linear-open', panel: 'phone-linear-panel', options: ['arrow', 'line'] },
 };
-const EXTRA_TOOLS = 'phone-extra-tools-open';
-const MAIN_MENU = 'phone-main-menu-open';
-const TOP_BAR = '.App-top-bar';
 
 // Each ToolPopover's isPopupOpen and MobileToolbar's lastActiveGenericShape and lastActiveLinearElement (and the freedraw popover's lastDrawingTool).
 const open = new WeakMap<Editor, string | null>();
 const last = new WeakMap<Editor, Record<string, string>>();
-const extraOpen = new WeakMap<Editor, boolean>();
-const menuOpen = new WeakMap<Editor, boolean>();
 
 const bar = (ed: Editor): HTMLElement | null => ed.container.querySelector<HTMLElement>(BAR);
 const phoneShown = (ed: Editor): boolean => {
@@ -79,62 +77,22 @@ export function phoneToolClick(ed: Editor, target: Element): boolean {
 	return true;
 }
 
-/** ExtraToolsDropdown on the phone: its trigger toggles the dropdown (isOtherShapesMenuOpen); choosing an item or pressing outside closes it. */
+/**
+ * ExtraToolsDropdown on the phone: its trigger's onToggle closes the app's menus and popups. The dropdown is the trigger's own layer,
+ * which the dropdown part opens, closes on a chosen item, a press outside or Escape (the declared phone-extra-tools-open holds the same
+ * menu again and is never shown, so the menu is one).
+ */
 export function phoneExtraToolsClick(ed: Editor, target: Element): boolean {
 	const trigger = target.closest('.App-toolbar__extra-tools-trigger--mobile');
 	if (!trigger?.closest(BAR)) return false;
-	extraOpen.set(ed, !extraOpen.get(ed));
 	setState(ed, { openMenu: null, openPopup: null });
 	ed.repaint();
-	return true;
-}
-
-/** MainMenu on the phone: its trigger toggles the menu (onToggle sets openMenu); a chosen item, Escape or a press outside closes it. */
-export function phoneMainMenuClick(ed: Editor, target: Element): boolean {
-	const trigger = target.closest('[data-testid="main-menu-trigger"]');
-	if (!trigger?.closest(TOP_BAR)) return false;
-	setMainMenu(ed, !menuOpen.get(ed));
-	return true;
-}
-
-function setMainMenu(ed: Editor, open: boolean): void {
-	if (menuOpen.get(ed) === open) return;
-	menuOpen.set(ed, open);
-	setState(ed, open ? { openMenu: 'canvas', openPopup: null, openDialog: null } : { openMenu: null });
-	ed.repaint();
-}
-
-/** DropdownMenu's onSelect and onClickOutside: an item chosen in the phone menu, or a press outside it and its trigger, closes it. */
-export function phoneMenuPointerDown(ed: Editor, target: EventTarget | null): void {
-	if (!(target instanceof Element)) return;
-	if (extraOpen.get(ed) && !target.closest(`${BAR} .App-toolbar__extra-tools-dropdown, ${BAR} .App-toolbar__extra-tools-trigger--mobile`)) {
-		extraOpen.set(ed, false);
-		ed.repaint();
-	}
-	if (!menuOpen.get(ed)) return;
-	const inMenu = target.closest(`${TOP_BAR} [data-radix-popper-content-wrapper]`);
-	if (!inMenu && !target.closest(`${TOP_BAR} [data-testid="main-menu-trigger"]`)) setMainMenu(ed, false);
-}
-
-export function phoneMenuChosen(ed: Editor, target: Element): void {
-	if (extraOpen.get(ed) && target.closest(`${BAR} .App-toolbar__extra-tools-dropdown [role="menuitem"]`)) {
-		extraOpen.set(ed, false);
-		ed.repaint();
-	}
-	if (menuOpen.get(ed) && target.closest(`${TOP_BAR} [data-radix-popper-content-wrapper] [role="menuitem"]:not(.dropdown-menu__submenu-trigger)`)) setMainMenu(ed, false);
-}
-
-/** Escape closes the phone menu first. */
-export function phoneMenuKey(ed: Editor, event: KeyboardEvent): boolean {
-	if (event.key !== 'Escape' || !menuOpen.get(ed)) return false;
-	setMainMenu(ed, false);
-	return true;
+	return false;
 }
 
 /** app.onPointerDownEmitter: a press on the canvas closes every tool popover and the phone's More tools. */
 export function phoneCanvasDown(ed: Editor): void {
 	open.set(ed, null);
-	extraOpen.set(ed, false);
 }
 
 /** What the phone toolbar shows: each group's state, its popover open or not, its button pressed and named for the tool it shows. */
@@ -147,12 +105,10 @@ export function showPhone(ed: Editor): void {
 	if (openGroup && !GROUPS[openGroup]!.options.includes(current)) open.set(ed, null);
 	for (const [testid, group] of Object.entries(GROUPS)) {
 		const isOpen = open.get(ed) === testid;
-		// The selection group's state is its popover; the others' also hold the compact style panel their tools show.
-		showDeclared(ed, group.state, shown && (testid === 'toolbar-selection' ? isOpen : isOpen || group.options.includes(current)));
+		// The popover shows only while open; with it closed, the group's tool still shows its compact style panel.
+		showDeclared(ed, group.state, shown && isOpen);
+		if (group.panel) showDeclared(ed, group.panel, shown && !isOpen && group.options.includes(current));
 	}
-	showDeclared(ed, EXTRA_TOOLS, shown && extraOpen.get(ed) === true);
-	if (!shown) menuOpen.set(ed, false);
-	showDeclared(ed, MAIN_MENU, shown && menuOpen.get(ed) === true);
 	const root = bar(ed);
 	if (!root || !shown) return;
 	for (const button of root.querySelectorAll('button[data-testid^="toolbar-"][aria-pressed]')) {

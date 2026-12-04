@@ -794,36 +794,6 @@
 		]
 	},
 	{
-		"name": "phone-extra-tools-open",
-		"routes": "^/$",
-		"viewport": "mobile",
-		"steps": [
-			{
-				"action": "click",
-				"target": {
-					"role": "button",
-					"name": "More tools",
-					"nth": 0
-				}
-			}
-		]
-	},
-	{
-		"name": "phone-main-menu-open",
-		"routes": "^/$",
-		"viewport": "mobile",
-		"steps": [
-			{
-				"action": "click",
-				"target": {
-					"role": "button",
-					"name": "",
-					"nth": 0
-				}
-			}
-		]
-	},
-	{
 		"name": "collab-open",
 		"routes": "^/$",
 		"steps": [
@@ -1214,6 +1184,75 @@
 				"target": {
 					"role": "button",
 					"name": "Library",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-shapes-panel",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-linear-panel",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Arrow",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Arrow",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-freedraw-panel",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Draw",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Draw",
 					"nth": 0
 				}
 			}
