@@ -768,6 +768,9 @@ function panelOf(kept: readonly Element[], controls: string | undefined): { pane
 
 const layerElements = (added: Reveal['added'][number]) => childrenOf(parseFragment(added.html) as unknown as Element).filter((n): n is Element => isElement(n) && !n.attrs.some((a) => FOCUS_GUARD.test(a.name)));
 
+// A page rule that sets a closed layer's display (through its ancestors' copies or not) outranks the browser's [hidden].
+const HIDDEN_LAYER_CSS = '[data-mm-layer][hidden], [data-mm-shown-with][hidden] { display: none !important; }';
+
 // Copies keep what a selector matches but no id, focus or name of their own, and make no box: the layer places itself.
 const ancestorKeeps = (name: string) => name !== 'id' && name !== 'tabindex' && name !== 'role' && !name.startsWith('aria-');
 
@@ -1052,7 +1055,7 @@ function phoneRevealView(phone: PhoneCopies, desktop: RevealView): RevealView {
 	};
 }
 
-function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (what: string) => void, phone?: PhoneCopies): Map<Element, string> {
+function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (what: string) => void, phone?: PhoneCopies): { appends: Map<Element, string>; hides: boolean } {
 	const appends = new Map<Element, string>();
 	const root = body(doc);
 	const add = (el: Element, markup: string) => markup && appends.set(el, (appends.get(el) ?? '') + markup);
@@ -1309,7 +1312,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		// A trigger that names its layer neither by id nor by aria-controls (a Radix tooltip's) is marked with the key.
 		if (markup && l.trigger && !owner.has(l.trigger) && !attr(l.trigger, 'id') && !attr(l.trigger, 'aria-controls') && !triggerKeys.has(l.trigger)) triggerKeys.set(l.trigger, key);
 	}
-	return appends;
+	return { appends, hides: placedWith.size > 0 || written.some((w) => w?.markup) };
 }
 
 function pageMarkup(root: string, leading: string, after: readonly { readonly markup: string; readonly toaster?: boolean }[]): string {
@@ -1477,7 +1480,7 @@ function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: stri
 	currentCopyLabels = {};
 	currentDownloads = {};
 	comboboxChips(doc, reveals);
-	const appends = resolveReveals(doc, reveals, (what) => dropped.set(`${what}: not writable as an attribute`, (dropped.get(`${what}: not writable as an attribute`) ?? 0) + 1), copies);
+	const { appends, hides } = resolveReveals(doc, reveals, (what) => dropped.set(`${what}: not writable as an attribute`, (dropped.get(`${what}: not writable as an attribute`) ?? 0) + 1), copies);
 	const copyCss = copies?.write();
 	markCompositions([body(doc)]);
 	markHandlers([body(doc)]);
@@ -1505,7 +1508,7 @@ function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: stri
 	const plan = planImages(doc, paired, optimizer, dropped);
 	for (const k of Object.keys(plan) as (keyof ImagePlan)[]) images[k] += plan[k];
 	extractStyles(head(doc), styles);
-	const bodyCss = [...lateStyles.css, ...foldBodyStyles(body(doc)), ...(copyCss ? [copyCss] : [])];
+	const bodyCss = [...lateStyles.css, ...foldBodyStyles(body(doc)), ...(copyCss ? [copyCss] : []), ...(hides ? [HIDDEN_LAYER_CSS] : [])];
 	extractStyles(body(doc), styles);
 	const tags: HeadTag[] = [];
 	for (const node of childrenOf(head(doc))) {
