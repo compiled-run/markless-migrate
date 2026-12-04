@@ -86,6 +86,7 @@
 		"test/convert-phone-inserted.test.ts": {"shard":3,"seconds":40},
 		"test/convert-inserted-panel.test.ts": {"shard":3,"seconds":30},
 		"test/convert-inside-inserted.test.ts": {"shard":4,"seconds":30},
+		"test/convert-inserted-hover-tips.test.ts": {"shard":4,"seconds":30},
 		"test/convert-inserted-popovers.test.ts": {"shard":1,"seconds":25},
 		"test/convert-nested-layer-reveals.test.ts": {"shard":2,"seconds":8},
 		"test/convert-radix-inline-menu.test.ts": {"shard":3,"seconds":5},
