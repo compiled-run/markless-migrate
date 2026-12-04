@@ -1099,7 +1099,80 @@
 		]
 	},
 	{
+		"name": "library-with-selection",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Library",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
 		"name": "stats-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			},
+			{
+				"action": "rightclick",
+				"at": {
+					"x": 900,
+					"y": 200
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Canvas & Shape propertiesOption+/",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "library-item-added",
 		"routes": "^/$",
 		"steps": [
 			{
@@ -1132,33 +1205,8 @@
 				"action": "click",
 				"target": {
 					"role": "button",
-					"name": "Canvas & Shape properties Option+/",
+					"name": "Add to library",
 					"nth": 0
-				}
-			}
-		]
-	},
-	{
-		"name": "library-with-selection",
-		"routes": "^/$",
-		"steps": [
-			{
-				"action": "click",
-				"target": {
-					"role": "button",
-					"name": "Rectangle",
-					"nth": 0
-				}
-			},
-			{
-				"action": "drag",
-				"from": {
-					"x": 300,
-					"y": 450
-				},
-				"to": {
-					"x": 500,
-					"y": 600
 				}
 			},
 			{

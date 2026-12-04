@@ -101,8 +101,8 @@ function clearCanvas(ed: Editor): void {
 }
 
 const SEARCH = 'find-on-canvas-open';
-// The library tab's declared state; the app's promo tabs show in it, their panels the layers their triggers key.
-const LIBRARY = 'library-open';
+// Each tab of the default sidebar is a declared state of its own: the library and the app's two promo tabs (the search tab is SEARCH).
+const TABS: Readonly<Record<string, string>> = { library: 'library-open', comments: 'library-comments-open', presentation: 'library-presentation-open' };
 const SIDEBAR = '.default-sidebar';
 type OpenSidebar = { readonly name: string; readonly tab?: string } | null;
 const tabOf = (el: Element): string | undefined => el.getAttribute('aria-controls')?.split('-content-').pop();
@@ -125,7 +125,9 @@ function setSidebar(ed: Editor, sidebar: OpenSidebar, extra: Partial<Editor['sta
 	else if (!search && isSearch(ed, ed.state.openSidebar)) stopSearch(ed);
 	setState(ed, { openSidebar: sidebar, ...extra });
 	showDeclared(ed, SEARCH, search);
-	showDeclared(ed, LIBRARY, sidebar?.name === ed.e.DEFAULT_SIDEBAR.name && !search);
+	const open = sidebar?.name === ed.e.DEFAULT_SIDEBAR.name && !search ? TABS[sidebar?.tab ?? ''] : undefined;
+	for (const name of Object.values(TABS)) if (name !== open) showDeclared(ed, name, false);
+	if (open) showDeclared(ed, open, true);
 	ed.repaint();
 }
 
@@ -194,7 +196,7 @@ function sidebarEscape(ed: Editor, event: KeyboardEvent): void {
 	closeSidebar(ed);
 }
 
-/** What the open sidebar shows of the state: the chosen tab (Radix Tabs' trigger and panel states), a promo tab's panel, docked or not. */
+/** What the open sidebar shows of the state: the chosen tab (Radix Tabs' trigger and panel states), docked or not. */
 export function showSidebar(ed: Editor): void {
 	const tab = ed.state.openSidebar?.tab;
 	const isDocked = docked(ed) && ed.host.editorInterface.canFitSidebar === true;
@@ -209,8 +211,6 @@ export function showSidebar(ed: Editor): void {
 			const on = tabOf(trigger) === tab;
 			trigger.setAttribute('aria-selected', String(on));
 			trigger.setAttribute('data-state', on ? 'active' : 'inactive');
-			const key = trigger.getAttribute('data-mm-key');
-			for (const layer of key ? document.querySelectorAll<HTMLElement>(`[data-mm-layer="${CSS.escape(key)}"]`) : []) layer.hidden = !on;
 		}
 		for (const panel of sidebar.querySelectorAll<HTMLElement>('[role="tabpanel"]')) {
 			const on = panel.getAttribute('data-testid') === tab;
