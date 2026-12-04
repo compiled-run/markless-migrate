@@ -1883,3 +1883,59 @@ e7fe4303. Gap 8: each step should record the app-origin subresources it made the
 **Live collaboration's session is not declared.** Capturing Start session would have convert's browser open a room on
 excalidraw.com's collaboration server and write the scene to its Firebase store (convert has no `--block`); that is a write to a
 third party's service and was not done without the owner's say.
+
+## 2026-12-04: owner report from an iPhone: the phone's More tools menu shown twice and frozen (0b019f48)
+
+**Reproduced** at 390x844 with touch (Chromium with `isMobile`; WebKit with touch): one tap on More tools opened two identical
+menus at the same place. One was the declared state `phone-extra-tools-open`, which the phone part turned on; the other was the
+trigger's own layer (`mm-712ef1e9-1`, captured with the trigger since #787), which the Radix dropdown part opened from the same tap.
+A tapped item chose its tool and closed the declared copy; the layer copy stayed open on top. (Playwright's WebKit has no mobile
+mode, and there the original's menu does not open on a tap at all, so WebKit is compared on the port alone: it now behaves as
+Chromium.)
+
+**Fixed without hiding anything.** The phone part no longer drives the menu: ExtraToolsDropdown's `onToggle` (openMenu and openPopup
+cleared) is all it does, and the menu is the trigger's layer alone, which the dropdown part opens, closes on an outside tap and on
+Escape. A tool chosen from a dropdown closes it (DropdownMenu's item `onSelect`), since the editor answers the tap before the dropdown
+part sees it. The phone main menu had the same fault (two copies, Help left both open) and the same fix: its driver in the phone part
+is gone, `followMainMenu` follows its trigger. The declarations `phone-extra-tools-open` and `phone-main-menu-open` were removed, so
+the reconvert writes each menu once per layout (More tools: 3 copies of its markup -> 2, the desktop's and the phone's; the main
+menu: 4 -> 2).
+
+Every More tools item now does what the original's does on the phone: Insert image opens the file picker on both (blocked until
+Markless 0.16), Sticky note, Frame tool, Web Embed, Draw to shape, Laser pointer and Bucket fill choose their tool (Tools.tsx's keys F,
+K and B too), Wireframe to code chooses `magicframe`, and the menu closes. Text to diagram and Mermaid to Excalidraw open the TTD
+dialog on the original, which is not ported: the menu closes and nothing is chosen (the Mermaid item carries the embeddable test id
+in the original's markup; the port answers it by its label, not by that id). What the newly chosen tools draw is not ported.
+
+**Does the reconvert on #789 remove the second copy? No.** Convert run from #789's branch (7427c7c6) on this site still wrote three
+copies of More tools and four of the main menu: #789 merges what a phone toggle and declared states insert in one place, and here the
+second copy was a declared state's markup beside a trigger's layer. It does halve the tool group popovers (8 copies -> 4, the lasso
+button 3 -> 2), the Selection popover the phone part has been hiding.
+
+**Sweep of every phone popover and menu (touch, after the fix):**
+
+| Popover or menu | Copies shown | Items |
+| --- | --- | --- |
+| More tools | 1 (was 2) | choose and close (was: dead, menu stuck) |
+| Main menu | 1 (was 2) | Help opens it and closes the menu (was: both stayed); the Preferences submenu does not open (its layer holds no submenu: convert never reached it) |
+| Selection group popover | 1, but 2 for one frame on opening | choose |
+| Shapes, Linear, Freedraw group popovers | 1 | choose |
+| Compact panel: Arrow type | 1 | choose |
+| Compact panel: Background (tool chosen) | 1 | choose |
+| Compact panel: Stroke | none opens | dead: the phone Stroke button has no `data-mm-key` (the convert defect another worker fixes) |
+| Compact panel for a drawn, selected rectangle: Background, Stroke | none opens | dead: no phone state captures a selected shape's panel |
+
+A popover also flashed for one frame on the phone after a tool key or a drawing. Two causes: each tool group's declared state held
+the popover and the compact panel together, and was on whenever the group's tool was; now three more phone states hold the panel with
+the popover closed (`phone-shapes-panel`, `phone-linear-panel`, `phone-freedraw-panel`: the group's button tapped twice), so a
+popover shows only while open. And the Selection group's: on the phone page the Selection button's one toggle state means both "the
+selection tool is chosen" (the welcome screen's arm reads it) and "its popover is open" (one tap does both on the original), so its arm
+holds the popover whenever the selection tool is on and the part hides it a frame later (gap 9).
+
+compare-panel's frame record now counts the menus and popovers shown in each frame (a doubled menu counts two), and touch journeys
+cover each phone popover and menu: More tools opened, an item chosen and a note placed, Frame tool, closed by a tap on the canvas and
+by Escape; the main menu's Help and Escape; the Selection and Draw popovers; a rectangle's Background and Stroke pickers; an arrow's
+Arrow type. All match but the Selection popover's opening frame, the rectangle's pickers (above) and the frames of gap 9.
+
+9. **A phone toggle whose one tap does two things on the original** (chooses the tool and opens its popover) gets one state that
+   both the welcome screen and the popover read, so the popover cannot be off while the tool is on.
