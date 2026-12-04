@@ -19,6 +19,8 @@ import { trackSettling } from './settle.ts';
 import type { Limit } from './limit.ts';
 import type { Dependent, ToggleGroup } from './toggles.ts';
 
+const PHONE = VIEWPORTS.find((v) => v.isMobile)!;
+
 /** A state to turn on, and the children it inserts that a control inside may sit in. */
 export interface InsertedOwner {
 	readonly owner: StateOwner;
@@ -34,7 +36,7 @@ export interface InsertedCapture {
 	readonly reached?: readonly string[];
 }
 
-const ownerId = (owner: StateOwner) => ('state' in owner ? `state:${owner.state}` : `control:${owner.control.sig}#${owner.control.nth}`);
+const ownerId = (owner: StateOwner) => ('state' in owner ? `state:${owner.state}` : `control:${owner.control.sig}#${owner.control.nth}${owner.viewport ? `@${owner.viewport}` : ''}`);
 
 /** The state key a dependent records a control's choice under: the radio's index, or a toggle's state other than its first. */
 function choiceOf(groups: readonly ToggleGroup[], control: { readonly sig: string; readonly nth: number }): { group: ToggleGroup; key: string } | undefined {
@@ -47,30 +49,28 @@ function choiceOf(groups: readonly ToggleGroup[], control: { readonly sig: strin
 }
 
 /** The dependents a state's markup is recorded in, each with the state key holding that state's markup. */
-function dependentsIn(owner: StateOwner, groups: readonly ToggleGroup[], states: readonly CapturedState[]): { dependent: Dependent; key: string }[] {
+function dependentsIn(owner: StateOwner, groups: readonly ToggleGroup[], states: readonly CapturedState[], phone: readonly ToggleGroup[]): { dependent: Dependent; key: string }[] {
 	if ('state' in owner) return (states.find((s) => s.name === owner.state)?.dependents ?? []).filter((d) => !d.inLayer).map((dependent) => ({ dependent, key: 'on' }));
-	const choice = choiceOf(groups, owner.control);
+	const choice = choiceOf(owner.viewport ? phone : groups, owner.control);
 	return choice ? (choice.group.dependents ?? []).map((dependent) => ({ dependent, key: choice.key })) : [];
 }
 
 /** The markup the owner inserted as the child `child` of the dependent `holder`; undefined when that child is one the page loaded with. */
-export function insertedMarkup(owner: StateOwner, holder: { readonly sig: string; readonly nth: number }, child: number, groups: readonly ToggleGroup[], states: readonly CapturedState[]): string | undefined {
-	const found = dependentsIn(owner, groups, states).find(({ dependent }) => dependent.sig === holder.sig && dependent.nth === holder.nth && !dependent.inside);
+export function insertedMarkup(owner: StateOwner, holder: { readonly sig: string; readonly nth: number }, child: number, groups: readonly ToggleGroup[], states: readonly CapturedState[], phone: readonly ToggleGroup[] = []): string | undefined {
+	const found = dependentsIn(owner, groups, states, phone).find(({ dependent }) => dependent.sig === holder.sig && dependent.nth === holder.nth && !dependent.inside);
 	const held = found?.dependent.states[found.key]?.held?.[child];
 	return typeof held === 'string' ? held : undefined;
 }
 
-/** The states to turn on so each distinct inserted child is looked in once: toggle choices, then declared states. */
-export function insertedOwners(groups: readonly ToggleGroup[], states: readonly CapturedState[]): InsertedOwner[] {
+/** The states to turn on so each distinct inserted child is looked in once: toggle choices, declared states, then the phone copies' toggle choices. */
+export function insertedOwners(groups: readonly ToggleGroup[], states: readonly CapturedState[], phone: readonly ToggleGroup[] = []): InsertedOwner[] {
 	const seen = new Set<string>();
 	const out: InsertedOwner[] = [];
-	const owners: StateOwner[] = [
-		...groups.flatMap((g) => g.controls.flatMap((c) => (g.kind === 'radio' && c.initial ? [] : [{ control: { sig: c.sig, nth: c.nth } }]))),
-		...states.filter((s) => !s.after).map((s) => ({ state: s.name })),
-	];
+	const choices = (list: readonly ToggleGroup[], viewport?: string): StateOwner[] => list.flatMap((g) => g.controls.flatMap((c) => (g.kind === 'radio' && c.initial ? [] : [{ control: { sig: c.sig, nth: c.nth }, ...(viewport ? { viewport } : {}) }])));
+	const owners: StateOwner[] = [...choices(groups), ...states.filter((s) => !s.after).map((s) => ({ state: s.name })), ...choices(phone, PHONE.name)];
 	for (const owner of owners) {
 		const roots: InsertedOwner['roots'][number][] = [];
-		for (const { dependent, key } of dependentsIn(owner, groups, states)) {
+		for (const { dependent, key } of dependentsIn(owner, groups, states, phone)) {
 			if (dependent.inside) continue;
 			for (const [child, held] of (dependent.states[key]?.held ?? []).entries()) {
 				if (typeof held !== 'string' || seen.has(held)) continue;
@@ -107,15 +107,15 @@ const key = (route: string, owners: readonly InsertedOwner[], steps: readonly (r
 const INSERTED_MAX = 60;
 
 /** Uses each control inside inserted markup with its state on, on fresh loads at the state's viewport; cached by route, owners and declarations. */
-export async function captureInserted(browser: Browser, origin: string, route: string, dir: string, groups: readonly ToggleGroup[], states: readonly CapturedState[], declared: readonly DeclaredState[], limit: Limit = (task) => task()): Promise<InsertedCapture> {
-	const planned = insertedOwners(groups, states);
+export async function captureInserted(browser: Browser, origin: string, route: string, dir: string, groups: readonly ToggleGroup[], states: readonly CapturedState[], declared: readonly DeclaredState[], limit: Limit = (task) => task(), phone: readonly ToggleGroup[] = []): Promise<InsertedCapture> {
+	const planned = insertedOwners(groups, states, phone);
 	if (!planned.length) return { route, reveals: [], skipped: [] };
 	const steps = planned.flatMap(({ owner }) => ('state' in owner ? [[owner.state, declared.find((s) => s.name === owner.state)?.steps ?? []] as const] : []));
 	const file = join(dir, `${key(route, planned, steps)}.json`);
 	const cached = await readFile(file, 'utf8').then((text) => JSON.parse(text) as InsertedCapture, () => undefined);
 	if (cached?.route === route) return cached;
 	// A state replayed at another viewport is used there, where its controls are.
-	const viewportFor = (owner: StateOwner) => ('state' in owner ? viewportOf(states.find((s) => s.name === owner.state) ?? {}) : VIEWPORTS[0]!);
+	const viewportFor = (owner: StateOwner) => ('state' in owner ? viewportOf(states.find((s) => s.name === owner.state) ?? {}) : owner.viewport ? PHONE : VIEWPORTS[0]!);
 	const open = async (owner: StateOwner) => {
 		const { context, page } = await openPage(browser, captureEnv(origin), viewportFor(owner));
 		try {
@@ -138,7 +138,7 @@ export async function captureInserted(browser: Browser, origin: string, route: s
 	{
 		const { context, page } = await openPage(browser, captureEnv(origin), VIEWPORTS[0]!);
 		try {
-			const markup = planned.flatMap((o) => o.roots.map((r) => insertedMarkup(o.owner, r.holder, r.child, groups, states) ?? ''));
+			const markup = planned.flatMap((o) => o.roots.map((r) => insertedMarkup(o.owner, r.holder, r.child, groups, states, phone) ?? ''));
 			const holds = await holdingControls(page, markup);
 			let i = 0;
 			for (const o of planned) {
@@ -284,10 +284,10 @@ export interface InsideChange {
 }
 
 /** Marks every copy of inserted markup: a captured control with its layer's key (data-mm-key), a continuing state's change with data-mm-inside. */
-export function markInserted(groups: readonly ToggleGroup[], states: readonly CapturedState[], reveals: readonly Reveal[], notes: string[]): { groups: ToggleGroup[]; states: CapturedState[]; changes: Map<string, InsideChange> } {
+export function markInserted(groups: readonly ToggleGroup[], states: readonly CapturedState[], reveals: readonly Reveal[], notes: string[], phone: readonly ToggleGroup[] = []): { groups: ToggleGroup[]; states: CapturedState[]; phone: ToggleGroup[]; changes: Map<string, InsideChange> } {
 	const marks = new Map<string, Mark[]>();
 	const add = (owner: StateOwner, at: InsideAt, name: string, value: string) => {
-		const html = insertedMarkup(owner, at.holder, at.child, groups, states);
+		const html = insertedMarkup(owner, at.holder, at.child, groups, states, phone);
 		if (html === undefined) return notes.push(`${ownerId(owner)} inserted nothing at ${at.holder.sig}#${at.holder.nth} child ${at.child}, where ${name}="${value}" was captured`);
 		(marks.get(html) ?? marks.set(html, []).get(html)!).push({ path: at.path, tag: at.tag, name, value });
 	};
@@ -302,13 +302,15 @@ export function markInserted(groups: readonly ToggleGroup[], states: readonly Ca
 			add(s.after!, dependent.inside, 'data-mm-inside', id);
 		});
 	}
-	if (!marks.size) return { groups: [...groups], states: [...states], changes };
+	if (!marks.size) return { groups: [...groups], states: [...states], phone: [...phone], changes };
 	const done = new Map<string, string>();
 	const mark = (html: string) => (marks.has(html) ? (done.get(html) ?? done.set(html, marked(html, marks.get(html)!, notes)).get(html)!) : html);
 	const withMarks = (d: Dependent): Dependent => (d.inside || !Object.values(d.states).some((st) => st.held?.some((h) => typeof h === 'string' && marks.has(h))) ? d : { ...d, states: Object.fromEntries(Object.entries(d.states).map(([k, st]) => [k, st.held ? { ...st, held: st.held.map((h) => (typeof h === 'string' ? mark(h) : h)) } : st])) });
+	const marking = (g: ToggleGroup) => (g.dependents ? { ...g, dependents: g.dependents.map(withMarks) } : g);
 	return {
-		groups: groups.map((g) => (g.dependents ? { ...g, dependents: g.dependents.map(withMarks) } : g)),
+		groups: groups.map(marking),
 		states: states.map((s) => ({ ...s, dependents: s.dependents.map(withMarks) })),
+		phone: phone.map(marking),
 		changes,
 	};
 }
