@@ -58,6 +58,8 @@ const buttonOf = (el: Element) => el.getAttribute('data-testid')?.slice('toolbar
 export function showTool(ed: Editor): void {
 	const { activeTool } = ed.state;
 	for (const button of ed.container.querySelectorAll('button[data-testid^="toolbar-"][aria-pressed]')) {
+		// The phone toolbar's choice is its own (showPhone).
+		if (button.closest('.App-bottom-bar')) continue;
 		const name = buttonOf(button);
 		const on = name === 'lock' ? activeTool.locked === true : name === activeTool.type;
 		// The page holds the palette's choice and the lock in Markless state (convert's single-choice group and toggle): it is told first.
@@ -65,8 +67,6 @@ export function showTool(ed: Editor): void {
 		button.setAttribute('aria-pressed', String(on));
 		button.classList.toggle('ToolIcon--checked', on);
 	}
-	// A tool's ToolButton puts no aria-disabled on its icon (only the undo and redo buttons do, below).
-	for (const icon of ed.container.querySelectorAll('button[data-testid^="toolbar-"] > .ToolIcon__icon[aria-disabled]')) icon.removeAttribute('aria-disabled');
 	followTool(ed);
 	const welcome = activeTool.type === 'selection' && ed.scene.getElementsIncludingDeleted().length === 0;
 	for (const el of ed.container.querySelectorAll<HTMLElement>('.welcome-screen-center, .welcome-screen-decor')) el.style.display = welcome ? '' : 'none';

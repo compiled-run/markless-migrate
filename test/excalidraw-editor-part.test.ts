@@ -27,21 +27,22 @@ interface Fake {
 	toggleAttribute(n: string, on: boolean): void;
 	removeAttribute(n: string): void;
 	querySelector(s: string): Fake | null;
+	closest(s: string): Fake | null;
 	classList: { toggle(c: string, on: boolean): void };
 }
 
 function element(attrs: Record<string, string>, hidden = false, icon?: Fake): Fake {
 	const classes = new Set<string>();
-	return { attrs: new Map(Object.entries(attrs)), classes, icon, sets: [], dispatchEvent(event) { if (event.type === 'mmset') this.sets.push((event as CustomEvent<boolean>).detail); return true; }, style: { display: hidden ? 'none' : '' }, getAttribute(n) { return this.attrs.get(n) ?? null; }, setAttribute(n, v) { this.attrs.set(n, v); }, toggleAttribute(n, on) { if (on) this.attrs.set(n, ''); else this.attrs.delete(n); }, removeAttribute(n) { this.attrs.delete(n); }, querySelector() { return this.icon ?? null; }, classList: { toggle: (c, on) => void (on ? classes.add(c) : classes.delete(c)) } };
+	return { attrs: new Map(Object.entries(attrs)), classes, icon, sets: [], dispatchEvent(event) { if (event.type === 'mmset') this.sets.push((event as CustomEvent<boolean>).detail); return true; }, style: { display: hidden ? 'none' : '' }, getAttribute(n) { return this.attrs.get(n) ?? null; }, setAttribute(n, v) { this.attrs.set(n, v); }, toggleAttribute(n, on) { if (on) this.attrs.set(n, ''); else this.attrs.delete(n); }, removeAttribute(n) { this.attrs.delete(n); }, querySelector() { return this.icon ?? null; }, closest() { return null; }, classList: { toggle: (c, on) => void (on ? classes.add(c) : classes.delete(c)) } };
 }
 
 function editorWith(elements: number) {
-	const buttons = ['lock', 'hand', 'selection', 'rectangle', 'eraser'].map((t) => element({ 'data-testid': `toolbar-${t}`, 'aria-pressed': 'false' }, false, element({ class: 'ToolIcon__icon', 'aria-disabled': 'true' })));
+	const buttons = ['lock', 'hand', 'selection', 'rectangle', 'eraser'].map((t) => element({ 'data-testid': `toolbar-${t}`, 'aria-pressed': 'false' }));
 	const welcome = [element({ class: 'welcome-screen-center' })];
 	const history = ['undo', 'redo'].map((n) => element({ 'data-testid': `button-${n}`, disabled: '' }, false, element({ class: 'ToolIcon__icon', 'aria-disabled': 'true' })));
 	let paints = 0;
 	const ed = {
-		container: { querySelectorAll: (s: string) => (s.includes('button-undo') || s.includes('button-redo') ? history.filter((b) => s.includes(b.getAttribute('data-testid')!)) : s.includes('.ToolIcon__icon') ? buttons.map((b) => b.icon!).filter((i) => i.getAttribute('aria-disabled') !== null) : s.startsWith('button') ? buttons : welcome), querySelector: (s: string) => history.find((b) => s.includes(b.getAttribute('data-testid')!)) },
+		container: { querySelectorAll: (s: string) => (s.includes('button-undo') || s.includes('button-redo') ? history.filter((b) => s.includes(b.getAttribute('data-testid')!)) : s.startsWith('button') ? buttons : welcome), querySelector: (s: string) => history.find((b) => s.includes(b.getAttribute('data-testid')!)) },
 		interactive: { style: { cursor: '' } },
 		e: engine,
 		scene: { getElementsIncludingDeleted: () => Array.from({ length: elements }) },
@@ -68,7 +69,6 @@ test('choosing a tool presses its button only, sets the cursor, clears the selec
 	const { ed, buttons, welcome } = editorWith(0);
 	showTool(ed);
 	assert.equal(welcome[0]!.style.display, '');
-	assert.equal(buttons.every((b) => b.icon!.getAttribute('aria-disabled') === null), true, "a tool's icon carries no aria-disabled");
 	setActiveTool(ed, 'rectangle');
 	assert.deepEqual(pressed(buttons), ['toolbar-rectangle']);
 	assert.deepEqual([buttons[2]!.sets, buttons[3]!.sets, buttons[4]!.sets], [[true, false], [true], []], "the page's Markless state is told of each button that changes");

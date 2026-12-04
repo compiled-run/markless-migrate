@@ -133,6 +133,10 @@ export function showDeclared(ed: Editor, name: string, on: boolean): void {
 
 /** Whether the element shows at this width: outside convert's viewport copies, or in the copy whose media query applies. */
 export function isLive(el: Element): boolean {
+	// A layer convert recorded at one viewport shows where its trigger does.
+	const layer = el.closest<HTMLElement>('[data-mm-viewport][data-mm-layer]');
+	const trigger = layer && el.ownerDocument.querySelector(`[data-mm-key="${CSS.escape(layer.dataset.mmLayer!)}"]`);
+	if (trigger) return isLive(trigger);
 	const media = el.closest<HTMLElement>('[data-mm-media]')?.dataset.mmMedia;
 	return !media || matchMedia(media).matches;
 }

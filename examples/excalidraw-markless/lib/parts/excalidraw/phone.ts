@@ -155,22 +155,34 @@ export function showPhone(ed: Editor): void {
 	showDeclared(ed, MAIN_MENU, shown && menuOpen.get(ed) === true);
 	const root = bar(ed);
 	if (!root || !shown) return;
-	for (const [testid, group] of Object.entries(GROUPS)) {
-		const type = displayed(ed, testid);
-		const title = ed.e.t(`toolBar.${type}`);
-		const label = title.charAt(0).toUpperCase() + title.slice(1);
-		for (const button of root.querySelectorAll(`button[data-testid="${testid}"]`)) {
-			if (button.closest(POPOVER)) continue;
-			const on = type === current;
+	for (const button of root.querySelectorAll('button[data-testid^="toolbar-"][aria-pressed]')) {
+		const testid = button.getAttribute('data-testid')!;
+		if (button.closest(POPOVER)) {
+			const on = testid === `toolbar-${current}`;
 			button.setAttribute('aria-pressed', String(on));
 			button.classList.toggle('ToolIcon--checked', on);
-			button.setAttribute('title', label);
-			button.setAttribute('aria-label', label);
+			continue;
 		}
+		const type = GROUPS[testid] ? displayed(ed, testid) : testid.slice('toolbar-'.length);
+		const on = type === current;
+		// A group whose declared state holds the compact panel keeps the page's own choice off it, so the panel is not written twice.
+		button.dispatchEvent(new CustomEvent('mmset', { detail: on && (!GROUPS[testid] || testid === 'toolbar-selection') }));
+		button.setAttribute('aria-pressed', String(on));
+		button.classList.toggle('ToolIcon--checked', on);
+		if (!GROUPS[testid]) continue;
+		const title = ed.e.t(`toolBar.${type}`);
+		const label = title.charAt(0).toUpperCase() + title.slice(1);
+		button.setAttribute('title', label);
+		button.setAttribute('aria-label', label);
+	}
+	for (const [testid, group] of Object.entries(GROUPS)) {
+		// The selection popover is written twice (the toolbar's choice and the declared state): one shows.
+		let shownOne = false;
 		for (const popover of root.querySelectorAll<HTMLElement>(POPOVER)) {
 			if (!group.options.every((option) => popover.querySelector(`button[data-testid="toolbar-${option}"]`))) continue;
 			const wrapper = popover.closest<HTMLElement>('[data-radix-popper-content-wrapper]') ?? popover;
-			wrapper.hidden = open.get(ed) !== testid;
+			wrapper.hidden = shownOne || open.get(ed) !== testid;
+			shownOne ||= !wrapper.hidden;
 		}
 	}
 }

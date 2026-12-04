@@ -1,7 +1,7 @@
 // actionProperties.tsx without its React panels: each action's `perform` as upstream writes it, on the engine's functions, and the
 // captured panel's controls read as the value their PanelComponent passes, with the panel showing the state as it renders it.
 import { runAction, type Action } from './menus.ts';
-import { showDeclared, type AppState, type Editor, type El, type Engine } from './state.ts';
+import { isLive, showDeclared, type AppState, type Editor, type El, type Engine } from './state.ts';
 
 const PANEL = '.selected-shape-actions';
 const PICK = '[data-testid^="color-top-pick-"]';
@@ -579,7 +579,8 @@ export function showProperties(ed: Editor): void {
 	const radios = RADIOS(e);
 	for (const input of document.querySelectorAll<HTMLInputElement>(`${PANEL} input[type="radio"]`)) {
 		const group = radios[input.name];
-		if (!group) continue;
+		// Radios of one name are one group across the page's copies: only the copy shown is written.
+		if (!group || !isLive(input)) continue;
 		const on = group.values[optionIndex(input)] === values[input.name];
 		input.closest('label')?.classList.toggle('active', on);
 		input.checked = on;

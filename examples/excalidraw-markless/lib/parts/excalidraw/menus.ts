@@ -197,6 +197,10 @@ export function followPopups(ed: Editor): void {
 			const type = trigger.getAttribute('data-openpopup');
 			if (!type || !ed.container.ownerDocument.contains(trigger)) continue;
 			const open = trigger.getAttribute('aria-expanded') === 'true';
+			// FontPickerTrigger's IconButton is checked while its popover is open.
+			const toggle = trigger.querySelector('[data-testid="font-family-show-fonts"]');
+			toggle?.setAttribute('aria-pressed', String(open));
+			toggle?.classList.toggle('ToolIcon--checked', open);
 			if (open && ed.state.openPopup !== type) setState(ed, { openPopup: type });
 			else if (!open && ed.state.openPopup === type) setState(ed, { openPopup: null });
 			else continue;

@@ -8,7 +8,7 @@ import type { Editor } from '../parts/excalidraw/state.ts';
 // The properties panel as convert captures it for a drawing tool: its controls run the property actions and show the current item's values.
 // The engine is reduced to what those actions call when nothing is selected.
 const window = new Window({ url: 'http://localhost/' });
-Object.assign(globalThis, { window, document: window.document, localStorage: window.localStorage, CustomEvent: window.CustomEvent, HTMLInputElement: window.HTMLInputElement, Node: window.Node, CSS: { escape: (s: string) => s } });
+Object.assign(globalThis, { window, document: window.document, localStorage: window.localStorage, CustomEvent: window.CustomEvent, HTMLInputElement: window.HTMLInputElement, Node: window.Node, CSS: { escape: (s: string) => s }, matchMedia: window.matchMedia.bind(window) });
 
 const engine = {
 	CaptureUpdateAction: { IMMEDIATELY: 'IMMEDIATELY', EVENTUALLY: 'EVENTUALLY', NEVER: 'NEVER' },
@@ -133,6 +133,18 @@ test("the panel shows the current item's values: chosen options, the colour swat
 	assert.equal(($('input[data-testid="opacity"]') as HTMLInputElement).value, '0');
 	assert.equal($('.value-bubble').textContent, '');
 	assert.equal(($('.range-wrapper') as HTMLElement).style.getPropertyValue('--range-progress'), '0');
+});
+
+test("a phone layer's copy of the radios is not written on the desktop, so it does not take the group's checked option", () => {
+	const phone = PANEL.replace('class="selected-shape-actions"', 'class="selected-shape-actions" data-mm-layer="mm-in-phone" data-mm-viewport="mobile" hidden');
+	document.body.innerHTML = `${PANEL}<div data-mm-media="(max-width: 599.98px)"><button data-mm-key="mm-in-phone"></button></div>${phone}`;
+	const { ed } = editor();
+	Object.assign(ed.state, { currentItemStrokeStyle: 'dotted' });
+	showProperties(ed);
+	const [desktop, copy] = [...document.querySelectorAll<HTMLInputElement>('input[type="radio"][name="strokeStyle"]')].filter((_, i, all) => i === 2 || i === all.length - 1);
+	assert.equal(desktop!.checked, true);
+	assert.equal(copy!.closest('[data-mm-layer]') !== null, true);
+	assert.equal(copy!.checked, false);
 });
 
 test('the Layers row runs the four z-order actions in order, and the actions row deletes through the editor', () => {
