@@ -1781,3 +1781,81 @@ the sequences ("frames"); four delete journeys and a right-click away from the c
 **Still to do in the port:** Live collaboration's Start session (room link, username, QR code, Stop session, the laser pointer: 20
 rows), the font picker's second press, search and choice (10 + 2), the language rows above, the canvas background's undo/redo look
 (13), Export to Link's error (4), the remaining save-timing rows.
+
+## 2026-12-04, second round: owner reports (welcome screen on reload, font picker, minimap), the popovers' second press
+
+**Correction to the round above.** compare-panel on 10f1f466 was 95 of 109 exact, not 97: besides the six journeys the script's
+own helpers broke and the five Sticky note journeys that build lacked, the two Export image journeys still differ in the preview
+(400 px, and no preview with a rectangle), as before: `scene/export.ts` reaches `crc-32`, whose guarded `Buffer` Markless's browser
+build rejects (`MARKLESS_NODE_IN_BROWSER`). The earlier filter looked only at the static and interactive canvases.
+
+**Main.** #788 merged into main during this round; #789 and #790 had not. The merge, the reconvert and the removal of the part
+workarounds they replace (the phone duplicate hiding, the live-radio writing in `isLive`) wait for all three, so nothing was
+re-measured with check in this round; compare-panel journeys were run per change on a dev build.
+
+**Owner: the welcome screen after a refresh (pushed alone, f18f7da4).** With a scene saved, every reload of the port painted the
+welcome screen until the part hid it: the page's markup ships it shown, and the part decided only once the engine chunk had loaded
+(30 to 110 ms locally on every browser and width tried; longer on a slow network). It never stayed in any browser or width tried
+here, which the owner's report says it did. Fixed at the cause: whether a scene was drawn is now page state the welcome screen's
+arms read (`scene-drawn` and `phone-scene-drawn`, declared states reached by drawing a rectangle and pressing outside it, so convert
+writes `&& !dsN` into both arms), set by the part from browser storage as soon as its first code runs (`welcomeBeforeStart`, before
+the engine loads) and from App's own rule after (`showWelcome`). No render of the arm can show it wrongly any more, so the
+welcome-screen MutationObserver of the last round is removed. compare-panel journeys: a reload with a rectangle, with a text, on a
+phone; undo and redo; each tool in turn; Help opened and closed; the Library sidebar opened and closed; the three delete journeys.
+After the first paint every one is "frames same". The reloads still differ in their first frames: from the first paint until the
+page's script runs, the server's markup shows the welcome screen (see gap 1 below). The same commit carried a `node_modules` link
+by mistake (`.gitignore`'s `node_modules/` matches a directory, not a link); 2b2721b3 removed it.
+
+**The answer on the observers.** The welcome screen: yes, the value can be Markless state the arm reads; done as above, the observer
+is gone. The context menu: no. Its place is a number pair the part computes from the pointer, and a declared state is a boolean;
+convert writes the captured `top` and `left` as literals in the menu's markup, so the arm is inserted at the captured place and the
+part must write the place after Markless inserts it. `followContextMenu` stays (gap 2 below).
+
+**Owner: the font picker.** The list is driven by the original's code: useFontCatalog's lists (the scene's fonts, then ours in their
+order, deprecated fonts only when chosen, private ones never), FontPickerList's selected and hovered rows, the hover preview through
+actionChangeFontFamily's own perform (copied whole: the chosen family, the hovered one without a history entry, and resetAll taking a
+preview back to the elements cached when the picker opened), leaving the list, Escape, the arrows, Enter, Shift+F and Quick search.
+compare-panel: hover Nunito, hover then leave, click Nunito, Lilita One and Excalifont, ArrowDown twice and Enter, "lil" and Enter, all
+exact on both canvases (every font draws in its own face, not a fallback), and a saved scene in Virgil, Helvetica and Cascadia
+reloaded is exact too. The stored elements differ only in `versionNonce` (the engine's own seeded generator draws a different number
+of times around the picker; versions and geometry are equal). What does not match: the rows are the ones convert captured, so a font
+cannot move into "In this scene" (with Comic Shanns in the scene the original lists it under "In this scene"; the port marks it
+selected where the capture put it, under "Available fonts"), and "No fonts found" is not on the page (gaps 3 and 4).
+
+**Popovers pressed again.** A second press on Stroke, Background, the font picker or any panel popover's trigger now closes it, as
+on the original. Radix's popover part finds the open popover by the trigger's `aria-controls`, and convert left that naming the
+original's id while it renamed the content's (gap 5); the Excalidraw part closes it first, with PropertiesPopover's focus rule.
+
+**Owner: the minimap.** Excalidraw's own `MinimapController` and `minimap-shared` (vendored, with `AppStateObserver`, App's
+`onStateChange`, flushed after each frame's writes as componentDidUpdate flushes it) run on the box the page shows; the controller
+is given the captured canvas instead of making one. It renders on the main thread: the worker chunk imports through the page's
+import map, which a module worker does not have (gap 6). The button, the context menu's Minimap and the palette's command toggle
+`minimapEnabled` and the page's toggle together. compare-panel compares the minimap box as it shows (the original's draws in a
+worker): open, panned by the wheel, dragged inside, and opened from the context menu in dark mode: 0 pixels each, the drag ending at
+the same scroll.
+
+**Sweep of what opens empty.** The Stats panel (Alt+/) shows on the original and not at all on the port (no declared state holds
+it); Export image's preview stays a 20 px canvas (the Markless block above).
+
+**Migrator gaps found in this round.**
+
+1. **A first paint the original decides from browser storage.** `src/convert` has an inline-script mechanism only for the theme
+   and late fonts: a declared state cannot start from what a first script reads from storage, so a reload with a saved scene paints
+   the server's welcome screen until the page's script runs (three compare-panel reload journeys).
+2. **A declared state holds booleans, not values.** A popup placed at the pointer (the context menu's `top`/`left`) is written with
+   the captured place as literals; the part has to move it after each insertion.
+3. **A declared list inside a popover layer is not written.** `font-picker-results` (container `.dropdown-menu.fonts`): "its
+   container is not on the converted page", since convert looks for a list's container only on the page as loaded, in a declared
+   state's inserted markup or in a dialog added to the body, not in a layer written inside ancestor copies. Even written, Markless
+   0.15 renders a grouped list in a state's markup once per opening; 0.16 is not published.
+4. **A list's empty placeholder** (ScrollableList's `<div class="empty">No fonts found</div>` inside the container) has no place in
+   a declared list.
+5. **A trigger in inserted markup keeps the capture's `aria-controls`** while its popover's id is renamed in the layer
+   (`src/convert/layer-ids.ts`), so a library part that finds the popover by that id misses it.
+6. **Module workers and the import map.** The build's chunks import through the page's import map (`@markless/c/...`); a module
+   worker started from such a chunk (Excalidraw's minimap and font-subsetting workers) cannot resolve them.
+
+**Still to do:** the merge of #789 and #790, the reconvert and every check section; the sidebar's promo tabs and their images (two
+declared states added, `library-comments-open` and `library-presentation-open`, so convert sees the images load); the Library
+panel (its menu in each situation, adding the selection, items, insert by click and drag, persistence); Live collaboration's
+session; the Stats panel; the language and save-timing rows.
