@@ -122,6 +122,22 @@ const rightClick = (x: number, y: number): Step => (page) => page.mouse.click(x,
 const contextItem = (testId: string): Step => (page) => page.click(`.context-menu [data-testid="${testId}"]`);
 const shade = (i: number): Step => (page) => page.locator('.color-picker-content--default.shades > button:visible').nth(i).click();
 
+const fontText: readonly Step[] = [tool('text'), click(500, 400), type('Fonts 0123'), key('Escape'), (page) => press(page, '[data-testid="font-family-code"]')];
+const showFonts: Step = (page) => press(page, '[data-testid="font-family-show-fonts"]');
+const fontRow = (page: Page, name: string) => page.locator(`[role="menu"] button[title="${name}"]`).locator('visible=true').first();
+const hoverFont = (name: string): Step => async (page) => {
+	const box = await fontRow(page, name).boundingBox();
+	if (!box) throw new Error(`no row ${name}`);
+	await page.mouse.move(box.x + 20, box.y + box.height / 2);
+	await page.mouse.move(box.x + 30, box.y + box.height / 2);
+};
+const pickFont = (name: string): Step => (page) => fontRow(page, name).click();
+// Texts in the given families written to browser storage, as an older drawing left them.
+const savedTexts = (families: readonly number[]): Step => (page) =>
+	page.evaluate((list) => {
+		const text = (family: number, i: number) => ({ id: `t${i}`, type: 'text', x: 200, y: 150 + i * 120, width: 300, height: 45, angle: 0, strokeColor: '#1e1e1e', backgroundColor: 'transparent', fillStyle: 'solid', strokeWidth: 2, strokeStyle: 'solid', roughness: 1, opacity: 100, groupIds: [], frameId: null, index: `a${i}`, roundness: null, seed: i + 1, version: 1, versionNonce: i + 1, isDeleted: false, boundElements: null, updated: 1, link: null, locked: false, text: 'Old font 0123', fontSize: 36, fontFamily: family, textAlign: 'left', verticalAlign: 'top', containerId: null, originalText: 'Old font 0123', autoResize: true, lineHeight: 1.25 });
+		localStorage.setItem('excalidraw', JSON.stringify(list.map(text)));
+	}, families);
 const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	'rectangle panel open, every property set, no drawing': [tool('rectangle'), pick('#e03131'), pick('#ffc9c9'), radio('stroke-width', 2), radio('strokeStyle', 1), radio('sloppiness', 0), radio('edges', 0), opacity(60)],
 	'rectangle, every captured shape property, draw': [tool('rectangle'), pick('#e03131'), pick('#ffc9c9'), radio('stroke-width', 2), radio('strokeStyle', 1), radio('sloppiness', 0), radio('edges', 0), opacity(60), drag(400, 300, 640, 480)],
@@ -224,6 +240,14 @@ const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	'two shapes, the minimap opened, the view panned by the wheel': [tool('rectangle'), drag(300, 200, 500, 350), tool('ellipse'), drag(700, 400, 900, 600), key('Escape'), (page) => press(page, '[data-testid="button-minimap"]'), move(640, 300), (page) => page.mouse.wheel(0, 300)],
 	'two shapes, the minimap opened, dragged inside it': [tool('rectangle'), drag(300, 200, 500, 350), tool('ellipse'), drag(700, 400, 900, 600), key('Escape'), (page) => press(page, '[data-testid="button-minimap"]'), drag(116, 696, 46, 636)],
 	'the minimap from the context menu, in dark mode': [tool('rectangle'), drag(300, 200, 500, 350), key('Escape'), key('Alt+Shift+d'), rightClick(700, 300), contextItem('minimap')],
+	'text in Code, the picker opened, Nunito hovered': [...fontText, showFonts, hoverFont('Nunito')],
+	'text in Code, Nunito hovered then left': [...fontText, showFonts, hoverFont('Nunito'), move(1100, 700)],
+	'text in Code, Nunito clicked in the picker': [...fontText, showFonts, pickFont('Nunito')],
+	'text in Code, Lilita One clicked in the picker': [...fontText, showFonts, pickFont('Lilita One')],
+	'text in Code, Excalifont clicked in the picker': [...fontText, showFonts, pickFont('Excalifont')],
+	'text, the picker by keys: ArrowDown twice, Enter': [...fontText, showFonts, key('ArrowDown'), key('ArrowDown'), key('Enter')],
+	'text, the picker searched for "lil", Enter': [...fontText, showFonts, type('lil'), key('Enter')],
+	'a saved scene in the old fonts (Virgil, Helvetica, Cascadia), reloaded': [savedTexts([1, 2, 3]), reload],
 	'rectangle drawn, Backspace deletes it': [tool('rectangle'), drag(300, 300, 450, 420), key('Backspace')],
 	'rectangle drawn, Delete deletes it': [tool('rectangle'), drag(300, 300, 450, 420), key('Delete')],
 	'two rectangles, the second deleted with Backspace': [tool('rectangle'), drag(300, 300, 450, 420), tool('rectangle'), drag(600, 300, 750, 420), key('Backspace')],
