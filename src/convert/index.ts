@@ -1975,8 +1975,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			side.catch(() => {});
 			// Controls inside the markup a toggle's choice or a declared state inserted, used with that state on.
 			const inner = side.then(async () => {
-				if (!reveal || !routes.includes(route) || !insertedOwners(facts.toggles ?? [], facts.states ?? []).length) return [];
-				const got = await record('reveals', captureInserted, browser, route, facts.toggles ?? [], facts.states ?? [], statesOn(declared, route), limit);
+				if (!reveal || !routes.includes(route) || !insertedOwners(facts.toggles ?? [], facts.states ?? [], facts.phoneToggles).length) return [];
+				const got = await record('reveals', captureInserted, browser, route, facts.toggles ?? [], facts.states ?? [], statesOn(declared, route), limit, facts.phoneToggles);
 				if (got.reveals.length || got.skipped.length) log(`inside inserted markup ${route} (${got.reveals.length} controls${got.skipped.length ? `; not used: ${got.skipped.join('; ')}` : ''})`);
 				if (got.reached) facts.reached = [...(facts.reached ?? []), ...got.reached];
 				return got.reveals;
@@ -2550,7 +2550,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 				bind: (x) => {
 					const was = templatePorts.routes;
 					templatePorts.routes = [route];
-					const binding = mergeBindings(mergeBindings(bindParts(x, templatePorts), kids.get(x)), lists.within(route)(x));
+					const binding = mergeBindings(mergeBindings(bindParts(x, templatePorts, true), kids.get(x)), lists.within(route)(x));
 					templatePorts.routes = was;
 					const id = insideChange(x);
 					if (id === undefined) return binding;
