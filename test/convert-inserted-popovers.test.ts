@@ -9,10 +9,11 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { chromium } from 'playwright';
 import { convert } from '../src/convert/index.ts';
 import { readDeclaredStates, type DeclaredState } from '../src/convert/declared-states.ts';
 
-const PAGE = `<!doctype html><html lang="en"><head><title>Editor</title><style>body { margin: 0 } .editor { position: relative; height: 300px } .editor .ends-pop button { color: rgb(200, 0, 0) } .editor .pop { position: fixed }</style></head><body><main class="editor theme-light" id="editor" tabindex="0">
+const PAGE = `<!doctype html><html lang="en"><head><title>Editor</title><style>body { margin: 0 } .editor { position: relative; height: 300px } .editor .ends-pop { display: flex } .editor .ends-pop button { color: rgb(200, 0, 0) } .editor .ends-art { display: block; width: 8px; height: 8px; background: url(/art.png) } .editor .pop { position: fixed }</style></head><body><main class="editor theme-light" id="editor" tabindex="0">
 <div class="tools"><button aria-pressed="true">Pick</button><button aria-pressed="false">Box</button><button aria-pressed="false">Pen</button></div>
 <div class="props"></div>
 </main><script>
@@ -42,7 +43,7 @@ for (const t of tools) t.addEventListener('click', () => {
 	props.innerHTML = panels[t.textContent];
 	props.querySelector('.red')?.addEventListener('click', fill);
 	props.querySelector('.ends-trigger')?.addEventListener('click', (event) => toggle(event.currentTarget, () => {
-		props.querySelector('.ends').insertAdjacentHTML('beforeend', '<div class="ends-pop" style="position: fixed; left: 0; top: 0"><div role="dialog" id="ends-1" data-state="open"><button type="button">Arrow</button><button type="button">Dot</button></div></div>');
+		props.querySelector('.ends').insertAdjacentHTML('beforeend', '<div class="ends-pop" style="position: fixed; left: 0; top: 0"><div role="dialog" id="ends-1" data-state="open"><span class="ends-art"></span><button type="button">Arrow</button><button type="button">Dot</button></div></div>');
 	}));
 	props.querySelector('.picker')?.addEventListener('click', (event) => toggle(event.currentTarget, () => {
 		document.querySelector('.editor').insertAdjacentHTML('beforeend', '<div class="pop"><div role="dialog" id="pop-1" data-state="open"><button type="button" class="swatch">Blue</button><div class="shades"><span class="no-shades">No shades</span></div></div></div>');
@@ -64,6 +65,7 @@ let page: string;
 let layers: string[];
 let lines: string[];
 let seconds: number;
+let css: string;
 before(async () => {
 	server = createServer((req, res) => {
 		const path = new URL(req.url ?? '/', 'http://x').pathname;
@@ -85,6 +87,8 @@ before(async () => {
 	page = await readFile(join(app, report.routes.find((r) => r.route === '/')!.page), 'utf8');
 	const dir = join(app, 'components', 'converted', 'layers');
 	layers = await Promise.all((await readdir(dir).catch(() => [] as string[])).map((f) => readFile(join(dir, f), 'utf8')));
+	const sheets = (await readdir(join(app, 'public'), { recursive: true }).catch(() => [] as string[])).filter((f) => f.endsWith('.css'));
+	css = (await Promise.all(sheets.map((f) => readFile(join(app, 'public', f), 'utf8')))).join('\n');
 });
 after(async () => {
 	server.close();
@@ -98,6 +102,31 @@ test('a popover that mounted inside the panel a tool inserted is written at the 
 	assert.ok(chain, `the editor, the panel holder, the panel and its row wrap the popover, without ids, focus or names of their own: ${layer}`);
 	assert.match(page, new RegExp(`<button [^>]*class="ends-trigger"[^>]*data-mm-key="${chain[1]}"`), "the Ends trigger names the layer");
 	assert.equal(layer.split('data-mm-ancestor').length, 5, 'each element it mounted under is copied once');
+});
+
+test("a closed layer stays hidden inside its ancestors' copies though the page's rules through them set its display, and nothing in it is fetched until it opens", { timeout: 60_000 }, async () => {
+	const layer = layers.find((l) => l.includes('>Arrow<'))!;
+	const markup = layer.slice(layer.indexOf('<>') + 2, layer.lastIndexOf('</>'));
+	const browser = await chromium.launch();
+	try {
+		const p = await browser.newPage();
+		const requested: string[] = [];
+		await p.route('http://layer.test/**', (route) => {
+			const path = new URL(route.request().url()).pathname;
+			if (path !== '/') requested.push(path);
+			return route.fulfill(path === '/' ? { contentType: 'text/html', body: `<!doctype html><style>${css}</style><body>${markup}</body>` } : { status: 404, body: '' });
+		});
+		await p.goto('http://layer.test/');
+		const display = () => p.evaluate(() => getComputedStyle(document.querySelector('[data-mm-layer]')!).display);
+		assert.equal(await display(), 'none', 'closed');
+		assert.ok(!requested.includes('/art.png'), requested.join(', '));
+		const art = p.waitForRequest('http://layer.test/art.png');
+		await p.evaluate(() => ((document.querySelector('[data-mm-layer]') as HTMLElement).hidden = false));
+		assert.equal(await display(), 'flex', "open, the page's rule applies");
+		await art;
+	} finally {
+		await browser.close();
+	}
 });
 
 test("a declared state that opens the Colour popover from the tool's panel writes the shade row the palette colour shows inside that popover, bound to the state", () => {

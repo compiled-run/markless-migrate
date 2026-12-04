@@ -85,9 +85,12 @@ come back, gets no copies. Each copy's top element is marked with the media quer
 (`data-mm-media="(min-width: 600px)"` on the desktop one, `data-mm-media="(max-width: 599.98px)"` on the phone one,
 written where the phone page mounted it), and the page's stylesheet hides each one where its query does not apply, so
 the first paint is right with no script and a resize shows the other. Ids in the phone copy that the page holds too
-get a `-mobile` suffix, with the copy's own references (`for`, `aria-*`, `href="#..."`) following. A control of the
-phone copy that is the same control as one of the desktop markup (same tag, text, accessible name and form identity)
-takes the attributes and handlers the plans bound on that one, so a state either copy sets shows in both. A part
+get a `-mobile` suffix, with the copy's own references (`for`, `aria-*`, `href="#..."`) following. The controls of a
+phone copy are used at the phone's width, as the desktop's are at its own: what each opens (a layer marked
+`data-mm-viewport="mobile"`) and each toggle's states are recorded there, and bound on the copy's own element. A copy's
+element never takes a binding the desktop capture made for another element, however alike the two look, so a phone
+toggle keeps a state of its own. On a route with copies only, this costs one more load at the phone's size for each
+pass of the reveal capture and one for the toggles. A part
 tells which copy is live from the element it was handed: `matchMedia(el.closest('[data-mm-media]')?.dataset.mmMedia)`,
 or none for markup both widths show. Learning a width costs about 12 probes on a route with copies and nothing on a
 route without.
@@ -154,7 +157,10 @@ Radix renders where its trigger is, with no portal) is written at the end of the
 mounted under, from the body's child down, so rules scoped to them (`.editor .panel .picker button`) still match. Each copy
 keeps its tag and attributes but its id, `tabindex`, `role` and `aria-*`, gets `display: contents` (it makes no box; the
 popover places itself) and is marked `data-mm-ancestor`. A class the page's script changes on the original (a theme class)
-is not followed by the copies: the part that changes it changes the copies too. Inserted markup alike in several states (two tools showing one panel) is used once, and every copy
+is not followed by the copies: the part that changes it changes the copies too. A page with layers gets one rule,
+`[data-mm-layer][hidden], [data-mm-shown-with][hidden] { display: none !important; }`, appended to its stylesheet: the old
+page's own rules (`.editor .picker-pop { display: flex }`, matching now through the copies) would otherwise outrank the
+browser's `[hidden]` and show a closed layer, fetching its background images. A page without layers gets no rule. Inserted markup alike in several states (two tools showing one panel) is used once, and every copy
 is marked. The parts of the library the source renders are bound in inserted markup too (`data-mm-part`). Toggles inside
 inserted markup are not captured yet: a change a control there makes is declared as a state that continues from another,
 with `after`, either a declared state's name or the control whose choice inserted the markup:
@@ -190,8 +196,9 @@ A state only the phone layout reaches (a popover of the phone's own toolbar) nam
 points in that viewport's pixels, and what it changes is bound where the port writes the elements it changed: inside the
 phone copy (`data-mm-media="(max-width: ...)"`) for markup only the phone shows, on the page's own element for markup both
 widths show. Its `state(false)` and `mmstate` name are the page's like any other's; the part sets it on the phone only.
-Such a state neither continues from another (`after`), opens a popover first (`open`), nor is continued from, and the
-controls inside what it inserts are not used yet. It costs one page load at the phone's size, like a desktop state.
+Such a state neither continues from another (`after`), opens a popover first (`open`), nor is continued from. The
+controls inside what it inserts are used with it on at the phone's size, as a desktop state's are at the desktop's. It
+costs one page load at the phone's size, like a desktop state.
 
 ```json
 { "name": "phone-shapes-open", "routes": "^/$", "viewport": "mobile",

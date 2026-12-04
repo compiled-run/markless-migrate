@@ -10,6 +10,7 @@ import { eachLimited, limiter } from './limit.ts';
 import { Relauncher } from './relaunch.ts';
 import { fetchPageKey, pageStatus, recordingVersions, RecordDirs } from './record-key.ts';
 import { expectedStatus } from '../check/expected-status.ts';
+import { VIEWPORTS } from '../check/types.ts';
 import { prefetchRecorder } from '../prefetch/convert.ts';
 import { recordPrefetch } from '../prefetch/record.ts';
 import { decidePrefetch, type PrefetchDecision } from '../prefetch/decide.ts';
@@ -29,7 +30,7 @@ import { attr, body, childrenOf, elementChildren, head, html, isElement, outer, 
 import { factor, type Factored, type SharedComponent } from './factor.ts';
 import { besideTrigger } from './beside-trigger.ts';
 import { authorIdNames, hollowOf, layerIds, layerNames, renameAuthorIds } from './layer-ids.ts';
-import { attributeBinding, inPhoneCopy, learnBreakpoint, phoneCopies, twinOf, viewportsDiffer, type Breakpoint, type PhoneCopies } from './viewport-copies.ts';
+import { inPhoneCopy, learnBreakpoint, phoneCopies, phoneOwnPaths, type Breakpoint, type PhoneCopies } from './viewport-copies.ts';
 import { BaseTabsPlan, CheckablePlan, DeclaredStatePlan, RacTablePlan, DisclosurePlan, radixDisclosurePanel, holdsRadixDisclosure, insideBinding, InsertedDisclosurePlan, NotifyPlan, SelectPlan, SwitchPlan, TabsPlan, type TabChange } from './stateful.ts';
 import { captureCharts, CHART_CSS, ChartPlan, type ChartFacts } from './charts.ts';
 import { captureSliders, type SliderFacts } from './sliders.ts';
@@ -76,6 +77,7 @@ import { appUrlDeclaration, emitChildren, emitElement, emitHtmlChildren, withOri
 
 // The rules the document's shared stylesheets hold, so a partial convert keeps them for the pages it does not write.
 const SHARED_CSS = 'shared-css.json';
+const PHONE = VIEWPORTS.find((v) => v.isMobile)!;
 
 // Markless wires no handler written in document.tsrx, so each page's root carries the delegating handlers.
 const ROOT_HANDLERS = '__MM_ROOT_HANDLERS__';
@@ -766,6 +768,9 @@ function panelOf(kept: readonly Element[], controls: string | undefined): { pane
 
 const layerElements = (added: Reveal['added'][number]) => childrenOf(parseFragment(added.html) as unknown as Element).filter((n): n is Element => isElement(n) && !n.attrs.some((a) => FOCUS_GUARD.test(a.name)));
 
+// A page rule that sets a closed layer's display (through its ancestors' copies or not) outranks the browser's [hidden].
+const HIDDEN_LAYER_CSS = '[data-mm-layer][hidden], [data-mm-shown-with][hidden] { display: none !important; }';
+
 // Copies keep what a selector matches but no id, focus or name of their own, and make no box: the layer places itself.
 const ancestorKeeps = (name: string) => name !== 'id' && name !== 'tabindex' && name !== 'role' && !name.startsWith('aria-');
 
@@ -1012,7 +1017,45 @@ function withoutViewportStyles(groups: readonly ToggleGroup[], settled: Readonly
 	return groups.map((g) => (g.dependents?.some((d) => sized.has(d)) ? { ...g, dependents: g.dependents.map((d) => (sized.has(d) ? trimmed(d, sized.get(d)!) : d)) } : g));
 }
 
-function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (what: string) => void): Map<Element, string> {
+/** How a reveal's recorded paths, signatures and ids find the elements the port writes. */
+interface RevealView {
+	at(path: readonly number[]): Element | undefined;
+	bySig(sig: string, nth: number): Element | undefined;
+	byId(id: string): Element | undefined;
+	/** The child at `i` of a written element, as the recording counted its children: what to place before. */
+	before(parent: Element, i: number): Element | null;
+}
+
+function phoneRevealView(phone: PhoneCopies, desktop: RevealView): RevealView {
+	const root = phone.phone;
+	const written = (el: Element | undefined) => (el ? phone.desktopOf(el) : undefined);
+	const bySig = new Map<string, Element[]>();
+	const byId = new Map<string, Element>();
+	const phoneOf = new Map<Element, Element>();
+	for (const el of walk(root)) {
+		if (el !== root && el.tagName !== 'template') {
+			const sig = sigOf(el);
+			(bySig.get(sig) ?? bySig.set(sig, []).get(sig)!).push(el);
+		}
+		const id = attr(el, 'id');
+		if (id && !byId.has(id)) byId.set(id, el);
+		const w = phone.desktopOf(el);
+		if (w && !phoneOf.has(w)) phoneOf.set(w, el);
+	}
+	return {
+		at: (path) => written(elementAt(root, path)),
+		bySig: (sig, nth) => written(bySig.get(sig)?.[nth]),
+		byId: (id) => written(byId.get(id)),
+		before: (parent, i) => {
+			const from = phoneOf.get(parent);
+			if (!from || i < 0) return desktop.before(parent, i);
+			const at = written(elementChildren(from)[i]);
+			return at?.parentNode === parent ? at : null;
+		},
+	};
+}
+
+function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (what: string) => void, phone?: PhoneCopies): { appends: Map<Element, string>; hides: boolean } {
 	const appends = new Map<Element, string>();
 	const root = body(doc);
 	const add = (el: Element, markup: string) => markup && appends.set(el, (appends.get(el) ?? '') + markup);
@@ -1031,6 +1074,10 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		const id = attr(el, 'id');
 		if (id) byId.set(id, el);
 	}
+	const desktopView: RevealView = { at: (path) => elementAt(root, path), bySig: (sig, nth) => bySig.get(sig)?.[nth], byId: (id) => byId.get(id), before: (parent, i) => (i >= 0 ? (elementChildren(parent)[i] ?? null) : null) };
+	const phoneView = phone && phoneRevealView(phone, desktopView);
+	// A use recorded at the phone's width names elements of the phone document: found there, then where the port writes them.
+	const viewOf = (reveal: Reveal): RevealView => (phoneView && reveal.viewport === PHONE.name ? phoneView : desktopView);
 	const pendingLayers: { reveal: Reveal; added: Reveal['added'][number]; trigger: Element | undefined; kept: Element[]; at?: { parent: Element; before: Element | null } }[] = [];
 	const withinLayers = new Map<string, string>();
 	const aliases = new Map<string, string>();
@@ -1056,6 +1103,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		return first;
 	};
 	for (const reveal of reveals) {
+		const view = viewOf(reveal);
 		// Its control is in inserted markup, not this tree: the layer goes where it mounted, opened by the key marked on the control.
 		if (reveal.within) {
 			// Alike content from alike places (each tool's stroke picker) is one layer: only one panel shows at a time.
@@ -1074,11 +1122,11 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 			}
 			withinLayers.set(alike, reveal.key);
 			for (const added of reveal.added) {
-				const parent = Array.isArray(added.into) ? elementAt(root, added.into as readonly number[]) : undefined;
+				const parent = Array.isArray(added.into) ? view.at(added.into as readonly number[]) : undefined;
 				const kept = added.into === 'body' ? layerElements(added) : besideTrigger(added.html);
 				if (!kept.length) continue;
 				if (added.into === 'body') pendingLayers.push({ reveal, added, trigger: undefined, kept });
-				else if (parent) pendingLayers.push({ reveal, added, trigger: undefined, kept, at: { parent, before: added.before >= 0 ? (elementChildren(parent)[added.before] ?? null) : null } });
+				else if (parent) pendingLayers.push({ reveal, added, trigger: undefined, kept, at: { parent, before: view.before(parent, added.before) } });
 				else unplaced.push(`${reveal.key}: the container it mounted in is not on the converted page`);
 			}
 			continue;
@@ -1086,14 +1134,14 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		const opener = reveal.from !== undefined ? byKey.get(reveal.from) : undefined;
 		// A control captured inside a layer's content is found there: the page as it loaded does not hold it.
 		const inLayer = reveal.from !== undefined && heldBy.has(reveal.from) && reveal.path.length > 0 && reveal.path.every((i) => i >= 0);
-		const placeOf = (into: readonly number[]) => (inLayer ? heldAt(reveal.from!, into) : undefined) ?? elementAt(root, loadedInto(reveal, into, opener));
-		const atPath = inLayer ? heldAt(reveal.from!, reveal.path, reveal.sig) : elementAt(root, reveal.path);
-		const trigger = !inLayer && reveal.sig !== undefined && (!atPath || sigOf(atPath) !== reveal.sig) ? (bySig.get(reveal.sig)?.[reveal.nth ?? 0] ?? atPath) : atPath;
+		const placeOf = (into: readonly number[]) => (inLayer ? heldAt(reveal.from!, into) : undefined) ?? view.at(loadedInto(reveal, into, opener));
+		const atPath = inLayer ? heldAt(reveal.from!, reveal.path, reveal.sig) : view.at(reveal.path);
+		const trigger = !inLayer && reveal.sig !== undefined && (!atPath || sigOf(atPath) !== reveal.sig) ? (view.bySig(reveal.sig, reveal.nth ?? 0) ?? atPath) : atPath;
 		// What a control a page site component renders opens is that component's own.
 		if (trigger && inPageComponent(trigger, siteComponents)) continue;
-		const controlled = trigger ? byId.get(attr(trigger, 'aria-controls') ?? '') : undefined;
+		const controlled = trigger ? view.byId(attr(trigger, 'aria-controls') ?? '') : undefined;
 		const panel = trigger && (isRadixTab(trigger) || isRadixDisclosure(trigger) || (controlled && attr(trigger, 'aria-expanded') !== undefined && radixDisclosurePanel(controlled))) ? controlled : undefined;
-		if (trigger && isRadixTab(trigger) && reveal.changed) tabChanges.set(trigger, reveal.changed.flatMap((c) => { const el = elementAt(root, c.path); return el ? [{ el, name: c.name, value: c.value }] : []; }));
+		if (trigger && isRadixTab(trigger) && reveal.changed) tabChanges.set(trigger, reveal.changed.flatMap((c) => { const el = view.at(c.path); return el ? [{ el, name: c.name, value: c.value }] : []; }));
 		if (trigger && isBaseTab(trigger)) {
 			const shown = reveal.added.filter((a) => typeof a.into !== 'string').flatMap((a) => childrenOf(parseFragment(a.html) as unknown as Element).filter(isElement)).find((e) => attr(e, 'role') === 'tabpanel');
 			if (shown) basePanels.set(trigger, { attrs: Object.fromEntries(shown.attrs.map((a) => [a.name, a.value])), inner: childrenOf(shown).map((n) => outer(n)).join('') });
@@ -1101,12 +1149,12 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		}
 		if (panel) {
 			// Content holding controls revealed in turn (a file tree's nested folders) goes into the page, so those are bound too.
-			const into = reveal.added.find((a) => typeof a.into !== 'string' && elementAt(root, a.into) === panel)?.into as readonly number[] | undefined;
+			const into = reveal.added.find((a) => typeof a.into !== 'string' && view.at(a.into) === panel)?.into as readonly number[] | undefined;
 			// So does content holding a Collapsible of its own (a Manual tab's long code block), which nothing reveals.
-			const holds = into && (reveals.some((o) => o !== reveal && o.path.length > into.length && into.every((v, i) => o.path[i] === v)) || holdsRadixDisclosure(reveal.added.filter((a) => typeof a.into !== 'string' && elementAt(root, a.into) === panel).flatMap((a) => childrenOf(parseFragment(a.html) as unknown as Element).filter(isElement))));
+			const holds = into && (reveals.some((o) => o !== reveal && o.path.length > into.length && into.every((v, i) => o.path[i] === v)) || holdsRadixDisclosure(reveal.added.filter((a) => typeof a.into !== 'string' && view.at(a.into) === panel).flatMap((a) => childrenOf(parseFragment(a.html) as unknown as Element).filter(isElement))));
 			if (holds) {
 				for (const a of reveal.added) {
-					if (typeof a.into === 'string' || elementAt(root, a.into) !== panel) continue;
+					if (typeof a.into === 'string' || view.at(a.into) !== panel) continue;
 					for (const el of childrenOf(parseFragment(a.html) as unknown as Element).filter(isElement)) {
 						el.parentNode = panel as never;
 						panel.childNodes.push(el as never);
@@ -1122,7 +1170,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 			// Only what went into this panel: a tab that also switches its page's other lists (shadcn's package manager
 			// choice) fills their panels in the same use.
 			const markup = reveal.added
-				.filter((a) => typeof a.into !== 'string' && elementAt(root, a.into) === panel)
+				.filter((a) => typeof a.into !== 'string' && view.at(a.into) === panel)
 				.map((a) => childrenOf(parseFragment(a.html) as unknown as Element).filter(isElement).map((e) => emitElement(e, { dropped, bind: (x) => bindParts(x, templatePorts) })).join(''))
 				.join('');
 			if (markup) panelContent.set(panel, markup);
@@ -1152,7 +1200,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 				const entry = reveal.added.indexOf(added);
 				if (!kept.length) {
 					const parent = trigger && attr(trigger, 'aria-haspopup') !== undefined ? placeOf(added.into) : undefined;
-					if (parent) companions.push({ parent, before: added.before >= 0 ? (elementChildren(parent)[added.before] ?? null) : null, kept: withGuards, key: reveal.key, entry });
+					if (parent) companions.push({ parent, before: view.before(parent, added.before), kept: withGuards, key: reveal.key, entry });
 					continue;
 				}
 				if (!trigger) {
@@ -1164,7 +1212,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 				// rules match nothing at the end of the body.
 				if (attr(trigger, 'aria-haspopup') !== undefined && kept.every((e) => attr(e, 'data-radix-popper-content-wrapper') !== undefined)) {
 					if (parent) hold(reveal, added, kept, parent);
-					pendingLayers.push({ reveal, added, trigger, kept, ...(parent ? { at: { parent, before: added.before >= 0 ? (elementChildren(parent)[added.before] ?? null) : null } } : {}) });
+					pendingLayers.push({ reveal, added, trigger, kept, ...(parent ? { at: { parent, before: view.before(parent, added.before) } } : {}) });
 					continue;
 				}
 				// A disclosure that mounts its content where it opens (Base UI Collapsible and Accordion, a Radix
@@ -1177,16 +1225,16 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 				// Content holding controls captured in turn (a Base UI file tree's nested folders) goes into the page, hidden while closed.
 				const holds = inPlace && into && reveals.some((o) => o !== reveal && o.path.length > into.length && into.every((v, i) => o.path[i] === v));
 				if (holds) {
-					const before = added.before >= 0 ? (elementChildren(parent!)[added.before] ?? null) : null;
+					const before = view.before(parent!, added.before);
 					const at = before ? parent!.childNodes.indexOf(before as never) : parent!.childNodes.length;
 					for (const el of kept) el.parentNode = parent as never;
 					parent!.childNodes.splice(at, 0, ...(kept as never[]));
 					for (const el of kept) for (const x of [el, ...walkAll(el)]) if (attr(x, 'id')) byId.set(attr(x, 'id')!, x);
 					inserted.push({ trigger: trigger!, parent: parent!, before, markup: '', nodes: kept, ...panel });
-				} else if (inPlace) inserted.push({ trigger: trigger!, parent: parent!, before: added.before >= 0 ? (elementChildren(parent!)[added.before] ?? null) : null, markup: kept.map((e) => emitElement(e, { dropped, bind: (x) => bindParts(x, templatePorts) })).join(''), ...panel });
+				} else if (inPlace) inserted.push({ trigger: trigger!, parent: parent!, before: view.before(parent!, added.before), markup: kept.map((e) => emitElement(e, { dropped, bind: (x) => bindParts(x, templatePorts) })).join(''), ...panel });
 				// What opening a layer also puts beside its trigger (Base UI's visually hidden Dismiss button): rendered hidden
 				// there, shown with the layer (data-mm-shown-with names the trigger's key).
-				else if (trigger && parent && (menu || attr(trigger, 'aria-haspopup') !== undefined || attr(trigger, 'data-slot') === 'scroll-area')) companions.push({ parent, before: added.before >= 0 ? (elementChildren(parent)[added.before] ?? null) : null, kept: withGuards, key: reveal.key, entry });
+				else if (trigger && parent && (menu || attr(trigger, 'aria-haspopup') !== undefined || attr(trigger, 'data-slot') === 'scroll-area')) companions.push({ parent, before: view.before(parent, added.before), kept: withGuards, key: reveal.key, entry });
 				else unplaced.push(`${reveal.key}: content shown inside the page by a control no Markless state drives yet`);
 			}
 		}
@@ -1227,8 +1275,9 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		c.parent.childNodes.splice(index < 0 ? c.parent.childNodes.length : index, 0, ...(nodes as never[]));
 	}
 	// Layers last: their generated ids are renamed from their content, here and wherever the page names them.
-	renameIds([...walk(root)], names.page);
-	const authored = authorIdNames(pendingLayers.map((l) => ({ key: l.reveal.key, kept: l.kept })), walk(root));
+	const pageEls = [...walk(root), ...(phone?.own ?? []).flatMap((top) => [...walk(top)])];
+	renameIds(pageEls, names.page);
+	const authored = authorIdNames(pendingLayers.map((l) => ({ key: l.reveal.key, kept: l.kept })), pageEls);
 	for (const [i, l] of pendingLayers.entries()) for (const top of l.kept) renameAuthorIds([top, ...walkAll(top)], authored[i]!);
 	comboboxIndicatorFallback = comboboxIndicatorIn(pendingLayers.flatMap((l) => l.kept)) ?? comboboxIndicatorFallback;
 	// A layer placed inside another's content is written first, so the one holding it writes it in.
@@ -1263,7 +1312,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		// A trigger that names its layer neither by id nor by aria-controls (a Radix tooltip's) is marked with the key.
 		if (markup && l.trigger && !owner.has(l.trigger) && !attr(l.trigger, 'id') && !attr(l.trigger, 'aria-controls') && !triggerKeys.has(l.trigger)) triggerKeys.set(l.trigger, key);
 	}
-	return appends;
+	return { appends, hides: placedWith.size > 0 || written.some((w) => w?.markup) };
 }
 
 function pageMarkup(root: string, leading: string, after: readonly { readonly markup: string; readonly toaster?: boolean }[]): string {
@@ -1431,7 +1480,7 @@ function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: stri
 	currentCopyLabels = {};
 	currentDownloads = {};
 	comboboxChips(doc, reveals);
-	const appends = resolveReveals(doc, reveals, (what) => dropped.set(`${what}: not writable as an attribute`, (dropped.get(`${what}: not writable as an attribute`) ?? 0) + 1));
+	const { appends, hides } = resolveReveals(doc, reveals, (what) => dropped.set(`${what}: not writable as an attribute`, (dropped.get(`${what}: not writable as an attribute`) ?? 0) + 1), copies);
 	const copyCss = copies?.write();
 	markCompositions([body(doc)]);
 	markHandlers([body(doc)]);
@@ -1459,7 +1508,7 @@ function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: stri
 	const plan = planImages(doc, paired, optimizer, dropped);
 	for (const k of Object.keys(plan) as (keyof ImagePlan)[]) images[k] += plan[k];
 	extractStyles(head(doc), styles);
-	const bodyCss = [...lateStyles.css, ...foldBodyStyles(body(doc)), ...(copyCss ? [copyCss] : [])];
+	const bodyCss = [...lateStyles.css, ...foldBodyStyles(body(doc)), ...(copyCss ? [copyCss] : []), ...(hides ? [HIDDEN_LAYER_CSS] : [])];
 	extractStyles(body(doc), styles);
 	const tags: HeadTag[] = [];
 	for (const node of childrenOf(head(doc))) {
@@ -1660,6 +1709,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const reachedWords = new Map<string, readonly string[]>();
 	const viewportWords = new Map<string, readonly string[]>();
 	const toggled = new Map<string, readonly ToggleGroup[]>();
+	// Toggles used at the phone viewport, named in its document: bound only through the phone copies' locator.
+	const phoneToggled = new Map<string, readonly ToggleGroup[]>();
 	const breakpoints = new Map<string, Breakpoint>();
 	const declaredRead = new Map<string, readonly CapturedState[]>();
 	const listsRead = new Map<string, readonly CapturedList[]>();
@@ -1810,6 +1861,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			floating?: readonly QwikFloating[];
 			otps?: OtpCapture['fields'];
 			breakpoint?: Breakpoint;
+			/** Toggles used at the phone viewport, on a route the port writes phone copies for. */
+			phoneToggles?: readonly ToggleGroup[];
 		}
 		const readRoute = async (route: string, ref: CapturedRef, browser: Browser, running: Promise<unknown>[]): Promise<RouteFacts> => {
 			const facts: RouteFacts = {};
@@ -1817,6 +1870,15 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			let loaded: Promise<CapturedPage> | undefined;
 			const page = () => (loaded ??= ref.load());
 			let reveals: readonly Reveal[] | undefined;
+			// A route whose script mounts other subtrees at the phone's width: the width it switches at, and where its phone-only subtrees are once it is known.
+			const copiesRead = (async () => {
+				if (ref.status !== 200) return [];
+				const own = phoneOwnPaths((await page()).settled);
+				if (!own.length) return [];
+				facts.breakpoint = await limit(async () => record('viewports', learnBreakpoint, browser, route, (await page()).settled));
+				return facts.breakpoint.desktopFrom !== undefined ? own : [];
+			})();
+			copiesRead.catch(() => {});
 			// What does not depend on the route's reveals is read alongside them, each capture in a slot of its own.
 			const side = allSettled([
 				(async () => {
@@ -1833,9 +1895,15 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 						facts.chart && record('toggles', captureCharts, browser, route, limit).then((r) => void (facts.charts = r.charts)),
 					]);
 				})(),
+				copiesRead,
 				(async () => {
-					// A route whose script mounts other subtrees at the phone's width: the width it switches at.
-					if (ref.status === 200 && viewportsDiffer((await page()).settled)) facts.breakpoint = await limit(async () => record('viewports', learnBreakpoint, browser, route, (await page()).settled));
+					// The phone copies' own toggles, used at the phone's width.
+					if (!reveal || !routes.includes(route) || !(await copiesRead).length) return;
+					const toggles = await limit(async () => record('toggles', captureToggles, browser, route, (await page()).settled[PHONE.name], PHONE));
+					const incomplete = unrecordedToggles(toggles);
+					if (incomplete) throw new Error(incomplete);
+					facts.phoneToggles = toggles.groups;
+					if (toggles.reached) facts.reached = [...(facts.reached ?? []), ...toggles.reached];
 				})(),
 				(async () => {
 					// Where the old page placed each Qwik UI floating panel: its gutter and side are in no markup.
@@ -1917,7 +1985,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			inner.catch(() => {});
 			if (reveal && routes.includes(route)) {
 				const loadDialog = Object.values((await page()).settled).some(openDialogAtLoad);
-				const own = await record('reveals', captureRouteReveals, browser, route, { extra, opens, loadDialog, settled: (await page()).settled }, limit);
+				const phoneOwn = await copiesRead.catch((): number[][] => []);
+				const own = await record('reveals', captureRouteReveals, browser, route, { extra, opens, loadDialog, settled: (await page()).settled, ...(phoneOwn.length ? { phoneOwn } : {}) }, limit);
 				const incomplete = incompleteCapture(own);
 				if (incomplete) throw new Error(incomplete);
 				log(`revealed ${++revealedCount}/${routes.length} ${route} (${own.reveals.length} controls)`);
@@ -2090,6 +2159,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			if (f.tables) tablesRead.set(route, f.tables);
 			if (f.formLibs) formLibsRead.set(route, f.formLibs);
 			if (f.toggles) toggled.set(route, f.toggles);
+			if (f.phoneToggles?.length) phoneToggled.set(route, f.phoneToggles);
 			if (f.states) declaredRead.set(route, f.states);
 			if (f.lists) listsRead.set(route, f.lists);
 			if (f.switches) switched.set(route, f.switches);
@@ -2496,6 +2566,12 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		return own;
 	};
 	for (const [route, p] of prepared) checkableGroups += checkables.add(p.root, toggled.get(route) ?? [], locator(p.root.parentNode as Element), emitHtml, (el) => racTables.claims(el) || tables.claims(el), emitInserted(route));
+	// The phone copies' own toggles, named in the phone document and bound where the port writes those elements.
+	for (const [route, p] of prepared) {
+		const groups = phoneToggled.get(route);
+		const at = groups && p.phone && viewportLocator(p);
+		if (at) checkableGroups += checkables.add(p.root, groups, (sig, nth) => at(sig, nth, PHONE.name), emitHtml, (el) => racTables.claims(el) || tables.claims(el), emitInserted(route));
+	}
 	if (checkableGroups) {
 		log(`checkboxes, switches, toggles and radio groups on Markless state: ${checkableGroups}`);
 		templatePorts.plan('toggle');
@@ -2584,11 +2660,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		for (const child of childrenOf(container)) if (isElement(child)) replacedParts.set(child, mergeBindings(replacedParts.get(child), { extra: [`data-mm-before=${JSON.stringify(r.key)}`] })!);
 		replacedParts.set(r.trigger, mergeBindings(replacedParts.get(r.trigger), { extra: [`data-mm-replace=${JSON.stringify(r.key)}`] })!);
 	}
-	// An element of a phone copy takes what the plans bound on the same control of the desktop markup, on its attributes.
-	const withAppend = (el: Element, binding: Binding | undefined): Binding | undefined => {
-		const twin = twinOf(el);
-		return twin ? mergeBindings(mergeBindings(mergeBindings(binding, declaredStates.bind(el)), lists.bind(el)), attributeBinding(ownBinding(twin, undefined))) : ownBinding(el, binding);
-	};
+	const withAppend = (el: Element, binding: Binding | undefined): Binding | undefined => ownBinding(el, binding);
 	const ownBinding = (el: Element, binding: Binding | undefined): Binding | undefined => {
 		// A site component the site lists for a page element renders it, and what it shows, itself.
 		const standIn = pageComponentOf(el, siteComponents);
@@ -2682,8 +2754,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const stateFacts = libraries?.stateComponents ?? [];
 	if (stateFacts.length) log(`app components on React state: ${stateFacts.length - stateFacts.filter((c) => c.refused).length} converted from the source, ${stateFacts.filter((c) => c.refused).length} not (effects, refs, library hooks, props in their markup); ${stateInstances} found on these pages${reactState.counts.size ? ` (${[...reactState.counts].map(([c, n]) => `${c} ${n}`).join(', ')})` : ''}`);
 	statePlans.push(reactState);
-	// A phone copy's element reads the state its desktop twin's bindings declare.
-	const declares = (el: Element) => [twinOf(el), el].flatMap((x) => (x ? statePlans.flatMap((plan) => plan.bind(x)?.declare ?? []) : []));
+	const declares = (el: Element) => statePlans.flatMap((plan) => plan.bind(el)?.declare ?? []);
 	const factored: Factored = factor(new Map([...prepared].map(([route, p]) => [route, p.root])), { bind: (el) => withAppend(el, bindParts(el, usedPorts)), extra: ownContent, enter: (routes) => (usedPorts.routes = routes), declares, computed: (line) => reactState.declaresComputed(line) });
 	usedPorts.routes = undefined;
 	const pathnames = [...new Set(htmlRoutes.map((r) => pathOf(r)))];

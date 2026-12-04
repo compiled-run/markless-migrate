@@ -73,6 +73,21 @@ function movedEnv(env: SideEnv, moved: FreezeOptions): SideEnv {
 
 const when = (f: FreezeOptions) => `${new Date(f.time).toISOString().replace('T', ' ').slice(0, 16)} ${f.timezone}`;
 
+export type ClockLook = 'old' | 'old moved' | 'new moved';
+
+/**
+ * Takes the looks in an order that makes server-rendered time unable to pass for clock-driven text: the moved look on old
+ * starts after the first look at the usual instant ends and ends before the repeat one starts, so text the server takes from
+ * the real time that reads the same in both looks at the usual instant reads the same in the moved one too.
+ */
+export async function clockLooks(read: (look: ClockLook) => Promise<string[]>): Promise<{ oldAt: string[]; oldMoved: string[]; followed: string[]; baked: string[] }> {
+	const oldAt = await read('old');
+	const oldMoved = await read('old moved');
+	if (!minus(oldAt, oldMoved).length && !minus(oldMoved, oldAt).length) return { oldAt, oldMoved, followed: [], baked: [] };
+	const [oldAgain, newMoved] = await Promise.all([read('old'), read('new moved')]);
+	return { oldAt, oldMoved, ...clockDifferences(oldAt, oldAgain, oldMoved, newMoved) };
+}
+
 /**
  * Loads the route again with the frozen clock moved by CLOCK_SHIFT_MS into SHIFTED_ZONE: on old, to see which text follows
  * the clock, and on new, where the same text must follow it. A new page still showing the old page's text from the usual
@@ -82,10 +97,8 @@ export async function checkClock(browser: Browser, sides: { readonly old: SideEn
 	const freeze = sides.old.freeze;
 	if (!freeze) return [];
 	const moved: FreezeOptions = { ...freeze, time: freeze.time + CLOCK_SHIFT_MS, timezone: SHIFTED_ZONE };
-	const [oldAt, oldMoved] = await Promise.all([readText(browser, sides.old, route, viewport), readText(browser, movedEnv(sides.old, moved), route, viewport)]);
-	if (!minus(oldAt, oldMoved).length && !minus(oldMoved, oldAt).length) return [];
-	const [oldAgain, newMoved] = await Promise.all([readText(browser, sides.old, route, viewport), readText(browser, movedEnv(sides.new, moved), route, viewport)]);
-	const { followed, baked } = clockDifferences(oldAt, oldAgain, oldMoved, newMoved);
+	const envs: Record<ClockLook, SideEnv> = { old: sides.old, 'old moved': movedEnv(sides.old, moved), 'new moved': movedEnv(sides.new, moved) };
+	const { oldAt, oldMoved, followed, baked } = await clockLooks((look) => readText(browser, envs[look], route, viewport));
 	if (!baked.length) return [];
 	const list = (xs: readonly string[]) => xs.slice(0, 6).map((x) => `"${x}"`).join(', ') + (xs.length > 6 ? ` and ${xs.length - 6} more` : '');
 	return [

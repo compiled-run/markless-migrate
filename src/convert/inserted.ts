@@ -9,7 +9,7 @@ import { finishAnimations } from '../check/capture.ts';
 import { loadPage } from '../check/infrastructure.ts';
 import { VIEWPORTS } from '../check/types.ts';
 import { captureEnv } from './capture-env.ts';
-import { replaySteps, type CapturedState, type DeclaredState, type DeclaredStep } from './declared-states.ts';
+import { replaySteps, viewportOf, type CapturedState, type DeclaredState, type DeclaredStep } from './declared-states.ts';
 import { attr, childrenOf, elementChildren, outer, setAttr, type Element as Tree } from './dom.ts';
 import { insideOf, markLoaded } from './inside.ts';
 import { documentWords, newWords } from './reached-words.ts';
@@ -106,17 +106,18 @@ const key = (route: string, owners: readonly InsertedOwner[], steps: readonly (r
 /** At most this many controls inside inserted markup are used on one route. */
 const INSERTED_MAX = 60;
 
-/** Uses each control inside inserted markup with its state on, on fresh desktop loads; cached by route, owners and declarations. */
+/** Uses each control inside inserted markup with its state on, on fresh loads at the state's viewport; cached by route, owners and declarations. */
 export async function captureInserted(browser: Browser, origin: string, route: string, dir: string, groups: readonly ToggleGroup[], states: readonly CapturedState[], declared: readonly DeclaredState[], limit: Limit = (task) => task()): Promise<InsertedCapture> {
-	// Another viewport's state is replayed at its own width, where the desktop's controls are not.
-	const planned = insertedOwners(groups, states.filter((s) => s.viewport === undefined));
+	const planned = insertedOwners(groups, states);
 	if (!planned.length) return { route, reveals: [], skipped: [] };
 	const steps = planned.flatMap(({ owner }) => ('state' in owner ? [[owner.state, declared.find((s) => s.name === owner.state)?.steps ?? []] as const] : []));
 	const file = join(dir, `${key(route, planned, steps)}.json`);
 	const cached = await readFile(file, 'utf8').then((text) => JSON.parse(text) as InsertedCapture, () => undefined);
 	if (cached?.route === route) return cached;
+	// A state replayed at another viewport is used there, where its controls are.
+	const viewportFor = (owner: StateOwner) => ('state' in owner ? viewportOf(states.find((s) => s.name === owner.state) ?? {}) : VIEWPORTS[0]!);
 	const open = async (owner: StateOwner) => {
-		const { context, page } = await openPage(browser, captureEnv(origin), VIEWPORTS[0]!);
+		const { context, page } = await openPage(browser, captureEnv(origin), viewportFor(owner));
 		try {
 			await trackSettling(context);
 			await loadPage(page, new URL(route, origin).href);
@@ -197,7 +198,7 @@ export async function captureInserted(browser: Browser, origin: string, route: s
 						const added = await reveal(opened.page, { path: c.path, key: id, sig: '', nth: 0, action: c.action as 'click' | 'hover', visible: true });
 						if (typeof added === 'string') skipped.push(`${ownerId(owner)} ${id}: ${added}`);
 						else if (added.length) {
-							reveals.push({ key: id, path: [-1], action: c.action as 'click' | 'hover', viewport: VIEWPORTS[0]!.name, added: await asLoaded(opened.page, added), within: { owner, at: c.at } });
+							reveals.push({ key: id, path: [-1], action: c.action as 'click' | 'hover', viewport: viewportFor(owner).name, added: await asLoaded(opened.page, added), within: { owner, at: c.at } });
 							for (const w of newWords(opened.atLoad, await documentWords(opened.page))) reached.add(w);
 						}
 						if (!(await undo(opened.page, undefined, opened.baseline))) {
