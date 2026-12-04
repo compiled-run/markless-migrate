@@ -1670,3 +1670,114 @@ slow-network cells and first-click waste together:
    collaboration, Library, Sticky note).
 4. The palette's and the search's live rows wait on the Markless release with the list fix.
 5. Export image's preview and buttons (crc-32), the font list, the menu items the captures did not show (gap 5).
+
+## 2026-12-04: 6e89aa2d measured; the radio steal, sticky notes, the library sidebar, the share dialogs; three owner reports
+
+**Step 1 on 6e89aa2d** (the work-in-progress commit): `npx vp build` exit 0, `guard build` exit 0, `tsc --noEmit` exit 0, unit
+tests (`node --test test/*.test.ts`) 2022: 2020 pass, 0 fail, 2 skipped. Nothing was red.
+
+**Check on `/`** (original on 4560, port on 4561, the same `--block` list; `plan` was run again in this worktree, which convert
+needs for `.migrate/inventory.json`):
+
+| Section | Previous round | 6e89aa2d | 10f1f466 | e7fe4303 |
+| --- | --- | --- | --- | --- |
+| Drawing (`--only drawing --no-cache`) | same, 0 differ | same, 0 differ | | |
+| Long section (`--no-load ... --no-nav-timing`) | 588 | 530 | 448 | 454 |
+| Widget probes (`--only probes`) | 16 | | 13 (a11y 6, behaviour 4, css 2, rendered 1) | |
+| Page load (`--only load`) | CLS 0.033 red | | CLS 0.033 red, the one row | |
+| compare-panel | 100 of 104 | | 97 of 109 (see below) | |
+
+The long section by dimension: 6e89aa2d behaviour 437, a11y 51, motion 16, visual 10, responsiveness 7, css 4, assets 4, i18n 1
+(phone taps 58); 10f1f466 behaviour 330, a11y 76, motion 16, visual 10, responsiveness 7, css 4, assets 4, i18n 1 (taps 59); e7fe4303
+behaviour 342, a11y 88, visual 10, responsiveness 7, assets 4, css 2, motion 1, i18n 0 (taps 59). The total stops falling at
+e7fe4303 because journeys that used to fail on their first step (Live collaboration, Library, Sticky note) now reach later steps
+the port does not have yet (Start session, 20 rows). The 544 of the brief was not reproduced: 6e89aa2d measured 530.
+
+Page load on 10f1f466 (Lighthouse mobile, median of 5): score 54 -> 97, FCP 13.48 s -> 1.72 s, LCP 13.76 s -> 1.72 s, SI 13.76 s ->
+2.31 s, TBT 125 ms -> 142 ms, CLS 0.000 -> 0.033 (red). Slow network: 9 of 9 cells; first-click waste 312 kB brotli before the first
+click answers, 278 kB of it never ran (a warning).
+
+compare-panel on 10f1f466: 109 journeys, 97 exact. Five are the new Sticky note journeys, which that build did not have. Six were
+the script's own fault: its opacity, Preferences and canvas background helpers took the first matching control, and since the
+reconvert the page holds hidden phone copies of them; with the helpers picking the shown control (as `press` does) all six are
+exact again on 10f1f466. The one left is the Code font on a rectangle holding text, as before. Export image's preview journeys
+are exact now.
+
+**Fixed in the port, largest group first.**
+
+- *The panel's radio groups (Rectangle then Stroke, 27; Arrow then an arrowhead, 32 of 54).* The hidden phone popover of the compact
+  panel holds radios with the same names as the desktop panel's, so they are one radio group. `isLive` (state.ts) took a phone layer
+  whose trigger is not on the page (the phone Stroke button has no `data-mm-key`) for shown, so `showProperties` checked the hidden
+  copy and the shown panel lost its checked option. A layer with no trigger on the page is live only while open.
+- *The language list (137 -> 94 -> 105).* The interactive canvas's fallback text ("Drawing canvas") is InteractiveCanvas's, a memo
+  that renders again only when its `areEqual` says so; the port translated it at once. The language part leaves canvas text alone
+  and `render.ts` writes `t("labels.drawingCanvas")` when the interactive layer is drawn. The palette swatches' labels are composed
+  as PickerColorList composes them (`t("colors.<name>")`, then the hex and hotkey). InitializeApp's `setLanguage` runs for English
+  too, so `<html dir="ltr">` is set at start as on the original (the i18n row). Still open: the share dialog's header, the Library
+  link's per-load token, the shade row's "no shades" text, and the save landing later after a language change (12 rows on Hand).
+- *The colour popovers' focus (about 30).* Picker focuses the chosen swatch (PickerColorList) or shade (ShadeList) once its section
+  is known, and leaves a custom colour's picker focused; the port focused the dialog. `focusPicker` does the same after the
+  popover renders.
+- *Escape on Excalidraw's dropdown menus.* DropdownMenuContent stops Escape in the capture phase: only the menu closes and the
+  focus it held falls to the body. The port let it through to the deselect action (the chosen tool was dropped) and left focus on
+  the trigger.
+- *ColorInput* keeps what it read, lowercased and trimmed.
+- *Sticky note (21).* The tool (its button and N), `createGenericElementOnPointerDown`'s sticky note colours, the proportional drag
+  (Shift frees it), the release (a click places the default 250 px square centred on the pointer, a drag at least one line of the
+  current font), the label edited with `getStickyNoteLayout` fitting the note, its hints, and its corner resized in proportion.
+  Three declared states hold its panels (`stickynote-label-editing`, `empty-stickynote-selected`, `stickynote-selected`). Five new
+  compare-panel journeys, all exact.
+- *Library (30) and Live collaboration (38).* Declared `library-open`, `collab-open` and `share-open`. `dialogs.ts`: SidebarTrigger
+  toggles the default sidebar on its library tab; the sidebar's close, dock ("Keep sidebar open", which also hides the Library
+  button as LayerUI does), Escape and outside press (Sidebar's own rules), its tabs (the promo tabs' panels are the layers their
+  triggers key); the share dialog from the welcome screen and the main menu (collaboration only) and from the top bar's collab
+  button (with Export to Link), focused as Dialog focuses, closed by Escape or the backdrop. Opening it saves, as excalidraw-app's
+  re-render reaches App's onChange.
+- *Motion (16 -> 1).* `<html>`'s overscroll-behavior: React's pointerleave does not fire into a portal the editor renders, so the
+  pointer entering a modal is not leaving the editor.
+
+**Owner reports, fixed in 195686c2.**
+
+1. *The welcome screen flashed after a delete.* Deleting clears the selection, which turns off the declared `rectangle-selected`
+   state; Markless renders the page's arm without it again, and that arm holds the welcome screen as convert captured it, shown.
+   The part wrote the welcome screen's look only from `showTool` on the editor's next frame, so the captured, visible welcome screen
+   was painted for two frames (with Backspace or Delete, with one element or more; choosing a tool did it too). `followWelcome`
+   writes it as Markless inserts it (a MutationObserver on the editor, which runs before the frame paints), and `showWelcome` is
+   App's `renderWelcomeScreen` (loaded, `showWelcomeScreen`, the preferred selection tool, no zen mode, no element ever drawn:
+   deleted elements count, which is why the original does not bring it back after the last element is deleted).
+2. *The context menu jumped.* Same cause: Markless inserts the declared menu with the `top`/`left` it was captured at (700, 300) and
+   `showContextMenu` placed it on the next frame. `followContextMenu` writes its items, place and focus as it is inserted.
+3. *The top-right controls.* The share button and the sidebar toggle did nothing on 6ae8abd5 (confirmed there); they open the share
+   dialog and the Library sidebar from e7fe4303. Check had both red: `click button "Live collaboration..." #2` (behaviour: "appears:
+   (nothing)") and `press Enter on button "Live collaboration..." #2` (a11y), `click button "Library"` and `press Enter on button
+   "Library"`. "Try Excalidraw+" is the same `<a class="plus-banner" target="_blank">` on both pages, and on a local build of 6ae8abd5
+   it opens the same URL in a new tab by click, tap, Enter and at 1440 px, as the original does; check has no row for it. It could
+   not be reproduced here.
+
+compare-panel now records, for every painted frame, whether the welcome screen shows and where the context menu is, and compares
+the sequences ("frames"); four delete journeys and a right-click away from the captured place were added. On 6ae8abd5 all five show
+"frames differ"; on the fixed build "frames same". `test/excalidraw-first-frame.test.ts` covers both observers and the welcome rule.
+
+**Migrator gaps, by rows on e7fe4303.**
+
+1. **Phone layouts (59 taps).** `src/convert/declared-states.ts` (`DeclaredState`, the capture of phone states): a phone state
+   cannot continue from another or open a popover first, so the compact panel's shade row is never captured at phone width
+   (`tap button "Rectangle", then tap button "Stroke", then tap` a colour: 28). The rest are the duplicates another worker is
+   fixing in `src/convert`: the phone main menu writes "Canvas background" twice and lacks the language select (7), the phone font
+   picker trigger and Stroke button carry no `data-mm-key` (5 and the radio steal worked around above).
+2. **Popovers inside ancestor copies are outside their trigger's region (about 50: Arrow then an arrowhead, Rectangle then Stroke or
+   Background).** `src/convert/index.ts` `underAncestors` writes a popover that mounted inside inserted markup at the end of the
+   body, in copies of its ancestors that drop `role` and `aria-*`; the accessibility tree has it outside "Selected shape actions"
+   and outside its trigger's `group`, so check reads "the port does not change region".
+3. **A class on an element both widths share is never written per width (the CLS row).** `src/convert/viewport-copies.ts`
+   `viewportDiff` ("a difference of attributes, classes or text alone is never one"): the phone capture's root has
+   `excalidraw--mobile` and `excalidraw--mobile-toolbar`, the desktop's does not, so the part sets them after first paint and the
+   phone top bar and welcome screen shift (0.0179 + 0.0153 = 0.033).
+4. **Nodes the old page's script appends to the body on hover are not captured (tooltips).** Excalidraw's single `.excalidraw-tooltip`
+   is created on pointerenter (`Tooltip.tsx` `getTooltipDiv`); the port has no node to show ("Keep sidebar open" rows, 2).
+5. **What a control's own input reveals inside inserted markup is not captured:** ColorInput's `role="alert"` "Not a valid color"
+   appears only after typing (1 row).
+
+**Still to do in the port:** Live collaboration's Start session (room link, username, QR code, Stop session, the laser pointer: 20
+rows), the font picker's second press, search and choice (10 + 2), the language rows above, the canvas background's undo/redo look
+(13), Export to Link's error (4), the remaining save-timing rows.
