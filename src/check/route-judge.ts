@@ -7,6 +7,7 @@ import { assetsToProbe, compareRoute, noiseReport, withFailures, type Probe } fr
 import { judgeControlParity, type ControlParityResult, type ParityRow } from './control-parity-compare.ts';
 import { judgeDrawing, MIN_CANVAS_SHARE, type DrawingRow } from './drawing-compare.ts';
 import { judgeMenus, type MenusRow } from './menus-compare.ts';
+import { judgeShortcuts, type ShortcutsRow } from './shortcuts-compare.ts';
 import { shellRoute, type OldRouting } from './hash-routes.ts';
 import { HINTS } from './hints.ts';
 import { negotiationFailures } from './i18n.ts';
@@ -91,6 +92,7 @@ export interface RouteStages {
 	/** Each control a desktop journey clicked, tapped with a finger on each phone, old and new. */
 	readonly touch: { readonly request: { readonly controls: readonly (readonly Target[])[] }; readonly value: TouchRow };
 	readonly menus: { readonly request: Record<string, never>; readonly value: MenusRow };
+	readonly shortcuts: { readonly request: Record<string, never>; readonly value: ShortcutsRow };
 	readonly responsiveness: { readonly request: { readonly journeys: readonly RecordedJourney[] }; readonly value: { readonly responsiveness: Responsiveness; readonly failures: readonly Failure[] } };
 	readonly embeds: { readonly request: Record<string, never>; readonly value: { readonly failures: readonly Failure[]; readonly shots: readonly Shot[] } };
 	/** Every picture of the page at each named width once it was scrolled through and they loaded, old and new. */
@@ -258,7 +260,7 @@ export async function routeCheck(o: Observe, ctx: RouteContext): Promise<RouteRe
 	const journeyed = reach(ctx, await statesAndJourneys(ctx.writes, result, (input) => span(ctx, 'forced states', () => statesCheck(o, ctx, olds, input)), (input) => span(ctx, 'journeys', () => journeysCheck(o, ctx, input, owner))));
 	const probed = reach(ctx, ctx.stages.probes ? await span(ctx, 'widget probes', () => probeCheck(o, ctx, journeyed, true, Boolean(ctx.stages.controls?.webkit))) : journeyed);
 	const explored = reach(ctx, drawsOn(oldA, viewports[0]!) ? await span(ctx, 'drawing', () => drawingCheck(o, ctx, probed)) : probed);
-	const tapped = reach(ctx, await menusCheck(o, ctx, await touchCheck(o, ctx, explored)));
+	const tapped = reach(ctx, await shortcutsCheck(o, ctx, await menusCheck(o, ctx, await touchCheck(o, ctx, explored))));
 	const busy = ctx.stages.busyCpu ? await span(ctx, 'busy CPU', () => o('busy', {})) : undefined;
 	const lane = reach(ctx, busy?.failures.length ? withFailures(tapped, [...tapped.failures, ...busy.failures]) : tapped);
 	const animated = reach(ctx, ctx.stages.motion && lane.journeys?.length ? await span(ctx, 'motion', () => motionCheck(o, ctx, lane, oldA.pages[viewports[0]!.name]?.stylesheets ?? [])) : lane);
@@ -500,6 +502,11 @@ async function touchCheck(o: Observe, ctx: RouteContext, result: RouteResult): P
 	const row = await span(ctx, 'touch', () => o('touch', { controls }));
 	const failures = judgeTouch(ctx.route, row);
 	return failures.length ? withFailures(result, [...result.failures, ...failures]) : result;
+}
+
+async function shortcutsCheck(o: Observe, ctx: RouteContext, result: RouteResult): Promise<RouteResult> {
+	const { failures, shortcuts } = judgeShortcuts(ctx.route, await span(ctx, 'shortcuts', () => o('shortcuts', {})));
+	return { ...(failures.length ? withFailures(result, [...result.failures, ...failures.map((f) => ({ ...f, viewport: ctx.viewports[0]!.name }))]) : result), shortcuts };
 }
 
 async function menusCheck(o: Observe, ctx: RouteContext, result: RouteResult): Promise<RouteResult> {

@@ -257,6 +257,17 @@ compared` with why, rather than reporting the new page. When the old page wrote 
 
 The journeys, probes and control parity run at the first viewport; a phone often shows controls of its own (a menu button where the desktop shows links). So, with taps on phones on (the default; `--no-touch` leaves it out), on the template group's representative, at every viewport check runs (a click at a desktop width, a tap with touch input at a phone width): each control the old page shows there that opens something (`aria-haspopup`, `aria-expanded`, `popovertarget`, a `<summary>`; at most 4 a width, found again by role, name and place) is used on a fresh page of each side, and what it opens (a menu, listbox, dialog, popover, or the element its `aria-controls` names, newly shown) is read. Two things are compared. Visible copies: each role and accessible name among landmarks, layers and controls, counted where it is shown inside the view, at load and once the control has opened what it opens; a side showing more copies than the original is red (`tap button "Menu" at mobile: visible copies`, `menu "Site" (2 copies, the original shows 1)`: a popover mounted twice). Its items: each item of what it opened (at most 6, those that would end the session or delete left alone) is pressed on a fresh page after the control opened it again, the same input on both sides; an item that answers on the original (it goes to another page, closes what was open, or changes the page) and on the new page does nothing or cannot be pressed (another element covers it) is red (`tap button "Menu" at mobile, then tap menuitem "Docs"`). `report.json` carries, per route and width, how many openers were found and opened, how many items were pressed and how many were left out (`menus`).
 
+### Shortcuts the page declares
+
+Testing by hand finds a sample of what an app does. Where the original lists its own interactions in its page, check reads that list from the original's rendered page (`src/check/shortcuts.ts`) and presses each shortcut on both sides, at the first viewport. It reads:
+
+- each `aria-keyshortcuts` value (its first alternative);
+- the text of each `kbd`, with `kbd` elements next to each other joined into one shortcut (`<kbd>⌘</kbd><kbd>K</kbd>`, `Ctrl+Z`, `⇧ T`, a sequence such as `g h`).
+
+It reads them from the page at load, from what each control that opens a menu or popover opens (as the menus stage finds them, up to 4), and from what each shortcut declared at load opens (up to 8): a command list or a shortcuts dialog. `⌘`, `Ctrl` and `Control` are pressed as Control or Meta, whichever the platform uses. A declaration whose text is not a key is listed as unread. Shortcuts next to a destructive control are left out.
+
+Each shortcut, at most 16, is pressed on a fresh load with nothing focused, on two old pages and one new page. Check compares what the page shows before and after, as journeys do, and where it goes. A shortcut the old page does nothing with at load, or answers differently on its two runs, is not compared and is listed with why. The row is `press ControlOrMeta+d (aria-keyshortcuts="Control+D" on menuitem "Duplicate", in what clicking button "Edit" opens)`. It is red when the new page does nothing, goes elsewhere, or shows something else. `report.json` counts the declared, unread, pressed, compared and differing shortcuts under the route's `shortcuts`.
+
 ### Widget probes: what a library's widgets do between the clicks
 
 Journeys compare what one use of a control changes. A library's widget also has behaviour between and

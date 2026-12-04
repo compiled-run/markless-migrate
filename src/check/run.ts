@@ -55,6 +55,7 @@ import { contractLines, type NetworkRecord } from './network.ts';
 import { observeProbes, type ProbeOptions, type SharedProbe } from './probes.ts';
 import { observeDrawing } from './drawing.ts';
 import { observeMenus } from './menus.ts';
+import { observeShortcuts } from './shortcuts.ts';
 import type { DrawingRow } from './drawing-compare.ts';
 import { CheckProgress } from './progress.ts';
 import { measurePsi, psiKey } from './psi.ts';
@@ -456,6 +457,7 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 		parity: ({ film, webkit }) => observeControlParity(browser, later(), route, viewport, { ...watched.controls, webkit: webkit ? watched.controls?.webkit : undefined, film }),
 		drawing: () => observeDrawing(browser, later(), route, viewport),
 		menus: () => observeMenus(browser, later(), route, viewports),
+		shortcuts: () => observeShortcuts(browser, later(), route, viewport),
 		touch: ({ controls }) => observeTouch({ chromium: browser, ...(watched.touch?.webkit ? { webkit: watched.touch.webkit } : {}) }, later(), route, controls, watched.touch),
 		busy: () => checkBusyCpu(watched.busyCpu!.browsers, later(), route, viewport, watched.busyCpu),
 		motion: ({ journeys }) => observeMotion(browser, later(), route, viewport, journeys, { ...watched.motion, rules: motionRules(parseRules(load().olds[0]!.pages[viewport.name]?.stylesheets ?? [])) }),
