@@ -35,6 +35,8 @@ export function startViewport(ed: Editor): void {
 	host.wheel = new e.AppWheel(host);
 	ed.container.addEventListener('wheel', host.wheel.handle, { passive: false });
 	const overscroll = (event: PointerEvent) => {
+		// React's pointerleave does not fire into a portal the editor renders (its modals and popovers, in their own .excalidraw roots).
+		if (event.type === 'pointerleave' && event.relatedTarget instanceof Element && event.relatedTarget.closest('.excalidraw')) return;
 		document.documentElement.style.overscrollBehaviorX = event.type === 'pointerenter' ? 'none' : 'auto';
 	};
 	ed.container.addEventListener('pointerenter', overscroll);

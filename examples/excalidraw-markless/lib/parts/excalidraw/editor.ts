@@ -3,7 +3,7 @@
 import type { Part } from '../index.ts';
 import { arrangeActions, arrangeForButton, showArrange } from './arrange.ts';
 import { contextMenuClick, contextMenuPointerDown, openContextMenu, pointerRemovedForMenu, resetMenuTimer, showContextMenu, touchDownForMenu, touchMovedForMenu } from './context-menu.ts';
-import { dialogClick, dialogKey, showSidebarDock } from './dialogs.ts';
+import { dialogClick, dialogKey, showSidebar, showSidebarDock, sidebarPointerDown } from './dialogs.ts';
 import { eraserDown } from './eraser.ts';
 import { applyForTool, keepCursor, setCursor } from './cursor.ts';
 import { finalize } from './finalize.ts';
@@ -319,6 +319,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 				paint(ed);
 				showFormFactor(ed);
 				showSidebarDock(ed);
+				showSidebar(ed);
 				showScrolledOutside(ed);
 				// An @if arm Markless rendered again holds its captured attributes: the tool's look is written again.
 				showTool(ed);
@@ -377,6 +378,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	document.addEventListener('pointerdown', (event) => {
 		contextMenuPointerDown(ed, event.target);
 		phoneMenuPointerDown(ed, event.target);
+		sidebarPointerDown(ed, event.target);
 	});
 	// A declared list's row picked: its container answers the click or Enter with mmpick.
 	document.addEventListener('mmpick', (event) => {
@@ -513,6 +515,11 @@ export function editor(load: () => Promise<Engine>): Part {
 			if (event.key !== 'Escape' && (event.defaultPrevented || isWritable(target))) return;
 			// Picker's colorPickerKeyNavHandler handles Escape inside the palette and stops it (its hex input does not).
 			if (event.key === 'Escape' && target.closest('.color-picker-content') && !target.matches('input.color-picker-input')) return;
+			// DropdownMenuContent stops Escape while open: only the menu closes, and the focus it held falls to the body as it unmounts.
+			if (event.key === 'Escape' && target.closest('.dropdown-menu')) {
+				requestAnimationFrame(() => (document.activeElement as HTMLElement | null)?.blur());
+				return;
+			}
 			const ed = editorOf(target) ?? editors.values().next().value;
 			if (ed && keyDown(ed, event)) event.preventDefault();
 		},

@@ -472,6 +472,19 @@ export function popoverInput(ed: Editor, target: Element): boolean {
 	return true;
 }
 
+/** Picker's first section on opening, focused as PickerColorList and ShadeList focus their chosen button; a custom colour leaves the picker focused. */
+export function focusPicker(ed: Editor, trigger: Element): void {
+	const color = COLOR_ACTION[trigger.getAttribute('data-openpopup') ?? ''];
+	const key = trigger.getAttribute('data-mm-key');
+	if (!color || !key) return;
+	const layer = [...document.querySelectorAll<HTMLElement>(`[data-mm-layer="${CSS.escape(key)}"]`)].find((el) => !el.hidden);
+	const current = currentColor(ed, color.property);
+	const { palette } = ed.e.resolveColorTarget(ed.state, ed.scene.getElementsIncludingDeleted(), color.property);
+	const found = ed.e.getColorNameAndShadeFromColor({ color: current, palette });
+	if (!layer || (current && !found)) return;
+	layer.querySelector<HTMLElement>(`${found?.shade != null ? SHADE : PALETTE}.active`)?.focus();
+}
+
 /** What the captured popovers show: the palette at the active shade with the current colour marked, the hex, the arrowheads chosen. */
 function showPopovers(ed: Editor): void {
 	const { e, state } = ed;

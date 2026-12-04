@@ -17,6 +17,8 @@ export function openDialog(ed: Editor, name: string): void {
 	const declared = DIALOGS[name];
 	if (!declared) return;
 	if (ed.state.openDialog?.name) closeDialog(ed, false);
+	// ShareDialog closes itself when App opens a dialog.
+	closeShare(ed);
 	returnTo.set(ed, document.activeElement);
 	if (name === 'commandPalette') startPalette(ed);
 	setState(ed, { openDialog: { name }, openMenu: null });
@@ -28,6 +30,36 @@ export function openDialog(ed: Editor, name: string): void {
 		(focusable[1] ?? focusable[0])?.focus();
 	});
 	ed.repaint();
+}
+
+// excalidraw-app's ShareDialog (shareDialogStateAtom, not appState): its type -> the declared state that shows it.
+const SHARE: Readonly<Record<string, string>> = { collaborationOnly: 'collab-open', share: 'share-open' };
+const shareOpen = new WeakMap<Editor, string>();
+
+/** setShareDialogState({ isOpen: true, type }); excalidraw-app renders again, so App's onChange runs (and saves). */
+function openShare(ed: Editor, type: string): void {
+	returnTo.set(ed, document.activeElement);
+	shareOpen.set(ed, type);
+	setState(ed, {});
+	showDeclared(ed, SHARE[type]!, true);
+	requestAnimationFrame(() => {
+		const island = document.querySelector(`${MODAL} .Island`);
+		const focusable = island ? [...island.querySelectorAll<HTMLElement>(FOCUSABLE)] : [];
+		(focusable[1] ?? focusable[0])?.focus();
+	});
+	ed.repaint();
+}
+
+/** ShareDialog's handleClose through Dialog's onClose: openMenu cleared, focus back where it was. */
+function closeShare(ed: Editor): boolean {
+	const type = shareOpen.get(ed);
+	if (!type) return false;
+	shareOpen.delete(ed);
+	setState(ed, { openMenu: null });
+	showDeclared(ed, SHARE[type]!, false);
+	(returnTo.get(ed) as HTMLElement | null)?.focus?.();
+	ed.repaint();
+	return true;
 }
 
 /** Dialog's onClose: the dialog hidden, focus back where it was. */
@@ -69,6 +101,11 @@ function clearCanvas(ed: Editor): void {
 }
 
 const SEARCH = 'find-on-canvas-open';
+// The library tab's declared state; the app's promo tabs show in it, their panels the layers their triggers key.
+const LIBRARY = 'library-open';
+const SIDEBAR = '.default-sidebar';
+type OpenSidebar = { readonly name: string; readonly tab?: string } | null;
+const tabOf = (el: Element): string | undefined => el.getAttribute('aria-controls')?.split('-content-').pop();
 
 /** LayerUI's isSidebarDockedAndFits: the default sidebar open and docked (always on its search tab) where the editor can fit it narrows the UI by its width. */
 export function showSidebarDock(ed: Editor): void {
@@ -79,27 +116,108 @@ export function showSidebarDock(ed: Editor): void {
 	for (const wrapper of ed.container.querySelectorAll<HTMLElement>('.layer-ui__wrapper')) wrapper.style.width = fits ? 'calc(100% - var(--right-sidebar-width))' : '';
 }
 
+const isSearch = (ed: Editor, sidebar: OpenSidebar): boolean => sidebar?.name === ed.e.DEFAULT_SIDEBAR.name && sidebar?.tab === ed.e.CANVAS_SEARCH_TAB;
+
+/** appState.openSidebar for the default sidebar: its search tab (always docked) or any other tab, each the declared state that shows it, or closed. */
+function setSidebar(ed: Editor, sidebar: OpenSidebar, extra: Partial<Editor['state']> = { openMenu: null }): void {
+	const search = isSearch(ed, sidebar);
+	if (search && !isSearch(ed, ed.state.openSidebar)) startSearch(ed);
+	else if (!search && isSearch(ed, ed.state.openSidebar)) stopSearch(ed);
+	setState(ed, { openSidebar: sidebar, ...extra });
+	showDeclared(ed, SEARCH, search);
+	showDeclared(ed, LIBRARY, sidebar?.name === ed.e.DEFAULT_SIDEBAR.name && !search);
+	ed.repaint();
+}
+
 /** The default sidebar opened on its search tab (docked, as the canvas can fit it), or closed. */
 function showSearch(ed: Editor, open: boolean): void {
-	const { e } = ed;
-	if (open) startSearch(ed);
-	else stopSearch(ed);
-	setState(ed, { openSidebar: open ? { name: e.DEFAULT_SIDEBAR.name, tab: e.CANVAS_SEARCH_TAB } : null, openMenu: null });
-	showDeclared(ed, SEARCH, open);
+	setSidebar(ed, open ? { name: ed.e.DEFAULT_SIDEBAR.name, tab: ed.e.CANVAS_SEARCH_TAB } : null);
 	if (open) requestAnimationFrame(() => document.querySelector<HTMLElement>('.default-sidebar input')?.focus());
 	else ed.container.focus();
-	ed.repaint();
 }
 
 /** actionToggleSearchMenu from the command palette. */
 export const openSearch = (ed: Editor): void => showSearch(ed, true);
 
-/** DefaultItems' SearchMenu item opens the search sidebar; its close button closes it. */
+/** Sidebar's closeLibrary: closed unless a dialog is open. */
+function closeSidebar(ed: Editor): void {
+	if (!document.querySelector('.Dialog')) setSidebar(ed, null, {});
+}
+
+/** Whether the default sidebar is docked: always on its search tab, else as the user's preference says, where the editor can fit it. */
+const docked = (ed: Editor): boolean => isSearch(ed, ed.state.openSidebar) || ed.state.defaultSidebarDockedPreference === true;
+
+/**
+ * DefaultItems' SearchMenu item; SidebarTrigger (the Library button) toggling the default sidebar on its library tab; the sidebar's
+ * close and dock buttons (SidebarHeader) and its tab triggers (Sidebar.Tabs' onValueChange).
+ */
 function sidebarClick(ed: Editor, target: Element): { readonly close: boolean } | undefined {
-	const open = target.closest('[data-testid="search-menu-button"]') !== null;
-	if (!open && !target.closest('.default-sidebar [data-testid="sidebar-close"]')) return undefined;
-	showSearch(ed, open);
+	const { e } = ed;
+	if (target.closest('[data-testid="search-menu-button"]')) {
+		showSearch(ed, true);
+		return { close: true };
+	}
+	if (target.closest('.sidebar-trigger__label-element')) {
+		const open = ed.state.openSidebar?.name === e.DEFAULT_SIDEBAR.name;
+		setSidebar(ed, open ? null : { name: e.DEFAULT_SIDEBAR.name, tab: e.LIBRARY_SIDEBAR_TAB }, { openMenu: null, openPopup: null });
+		return { close: true };
+	}
+	if (!target.closest(SIDEBAR)) return undefined;
+	if (target.closest('[data-testid="sidebar-close"]')) {
+		if (isSearch(ed, ed.state.openSidebar)) showSearch(ed, false);
+		else setSidebar(ed, null, {});
+		return { close: true };
+	}
+	if (target.closest('[data-testid="sidebar-dock"]')) {
+		setState(ed, { defaultSidebarDockedPreference: !docked(ed) });
+		ed.repaint();
+		return { close: true };
+	}
+	const tab = target.closest('[role="tab"]');
+	const name = tab && tabOf(tab);
+	if (!name || name === ed.state.openSidebar?.tab) return tab ? { close: true } : undefined;
+	if (name === e.CANVAS_SEARCH_TAB) showSearch(ed, true);
+	else setSidebar(ed, { name: e.DEFAULT_SIDEBAR.name, tab: name }, {});
 	return { close: true };
+}
+
+/** Sidebar's useOutsideClick: a press outside an undocked sidebar (the Library button aside) closes it. */
+export function sidebarPointerDown(ed: Editor, target: EventTarget | null): void {
+	if (!ed.state.openSidebar || (docked(ed) && ed.host.editorInterface.canFitSidebar) || !(target instanceof Element)) return;
+	if (target.closest(SIDEBAR) || target.closest('.sidebar-trigger')) return;
+	closeSidebar(ed);
+}
+
+/** Sidebar's document keydown: Escape closes an undocked sidebar. */
+function sidebarEscape(ed: Editor, event: KeyboardEvent): void {
+	if (event.key !== 'Escape' || !ed.state.openSidebar || isSearch(ed, ed.state.openSidebar) || (docked(ed) && ed.host.editorInterface.canFitSidebar)) return;
+	closeSidebar(ed);
+}
+
+/** What the open sidebar shows of the state: the chosen tab (Radix Tabs' trigger and panel states), a promo tab's panel, docked or not. */
+export function showSidebar(ed: Editor): void {
+	const tab = ed.state.openSidebar?.tab;
+	const isDocked = docked(ed) && ed.host.editorInterface.canFitSidebar === true;
+	// LayerUI hides the Library button while the default sidebar is open and docked (the search tab's own state leaves it out).
+	const hideTrigger = ed.state.openSidebar?.name === ed.e.DEFAULT_SIDEBAR.name && docked(ed);
+	for (const trigger of ed.container.querySelectorAll<HTMLElement>('button.sidebar-trigger__label-element')) if (!trigger.closest(SIDEBAR)) trigger.style.display = hideTrigger ? 'none' : '';
+	for (const sidebar of document.querySelectorAll<HTMLElement>(SIDEBAR)) {
+		if (sidebar.hasAttribute('data-mm-ancestor') || isSearch(ed, ed.state.openSidebar)) continue;
+		sidebar.classList.toggle('sidebar--docked', isDocked);
+		sidebar.querySelector('[data-testid="sidebar-dock"]')?.classList.toggle('selected', isDocked);
+		for (const trigger of sidebar.querySelectorAll<HTMLElement>('[role="tab"]')) {
+			const on = tabOf(trigger) === tab;
+			trigger.setAttribute('aria-selected', String(on));
+			trigger.setAttribute('data-state', on ? 'active' : 'inactive');
+			const key = trigger.getAttribute('data-mm-key');
+			for (const layer of key ? document.querySelectorAll<HTMLElement>(`[data-mm-layer="${CSS.escape(key)}"]`) : []) layer.hidden = !on;
+		}
+		for (const panel of sidebar.querySelectorAll<HTMLElement>('[role="tabpanel"]')) {
+			const on = panel.getAttribute('data-testid') === tab;
+			panel.hidden = !on;
+			panel.setAttribute('data-state', on ? 'active' : 'inactive');
+		}
+	}
 }
 
 /** A press that opens or closes a dialog: the main menu's items, the footer's Help button, the backdrop, the confirmation's buttons. */
@@ -107,7 +225,13 @@ export function dialogClick(ed: Editor, target: Element): { readonly close: bool
 	const sidebar = sidebarClick(ed, target);
 	if (sidebar) return sidebar;
 	if (target.closest('.Modal__background')) {
-		closeDialog(ed);
+		if (!closeShare(ed)) closeDialog(ed);
+		return { close: true };
+	}
+	// AppWelcomeScreen's and AppMainMenu's Live collaboration open it for collaboration only; the top bar's collab button, with the shareable link.
+	const welcomeCollab = target.closest('button.welcome-screen-menu-item')?.querySelector('.welcome-screen-menu-item__text')?.textContent?.trim() === ed.e.t('labels.liveCollaboration');
+	if (welcomeCollab || target.closest('[data-testid="collab-button"]') || target.closest('button.collab-button')) {
+		openShare(ed, target.closest('button.collab-button') ? 'share' : 'collaborationOnly');
 		return { close: true };
 	}
 	const answer = ed.state.openDialog?.name === 'clearCanvas' ? target.closest('.confirm-dialog-buttons button') : null;
@@ -140,10 +264,13 @@ export function dialogKey(ed: Editor, event: KeyboardEvent): boolean {
 	const { KEYS } = ed.e;
 	const cmd = event[KEYS.CTRL_OR_CMD as 'metaKey'];
 	if (paletteKey(ed, event)) return true;
+	if (event.key === 'Escape' && closeShare(ed)) return true;
 	if (ed.state.openDialog?.name && event.key === 'Escape') {
 		closeDialog(ed);
 		return true;
 	}
+	// Sidebar's own listener; the key goes on to the editor.
+	sidebarEscape(ed, event);
 	// SearchMenu's window keydown: Escape closes the search sidebar while no dialog or popup is open.
 	if (event.key === 'Escape' && ed.state.openSidebar?.tab === ed.e.CANVAS_SEARCH_TAB && !ed.state.openPopup) {
 		showSearch(ed, false);

@@ -18,7 +18,7 @@ export const ENGINE_NAMES = [
 	'isLineElement', 'isFreeDrawElement', 'isPathALoop', 'isValidPolygon', 'arrayToMap', 'DEFAULT_STROKE_STREAMLINE_PRECISE', 'DEFAULT_TRANSFORM_HANDLE_SPACING', 'LINE_CONFIRM_THRESHOLD',
 	'KEYS', 'Store', 'History', 'CaptureUpdateAction', 'orderByFractionalIndex', 'isShallowEqual',
 	'restoreElements', 'restoreAppState', 'clearAppStateForLocalStorage', 'getNonDeletedElements', 'debounce', 'STORAGE_KEYS', 'SAVE_TO_LOCAL_STORAGE_TIMEOUT',
-	'updateBrowserStateVersion', 'DEFAULT_SIDEBAR', 'CANVAS_SEARCH_TAB', 'THEME', 'MIME_TYPES', 'CODES',
+	'updateBrowserStateVersion', 'DEFAULT_SIDEBAR', 'CANVAS_SEARCH_TAB', 'LIBRARY_SIDEBAR_TAB', 'THEME', 'MIME_TYPES', 'CODES',
 	'AppViewport', 'AppWheel', 'getViewportForZoomWithScrollConstraints', 'getNormalizedZoom', 'ZOOM_STEP',
 	't', 'getShortcutKey', 'getDateTime', 'isArrowElement', 'isTextBindableContainer', 'isFlowchartNodeElement',
 	'zoomToFitBounds', 'constrainScrollState', 'resolveInputDevice',

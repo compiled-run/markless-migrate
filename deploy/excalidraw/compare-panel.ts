@@ -41,7 +41,7 @@ const tool = (name: string): Step => (page) => press(page, `[data-testid="toolba
 const pick = (color: string): Step => (page) => page.click(`${PANEL} [data-testid="color-top-pick-${color}"]`);
 const fill = (style: string): Step => (page) => page.click(`${PANEL} [data-testid="fill-${style}"]`);
 const radio = (name: string, i: number): Step => (page) => page.locator(`${PANEL} input[type="radio"][name="${name}"]`).nth(i).locator('xpath=..').click();
-const opacity = (value: number): Step => (page) => page.locator(`${PANEL} input[data-testid="opacity"]`).fill(String(value));
+const opacity = (value: number): Step => (page) => page.locator(`${PANEL} input[data-testid="opacity"]`).locator('visible=true').first().fill(String(value));
 const drag = (x0: number, y0: number, x1: number, y1: number): Step => async (page) => {
 	await page.mouse.move(x0, y0);
 	await page.mouse.down();
@@ -56,14 +56,14 @@ const menuItem = (testId: string): Step => async (page) => {
 };
 const preference = (label: string): Step => async (page) => {
 	await press(page, '[data-testid="main-menu-trigger"]');
-	await page.click('.dropdown-menu__submenu-trigger');
-	await page.locator('.excalidraw-main-menu-preferences-submenu [role="menuitem"]').filter({ hasText: label }).first().click();
+	await press(page, '.dropdown-menu__submenu-trigger');
+	await page.locator('.excalidraw-main-menu-preferences-submenu [role="menuitem"]').filter({ hasText: label }).locator('visible=true').first().click();
 	await page.keyboard.press('Escape');
 };
 const canvasColour = (hex: string): Step => async (page) => {
 	await press(page, '[data-testid="main-menu-trigger"]');
-	await page.click('[aria-label="Canvas background"][data-openpopup="canvasBackground"]');
-	await page.locator('input.color-picker-input[aria-label="Canvas background"]').fill(hex);
+	await press(page, '[aria-label="Canvas background"][data-openpopup="canvasBackground"]');
+	await page.locator('input.color-picker-input[aria-label="Canvas background"]').locator('visible=true').first().fill(hex);
 };
 const zoomItem = (testId: string): Step => async (page) => {
 	await press(page, '[data-testid="zoom-menu-trigger"]');

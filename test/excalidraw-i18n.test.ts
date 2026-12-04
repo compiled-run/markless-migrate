@@ -9,8 +9,8 @@ import type { Editor } from '../parts/excalidraw/state.ts';
 const window = new Window({ url: 'http://localhost/' });
 Object.assign(globalThis, { window, document: window.document, localStorage: window.localStorage, MutationObserver: window.MutationObserver, NodeFilter: window.NodeFilter, Text: window.Text, Element: window.Element, HTMLSelectElement: window.HTMLSelectElement });
 
-const EN = { buttons: { close: 'Close', lightMode: 'Light mode', darkMode: 'Dark mode', systemMode: 'System mode' }, toolBar: { rectangle: 'Rectangle', lock: 'Keep selected tool active after drawing' }, element: { rectangle: 'Rectangle' }, helpDialog: { or: 'or' }, labels: { theme: 'Theme' } };
-const ID = { buttons: { close: 'Tutup', lightMode: 'Mode terang', darkMode: 'Mode gelap', systemMode: 'Mode sistem' }, toolBar: { rectangle: 'Persegi', lock: 'Biarkan alat aktif' }, element: { rectangle: 'Persegi panjang' }, helpDialog: { or: 'atau' }, labels: { theme: 'Tema' } };
+const EN = { buttons: { close: 'Close', lightMode: 'Light mode', darkMode: 'Dark mode', systemMode: 'System mode' }, toolBar: { rectangle: 'Rectangle', lock: 'Keep selected tool active after drawing' }, element: { rectangle: 'Rectangle' }, helpDialog: { or: 'or' }, labels: { theme: 'Theme' }, colors: { black: 'Black', red: 'Red', transparent: 'Transparent' } };
+const ID = { buttons: { close: 'Tutup', lightMode: 'Mode terang', darkMode: 'Mode gelap', systemMode: 'Mode sistem' }, toolBar: { rectangle: 'Persegi', lock: 'Biarkan alat aktif' }, element: { rectangle: 'Persegi panjang' }, helpDialog: { or: 'atau' }, labels: { theme: 'Tema' }, colors: { black: 'Hitam', red: 'Merah', transparent: 'Transparan' } };
 const LOCALES: Record<string, object> = { en: EN, 'id-ID': ID };
 
 function editor() {
@@ -93,4 +93,14 @@ test("in a dialog the original's recorded key picks among en.json's keys, and a 
 	await applyLanguage(ed, 'id-ID');
 	assert.deepEqual([...document.querySelectorAll('.kind')].map((el) => el.textContent), [' Rectangle ', ' Persegi ']);
 	assert.deepEqual([...document.querySelectorAll('.close')].map((el) => el.textContent), [' Tutup ', 'Close']);
+});
+
+test("a palette swatch's label is the colour's name in the language, then the hex and hotkey as captured", async () => {
+	document.body.innerHTML = `<div class="color-picker-content--default"><button data-testid="color-black" title="Black #1e1e1e — r" aria-label="Black — r"></button><button data-testid="color-transparent" title="Transparent — q" aria-label="Transparent — q"></button></div>${PAGE}`;
+	const { ed } = editor();
+	const select = $('select') as unknown as HTMLSelectElement;
+	select.value = 'id-ID';
+	languageInput(ed, select as unknown as Element);
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	assert.deepEqual([$('[data-testid="color-black"]').getAttribute('title'), $('[data-testid="color-black"]').getAttribute('aria-label'), $('[data-testid="color-transparent"]').getAttribute('aria-label')], ['Hitam #1e1e1e — r', 'Hitam — r', 'Transparan — q']);
 });

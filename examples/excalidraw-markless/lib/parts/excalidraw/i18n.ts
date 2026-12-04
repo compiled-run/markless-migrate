@@ -86,10 +86,15 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 
 /**
  * The labels the original composes from several strings, as their components compose them: Tools.tsx's tool buttons (getToolShortcut),
- * LockButton, and the theme choices of MainMenu's DefaultItems.ToggleTheme. Undefined for any other element.
+ * LockButton, the theme choices of MainMenu's DefaultItems.ToggleTheme and PickerColorList's swatches. Undefined for any other element.
  */
-function composed(ed: Editor, element: Element, name: string): string | undefined {
+function composed(ed: Editor, element: Element, name: string, english: string): string | undefined {
 	const { e } = ed;
+	// PickerColorList's swatch: the colour's name, then its hex and hotkey as captured.
+	const swatch = element.matches('.color-picker-content--default > button[data-testid^="color-"]') ? element.getAttribute('data-testid') : null;
+	const colorName = swatch && (name === 'title' || name === 'aria-label') ? swatch.slice('color-'.length).replace(/\d+/, '') : undefined;
+	const enName = colorName ? (e.enLangData as { colors: Record<string, string> }).colors[colorName] : undefined;
+	if (enName && english.startsWith(enName)) return e.t(`colors.${colorName}`) + english.slice(enName.length);
 	const testId = element.getAttribute('data-testid');
 	const type = testId?.startsWith('toolbar-') ? testId.slice('toolbar-'.length) : undefined;
 	if (type === 'lock') return name === 'title' ? `${e.t('toolBar.lock')} — Q` : name === 'aria-label' ? e.t('toolBar.lock') : undefined;
@@ -120,7 +125,7 @@ function setAttributes(ed: Editor, element: Element): void {
 		seen ??= new Map();
 		const before = seen.get(name);
 		const english = before && before.written === value ? before.english : value;
-		const next = composed(ed, element, name) ?? translate(ed, english, element) ?? english;
+		const next = composed(ed, element, name, english) ?? translate(ed, english, element) ?? english;
 		seen.set(name, { english, written: next });
 		if (value !== next) element.setAttribute(name, next);
 	}
@@ -184,7 +189,11 @@ function preferredLanguage(ed: Editor): string {
 export async function startLanguage(ed: Editor): Promise<void> {
 	const code = preferredLanguage(ed);
 	ed.e.languageDetector.cacheUserLanguage(code);
-	if (code === ed.e.defaultLang.code) return;
+	// InitializeApp's setLanguage runs for English too, and sets <html dir>.
+	if (code === ed.e.defaultLang.code) {
+		await ed.e.setLanguage(ed.e.defaultLang);
+		return;
+	}
 	await ed.e.setLanguage(ed.e.languages.find((lang: Language) => lang.code === code) || ed.e.defaultLang);
 	for (const region of Object.values((ed.e.languageKeys as Recorded).regions)) {
 		for (const english of region.fixedAtLoad) {

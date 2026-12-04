@@ -822,5 +822,163 @@
 				}
 			}
 		]
+	},
+	{
+		"name": "collab-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Live collaboration...",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "share-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Live collaboration...",
+					"nth": 1
+				}
+			}
+		]
+	},
+	{
+		"name": "library-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Library",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "stickynote-label-editing",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Sticky note",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 600,
+					"y": 400
+				},
+				"to": {
+					"x": 600,
+					"y": 400
+				}
+			}
+		]
+	},
+	{
+		"name": "empty-stickynote-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Sticky note",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 600,
+					"y": 400
+				},
+				"to": {
+					"x": 600,
+					"y": 400
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 900,
+					"y": 650
+				},
+				"to": {
+					"x": 900,
+					"y": 650
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 600,
+					"y": 400
+				},
+				"to": {
+					"x": 600,
+					"y": 400
+				}
+			}
+		]
+	},
+	{
+		"name": "stickynote-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Sticky note",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 600,
+					"y": 400
+				},
+				"to": {
+					"x": 600,
+					"y": 400
+				}
+			},
+			{
+				"action": "type",
+				"target": {
+					"role": "textbox",
+					"name": "",
+					"nth": 0
+				},
+				"value": "Hi",
+				"delayMs": 0
+			},
+			{
+				"action": "press",
+				"key": "Escape",
+				"target": {
+					"role": "textbox",
+					"name": "",
+					"nth": 0
+				}
+			}
+		]
 	}
 ]
