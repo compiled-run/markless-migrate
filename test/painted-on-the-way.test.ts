@@ -4,6 +4,8 @@ import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 import { defaultEnv, LAUNCH } from '../src/check/browser.ts';
+import { judgeDrawing } from '../src/check/drawing-compare.ts';
+import { observeDrawing } from '../src/check/drawing.ts';
 import { checkProbes } from '../src/check/probes.ts';
 import { runCheck } from '../src/check/run.ts';
 import { VIEWPORTS, type Failure } from '../src/check/types.ts';
@@ -40,6 +42,36 @@ area.oncontextmenu = (e) => {
 addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
 addEventListener('click', (e) => { if (!cm.contains(e.target)) close(); });
 for (const i of cm.children) i.onclick = close;
+</script></body></html>`;
+
+// Notes kept in an IndexedDB store the page creates at load; the welcome panel shows while there are none. `stale` shows it at every load, saved notes or not.
+const notes = (stale: boolean) =>
+	page(`<h1>Notes</h1><section id="welcome" aria-label="Welcome"><p>Welcome: no notes yet. Add your first one.</p></section><ul id="list"></ul><button id="add">Add note</button>
+<script>
+const open = indexedDB.open('notes', 1);
+open.onupgradeneeded = () => open.result.createObjectStore('notes', { autoIncrement: true });
+const show = (all) => { list.replaceChildren(...all.map((t) => Object.assign(document.createElement('li'), { textContent: t }))); ${stale ? '' : 'welcome.hidden = all.length > 0;'} };
+let all = [];
+open.onsuccess = () => { const req = open.result.transaction('notes').objectStore('notes').getAll(); req.onsuccess = () => { all = req.result; show(all); }; };
+add.onclick = () => { const text = 'Note ' + (all.length + 1); all = [...all, text]; open.result.transaction('notes', 'readwrite').objectStore('notes').add(text); show(all); welcome.hidden = true; };
+</script>`);
+
+// A canvas that keeps its strokes in one long localStorage value written at load; the hint shows while the scene is empty. `stale` shows it at every load.
+const board = (stale: boolean) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Board</title><style>body{margin:0}canvas{display:block}#hint{position:fixed;left:24px;top:24px;pointer-events:none;font:20px sans-serif}</style></head><body><main><canvas id="c" width="1280" height="720" aria-label="Drawing"></canvas><section id="hint" aria-label="Welcome">Draw anything to start your scene</section></main>
+<script>
+const KEY = 'board-scene';
+const header = { app: 'board', version: 1, note: 'a scene kept with its settings so that the value runs well past its first hundred and twenty characters' };
+const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') ?? { ...header, strokes: [] };
+localStorage.setItem(KEY, JSON.stringify(saved));
+const g = c.getContext('2d');
+g.lineWidth = 6;
+const draw = (s) => { g.beginPath(); s.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); };
+saved.strokes.forEach(draw);
+hint.hidden = ${stale ? 'false' : 'saved.strokes.length > 0'};
+let stroke;
+c.onpointerdown = (e) => { stroke = [[e.offsetX, e.offsetY]]; };
+c.onpointermove = (e) => { if (!stroke) return; stroke.push([e.offsetX, e.offsetY]); draw(stroke); };
+c.onpointerup = () => { if (!stroke) return; saved.strokes.push(stroke); stroke = undefined; localStorage.setItem(KEY, JSON.stringify(saved)); hint.hidden = true; };
 </script></body></html>`;
 
 let browser: Browser;
@@ -91,6 +123,34 @@ test('a right-click menu the port paints at the top left corner before it moves 
 	const opened = red.find((f) => /^context menu probe of area "Right click here": .*\(step 1 of \d+: right-click it\)$/.test(f.check));
 	assert.ok(opened, JSON.stringify(red.map((f) => f.check)));
 	assert.match(opened.actual, /menu "Copy Paste Bring to front" painted at \(0, 0\) 18\dx\d+ before it settles at \(\d+, \d+\) 18\dx\d+/);
+});
+
+const reloaded = (failures: readonly Failure[]) => failures.filter((f) => !f.accepted && /Welcome/.test(`${f.expected} ${f.actual}`));
+
+async function drawing(old: string, next: string): Promise<Failure[]> {
+	const [a, b] = await Promise.all([serve(old), serve(next)]);
+	return judgeDrawing('/', VIEWPORTS[0]!, await observeDrawing(browser, { old: defaultEnv(a), new: defaultEnv(b) }, '/', VIEWPORTS[0]!)).failures;
+}
+
+test('a port that shows its welcome panel at load though notes were saved to IndexedDB is red once the journey that added them reloads, though no storage key changed', async () => {
+	const red = reloaded(await journeys(notes(false), notes(true)));
+	const reload = red.find((f) => /^click button "Add note" \(.*reload/.test(f.check));
+	assert.ok(reload, JSON.stringify(red.map((f) => `${f.check}: ${f.actual}`)));
+	assert.match(reload.actual, /region "Welcome"/);
+});
+
+test('a port that shows its empty-scene hint after a reload though the drawing was stored in a long localStorage value is red on the drawing journey\'s reload', async () => {
+	const red = reloaded(await drawing(board(false), board(true)));
+	const reload = red.find((f) => /^drawing: drag from .*, then reload$/.test(f.check));
+	assert.ok(reload, JSON.stringify(red.map((f) => `${f.check}: ${f.actual}`)));
+	assert.match(reload.actual, /appears: .*Welcome/);
+	assert.match(reload.expected, /shows the page as the drawing left it/);
+});
+
+test('the same reload with saved state on both sides is no difference', async () => {
+	const [same, drawn] = await Promise.all([journeys(notes(false), notes(false)), drawing(board(false), board(false))]);
+	assert.deepEqual(reloaded(same).map((f) => f.check), []);
+	assert.deepEqual(drawn.map((f) => `${f.check}: ${f.actual}`), []);
 });
 
 test('what both pages paint on the way alike, a panel shown for two frames and a menu sliding in, is no difference', async () => {

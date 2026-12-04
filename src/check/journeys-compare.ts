@@ -1,7 +1,7 @@
 // What a journey's steps did on the original against the port, judged from their recorded step results alone: nothing here opens a page.
 import { clockLine } from './clock.ts';
 import { HINTS } from './hints.ts';
-import { inBetweenLine, newInBetween } from './flashes.ts';
+import { inBetweenLine, newInBetween, type Flashes } from './flashes.ts';
 import { diffLines, lineTemplates, template } from './noise.ts';
 import { storageCandidate, type StorageOwner } from './automatic.ts';
 import type { CycleAct, Journey, Reaction, RecordedJourney, Run, Step, StepResult, Target, Views } from './journeys.ts';
@@ -147,6 +147,19 @@ export function extraShift(olds: readonly StepResult[], next: StepResult): strin
 
 // A placeholder shown for under a tenth of a second is a flicker at most; one shown longer is a view the visitor reads.
 const INTERIM_MS = 100;
+
+const unjudged = (r: StepResult): Flashes | undefined => {
+	const f = r.reaction?.flashes;
+	const v = r.reaction?.views;
+	if (!f || !v || v.interimMs < INTERIM_MS) return f;
+	const words = new Set(v.interim.flatMap((l) => l.split(' ')));
+	const named = (what: string) => {
+		const name = /"(.+)"$/.exec(what)?.[1] ?? '';
+		const shown = name.length > 40 && name.endsWith('…') ? name.split(' ').slice(0, -1) : name.split(' ');
+		return shown.length > 0 && shown.every((w) => w && words.has(w));
+	};
+	return { ...f, flashed: f.flashed.filter((x) => !named(x.what)) };
+};
 
 /** The new page shows views between the step and its result (a loading placeholder, the content gone and back) that no old run showed. How long a placeholder both show stays up follows the server's speed: that is the responsiveness check's. */
 export function interimViews(olds: readonly StepResult[], next: StepResult): string | undefined {
@@ -399,7 +412,7 @@ export function compareJourneys(route: string, olds: readonly Run[], journeys: r
 			if (errors.unexpected.length || errors.changed.length) parts.push('errors');
 			if (!navigated && !reloaded && !stable([a!.focus, ...rest.map((r) => r.focus)])(n.focus)) parts.push('focus');
 			// The old page answered the step and the new one did not: a control whose effect never happens is red whatever else matches.
-			const missing: { changes: string[]; regions: Box[]; lost?: string[]; painted?: string[] } = navigated || reloaded ? { changes: [], regions: [] } : { ...missingReaction(oldSteps as StepResult[], n), lost: lostWithin(oldSteps as StepResult[], n), painted: newInBetween(oldSteps.map((o) => o.reaction?.flashes), n.reaction?.flashes) };
+			const missing: { changes: string[]; regions: Box[]; lost?: string[]; painted?: string[] } = navigated || reloaded ? { changes: [], regions: [] } : { ...missingReaction(oldSteps as StepResult[], n), lost: lostWithin(oldSteps as StepResult[], n), painted: newInBetween(oldSteps.map((o) => o.reaction?.flashes), unjudged(n)) };
 			if (missing.changes.length || missing.regions.length) parts.push('reaction');
 			// A control whose own state changes while the part it drives stays as it was (a tab selected, its panel not swapped).
 			if (missing.lost) parts.push('region');
