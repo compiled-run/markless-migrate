@@ -36,7 +36,7 @@ export {
 	DEFAULT_ELEMENT_STROKE_COLOR_INDEX, DEFAULT_ELEMENT_BACKGROUND_COLOR_INDEX, getFormFactor, loadDesktopUIModePreference, MQ_RIGHT_SIDEBAR_MIN_WIDTH,
 	FONT_FAMILY, DEFAULT_FONT_FAMILY, isFontMetadataAvailable, getFontFamilyString, IMAGE_RENDER_TIMEOUT, TOUCH_CTX_MENU_TIMEOUT, TAP_TWICE_TIMEOUT, FRAME_STYLE,
 	DEFAULT_STICKY_NOTE_SIZE, isInteractive,
-	ELEMENT_TRANSLATE_AMOUNT, ELEMENT_SHIFT_TRANSLATE_AMOUNT,
+	ELEMENT_TRANSLATE_AMOUNT, ELEMENT_SHIFT_TRANSLATE_AMOUNT, DEFAULT_EXPORT_PADDING,
 } from '@excalidraw/common';
 export { default as throttle } from 'lodash.throttle';
 export { default as lodashDebounce } from 'lodash.debounce';
@@ -47,6 +47,10 @@ export { getViewportForZoomWithScrollConstraints, zoomToFitBounds, constrainScro
 export { getNormalizedZoom } from '../../vendor/excalidraw/packages/excalidraw/scene/normalize.ts';
 export { AppViewport } from '../../vendor/excalidraw/packages/excalidraw/components/App.viewport.ts';
 export { AppWheel } from '../../vendor/excalidraw/packages/excalidraw/components/App.wheel.ts';
+export { exportScene, getExportConfigFromAppState } from '../../vendor/excalidraw/packages/excalidraw/scene/export.ts';
+export { prepareElementsForExport, exportCanvas } from '../../vendor/excalidraw/packages/excalidraw/data/index.ts';
+export { saveAsJSON, loadFromJSON } from '../../vendor/excalidraw/packages/excalidraw/data/json.ts';
+export { isImageFileHandle } from '../../vendor/excalidraw/packages/excalidraw/data/blob.ts';
 export { AppArrowText } from '../../vendor/excalidraw/packages/excalidraw/components/App.arrowText.ts';
 export { t, setLanguage, getLanguage, languages, defaultLang } from '../../vendor/excalidraw/packages/excalidraw/i18n.ts';
 export { default as enLangData } from '../../vendor/excalidraw/packages/excalidraw/locales/en.json';

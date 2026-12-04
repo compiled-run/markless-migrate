@@ -1,5 +1,6 @@
 // The dialogs App.tsx opens through appState.openDialog, as convert recorded them for the declared states of lib/site/states.json;
 // Modal and Dialog's own behaviour: Escape or a press on the backdrop closes, focus moves in on open and goes back on close.
+import { loadScene, saveToDisk } from './files.ts';
 import { runAction } from './menus.ts';
 import { paletteKey, startPalette } from './palette.ts';
 import { startSearch, stopSearch } from './search.ts';
@@ -251,6 +252,23 @@ export function dialogClick(ed: Editor, target: Element): { readonly close: bool
 	if (welcome && welcome.querySelector('.welcome-screen-menu-item__text')?.textContent?.trim() === ed.e.t('helpDialog.title')) {
 		openDialog(ed, 'help');
 		return { close: true };
+	}
+	// The Save to dialog's Save to file card runs actionSaveFileToDisk.
+	if (ed.state.openDialog?.name === 'jsonExport' && target.closest('button.Card-button')?.getAttribute('title') === ed.e.t('exportDialog.disk_button')) {
+		saveToDisk(ed);
+		return { close: true };
+	}
+	// WelcomeScreen's MenuItemLoadScene runs actionLoadScene (the welcome screen shows only with nothing drawn).
+	const welcomeItem = target.closest('button.welcome-screen-menu-item');
+	if (welcomeItem?.querySelector('.welcome-screen-menu-item__text')?.textContent?.trim() === ed.e.t('buttons.load')) {
+		loadScene(ed);
+		return { close: true };
+	}
+	// MainMenu's LoadScene: with nothing drawn the scene loads at once (the overwrite confirmation it asks first otherwise is not
+	// captured); its onSelect is async, so the menu stays open behind the file picker and after it.
+	if (target.closest('[data-testid="load-button"]')) {
+		if (!ed.scene.getNonDeletedElements().length) loadScene(ed);
+		return { close: false };
 	}
 	const item = target.closest('[data-testid]');
 	const name = item && ITEMS[item.getAttribute('data-testid')!];

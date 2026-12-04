@@ -2,6 +2,7 @@
 // rendering), with each tool's glue in its own module. The engine is a module the site loads when the canvases are shown.
 import { closeLayer, layerOf } from '../layer.ts';
 import { minimapClick, showMinimap } from './minimap.ts';
+import { exportClick, exportInput, fileKey, showExport } from './files.ts';
 import type { Part } from '../index.ts';
 import { arrangeActions, arrangeForButton, showArrange } from './arrange.ts';
 import { contextMenuClick, contextMenuPointerDown, followContextMenu, openContextMenu, pointerRemovedForMenu, resetMenuTimer, showContextMenu, touchDownForMenu, touchMovedForMenu } from './context-menu.ts';
@@ -148,7 +149,8 @@ function refreshHover(ed: Editor, event: PointerEvent): void {
 
 /** componentDidUpdate's state rules: export follows the theme, and an empty scene shows the welcome screen again. */
 function didUpdate(ed: Editor): void {
-	const exportWithDarkMode = ed.state.theme === ed.e.THEME.DARK;
+	// The export dialog's dark mode choice (sessionExportThemeOverride) stands over the theme for the session.
+	const exportWithDarkMode = (ed.host.sessionExportThemeOverride ?? ed.state.theme) === ed.e.THEME.DARK;
 	if (ed.state.exportWithDarkMode !== exportWithDarkMode) setState(ed, { exportWithDarkMode });
 	if (!ed.state.showWelcomeScreen && !ed.scene.getElementsIncludingDeleted().length) setState(ed, { showWelcomeScreen: true });
 }
@@ -299,6 +301,7 @@ function keyDown(ed: Editor, event: KeyboardEvent): boolean {
 		toggleTheme(ed);
 		return true;
 	}
+	if (fileKey(ed, event)) return true;
 	if (linkForKey(ed, event)) return openLink(ed);
 	if (cutForKey(ed, event)) {
 		cut(ed, null);
@@ -389,6 +392,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 				ed.updated = { state: ed.state, nonce };
 				ed.save?.();
 				showFontRows(ed);
+				showExport(ed);
 			}
 			ed.frame ??= requestAnimationFrame(() => {
 				ed.frame = undefined;
@@ -562,6 +566,7 @@ export function editor(load: () => Promise<Engine>): Part {
 			const contextEditor = editorOf(target);
 			if (contextEditor && (contextMenuClick(contextEditor, target) || phoneToolClick(contextEditor, target) || phoneExtraToolsClick(contextEditor, target))) return true;
 			const popoverEditor = pageEditor(target);
+			if (popoverEditor && exportClick(popoverEditor, target)) return true;
 			if (popoverEditor && popoverToggleClick(popoverEditor, target)) return true;
 			if (popoverEditor && fontRowClick(popoverEditor, target)) return true;
 			if (popoverEditor && minimapClick(popoverEditor, target)) return true;
@@ -635,7 +640,7 @@ export function editor(load: () => Promise<Engine>): Part {
 		},
 		input(target) {
 			const ed = pageEditor(target);
-			return ed ? fontSearchInput(ed, target) || languageInput(ed, target) || paletteInput(ed, target) || searchInput(ed, target) || popoverInput(ed, target) || panelInput(ed, target) || menuInput(ed, target) : false;
+			return ed ? exportInput(ed, target) || fontSearchInput(ed, target) || languageInput(ed, target) || paletteInput(ed, target) || searchInput(ed, target) || popoverInput(ed, target) || panelInput(ed, target) || menuInput(ed, target) : false;
 		},
 		keydown(target, event) {
 			const linkEditor = editorOf(target);

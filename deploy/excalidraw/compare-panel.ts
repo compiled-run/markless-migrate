@@ -52,6 +52,27 @@ const FRAMES = () => {
 	};
 	requestAnimationFrame(tick);
 };
+// Without the File System Access API both sides save through a download and open through a file input, which the browser lets a test see.
+const NO_FILE_SYSTEM_ACCESS = () => {
+	for (const name of ['showSaveFilePicker', 'showOpenFilePicker', 'showDirectoryPicker']) delete (window as unknown as Record<string, unknown>)[name];
+};
+const downloads = new WeakMap<Page, { name: string; body: Buffer }[]>();
+/** A step whose file download is kept, to be compared with the other side's. */
+const saving = (step: Step): Step => async (page) => {
+	const saved = page.waitForEvent('download', { timeout: 5000 });
+	await step(page);
+	const download = await saved;
+	const path = await download.path();
+	const { readFile } = await import('node:fs/promises');
+	downloads.set(page, [...(downloads.get(page) ?? []), { name: download.suggestedFilename(), body: await readFile(path) }]);
+};
+/** A step that opens a file chooser and gives it this file. */
+const choosing = (file: string, step: Step): Step => async (page) => {
+	const chooser = page.waitForEvent('filechooser', { timeout: 5000 });
+	await step(page);
+	await (await chooser).setFiles(file);
+	await page.waitForTimeout(800);
+};
 const PANEL = '.selected-shape-actions';
 // The port writes the phone layout's toolbar and menu button too, hidden at this width: a control is the one shown.
 const press = (page: Page, selector: string) => page.locator(selector).locator('visible=true').first().click();
@@ -188,10 +209,27 @@ const EDITS: Readonly<Record<string, readonly Step[]>> = {
 	'three shapes box-selected, resized together from a corner': [...THREE, drag(830, 468, 900, 540)],
 	'three shapes box-selected, rotated together': [...THREE, drag(540, 245, 640, 230)],
 };
+const SCENE_FILE = join(import.meta.dirname, 'fixtures/scene.excalidraw');
+const exportButton = (i: number): Step => (page) => page.locator('.ImageExportModal__settings__buttons__button').locator('visible=true').nth(i).click();
+// Files out and in: each download compared with the original's, each opened file's scene compared after it loads.
+const FILES: Readonly<Record<string, readonly Step[]>> = {
+	'rectangle drawn, Export image, PNG downloaded': [...RECT, key('Escape'), menuItem('image-export-button'), saving(exportButton(0))],
+	'rectangle drawn, Export image, SVG downloaded': [...RECT, key('Escape'), menuItem('image-export-button'), saving(exportButton(1))],
+	'rectangle drawn, Export image with background off, dark mode, scale 2, PNG downloaded': [...RECT, key('Escape'), menuItem('image-export-button'), (page) => page.click('label[for="exportBackgroundSwitch"] ~ div .Switch'), (page) => page.click('label[for="exportDarkModeSwitch"] ~ div .Switch'), (page) => page.locator('input[name="exportScale"]').nth(1).locator('xpath=..').click(), saving(exportButton(0))],
+	'rectangle selected, Export image, only the selection as PNG': [...RECT, tool('ellipse'), drag(700, 300, 800, 400), menuItem('image-export-button'), saving(exportButton(0))],
+	'rectangle drawn, Save to, Save to file downloaded': [...RECT, menuItem('json-export-button'), saving((page) => press(page, 'button.Card-button[title="Save to file"]'))],
+	'rectangle drawn, Cmd/Ctrl+S saves the file': [...RECT, saving(key('ControlOrMeta+s'))],
+	'rectangle drawn, Cmd/Ctrl+Shift+E, PNG downloaded': [...RECT, key('ControlOrMeta+Shift+e'), saving(exportButton(0))],
+	'empty canvas, Open, a saved scene chosen': [choosing(SCENE_FILE, menuItem('load-button'))],
+	'empty canvas, Cmd/Ctrl+O, a saved scene chosen': [choosing(SCENE_FILE, key('ControlOrMeta+o'))],
+	'empty canvas, the welcome screen Open, a saved scene chosen': [choosing(SCENE_FILE, (page) => press(page, '.welcome-screen-menu-item:has-text("Open")'))],
+	'a scene opened from a file, then undone and redone': [choosing(SCENE_FILE, menuItem('load-button')), MARK, key('ControlOrMeta+z'), MARK, key('ControlOrMeta+Shift+z')],
+};
 const undoRedo = (steps: readonly Step[]): readonly Step[] => [...steps, MARK, key('ControlOrMeta+z'), MARK, key('ControlOrMeta+Shift+z')];
 const UNDONE = Object.fromEntries(Object.entries(EDITS).map(([name, steps]) => [`${name}; undone; redone`, undoRedo(steps)]));
 const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	...UNDONE,
+	...FILES,
 	'rectangle panel open, every property set, no drawing': [tool('rectangle'), pick('#e03131'), pick('#ffc9c9'), radio('stroke-width', 2), radio('strokeStyle', 1), radio('sloppiness', 0), radio('edges', 0), opacity(60)],
 	'rectangle, every captured shape property, draw': [tool('rectangle'), pick('#e03131'), pick('#ffc9c9'), radio('stroke-width', 2), radio('strokeStyle', 1), radio('sloppiness', 0), radio('edges', 0), opacity(60), drag(400, 300, 640, 480)],
 	'rectangle, every shape property, draw': [tool('rectangle'), pick('#e03131'), pick('#ffc9c9'), fill('cross-hatch'), radio('stroke-width', 2), radio('strokeStyle', 1), radio('sloppiness', 0), radio('edges', 0), opacity(60), drag(400, 300, 640, 480)],
@@ -365,11 +403,12 @@ const browserFor = (side: string): Promise<Browser> => {
 	if (!browsers.has(side)) browsers.set(side, chromium.launch());
 	return browsers.get(side)!;
 };
-async function run(side: string, url: string, steps: readonly Step[], phone: boolean, shot?: string): Promise<{ checkpoints: Checkpoint[]; missing: number; frames: string }> {
-	const context = await (await browserFor(side)).newContext(phone ? PHONE_CONTEXT : { viewport: SIZE, deviceScaleFactor: 1 });
+async function run(side: string, url: string, steps: readonly Step[], phone: boolean, shot?: string): Promise<{ checkpoints: Checkpoint[]; missing: number; frames: string; files: { name: string; body: Buffer }[] }> {
+	const context = await (await browserFor(side)).newContext({ ...(phone ? PHONE_CONTEXT : { viewport: SIZE, deviceScaleFactor: 1 }), acceptDownloads: true });
 	try {
 		const page = await context.newPage();
 		await page.addInitScript(FREEZE);
+		await page.addInitScript(NO_FILE_SYSTEM_ACCESS);
 		await page.goto(url, { waitUntil: 'load' });
 		await page.waitForSelector('canvas.excalidraw__canvas.interactive');
 		await page.waitForTimeout(1500);
@@ -393,10 +432,34 @@ async function run(side: string, url: string, steps: readonly Step[], phone: boo
 		await checkpoint();
 		if (shot) await page.screenshot({ path: shot });
 		const frames = (await page.evaluate(() => (window as unknown as { __frames: string[] }).__frames)).join(' -> ');
-		return { checkpoints, missing, frames };
+		return { checkpoints, missing, frames, files: downloads.get(page) ?? [] };
 	} finally {
 		await context.close();
 	}
+}
+
+/** Downloaded files, one by one: a PNG by its pixels, a saved scene by its elements (ids and version counters aside), an SVG by its text with ids. */
+function compareFiles(a: { name: string; body: Buffer }[], b: { name: string; body: Buffer }[]): string {
+	if (!a.length && !b.length) return 'none';
+	if (a.length !== b.length) return `differ (${a.length} downloaded -> ${b.length})`;
+	const diffs = a.flatMap((x, i) => {
+		const y = b[i]!;
+		const ext = (n: string) => n.split('.').pop();
+		if (ext(x.name) !== ext(y.name)) return [`${x.name} -> ${y.name}`];
+		if (ext(x.name) === 'png') {
+			const d = differ(x.body, y.body);
+			return d === 0 ? [] : [`${x.name} ${d} px`];
+		}
+		if (ext(x.name) === 'excalidraw') {
+			const parse = (body: Buffer) => JSON.parse(body.toString()) as { elements: Record<string, unknown>[] } & Record<string, unknown>;
+			const [px, py] = [parse(x.body), parse(y.body)];
+			const fields = storedFields(JSON.stringify(px.elements), JSON.stringify(py.elements));
+			const keys = (o: Record<string, unknown>) => JSON.stringify(Object.keys(o).sort());
+			return fields || keys(px) !== keys(py) ? [`${x.name} ${fields || `keys ${keys(px)} -> ${keys(py)}`}`] : [];
+		}
+		return x.body.equals(y.body) ? [] : [`${x.name} ${x.body.length} -> ${y.body.length} bytes`];
+	});
+	return diffs.length ? `differ (${diffs.join('; ')})` : 'same';
 }
 
 /** Element and group ids are random draws, so each is replaced by its order of first appearance wherever the elements name it. */
@@ -418,7 +481,7 @@ function storedFields(a: string | null, b: string | null): string {
 	return xs!.flatMap((x, i) => Object.keys({ ...x, ...ys![i] }).filter((k) => !['id', 'updated', 'version', 'versionNonce'].includes(k) && JSON.stringify(x[k]) !== JSON.stringify(ys![i]![k])).map((k) => `#${i} ${k} ${JSON.stringify(x[k])}->${JSON.stringify(ys![i]![k])}`)).join(', ');
 }
 
-// ONLY: a part of the journeys' names, or `edits` for the edits of existing elements and their undo and redo.
+// ONLY: a part of the journeys' names, `edits` for the edits of existing elements (each undone and redone), or `files` for files out and in.
 const only = process.env.ONLY;
 const shots = process.env.SHOTS !== '0';
 await mkdir(out, { recursive: true });
@@ -439,6 +502,8 @@ async function compare(name: string, steps: readonly Step[]): Promise<string> {
 		return { diffs, preview, stored, at, other };
 	});
 	const frames = old.frames === port.frames ? 'same' : `differ (original: ${old.frames}; port: ${port.frames})`;
+	const files = compareFiles(old.files, port.files);
+	if (files !== 'same') failed++;
 	if (marks.some(({ diffs, preview, stored }) => diffs.some((d) => d !== 0) || (preview !== null && preview !== 0) || stored !== 'same') || frames !== 'same') failed++;
 	const missing = `${old.missing}/${port.missing}`;
 	// With checkpoints, each column lists every checkpoint's value, separated by slashes.
@@ -447,7 +512,7 @@ async function compare(name: string, steps: readonly Step[]): Promise<string> {
 	const interactiveCol = column(({ diffs, preview }) => `${diffs[1]}${preview === null ? '' : `, export preview ${preview}`}`);
 	const storedCol = column(({ stored }) => stored);
 	const minimapCol = marks.some(({ diffs }) => diffs[2] !== undefined) ? `, minimap ${column(({ diffs }) => String(diffs[2]))}` : '';
-	console.log(`${name}: static ${staticCol}, interactive ${interactiveCol}${minimapCol}, stored elements ${storedCol}, controls missing (original/port) ${missing}, frames ${frames}`);
+	console.log(`${name}: static ${staticCol}, interactive ${interactiveCol}${minimapCol}, stored elements ${storedCol}, controls missing (original/port) ${missing}, frames ${frames}${files === 'none' ? '' : `, files ${files}`}`);
 	for (const [i, { diffs, at, other }] of marks.entries()) {
 		const suffix = marks.length > 1 ? `-${i}` : '';
 		for (const [k, kind] of ['static', 'interactive'].entries()) {
@@ -456,9 +521,9 @@ async function compare(name: string, steps: readonly Step[]): Promise<string> {
 			await writeFile(join(out, `${slug}${suffix}-${kind}-port.png`), other.canvases[kind]!);
 		}
 	}
-	return `| ${name} | ${staticCol} | ${interactiveCol} | ${storedCol} | ${missing} | ${frames} |`;
+	return `| ${name} | ${staticCol} | ${interactiveCol} | ${storedCol} | ${missing} | ${frames}${files === 'none' ? '' : `, files ${files}`} |`;
 }
-const chosen = Object.entries(JOURNEYS).filter(([name]) => !only || (only === 'edits' ? name in UNDONE : name.includes(only)));
+const chosen = Object.entries(JOURNEYS).filter(([name]) => !only || (only === 'edits' ? name in UNDONE : only === 'files' ? name in FILES : name.includes(only)));
 // PARALLEL journeys run at once (each its two sides at once); the table keeps the journeys' order.
 const parallel = Number(process.env.PARALLEL ?? 4);
 const results = new Map<string, string>();
