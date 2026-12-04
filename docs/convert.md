@@ -205,7 +205,8 @@ phone copy (`data-mm-media="(max-width: ...)"`) for markup only the phone shows,
 widths show. Its `state(false)` and `mmstate` name are the page's like any other's; the part sets it on the phone only.
 What a phone copy's own toggle inserts is used the same way, with that choice made at the phone's size, and every copy of
 markup alike to it carries the keys its controls were captured with.
-Such a state neither continues from another (`after`), opens a popover first (`open`), nor is continued from. The
+Such a state continues from another (`after`) and opens a popover first (`open`) as a desktop state does, at its own
+viewport: a state it continues from is replayed there too, and a control it names is the phone page's. The
 controls inside what it inserts are used with it on at the phone's size, as a desktop state's are at the desktop's. It
 costs one page load at the phone's size, like a desktop state.
 

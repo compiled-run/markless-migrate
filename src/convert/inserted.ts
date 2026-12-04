@@ -327,15 +327,16 @@ export interface PopoverMark {
 }
 
 /** What each declared state that opens a popover changes inside it, by the key of each reveal that captured that popover. */
-export function popoverChanges(groups: readonly ToggleGroup[], states: readonly CapturedState[], reveals: readonly Reveal[], notes: string[]): { marks: Map<string, PopoverMark[]>; changes: Map<string, InsideChange> } {
+export function popoverChanges(groups: readonly ToggleGroup[], states: readonly CapturedState[], reveals: readonly Reveal[], notes: string[], phone: readonly ToggleGroup[] = []): { marks: Map<string, PopoverMark[]>; changes: Map<string, InsideChange> } {
 	const marks = new Map<string, PopoverMark[]>();
 	const changes = new Map<string, InsideChange>();
-	const markup = (owner: StateOwner, at: InsideAt) => insertedMarkup(owner, at.holder, at.child, groups, states);
+	const markup = (owner: StateOwner, at: InsideAt) => insertedMarkup(owner, at.holder, at.child, groups, states, phone);
 	for (const s of states) {
 		const opened = s.opened;
 		if (!opened || !s.dependents.some((d) => d.inLayer)) continue;
 		const keys = reveals
 			.filter((r) => {
+				if (r.viewport !== viewportOf(s).name) return false;
 				if ('control' in opened) return !r.within && r.sig === opened.control.sig && (r.nth ?? 0) === opened.control.nth;
 				if (!r.within || !s.after || r.within.at.tag !== opened.at.tag || r.within.at.path.join() !== opened.at.path.join()) return false;
 				const html = markup(s.after, opened.at);
