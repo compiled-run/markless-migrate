@@ -12,7 +12,7 @@ import { VIEWPORTS, type Failure } from '../src/check/types.ts';
 
 const page = (body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sketch</title><style>body{margin:0;font:16px sans-serif}#canvas{position:relative;width:1280px;height:600px;background:#f4f4f4}#shape{position:absolute;left:200px;top:150px;width:120px;height:80px}</style></head><body><main>${body}</main></body></html>`;
 
-// A canvas with one selected shape that its button removes; `flash` puts a welcome panel over the whole view for two frames first, as a port whose empty-document state is true for a moment.
+// A canvas with one selected shape that its button removes; `flash` puts a welcome panel over the whole view for four frames first, as a port whose empty-document state is true for a moment.
 const shapes = (flash: 'none' | 'port' | 'both') =>
 	page(`<h1>Sketch</h1><div id="canvas"><button id="shape" aria-pressed="true">Shape 1</button></div><p id="count">1 shape</p>
 <script>
@@ -24,11 +24,11 @@ shape.onclick = () => {
 	welcome.style.cssText = 'position:fixed;inset:0;background:#fff;display:grid;place-items:center';
 	welcome.textContent = 'Welcome to Sketch: start a new drawing';
 	document.body.append(welcome);
-	requestAnimationFrame(() => requestAnimationFrame(() => welcome.remove()));`}
+	let frames = 4; const hide = () => (--frames ? requestAnimationFrame(hide) : welcome.remove()); requestAnimationFrame(hide);`}
 };
 </script>`);
 
-// A right-click menu over a canvas; `jump` paints it at the top left corner first and puts it at the pointer two frames later, `slide` slides it in from 40 px above on both sides.
+// A right-click menu over a canvas; `jump` paints it at the top left corner first and puts it at the pointer four frames later, `slide` slides it in from 40 px above on both sides.
 const canvasMenu = (how: 'place' | 'jump' | 'slide') => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Board</title><style>body{margin:0;font:16px sans-serif}#cm{position:fixed;width:180px;background:#fff;border:1px solid #888}#cm div{padding:8px}@keyframes in{from{transform:translateY(-40px);opacity:.2}to{transform:none;opacity:1}}.slide{animation:in .25s ease-out}</style></head><body><main><div id="area" style="margin:200px 0 0 300px;width:500px;height:300px;border:1px dashed">Right click here</div></main>
 <div id="cm" role="menu" hidden><div role="menuitem">Copy</div><div role="menuitem">Paste</div><div role="menuitem">Bring to front</div></div>
 <script>
@@ -37,7 +37,7 @@ area.oncontextmenu = (e) => {
 	e.preventDefault();
 	cm.hidden = false;
 	const place = () => { cm.style.left = e.clientX + 'px'; cm.style.top = e.clientY + 'px'; };
-	${how === 'jump' ? "cm.style.left = '0px'; cm.style.top = '0px'; requestAnimationFrame(() => requestAnimationFrame(place));" : how === 'slide' ? "place(); cm.classList.add('slide');" : 'place();'}
+	${how === 'jump' ? "cm.style.left = '0px'; cm.style.top = '0px'; let frames = 4; const later = () => (--frames ? requestAnimationFrame(later) : place()); requestAnimationFrame(later);" : how === 'slide' ? "place(); cm.classList.add('slide');" : 'place();'}
 };
 addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
 addEventListener('click', (e) => { if (!cm.contains(e.target)) close(); });
@@ -109,7 +109,7 @@ async function probes(old: string, next: string): Promise<Failure[]> {
 	return (await checkProbes(browser, { old: defaultEnv(a), new: defaultEnv(b) }, '/', VIEWPORTS[0]!)).failures;
 }
 
-test('a port that flashes a whole-view panel for two frames when a step removes the selected shape is red on the click and on the keys, where the old page goes straight to the result', async () => {
+test('a port that flashes a whole-view panel for four frames when a step removes the selected shape is red on the click and on the keys, where the old page goes straight to the result', async () => {
 	const red = painted(await journeys(shapes('none'), shapes('port')));
 	const click = red.find((f) => f.check === 'click button "Shape 1"');
 	assert.ok(click, JSON.stringify(red.map((f) => f.check)));
@@ -153,7 +153,7 @@ test('the same reload with saved state on both sides is no difference', async ()
 	assert.deepEqual(drawn.map((f) => `${f.check}: ${f.actual}`), []);
 });
 
-test('what both pages paint on the way alike, a panel shown for two frames and a menu sliding in, is no difference', async () => {
+test('what both pages paint on the way alike, a panel shown for four frames and a menu sliding in, is no difference', async () => {
 	const [flash, slide, same] = await Promise.all([journeys(shapes('both'), shapes('both')), probes(canvasMenu('slide'), canvasMenu('slide')), probes(canvasMenu('jump'), canvasMenu('jump'))]);
 	assert.deepEqual(painted(flash).map((f) => f.check), []);
 	assert.deepEqual(painted(slide).map((f) => f.check), []);

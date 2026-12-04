@@ -14,6 +14,7 @@ export interface Jumped {
 export interface Flashes {
 	readonly flashed: readonly Flashed[];
 	readonly jumped: readonly Jumped[];
+	readonly glimpses?: readonly { readonly at: Box; readonly to?: Box }[];
 }
 
 export const PAINTED = 'painted on the way';
@@ -36,14 +37,18 @@ export function armFlashes(): void {
 	}
 	const whole = counted <= 20_000;
 	const roots = new Set<Element>();
+	const glimpsed = new Map<Element, Box[]>();
 	const take = (records: MutationRecord[]) => {
+		const fresh = new Set<Element>();
 		for (const r of records) {
-			if (roots.size >= 200) return;
-			if (r.type === 'childList') for (const n of r.addedNodes) n instanceof Element && roots.add(n);
-			else if (whole && r.target instanceof Element && !r.attributeName?.startsWith('data-markless-migrate')) roots.add(r.target);
+			if (roots.size >= 200) break;
+			if (r.type === 'childList') for (const n of r.addedNodes) n instanceof Element && fresh.add(n);
+			else if (whole && r.target instanceof Element && !r.attributeName?.startsWith('data-markless-migrate')) fresh.add(r.target);
 		}
+		for (const el of fresh) roots.add(el);
+		for (const [el, box] of shownParts(fresh)) if (glimpsed.size < 400) (glimpsed.get(el) ?? glimpsed.set(el, []).get(el)!).push(box);
 	};
-	const observer = new MutationObserver(take);
+	const observer = new MutationObserver((records) => take(records));
 	observer.observe(document, { subtree: true, childList: true, attributes: true });
 	const shownBox = (el: Element): Box | undefined => {
 		if (!el.isConnected || !el.checkVisibility(SHOWN)) return undefined;
@@ -58,10 +63,10 @@ export function armFlashes(): void {
 		if (right <= left || bottom <= top || (right - left) * (bottom - top) < min) return undefined;
 		return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
 	};
-	const shownParts = () => {
+	const shownParts = (from: Iterable<Element> = roots) => {
 		const out = new Map<Element, Box>();
 		let visited = 0;
-		for (const root of roots) {
+		for (const root of from) {
 			const queue = [root];
 			for (let at = 0; at < queue.length && visited < 600; at++) {
 				const el = queue[at]!;
@@ -122,9 +127,14 @@ export function armFlashes(): void {
 			const from = to && !scrolled.moved ? s.boxes.find((b) => elsewhere(b, to)) : undefined;
 			if (to && from) jumped.set(el, { what: what(el, s.text), from, to });
 		}
+		const glimpses: { at: Box; to?: Box }[] = [];
+		for (const el of new Set([...seen.keys(), ...glimpsed.keys()])) {
+			const to = now.get(el);
+			for (const at of [...(seen.get(el)?.boxes ?? []), ...(glimpsed.get(el) ?? [])]) if (glimpses.length < 40 && (!to || elsewhere(at, to))) glimpses.push(to ? { at, to } : { at });
+		}
 		const outermost = <T>(found: Map<Element, T>) => [...found].filter(([el]) => ![...found.keys()].some((other) => other !== el && other.contains(el))).map(([, v]) => v);
 		const size = (b: Box) => b.width * b.height;
-		return { flashed: outermost(flashed).sort((a, b) => size(b.box) - size(a.box)).slice(0, 6), jumped: outermost(jumped).sort((a, b) => size(b.to) - size(a.to)).slice(0, 6) };
+		return { glimpses, flashed: outermost(flashed).sort((a, b) => size(b.box) - size(a.box)).slice(0, 6), jumped: outermost(jumped).sort((a, b) => size(b.to) - size(a.to)).slice(0, 6) };
 	};
 	g.__markless_migrate_flashes__ = { read, stop };
 }
@@ -144,8 +154,8 @@ const boxAt = (b: Box) => `(${b.x}, ${b.y}) ${b.width}x${b.height}`;
 export function newInBetween(olds: readonly (Flashes | undefined)[], next: Flashes | undefined): string[] {
 	if (!next || !olds.length || olds.some((o) => !o)) return [];
 	const old = olds as readonly Flashes[];
-	const flashed = next.flashed.filter((f) => !old.some((o) => o.flashed.some((x) => covered(f.box, x.box) >= 0.5)));
-	const jumped = next.jumped.filter((j) => !old.some((o) => o.jumped.some((x) => covered(j.to, x.to) >= 0.5)));
+	const flashed = next.flashed.filter((f) => !old.some((o) => o.flashed.some((x) => covered(f.box, x.box) >= 0.5) || o.glimpses?.some((x) => covered(f.box, x.at) >= 0.5)));
+	const jumped = next.jumped.filter((j) => !old.some((o) => o.jumped.some((x) => covered(j.to, x.to) >= 0.5) || o.glimpses?.some((x) => x.to && covered(j.to, x.to) >= 0.5)));
 	return [...flashed.map((f) => `${f.what} shown at ${boxAt(f.box)} and gone at the result`), ...jumped.map((j) => `${j.what} painted at ${boxAt(j.from)} before it settles at ${boxAt(j.to)}`)];
 }
 
