@@ -220,6 +220,10 @@ const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	'rectangle drawn, Help opened and closed by Escape': [tool('rectangle'), drag(300, 300, 450, 420), key('Escape'), key('?'), key('Escape')],
 	'rectangle drawn, the Library sidebar opened and closed': [tool('rectangle'), drag(300, 300, 450, 420), (page) => press(page, 'button.sidebar-trigger__label-element'), (page) => press(page, '[data-testid="sidebar-close"]')],
 	[`${PHONE}a rectangle by touch, then a reload`]: [tap('[data-testid="toolbar-rectangle"]'), touchDrag(100, 350, 250, 500), reload],
+	'two shapes, the minimap opened': [tool('rectangle'), drag(300, 200, 500, 350), tool('ellipse'), drag(700, 400, 900, 600), key('Escape'), (page) => press(page, '[data-testid="button-minimap"]')],
+	'two shapes, the minimap opened, the view panned by the wheel': [tool('rectangle'), drag(300, 200, 500, 350), tool('ellipse'), drag(700, 400, 900, 600), key('Escape'), (page) => press(page, '[data-testid="button-minimap"]'), move(640, 300), (page) => page.mouse.wheel(0, 300)],
+	'two shapes, the minimap opened, dragged inside it': [tool('rectangle'), drag(300, 200, 500, 350), tool('ellipse'), drag(700, 400, 900, 600), key('Escape'), (page) => press(page, '[data-testid="button-minimap"]'), drag(116, 696, 46, 636)],
+	'the minimap from the context menu, in dark mode': [tool('rectangle'), drag(300, 200, 500, 350), key('Escape'), key('Alt+Shift+d'), rightClick(700, 300), contextItem('minimap')],
 	'rectangle drawn, Backspace deletes it': [tool('rectangle'), drag(300, 300, 450, 420), key('Backspace')],
 	'rectangle drawn, Delete deletes it': [tool('rectangle'), drag(300, 300, 450, 420), key('Delete')],
 	'two rectangles, the second deleted with Backspace': [tool('rectangle'), drag(300, 300, 450, 420), tool('rectangle'), drag(600, 300, 750, 420), key('Backspace')],
@@ -251,7 +255,11 @@ async function canvases(page: Page): Promise<Record<string, Buffer>> {
 		const preview = document.querySelector<HTMLCanvasElement>('.ImageExportModal__preview__canvas canvas');
 		return preview ? { ...found, preview: preview.toDataURL('image/png') } : found;
 	});
-	return Object.fromEntries(Object.entries(urls).map(([kind, url]) => [kind, Buffer.from(url.split(',')[1]!, 'base64')]));
+	const shots: Record<string, Buffer> = Object.fromEntries(Object.entries(urls).map(([kind, url]) => [kind, Buffer.from(url.split(',')[1]!, 'base64')]));
+	// The original draws its minimap in a worker (an OffscreenCanvas the page cannot read back): it is compared as it shows.
+	const minimap = page.locator('.minimap').locator('visible=true').first();
+	if (await minimap.count()) shots.minimap = await minimap.screenshot();
+	return shots;
 }
 
 function differ(a: Buffer, b: Buffer): number {
@@ -316,7 +324,7 @@ for (const [name, steps] of Object.entries(JOURNEYS)) {
 	const phone = name.startsWith(PHONE);
 	const old = await run(oldUrl, steps, phone, shots ? join(out, `${slug}-original.png`) : undefined);
 	const port = await run(newUrl, steps, phone, shots ? join(out, `${slug}-port.png`) : undefined);
-	const diffs = ['static', 'interactive'].map((kind) => differ(old.canvases[kind]!, port.canvases[kind]!));
+	const diffs = ['static', 'interactive', ...(old.canvases.minimap || port.canvases.minimap ? ['minimap'] : [])].map((kind) => (old.canvases[kind] && port.canvases[kind] ? differ(old.canvases[kind]!, port.canvases[kind]!) : Number.POSITIVE_INFINITY));
 	const preview = old.canvases.preview || port.canvases.preview ? (old.canvases.preview && port.canvases.preview ? differ(old.canvases.preview, port.canvases.preview) : 'missing') : null;
 	const strip = (s: string | null) => JSON.stringify(canonicalIds(JSON.parse(s ?? '[]') as Record<string, unknown>[]).map(({ id, updated, ...rest }) => rest));
 	const stored = strip(old.storage) === strip(port.storage) ? 'same' : `differs (${storedFields(old.storage, port.storage)})`;
@@ -325,7 +333,8 @@ for (const [name, steps] of Object.entries(JOURNEYS)) {
 	const missing = `${old.missing}/${port.missing}`;
 	const shownPreview = preview === null ? '' : `, export preview ${preview}`;
 	rows.push(`| ${name} | ${diffs[0]} | ${diffs[1]}${shownPreview} | ${stored} | ${missing} | ${frames} |`);
-	console.log(`${name}: static ${diffs[0]}, interactive ${diffs[1]}${shownPreview}, stored elements ${stored}, controls missing (original/port) ${missing}, frames ${frames}`);
+	const shownMinimap = diffs[2] === undefined ? '' : `, minimap ${diffs[2]}`;
+	console.log(`${name}: static ${diffs[0]}, interactive ${diffs[1]}${shownMinimap}${shownPreview}, stored elements ${stored}, controls missing (original/port) ${missing}, frames ${frames}`);
 	if (diffs.some((d) => d !== 0)) {
 		await writeFile(join(out, `${slug}-static-original.png`), old.canvases.static!);
 		await writeFile(join(out, `${slug}-static-port.png`), port.canvases.static!);

@@ -59,6 +59,8 @@ export { Renderer } from '../../vendor/excalidraw/packages/excalidraw/scene/Rend
 export { EraserTrail } from '../../vendor/excalidraw/packages/excalidraw/eraser/index.ts';
 export { AppFonts } from '../../vendor/excalidraw/packages/excalidraw/components/App.fonts.ts';
 export { default as rough } from 'roughjs/bin/rough';
+export { AppStateObserver } from '../../vendor/excalidraw/packages/excalidraw/components/AppStateObserver.ts';
+export { MinimapController } from '../../vendor/excalidraw/packages/excalidraw/components/Minimap/minimap-controller.chunk.ts';
 export { actionToggleGridMode } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleGridMode.tsx';
 export { actionToggleObjectsSnapMode } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleObjectsSnapMode.tsx';
 export { actionToggleArrowBinding } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleArrowBinding.tsx';

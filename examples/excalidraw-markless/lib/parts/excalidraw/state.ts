@@ -44,7 +44,7 @@ export const ENGINE_NAMES = [
 	'getFormFactor', 'loadDesktopUIModePreference', 'MQ_RIGHT_SIDEBAR_MIN_WIDTH',
 	'getColorNameAndShadeFromColor', 'DEFAULT_ELEMENT_STROKE_COLOR_INDEX', 'DEFAULT_ELEMENT_BACKGROUND_COLOR_INDEX', 'updateElbowArrowRoute', 'canHaveArrowheads', 'getArrowheadForPicker',
 	'actionToggleZenMode', 'actionToggleViewMode', 'actionToggleStats', 'actionFlipHorizontal', 'actionFlipVertical', 'actionSelectAll', 'actionCopyStyles', 'actionPasteStyles',
-	'actionToggleElementLock', 'actionUnlockAllElements', 'deburr', 'fuzzy', 'measureText', 'isElementCompletelyInViewport', 'FRAME_STYLE', 'lodashDebounce', 'isInteractive',
+	'actionToggleElementLock', 'actionUnlockAllElements', 'deburr', 'fuzzy', 'measureText', 'isElementCompletelyInViewport', 'FRAME_STYLE', 'lodashDebounce', 'isInteractive', 'AppStateObserver', 'MinimapController',
 	'newStickyNoteElement', 'getStickyNoteLayout', 'getStickyNoteMinSize', 'DEFAULT_STICKY_NOTE_SIZE',
 ] as const;
 
@@ -106,6 +106,10 @@ export interface Editor {
 	interactiveProps?: Readonly<Record<string, unknown>>;
 	/** The state and scene nonce of the last update the app reported (componentDidUpdate's onChange). */
 	updated?: { readonly state: AppState; readonly nonce: number | undefined };
+	/** AppStateObserver.flush with the state of the update before. */
+	flushState?: (previous: AppState) => void;
+	/** The state before the updates this frame has not flushed yet. */
+	unflushed?: AppState;
 	/** Set by the editor once saving starts: LocalData.save of the current scene. */
 	save?: () => void;
 	/** The property actions the panel runs (actionProperties' performs), by name. */

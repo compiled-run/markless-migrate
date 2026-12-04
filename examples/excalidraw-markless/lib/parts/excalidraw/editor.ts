@@ -1,5 +1,6 @@
 // Excalidraw's editor on its own React-free engine: what App.tsx does between the page's events and the engine (tools, pointer sessions, keys,
 // rendering), with each tool's glue in its own module. The engine is a module the site loads when the canvases are shown.
+import { minimapClick, showMinimap } from './minimap.ts';
 import type { Part } from '../index.ts';
 import { arrangeActions, arrangeForButton, showArrange } from './arrange.ts';
 import { contextMenuClick, contextMenuPointerDown, followContextMenu, openContextMenu, pointerRemovedForMenu, resetMenuTimer, showContextMenu, touchDownForMenu, touchMovedForMenu } from './context-menu.ts';
@@ -312,6 +313,8 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 			// componentDidUpdate's onChange: once per update of the app's state or scene, not per frame drawn.
 			const nonce = ed.scene.getSceneNonce();
 			if (ed.state !== ed.updated?.state || nonce !== ed.updated.nonce) {
+				// AppStateObserver flushes after the update is on the page (componentDidUpdate): after this frame's writes.
+				if (ed.updated && !ed.unflushed) ed.unflushed = ed.updated.state;
 				ed.updated = { state: ed.state, nonce };
 				ed.save?.();
 				showFontRows(ed);
@@ -322,6 +325,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 				showFormFactor(ed);
 				showSidebarDock(ed);
 				showSidebar(ed);
+				showMinimap(ed);
 				showScrolledOutside(ed);
 				// An @if arm Markless rendered again holds its captured attributes: the tool's look is written again.
 				showTool(ed);
@@ -338,11 +342,18 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 				showFontPicks(ed);
 				showLink(ed);
 				followScene(ed);
+				const unflushed = ed.unflushed;
+				ed.unflushed = undefined;
+				if (unflushed) ed.flushState?.(unflushed);
 			});
 		},
 		toolChanged: () => showState(ed),
 	};
 	Object.defineProperty(host, 'state', { get: () => ed.state });
+	// App's appStateObserver: onStateChange's subscribers hear of an update's changed keys after it, as componentDidUpdate flushes it.
+	const observer = new e.AppStateObserver(() => ed.state);
+	host.onStateChange = observer.onStateChange;
+	ed.flushState = (previous) => observer.flush(previous);
 	// App's renderInteractiveSceneCallback: a throttled image cache refresh, with no image elements in this editor to refresh.
 	host.scheduleImageRefresh = e.throttle(() => {}, e.IMAGE_RENDER_TIMEOUT);
 	host.getEffectiveGridSize = () => (ed.state.gridModeEnabled ? ed.state.gridSize : null);
@@ -471,6 +482,7 @@ export function editor(load: () => Promise<Engine>): Part {
 			const popoverEditor = pageEditor(target);
 			if (popoverEditor && popoverToggleClick(popoverEditor, target)) return true;
 			if (popoverEditor && fontRowClick(popoverEditor, target)) return true;
+			if (popoverEditor && minimapClick(popoverEditor, target)) return true;
 			if (popoverEditor && popoverClick(popoverEditor, target)) return true;
 			const panelEditor = editorOf(target);
 			if (panelEditor && fontPickClick(panelEditor, target)) return true;

@@ -1,6 +1,7 @@
 // CommandPalette's commands without its React dialog: the commands it builds from the editor's actions and the app's own items, the
 // fuzzy filter over their haystacks, the categories in order and the selected row, given to the page's declared list by mmlist.
 // CommandPalette.tsx and its categories module render JSX and import styles, so the command table is copied out of them.
+import { toggleMinimap } from './minimap.ts';
 import { alignActionsPredicate, groupPredicate, ungroupPredicate } from './arrange.ts';
 import { copySelection, cut } from './clipboard.ts';
 import { closeDialog, openDialog, openSearch } from './dialogs.ts';
@@ -85,7 +86,7 @@ function actionCommands(): Spec[] {
 		ed(key('buttons.zenMode'), engine('actionToggleZenMode'), { viewMode: true, predicate: (e) => e.host.editorInterface.formFactor !== 'phone' }),
 		ed(key('labels.viewMode'), engine('actionToggleViewMode'), { viewMode: true }),
 		ed(key('labels.toggleGrid'), engine('actionToggleGridMode'), { viewMode: true, keywords: ['snap'] }),
-		ed(key('labels.minimap'), undefined, { viewMode: true, keywords: ['map', 'overview', 'navigator', 'navigation'] }),
+		ed(key('labels.minimap'), toggleMinimap, { viewMode: true, keywords: ['map', 'overview', 'navigator', 'navigation'] }),
 		ed(key('buttons.objectsSnapMode'), engine('actionToggleObjectsSnapMode'), { viewMode: false }),
 		ed(key('labels.showHints'), engine('actionToggleShowHints'), { viewMode: false, keywords: ['hint', 'hints', 'tip', 'tips'] }),
 		ed(key('welcomeScreen.defaults.helpHint'), (e) => openDialog(e, 'help'), { viewMode: true }),

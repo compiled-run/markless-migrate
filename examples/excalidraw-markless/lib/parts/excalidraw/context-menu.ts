@@ -1,6 +1,7 @@
 // App.tsx's context menu: openContextMenu for the element or canvas under the pointer, the touch long-press that opens it, and ContextMenu's
 // items. The menu is the page's declared state for its type, captured with the items its capture showed: an item whose predicate fails is
 // hidden, a label or check that follows the state is written, and a press closes the menu before the item's action runs.
+import { toggleMinimap } from './minimap.ts';
 import { copySelection, cut, pasteFromSystem } from './clipboard.ts';
 import { openLink } from './hyperlink.ts';
 import { runAction, type Action } from './menus.ts';
@@ -47,7 +48,7 @@ const ITEMS: Readonly<Record<string, Item>> = {
 	zenMode: { ...preference('actionToggleZenMode'), predicate: (ed) => ed.host.editorInterface.formFactor !== 'phone' },
 	viewMode: preference('actionToggleViewMode'),
 	stats: preference('actionToggleStats'),
-	minimap: { checked: (ed) => ed.state.minimapEnabled === true },
+	minimap: { checked: (ed) => ed.state.minimapEnabled === true, run: toggleMinimap },
 	copyStyles: { run: action('actionCopyStyles') },
 	pasteStyles: { run: action('actionPasteStyles') },
 	sendBackward: { run: property('sendBackward'), predicate: (ed) => ed.host.editorInterface.formFactor === 'desktop' },
