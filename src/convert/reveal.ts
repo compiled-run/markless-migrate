@@ -72,7 +72,7 @@ export interface Reveal {
 }
 
 /** A state that inserts markup: a declared state by name, or the choice a control makes (a tool of a palette, by signature at load). */
-export type StateOwner = { readonly state: string } | { readonly control: { readonly sig: string; readonly nth: number } };
+export type StateOwner = { readonly state: string } | { readonly control: { readonly sig: string; readonly nth: number }; readonly viewport?: string };
 
 /** An element inside what a state inserted: the element at load it went into, which of its children holds it, and the path below that child. */
 export interface InsideAt {

@@ -196,7 +196,8 @@ A state only the phone layout reaches (a popover of the phone's own toolbar) nam
 points in that viewport's pixels, and what it changes is bound where the port writes the elements it changed: inside the
 phone copy (`data-mm-media="(max-width: ...)"`) for markup only the phone shows, on the page's own element for markup both
 widths show. Its `state(false)` and `mmstate` name are the page's like any other's; the part sets it on the phone only.
-Such a state neither continues from another (`after`), opens a popover first (`open`), nor is continued from. The
+Such a state continues from another (`after`) and opens a popover first (`open`) as a desktop state does, at its own
+viewport: a state it continues from is replayed there too, and a control it names is the phone page's. The
 controls inside what it inserts are used with it on at the phone's size, as a desktop state's are at the desktop's. It
 costs one page load at the phone's size, like a desktop state.
 

@@ -47,15 +47,15 @@ function choiceOf(groups: readonly ToggleGroup[], control: { readonly sig: strin
 }
 
 /** The dependents a state's markup is recorded in, each with the state key holding that state's markup. */
-function dependentsIn(owner: StateOwner, groups: readonly ToggleGroup[], states: readonly CapturedState[]): { dependent: Dependent; key: string }[] {
+function dependentsIn(owner: StateOwner, groups: readonly ToggleGroup[], states: readonly CapturedState[], phone: readonly ToggleGroup[] = []): { dependent: Dependent; key: string }[] {
 	if ('state' in owner) return (states.find((s) => s.name === owner.state)?.dependents ?? []).filter((d) => !d.inLayer).map((dependent) => ({ dependent, key: 'on' }));
-	const choice = choiceOf(groups, owner.control);
+	const choice = choiceOf(owner.viewport ? phone : groups, owner.control);
 	return choice ? (choice.group.dependents ?? []).map((dependent) => ({ dependent, key: choice.key })) : [];
 }
 
 /** The markup the owner inserted as the child `child` of the dependent `holder`; undefined when that child is one the page loaded with. */
-export function insertedMarkup(owner: StateOwner, holder: { readonly sig: string; readonly nth: number }, child: number, groups: readonly ToggleGroup[], states: readonly CapturedState[]): string | undefined {
-	const found = dependentsIn(owner, groups, states).find(({ dependent }) => dependent.sig === holder.sig && dependent.nth === holder.nth && !dependent.inside);
+export function insertedMarkup(owner: StateOwner, holder: { readonly sig: string; readonly nth: number }, child: number, groups: readonly ToggleGroup[], states: readonly CapturedState[], phone: readonly ToggleGroup[] = []): string | undefined {
+	const found = dependentsIn(owner, groups, states, phone).find(({ dependent }) => dependent.sig === holder.sig && dependent.nth === holder.nth && !dependent.inside);
 	const held = found?.dependent.states[found.key]?.held?.[child];
 	return typeof held === 'string' ? held : undefined;
 }
@@ -284,10 +284,10 @@ export interface InsideChange {
 }
 
 /** Marks every copy of inserted markup: a captured control with its layer's key (data-mm-key), a continuing state's change with data-mm-inside. */
-export function markInserted(groups: readonly ToggleGroup[], states: readonly CapturedState[], reveals: readonly Reveal[], notes: string[]): { groups: ToggleGroup[]; states: CapturedState[]; changes: Map<string, InsideChange> } {
+export function markInserted(groups: readonly ToggleGroup[], states: readonly CapturedState[], reveals: readonly Reveal[], notes: string[], phone: readonly ToggleGroup[] = []): { groups: ToggleGroup[]; states: CapturedState[]; phone: ToggleGroup[]; changes: Map<string, InsideChange> } {
 	const marks = new Map<string, Mark[]>();
 	const add = (owner: StateOwner, at: InsideAt, name: string, value: string) => {
-		const html = insertedMarkup(owner, at.holder, at.child, groups, states);
+		const html = insertedMarkup(owner, at.holder, at.child, groups, states, phone);
 		if (html === undefined) return notes.push(`${ownerId(owner)} inserted nothing at ${at.holder.sig}#${at.holder.nth} child ${at.child}, where ${name}="${value}" was captured`);
 		(marks.get(html) ?? marks.set(html, []).get(html)!).push({ path: at.path, tag: at.tag, name, value });
 	};
@@ -302,13 +302,15 @@ export function markInserted(groups: readonly ToggleGroup[], states: readonly Ca
 			add(s.after!, dependent.inside, 'data-mm-inside', id);
 		});
 	}
-	if (!marks.size) return { groups: [...groups], states: [...states], changes };
+	if (!marks.size) return { groups: [...groups], states: [...states], phone: [...phone], changes };
 	const done = new Map<string, string>();
 	const mark = (html: string) => (marks.has(html) ? (done.get(html) ?? done.set(html, marked(html, marks.get(html)!, notes)).get(html)!) : html);
 	const withMarks = (d: Dependent): Dependent => (d.inside || !Object.values(d.states).some((st) => st.held?.some((h) => typeof h === 'string' && marks.has(h))) ? d : { ...d, states: Object.fromEntries(Object.entries(d.states).map(([k, st]) => [k, st.held ? { ...st, held: st.held.map((h) => (typeof h === 'string' ? mark(h) : h)) } : st])) });
+	const marking = (g: ToggleGroup) => (g.dependents ? { ...g, dependents: g.dependents.map(withMarks) } : g);
 	return {
-		groups: groups.map((g) => (g.dependents ? { ...g, dependents: g.dependents.map(withMarks) } : g)),
+		groups: groups.map(marking),
 		states: states.map((s) => ({ ...s, dependents: s.dependents.map(withMarks) })),
+		phone: phone.map(marking),
 		changes,
 	};
 }
@@ -325,15 +327,16 @@ export interface PopoverMark {
 }
 
 /** What each declared state that opens a popover changes inside it, by the key of each reveal that captured that popover. */
-export function popoverChanges(groups: readonly ToggleGroup[], states: readonly CapturedState[], reveals: readonly Reveal[], notes: string[]): { marks: Map<string, PopoverMark[]>; changes: Map<string, InsideChange> } {
+export function popoverChanges(groups: readonly ToggleGroup[], states: readonly CapturedState[], reveals: readonly Reveal[], notes: string[], phone: readonly ToggleGroup[] = []): { marks: Map<string, PopoverMark[]>; changes: Map<string, InsideChange> } {
 	const marks = new Map<string, PopoverMark[]>();
 	const changes = new Map<string, InsideChange>();
-	const markup = (owner: StateOwner, at: InsideAt) => insertedMarkup(owner, at.holder, at.child, groups, states);
+	const markup = (owner: StateOwner, at: InsideAt) => insertedMarkup(owner, at.holder, at.child, groups, states, phone);
 	for (const s of states) {
 		const opened = s.opened;
 		if (!opened || !s.dependents.some((d) => d.inLayer)) continue;
 		const keys = reveals
 			.filter((r) => {
+				if (r.viewport !== viewportOf(s).name) return false;
 				if ('control' in opened) return !r.within && r.sig === opened.control.sig && (r.nth ?? 0) === opened.control.nth;
 				if (!r.within || !s.after || r.within.at.tag !== opened.at.tag || r.within.at.path.join() !== opened.at.path.join()) return false;
 				const html = markup(s.after, opened.at);

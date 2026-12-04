@@ -442,7 +442,7 @@ export class DeclaredStatePlan {
 	}
 	private readonly named = new Map<string, Map<string, string>>();
 
-	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number, viewport?: string) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined, inserted: (html: string) => string = emit, holders: readonly { readonly sig: string; readonly nth: number }[] = []): number {
+	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number, viewport?: string) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined, inserted: (html: string) => string = emit, holders: readonly { readonly sig: string; readonly nth: number; readonly viewport?: string | undefined }[] = []): number {
 		const named: { name: string; v: string }[] = [];
 		const declare: string[] = [];
 		const vars = this.names(route, states);
@@ -503,7 +503,7 @@ export class DeclaredStatePlan {
 		for (const [el, attrs] of attrArms) touch(el, { declare, omit: [...attrs.keys()], extra: [...attrs].map(([a, { base, arms }]) => `${a}={${arms.reduceRight((rest, [w, x]) => `${w} ? ${value(x)} : ${rest}`, value(base))}}`) });
 		for (const [el, { base, arms }] of innerArms) touch(el, { declare, children: arms.reduceRight((rest, [w, html]) => `@if (${w}) { <>${emit(html)}</> } @else { ${rest} }`, `<>${emit(base)}</>`) });
 		for (const h of holders) {
-			const el = locate(h.sig, h.nth);
+			const el = locate(h.sig, h.nth, h.viewport);
 			if (el) touch(el, { declare });
 		}
 		const sets = named.map(({ name, v }) => `if (name === ${lit(name)}) ${v} = on;`).join(' ');

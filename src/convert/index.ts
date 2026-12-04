@@ -2259,7 +2259,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const declaredStates = new DeclaredStatePlan();
 	const editsOf = (route: string): typeof popoverEdits => {
 		const notes: string[] = [];
-		const { marks, changes } = popoverChanges(toggled.get(route) ?? [], declaredRead.get(route) ?? [], revealed.get(route) ?? [], notes);
+		const { marks, changes } = popoverChanges(toggled.get(route) ?? [], declaredRead.get(route) ?? [], revealed.get(route) ?? [], notes, phoneToggled.get(route));
 		for (const line of notes) log(`  ${route}: ${line}`);
 		if (!marks.size) return undefined;
 		const kids = new Map<Element, Binding>();
@@ -2524,8 +2524,9 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const insideChanges = new Map<string, ReadonlyMap<string, InsideChange>>();
 	for (const route of prepared.keys()) {
 		const notes: string[] = [];
-		const marked = markInserted(toggled.get(route) ?? [], declaredRead.get(route) ?? [], (withinRead.get(route) ?? []).map((r) => ({ ...r, key: withinAliases.get(route)?.get(r.key) ?? r.key })), notes);
+		const marked = markInserted(toggled.get(route) ?? [], declaredRead.get(route) ?? [], (withinRead.get(route) ?? []).map((r) => ({ ...r, key: withinAliases.get(route)?.get(r.key) ?? r.key })), notes, phoneToggled.get(route));
 		if (toggled.has(route)) toggled.set(route, marked.groups);
+		if (phoneToggled.has(route)) phoneToggled.set(route, marked.phone);
 		if (declaredRead.has(route)) declaredRead.set(route, marked.states);
 		if (marked.changes.size) insideChanges.set(route, marked.changes);
 		for (const line of notes) log(`  ${route}: ${line}`);
@@ -2577,7 +2578,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		templatePorts.plan('toggle');
 	}
 	let declaredCount = 0;
-	for (const [route, p] of prepared) declaredCount += declaredStates.add(route, p.root, declaredRead.get(route) ?? [], viewportLocator(p), emitHtml, (el) => mergeBindings(checkables.bind(el), switchPlan.bind(el)), emitInserted(route), [...(insideChanges.get(route)?.values() ?? [])].map((c) => c.dependent.inside!.holder));
+	for (const [route, p] of prepared) declaredCount += declaredStates.add(route, p.root, declaredRead.get(route) ?? [], viewportLocator(p), emitHtml, (el) => mergeBindings(checkables.bind(el), switchPlan.bind(el)), emitInserted(route), [...(insideChanges.get(route)?.values() ?? [])].map((c) => ({ ...c.dependent.inside!.holder, viewport: declaredRead.get(route)?.find((s) => s.name === c.state)?.viewport })));
 	for (const line of declaredStates.notes) log(`  ${line}`);
 	if (declaredCount) log(`declared states on Markless state: ${declaredCount}`);
 	const charts = new ChartPlan();
