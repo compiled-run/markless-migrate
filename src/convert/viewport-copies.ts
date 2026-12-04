@@ -9,10 +9,9 @@ import { loadPage } from '../check/infrastructure.ts';
 import { VIEWPORTS, type Viewport } from '../check/types.ts';
 import { captureEnv } from './capture-env.ts';
 import { parseFragment } from 'parse5';
-import { attr, body, childrenOf, isElement, parseDocument, setAttr, walk, type Document, type Element } from './dom.ts';
+import { attr, body, childrenOf, elementChildren, isElement, parseDocument, setAttr, walk, type Document, type Element } from './dom.ts';
 import { renameAuthorIds } from './layer-ids.ts';
 import { writeRecording } from './recording-file.ts';
-import type { Binding } from './tsrx.ts';
 
 const desktopName = VIEWPORTS.find((v) => !v.isMobile)!.name;
 const phoneName = VIEWPORTS.find((v) => v.isMobile)!.name;
@@ -240,16 +239,9 @@ export function copyCss(desktopFrom: number): string {
 }
 
 const inCopy = new WeakSet<Element>();
-const twins = new WeakMap<Element, Element>();
 
 /** Whether the element was written from the phone document: convert's locators find the desktop element a capture names. */
 export const inPhoneCopy = (el: Element): boolean => inCopy.has(el);
-
-/** The desktop element whose bindings an element of a phone copy takes: the same control in the desktop document. */
-export const twinOf = (el: Element): Element | undefined => twins.get(el);
-
-// What names one control alike in both documents: its signature, accessible name and form identity.
-const controlKey = (el: Element) => [sigOf(el), attr(el, 'role'), attr(el, 'aria-label'), attr(el, 'title'), attr(el, 'name'), attr(el, 'type'), attr(el, 'value')].join('\u0001');
 
 /**
  * Writes the phone document's own subtrees into the desktop one (`root`, the desktop body as parsed) where they mounted,
@@ -272,23 +264,9 @@ export function writeCopies(root: Element, diff: ViewportDiff, desktopFrom: numb
 			used.add(name);
 			rename.set(id, name);
 		}
-	const desktopKeys = new Map<string, Element[]>();
-	const own = new Set(diff.desktop.flatMap((d) => [...walk(d)]));
-	for (const el of [...own, ...[...walk(root)].filter((x) => !own.has(x))]) {
-		const k = controlKey(el);
-		(desktopKeys.get(k) ?? desktopKeys.set(k, []).get(k)!).push(el);
-	}
-	const seen = new Map<string, number>();
 	for (const { node, parent, before } of diff.phone) {
 		const els = [...walk(node)];
-		for (const el of els) {
-			inCopy.add(el);
-			const k = controlKey(el);
-			const n = seen.get(k) ?? 0;
-			seen.set(k, n + 1);
-			const twin = desktopKeys.get(k)?.[n];
-			if (twin) twins.set(el, twin);
-		}
+		for (const el of els) inCopy.add(el);
 		renameAuthorIds(els, rename);
 		setAttr(node, COPY_MEDIA, media.phone);
 		const kids = childrenOf(parent);
@@ -300,25 +278,38 @@ export function writeCopies(root: Element, diff: ViewportDiff, desktopFrom: numb
 }
 
 /** Whether the phone's settled document holds a subtree the desktop one lacks: the routes whose breakpoint is learned. */
-export function viewportsDiffer(settled: Readonly<Record<string, string>>): boolean {
+export const viewportsDiffer = (settled: Readonly<Record<string, string>>): boolean => phoneOwnPaths(settled).length > 0;
+
+/** Where in the phone's settled document (element child indices from its body) each subtree only it holds is. */
+export function phoneOwnPaths(settled: Readonly<Record<string, string>>): number[][] {
 	const desktop = settled[desktopName];
 	const phone = settled[phoneName];
-	if (desktop === undefined || phone === undefined || desktop === phone) return false;
-	return viewportDiff(body(parseDocument(desktop)), body(parseDocument(phone))).phone.length > 0;
+	if (desktop === undefined || phone === undefined || desktop === phone) return [];
+	const root = body(parseDocument(phone));
+	return viewportDiff(body(parseDocument(desktop)), root).phone.map(({ node }) => {
+		const path: number[] = [];
+		for (let el = node; el !== root; el = el.parentNode as Element) path.unshift(elementChildren(el.parentNode as Element).indexOf(el));
+		return path;
+	});
 }
+
+/** Whether a control's path lies inside one of the phone's own subtrees. */
+export const underPaths = (paths: readonly (readonly number[])[], path: readonly number[]): boolean => paths.some((p) => p.length <= path.length && p.every((v, i) => path[i] === v));
 
 export interface PhoneCopies {
 	readonly write: () => string | undefined;
 	readonly phone: Element;
 	readonly desktopOf: (el: Element) => Element | undefined;
+	/** The top elements of the subtrees only the phone document holds, the copies `write` puts in. */
+	readonly own: readonly Element[];
 }
 
 /**
  * The phone document's own subtrees for the desktop document `doc` a page is written from, read before anything changes
  * that document; `write` puts them in. Nothing when the breakpoint is unknown or the documents show the same subtrees.
  * `layers` is the markup reveals recorded: what a control shows is its layer's, never a copy. `phone` is the phone
- * document's body, whose elements `desktopOf` maps to the element the port writes for them: a copy's own, or the
- * desktop element it pairs with.
+ * document's body, whose elements `desktopOf` maps to the element the port writes for them, before and after `write`:
+ * a copy's own, or the desktop element it pairs with.
  */
 export function phoneCopies(doc: Document, settled: Readonly<Record<string, string>>, breakpoint: Breakpoint | undefined, layers: readonly string[]): PhoneCopies | undefined {
 	const phone = settled[phoneName];
@@ -330,15 +321,9 @@ export function phoneCopies(doc: Document, settled: Readonly<Record<string, stri
 	const desktopOf = new Map<Element, Element>();
 	const diff = viewportDiff(root, phoneRoot, (el) => shown.has(layerKey(el)), (b, a) => desktopOf.set(b, a));
 	if (!diff.phone.length) return undefined;
-	return { write: () => writeCopies(root, diff, from), phone: phoneRoot, desktopOf: (el) => (inCopy.has(el) ? el : desktopOf.get(el)) };
+	const own = new Set(diff.phone.flatMap(({ node }) => [...walk(node)]));
+	return { write: () => writeCopies(root, diff, from), phone: phoneRoot, desktopOf: (el) => (own.has(el) ? el : desktopOf.get(el)), own: diff.phone.map(({ node }) => node) };
 }
 
 // A layer's markup as the phone page shows it: its element tree and its signature, so a look-alike top element is not it.
 const layerKey = (el: Element) => `${shapeOf(el)}|${sigOf(el)}`;
-
-/** What a binding writes on the element's own attributes and the state it declares: what a twin in a phone copy takes. */
-export function attributeBinding(b: Binding | undefined): Binding | undefined {
-	if (!b) return undefined;
-	const { expressions, extra, omit, declare } = b;
-	return { ...(expressions ? { expressions } : {}), ...(extra ? { extra } : {}), ...(omit ? { omit } : {}), ...(declare ? { declare } : {}) };
-}

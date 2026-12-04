@@ -8,7 +8,7 @@ import { finishAnimations } from '../check/capture.ts';
 import { loadPage } from '../check/infrastructure.ts';
 import { documentWords, newWords } from './reached-words.ts';
 import { LATE_MARKS_MS, type InsideAt } from './reveal.ts';
-import { VIEWPORTS } from '../check/types.ts';
+import { VIEWPORTS, type Viewport } from '../check/types.ts';
 import { attr, elementChildren, setAttr, walk, type Element as Tree } from './dom.ts';
 import { writeRecording } from './recording-file.ts';
 
@@ -377,11 +377,11 @@ const settled = (attrs: Readonly<Record<string, string>>) => JSON.stringify(Obje
 const same = (a: ToggleState, b: ToggleState) => a.inner === b.inner && settled(a.attrs) === settled(b.attrs);
 
 /**
- * Uses every in-place control of a route on the desktop viewport and records each state it shows, first waiting until
- * the controls are as `settled` (the route's settled desktop document) shows them. Cached by route.
+ * Uses every in-place control of a route at `viewport` (the desktop's by default) and records each state it shows, first
+ * waiting until the controls are as `settled` (the route's settled document at that viewport) shows them. Cached by route and viewport.
  */
-export async function captureToggles(browser: Browser, origin: string, route: string, dir: string, settled?: string): Promise<ToggleCapture> {
-	const file = join(dir, `${key(route)}.json`);
+export async function captureToggles(browser: Browser, origin: string, route: string, dir: string, settled?: string, viewport: Viewport = VIEWPORTS[0]!): Promise<ToggleCapture> {
+	const file = join(dir, `${key(viewport === VIEWPORTS[0] ? route : `${viewport.name}:${route}`)}.json`);
 	const cached = await readFile(file, 'utf8').then((text) => JSON.parse(text) as ToggleCapture, () => undefined);
 	// Stored before an unrestored control failed its route, such a control was kept among the skips.
 	if (cached && cached.route === route && !cached.skipped.some((s) => s.endsWith(UNRESTORED))) return cached;
@@ -395,7 +395,7 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 		for (const w of await documentWords(page).catch(() => [])) seen.add(w);
 		return failed;
 	};
-	const { context, page } = await openPage(browser, captureEnv(origin), VIEWPORTS[0]!);
+	const { context, page } = await openPage(browser, captureEnv(origin), viewport);
 	try {
 		await loadPage(page, new URL(route, origin).href);
 		await page.waitForTimeout(300);
