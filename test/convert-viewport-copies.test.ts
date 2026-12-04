@@ -80,7 +80,7 @@ const STATES: DeclaredState[] = [
 // A list of rows shown at load in markup both layouts share.
 const LISTS: DeclaredList[] = [{ name: 'notes', container: '.notes', row: '.note', key: 'title', fields: { title: { text: '.title' } } }];
 
-async function convertApp(origin: string, name: string, states: readonly DeclaredState[] = STATES, routes: readonly string[] = ['/'], lists: readonly DeclaredList[] = LISTS): Promise<{ app: string; page: string; css: string; components: Map<string, string> }> {
+async function convertApp(origin: string, name: string, states: readonly DeclaredState[] = STATES, routes: readonly string[] = ['/'], lists: readonly DeclaredList[] = LISTS): Promise<{ app: string; page: string; css: string; components: Map<string, string>; lines: string[] }> {
 	const app = await mkdtemp(join(tmpdir(), name));
 	await mkdir(join(app, '.migrate'), { recursive: true });
 	await mkdir(join(app, 'lib', 'site'), { recursive: true });
@@ -89,7 +89,8 @@ async function convertApp(origin: string, name: string, states: readonly Declare
 	await writeFile(join(app, '.migrate', 'inventory.json'), JSON.stringify({ origin, routes: routes.map((route) => ({ route, status: 200 })) }));
 	await writeFile(join(app, 'package.json'), JSON.stringify({ name, private: true, type: 'module', dependencies: {} }));
 	await writeFile(join(app, '.migrate', 'libraries.json'), JSON.stringify({ libraries: [] }));
-	const report = await convert({ old: origin, app, only: [...routes] });
+	const lines: string[] = [];
+	const report = await convert({ old: origin, app, only: [...routes], log: (line) => lines.push(line) });
 	const out = await readFile(join(app, report.routes.find((r) => r.route === '/')!.page), 'utf8');
 	const css: string[] = [];
 	const read = async (dir: string): Promise<void> => {
@@ -101,7 +102,7 @@ async function convertApp(origin: string, name: string, states: readonly Declare
 	await read(join(app, 'public'));
 	const components = new Map<string, string>();
 	for (const entry of await readdir(join(app, 'components', 'converted'), { recursive: true }).catch((): string[] => [])) if (entry.endsWith('.tsrx')) components.set(entry, await readFile(join(app, 'components', 'converted', entry), 'utf8'));
-	return { app, page: out, css: css.join('\n'), components };
+	return { app, page: out, css: css.join('\n'), components, lines };
 }
 
 let server: Server;
@@ -109,11 +110,12 @@ let app: string;
 let out: string;
 let css: string;
 let written: string;
+let lines: string[];
 before(async () => {
 	const served = await serve(page(true));
 	server = served.server;
 	let components: Map<string, string>;
-	({ app, page: out, css, components } = await convertApp(served.origin, 'viewport-copies-'));
+	({ app, page: out, css, components, lines } = await convertApp(served.origin, 'viewport-copies-'));
 	written = [out, ...components.values()].join('\n');
 });
 after(async () => {
@@ -159,7 +161,7 @@ test('a control only the phone copy holds is used at the phone width and opens i
 	const trigger = /<button type="button" class="phone-menu"[^>]*>/.exec(out)?.[0];
 	assert.ok(trigger, out);
 	const key = /data-mm-key="([^"]+)"/.exec(trigger)?.[1];
-	assert.ok(key, `the phone menu button names the layer it opens: ${trigger}`);
+	assert.ok(key, `the phone menu button names the layer it opens: ${trigger}\n${lines.join('\n')}`);
 	assert.match(written, new RegExp(`<div role="menu" class="menu-popup" hidden data-mm-layer=${JSON.stringify(key)} data-mm-viewport="mobile">`), written);
 });
 
@@ -167,7 +169,7 @@ test("a control inside what a phone state inserts is used with that state on at 
 	const pick = /<button[^>]*class="pick"[^>]*>Colour<\/button>/.exec(out)?.[0];
 	assert.ok(pick, out);
 	const key = /data-mm-key="([^"]+)"/.exec(pick)?.[1];
-	assert.ok(key, `the picker button inside the phone state names its layer: ${pick}`);
+	assert.ok(key, `the picker button inside the phone state names its layer: ${pick}\n${lines.join('\n')}`);
 	assert.match(written, new RegExp(`<div role="dialog" class="picker" hidden data-mm-layer=${JSON.stringify(key)} data-mm-viewport="mobile">`), written);
 });
 
