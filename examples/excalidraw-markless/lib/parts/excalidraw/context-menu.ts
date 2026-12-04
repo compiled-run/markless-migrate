@@ -1,22 +1,82 @@
-// App.tsx's context menu as far as its state goes: openContextMenu for the element or canvas under the pointer, and the touch long-press
-// (maybeOpenContextMenuAfterPointerDownOnTouchDevices) that opens it. The menu is the page's declared state for its type.
+// App.tsx's context menu: openContextMenu for the element or canvas under the pointer, the touch long-press that opens it, and ContextMenu's
+// items. The menu is the page's declared state for its type, captured with the items its capture showed: an item whose predicate fails is
+// hidden, a label or check that follows the state is written, and a press closes the menu before the item's action runs.
+import { copySelection, cut, pasteFromSystem } from './clipboard.ts';
+import { openLink } from './hyperlink.ts';
+import { runAction, type Action } from './menus.ts';
 import { hitsCommonBounds } from './selection.ts';
-import { coords, elementsAt, hitThreshold, select, setState, showDeclared, type Editor, type El } from './state.ts';
+import { coords, elementsAt, hitThreshold, select, setState, showDeclared, type Editor, type El, type Engine } from './state.ts';
 
 const STATES = { canvas: 'canvas-context-menu-open', element: 'shape-context-menu-open' } as const;
+const POPOVER = '.popover.context-menu-popover';
+const POPOVER_CONTAINER_GAP = 10;
 
 // Which menu the app's contextMenu is: its items (getContextMenuItems) are the page's, so the state keeps none.
 const menuType = new WeakMap<Editor, keyof typeof STATES>();
+// The contextMenu objects whose menu was placed and focused once it showed.
+const placed = new WeakSet<object>();
 // App.tsx's module-level touchTimeout and invalidateContextMenu.
 let touchTimeout = 0;
 let invalidated = false;
 
-/** getElementAtPosition with preferSelected: of several hit, the topmost selected one. */
+interface Item {
+	readonly run?: (ed: Editor) => void;
+	readonly predicate?: (ed: Editor) => boolean;
+	readonly label?: (ed: Editor) => string;
+	readonly checked?: (ed: Editor) => boolean;
+}
+
+const selected = (ed: Editor): El[] => ed.scene.getSelectedElements(ed.state);
+const action = (name: keyof Engine) => (ed: Editor) => runAction(ed, ed.e[name] as Action);
+const property = (name: string) => (ed: Editor) => runAction(ed, ed.properties[name]!);
+const preference = (name: keyof Engine): Item => ({ run: action(name), checked: (ed) => (ed.e[name] as Action).checked?.(ed.state) === true });
+
+/** The items getContextMenuItems lists, by action name, as far as this editor runs them; the others close the menu and do nothing. */
+const ITEMS: Readonly<Record<string, Item>> = {
+	paste: { run: (ed) => void pasteFromSystem(ed) },
+	cut: { run: (ed) => cut(ed, null) },
+	copy: { run: copySelection },
+	copyAsPng: { predicate: (ed) => ed.scene.getNonDeletedElements().length > 0 },
+	copyAsSvg: { predicate: (ed) => ed.scene.getNonDeletedElements().length > 0 },
+	selectAll: { run: action('actionSelectAll') },
+	unlockAllElements: { run: action('actionUnlockAllElements'), predicate: (ed) => selected(ed).length === 0 && ed.scene.getNonDeletedElements().some((el: El) => el.locked) },
+	gridMode: preference('actionToggleGridMode'),
+	objectsSnapMode: preference('actionToggleObjectsSnapMode'),
+	arrowBinding: preference('actionToggleArrowBinding'),
+	midpointSnapping: preference('actionToggleMidpointSnapping'),
+	zenMode: { ...preference('actionToggleZenMode'), predicate: (ed) => ed.host.editorInterface.formFactor !== 'phone' },
+	viewMode: preference('actionToggleViewMode'),
+	stats: preference('actionToggleStats'),
+	minimap: { checked: (ed) => ed.state.minimapEnabled === true },
+	copyStyles: { run: action('actionCopyStyles') },
+	pasteStyles: { run: action('actionPasteStyles') },
+	sendBackward: { run: property('sendBackward'), predicate: (ed) => ed.host.editorInterface.formFactor === 'desktop' },
+	bringForward: { run: property('bringForward'), predicate: (ed) => ed.host.editorInterface.formFactor === 'desktop' },
+	sendToBack: { run: property('sendToBack'), predicate: (ed) => ed.host.editorInterface.formFactor === 'desktop' },
+	bringToFront: { run: property('bringToFront'), predicate: (ed) => ed.host.editorInterface.formFactor === 'desktop' },
+	flipHorizontal: { run: action('actionFlipHorizontal') },
+	flipVertical: { run: action('actionFlipVertical') },
+	hyperlink: {
+		run: (ed) => void openLink(ed),
+		predicate: (ed) => selected(ed).length === 1,
+		label: (ed) => ed.e.t(selected(ed)[0]?.link ? 'labels.link.edit' : 'labels.link.create'),
+	},
+	copyElementLink: { predicate: (ed) => selected(ed).length === 1 || (selected(ed).length > 1 && Object.keys(ed.state.selectedGroupIds).length > 0) },
+	duplicateSelection: { run: property('duplicateSelection') },
+	toggleElementLock: {
+		run: action('actionToggleElementLock'),
+		predicate: (ed) => selected(ed).length > 0 && !selected(ed).some((el: El) => el.locked && el.frameId),
+		label: (ed) => ed.e.t(ed.scene.getSelectedElements({ selectedElementIds: ed.state.selectedElementIds, includeBoundTextElement: false }).every((el: El) => !el.locked) ? 'labels.elementLock.lock' : 'labels.elementLock.unlock'),
+	},
+	deleteSelectedElements: { run: (ed) => ed.deleteSelection() },
+};
+
+/** getElementAtPosition with preferSelected and includeLockedElements: of several hit, the topmost selected one. */
 function elementForMenu(ed: Editor, x: number, y: number): El | null {
-	const all = elementsAt(ed, x, y);
+	const all = elementsAt(ed, x, y, false, true);
 	if (all.length > 1) {
-		const selected = [...all].reverse().find((el) => ed.state.selectedElementIds[el.id]);
-		if (selected) return selected;
+		const chosen = [...all].reverse().find((el) => ed.state.selectedElementIds[el.id]);
+		if (chosen) return chosen;
 		const top = all[all.length - 1];
 		return ed.e.hitElementItself({ point: ed.e.pointFrom(x, y), element: top, threshold: hitThreshold(ed, top) / 2, elementsMap: ed.scene.getNonDeletedElementsMap(), frameNameBound: null }) ? top : all[all.length - 2];
 	}
@@ -38,10 +98,89 @@ export function openContextMenu(ed: Editor, pointer: { clientX: number; clientY:
 	ed.repaint();
 }
 
-/** The declared context menu state for the menu the app has open, the other one off. */
+/** ContextMenu's onClose: the menu gone and the container focused. */
+export function closeContextMenu(ed: Editor): void {
+	if (!ed.state.contextMenu) return;
+	setState(ed, { contextMenu: null });
+	showContextMenu(ed);
+	ed.container.focus();
+	ed.repaint();
+}
+
+const menuOf = (ed: Editor): HTMLElement | null => (ed.state.contextMenu ? ed.container.querySelector<HTMLElement>(POPOVER) : null);
+
+/** The declared context menu state for the menu the app has open, the other one off; once shown, its items and its place. */
 export function showContextMenu(ed: Editor): void {
 	const open = ed.state.contextMenu ? menuType.get(ed) : undefined;
 	for (const [type, name] of Object.entries(STATES)) showDeclared(ed, name, type === open);
+	const menu = menuOf(ed);
+	if (!menu) return;
+	showItems(ed, menu);
+	if (!placed.has(ed.state.contextMenu)) {
+		placed.add(ed.state.contextMenu);
+		place(ed, menu);
+		// Popover focuses itself when nothing inside it has the focus.
+		if (!menu.contains(document.activeElement)) menu.focus();
+	}
+}
+
+/** ContextMenu's filteredItems: each captured item shown while its predicate holds, a separator only right after a shown item. */
+function showItems(ed: Editor, menu: HTMLElement): void {
+	const rows = [...menu.querySelectorAll<HTMLElement>(':scope > ul > li, :scope > ul > hr')];
+	let previousShown: 'item' | 'separator' | null = null;
+	for (const row of rows) {
+		if (row.tagName === 'HR') {
+			const shown = previousShown === 'item';
+			row.hidden = !shown;
+			if (shown) previousShown = 'separator';
+			continue;
+		}
+		const item = ITEMS[row.getAttribute('data-testid') ?? ''];
+		const shown = item?.predicate?.(ed) !== false;
+		row.hidden = !shown;
+		if (!shown) continue;
+		previousShown = 'item';
+		const label = item?.label?.(ed);
+		// The captured label's text node carries the label, so no node is replaced.
+		const text = row.querySelector('.context-menu-item__label')?.firstChild;
+		if (label !== undefined && text?.nodeType === Node.TEXT_NODE && (text as Text).data !== label) (text as Text).data = label;
+		if (item?.checked) row.querySelector('.context-menu-item')?.classList.toggle('checkmark', item.checked(ed));
+	}
+}
+
+/** Popover's fitInViewport: at the pointer, kept 10 px inside the editor. */
+function place(ed: Editor, menu: HTMLElement): void {
+	const { top, left } = ed.state.contextMenu;
+	const viewportWidth = ed.state.width ?? window.innerWidth;
+	const viewportHeight = ed.state.height ?? window.innerHeight;
+	menu.style.removeProperty('width');
+	menu.style.removeProperty('height');
+	menu.style.removeProperty('overflow-x');
+	menu.style.removeProperty('overflow-y');
+	const { width, height } = menu.getBoundingClientRect();
+	const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+	const maxWidth = Math.max(0, viewportWidth - POPOVER_CONTAINER_GAP * 2);
+	if (width >= maxWidth) Object.assign(menu.style, { width: `${maxWidth}px`, left: `${POPOVER_CONTAINER_GAP}px`, overflowX: 'scroll' });
+	else menu.style.left = `${clamp(left, POPOVER_CONTAINER_GAP, viewportWidth - POPOVER_CONTAINER_GAP - width)}px`;
+	const maxHeight = Math.max(0, viewportHeight - POPOVER_CONTAINER_GAP * 2);
+	if (height >= maxHeight) Object.assign(menu.style, { height: `${maxHeight}px`, top: `${POPOVER_CONTAINER_GAP}px`, overflowY: 'scroll' });
+	else menu.style.top = `${clamp(top, POPOVER_CONTAINER_GAP, viewportHeight - POPOVER_CONTAINER_GAP - height)}px`;
+}
+
+/** A press on an item: the menu closes, then the item's action runs (ContextMenu's onClose callback). */
+export function contextMenuClick(ed: Editor, target: Element): boolean {
+	const row = target.closest(`${POPOVER} li[data-testid]`);
+	if (!row || !ed.state.contextMenu) return false;
+	const item = ITEMS[row.getAttribute('data-testid')!];
+	closeContextMenu(ed);
+	item?.run?.(ed);
+	return true;
+}
+
+/** Popover's onCloseRequest: a press anywhere outside the menu closes it. */
+export function contextMenuPointerDown(ed: Editor, target: EventTarget | null): void {
+	const menu = menuOf(ed);
+	if (menu && !(target instanceof Node && menu.contains(target))) closeContextMenu(ed);
 }
 
 /** maybeOpenContextMenuAfterPointerDownOnTouchDevices: a touch held still opens the menu at the first touch; a second touch cancels it. */

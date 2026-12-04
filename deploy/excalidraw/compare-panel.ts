@@ -34,8 +34,10 @@ const FREEZE = () => {
 
 type Step = (page: Page) => Promise<void>;
 const PANEL = '.selected-shape-actions';
+// The port writes the phone layout's toolbar and menu button too, hidden at this width: a control is the one shown.
+const press = (page: Page, selector: string) => page.locator(selector).locator('visible=true').first().click();
 const key = (k: string): Step => (page) => page.keyboard.press(k);
-const tool = (name: string): Step => (page) => page.click(`[data-testid="toolbar-${name}"]`);
+const tool = (name: string): Step => (page) => press(page, `[data-testid="toolbar-${name}"]`);
 const pick = (color: string): Step => (page) => page.click(`${PANEL} [data-testid="color-top-pick-${color}"]`);
 const fill = (style: string): Step => (page) => page.click(`${PANEL} [data-testid="fill-${style}"]`);
 const radio = (name: string, i: number): Step => (page) => page.locator(`${PANEL} input[type="radio"][name="${name}"]`).nth(i).locator('xpath=..').click();
@@ -49,23 +51,23 @@ const drag = (x0: number, y0: number, x1: number, y1: number): Step => async (pa
 const action = (label: string): Step => (page) => page.click(`${PANEL} button[aria-label="${label}"]`);
 const layer = (i: number): Step => (page) => page.locator(`${PANEL} .zIndexButton`).nth(i).click();
 const menuItem = (testId: string): Step => async (page) => {
-	await page.click('[data-testid="main-menu-trigger"]');
-	await page.click(`[data-testid="${testId}"]`);
+	await press(page, '[data-testid="main-menu-trigger"]');
+	await press(page, `[data-testid="${testId}"]`);
 };
 const preference = (label: string): Step => async (page) => {
-	await page.click('[data-testid="main-menu-trigger"]');
+	await press(page, '[data-testid="main-menu-trigger"]');
 	await page.click('.dropdown-menu__submenu-trigger');
 	await page.locator('.excalidraw-main-menu-preferences-submenu [role="menuitem"]').filter({ hasText: label }).first().click();
 	await page.keyboard.press('Escape');
 };
 const canvasColour = (hex: string): Step => async (page) => {
-	await page.click('[data-testid="main-menu-trigger"]');
+	await press(page, '[data-testid="main-menu-trigger"]');
 	await page.click('[aria-label="Canvas background"][data-openpopup="canvasBackground"]');
 	await page.locator('input.color-picker-input[aria-label="Canvas background"]').fill(hex);
 };
 const zoomItem = (testId: string): Step => async (page) => {
-	await page.click('[data-testid="zoom-menu-trigger"]');
-	await page.click(`[data-testid="${testId}"]`);
+	await press(page, '[data-testid="zoom-menu-trigger"]');
+	await press(page, `[data-testid="${testId}"]`);
 };
 const type = (text: string): Step => (page) => page.keyboard.type(text);
 const move = (x: number, y: number): Step => (page) => page.mouse.move(x, y);
@@ -94,6 +96,9 @@ const hold = (x: number, y: number): Step => async (page) => {
 };
 const tap = (selector: string): Step => (page) => page.locator(selector).locator('visible=true').first().tap();
 const tapAt = (x: number, y: number): Step => (page) => page.touchscreen.tap(x, y);
+const rightClick = (x: number, y: number): Step => (page) => page.mouse.click(x, y, { button: 'right' });
+const contextItem = (testId: string): Step => (page) => page.click(`.context-menu [data-testid="${testId}"]`);
+const shade = (i: number): Step => (page) => page.locator('.color-picker-content--default.shades > button:visible').nth(i).click();
 
 const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	'rectangle panel open, every property set, no drawing': [tool('rectangle'), pick('#e03131'), pick('#ffc9c9'), radio('stroke-width', 2), radio('strokeStyle', 1), radio('sloppiness', 0), radio('edges', 0), opacity(60)],
@@ -128,13 +133,13 @@ const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	'help dialog from the menu, then Escape': [menuItem('help-menu-item'), key('Escape')],
 	'help dialog from ?, then a press on the backdrop': [key('Shift+Slash'), click(20, 400)],
 	'export image dialog from the main menu': [menuItem('image-export-button')],
-	'main menu open': [(page) => page.click('[data-testid="main-menu-trigger"]')],
-	'Preferences submenu open': [(page) => page.click('[data-testid="main-menu-trigger"]'), (page) => page.click('.dropdown-menu__submenu-trigger')],
+	'main menu open': [(page) => press(page, '[data-testid="main-menu-trigger"]')],
+	'Preferences submenu open': [(page) => press(page, '[data-testid="main-menu-trigger"]'), (page) => page.click('.dropdown-menu__submenu-trigger')],
 	'Preferences, Toggle grid, then a rectangle off the grid': [preference('Toggle grid'), tool('rectangle'), drag(403, 297, 617, 463)],
-	'canvas background colour picker open': [(page) => page.click('[data-testid="main-menu-trigger"]'), (page) => page.click('[aria-label="Canvas background"][data-openpopup="canvasBackground"]')],
+	'canvas background colour picker open': [(page) => press(page, '[data-testid="main-menu-trigger"]'), (page) => page.click('[aria-label="Canvas background"][data-openpopup="canvasBackground"]')],
 	'canvas background typed as ffd8a8, then a rectangle': [canvasColour('ffd8a8'), key('Escape'), key('Escape'), tool('rectangle'), drag(400, 300, 640, 480)],
 	'zoom menu, Zoom in, then a rectangle': [zoomItem('zoom-menu-zoomIn'), tool('rectangle'), drag(400, 300, 640, 480)],
-	'More tools open': [(page) => page.click('[title="More tools"]')],
+	'More tools open': [(page) => press(page, '[title="More tools"]')],
 	'three shapes box-selected, Align left from the panel': [...THREE, action('Align left')],
 	'three shapes box-selected, Center vertically from the panel': [...THREE, action('Center vertically')],
 	'three shapes box-selected, Distribute horizontally from the panel': [...THREE, action('Distribute horizontally')],
@@ -184,6 +189,21 @@ const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	[`${PHONE}a rectangle, then pinched to zoom in`]: [key('r'), touchDrag(240, 300, 370, 450), touches([{ x: 270, y: 400 }, { x: 340, y: 400 }], [{ x: 240, y: 400 }, { x: 370, y: 400 }])],
 	[`${PHONE}a rectangle, Escape, then a long press on its edge`]: [key('r'), touchDrag(240, 300, 370, 450), key('Escape'), hold(240, 380)],
 	[`${PHONE}a rectangle, then two fingers pan`]: [key('r'), touchDrag(240, 300, 370, 450), touches([{ x: 270, y: 500 }, { x: 340, y: 500 }], [{ x: 270, y: 600 }, { x: 340, y: 600 }])],
+	'canvas right-click, context menu open': [rightClick(700, 300)],
+	'canvas right-click, Toggle grid from the context menu': [rightClick(700, 300), contextItem('gridMode')],
+	'rectangle drawn, right-click on its edge, Duplicate': [tool('rectangle'), drag(300, 450, 500, 600), click(1000, 700), rightClick(300, 525), contextItem('duplicateSelection')],
+	'rectangle drawn, right-click on its edge, Delete': [tool('rectangle'), drag(300, 450, 500, 600), rightClick(300, 525), contextItem('deleteSelectedElements')],
+	'rectangle drawn, right-click on its edge, Escape': [tool('rectangle'), drag(300, 450, 500, 600), rightClick(300, 525), key('Escape')],
+	'rectangle drawn, background picker, red, its darkest shade': [tool('rectangle'), drag(300, 450, 500, 600), (page) => page.click(`${PANEL} button[data-openpopup="elementBackground"]`), (page) => page.locator('.color-picker-content [data-testid="color-red"]:visible').first().click(), shade(4)],
+	'rectangle drawn, stroke picker, blue, its lightest shade': [tool('rectangle'), drag(300, 450, 500, 600), (page) => page.click(`${PANEL} button[data-openpopup="elementStroke"]`), (page) => page.locator('.color-picker-content [data-testid="color-blue"]:visible').first().click(), shade(0)],
+	'command palette, "rect" typed, Enter, a rectangle drawn': [key('ControlOrMeta+/'), type('rect'), key('Enter'), drag(400, 300, 640, 480)],
+	'command palette, Dark mode clicked': [key('ControlOrMeta+/'), (page) => page.locator('.command-item').filter({ hasText: 'Dark mode' }).first().click()],
+	'two texts, Find on canvas, "hel" typed': [tool('text'), click(500, 400), type('Hello world'), key('Escape'), tool('text'), click(500, 550), type('Say hello'), key('Escape'), menuItem('search-menu-button'), type('hel'), (page) => page.waitForTimeout(500)],
+	'two texts, Find on canvas, "hel", the second result clicked': [tool('text'), click(500, 400), type('Hello world'), key('Escape'), tool('text'), click(500, 550), type('Say hello'), key('Escape'), menuItem('search-menu-button'), type('hel'), (page) => page.waitForTimeout(500), (page) => page.locator('.layer-ui__result-item').nth(1).click()],
+	[`${PHONE}tap Rectangle, tap Diamond, a diamond by touch`]: [tap('[data-testid="toolbar-rectangle"]'), tap('.tool-popover-content [data-testid="toolbar-diamond"]'), touchDrag(240, 300, 370, 450)],
+	[`${PHONE}tap Arrow, tap Line, a line by touch`]: [tap('[data-testid="toolbar-arrow"]'), tap('.tool-popover-content [data-testid="toolbar-line"]'), touchDrag(240, 350, 370, 420)],
+	[`${PHONE}tap Rectangle, a rectangle, tap Selection, tap it`]: [tap('[data-testid="toolbar-rectangle"]'), touchDrag(240, 300, 370, 450), tap('[data-testid="toolbar-selection"]'), tapAt(240, 380)],
+	[`${PHONE}More tools tapped open`]: [tap('[title="More tools"]')],
 	'two rectangles, settings kept for the second': [tool('rectangle'), pick('#e03131'), radio('stroke-width', 2), drag(300, 200, 500, 350), tool('rectangle'), drag(700, 300, 900, 500)],
 };
 

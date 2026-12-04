@@ -1,6 +1,8 @@
 // The dialogs App.tsx opens through appState.openDialog, as convert recorded them for the declared states of lib/site/states.json;
 // Modal and Dialog's own behaviour: Escape or a press on the backdrop closes, focus moves in on open and goes back on close.
 import { runAction } from './menus.ts';
+import { paletteKey, startPalette } from './palette.ts';
+import { startSearch, stopSearch } from './search.ts';
 import { setState, showDeclared, type Editor, type El } from './state.ts';
 
 /** openDialog's name (and the clear-canvas confirmation, an atom upstream) -> the declared state that shows that dialog. */
@@ -16,6 +18,7 @@ export function openDialog(ed: Editor, name: string): void {
 	if (!declared) return;
 	if (ed.state.openDialog?.name) closeDialog(ed, false);
 	returnTo.set(ed, document.activeElement);
+	if (name === 'commandPalette') startPalette(ed);
 	setState(ed, { openDialog: { name }, openMenu: null });
 	showDeclared(ed, declared, true);
 	// Dialog's effect once its island mounts: the first focusable other than the close button, else the first.
@@ -76,16 +79,26 @@ export function showSidebarDock(ed: Editor): void {
 	for (const wrapper of ed.container.querySelectorAll<HTMLElement>('.layer-ui__wrapper')) wrapper.style.width = fits ? 'calc(100% - var(--right-sidebar-width))' : '';
 }
 
-/** DefaultItems' SearchMenu item: the default sidebar opened on its search tab (docked, as the canvas can fit it); its close button closes it. */
-function sidebarClick(ed: Editor, target: Element): { readonly close: boolean } | undefined {
+/** The default sidebar opened on its search tab (docked, as the canvas can fit it), or closed. */
+function showSearch(ed: Editor, open: boolean): void {
 	const { e } = ed;
-	const open = target.closest('[data-testid="search-menu-button"]') !== null;
-	if (!open && !target.closest('.default-sidebar [data-testid="sidebar-close"]')) return undefined;
+	if (open) startSearch(ed);
+	else stopSearch(ed);
 	setState(ed, { openSidebar: open ? { name: e.DEFAULT_SIDEBAR.name, tab: e.CANVAS_SEARCH_TAB } : null, openMenu: null });
 	showDeclared(ed, SEARCH, open);
 	if (open) requestAnimationFrame(() => document.querySelector<HTMLElement>('.default-sidebar input')?.focus());
 	else ed.container.focus();
 	ed.repaint();
+}
+
+/** actionToggleSearchMenu from the command palette. */
+export const openSearch = (ed: Editor): void => showSearch(ed, true);
+
+/** DefaultItems' SearchMenu item opens the search sidebar; its close button closes it. */
+function sidebarClick(ed: Editor, target: Element): { readonly close: boolean } | undefined {
+	const open = target.closest('[data-testid="search-menu-button"]') !== null;
+	if (!open && !target.closest('.default-sidebar [data-testid="sidebar-close"]')) return undefined;
+	showSearch(ed, open);
 	return { close: true };
 }
 
@@ -126,8 +139,14 @@ export function dialogClick(ed: Editor, target: Element): { readonly close: bool
 export function dialogKey(ed: Editor, event: KeyboardEvent): boolean {
 	const { KEYS } = ed.e;
 	const cmd = event[KEYS.CTRL_OR_CMD as 'metaKey'];
+	if (paletteKey(ed, event)) return true;
 	if (ed.state.openDialog?.name && event.key === 'Escape') {
 		closeDialog(ed);
+		return true;
+	}
+	// SearchMenu's window keydown: Escape closes the search sidebar while no dialog or popup is open.
+	if (event.key === 'Escape' && ed.state.openSidebar?.tab === ed.e.CANVAS_SEARCH_TAB && !ed.state.openPopup) {
+		showSearch(ed, false);
 		return true;
 	}
 	if (!event.altKey && cmd && ((event.shiftKey && event.key.toLowerCase() === KEYS.P) || event.key === KEYS.SLASH)) {

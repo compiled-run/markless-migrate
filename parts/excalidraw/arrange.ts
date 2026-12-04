@@ -6,7 +6,7 @@ import type { AppState, Editor, El, Engine } from './state.ts';
 const PANEL = '.selected-shape-actions';
 
 /** actionAlign's alignActionsPredicate. */
-const alignActionsPredicate = (e: Engine, appState: AppState, app: El): boolean => {
+export const alignActionsPredicate = (e: Engine, appState: AppState, app: El): boolean => {
 	const selectedElements = app.scene.getSelectedElements(appState);
 	return e.getSelectedElementsByGroup(selectedElements, app.scene.getNonDeletedElementsMap(), appState).length > 1 && !selectedElements.some((el: El) => e.isFrameLikeElement(el));
 };
@@ -28,12 +28,12 @@ function allElementsInSameGroup(e: Engine, elements: readonly El[], editingGroup
 }
 
 /** actionGroup's enableActionGroup. */
-const groupPredicate = (e: Engine, appState: AppState, app: El): boolean => {
+export const groupPredicate = (e: Engine, appState: AppState, app: El): boolean => {
 	const selectedElements = app.scene.getSelectedElements({ selectedElementIds: appState.selectedElementIds, includeBoundTextElement: false });
 	return selectedElements.length >= 2 && !allElementsInSameGroup(e, selectedElements, appState.editingGroupId) && !e.frameAndChildrenSelectedTogether(selectedElements);
 };
 
-const ungroupPredicate = (e: Engine, appState: AppState): boolean => e.getSelectedGroupIds(appState).length > 0;
+export const ungroupPredicate = (e: Engine, appState: AppState): boolean => e.getSelectedGroupIds(appState).length > 0;
 
 export function arrangeActions(e: Engine): Readonly<Record<string, Action>> {
 	const { CaptureUpdateAction, KEYS, CODES } = e;

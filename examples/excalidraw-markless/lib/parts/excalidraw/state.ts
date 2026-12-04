@@ -43,6 +43,8 @@ export const ENGINE_NAMES = [
 	'setLanguage', 'getLanguage', 'languages', 'defaultLang', 'enLangData', 'languageDetector', 'getShortcutFromShortcutName', 'languageKeys',
 	'getFormFactor', 'loadDesktopUIModePreference', 'MQ_RIGHT_SIDEBAR_MIN_WIDTH',
 	'getColorNameAndShadeFromColor', 'DEFAULT_ELEMENT_STROKE_COLOR_INDEX', 'DEFAULT_ELEMENT_BACKGROUND_COLOR_INDEX', 'updateElbowArrowRoute', 'canHaveArrowheads', 'getArrowheadForPicker',
+	'actionToggleZenMode', 'actionToggleViewMode', 'actionToggleStats', 'actionFlipHorizontal', 'actionFlipVertical', 'actionSelectAll', 'actionCopyStyles', 'actionPasteStyles',
+	'actionToggleElementLock', 'actionUnlockAllElements', 'deburr', 'fuzzy', 'measureText', 'isElementCompletelyInViewport', 'FRAME_STYLE',
 ] as const;
 
 // The engine is Excalidraw's own TypeScript, typed in the port; here its values pass through untyped.
@@ -174,9 +176,9 @@ export function hitElement(ed: Editor, x: number, y: number, element: El): boole
 	return ed.e.hitElementItself({ point: ed.e.pointFrom(x, y), element, threshold: hitThreshold(ed, element), elementsMap: map, frameNameBound: null });
 }
 
-/** App.tsx's getElementsAtPosition (no frames, no locked elements; bound text only when asked for). */
-export const elementsAt = (ed: Editor, x: number, y: number, includeBoundText = false): El[] =>
-	ed.scene.getNonDeletedElements().filter((el: El) => !el.locked && (includeBoundText || !(ed.e.isTextElement(el) && el.containerId)) && hitElement(ed, x, y, el));
+/** App.tsx's getElementsAtPosition (no frames; locked elements and bound text only when asked for). */
+export const elementsAt = (ed: Editor, x: number, y: number, includeBoundText = false, includeLocked = false): El[] =>
+	ed.scene.getNonDeletedElements().filter((el: El) => (includeLocked || !el.locked) && (includeBoundText || !(ed.e.isTextElement(el) && el.containerId)) && hitElement(ed, x, y, el));
 
 /** App.tsx's getElementAtPosition. */
 export function elementAt(ed: Editor, x: number, y: number, all: El[] = elementsAt(ed, x, y)): El | null {

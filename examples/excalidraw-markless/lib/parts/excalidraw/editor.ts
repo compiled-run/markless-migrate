@@ -2,7 +2,7 @@
 // rendering), with each tool's glue in its own module. The engine is a module the site loads when the canvases are shown.
 import type { Part } from '../index.ts';
 import { arrangeActions, arrangeForButton, showArrange } from './arrange.ts';
-import { pointerRemovedForMenu, resetMenuTimer, showContextMenu, touchDownForMenu, touchMovedForMenu } from './context-menu.ts';
+import { contextMenuClick, contextMenuPointerDown, openContextMenu, pointerRemovedForMenu, resetMenuTimer, showContextMenu, touchDownForMenu, touchMovedForMenu } from './context-menu.ts';
 import { dialogClick, dialogKey, showSidebarDock } from './dialogs.ts';
 import { eraserDown } from './eraser.ts';
 import { applyForTool, keepCursor, setCursor } from './cursor.ts';
@@ -14,13 +14,16 @@ import { gestureDown, gestureMove, gestureUp, newGesture, touchEnd, touchStart }
 import { capture, commit, startHistory, travel } from './history.ts';
 import { cut, cutForKey, pasteShortcut, startClipboard } from './clipboard.ts';
 import { isLinkButton, linkForKey, linkKey, openLink, showLink } from './hyperlink.ts';
-import { panStart } from './hand.ts';
+import { consumesContextMenuEvent, panStart, startsPan } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
 import { actionForKey, extraToolsClick, fitForKey, followMainMenu, followPopups, menuClick, menuInput, runAction, showMenus, zoomToFit } from './menus.ts';
+import { paletteHover, paletteInput, palettePick, paletteKey } from './palette.ts';
 import { panelClick, panelInput, popoverClick, popoverInput, propertyActions, propertyForKey, selectionState, showProperties, showsFill } from './properties.ts';
+import { phoneCanvasDown, phoneExtraToolsClick, phoneMainMenuClick, phoneMenuChosen, phoneMenuKey, phoneMenuPointerDown, phoneToolClick, showPhone } from './phone.ts';
 import { layout, paint } from './render.ts';
 import { showHint } from './hints.ts';
 import { languageInput, startLanguage } from './i18n.ts';
+import { followScene, searchInput, searchKey, searchPick } from './search.ts';
 import { hitsCommonBounds, hoverCursor, selectionDown } from './selection.ts';
 import { createGeneric, dragGeneric, finishGeneric } from './shape.ts';
 import { coords, ENGINE_NAMES, gridSize, setState, showDeclared, type Editor, type Engine, type Press, type Session } from './state.ts';
@@ -66,18 +69,19 @@ function pressOf(ed: Editor, event: PointerEvent): Press {
 function pointerDown(ed: Editor, event: PointerEvent): boolean {
 	ed.endSession?.(event);
 	if (ed.state.contextMenu) setState(ed, { contextMenu: null });
+	phoneCanvasDown(ed);
 	gestureDown(ed, event);
 	touchDownForMenu(ed, event);
 	notePointerType(ed, event);
-	if (event.button !== 0) return false;
+	if (event.button !== 0 && !startsPan(ed, event)) return false;
 	// Not while two fingers are down: they zoom and pan.
 	if (ed.gesture.pointers.size > 1) return true;
 	if (ed.typing) ed.typing.submit();
-	const type = ed.state.activeTool.type;
-	if (type === 'hand') {
+	if (startsPan(ed, event)) {
 		panStart(ed, event);
 		return true;
 	}
+	const type = ed.state.activeTool.type;
 	ed.lastPointerDown = event;
 	const press = pressOf(ed, event);
 	setState(ed, { selectedElementsAreBeingDragged: false, cursorButton: 'down' });
@@ -198,6 +202,7 @@ function showSelection(ed: Editor): void {
 function keyDown(ed: Editor, event: KeyboardEvent): boolean {
 	const { e, state } = ed;
 	const key = event.key.toLowerCase();
+	if (phoneMenuKey(ed, event)) return true;
 	if (dialogKey(ed, event)) return true;
 	// The paste event that follows does the paste; the key only says whether it is plain.
 	if (event[e.KEYS.CTRL_OR_CMD as 'metaKey' | 'ctrlKey'] && key === e.KEYS.V) {
@@ -246,7 +251,7 @@ function keyDown(ed: Editor, event: KeyboardEvent): boolean {
 		if (state.activeTool.type === 'selection' && !state.selectedLinearElement && !e.isSomeElementSelected(ed.scene.getNonDeletedElements(), state)) return false;
 		const activeTool = TOOLS[state.activeTool.type]?.toggle ? e.updateActiveTool(state, { ...(state.activeTool.lastActiveTool || { type: 'selection' }), lastActiveTool: null }) : e.updateActiveTool(state, { type: 'selection' });
 		ed.store.scheduleAction(e.CaptureUpdateAction.IMMEDIATELY);
-		setState(ed, { activeEmbeddable: null, activeTool, editingGroupId: null, selectedElementIds: e.makeNextSelectedElementIds({}, state), selectedGroupIds: {}, selectedLinearElement: null, selectionElement: null, suggestedBinding: null, frameToHighlight: null });
+		setState(ed, { contextMenu: null, activeEmbeddable: null, activeTool, editingGroupId: null, selectedElementIds: e.makeNextSelectedElementIds({}, state), selectedGroupIds: {}, selectedLinearElement: null, selectionElement: null, suggestedBinding: null, frameToHighlight: null });
 		applyForTool(ed);
 		ed.toolChanged();
 		ed.repaint();
@@ -312,6 +317,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 				showScrolledOutside(ed);
 				// An @if arm Markless rendered again holds its captured attributes: the tool's look is written again.
 				showTool(ed);
+				showPhone(ed);
 				keepCursor(ed);
 				showHint(ed);
 				showZoom(ed);
@@ -323,6 +329,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 				showArrange(ed);
 				showFontPicks(ed);
 				showLink(ed);
+				followScene(ed);
 			});
 		},
 		toolChanged: () => showState(ed),
@@ -362,6 +369,16 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		gestureMove(ed, event);
 		hover(ed, event);
 	});
+	document.addEventListener('pointerdown', (event) => {
+		contextMenuPointerDown(ed, event.target);
+		phoneMenuPointerDown(ed, event.target);
+	});
+	// A declared list's row picked: its container answers the click or Enter with mmpick.
+	document.addEventListener('mmpick', (event) => {
+		const { name, key } = (event as CustomEvent<{ name: string; key: string }>).detail;
+		if (name === 'command-palette-results') palettePick(ed, key);
+		else if (name === 'find-on-canvas-results') searchPick(ed, key);
+	});
 	document.addEventListener('pointerup', (event) => {
 		pointerRemovedForMenu();
 		gestureUp(ed, event);
@@ -392,6 +409,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 /** What the page shows of the editor's state: the toolbar and cursor, the hint line, the zoom, the theme. */
 function showState(ed: Editor): void {
 	showTool(ed);
+	showPhone(ed);
 	showHint(ed);
 	showZoom(ed);
 	showTheme(ed);
@@ -433,6 +451,9 @@ export function editor(load: () => Promise<Engine>): Part {
 			void start(container, canvas, interactive, load);
 		},
 		click(target, event) {
+			const contextEditor = editorOf(target);
+			if (contextEditor && (contextMenuClick(contextEditor, target) || phoneToolClick(contextEditor, target) || phoneExtraToolsClick(contextEditor, target) || phoneMainMenuClick(contextEditor, target))) return true;
+			if (contextEditor) phoneMenuChosen(contextEditor, target);
 			const popoverEditor = pageEditor(target);
 			if (popoverEditor && popoverClick(popoverEditor, target)) return true;
 			const panelEditor = editorOf(target);
@@ -492,16 +513,34 @@ export function editor(load: () => Promise<Engine>): Part {
 		},
 		input(target) {
 			const ed = pageEditor(target);
-			return ed ? languageInput(ed, target) || popoverInput(ed, target) || panelInput(ed, target) || menuInput(ed, target) : false;
+			return ed ? languageInput(ed, target) || paletteInput(ed, target) || searchInput(ed, target) || popoverInput(ed, target) || panelInput(ed, target) || menuInput(ed, target) : false;
 		},
 		keydown(target, event) {
 			const linkEditor = editorOf(target);
 			if (linkEditor && linkKey(linkEditor, target, event)) return true;
+			if (linkEditor && searchKey(linkEditor, target, event)) return true;
 			const ed = target.closest('.Modal') ? pageEditor(target) : undefined;
+			if (ed && paletteKey(ed, event)) return true;
 			if (ed === undefined || event.key !== 'Escape' || !dialogKey(ed, event)) return false;
 			// Modal's handleKeydown: the Escape that closes it goes no further.
 			event.stopPropagation();
 			return true;
+		},
+		contextmenu(target, event) {
+			// ContextMenu's list keeps the browser's menu away; the canvas opens the app's (handleCanvasContextMenu).
+			if (target.closest('.context-menu')) {
+				event.preventDefault();
+				return true;
+			}
+			const ed = target.matches(INTERACTIVE) ? editorOf(target) : undefined;
+			if (!ed) return false;
+			event.preventDefault();
+			if (!consumesContextMenuEvent()) openContextMenu(ed, { clientX: event.clientX, clientY: event.clientY, button: event.button, pointerType: (event as PointerEvent).pointerType });
+			return true;
+		},
+		pointerover(target) {
+			const ed = pageEditor(target);
+			return ed ? paletteHover(ed, target) : false;
 		},
 		pointerdown(target, event) {
 			if (!target.matches(INTERACTIVE)) return false;

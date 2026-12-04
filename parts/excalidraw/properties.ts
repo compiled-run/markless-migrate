@@ -1,7 +1,7 @@
 // actionProperties.tsx without its React panels: each action's `perform` as upstream writes it, on the engine's functions, and the
 // captured panel's controls read as the value their PanelComponent passes, with the panel showing the state as it renders it.
 import { runAction, type Action } from './menus.ts';
-import type { AppState, Editor, El, Engine } from './state.ts';
+import { showDeclared, type AppState, type Editor, type El, type Engine } from './state.ts';
 
 const PANEL = '.selected-shape-actions';
 const PICK = '[data-testid^="color-top-pick-"]';
@@ -387,6 +387,9 @@ export function panelClick(ed: Editor, target: Element, event?: MouseEvent): boo
 // The popovers convert captured inside the panel: each is a layer keyed like its trigger, which says what it picks.
 const LAYER = '[data-mm-layer]';
 const PALETTE = '.color-picker-content--default:not(.shades) > button[data-testid^="color-"]';
+const SHADE = '.color-picker-content--default > button[aria-label="Shade"]';
+// The declared states that show a picker's row of shades (ShadeList for a palette colour), one per picker type.
+const SHADES: Readonly<Record<'strokeColor' | 'backgroundColor', string>> = { strokeColor: 'rectangle-selected-stroke-shades', backgroundColor: 'rectangle-selected-background-shades' };
 const HEX = 'input.color-picker-input';
 // getArrowheadOptions' visible section, in the picker's order.
 const ARROWHEADS = [null, 'arrow', 'triangle', 'triangle_outline'] as const;
@@ -407,6 +410,14 @@ function paletteColors(ed: Editor, property: 'strokeColor' | 'backgroundColor', 
 	return { keys, colors: keys.map((key) => (Array.isArray(palette[key]) ? palette[key][shade] : palette[key]) || 'transparent'), name: found?.colorName ?? null };
 }
 
+/** ShadeList's colours: the palette entry the current colour belongs to, with the shade it is, when that entry has shades. */
+function shadesOf(ed: Editor, property: 'strokeColor' | 'backgroundColor', current: string | null): { readonly name: string; readonly shade: number; readonly colors: readonly string[] } | null {
+	const { palette } = ed.e.resolveColorTarget(ed.state, ed.scene.getElementsIncludingDeleted(), property);
+	const found = ed.e.getColorNameAndShadeFromColor({ color: current || 'transparent', palette });
+	const colors = found && palette[found.colorName];
+	return found && Array.isArray(colors) ? { name: found.colorName, shade: found.shade, colors } : null;
+}
+
 /** The colour the panel shows for a picker (its PanelComponent's getFormValue). */
 function currentColor(ed: Editor, property: 'strokeColor' | 'backgroundColor'): string | null {
 	const { e, state } = ed;
@@ -425,6 +436,12 @@ export function popoverClick(ed: Editor, target: Element): boolean {
 	if (color && swatch) {
 		const { keys, colors } = paletteColors(ed, color.property, currentColor(ed, color.property));
 		const value = colors[keys.indexOf(swatch.getAttribute('data-testid')!.slice('color-'.length))];
+		if (value !== undefined) runAction(ed, ed.properties[color.action]!, { color: value });
+		return value !== undefined;
+	}
+	const shade = color && target.closest(SHADE);
+	if (color && shade) {
+		const value = shadesOf(ed, color.property, currentColor(ed, color.property))?.colors[[...shade.parentElement!.querySelectorAll(SHADE)].indexOf(shade)];
 		if (value !== undefined) runAction(ed, ed.properties[color.action]!, { color: value });
 		return value !== undefined;
 	}
@@ -472,6 +489,19 @@ function showPopovers(ed: Editor): void {
 				swatch.classList.toggle('has-outline', !e.isColorDark(value, 255));
 			}
 			for (const input of layer.querySelectorAll<HTMLInputElement>(HEX)) if (input !== document.activeElement && current) input.value = current.replace('#', '');
+			const shades = shadesOf(ed, color.property, current);
+			showDeclared(ed, SHADES[color.property], shades !== null);
+			if (shades) {
+				layer.querySelectorAll<HTMLElement>(SHADE).forEach((button, i) => {
+					const shadeColor = shades.colors[i];
+					if (shadeColor === undefined) return;
+					const display = e.applyDarkModeFilter(shadeColor, state.theme === e.THEME.DARK);
+					button.title = `${shades.name} - ${i + 1}`;
+					button.style.setProperty('--swatch-color', display);
+					button.classList.toggle('active', i === shades.shade);
+					button.querySelector<HTMLElement>('.color-picker__button__hotkey-label')?.style.setProperty('color', e.isColorDark(display) ? '#fff' : '#000');
+				});
+			}
 			continue;
 		}
 		const position = trigger?.getAttribute('aria-label');

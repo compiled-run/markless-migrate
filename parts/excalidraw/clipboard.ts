@@ -124,6 +124,26 @@ async function paste(ed: Editor, event: ClipboardEvent): Promise<void> {
 	event.preventDefault();
 }
 
+/** actionCopy from a menu: no copy event, so the copy goes through navigator.clipboard. */
+export function copySelection(ed: Editor): void {
+	void copy(ed, null).then((result) => syncActionResult(ed, result));
+}
+
+/** actionPaste: the system clipboard read (a refusal is left silent, as the action leaves it), then pasteFromClipboard with its text. */
+export async function pasteFromSystem(ed: Editor): Promise<void> {
+	let text: string;
+	try {
+		text = await navigator.clipboard.readText();
+	} catch (error) {
+		if ((error as Error).name === 'AbortError' || (error as Error).name === 'NotAllowedError') return;
+		syncActionResult(ed, { captureUpdate: ed.e.CaptureUpdateAction.EVENTUALLY, appState: { ...ed.state, errorMessage: ed.e.t('errors.asyncPasteFailedOnRead') } });
+		return;
+	}
+	const clipboardData = new DataTransfer();
+	clipboardData.setData(ed.e.MIME_TYPES.text, text);
+	await paste(ed, new ClipboardEvent('paste', { clipboardData }));
+}
+
 /** actionCut: the copy, then actionDeleteSelected. Its keyTest runs it on Cmd/Ctrl+X with no copy event, so the copy goes through navigator.clipboard. */
 export function cut(ed: Editor, event: ClipboardEvent | null): void {
 	void copy(ed, event);
