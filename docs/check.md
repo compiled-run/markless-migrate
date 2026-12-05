@@ -259,7 +259,7 @@ The journeys, probes and control parity run at the first viewport; a phone often
 
 ### Shortcuts the page declares
 
-Testing by hand finds a sample of what an app does. Where the original lists its own interactions in its page, check reads that list from the original's rendered page (`src/check/shortcuts.ts`) and presses each shortcut on both sides, at the first viewport. It reads:
+Testing by hand finds a sample of what an app does. Where the original lists its own interactions in its page, check reads that list from the original's rendered page (`src/check/shortcuts.ts`) and presses each shortcut on both sides, at the first viewport. It is on by default from the command line (`--no-shortcuts` leaves it out); like probes and taps it is observed live, so a library run turns it on with `shortcuts: true`. It reads:
 
 - each `aria-keyshortcuts` value (its first alternative);
 - the text of each `kbd`, with `kbd` elements next to each other joined into one shortcut (`<kbd>⌘</kbd><kbd>K</kbd>`, `Ctrl+Z`, `⇧ T`, a sequence such as `g h`).

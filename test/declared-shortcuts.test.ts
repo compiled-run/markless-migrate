@@ -99,7 +99,7 @@ test('the same declared shortcuts answered alike on both sides are no difference
 
 test('check on the whole route reports the dead declared shortcut as a behaviour row', async () => {
 	const [a, b] = await Promise.all([serve(editor(false)), serve(editor(true))]);
-	const report = await runCheck({ oldOrigin: a, newOrigin: b, routes: ['/'], viewports: [VIEWPORTS[0]!], browser, concurrency: 1 });
+	const report = await runCheck({ oldOrigin: a, newOrigin: b, routes: ['/'], viewports: [VIEWPORTS[0]!], browser, concurrency: 1, shortcuts: true });
 	const red = report.routes.flatMap((r) => r.failures).filter((f) => !f.accepted && f.check.startsWith('press ControlOrMeta+d'));
 	assert.equal(red.length, 1, JSON.stringify(report.routes.flatMap((r) => r.failures).map((f) => f.check)));
 	assert.ok(report.routes[0]!.shortcuts!.compared >= 5, JSON.stringify(report.routes[0]!.shortcuts));

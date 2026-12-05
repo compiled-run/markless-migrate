@@ -132,7 +132,7 @@ export interface RouteContext {
 	/** Writes are sent on a side: forced states and journeys run one after the other. */
 	readonly writes: { readonly old: { readonly sendWrites?: boolean }; readonly new: { readonly sendWrites?: boolean } };
 	readonly oldRouting?: OldRouting;
-	readonly stages: { readonly probes: boolean; readonly controls?: { readonly webkit: boolean }; readonly busyCpu: boolean; readonly motion?: MotionOptions; readonly responsiveness: boolean; readonly embeds: boolean; readonly behaviours?: boolean; readonly media?: boolean; readonly touch?: boolean; /** The plan's routes: a page the original serves that it does not list is red. */ readonly inventory?: InventoryRoutes; /** The old side's loads and journeys come from this original's dataset: timing is judged from fresh paired rounds alone. */ readonly original?: { readonly originalId: string; readonly conditionsId: string } };
+	readonly stages: { readonly probes: boolean; readonly controls?: { readonly webkit: boolean }; readonly busyCpu: boolean; readonly motion?: MotionOptions; readonly responsiveness: boolean; readonly embeds: boolean; readonly behaviours?: boolean; readonly media?: boolean; readonly touch?: boolean; readonly shortcuts?: boolean; /** The plan's routes: a page the original serves that it does not list is red. */ readonly inventory?: InventoryRoutes; /** The old side's loads and journeys come from this original's dataset: timing is judged from fresh paired rounds alone. */ readonly original?: { readonly originalId: string; readonly conditionsId: string } };
 	/** Live: names the part of the check running, for the report's step times and a stopped route's message. */
 	readonly span?: <T>(part: string, work: () => Promise<T>) => Promise<T>;
 	/** The result as far as the check has got: what a route stopped at its deadline still reports. */
@@ -505,6 +505,7 @@ async function touchCheck(o: Observe, ctx: RouteContext, result: RouteResult): P
 }
 
 async function shortcutsCheck(o: Observe, ctx: RouteContext, result: RouteResult): Promise<RouteResult> {
+	if (!ctx.stages.shortcuts) return result;
 	const { failures, shortcuts } = judgeShortcuts(ctx.route, await span(ctx, 'shortcuts', () => o('shortcuts', {})));
 	return { ...(failures.length ? withFailures(result, [...result.failures, ...failures.map((f) => ({ ...f, viewport: ctx.viewports[0]!.name }))]) : result), shortcuts };
 }
