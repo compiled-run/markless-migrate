@@ -11,7 +11,7 @@ import { loadPage } from '../check/infrastructure.ts';
 import type { Target } from '../check/journeys.ts';
 import { VIEWPORTS } from '../check/types.ts';
 import { captureEnv } from './capture-env.ts';
-import { replaySteps, stepsOf, type DeclaredState, type DeclaredStep } from './declared-states.ts';
+import { loadWithout, replaySteps, stepsOf, type DeclaredState, type DeclaredStep } from './declared-states.ts';
 import { attr, childrenOf, elementChildren, isElement, isText, remove, walk, type Element as HtmlElement, type Node as HtmlNode, type ParentNode as HtmlParent } from './dom.ts';
 import { writeRecording } from './recording-file.ts';
 import { lit, mergeBindings, type Binding } from './tsrx.ts';
@@ -122,6 +122,8 @@ export async function captureDeclaredLists(browser: Browser, origin: string, rou
 	for (const list of declared) {
 		const { context, page } = await openPage(browser, captureEnv(origin), VIEWPORTS[0]!);
 		try {
+			// A list continuing from a state that loads without some window globals is read on such a page.
+			if (typeof list.after === 'string') await loadWithout(context, states.find((s) => s.name === list.after));
 			await loadPage(page, new URL(route, origin).href);
 			await page.waitForTimeout(300);
 			await finishAnimations(page).catch(() => {});

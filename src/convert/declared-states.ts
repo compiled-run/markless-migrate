@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Browser, Page } from 'playwright';
+import type { Browser, BrowserContext, Page } from 'playwright';
 import { openPage } from '../check/browser.ts';
 import { finishAnimations } from '../check/capture.ts';
 import type { DrawingJourney, Point } from '../check/drawing-compare.ts';
@@ -42,6 +42,11 @@ export interface DeclaredState {
 	readonly open?: Target;
 	/** The viewport it is replayed at, by name (`mobile`): a state only that layout reaches, bound in the copy written from it. The desktop when absent. */
 	readonly viewport?: string;
+	/**
+	 * Window globals the state's page loads without (`showSaveFilePicker`): what a browser lacking those APIs shows, for
+	 * markup the page renders only where a feature check fails (a file name field Firefox and Safari get).
+	 */
+	readonly without?: readonly string[];
 }
 
 /** One declared state as the old page showed it after its steps, against the page as it loaded (or the state it continues from). */
@@ -90,6 +95,7 @@ export async function readDeclaredStates(app: string): Promise<DeclaredState[]> 
 		if (s.viewport !== undefined) {
 			if (!VIEWPORTS.some((v) => v.name === s.viewport)) throw new Error(`lib/site/states.json: "${s.name}" is replayed at viewport "${s.viewport}", which is none of ${VIEWPORTS.map((v) => `"${v.name}"`).join(', ')}`);
 		}
+		if (s.without !== undefined && (!Array.isArray(s.without) || !s.without.length || s.without.some((g) => typeof g !== 'string' || !g))) throw new Error(`lib/site/states.json: "${s.name}" loads without something that is not a list of window globals`);
 		if (s.open !== undefined && (typeof s.open?.role !== 'string' || typeof s.open.name !== 'string' || !Number.isInteger(s.open.nth) || s.open.structure)) throw new Error(`lib/site/states.json: "${s.name}" opens something that is not a control found by role, name and occurrence`);
 		if (s.after === undefined) continue;
 		if (typeof s.after === 'string') {
@@ -98,9 +104,20 @@ export async function readDeclaredStates(app: string): Promise<DeclaredState[]> 
 			if (owner.after !== undefined) throw new Error(`lib/site/states.json: "${s.name}" continues from "${s.after}", which continues from another state itself`);
 			if ((owner.routes ?? null) !== (s.routes ?? null)) throw new Error(`lib/site/states.json: "${s.name}" continues from "${s.after}", which is declared on other routes`);
 			if ((owner.viewport ?? desktop) !== (s.viewport ?? desktop)) throw new Error(`lib/site/states.json: "${s.name}" continues from "${s.after}", which is replayed at another viewport`);
+			if (withoutKey(owner) !== withoutKey(s)) throw new Error(`lib/site/states.json: "${s.name}" continues from "${s.after}", which loads without other window globals`);
 		} else if (typeof s.after?.role !== 'string' || typeof s.after.name !== 'string' || !Number.isInteger(s.after.nth) || s.after.structure) throw new Error(`lib/site/states.json: "${s.name}" continues from something that is neither a state's name nor a control found by role, name and occurrence`);
 	}
 	return list as DeclaredState[];
+}
+
+const withoutKey = (s: Pick<DeclaredState, 'without'>) => [...new Set(s.without ?? [])].sort().join(' ');
+
+/** Removes the state's `without` globals from the context's pages before any of their scripts runs: from the window and every prototype it inherits them from. */
+export async function loadWithout(context: BrowserContext, state: Pick<DeclaredState, 'without'> | undefined): Promise<void> {
+	if (!state?.without?.length) return;
+	await context.addInitScript((names: string[]) => {
+		for (const name of names) for (let o: object | null = window; o; o = Object.getPrototypeOf(o)) if (Object.prototype.hasOwnProperty.call(o, name)) delete (o as Record<string, unknown>)[name];
+	}, [...state.without]);
 }
 
 /** The steps that reach the state `after` names from a fresh load: the named state's, or a click on the control. */
@@ -208,6 +225,7 @@ export async function captureDeclaredStates(browser: Browser, origin: string, ro
 		const viewport = viewportOf(state);
 		const { context, page } = await openPage(browser, captureEnv(origin), viewport);
 		try {
+			await loadWithout(context, state);
 			await loadPage(page, new URL(route, origin).href);
 			await page.waitForTimeout(300);
 			await finishAnimations(page).catch(() => {});
