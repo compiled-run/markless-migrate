@@ -150,7 +150,7 @@ const typingOf = (trigger: HTMLElement) => typings.get(trigger) ?? typings.set(t
 const iconOf = (trigger: HTMLElement) => [...trigger.children].find((c) => c.getAttribute('aria-hidden') === 'true' && (c.textContent ?? '').includes('▼'));
 
 function openSelect(trigger: HTMLElement, key?: string, press?: 'mouse' | 'other'): boolean {
-	const p = openPopup(trigger, { popupSelector: '[role="listbox"]', positionMethod: 'fixed', lockScroll: true, tabOut: true, fallbackAxisSide: 'none', onDismiss: (q) => dismiss(q) });
+	const p = openPopup(trigger, { popupSelector: '[role="listbox"]', positionMethod: 'fixed', lockScroll: true, tabOut: true, fallbackAxisSide: 'none', marks: true, onDismiss: (q) => dismiss(q) });
 	if (!p) return false;
 	const icon = iconOf(trigger);
 	if (icon) {
