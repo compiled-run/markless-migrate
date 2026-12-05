@@ -1,5 +1,6 @@
 // Text editing: AppText's startTextEditing and handleTextWysiwyg, App's double click and Enter on a selection, and textWysiwyg's editor
 // over the canvas, for free text and for text bound to a container (no arrow labels, sticky notes, frames or font loading here).
+import { topLayerFrameAt } from './frames.ts';
 import { applyForTool } from './cursor.ts';
 import { finishGeneric } from './shape.ts';
 import { elementAt, elementsAt, hitThreshold, insertNewElement, isToolLocked, setState, strokeWidth, type Editor, type El, type Press, type Session } from './state.ts';
@@ -220,6 +221,9 @@ export function startTextEditing(ed: Editor, { sceneX, sceneY, insertAtParentCen
 			? { x: grid?.x ?? sceneX, y: grid === null ? sceneY - e.getLineHeightInPx(fontSize, lineHeight) / 2 : grid.y }
 			: { x: sceneX, y: sceneY };
 	const bindsToArrow = shouldBindToContainer && container && e.isArrowElement(container);
+	// A container ranks above a frame: the text joins the frame under it only when its container is in that frame.
+	const topLayerFrame = topLayerFrameAt(ed, position);
+	const frameId = topLayerFrame && (!shouldBindToContainer || !container || container.frameId === topLayerFrame.id) ? topLayerFrame.id : null;
 	const element =
 		existing ||
 		e.newTextElement({
@@ -243,7 +247,7 @@ export function startTextEditing(ed: Editor, { sceneX, sceneY, insertAtParentCen
 			groupIds: shouldBindToContainer ? (container?.groupIds ?? []) : [],
 			lineHeight,
 			angle: shouldBindToContainer && container && !e.isArrowElement(container) ? container.angle : 0,
-			frameId: null,
+			frameId,
 			renderEnvironment: ed.host.renderEnvironment,
 		});
 	if (!existing && shouldBindToContainer && container) scene.mutateElement(container, { boundElements: (container.boundElements || []).concat({ type: 'text', id: element.id }) });

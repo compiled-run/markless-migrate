@@ -1,6 +1,6 @@
 // App.renderFrameNames: each frame in view has its name above its top-left corner. The names are the page's declared list of frame
 // names (lib/site/lists.json), its rows given by mmlist; a press on one is a press on the canvas, as its onPointerDown makes it.
-import type { Editor, El } from './state.ts';
+import { elementsAt, type Editor, type El } from './state.ts';
 
 const LIST = 'frame-names';
 const shown = new WeakMap<Editor, string>();
@@ -38,3 +38,24 @@ export function showFrameNames(ed: Editor): void {
 
 /** A frame name's row, which its onPointerDown hands to the canvas's. */
 export const isFrameName = (target: Element): boolean => target.closest('.frame-name') !== null;
+
+/**
+ * App.getTopLayerFrameAtSceneCoords: of the unlocked frames under the point, the topmost, unless an element above it covers the point (then
+ * the frame that element is in, or the one being dragged out of).
+ */
+export function topLayerFrameAt(ed: Editor, point: { x: number; y: number }, opts?: { excludeElementIds?: Readonly<Record<string, boolean>>; currentFrameId?: string | null }): El | null {
+	const { e } = ed;
+	const elementsMap = ed.scene.getNonDeletedElementsMap();
+	const under = (ed.scene.getNonDeletedFramesLikes() as El[]).filter((frame) => !frame.locked && e.isCursorInFrame(point, frame, elementsMap));
+	if (!under.length) return null;
+	const top = under[under.length - 1]!;
+	const hit = elementsAt(ed, point.x, point.y, false, true).findLast((element) => !opts?.excludeElementIds?.[element.id]);
+	if (!hit) return top;
+	if (e.isFrameLikeElement(hit) && !hit.locked) return top;
+	const hitIndex = ed.scene.getElementIndex(hit.id);
+	const topIndex = ed.scene.getElementIndex(top.id);
+	if (hitIndex !== -1 && topIndex !== -1 && hitIndex <= topIndex) return top;
+	const current = opts?.currentFrameId ? (under.find((frame) => frame.id === opts.currentFrameId) ?? null) : null;
+	if (current) return current;
+	return hit.frameId ? (under.find((frame) => frame.id === hit.frameId) ?? null) : null;
+}

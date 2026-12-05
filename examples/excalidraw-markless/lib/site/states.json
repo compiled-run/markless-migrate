@@ -69,6 +69,33 @@
 		]
 	},
 	{
+		"name": "export-image-open-no-file-system",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Export image...",
+					"nth": 0
+				}
+			}
+		],
+		"without": [
+			"showOpenFilePicker",
+			"showSaveFilePicker",
+			"showDirectoryPicker"
+		]
+	},
+	{
 		"name": "diamond-selected",
 		"routes": "^/$",
 		"steps": [
@@ -1277,6 +1304,29 @@
 		]
 	},
 	{
+		"name": "open-confirm-open",
+		"routes": "^/$",
+		"after": "scene-drawn",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Open",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
 		"name": "phone-scene-drawn",
 		"routes": "^/$",
 		"viewport": "mobile",
@@ -1510,6 +1560,21 @@
 			{
 				"action": "press",
 				"key": "Alt+r",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "eyedropper-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "press",
+				"key": "i",
 				"target": {
 					"role": "button",
 					"name": "Rectangle",

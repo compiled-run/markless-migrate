@@ -1,4 +1,5 @@
 // Rectangle, diamond, ellipse and sticky note, and the selection box: App.tsx's createGenericElementOnPointerDown, maybeDragNewGenericElement and their pointer-up.
+import { topLayerFrameAt } from './frames.ts';
 import { applyForTool } from './cursor.ts';
 import { gridSize, insertNewElement, isToolLocked, setState, strokeWidth, type Editor, type El, type Press } from './state.ts';
 import { startTextEditing } from './text.ts';
@@ -22,7 +23,7 @@ export function createGeneric(ed: Editor, type: string, press: Press): El {
 		opacity: state.currentItemOpacity,
 		roundness: state.currentItemRoundness === 'round' ? { type: e.isUsingAdaptiveRadius(type) ? e.ROUNDNESS.ADAPTIVE_RADIUS : e.ROUNDNESS.PROPORTIONAL_RADIUS } : null,
 		locked: false,
-		frameId: null,
+		frameId: topLayerFrameAt(ed, { x, y })?.id ?? null,
 	});
 	if (element.type === 'selection') setState(ed, { selectionElement: element });
 	else {

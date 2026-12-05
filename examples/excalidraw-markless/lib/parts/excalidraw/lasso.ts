@@ -1,6 +1,6 @@
-// The lasso tool: LassoTrail's path, from the press to the release, selects what it encloses or crosses as it is drawn. A press on the
-// selection (an element of it, or within its bounds) moves it as the selection tool would. The trail itself is drawn by appending a
-// path to the page's SVG layer, which a part may not do: it is left undrawn (the trail is given no container).
+// The lasso tool: LassoTrail's path, from the press to the release, selects what it encloses or crosses as it is drawn, and is drawn in
+// the trail layer the eraser's trail shares (off the page Markless renders). A press on the selection (an element of it, or within its
+// bounds) moves it as the selection tool would.
 import { selectionDown } from './selection.ts';
 import { elementAt, type Editor, type Press, type Session } from './state.ts';
 

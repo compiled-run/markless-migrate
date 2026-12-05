@@ -6,6 +6,7 @@ import { setState, type Editor, type El } from './state.ts';
 const MODAL = '.ImageExportModal';
 const PREVIEW = '.ImageExportModal__preview__canvas canvas';
 const BUTTONS = '.ImageExportModal__settings__buttons__button';
+const FILENAME = '.ImageExportModal__preview__filename input.TextInput';
 const SCALES = [1, 2, 3];
 
 /** ImageExportModal's local state, from the app state as the dialog opened (useState's initial values). */
@@ -67,6 +68,9 @@ export function showExport(ed: Editor): void {
 		set('exportEmbedSwitch', modal.embed);
 		set('exportOnlySelected', modal.selectionOnly);
 		document.querySelectorAll<HTMLInputElement>(`${MODAL} input[name="exportScale"]`).forEach((radio, i) => (radio.checked = SCALES[i] === modal!.scale));
+		// The file name field a browser without the File System Access API gets (useState(name)).
+		const filename = document.querySelector<HTMLInputElement>(FILENAME);
+		if (filename) filename.value = nameOf(ed);
 	}
 	// The dialog's markup is in once the page has rendered the declared state: the next frame draws the preview.
 	requestAnimationFrame(() => void renderPreview(ed, modal));
@@ -76,7 +80,9 @@ export function showExport(ed: Editor): void {
 export function exportInput(ed: Editor, target: Element): boolean {
 	const modal = modals.get(ed);
 	if (!modal || !(target instanceof HTMLInputElement) || !target.closest(MODAL)) return false;
-	if (target.id === 'exportBackgroundSwitch') {
+	// The file name field's onChange: actionChangeProjectName.
+	if (target.matches(FILENAME)) runAction(ed, appStateAction(ed, 'changeProjectName', 'name'), target.value);
+	else if (target.id === 'exportBackgroundSwitch') {
 		modal.background = target.checked;
 		runAction(ed, appStateAction(ed, 'changeExportBackground', 'exportBackground'), target.checked);
 	} else if (target.id === 'exportDarkModeSwitch') {

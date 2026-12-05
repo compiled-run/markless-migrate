@@ -687,7 +687,9 @@ async function compare(name: string, steps: readonly Step[]): Promise<string> {
 	}
 	return `| ${name} | ${staticCol} | ${interactiveCol} | ${storedCol} | ${missing} | ${frames}${files === 'none' ? '' : `, files ${files}`} |`;
 }
-const chosen = Object.entries(JOURNEYS).filter(([name]) => ENGINE === 'chromium' || !name.startsWith(AT_LOAD)).filter(([name]) => !only || (only === 'edits' ? name in UNDONE : only === 'files' ? name in FILES : only === 'inventory' ? name in INVENTORY : name.includes(only)));
+// ONLY_LIST: a file of journey names, one per line (a rerun of those that differed).
+const onlyList = process.env.ONLY_LIST ? new Set(readFileSync(process.env.ONLY_LIST, 'utf8').split('\n').filter(Boolean)) : undefined;
+const chosen = Object.entries(JOURNEYS).filter(([name]) => ENGINE === 'chromium' || !name.startsWith(AT_LOAD)).filter(([name]) => !onlyList || onlyList.has(name)).filter(([name]) => !only || (only === 'edits' ? name in UNDONE : only === 'files' ? name in FILES : only === 'inventory' ? name in INVENTORY : name.includes(only)));
 // PARALLEL journeys run at once (each its two sides at once); the table keeps the journeys' order.
 const parallel = Number(process.env.PARALLEL ?? 4);
 const results = new Map<string, string>();

@@ -8,6 +8,11 @@ import { setState, showDeclared, type Editor, type El } from './state.ts';
 
 /** openDialog's name (and the clear-canvas confirmation, an atom upstream) -> the declared state that shows that dialog. */
 const DIALOGS: Readonly<Record<string, string>> = { help: 'help-open', imageExport: 'export-image-open', jsonExport: 'save-to-open', commandPalette: 'command-palette-open', clearCanvas: 'reset-canvas-open' };
+/** The declared state of a dialog: the image export's as a browser without the File System Access API shows it (its file name field), where the page has none. */
+const declaredOf = (ed: Editor, name: string): string | undefined => (name === 'imageExport' && !ed.e.nativeFileSystemSupported ? 'export-image-open-no-file-system' : DIALOGS[name]);
+// OverwriteConfirmDialog (overwriteConfirmStateAtom): the confirmation openConfirmModal opens, by editor; its declared state.
+const CONFIRM = 'open-confirm-open';
+const confirming = new WeakSet<Editor>();
 /** The main menu items that open a dialog, by test id (DefaultItems). */
 const ITEMS: Readonly<Record<string, string>> = { 'help-menu-item': 'help', 'image-export-button': 'imageExport', 'json-export-button': 'jsonExport', 'command-palette-button': 'commandPalette', 'clear-canvas-button': 'clearCanvas' };
 const MODAL = '.Modal[role="dialog"]';
@@ -15,7 +20,7 @@ const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]:not([tab
 const returnTo = new WeakMap<Editor, Element | null>();
 
 export function openDialog(ed: Editor, name: string): void {
-	const declared = DIALOGS[name];
+	const declared = declaredOf(ed, name);
 	if (!declared) return;
 	if (ed.state.openDialog?.name) closeDialog(ed, false);
 	// ShareDialog closes itself when App opens a dialog.
@@ -63,9 +68,53 @@ function closeShare(ed: Editor): boolean {
 	return true;
 }
 
+/** openConfirmModal: the confirmation shows, its answer awaited (the menu's LoadScene asks it before loading over a drawing). */
+function openConfirm(ed: Editor): void {
+	confirming.add(ed);
+	returnTo.set(ed, document.activeElement);
+	showDeclared(ed, CONFIRM, true);
+	ed.repaint();
+}
+
+/** OverwriteConfirmDialog's handleClose and handleConfirm: the atom inactive, the promise resolved. */
+function closeConfirm(ed: Editor): boolean {
+	if (!confirming.has(ed)) return false;
+	confirming.delete(ed);
+	showDeclared(ed, CONFIRM, false);
+	ed.repaint();
+	return true;
+}
+
+/** A press in the confirmation: its filled button confirms (the scene loads), Export image and Save to disk run their actions and leave it open, the close button and backdrop close it. */
+function confirmClick(ed: Editor, target: Element): { readonly close: boolean } | undefined {
+	if (!confirming.has(ed)) return undefined;
+	if (target.closest('.OverwriteConfirm__Description .ExcButton')) {
+		closeConfirm(ed);
+		loadScene(ed);
+		return { close: true };
+	}
+	const action = target.closest('.OverwriteConfirm__Actions__Action');
+	if (action && target.closest('.ExcButton')) {
+		const title = action.querySelector('h4')?.textContent?.trim();
+		if (title === ed.e.t('overwriteConfirm.action.exportToImage.title')) {
+			// ExportToImage: actionChangeExportEmbedScene(true), then the image export dialog.
+			setState(ed, { exportEmbedScene: true });
+			openDialog(ed, 'imageExport');
+		} else if (title === ed.e.t('overwriteConfirm.action.saveToDisk.title')) saveToDisk(ed);
+		// Excalidraw+'s export uploads to excalidraw.com's Firebase, which the port does not reach.
+		return { close: true };
+	}
+	if (target.closest('.Modal__background') || target.closest('.Dialog__close')) {
+		closeConfirm(ed);
+		(returnTo.get(ed) as HTMLElement | null)?.focus?.();
+		return { close: true };
+	}
+	return undefined;
+}
+
 /** Dialog's onClose: the dialog hidden, focus back where it was. */
 export function closeDialog(ed: Editor, refocus = true): void {
-	const declared = DIALOGS[ed.state.openDialog?.name ?? ''];
+	const declared = declaredOf(ed, ed.state.openDialog?.name ?? '');
 	if (!declared) return;
 	setState(ed, { openDialog: null, openMenu: null });
 	showDeclared(ed, declared, false);
@@ -243,6 +292,8 @@ export function showSidebar(ed: Editor): void {
 export function dialogClick(ed: Editor, target: Element): { readonly close: boolean } | undefined {
 	const sidebar = sidebarClick(ed, target);
 	if (sidebar) return sidebar;
+	const confirm = confirmClick(ed, target);
+	if (confirm) return confirm;
 	if (target.closest('.Modal__background')) {
 		if (!closeShare(ed)) closeDialog(ed);
 		return { close: true };
@@ -282,10 +333,11 @@ export function dialogClick(ed: Editor, target: Element): { readonly close: bool
 		loadScene(ed);
 		return { close: true };
 	}
-	// MainMenu's LoadScene: with nothing drawn the scene loads at once (the overwrite confirmation it asks first otherwise is not
-	// captured); its onSelect is async, so the menu stays open behind the file picker and after it.
+	// MainMenu's LoadScene: with nothing drawn the scene loads at once, otherwise once the overwrite confirmation is confirmed; its
+	// onSelect is async, so the menu stays open behind the file picker and after it.
 	if (target.closest('[data-testid="load-button"]')) {
 		if (!ed.scene.getNonDeletedElements().length) loadScene(ed);
+		else openConfirm(ed);
 		return { close: false };
 	}
 	const item = target.closest('[data-testid]');
@@ -305,6 +357,7 @@ export function dialogKey(ed: Editor, event: KeyboardEvent): boolean {
 		closeDialog(ed);
 		return true;
 	}
+	if (event.key === 'Escape' && closeConfirm(ed)) return true;
 	// Sidebar's own listener; the key goes on to the editor.
 	sidebarEscape(ed, event);
 	// SearchMenu's window keydown: Escape closes the search sidebar while no dialog or popup is open.

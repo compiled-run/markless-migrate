@@ -1,4 +1,5 @@
 // Line and arrow: App.tsx's handleLinearElementOnPointerDown, the linear branch of the pointer move and up, and the point placed by hovering (multiElement).
+import { topLayerFrameAt } from './frames.ts';
 import { setCursor } from './cursor.ts';
 import { finalize, finalizeWithEvent } from './finalize.ts';
 import { coords, gridSize, insertNewElement, isToolLocked, setState, strokeWidth, type Editor, type Press, type Session } from './state.ts';
@@ -23,7 +24,7 @@ export function linearDown(ed: Editor, event: PointerEvent, type: string, press:
 		setCursor(ed, e.CURSOR_TYPE.POINTER);
 	} else {
 		const [x, y] = e.getGridPoint(press.origin.x, press.origin.y, gridSize(ed, event));
-		const common = { type, x, y, strokeColor: state.currentItemStrokeColor, backgroundColor: state.currentItemBackgroundColor, fillStyle: state.currentItemFillStyle, strokeWidth: strokeWidth(ed, type), strokeStyle: state.currentItemStrokeStyle, roughness: state.currentItemRoughness, opacity: state.currentItemOpacity, locked: false, frameId: null };
+		const common = { type, x, y, strokeColor: state.currentItemStrokeColor, backgroundColor: state.currentItemBackgroundColor, fillStyle: state.currentItemFillStyle, strokeWidth: strokeWidth(ed, type), strokeStyle: state.currentItemStrokeStyle, roughness: state.currentItemRoughness, opacity: state.currentItemOpacity, locked: false, frameId: topLayerFrameAt(ed, { x, y })?.id ?? null };
 		const element =
 			type === 'arrow'
 				? e.newArrowElement({ ...common, roundness: state.currentItemArrowType === e.ARROW_TYPE.round ? { type: e.ROUNDNESS.PROPORTIONAL_RADIUS } : null, startArrowhead: state.currentItemStartArrowhead, endArrowhead: state.currentItemEndArrowhead, elbowed: state.currentItemArrowType === e.ARROW_TYPE.elbow, fixedSegments: state.currentItemArrowType === e.ARROW_TYPE.elbow ? [] : null })

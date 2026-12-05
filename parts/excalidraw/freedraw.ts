@@ -1,4 +1,5 @@
 // The pen: App.tsx's handleFreeDrawElementOnPointerDown, the freedraw branch of the pointer move, and its pointer up (a point added, then actionFinalize).
+import { topLayerFrameAt } from './frames.ts';
 import { finalize } from './finalize.ts';
 import { coords, insertNewElement, setState, strokeWidth, type Editor, type Press, type Session } from './state.ts';
 
@@ -21,7 +22,7 @@ export function freedrawDown(ed: Editor, event: PointerEvent, press: Press): Ses
 		simulatePressure,
 		strokeOptions: { variability: state.currentItemStrokeVariability, streamline: event.pointerType !== 'mouse' ? e.DEFAULT_STROKE_STREAMLINE_PRECISE : e.DEFAULT_STROKE_STREAMLINE },
 		locked: false,
-		frameId: null,
+		frameId: topLayerFrameAt(ed, { x, y })?.id ?? null,
 		points: [e.pointFrom(0, 0)],
 		pressures: simulatePressure ? [] : [event.pressure],
 	});

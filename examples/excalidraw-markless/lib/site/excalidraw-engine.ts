@@ -98,3 +98,8 @@ export { default as fuzzy } from 'fuzzy';
 // excalidraw-app/app-language/language-detector.ts: the app's detector, set up as the app sets it up.
 export const languageDetector = new LanguageDetector();
 languageDetector.init({ languageUtils: {} });
+export { nativeFileSystemSupported } from '../../vendor/excalidraw/packages/excalidraw/data/filesystem.ts';
+// AppBucketFill and EyeDropper's helpers.
+export { computeBucketFillPolygon, isBucketFillCompatible, isRestylableFill, ShapeCache, getCommonFrameId, isElementInFrame } from '@excalidraw/element';
+export { BUCKET_FILL_BACKGROUND_PICKS, COLOR_PALETTE, removeDarkModeFilter, rgbToHex, getSizeFromPoints } from '@excalidraw/common';
+export { clamp } from '@excalidraw/math';

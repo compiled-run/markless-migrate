@@ -1,5 +1,6 @@
 // The selection tool: AppSelectionTool's pointer down (handles, the selected line's points, hit, selection), drag to move, handles to resize, a
 // line's points and segments dragged, box selection, and its pointer up.
+import { topLayerFrameAt } from './frames.ts';
 import { setCursor } from './cursor.ts';
 import { finalize, finalizeWithEvent } from './finalize.ts';
 import { createGeneric, dragGeneric } from './shape.ts';
@@ -240,6 +241,9 @@ function dragSelection(ed: Editor, press: Press, event: PointerEvent, pointer: {
 	if (selected.length > 0 && selected.every((el: El) => el.locked)) return true;
 	// An alt-drag duplicates only once it is a deliberate drag.
 	if (event.altKey && !press.drag.hasOccurred && e.pointDistance(e.pointFrom(press.origin.x, press.origin.y), e.pointFrom(pointer.x, pointer.y)) * ed.state.zoom.value < e.DRAGGING_THRESHOLD) return true;
+	// The frame the dragged elements would join, outlined (none while a frame is among them).
+	const frameToHighlight = selected.some((el: El) => e.isFrameLikeElement(el)) ? null : topLayerFrameAt(ed, pointer, { currentFrameId: e.getCommonFrameId(selected), excludeElementIds: ed.state.selectedElementIds });
+	if (ed.state.frameToHighlight !== frameToHighlight) setState(ed, { frameToHighlight });
 	press.drag.hasOccurred = true;
 	if (selected.length > 0 && !press.withCmdOrCtrl && !ed.state.editingTextElement) {
 		const offset = { x: pointer.x - press.drag.origin.x, y: pointer.y - press.drag.origin.y };
@@ -327,6 +331,34 @@ function boxSelect(ed: Editor, press: Press, event: PointerEvent): void {
 	});
 }
 
+/** AppSelectionTool.handleSelectionDragOnPointerUp: the dragged elements join the frame under the pointer, or leave theirs. */
+function dragIntoFrames(ed: Editor, event: PointerEvent): void {
+	const { e, scene, state } = ed;
+	const selected = scene.getSelectedElements(state);
+	const topLayerFrame = topLayerFrameAt(ed, coords(ed, event), { currentFrameId: e.getCommonFrameId(selected), excludeElementIds: state.selectedElementIds });
+	let next = scene.getElementsMapIncludingDeleted();
+	// Elements leaving the group being edited as they change frame.
+	const leaveEditedGroup = (elements: El[]) => {
+		if (!elements.length) return;
+		for (const element of elements) {
+			const index = element.groupIds.indexOf(state.editingGroupId);
+			scene.mutateElement(element, { groupIds: element.groupIds.slice(0, index) }, { informMutation: false, isDragging: false });
+		}
+		next.forEach((element: El) => {
+			if (element.groupIds.length && e.getElementsInGroup(next, element.groupIds[element.groupIds.length - 1]).length < 2) scene.mutateElement(element, { groupIds: [] }, { informMutation: false, isDragging: false });
+		});
+		setState(ed, { editingGroupId: null });
+	};
+	if (topLayerFrame && !state.selectedElementIds[topLayerFrame.id]) {
+		const toAdd = selected.filter((element: El) => e.isElementInFrame(element, next, state));
+		if (state.editingGroupId) leaveEditedGroup(toAdd.filter((element: El) => element.frameId !== topLayerFrame.id));
+		next = e.addElementsToFrame(next, toAdd, topLayerFrame);
+	} else if (!topLayerFrame && state.editingGroupId) leaveEditedGroup(selected.filter((element: El) => element.frameId && !e.isElementInFrame(element, next, state)));
+	next = e.updateFrameMembershipOfSelectedElements(next, ed.state, ed.host);
+	e.removeArrowsWithoutEndInFrame(selected, next);
+	scene.replaceAllElements(next);
+}
+
 /** The selection's part of onPointerUpFromPointerDownHandler, with handleSelectionDragOnPointerUp and handleSelectionOnPointerUp. */
 function selectionUp(ed: Editor, press: Press, event: PointerEvent): void {
 	const { e, scene } = ed;
@@ -335,9 +367,16 @@ function selectionUp(ed: Editor, press: Press, event: PointerEvent): void {
 	setState(ed, { isResizing: false, isRotating: false, resizingElement: null, selectionElement: null, frameToHighlight: null, elementsToHighlight: null, cursorButton: 'up', selectedElementsAreBeingDragged: false, bindMode: 'orbit' });
 	if (press.hit.hasBeenDuplicated) commitDuplicates(ed, press);
 	linearUp(ed, press, event);
-	if (press.drag.hasOccurred) scene.replaceAllElements(scene.getElementsMapIncludingDeleted());
+	if (press.drag.hasOccurred && !ed.state.selectedLinearElement?.isDragging) dragIntoFrames(ed, event);
+	else if (press.drag.hasOccurred) scene.replaceAllElements(scene.getElementsMapIncludingDeleted());
 	if (resizing && e.isInvisiblySmallElement(resizing)) scene.replaceAllElements(scene.getElementsIncludingDeleted().filter((el: El) => el.id !== resizing.id));
-	if (press.resize.isResizing) scene.replaceAllElements(scene.getElementsIncludingDeleted());
+	// Frame membership for resized frames and selected elements.
+	if (press.resize.isResizing) {
+		const elementsMap = scene.getNonDeletedElementsMap();
+		let next = e.updateFrameMembershipOfSelectedElements(scene.getElementsIncludingDeleted(), ed.state, ed.host);
+		for (const frame of scene.getSelectedElements(ed.state).filter((el: El) => e.isFrameLikeElement(el))) next = e.replaceAllElementsInFrame(next, e.getElementsInResizingFrame(scene.getElementsIncludingDeleted(), frame, ed.state, elementsMap), frame);
+		scene.replaceAllElements(next);
+	}
 	const hit = press.hit.element;
 	if (ed.state.selectedLinearElement?.elementId !== hit?.id && e.isLinearElement(hit) && scene.getSelectedElements(ed.state).length === 1) setState(ed, { selectedLinearElement: new e.LinearElementEditor(hit, scene.getNonDeletedElementsMap()) });
 	if (hit && !press.drag.hasOccurred && !press.hit.wasAddedToSelection) {

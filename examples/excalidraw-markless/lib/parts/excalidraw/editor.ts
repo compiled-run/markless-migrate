@@ -1,5 +1,6 @@
 // Excalidraw's editor on its own React-free engine: what App.tsx does between the page's events and the engine (tools, pointer sessions, keys,
 // rendering), with each tool's glue in its own module. The engine is a module the site loads when the canvases are shown.
+import { bucketDown, cancelBucket, closeTemporaryEyeDropper, cycleBackgroundColor, openEyeDropper, openTemporaryEyeDropper } from './bucket-fill.ts';
 import { closeLayer, layerOf } from '../layer.ts';
 import { minimapClick, showMinimap } from './minimap.ts';
 import { isFrameName, showFrameNames } from './frames.ts';
@@ -82,7 +83,10 @@ function pointerDown(ed: Editor, event: PointerEvent): boolean {
 	notePointerType(ed, event);
 	if (event.button !== 0 && !startsPan(ed, event)) return false;
 	// Not while two fingers are down: they zoom and pan.
-	if (ed.gesture.pointers.size > 1) return true;
+	if (ed.gesture.pointers.size > 1) {
+		cancelBucket(ed);
+		return true;
+	}
 	if (ed.typing) ed.typing.submit();
 	if (startsPan(ed, event)) {
 		panStart(ed, event);
@@ -99,6 +103,7 @@ function pointerDown(ed: Editor, event: PointerEvent): boolean {
 	else if (type === 'arrow' || type === 'line') session = linearDown(ed, event, type, press);
 	else if (type === 'freedraw') session = freedrawDown(ed, event, press);
 	else if (type === 'eraser') session = eraserDown(ed, press);
+	else if (type === 'bucketfill') session = bucketDown(ed, press);
 	else if (GENERIC.has(type) || type === 'frame') {
 		const element = type === 'frame' ? createFrame(ed, press) : createGeneric(ed, type, press);
 		session = {
@@ -361,6 +366,11 @@ function keyDown(ed: Editor, original: KeyboardEvent): boolean {
 		ed.repaint();
 		return true;
 	}
+	// Alt held with the bucket fill: a temporary eye dropper, closed on its release.
+	if (event.key === e.KEYS.ALT && state.activeTool.type === 'bucketfill') {
+		openTemporaryEyeDropper(ed);
+		return true;
+	}
 	// The paste event that follows does the paste; the key only says whether it is plain, and goes on to the actions (Cmd+Alt+V pastes styles).
 	if (event[e.KEYS.CTRL_OR_CMD as 'metaKey' | 'ctrlKey'] && key === e.KEYS.V) pasteShortcut(event);
 	// actionUndo and actionRedo do not run in view mode (viewMode: false).
@@ -433,7 +443,20 @@ function keyDown(ed: Editor, original: KeyboardEvent): boolean {
 		return true;
 	}
 	const tool = toolForKey(event);
-	if (!tool) return pickerKey(ed, event);
+	// B again with the bucket fill steps its color.
+	if (tool === 'bucketfill' && state.activeTool.type === 'bucketfill') {
+		cycleBackgroundColor(ed);
+		return true;
+	}
+	if (!tool) {
+		// The eye dropper: Shift+S picks a stroke, I or Shift+G a background (not in view mode).
+		const picking = key === 's' && event.shiftKey ? 'stroke' : event.key === 'i' || (key === 'g' && event.shiftKey) ? 'background' : null;
+		if (picking && !state.viewModeEnabled) {
+			openEyeDropper(ed, picking);
+			return true;
+		}
+		return pickerKey(ed, event);
+	}
 	setActiveTool(ed, tool, true);
 	return true;
 }
@@ -568,7 +591,10 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	refreshEditorInterface(ed);
 	startViewport(ed);
 	ed.eraserTrail = new e.EraserTrail(host);
-	ed.eraserTrail.start(trailLayer(container));
+	// The eraser's and the lasso's trails draw in the one layer, as both draw in SVGLayer's svg upstream.
+	const trails = trailLayer(container);
+	ed.eraserTrail.start(trails);
+	ed.host.lassoTrail.start(trails);
 	startFonts(ed);
 	await document.fonts.load('20px Excalifont').catch(() => []);
 	layout(ed);
@@ -606,6 +632,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	// App's onKeyUp, on the document as App listens.
 	document.addEventListener('keyup', (event) => {
 		if (event.key === ed.e.KEYS.SPACE) spaceUp(ed);
+		if (event.key === ed.e.KEYS.ALT) closeTemporaryEyeDropper(ed);
 		ed.host.flowchart.handleKeyEvent(event);
 		ed.repaint();
 		if (!(event.target instanceof Element) || !isWritable(event.target)) nudgeUp(ed, event);
@@ -652,7 +679,7 @@ function showState(ed: Editor): void {
 	showTheme(ed);
 }
 
-/** SVGLayer's svg, which the eraser trail draws in, kept off the page Markless renders and laid over the canvas. */
+/** SVGLayer's svg, which the eraser and lasso trails draw in, kept off the page Markless renders and laid over the canvas. */
 function trailLayer(container: HTMLElement): SVGSVGElement {
 	const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
 	const place = () => {
@@ -816,6 +843,8 @@ export function editor(load: () => Promise<Engine>): Part {
 			const ed = target.matches(INTERACTIVE) ? editorOf(target) : undefined;
 			if (!ed) return false;
 			event.preventDefault();
+			// A context menu during a press (a touch long press) is no bucket click.
+			cancelBucket(ed);
 			if (!consumesContextMenuEvent()) openContextMenu(ed, { clientX: event.clientX, clientY: event.clientY, button: event.button, pointerType: (event as PointerEvent).pointerType });
 			return true;
 		},
