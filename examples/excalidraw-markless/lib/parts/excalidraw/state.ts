@@ -19,7 +19,7 @@ export const ENGINE_NAMES = [
 	'KEYS', 'Store', 'History', 'CaptureUpdateAction', 'orderByFractionalIndex', 'isShallowEqual',
 	'restoreElements', 'restoreAppState', 'clearAppStateForLocalStorage', 'getNonDeletedElements', 'debounce', 'STORAGE_KEYS', 'SAVE_TO_LOCAL_STORAGE_TIMEOUT',
 	'updateBrowserStateVersion', 'DEFAULT_SIDEBAR', 'CANVAS_SEARCH_TAB', 'LIBRARY_SIDEBAR_TAB', 'THEME', 'MIME_TYPES', 'CODES',
-	'AppViewport', 'AppWheel', 'AppArrowText', 'AppWrap', 'AppFlowchart', 'handleFocusPointPointerDown', 'handleFocusPointDrag', 'handleFocusPointPointerUp', 'handleFocusPointHover', 'isSimpleArrow', 'advanceDuplicatedListMarkers', 'applyListMarkerAdvances', 'isBindableElement', 'getFrameArrowIdsToReattach', 'isBoundToElementNotIn', 'moveFrameArrows', 'removeArrowsWithoutEndInFrame', 'bindOrUnbindBindingElements', 'calculateFixedPointForNonElbowArrowBinding', 'ELEMENT_TRANSLATE_AMOUNT', 'ELEMENT_SHIFT_TRANSLATE_AMOUNT', 'DEFAULT_EXPORT_PADDING', 'exportScene', 'getExportConfigFromAppState', 'prepareElementsForExport', 'exportCanvas', 'saveAsJSON', 'loadFromJSON', 'isImageFileHandle', 'getViewportForZoomWithScrollConstraints', 'getNormalizedZoom', 'ZOOM_STEP',
+	'AppViewport', 'AppWheel', 'AppArrowText', 'AppWrap', 'AppFlowchart', 'handleFocusPointPointerDown', 'handleFocusPointDrag', 'handleFocusPointPointerUp', 'handleFocusPointHover', 'isSimpleArrow', 'advanceDuplicatedListMarkers', 'applyListMarkerAdvances', 'isBindableElement', 'getFrameArrowIdsToReattach', 'isBoundToElementNotIn', 'moveFrameArrows', 'removeArrowsWithoutEndInFrame', 'bindOrUnbindBindingElements', 'calculateFixedPointForNonElbowArrowBinding', 'ELEMENT_TRANSLATE_AMOUNT', 'ELEMENT_SHIFT_TRANSLATE_AMOUNT', 'DEFAULT_EXPORT_PADDING', 'exportScene', 'getExportConfigFromAppState', 'prepareElementsForExport', 'exportCanvas', 'saveAsJSON', 'loadFromJSON', 'loadSceneOrLibraryFromBlob', 'normalizeFile', 'syncInvalidIndices', 'isImageFileHandle', 'getViewportForZoomWithScrollConstraints', 'getNormalizedZoom', 'ZOOM_STEP',
 	't', 'getShortcutKey', 'getDateTime', 'isArrowElement', 'isTextBindableContainer', 'isFlowchartNodeElement',
 	'zoomToFitBounds', 'constrainScrollState', 'resolveInputDevice',
 	'actionToggleGridMode', 'actionToggleObjectsSnapMode', 'actionToggleArrowBinding', 'actionToggleMidpointSnapping', 'actionToggleShowHints',
@@ -93,6 +93,8 @@ export interface Editor {
 	frame?: number;
 	lastPointerDown?: PointerEvent;
 	lastPointerUp?: PointerEvent;
+	/** The view mode the last update left (handleInteractionStateChange's prevState.viewModeEnabled). */
+	viewMode?: boolean;
 	/** App's lastPointerUpIsDoubleClick: this release came within TAP_TWICE_TIMEOUT of the last. */
 	lastPointerUpIsDoubleClick?: boolean;
 	lastPointerMove?: PointerEvent;
@@ -102,6 +104,8 @@ export interface Editor {
 	placing?: boolean;
 	/** A hand-tool drag is under way (AppPan.isActive). */
 	panning?: boolean;
+	/** AppPan's spaceHeld: Space is down, so a main-button drag pans. */
+	spaceHeld?: boolean;
 	/** The pointers down on the canvas and the two-finger gesture they make. */
 	readonly gesture: Gesture;
 	/** The release of the press under way, run early when another press lands first (maybeCleanupAfterMissingPointerUp). */

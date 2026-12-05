@@ -47,7 +47,7 @@ const staticConfig = (ed: Editor, scale: number, renderGrid: boolean) => ({
 	canvasBackgroundColor: ed.state.viewBackgroundColor,
 	embedsValidationStatus: new Map(),
 	elementsPendingErasure: ed.pendingErasure,
-	pendingFlowchartNodes: null,
+	pendingFlowchartNodes: ed.host.flowchart?.pendingNodes ?? null,
 	theme: ed.state.theme,
 	isFontBlocked: ed.host.fonts?.isFontBlocked,
 });

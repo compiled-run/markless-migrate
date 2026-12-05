@@ -23,8 +23,8 @@ export function consumesContextMenuEvent(): boolean {
 	return false;
 }
 
-/** AppPan.start's condition: the wheel or secondary button, or the hand tool, with one pointer down. */
-export const startsPan = (ed: Editor, event: PointerEvent): boolean => ed.gesture.pointers.size <= 1 && (event.button === 1 || event.button === SECONDARY || ed.state.activeTool.type === 'hand');
+/** AppPan.start's condition: the wheel or secondary button, the main one with Space held, or the hand tool, with one pointer down. */
+export const startsPan = (ed: Editor, event: PointerEvent): boolean => ed.gesture.pointers.size <= 1 && (event.button === 1 || event.button === SECONDARY || (event.button === 0 && ed.spaceHeld === true) || ed.state.activeTool.type === 'hand');
 
 export function panStart(ed: Editor, event: PointerEvent): void {
 	const { e } = ed;

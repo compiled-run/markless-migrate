@@ -66,6 +66,11 @@ const WELCOME = '.welcome-screen-center, .welcome-screen-decor';
 // The declared states that hold "an element was drawn" (desktop and phone): the welcome screen's arms read them, so no render shows it wrongly.
 const DRAWN = ['scene-drawn', 'phone-scene-drawn'];
 
+/** LayerUI in view mode (no toolbar, undo or sidebar trigger): the page's declared state for it. */
+export function showViewMode(ed: Editor): void {
+	showDeclared(ed, 'view-mode', ed.state.viewModeEnabled === true);
+}
+
 /**
  * App.tsx's renderWelcomeScreen: loaded, showWelcomeScreen, the preferred selection tool, no zen mode, and no element ever drawn (deleted
  * ones count). The last is the page's state; the rest is written on what the arm shows.

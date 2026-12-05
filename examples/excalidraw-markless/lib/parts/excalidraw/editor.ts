@@ -2,7 +2,7 @@
 // rendering), with each tool's glue in its own module. The engine is a module the site loads when the canvases are shown.
 import { closeLayer, layerOf } from '../layer.ts';
 import { minimapClick, showMinimap } from './minimap.ts';
-import { exportClick, exportInput, fileKey, showExport } from './files.ts';
+import { dropFile, exportClick, exportInput, fileKey, showExport } from './files.ts';
 import type { Part } from '../index.ts';
 import { arrangeActions, arrangeForButton, showArrange } from './arrange.ts';
 import { contextMenuClick, contextMenuPointerDown, followContextMenu, openContextMenu, pointerRemovedForMenu, resetMenuTimer, showContextMenu, touchDownForMenu, touchMovedForMenu } from './context-menu.ts';
@@ -20,7 +20,7 @@ import { cut, cutForKey, pasteShortcut, startClipboard } from './clipboard.ts';
 import { isLinkButton, linkForKey, linkKey, openLink, showLink } from './hyperlink.ts';
 import { consumesContextMenuEvent, panStart, startsPan } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
-import { actionForKey, extraToolsClick, fitForKey, followMainMenu, followPopups, menuClick, menuInput, runAction, showMenus, zoomToFit } from './menus.ts';
+import { actionForKey, extraToolsClick, fitForKey, followMainMenu, followPopups, menuClick, menuInput, runAction, showMenus, syncActionResult, zoomToFit, type ActionResult } from './menus.ts';
 import { paletteHover, paletteInput, palettePick, paletteKey } from './palette.ts';
 import { panelClick, panelInput, popoverClick, popoverToggleClick, popoverInput, pickerKey, propertyActions, selectionState, showProperties, showsFill } from './properties.ts';
 import { phoneCanvasDown, phoneExtraToolsClick, phoneToolClick, showPhone } from './phone.ts';
@@ -30,11 +30,11 @@ import { languageInput, startLanguage } from './i18n.ts';
 import { followScene, searchInput, searchKey, searchPick } from './search.ts';
 import { hitsCommonBounds, hoverCursor, selectionDown } from './selection.ts';
 import { createGeneric, dragGeneric, finishGeneric } from './shape.ts';
-import { coords, elementAt, elementsAt, ENGINE_NAMES, gridSize, hitElement, setState, showDeclared, type Editor, type El, type Engine, type Press, type Session } from './state.ts';
+import { coords, elementAt, elementsAt, ENGINE_NAMES, gridSize, hitElement, setState, showDeclared, type Editor, type El, type AppState, type Engine, type Press, type Session } from './state.ts';
 import { restoreSaved, startSaving, startTabSync } from './storage.ts';
 import { appText, canvasClick, canvasDoubleClick, enterKey, textDown } from './text.ts';
 import { followSystem, isThemeKey, showTheme, toggleTheme } from './theme.ts';
-import { setActiveTool, welcomeBeforeStart, showTool, toggleLock, toolForKey, TOOLS } from './toolbar.ts';
+import { setActiveTool, welcomeBeforeStart, showTool, showViewMode, toggleLock, toolForKey, TOOLS } from './toolbar.ts';
 import { showZoom, startViewport, zoom, zoomForKey } from './viewport.ts';
 
 export { toolForKey, TOOLS } from './toolbar.ts';
@@ -153,6 +153,19 @@ function didUpdate(ed: Editor): void {
 	const exportWithDarkMode = (ed.host.sessionExportThemeOverride ?? ed.state.theme) === ed.e.THEME.DARK;
 	if (ed.state.exportWithDarkMode !== exportWithDarkMode) setState(ed, { exportWithDarkMode });
 	if (!ed.state.showWelcomeScreen && !ed.scene.getElementsIncludingDeleted().length) setState(ed, { showWelcomeScreen: true });
+	// handleInteractionStateChange: entering view mode ends what was going on (terminateActiveInteraction), leaving it clears the selection.
+	const viewMode = ed.state.viewModeEnabled === true;
+	if (viewMode !== (ed.viewMode ?? false)) {
+		ed.viewMode = viewMode;
+		const cleared = { selectedElementIds: ed.e.makeNextSelectedElementIds({}, ed.state), selectedGroupIds: {}, editingGroupId: null, activeEmbeddable: null, showHyperlinkPopup: false };
+		if (viewMode) {
+			setState(ed, {
+				contextMenu: null, openPopup: null, cursorButton: 'up', bindMode: 'orbit', activeEmbeddable: null, activeLockedId: null, selectedElementsAreBeingDragged: false, selectionElement: null,
+				resizingElement: null, isResizing: false, isRotating: false, isCropping: false, croppingElementId: null, suggestedBinding: null, frameToHighlight: null, elementsToHighlight: null,
+				textToolHover: null, snapLines: [], showHyperlinkPopup: false, ...cleared,
+			});
+		} else setState(ed, cleared);
+	}
 }
 
 /** The capture at the end of onPointerUpFromPointerDownHandler, for the tools whose release reaches it (shapes, text, selection). */
@@ -168,13 +181,18 @@ function hover(ed: Editor, event: PointerEvent): void {
 	if (event.buttons) return;
 	ed.host.lastPointerMoveEvent = event;
 	ed.host.lastPointerMoveCoords = coords(ed, event);
+	// AppPan.isNavigating: with Space held the hover and cursor are the pan's.
+	if (ed.spaceHeld || ed.panning) return;
 	const { newElement, selectionElement, selectedElementsAreBeingDragged, multiElement } = ed.state;
 	if (!newElement && !selectionElement && !selectedElementsAreBeingDragged && !multiElement) applyForTool(ed);
 	if (multiElement) linearHover(ed, event);
 	else hoverCursor(ed, event);
 }
 
-const isWritable = (t: Element) => (t instanceof HTMLElement && t.isContentEditable) || t.matches('input, textarea, select');
+/** isWritableElement: the text editor, a text area, a text-like input (not a checkbox, radio or range), a code editor. */
+const WRITABLE_INPUTS = new Set(['text', 'number', 'password', 'search']);
+const isWritable = (t: Element) =>
+	(t instanceof HTMLElement && t.dataset.type === 'wysiwyg') || t instanceof HTMLBRElement || t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && WRITABLE_INPUTS.has(t.type)) || t.closest('.cm-editor') !== null;
 
 /** actionDeleteSelected: in the line editor, its selected points (none selected deletes nothing, all of them the line); else each selected element marked deleted, the selection cleared. */
 function deleteSelection(ed: Editor): void {
@@ -296,16 +314,31 @@ function normalizedKey(event: KeyboardEvent): KeyboardEvent {
 	});
 }
 
+/** onKeyUp's Space: the pan ends; the cursor is the tool's again (view mode keeps the grab, a drawing tool's selection is cleared). */
+function spaceUp(ed: Editor): void {
+	const { e, state } = ed;
+	if (state.viewModeEnabled && state.activeTool.type !== 'laser') setCursor(ed, e.CURSOR_TYPE.GRAB);
+	else if (state.activeTool.type === 'selection' || state.activeTool.type === 'lasso') setCursor(ed, '');
+	else {
+		applyForTool(ed);
+		setState(ed, { selectedElementIds: e.makeNextSelectedElementIds({}, state), selectedGroupIds: {}, editingGroupId: null, activeEmbeddable: null, showHyperlinkPopup: false });
+		ed.repaint();
+	}
+	ed.spaceHeld = false;
+}
+
 function keyDown(ed: Editor, original: KeyboardEvent): boolean {
 	const event = normalizedKey(original);
 	const { e, state } = ed;
 	const key = event.key.toLowerCase();
 	if (dialogKey(ed, event)) return true;
-	// The paste event that follows does the paste; the key only says whether it is plain.
-	if (event[e.KEYS.CTRL_OR_CMD as 'metaKey' | 'ctrlKey'] && key === e.KEYS.V) {
-		pasteShortcut(event);
-		return false;
+	// The flowchart's keys: Cmd/Ctrl+arrows add pending nodes, Alt+arrows walk the chart, Escape cancels (committed on key up).
+	if (ed.host.flowchart.handleKeyEvent(event)) {
+		ed.repaint();
+		return true;
 	}
+	// The paste event that follows does the paste; the key only says whether it is plain, and goes on to the actions (Cmd+Alt+V pastes styles).
+	if (event[e.KEYS.CTRL_OR_CMD as 'metaKey' | 'ctrlKey'] && key === e.KEYS.V) pasteShortcut(event);
 	// actionUndo and actionRedo do not run in view mode (viewMode: false).
 	if (event[e.KEYS.CTRL_OR_CMD as 'metaKey' | 'ctrlKey'] && (key === 'z' || (key === 'y' && !event.shiftKey)) && !state.viewModeEnabled) {
 		travel(ed, key === 'y' || event.shiftKey ? 'redo' : 'undo');
@@ -325,6 +358,12 @@ function keyDown(ed: Editor, original: KeyboardEvent): boolean {
 	if (linkForKey(ed, event) && !state.viewModeEnabled) return openLink(ed);
 	if (cutForKey(ed, event) && !state.viewModeEnabled) {
 		cut(ed, null);
+		return true;
+	}
+	// maybeHandlePageScrollKeyDown: PgUp/PgDn scroll a screen up or down, with Shift left or right.
+	if (event.key === e.KEYS.PAGE_UP || event.key === e.KEYS.PAGE_DOWN) {
+		const offset = ((event.shiftKey ? state.width : state.height) / state.zoom.value) * (event.key === e.KEYS.PAGE_DOWN ? -1 : 1);
+		ed.host.viewport.translate((s: AppState) => (event.shiftKey ? { scrollX: s.scrollX + offset } : { scrollY: s.scrollY + offset }));
 		return true;
 	}
 	const action = actionForKey(ed, event, [...Object.values(ed.properties), ...Object.values(ed.arrange), searchAction(ed)]);
@@ -356,6 +395,12 @@ function keyDown(ed: Editor, original: KeyboardEvent): boolean {
 		applyForTool(ed);
 		ed.toolChanged();
 		ed.repaint();
+		return true;
+	}
+	// Space held turns a main-button drag into a pan (AppPan.setSpaceHeld), with the grab cursor.
+	if (event.key === e.KEYS.SPACE && ed.gesture.pointers.size === 0) {
+		ed.spaceHeld = true;
+		setCursor(ed, e.CURSOR_TYPE.GRAB);
 		return true;
 	}
 	if (event.ctrlKey || event.altKey || event.metaKey || state.newElement || state.selectionElement || state.selectedElementsAreBeingDragged) return false;
@@ -424,6 +469,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 				showScrolledOutside(ed);
 				// An @if arm Markless rendered again holds its captured attributes: the tool's look is written again.
 				showTool(ed);
+				showViewMode(ed);
 				showPhone(ed);
 				keepCursor(ed);
 				showHint(ed);
@@ -458,10 +504,27 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		getElementsAtPosition: (x: number, y: number) => elementsAt(ed, x, y),
 		hitElement: (x: number, y: number, element: El) => hitElement(ed, x, y, element),
 		cursor: { set: (cursor: string) => setCursor(ed, cursor) },
-		setState: (update: Record<string, unknown>) => setState(ed, update),
+		// this.setState, with an updater as React takes one.
+		setState: (update: Record<string, unknown> | ((state: AppState) => Record<string, unknown>)) => setState(ed, typeof update === 'function' ? update(ed.state) : update),
+		// What AppFlowchart asks App for: inserting its nodes, revealing them, a render, an action's result.
+		insertNewElements: (elements: readonly El[]) => {
+			if (elements.length) ed.scene.insertElementsAtIndex(elements, null);
+		},
+		revealIfHidden: (elements: El[]) => {
+			const dpr = window.devicePixelRatio;
+			const { offsetLeft, offsetTop, scrollX, scrollY, zoom } = ed.state;
+			if (!elements.length || e.isElementCompletelyInViewport(elements, ed.canvas.width / dpr, ed.canvas.height / dpr, { offsetLeft, offsetTop, scrollX, scrollY, zoom }, ed.scene.getNonDeletedElementsMap(), (host.viewport as El).getOffsets())) return;
+			(host.viewport as El).setViewport({ target: e.getCommonBounds(elements), fit: 'scale-down', animation: { duration: 300 }, offsets: { ui: true } });
+		},
+		triggerRender: (force?: boolean) => {
+			if (force === true) ed.scene.triggerUpdate();
+			ed.repaint();
+		},
+		syncActionResult: (result: ActionResult) => syncActionResult(ed, result),
 	});
 	host.arrowText = new e.AppArrowText(host);
 	host.wrap = new e.AppWrap(host);
+	host.flowchart = new e.AppFlowchart(host);
 	host.text = appText(ed);
 	host.dismissLinearEditor = () => setTimeout(() => {
 		if (ed.state.selectedLinearElement?.isEditing) setState(ed, { selectedLinearElement: { ...ed.state.selectedLinearElement, isEditing: false } });
@@ -510,11 +573,19 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	});
 	// App's onKeyUp, on the document as App listens.
 	document.addEventListener('keyup', (event) => {
+		if (event.key === ed.e.KEYS.SPACE) spaceUp(ed);
+		ed.host.flowchart.handleKeyEvent(event);
+		ed.repaint();
 		if (!(event.target instanceof Element) || !isWritable(event.target)) nudgeUp(ed, event);
 	});
 	document.addEventListener('pointerup', (event) => {
 		pointerRemovedForMenu();
 		gestureUp(ed, event);
+	});
+	// The container's onDrop: a file dropped on the editor (the drop is let through by onDragOver).
+	container.addEventListener('dragover', (event) => event.preventDefault());
+	container.addEventListener('drop', (event) => {
+		if (!ed.state.viewModeEnabled) void dropFile(ed, event);
 	});
 	interactive.addEventListener('touchmove', touchMovedForMenu);
 	interactive.addEventListener('touchstart', (event) => touchStart(ed, event), { passive: false });

@@ -1,6 +1,6 @@
 // Files in and out, through the original's own data modules: ImageExportDialog's settings, preview and buttons (App.onExportImage's
 // exportCanvas), actionSaveFileToDisk (saveAsJSON) from the Save to dialog, and actionLoadScene (loadFromJSON) from the menu's Open.
-import { runAction } from './menus.ts';
+import { runAction, syncActionResult } from './menus.ts';
 import { setState, type Editor, type El } from './state.ts';
 
 const MODAL = '.ImageExportModal';
@@ -165,4 +165,30 @@ export function fileKey(ed: Editor, event: KeyboardEvent): boolean {
 	else if (event.key === KEYS.O) loadScene(ed);
 	else return false;
 	return true;
+}
+
+/**
+ * handleAppOnDrop for one dropped file (loadFileToCanvas): a saved scene replaces the editor's as one undo step, the elements it had kept
+ * out of the step; the toast says how to undo it. (A library file and Shift's insert at the pointer are not ported.)
+ */
+export async function dropFile(ed: Editor, event: DragEvent): Promise<void> {
+	const { e } = ed;
+	const files = event.dataTransfer?.files;
+	if (files?.length !== 1) return;
+	event.preventDefault();
+	try {
+		const file = await e.normalizeFile(files[0]!);
+		const elements = ed.scene.getElementsIncludingDeleted();
+		const ret = await e.loadSceneOrLibraryFromBlob(file, ed.state, elements, null);
+		if (ret?.type !== e.MIME_TYPES.excalidraw) return;
+		e.syncInvalidIndices(elements.concat(ret.data.elements));
+		ed.store.scheduleMicroAction({ action: e.CaptureUpdateAction.NEVER, elements, appState: undefined });
+		syncActionResult(ed, { ...ret.data, appState: { ...(ret.data.appState || ed.state), isLoading: false }, captureUpdate: e.CaptureUpdateAction.IMMEDIATELY });
+		ed.host.fonts?.loadSceneFonts?.().then(() => ed.repaint());
+		setState(ed, { toast: { message: e.t('fileDrop.replacedToast', { shortcut: e.getShortcutKey('CtrlOrCmd+Z') }), closable: true, duration: 8000 } });
+		ed.repaint();
+	} catch (error) {
+		setState(ed, { isLoading: false, errorMessage: e.t('alerts.couldNotLoadInvalidFile') });
+		ed.repaint();
+	}
 }

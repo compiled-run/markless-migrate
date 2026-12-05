@@ -8,7 +8,7 @@ export {
 	getSelectedElements, isSomeElementSelected, makeNextSelectedElementIds, deepCopyElement, getCursorForResizingElement, bindOrUnbindBindingElement,
 	refreshTextDimensions, getMinTextElementWidth, getLineHeightInPx, isPathALoop, isValidPolygon, orderByFractionalIndex,
 	getNonDeletedElements, isArrowElement, isTextBindableContainer, isFlowchartNodeElement,
-	isStickyNoteElement, normalizeStickyNote, syncStickyNoteInk, hasStrokeColor, hasFillStyle, hasBackground, getColorUpdate, getColorTargetElement, canBecomePolygon, toggleLinePolygonState,
+	isStickyNoteElement, normalizeStickyNote, syncStickyNoteInk, hasStrokeColor, hasFillStyle, hasBackground, syncInvalidIndices, getColorUpdate, getColorTargetElement, canBecomePolygon, toggleLinePolygonState,
 	getBaseFontSize, getBaseFontSizeUpdate, getBoundTextElement, redrawTextBoundingBox, updateBoundElements, getTargetElements,
 	updateElbowArrowPoints, calculateFixedPointForElbowArrowBinding, bindBindingElement,
 	moveOneLeft, moveOneRight, moveAllLeft, moveAllRight, duplicateElements, syncMovedIndices, showSelectedShapeActions,
@@ -50,6 +50,7 @@ export { AppWheel } from '../../vendor/excalidraw/packages/excalidraw/components
 export { exportScene, getExportConfigFromAppState } from '../../vendor/excalidraw/packages/excalidraw/scene/export.ts';
 export { prepareElementsForExport, exportCanvas } from '../../vendor/excalidraw/packages/excalidraw/data/index.ts';
 export { saveAsJSON, loadFromJSON } from '../../vendor/excalidraw/packages/excalidraw/data/json.ts';
+export { loadSceneOrLibraryFromBlob, normalizeFile } from '../../vendor/excalidraw/packages/excalidraw/data/blob.ts';
 export { isImageFileHandle } from '../../vendor/excalidraw/packages/excalidraw/data/blob.ts';
 export { AppArrowText } from '../../vendor/excalidraw/packages/excalidraw/components/App.arrowText.ts';
 export { t, setLanguage, getLanguage, languages, defaultLang } from '../../vendor/excalidraw/packages/excalidraw/i18n.ts';

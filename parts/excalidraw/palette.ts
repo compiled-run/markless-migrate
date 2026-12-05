@@ -68,7 +68,7 @@ function actionCommands(): Spec[] {
 		el(key('labels.duplicateSelection'), property('duplicateSelection')),
 		el(key('labels.flipHorizontal'), engine('actionFlipHorizontal')),
 		el(key('labels.flipVertical'), engine('actionFlipVertical')),
-		el(key('helpDialog.zoomToSelection'), (e) => zoomToFit(e, true), { predicate: true, viewMode: true }),
+		el(key('helpDialog.zoomToSelection'), (e) => zoomToFit(e, true, 'contain'), { predicate: true, viewMode: true }),
 		el(key('labels.zoomToFitViewport'), (e) => zoomToFit(e, true), { predicate: true, viewMode: true }),
 		el(key('labels.increaseFontSize'), property('increaseFontSize')),
 		el(key('labels.decreaseFontSize'), property('decreaseFontSize')),

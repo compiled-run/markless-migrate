@@ -79,12 +79,12 @@ export function actionForKey(ed: Editor, event: KeyboardEvent, own: readonly Act
 	return ed.state.viewModeEnabled && matching[0]!.viewMode !== true ? undefined : matching[0];
 }
 
-/** actionZoomToFit and actionZoomToFitSelectionInViewport: the selection's bounds, or every element's, fitted scaled down into the canvas. */
-export function zoomToFit(ed: Editor, selectionFirst: boolean): void {
+/** actionZoomToFit, actionZoomToFitSelectionInViewport (both scaled down) and actionZoomToFitSelection (contained): the selection's bounds, or every element's, fitted into the canvas. */
+export function zoomToFit(ed: Editor, selectionFirst: boolean, fit: 'scale-down' | 'contain' = 'scale-down'): void {
 	const { e } = ed;
 	const selected = selectionFirst ? ed.scene.getSelectedElements(ed.state) : [];
 	const elements = e.getNonDeletedElements(selected.length ? selected : ed.scene.getElementsIncludingDeleted());
-	const result = e.zoomToFitBounds({ bounds: e.getCommonBounds(elements), appState: ed.state, fit: 'scale-down', canvasOffsets: ed.host.viewport.getOffsets() });
+	const result = e.zoomToFitBounds({ bounds: e.getCommonBounds(elements), appState: ed.state, fit, canvasOffsets: ed.host.viewport.getOffsets() });
 	runAction(ed, { name: 'zoomToFit', perform: () => ({ ...result, appState: { ...result.appState, ...e.constrainScrollState(result.appState) } }) });
 }
 

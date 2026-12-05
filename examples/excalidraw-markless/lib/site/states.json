@@ -1505,5 +1505,26 @@
 				}
 			}
 		]
+	},
+	{
+		"name": "view-mode",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "rightclick",
+				"at": {
+					"x": 700,
+					"y": 300
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "View mode",
+					"nth": 0
+				}
+			}
+		]
 	}
 ]

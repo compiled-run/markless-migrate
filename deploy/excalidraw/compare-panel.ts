@@ -1,6 +1,7 @@
 // Same input on the original and the port: choose a tool, set properties from its panel, draw; then the static and interactive canvases
 // compared pixel by pixel, with the clock, Math.random and crypto.getRandomValues frozen the same way on both pages.
 // Usage: node deploy/excalidraw/compare-panel.ts <old url> <new url> [out dir]
+import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import pixelmatch from 'pixelmatch';
@@ -272,10 +273,90 @@ const inventoryJourney = (row: Row): readonly Step[] | undefined => {
 	return action && undoRedo([...FIXTURES[row.fixture], ...action, ...(row.then ? THEN[row.then] : [])]);
 };
 const inventoryName = (row: Row): string => `${row.source}: ${row.name}`;
+// A tool chosen by its toolbar button, or from More tools when the toolbar does not show it.
+const toolButton = (name: string): Step => async (page) => {
+	const shown = page.locator(`.App-toolbar [data-testid="toolbar-${name}"]`).locator('visible=true');
+	if (await shown.count()) return shown.first().click();
+	await press(page, '.App-toolbar__extra-tools-trigger');
+	await page.locator(`.dropdown-menu [data-testid="toolbar-${name}"]`).locator('visible=true').first().click();
+};
+// A drag that passes through every point (a lasso loop, a sketched shape).
+const path = (points: readonly (readonly [number, number])[]): Step => async (page) => {
+	const [first, ...rest] = points;
+	await page.mouse.move(first![0], first![1]);
+	await page.mouse.down();
+	for (const [x, y] of rest) await page.mouse.move(x, y, { steps: 4 });
+	await page.mouse.up();
+};
+const middleDrag = (x0: number, y0: number, x1: number, y1: number): Step => async (page) => {
+	await page.mouse.move(x0, y0);
+	await page.mouse.down({ button: 'middle' });
+	await page.mouse.move(x1, y1, { steps: 8 });
+	await page.mouse.up({ button: 'middle' });
+};
+const wheel = (dx: number, dy: number, at: readonly [number, number] = [640, 400]): Step => async (page) => {
+	await page.mouse.move(at[0], at[1]);
+	await page.mouse.wheel(dx, dy);
+	await page.waitForTimeout(100);
+};
+// A file dropped on the canvas, as the browser delivers one dragged from the desktop.
+const dropFile = (file: string, name: string, at: readonly [number, number]): Step => async (page) => {
+	const body = readFileSync(file, 'utf8');
+	await page.evaluate(({ body, name, at }) => {
+		const transfer = new DataTransfer();
+		transfer.items.add(new File([body], name, { type: '' }));
+		const target = document.elementFromPoint(at[0], at[1])!;
+		for (const type of ['dragenter', 'dragover', 'drop']) target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, clientX: at[0], clientY: at[1], dataTransfer: transfer }));
+	}, { body, name, at });
+	await page.waitForTimeout(500);
+};
+const TEXT_AT = (x: number, y: number, text: string): readonly Step[] => [tool('text'), click(x, y), type(text)];
+const TOOL_USES: Readonly<Record<string, readonly Step[]>> = {
+	selection: [...RECT, key('Escape'), toolButton('selection'), drag(300, 250, 700, 520)],
+	rectangle: [toolButton('rectangle'), drag(400, 300, 640, 480)],
+	diamond: [toolButton('diamond'), drag(400, 300, 640, 480)],
+	ellipse: [toolButton('ellipse'), drag(400, 300, 640, 480)],
+	arrow: [toolButton('arrow'), drag(400, 300, 640, 420)],
+	line: [toolButton('line'), drag(400, 300, 640, 420)],
+	freedraw: [toolButton('freedraw'), drag(400, 300, 640, 480), key('Escape')],
+	text: [toolButton('text'), click(500, 400), type('Hello'), key('Escape')],
+	eraser: [...RECT, toolButton('eraser'), drag(380, 390, 420, 390)],
+	hand: [...RECT, toolButton('hand'), drag(700, 600, 500, 500)],
+	lasso: [...RECT, key('Escape'), toolButton('lasso'), path([[350, 250], [700, 260], [720, 530], [360, 540], [350, 260]])],
+	stickynote: [toolButton('stickynote'), click(600, 400), key('Escape')],
+	frame: [toolButton('frame'), drag(300, 250, 700, 550)],
+	laser: [toolButton('laser'), drag(400, 300, 640, 480)],
+	bucketfill: [...RECT, toolButton('bucketfill'), click(520, 390)],
+	autoshape: [toolButton('autoshape'), path([[400, 300], [640, 302], [642, 480], [402, 482], [400, 302]])],
+};
+// The inventory rows that need more than a fixture and a key: each named as its row names it, each also undone and redone.
+const ROW_JOURNEYS: Readonly<Record<string, readonly Step[]>> = Object.fromEntries(Object.entries({
+	'text tool, two lines with Enter': [...TEXT_AT(500, 400, 'One'), key('Enter'), type('Two'), key('Escape')],
+	'text tool, two lines with Shift+Enter': [...TEXT_AT(500, 400, 'One'), key('Shift+Enter'), type('Two'), key('Escape')],
+	'text tool, finished with Cmd/Ctrl+Enter': [...TEXT_AT(500, 400, 'Done'), key('ControlOrMeta+Enter')],
+	'Q, rectangle tool, two rectangles': [key('q'), tool('rectangle'), drag(300, 300, 400, 400), drag(500, 300, 600, 400)],
+	'arrow drawn into a rectangle with Cmd/Ctrl held, not bound': [...RECT, tool('arrow'), held('ControlOrMeta', drag(200, 390, 520, 390))],
+	'rectangle, Space held, the canvas dragged': [...RECT, held('Space', drag(800, 600, 600, 500))],
+	'rectangle, the canvas dragged with the middle button': [...RECT, middleDrag(800, 600, 600, 500)],
+	'text copied, pasted as plain text': [...TEXT_AT(500, 400, 'Plain'), key('ControlOrMeta+a'), key('ControlOrMeta+c'), key('Escape'), key('Escape'), move(800, 600), key('ControlOrMeta+Shift+v')],
+	'two rectangles, the second Shift-clicked into the selection': [...BOXES, click(300, 360), held('Shift', click(700, 360))],
+	'two rectangles grouped, Cmd/Ctrl-click selects one inside': [...TWO, key('ControlOrMeta+g'), key('Escape'), held('ControlOrMeta', click(300, 350))],
+	'two rectangles grouped, Cmd/Ctrl box-selects inside': [...TWO, key('ControlOrMeta+g'), key('Escape'), held('ControlOrMeta', drag(280, 280, 420, 420))],
+	'red rectangle, styles copied and pasted onto an ellipse by keys': [tool('rectangle'), pick('#e03131'), drag(300, 300, 450, 420), key('ControlOrMeta+Alt+c'), tool('ellipse'), drag(700, 300, 850, 420), key('ControlOrMeta+Alt+v')],
+	'rectangle, the wheel scrolls down and right': [...RECT, wheel(120, 240)],
+	'rectangle, Cmd/Ctrl+wheel zooms in at the pointer': [...RECT, held('ControlOrMeta', wheel(0, -200, [520, 390]))],
+	'rectangle, Shift+wheel scrolls sideways': [...RECT, held('Shift', wheel(0, 240))],
+	'text on the clipboard, pasted on the canvas': [...TEXT_AT(500, 400, 'Clip'), key('ControlOrMeta+a'), key('ControlOrMeta+c'), key('Escape'), key('Escape'), move(800, 600), key('ControlOrMeta+v')],
+	'a saved scene dropped on the canvas': [dropFile(SCENE_FILE, 'scene.excalidraw', [640, 400])],
+	'rectangle drawn with Shift: a square': [tool('rectangle'), held('Shift', drag(400, 300, 640, 480))],
+	'rectangle drawn with Alt: from the centre': [tool('rectangle'), held('Alt', drag(500, 400, 640, 480))],
+	'line drawn with Shift: its angle locked': [tool('line'), held('Shift', drag(400, 300, 640, 330))],
+	...Object.fromEntries(Object.entries(TOOL_USES).map(([name, steps]) => [`${name} tool, its button, used once`, steps])),
+}).map(([name, steps]) => [name, undoRedo(steps)]));
 const INVENTORY = Object.fromEntries(ROWS.flatMap((row) => {
 	const steps = inventoryJourney(row);
 	return steps ? [[inventoryName(row), steps]] : [];
-}));
+}).concat(Object.entries(ROW_JOURNEYS)));
 const UNDONE = Object.fromEntries(Object.entries(EDITS).map(([name, steps]) => [`${name}; undone; redone`, undoRedo(steps)]));
 const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	...UNDONE,

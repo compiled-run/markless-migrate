@@ -64,6 +64,10 @@ export function selectionDown(ed: Editor, event: PointerEvent, press: Press): Se
 			if (editing) {
 				// The updater reads the state clearSelection left: with it cleared, no line stays selected.
 				if (!cleared) setState(ed, { selectedLinearElement: { ...editing, isEditing: hit !== null && hit.id === editing.elementId }, selectedElementIds: e.makeNextSelectedElementIds({ [editing.elementId]: true }, ed.state) });
+			} else if (hit && event[e.KEYS.CTRL_OR_CMD as 'metaKey'] && !event.altKey) {
+				// Deep selection: Cmd/Ctrl drills down to the hit element, whatever its groups (AppSelection.select with deep).
+				if (!ed.state.selectedElementIds[hit.id]) press.hit.wasAddedToSelection = true;
+				setState(ed, e.getSelectionStateForElements([hit], scene.getNonDeletedElements(), ed.state, true));
 			} else if (hit && !ed.state.selectedElementIds[hit.id] && !someHitSelected && !press.hit.hasHitCommonBoundingBoxOfSelectedElements) {
 				if (event.shiftKey) setState(ed, { selectedElementIds: e.makeNextSelectedElementIds({ ...ed.state.selectedElementIds, [hit.id]: true }, ed.state) });
 				else select(ed, [hit]);
