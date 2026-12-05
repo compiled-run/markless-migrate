@@ -89,7 +89,6 @@ export async function readDeclaredStates(app: string): Promise<DeclaredState[]> 
 	for (const s of list as DeclaredState[]) {
 		if (s.viewport !== undefined) {
 			if (!VIEWPORTS.some((v) => v.name === s.viewport)) throw new Error(`lib/site/states.json: "${s.name}" is replayed at viewport "${s.viewport}", which is none of ${VIEWPORTS.map((v) => `"${v.name}"`).join(', ')}`);
-			if (s.viewport !== desktop && (s.after !== undefined || s.open !== undefined || (list as DeclaredState[]).some((o) => o.after === s.name))) throw new Error(`lib/site/states.json: "${s.name}" is replayed at viewport "${s.viewport}" and continues from, opens, or is continued from another state, which only desktop states can`);
 		}
 		if (s.open !== undefined && (typeof s.open?.role !== 'string' || typeof s.open.name !== 'string' || !Number.isInteger(s.open.nth) || s.open.structure)) throw new Error(`lib/site/states.json: "${s.name}" opens something that is not a control found by role, name and occurrence`);
 		if (s.after === undefined) continue;
@@ -98,6 +97,7 @@ export async function readDeclaredStates(app: string): Promise<DeclaredState[]> 
 			if (!owner || owner === s) throw new Error(`lib/site/states.json: "${s.name}" continues from "${s.after}", which is not another declared state`);
 			if (owner.after !== undefined) throw new Error(`lib/site/states.json: "${s.name}" continues from "${s.after}", which continues from another state itself`);
 			if ((owner.routes ?? null) !== (s.routes ?? null)) throw new Error(`lib/site/states.json: "${s.name}" continues from "${s.after}", which is declared on other routes`);
+			if ((owner.viewport ?? desktop) !== (s.viewport ?? desktop)) throw new Error(`lib/site/states.json: "${s.name}" continues from "${s.after}", which is replayed at another viewport`);
 		} else if (typeof s.after?.role !== 'string' || typeof s.after.name !== 'string' || !Number.isInteger(s.after.nth) || s.after.structure) throw new Error(`lib/site/states.json: "${s.name}" continues from something that is neither a state's name nor a control found by role, name and occurrence`);
 	}
 	return list as DeclaredState[];
@@ -220,7 +220,7 @@ export async function captureDeclaredStates(browser: Browser, origin: string, ro
 					const control = await locate(page, state.after).elementHandle({ timeout: 2000 }).catch(() => null);
 					const at = control && (await control.evaluate((el) => (window as unknown as { __mmLoadSig: Map<Element, [string, number]> }).__mmLoadSig.get(el) ?? null));
 					if (!at) throw new Error(`declared state "${state.name}": the control it continues from is not on the page as loaded`);
-					after = { control: { sig: at[0], nth: at[1] } };
+					after = { control: { sig: at[0], nth: at[1] }, ...(viewport.isMobile ? { viewport: viewport.name } : {}) };
 				} else after = { state: state.after };
 				await replaySteps(page, `declared state "${state.name}", reaching the state it continues from`, stepsOf(state.after, declared));
 			}
