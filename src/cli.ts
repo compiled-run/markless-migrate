@@ -157,7 +157,7 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           [--auth <file>] [--header <name:value>]... [--cookie <name=value>]... [--user-agent <ua>]
           [--all] [--allow-unchecked] [--new-source <path>] [--concurrency <n>] [--changed] [--reuse <dir> [--closures <file>]]
           [--journey-budget <seconds>] [--max-journeys <n>] [--journey-depth <steps>] [--timeout <seconds>]
-          [--no-responsiveness] [--interaction-budget <ms>] [--cpu-throttle <rate>] [--network-latency <ms>] [--interaction-controls <n>] [--no-motion] [--no-embeds] [--no-probes] [--no-control-parity] [--control-webkit] [--busy-cpu] [--no-behaviours] [--no-media] [--no-touch] [--touch iphone,android] [--no-cache] [--resume]
+          [--no-responsiveness] [--interaction-budget <ms>] [--cpu-throttle <rate>] [--network-latency <ms>] [--interaction-controls <n>] [--no-motion] [--no-embeds] [--no-probes] [--no-control-parity] [--control-webkit] [--busy-cpu] [--no-behaviours] [--no-media] [--no-shortcuts] [--no-touch] [--touch iphone,android] [--no-cache] [--resume]
           [--no-navigation] [--nav-entries <n>] [--nav-destinations <n>] [--no-load] [--load-runs <n>] [--load-cpu calibrated|<n>]
           [--psi-key <key>] [--psi-runs <n>] [--no-psi] [--no-waste] [--waste-profile <name>] [--js-budget <kB>] [--waste-maps <dir>] [--reference <url>]...
           [--observations <dir>] [--original <dir>]
@@ -270,6 +270,8 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           page, on an iPhone in WebKit and an Android phone in Chromium (touch input, phone width), old
           and new; a tap the original answers that the port answers with nothing, or with other content
           or another page, is red. --touch iphone|android keeps one phone; --no-touch leaves it out.
+          Shortcuts the original declares in its page (aria-keyshortcuts, kbd text) are pressed on both
+          apps; one the original answers that the port does not is red. --no-shortcuts leaves them out.
           Navigation: one page per page shape (layout and scripts, at most --nav-destinations, 40) is
           reached by clicking a real link on --nav-entries (2) other pages, other layouts first, and once
           more after the entry page's control that keeps its state in the browser (a theme switch); then
@@ -583,6 +585,7 @@ const TIMING_FLAGS = {
 	'busy-cpu': { type: 'boolean' },
 	'no-behaviours': { type: 'boolean' },
 	'no-media': { type: 'boolean' },
+	'no-shortcuts': { type: 'boolean' },
 	'no-touch': { type: 'boolean' },
 	touch: { type: 'string' },
 	'no-navigation': { type: 'boolean' },
@@ -931,6 +934,7 @@ async function run(args: string[], cwd: string): Promise<number> {
 					...(values['no-probes'] || values['no-control-parity'] ? {} : { controls: values['control-webkit'] ? { webkit: true } : {} }),
 					...(values['no-behaviours'] || values.only ? {} : { behaviours: true }),
 					...(values['no-media'] || values.only ? {} : { media: true }),
+					...(values['no-shortcuts'] || values.only ? {} : { shortcuts: true }),
 					...(values['no-touch'] || values.only ? {} : { touch: touchOptions(values.touch) }),
 					...(navigation ? { navigation } : {}),
 					...(load ? { load } : {}),
@@ -1272,6 +1276,7 @@ async function main(argv: string[]): Promise<number> {
 				...(values['busy-cpu'] && !probesOnly && !drawingOnly && !loadOnly && !embedsOnly ? { busyCpu: {} } : {}),
 				...(values['no-behaviours'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { behaviours: true }),
 				...(values['no-media'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { media: true }),
+				...(values['no-shortcuts'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { shortcuts: true }),
 				...(values['no-touch'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { touch: touchOptions(values.touch) }),
 				...(navigation && !probesOnly && !drawingOnly ? { navigation } : {}),
 				...(load && !coverageOnly && !probesOnly && !drawingOnly ? { load } : {}),
