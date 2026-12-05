@@ -251,7 +251,18 @@ It is a `behaviour` row, `drawing: click button "Rectangle", then drag from (384
 canvas where the drag starts), kept changing after it, or differs from the old drawing in any pixel, with the share of
 the canvas that differs. report.html shows both canvases and where they differ, and `report.json` carries the verdict
 under the route's `drawing`. When the two old runs do not hold still or draw different pixels, the row says `could not be
-compared` with why, rather than reporting the new page. When the old page wrote while the drag ran (to Web Storage, IndexedDB or a cookie), each side's page is then reloaded with what it kept, and the lines that appear and disappear with the reload are compared with the two old runs' (`drawing: … , then reload`: a welcome panel or an empty-scene hint the new page shows again although the scene was kept). `check --only drawing` runs the drawing journey alone (a partial run, in seconds), for a fixer to loop on.
+compared` with why, rather than reporting the new page. When the old page wrote while the drag ran (to Web Storage, IndexedDB or a cookie), each side's page is then reloaded with what it kept, and the lines that appear and disappear with the reload are compared with the two old runs' (`drawing: … , then reload`: a welcome panel or an empty-scene hint the new page shows again although the scene was kept).
+
+When the drag leaves something selected, check does more with what was drawn. It reads what the old page painted for the selection, which is the pixels that Escape takes away. If Escape changes nothing, it uses the pixels that a press on an empty spot of the canvas takes away, as long as that press draws nothing anywhere the drag did not. From the drag and those pixels it derives up to 12 follow-up gestures:
+
+- drag the drawn path's start, end and middle;
+- double-click its middle;
+- drag each corner and each side middle of the selection;
+- drag a point above the selection's top 30 degrees round its centre, to turn it.
+
+A point on the selection moves to the middle of the selection's pixels within 8 px (a handle), and each drag goes outward from the selection's centre. Each gesture runs after the same drag on two fresh old pages and a fresh new one, three gestures at a time. Check reads the canvases once they hold still and counts whether the page stored anything (Web Storage, IndexedDB or a cookie). A gesture is compared only when the old page answers it, meaning its canvas changed or it stored something, and its two old runs end alike. It is held to the new page only when the new page drew the same pixels as the old one; otherwise every gesture would differ anyway. The row is `drawing: … , then drag the drawn path's end: drag from (624, 400) to (652, 419)`. It is red when the new page does nothing (its canvas does not change and nothing is stored), when its canvas differs from the old page's after the gesture, when its canvas keeps changing, or when it stores nothing where the old page stores. `report.json` records, under the route's `drawing.followUps`, how the selection was read (or why none was), the number of gestures, how many were compared and how many differ, and why each of the others was not compared.
+
+`check --only drawing` runs the drawing journey alone (a partial run, in seconds), for a fixer to loop on.
 
 ### Menus at every width
 
