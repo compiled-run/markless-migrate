@@ -16,7 +16,7 @@ import { insideOf, markLoaded } from './inside.ts';
 import { documentWords, newWords } from './reached-words.ts';
 import { writeRecording } from './recording-file.ts';
 import type { InsideAt, StateOwner } from './reveal.ts';
-import { dependentMarkup, dependentsOf, keepLoaded, loadedSigs, snapshot, type Dependent } from './toggles.ts';
+import { dependentMarkup, dependentsOf, keepLoaded, loadedSigs, snapshot, type Dependent, type DependentState } from './toggles.ts';
 
 /** A drag in viewport pixels at the state's viewport, as the drawing journey drags: down at `from`, `steps` moves to `to`, up. */
 export type DragStep = { readonly action: 'drag' } & Pick<DrawingJourney, 'from' | 'to'> & { readonly steps?: number };
@@ -70,6 +70,8 @@ export interface CapturedState {
 	readonly opened?: { readonly control: { readonly sig: string; readonly nth: number } } | { readonly at: InsideAt };
 	/** The viewport it was replayed at, when not the desktop: its dependents are named in that viewport's document. */
 	readonly viewport?: string;
+	/** The old page keeps it in the browser: a reload with its local storage and cookies shows it, a load without them does not. */
+	readonly saved?: true;
 	/** The declaration it is a variant of, as declared (`DeclaredState['variant']`). */
 	readonly variant?: DeclaredState['variant'];
 }
@@ -235,8 +237,53 @@ async function inPopover(page: Page, indexes: readonly number[]): Promise<(Depen
 	}, indexes);
 }
 
+/** How many elements of the document show each dependent's markup exactly, its tag from its signature. */
+async function showing(page: Page, dependents: readonly { readonly sig: string; readonly state: DependentState }[]): Promise<number[]> {
+	return page.evaluate((dependents) => {
+		const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+		const value = (n: Element, a: Attr) => (a.name === 'style' && n instanceof HTMLElement ? n.style.cssText : a.value);
+		const canon = (n: Node): string => {
+			if (n.nodeType === Node.TEXT_NODE) return esc(n.textContent ?? '');
+			if (!(n instanceof Element)) return '';
+			const tag = n.tagName.toLowerCase();
+			const list = [...n.attributes].sort((a, b) => (a.name < b.name ? -1 : 1)).map((a) => ` ${a.name}="${value(n, a).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).join('');
+			return /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/.test(tag) ? `<${tag}${list}>` : `<${tag}${list}>${[...n.childNodes].map(canon).join('')}</${tag}>`;
+		};
+		return dependents.map(({ sig, state }) => {
+			const attrs = JSON.stringify(Object.entries(state.attrs).sort(([a], [b]) => (a < b ? -1 : 1)));
+			return [...document.body.getElementsByTagName(sig.slice(0, sig.indexOf('|')))].filter((el) => !el.closest('template') && JSON.stringify([...el.attributes].map((a) => [a.name, value(el, a)]).sort(([a], [b]) => (a! < b! ? -1 : 1))) === attrs && [...el.childNodes].map(canon).join('') === state.inner).length;
+		});
+	}, dependents);
+}
+
+/**
+ * Whether the old page keeps a state it reached in the browser past the visit: reloaded with its local storage and cookies, more of
+ * the page shows what the state changed than on a load without them, for every element it changed.
+ */
+async function keptInBrowser(page: Page, url: string, dependents: readonly Dependent[]): Promise<boolean> {
+	const changed = dependents.filter((d) => !d.inside && !d.inLayer && JSON.stringify(d.states.on) !== JSON.stringify(d.states.off)).map((d) => ({ sig: d.sig, state: d.states.on! }));
+	if (!changed.length || changed.length !== dependents.length) return false;
+	const settle = async () => {
+		await loadPage(page, url);
+		await page.waitForTimeout(300);
+		await finishAnimations(page).catch(() => {});
+	};
+	// What lasts past the visit: a state the page keeps for the tab only is not one storage() keeps.
+	await page.evaluate(() => sessionStorage.clear());
+	await settle();
+	const kept = await showing(page, changed);
+	await page.context().clearCookies();
+	await page.evaluate(() => {
+		localStorage.clear();
+		sessionStorage.clear();
+	});
+	await settle();
+	const fresh = await showing(page, changed);
+	return kept.every((n, i) => n > fresh[i]!);
+}
+
 // The declarations are part of the key: a state declared anew is captured anew.
-const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:1:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
+const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:2:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
 
 /** The viewport a declared state is replayed at. */
 export const viewportOf = (state: Pick<DeclaredState, 'viewport'>): Viewport => VIEWPORTS.find((v) => v.name === state.viewport) ?? VIEWPORTS.find((v) => !v.isMobile)!;
@@ -280,7 +327,9 @@ export async function captureDeclaredStates(browser: Browser, origin: string, ro
 			const dependents = found.map((d, k) => ({ ...sigs[k]!, states: { on: on[k]!, off: off[k]! }, ...(d.loaded ? { loaded: d.loaded } : {}), ...(inLayer[k] ? { inLayer: inLayer[k] } : inside[k] ? { inside: inside[k] } : {}) }));
 			const layers = await addedToBody(page);
 			for (const w of newWords(atLoad, await documentWords(page))) reached.add(w);
-			states.push({ name: state.name, dependents, layers, ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}), ...(state.variant ? { variant: state.variant } : {}) });
+			// Only a state reached from the page as loaded, changing elements in place, and one at a time (no variants), can be told apart on a reload.
+			const saved = !after && !opened && !layers.length && !state.variant && (await keptInBrowser(page, new URL(route, origin).href, dependents));
+			states.push({ name: state.name, dependents, layers, ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}), ...(state.variant ? { variant: state.variant } : {}), ...(saved ? { saved: true as const } : {}) });
 		} finally {
 			await context.close().catch(() => {});
 		}

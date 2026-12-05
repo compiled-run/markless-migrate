@@ -67,6 +67,7 @@
 		"test/convert-handlers.test.ts": {"shard":1,"seconds":1},
 		"test/convert-head-origin.test.ts": {"shard":2,"seconds":1},
 		"test/convert-images.test.ts": {"shard":3,"seconds":1},
+		"test/convert-kept-states.test.ts": {"shard":2,"seconds":45},
 		"test/convert-layer-author-ids.test.ts": {"shard":3,"seconds":6},
 		"test/convert-layer-ids.test.ts": {"shard":4,"seconds":1},
 		"test/convert-layer-path.test.ts": {"shard":5,"seconds":1},
