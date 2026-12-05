@@ -317,7 +317,13 @@ rows (or groups) replaced by a keyed `@for` over a `state()` of the page:
 ```
 
 The row is the first row shown that holds an element for every field, and the group the first group, both with the
-old page's markup; what is not a field stays as captured. A list whose rows the old page shows at load (no `after`, no
+old page's markup; what is not a field stays as captured. A container the page itself fills with children of its own
+beside the rows (an editor root holding canvases and a layer of controls, the script adding one tag per item in view
+after them) keeps those children as the page writes them, each in its place, and only the rows become the `@for`,
+where the capture showed them: before, between or after the container's own children. Rows the page writes there
+itself are the `@for`'s. Which children are rows is the `row` selector (or the group's `element`) matched in the page's
+markup; the declaration is the same as for any list. A container whose own markup holds nothing but rows is written
+as captured. A list whose rows the old page shows at load (no `after`, no
 `steps`) starts with those rows as its items, keyed by the field `key` names (their order otherwise); any other list
 starts empty. A part supplies the items by dispatching `mmlist` from inside the page root, in the order to show:
 `el.dispatchEvent(new CustomEvent('mmlist', { bubbles: true, detail: { name: 'palette-results', items: [{ key: 'rect',
