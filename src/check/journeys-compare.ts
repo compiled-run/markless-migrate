@@ -1,6 +1,7 @@
 // What a journey's steps did on the original against the port, judged from their recorded step results alone: nothing here opens a page.
 import { clockLine } from './clock.ts';
 import { HINTS } from './hints.ts';
+import { inBetweenLine, newInBetween, type Flashes } from './flashes.ts';
 import { diffLines, lineTemplates, template } from './noise.ts';
 import { storageCandidate, type StorageOwner } from './automatic.ts';
 import type { CycleAct, Journey, Reaction, RecordedJourney, Run, Step, StepResult, Target, Views } from './journeys.ts';
@@ -147,6 +148,19 @@ export function extraShift(olds: readonly StepResult[], next: StepResult): strin
 // A placeholder shown for under a tenth of a second is a flicker at most; one shown longer is a view the visitor reads.
 const INTERIM_MS = 100;
 
+const unjudged = (r: StepResult): Flashes | undefined => {
+	const f = r.reaction?.flashes;
+	const v = r.reaction?.views;
+	if (!f || !v || v.interimMs < INTERIM_MS) return f;
+	const words = new Set(v.interim.flatMap((l) => l.split(' ')));
+	const named = (what: string) => {
+		const name = /"(.+)"$/.exec(what)?.[1] ?? '';
+		const shown = name.length > 40 && name.endsWith('…') ? name.split(' ').slice(0, -1) : name.split(' ');
+		return shown.length > 0 && shown.every((w) => w && words.has(w));
+	};
+	return { ...f, flashed: f.flashed.filter((x) => !named(x.what)) };
+};
+
 /** The new page shows views between the step and its result (a loading placeholder, the content gone and back) that no old run showed. How long a placeholder both show stays up follows the server's speed: that is the responsiveness check's. */
 export function interimViews(olds: readonly StepResult[], next: StepResult): string | undefined {
 	const mine = next.reaction?.views;
@@ -160,7 +174,7 @@ const viewsLine = (v: Views) => (v.swaps <= 1 ? 'goes straight to the result' : 
 
 const TWEEN_FRAMES = 4;
 /** What a step can differ in while leaving the page where the old one left it. */
-const ON_THE_WAY = new Set(['reaction', 'answer time', 'in between', 'cadence', 'tween', 'shift', 'morph']);
+const ON_THE_WAY = new Set(['reaction', 'answer time', 'in between', 'cadence', 'tween', 'shift', 'morph', 'painted on the way']);
 const tweenOf = (line: string) => {
 	const [what, frames, ms] = line.split('|');
 	return { what: what!, frames: Number(frames), ms: Number(ms) };
@@ -210,7 +224,7 @@ function answered(r: StepResult, missing: { changes: string[]; regions: Box[] },
 const LISTED = 80;
 const listed = (lines: readonly string[]) => `${lines.slice(0, LISTED).join(' | ')}${lines.length > LISTED ? ` | … and ${lines.length - LISTED} more lines` : ''}`;
 
-function format(result: StepResult, parts: readonly string[], missing?: { changes: string[]; regions: Box[]; lost?: readonly string[] }, old = false): string {
+function format(result: StepResult, parts: readonly string[], missing?: { changes: string[]; regions: Box[]; lost?: readonly string[]; painted?: readonly string[] }, old = false): string {
 	const out: string[] = [];
 	if (parts.includes('failed') && result.failed) out.push(result.failed);
 	if (parts.includes('url')) out.push(`URL ${result.url}`);
@@ -231,6 +245,7 @@ function format(result: StepResult, parts: readonly string[], missing?: { change
 	const shifted = result.reaction?.shift;
 	if (parts.includes('shift')) out.push(`layout: ${shifted ? `a large part of the page moves ${shifted.x} px sideways and ${shifted.y} px up or down (layout shift ${shifted.score})` : 'nothing moves'}`);
 	if (parts.includes('answer time')) out.push(`first change ${result.reaction?.answeredMs ?? '?'} ms after the step`);
+	if (parts.includes('painted on the way')) out.push(`painted on the way: ${old ? inBetweenLine(result.reaction?.flashes) : missing?.painted?.join(' | ')}`);
 	if (parts.includes('in between') && result.reaction?.views) out.push(`on screen until the result: ${viewsLine(result.reaction.views)}`);
 	if (parts.includes('cadence') && result.reaction?.views) out.push(`what it shows arrives ${result.reaction.views.swaps <= 1 ? 'all at once' : `in ${result.reaction.views.swaps} changes over ${result.reaction.views.spanMs} ms, at most ${result.reaction.views.longestGapMs} ms apart`}`);
 	if (parts.includes('stale')) out.push(`against a fresh load of where it ended: ${result.stale?.length ? `shows ${listed(result.stale)}` : 'the same page'}`);
@@ -397,10 +412,11 @@ export function compareJourneys(route: string, olds: readonly Run[], journeys: r
 			if (errors.unexpected.length || errors.changed.length) parts.push('errors');
 			if (!navigated && !reloaded && !stable([a!.focus, ...rest.map((r) => r.focus)])(n.focus)) parts.push('focus');
 			// The old page answered the step and the new one did not: a control whose effect never happens is red whatever else matches.
-			const missing: { changes: string[]; regions: Box[]; lost?: string[] } = navigated || reloaded ? { changes: [], regions: [] } : { ...missingReaction(oldSteps as StepResult[], n), lost: lostWithin(oldSteps as StepResult[], n) };
+			const missing: { changes: string[]; regions: Box[]; lost?: string[]; painted?: string[] } = navigated || reloaded ? { changes: [], regions: [] } : { ...missingReaction(oldSteps as StepResult[], n), lost: lostWithin(oldSteps as StepResult[], n), painted: newInBetween(oldSteps.map((o) => o.reaction?.flashes), unjudged(n)) };
 			if (missing.changes.length || missing.regions.length) parts.push('reaction');
 			// A control whose own state changes while the part it drives stays as it was (a tab selected, its panel not swapped).
 			if (missing.lost) parts.push('region');
+			if (missing.painted?.length) parts.push('painted on the way');
 			const jumped = navigated || reloaded ? undefined : extraShift(oldSteps as StepResult[], n);
 			if (jumped) parts.push('shift');
 			const slower = navigated || reloaded ? undefined : slowerAnswer(oldSteps as StepResult[], n);

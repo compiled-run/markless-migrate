@@ -11,6 +11,7 @@ import { clickOnce } from './click.ts';
 import { armStateReader, compareStates, readState, type StateReading } from './state-probe.ts';
 import { compareRuns, controlKey, describeControl, describeOp, handedOver, itemId, journeyPrefixes, judgeProbes, lines, notifiers, prefixFor, type BorrowedProbe, type Op, type ProbeClass, type ProbeItem, type ProbeResult, type ProbesRow, type Reading, type Sequence } from './probes-compare.ts';
 import { DESTRUCTIVE } from './destructive.ts';
+import { armFlashes, PAINTED, readFlashes } from './flashes.ts';
 
 const key = (k: string): Op => ({ op: 'key', key: k });
 const item = (n: number, how: 'hover' | 'click'): Op => ({ op: 'item', n, how });
@@ -243,6 +244,7 @@ async function runSequence(side: Side, origin: string, route: string, control: P
 	for (const op of sequence.ops) {
 		let failed: string | undefined;
 		let measured: Reading | void = undefined;
+		await page.evaluate(armFlashes).catch(() => {});
 		try {
 			measured = await perform(side, control, op);
 		} catch (error) {
@@ -250,8 +252,9 @@ async function runSequence(side: Side, origin: string, route: string, control: P
 		}
 		await settle(side);
 		// A step that loaded another document leaves the probe behind: it is put back to read the page it landed on.
+		const flashes = await page.evaluate(readFlashes).catch(() => undefined);
 		await page.evaluate(installProbe).catch(() => {});
-		const reading = { ...(await read(page)), ...(measured ?? {}) };
+		const reading = { ...(await read(page)), ...(measured ?? {}), ...(flashes ? { [PAINTED]: JSON.stringify(flashes) } : {}) };
 		out.push(failed ? { ...reading, step: `could not ${describeOp(op)}: ${failed}` } : reading);
 		if (states) states.push(await readState(page, states.at(-1)));
 		if (parts.length) for (const file of await page.evaluate(matchParts, parts).catch(() => [] as string[])) found.add(file);

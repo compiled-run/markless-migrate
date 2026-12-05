@@ -768,11 +768,12 @@ function panelOf(kept: readonly Element[], controls: string | undefined): { pane
 
 const layerElements = (added: Reveal['added'][number]) => childrenOf(parseFragment(added.html) as unknown as Element).filter((n): n is Element => isElement(n) && !n.attrs.some((a) => FOCUS_GUARD.test(a.name)));
 
-// A page rule that sets a closed layer's display (through its ancestors' copies or not) outranks the browser's [hidden].
-const HIDDEN_LAYER_CSS = '[data-mm-layer][hidden], [data-mm-shown-with][hidden] { display: none !important; }';
+// A page rule that sets a closed layer's display (through its ancestors' copies or not) outranks the browser's [hidden]; an ancestor copy with no open layer in it is out of the accessibility tree.
+const HIDDEN_LAYER_CSS = '[data-mm-layer][hidden], [data-mm-shown-with][hidden] { display: none !important; }\n[data-mm-ancestor]:not(:has([data-mm-layer]:not([hidden]))) { display: none !important; }';
 
-// Copies keep what a selector matches but no id, focus or name of their own, and make no box: the layer places itself.
-const ancestorKeeps = (name: string) => name !== 'id' && name !== 'tabindex' && name !== 'role' && !name.startsWith('aria-');
+// Copies keep what a selector matches and the role and name that place the open layer in its region, but no id or focus of their own, and make no box: the layer places itself.
+const ANCESTOR_ARIA = new Set(['aria-label', 'aria-labelledby', 'aria-roledescription']);
+const ancestorKeeps = (name: string) => name !== 'id' && name !== 'tabindex' && (!name.startsWith('aria-') || ANCESTOR_ARIA.has(name));
 
 /** A body layer that mounted inside markup a state inserted, in copies of the elements it mounted under (data-mm-ancestor), so rules scoped to them still match. */
 function underAncestors(markup: string, ancestors: readonly string[] | undefined, dropped: (what: string) => void): string {
@@ -2259,7 +2260,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const declaredStates = new DeclaredStatePlan();
 	const editsOf = (route: string): typeof popoverEdits => {
 		const notes: string[] = [];
-		const { marks, changes } = popoverChanges(toggled.get(route) ?? [], declaredRead.get(route) ?? [], revealed.get(route) ?? [], notes);
+		const { marks, changes } = popoverChanges(toggled.get(route) ?? [], declaredRead.get(route) ?? [], revealed.get(route) ?? [], notes, phoneToggled.get(route));
 		for (const line of notes) log(`  ${route}: ${line}`);
 		if (!marks.size) return undefined;
 		const kids = new Map<Element, Binding>();
@@ -2578,7 +2579,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		templatePorts.plan('toggle');
 	}
 	let declaredCount = 0;
-	for (const [route, p] of prepared) declaredCount += declaredStates.add(route, p.root, declaredRead.get(route) ?? [], viewportLocator(p), emitHtml, (el) => mergeBindings(checkables.bind(el), switchPlan.bind(el)), emitInserted(route), [...(insideChanges.get(route)?.values() ?? [])].map((c) => c.dependent.inside!.holder), (el, before, html, when) => checkables.join(el, before, html, when));
+	for (const [route, p] of prepared) declaredCount += declaredStates.add(route, p.root, declaredRead.get(route) ?? [], viewportLocator(p), emitHtml, (el) => mergeBindings(checkables.bind(el), switchPlan.bind(el)), emitInserted(route), [...(insideChanges.get(route)?.values() ?? [])].map((c) => ({ ...c.dependent.inside!.holder, viewport: declaredRead.get(route)?.find((s) => s.name === c.state)?.viewport })), (el, before, html, when) => checkables.join(el, before, html, when));
 	for (const line of declaredStates.notes) log(`  ${line}`);
 	if (declaredCount) log(`declared states on Markless state: ${declaredCount}`);
 	const charts = new ChartPlan();

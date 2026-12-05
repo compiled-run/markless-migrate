@@ -8,6 +8,7 @@ import { openSession, perform, snapshotName, type Target } from './journeys.ts';
 import { MIN_CANVAS_SHARE, type DrawingJourney, type DrawingRow, type DrawingSide, type Point } from './drawing-compare.ts';
 import type { Box, Viewport } from './types.ts';
 import { compareScreenshots } from './visual.ts';
+import { writesSoFar } from './writes.ts';
 
 // The drag with no tool, then the tools of the chosen one's group: at most this many tries on the old page.
 const MAX_TRIES = 6;
@@ -180,12 +181,14 @@ async function exploreDrawing(browser: Browser, env: SideEnv, route: string, vie
 			}
 			const before = await readCanvases(page, box);
 			if ('failed' in before) return { tried: [...tried, `${what}: ${before.failed}`] };
+			const writes = await writesSoFar(page);
 			await drag(page, { ...points, steps: DRAG_STEPS });
 			const after = await readCanvases(page, box);
 			if ('failed' in after) return { tried: [...tried, `${what}: ${after.failed}`] };
 			if (changed(before.png, after.png)) {
-				tried.push(`${what}: the canvas changed`);
-				return { journey: { box, ...(tool ? { tool } : {}), ...points, steps: DRAG_STEPS }, tried };
+				const stored = (await writesSoFar(page)) > writes;
+				tried.push(`${what}: the canvas changed${stored ? ', and the page stored it' : ''}`);
+				return { journey: { box, ...(tool ? { tool } : {}), ...points, steps: DRAG_STEPS, ...(stored ? { reload: true as const } : {}) }, tried };
 			}
 			tried.push(`${what}: the canvas did not change`);
 		}
@@ -211,7 +214,11 @@ export async function drawOnce(browser: Browser, env: SideEnv, route: string, vi
 		await drag(page, journey);
 		const after = await readCanvases(page, journey.box);
 		if ('failed' in after) return { failed: after.failed };
-		return { before: before.png, after: after.png, ...(before.settled && after.settled ? {} : { unsettled: true as const }) };
+		const drawn = { before: before.png, after: after.png, ...(before.settled && after.settled ? {} : { unsettled: true as const }) };
+		if (!journey.reload) return drawn;
+		const reloaded = await session.cycle([], 'reload').catch((error: Error) => error);
+		if (reloaded instanceof Error || reloaded.failed) return { ...drawn, reloaded: { failed: `the reload failed: ${reloaded instanceof Error ? reloaded.message.split('\n')[0] : reloaded.failed}` } };
+		return { ...drawn, reloaded: { added: reloaded.added, removed: reloaded.removed } };
 	} finally {
 		await session.close();
 	}

@@ -1,6 +1,7 @@
 import { HINTS } from './hints.ts';
 import { describeTarget } from './journeys-compare.ts';
 import type { Target } from './journeys.ts';
+import { diffLines, lineTemplates } from './noise.ts';
 import type { Box, Failure, Shot, Viewport } from './types.ts';
 import { compareScreenshots, type VisualDiff } from './visual.ts';
 
@@ -20,6 +21,7 @@ export interface DrawingJourney {
 	readonly from: Point;
 	readonly to: Point;
 	readonly steps: number;
+	readonly reload?: true;
 }
 
 /** One side's run of the journey on a fresh page: every canvas over the box, composited, before the drag and once it held still after it. */
@@ -30,6 +32,7 @@ export interface DrawingSide {
 	readonly failed?: string;
 	/** The canvases still changed frame to frame 3 s after the step (an animation, randomness not frozen). */
 	readonly unsettled?: true;
+	readonly reloaded?: { readonly added: readonly string[]; readonly removed: readonly string[] } | { readonly failed: string };
 }
 
 export interface DrawingRow {
@@ -80,6 +83,31 @@ function oldUnstable(olds: readonly DrawingSide[]): string | undefined {
 
 /** The drawing journey judged from its row: red when the new page draws anything else than the old page did, after the same drag. */
 export function judgeDrawing(route: string, viewport: Viewport, row: DrawingRow): { failures: Failure[]; shots: Shot[]; drawing?: DrawingResult } {
+	const judged = judgeDrawn(route, viewport, row);
+	const reload = reloadFailure(route, viewport, row);
+	return reload ? { ...judged, failures: [...judged.failures, reload] } : judged;
+}
+
+const reloadLine = (r: NonNullable<DrawingSide['reloaded']>) => ('failed' in r ? r.failed : r.added.length || r.removed.length ? `${r.added.length ? `appears: ${r.added.join(' | ')}` : ''}${r.added.length && r.removed.length ? '; ' : ''}${r.removed.length ? `disappears: ${r.removed.join(' | ')}` : ''}` : 'shows the page as the drawing left it');
+
+function reloadFailure(route: string, viewport: Viewport, row: DrawingRow): Failure | undefined {
+	const { journey } = row;
+	if (!journey?.reload || oldUnstable(row.olds)) return undefined;
+	const olds = row.olds.map((o) => o.reloaded);
+	if (olds.some((o) => !o || 'failed' in o)) return undefined;
+	const [a, b] = olds as { added: readonly string[]; removed: readonly string[] }[];
+	const n = row.next?.reloaded;
+	const base = { route, dimension: 'behaviour' as const, check: `drawing: ${describeDrawing(journey)}, then reload`, viewport: viewport.name, hint: HINTS.drawingReload, expected: `old: the reload, with what the drawing stored kept, ${reloadLine(a!)}` };
+	if (!n) return row.next?.failed ? undefined : { ...base, actual: 'new: not reloaded' };
+	if ('failed' in n) return { ...base, actual: `new: ${n.failed}` };
+	const differs = (field: 'added' | 'removed') => {
+		const d = diffLines(lineTemplates(a![field], b![field]), n[field]);
+		return d.missing.length + d.unexpected.length + d.changed.length > 0;
+	};
+	return differs('added') || differs('removed') ? { ...base, actual: `new: ${reloadLine(n)}` } : undefined;
+}
+
+function judgeDrawn(route: string, viewport: Viewport, row: DrawingRow): { failures: Failure[]; shots: Shot[]; drawing?: DrawingResult } {
 	const { journey, tried } = row;
 	if (!journey) return { failures: [], shots: [] };
 	const name = describeDrawing(journey);
