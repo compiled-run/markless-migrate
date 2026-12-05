@@ -1653,6 +1653,13 @@ export const ROUTES: Readonly<Record<string, { readonly tags: readonly number[];
  * the way `check` loads it), without the old framework's runtime, as `.tsrx`; the head per route; shared regions as
  * components; the old browser behaviour of known parts bound to Markless handlers; and every resource copied byte for byte.
  */
+/** Whether the app's installed Markless has `storage()` cells (0.16 and later). */
+async function hasStorageCells(app: string): Promise<boolean> {
+	const text = await readFile(join(app, 'node_modules', '@markless', 'core', 'package.json'), 'utf8').catch(() => undefined);
+	const [major = 0, minor = 0] = ((text && (JSON.parse(text) as { version?: string }).version) || '0.0').split('.').map(Number);
+	return major > 0 || minor >= 16;
+}
+
 export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const log = options.log ?? (() => {});
 	const width = Math.max(1, options.concurrency ?? 4);
@@ -2264,7 +2271,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	useMounts([...(await readFile(join(app, 'lib', 'site', 'mounts.json'), 'utf8').then((t) => JSON.parse(t) as string[], () => [])), ...([...carouselFacts.values()].some((f) => f.some((c) => c.autoplay)) ? ['data-mm-autoplay'] : []), ...([...clockMarks.values()].some((m) => m.length) ? ['data-mm-clock'] : [])]);
 	const runtimes = new RuntimeScripts(options.old);
 	// A declared state's change inside a popover it opened is bound in that popover's layer, so its variable is named here.
-	const declaredStates = new DeclaredStatePlan();
+	const declaredStates = new DeclaredStatePlan(await hasStorageCells(app));
 	const editsOf = (route: string): typeof popoverEdits => {
 		const notes: string[] = [];
 		const { marks, changes } = popoverChanges(toggled.get(route) ?? [], declaredRead.get(route) ?? [], revealed.get(route) ?? [], notes, phoneToggled.get(route));
@@ -2593,6 +2600,10 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	let declaredCount = 0;
 	for (const [route, p] of prepared) declaredCount += declaredStates.add(route, p.root, declaredRead.get(route) ?? [], viewportLocator(p), emitHtml, (el) => mergeBindings(checkables.bind(el), switchPlan.bind(el)), (html, viewport) => emitInserted(route, viewport)(html), [...(insideChanges.get(route)?.values() ?? [])].map((c) => ({ ...c.dependent.inside!.holder, viewport: declaredRead.get(route)?.find((s) => s.name === c.state)?.viewport })), (el, before, html, when) => checkables.join(el, before, html, when));
 	for (const line of declaredStates.notes) log(`  ${line}`);
+	for (const [route, p] of prepared) {
+		const css = declaredStates.storedCss(route);
+		if (css) p.bodyCss.push(css);
+	}
 	if (declaredCount) log(`declared states on Markless state: ${declaredCount}`);
 	const charts = new ChartPlan();
 	let chartCount = 0;
@@ -2901,7 +2912,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		if (markup.includes(`(${PAGE_SHOWN})`)) imports.add(`const ${PAGE_SHOWN} = true;`);
 		const usesPath = markup.includes('path={path}') || markup.includes('path ===');
 		const declared = [...new Set(variants.flatMap((v) => v.declarations)), ...(static_?.differs ? VARIANT_DECLARATIONS : [])];
-		if (declared.length) imports.add(static_?.differs || declared.some((d) => reactState.declaresComputed(d)) ? "import { computed, state } from '@markless/core';" : "import { state } from '@markless/core';");
+		const stores = variants.some((v) => declaredStates.stores(v.route));
+		if (declared.length) imports.add(`import { ${[...(static_?.differs || declared.some((d) => reactState.declaresComputed(d)) ? ['computed'] : []), 'state', ...(stores ? ['storage'] : [])].join(', ')} } from '@markless/core';`);
 		if (static_?.differs) imports.add(`const ${VARIANT_TABLE}: Readonly<Record<string, Readonly<Record<string, string>>>> = ${JSON.stringify(static_.table)};`);
 		const source = `${GENERATED} (${variants.map((v) => v.route).join(', ')})\n${[...imports].join('\n')}\n\nexport default function Page(${perQuery ? '{ url }: PageProps' : '_props: PageProps'}) @{\n${usesPath ? `\tconst path = ${pathExpr};\n` : ''}${perQuery ? '\tconst search = url.search;\n' : ''}${declared.map((d) => `\t${d}\n`).join('')}\n${markup}}\n`;
 		written.set(file, source);

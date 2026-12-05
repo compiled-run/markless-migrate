@@ -250,6 +250,38 @@ costs one page load at the phone's size, like a desktop state.
             { "action": "click", "target": { "role": "button", "name": "Rectangle", "nth": 0 } }] }
 ```
 
+Every capture runs in Chromium, so markup a page renders only where a feature check fails is never on it: a file name
+field an export dialog shows only when the browser has no native save dialog (`!('showSaveFilePicker' in window)`),
+which Firefox and Safari visitors get. A declared state reaches it with `without`, the window globals its page loads
+without. Convert deletes each one from the window and the prototypes it inherits it from before any of the page's
+scripts runs, then replays the steps as for any state, so what it adds is that browser's markup. The dialog is written
+again for that state, with the field, beside the one the plain state writes; the site's part sets one or the other by the
+same feature check. A state that continues from it, and a list read after it, load without the same globals.
+
+```json
+[
+	{ "name": "export-open", "routes": "^/$", "steps": [
+		{ "action": "click", "target": { "role": "button", "name": "Menu", "nth": 0 } },
+		{ "action": "click", "target": { "role": "menuitem", "name": "Export image", "nth": 0 } }] },
+	{ "name": "export-open-no-save-picker", "routes": "^/$",
+	  "without": ["showSaveFilePicker", "showOpenFilePicker", "showDirectoryPicker"], "steps": [
+		{ "action": "click", "target": { "role": "button", "name": "Menu", "nth": 0 } },
+		{ "action": "click", "target": { "role": "menuitem", "name": "Export image", "nth": 0 } }] }
+]
+```
+
+A dialog a menu item opens only in some state of the page (an overwrite confirmation Open asks for once something is
+drawn, nothing on an empty canvas) is a declared state that continues from the state that makes it appear. The item
+closes its menu and opens the dialog a frame later; each step waits for the page to settle, so the dialog is on the page
+when the state is compared. It is compared with the drawing, not the page as loaded, so only the dialog is written, after
+the page root, and the drawing's panel stays its own state's:
+
+```json
+{ "name": "open-confirm", "routes": "^/$", "after": "shape-selected", "steps": [
+	{ "action": "click", "target": { "role": "button", "name": "Menu", "nth": 0 } },
+	{ "action": "click", "target": { "role": "menuitem", "name": "Open", "nth": 0 } }] }
+```
+
 Some lists are data the page computes while it is used: search results sorted by score and grouped by kind, one row
 per match of a find box, the items a visitor saved. A part cannot add or reorder rows, and a declared state holds one
 fixed snapshot, so the site declares such a list in `lib/site/lists.json` and Markless renders its rows from state:
