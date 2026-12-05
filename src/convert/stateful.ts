@@ -529,9 +529,23 @@ export class DeclaredStatePlan {
 			if (el) touch(el, { declare });
 		}
 		const valued = named.some((n) => n.sets.length);
+		// A declaration's variants answer to its name: the one `variant` names is on, its others off, so one shows at a time.
+		const variantOf = new Map(states.map((s) => [s.name, s.variant] as const));
+		// Names are unique across declarations and variants, so a declaration's name keys its variants as a plain state's keys it.
 		// A state with pointer values sets them first, then turns on (or stays as it is when the event gives no `on`).
-		const sets = named.map(({ name, v, sets }) => (sets.length ? `if (name === ${lit(name)}) { if (values) { ${sets.join(' ')} } ${v} = on ?? ${v}; }` : `if (name === ${lit(name)}) ${v} = on;`)).join(' ');
-		touch(root, { declare, extra: [valued ? `onMmstate={(event) => { const { name, on, values } = (event as CustomEvent<{ name: string; on?: boolean; values?: Readonly<Record<string, string | number>> }>).detail; ${sets} }}` : `onMmstate={(event) => { const { name, on } = (event as CustomEvent<{ name: string; on: boolean }>).detail; ${sets} }}`] });
+		const sets = new Map<string, { variants: boolean; arms: string[] }>();
+		for (const { name, v, sets: values } of named) {
+			const of = variantOf.get(name);
+			const at = of?.of ?? name;
+			const turn = of ? `on && variant === ${of.key === undefined ? 'undefined' : lit(of.key)}` : 'on';
+			const arm = values.length ? `if (values) { ${values.join(' ')} } ${v} = on === undefined ? ${v} : ${turn};` : `${v} = ${turn};`;
+			(sets.get(at) ?? sets.set(at, { variants: of !== undefined, arms: [] }).get(at)!).arms.push(arm);
+		}
+		const set = ([name, { variants, arms }]: [string, { variants: boolean; arms: string[] }]) => (variants || arms[0]!.startsWith('if ') ? `if (name === ${lit(name)}) { ${arms.join(' ')} }` : `if (name === ${lit(name)}) ${arms[0]}`);
+		const withVariant = [...sets.values()].some((s) => s.variants);
+		const names = ['name', 'on', ...(valued ? ['values'] : []), ...(withVariant ? ['variant'] : [])];
+		const types = ['name: string', valued ? 'on?: boolean' : 'on: boolean', ...(valued ? ['values?: Readonly<Record<string, string | number>>'] : []), ...(withVariant ? ['variant?: string'] : [])];
+		touch(root, { declare, extra: [`onMmstate={(event) => { const { ${names.join(', ')} } = (event as CustomEvent<{ ${types.join('; ')} }>).detail; ${[...sets].map(set).join(' ')} }}`] });
 		return named.length;
 	}
 }
