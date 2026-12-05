@@ -175,7 +175,9 @@ export interface CheckOptions {
 	/** The report directory: each route's screenshots, diffs and motion frames are written under its `shots` as soon as the route is checked, and the report keeps only their paths. */
 	readonly artifactsDir?: string;
 	/** Told as each page route's check finishes, with its result as the report will keep it. */
-	readonly onRoute?: (result: RouteResult) => void;
+	readonly onRoute?: (result: RouteResult) => void | Promise<void>;
+	/** Results of routes an earlier run checked whose run-level stages it never reached: each is taken as checked, as `progress.resume` takes its own. */
+	readonly resumed?: ReadonlyMap<string, RouteResult>;
 	readonly oldRouting?: OldRouting;
 	/** Where every observation the check makes is written as it is made, for `check judge` to judge again with no browser. */
 	readonly observations?: Observations;
@@ -999,10 +1001,10 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 			const progress = options.progress && artifacts ? new CheckProgress(options.progress.dir, { old: options.oldOrigin, new: options.newOrigin, routes: [...options.routes].sort(), role, freeze, block: options.block ?? null, motion: options.motion ?? null, responsiveness: options.responsiveness ?? null, journeys: options.journeys ?? null, only: options.only ?? null, templates: options.templates ?? null, data: options.data?.mode ?? null }, options.progress.resume) : undefined;
 			const checked = await pool(pages, options.concurrency ?? DEFAULT_CONCURRENCY, async (route) => {
 				const key = { route, ...(role ? { role } : {}), kind: 'page' as const };
-				const earlier = await progress?.done(route, role);
+				const earlier = (await progress?.done(route, role)) ?? (!role || role === ANONYMOUS ? options.resumed?.get(route) : undefined);
 				if (earlier) {
 					if (observed) await observed.route(key, [observed.row({ stage: 'resumed', req: '', value: earlier })]);
-					options.onRoute?.(earlier);
+					await options.onRoute?.(earlier);
 					return earlier;
 				}
 				const { run, failures } = data?.mode === 'replay' ? await replayRoute(roleRun, data.dir, route, sharedData!) : { run: roleRun, failures: [] };
@@ -1034,7 +1036,7 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 				const checkedAs = routeOutcome(groupOf, done, role, failures);
 				const kept = artifacts ? await artifacts.keep(checkedAs) : checkedAs;
 				await progress?.write(route, role, kept);
-				options.onRoute?.(kept);
+				await options.onRoute?.(kept);
 				return kept;
 			});
 			const navRun = options.navigation && !partial ? await navigationRun(roleRun, data, pages) : undefined;
