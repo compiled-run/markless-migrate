@@ -3,6 +3,7 @@ import type { Children } from '@markless/core';
 import { Html } from '@markless/router';
 import { headOf } from './head.ts';
 import BodyExtras from './components/converted/body-extras.tsrx';
+import { LATE_FONTS_SCRIPT } from './lib/parts/late-fonts.ts';
 
 const BODY_VALUES: Readonly<Record<string, Readonly<Record<string, string>>>> = {};
 
@@ -25,10 +26,11 @@ export default function Document({ url, children }: { readonly url?: { readonly 
 						<title>{tag.text}</title>
 					}
 					@case "script": {
-						<script>{tag.text}</script>
+						<script type={tag.a.type} data-mm-late-fonts={tag.a["data-mm-late-fonts"]}>{tag.text}</script>
 					}
 				}
 			}
+			<script>{LATE_FONTS_SCRIPT}</script>
 		</head>
 		<body>
 			@for (const href of page.sheets; key href) {

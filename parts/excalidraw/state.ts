@@ -128,18 +128,25 @@ export interface Editor {
 	readonly deleteSelection: () => void;
 	/** The declared page states (lib/site/states.json) the page now shows, by name. */
 	readonly shown: Set<string>;
+	/** The variant each shown declaration with variants shows, by its name (none for the declaration's own steps). */
+	readonly shownVariant: Map<string, string | undefined>;
 	/** Set by the editor: draws the scene on the next frame. */
 	readonly repaint: () => void;
 	/** Set by the editor: applies the tool's cursor and toolbar look after a state change. */
 	readonly toolChanged: () => void;
 }
 
-/** Turns a declared page state (lib/site/states.json) on or off: the page holds it in Markless state and is told from inside its root. */
-export function showDeclared(ed: Editor, name: string, on: boolean): void {
-	if (ed.shown.has(name) === on) return;
+/**
+ * Turns a declared page state (lib/site/states.json) on or off: the page holds it in Markless state and is told from inside its root.
+ * A declaration with variants shows one at a time, the one `variant` names (none for the declaration's own steps).
+ */
+export function showDeclared(ed: Editor, name: string, on: boolean, variant?: string): void {
+	if (ed.shown.has(name) === on && (!on || ed.shownVariant.get(name) === variant)) return;
 	if (on) ed.shown.add(name);
 	else ed.shown.delete(name);
-	ed.container.dispatchEvent(new CustomEvent('mmstate', { bubbles: true, detail: { name, on } }));
+	if (on) ed.shownVariant.set(name, variant);
+	else ed.shownVariant.delete(name);
+	ed.container.dispatchEvent(new CustomEvent('mmstate', { bubbles: true, detail: { name, on, ...(variant === undefined ? {} : { variant }) } }));
 	// The @if arms Markless renders for the change hold their captured attributes until the editor writes its state into them again.
 	requestAnimationFrame(() => ed.repaint());
 }

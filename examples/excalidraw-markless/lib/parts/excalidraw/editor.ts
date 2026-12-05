@@ -471,6 +471,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		properties: propertyActions(e),
 		arrange: arrangeActions(e),
 		shown: new Set(),
+		shownVariant: new Map(),
 		deleteSelection: () => deleteSelection(ed),
 		repaint: () => {
 			didUpdate(ed);

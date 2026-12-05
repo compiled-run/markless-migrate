@@ -50,7 +50,7 @@ function editor(elements: Record<string, any>[] = []) {
 			getNonDeletedElementsMap: () => new Map(),
 		},
 		host: { visibleElements: elements, editorInterface: { formFactor: 'desktop' } } as Record<string, any>,
-		shown: new Set<string>(),
+		shown: new Set<string>(), shownVariant: new Map<string, string | undefined>(),
 		properties: {},
 		arrange: {},
 		repaint() {},

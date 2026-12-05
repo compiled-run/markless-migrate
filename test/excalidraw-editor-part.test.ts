@@ -43,7 +43,7 @@ function editorWith(elements: number) {
 	const history = ['undo', 'redo'].map((n) => element({ 'data-testid': `button-${n}`, disabled: '' }, false, element({ class: 'ToolIcon__icon', 'aria-disabled': 'true' })));
 	let paints = 0;
 	const ed = {
-		shown: new Set<string>(),
+		shown: new Set<string>(), shownVariant: new Map<string, string | undefined>(),
 		container: { dispatchEvent: () => true, querySelectorAll: (s: string) => (s.includes('button-undo') || s.includes('button-redo') ? history.filter((b) => s.includes(b.getAttribute('data-testid')!)) : s.startsWith('button') ? buttons : welcome), querySelector: (s: string) => history.find((b) => s.includes(b.getAttribute('data-testid')!)) },
 		interactive: { style: { cursor: '' } },
 		e: engine,
@@ -113,4 +113,18 @@ test('a press within the padded common bounds of a multiple selection hits it; a
 	assert.equal(hitsCommonBounds(ed, { x: 87, y: 100 }, box), true);
 	assert.equal(hitsCommonBounds(ed, { x: 85, y: 100 }, box), false);
 	assert.equal(hitsCommonBounds(ed, { x: 120, y: 120 }, box.slice(0, 1)), false);
+});
+
+test('a declared state with variants shows one at a time: each change is one mmstate event naming the variant, a repeat sends none', async () => {
+	const { showDeclared } = await import('../parts/excalidraw/state.ts');
+	const { ed } = editorWith(1);
+	const sent: unknown[] = [];
+	(ed.container as { dispatchEvent: (event: Event) => boolean }).dispatchEvent = (event) => (sent.push((event as CustomEvent).detail), true);
+	showDeclared(ed, 'menu', true);
+	showDeclared(ed, 'menu', true, 'arrow');
+	showDeclared(ed, 'menu', true, 'arrow');
+	showDeclared(ed, 'menu', false);
+	showDeclared(ed, 'menu', false);
+	assert.deepEqual(sent, [{ name: 'menu', on: true }, { name: 'menu', on: true, variant: 'arrow' }, { name: 'menu', on: false }]);
+	assert.equal(ed.shownVariant.has('menu'), false);
 });

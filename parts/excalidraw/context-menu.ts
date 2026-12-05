@@ -10,22 +10,18 @@ import { hitsCommonBounds } from './selection.ts';
 import { toggleLinearEditor } from './text.ts';
 import { coords, elementsAt, frameNameBound, hitThreshold, select, setState, showDeclared, type Editor, type El, type Engine } from './state.ts';
 
-// One captured menu per set of items getContextMenuItems gives: the canvas, one shape, a line or arrow (its editor's item), a text (its
-// clipboard and container items), several shapes (Group) and a group (Ungroup).
-const STATES = {
-	canvas: 'canvas-context-menu-open',
-	element: 'shape-context-menu-open',
-	arrow: 'arrow-context-menu-open',
-	line: 'line-context-menu-open',
-	text: 'text-context-menu-open',
-	shapes: 'shapes-context-menu-open',
-	group: 'group-context-menu-open',
-} as const;
+// One captured menu per set of items getContextMenuItems gives: the canvas, and the element menu declared once with a variant per
+// set of element items: one shape (its own steps), a line or arrow (its editor's item), a text (its clipboard and container items),
+// several shapes (Group) and a group (Ungroup).
+const CANVAS = 'canvas-context-menu-open';
+const ELEMENT = 'shape-context-menu-open';
+const VARIANTS = { element: undefined, arrow: 'arrow', line: 'line', text: 'text', shapes: 'shapes', group: 'group' } as const;
+type MenuType = 'canvas' | keyof typeof VARIANTS;
 const POPOVER = '.popover.context-menu-popover';
 const POPOVER_CONTAINER_GAP = 10;
 
 // Which menu the app's contextMenu is: its items (getContextMenuItems) are the page's, so the state keeps none.
-const menuType = new WeakMap<Editor, keyof typeof STATES>();
+const menuType = new WeakMap<Editor, MenuType>();
 // The contextMenu objects whose menu was placed and focused once it showed.
 const placed = new WeakSet<object>();
 // The contextMenu objects whose menu a press began in (a click on an item is that press's).
@@ -95,7 +91,7 @@ const ITEMS: Readonly<Record<string, Item>> = {
 };
 
 /** Which captured menu holds the items getContextMenuItems gives the selection. */
-function elementMenu(ed: Editor): keyof typeof STATES {
+function elementMenu(ed: Editor): keyof typeof VARIANTS {
 	const { e, state } = ed;
 	const elements = selected(ed);
 	if (elements.length === 1) {
@@ -150,7 +146,9 @@ const menuOf = (ed: Editor): HTMLElement | null => (ed.state.contextMenu ? ed.co
 /** The declared context menu state for the menu the app has open, the other one off; once shown, its items and its place. */
 export function showContextMenu(ed: Editor): void {
 	const open = ed.state.contextMenu ? menuType.get(ed) : undefined;
-	for (const [type, name] of Object.entries(STATES)) showDeclared(ed, name, type === open);
+	showDeclared(ed, CANVAS, open === 'canvas');
+	if (open === undefined || open === 'canvas') showDeclared(ed, ELEMENT, false);
+	else showDeclared(ed, ELEMENT, true, VARIANTS[open]);
 	const menu = menuOf(ed);
 	if (!menu) return;
 	showItems(ed, menu);

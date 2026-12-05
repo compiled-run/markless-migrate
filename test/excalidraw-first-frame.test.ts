@@ -15,7 +15,7 @@ const settled = () => new Promise((resolve) => queueMicrotask(() => resolve(unde
 function editor(state: Record<string, unknown>, elements: unknown[] = []) {
 	const container = document.createElement('div');
 	document.body.replaceChildren(container);
-	const ed = { container, state: { isLoading: false, showWelcomeScreen: true, zenModeEnabled: false, activeTool: { type: 'selection' }, preferredSelectionTool: { type: 'selection' }, ...state }, scene: { getElementsIncludingDeleted: () => elements, getNonDeletedElements: () => elements, getSelectedElements: () => [] }, shown: new Set<string>(), repaint() {} };
+	const ed = { container, state: { isLoading: false, showWelcomeScreen: true, zenModeEnabled: false, activeTool: { type: 'selection' }, preferredSelectionTool: { type: 'selection' }, ...state }, scene: { getElementsIncludingDeleted: () => elements, getNonDeletedElements: () => elements, getSelectedElements: () => [] }, shown: new Set<string>(), shownVariant: new Map<string, string | undefined>(), repaint() {} };
 	return ed as unknown as Editor & { container: HTMLElement };
 }
 
