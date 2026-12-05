@@ -152,6 +152,28 @@ page; a part sets it by dispatching `mmstate` from inside the page root:
 `el.dispatchEvent(new CustomEvent('mmstate', { bubbles: true, detail: { name: 'shape-selected', on: true } }))`. A
 change another state already binds on the same attribute (a tool group's) is left to that state and logged.
 
+One popup can show other markup for what it opened on: a context menu lists Edit arrow when right-clicked on an arrow,
+Group on several shapes, and only Paste on the empty canvas. A capture holds what one target showed, so the site lists
+the others as `variants` of the declaration, each with a `key` and the steps that reach it from a fresh load in place of
+the declaration's own:
+
+```json
+{ "name": "shape-menu", "routes": "^/$",
+  "steps": [{ "action": "rightclick", "at": { "x": 90, "y": 70 } }],
+  "variants": [
+	{ "key": "arrow", "steps": [{ "action": "rightclick", "at": { "x": 290, "y": 70 } }] },
+	{ "key": "text", "steps": [{ "action": "rightclick", "target": { "role": "button", "name": "Label", "nth": 0 } }] }
+  ] }
+```
+
+Each variant is captured as a declared state of its own, replayed on its own load and written as any other: its items in
+an arm of their own, its own `state(false)`. It shares the declaration's `routes`, `viewport`, `after` and `open`. A part
+shows one by naming the declaration and the variant's key: `detail: { name: 'shape-menu', on: true, variant: 'arrow' }`
+shows the arrow's items and hides the declaration's other variants, `variant` left out shows the declaration's own steps'
+capture, and `on: false` hides whichever shows, so one variant shows at a time. Another state continues from a variant by
+the name `shape-menu:arrow` in its `after`; that name is taken, as a declared state's name. Each variant costs one page
+load, as a state does.
+
 Markup a state inserts is used like the page's own. Convert turns on each choice of a toggle group and each declared state
 whose inserted markup holds a control that holds content back (a colour picker's swatch with `aria-expanded="false"` in the
 panel a tool shows), on a fresh load, and uses each such control as the page's own are used. What it opens is written
