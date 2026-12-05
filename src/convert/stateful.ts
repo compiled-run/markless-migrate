@@ -3,6 +3,7 @@ import { attr, childrenOf, find, inner as innerOf, isElement, isText, outer as o
 import { lit, mergeBindings, type Binding } from './tsrx.ts';
 import type { BaseToastCapture, Dependent, DependentState, Notify, SonnerToast, Switch, ToggleGroup, ToggleState } from './toggles.ts';
 import type { CapturedState } from './declared-states.ts';
+import { markValues, valueState } from './pointer-values.ts';
 import { inPhoneCopy } from './viewport-copies.ts';
 import { SONNER_STATE } from '../../parts/sonner.ts';
 import { BASE_TOAST_STATE } from '../../parts/base-ui/toast.ts';
@@ -451,25 +452,38 @@ export class DeclaredStatePlan {
 	private readonly named = new Map<string, Map<string, string>>();
 
 	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number, viewport?: string) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined, inserted: (html: string) => string = emit, holders: readonly { readonly sig: string; readonly nth: number; readonly viewport?: string | undefined }[] = [], shared: (el: Element, before: Node | null, html: string, when: string) => boolean = () => false): number {
-		const named: { name: string; v: string }[] = [];
+		const named: { name: string; v: string; sets: string[] }[] = [];
+		const value = (x: string | undefined) => (x === undefined ? 'undefined' : lit(x));
 		const declare: string[] = [];
 		const vars = this.names(route, states);
-		const attrArms = new Map<Element, Map<string, { base: string | undefined; arms: [string, string | undefined][] }>>();
+		// Each arm holds its value as an expression: a literal, or a style that reads a pointer value's variable.
+		const attrArms = new Map<Element, Map<string, { base: string | undefined; arms: [string, string][] }>>();
 		const innerArms = new Map<Element, { base: string; arms: [string, string][] }>();
 		const touch = (el: Element, binding: Binding) => {
 			this.bindings.set(el, mergeBindings(this.bindings.get(el), binding)!);
 			this.routes.set(el, route);
 		};
-		for (const state of states) {
-			if (!state.dependents.length && !state.layers.length) {
-				this.notes.push(`${route}: declared state "${state.name}" changed nothing on the old page`);
+		for (const captured of states) {
+			if (!captured.dependents.length && !captured.layers.length) {
+				this.notes.push(`${route}: declared state "${captured.name}" changed nothing on the old page`);
 				continue;
 			}
-			const v = vars.get(state.name)!;
-			named.push({ name: state.name, v });
+			const v = vars.get(captured.name)!;
 			declare.push(`let ${v} = state(false);`);
+			for (const line of captured.valueNotes ?? []) this.notes.push(`${route}: ${line}`);
+			// Values the pointer placed are state of their own, set by the event that turns the state on, before it renders.
+			const values = captured.values ?? [];
+			const valueVars = values.map((_, i) => `${v}v${i}`);
+			const sets = values.map((x, i) => {
+				const { declare: line, set } = valueState(x, valueVars[i]!);
+				declare.push(line);
+				return set;
+			});
+			if (values.length) this.notes.push(`${route}: declared state "${captured.name}" takes ${values.map((x) => `${x.name} (${x.value} as captured)`).join(', ')} from the part's mmstate values`);
+			named.push({ name: captured.name, v, sets });
+			const { state, ownStyle } = values.length ? markValues(captured, values, valueVars) : { state: captured, ownStyle: new Map<number, string>() };
 			const when = (s: string) => (s === 'on' ? v : `!${v}`);
-			for (const d of state.dependents) {
+			for (const [k, d] of state.dependents.entries()) {
 				if (d.inside || d.inLayer) continue;
 				const el = locate(d.sig, d.nth, state.viewport);
 				if (!el) {
@@ -487,7 +501,7 @@ export class DeclaredStatePlan {
 					}
 					const own = attrArms.get(el) ?? attrArms.set(el, new Map()).get(el)!;
 					const arm = own.get(a) ?? own.set(a, { base: off.attrs[a], arms: [] }).get(a)!;
-					arm.arms.push([v, on.attrs[a]]);
+					arm.arms.push([v, (a === 'style' ? ownStyle.get(k) : undefined) ?? value(on.attrs[a])]);
 				}
 				const held = d.loaded ? heldContent(el, d.loaded, entries, when) : undefined;
 				if (held && held !== 'text') {
@@ -508,15 +522,16 @@ export class DeclaredStatePlan {
 			for (const html of state.layers) (this.layers.get(route) ?? this.layers.set(route, []).get(route)!).push({ when: v, html });
 		}
 		if (!named.length) return 0;
-		const value = (x: string | undefined) => (x === undefined ? 'undefined' : lit(x));
-		for (const [el, attrs] of attrArms) touch(el, { declare, omit: [...attrs.keys()], extra: [...attrs].map(([a, { base, arms }]) => `${a}={${arms.reduceRight((rest, [w, x]) => `${w} ? ${value(x)} : ${rest}`, value(base))}}`) });
+		for (const [el, attrs] of attrArms) touch(el, { declare, omit: [...attrs.keys()], extra: [...attrs].map(([a, { base, arms }]) => `${a}={${arms.reduceRight((rest, [w, x]) => `${w} ? ${x} : ${rest}`, value(base))}}`) });
 		for (const [el, { base, arms }] of innerArms) touch(el, { declare, children: arms.reduceRight((rest, [w, html]) => `@if (${w}) { <>${emit(html)}</> } @else { ${rest} }`, `<>${emit(base)}</>`) });
 		for (const h of holders) {
 			const el = locate(h.sig, h.nth, h.viewport);
 			if (el) touch(el, { declare });
 		}
-		const sets = named.map(({ name, v }) => `if (name === ${lit(name)}) ${v} = on;`).join(' ');
-		touch(root, { declare, extra: [`onMmstate={(event) => { const { name, on } = (event as CustomEvent<{ name: string; on: boolean }>).detail; ${sets} }}`] });
+		const valued = named.some((n) => n.sets.length);
+		// A state with pointer values sets them first, then turns on (or stays as it is when the event gives no `on`).
+		const sets = named.map(({ name, v, sets }) => (sets.length ? `if (name === ${lit(name)}) { if (values) { ${sets.join(' ')} } ${v} = on ?? ${v}; }` : `if (name === ${lit(name)}) ${v} = on;`)).join(' ');
+		touch(root, { declare, extra: [valued ? `onMmstate={(event) => { const { name, on, values } = (event as CustomEvent<{ name: string; on?: boolean; values?: Readonly<Record<string, string | number>> }>).detail; ${sets} }}` : `onMmstate={(event) => { const { name, on } = (event as CustomEvent<{ name: string; on: boolean }>).detail; ${sets} }}`] });
 		return named.length;
 	}
 }
