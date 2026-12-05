@@ -289,10 +289,16 @@ function textOf(el: Element): string {
  */
 export class CheckablePlan {
 	private readonly bindings = new Map<Element, Binding>();
+	private readonly runs = new InsertedRuns();
 	private n = 0;
 
 	bind(el: Element): Binding | undefined {
-		return this.bindings.get(el);
+		return mergeBindings(this.bindings.get(el), this.runs.bind(el));
+	}
+
+	/** Shows markup a toggle's state inserts at that place while `when` holds too; false when no toggle inserts it there. */
+	join(el: Element, before: Node | null, html: string, when: string): boolean {
+		return this.runs.join(el, before, html, when);
 	}
 
 	add(root: Element, groups: readonly ToggleGroup[], locate: (sig: string, nth: number) => Element | undefined, emit: (html: string) => string, skip: (el: Element) => boolean = () => false, inserted: (html: string) => string = emit): number {
@@ -363,10 +369,11 @@ export class CheckablePlan {
 				const value = (v: string | undefined) => (v === undefined ? 'undefined' : lit(v));
 				const pick = (values: readonly (string | undefined)[]) => values.reduceRight<string>((rest, v, k) => (k === values.length - 1 ? value(v) : `${when(states[k]![0])} ? ${value(v)} : ${rest}`), '');
 				const names = [...new Set(states.flatMap(([, st]) => Object.keys(st.attrs)))].filter((a) => new Set(states.map(([, st]) => st.attrs[a])).size > 1 && /^[A-Za-z_][\w.-]*$/.test(a));
-				const held = d.loaded ? heldContent(el, d.loaded, states, when, inserted) : undefined;
+				const held = d.loaded ? heldContent(el, d.loaded, states, when) : undefined;
 				const inner = d.loaded ? held === 'text' : new Set(states.map(([, st]) => st.inner)).size > 1;
 				if (held && held !== 'text') for (const [kid, test] of held.kids) this.bindings.set(kid, mergeBindings(this.bindings.get(kid), { declare, when: test })!);
-				this.bindings.set(el, { declare, omit: names, extra: names.map((a) => `${a}={${pick(states.map(([, st]) => st.attrs[a]))}}`), ...(inner ? { children: states.map(([state, st]) => `@if (${when(state)}) { <>${emit(st.inner)}</> }`).join('') } : {}), ...(held && held !== 'text' && held.inserts.length ? { inserts: held.inserts } : {}) });
+				if (held && held !== 'text') for (const r of held.runs) this.runs.add(el, r.before, r.html, r.when, inserted);
+				this.bindings.set(el, { declare, omit: names, extra: names.map((a) => `${a}={${pick(states.map(([, st]) => st.attrs[a]))}}`), ...(inner ? { children: states.map(([state, st]) => `@if (${when(state)}) { <>${emit(st.inner)}</> }`).join('') } : {}) });
 			}
 			placed++;
 		}
@@ -411,6 +418,7 @@ export class CheckablePlan {
  */
 export class DeclaredStatePlan {
 	private readonly bindings = new Map<Element, Binding>();
+	private readonly runs = new InsertedRuns();
 	private readonly routes = new Map<Element, string>();
 	private readonly layers = new Map<string, { when: string; html: string }[]>();
 	private n = 0;
@@ -418,7 +426,7 @@ export class DeclaredStatePlan {
 	readonly notes: string[] = [];
 
 	bind(el: Element): Binding | undefined {
-		return this.bindings.get(el);
+		return mergeBindings(this.bindings.get(el), this.runs.bind(el));
 	}
 
 	/** The route an element's states belong to: elements it binds are never shared with another page. */
@@ -442,7 +450,7 @@ export class DeclaredStatePlan {
 	}
 	private readonly named = new Map<string, Map<string, string>>();
 
-	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number, viewport?: string) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined, inserted: (html: string) => string = emit, holders: readonly { readonly sig: string; readonly nth: number }[] = []): number {
+	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number, viewport?: string) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined, inserted: (html: string) => string = emit, holders: readonly { readonly sig: string; readonly nth: number; readonly viewport?: string | undefined }[] = [], shared: (el: Element, before: Node | null, html: string, when: string) => boolean = () => false): number {
 		const named: { name: string; v: string }[] = [];
 		const declare: string[] = [];
 		const vars = this.names(route, states);
@@ -481,10 +489,11 @@ export class DeclaredStatePlan {
 					const arm = own.get(a) ?? own.set(a, { base: off.attrs[a], arms: [] }).get(a)!;
 					arm.arms.push([v, on.attrs[a]]);
 				}
-				const held = d.loaded ? heldContent(el, d.loaded, entries, when, inserted) : undefined;
+				const held = d.loaded ? heldContent(el, d.loaded, entries, when) : undefined;
 				if (held && held !== 'text') {
 					for (const [kid, test] of held.kids) touch(kid, { declare, when: test });
-					touch(el, { declare, ...(held.inserts.length ? { inserts: held.inserts } : {}) });
+					for (const r of held.runs) if (!shared(el, r.before, r.html, r.when)) this.runs.add(el, r.before, r.html, r.when, inserted);
+					touch(el, { declare });
 				} else if (d.loaded && held === undefined) {
 					this.notes.push(`${route}: "${state.name}" changes the children of ${d.sig}#${d.nth}, which the converted page holds otherwise`);
 				} else if (d.loaded ? held === 'text' : on.inner !== off.inner) {
@@ -503,7 +512,7 @@ export class DeclaredStatePlan {
 		for (const [el, attrs] of attrArms) touch(el, { declare, omit: [...attrs.keys()], extra: [...attrs].map(([a, { base, arms }]) => `${a}={${arms.reduceRight((rest, [w, x]) => `${w} ? ${value(x)} : ${rest}`, value(base))}}`) });
 		for (const [el, { base, arms }] of innerArms) touch(el, { declare, children: arms.reduceRight((rest, [w, html]) => `@if (${w}) { <>${emit(html)}</> } @else { ${rest} }`, `<>${emit(base)}</>`) });
 		for (const h of holders) {
-			const el = locate(h.sig, h.nth);
+			const el = locate(h.sig, h.nth, h.viewport);
 			if (el) touch(el, { declare });
 		}
 		const sets = named.map(({ name, v }) => `if (name === ${lit(name)}) ${v} = on;`).join(' ');
@@ -552,7 +561,7 @@ export function insideBinding(el: Element, d: Dependent, v: string, emit: (html:
 }
 
 /** Loaded children kept and shown per state, added ones in arms where they went; `text` when its own text differs too. */
-function heldContent(el: Element, loaded: readonly string[], states: readonly (readonly [string, DependentState])[], when: (state: string) => string, emit: (html: string) => string): { kids: Map<Element, string>; inserts: { before: Node | null; markup: string }[] } | 'text' | undefined {
+function heldContent(el: Element, loaded: readonly string[], states: readonly (readonly [string, DependentState])[], when: (state: string) => string): { kids: Map<Element, string>; runs: { before: Node | null; html: string; when: string }[] } | 'text' | undefined {
 	const ownText = (html: string) => childrenOf(parseFragment(html) as unknown as Element).filter(isText).map((t) => t.value.trim()).join('');
 	if (new Set(states.map(([, st]) => ownText(st.inner))).size > 1) return 'text';
 	// Convert's own additions beside the page's children: what a layer put beside its trigger, a layer opened in place, a phone copy.
@@ -579,8 +588,28 @@ function heldContent(el: Element, loaded: readonly string[], states: readonly (r
 		}
 		flush(null);
 	}
-	const inserts = [...added].flatMap(([at, runs]) => [...runs].map(([html, shown]) => ({ before: at === null ? null : (page[at] ?? null), markup: `@if (${any(shown)}) { <>${emit(html)}</> }` })));
-	return { kids, inserts };
+	return { kids, runs: [...added].flatMap(([at, runs]) => [...runs].map(([html, shown]) => ({ before: at === null ? null : (page[at] ?? null), html, when: any(shown) }))) };
+}
+
+/** Markup states insert beside an element's children, written once per place and markup, shown while any state that inserts it is on. */
+export class InsertedRuns {
+	private readonly at = new Map<Element, { before: Node | null; html: string; markup: string; when: string[] }[]>();
+
+	/** Shows markup another state already inserts at that place under `when` too; false when none does. */
+	join(el: Element, before: Node | null, html: string, when: string): boolean {
+		const same = this.at.get(el)?.find((r) => r.before === before && r.html === html);
+		if (same && !same.when.includes(when)) same.when.push(when);
+		return same !== undefined;
+	}
+
+	add(el: Element, before: Node | null, html: string, when: string, emit: (html: string) => string): void {
+		if (!this.join(el, before, html, when)) (this.at.get(el) ?? this.at.set(el, []).get(el)!).push({ before, html, markup: emit(html), when: [when] });
+	}
+
+	bind(el: Element): Binding | undefined {
+		const runs = this.at.get(el);
+		return runs?.length ? { inserts: runs.map((r) => ({ before: r.before, markup: `@if (${r.when.length === 1 ? r.when[0] : r.when.map((w) => `(${w})`).join(' || ')}) { <>${r.markup}</> }` })) } : undefined;
+	}
 }
 
 /** Markup in an @if arm per state, the last in the final @else. */
