@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Browser, Page } from 'playwright';
+import type { Browser, BrowserContext, Page } from 'playwright';
 import { openPage } from '../check/browser.ts';
 import { finishAnimations } from '../check/capture.ts';
 import type { DrawingJourney, Point } from '../check/drawing-compare.ts';
@@ -17,7 +17,7 @@ import { movedSteps, pointerValues, rightClicks, type MovedRightClick, type Poin
 import { documentWords, newWords } from './reached-words.ts';
 import { writeRecording } from './recording-file.ts';
 import type { InsideAt, StateOwner } from './reveal.ts';
-import { dependentMarkup, dependentsOf, keepLoaded, loadedSigs, snapshot, type Dependent } from './toggles.ts';
+import { dependentMarkup, dependentsOf, keepLoaded, loadedSigs, snapshot, type Dependent, type DependentState } from './toggles.ts';
 
 /** A drag in viewport pixels at the state's viewport, as the drawing journey drags: down at `from`, `steps` moves to `to`, up. */
 export type DragStep = { readonly action: 'drag' } & Pick<DrawingJourney, 'from' | 'to'> & { readonly steps?: number };
@@ -43,6 +43,11 @@ export interface DeclaredState {
 	readonly open?: Target;
 	/** The viewport it is replayed at, by name (`mobile`): a state only that layout reaches, bound in the copy written from it. The desktop when absent. */
 	readonly viewport?: string;
+	/**
+	 * Window globals the state's page loads without (`showSaveFilePicker`): what a browser lacking those APIs shows, for
+	 * markup the page renders only where a feature check fails (a file name field Firefox and Safari get).
+	 */
+	readonly without?: readonly string[];
 	/**
 	 * Other captures of what the same input opens, each reached by steps of its own (a context menu right-clicked on an arrow
 	 * rather than a box): each is written as a state of its own, and a part shows one by naming it in `mmstate` (`variant`).
@@ -75,6 +80,8 @@ export interface CapturedState {
 	readonly values?: readonly PointerValue[];
 	/** What else differed in that second capture, whose values are written as captured. */
 	readonly valueNotes?: readonly string[];
+	/** The old page keeps it in the browser: a reload with its local storage and cookies shows it, a load without them does not. */
+	readonly saved?: true;
 	/** The declaration it is a variant of, as declared (`DeclaredState['variant']`). */
 	readonly variant?: DeclaredState['variant'];
 }
@@ -139,6 +146,7 @@ export async function readDeclaredStates(app: string): Promise<DeclaredState[]> 
 		if (s.viewport !== undefined) {
 			if (!VIEWPORTS.some((v) => v.name === s.viewport)) throw new Error(`lib/site/states.json: "${s.name}" is replayed at viewport "${s.viewport}", which is none of ${VIEWPORTS.map((v) => `"${v.name}"`).join(', ')}`);
 		}
+		if (s.without !== undefined && (!Array.isArray(s.without) || !s.without.length || s.without.some((g) => typeof g !== 'string' || !g))) throw new Error(`lib/site/states.json: "${s.name}" loads without something that is not a list of window globals`);
 		if (s.open !== undefined && (typeof s.open?.role !== 'string' || typeof s.open.name !== 'string' || !Number.isInteger(s.open.nth) || s.open.structure)) throw new Error(`lib/site/states.json: "${s.name}" opens something that is not a control found by role, name and occurrence`);
 		if (s.after === undefined) continue;
 		if (typeof s.after === 'string') {
@@ -147,9 +155,20 @@ export async function readDeclaredStates(app: string): Promise<DeclaredState[]> 
 			if (owner.after !== undefined) throw new Error(`lib/site/states.json: "${s.name}" continues from "${s.after}", which continues from another state itself`);
 			if ((owner.routes ?? null) !== (s.routes ?? null)) throw new Error(`lib/site/states.json: "${s.name}" continues from "${s.after}", which is declared on other routes`);
 			if ((owner.viewport ?? desktop) !== (s.viewport ?? desktop)) throw new Error(`lib/site/states.json: "${s.name}" continues from "${s.after}", which is replayed at another viewport`);
+			if (withoutKey(owner) !== withoutKey(s)) throw new Error(`lib/site/states.json: "${s.name}" continues from "${s.after}", which loads without other window globals`);
 		} else if (typeof s.after?.role !== 'string' || typeof s.after.name !== 'string' || !Number.isInteger(s.after.nth) || s.after.structure) throw new Error(`lib/site/states.json: "${s.name}" continues from something that is neither a state's name nor a control found by role, name and occurrence`);
 	}
 	return list;
+}
+
+const withoutKey = (s: Pick<DeclaredState, 'without'>) => [...new Set(s.without ?? [])].sort().join(' ');
+
+/** Removes the state's `without` globals from the context's pages before any of their scripts runs: from the window and every prototype it inherits them from. */
+export async function loadWithout(context: BrowserContext, state: Pick<DeclaredState, 'without'> | undefined): Promise<void> {
+	if (!state?.without?.length) return;
+	await context.addInitScript((names: string[]) => {
+		for (const name of names) for (let o: object | null = window; o; o = Object.getPrototypeOf(o)) if (Object.prototype.hasOwnProperty.call(o, name)) delete (o as Record<string, unknown>)[name];
+	}, [...state.without]);
 }
 
 /** The steps that reach the state `after` names from a fresh load: the named state's, or a click on the control. */
@@ -249,6 +268,51 @@ async function inPopover(page: Page, indexes: readonly number[]): Promise<(Depen
 	}, indexes);
 }
 
+/** How many elements of the document show each dependent's markup exactly, its tag from its signature. */
+async function showing(page: Page, dependents: readonly { readonly sig: string; readonly state: DependentState }[]): Promise<number[]> {
+	return page.evaluate((dependents) => {
+		const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+		const value = (n: Element, a: Attr) => (a.name === 'style' && n instanceof HTMLElement ? n.style.cssText : a.value);
+		const canon = (n: Node): string => {
+			if (n.nodeType === Node.TEXT_NODE) return esc(n.textContent ?? '');
+			if (!(n instanceof Element)) return '';
+			const tag = n.tagName.toLowerCase();
+			const list = [...n.attributes].sort((a, b) => (a.name < b.name ? -1 : 1)).map((a) => ` ${a.name}="${value(n, a).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).join('');
+			return /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/.test(tag) ? `<${tag}${list}>` : `<${tag}${list}>${[...n.childNodes].map(canon).join('')}</${tag}>`;
+		};
+		return dependents.map(({ sig, state }) => {
+			const attrs = JSON.stringify(Object.entries(state.attrs).sort(([a], [b]) => (a < b ? -1 : 1)));
+			return [...document.body.getElementsByTagName(sig.slice(0, sig.indexOf('|')))].filter((el) => !el.closest('template') && JSON.stringify([...el.attributes].map((a) => [a.name, value(el, a)]).sort(([a], [b]) => (a! < b! ? -1 : 1))) === attrs && [...el.childNodes].map(canon).join('') === state.inner).length;
+		});
+	}, dependents);
+}
+
+/**
+ * Whether the old page keeps a state it reached in the browser past the visit: reloaded with its local storage and cookies, more of
+ * the page shows what the state changed than on a load without them, for every element it changed.
+ */
+async function keptInBrowser(page: Page, url: string, dependents: readonly Dependent[]): Promise<boolean> {
+	const changed = dependents.filter((d) => !d.inside && !d.inLayer && JSON.stringify(d.states.on) !== JSON.stringify(d.states.off)).map((d) => ({ sig: d.sig, state: d.states.on! }));
+	if (!changed.length || changed.length !== dependents.length) return false;
+	const settle = async () => {
+		await loadPage(page, url);
+		await page.waitForTimeout(300);
+		await finishAnimations(page).catch(() => {});
+	};
+	// What lasts past the visit: a state the page keeps for the tab only is not one storage() keeps.
+	await page.evaluate(() => sessionStorage.clear());
+	await settle();
+	const kept = await showing(page, changed);
+	await page.context().clearCookies();
+	await page.evaluate(() => {
+		localStorage.clear();
+		sessionStorage.clear();
+	});
+	await settle();
+	const fresh = await showing(page, changed);
+	return kept.every((n, i) => n > fresh[i]!);
+}
+
 // The declarations are part of the key: a state declared anew is captured anew.
 const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:2:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
 
@@ -270,7 +334,7 @@ export async function captureDeclaredStates(browser: Browser, origin: string, ro
 			continue;
 		}
 		// The second capture only refines the first: when it cannot be made, the state is written as captured.
-		const moved = await captureState(browser, origin, route, state, declared, movedSteps(state.steps, viewportOf(state)), new Set()).catch((error: Error) => error.message.split('\n')[0]!);
+		const moved = await captureState(browser, origin, route, state, declared, movedSteps(state.steps, viewportOf(state)), new Set(), true).catch((error: Error) => error.message.split('\n')[0]!);
 		const { values, notes } = typeof moved === 'string' ? { values: [], notes: [`${moved}, with its right clicks moved; where it opens is written as captured`] } : pointerValues(first, moved);
 		states.push({ ...first, ...(values.length ? { values } : {}), ...(notes.length ? { valueNotes: notes } : {}) });
 	}
@@ -281,10 +345,11 @@ export async function captureDeclaredStates(browser: Browser, origin: string, ro
 }
 
 /** One declared state replayed with the given steps on a fresh load of the route, against the page as loaded (or the state it continues from); the class and id words it reached go into `reached`. */
-async function captureState(browser: Browser, origin: string, route: string, state: DeclaredState, declared: readonly DeclaredState[], steps: readonly (DeclaredStep | MovedRightClick)[], reached: Set<string>): Promise<CapturedState> {
+async function captureState(browser: Browser, origin: string, route: string, state: DeclaredState, declared: readonly DeclaredState[], steps: readonly (DeclaredStep | MovedRightClick)[], reached: Set<string>, refining = false): Promise<CapturedState> {
 	const viewport = viewportOf(state);
 	const { context, page } = await openPage(browser, captureEnv(origin), viewport);
 	try {
+		await loadWithout(context, state);
 		await loadPage(page, new URL(route, origin).href);
 		await page.waitForTimeout(300);
 		await finishAnimations(page).catch(() => {});
@@ -313,7 +378,9 @@ async function captureState(browser: Browser, origin: string, route: string, sta
 		const dependents = found.map((d, k) => ({ ...sigs[k]!, states: { on: on[k]!, off: off[k]! }, ...(d.loaded ? { loaded: d.loaded } : {}), ...(inLayer[k] ? { inLayer: inLayer[k] } : inside[k] ? { inside: inside[k] } : {}) }));
 		const layers = await addedToBody(page);
 		for (const w of newWords(atLoad, await documentWords(page))) reached.add(w);
-		return { name: state.name, dependents, layers, ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}), ...(state.variant ? { variant: state.variant } : {}) };
+		// Only a state reached from the page as loaded, changing elements in place, and one at a time (no variants), can be told apart on a reload.
+		const saved = !refining && !after && !opened && !layers.length && !state.variant && (await keptInBrowser(page, new URL(route, origin).href, dependents));
+		return { name: state.name, dependents, layers, ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}), ...(state.variant ? { variant: state.variant } : {}), ...(saved ? { saved: true as const } : {}) };
 	} finally {
 		await context.close().catch(() => {});
 	}
