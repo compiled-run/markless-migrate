@@ -2757,3 +2757,16 @@ painted ("at load, throttled: rectangle chosen and drawn"). Before, the port dre
   - what it removes is hidden before the page runs by a rule on the cell's `<html>` attribute. Markless's seed sets that attribute
     before first paint but does not swap `@if` arms, and this page is served prerendered.
   - It takes effect when the port is reconverted with it.
+
+## 2026-12-05: on main with #794, #795, #797, #798 and #800, and #804 merged
+
+Merged origin/main and excal-perf's #804 (first screen without the engine, input before it held), reconverted. #800 replaces the
+context menu's state per selection kind: the element menu is one declaration with variants (arrow, line, text, shapes, group), and
+the part shows one by key (`showDeclared` takes a variant). excal-perf's `held.ts` and editor change were made in the app's
+`lib/parts` copy; they are now in `parts/excalidraw/`, which convert copies from.
+
+- compare-panel: 366 of 401 journeys the same as the original (365 of 400 before); the inventory unchanged at 240 covered, 223 same,
+  17 differ, 30 not run. The one row that moved is the late first frame (gap 1, #802) passing from Line (6) to Diamond (3).
+- check, Lighthouse mobile (median of 5, 4x CPU): original score 54, port 97; FCP 13.48 s -> 1.57 s, LCP 13.75 s -> 1.57 s, SI
+  13.75 s -> 1.65 s, TBT 143 ms -> 151 ms, CLS 0.000 -> 0.000. The load stage is green (the CLS of 0.033 is gone with #794).
+- check, the rest: drawing green; long 395 red findings (429 before); probes 11 (13 before).
