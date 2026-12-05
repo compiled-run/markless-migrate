@@ -18,6 +18,8 @@ import { STRUCTURE_ENGINE, type Structure } from './structure.ts';
 import { closedBy, describeStep, describeTarget, near, SECTION } from './journeys-compare.ts';
 import { compositeWidgets, controlPattern, focusEntry, MAX_PATTERN_WIDGETS, outsidePoint, PATTERN_BUDGET_MS, PATTERN_SAMPLES, patternJourneys, TOOLTIP_PROBES, TOOLTIP_WAIT_MS, typeaheadLetter, unsafeChoice, widgetState, type PatternKey, type PatternWidget } from './patterns.ts';
 import { DESTRUCTIVE } from './destructive.ts';
+import { armFlashes, readFlashes, type Flashes } from './flashes.ts';
+import { countWrites, writesSoFar } from './writes.ts';
 
 export interface Target {
 	readonly role: string;
@@ -92,6 +94,7 @@ export interface StepResult {
 	readonly paged?: boolean;
 	/** How the page answered where a visitor sees it, when the step stayed on the page: the viewport regions whose pixels changed outside the used control's own box, and what changed in its widgets (a value, a selection, a moved or scrolled track). */
 	readonly reaction?: Reaction;
+	readonly wrote?: true;
 }
 
 export interface Reaction {
@@ -112,6 +115,7 @@ export interface Reaction {
 	readonly views?: Views;
 	/** Shapes a script moved frame by frame (a chart's path as recharts tweens it): `path in group "Series" d|24|400`, the element and attributes, then the frames it changed in and over how many ms. */
 	readonly tweened?: readonly string[];
+	readonly flashes?: Flashes;
 }
 
 /**
@@ -1614,7 +1618,7 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 	const origin = env.origin;
 	const { initScripts, ...opening } = options;
 	const { context, page, log } = await openPage(browser, env, viewport, { sameOriginOnly: true, ...opening });
-	for (const script of initScripts ?? []) await context.addInitScript(script);
+	for (const script of [countWrites, ...(initScripts ?? [])]) await context.addInitScript(script);
 	const host = new URL(origin).origin;
 	const oldHost = env.frontDoor ? new URL(env.frontDoor.old).origin : undefined;
 	const hosts = oldHost && oldHost !== host ? [host, oldHost] : [host];
@@ -1698,8 +1702,10 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		const frameBefore = reload ? undefined : await page.screenshot({ timeout: 10_000 }).catch(() => undefined);
 		// However long reading the result takes on a slow machine, what the step set going for later has not happened yet on either side.
 		const mark = await timerMark(page);
+		const storedBefore = await writesSoFar(page);
 		if (ownTimers) await holdTimers(page, true);
 		if (frameBefore) await page.evaluate(watchReaction).catch(() => {});
+		if (frameBefore) await page.evaluate(armFlashes).catch(() => {});
 		try {
 			await act();
 		} catch (error) {
@@ -1714,6 +1720,7 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		log.holdAll = false;
 		accepting = false;
 		const widget = step && (step.action === 'key' || step.action === 'outside') ? await readWidget(page, step) : undefined;
+		const wrote = !documentLoaded && (await writesSoFar(page)) > storedBefore;
 		const saved = (await Promise.all(downloads)).sort();
 		const after = await snapshot(page, hosts);
 		const pageOrigin = new URL(page.url()).origin;
@@ -1730,6 +1737,7 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		const state = stateChange(stateBefore, await readState(page, signedIn));
 		const stayed = !documentLoaded && new URL(shownUrl(page)).pathname === startPath;
 		let reaction: Reaction | undefined;
+		const flashes = frameBefore ? await page.evaluate(readFlashes).catch(() => undefined) : undefined;
 		if (frameBefore && !documentLoaded && !stayed) {
 			// A router that swapped the page in place: what morphed on the way is compared, the rest is the new page's own.
 			const read = await page.evaluate(readReaction).catch(() => undefined);
@@ -1742,7 +1750,7 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 			// What the page changes on its own (an autoplaying carousel, a ticking counter) is no step's answer.
 			// Where those widgets sit now is left out too: what moves on its own changes different pixels every second.
 			const own = read ? read.changes.filter((c) => ambient.changes.includes(c)).flatMap((c) => (read.boxes[c] ? [read.boxes[c]!] : [])) : [];
-			if (read && frameAfter) reaction = { regions: read.scrolled ? [] : changedRegions(frameBefore, frameAfter, [boxBefore, boxAfter, ...ambient.regions, ...own].filter((b): b is Box => Boolean(b))), changes: read.changes.filter((c) => !ambient.changes.includes(c)), affected: read.affected.filter((a) => !ambient.affected.includes(a)), ...(read.scrolled ? { scrolled: true } : {}), ...(read.answeredMs !== undefined ? { answeredMs: read.answeredMs } : {}), ...(read.shift.score || read.shift.x || read.shift.y ? { shift: read.shift } : {}), ...(read.transitions.length ? { transitions: read.transitions } : {}), ...(read.views ? { views: read.views } : {}), ...(read.tweened.length ? { tweened: read.tweened } : {}) };
+			if (read && frameAfter) reaction = { regions: read.scrolled ? [] : changedRegions(frameBefore, frameAfter, [boxBefore, boxAfter, ...ambient.regions, ...own].filter((b): b is Box => Boolean(b))), changes: read.changes.filter((c) => !ambient.changes.includes(c)), affected: read.affected.filter((a) => !ambient.affected.includes(a)), ...(read.scrolled ? { scrolled: true } : {}), ...(read.answeredMs !== undefined ? { answeredMs: read.answeredMs } : {}), ...(read.shift.score || read.shift.x || read.shift.y ? { shift: read.shift } : {}), ...(read.transitions.length ? { transitions: read.transitions } : {}), ...(read.views ? { views: read.views } : {}), ...(read.tweened.length ? { tweened: read.tweened } : {}), ...(flashes ? { flashes } : {}) };
 		}
 		const done: StepResult = {
 			url: redirected && here(page.url()) === landing ? 'the page the route redirected to' : here(page.url()),
@@ -1771,6 +1779,7 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 			...(state.length ? { state } : {}),
 			...(reaction ? { reaction } : {}),
 			...(widget ? { widget } : {}),
+			...(wrote ? { wrote } : {}),
 		};
 		// The 1 to 3 s timeouts the step set (a "Copied" label's reset) run once its result is read, and are waited out before the next step.
 		if (ownTimers) {
@@ -2059,7 +2068,7 @@ async function runCycle(session: Session, steps: readonly Step[], expected: Step
 	return cycle;
 }
 
-const stores = (r: StepResult) => Boolean(r.storage?.length || r.state?.some((line) => /^(localStorage|sessionStorage|cookie) /.test(line)));
+const stores = (r: StepResult) => Boolean(r.wrote || r.storage?.length || r.state?.some((line) => /^(localStorage|sessionStorage|cookie) /.test(line)));
 
 
 /** Explores the OLD page until every interactive element is used by a journey or the budget runs out: the page's own controls first, then what each reveals, then keyboard paths. */
@@ -2423,7 +2432,7 @@ export async function explore(browser: Browser, env: SideEnv, route: string, vie
 				const changed = Boolean(last.state?.length);
 				const stored = stores(last);
 				const reopens = now === 'no' && steps.length > 1 && cyclable(steps.at(-2)!);
-				if (changed || opened.length || marked || STATEFUL_ROLES.has(step.target.role) || reopens) sequences.push({ journey: item.journey, depth: item.depth, expand: false, discover: true, rank: changed ? URGENT : opened.length ? 2 : reopens ? 0 : 1, of: item.element });
+				if (changed || stored || opened.length || marked || STATEFUL_ROLES.has(step.target.role) || reopens) sequences.push({ journey: item.journey, depth: item.depth, expand: false, discover: true, rank: changed || stored ? URGENT : opened.length ? 2 : reopens ? 0 : 1, of: item.element });
 				const closes: CycleAct[] = opened.length ? [...(now === 'modal' ? [] : ['escape' as const]), ...(outside ? [{ outside }] : []), ...(historyGrew ? ['back' as const] : [])] : [];
 				for (const close of closes) sequences.push({ journey: { name: `${item.journey.name}, closed by ${closedBy(close)}`, steps, cycle: [close, 'again'] }, depth: item.depth, expand: false, rank: 2, of: item.element });
 				if (stored && navLink) sequences.push({ journey: { name: `${item.journey.name}, then follow ${describeTarget(navLink)}`, steps, cycle: [{ navigate: navLink }, 'again', 'reload'] }, depth: item.depth, expand: false, rank: URGENT, of: item.element });
