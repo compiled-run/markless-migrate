@@ -30,6 +30,7 @@ const ENTRIES = [
 	'packages/excalidraw/components/App.arrowText.ts',
 	'packages/excalidraw/components/App.wrap.ts',
 	'packages/excalidraw/components/App.flowchart.ts',
+	'packages/excalidraw/lasso/index.ts',
 	'packages/excalidraw/data/index.ts',
 	'packages/excalidraw/data/json.ts',
 	'packages/excalidraw/data/filesystem.ts',

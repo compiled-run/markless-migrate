@@ -8,7 +8,7 @@ export {
 	getSelectedElements, isSomeElementSelected, makeNextSelectedElementIds, deepCopyElement, getCursorForResizingElement, bindOrUnbindBindingElement,
 	refreshTextDimensions, getMinTextElementWidth, getLineHeightInPx, isPathALoop, isValidPolygon, orderByFractionalIndex,
 	getNonDeletedElements, isArrowElement, isTextBindableContainer, isFlowchartNodeElement,
-	isStickyNoteElement, normalizeStickyNote, syncStickyNoteInk, hasStrokeColor, hasFillStyle, hasBackground, syncInvalidIndices, wrapText, getTextAnchorRatios, getColorUpdate, getColorTargetElement, canBecomePolygon, toggleLinePolygonState,
+	isStickyNoteElement, normalizeStickyNote, syncStickyNoteInk, hasStrokeColor, hasFillStyle, hasBackground, syncInvalidIndices, wrapText, getTextAnchorRatios, newFrameElement, getElementsInNewFrame, addElementsToFrame, getFrameLikeTitle, isElementInViewport, isFrameClippable, isCursorInFrame, getHoveredElementForBinding, getSnapOutlineMidPoint, isPointInElement, isBindingEnabled, isBindingElementType, getColorUpdate, getColorTargetElement, canBecomePolygon, toggleLinePolygonState,
 	getBaseFontSize, getBaseFontSizeUpdate, getBoundTextElement, redrawTextBoundingBox, updateBoundElements, getTargetElements,
 	updateElbowArrowPoints, calculateFixedPointForElbowArrowBinding, bindBindingElement,
 	moveOneLeft, moveOneRight, moveAllLeft, moveAllRight, duplicateElements, syncMovedIndices, showSelectedShapeActions,
@@ -86,6 +86,7 @@ export { actionSelectAll } from '../../vendor/excalidraw/packages/excalidraw/act
 export { actionCopyStyles, actionPasteStyles } from '../../vendor/excalidraw/packages/excalidraw/actions/actionStyles.ts';
 export { actionToggleElementLock, actionUnlockAllElements } from '../../vendor/excalidraw/packages/excalidraw/actions/actionElementLock.ts';
 export { AppWrap } from '../../vendor/excalidraw/packages/excalidraw/components/App.wrap.ts';
+export { LassoTrail } from '../../vendor/excalidraw/packages/excalidraw/lasso/index.ts';
 export { AppFlowchart } from '../../vendor/excalidraw/packages/excalidraw/components/App.flowchart.ts';
 export { actionTextAutoResize } from '../../vendor/excalidraw/packages/excalidraw/actions/actionTextAutoResize.ts';
 export { actionToggleWrap } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleWrap.ts';

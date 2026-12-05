@@ -4,7 +4,7 @@ import { setCursor } from './cursor.ts';
 import { finalize, finalizeWithEvent } from './finalize.ts';
 import { createGeneric, dragGeneric } from './shape.ts';
 import { startTextEditing } from './text.ts';
-import { coords, elementAt, elementsAt, gridSize, hitElement, hitThreshold, select, setState, type Editor, type El, type Press, type Session } from './state.ts';
+import { coords, elementAt, elementsAt, frameNameBound, gridSize, hitElement, hitThreshold, select, setState, type Editor, type El, type Press, type Session } from './state.ts';
 
 /** AppSelection's isHittingCommonBoundingBoxOfSelectedElements. */
 export function hitsCommonBounds(ed: Editor, point: { x: number; y: number }, selected: readonly El[]): boolean {
@@ -350,7 +350,7 @@ function selectionUp(ed: Editor, press: Press, event: PointerEvent): void {
 		} else select(ed, [hit]);
 	}
 	const map = scene.getNonDeletedElementsMap();
-	const boundsOnly = hit && e.hitElementBoundingBoxOnly({ point: e.pointFrom(press.origin.x, press.origin.y), element: hit, elementsMap: map, threshold: hitThreshold(ed, hit), frameNameBound: null }, map);
+	const boundsOnly = hit && e.hitElementBoundingBoxOnly({ point: e.pointFrom(press.origin.x, press.origin.y), element: hit, elementsMap: map, threshold: hitThreshold(ed, hit), frameNameBound: frameNameBound(ed, hit) }, map);
 	if (!(hit && e.isElbowArrow(hit)) && !press.drag.hasOccurred && !ed.state.isResizing && (boundsOnly || (!hit && press.hit.hasHitCommonBoundingBoxOfSelectedElements))) clearSelection(ed);
 	clickToEdit(ed, press, event);
 }

@@ -2326,3 +2326,374 @@ Action registry: 101 actions, 90 run by a row or journey above, 11 not run (each
 | gesture | line drawn with Shift (angle locked) | no | - | no journey yet (line drawn with Shift: its angle locked) |
 
 </details>
+
+## 2026-12-05: round 3 continued: the keyboard as the original's ActionManager, menus by selection kind, the 37 missing journeys, flowcharts, frames, lasso
+
+**The largest group, "undo after a setting change", had one cause: the keyboard.** The port's `keyDown` asked a hand-picked list of
+actions (the five Preferences toggles, the panel's and the arrange actions) for each key; every other action the original binds a key
+to (view mode, text auto-resize, lock, select all, flips, copy and paste styles, wrap) did nothing, so the undo that followed took back
+the element drawn before. Keys now go through `ActionManager.handleKeyDown` as the original runs it (`actionForKey` in `menus.ts`): the
+registered actions sorted by `keyPriority`, the one whose `keyTest` takes the key (none when two do), and in view mode only an action
+marked `viewMode: true`. Undo, cut, link and delete do not run in view mode. Found on the way, each its own cause:
+
+| Differed | Cause | Fix |
+| --- | --- | --- |
+| Cmd/Ctrl+Shift+G, Shift+H/V by key | `App.onKeyDown` puts a Latin letter's key in Shift's case (a Cmd+Shift chord reports "g"); the port did not | the same normalization (`normalizedKey`) |
+| Cmd/Ctrl+Alt+V (paste styles) | the port returned after Cmd+V's paste flag; the original goes on to the actions | it goes on |
+| Cmd/Ctrl+F | `actionToggleSearchMenu` not ported | its perform (`searchAction`) |
+| undo with the export dialog's switch focused | the port took any input for a writable target | the original's `isWritableElement` (a checkbox is not one) |
+| the context menu after undo | undo bypassed `syncActionResult`, which closes it | undo and redo through it |
+| G, S, Shift+F and the palette's colour entries | not ported | the panel's trigger pressed (the popover port opens it); a panel popover goes when an undo takes its panel |
+| view mode | entering it did not end what was going on or clear the selection; its UI is a state convert had not captured | `handleInteractionStateChange`'s resets, and a declared `view-mode` state |
+| Zoom to selection from the palette | fitted scaled down, as fit-in-viewport does | `contain`, as `actionZoomToFitSelection` |
+
+**Context menus by selection kind** (gap 13) are declared in the port's own `states.json` today: an arrow's, a line's, a text's, several
+shapes' and a group's menu, each captured with its items; `context-menu.ts` chooses the one `getContextMenuItems` would fill. Group,
+Ungroup, Edit line/arrow, Wrap text in a container and Wrap selection in frame run their actions. #800 (variants) will let one
+declaration hold them all. A long press's release no longer clicks the item under the finger in the menu it opened (the original's
+menu takes no click from the press that opened it).
+
+**The 37 rows without a journey** have one each (every tool by its button, the text editor's keys, Q, a Cmd-held arrow, Space and
+middle-button pans, Shift-click, deep selection by Cmd-click and Cmd-drag, copy and paste styles, the wheel with and without
+modifiers, a pasted text, a dropped scene, Shift and Alt drawing), each undone and redone. What they found, ported from the original:
+Space held pans (`AppPan.setSpaceHeld`); Cmd/Ctrl-click selects deep (`getSelectionStateForElements` with `deep`); a dropped
+`.excalidraw` file replaces the scene as one undo step (`loadFileToCanvas`); a pasted text becomes one text element at the pointer
+(`addTextFromPaste`; its split into lines and toast not ported); an arrow tool hovering a shape suggests its binding.
+
+**Ported this round from the original's modules (vendored, React-free):** `App.flowchart.ts` (Cmd/Ctrl+arrows add pending nodes,
+committed on key up; Alt+arrows walk the chart), `App.wrap.ts` and `actionToggleWrap` (W), `actionTextAutoResize`, `actionBoundText`,
+`actionFrame`, `lasso/index.ts`. PgUp/PgDn scroll a screen. **Frames:** the Frame tool draws a frame that takes in what it was drawn
+around (`getElementsInNewFrame`, `addElementsToFrame`); hits are clipped by frames (`isClippedByFrameAt`). A frame's name is not shown (gap 17):
+`frames.ts` gives the rows of a declared list `frame-names` (each frame in view, placed as `renderFrameNames` places it) and hit tests
+read a row's box as the original's `frameNameBoundsCache` does, but declaring the list broke the page, so it is not declared. Not ported yet: a new element drawn inside a frame joining it, elements dragged in or out, a
+frame resized taking in or letting go, the name edited by double-click. **Lasso:** the selection button pressed again chooses lasso
+(`SelectionToolButton`), and the lasso selects what it encloses as it is drawn (`LassoTrail`); its trail is not drawn (gap 14).
+
+**compare-panel**: a journey that uses the clipboard now runs its two sides one after the other (both sides copied to the one machine
+clipboard at once, so one could paste the other's copy: the cut row differed only so).
+
+**Migrator gaps, as PRs against main** (each with a fixture test that does not name the app):
+
+- gap 2 (13 here), the context menu by selection kind: #800, a declared state lists variants, each captured from its own steps, and a
+  part shows one by key.
+- gap 3 (9 here), a phone toggle whose one tap chooses a tool and opens its popover: #801, the opened popover is a state of its own.
+- gap 5 (12 here), the export dialog's file name field and the Open confirmation: #799; the field is shown only by a browser without
+  the File System Access API, so a declared state can now load without named window globals; the confirmation needed no change, only a
+  state continuing from a drawing.
+- gap 6, a popup placed at the pointer: #803, the varying inline place is written as state the part sets in the event that opens it.
+- gap 4 (10 here), fonts added through `document.fonts`: #798 (excal-perf). Gap 1 (11 here), the welcome screen on reload: #802
+  (excal-perf).
+
+**New gaps.**
+
+14. **A trail an engine draws into a captured container.** `AnimatedTrail` (the lasso's and the laser's) appends an SVG `path` to the
+    page's `.SVGLayer` and rewrites its `d` each frame; a part may not add the node. It could be a declared list of one row with `d` as
+    a field, or a declared state holding the path with its `d` as state (#803's form).
+15. **The eyedropper and bucket fill**: `App.bucketFill.ts` imports the actions index and `EyeDropper.tsx`'s atom (React), and the
+    eyedropper's preview is a React overlay; not ported (4 rows).
+16. **Image elements** are not ported: insert (`initializeImage`: file id, resize with pica, data URL), the files store the app keeps in
+    IndexedDB, the image cache the renderer reads, and the crop editor (7 rows). Markless 0.16 does not change this.
+17. **A declared list whose rows sit among other children of the editor's root.** `renderFrameNames` renders the frame names as
+    children of `.excalidraw-container`, beside the canvases and the UI layers. Declared with that container (`lists.json`,
+    `frame-names`), convert captured one row but rewrote the page without much of the editor (the compact panel, the hints) and the
+    editor no longer started, so the list is not declared. `src/convert/declared-lists.ts` (`listChildren`) should keep a container's
+    other children as they are, whatever the container.
+
+### The inventory now
+
+Measured on the build of this commit: 400 compare-panel journeys, 365 the same as the original (364 and 294 before this round's second
+half). The rows that still differ, by cause: the eyedropper and bucket fill (5, gap 15), the phone popover's one-frame flash after a
+touch (3, gap 3, #801), the autoshape tool (1, not ported), a Cmd-held arrow's hover outline (1), redo after a sticky note's or a
+freedraw's menu (3), the export preview after an undo (1), the menu Open's frame (1), the cut row (1, the same when run alone), a first
+frame recorded late on the original (1).
+
+Total 270, covered 240, same 223, differ 17, not run 30:
+- 7: image elements are not ported (no image cache, crop or files in the scene)
+- 7: opens an external site or a third-party service (blocked in the check)
+- 3: writes an image to the system clipboard, which the check cannot read back on both sides alike
+- 3: the text-to-diagram dialog is not ported (it calls oss-ai.excalidraw.com)
+- 2: writes a link to the system clipboard
+- 2: writes to the system clipboard, read back unlike on both sides
+- 2: live collaboration writes to excalidraw.com and Firebase (blocked in the check, not captured)
+- 2: embeddables load third-party pages
+- 1: frames are not ported
+- 1: calls oss-ai.excalidraw.com
+
+Action registry: 101 actions, 90 run by a row or journey above, 11 not run (each with its reason in deploy/excalidraw/inventory.ts).
+
+<details><summary>The inventory table (270 rows)</summary>
+
+| Source | Interaction | Journey | Same as original | Left out because / what differs |
+| --- | --- | --- | --- | --- |
+| help | Hand (panning tool) (h) | yes | yes |  |
+| help | Selection (v) | yes | yes |  |
+| help | Selection (1) | yes | yes |  |
+| help | Rectangle (r) | yes | yes |  |
+| help | Rectangle (2) | yes | yes |  |
+| help | Diamond (d) | yes | yes |  |
+| help | Diamond (3) | yes | yes |  |
+| help | Ellipse (o) | yes | yes |  |
+| help | Ellipse (4) | yes | yes |  |
+| help | Arrow (a) | yes | yes |  |
+| help | Arrow (5) | yes | yes |  |
+| help | Line (l) | yes | yes |  |
+| help | Line (6) | yes | no | frames differ (original: welcome shown -> welcome hidden; port: welcome hidden) |
+| help | Draw (p) | yes | yes |  |
+| help | Draw (7) | yes | yes |  |
+| help | Text (t) | yes | yes |  |
+| help | Text (8) | yes | yes |  |
+| help | Sticky note (n) | yes | yes |  |
+| help | Insert image (9) | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| help | Eraser (e) | yes | yes |  |
+| help | Eraser (0) | yes | yes |  |
+| help | Frame tool (f) | yes | yes |  |
+| help | Laser pointer (k) | yes | yes |  |
+| help | Bucket fill (b) | yes | no | static 40959 / 1414 / 40959; interactive 0 / 1472 / 1472; stored elements differs (2 elements -> 1) / differs (1 elements -> 0) / differs (2 elements -> 1) |
+| help | Pick color from canvas (I) | yes | no | interactive 1472 / 0 / 1472; stored elements differs (#0 backgroundColor "#ffffff"->"transparent") / same / differs (#0 backgroundColor "#ffffff"->"transparent" |
+| help | Pick color from canvas (Shift+S) | yes | no | static 1414 / 0 / 1414; interactive 1472 / 0 / 1472; stored elements differs (#0 strokeColor "#ffffff"->"#1e1e1e") / same / differs (#0 strokeColor "#ffffff"->" |
+| help | Pick color from canvas (Shift+G) | yes | no | interactive 1472 / 0 / 1472; stored elements differs (#0 backgroundColor "#ffffff"->"transparent") / same / differs (#0 backgroundColor "#ffffff"->"transparent" |
+| help | Edit line/arrow points (Cmd+Enter) | yes | yes |  |
+| help | Edit text / add label (Enter) | yes | yes |  |
+| help | Add new line (text editor) (Enter) | yes | yes |  |
+| help | Add new line (text editor) (Shift+Enter) | yes | yes |  |
+| help | Finish editing (text editor) (Esc) | yes | yes |  |
+| help | Finish editing (text editor) (Cmd+Enter) | yes | yes |  |
+| help | Curved arrow (A click click click) | yes | yes |  |
+| help | Curved line (L click click click) | yes | yes |  |
+| help | Crop image (double-click or Enter) | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| help | Finish image cropping (Enter or Esc) | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| help | Keep selected tool active after drawing (Q) | yes | yes |  |
+| help | Prevent arrow binding (Cmd) | yes | no | interactive 1370 / 1370 / 1370 |
+| help | Add / Update link for a selected shape (Cmd+K) | yes | yes |  |
+| help | Toggle shape type (Tab) | yes | yes |  |
+| help | Toggle shape type (Shift+Tab) | yes | yes |  |
+| help | Zoom in (Cmd+) | yes | yes |  |
+| help | Zoom out (Cmd-) | yes | yes |  |
+| help | Reset zoom (Cmd+0) | yes | yes |  |
+| help | Zoom to fit all elements (Shift+1) | yes | yes |  |
+| help | Zoom to selection (Shift+2) | yes | yes |  |
+| help | Move page up/down (PgUp/PgDn) | yes | yes |  |
+| help | Move page left/right (Shift+PgUp/PgDn) | yes | yes |  |
+| help | Zen mode (Alt+Z) | yes | yes |  |
+| help | Snap to objects (Alt+S) | yes | yes |  |
+| help | Toggle grid (Cmd+') | yes | yes |  |
+| help | View mode (Alt+R) | yes | yes |  |
+| help | Toggle light/dark theme (Alt+Shift+D) | yes | yes |  |
+| help | Canvas & Shape properties (Alt+/) | yes | yes |  |
+| help | Find on canvas (Cmd+F) | yes | yes |  |
+| help | Command palette (Cmd+/) | yes | yes |  |
+| help | Command palette (Cmd+Shift+P) | yes | yes |  |
+| help | Create a flowchart from a generic element (Cmd+Arrow) | yes | yes |  |
+| help | Navigate a flowchart (Alt+Arrow) | yes | yes |  |
+| help | Move canvas (Space+drag) | yes | yes |  |
+| help | Move canvas (wheel drag) | yes | yes |  |
+| help | Reset the canvas (Cmd+Delete) | yes | yes |  |
+| help | Delete (Delete) | yes | yes |  |
+| help | Cut (Cmd+X) | yes | no | static 1309; interactive 1472; stored elements differs (0 elements -> 1) |
+| help | Copy (Cmd+C) | yes | yes |  |
+| help | Paste (Cmd+V) | yes | yes |  |
+| help | Paste as plaintext (Cmd+Shift+V) | yes | yes |  |
+| help | Select all (Cmd+A) | yes | yes |  |
+| help | Add element to selection (Shift+click) | yes | yes |  |
+| help | Deep select (Cmd+click) | yes | yes |  |
+| help | Deep select within box, and prevent dragging (Cmd+drag) | yes | yes |  |
+| help | Copy to clipboard as PNG (Shift+Alt+C) | no | - | writes an image to the system clipboard, which the check cannot read back on both sides alike |
+| help | Copy styles (Cmd+Alt+C) | yes | yes |  |
+| help | Paste styles (Cmd+Alt+V) | yes | yes |  |
+| help | Send to back (Cmd+Alt+[) | yes | yes |  |
+| help | Bring to front (Cmd+Alt+]) | yes | yes |  |
+| help | Send backward (Cmd+[) | yes | yes |  |
+| help | Bring forward (Cmd+]) | yes | yes |  |
+| help | Align top (Cmd+Shift+Up) | yes | yes |  |
+| help | Align bottom (Cmd+Shift+Down) | yes | yes |  |
+| help | Align left (Cmd+Shift+Left) | yes | yes |  |
+| help | Align right (Cmd+Shift+Right) | yes | yes |  |
+| help | Duplicate (Cmd+D) | yes | yes |  |
+| help | Duplicate (Alt+drag) | yes | yes |  |
+| help | Lock/unlock selection (Cmd+Shift+L) | yes | yes |  |
+| help | Undo (Cmd+Z) | yes | yes |  |
+| help | Redo (Cmd+Shift+Z) | yes | yes |  |
+| help | Group selection (Cmd+G) | yes | yes |  |
+| help | Ungroup selection (Cmd+Shift+G) | yes | yes |  |
+| help | Wrap or unwrap selection (W) | yes | yes |  |
+| help | Toggle text auto-resizing (Alt+W) | yes | yes |  |
+| help | Flip horizontal (Shift+H) | yes | yes |  |
+| help | Flip vertical (Shift+V) | yes | yes |  |
+| help | Show stroke color picker (S) | yes | yes |  |
+| help | Show background color picker (G) | yes | yes |  |
+| help | Show font picker (Shift+F) | yes | yes |  |
+| help | Decrease font size (Cmd+Shift+<) | yes | yes |  |
+| help | Increase font size (Cmd+Shift+>) | yes | yes |  |
+| palette | Add link | yes | yes |  |
+| palette | Arrow | yes | yes |  |
+| palette | Bring forward | yes | yes |  |
+| palette | Bring to front | yes | yes |  |
+| palette | Bucket fill | yes | yes |  |
+| palette | Canvas & Shape properties | yes | yes |  |
+| palette | Canvas background | yes | yes |  |
+| palette | Change background color | yes | yes |  |
+| palette | Change stroke color | yes | yes |  |
+| palette | Clear canvas | yes | yes |  |
+| palette | Copy link to object | no | - | writes a link to the system clipboard |
+| palette | Copy styles | yes | yes |  |
+| palette | Copy to clipboard as PNG | no | - | writes an image to the system clipboard, which the check cannot read back on both sides alike |
+| palette | Copy to clipboard as SVG | no | - | writes to the system clipboard, read back unlike on both sides |
+| palette | Copy | yes | yes |  |
+| palette | Cut | yes | yes |  |
+| palette | Dark mode | yes | yes |  |
+| palette | Decrease font size | yes | yes |  |
+| palette | Delete | yes | yes |  |
+| palette | Diamond | yes | yes |  |
+| palette | Discord chat | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Draw to shape | yes | yes |  |
+| palette | Draw | yes | yes |  |
+| palette | Duplicate | yes | yes |  |
+| palette | Ellipse | yes | yes |  |
+| palette | Eraser | yes | yes |  |
+| palette | Excalidraw+ | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Export image... | yes | no | export preview Infinity / 0 |
+| palette | Export to Excalidraw+ | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Find on canvas | yes | yes |  |
+| palette | Flip horizontal | yes | yes |  |
+| palette | Flip vertical | yes | yes |  |
+| palette | Follow us | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Frame tool | yes | yes |  |
+| palette | GitHub | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Hand (panning tool) | yes | yes |  |
+| palette | Increase font size | yes | yes |  |
+| palette | Insert image | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| palette | Keep selected tool active after drawing | yes | yes |  |
+| palette | Laser pointer | yes | yes |  |
+| palette | Lasso selection | yes | yes |  |
+| palette | Library | yes | yes |  |
+| palette | Line | yes | yes |  |
+| palette | Link to object | yes | yes |  |
+| palette | Live collaboration... | no | - | live collaboration writes to excalidraw.com and Firebase (blocked in the check, not captured) |
+| palette | Lock | yes | yes |  |
+| palette | Mermaid to Excalidraw... | no | - | the text-to-diagram dialog is not ported (it calls oss-ai.excalidraw.com) |
+| palette | Minimap | yes | yes |  |
+| palette | Paste styles | yes | yes |  |
+| palette | Rectangle | yes | yes |  |
+| palette | Redo | yes | yes |  |
+| palette | Reset zoom | yes | yes |  |
+| palette | Save to disk | yes | yes |  |
+| palette | Select all | yes | yes |  |
+| palette | Selection | yes | yes |  |
+| palette | Send backward | yes | yes |  |
+| palette | Send to back | yes | yes |  |
+| palette | Share | no | - | live collaboration writes to excalidraw.com and Firebase (blocked in the check, not captured) |
+| palette | Shortcuts & help | yes | yes |  |
+| palette | Sign up | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Snap to objects | yes | yes |  |
+| palette | Sticky note | yes | yes |  |
+| palette | Switch shape | yes | yes |  |
+| palette | Text to diagram... | no | - | the text-to-diagram dialog is not ported (it calls oss-ai.excalidraw.com) |
+| palette | Text | yes | yes |  |
+| palette | Toggle grid | yes | yes |  |
+| palette | Toolbar hints | yes | yes |  |
+| palette | Undo | yes | yes |  |
+| palette | View mode | yes | yes |  |
+| palette | Web Embed | no | - | embeddables load third-party pages |
+| palette | Wrap or unwrap selection | yes | yes |  |
+| palette | Wrap selection in frame | yes | yes |  |
+| palette | YouTube | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Zen mode | yes | yes |  |
+| palette | Zoom in | yes | yes |  |
+| palette | Zoom out | yes | yes |  |
+| palette | Zoom to fit all elements | yes | yes |  |
+| palette | Zoom to fit in viewport | yes | yes |  |
+| palette | Zoom to selection | yes | yes |  |
+| context menu | canvas: the menu opened | yes | yes |  |
+| context menu | rectangle: the menu opened | yes | yes |  |
+| context menu | arrow: the menu opened | yes | yes |  |
+| context menu | line: the menu opened | yes | yes |  |
+| context menu | text: the menu opened | yes | yes |  |
+| context menu | freedraw: the menu opened | yes | no | interactive 0 / 0 / 1472 |
+| context menu | two shapes: the menu opened | yes | yes |  |
+| context menu | group: the menu opened | yes | yes |  |
+| context menu | locked: the menu opened | yes | yes |  |
+| context menu | sticky note: the menu opened | yes | no | interactive 0 / 0 / 1712 |
+| context menu | canvas: Paste | yes | yes |  |
+| context menu | canvas: Select all | yes | yes |  |
+| context menu | canvas: Toggle grid | yes | yes |  |
+| context menu | canvas: Snap to objects | yes | yes |  |
+| context menu | canvas: Arrow binding | yes | yes |  |
+| context menu | canvas: Snap to midpoints | yes | yes |  |
+| context menu | canvas: Zen mode | yes | yes |  |
+| context menu | canvas: View mode | yes | yes |  |
+| context menu | canvas: Minimap | yes | yes |  |
+| context menu | canvas: Canvas & Shape properties | yes | yes |  |
+| context menu | rectangle: Cut | yes | yes |  |
+| context menu | rectangle: Copy | yes | yes |  |
+| context menu | rectangle: Paste | yes | yes |  |
+| context menu | rectangle: Wrap selection in frame | yes | yes |  |
+| context menu | rectangle: Copy styles | yes | yes |  |
+| context menu | rectangle: Paste styles | yes | yes |  |
+| context menu | rectangle: Add to library | yes | yes |  |
+| context menu | rectangle: Send backward | yes | yes |  |
+| context menu | rectangle: Bring forward | yes | yes |  |
+| context menu | rectangle: Send to back | yes | yes |  |
+| context menu | rectangle: Bring to front | yes | yes |  |
+| context menu | rectangle: Flip horizontal | yes | yes |  |
+| context menu | rectangle: Flip vertical | yes | yes |  |
+| context menu | rectangle: Add link | yes | yes |  |
+| context menu | rectangle: Duplicate | yes | yes |  |
+| context menu | rectangle: Lock | yes | yes |  |
+| context menu | rectangle: Delete | yes | yes |  |
+| context menu | rectangle: Copy to clipboard as PNG | no | - | writes an image to the system clipboard, which the check cannot read back on both sides alike |
+| context menu | rectangle: Copy to clipboard as SVG | no | - | writes to the system clipboard, read back unlike on both sides |
+| context menu | rectangle: Copy link to object | no | - | writes a link to the system clipboard |
+| context menu | arrow: Edit arrow | yes | yes |  |
+| context menu | line: Edit line | yes | yes |  |
+| context menu | text: Copy to clipboard as text | yes | yes |  |
+| context menu | text: Wrap text in a container | yes | yes |  |
+| context menu | two shapes: Group selection | yes | yes |  |
+| context menu | group: Ungroup selection | yes | yes |  |
+| context menu | locked: Unlock | yes | yes |  |
+| context menu | frame: the menu opened | no | - | frames are not ported |
+| tool | selection tool chosen by its button and used | yes | yes |  |
+| tool | rectangle tool chosen by its button and used | yes | yes |  |
+| tool | diamond tool chosen by its button and used | yes | yes |  |
+| tool | ellipse tool chosen by its button and used | yes | yes |  |
+| tool | arrow tool chosen by its button and used | yes | yes |  |
+| tool | line tool chosen by its button and used | yes | yes |  |
+| tool | freedraw tool chosen by its button and used | yes | yes |  |
+| tool | text tool chosen by its button and used | yes | yes |  |
+| tool | eraser tool chosen by its button and used | yes | yes |  |
+| tool | hand tool chosen by its button and used | yes | yes |  |
+| tool | lasso tool chosen by its button and used | yes | yes |  |
+| tool | stickynote tool chosen by its button and used | yes | no | interactive 0 / 0 / 1712 |
+| tool | frame tool chosen by its button and used | yes | yes |  |
+| tool | laser tool chosen by its button and used | yes | yes |  |
+| tool | bucketfill tool chosen by its button and used | yes | no | static 40959 / 1414 / 40959; interactive 0 / 1472 / 1472; stored elements differs (2 elements -> 1) / differs (1 elements -> 0) / differs (2 elements -> 1) |
+| tool | autoshape tool chosen by its button and used | yes | no | static 1256 / 0 / 1256; stored elements differs (1 elements -> 0) / same / differs (1 elements -> 0) |
+| tool | image tool | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| tool | Web Embed tool | no | - | embeddables load third-party pages |
+| tool | Wireframe to code (magicframe) | no | - | calls oss-ai.excalidraw.com |
+| tool | Text to diagram / Mermaid | no | - | the text-to-diagram dialog is not ported (it calls oss-ai.excalidraw.com) |
+| gesture | wheel scrolls the canvas | yes | yes |  |
+| gesture | Cmd/Ctrl+wheel zooms at the pointer | yes | yes |  |
+| gesture | Shift+wheel scrolls sideways | yes | yes |  |
+| gesture | pinch zooms (touch) | yes | no | frames differ (original: welcome shown -> welcome hidden; port: welcome shown -> welcome hidden -> welcome hidden, 1 popup -> welcome hidden) |
+| gesture | two fingers pan (touch) | yes | no | frames differ (original: welcome shown -> welcome hidden; port: welcome shown -> welcome hidden -> welcome hidden, 1 popup -> welcome hidden) |
+| gesture | long press opens the context menu (touch) | yes | no | frames differ (original: welcome shown -> welcome hidden -> welcome hidden, menu at 202,264; port: welcome shown -> welcome hidden -> welcome hidden, 1 popup -> |
+| gesture | paste of text makes a text element | yes | yes |  |
+| gesture | paste of copied elements (JSON) | yes | yes |  |
+| gesture | paste of an image | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| gesture | drop of a .excalidraw file | yes | yes |  |
+| gesture | drop of an image file | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| gesture | open a saved scene (menu) | yes | no | frames differ (original: welcome shown -> welcome shown, 1 popup -> welcome shown -> welcome hidden, 1 popup; port: welcome shown -> welcome shown, 1 popup -> w |
+| gesture | open a saved scene (Cmd/Ctrl+O) | yes | yes |  |
+| gesture | export a PNG | yes | yes |  |
+| gesture | export an SVG | yes | yes |  |
+| gesture | save to a file (dialog) | yes | yes |  |
+| gesture | save to a file (Cmd/Ctrl+S) | yes | yes |  |
+| gesture | double-click on the canvas: new text | yes | yes |  |
+| gesture | double-click in a shape: its label | yes | yes |  |
+| gesture | double-click a group: enter it | yes | yes |  |
+| gesture | box selection | yes | yes |  |
+| gesture | shape drawn with Shift (square) | yes | yes |  |
+| gesture | shape drawn with Alt (from the centre) | yes | yes |  |
+| gesture | line drawn with Shift (angle locked) | yes | yes |  |
+
+</details>

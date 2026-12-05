@@ -19,7 +19,7 @@ export const ENGINE_NAMES = [
 	'KEYS', 'Store', 'History', 'CaptureUpdateAction', 'orderByFractionalIndex', 'isShallowEqual',
 	'restoreElements', 'restoreAppState', 'clearAppStateForLocalStorage', 'getNonDeletedElements', 'debounce', 'STORAGE_KEYS', 'SAVE_TO_LOCAL_STORAGE_TIMEOUT',
 	'updateBrowserStateVersion', 'DEFAULT_SIDEBAR', 'CANVAS_SEARCH_TAB', 'LIBRARY_SIDEBAR_TAB', 'THEME', 'MIME_TYPES', 'CODES',
-	'AppViewport', 'AppWheel', 'AppArrowText', 'AppWrap', 'AppFlowchart', 'handleFocusPointPointerDown', 'handleFocusPointDrag', 'handleFocusPointPointerUp', 'handleFocusPointHover', 'isSimpleArrow', 'advanceDuplicatedListMarkers', 'applyListMarkerAdvances', 'isBindableElement', 'getFrameArrowIdsToReattach', 'isBoundToElementNotIn', 'moveFrameArrows', 'removeArrowsWithoutEndInFrame', 'bindOrUnbindBindingElements', 'calculateFixedPointForNonElbowArrowBinding', 'ELEMENT_TRANSLATE_AMOUNT', 'ELEMENT_SHIFT_TRANSLATE_AMOUNT', 'DEFAULT_EXPORT_PADDING', 'exportScene', 'getExportConfigFromAppState', 'prepareElementsForExport', 'exportCanvas', 'saveAsJSON', 'loadFromJSON', 'loadSceneOrLibraryFromBlob', 'normalizeFile', 'syncInvalidIndices', 'wrapText', 'getTextAnchorRatios', 'isImageFileHandle', 'getViewportForZoomWithScrollConstraints', 'getNormalizedZoom', 'ZOOM_STEP',
+	'AppViewport', 'AppWheel', 'AppArrowText', 'AppWrap', 'AppFlowchart', 'LassoTrail', 'handleFocusPointPointerDown', 'handleFocusPointDrag', 'handleFocusPointPointerUp', 'handleFocusPointHover', 'isSimpleArrow', 'advanceDuplicatedListMarkers', 'applyListMarkerAdvances', 'isBindableElement', 'getFrameArrowIdsToReattach', 'isBoundToElementNotIn', 'moveFrameArrows', 'removeArrowsWithoutEndInFrame', 'bindOrUnbindBindingElements', 'calculateFixedPointForNonElbowArrowBinding', 'ELEMENT_TRANSLATE_AMOUNT', 'ELEMENT_SHIFT_TRANSLATE_AMOUNT', 'DEFAULT_EXPORT_PADDING', 'exportScene', 'getExportConfigFromAppState', 'prepareElementsForExport', 'exportCanvas', 'saveAsJSON', 'loadFromJSON', 'loadSceneOrLibraryFromBlob', 'normalizeFile', 'syncInvalidIndices', 'wrapText', 'getTextAnchorRatios', 'newFrameElement', 'getElementsInNewFrame', 'addElementsToFrame', 'getFrameLikeTitle', 'isElementInViewport', 'isFrameClippable', 'isCursorInFrame', 'getHoveredElementForBinding', 'getSnapOutlineMidPoint', 'isPointInElement', 'isBindingEnabled', 'isBindingElementType', 'isImageFileHandle', 'getViewportForZoomWithScrollConstraints', 'getNormalizedZoom', 'ZOOM_STEP',
 	't', 'getShortcutKey', 'getDateTime', 'isArrowElement', 'isTextBindableContainer', 'isFlowchartNodeElement',
 	'zoomToFitBounds', 'constrainScrollState', 'resolveInputDevice',
 	'actionToggleGridMode', 'actionToggleObjectsSnapMode', 'actionToggleArrowBinding', 'actionToggleMidpointSnapping', 'actionToggleShowHints',
@@ -191,18 +191,26 @@ export const hitThreshold = (ed: Editor, element: El): number => Math.max(elemen
 export function hitElement(ed: Editor, x: number, y: number, element: El): boolean {
 	const map = ed.scene.getNonDeletedElementsMap();
 	if (ed.state.selectedElementIds[element.id] && ed.e.hasBoundingBox([element], ed.state, ed.host.editorInterface) && ed.e.hitElementBoundingBox(ed.e.pointFrom(x, y), element, map, hitThreshold(ed, element))) return true;
-	return ed.e.hitElementItself({ point: ed.e.pointFrom(x, y), element, threshold: hitThreshold(ed, element), elementsMap: map, frameNameBound: null });
+	return ed.e.hitElementItself({ point: ed.e.pointFrom(x, y), element, threshold: hitThreshold(ed, element), elementsMap: map, frameNameBound: frameNameBound(ed, element) });
 }
 
-/** App.tsx's getElementsAtPosition (no frames; locked elements and bound text only when asked for). */
+/** App.tsx's getElementsAtPosition (locked elements and bound text only when asked for; an element its frame clips away there is no hit). */
 export const elementsAt = (ed: Editor, x: number, y: number, includeBoundText = false, includeLocked = false): El[] =>
-	ed.scene.getNonDeletedElements().filter((el: El) => (includeLocked || !el.locked) && (includeBoundText || !(ed.e.isTextElement(el) && el.containerId)) && hitElement(ed, x, y, el));
+	ed.scene.getNonDeletedElements().filter((el: El) => (includeLocked || !el.locked) && (includeBoundText || !(ed.e.isTextElement(el) && el.containerId)) && hitElement(ed, x, y, el) && !clippedByFrameAt(ed, x, y, el));
+
+/** App.isClippedByFrameAt: hitting a frame's element from outside the frame is no hit, while frames clip. */
+function clippedByFrameAt(ed: Editor, x: number, y: number, element: El): boolean {
+	const { e, state } = ed;
+	const elementsMap = ed.scene.getNonDeletedElementsMap();
+	const frame = e.getContainingFrame(element, elementsMap);
+	return !!frame && state.frameRendering.enabled && state.frameRendering.clip && e.isFrameClippable(element, elementsMap) && !e.isCursorInFrame({ x, y }, frame, elementsMap);
+}
 
 /** App.tsx's getElementAtPosition. */
 export function elementAt(ed: Editor, x: number, y: number, all: El[] = elementsAt(ed, x, y)): El | null {
 	if (all.length > 1) {
 		const top = all[all.length - 1];
-		return ed.e.hitElementItself({ point: ed.e.pointFrom(x, y), element: top, threshold: hitThreshold(ed, top) / 2, elementsMap: ed.scene.getNonDeletedElementsMap(), frameNameBound: null }) ? top : all[all.length - 2];
+		return ed.e.hitElementItself({ point: ed.e.pointFrom(x, y), element: top, threshold: hitThreshold(ed, top) / 2, elementsMap: ed.scene.getNonDeletedElementsMap(), frameNameBound: frameNameBound(ed, top) }) ? top : all[all.length - 2];
 	}
 	return all[0] ?? null;
 }
@@ -210,4 +218,15 @@ export function elementAt(ed: Editor, x: number, y: number, all: El[] = elements
 /** Selects these elements only, with their groups (App.selection's getSelectionStateForElements, as a press selects). */
 export function select(ed: Editor, elements: readonly El[]): void {
 	setState(ed, ed.e.getSelectionStateForElements(elements, ed.scene.getNonDeletedElements(), ed.state));
+}
+
+/** App's frameNameBoundsCache: a frame's name, as its row shows on the page, in scene coordinates (null for other elements). */
+export function frameNameBound(ed: Editor, element: El): { x: number; y: number; width: number; height: number; angle: number } | null {
+	if (!ed.e.isFrameLikeElement(element)) return null;
+	const div = document.getElementById(`excalidraw-frame-name-${element.id}`);
+	if (!div) return null;
+	const box = div.getBoundingClientRect();
+	const topLeft = ed.e.viewportCoordsToSceneCoords({ clientX: box.x, clientY: box.y }, ed.state);
+	const bottomRight = ed.e.viewportCoordsToSceneCoords({ clientX: box.right, clientY: box.bottom }, ed.state);
+	return { x: topLeft.x, y: topLeft.y, width: bottomRight.x - topLeft.x, height: bottomRight.y - topLeft.y, angle: 0 };
 }

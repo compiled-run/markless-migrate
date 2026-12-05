@@ -8,7 +8,7 @@ import { runAction, type Action } from './menus.ts';
 import { groupPredicate, ungroupPredicate } from './arrange.ts';
 import { hitsCommonBounds } from './selection.ts';
 import { toggleLinearEditor } from './text.ts';
-import { coords, elementsAt, hitThreshold, select, setState, showDeclared, type Editor, type El, type Engine } from './state.ts';
+import { coords, elementsAt, frameNameBound, hitThreshold, select, setState, showDeclared, type Editor, type El, type Engine } from './state.ts';
 
 // One captured menu per set of items getContextMenuItems gives: the canvas, one shape, a line or arrow (its editor's item), a text (its
 // clipboard and container items), several shapes (Group) and a group (Ungroup).
@@ -116,7 +116,7 @@ function elementForMenu(ed: Editor, x: number, y: number): El | null {
 		const chosen = [...all].reverse().find((el) => ed.state.selectedElementIds[el.id]);
 		if (chosen) return chosen;
 		const top = all[all.length - 1];
-		return ed.e.hitElementItself({ point: ed.e.pointFrom(x, y), element: top, threshold: hitThreshold(ed, top) / 2, elementsMap: ed.scene.getNonDeletedElementsMap(), frameNameBound: null }) ? top : all[all.length - 2];
+		return ed.e.hitElementItself({ point: ed.e.pointFrom(x, y), element: top, threshold: hitThreshold(ed, top) / 2, elementsMap: ed.scene.getNonDeletedElementsMap(), frameNameBound: frameNameBound(ed, top) }) ? top : all[all.length - 2];
 	}
 	return all[0] ?? null;
 }

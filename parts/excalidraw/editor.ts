@@ -2,6 +2,8 @@
 // rendering), with each tool's glue in its own module. The engine is a module the site loads when the canvases are shown.
 import { closeLayer, layerOf } from '../layer.ts';
 import { minimapClick, showMinimap } from './minimap.ts';
+import { isFrameName, showFrameNames } from './frames.ts';
+import { lassoDown } from './lasso.ts';
 import { dropFile, exportClick, exportInput, fileKey, showExport } from './files.ts';
 import type { Part } from '../index.ts';
 import { arrangeActions, arrangeForButton, showArrange } from './arrange.ts';
@@ -29,7 +31,7 @@ import { showHint } from './hints.ts';
 import { languageInput, startLanguage } from './i18n.ts';
 import { followScene, searchInput, searchKey, searchPick } from './search.ts';
 import { hitsCommonBounds, hoverCursor, selectionDown } from './selection.ts';
-import { createGeneric, dragGeneric, finishGeneric } from './shape.ts';
+import { createFrame, createGeneric, dragGeneric, finishGeneric } from './shape.ts';
 import { coords, elementAt, elementsAt, ENGINE_NAMES, gridSize, hitElement, setState, showDeclared, type Editor, type El, type AppState, type Engine, type Press, type Session } from './state.ts';
 import { restoreSaved, startSaving, startTabSync } from './storage.ts';
 import { appText, canvasClick, canvasDoubleClick, enterKey, textDown } from './text.ts';
@@ -91,12 +93,13 @@ function pointerDown(ed: Editor, event: PointerEvent): boolean {
 	setState(ed, { selectedElementsAreBeingDragged: false, cursorButton: 'down' });
 	let session: Session | undefined;
 	if (type === 'selection') session = selectionDown(ed, event, press);
+	else if (type === 'lasso') session = lassoDown(ed, event, press);
 	else if (type === 'text') session = textDown(ed, press);
 	else if (type === 'arrow' || type === 'line') session = linearDown(ed, event, type, press);
 	else if (type === 'freedraw') session = freedrawDown(ed, event, press);
 	else if (type === 'eraser') session = eraserDown(ed, press);
-	else if (GENERIC.has(type)) {
-		const element = createGeneric(ed, type, press);
+	else if (GENERIC.has(type) || type === 'frame') {
+		const element = type === 'frame' ? createFrame(ed, press) : createGeneric(ed, type, press);
 		session = {
 			move(ev, pointer) {
 				press.lastCoords.x = pointer.x;
@@ -160,9 +163,9 @@ function didUpdate(ed: Editor): void {
 		const cleared = { selectedElementIds: ed.e.makeNextSelectedElementIds({}, ed.state), selectedGroupIds: {}, editingGroupId: null, activeEmbeddable: null, showHyperlinkPopup: false };
 		if (viewMode) {
 			setState(ed, {
-				contextMenu: null, openPopup: null, cursorButton: 'up', bindMode: 'orbit', activeEmbeddable: null, activeLockedId: null, selectedElementsAreBeingDragged: false, selectionElement: null,
+				contextMenu: null, openPopup: null, cursorButton: 'up', bindMode: 'orbit', activeLockedId: null, selectedElementsAreBeingDragged: false, selectionElement: null,
 				resizingElement: null, isResizing: false, isRotating: false, isCropping: false, croppingElementId: null, suggestedBinding: null, frameToHighlight: null, elementsToHighlight: null,
-				textToolHover: null, snapLines: [], showHyperlinkPopup: false, ...cleared,
+				textToolHover: null, snapLines: [], ...cleared,
 			});
 		} else setState(ed, cleared);
 	}
@@ -172,8 +175,27 @@ function didUpdate(ed: Editor): void {
 function shouldCapture(ed: Editor, before: Editor['state']): boolean {
 	const type = before.activeTool.type;
 	// A sticky note's release schedules its own capture and returns before this one.
-	if (!['selection', 'text', ...GENERIC].includes(type) || type === 'stickynote' || ed.state.editingTextElement) return false;
-	return type !== 'selection' || ed.e.isSomeElementSelected(ed.scene.getNonDeletedElements(), ed.state) || !ed.e.isShallowEqual(ed.state.previousSelectedElementIds, ed.state.selectedElementIds);
+	if (!['selection', 'lasso', 'text', 'frame', ...GENERIC].includes(type) || type === 'stickynote' || ed.state.editingTextElement) return false;
+	return (type !== 'selection' && type !== 'lasso') || ed.e.isSomeElementSelected(ed.scene.getNonDeletedElements(), ed.state) || !ed.e.isShallowEqual(ed.state.previousSelectedElementIds, ed.state.selectedElementIds);
+}
+
+/** handleCanvasPointerMove with an arrow tool and nothing being drawn: the shape the arrow would bind to is suggested (its outline's midpoint). */
+function suggestBindingOnHover(ed: Editor, event: PointerEvent): void {
+	const { e, state } = ed;
+	if (!e.isBindingElementType(state.activeTool.type) || state.newElement || !e.isBindingEnabled(state)) return;
+	const point = e.pointFrom(ed.host.lastPointerMoveCoords.x, ed.host.lastPointerMoveCoords.y);
+	const elementsMap = ed.scene.getNonDeletedElementsMap();
+	const elbowed = state.currentItemArrowType === e.ARROW_TYPE.elbow;
+	const hovered = e.getHoveredElementForBinding(point, ed.scene.getNonDeletedElements(), elementsMap, state.zoom);
+	if (hovered) {
+		// An elbow arrow started here with Alt held binds inside, where there are no midpoints to snap to.
+		const inside = elbowed && event.altKey && e.isPointInElement(point, hovered, elementsMap);
+		setState(ed, { suggestedBinding: { element: hovered, inside, midPoint: inside ? undefined : e.getSnapOutlineMidPoint(point, hovered, elementsMap, state.zoom, { elbowed }) } });
+		ed.repaint();
+	} else if (state.suggestedBinding) {
+		setState(ed, { suggestedBinding: null });
+		ed.repaint();
+	}
 }
 
 /** handleCanvasPointerMove with no button down: the next point of a line being placed, and the selection tool's hover cursor. */
@@ -185,6 +207,7 @@ function hover(ed: Editor, event: PointerEvent): void {
 	if (ed.spaceHeld || ed.panning) return;
 	const { newElement, selectionElement, selectedElementsAreBeingDragged, multiElement } = ed.state;
 	if (!newElement && !selectionElement && !selectedElementsAreBeingDragged && !multiElement) applyForTool(ed);
+	suggestBindingOnHover(ed, event);
 	if (multiElement) linearHover(ed, event);
 	else hoverCursor(ed, event);
 }
@@ -483,6 +506,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 				showFontPicks(ed);
 				showLink(ed);
 				followScene(ed);
+				showFrameNames(ed);
 				const unflushed = ed.unflushed;
 				ed.unflushed = undefined;
 				if (unflushed) ed.flushState?.(unflushed);
@@ -525,6 +549,8 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	host.arrowText = new e.AppArrowText(host);
 	host.wrap = new e.AppWrap(host);
 	host.flowchart = new e.AppFlowchart(host);
+	host.interactiveCanvas = interactive;
+	host.lassoTrail = new e.LassoTrail(host);
 	host.text = appText(ed);
 	host.dismissLinearEditor = () => setTimeout(() => {
 		if (ed.state.selectedLinearElement?.isEditing) setState(ed, { selectedLinearElement: { ...ed.state.selectedLinearElement, isEditing: false } });
@@ -708,7 +734,9 @@ export function editor(load: () => Promise<Engine>): Part {
 				return true;
 			}
 			if (name === 'lock') toggleLock(ed);
-			// createToolButton's onSelect: the tool already active is not chosen again (the selection tool's turns to lasso, not ported).
+			// SelectionToolButton: a pointer click on it while the selection tool is active switches to lasso (keyboard activation stays).
+			else if (name === 'selection' && ed.state.activeTool.type === 'selection' && event instanceof MouseEvent && event.detail > 0) setActiveTool(ed, 'lasso');
+			// createToolButton's onSelect: the tool already active is not chosen again.
 			else if (TOOLS[name] && name !== 'selection' && ed.state.activeTool.type === name) return true;
 			else if (TOOLS[name]) setActiveTool(ed, name);
 			else return false;
@@ -765,7 +793,7 @@ export function editor(load: () => Promise<Engine>): Part {
 			return ed ? paletteHover(ed, target) : false;
 		},
 		pointerdown(target, event) {
-			if (!target.matches(INTERACTIVE)) return false;
+			if (!target.matches(INTERACTIVE) && !isFrameName(target)) return false;
 			const ed = editorOf(target);
 			return ed ? pointerDown(ed, event) : false;
 		},

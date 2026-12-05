@@ -33,6 +33,17 @@ export function createGeneric(ed: Editor, type: string, press: Press): El {
 	return element;
 }
 
+/** createFrameElementOnPointerDown: a frame at the grid point, in the frame style. */
+export function createFrame(ed: Editor, press: Press): El {
+	const { e, state } = ed;
+	const [x, y] = e.getGridPoint(press.origin.x, press.origin.y, gridSize(ed, ed.lastPointerDown));
+	const frame = e.newFrameElement({ x, y, opacity: state.currentItemOpacity, locked: false, ...e.FRAME_STYLE });
+	insertNewElement(ed, frame);
+	setState(ed, { multiElement: null, newElement: frame });
+	showTool(ed);
+	return frame;
+}
+
 /** maybeDragNewGenericElement: sizes the selection box once a box selection began, else the element being drawn. */
 export function dragGeneric(ed: Editor, press: Press, event: MouseEvent, informMutation = true): void {
 	const { e, state } = ed;
@@ -49,6 +60,8 @@ export function dragGeneric(ed: Editor, press: Press, event: MouseEvent, informM
 	const proportional = e.isStickyNoteElement(element) ? !e.shouldMaintainAspectRatio(event) : e.shouldMaintainAspectRatio(event);
 	e.dragNewElement({ ...common, newElement: element, elementType: state.activeTool.type, originX: press.originInGrid.x, originY: press.originInGrid.y, x, y, width: Math.abs(press.originInGrid.x - x), height: Math.abs(press.originInGrid.y - y), shouldMaintainAspectRatio: proportional, shouldResizeFromCenter: e.shouldResizeFromCenter(event), widthAspectRatio: null, originOffset: null, informMutation });
 	setState(ed, { newElement: element });
+	// The elements a frame being drawn will take in are highlighted.
+	if (state.activeTool.type === 'frame') setState(ed, { elementsToHighlight: e.getElementsInResizingFrame(ed.scene.getNonDeletedElements(), element, ed.state, ed.scene.getNonDeletedElementsMap()) });
 }
 
 /** The generic element's part of onPointerUpFromPointerDownHandler: a too small one is dropped (the tool stays), the rest normalized, selected and, unless locked, the tool goes back to selection. */
@@ -64,8 +77,14 @@ export function finishGeneric(ed: Editor, element: El, event: PointerEvent, pres
 		showTool(ed);
 		return;
 	}
+	// A new frame takes in the elements it was drawn around.
+	if (e.isFrameLikeElement(element)) {
+		const inside = e.getElementsInNewFrame(ed.scene.getElementsIncludingDeleted(), element, ed.scene.getNonDeletedElementsMap());
+		ed.scene.replaceAllElements(e.addElementsToFrame(ed.scene.getElementsMapIncludingDeleted(), inside, element));
+	}
 	ed.scene.mutateElement(element, e.getNormalizedDimensions(element), { informMutation: false, isDragging: false });
 	ed.scene.triggerUpdate();
+	setState(ed, { elementsToHighlight: null });
 	if (!isToolLocked(ed)) setState(ed, { selectedElementIds: e.makeNextSelectedElementIds({ ...ed.state.selectedElementIds, [element.id]: true }, ed.state) });
 	if (event.type === 'pointerup' && !isToolLocked(ed)) {
 		setState(ed, { newElement: null, suggestedBinding: null });

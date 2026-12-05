@@ -621,11 +621,13 @@ const rows: string[] = [];
 let failed = 0;
 // version and versionNonce count the engine's mutations and random draws on the way, not what the scene holds.
 const strip = (s: string | null) => JSON.stringify(canonicalIds(JSON.parse(s ?? '[]') as Record<string, unknown>[]).map(({ id, updated, version, versionNonce, ...rest }) => rest));
-/** One journey on both sides at once, compared at each checkpoint: its table row and log line. */
+/** One journey on both sides (at once, unless it uses the clipboard), compared at each checkpoint: its table row and log line. */
 async function compare(name: string, steps: readonly Step[]): Promise<string> {
 	const slug = name.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
 	const phone = name.startsWith(PHONE);
-	const [old, port] = await Promise.all([run('original', oldUrl, steps, phone, shots ? join(out, `${slug}-original.png`) : undefined), run('port', newUrl, steps, phone, shots ? join(out, `${slug}-port.png`) : undefined)]);
+	const side = (which: 'original' | 'port') => () => run(which, which === 'original' ? oldUrl : newUrl, steps, phone, shots ? join(out, `${slug}-${which}.png`) : undefined);
+	// The clipboard is the machine's: a journey that uses it runs its two sides one after the other, so neither pastes the other's copy.
+	const [old, port] = usesClipboard([name, steps]) ? [await side('original')(), await side('port')()] : await Promise.all([side('original')(), side('port')()]);
 	const marks = old.checkpoints.map((at, i) => {
 		const other = port.checkpoints[i]!;
 		const diffs = ['static', 'interactive', ...(at.canvases.minimap || other.canvases.minimap ? ['minimap'] : [])].map((kind) => (at.canvases[kind] && other.canvases[kind] ? differ(at.canvases[kind]!, other.canvases[kind]!) : Number.POSITIVE_INFINITY));

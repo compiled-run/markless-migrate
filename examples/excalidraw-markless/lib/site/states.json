@@ -1511,17 +1511,11 @@
 		"routes": "^/$",
 		"steps": [
 			{
-				"action": "rightclick",
-				"at": {
-					"x": 700,
-					"y": 300
-				}
-			},
-			{
-				"action": "click",
+				"action": "press",
+				"key": "Alt+r",
 				"target": {
 					"role": "button",
-					"name": "View mode",
+					"name": "Rectangle",
 					"nth": 0
 				}
 			}

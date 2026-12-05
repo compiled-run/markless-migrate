@@ -19,6 +19,7 @@ export const TOOLS: Readonly<Record<string, { readonly letters: readonly string[
 	autoshape: { letters: [] },
 	embeddable: { letters: [] },
 	laser: { letters: ['k'] },
+	lasso: { letters: [] },
 	bucketfill: { letters: ['b'] },
 	magicframe: { letters: [] },
 	eraser: { letters: ['e'], numeric: '0', toggle: true },
