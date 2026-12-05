@@ -112,6 +112,25 @@ function pageFacts(markName: string): { prints: string[]; chains: number[][]; no
 	return { prints: marked.map(print), chains, nodes: nodes.length, state, inline, page: fnv(strip(document.body?.outerHTML ?? '')) };
 }
 
+// How long finding a control again may take: a busy machine's slow read must not leave a control unidentified, and so unshared, by chance.
+const LOCATE_TIMEOUT = 6_000;
+
+/** Marks each target found on the page, in order, for pageFacts to read; the targets found. */
+async function mark(page: Page, targets: readonly IdentityTarget[]): Promise<IdentityTarget[]> {
+	const located: IdentityTarget[] = [];
+	await page.evaluate((name) => void ((globalThis as unknown as Record<string, unknown>)[name] = []), MARK);
+	for (const t of targets) {
+		const found = t.locate(page);
+		if (!(await found.count().catch(() => 0))) continue;
+		const ok = await found.evaluate((el, name) => void ((globalThis as unknown as Record<string, Element[]>)[name]!.push(el)), MARK, { timeout: LOCATE_TIMEOUT }).then(
+			() => true,
+			() => false,
+		);
+		if (ok) located.push(t);
+	}
+	return located;
+}
+
 const sha = (text: string) => createHash('sha256').update(text).digest('base64url');
 
 type Remote = { readonly type: string; readonly subtype?: string; readonly value?: unknown; readonly unserializableValue?: string; readonly description?: string; readonly objectId?: string };
@@ -260,18 +279,7 @@ async function handlersOf(cdp: CDPSession, markName: string, count: number, inli
 export async function oldIdentities(page: Page, targets: readonly IdentityTarget[]): Promise<Map<string, string>> {
 	const out = new Map<string, string>();
 	if (!targets.length) return out;
-	const located: IdentityTarget[] = [];
-	await page.evaluate((name) => void ((globalThis as unknown as Record<string, unknown>)[name] = []), MARK);
-	for (const t of targets) {
-		const ok = await t
-			.locate(page)
-			.evaluate((el, name) => void ((globalThis as unknown as Record<string, Element[]>)[name]!.push(el)), MARK, { timeout: 1500 })
-			.then(
-				() => true,
-				() => false,
-			);
-		if (ok) located.push(t);
-	}
+	const located = await mark(page, targets);
 	const facts = await page.evaluate(pageFacts, MARK);
 	const inlineAt = new Map<number, readonly string[]>();
 	facts.chains.forEach((chain, k) => chain.forEach((node, depth) => inlineAt.set(node, facts.inline[k]![depth]!)));
@@ -321,18 +329,7 @@ export async function newIdentities(page: Page, targets: readonly IdentityTarget
 	const actions = entry.actions.filter((a) => INPUT.has(a.event));
 	if (actions.some((a) => !a.hash)) return out;
 	const code = actions.map((a) => `${a.key} ${a.hash}`).sort();
-	const located: IdentityTarget[] = [];
-	await page.evaluate((name) => void ((globalThis as unknown as Record<string, unknown>)[name] = []), MARK);
-	for (const t of targets) {
-		const ok = await t
-			.locate(page)
-			.evaluate((el, name) => void ((globalThis as unknown as Record<string, Element[]>)[name]!.push(el)), MARK, { timeout: 1500 })
-			.then(
-				() => true,
-				() => false,
-			);
-		if (ok) located.push(t);
-	}
+	const located = await mark(page, targets);
 	const facts = await page.evaluate(pageFacts, MARK);
 	located.forEach((t, k) => out.set(t.signature, sha(JSON.stringify({ signature: t.signature, print: facts.prints[k], code, state: sha(served.state) }))));
 	return out;

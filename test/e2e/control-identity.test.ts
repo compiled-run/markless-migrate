@@ -84,7 +84,7 @@ test('a control both sides show the same on two routes is explored on one, and i
 	const run = async (newOrigin: string, facts: boolean) => Object.fromEntries((await runCheck({ oldOrigin, newOrigin, routes: SITE, templates: { site: SITE }, ...(facts ? { closures } : {}) })).routes.map((r) => [r.route, r]));
 	const [withFacts, without] = await Promise.all([run(shared, true), run(shared, false)]);
 
-	assert.equal(copy(withFacts['/b']!).shared, '/a', 'Copy is the same on /a and /b on both sides: /a explores it');
+	assert.equal(copy(withFacts['/b']!).shared, '/a', `Copy is the same on /a and /b on both sides: /a explores it (${SITE.map((r) => `${r}: ${JSON.stringify(copy(withFacts[r]!))}`).join('; ')})`);
 	assert.equal(copy(withFacts['/b']!).layout, false);
 	assert.ok(!journeys(withFacts['/b']!).includes('click button "Copy"'), journeys(withFacts['/b']!).join('\n'));
 	assert.equal(copy(withFacts['/c']!).shared, undefined, "/c's Copy copies other text: its old component state differs");
