@@ -170,3 +170,19 @@ test("a carried submit handler on the event its part announces after the library
 	const port = readPortFile('q.tsrx', `export default function P() @{\n\t<><form data-slot="questionnaire" onMmsubmit={(mmEvent) => { ((toast) => (event) => toast("Saved"))((m) => m)(mmEvent); }}></form></>\n}\n`);
 	assert.deepEqual(port.elements[0]!.handlers, ['submit']);
 });
+
+test("a control in markup the port shows only on a phone (a phone copy's data-mm-media) is tried at the phone's width, where its part answers it; outside such markup the same part leaves it unanswered", async () => {
+	// The part opens its layer only where the viewport is a phone's, as a layer captured at the phone's width is.
+	const phoneOnly = `export function click(target) { return matchMedia('(max-width: 767px)').matches && Boolean(target.closest('[data-slot="dialog-close"]')); }\n`;
+	const results: Record<string, Ledger> = {};
+	for (const [name, body] of [
+		['copy', BODY.replace('<div role="dialog" data-slot="dialog-content">', '<div data-mm-media="(max-width: 767.98px)"><div role="dialog" data-slot="dialog-content">').replace('Get Started</button></div>', 'Get Started</button></div></div>')],
+		['plain', BODY],
+	] as const) {
+		const app = join(dir, `app-media-${name}`);
+		await write(app, { ...PORT(true), 'pages/index.tsrx': page(body), 'lib/parts/base-ui/dialog.ts': phoneOnly });
+		results[name] = await buildLedger({ source, app });
+	}
+	assert.equal(entry(results.copy!, 12)?.verdict, 'mapped', 'tried where the copy shows, the part answers');
+	assert.equal(entry(results.plain!, 12)?.verdict, 'unmapped', 'on the desktop page the same part does not');
+});
