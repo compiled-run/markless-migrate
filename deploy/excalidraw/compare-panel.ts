@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import pixelmatch from 'pixelmatch';
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, firefox, webkit, type Browser, type Page } from 'playwright';
 import { PNG } from 'pngjs';
 import { ROWS, type Fixture, type Row } from './inventory.ts';
 
@@ -535,13 +535,19 @@ interface Checkpoint {
 	readonly canvases: Record<string, Buffer>;
 	readonly storage: string | null;
 }
+// ENGINE: the browser both sides run in (chromium, the default; firefox; webkit). The throttled loads need Chromium's CDP, so run only there.
+const ENGINE = process.env.ENGINE ?? 'chromium';
+const engine = { chromium, firefox, webkit }[ENGINE];
+if (!engine) throw new Error(`ENGINE=${ENGINE}: not chromium, firefox or webkit`);
 const browsers = new Map<string, Promise<Browser>>();
 const browserFor = (side: string): Promise<Browser> => {
-	if (!browsers.has(side)) browsers.set(side, chromium.launch());
+	if (!browsers.has(side)) browsers.set(side, engine.launch());
 	return browsers.get(side)!;
 };
 async function run(side: string, name: string, url: string, steps: readonly Step[], phone: boolean, shot?: string): Promise<{ checkpoints: Checkpoint[]; missing: number; frames: string; files: { name: string; body: Buffer }[] }> {
-	const context = await (await browserFor(side)).newContext({ ...(phone ? PHONE_CONTEXT : { viewport: SIZE, deviceScaleFactor: 1 }), acceptDownloads: true });
+	// Firefox has no mobile emulation (isMobile): its phone is the size and touch alone.
+	const { isMobile, ...phoneContext } = PHONE_CONTEXT;
+	const context = await (await browserFor(side)).newContext({ ...(phone ? (ENGINE === 'firefox' ? phoneContext : { ...phoneContext, isMobile }) : { viewport: SIZE, deviceScaleFactor: 1 }), acceptDownloads: true });
 	try {
 		const page = await context.newPage();
 		await page.addInitScript(FREEZE);
@@ -681,7 +687,7 @@ async function compare(name: string, steps: readonly Step[]): Promise<string> {
 	}
 	return `| ${name} | ${staticCol} | ${interactiveCol} | ${storedCol} | ${missing} | ${frames}${files === 'none' ? '' : `, files ${files}`} |`;
 }
-const chosen = Object.entries(JOURNEYS).filter(([name]) => !only || (only === 'edits' ? name in UNDONE : only === 'files' ? name in FILES : only === 'inventory' ? name in INVENTORY : name.includes(only)));
+const chosen = Object.entries(JOURNEYS).filter(([name]) => ENGINE === 'chromium' || !name.startsWith(AT_LOAD)).filter(([name]) => !only || (only === 'edits' ? name in UNDONE : only === 'files' ? name in FILES : only === 'inventory' ? name in INVENTORY : name.includes(only)));
 // PARALLEL journeys run at once (each its two sides at once); the table keeps the journeys' order.
 const parallel = Number(process.env.PARALLEL ?? 4);
 const results = new Map<string, string>();
