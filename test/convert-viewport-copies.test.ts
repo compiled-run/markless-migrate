@@ -291,3 +291,47 @@ test('a list cannot continue from a state replayed at the phone viewport', async
 		await rm(dir, { recursive: true, force: true });
 	}
 });
+
+test("a switch the site lists that opens a sheet at the phone's width is pressed there too: the sheet is written as its phone layer, and its switch does nothing at that width", { timeout: 180_000 }, async () => {
+	// As shadcn's sidebar trigger: SidebarProvider's toggleSidebar collapses the sidebar in place (and writes its cookie) on a
+	// wide screen, and opens it in a sheet below 768 px.
+	const html = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sidebar</title></head><body>
+<div id="app"><div class="layout"><div data-slot="sidebar" data-state="expanded" class="side"><a href="/a">Playground</a></div><main><button type="button" data-slot="sidebar-trigger" class="toggle">Toggle Sidebar</button><h1>Inbox</h1></main></div></div><script>
+document.addEventListener('click', (event) => {
+	if (!event.target.closest('.toggle')) return;
+	if (matchMedia('(max-width: 767px)').matches) {
+		if (!document.querySelector('.sheet')) document.body.insertAdjacentHTML('beforeend', '<div data-slot="sheet-overlay" data-state="open" class="dim"></div><div role="dialog" data-slot="sidebar" data-mobile="true" data-state="open" class="sheet"><a href="/a">Playground</a></div>');
+		return;
+	}
+	const side = document.querySelector('.side');
+	const collapsed = side.getAttribute('data-state') === 'expanded';
+	side.setAttribute('data-state', collapsed ? 'collapsed' : 'expanded');
+	document.cookie = 'sidebar_state=' + !collapsed + '; path=/';
+});
+</script></body></html>`;
+	const { server: one, origin } = await serve(html);
+	const made = await mkdtemp(join(tmpdir(), 'phone-switch-'));
+	try {
+		await mkdir(join(made, '.migrate'), { recursive: true });
+		await mkdir(join(made, 'lib', 'site'), { recursive: true });
+		await writeFile(join(made, 'lib', 'site', 'controls.json'), JSON.stringify([{ selector: '[data-slot="sidebar-trigger"]', action: 'toggle' }]));
+		await writeFile(join(made, '.migrate', 'inventory.json'), JSON.stringify({ origin, routes: [{ route: '/', status: 200 }] }));
+		await writeFile(join(made, 'package.json'), JSON.stringify({ name: 'phone-switch', private: true, type: 'module', dependencies: {} }));
+		await writeFile(join(made, '.migrate', 'libraries.json'), JSON.stringify({ libraries: [] }));
+		const lines: string[] = [];
+		const report = await convert({ old: origin, app: made, only: ['/'], log: (line) => lines.push(line) });
+		const page = await readFile(join(made, report.routes.find((r) => r.route === '/')!.page), 'utf8');
+		const components: string[] = [];
+		for (const entry of await readdir(join(made, 'components', 'converted'), { recursive: true }).catch((): string[] => [])) if (entry.endsWith('.tsrx')) components.push(await readFile(join(made, 'components', 'converted', entry), 'utf8'));
+		const all = [page, ...components].join('\n');
+		const trigger = /<button type="button" data-slot="sidebar-trigger"[\s\S]*?>Toggle Sidebar/.exec(page)?.[0];
+		assert.ok(trigger, page);
+		const key = /data-mm-key="([^"]+)"/.exec(trigger)?.[1];
+		assert.ok(key, `the trigger names the layer it opens at the phone's width: ${trigger}\n${lines.join('\n')}`);
+		assert.match(all, new RegExp(`<div role="dialog" data-slot="sidebar" data-mobile="true" data-state="closed" class="sheet" hidden data-mm-layer=${JSON.stringify(key)} data-mm-viewport="mobile">`), all);
+		assert.match(trigger, /onClick=\{\(\) => \{ if \(matchMedia\("\(max-width: 767px\)"\)\.matches\) return; sw0 = !sw0;/, `the switch still collapses the sidebar on a wide screen, and leaves it alone on a phone: ${trigger}`);
+	} finally {
+		one.close();
+		await rm(made, { recursive: true, force: true });
+	}
+});
