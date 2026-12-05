@@ -42,6 +42,19 @@ export interface DeclaredState {
 	readonly open?: Target;
 	/** The viewport it is replayed at, by name (`mobile`): a state only that layout reaches, bound in the copy written from it. The desktop when absent. */
 	readonly viewport?: string;
+	/**
+	 * Other captures of what the same input opens, each reached by steps of its own (a context menu right-clicked on an arrow
+	 * rather than a box): each is written as a state of its own, and a part shows one by naming it in `mmstate` (`variant`).
+	 */
+	readonly variants?: readonly DeclaredVariant[];
+	/** Set by `readDeclaredStates` on each capture of a declaration with variants: the declaration's name, and the variant's key (none for the declaration's own steps). */
+	readonly variant?: { readonly of: string; readonly key?: string };
+}
+
+/** One variant of a declared state: its key, unique in the declaration, and the steps that reach it from a fresh load in place of the declaration's. */
+export interface DeclaredVariant {
+	readonly key: string;
+	readonly steps: readonly DeclaredStep[];
 }
 
 /** One declared state as the old page showed it after its steps, against the page as it loaded (or the state it continues from). */
@@ -57,6 +70,8 @@ export interface CapturedState {
 	readonly opened?: { readonly control: { readonly sig: string; readonly nth: number } } | { readonly at: InsideAt };
 	/** The viewport it was replayed at, when not the desktop: its dependents are named in that viewport's document. */
 	readonly viewport?: string;
+	/** The declaration it is a variant of, as declared (`DeclaredState['variant']`). */
+	readonly variant?: DeclaredState['variant'];
 }
 
 export interface StatesCapture {
@@ -68,39 +83,68 @@ export interface StatesCapture {
 
 const DRAG_STEPS = 12;
 
-/** The states the site declares (lib/site/states.json), checked for shape; none when the file is absent. */
+/** The name a declaration's variant is captured and continued from by (`after`): the declaration's name and the variant's key. */
+export const variantName = (of: string, key: string) => `${of}:${key}`;
+
+/**
+ * The states the site declares (lib/site/states.json), checked for shape; none when the file is absent. A declaration with
+ * variants is one state per capture: its own steps under its name, each variant's under `variantName`, each marked `variant`.
+ */
 export async function readDeclaredStates(app: string): Promise<DeclaredState[]> {
 	const text = await readFile(join(app, 'lib', 'site', 'states.json'), 'utf8').catch(() => undefined);
 	if (text === undefined) return [];
-	const list = JSON.parse(text) as unknown;
-	if (!Array.isArray(list)) throw new Error('lib/site/states.json: not a list of states');
-	const names = new Set<string>();
-	for (const s of list as DeclaredState[]) {
+	const declared = JSON.parse(text) as unknown;
+	if (!Array.isArray(declared)) throw new Error('lib/site/states.json: not a list of states');
+	const checkSteps = (name: string, steps: readonly DeclaredStep[]) => {
+		if (!Array.isArray(steps) || !steps.length) throw new Error(`lib/site/states.json: "${name}" has no steps`);
+		for (const step of steps) {
+			if (step.action === 'drag' ? !(isPoint(step.from) && isPoint(step.to)) : atPoint(step) ? !isPoint(step.at) : typeof step.target?.role !== 'string' || typeof step.target?.name !== 'string') throw new Error(`lib/site/states.json: "${name}" has a step that is neither a drag with from and to, a right click at a point, nor a step with a target`);
+			if (step.action !== 'drag' && !atPoint(step) && step.target.structure) throw new Error(`lib/site/states.json: "${name}" finds a control by structure, which convert cannot`);
+		}
+	};
+	const list: DeclaredState[] = [];
+	for (const s of declared as DeclaredState[]) {
 		if (typeof s?.name !== 'string' || !s.name) throw new Error('lib/site/states.json: a state has no name');
-		if (names.has(s.name)) throw new Error(`lib/site/states.json: "${s.name}" is declared twice`);
-		names.add(s.name);
-		if (!Array.isArray(s.steps) || !s.steps.length) throw new Error(`lib/site/states.json: "${s.name}" has no steps`);
-		for (const step of s.steps) {
-			if (step.action === 'drag' ? !(isPoint(step.from) && isPoint(step.to)) : atPoint(step) ? !isPoint(step.at) : typeof step.target?.role !== 'string' || typeof step.target?.name !== 'string') throw new Error(`lib/site/states.json: "${s.name}" has a step that is neither a drag with from and to, a right click at a point, nor a step with a target`);
-			if (step.action !== 'drag' && !atPoint(step) && step.target.structure) throw new Error(`lib/site/states.json: "${s.name}" finds a control by structure, which convert cannot`);
+		checkSteps(s.name, s.steps);
+		if (s.variant !== undefined) throw new Error(`lib/site/states.json: "${s.name}" sets "variant", which convert sets; a declaration lists its variants in "variants"`);
+		if (s.variants === undefined) {
+			list.push(s);
+			continue;
+		}
+		if (!Array.isArray(s.variants) || !s.variants.length) throw new Error(`lib/site/states.json: "${s.name}" has variants that are not a list of them`);
+		const { variants, ...own } = s;
+		list.push({ ...own, variant: { of: s.name } });
+		const keys = new Set<string>();
+		for (const v of variants) {
+			if (typeof v?.key !== 'string' || !v.key) throw new Error(`lib/site/states.json: "${s.name}" has a variant with no key`);
+			if (keys.has(v.key)) throw new Error(`lib/site/states.json: "${s.name}" has the variant "${v.key}" twice`);
+			keys.add(v.key);
+			const name = variantName(s.name, v.key);
+			checkSteps(name, v.steps);
+			list.push({ ...own, name, steps: v.steps, variant: { of: s.name, key: v.key } });
 		}
 	}
+	const names = new Set<string>();
+	for (const s of list) {
+		if (names.has(s.name)) throw new Error(`lib/site/states.json: "${s.name}" is declared twice`);
+		names.add(s.name);
+	}
 	const desktop = VIEWPORTS.find((v) => !v.isMobile)!.name;
-	for (const s of list as DeclaredState[]) {
+	for (const s of list) {
 		if (s.viewport !== undefined) {
 			if (!VIEWPORTS.some((v) => v.name === s.viewport)) throw new Error(`lib/site/states.json: "${s.name}" is replayed at viewport "${s.viewport}", which is none of ${VIEWPORTS.map((v) => `"${v.name}"`).join(', ')}`);
 		}
 		if (s.open !== undefined && (typeof s.open?.role !== 'string' || typeof s.open.name !== 'string' || !Number.isInteger(s.open.nth) || s.open.structure)) throw new Error(`lib/site/states.json: "${s.name}" opens something that is not a control found by role, name and occurrence`);
 		if (s.after === undefined) continue;
 		if (typeof s.after === 'string') {
-			const owner = (list as DeclaredState[]).find((o) => o.name === s.after);
+			const owner = list.find((o) => o.name === s.after);
 			if (!owner || owner === s) throw new Error(`lib/site/states.json: "${s.name}" continues from "${s.after}", which is not another declared state`);
 			if (owner.after !== undefined) throw new Error(`lib/site/states.json: "${s.name}" continues from "${s.after}", which continues from another state itself`);
 			if ((owner.routes ?? null) !== (s.routes ?? null)) throw new Error(`lib/site/states.json: "${s.name}" continues from "${s.after}", which is declared on other routes`);
 			if ((owner.viewport ?? desktop) !== (s.viewport ?? desktop)) throw new Error(`lib/site/states.json: "${s.name}" continues from "${s.after}", which is replayed at another viewport`);
 		} else if (typeof s.after?.role !== 'string' || typeof s.after.name !== 'string' || !Number.isInteger(s.after.nth) || s.after.structure) throw new Error(`lib/site/states.json: "${s.name}" continues from something that is neither a state's name nor a control found by role, name and occurrence`);
 	}
-	return list as DeclaredState[];
+	return list;
 }
 
 /** The steps that reach the state `after` names from a fresh load: the named state's, or a click on the control. */
@@ -236,7 +280,7 @@ export async function captureDeclaredStates(browser: Browser, origin: string, ro
 			const dependents = found.map((d, k) => ({ ...sigs[k]!, states: { on: on[k]!, off: off[k]! }, ...(d.loaded ? { loaded: d.loaded } : {}), ...(inLayer[k] ? { inLayer: inLayer[k] } : inside[k] ? { inside: inside[k] } : {}) }));
 			const layers = await addedToBody(page);
 			for (const w of newWords(atLoad, await documentWords(page))) reached.add(w);
-			states.push({ name: state.name, dependents, layers, ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}) });
+			states.push({ name: state.name, dependents, layers, ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}), ...(state.variant ? { variant: state.variant } : {}) });
 		} finally {
 			await context.close().catch(() => {});
 		}

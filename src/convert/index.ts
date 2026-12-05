@@ -30,6 +30,7 @@ import { attr, body, childrenOf, elementChildren, head, html, isElement, outer, 
 import { factor, type Factored, type SharedComponent } from './factor.ts';
 import { besideTrigger } from './beside-trigger.ts';
 import { authorIdNames, hollowOf, layerIds, layerNames, renameAuthorIds } from './layer-ids.ts';
+import { widthClassCss } from './width-classes.ts';
 import { inPhoneCopy, learnBreakpoint, phoneCopies, phoneOwnPaths, phoneRadioName, radioGroups, type Breakpoint, type PhoneCopies } from './viewport-copies.ts';
 import { BaseTabsPlan, CheckablePlan, DeclaredStatePlan, RacTablePlan, DisclosurePlan, radixDisclosurePanel, holdsRadixDisclosure, insideBinding, InsertedDisclosurePlan, NotifyPlan, SelectPlan, SwitchPlan, TabsPlan, type TabChange } from './stateful.ts';
 import { captureCharts, CHART_CSS, ChartPlan, type ChartFacts } from './charts.ts';
@@ -55,7 +56,7 @@ import type { CalendarMessages } from '../../parts/react-aria/calendar.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { framesAsServed, nextImageWidths, pairImages, planImages, type ImagePlan, type Optimizer } from './images.ts';
 import { nextThemesOptions, themeToggleOf } from './theme.ts';
-import { applyLateFonts, swapFontPreloadsAfterStylesheets, fontPreloads, lateFaces, withoutFontPreloads } from './fonts.ts';
+import { applyLateFonts, swapFontPreloadsAfterStylesheets, fontPreloads, lateFaces, scriptFontFaces, withoutFontPreloads } from './fonts.ts';
 import { classTokens, type Reached, usedStylesheets } from './used-css.ts';
 import { capturedWords, reachedTexts } from './reached-words.ts';
 import { importIntoDocument, importStylesheets } from './stylesheet-imports.ts';
@@ -337,7 +338,7 @@ export interface Prepared {
 	/** The CSS of the page's own body <style> elements, in order, appended to its last head stylesheet instead of fetched apart. */
 	readonly bodyCss: string[];
 	/** The phone document's body and the written element each of its elements is, when the page holds phone copies. */
-	readonly phone?: Pick<PhoneCopies, 'phone' | 'desktopOf'>;
+	readonly phone?: Pick<PhoneCopies, 'phone' | 'desktopOf' | 'widths'>;
 }
 
 // What a library's runtime adds around revealed content for focus handling; its Markless port adds its own.
@@ -1515,7 +1516,7 @@ function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: stri
 	const plan = planImages(doc, paired, optimizer, dropped);
 	for (const k of Object.keys(plan) as (keyof ImagePlan)[]) images[k] += plan[k];
 	extractStyles(head(doc), styles);
-	const bodyCss = [...lateStyles.css, ...foldBodyStyles(body(doc)), ...(copyCss ? [copyCss] : []), ...(hides ? [HIDDEN_LAYER_CSS] : [])];
+	const bodyCss = [...scriptFontFaces(capture.scriptFonts ?? [], origin), ...lateStyles.css, ...foldBodyStyles(body(doc)), ...(copyCss ? [copyCss] : []), ...(hides ? [HIDDEN_LAYER_CSS] : [])];
 	extractStyles(body(doc), styles);
 	const tags: HeadTag[] = [];
 	for (const node of childrenOf(head(doc))) {
@@ -3025,6 +3026,17 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	// Resources a query picks are served by the routing middleware from the old build's answers, not as files.
 	const queried = [...paths].filter((p) => p.includes('?'));
 	const assets = await copyAssets(options.old, [...paths].filter((p) => !p.includes('?')), publicDir, log, options.reuse);
+	const widthSides = [...prepared.values()].flatMap((p) => (p.phone && (p.phone.widths.phone.size || p.phone.widths.desktop.size) ? [p.phone.widths] : []));
+	if (widthSides.length) {
+		const sheets = new Set([...prepared.values()].flatMap((p) => p.head.flatMap((t) => (t.tag === 'link' && t.attrs.href?.startsWith('/') && !t.attrs.href.startsWith('//') && t.attrs.href.endsWith('.css') ? [t.attrs.href] : []))));
+		for (const href of sheets) {
+			const file = join(publicDir, href);
+			const css = await readFile(file, 'utf8').catch(() => undefined);
+			if (css !== undefined) await writeFile(file, widthClassCss(css, widthSides));
+		}
+		for (const p of prepared.values()) p.bodyCss.splice(0, Infinity, ...p.bodyCss.map((c) => widthClassCss(c, widthSides)));
+		log(`classes one width alone gives an element both show, written for each width: ${[...new Set(widthSides.flatMap((s) => [...s.phone, ...s.desktop]))].join(', ')}`);
+	}
 	const pageOf = new Map(out.map((r) => [r.route, r.page]));
 	const reachedOf = (route: string): Reached[] => [
 		['viewports', viewportWords.get(route) ?? []],

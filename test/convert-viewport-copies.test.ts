@@ -128,7 +128,8 @@ test('a header the script mounts only below 600 px is written beside the desktop
 	assert.match(out, /<div class="mobile-bar" data-mm-media="\(max-width: 599\.98px\)">/, out);
 	assert.ok(out.indexOf('class="mobile-bar"') < out.indexOf('class="bar"'), 'the phone header is where the phone page mounted it');
 	assert.equal(out.split('<h1>Notes</h1>').length, 2, 'what both pages show is written once');
-	assert.doesNotMatch(out, /main--phone|Tap a note/, 'a class or text that differs is not a copy');
+	assert.doesNotMatch(out, /class="main main--phone"|Tap a note/, 'a class or text that differs is not a copy');
+	assert.match(out, /<main class="main" data-mm-phone-class="main--phone">/, 'the class the phone alone gives is named for its width');
 });
 
 test('each copy is hidden by CSS where its widths do not apply', () => {
