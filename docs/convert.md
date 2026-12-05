@@ -84,7 +84,12 @@ afresh at each width instead; one that shows its phone markup only on a phone de
 come back, gets no copies. Each copy's top element is marked with the media query it is shown under
 (`data-mm-media="(min-width: 600px)"` on the desktop one, `data-mm-media="(max-width: 599.98px)"` on the phone one,
 written where the phone page mounted it), and the page's stylesheet hides each one where its query does not apply, so
-the first paint is right with no script and a resize shows the other. Ids in the phone copy that the page holds too
+the first paint is right with no script and a resize shows the other. A class only one width gives an element both
+widths show (a root's phone class) is no copy either: the element keeps its desktop classes and names the phone's own in
+`data-mm-phone-class` and the desktop's own in `data-mm-desktop-class`, and every shipped stylesheet's rule naming such a
+class is written for both widths in its place and with its specificity, so each width has its look from the first paint:
+the desktop's class stops matching that element below the breakpoint (`:not(:where(...))`, with the rule following under
+the desktop's query), and the phone's class matches it through its mark under the phone's. Ids in the phone copy that the page holds too
 get a `-mobile` suffix, with the copy's own references (`for`, `aria-*`, `href="#..."`) following. The controls of a
 phone copy are used at the phone's width, as the desktop's are at its own: what each opens (a layer marked
 `data-mm-viewport="mobile"`) and each toggle's states are recorded there, and bound on the copy's own element. A copy's
@@ -147,11 +152,37 @@ page; a part sets it by dispatching `mmstate` from inside the page root:
 `el.dispatchEvent(new CustomEvent('mmstate', { bubbles: true, detail: { name: 'shape-selected', on: true } }))`. A
 change another state already binds on the same attribute (a tool group's) is left to that state and logged.
 
+One popup can show other markup for what it opened on: a context menu lists Edit arrow when right-clicked on an arrow,
+Group on several shapes, and only Paste on the empty canvas. A capture holds what one target showed, so the site lists
+the others as `variants` of the declaration, each with a `key` and the steps that reach it from a fresh load in place of
+the declaration's own:
+
+```json
+{ "name": "shape-menu", "routes": "^/$",
+  "steps": [{ "action": "rightclick", "at": { "x": 90, "y": 70 } }],
+  "variants": [
+	{ "key": "arrow", "steps": [{ "action": "rightclick", "at": { "x": 290, "y": 70 } }] },
+	{ "key": "text", "steps": [{ "action": "rightclick", "target": { "role": "button", "name": "Label", "nth": 0 } }] }
+  ] }
+```
+
+Each variant is captured as a declared state of its own, replayed on its own load and written as any other: its items in
+an arm of their own, its own `state(false)`. It shares the declaration's `routes`, `viewport`, `after` and `open`. A part
+shows one by naming the declaration and the variant's key: `detail: { name: 'shape-menu', on: true, variant: 'arrow' }`
+shows the arrow's items and hides the declaration's other variants, `variant` left out shows the declaration's own steps'
+capture, and `on: false` hides whichever shows, so one variant shows at a time. Another state continues from a variant by
+the name `shape-menu:arrow` in its `after`; that name is taken, as a declared state's name. Each variant costs one page
+load, as a state does.
+
 Markup a state inserts is used like the page's own. Convert turns on each choice of a toggle group and each declared state
 whose inserted markup holds a control that holds content back (a colour picker's swatch with `aria-expanded="false"` in the
 panel a tool shows), on a fresh load, and uses each such control as the page's own are used. What it opens is written
 where it mounted, hidden until its part opens it, as a layer keyed `mm-in-<hash>`, and the control in the inserted markup
-carries that key as `data-mm-key`, so the part finds the layer whichever copy of the markup is shown. A control whose
+carries that key as `data-mm-key`, so the part finds the layer whichever copy of the markup is shown. An element there that
+listens for the pointer arriving itself, with no ARIA mark (a tooltip wrapper whose `pointerenter` appends one tooltip to the
+body), is found by its listeners as `check` finds hover targets, hovered, and keyed the same way; only what its hover
+appended to the body is kept, never a change to the inserted markup itself. So every state that inserts markup is turned
+on once, whether or not that markup holds a marked control. A control whose
 centre lies under another element (a phone's fixed toolbar over a panel's last row) is pressed at the first point of its
 box the page hits it at, as a tap on what shows of it would. A library's trigger in inserted markup that no capture
 reached is written without the part (`data-mm-part`), never as a trigger that opens nothing. A popover portaled

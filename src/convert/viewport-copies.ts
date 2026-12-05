@@ -11,6 +11,7 @@ import { captureEnv } from './capture-env.ts';
 import { parseFragment } from 'parse5';
 import { attr, body, childrenOf, elementChildren, isElement, parseDocument, setAttr, walk, type Document, type Element } from './dom.ts';
 import { renameAuthorIds } from './layer-ids.ts';
+import { markWidthClasses, type WidthClasses } from './width-classes.ts';
 import { writeRecording } from './recording-file.ts';
 
 const desktopName = VIEWPORTS.find((v) => !v.isMobile)!.name;
@@ -302,6 +303,8 @@ export interface PhoneCopies {
 	readonly desktopOf: (el: Element) => Element | undefined;
 	/** The top elements of the subtrees only the phone document holds, the copies `write` puts in. */
 	readonly own: readonly Element[];
+	/** The classes `write` found each side alone gives an element both show. */
+	readonly widths: WidthClasses;
 }
 
 /**
@@ -322,7 +325,12 @@ export function phoneCopies(doc: Document, settled: Readonly<Record<string, stri
 	const diff = viewportDiff(root, phoneRoot, (el) => shown.has(layerKey(el)), (b, a) => desktopOf.set(b, a));
 	if (!diff.phone.length) return undefined;
 	const own = new Set(diff.phone.flatMap(({ node }) => [...walk(node)]));
-	return { write: () => writeCopies(root, diff, from), phone: phoneRoot, desktopOf: (el) => (own.has(el) ? el : desktopOf.get(el)), own: diff.phone.map(({ node }) => node) };
+	const widths: WidthClasses = { desktopFrom: from, phone: new Set(), desktop: new Set() };
+	const write = () => {
+		for (const [p, d] of desktopOf) markWidthClasses(d, p, widths);
+		return writeCopies(root, diff, from);
+	};
+	return { write, phone: phoneRoot, desktopOf: (el) => (own.has(el) ? el : desktopOf.get(el)), own: diff.phone.map(({ node }) => node), widths };
 }
 
 // A layer's markup as the phone page shows it: its element tree and its signature, so a look-alike top element is not it.
