@@ -301,6 +301,7 @@ export interface RouteResult {
 	readonly load?: RouteLoad;
 	/** The drawing journey on the page's main canvas: the drag the old page drew with, run on both sides, and how much of the canvas differs after it. */
 	readonly drawing?: import('./drawing-compare.ts').DrawingResult;
+	readonly menus?: import('./menus-compare.ts').MenusSummary;
 }
 
 /** The new app's in-place navigation to one route, compared with a fresh load of it (src/check/nav-parity.ts). */
