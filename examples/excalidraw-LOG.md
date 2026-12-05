@@ -1,0 +1,2772 @@
+# Migration log: Excalidraw (React) to Markless, first pass
+
+Excalidraw is a whiteboard app: one page whose content is a drawing canvas run by a large React editor package
+(`@excalidraw/excalidraw`). This log records the first run of `markless-migrate` on it, from an empty folder to a
+check report: `plan`, `usage`, `convert`, the build, the build guard and `check`. Nothing in the port was written by
+hand. The point of this pass is an honest record of what the tool does today on a single-page canvas editor, and
+what it cannot do yet.
+
+Short version: convert wrote the editor's first screen (toolbar, menus, welcome text) as static Markless markup, and
+it builds and serves with no React. None of the editor works. The canvas is an empty element, 184 of the 213
+handlers check found on the original page have no answer on the port, and check reports 678 differences on `/`.
+
+## What was migrated
+
+| Part | Upstream | Commit | Licence |
+| --- | --- | --- | --- |
+| Old app | [excalidraw/excalidraw](https://github.com/excalidraw/excalidraw) `excalidraw-app/` (React 19.0.0, Vite 5.4.21, pnpm 11.28.12) | `30a4c631a5e4ffc1c1f9dab6a54b6dca495bc676` | MIT (`excalidraw-markless/LICENSE-excalidraw`) |
+
+`deploy/excalidraw/fetch-old.sh` clones the whole repository at that commit into `../mm-upstreams/excalidraw` and
+builds the app with `pnpm install --frozen-lockfile && pnpm build:app:docker`. That build script turns off Sentry
+error reporting and usage tracking, so the build needs no keys or network services. The output is
+`excalidraw-app/build`. Upstream source is not changed.
+
+`deploy/excalidraw/serve-old.ts` serves that build the way a single-page host does: files as they are, every other
+path gets `index.html` with status 200. It adds the file types Excalidraw needs (`.woff2`, `.webmanifest`, `.mjs`,
+`.wasm`, `.txt`). Served on port 4530, `/` answered `200 text/html` with `<title>Excalidraw Whiteboard</title>` and
+`/Cascadia.woff2` answered `200 font/woff2`.
+
+The new app was made with `npm create markless@0.15.0 -- excalidraw-markless --yes --starter minimal --agents
+claude-code --no-git --no-workspace`. Its `package.json` asks for `@markless/core`, `@markless/router`,
+`@markless/analyzer` and `@markless/typescript-plugin` at `^0.15.0`, and 0.15.0 is what got installed. The migrator
+itself was at `origin/main` `7302dca3` (its own development dependencies are still `@markless/*` 0.14.0).
+
+The original's online services were left in its build but blocked in check: `json.excalidraw.com`,
+`oss-collab.excalidraw.com`, `oss-ai.excalidraw.com`, `libraries.excalidraw.com`, `plus.excalidraw.com`,
+`app.excalidraw.com`, the three `excalidraw-room-persistence` Firebase hosts, its Cloud Functions host and
+`firebasestorage.googleapis.com`. Live collaboration, share links, the AI features and the public library therefore
+do nothing on either side in this pass.
+
+## Running it locally
+
+Every heavy command ran through `~/.claude/bin/heavy` (the machine's job queue); it is left out below.
+
+```bash
+deploy/excalidraw/fetch-old.sh                               # old app, built
+node deploy/excalidraw/serve-old.ts 4530                     # old on :4530
+cd examples/excalidraw-markless
+S=../../../mm-upstreams/excalidraw/excalidraw-app
+node ../../src/cli.ts plan --old http://127.0.0.1:4530 --source $S --limit 5000
+node ../../src/cli.ts usage --old http://127.0.0.1:4530 --source $S
+node ../../src/cli.ts convert --old http://127.0.0.1:4530 --source $S --ledger report --no-reveal
+npm install && npx vp build
+node ../../src/cli.ts guard build --dir .output
+PORT=4531 HOST=127.0.0.1 node .output/server/index.mjs       # new on :4531
+node ../../src/cli.ts check --old http://127.0.0.1:4530 --new http://127.0.0.1:4531 --route / \
+  --source $S --new-source . \
+  --block json.excalidraw.com --block oss-collab.excalidraw.com --block oss-ai.excalidraw.com \
+  --block libraries.excalidraw.com --block plus.excalidraw.com --block app.excalidraw.com \
+  --block excalidraw-room-persistence.firebaseio.com --block excalidraw-room-persistence.firebaseapp.com \
+  --block excalidraw-room-persistence.appspot.com \
+  --block us-central1-excalidraw-room-persistence.cloudfunctions.net --block firebasestorage.googleapis.com
+```
+
+## What each step did
+
+### Every command and its result
+
+| Step | Command | Result |
+| --- | --- | --- |
+| Original | `fetch-old.sh` | built, exit 0 (`build/assets/index-*.js` is 1,966 kB, 634 kB gzipped) |
+| Plan, repository root as source | `plan --source ../../../mm-upstreams/excalidraw` | exit 0; wrong route map (below) |
+| Usage, repository root | `usage --source ...excalidraw` | exit 0; 4 behaviours on 3 pages |
+| Plan, app folder as source | `plan --source ...excalidraw/excalidraw-app` | exit 0; this is the run the port uses |
+| Usage, app folder | `usage --source ...excalidraw-app` | exit 0; 106 behaviours on 1 page |
+| Convert | `convert ... --ledger report` | **exit 1**: `/` not written (capture failed) |
+| Convert, retry | `convert ... --ledger report --no-reveal` | exit 0; `/` written |
+| Install | `npm install` | exit 0 |
+| Build | `npx vp build` | exit 0 |
+| Build guard | `guard build --dir .output` | exit 0 |
+| Check | `check ... --route /` | exit 1 (the route is red); report written, see "What check found" |
+
+The repository-root runs happened with the same migrator commit before this app was scaffolded again on Markless
+0.15.0. Plan and usage read the old app and do not depend on the new app's Markless version.
+
+### Plan
+
+With the repository root as `--source`, plan found a Vite project but did not map it to the page that is served:
+
+```
+6 routes on the old site to port, from crawl 2, sitemap 1, source 5, endpoint 3, robots 1
+Source: vite at .../mm-upstreams/excalidraw
+  Routes: 2 in source; 2 only in source, 3 only in the crawl
+    /  (only in the crawl: no source route serves it)
+    /examples/with-script-in-browser/  (only in source: not reached by the crawl)  examples/with-script-in-browser/index.html:1
+    /excalidraw-app/  (only in source: not reached by the crawl)  excalidraw-app/index.html:1
+```
+
+It also read the repository's examples and documentation site as part of the app: 330 components, 51 libraries,
+including `@docusaurus/*` and a Next.js layout from `examples/with-nextjs`. In that run `@excalidraw/excalidraw` was
+not decided at all:
+
+```
+"class": "unknown",
+"reason": "not in the catalog and not installed, so what it binds to could not be read"
+```
+
+With `excalidraw-app/` as `--source`, plan mapped `/` to `index.html:1`:
+
+```
+4 routes on the old site to port, from crawl 2, sitemap 1, source 3, endpoint 3, robots 1
+1 routes inventoried in the browser (SEO, assets, locales) on http://127.0.0.1:4530
+  200 /  "Excalidraw Whiteboard"
+Source: vite at .../mm-upstreams/excalidraw/excalidraw-app
+  Routes: 1 in source; 0 only in source, 2 only in the crawl
+    /  index.html:1
+    /manifest.webmanifest  (only in the crawl: no source route serves it)
+    /robots.txt  (only in the crawl: no source route serves it)
+Caching for 4 routes answered 200 on http://127.0.0.1:4530: prerender 4 (100%), CDN with revalidation 0 (0%), never cached 0 (0%)
+```
+
+It found 23 components, no sign-in guards, 2 writes (the AI backend and the share-link upload) and 4 data clients,
+and 17 libraries. Its decision for the editor package, verbatim:
+
+```
+  Port the used surface (markless-migrate parity <library>): 2
+    @excalidraw/excalidraw workspace:*  152 exports, 86 members read, 383 sites
+```
+
+In `.migrate/libraries.json` that entry reads `"class": "parity", "framework": "react", "reason": "depends on react:
+port the used surface"`. The other decisions:
+
+| Library | Decision |
+| --- | --- |
+| `firebase` 11.3.1 | draws its own UI: "ports the parts of firebase this app uses, because the app uses 3 of its names (limit 120), drawn as page elements check compares" |
+| `jotai` 2.11.0 | port the used surface |
+| `@excalidraw/element`, `@excalidraw/common`, `@excalidraw/math`, `idb-keyval`, `@sentry/browser`, `socket.io-client`, `lodash.throttle`, `clsx`, `callsites`, `i18next-browser-languagedetector`, `nanoid`, `uqr` | use as-is (framework-agnostic) |
+| `react`, `react-dom` | replaced by Markless itself (`@markless/core`) |
+
+Usage, from the app folder:
+
+```
+Browser behaviour the old site uses: 106 behaviours on 1 pages ...
+  used 106 / implemented in Markless 0 (0%) / checked 105 (99%); 109 check obligations, 105 of them performed by this checker
+  Runtimes the old pages load, none of which the port may ship (what the pages use of them is listed below): React + Vue
+  @excalidraw/excalidraw       used 100  implemented   0  checked 100
+  script                       used   4  implemented   0  checked   3
+  jotai                        used   2  implemented   0  checked   2
+```
+
+The page loads no Vue. "React + Vue" is a misreading (tool gap 6 below).
+
+### Convert
+
+The first convert exited 1 without writing `/`:
+
+```
+captured 1/2 /_markless-migrate/not-found
+captured 2/2 /
+revealed 1/1 / (3 controls)
+  capture of / failed: capture incomplete: button||#2: using it twice did not restore it, button||R#0: using it twice did not restore it, button||D#0: using it twice did not restore it, button||O#0: using it twice did not restore it, button||A#0: using it twice did not restore it, button||L#0: using it twice did not restore it, button||P#0: using it twice did not restore it, button||T#0: using it twice did not restore it, button||N#0: using it twice did not restore it, button||E#0: using it twice did not restore it, so the page's state for them is missing
+...
+Converted 1 routes into 1 pages, 0 shared components; 11 assets copied byte for byte.
+  not converted /: its capture failed: ...
+```
+
+The buttons named are the toolbar's drawing tools (Rectangle is R, Diamond D, Ellipse O, Arrow A, Line L, Draw P, Text T,
+Sticky note N, Eraser E). Choosing a tool twice leaves it chosen; it does not switch it off. Convert expects a
+second click to undo the first, so it gives up on the whole page.
+
+Convert's own `--no-reveal` flag skips capturing what controls reveal. One retry with it wrote the page:
+
+```
+captured 1/2 /_markless-migrate/not-found
+captured 2/2 /
+app components on React state: 0 converted from the source, 5 not (effects, refs, library hooks, props in their markup); 0 found on these pages
+copied 11 assets byte for byte
+stylesheets: each page links only the rules its markup can match, 1 cut sheets (101 of 423 kB across the pages)
+assets: 1 the old pages loaded and the written app does not name left out (212 kB)
+endpoints: 0 handlers ported, 0 run at convert time; 1 outputs served as files
+Converted 2 routes into 2 pages, 1 shared components; 11 assets copied byte for byte.
+Left out of the pages (the old framework's own):
+  2 x script: the old framework build
+Handler ledger: 35 handler sites in the old source; 0 answered on the port, 0 not answered (0 port elements), 35 not found in the port, 0 not decidable outside a browser, 0 unanswered where the element was found by its slot and text alone (0.0 s).
+```
+
+What it wrote:
+
+- `pages/index.tsrx` (`/`) and `pages/404.tsrx`, each a few lines that render one shared component.
+- `components/converted/div.tsrx` (54 kB): the editor's first screen as static markup. That is 25 buttons, 32 SVG icons,
+  the menus' trigger buttons, the welcome text and two empty `<canvas>` elements. No library part is bound to it.
+  `.migrate/convert/report.json` lists `"unported": []`, so convert does not mark the editor as a missing port.
+- `components/converted/body-after.tsrx`, `body-extras.tsrx`, `document.tsrx`, `head.ts`, `heads.ts`, `lib/parts/*`.
+- `server/routing.ts` with no redirects and `robots.txt` served from `server/built/0`, plus three Next.js shims in
+  `server/handlers/__next-*.ts`. The old app is not a Next.js app (tool gap 7).
+- 11 public files copied byte for byte (four files named as Assistant fonts that are not fonts, see tool gap 9; icons, `manifest.webmanifest`, `sitemap.xml`, the old
+  build's used CSS) and the cut stylesheets under `public/_converted/styles/`. One of the copied files is
+  `public/assets/bundler-helpers-CEDABylm.js`, 1.3 kB of the old build's Vite loader code. The port's HTML
+  preloads it (`<link rel="modulepreload" href="/assets/bundler-helpers-CEDABylm.js">`) (tool gap 7).
+
+The handler ledger could not match any of the 35 handler sites in the old source to an element of the port. Its
+first entry is the editor itself (`App.tsx:963`, `<Excalidraw onChange onExport onPointerUpdate onThemeChange
+onLinkOpen>`), with "neither it nor an element inside or beside it has text or an identifying attribute".
+
+### Build and build guard
+
+`npx vp build` exited 0. The server bundle's largest file is `_libs/@markless/router+[...].mjs` at 436 kB (116 kB
+gzipped). The guard:
+
+```
+Build guard: 52 script and HTML files in .../excalidraw-markless/.output; no page loads or runs another framework's runtime.
+  Loaded from another origin when a page runs (not in the build, listed): https://scripts.simpleanalyticscdn.com/latest.js
+```
+
+Served on port 4531, `/` answered 200 (74 kB of HTML, title "Excalidraw Whiteboard"). An unknown path answered 404.
+
+## What check found
+
+Check ran on `/` only, with the backend hosts blocked, and exited 1. It took 31 minutes for the route and another
+115 minutes for the slow-network timing. The report is `.migrate/report.json` (not committed: the folder is ignored).
+
+```
+FAIL  /      [rendered, visual, assets, css, a11y, i18n, behaviour, load, motion]  JS on the wire 1939.9 kB -> 79.6 kB, run at load 559.8 kB -> 49.2 kB (uncompressed)
+      interactions exercised: 205 of 213
+      widget probes: 8 controls driven (36 alike stood for by one of their kind), 1 not driven, 76 s
+      motion: 123 interactions recorded, 80 moved, 8 differently on new; 362 not recorded
+      page load, PageSpeed-equivalent (lab; Lighthouse mobile, median of 5, ...): score 55 -> 99, FCP 13.45 s -> 1.56 s, LCP 13.65 s -> 1.56 s, SI 13.65 s -> 1.60 s, TBT 101 ms -> 0 ms, CLS 0.000 -> 0.000
+      PageSpeed Insights: PageSpeed Insights cannot reach http://127.0.0.1:4530: it measures deployed URLs only
+      slow network: 9 of 9 browser and network cells measured, 114.6 min
+      Navigation timing: not measured: no shared navigation with two links to follow on this page at this width
+...
+0 of 1 routes green, 1 red.
+Partial run: 1 of 4 routes checked. A run limited by --route or --changed is never overall green; run check without --route to check every route.
+```
+
+Each dimension and its number of differences:
+
+| Dimension | Result | Differences | Top differences |
+| --- | --- | --- | --- |
+| http, auth, seo, network, data | pass | 0 | |
+| weight | pass | 0 | old downloads 1,986 kB and runs 573 kB of script; new downloads 82 kB and runs 50 kB |
+| responsiveness | pass | 0 | the few controls timed answer in 32 ms on the port (106 ms old, 4x slower CPU), because the port does nothing |
+| behaviour | fail | 501 | 107 rows of "click button X ... nothing changed on the port"; 85 of "click button, then choose ..." such as picking a language; 154 of "answers a mouse click but not a tap" on iPhone and Android |
+| css | fail | 70 | box sizes and positions of the toolbar and footer, 35 of them at phone widths |
+| rendered | fail | 45 | on a phone, the 10 phone-toolbar buttons are missing and 20 shortcut labels (`Cmd+O`, `?`) are visible |
+| motion | fail | 22 | the Help dialog's fade and slide do not happen ("new jumps") |
+| a11y | fail | 21 | Tab order starts at the welcome text instead of the "Open" menu button; menu keyboard handling does nothing |
+| load | fail | 9 | in all 9 slow-network cells, the old page answers its first click (12.4 s on slow 4G in Chromium, 75.2 s on 2G) and the port never does within 240 s |
+| visual | fail | 7 | at load, 0.59% of pixels differ at desktop width and 4.84% on a phone; whole-screen differences at the 379/380 and 450/451 px breakpoints |
+| assets | fail | 2 | welcome text in Times instead of the Excalifont web font |
+| i18n | fail | 1 | `<html dir="ltr">` missing on the port |
+| navigation | skipped | | "no shared navigation with two links to follow on this page" |
+
+Total: 678 differences. The lab page-load score improves from 55 to 99, but only because the port ships none of the
+editor's code. No row compares a drawing. Check's journeys click, tap and type on controls, and the one pointer
+journey ("move the pointer across surface") finds that the port does not react. Nothing checks that a stroke on
+the canvas draws a shape.
+
+## How much of the editor exists in the port
+
+The first screen exists as a picture of itself, and nothing behind it. A visitor sees the toolbar, the menu
+button, the Library and Share buttons, the zoom and undo controls and the welcome text, laid out as in the original
+(at load, 0.59% of pixels differ at desktop width and 4.84% on a phone). They cannot draw. The canvas is an empty element with nothing
+drawing on it. No tool can be picked, no menu or dialog opens, the theme does not change, nothing is saved to local
+storage, and buttons do not respond to taps on phones. Of the 213 handlers check found on the original page, it
+counts 29 as present on the port. Most of those are plain links that need no script, such as "Sign up" and the
+Excalidraw+ trial link; the rest are items it matched by name inside menus and dialogs. The other 184 are missing.
+Hover and focus styling (24 rules) carried across with the CSS. The
+port downloads 82 kB against the original's 1,986 kB, because none of the editor's code is in it.
+
+That is the expected first-pass result for this app. The editor is one React component that draws to a canvas, and
+the migrator has no way yet to take it across without React.
+
+## What the tool cannot do yet for this app, most important first
+
+Each gap is marked with whether the Markless 0.15.0 run reproduced it. The repository-root gaps were not run again
+on 0.15.0 because this pass used `excalidraw-app/` as the source; the migrator commit was the same.
+
+1. **No port for a React editor component that draws to a canvas** (`src/library/`: `catalog.ts`, `decide.ts`,
+   `package.ts`, and the `parity` command). Plan's decision for `@excalidraw/excalidraw` is "port the used surface"
+   (152 exports, 383 sites), and no port exists. `docs/convert.md` says a library that draws its own UI may be used
+   directly, but this one is both the drawing library and its React wrapper. Convert then marks nothing as unported
+   (`"unported": []`), and usage reports `used 100 implemented 0`. Evidence: 501 of the 678 check differences are
+   behaviour; the canvas is empty. On 0.14.0 with the repository root as source, the package was left
+   undecided: "not in the catalog and not installed". On 0.15.0 with `excalidraw-app/` it gets a decision but no
+   port. **Changed, not fixed.**
+2. **A whole page is lost when a control does not switch off on a second click** (`src/convert/toggles.ts`, the
+   `UNRESTORED` capture rule, and `src/convert/reveal.ts`). The drawing-tool buttons stay chosen when clicked twice,
+   so convert drops `/`, the only page, and exits 1. Only `--no-reveal` got a page out, and that also skips capturing
+   every menu and dialog the page can open. Evidence: the convert output quoted above. **Reproduced on 0.15.0.**
+3. **A layout the script picks by screen width is captured at one width only** (`src/convert/` capture and stylesheet
+   cutting). Excalidraw switches to a phone toolbar under a width threshold from script, not CSS. The port always
+   serves the desktop markup. On a phone, check finds 10 toolbar buttons missing (Undo, Redo, Hand, Selection, Draw,
+   Eraser, Rectangle, Arrow, Text, More tools) and 20 shortcut labels shown that the original hides (`Cmd+O`, `?`). It
+   also finds 70 CSS differences, 35 of them at phone widths. The welcome text renders in Times where the original
+   uses its Excalifont web font, which the editor loads from script at run time. Evidence: check's `rendered`, `css`
+   and `assets` rows. **First seen on 0.15.0; the 0.14.0 run never reached check.**
+4. **The handler ledger cannot place any handler of a component-based page** (`src/ledger/`). It found 35 handler
+   sites and matched 0 of them, all "not found in the port", because the editor's elements have no text or
+   identifying attribute in the source. **First seen on 0.15.0; on 0.14.0 convert failed before the ledger ran.**
+5. **A host-scoped redirect becomes a redirect for every page** (`src/convert/`, where the old config's redirects are
+   read). With the repository root as source, the root `vercel.json` rule `/:path*` to the VS Code Marketplace, which
+   applies only when the host is `vscode.excalidraw.com`, lost its host condition. Every path of the 0.14.0 port
+   answered `307` to `https://marketplace.visualstudio.com/items?itemName=pomdtr.excalidraw-editor`. **Not
+   reproduced on 0.15.0, because the app folder has no `vercel.json`. The converter code is unchanged, so the gap
+   stands.**
+6. **A monorepo root is read as one app** (`src/plan/` source routes and the library scan). With the repository
+   root, plan mapped the app to `/excalidraw-app/` instead of `/`. It also pulled in `examples/` and `dev-docs/`
+   (Docusaurus, a Next.js layout, 330 components). **Not run again on 0.15.0; worked around by pointing `--source`
+   at `excalidraw-app/`.**
+7. **Runtime misdetection and unneeded server code** (`src/client/` runtime detection; `src/convert/` server
+   routing). Usage reports "React + Vue" for a page that loads no Vue. **Reproduced on 0.15.0.** Convert writes three
+   Next.js shims into `server/handlers/` for an app that is not Next.js, and `server/routing.ts` imports two of them.
+   It also copies the old build's 1.3 kB Vite loader chunk into `public/assets/`, and the port preloads it. The
+   build guard does not count that chunk as a framework runtime. **Both also happened on the 0.14.0 run, and both
+   reproduced on 0.15.0.**
+8. **Taps on phones are not answered** (follows from gap 1, `src/check/` touch replays). 154 rows read "answers a
+   mouse click but not a tap", on both the iPhone (WebKit) and Android (Chromium) replays. These go away only when
+   the controls have real handlers.
+
+9. **A page served in place of a missing file is copied as that file** (`src/convert/` asset copy). The old page asks
+   for `./Assistant-Bold.woff2`, `-Medium`, `-Regular` and `-SemiBold` under `/assets/`, which the upstream build
+   does not contain (only `Assistant-Regular.woff2` exists, at the root). The local server answers unknown paths
+   with `index.html`, and convert saved those four HTML answers as `public/assets/Assistant-*.woff2` and reported
+   `"missing": []`. `file` reports each as "HTML document text". Found by the audit after the pass, not by check.
+
+## 2026-12-02: the first drawing (a rectangle)
+
+**What works now.** On `/`, pressing R (or 2), or clicking the toolbar's Rectangle button, chooses the rectangle tool:
+the button shows as pressed (`aria-pressed="true"`, `ToolIcon--checked`) and the canvas cursor becomes a crosshair, as in
+the original. Dragging on the canvas draws a hand-drawn rectangle with the original's defaults (black stroke, width 2,
+roughness 1, rounded corners). On release the rectangle is kept and selected in the app state, and the tool goes back to
+Selection (the Selection button is pressed again). A click without a drag leaves nothing, as in the original. A second
+rectangle draws next to the first. Both canvases are sized for the device pixel ratio (at 2x: 2560x1600 backing store,
+1280x800 CSS pixels).
+
+**How the engine is brought in.** Excalidraw's own React-free code, unchanged. `deploy/excalidraw/vendor-engine.ts`
+asks esbuild (the upstream checkout's own copy) for the module graph of four entry points with the upstream app's
+`excalidraw-source` condition: `packages/element/src/index.ts`, `packages/excalidraw/appState.ts`,
+`packages/excalidraw/renderer/staticScene.ts` and `packages/excalidraw/scene/Renderer.ts`. It fails if that graph
+reaches React, react-dom, jotai or any `.tsx` file; it reached none. It then copies the 103 files of that graph with
+`git show 30a4c631:<path>` (so the bytes are the commit's) into `excalidraw-markless/vendor/excalidraw/`, with the
+upstream LICENSE and `SOURCE.json` (commit, entry points, file list, package versions). Each workspace package
+(`@excalidraw/common`, `element`, `math`, `fractional-indexing`, `laser-pointer`) gets a small `package.json` whose
+exports are the upstream `excalidraw-source` paths, and the port depends on it as `file:`. The third-party packages are
+the versions upstream pins (`roughjs` 4.6.4, `nanoid` 3.3.8, `tinycolor2` 1.6.0, `perfect-freehand` 1.2.0, and four
+more). Copying beats npm: `@excalidraw/element` 0.18.0 on npm is older code than this commit, and `renderStaticScene`,
+`getDefaultAppState` and `Renderer` live in the React package `@excalidraw/excalidraw`, whose entry is React. Copying
+those four files keeps React out without editing them.
+
+**The controller.** `parts/excalidraw/editor.ts` in the migrator: a framework-free part doing what App.tsx does for
+this slice (`createGenericElementOnPointerDown`, `maybeDragNewGenericElement`, the generic-element branch of
+`onPointerUpFromPointerDownHandler`, `setCursorForShape`, `findShapeByKey`, `updateDOMRect`) by calling the engine's
+`newElement`, `Scene.insertElement`, `dragNewElement`, `getNormalizedDimensions`, `isInvisiblySmallElement`,
+`Renderer.getRenderableElements` and `renderStaticScene`. Like App.tsx, it adds window `pointermove`/`pointerup`
+listeners on pointer down and removes them on release, so the Part interface did not need new event kinds. It reaches the
+page the way site parts do: `lib/site/parts.ts` lists it, `lib/site/mounts.json` names `canvas[class]`, and convert
+(run again, unchanged, with `--no-reveal`) wrote the registry's `SITE_PARTS`, the root's delegated handlers and
+`onVisible={() => mount("canvas[class]")}` on both canvases. When a canvas is shown, the part calls
+`import('./excalidraw-engine.ts')`: the engine is three chunks of its own (238 kB, 85 kB gzipped) that the page does not
+preload and the 404 page never fetches. The page now also preloads Markless's 164 kB runtime chunk, which the static
+first pass did not need, because its root now has handlers.
+
+**Proof.** Build exit 0; the build guard still finds no framework runtime. A Playwright script pressed R and dragged
+from (400,300) to (620,460) at 1280x800 on both sides, then read the static canvas's pixels. Excalidraw seeds each
+element's wobble from roughjs's `Random(Date.now())`, not `Math.random`, and the original's first element takes the
+stream's second number (something at startup draws one first), the port's its first. With `Date.now` pinned on
+both sides so the two streams line up (original 1700000000000, port 1699087718400, one LCG step apart), the first
+rectangle's static canvas differs in **0 of 1,024,000 pixels** (same seed 2130208768, x 400, y 300, 220 x 160). With
+the same clock on both sides it differs in 219 pixels (0.02%), only along the stroke. The second rectangle (720,220 to
+900,330) has the right place and size, but its wobble differs (263 pixels, 0.03%): the original's second seed is the
+stream's 19th number, because it draws more random numbers (scene and version nonces) between the two rectangles
+than the port does. Each side drew identically on
+two runs.
+
+**What differs still.** After drawing, the original hides the welcome screen, shows selection handles on the
+interactive canvas, opens the properties panel, enables Undo and changes the hint line; the port does none of those
+(slices 4 to 6). While dragging, the port draws the new element on the static canvas; the original uses a separate
+new-element canvas, so the result is the same but costs more per frame on a full scene. Nothing is saved: after a
+reload the port's canvas is empty and the original's keeps both rectangles (slice 5). No grid, snapping, frames or
+other tools yet.
+
+## 2026-12-02: every drawing tool, selection, and the same random numbers as the original
+
+**What works now.** All the toolbar's drawing tools draw as in the original: rectangle, diamond and ellipse; arrow and
+line, by a drag or point by point (a click per point, Escape to finish; Enter, a click on the last point and closing a
+line's loop also finish, untested); the pen; text (a click opens a text box in Excalifont, Escape or clicking away commits it, an
+empty one is dropped); the eraser (the trail fades what it crosses, release erases it); the hand (drag to pan). Each
+tool is chosen by its letter or number (Tools.tsx's keys, `h` and `e` switch back on a second press) or its toolbar
+button, and the pressed button and canvas cursor follow. The lock button (or Q) keeps a tool chosen after drawing.
+Selection: a click selects (the engine's hit testing), Shift adds or removes (untested), a drag moves, the handles resize, a drag on
+empty canvas box-selects, Delete or Backspace deletes, Escape clears the selection. The interactive canvas draws the
+selection outline and handles, the element being drawn is layered between the two as in the original, and the
+welcome screen leaves when a tool is chosen or the first element exists. Undo and redo (Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z,
+Ctrl+Y and the Undo and Redo buttons, enabled as their history holds entries) work through the engine's own Store and
+History. The welcome text now renders in Excalifont, which the editor loads as the original does.
+
+**How.** `deploy/excalidraw/vendor-engine.ts` now copies 190 files: the four entry points of the first slice plus
+`renderer/interactiveScene.ts`, `renderer/renderNewElementScene.ts`, `eraser/index.ts`, `fonts/Excalifont/index.ts`
+(and its seven woff2 files) and `packages/history`. Two upstream modules are where that graph meets React or jotai:
+`reactUtils.ts` (React's `unstable_batchedUpdates` and version, imported by the trail animation) and `editor-jotai.ts`
+(jotai, imported by `i18n.ts`, which the scrollbars import). The script replaces exactly those two with stand-ins kept
+in `excalidraw-markless/vendor-shims/` (same exports: no batching needed, throttling as upstream decides it, a plain
+value store with the `atom` calls i18n makes; the React hooks throw) and records them in `SOURCE.json` under
+`replaced`; it still fails if anything else reaches React, react-dom, jotai or a `.tsx` file. Every other file is the
+commit's bytes. `textWysiwyg.tsx` and `App.*.ts` stay out: they import the React action panels. The 58 locale files
+`i18n.ts` can load come along (2 MB of the 4 MB in `vendor/`); the build splits each into its own chunk that this page
+never fetches. The engine is now four chunks the page fetches when the canvases are shown: 345 kB (124 kB gzipped).
+
+The controller is `parts/excalidraw/`: `editor.ts` (the part, the pointer session as handleCanvasPointerDown sets it
+up, keys), `render.ts` (the three canvases), `toolbar.ts` (Tools.tsx's keys, setActiveTool, toggleLock, the page's
+look of the tool), `shape.ts`, `linear.ts`, `freedraw.ts`, `text.ts`, `eraser.ts`, `hand.ts`, `selection.ts`,
+`finalize.ts` (actionFinalize's perform) and `history.ts`. Each is App.tsx's glue for that tool calling the engine's
+functions; no engine logic is rewritten. The Part interface is unchanged: a pointer session adds window listeners on
+pointer down, as App.tsx does, with the move throttled to a frame by the engine's own `throttleRAF`, and the part adds
+the canvas's own hover listener when it mounts. The editor's text box is a reduced textWysiwyg (position, font, colour,
+Escape and blur to commit); the original's is React-bound through its action imports. Markless owns every node of the page it
+renders (the migrator's parts guard test fails a part that inserts or removes one), so the three things the original
+adds to its page at run time stay off it: the new-element canvas is drawn off the page and composited onto the static
+canvas right after the static scene (the same layering, and the same pixels once the element is done; while dragging,
+the static canvas's own pixels include the element), and the text box and the eraser trail's SVG layer sit under
+`<html>`, fixed over the canvas.
+
+**The random numbers.** Every element's hand-drawn wobble comes from roughjs's `Random` seeded with `Date.now()` in
+`common/random.ts`, one shared stream that element seeds, version nonces (each mutation), scene nonces (each scene
+update) and the undo history's deltas all draw from. A test that freezes the clock and `Math.random` the same way on
+both pages gives the same drawing only if the port draws from that stream in the same order. Tracing which call drew
+each number on both pages (the caller of roughjs's `next` for every number of the stream) found the port two numbers
+short before the second element: the original's scene is replaced once at load (`initializeScene` calls `updateScene`,
+one scene nonce), and on every captured change its Store computes a history delta that draws one number per added or
+removed element. The port now does both, as the original does: the scene is replaced once when the editor starts, and
+the engine's Store and History are committed after every update with captures scheduled where App.tsx schedules them.
+With that, every element in the runs below gets the same seed as on the original, with no test-side alignment.
+
+**Proof.** The same Playwright input on the original (port 4560) and the port (4561) at 1280x800, clock and
+`Math.random` frozen the same way on both, then the static and interactive canvases read as PNGs and compared with
+pixelmatch (threshold 0.1, 1,024,000 pixels each):
+
+| Input | Static canvas | Interactive canvas |
+| --- | --- | --- |
+| R, drag; R, drag again (two rectangles) | 0 | 0 |
+| D, drag (diamond) | 0 | 0 |
+| O, drag (ellipse) | 0 | 0 |
+| A, drag (arrow) | 0 | 0 |
+| L, drag (line) | 0 | 0 |
+| P, a curved stroke (pen) | 0 | 0 |
+| T, click, type "Hello", Escape | 0 | 0 |
+| L, three clicks with moves between, Escape (line point by point) | 0 | 0 |
+| rectangle, click empty canvas, click its edge (select) | 0 | 0 |
+| rectangle, drag its edge (move) | 0 | 0 |
+| rectangle, drag its bottom-right handle (resize) | 0 | 0 |
+| rectangle, Delete | 0 | 0 |
+| two rectangles, a box drag around both | 0 | 0 |
+| rectangle, E, drag across its edge (erase) | 0 | 0 |
+| rectangle, H, drag (pan) | 0 | 0 |
+| Q, two rectangles (tool stays rectangle) | 0 | 0 |
+| click the Diamond button, drag | 0 | 0 |
+| rectangle, Escape | 0 | 0 |
+| two rectangles, Cmd+Z | 0 | 0 |
+| rectangle, Cmd+Z, Shift+Cmd+Z | 0 | 0 |
+
+The chosen toolbar button matched after each input. The migrator's drawing journey (PR #772, branch
+`check/drawing-journey`, run unmodified from its own worktree with `check --only drawing --no-cache`: click Rectangle,
+drag (384,240) to (624,400)) reports `"verdict": "same", "differs": 0`; on the first slice it reported 0.2%.
+
+**What still differs or is missing.** Screenshots of both pages show the canvases the same and these differences: the
+original opens its properties panel (stroke, background, sloppiness, layers, actions) for a selection; the port shows
+none. The hint line under the toolbar keeps its first text on the port; the original changes it with the tool and the
+selection. On the port the Undo and Redo buttons are enabled when they should be but keep their disabled look: the cut
+stylesheet holds only the rules the captured first screen matched. Nothing is saved, so a reload empties the port's
+canvas (the original keeps the drawing in local storage). Not ported, or not checked, yet: editing a line's points and its midpoint
+handles (the line editor's pointer down), rotation by its handle (drawn, and routed through the same `transformElements`
+call as resizing, but untested), arrow labels and binding to shapes beyond what the engine's binding call does
+on its own, snapping, grid, frames, groups, image, sticky note, laser, lasso, double-click to edit text, text inside
+shapes, copy and paste, alt-drag duplicate, context menu, zoom and scroll by wheel, menus, theme, the eraser's own
+cursor (the port shows a crosshair), and touch and pen input.
+
+## 2026-12-02: the drawing kept across a reload, zoom and scroll, the theme, and the live toolbar states
+
+**What works now.** The drawing survives a reload: every update is saved to local storage under the original's keys,
+300 ms after the last change as `LocalData.save` debounces it, skipped while the page is hidden and flushed on blur,
+hide and unload; a reload restores elements, scroll, zoom, the active tool and the theme. The wheel scrolls the canvas,
+Shift+wheel scrolls it sideways, Ctrl/Cmd+wheel (Chromium's trackpad pinch) zooms around the pointer, and Cmd/Ctrl
+with `+`, `-` and `0` (or Shift with them) zoom in, out and back to 100% around the canvas middle; the footer's zoom
+button shows the percentage. Alt+Shift+D switches between light and dark: the canvas is drawn in the dark theme, the
+editor gets `theme--dark`, the app theme is stored in `excalidraw-theme`, and a reload comes back dark (the page's
+own head script then also sets `html.dark`). The Undo and Redo buttons now look enabled and disabled as their
+history allows, the hint line under the toolbar follows the tool and the selection, and the eraser has its own
+cursor. The tool's cursor is applied when the tool changes and a hover cursor (`move` over a selected shape) is kept
+across other updates, as `AppCursor` does.
+
+**How.** `deploy/excalidraw/vendor-engine.ts` now also copies `data/restore.ts`, `viewport.ts`, `shortcut.ts`,
+`components/App.viewport.ts`, `components/App.wheel.ts` and two files of the app itself,
+`excalidraw-app/app_constants.ts` (the storage keys and the 300 ms timeout) and `excalidraw-app/data/tabSync.ts`
+(the `version-*` timestamps): 199 files, still no React, react-dom, jotai or `.tsx`. `LocalData.ts` and
+`localStorage.ts` stay out (jotai, idb-keyval, and an import of `@excalidraw/excalidraw` itself), so their few lines
+of glue are in `parts/excalidraw/storage.ts`: `importFromLocalStorage` plus the restore that both the app and
+`App.initializeScene` run, and `saveDataStateToLocalStorage`, calling the engine's `restoreElements`,
+`restoreAppState`, `clearAppStateForLocalStorage`, `getNonDeletedElements`, `debounce` and `updateBrowserStateVersion`.
+Wheel and zoom are the engine's own classes: `parts/excalidraw/viewport.ts` gives the app view the few members
+`AppViewport` and `AppWheel` read (`setState` with an updater, `pan.isActive`, `resetShouldCacheIgnoreZoomDebounced`)
+and listens for `wheel` on the editor and the pointer on the document, as App.tsx does; the zoom keys run the zoom
+actions' `perform` (`getViewportForZoomWithScrollConstraints`, `getNormalizedZoom`). Safari's `gesture*` events are
+handled as App.tsx handles them, untested here. `theme.ts` is `actionToggleTheme` with the app's `onThemeChange`,
+`hints.ts` is `HintViewer`'s `getHints` for the states this editor has (calling the engine's `t` and
+`getShortcutKey`), `cursor.ts` is `AppCursor` (its memo, `set`, `applyEraser`). The editor also applies
+`componentDidUpdate`'s two state rules the storage shows (`exportWithDarkMode` follows the theme, an empty scene sets
+`showWelcomeScreen`), names the drawing `Untitled-<date>` as App's constructor does, and re-sends the pointer's
+position after a release as `AppCursor.refreshHover` does.
+
+The page shows these states by writing into the converted markup only, as the parts guard allows: attributes and
+classes on the elements convert wrote, and the `data` of their text nodes. The hint line was captured as text, key,
+text, key, text; a hint is written into those five nodes in order, a key it does not need is hidden, a third key
+stays as text in the last node (only the text-editing hint has three), and no hint hides the line.
+
+**The Undo and Redo look was not the stylesheet.** The previous section blamed the cut stylesheet. The disabled
+rules were kept (`.excalidraw .ToolIcon .ToolIcon__icon[aria-disabled=true]` and the `:disabled` ones); `ToolButton`
+also sets `aria-disabled` on the button's icon, and the port toggled only the button's `disabled`. It now sets both.
+
+**The stylesheet does drop every rule for a state that appears only after interaction.** In `src/convert/used-css.ts`,
+`usedStylesheets` gathers the class words of the page module, the Document and everything under `lib/` (`classTokens`
+and `classFacts`), and `usedCss`/`usedLeaf` keep a style rule only if `possible` finds every class and id of one of
+its selectors among them. A class React adds at run time, after a click or a scroll, is in neither the captured
+markup nor the port's code, so its rules are cut: on this page all of `.excalidraw.theme--dark ...` (the cut sheet
+was 101 kB of 423), the properties panel, the context menu, `.scroll-back-to-content`'s own rules and the phone
+layout's `excalidraw--mobile`. A part that names a class keeps its rules (once `theme.ts` named `theme--dark` the cut
+sheet grew to 118 kB and the dark toolbar matches the original), but an element that is not in the markup at all
+(the scroll-back button, the properties panel) has no node to show. The fix belongs in convert, as its own change:
+take the class words of what the reveal stage captures (PR #771 now captures the menus) and the old source's class
+names for the components it maps, not only the first screen's markup.
+
+**Proof.** The same Playwright input on the original (port 4560) and the port (4561) at 1280x800, device scale 1,
+with `Date`, `Math.random` and `crypto.getRandomValues` frozen the same way on both pages; the canvases read as PNGs,
+crops as screenshots, pixelmatch with threshold 0.1 (1,024,000 pixels per canvas). The "page" column is the whole
+window; I looked at each of its difference images.
+
+| Input | Static | Interactive | Crops | Local storage | What differs visibly |
+| --- | --- | --- | --- | --- | --- |
+| rectangle, ellipse, pen stroke; wait | 0 | 0 | | same keys; `excalidraw-state`, `excalidraw-theme`, both `version-*` equal byte for byte; `excalidraw` differs only in the three element ids | properties panel (port has none) |
+| the same, reloaded | 0 | 0 | | as above | properties panel; cursor the same before and after a pointer move |
+| rectangle, Ctrl+wheel up x3 at (300,200) | 0 | 0 | zoom button 0 (144%) | | properties panel |
+| then Cmd+wheel down 250 at (900,600) | 0 | 0 | zoom button 0 | | properties panel |
+| rectangle, Cmd+= twice / Cmd+- three times / Shift+0 | 0 / 0 / 0 | 0 / 0 / 0 | zoom button 0 each | | properties panel |
+| then Cmd+=, reload | 0 | 0 | | element ids only | properties panel |
+| rectangle, wheel (120,200), Shift+wheel 150 | 0 | 0 | | | properties panel |
+| the same, reloaded | 0 | 0 | | element ids only | properties panel |
+| rectangle, Escape, Alt+Shift+D | 0 | 0 | toolbar 0, footer 0 | element ids only | none (window 0) |
+| dark, reloaded | 0 | 0 | toolbar 0, footer 64 | | the original shows a dot on the Minimap button after the reload |
+| Alt+Shift+D again | 0 | 0 | | element ids only | 16 pixels |
+| first screen | | | footer 0, hint 0 | | none |
+| R, A, L, P, T, E, H (each) | | | hint 0 each | | properties panel for R, A, L, P, T; none for E, H |
+| rectangle drawn / then Cmd+Z | | | footer (Undo, Redo) 0, hint 0 / 0, 0 | | properties panel / none |
+
+The element ids differ because ids are nanoids drawn from `crypto.getRandomValues`, and the original draws two
+21-character ids at load before the first element: counted by wrapping that function, the original page calls it
+twice from its own bundle, through nanoid with 21 characters. The two ids the upstream source creates at load are
+`App`'s editor id (`App.tsx:830`) and `TTDContext`'s default id (`TTDContext.tsx:14`); which call is which was not
+traced. The port draws neither (its editor id is in the captured markup). Every other call comes from the analytics
+script on both pages. The cursor matched in every step above.
+
+The migrator's drawing check, from the port folder with the PR #772 worktree's CLI (`check --old
+http://127.0.0.1:4560 --new http://127.0.0.1:4561 --route / --only drawing --no-cache`): `pass`, `"verdict": "same",
+"differs": 0`. Build exit 0; the build guard finds no framework runtime in 56 files.
+
+**Still missing, most important first.** The properties panel (stroke, background, width, style, sloppiness, edges,
+opacity, layers, actions), shown for every selection and drawing tool. The main menu and the zoom menu: the theme
+switch in the menu, Zoom in/out/Reset and Zoom to fit as menu items, Preferences, Export, Open, Clear canvas; PR #771
+captures the menus, and this branch still has to take main and convert again (it waits for #772). The
+scroll-back-to-content button: the port scrolls and zooms as the original does but has no element to show when
+everything is off screen. Tab sync (`syncData` on focus and visibility: another tab's newer save is not loaded),
+images and their file storage, the `i18nextLng` key the language detector writes, Space+drag and wheel-button panning,
+the held-Alt hint, touch and pen input, Safari's pinch (handled, not tested). Everything listed as missing in the
+previous section that is not named here is still missing.
+
+## 2026-12-02: main merged, `/` converted with reveals, the menus wired; the properties panel cannot be captured yet
+
+**Main and the conversion.** The branch took `origin/main` twice (PR #771, then PR #772 at `2028b1d8`), with no
+conflicts. `/` was converted again without `--no-reveal`, and the capture no longer fails: #771 records the tool
+palette as one single-choice group (`rg2`, eleven buttons), so the page now holds the chosen tool, the lock (`tg0`)
+and the minimap toggle (`tg1`) in Markless state. The convert output:
+
+```
+revealed 1/1 / (3 controls)
+toggles 1/1 / (3 groups)
+layers: 4 distinct, each compiled once; 0 on every page; 1 served as files and mounted on use
+2 revealed contents not placed (no Markless state drives them yet): radix-:rm:: its control is not on the converted page; radix-:ro:: content shown inside the page by a control no Markless state drives yet
+stylesheets: each page links only the rules its markup can match, 2 cut sheets (127 of 423 kB across the pages)
+```
+
+What it captured:
+
+| Layer | What | Items |
+| --- | --- | --- |
+| served file (`public/_converted/layers/73533abbcaa0594c/`, 23 kB) | main menu | Open, Save to..., Export image..., Live collaboration..., Command palette, Find on canvas, Help, Reset the canvas, Excalidraw+, GitHub, Follow us, Discord chat, Sign up, Preferences, Theme (light, dark, system), the language list, Canvas background (five swatches and the custom colour button) |
+| `layer-3` | Preferences submenu | Select on (Wrap, Overlap), Input (Trackpad, Mouse), Tool lock, Snap to objects, Toggle grid, Zen mode, View mode, Minimap, Canvas & Shape properties, Arrow binding, Snap to midpoints, Toolbar hints |
+| `layer-2` | zoom menu | Zoom in, Zoom out, Zoom to fit, Zoom to selection, Reset zoom |
+| `layer-1` | More tools | Insert image, Frame tool, Web Embed, Draw to shape, Laser pointer, Bucket fill, Lasso selection; Generate: Text to diagram, Mermaid to Excalidraw, Wireframe to code |
+
+The toggle capture skipped one control (`button||#5: after its first use a click on it lands on svg on the
+original`). The two contents not placed: `radix-:rm:` is the Preferences submenu as the main menu's sub-trigger
+reveals it, and that trigger lives in the served file, not on the page (the nested capture `radix-:r4:-sub-0` still
+became `layer-3`); `radix-:ro:` is the canvas background's colour picker popover, opened by a button inside the main
+menu. `src/convert/index.ts` puts it in neither the in-place branch nor the layer branch of the reveal placement
+(`unplaced.push(... no Markless state drives yet)`), so the custom colour picker is missing.
+
+Not captured: every dialog a menu item opens (Help, the Reset the canvas confirmation, Save to's export dialog,
+Export image, Command palette, the Find on canvas sidebar, Live collaboration). `src/convert/reveal.ts` `candidates`
+takes only controls ARIA marks as revealing (`aria-expanded`, `aria-haspopup`), and `captureNestedReveals` descends
+only into in-place reveals; a menu item that opens a dialog carries no such mark. `lib/site/controls.json` can list
+controls convert should also use, but only controls on the loaded page (the footer's Help button and the welcome
+screen's Open and Help could be listed; not done here).
+
+**The properties panel cannot be captured by convert.** It exists in the original only after a shape tool is chosen
+or an element is selected: choosing Rectangle inserts the whole panel (stroke and background swatches, stroke width,
+stroke style, sloppiness, edges, opacity, layers; 12.5 kB of markup) as the first child of
+`.selected-shape-actions-container`, which is empty at load (measured with a Playwright run on the original). The
+tool palette is exactly the control that reveals it, and #771 now records that palette, but its dependents are only
+the canvas (its cursor style per tool). The reason is in `src/convert/toggles.ts`: `snapshot` records, for every
+element present at load, its own attributes and its own text nodes, not its children; `dependentsOf` finds the
+elements whose snapshot differs between choices. Inserting a child changes neither, so the container is never a
+dependent and `dependentMarkup` never records its inner markup. The fix is a convert change: count an element's
+child elements (their tags in order) in `snapshot`, so the container becomes a dependent of the tool group and each
+tool's panel is recorded as one of its states. The panel a canvas selection opens (no tool chosen, an element
+clicked) needs a capture that draws and selects, which convert does not have at all. Per the task's rule, the panel
+was not written by hand, so the properties (stroke, background, fill, width, style, sloppiness, edges, opacity,
+layers, fonts, arrowheads, the actions row) are not in this change.
+
+**The menus.** Convert did not bind the Radix menu port to the editor's menu buttons, because its usage resolver
+(`src/convert/usage.ts` `usageResolver`) reads the app's own imports, and the `radix-ui` imports are inside
+`packages/excalidraw/components/dropdownMenu/`. The site names the port in `lib/site/parts.ts`, after the editor's
+part, and the editor gives its three menu buttons the port's part name (`data-mm-part="dropdown-menu-trigger"`, the
+attribute convert writes on a trigger it binds). The menus then open and close as the port does, and
+`parts/excalidraw/menus.ts` runs their items:
+
+- the zoom menu: Zoom in, Zoom out and Reset zoom as the keys do, Zoom to fit and Zoom to selection as
+  `actionZoomToFit` and `actionZoomToFitSelectionInViewport` perform them (the engine's `zoomToFitBounds` and
+  `constrainScrollState`; Shift+1 and Shift+2 too);
+- the main menu's theme row: excalidraw-app's `onThemeChange` (light, dark, or system, which follows the colour
+  scheme while chosen) and the canvas background swatches (`actionChangeViewBackgroundColor`, captured at once);
+- Preferences: Select on and Input set `boxSelectionMode` and `inputDevice` as the menu's `setAppState` does; Tool lock
+  is `App.toggleLock`; Snap to objects, Toggle grid, Arrow binding, Snap to midpoints and Toolbar hints run
+  Excalidraw's own actions, vendored (below), with their keys (Alt+S, Cmd+'). These keep the menu open, as their
+  `onSelect` prevents the close. The grid now also snaps drawing, resizing and line points as App.tsx's
+  `getEffectiveGridSize` does (none while Cmd/Ctrl is held).
+- What each menu shows of the state (the radio rows, the active swatch, the Preferences checks) is written into the
+  captured nodes. A check captured off (Tool lock, Snap to objects, Toggle grid) has no check icon on the page, so it
+  cannot be shown on; one captured on (Arrow binding, Snap to midpoints, Toolbar hints) is hidden when turned off.
+
+Left inert: Open, Save to..., Export image..., Command palette, Find on canvas, Help, Reset the canvas (their dialogs
+or the file picker are not captured), Live collaboration (out of scope), the language list (the page's text is
+captured in English), the custom background colour (popover not placed), Zen mode, View mode, Minimap and Canvas &
+Shape properties (each changes the editor's layout, which the port does not render), and every More tools item
+(frame, laser, lasso, embed, image, draw to shape, bucket fill, and the AI items, out of scope): none is cheap.
+
+**The menus are not drawn as the original's.** The zoom menu, More tools and the main menu are rendered in place in
+the original, inside `.excalidraw ... .dropdown-menu-event-wrapper`, not portaled. The reveal placement in
+`src/convert/index.ts` ("A Radix menu's popper not portaled ... is fixed wherever it mounts: a layer") makes them
+layers at the end of the body. There the stylesheet's rules (`.excalidraw .dropdown-menu .dropdown-menu-item-base`
+and the rest, all kept in the cut sheet) match nothing, and the layer (`z-index: auto`) paints beneath the static
+canvas, which ignores the pointer. The zoom menu opens invisibly yet takes clicks; the main menu opens unstyled,
+8,000 px tall, its items below the window. Tried and dropped: the class `excalidraw` on the body breaks the page's
+layout, and on the layer wrapper it shows every hidden layer (`.excalidraw { display: flex }` beats `[hidden]`). The
+fix belongs in convert: keep an unportaled popper inside its trigger's ancestors, or keep their classes on the layer.
+No CSS was copied.
+
+**Markless now owns the toolbar's look.** Since the palette is Markless state, the editor tells it of every tool or
+lock change from a key or a release (an `mmset` event on each button whose pressed state changes, the event the
+form-library part uses), so a click and a key agree, and the lock's icon now switches as the original's does. The
+palette's dependent is the interactive canvas's whole `style` as captured at 1280x800, so choosing a tool rewrote the
+canvas's CSS size to 1280x800 at any window size; the editor writes its size and cursor back on the next frame. That
+is a convert gap too: `dependentMarkup` records attributes whole, so a size the page's script set is recorded as a
+tool's state.
+
+**Vendored.** `deploy/excalidraw/vendor-engine.ts` now also takes `actions/actionToggleGridMode.tsx`,
+`actionToggleObjectsSnapMode.tsx`, `actionToggleArrowBinding.tsx`, `actionToggleMidpointSnapping.tsx` and
+`actionToggleShowHints.tsx` (their files hold no JSX; `register.ts` comes with them), byte for byte. Three of them
+import an icon from `components/icons.tsx` for the React menus; that file is replaced by a stand-in
+(`vendor-shims/icons.ts`, the three icon names as `null`), listed in `SOURCE.json` under `replaced`. esbuild now
+compiles with `jsx: 'automatic'`, so any JSX that reaches the graph pulls in `react/jsx-runtime` and fails the
+framework check; a `.tsx` file is accepted only as one of those entries or as a replaced file. 206 files, still no
+React, react-dom or jotai. The engine module also exports `zoomToFitBounds`, `constrainScrollState` and
+`resolveInputDevice`.
+
+**Proof.** The same Playwright input on the original (4560) and the port (4561) at 1280x800, with `Date.now`,
+`Math.random` and `crypto.getRandomValues` frozen the same way; canvases read as PNGs and compared with pixelmatch
+(threshold 0.1, 1,024,000 pixels each); crops are element screenshots. In the port's main menu and Preferences the
+items lie outside the window or under the canvas, so the harness pressed them with a click event where a real click
+could not reach (marked "event"). I looked at every difference image.
+
+| Input | Static | Interactive | Crops | Stored state | What differs visibly |
+| --- | --- | --- | --- | --- | --- |
+| rectangle, zoom menu, Zoom in | 0 | 0 | footer 0 | | properties panel |
+| rectangle, zoom menu, Zoom out | 0 | 0 | footer 0 | | properties panel |
+| rectangle, Cmd+=, zoom menu, Reset zoom | 0 | 0 | footer 0 | | properties panel |
+| rectangle, Escape, zoom menu, Zoom to fit | 0 | 0 | footer 179 | | the port's zoom button keeps a focus ring after the menu closes |
+| rectangle, Escape, Shift+1 | 0 | 0 | footer 0 | | none |
+| rectangle and ellipse selected, zoom menu, Zoom to selection | 2,950 | 1,258 | footer 179 | | the fit differs: the original keeps room for its properties panel (`AppViewport.getOffsets` measures it), the port has none; the same with Shift+2 |
+| rectangle, main menu, Dark (event), Escape | 0 | 0 | toolbar 0, footer 0 | `excalidraw-theme` dark on both | the menu button's outline after Escape (83 px) |
+| the same, then System (event) | 0 | 0 | toolbar 0 | `system` on both | the menu button's outline |
+| rectangle, main menu, swatch #fffce8 (event) | 0 | 0 | | `viewBackgroundColor` #fffce8 on both | the menu button's outline |
+| rectangle, Preferences, Toggle grid (event) | 0 | 0 | | `gridModeEnabled` true on both | the menu button's outline |
+| Cmd+', R, a drag off the grid (403,297 to 617,463) | 0 | 0 | | | properties panel |
+| Preferences, Toolbar hints (event), R | 0 | 0 | | the hint line hidden on both | properties panel |
+| Preferences, Tool lock (event), R, two drags | 0 | 0 | toolbar 0 (lock icon, rectangle kept) | | properties panel |
+| Alt+S, R, a drag | 0 | 0 | | `objectsSnapModeEnabled` true on both | properties panel |
+| Preferences, Select on: Overlap (event) | 0 | 0 | | `boxSelectionMode` overlap on both | the menu button's outline |
+| click Rectangle, drag; click Ellipse, drag; D, drag; click the lock | 0 | 0 | toolbar 0 | | properties panel |
+| each menu opened (main, zoom, More tools, Preferences) | 0 | 0 | | | the port's menus are not drawn as the original's (above) |
+| at 1000x700: click Rectangle; V; click Rectangle; click the lock | | | | | none: the interactive canvas stays 1000x700 px with the crosshair, Rectangle and the lock pressed on both |
+
+The migrator's drawing check, from the port folder with this branch's own CLI (`check --old http://127.0.0.1:4560
+--new http://127.0.0.1:4561 --route / --only drawing --no-cache`): `pass`, `"verdict": "same", "differs": 0`. Build
+exit 0; the build guard finds no framework runtime in 59 files.
+
+**Still missing, most important first.** The properties panel (needs the convert snapshot change above, then a
+capture of the panel a selection opens). The menus' look (needs convert to keep an unportaled popper where it was).
+The dialogs behind the main menu (Help, Reset the canvas, export, Find on canvas, command palette) and the custom
+colour picker (not captured or not placed). Then, from the previous section: scroll-back-to-content, tab sync, images,
+Space+drag panning, touch and pen input.
+
+## 2026-12-02: main merged with #773 and #774, the properties panel a tool shows is wired, and the menus open in place
+
+**Main and the conversion.** The branch took `origin/main` at #774 (`9333c757`) with no conflicts, and `/` was converted
+again from the port folder (`convert --old http://127.0.0.1:4560 --source ../../../mm-upstreams/excalidraw/excalidraw-app
+--ledger report`, the old app served on 4560). What changed in the written page:
+
+- The panel a drawing tool shows is in the page. `.selected-shape-actions-container` now holds one `@if` arm per tool
+  choice of the palette's state `rg2`: Rectangle and Diamond share one (Stroke, Background, Stroke width, Stroke style,
+  Sloppiness, Edges, Opacity, Layers), and Ellipse, Arrow (with Arrow type and Arrowheads), Line, Draw (with Pressure),
+  Text (Font family, Font size, Text align) and Sticky note each have their own.
+- The main menu, the zoom menu and More tools are written inside the editor, where the original mounts them (hidden
+  until opened), not as layers at the end of the body. They now open styled, topmost, in the original's boxes: the
+  main menu at (16, 60) 230 x 648 on both, the zoom menu at (16, 546) 213 x 194 on both, More tools at x 713 against
+  the original's 715. The Preferences submenu is still a layer at the end of the body. No menu is a served file any more.
+- The cut stylesheet keeps 150 of 423 kB (135 kB for the markup and code, 8 kB more for the phone capture, 7 kB more
+  for what the old page showed only after a use).
+
+**The panel's controls run Excalidraw's own property actions.** `parts/excalidraw/properties.ts` holds the `perform`
+of each action in `actions/actionProperties.tsx` as upstream writes it, with its `changeProperty`, `getFormValue` and
+`changeFontSize` helpers: stroke and background colour, fill style, stroke width, sloppiness, pressure, stroke style,
+opacity, font size (and its Cmd/Ctrl+Shift+< and > keys), text align, edges and arrow type. That file is a `.tsx`
+that imports React for its panels, so it cannot be vendored; the performs are copied out of it and call the engine for
+everything they do (`newElementWith`, `getColorUpdate`, `redrawTextBoundingBox`, `updateElbowArrowPoints` and the
+rest). Its colour targets file, `actions/colorTargets.ts`, holds no JSX and is vendored byte for byte (207 files, still
+no React, react-dom or jotai). A press in the panel is read as its PanelComponent's handler reads it: a colour swatch is
+the stroke or background action according to the picker it sits in (the trigger's `data-openpopup`), a radio is its
+group's option by position, the opacity slider is its value. The actions go through the same `runAction` as the
+menus (App's `syncActionResult`). On every repaint the panel shows the state as its PanelComponent renders it, by
+writing only attributes, classes and text into the captured nodes: the chosen swatch and option (`active`, `checked`),
+the trigger's `--swatch-color`, `is-transparent` and `has-outline`, the slider's value, `--range-progress` and bubble.
+The canvas background swatches in the main menu share the swatches' test id, so the menu's handler now leaves the
+panel's alone.
+
+**Proof.** `deploy/excalidraw/compare-panel.ts` runs the same input on the original (4560) and the port (4561) at
+1280x800, with `Date.now`, `Math.random` and `crypto.getRandomValues` frozen the same way, reads both canvases as PNGs
+and compares them with pixelmatch (threshold 0.1, 1,024,000 pixels each), compares the stored elements (ids aside) and
+saves a screenshot of each side under `~/reports/excalidraw-port/`. A control one page does not show is counted, and
+the journey goes on.
+
+| Input | Static | Interactive | Stored elements | Controls missing (original/port) |
+| --- | --- | --- | --- | --- |
+| Rectangle; red stroke, pink background, bold, dashed, architect, sharp, opacity 60 (panel open, nothing drawn) | 0 | 0 | same | 0/0 |
+| the same, then a drag | 0 | 0 | same | 0/0 |
+| Rectangle; blue stroke; drag | 0 | 0 | same | 0/0 |
+| Rectangle; thin; drag / dotted; drag / cartoonist; drag | 0 / 0 / 0 | 0 / 0 / 0 | same | 0/0 |
+| Rectangle; yellow background, opacity 30; drag | 0 | 0 | same | 0/0 |
+| Diamond; green stroke, yellow background, sharp; drag | 0 | 0 | same | 0/0 |
+| Ellipse; orange stroke, blue background, bold, dashed; drag | 0 | 0 | same | 0/0 |
+| Arrow; red stroke, sharp arrow type; drag | 0 | 0 | same | 0/0 |
+| Line; dashed, architect; drag | 0 | 0 | same | 0/0 |
+| Draw; blue stroke, constant pressure; a stroke | 0 | 0 | same | 0/0 |
+| Text; red, large, right aligned; click, type "Hello", Escape | 0 | 0 | `versionNonce` only | 0/0 |
+| Arrow; blue, elbow (panel open) / Text; very large, centred (panel open) | 0 / 0 | 0 / 0 | same | 0/0 |
+| Rectangle; red, bold; drag; Rectangle; drag (the second keeps the settings) | 0 | 0 | same | 0/0 |
+| Rectangle; red, pink, cross-hatch fill, ...; drag | 27,357 | 0 | differs | 0/1 |
+| Rectangle; blue background, solid fill; drag | 390 | 0 | differs | 0/1 |
+| Rectangle; green background, hachure fill; drag | 31,564 | 0 | differs | 0/1 |
+
+The three red rows are the Fill row: the original inserts it into the panel only once a background other than
+transparent is chosen, a change inside the inserted panel that convert does not record, so the port has no Fill
+buttons and draws with the default solid fill. The text's `versionNonce` differs because the port's reduced text box
+mutates the element a different number of times; the pixels are the same. Screenshots of the open Rectangle panel
+show the two pages alike apart from the missing Fill row. Each journey also ran original against original: 0 pixels
+and the same stored elements every time, so the original is deterministic under this input.
+
+The migrator's drawing check (`check --only drawing --no-cache` from the port folder): `"verdict": "same",
+"differs": 0`. Build exit 0; the build guard finds no framework runtime in 58 files.
+
+**Not wired yet.** The colour picker's popover (the swatch beside the five picks), the arrowhead pickers and the font
+picker are popovers inside the panel that convert does not capture (nested reveals). The font family buttons need the
+other fonts (Nunito, Lilita One, Comic Shanns), which the port does not load, so they stay inert. Layers act on a
+selection, which the tool's panel never has. The panel for a selected element is not captured yet.
+
+## 2026-12-03: declared states (#776): the panel for a selected shape, Layers and Actions, and the Help and Export image dialogs
+
+**Main and the states.** The branch took `origin/main` at #776 (`4ba56465`). `examples/excalidraw-markless/lib/site/states.json`
+declares seven page states only scripted input reaches, each with the steps convert replays on the original: a shape
+drawn and left selected (`rectangle-selected`, `diamond-selected`, `ellipse-selected`, `arrow-selected`,
+`line-selected`: click the tool's button, drag from (300, 450) to (500, 600)), and two dialogs opened from the main
+menu (`help-open`, `export-image-open`). Convert reports each one: 8, 8, 8, 8 and 7 changes in the page for the
+selections, and one dialog added after the page root for each dialog. A pen stroke was tried as an eighth state and
+dropped: the pen stays chosen after a stroke and leaves nothing selected, so that state is the Draw tool's own panel,
+which the palette state already holds. Each state is `state(false)` in the page (`ds0` to `ds6` in declaration order);
+the selection panels are `@if (dsN)` arms of `.selected-shape-actions-container`, the welcome screen and the hint line
+follow them, and the two dialogs are written after the page root.
+
+**What the editor does with them.** On every repaint the editor works out the state the page should show and tells the
+page with an `mmstate` event from inside the editor (`showDeclared` in `parts/excalidraw/state.ts`): the selection
+state of the selected elements' one type while `showSelectedShapeActions` (the engine's own test) says the panel is
+shown for a selection, and none for a tool, a mixed selection or no selection. The selection panel's controls are the
+same captured controls as a tool's, so the same code runs them; with a selection, `changeProperty` changes the selected
+elements and the panel shows their common value (`getFormValue`). New in the panel:
+
+- Layers: `actionZindex.tsx`'s four performs (`moveAllLeft`, `moveOneLeft`, `moveOneRight`, `moveAllRight`), copied
+  out because the file renders buttons in JSX, with their keys (Cmd/Ctrl with `[` and `]`, plus Alt on macOS or Shift
+  elsewhere for the ends).
+- Actions: Duplicate is `actionDuplicateSelection`'s perform (`duplicateElements`, `syncMovedIndices`,
+  `getSelectionStateForElements`, with Cmd/Ctrl+D), without the host's `onDuplicate`, font loading and list markers,
+  which this editor has none of. `components/App.selection.ts` is vendored for it (its only import of `App` is a type,
+  so no React): 208 files. Delete runs the same deletion as the Delete key. The link button is inert.
+
+The Help dialog and the Export image dialog open from their main menu items, the footer's Help button, `?` and
+Cmd/Ctrl+Shift+E (App's `onKeyDown`), and close on Escape or a press on the backdrop, as Modal and Dialog do; on open
+the focus moves to the dialog's second focusable element (Dialog's effect), and goes back on close. Inside Export
+image nothing works yet: the preview canvas is empty and the switches and export buttons are inert.
+
+The hint line in a selection state is written by the page itself (the states record it, keys boxed); the editor's hint
+code now leaves a line alone when it already reads as the hint. Before, it wrote the text into the wrong nodes for a
+line that starts with a key, and the second key lost its box.
+
+**Proof.** `deploy/excalidraw/compare-panel.ts`, as above (original on 4560, port on 4561, clock and random numbers
+frozen the same way, 1,024,000 pixels per canvas, threshold 0.1):
+
+| Input | Static | Interactive | Stored elements | Controls missing (original/port) |
+| --- | --- | --- | --- | --- |
+| rectangle drawn; then red stroke, blue background, bold, dotted from the selection panel | 0 | 0 | same | 0/0 |
+| rectangle drawn; then cartoonist, sharp, opacity 50 | 0 | 0 | same | 0/0 |
+| diamond drawn; then green background | 0 | 0 | same | 0/0 |
+| ellipse drawn; then architect, dashed | 0 | 0 | same | 0/0 |
+| arrow drawn; then elbow arrow type | 0 | 0 | same | 0/0 |
+| line drawn; then blue stroke, bold | 0 | 0 | same | 0/0 |
+| two filled rectangles; the second sent to back / sent backward | 0 / 0 | 0 / 0 | same | 0/0 |
+| rectangle drawn; Duplicate / Delete from the panel | 0 / 0 | 0 / 0 | same | 0/0 |
+| Help from the main menu / then Escape / `?` then a press on the backdrop | 0 / 0 / 0 | 0 / 0 / 0 | same | 0/0 |
+| Export image from the main menu | 0 | 0 | same | 0/0 |
+
+Cartoonist on a selected shape draws a new seed from the shared random stream (`randomInteger` in `changeSloppiness`),
+so a 0 there also says the port draws from that stream in the same order as the original. The tool-panel journeys of
+the previous section were run again in the same pass and gave the same numbers. Screenshots of the selected
+rectangle's panel and of the Help dialog show the two pages alike, focus ring on "Read our blog" included; the
+selection panel misses the Fill row, as the tool panel does.
+
+**Still missing, most important first.**
+
+1. The Fill row (hachure, cross-hatch, solid). The original adds it to the panel once the background is not
+   transparent, a change inside the inserted panel that convert does not record as its own state. Gap in
+   `src/convert/toggles.ts` and `src/convert/declared-states.ts`: a change a control inside an inserted arm makes to
+   that arm is not captured (the panel's children are recorded once per tool state). A declared state could reach it
+   (choose Rectangle, pick a background) but would then be a second, separate panel arm; the clean fix is in convert.
+2. Popovers inside the panel: the colour picker (the swatch after the five picks), the arrowhead pickers, the font
+   picker. Nested reveals inside an inserted arm (T015's area: `src/convert/reveal.ts` `captureNestedReveals`).
+3. The panel for a text element, for a mixed selection and for a group; Align and Distribute for several elements. Each
+   needs a declared state of its own (text needs a step that types into the editor's text box).
+4. Font family (needs the other font families loaded), the link button (a dialog of its own), and everything inside
+   Export image (the preview is the engine's `exportToCanvas`, the buttons write files).
+5. The Preferences submenu still opens as a layer at the end of the body, and the Radix menu port is still bound by the
+   editor giving the triggers its part name (`src/convert/usage.ts` `usageResolver` does not read workspace packages);
+   both are T015's.
+
+## 2026-12-03: main merged with #775; the menus are the Radix port's, and the canvas background picker works
+
+**Main and the conversion.** The branch took `origin/main` at #775 (`58f80d79`). `usage` ran again before `convert`
+(`usage --old http://127.0.0.1:4560 --source ../../../mm-upstreams/excalidraw/excalidraw-app`), and with it convert now
+reads the imports of the workspace packages the app consumes, so it binds the editor's menus to their parts by
+itself: the main menu, More tools and zoom triggers carry `data-mm-part="dropdown-menu-trigger"` and the page's
+registry loads `radix/dropdown-menu`, `radix/popover` and `toggle`. The Preferences submenu is written inside the
+main menu, after its trigger, and the canvas background colour picker's popover is captured (its trigger
+`button[aria-label="Canvas background"]` is a `popover-trigger`) and written last in the editor's container. Convert
+reports no unplaced reveals and no layers at the end of the body any more.
+
+**What the port dropped.** The editor no longer gives the menu buttons the port's part name, and `lib/site/parts.ts`
+no longer lists the menu port by hand; `parts/excalidraw/menus.ts` keeps only what maps menu items to the editor's
+actions and what the menus show of the state.
+
+**What it added.** The canvas background popover's hex input runs ColorInput's `changeColor`: a value the engine's
+`normalizeInputColor` accepts is applied as `actionChangeViewBackgroundColor` does, anything else marks the input
+(`aria-invalid`, `has-error` on its label; ColorInput's error text is a node the capture does not hold). The input
+shows the current colour without its hash while it is not being typed in.
+
+**Proof.** `compare-panel.ts` now runs 40 journeys; with the new menus 35 match exactly (both canvases 0 pixels,
+same stored elements), including:
+
+| Input | Static | Interactive | Stored elements |
+| --- | --- | --- | --- |
+| main menu open; Preferences submenu open; More tools open | 0 | 0 | same |
+| canvas background picker open (screenshot identical, hex `ffffff`) | 0 | 0 | same |
+| canvas background typed as `ffd8a8`, Escape twice, a rectangle | 0 | 0 | same |
+| zoom menu, Zoom in, a rectangle | 0 | 0 | same |
+
+The five that differ: the three Fill-row journeys and the text's `versionNonce`, as before, and **Preferences, Toggle
+grid, then a rectangle** (22,336 and 2,478 pixels: the port has no grid). Pressing a Preferences item with the mouse
+closes the submenu on pointer down, so the click lands on the page. The cause is in `parts/radix/dropdown-menu.ts`
+`focusin`: "focus moving in a menu closes each open submenu it is not in" tests `layer.content.contains(target)`,
+which is now true for an item of the submenu, since #775 writes the submenu inside the main menu's content; the
+submenu's own content should be excluded. The editor's handler for the item is unchanged and works when the item
+gets its click (`element.click()` turns the grid on). Another worker owns that file, so it was not changed here; the
+keyboard shortcuts (Cmd/Ctrl+' for the grid, Alt+S for snapping) still work.
+
+The drawing check (`check --only drawing --no-cache`): `"verdict": "same", "differs": 0`. Build exit 0; the build
+guard finds no framework runtime in 55 files.
+
+**Popovers in the properties panel are still not captured.** The stroke and background colour pickers (the swatch
+after the five picks, `data-openpopup="elementStroke"` and `"elementBackground"`), the two arrowhead pickers and the
+font picker have no `data-mm-part` and no captured content. Their triggers exist only inside an arm of a tool or
+declared state (`@if (rg2 === ...)`, `@if (dsN)`); convert's reveal pass (`src/convert/reveal.ts` `candidates`, run on
+the page as loaded) never sees them, and #775's nested capture descends only into reveals written in place. Capturing
+them needs the reveal pass to run inside each toggle state and declared state, on the controls that state added.
+
+## 2026-12-03: check on `/` section by section, and the panels, dialogs and editing that were still inert
+
+**What check says, one section at a time.** The full check on `/` takes over two hours, most of it the slow-network
+timing, so it ran in sections, each through the machine's job queue, on the port as it stood at `4b5101a9` (original
+on 4560, port on 4561, the same `--block` list as above). Every section is a partial run (`--route /`), so none is an
+overall green.
+
+| Section | Command (after `check ... --route /`) | Verdict | Time |
+| --- | --- | --- | --- |
+| Drawing | `--only drawing --no-cache` | pass: `"verdict": "same", "differs": 0` | 11 s |
+| Embeds | `--only embeds` | pass | about 1 min once admitted |
+| Coverage | `--only coverage` | 4 of 4 old routes present | 1 s |
+| Widget probes | `--only probes` | fail: 35 differences (behaviour 9, css 16, a11y 5, rendered 5) | 2 min |
+| Everything else but load | `--no-load --no-slow-network --no-probes --no-embeds --no-psi --no-waste --no-nav-timing` | fail: 822 differences | 29 min |
+| Page load and slow network | not run again | (the first pass: score 55 -> 99; 115 min for the slow network) | |
+
+The 822 differences of the long section, by dimension: behaviour 676, css 52, rendered 40, a11y 28, motion 21,
+visual 2, responsiveness 2, i18n 1. http, auth, seo, assets, network, data and weight pass. JS on the wire 1,940 kB ->
+339 kB, run at load 560 kB -> 214 kB. What they are, largest first:
+
+1. **The language picker (200 behaviour differences).** Choosing "id-ID" redraws the whole interface in Indonesian on
+   the original; the port has one language. The page's text comes from the capture, so a second language needs its own
+   capture per locale (a convert question, not a port fix).
+2. **Taps on phones (154).** Every toolbar button answers a mouse click but not a tap on the iPhone and Android rows,
+   and the 390 px layout differs (40 rendered differences, all on the phone): Excalidraw draws a different interface
+   for a phone (its `formFactor`), and convert captured the desktop one. The phone capture and pointer type are the
+   gap; the port's toolbar handler is `click`.
+3. **Popovers inside the panel (about 120: Stroke, Background, arrowheads, font picker, Text color).** Not captured
+   yet; another worker owns this in convert.
+4. **Live collaboration, Library (about 50).** The collaboration dialog and the library sidebar open on the original;
+   both need backends this port blocks, and neither was declared as a state.
+5. **Focus.** The original focuses the editor's container on load and after a tool is chosen (App's `focusContainer`);
+   the port left focus on the body. Fixed below.
+6. **Menus open modal (the zoom menu's probes: `aria-hidden` on the rest of the page).** `parts/radix/dropdown-menu.ts`,
+   another worker's.
+7. **css: the 450 px and 380 px breakpoints, `unicode-bidi` on `html`, the Excalidraw+ link 18 px to the right at
+   1440 px.** The desktop screenshot at 1280 px is the same on both; the two visual differences are the phone and the
+   450 px width. The welcome screen draws in Excalifont on both in this run (no serif fallback seen).
+8. **motion (21):** the Help, Save to and Live collaboration dialogs fade in on the original
+   (`Modal__content_fade-in`, `Modal__background__fade-in`) and appear at once on the port: the dialogs are declared
+   states, which mount without their entry animation.
+9. **responsiveness (2):** the first press of Text and Eraser on a phone at 4x CPU, 40 ms -> 60 ms and 33 ms -> 59 ms.
+
+**New declared states.** `lib/site/states.json` now declares 15 states; convert reports each:
+
+| State | Steps replayed on the original | What convert recorded |
+| --- | --- | --- |
+| `text-selected` | Text, a click at (500, 400), type "Hello" into the text box, Escape | 8 changes (the text's panel) |
+| `shapes-selected` | a rectangle, an ellipse and a diamond, then a box around all three | 7 changes (Align, Distribute, Group) |
+| `link-open` | a rectangle, then Add link | 9 changes (the link editor) |
+| `reset-canvas-open` | main menu, Reset the canvas | the confirmation, after the page root |
+| `save-to-open` | main menu, Save to... | the Save to dialog, after the page root |
+| `command-palette-open` | main menu, Command palette | the palette, after the page root |
+| `find-on-canvas-open` | main menu, Find on canvas | 2 changes (the docked search sidebar) |
+| `scrolled-away` | a rectangle, the hand tool, a drag of 1,100 px | 9 changes (Scroll back to content) |
+
+One `shapes-selected` arm serves every selection of several rectangles, diamonds or ellipses and every group of them:
+the panel's Align, Distribute, Group and Ungroup buttons are in it, and their `hidden` follows each action's predicate
+(IconButton's `hidden` and its classes), as on the original. A selection that mixes shapes with lines, arrows or text
+shows no panel (not declared).
+
+**What the editor does with them.**
+
+- `parts/excalidraw/arrange.ts`: the performs and keys of `actionAlign.tsx` (six alignments, Cmd/Ctrl+Shift with an
+  arrow), `actionDistribute.tsx` (Alt+H, Alt+V) and `actionGroup.tsx` (group, ungroup, Cmd/Ctrl+G and Shift), copied out
+  because the files render buttons in JSX. A press or a box now selects whole groups
+  (`getSelectionStateForElements`, `selectGroupsForSelectedElements` from the vendored `App.selection.ts`).
+- The panel stays through a drag of the selection, as LayerUI keeps it (`showSelectedShapeActions` decides alone).
+- `parts/excalidraw/hyperlink.ts`: actionLink (the panel's Add link and Cmd/Ctrl+K) opens the link editor over the
+  element where `getCoordsForPopover` puts it, with the input focused and selected; Enter or Escape stores the
+  normalized link (`handleSubmit`) and closes it. The editor's info view, shown after a submit on the original, was not
+  captured, so the port closes the popup there.
+- `parts/excalidraw/dialogs.ts`: Save to, Command palette (also Cmd/Ctrl+/ and Cmd/Ctrl+Shift+P) and Reset the canvas
+  (also Cmd/Ctrl+Delete) open and close like Help; the confirmation's Confirm runs `actionClearCanvas`'s perform, Cancel
+  closes. Find on canvas opens the docked sidebar on its search tab with the input focused; its close button closes it.
+- `parts/excalidraw/clipboard.ts`: copy, cut and paste of elements: App.clipboard's `onCopy`, `onCut` and
+  `pasteFromClipboard`, `actionCut`'s keyTest (Cmd/Ctrl+X goes through the system clipboard, not the cut event, as on
+  the original), and `addElementsFromPasteOrLibrary` with `duplicateAtSceneCoords`. `clipboard.ts` itself cannot be
+  vendored: through `data/blob.ts` it reaches `data/image.ts`, whose `png-chunks-encode` uses `crc-32`, and Markless's
+  browser build rejects `crc-32`'s guarded `Buffer` (`MARKLESS_NODE_IN_BROWSER`). Its element functions
+  (`serializeAsClipboardJSON`, `copyTextToSystemClipboard`, `parseClipboard`'s JSON branch) are copied out instead.
+  Pasting plain text as a text element, images and embeds are not ported.
+- `parts/excalidraw/storage.ts`: excalidraw-app's `syncData`: when the tab is shown or focused and another tab saved
+  later (`isBrowserStorageStateNewer`), its scene replaces this one, not recorded for undo.
+- Scroll back to content: componentDidUpdate's `scrolledOutside` (nothing in view though something could be) shows the
+  button; a press runs `getScrollToContentState`.
+- Focus: the container is focused once the editor starts (the app mounts with `autoFocus`) and after a tool is chosen
+  from the toolbar (setActiveTool's `focusContainer`). By hand, with Playwright on both: focus after load, after Help
+  from the footer, after Escape, after choosing Rectangle and in the search sidebar is the same element on both pages.
+- The tool's look is written again on every frame, since an `@if` arm Markless renders again holds its captured
+  attributes (the welcome screen came back after Reset the canvas until then).
+
+**Export image's contents are still not wired.** Its preview needs `exportScene` from `scene/export.ts`, which imports
+`data/image.ts` (the same `crc-32`) and `fonts/Fonts.ts`, whose subsetting reaches the Emscripten woff2 bindings
+(`subset/woff2/woff2-bindings.ts`, with `process`, `require` and `__dirname` in their Node branch). Markless's browser
+build stops on both (`MARKLESS_NODE_IN_BROWSER`, `@markless/bundler` `browser-node-guard`). The same holds for loading
+every font family through the engine's `Fonts`, so the font family buttons stay inert.
+
+**The text `versionNonce`.** Measured, not fixed. Element versions are equal on both pages; the nonces are draws from
+the engine's seeded `Random` (`Date.now()` frozen), so a nonce's place in that sequence says how many draws came before
+it. After the click that starts a text both pages are at draw 2; the first typed letter takes 4 draws on the original and
+3 on the port, every later letter 2 on both. The link, paste and Fill-row journeys show the same single extra draw on the
+original. A key press, a canvas click and typing into a plain input draw the same on both pages, so the extra draw
+belongs to something the original runs once on these paths (the text editor's first change, the link editor) that the
+port does not; it is not pinned down.
+
+**Proof.** `deploy/excalidraw/compare-panel.ts` now runs 60 journeys (original on 4560, port on 4561, 1280x800, clock,
+`Math.random` and `crypto.getRandomValues` frozen the same way, 1,024,000 pixels per canvas, threshold 0.1). It also
+compares Export image's preview canvas when either page shows one, names the stored fields that differ, and gives
+element and group ids (random draws) by order of first appearance. **49 match exactly** (both canvases 0 pixels, same
+stored elements); 3 more match in pixels and differ only in the text or link `versionNonce` described above. The new
+ones:
+
+| Input | Static | Interactive | Stored elements |
+| --- | --- | --- | --- |
+| three shapes box-selected; Align left / Center vertically / Distribute horizontally from the panel | 0 / 0 / 0 | 0 / 0 / 0 | same |
+| three shapes box-selected; Cmd/Ctrl+Shift+Up | 0 | 0 | same |
+| two rectangles grouped from the panel, then dragged together | 0 | 0 | same |
+| two rectangles grouped by key, ungrouped from the panel, one dragged | 0 | 0 | same |
+| an arrow from inside a rectangle, then the rectangle moved (the arrow follows) | 0 | 0 | same |
+| a rectangle; Reset the canvas; Confirm / Cancel | 0 / 0 | 0 / 0 | same |
+| a rectangle panned out of view; Scroll back to content | 0 | 0 | same |
+| a rectangle cut (Cmd/Ctrl+X) and pasted at the pointer | 0 | 0 | same |
+| Command palette from the menu / by Cmd/Ctrl+/ then Escape; Save to; Find on canvas | 0 | 0 | same |
+| text typed, then very large from the text's panel; a link added from the panel | 0 / 0 | 0 / 0 | `versionNonce` only |
+| a rectangle copied (Cmd/Ctrl+C) and pasted at the pointer | 417 | 0 | the copy's `seed` and `versionNonce` |
+| Export image from the menu (empty scene) / after a rectangle | 0 / 0, preview 400 / sizes differ | 0 | same |
+
+The paste row is the same single extra draw: the copy's seed is the original's next draw, so its roughness differs by
+417 pixels. The export rows are the unwired preview (the port's preview canvas stays as captured). The Fill rows (3)
+and Preferences, Toggle grid (1) are unchanged and remain other workers' gaps. Whole-page screenshots of every journey
+are in `~/reports/excalidraw-port/`; for the new dialogs and panels the two pages' screenshots are pixel for pixel the
+same (Reset confirm, Command palette, Save to, the selection panel for three shapes, the text's panel, the grouped
+drag, cut and paste), except Find on canvas (19,733 pixels: the original moves the toolbar, the menu button row and the
+footer left by the sidebar's width, which the declared state does not record) and the link journey (1,554 pixels: after
+Enter the original shows the link editor's info view, which was not captured, and the port closes the popup). By hand with Playwright, focus after
+load, after Help from the footer, after Escape, after choosing a tool and in the search sidebar lands on the same
+element on both pages.
+
+**Still missing, most important first.**
+
+1. Text inside a shape (double click on a shape or a text with the selection tool): the bound-text path of AppText's
+   `startTextEditing` and textWysiwyg's container layout are not copied out yet.
+2. The context menu (right click). A declared state cannot press the right button: `src/convert/declared-states.ts`
+   `DeclaredStep` is a drag or one of check's journey steps, and `src/check/journeys.ts` `Step` has no right click
+   (check's own context menu probe does right-click), so the menu's markup is never captured.
+3. Export image's preview and file buttons, Save to's Save to disk, Open, image insert and pasting images: each needs
+   `scene/export.ts`, `data/blob.ts` or `fonts/Fonts.ts`, which reach `crc-32` (a `Buffer` guarded by
+   `typeof Buffer !== 'undefined'`) and Emscripten's Node branch in `subset/woff2/woff2-bindings.ts`;
+   `@markless/bundler`'s `browser-node-guard` stops the build on both (`MARKLESS_NODE_IN_BROWSER`).
+4. The phone layout and taps (the 390 px capture, `pointerType` touch), pinch zoom on touch screens, the language
+   picker (a capture per locale), the docked sidebar's shift of the toolbar, the dialogs' fade-in.
+5. Command palette and Find on canvas open and close but do not search; panels for a selection that mixes shapes with
+   lines, arrows or text are not declared; the link editor's info view is not captured.
+6. The single extra draw from the engine's seeded `Random` on the original's text, link and paste paths.
+
+## 2026-12-03: the extra random draw found, text inside shapes, other languages, the panel's popovers and Fill row
+
+**Main.** The branch took `origin/main` twice: #777 (menus), then #778 (controls inside inserted markup, `after` states).
+With #777, Preferences, Toggle grid, then a rectangle is exact (it was 22,336 pixels off).
+
+**The extra random draw.** `deploy/excalidraw/random-draws.ts` wraps `Math.imul` in the page before it loads, and logs
+every call that advances the engine's seeded `Random` (roughjs `Random`, seeded from the frozen `Date.now()`) with its
+stack, mapped through the original build's source maps. Run on both pages for the text, link, paste and double-click
+journeys, the stacks name three places the port did not follow:
+
+- `App.text.ts:454`: `handleTextWysiwyg` ends with one `updateElement(element.originalText)`, a scene update (one draw)
+  the port skipped. So the extra draw comes when the editor opens, before the first letter, not with it.
+- `actions/manager.tsx:73`: `actionLink` returns `elements`, so `syncActionResult` replaces them (one draw).
+- `actions/manager.tsx:70`: `actionCopy` returns neither elements nor state, and `syncActionResult` then calls
+  `scene.triggerUpdate()` (one draw). That is the paste offset: the copy's draw comes before the paste's seed.
+
+The port now has `syncActionResult` (`parts/excalidraw/menus.ts`) as App has it, copy and the link editor go through it,
+and the text editor does the initial update. Every text, link, copy and paste journey is now exact, `versionNonce`
+included.
+
+**Text inside shapes.** `parts/excalidraw/text.ts` now holds AppText's `startTextEditing` (a selected text, a container's
+label, the text under the point, or a new one bound to the container when the point is near its centre, the container
+grown to fit one line), `handleTextWysiwyg` (the update with the wrap width `getMaxTextWidth` gives, the submit that
+selects the text or its container on Escape, `fixBindingsAfterDeletion`), App's `handleCanvasDoubleClick` (groups are
+entered first) with `shouldHandleBrowserCanvasDoubleClick`, Enter on one selected text or container, and textWysiwyg's
+layout (`getEditorPlacement`, the container growing and shrinking with the text, `redrawTextBoundingBox` on submit, the
+editor following scene updates). Not ported: arrow labels, sticky notes, the text tool's press on a container (its
+pending centre click), caret placement by click and Tab indenting.
+
+**Other languages.** The language list in the main menu works, and the language is detected at load as excalidraw-app
+does it (`i18next-browser-languagedetector` 6.1.4, the version upstream pins, set up as `language-detector.ts` sets it
+up, and the choice cached in `i18nextLng`). The engine's own `setLanguage` loads the chosen locale file: the 56 other
+locale files are chunks of their own, fetched only when that language is chosen (the build has 113 files instead of 57; the
+first load fetches none of them). `setLanguage` sets `dir` and `lang` on `<html>`, so Arabic, Persian and Hebrew are
+right to left as on the original.
+
+How the captured text gets translated (`parts/excalidraw/i18n.ts`): the part walks the page's text and its `aria-label`,
+`title`, `placeholder` and `aria-keyshortcuts` and replaces each English string by its key's translation, using en.json
+turned around (string to keys). A MutationObserver does the same for markup Markless renders later (a dialog, a panel).
+The English is kept per node, so switching back restores it, and a node a part rewrote since is taken as new English.
+en.json alone is not enough, for two reasons found by comparing the two pages:
+
+1. 35 English strings have more than one key, and 9 of those translate differently (`Rectangle` is `toolBar.rectangle`
+   and `element.rectangle`).
+2. Some English on the page is not `t()` output at all: keyboard key names (`Left`, `Right`), the command palette's
+   category names (`Export`, `Editor`, `Tools`) and excalidraw-app's own palette commands, which it translates once when
+   it mounts and never again (`Live collaboration...`, `Share`, `Follow us`).
+
+So the keys are recorded from the original, not guessed: `deploy/excalidraw/language-keys.ts` opens 16 states of the
+original (menus, Preferences, three panels, Help, the palette, Export image, Save to, Reset, Find on canvas, the zoom menu,
+More tools) in English, in Indonesian and in German, both chosen after load (as check does) and detected at load, reads
+the strings in document order, and keeps, per dialog (the closest `.Modal`'s class): the key whose translations match
+what the original showed, for a string with several keys; the strings the original keeps in English in every language;
+and the strings it translates only when the language is detected at load. It wrote
+`lib/site/excalidraw-language-keys.json` (331 strings, keys chosen for 22, 9 kept in English, 5 fixed at load). The
+labels the original composes from several strings (a tool's `Rectangle — R or 2`, the lock's `... — Q`, the theme
+choices' `Light mode - Shift+Option+D`, the layer buttons' `Send to back — Cmd+Option+[`) are composed again by the part
+the way Tools.tsx, LockButton, DefaultItems and actionZindex compose them.
+
+What it cannot cover: a string in a state the recorder did not open, if it has several keys that translate differently
+or is not `t()` output (it is then translated by its key, which can be wrong); composites other than the four above
+(`Text to diagram...` in the palette); text the original builds from data (`Untitled-<date>`). The canvas's fallback text
+(`Drawing canvas`) stays English on the original after a switch until the canvas renders again (React keeps it); the
+port translates it at once.
+
+`deploy/excalidraw/compare-language.ts` chooses a language from the menu on both pages and lists the strings that differ:
+
+| State after choosing Indonesian | Strings | Differ |
+| --- | --- | --- |
+| main menu open | 124 | 1 (the canvas fallback text above) |
+| rectangle tool panel | 92 | 0 |
+| Help dialog | 362 | 0 |
+| command palette | 190 | 2 (`Text to diagram...`, `Mermaid to Excalidraw...`) |
+
+Arabic: `<html dir="rtl" lang="ar-SA">` on both.
+
+**The panel's popovers and the Fill row (#778).** `lib/site/states.json` declares four `after` states (19 states in all):
+the Rectangle tool then the `#ffc9c9` swatch, the Ellipse tool then the swatch, and the same after `rectangle-selected`
+and `ellipse-selected`. Convert reports 4 changes for each and writes the Fill row as `<fieldset hidden={!ds15}>` to
+`{!ds18}` in the arms (the rectangle and diamond arms share theirs). It also captured 31 controls inside inserted markup:
+the stroke, background and text colour pickers and the font pickers written in the editor's container, the two
+arrowhead pickers as layers at the end of the body (`components/converted/layers/layer-0.tsrx`, `layer-1.tsrx`), and the
+Library sidebar's tabs.
+
+- The Fill row is shown as `getShapeActionPredicates` says (a fillable tool with a current background, or a selected
+  fillable element with a background): the part sets the four states by `mmstate`.
+- In a colour popover, a palette colour runs the stroke or background action with `PickerColorList`'s colour (the palette
+  entry at the active shade, from `getColorNameAndShadeFromColor`, vendored from `components/ColorPicker/colorPickerUtils.ts`),
+  the hex input runs `ColorInput`'s `changeColor`, and the palette shows the current colour as the original does.
+- In an arrowhead popover, the four options run `actionChangeArrowhead`'s perform (copied out), and the chosen one is
+  marked.
+
+**Mixed selections.** Two more declared states (21 in all) record the panel for a selection that mixes shapes with one
+arrow (`shapes-and-arrow-selected`: a rectangle and an arrow box-selected; convert reports 7 changes) and with one text
+(`shapes-and-text-selected`: 8 changes). `selectionState` shows them for any shapes plus exactly one other type, arrow or
+text. Other mixes (a line, a pen stroke, an arrow and a text together) still show no panel.
+
+**The main menu and saving.** Check found 100 journeys through the language list where the original wrote
+`version-dataState` and `version-files` and the port did not. The write comes from opening the main menu, not from the
+language: MainMenu's `onToggle` sets `openMenu` to `canvas`, App's `componentDidUpdate` calls `onChange`, and
+excalidraw-app's `LocalData.save` runs. The port's menu is opened by the migrator's menu part, so the editor never heard
+of it. `followMainMenu` (`parts/excalidraw/menus.ts`) now sets `openMenu` from the trigger's `aria-expanded` as the menu
+port opens and closes it, and the repaint saves as the original does (both pages write the two keys on open, checked with
+Playwright). Choosing a language also repaints at once, before its locale file arrives, as the original renders again
+with the new code at once.
+
+**Proof.** `compare-panel.ts` now runs 75 journeys (same setup as before). 70 are exact on both canvases and in the stored
+elements; the 5 that differ:
+
+| Input | Static | Interactive | Stored | Cause |
+| --- | --- | --- | --- | --- |
+| Export image dialog / after a rectangle | 0 | 0, preview 400 / sizes differ | same | the preview needs `scene/export.ts` (blocked by `MARKLESS_NODE_IN_BROWSER`, T021) |
+| Export image, switches and scale | 0 | 0 | same | as above |
+| background popover, hex typed, Escape, draw | 42,858 | 1,472 | 0 elements on the original, 1 on the port | Escape in the popover: the original closes it and its App also sees the key and goes back to the selection tool; the port's popover layer keeps the key |
+| arrow tool, start arrowhead triangle, Escape, draw | 745 | 177 | as above | as above |
+
+New exact journeys include: double click inside a rectangle and type; Enter on a selected rectangle and type; a long
+label that grows a small ellipse; a labelled rectangle moved; a label edited again; free text by double click; the three
+Fill-row journeys (`hachure`, `cross-hatch`, `solid`), which were the oldest open differences; the stroke popover open;
+red from the palette; an ellipse's Fill; the arrowhead picker open and choosing an arrowhead from the selection panel; a
+rectangle and an arrow selected, red and bold from the panel; a rectangle and a text selected, a larger font from the panel.
+
+**Build.** Exit 0; the guard finds no framework runtime in 113 files (57 before; the rest are the locale chunks). The build prints 16 warnings, all
+`MARKLESS_BRANCH_ARM_RENDERS_IN_BROWSER` (an `@if` arm holding another declared state's arm is rendered by running it in
+the browser instead of rebuilt from compiled markup), for example `pages/index.tsrx:32:7048: when (rg2 === 1) && (((... (!ds14))
+changes, the browser renders this @if's content by running <Div>`. None is `MARKLESS_BRANCH_ARM_UPDATE_UNSUPPORTED`, and
+nothing misbehaves because of them in the 75 journeys.
+
+**Check on `/`, section by section, on the final tree** (same flags and `--block` list as the last pass; original on 4560,
+port on 4561):
+
+| Section | Before (`4b5101a9`) | Now |
+| --- | --- | --- |
+| Drawing (`--only drawing --no-cache`) | same, 0 differ | same, 0 differ |
+| Widget probes (`--only probes`) | 35 (behaviour 9, css 16, a11y 5, rendered 5) | 35 (behaviour 8, css 16, a11y 6, rendered 5) |
+| Everything else but load (`--no-load --no-slow-network --no-probes --no-embeds --no-psi --no-waste --no-nav-timing`) | 822 | 743 |
+
+The 743, by dimension: behaviour 567 (676 before), css 52 (52), rendered 43 (40), a11y 42 (28), motion 21 (21), visual 9
+(2), responsiveness 4 (2), assets 4 (0), i18n 1 (1). JS on the wire 1,940 kB -> 394 kB, run at load 560 kB -> 239 kB (the
+port's own code grew with the language part and the popover wiring; locale files are not loaded at first). What the
+behaviour rows are now:
+
+- Taps on phones, 154 (unchanged): the phone layout (#781, not merged in this pass).
+- The language list, 130 (200 before). No row is about text any more. 100 are one difference: after the main menu
+  opens, the original writes `version-dataState` and `version-files` and the port does not. Opened by hand in Playwright,
+  both pages write them (above); under check's replay the port's write does not show, and why is not pinned down (the
+  save is debounced by `SAVE_TO_LOCAL_STORAGE_TIMEOUT` on both). The other 30: dialogs this port does not have (Live
+  collaboration, 16; the Library's tabs, 7) and Help and panels reached after the language change.
+- The panel's controls, 122: rows for Stroke, Background, the arrowheads, Text colour and the font picker, most of them
+  controls inside popovers that now open (the shade row, the font list, the colour picker's keyboard) and the trigger icon.
+- Rectangle and Arrow tool rows (69 and 68 in all, counted by the first control named) overlap the panel rows above.
+- Live collaboration (21), Sticky note (18), Library (18), Save to (10): features out of scope or not wired.
+
+The a11y rows (28 to 42) are keyboard probes on controls that are now in the page: the Stroke and Canvas background
+popups (open with Enter, Tab through, Escape), the opacity slider's keys in each tool's panel, menu-button keys, the Tab
+order from its 26th stop. The visual rows (2 to 9) are the page size, two `:focus-visible` screenshots of the toolbar
+buttons, the 379/380 and 450/451 px breakpoints and reduced motion. The 4 assets rows are the welcome screen's text
+measured in a fallback font before Excalifont arrived.
+
+**Still missing, most important first.**
+
+1. The arrowhead trigger's icon does not change with the choice: the original draws the chosen arrowhead's SVG in the
+   trigger, and the capture holds one SVG (a node per value would be needed). The arrowhead popovers are body layers,
+   outside `.excalidraw`, so the original's `.excalidraw .picker` rules do not reach them and they render unstyled
+   (convert's body placement; the original portals them inside the editor's container).
+2. In the colour popover, a shaded colour's five shade buttons: the capture holds the "no shades" placeholder for the
+   default black, and the shade row is different markup; picking a shaded colour therefore cannot show its shades.
+3. Escape inside the arrowhead and hex popovers (above).
+4. Search in the command palette and Find on canvas (not started). The palette orders results by fuzzy score and groups
+   them by first appearance; a part can hide rows but not reorder them, so results would differ in order on most queries
+   (a keyed list in Markless state is what convert would need to write for the commands). Find on canvas lists one row
+   per match, which no declared state can hold.
+5. The sidebar shifting the toolbar left, touch and pinch zoom (not started); mixed selections beyond the two declared.
+6. The context menu (#779, right-click steps) and the phone layout (#781): not merged when this pass ended.
+
+## 2026-12-03: main merged with #780 and #781; phone form factor, touch and pinch, fonts, the main menu's save under check, the docked sidebar
+
+**Main.** The branch took `origin/main` at `9f60e323` (#780, a faster convert; #781, phone-width markup). #779 (right-click
+steps) was still open when this pass ended: its `radix` job is red, so the context menu states were not declared.
+
+**The convert with #781 was not kept.** `/` was converted again (same command as before, original on 4560). Convert learned
+the 600 px breakpoint (`phone markup below 600 px, 12 probes by resize in 4.2 s`) and wrote two copies, but the result was
+worse than the last good pages on both widths, so the generated pages, components, registries and stylesheets were put back
+to the previous convert's output (`HEAD`); the new output was not committed (rerunning convert on this branch writes it again). Two convert gaps cause it, both
+outside this port:
+
+1. **The phone toolbar and top bar are left out.** At 390 px the original's editor container holds `App-welcome-screen`,
+   `App-bottom-bar` (the phone toolbar: Hand, Selection, Draw, Eraser, Rectangle, Arrow, Text, More tools, Undo, Redo) and
+   `App-top-bar` (main menu, Library), where the desktop holds `layer-ui__wrapper`. Convert wrote only the welcome screen
+   as the phone copy. `src/convert/viewport-copies.ts` `phoneCopies` drops any phone-only subtree whose `sigOf` (tag,
+   `data-slot`, text) equals the signature of a layer's top element, and a subtree with no text signs as just its tag:
+   the bar and the top bar sign as `div||`, as do the text-less layer roots (`excalidraw-tooltip-wrapper`,
+   `data-radix-popper-content-wrapper`). Run without that cover, `viewportDiff` on the same two documents returns
+   `App-welcome-screen`, `App-bottom-bar` and `App-top-bar`. At 390 px the converted page then shows the welcome screen
+   and no toolbar at all, because the desktop copy (`layer-ui__wrapper`) is hidden there.
+2. **Declared states that add children to the editor's container are dropped.** With the phone copy inserted, the
+   container has one more child than the captures recorded, and `src/convert/stateful.ts` `heldContent` (which leaves
+   out convert's own `data-mm-shown-with` and `data-mm-layer` children, but not a viewport copy) returns undefined, so
+   convert notes `"link-open" changes the children of div||Your drawings are saved…#2, which the converted page holds
+   otherwise`, and the same for `find-on-canvas-open`. The link editor and the docked search sidebar were then missing
+   on the desktop page: the link journey went from exact to `link "excalidraw.com" -> null`.
+
+Also: the phone copy's component (`components/converted/div.tsrx`) declares `rg2` and `ds0` to `ds20` again as its own
+states, which nothing sets (harmless, but a second copy of the page's state).
+
+**What the port does now on a phone, by its own code.**
+
+- `parts/excalidraw/form-factor.ts`: App's `refreshEditorInterface` with the engine's own `getFormFactor`,
+  `loadDesktopUIModePreference` and `MQ_RIGHT_SIDEBAR_MIN_WIDTH`, measured from the container when the editor starts and
+  on every resize; the root classes `excalidraw--mobile` and `excalidraw--mobile-toolbar` as App's render sets them; a
+  pen or touch press marks the screen as a touch screen (`isTouchScreen`). At 390x844 both pages' containers now carry
+  the same classes; at 1280 neither does.
+- `parts/excalidraw/gesture.ts`: App's two-finger gesture (`updateGestureOnPointerDown`, `updateMultiTouchGesture`,
+  `removePointer`): pinch zoom around the fingers' centre and two-finger pan, a press ends the one under way as App's
+  `maybeCleanupAfterMissingPointerUp` does (so the first finger's press is released when the second lands), and no
+  tool acts while two fingers are down. React applies the two pointer moves of one touch frame in one batch, so the
+  second overwrites the first; the port reads both moves against the state the batch started from, which is what makes
+  the numbers match (before that, a two-finger pan of 100 px scrolled 200 on the port and 100 on the original).
+- The parts act on the live copy where convert writes two: `isLive` / `liveOne` in `parts/excalidraw/state.ts`
+  (`matchMedia(el.closest('[data-mm-media]').dataset.mmMedia)`), the hint line taken from the live copy, the undo and
+  redo buttons and the main menu triggers handled in every copy. The phone toolbar's buttons carry the same
+  `data-testid="toolbar-*"` as the desktop's, so the toolbar code drives them once convert writes them; the phone's
+  `ToolPopover`s (a second tap on Selection, Rectangle or Arrow offers Lasso, Diamond and Ellipse, Line) need their
+  popovers captured at phone width, which a declared state cannot say: `src/convert/declared-states.ts`
+  `captureDeclaredStates` replays every state "at the desktop viewport" and `DeclaredState` has no viewport.
+
+**Fonts.** `deploy/excalidraw/vendor-engine.ts` now takes `fonts/Fonts.ts` and `components/App.fonts.ts` (React-free) as
+entries. They reach `subset/woff2/woff2-bindings.ts`, Emscripten's loader, whose Node branch reads `process`, `require`
+and `__dirname`. As it copies that file the step replaces each `if (ENVIRONMENT_IS_NODE)` statement by its `else` branch,
+found in the TypeScript syntax tree (`deploy/excalidraw/web-only.ts`), which is what an Emscripten web-only build emits;
+it fails if no such statement is found or if the engine stops reaching the file, and `SOURCE.json` records the transform
+under `transformed`. `test/excalidraw-web-only.test.ts` covers the three cases. The build passes with no
+`MARKLESS_NODE_IN_BROWSER` (461 vendored files; the 13 MB of font files are upstream's own, Xiaolai being most of it).
+
+`parts/excalidraw/fonts.ts` runs App's font setup: `AppFonts` over the engine's `Fonts` registry, `refreshSceneFonts`
+with the current default family, document font loads reported through `onDocumentFontsLoaded`, `isFontBlocked` passed to
+the renderer as App passes it. This replaces the port's own Excalifont `FontFace`. The upstream fonts are named by this
+build's bundler (`/assets/<name>-<hash>.woff2`), while the original's build names them `fonts/<Family>/<name>.woff2` for
+its CDN; the port therefore sets `window.EXCALIDRAW_ASSET_PATH` to its own origin, as the upstream app's non-CDN build
+does (the converted head sets it to the CDN list first). The font picker's three top picks (Hand-drawn, Normal, Code) run
+`actionChangeFontFamily`'s perform for a chosen family (copied out: the texts take the family and its line height, are
+laid out again at once if its faces are loaded and again through `runSceneRepair` once they load), and the active pick
+follows the selection as the PanelComponent's `selectedFontFamily` does. Not ported: hover previews and the full font
+list (search, more fonts, providers).
+
+**The welcome screen's font.** Both pages draw it in Excalifont. The original fetches Excalifont, Nunito, Comic Shanns and
+Assistant from `excalidraw.nyc3.cdn.digitaloceanspaces.com` (its build's `EXCALIDRAW_ASSET_PATH`); the port fetches
+Assistant and the preloaded Excalifont from the same CDN through the converted head, and the families the canvas uses from
+its own origin. The earlier `assets` rows (text measured in a fallback before Excalifont arrived) come from when each page
+has the face: the original's text waits on a CDN fetch, the port's on its own server.
+
+**The storage write under check.** Replayed with check's own session (`openSession` from `src/check/journeys.ts`, its
+frozen still clock and `defaultEnv`), clicking the main menu trigger: the original changes `version-dataState` and
+`version-files` from `…300` to `…800`; the port (with this pass's font change, before the fix below) wrote them too, but
+at `…600`. The last pass's port, whose editor started only after its own Excalifont load, was not replayed again here. Check's still clock only
+moves when a timer fires, to that timer's due time; after load the original's clock reads `…500` and the port's `…300`.
+Tracing `setTimeout` in both pages names the timer: App's `scheduleImageRefresh`, a `lodash.throttle` of
+`IMAGE_RENDER_TIMEOUT` (500 ms) that `renderInteractiveSceneCallback` calls after every interactive render. The port now
+calls the same throttle from the interactive render's callback (its body has no images to refresh), and under check's
+session both pages change the two keys from `…300` to `…800`. Check is not at fault.
+
+**The docked sidebar.** LayerUI's `isSidebarDockedAndFits` (the default sidebar open and docked, always on its search tab,
+and `canFitSidebar`) narrows `layer-ui__wrapper` to `calc(100% - var(--right-sidebar-width))`; `showSidebarDock` in
+`parts/excalidraw/dialogs.ts` sets that style, so the toolbar, the menu row and the footer move left when Find on canvas
+opens.
+
+**Proof.** `deploy/excalidraw/compare-panel.ts` now has 88 journeys: four font journeys and nine phone journeys
+(390x844, `isMobile`, `hasTouch`, touch input through CDP `Input.dispatchTouchEvent`, two fingers for pinch and pan).
+
+**Check on `/`, section by section** (same flags and `--block` list as before; original on 4560, port on 4561), on the port
+as committed at `cc6d89f0`, before the Escape fix below:
+
+| Section | Before (`9f40c150`) | Now |
+| --- | --- | --- |
+| Drawing (`--only drawing --no-cache`) | same, 0 differ | same, 0 differ |
+| Widget probes (`--only probes`) | 35 (behaviour 8, css 16, a11y 6, rendered 5) | 33 (behaviour 7, css 13, a11y 6, rendered 7) |
+| Everything else but load (`--no-load --no-slow-network --no-probes --no-embeds --no-psi --no-waste --no-nav-timing`) | 743 | 690 |
+
+The 690 by dimension: behaviour 499 (567 before), a11y 62 (42), css 46 (52), rendered 43 (43), motion 21 (21), visual 10
+(9), assets 4 (4), responsiveness 4 (4), i18n 1 (1). Largest groups, counted by the control a row starts from:
+
+- The language list, 129 (130 before). No row is a missing save any more: opening the main menu now writes both version
+  keys at the same clock reading on both pages. 83 of them differ in when the save after choosing a language lands:
+  `…800 → …1100` on the original, `…800 → …2000` or later on the port (the debounced save is armed again by the port's
+  later repaints, so check's still clock reads it later). The rest are dialogs this port does not have.
+- Taps on phones, 154 (unchanged) and 40 of the 43 rendered rows, all at 390 px: the phone toolbar convert left out
+  (gap 1 above).
+- The panel's popover controls (Arrow 50, Rectangle 48, Text 16 on the desktop), Live collaboration (26), Library (28),
+  Sticky note (18): as in the last pass.
+- The save's timing elsewhere: 244 behaviour and a11y rows show a different `version-dataState` write: in 135 both
+  pages write but at other clock readings, in 98 only the original writes (opening Help, for example: the original saves
+  on every state change, the port saves on its next repaint), in 11 only the port does. Only 18 of these rows differ in
+  nothing else. This is what moved a11y from 42 to 62: keyboard journeys whose steps now show the port's save at another
+  step.
+- Visual: the page size at both widths, the toolbar buttons' `:disabled` and `:focus-visible` screenshots, the 379/380 and
+  450/451 px breakpoints and reduced motion.
+
+**Escape, after the check run.** The popover worker found that Escape is the port's: Radix and the migrator's layer and
+dialog parts close a layer on Escape with `preventDefault` and never stop the key, while App.onKeyDown skips a writable
+target only when the key is not Escape and does not look at `defaultPrevented`. The editor's `shortcut` now lets Escape
+through both checks; Modal's `handleKeydown` stops the Escape that closes it, and so does the port's modal keydown; and
+Escape with the focus inside the colour palette is left to the picker, whose `colorPickerKeyNavHandler` stops it (its hex
+input does not). The two Escape journeys that differed (hex typed, arrowhead chosen) are now exact, and the palette one
+stays exact.
+
+**The welcome screen's Help.** Many "only the original saves" rows began with `click button "Help ?"`: that is the
+welcome screen's Help item, which on the original runs `actionShortcuts` (opens Help, and App saves on the state change)
+and on the port did nothing. `dialogClick` now opens Help from it. Replayed with check's session, both pages now change
+the two version keys from `…300` to `…800`. One difference stays on that step: the original leaves `<html>` at
+`overscroll-behavior-x: none`, the port at `auto`, because the port's Help dialog is a layer at the end of the body, so
+the pointer leaves the editor's container when it opens (the original portals the dialog inside the container).
+
+**Proof, final.** `compare-panel.ts`, all 88 journeys, on the build with the first Escape change: 80 exact on both
+canvases and in the stored elements; the palette journey then became exact with the picker rule (re-run alone, with the
+other Escape and Help journeys). The 7 that differ:
+
+| Input | Static | Interactive | Stored | Cause |
+| --- | --- | --- | --- | --- |
+| Export image dialog / after a rectangle / switches and scale | 0 | 0, preview 400 / sizes / 0 | same | the preview needs `scene/export.ts` (crc-32, waits on a Markless release) |
+| rectangle with text inside, then Code font from the panel | 230 | 0 | the label's `fontFamily` | the panel for a rectangle holding text is not a declared state, so the port has no font row there |
+| phone: a pen stroke by touch | 248 | 0 | 1 element -> 0 | the page shows the desktop layout at 390 px (convert gap 1): the browser cancels the touch |
+| phone: pinch to zoom in / two fingers pan | 0 | 909 / 1,052 | same | zoom and scroll match; the original keeps the rectangle selected through the gesture and the port clears it (not pinned down) |
+
+Exact among the new ones: the three font journeys, Find on canvas (also its whole-page screenshot: 0 pixels, 19,733
+before), and on the phone: load, a rectangle by key and by tapping the toolbar, an arrow, a tap selecting a shape, the
+main menu tapped open, and the zoom and scroll a pinch and a two-finger pan reach. Unit tests: 1987 pass.
+
+**Still missing, most important first.**
+
+1. The phone layout: convert gaps 1 and 2 above (`src/convert/viewport-copies.ts` `phoneCopies`, `src/convert/stateful.ts`
+   `heldContent`), then the phone's tool popovers, which need declared states recorded at phone width
+   (`src/convert/declared-states.ts` `captureDeclaredStates` and `DeclaredState` have no viewport).
+2. The context menu: #779 (right-click steps) was still open, so the two context menu states were not declared and the
+   menu is not wired. The touch long-press that opens it (`maybeOpenContextMenuAfterPointerDownOnTouchDevices`) is not
+   ported either.
+3. The save's timing under check (above): after choosing a language, and on steps where the port saves on its next
+   repaint rather than on the state change.
+4. After #782: class changes on `.excalidraw` (theme, the phone root classes) must also reach the `[data-mm-ancestor]`
+   copies of it, and the two shade states for the colour pickers need declaring.
+5. The font list (search, more fonts, hover previews); the selection a pinch keeps; mixed selections beyond the two
+   declared.
+
+## 2026-12-03: the save on the original's timers, the selection a pinch keeps, the touch long-press, root classes on ancestor copies
+
+Parts only: convert was not run again (the last convert on main lost the phone toolbar, the link editor and the search
+sidebar), so the generated pages are as before. Every change is in `parts/excalidraw/*.ts` (copied byte for byte into
+`examples/excalidraw-markless/lib/parts/excalidraw/`), the engine module's export list, and `compare-panel.ts`.
+
+**Why the port saved at other moments.** Each step was replayed with check's own session (`openSession`, its still clock,
+`defaultEnv`) on both pages, with `setTimeout` and the `version-dataState` write traced. Three causes, each fixed with the
+original's own logic:
+
+1. **The image refresh after a render that the original never draws.** InteractiveCanvas is a `React.memo` whose
+   `areEqual` compares a list of props and `getRelevantAppStateProps`; it renders (and so calls
+   `renderInteractiveSceneCallback`, which arms the 500 ms `scheduleImageRefresh` throttle) only when one changed. The port
+   drew the interactive layer on every repaint. Opening the main menu changes no such prop, so the original's clock stayed
+   at `…800` while the port's throttle moved it to `…1000`, and every save after it landed 200 ms later. `render.ts` now
+   keeps the props it last drew with and skips the draw when `areEqual` would (the list is copied out of the component,
+   which cannot be imported); resizing a canvas clears it, so `layout` forces the next draw.
+2. **A save on every frame drawn.** App saves from `componentDidUpdate` (excalidraw-app's `onChange`, once per update of
+   its state). The port called the debounced save from every repaint, including the frames a declared state or a font load
+   asks for, so a late frame armed the 300 ms debounce again later. The repaint now calls it only when the state object or
+   the scene nonce changed since the last call. The language list's two updates are kept as the original makes them: the
+   props change (`setState(ed, {})` before the repaint) and `updateLanguage`'s `setAppState({})` once the locale arrives.
+3. **Updates the port did not make.**
+   - The panel's colour and font pickers: ColorPicker's and FontPickerTrigger's `onToggle` and `onClose` set `openPopup`,
+     so the original saves when one opens or closes. `followPopups` in `menus.ts` sets it from the trigger's
+     `aria-expanded` (the `[data-openpopup]` triggers), as `followMainMenu` does for the main menu.
+   - More tools: ExtraToolsDropdown's `onToggle` sets `openMenu: null, openPopup: null` on every press
+     (`extraToolsClick`).
+   - A tool already active: `createToolButton`'s `onSelect` only calls `setActiveTool` when the tool changes, so a second
+     press does nothing on the original; the port chose the tool again and saved. (The selection tool's second press turns
+     to lasso on the original; lasso is not ported, so that press is left as it was.)
+   - The lock button: the page renders the pressed button's content again (`@if (tg0)`) before the click reaches the
+     document, so `target.closest('button[data-testid^="toolbar-"]')` found nothing and the lock never reached the
+     editor (the button looked pressed, the tool was not locked, nothing was saved). The click handler now also looks
+     through `event.composedPath()`, which keeps the nodes the click went through.
+
+Replayed with check's session after the fixes, both pages write the same values on: choosing Indonesian and then a tool
+(`…800`, `…1100`, `…2300`), Rectangle then a colour, Background, Bring forward, Stroke; the theme radios; the canvas
+background; Save to; the lock; More tools twice; a tool pressed twice.
+
+**The selection after a pinch or a two-finger pan.** Two causes:
+
+- `onTouchEnd` was not ported: when a finger lifts while another stays, App gives back `previousSelectedElementIds`; when
+  the last lifts it clears the gesture's pointers. `onTouchStart` was not ported either (its tap-twice window, and a second
+  finger dropping the selection while the fingers move). Both are in `gesture.ts` now, on the interactive canvas as App
+  adds them. The double tap's text creation in `onTouchStart` is left to the canvas's `dblclick` the browser fires for it.
+- `selectionDown` stored `previousSelectedElementIds` from the state after the press had cleared the selection. App
+  reads `this.state` there, which inside one React batch is still the state from before the press, so it stores the
+  selection the press set aside. The port now does the same (this also changes `shouldCapture`'s comparison after a press
+  that deselects).
+
+Both phone journeys are now exact (they differed by 909 and 1,052 pixels on the interactive canvas).
+
+**Touch long-press.** `context-menu.ts`: `maybeOpenContextMenuAfterPointerDownOnTouchDevices` (the 500 ms
+`TOUCH_CTX_MENU_TIMEOUT` from the first touch, cancelled by a second touch, a touch move, `removePointer` and
+`onTouchEnd`), and `openContextMenu`, which the right-click will use too: only with the preferred selection tool on touch,
+the element under the finger (`preferSelected`) selected first, `contextMenu` set. The menu itself is a declared state the
+next convert records: the part turns `canvas-context-menu-open` or `shape-context-menu-open` on through the `mmstate`
+event (`showDeclared`) and off when `contextMenu` is cleared (a press on the canvas, an action). **The two states are
+declared in the next convert**; until then the event reaches no arm. Not ported: the menu's items
+(`getContextMenuItems`), the right-click's pan session (`App.pan` with the secondary button), locked elements under the
+finger (the port's `elementsAt` leaves them out). A new compare-panel journey, a long press on a rectangle's edge on the
+phone, is exact (the press selects it on both pages).
+
+**Ancestor copies.** `rootClass` in `state.ts` sets a root class on the editor's container and on every
+`[data-mm-ancestor].excalidraw`; the theme class and the two phone classes go through it. Before the next convert there are
+no such copies, so nothing else changes.
+
+**Check on `/`** (original on 4560, port on 4561, same flags and `--block` list as before), on the port as committed here:
+
+| Section | Before (`cc6d89f0`) | Now |
+| --- | --- | --- |
+| Drawing (`--only drawing --no-cache`) | same, 0 differ | same, 0 differ |
+| Everything else but load (`--no-load --no-slow-network --no-probes --no-embeds --no-psi --no-waste --no-nav-timing`) | 690 | 681 |
+
+The 681 by dimension: behaviour 490 (499 before), a11y 66 (62), css 46 (46), rendered 43 (43), motion 16 (21),
+visual 10 (10), responsiveness 5 (4), assets 4 (4), i18n 1 (1). The rows that show a `version-dataState` write at another
+step went from 245 to 110: both pages write at other readings 39 (135), only the original 60 (98), only the port 11 (11).
+None of them is in the language list any more (83 before). The total moved less than that because most of those rows
+differed in something else too (18 of the 245 differed in nothing else).
+
+What the save rows left are:
+
+- Controls the port does not have, which update the original's state: Library (16), Sticky note (14), Live collaboration
+  (18), Minimap (2), the selection tool's second press (lasso).
+- Rectangle or Text, then a panel control (33): under check the port's save lands at `…2000` where the original's lands
+  at `…1300`. Replayed alone with the same session, both pages write `…1300` for these same steps (Rectangle then
+  `#1e1e1e`, Background, Bring forward; Text then `#1e1e1e`), so this is the port answering later in real time under the
+  full run's load: check's own 1,500 ms step timer fires first and moves the still clock. Not pinned down further.
+- The keyboard rows where the port writes and the original does not (11): the main menu and More tools opened with Enter
+  (the original's Radix trigger does not open on that key here; the menus are `parts/radix/dropdown-menu.ts`'s), Space on
+  the lock.
+
+The largest groups of the 681, counted by the control a row starts from: the main menu (170, mostly the language list's
+popovers and dialogs this port does not have), the Rectangle and Arrow panels' popover controls (58 and 53), taps on
+phones (154, unchanged: the phone toolbar convert leaves out), Sticky note (20), Text (20), Library (18 and 10 on phones), Live
+collaboration (26), and the phone layout's accessibility tree and text (40).
+
+**Proof.** `compare-panel.ts` now has 89 journeys. All 88 earlier ones: 83 exact (81 before); the long press: exact. The 5
+that differ are the 5 of the last pass that were not the gestures: Export image's preview (3, `scene/export.ts` needs
+crc-32), the Code font on a rectangle holding text (not a declared panel state), and the pen stroke on the phone (the
+desktop layout at 390 px). Typecheck passes; unit tests: 1987, 1985 pass, 0 fail (the theme test now also checks the
+class on an ancestor copy).
+
+**CI on PR #770.** `radix` fails the same 10 tests on main's latest Upstream suites run (`47133255979`) and on this branch
+(`47147401165`): Select 2, Dialog 2, Form 4, Toast 2. `vaul` failed once, on `9f40c150` (run `47120071396`, drawers that
+stay visible after closing), and passed on the two runs since (`cc6d89f0`, `d3a8bc7d`); this branch changes no shared part,
+so neither red is the branch's.
+
+**Still missing, most important first.**
+
+1. The phone layout (convert gaps 1 and 2 of the last pass), then the phone's tool popovers.
+2. Declaring `canvas-context-menu-open` and `shape-context-menu-open` in the next convert, then the menu's items and the
+   right-click (#779).
+3. The save rows above that belong to missing features (Library, Sticky note, Live collaboration, lasso), and the panel
+   rows that only differ under the full run's load.
+4. The font list; the colour shade states (#782).
+
+## 2026-12-03: main merged with #779, #782, #783 and #784; the context menus, shade rows, palette and Find on canvas results, and the phone toolbar
+
+**Main and the convert.** The branch took `origin/main` at `43dc136a`: right-click steps (#779), popovers inside inserted
+markup kept inside copies of their ancestors (#782), declared lists (#783) and phone copies with phone states (#784). `/`
+was converted again with the same command as before (original on 4560) and this time the output was kept. Nothing earlier
+was lost: every earlier declared state is recorded with the same number of changes as before (`link-open` 9,
+`find-on-canvas-open` 2, `rectangle-selected` 8 and so on), no state is dropped for changing the editor container's
+children, and the phone copies hold `App-bottom-bar` (the phone toolbar), `App-top-bar` and the welcome screen.
+
+What was declared, in `lib/site/states.json` (31 states now) and the new `lib/site/lists.json`:
+
+| Declaration | Steps | What convert recorded |
+| --- | --- | --- |
+| `canvas-context-menu-open` | right-click at (700, 300) | the canvas menu, in place (10 items) |
+| `shape-context-menu-open` | Rectangle, a drag, right-click on its edge at (300, 525) | the element menu (20 items) and the panel |
+| `rectangle-selected-background-shades` / `-stroke-shades` | after `rectangle-selected`, the picker open, Red / Blue | the row of shades in the picker's popover |
+| `phone-selection-open`, `phone-freedraw-open`, `phone-shapes-open`, `phone-linear-open` | at 390x844, one tap on Selection, Draw, Rectangle, Arrow | each ToolPopover, and for the last three the compact style panel the tool shows |
+| `phone-extra-tools-open`, `phone-main-menu-open` | at 390x844, a tap on More tools / the menu button | the phone dropdown and the phone main menu, in place |
+| list `command-palette-results` | after `command-palette-open` | 55 rows in 6 categories, an icon and shortcut per row |
+| list `find-on-canvas-results` | two texts typed, Find on canvas, "hel" typed (three hovers wait out the 350 ms debounce) | 2 rows under "Texts" |
+
+**What the port does with them** (all in `parts/excalidraw/`, copied byte for byte into the app):
+
+- `context-menu.ts`: the right-click (`handleCanvasContextMenu`) and `openContextMenu` choose the menu; `ContextMenu`'s items
+  are the captured ones, each hidden while its predicate fails (the z-order items on a phone, the link item for more than one
+  element, unlock-all without locked elements), separators shown only right after a shown item, the lock and link labels and
+  the preference checks written into the captured nodes. A press closes the menu and runs the item through the engine's own
+  action: paste (the system clipboard, then `pasteFromClipboard`), cut, copy, select all, the grid, snapping, arrow binding,
+  midpoints, zen and view mode, stats, copy and paste styles, the four z-order moves, flip, link, duplicate, lock and delete.
+  The menu is placed at the pointer as `Popover`'s `fitInViewport` places it and focused; Escape (through the deselect path,
+  as `syncActionResult` clears `contextMenu`) and a press outside close it. Locked elements are found under the pointer for
+  the menu (`includeLockedElements`). `actionFlip`, `actionSelectAll`, `actionStyles`, `actionElementLock`, the zen, view
+  and stats toggles hold no JSX and are now vendored (`deploy/excalidraw/vendor-engine.ts`, eight more entries, 469 files).
+- `hand.ts`: `AppPan`'s secondary-button session: a right press is a pan only past 5 px; released before that it is a
+  right-click, and the `contextmenu` that came with the press is swallowed and the menu opens on release, as upstream.
+- `properties.ts`: `ShadeList` for the Background and Stroke pickers: the shade state is on while the current colour is a
+  palette colour with shades, each shade button takes its colour, title (`red - 4`) and active mark, and a press applies
+  that shade through the colour action.
+- `palette.ts`: `CommandPalette`'s command table (the editor's actions, its own items and excalidraw-app's), each command's
+  label, category order, predicate and haystack, the `fuzzy` filter over `deburr`, the recent command first, the arrows,
+  Enter, a hover and a press (`mmpick`); the rows go to the list by `mmlist` before the dialog opens.
+- `search.ts`: `SearchMenu`'s `handleSearch` (lodash's debounce, as upstream), `getMatchPreview`, `getMatchedLines`, the
+  canvas highlights (`appState.searchMatches`), Enter and the arrows, a press on a result, and bringing a match into view.
+- `phone.ts`: `MobileToolbar`'s four `ToolPopover`s (a tap opens the popover and chooses the group's last tool, a second tap
+  or a press on the canvas closes it, the button pressed and named for the tool it shows), More tools and the main menu;
+  each phone state is set only while the phone copy is the one shown.
+- `viewport.ts`: `AppViewport` measures only viewport UI that renders a box. The hidden phone toolbar carries
+  `data-viewport-ui="bottom"` and measured as a bar as tall as the screen, so every fit (Find on canvas bringing a match
+  into view) zoomed to 10 %.
+- `toolbar.ts`: a tool button's icon carries no `aria-disabled`, as ToolButton renders it (the phone Text button looked
+  greyed out, see gap 3).
+
+**Known limit, Markless 0.15.** A declared list inside a state's markup keeps the rows it was first rendered with while it
+stays shown (the compiler bug fixed in an unreleased Markless PR). The palette and the search dispatch their rows before
+they open, so the first render is right, and dispatch again on every change, but the shown rows do not change: typing "rect"
+in the palette still shows all 55 rows (Enter runs Rectangle, the selection is right), and typing "hel" in Find on canvas
+shows no rows until the sidebar is closed and opened again, when both pages show the same two rows. Nothing closes and
+reopens either to hide this. Journeys affected: in check, the palette's and the search's typing rows; in compare-panel,
+none (with the clock frozen neither page runs the debounced search, and the palette journey compares the canvas after
+Enter).
+
+**Migrator gaps found, most important first.**
+
+1. **Hidden layers inside ancestor copies show.** `src/convert/index.ts` `underAncestors` (#782) writes a layer inside copies
+   of its ancestors so scoped rules match; the copies keep `.excalidraw` and the sidebar classes, so the old page's rules
+   for the layer (`.excalidraw .app-sidebar-promo-container { display: flex }`, the tooltip wrapper, the library sidebar)
+   now outrank the browser's `[hidden] { display: none }`. Six hidden layers are laid out below the fold at load: check
+   counts them in the accessibility tree (most of the 52 rendered rows: the library sidebar's text, "Keep sidebar open",
+   "Browse libraries"), and the two promo images (`/sidebar-comments-promo-light.jpg`,
+   `/sidebar-presentation-promo-light.jpg`) are fetched and answer 404 (2 assets rows): the original never fetches them,
+   so convert never copied them. A hidden layer should stay `display: none` whatever the page's rules say.
+2. **Controls inside phone copies and phone states are not used.** The phone main menu's trigger kept the phone capture's
+   React id (`radix-:re:`) and was not given the desktop trigger's layer, whose content is written inside the desktop copy
+   (hidden below 600 px). Declaring `phone-main-menu-open` captured the menu, but its Preferences submenu and the compact
+   style panel's Stroke and Background pickers inside the phone states are not captured (`docs/convert.md`: "the controls
+   inside what it inserts are not used yet"): most of the 80 phone tap rows left ("tap button Rectangle, then tap button
+   Stroke ... answers a mouse click but not a tap").
+3. **A phone copy element takes a desktop element's binding by its signature alone.** In the phone toolbar, the Text
+   button's icon (`div.ToolIcon__icon`, no text) is bound to the declared states the desktop Undo button's icon follows
+   (`aria-disabled` "true" until something is drawn). `toolbar.ts` now writes the attribute ToolButton renders, but the
+   binding should not be there.
+4. **The phone group buttons' icons.** A ToolPopover's button shows the group's last tool (the diamond after Diamond is
+   chosen); convert captured only the first tool's icon, so the port names the button right but shows the rectangle.
+   Convert's switcher variants (`switcherVariants`) do this for menus.
+5. **Menu items the capture did not show.** A declared state holds one snapshot, so the canvas menu has no Copy to
+   clipboard as PNG/SVG (there were no elements), no unlock-all, and the element menu has no Group, Ungroup, line editor or
+   text binding items. They show on the original when their predicates hold.
+6. Stale stylesheet copies: each convert writes `public/assets/index-*.used-<hash>.css` and leaves the previous ones (two
+   tracked and five new ones no page names were removed by hand).
+
+**Proof.** `deploy/excalidraw/compare-panel.ts` now runs 104 journeys (15 new: the canvas and element context menus with
+Toggle grid, Duplicate, Delete and Escape; the darkest red and lightest blue shades; the palette by key with "rect" and
+Enter, and Dark mode clicked; Find on canvas typed and a result clicked; on the phone, Rectangle then Diamond, Arrow then
+Line, Selection then a tap, More tools). Controls the port writes twice (desktop and phone) are clicked where shown.
+**100 match exactly** (84 of 89 before). The pen stroke on the phone is now exact (the phone toolbar is there). The four
+that differ are the old ones: Export image's preview (3, needs `scene/export.ts`) and the Code font on a rectangle holding
+text (no font row in that panel). Every new journey is exact (the panel and the probes ran on `ab23af6b`, before the
+one-line icon fix). Typecheck passes; unit tests: 2014, 2012 pass, 0 fail, 2 skipped (a new
+`test/excalidraw-lists.test.ts` covers the palette's rows and search, the search's previews and the context menu's
+separators and labels).
+
+**Check on `/`** (original on 4560, port on 4561, same `--block` list); drawing, the long section and page load on the port
+as pushed:
+
+| Section | Before | Now |
+| --- | --- | --- |
+| Drawing (`--only drawing --no-cache`) | same, 0 differ | same, 0 differ |
+| Widget probes (`--only probes`) | 33 | 16 (behaviour 7, a11y 6, css 2, rendered 1) |
+| Everything else but load (`--no-load --no-slow-network --no-probes --no-embeds --no-psi --no-waste --no-nav-timing`) | 681 | 588 |
+
+The 588 by dimension: behaviour 414 (490 before), a11y 66 (66), rendered 52 (43), css 16 (46), motion 16 (16), visual 10
+(10), responsiveness 7 (5), assets 6 (4), i18n 1 (1). Taps on phones went from 154 to 80. Largest groups, by the control a
+row starts from: the language list (138, a capture per locale), the Rectangle and Arrow panels' popover controls (54 and
+53), Live collaboration (38), phone taps on Rectangle (36, the compact panel's pickers, gap 2) and Text (16), the
+accessibility tree and visible text (30 and 22, mostly the hidden layers of gap 1), Sticky note (20), Text (20), Library (19
+and 10 on phones), the canvas background swatches (15).
+
+**Page load and slow network, run again for the first time since the first pass.** `--only load` measures page load, the
+slow-network cells and first-click waste together:
+
+- Page load (Lighthouse mobile, median of 5): score 55 -> 98, FCP 13.45 s -> 1.70 s, LCP 13.65 s -> 1.70 s, SI 13.66 s ->
+  2.40 s, TBT 99 ms -> 117 ms, CLS 0.000 -> 0.033. The CLS is the section's one red row (beyond the 0.02 allowed); the
+  layers of gap 1, laid out under the fold, are the likely cause and were not pinned down.
+- Slow network: 9 of 9 cells in 6.5 min (the first pass took 115 min). Chromium and Firefox give no old first-click
+  numbers in the section (`-`); `markless-migrate network` on the two pages, Chromium at Regular 3G, median of 5 cold
+  loads: first painted frame 25.82 s -> 2.19 s, LCP 25.78 s -> 2.17 s, first click answered 25.93 s -> 6.01 s, downloaded
+  by the answer 2313 kB -> 520 kB, JS executed by the answer 618 kB -> 138 kB. WebKit at Slow 4G: first click answered
+  1.01 s -> 0.28 s.
+- First-click waste (a warning, not red): 309 kB of brotli JavaScript before the first click answers, 276 kB of it never
+  ran (the engine's chunks).
+
+**Still missing, most important first.**
+
+1. Gap 1 (hidden layers inside ancestor copies) and gap 2 (controls inside phone copies and phone states), both in convert.
+2. The language list (138 rows: a capture per locale).
+3. The panel popover controls on the desktop (Rectangle 54, Arrow 53) and the features this port does not have (Live
+   collaboration, Library, Sticky note).
+4. The palette's and the search's live rows wait on the Markless release with the list fix.
+5. Export image's preview and buttons (crc-32), the font list, the menu items the captures did not show (gap 5).
+
+## 2026-12-04: 6e89aa2d measured; the radio steal, sticky notes, the library sidebar, the share dialogs; three owner reports
+
+**Step 1 on 6e89aa2d** (the work-in-progress commit): `npx vp build` exit 0, `guard build` exit 0, `tsc --noEmit` exit 0, unit
+tests (`node --test test/*.test.ts`) 2022: 2020 pass, 0 fail, 2 skipped. Nothing was red.
+
+**Check on `/`** (original on 4560, port on 4561, the same `--block` list; `plan` was run again in this worktree, which convert
+needs for `.migrate/inventory.json`):
+
+| Section | Previous round | 6e89aa2d | 10f1f466 | e7fe4303 |
+| --- | --- | --- | --- | --- |
+| Drawing (`--only drawing --no-cache`) | same, 0 differ | same, 0 differ | | |
+| Long section (`--no-load ... --no-nav-timing`) | 588 | 530 | 448 | 454 |
+| Widget probes (`--only probes`) | 16 | | 13 (a11y 6, behaviour 4, css 2, rendered 1) | |
+| Page load (`--only load`) | CLS 0.033 red | | CLS 0.033 red, the one row | |
+| compare-panel | 100 of 104 | | 97 of 109 (see below) | |
+
+The long section by dimension: 6e89aa2d behaviour 437, a11y 51, motion 16, visual 10, responsiveness 7, css 4, assets 4, i18n 1
+(phone taps 58); 10f1f466 behaviour 330, a11y 76, motion 16, visual 10, responsiveness 7, css 4, assets 4, i18n 1 (taps 59); e7fe4303
+behaviour 342, a11y 88, visual 10, responsiveness 7, assets 4, css 2, motion 1, i18n 0 (taps 59). The total stops falling at
+e7fe4303 because journeys that used to fail on their first step (Live collaboration, Library, Sticky note) now reach later steps
+the port does not have yet (Start session, 20 rows). The 544 of the brief was not reproduced: 6e89aa2d measured 530.
+
+Page load on 10f1f466 (Lighthouse mobile, median of 5): score 54 -> 97, FCP 13.48 s -> 1.72 s, LCP 13.76 s -> 1.72 s, SI 13.76 s ->
+2.31 s, TBT 125 ms -> 142 ms, CLS 0.000 -> 0.033 (red). Slow network: 9 of 9 cells; first-click waste 312 kB brotli before the first
+click answers, 278 kB of it never ran (a warning).
+
+compare-panel on 10f1f466: 109 journeys, 97 exact. Five are the new Sticky note journeys, which that build did not have. Six were
+the script's own fault: its opacity, Preferences and canvas background helpers took the first matching control, and since the
+reconvert the page holds hidden phone copies of them; with the helpers picking the shown control (as `press` does) all six are
+exact again on 10f1f466. The one left is the Code font on a rectangle holding text, as before. Export image's preview journeys
+are exact now.
+
+**Fixed in the port, largest group first.**
+
+- *The panel's radio groups (Rectangle then Stroke, 27; Arrow then an arrowhead, 32 of 54).* The hidden phone popover of the compact
+  panel holds radios with the same names as the desktop panel's, so they are one radio group. `isLive` (state.ts) took a phone layer
+  whose trigger is not on the page (the phone Stroke button has no `data-mm-key`) for shown, so `showProperties` checked the hidden
+  copy and the shown panel lost its checked option. A layer with no trigger on the page is live only while open.
+- *The language list (137 -> 94 -> 105).* The interactive canvas's fallback text ("Drawing canvas") is InteractiveCanvas's, a memo
+  that renders again only when its `areEqual` says so; the port translated it at once. The language part leaves canvas text alone
+  and `render.ts` writes `t("labels.drawingCanvas")` when the interactive layer is drawn. The palette swatches' labels are composed
+  as PickerColorList composes them (`t("colors.<name>")`, then the hex and hotkey). InitializeApp's `setLanguage` runs for English
+  too, so `<html dir="ltr">` is set at start as on the original (the i18n row). Still open: the share dialog's header, the Library
+  link's per-load token, the shade row's "no shades" text, and the save landing later after a language change (12 rows on Hand).
+- *The colour popovers' focus (about 30).* Picker focuses the chosen swatch (PickerColorList) or shade (ShadeList) once its section
+  is known, and leaves a custom colour's picker focused; the port focused the dialog. `focusPicker` does the same after the
+  popover renders.
+- *Escape on Excalidraw's dropdown menus.* DropdownMenuContent stops Escape in the capture phase: only the menu closes and the
+  focus it held falls to the body. The port let it through to the deselect action (the chosen tool was dropped) and left focus on
+  the trigger.
+- *ColorInput* keeps what it read, lowercased and trimmed.
+- *Sticky note (21).* The tool (its button and N), `createGenericElementOnPointerDown`'s sticky note colours, the proportional drag
+  (Shift frees it), the release (a click places the default 250 px square centred on the pointer, a drag at least one line of the
+  current font), the label edited with `getStickyNoteLayout` fitting the note, its hints, and its corner resized in proportion.
+  Three declared states hold its panels (`stickynote-label-editing`, `empty-stickynote-selected`, `stickynote-selected`). Five new
+  compare-panel journeys, all exact.
+- *Library (30) and Live collaboration (38).* Declared `library-open`, `collab-open` and `share-open`. `dialogs.ts`: SidebarTrigger
+  toggles the default sidebar on its library tab; the sidebar's close, dock ("Keep sidebar open", which also hides the Library
+  button as LayerUI does), Escape and outside press (Sidebar's own rules), its tabs (the promo tabs' panels are the layers their
+  triggers key); the share dialog from the welcome screen and the main menu (collaboration only) and from the top bar's collab
+  button (with Export to Link), focused as Dialog focuses, closed by Escape or the backdrop. Opening it saves, as excalidraw-app's
+  re-render reaches App's onChange.
+- *Motion (16 -> 1).* `<html>`'s overscroll-behavior: React's pointerleave does not fire into a portal the editor renders, so the
+  pointer entering a modal is not leaving the editor.
+
+**Owner reports, fixed in 195686c2.**
+
+1. *The welcome screen flashed after a delete.* Deleting clears the selection, which turns off the declared `rectangle-selected`
+   state; Markless renders the page's arm without it again, and that arm holds the welcome screen as convert captured it, shown.
+   The part wrote the welcome screen's look only from `showTool` on the editor's next frame, so the captured, visible welcome screen
+   was painted for two frames (with Backspace or Delete, with one element or more; choosing a tool did it too). `followWelcome`
+   writes it as Markless inserts it (a MutationObserver on the editor, which runs before the frame paints), and `showWelcome` is
+   App's `renderWelcomeScreen` (loaded, `showWelcomeScreen`, the preferred selection tool, no zen mode, no element ever drawn:
+   deleted elements count, which is why the original does not bring it back after the last element is deleted).
+2. *The context menu jumped.* Same cause: Markless inserts the declared menu with the `top`/`left` it was captured at (700, 300) and
+   `showContextMenu` placed it on the next frame. `followContextMenu` writes its items, place and focus as it is inserted.
+3. *The top-right controls.* The share button and the sidebar toggle did nothing on 6ae8abd5 (confirmed there); they open the share
+   dialog and the Library sidebar from e7fe4303. Check had both red: `click button "Live collaboration..." #2` (behaviour: "appears:
+   (nothing)") and `press Enter on button "Live collaboration..." #2` (a11y), `click button "Library"` and `press Enter on button
+   "Library"`. "Try Excalidraw+" is the same `<a class="plus-banner" target="_blank">` on both pages, and on a local build of 6ae8abd5
+   it opens the same URL in a new tab by click, tap, Enter and at 1440 px, as the original does; check has no row for it. It could
+   not be reproduced here.
+
+compare-panel now records, for every painted frame, whether the welcome screen shows and where the context menu is, and compares
+the sequences ("frames"); four delete journeys and a right-click away from the captured place were added. On 6ae8abd5 all five show
+"frames differ"; on the fixed build "frames same". `test/excalidraw-first-frame.test.ts` covers both observers and the welcome rule.
+
+**Migrator gaps, by rows on e7fe4303.**
+
+1. **Phone layouts (59 taps).** `src/convert/declared-states.ts` (`DeclaredState`, the capture of phone states): a phone state
+   cannot continue from another or open a popover first, so the compact panel's shade row is never captured at phone width
+   (`tap button "Rectangle", then tap button "Stroke", then tap` a colour: 28). The rest are the duplicates another worker is
+   fixing in `src/convert`: the phone main menu writes "Canvas background" twice and lacks the language select (7), the phone font
+   picker trigger and Stroke button carry no `data-mm-key` (5 and the radio steal worked around above).
+2. **Popovers inside ancestor copies are outside their trigger's region (about 50: Arrow then an arrowhead, Rectangle then Stroke or
+   Background).** `src/convert/index.ts` `underAncestors` writes a popover that mounted inside inserted markup at the end of the
+   body, in copies of its ancestors that drop `role` and `aria-*`; the accessibility tree has it outside "Selected shape actions"
+   and outside its trigger's `group`, so check reads "the port does not change region".
+3. **A class on an element both widths share is never written per width (the CLS row).** `src/convert/viewport-copies.ts`
+   `viewportDiff` ("a difference of attributes, classes or text alone is never one"): the phone capture's root has
+   `excalidraw--mobile` and `excalidraw--mobile-toolbar`, the desktop's does not, so the part sets them after first paint and the
+   phone top bar and welcome screen shift (0.0179 + 0.0153 = 0.033).
+4. **Nodes the old page's script appends to the body on hover are not captured (tooltips).** Excalidraw's single `.excalidraw-tooltip`
+   is created on pointerenter (`Tooltip.tsx` `getTooltipDiv`); the port has no node to show ("Keep sidebar open" rows, 2).
+5. **What a control's own input reveals inside inserted markup is not captured:** ColorInput's `role="alert"` "Not a valid color"
+   appears only after typing (1 row).
+
+**Still to do in the port:** Live collaboration's Start session (room link, username, QR code, Stop session, the laser pointer: 20
+rows), the font picker's second press, search and choice (10 + 2), the language rows above, the canvas background's undo/redo look
+(13), Export to Link's error (4), the remaining save-timing rows.
+
+## 2026-12-04, second round: owner reports (welcome screen on reload, font picker, minimap), the popovers' second press
+
+**Correction to the round above.** compare-panel on 10f1f466 was 95 of 109 exact, not 97: besides the six journeys the script's
+own helpers broke and the five Sticky note journeys that build lacked, the two Export image journeys still differ in the preview
+(400 px, and no preview with a rectangle), as before: `scene/export.ts` reaches `crc-32`, whose guarded `Buffer` Markless's browser
+build rejects (`MARKLESS_NODE_IN_BROWSER`). The earlier filter looked only at the static and interactive canvases.
+
+**Main.** #788 merged into main during this round; #789 and #790 had not. The merge, the reconvert and the removal of the part
+workarounds they replace (the phone duplicate hiding, the live-radio writing in `isLive`) wait for all three, so nothing was
+re-measured with check in this round; compare-panel journeys were run per change on a dev build.
+
+**Owner: the welcome screen after a refresh (pushed alone, f18f7da4).** With a scene saved, every reload of the port painted the
+welcome screen until the part hid it: the page's markup ships it shown, and the part decided only once the engine chunk had loaded
+(30 to 110 ms locally on every browser and width tried; longer on a slow network). It never stayed in any browser or width tried
+here, which the owner's report says it did. Fixed at the cause: whether a scene was drawn is now page state the welcome screen's
+arms read (`scene-drawn` and `phone-scene-drawn`, declared states reached by drawing a rectangle and pressing outside it, so convert
+writes `&& !dsN` into both arms), set by the part from browser storage as soon as its first code runs (`welcomeBeforeStart`, before
+the engine loads) and from App's own rule after (`showWelcome`). No render of the arm can show it wrongly any more, so the
+welcome-screen MutationObserver of the last round is removed. compare-panel journeys: a reload with a rectangle, with a text, on a
+phone; undo and redo; each tool in turn; Help opened and closed; the Library sidebar opened and closed; the three delete journeys.
+After the first paint every one is "frames same". The reloads still differ in their first frames: from the first paint until the
+page's script runs, the server's markup shows the welcome screen (see gap 1 below). The same commit carried a `node_modules` link
+by mistake (`.gitignore`'s `node_modules/` matches a directory, not a link); 2b2721b3 removed it.
+
+**The answer on the observers.** The welcome screen: yes, the value can be Markless state the arm reads; done as above, the observer
+is gone. The context menu: no. Its place is a number pair the part computes from the pointer, and a declared state is a boolean;
+convert writes the captured `top` and `left` as literals in the menu's markup, so the arm is inserted at the captured place and the
+part must write the place after Markless inserts it. `followContextMenu` stays (gap 2 below).
+
+**Owner: the font picker.** The list is driven by the original's code: useFontCatalog's lists (the scene's fonts, then ours in their
+order, deprecated fonts only when chosen, private ones never), FontPickerList's selected and hovered rows, the hover preview through
+actionChangeFontFamily's own perform (copied whole: the chosen family, the hovered one without a history entry, and resetAll taking a
+preview back to the elements cached when the picker opened), leaving the list, Escape, the arrows, Enter, Shift+F and Quick search.
+compare-panel: hover Nunito, hover then leave, click Nunito, Lilita One and Excalifont, ArrowDown twice and Enter, "lil" and Enter, all
+exact on both canvases (every font draws in its own face, not a fallback), and a saved scene in Virgil, Helvetica and Cascadia
+reloaded is exact too. The stored elements differ only in `versionNonce` (the engine's own seeded generator draws a different number
+of times around the picker; versions and geometry are equal). What does not match: the rows are the ones convert captured, so a font
+cannot move into "In this scene" (with Comic Shanns in the scene the original lists it under "In this scene"; the port marks it
+selected where the capture put it, under "Available fonts"), and "No fonts found" is not on the page (gaps 3 and 4).
+
+**Popovers pressed again.** A second press on Stroke, Background, the font picker or any panel popover's trigger now closes it, as
+on the original. Radix's popover part finds the open popover by the trigger's `aria-controls`, and convert left that naming the
+original's id while it renamed the content's (gap 5); the Excalidraw part closes it first, with PropertiesPopover's focus rule.
+
+**Owner: the minimap.** Excalidraw's own `MinimapController` and `minimap-shared` (vendored, with `AppStateObserver`, App's
+`onStateChange`, flushed after each frame's writes as componentDidUpdate flushes it) run on the box the page shows; the controller
+is given the captured canvas instead of making one. It renders on the main thread: the worker chunk imports through the page's
+import map, which a module worker does not have (gap 6). The button, the context menu's Minimap and the palette's command toggle
+`minimapEnabled` and the page's toggle together. compare-panel compares the minimap box as it shows (the original's draws in a
+worker): open, panned by the wheel, dragged inside, and opened from the context menu in dark mode: 0 pixels each, the drag ending at
+the same scroll.
+
+**Sweep of what opens empty.** The Stats panel (Alt+/) shows on the original and not at all on the port (no declared state holds
+it); Export image's preview stays a 20 px canvas (the Markless block above).
+
+**Migrator gaps found in this round.**
+
+1. **A first paint the original decides from browser storage.** `src/convert` has an inline-script mechanism only for the theme
+   and late fonts: a declared state cannot start from what a first script reads from storage, so a reload with a saved scene paints
+   the server's welcome screen until the page's script runs (three compare-panel reload journeys).
+2. **A declared state holds booleans, not values.** A popup placed at the pointer (the context menu's `top`/`left`) is written with
+   the captured place as literals; the part has to move it after each insertion.
+3. **A declared list inside a popover layer is not written.** `font-picker-results` (container `.dropdown-menu.fonts`): "its
+   container is not on the converted page", since convert looks for a list's container only on the page as loaded, in a declared
+   state's inserted markup or in a dialog added to the body, not in a layer written inside ancestor copies. Even written, Markless
+   0.15 renders a grouped list in a state's markup once per opening; 0.16 is not published.
+4. **A list's empty placeholder** (ScrollableList's `<div class="empty">No fonts found</div>` inside the container) has no place in
+   a declared list.
+5. **A trigger in inserted markup keeps the capture's `aria-controls`** while its popover's id is renamed in the layer
+   (`src/convert/layer-ids.ts`), so a library part that finds the popover by that id misses it.
+6. **Module workers and the import map.** The build's chunks import through the page's import map (`@markless/c/...`); a module
+   worker started from such a chunk (Excalidraw's minimap and font-subsetting workers) cannot resolve them.
+
+**Still to do:** the merge of #789 and #790, the reconvert and every check section; the sidebar's promo tabs and their images (two
+declared states added, `library-comments-open` and `library-presentation-open`, so convert sees the images load); the Library
+panel (its menu in each situation, adding the selection, items, insert by click and drag, persistence); Live collaboration's
+session; the Stats panel; the language and save-timing rows.
+
+**Owner: the sidebar's promo tabs (7122c09d).** Each tab of the default sidebar is now a declared state of its own
+(`library-open`, and new: `library-comments-open`, `library-presentation-open`); the part shows the one `openSidebar.tab` names.
+Their images are named only by an inline style's CSS variable (`--image-source: url(/sidebar-comments-promo-light.jpg)`) and load
+only once a tab shows, so convert copied none of them (gap 7); `deploy/excalidraw/copy-state-assets.ts` copies the four (light and
+dark) byte for byte from the original's build, run after convert. All four tabs are now pixel-identical to the original's, with no
+request on the page failing on either side. Declared for the next steps, and captured: `stats-open` (the Stats panel, from the canvas
+menu), `library-with-selection` and `library-item-added` (the Library panel with a shape selected, and after the element menu's Add
+to library).
+
+**Does check report a missing image inside a tab panel? No.** In `src/check/journeys.ts` `openSession`, a step's `requests` keep
+only documents and fetch/xhr requests (`appRequest`), so an image is never among them, and the console handler drops "Failed to load
+resource" errors on the premise that the assets check reports them; the assets check looks at the page as loaded only. So the promo
+images answering 404 on the port at the tab-click steps (`click button "Library", then click tab #2`, `#3`) gave no row at all on
+e7fe4303. Gap 8: each step should record the app-origin subresources it made the page load that failed (a status of 400 or more, or
+`requestfailed`) and compare them with the original's.
+
+7. **Assets a declared state loads through a CSS variable are not copied** (convert copies what the original loaded during the page's
+   capture).
+8. **A failed subresource load during a step is reported nowhere** (above).
+
+**Live collaboration's session is not declared.** Capturing Start session would have convert's browser open a room on
+excalidraw.com's collaboration server and write the scene to its Firebase store (convert has no `--block`); that is a write to a
+third party's service and was not done without the owner's say.
+
+## 2026-12-04: owner report from an iPhone: the phone's More tools menu shown twice and frozen (0b019f48)
+
+**Reproduced** at 390x844 with touch (Chromium with `isMobile`; WebKit with touch): one tap on More tools opened two identical
+menus at the same place. One was the declared state `phone-extra-tools-open`, which the phone part turned on; the other was the
+trigger's own layer (`mm-712ef1e9-1`, captured with the trigger since #787), which the Radix dropdown part opened from the same tap.
+A tapped item chose its tool and closed the declared copy; the layer copy stayed open on top. (Playwright's WebKit has no mobile
+mode, and there the original's menu does not open on a tap at all, so WebKit is compared on the port alone: it now behaves as
+Chromium.)
+
+**Fixed without hiding anything.** The phone part no longer drives the menu: ExtraToolsDropdown's `onToggle` (openMenu and openPopup
+cleared) is all it does, and the menu is the trigger's layer alone, which the dropdown part opens, closes on an outside tap and on
+Escape. A tool chosen from a dropdown closes it (DropdownMenu's item `onSelect`), since the editor answers the tap before the dropdown
+part sees it. The phone main menu had the same fault (two copies, Help left both open) and the same fix: its driver in the phone part
+is gone, `followMainMenu` follows its trigger. The declarations `phone-extra-tools-open` and `phone-main-menu-open` were removed, so
+the reconvert writes each menu once per layout (More tools: 3 copies of its markup -> 2, the desktop's and the phone's; the main
+menu: 4 -> 2).
+
+Every More tools item now does what the original's does on the phone: Insert image opens the file picker on both (blocked until
+Markless 0.16), Sticky note, Frame tool, Web Embed, Draw to shape, Laser pointer and Bucket fill choose their tool (Tools.tsx's keys F,
+K and B too), Wireframe to code chooses `magicframe`, and the menu closes. Text to diagram and Mermaid to Excalidraw open the TTD
+dialog on the original, which is not ported: the menu closes and nothing is chosen (the Mermaid item carries the embeddable test id
+in the original's markup; the port answers it by its label, not by that id). What the newly chosen tools draw is not ported.
+
+**Does the reconvert on #789 remove the second copy? No.** Convert run from #789's branch (7427c7c6) on this site still wrote three
+copies of More tools and four of the main menu: #789 merges what a phone toggle and declared states insert in one place, and here the
+second copy was a declared state's markup beside a trigger's layer. It does halve the tool group popovers (8 copies -> 4, the lasso
+button 3 -> 2), the Selection popover the phone part has been hiding.
+
+**Sweep of every phone popover and menu (touch, after the fix):**
+
+| Popover or menu | Copies shown | Items |
+| --- | --- | --- |
+| More tools | 1 (was 2) | choose and close (was: dead, menu stuck) |
+| Main menu | 1 (was 2) | Help opens it and closes the menu (was: both stayed); the Preferences submenu does not open (its layer holds no submenu: convert never reached it) |
+| Selection group popover | 1, but 2 for one frame on opening | choose |
+| Shapes, Linear, Freedraw group popovers | 1 | choose |
+| Compact panel: Arrow type | 1 | choose |
+| Compact panel: Background (tool chosen) | 1 | choose |
+| Compact panel: Stroke | none opens | dead: the phone Stroke button has no `data-mm-key` (the convert defect another worker fixes) |
+| Compact panel for a drawn, selected rectangle: Background, Stroke | none opens | dead: no phone state captures a selected shape's panel |
+
+A popover also flashed for one frame on the phone after a tool key or a drawing. Two causes: each tool group's declared state held
+the popover and the compact panel together, and was on whenever the group's tool was; now three more phone states hold the panel with
+the popover closed (`phone-shapes-panel`, `phone-linear-panel`, `phone-freedraw-panel`: the group's button tapped twice), so a
+popover shows only while open. And the Selection group's: on the phone page the Selection button's one toggle state means both "the
+selection tool is chosen" (the welcome screen's arm reads it) and "its popover is open" (one tap does both on the original), so its arm
+holds the popover whenever the selection tool is on and the part hides it a frame later (gap 9).
+
+compare-panel's frame record now counts the menus and popovers shown in each frame (a doubled menu counts two), and touch journeys
+cover each phone popover and menu: More tools opened, an item chosen and a note placed, Frame tool, closed by a tap on the canvas and
+by Escape; the main menu's Help and Escape; the Selection and Draw popovers; a rectangle's Background and Stroke pickers; an arrow's
+Arrow type. All match but the Selection popover's opening frame, the rectangle's pickers (above) and the frames of gap 9.
+
+9. **A phone toggle whose one tap does two things on the original** (chooses the tool and opens its popover) gets one state that
+   both the welcome screen and the popover read, so the popover cannot be off while the tool is on.
+
+## 2026-12-04: round 3 begins: #789, line point editing (owner report), edits of existing elements, Markless 0.16, files, the original's inventory
+
+**Main.** Merged origin/main with #789 and reconverted (bc3aefe1): the phone tool group popovers are written once (8 copies -> 4).
+#789 does not replace the Selection popover's hiding in `phone.ts`: without it a popover shows on load (its toggle still opens it with
+the tool chosen, gap 9), so it stays. #790 to #794 had not merged when this section was written; the isLive radio workaround waits on #790.
+
+**Owner report: a multi-point arrow or line could not be bent.** Reproduced with real pointer input on both sides (three clicks with
+the arrow tool, Escape, the middle point dragged down 130 px): the original moves the point, the port moved the whole arrow. Cause: the
+port's selection tool (`parts/excalidraw/selection.ts`) was written without the original's line half. App's pointer down hands a
+selected line to `LinearElementEditor.handlePointerDown` before any hit test; the port never did, so the press on a point handle was a
+press on a selected element, and the drag moved it. Fix (d146fa7a), each from the original's code path:
+
+- pointer down: `LinearElementEditor.handlePointerDown` (points, segment midpoints, the label), then the arrow's focus points
+  (`handleFocusPointPointerDown`); an Alt-click that adds a point in the line editor ends the press, as `handleCanvasPointerDown` returns
+- pointer move: an elbow arrow's segment (`moveFixedSegment`), a focus point, the label (`AppArrowText.maybeDragLabel`, vendored), a
+  midpoint drag that adds a point (`addMidpoint`), the pressed points (`handlePointDragging`)
+- pointer up: `handlePointerUp` and `actionFinalize` with the event (binding, polygons); in the line editor the editor state
+  `handlePointerUp` leaves is set in the finalize's own update, so the drag is one undo step (it was two: undo only switched the editor)
+- hover: `handleHoverSelectedLinearElement` (point, midpoint, label, focus point; the cursor), and the line editor's
+  `handlePointerMoveInEditMode`
+- double-click and Enter (Cmd/Ctrl for arrows) toggle the line editor; double-click deletes an elbow arrow's fixed segment; Delete in
+  the line editor deletes its selected points (`actionDeleteSelected`'s line branch)
+
+**Why the drawing journeys missed it.** Every drawing journey drew new elements and compared them; none pressed a handle of an element
+already on the canvas. compare-panel now has a journey for each edit of an existing element, each compared after the edit, after undo
+and after redo (one journey, three checkpoints).
+
+**The sweep of edits of existing elements** (33 journeys, each with undo and redo): resize from a corner, with Shift, with Alt, an edge;
+rotation, with Shift; moves, with Shift, by arrow keys; Alt-drag duplicate (a shape and a group); points and midpoints on lines and arrows,
+Shift-locked angle; the line editor by double-click, Enter, Cmd+Enter, its Alt-click and Delete; arrows bound to shapes, an endpoint
+dragged onto a shape, a bound shape moved; elbow arrows between shapes, a shape moved, a segment dragged; a label and a text edited by a
+click at the caret, by double-click; a group entered by double-click; three shapes resized and rotated together. What differed on the
+preview build, and the fix (d146fa7a, afbd9445):
+
+| Differed | Cause | Fix |
+| --- | --- | --- |
+| point and midpoint drags, line editor | no line half (above) | the original's path |
+| Alt-drag duplicate | never ported | `duplicateDraggedSelection`: originals put back, duplicates dragged and selected |
+| Alt-drag of a group | duplicates selected before the scene held them | select after `replaceAllElements`, as React runs the updater |
+| a click on a selected label or text | the click-to-edit rule of pointer up not ported; editing selected all | the rule, with the caret where the press was (`caretPositionFromPoint` on the editor) |
+| arrow keys | not ported | `onKeyDown`'s arrow keys and `onKeyUp`'s rebinding |
+| a bound endpoint drawn hovered after an arrow was drawn | the port refreshed the hover after every release | only where the original's pointer up reaches `refreshHover` (not after a line, arrow, stroke or text) |
+
+All 33 now match at all three checkpoints.
+
+**compare-panel** runs one browser per side, both sides of a journey at once and journeys in parallel (`PARALLEL`, default 4; the
+clipboard ones one at a time): the 176 journeys took 3 minutes 23 seconds (one journey a minute before). A journey may hold checkpoints;
+stored element differences now count (version counters aside), and the interactive canvases that differ are kept.
+
+**Markless 0.16** (ab60ce16): core, router, analyzer and typescript-plugin moved to ^0.16.0; the doctor passes; the panel's results are
+the same before and after. The command palette's rows now filter live as one types (the 0.15 limit is gone).
+
+**Files** (3434da53), through the original's own data modules, vendored (`exportCanvas`, `exportScene`, `saveAsJSON`, `loadFromJSON`,
+browser-fs-access): the Export image dialog's settings, preview and PNG, SVG and clipboard buttons; Save to file, Cmd/Ctrl+S (to the
+active file) and Cmd/Ctrl+Shift+S; Open from the menu, the welcome screen and Cmd/Ctrl+O. The panel removes the File System Access API
+on both sides (so both download and open through a file input), keeps each side's downloads and compares them (a PNG by its pixels, a
+saved scene by its elements), and gives file choosers `deploy/excalidraw/fixtures/scene.excalidraw` (saved from the original). 10 of the
+11 file journeys match; the menu Open's frames differ (the original's menu leaves for one frame while its file input opens).
+Image insert is not unblocked by 0.16: image elements (files, the image cache, crop) are not ported.
+
+**Migrator gaps added this round.**
+
+10. **Fonts the old page adds through `document.fonts`** (Excalidraw registers Excalifont with `FontFace`) are not in the converted
+    stylesheets: `markLateFontCandidates` and `fontPreloadsInFirstScreen` in `src/convert/fonts.ts` visit only `CSSFontFaceRule`s, so the
+    first paint draws the welcome heading in a fallback and it shifts when a part registers the face.
+11. **Markless 0.16's `storage()`** seeds state from localStorage before first paint: gap 1 (the welcome screen painted for a frame
+    on a reload with a saved scene, 4 journeys) needs convert to declare the scene-drawn state as `storage`-backed, not as a declared state.
+12. **The export dialog's file name field** (`ProjectName`'s input) is not in the captured markup; **the overwrite confirmation** that
+    the menu's Open asks with something drawn (`openConfirmModal`) is not captured (the port opens only onto an empty canvas from the menu).
+13. **The context menu by selection kind**: one declared state per menu type holds the rectangle's items; an arrow's Edit arrow, a
+    line's Edit line, a text's Copy to clipboard as text and Wrap text in a container, Group for several shapes, Ungroup for a group are
+    not in it (each needs a declared state of its own).
+
+### The original's inventory, run on both sides
+
+`deploy/excalidraw/inventory.ts` lists the original's interactions from its own inventory: every help dialog row (82), every command
+palette entry with and without a selection (79), the context menu for the canvas and nine kinds of selection with each item, the tools,
+the gestures App handles (wheel, pinch, pastes, drops, files, double-clicks, modifier drags), and its action registry (101, each mapped
+to the row that runs it or why none does). compare-panel generates a journey for each row it can run from the data (a starting scene,
+then the keys, the palette entry or the menu item, then what follows; each also undone and redone); `deploy/excalidraw/inventory-table.ts`
+makes the table below from the panel's logs.
+
+Total 270, covered 203, same 150, differ 53, not run 67:
+- 37: no journey yet
+- 7: image elements are not ported (no image cache, crop or files in the scene)
+- 7: opens an external site or a third-party service (blocked in the check)
+- 3: writes an image to the system clipboard, which the check cannot read back on both sides alike
+- 3: the text-to-diagram dialog is not ported (it calls oss-ai.excalidraw.com)
+- 2: writes a link to the system clipboard
+- 2: writes to the system clipboard, read back unlike on both sides
+- 2: live collaboration writes to excalidraw.com and Firebase (blocked in the check, not captured)
+- 2: embeddables load third-party pages
+- 1: frames are not ported
+- 1: calls oss-ai.excalidraw.com
+
+Action registry: 101 actions, 90 run by a row or journey above, 11 not run (each with its reason in deploy/excalidraw/inventory.ts).
+
+**What differs, by cause, largest first** (53 rows):
+
+1. Undo after an app state change (view mode, lock, the line editor entered from the menu, Unlock, text auto-resize, the font picker,
+   Find, wrap in a container, bucket fill, Export image from the palette): the port's undo takes back the element drawn before, the
+   original's takes back the change or nothing (about 10 rows).
+2. The context menu as the next key arrives (each kind's menu opened, then undo): the frames differ in when the menu goes (9 rows).
+3. Frames are not ported: the Frame tool and Wrap selection in frame (by W, the palette and the menu) (5 rows).
+4. Pickers opened by keys or the palette (S, G, Change stroke color, Change background color, Canvas background) do not open (5 rows).
+5. Group and Ungroup from the context menu and Cmd+Shift+G (3 rows); Lock twice by key and the locked kind's menu (3 rows).
+6. Not ported: the eyedropper (I, Shift+S, Shift+G), flowcharts (Cmd+Arrow, Alt+Arrow), PgUp/PgDn (7 rows).
+7. Flip of an arrow, Select all's selection outline, Zoom to selection from the palette, cut and paste, laser, lasso, the phone's
+   Selection popover frame (gap 9), the menu Open's frames (about 10 rows).
+
+<details><summary>The inventory table (270 rows)</summary>
+
+| Source | Interaction | Journey | Same as original | Left out because / what differs |
+| --- | --- | --- | --- | --- |
+| help | Hand (panning tool) (h) | yes | yes |  |
+| help | Selection (v) | yes | yes |  |
+| help | Selection (1) | yes | yes |  |
+| help | Rectangle (r) | yes | yes |  |
+| help | Rectangle (2) | yes | yes |  |
+| help | Diamond (d) | yes | yes |  |
+| help | Diamond (3) | yes | yes |  |
+| help | Ellipse (o) | yes | yes |  |
+| help | Ellipse (4) | yes | yes |  |
+| help | Arrow (a) | yes | yes |  |
+| help | Arrow (5) | yes | yes |  |
+| help | Line (l) | yes | yes |  |
+| help | Line (6) | yes | yes |  |
+| help | Draw (p) | yes | yes |  |
+| help | Draw (7) | yes | yes |  |
+| help | Text (t) | yes | yes |  |
+| help | Text (8) | yes | yes |  |
+| help | Sticky note (n) | yes | yes |  |
+| help | Insert image (9) | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| help | Eraser (e) | yes | yes |  |
+| help | Eraser (0) | yes | yes |  |
+| help | Frame tool (f) | yes | no | static 1314 / 0 / 1314; interactive 1222 / 0 / 1222; stored elements differs (1 elements -> 0) / same / differs (1 elements -> 0) |
+| help | Laser pointer (k) | yes | no | frames differ (original: welcome shown -> welcome hidden; port: welcome hidden) |
+| help | Bucket fill (b) | yes | no | static 40959 / 1414 / 40959; interactive 0 / 1472 / 1472; stored elements differs (2 elements -> 1) / differs (1 elements -> 0) / differs (2 elements -> 1) |
+| help | Pick color from canvas (I) | yes | no | interactive 1472 / 0 / 1472; stored elements differs (#0 backgroundColor "#ffffff"->"transparent") / same / differs (#0 backgroundColor "#ffffff"->"transparent" |
+| help | Pick color from canvas (Shift+S) | yes | no | static 1414 / 0 / 1414; interactive 1472 / 0 / 1472; stored elements differs (#0 strokeColor "#ffffff"->"#1e1e1e") / same / differs (#0 strokeColor "#ffffff"->" |
+| help | Pick color from canvas (Shift+G) | yes | no | interactive 1472 / 0 / 1472; stored elements differs (#0 backgroundColor "#ffffff"->"transparent") / same / differs (#0 backgroundColor "#ffffff"->"transparent" |
+| help | Edit line/arrow points (Cmd+Enter) | yes | yes |  |
+| help | Edit text / add label (Enter) | yes | yes |  |
+| help | Add new line (text editor) (Enter) | no | - | no journey yet (text tool, two lines with Enter) |
+| help | Add new line (text editor) (Shift+Enter) | no | - | no journey yet (text tool, two lines with Shift+Enter) |
+| help | Finish editing (text editor) (Esc) | yes | yes |  |
+| help | Finish editing (text editor) (Cmd+Enter) | no | - | no journey yet (text tool, finished with Cmd/Ctrl+Enter) |
+| help | Curved arrow (A click click click) | yes | yes |  |
+| help | Curved line (L click click click) | yes | yes |  |
+| help | Crop image (double-click or Enter) | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| help | Finish image cropping (Enter or Esc) | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| help | Keep selected tool active after drawing (Q) | no | - | no journey yet (Q, rectangle tool, two rectangles) |
+| help | Prevent arrow binding (Cmd) | no | - | no journey yet (arrow drawn into a rectangle with Cmd/Ctrl held, not bound) |
+| help | Add / Update link for a selected shape (Cmd+K) | yes | yes |  |
+| help | Toggle shape type (Tab) | yes | yes |  |
+| help | Toggle shape type (Shift+Tab) | yes | yes |  |
+| help | Zoom in (Cmd+) | yes | yes |  |
+| help | Zoom out (Cmd-) | yes | yes |  |
+| help | Reset zoom (Cmd+0) | yes | yes |  |
+| help | Zoom to fit all elements (Shift+1) | yes | yes |  |
+| help | Zoom to selection (Shift+2) | yes | yes |  |
+| help | Move page up/down (PgUp/PgDn) | yes | no | static 1414 / 0 / 1414; interactive 1472 / 0 / 1472 |
+| help | Move page left/right (Shift+PgUp/PgDn) | yes | no | static 1414 / 0 / 1414; interactive 1472 / 0 / 1472 |
+| help | Zen mode (Alt+Z) | yes | yes |  |
+| help | Snap to objects (Alt+S) | yes | yes |  |
+| help | Toggle grid (Cmd+') | yes | yes |  |
+| help | View mode (Alt+R) | yes | no | static 0 / 1414 / 0; interactive 1472 / 0 / 1472; stored elements same / differs (1 elements -> 0) / same |
+| help | Toggle light/dark theme (Alt+Shift+D) | yes | yes |  |
+| help | Canvas & Shape properties (Alt+/) | yes | yes |  |
+| help | Find on canvas (Cmd+F) | yes | no | static 0 / 143 / 0; interactive 1472 / 1472 / 1472; stored elements same / differs (2 elements -> 1) / differs (#0 boundElements [{"type":"text","id":"element1" |
+| help | Command palette (Cmd+/) | yes | yes |  |
+| help | Command palette (Cmd+Shift+P) | yes | yes |  |
+| help | Create a flowchart from a generic element (Cmd+Arrow) | yes | no | static 1511 / 1414 / 1511; interactive 2944 / 1472 / 2944; stored elements differs (3 elements -> 1) / differs (1 elements -> 0) / differs (3 elements -> 1) |
+| help | Navigate a flowchart (Alt+Arrow) | yes | no | static 1511 / 1511 / 1511; interactive 0 / 2944 / 0; stored elements differs (3 elements -> 1) / differs (3 elements -> 1) / differs (3 elements -> 1) |
+| help | Move canvas (Space+drag) | no | - | no journey yet (rectangle, Space held, the canvas dragged) |
+| help | Move canvas (wheel drag) | no | - | no journey yet (rectangle, the canvas dragged with the middle button) |
+| help | Reset the canvas (Cmd+Delete) | yes | yes |  |
+| help | Delete (Delete) | yes | yes |  |
+| help | Cut (Cmd+X) | yes | no | static 1309; interactive 1472; stored elements differs (0 elements -> 1) |
+| help | Copy (Cmd+C) | yes | yes |  |
+| help | Paste (Cmd+V) | yes | yes |  |
+| help | Paste as plaintext (Cmd+Shift+V) | no | - | no journey yet (text copied, pasted as plain text) |
+| help | Select all (Cmd+A) | yes | no | interactive 1245 / 1245 / 1245 |
+| help | Add element to selection (Shift+click) | no | - | no journey yet (two rectangles, the second Shift-clicked into the selection) |
+| help | Deep select (Cmd+click) | no | - | no journey yet (two rectangles grouped, Cmd/Ctrl-click selects one inside) |
+| help | Deep select within box, and prevent dragging (Cmd+drag) | no | - | no journey yet (two rectangles grouped, Cmd/Ctrl box-selects inside) |
+| help | Copy to clipboard as PNG (Shift+Alt+C) | no | - | writes an image to the system clipboard, which the check cannot read back on both sides alike |
+| help | Copy styles (Cmd+Alt+C) | no | - | no journey yet (red rectangle, styles copied and pasted onto an ellipse by keys) |
+| help | Paste styles (Cmd+Alt+V) | no | - | no journey yet (red rectangle, styles copied and pasted onto an ellipse by keys) |
+| help | Send to back (Cmd+Alt+[) | yes | yes |  |
+| help | Bring to front (Cmd+Alt+]) | yes | yes |  |
+| help | Send backward (Cmd+[) | yes | yes |  |
+| help | Bring forward (Cmd+]) | yes | yes |  |
+| help | Align top (Cmd+Shift+Up) | yes | yes |  |
+| help | Align bottom (Cmd+Shift+Down) | yes | yes |  |
+| help | Align left (Cmd+Shift+Left) | yes | yes |  |
+| help | Align right (Cmd+Shift+Right) | yes | yes |  |
+| help | Duplicate (Cmd+D) | yes | yes |  |
+| help | Duplicate (Alt+drag) | yes | yes |  |
+| help | Lock/unlock selection (Cmd+Shift+L) | yes | no | static 0 / 1414 / 0; interactive 1190 / 1472 / 1190; stored elements differs (#0 locked true->false) / differs (1 elements -> 0) / differs (#0 locked true->fals |
+| help | Undo (Cmd+Z) | yes | yes |  |
+| help | Redo (Cmd+Shift+Z) | yes | yes |  |
+| help | Group selection (Cmd+G) | yes | yes |  |
+| help | Ungroup selection (Cmd+Shift+G) | yes | no | interactive 745 / 745 / 745; stored elements differs (#0 groupIds []->["group1"], #1 groupIds []->["group1"]) / differs (#0 groupIds ["group1"]->[], #1 groupIds |
+| help | Wrap or unwrap selection (W) | yes | no | static 1770 / 0 / 1770; interactive 2793 / 1002 / 2793; stored elements differs (3 elements -> 2) / same / differs (3 elements -> 2) |
+| help | Toggle text auto-resizing (Alt+W) | yes | no | static 0 / 143 / 0; interactive 99 / 391 / 99; stored elements differs (#0 width 44.199981689453125->43.199981689453125, #0 autoResize false->true) / differs (1 |
+| help | Flip horizontal (Shift+H) | yes | no | static 1436 / 688 / 1436; interactive 242 / 177 / 242; stored elements differs (#0 x 639.4198272000906->400, #0 points [[0,0],[-240,120]]->[[0,0],[240,120]]) /  |
+| help | Flip vertical (Shift+V) | yes | no | static 1441 / 688 / 1441; interactive 242 / 177 / 242; stored elements differs (#0 y 419.4809521593154->300, #0 points [[0,0],[240,-120]]->[[0,0],[240,120]]) /  |
+| help | Show stroke color picker (S) | yes | no | frames differ (original: welcome shown -> welcome hidden -> welcome hidden, 1 popup -> welcome hidden; port: welcome shown -> welcome hidden) |
+| help | Show background color picker (G) | yes | no | frames differ (original: welcome shown -> welcome hidden -> welcome hidden, 1 popup -> welcome hidden; port: welcome shown -> welcome hidden) |
+| help | Show font picker (Shift+F) | yes | no | static 0 / 143 / 0; interactive 0 / 391 / 0; stored elements same / differs (1 elements -> 0) / same; frames differ (original: welcome shown -> welcome hidden - |
+| help | Decrease font size (Cmd+Shift+<) | yes | yes |  |
+| help | Increase font size (Cmd+Shift+>) | yes | yes |  |
+| palette | Add link | yes | yes |  |
+| palette | Arrow | yes | yes |  |
+| palette | Bring forward | yes | yes |  |
+| palette | Bring to front | yes | yes |  |
+| palette | Bucket fill | yes | yes |  |
+| palette | Canvas & Shape properties | yes | yes |  |
+| palette | Canvas background | yes | no | frames differ (original: welcome shown -> welcome shown, 1 popup; port: welcome shown) |
+| palette | Change background color | yes | no | frames differ (original: welcome shown -> welcome hidden -> welcome hidden, 1 popup -> welcome hidden; port: welcome shown -> welcome hidden) |
+| palette | Change stroke color | yes | no | frames differ (original: welcome shown -> welcome hidden -> welcome hidden, 1 popup -> welcome hidden; port: welcome shown -> welcome hidden) |
+| palette | Clear canvas | yes | yes |  |
+| palette | Copy link to object | no | - | writes a link to the system clipboard |
+| palette | Copy styles | yes | yes |  |
+| palette | Copy to clipboard as PNG | no | - | writes an image to the system clipboard, which the check cannot read back on both sides alike |
+| palette | Copy to clipboard as SVG | no | - | writes to the system clipboard, read back unlike on both sides |
+| palette | Copy | yes | yes |  |
+| palette | Cut | yes | yes |  |
+| palette | Dark mode | yes | yes |  |
+| palette | Decrease font size | yes | yes |  |
+| palette | Delete | yes | yes |  |
+| palette | Diamond | yes | yes |  |
+| palette | Discord chat | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Draw to shape | yes | yes |  |
+| palette | Draw | yes | yes |  |
+| palette | Duplicate | yes | yes |  |
+| palette | Ellipse | yes | yes |  |
+| palette | Eraser | yes | yes |  |
+| palette | Excalidraw+ | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Export image... | yes | no | static 0 / 1414 / 0; export preview 0 / 1472; stored elements same / differs (0 elements -> 1) / same |
+| palette | Export to Excalidraw+ | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Find on canvas | yes | yes |  |
+| palette | Flip horizontal | yes | yes |  |
+| palette | Flip vertical | yes | yes |  |
+| palette | Follow us | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Frame tool | yes | yes |  |
+| palette | GitHub | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Hand (panning tool) | yes | yes |  |
+| palette | Increase font size | yes | yes |  |
+| palette | Insert image | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| palette | Keep selected tool active after drawing | yes | yes |  |
+| palette | Laser pointer | yes | yes |  |
+| palette | Lasso selection | yes | no | frames differ (original: welcome shown -> welcome hidden; port: welcome shown) |
+| palette | Library | yes | yes |  |
+| palette | Line | yes | yes |  |
+| palette | Link to object | yes | yes |  |
+| palette | Live collaboration... | no | - | live collaboration writes to excalidraw.com and Firebase (blocked in the check, not captured) |
+| palette | Lock | yes | yes |  |
+| palette | Mermaid to Excalidraw... | no | - | the text-to-diagram dialog is not ported (it calls oss-ai.excalidraw.com) |
+| palette | Minimap | yes | yes |  |
+| palette | Paste styles | yes | yes |  |
+| palette | Rectangle | yes | yes |  |
+| palette | Redo | yes | yes |  |
+| palette | Reset zoom | yes | yes |  |
+| palette | Save to disk | yes | yes |  |
+| palette | Select all | yes | yes |  |
+| palette | Selection | yes | yes |  |
+| palette | Send backward | yes | yes |  |
+| palette | Send to back | yes | yes |  |
+| palette | Share | no | - | live collaboration writes to excalidraw.com and Firebase (blocked in the check, not captured) |
+| palette | Shortcuts & help | yes | yes |  |
+| palette | Sign up | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Snap to objects | yes | yes |  |
+| palette | Sticky note | yes | yes |  |
+| palette | Switch shape | yes | yes |  |
+| palette | Text to diagram... | no | - | the text-to-diagram dialog is not ported (it calls oss-ai.excalidraw.com) |
+| palette | Text | yes | yes |  |
+| palette | Toggle grid | yes | yes |  |
+| palette | Toolbar hints | yes | yes |  |
+| palette | Undo | yes | yes |  |
+| palette | View mode | yes | yes |  |
+| palette | Web Embed | no | - | embeddables load third-party pages |
+| palette | Wrap or unwrap selection | yes | no | static 1770 / 0 / 1770; interactive 2793 / 1002 / 2793; stored elements differs (3 elements -> 2) / same / differs (3 elements -> 2) |
+| palette | Wrap selection in frame | yes | no | static 1770 / 0 / 1770; interactive 2793 / 1002 / 2793; stored elements differs (3 elements -> 2) / same / differs (3 elements -> 2) |
+| palette | YouTube | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Zen mode | yes | yes |  |
+| palette | Zoom in | yes | yes |  |
+| palette | Zoom out | yes | yes |  |
+| palette | Zoom to fit all elements | yes | yes |  |
+| palette | Zoom to fit in viewport | yes | yes |  |
+| palette | Zoom to selection | yes | no | static 29073 / 0 / 29073; interactive 4903 / 0 / 4903 |
+| context menu | canvas: the menu opened | yes | no | frames differ (original: welcome shown -> welcome shown, menu at 1000,478 -> welcome shown; port: welcome shown -> welcome shown, menu at 1000,478) |
+| context menu | rectangle: the menu opened | yes | no | frames differ (original: welcome shown -> welcome hidden -> welcome hidden, menu at 520,99 -> welcome hidden; port: welcome shown -> welcome hidden -> welcome h |
+| context menu | arrow: the menu opened | yes | no | frames differ (original: welcome shown -> welcome hidden -> welcome hidden, menu at 520,56 -> welcome hidden; port: welcome shown -> welcome hidden -> welcome h |
+| context menu | line: the menu opened | yes | no | frames differ (original: welcome shown -> welcome hidden -> welcome hidden, menu at 520,56 -> welcome hidden; port: welcome shown -> welcome hidden -> welcome h |
+| context menu | text: the menu opened | yes | no | frames differ (original: welcome shown -> welcome hidden -> welcome hidden, menu at 515,30 -> welcome hidden; port: welcome shown -> welcome hidden -> welcome h |
+| context menu | freedraw: the menu opened | yes | no | interactive 0 / 0 / 1472; frames differ (original: welcome shown -> welcome hidden -> welcome hidden, menu at 520,99 -> welcome hidden; port: welcome shown -> w |
+| context menu | two shapes: the menu opened | yes | no | frames differ (original: welcome shown -> welcome hidden -> welcome hidden, menu at 350,125 -> welcome hidden; port: welcome shown -> welcome hidden -> welcome  |
+| context menu | group: the menu opened | yes | no | frames differ (original: welcome shown -> welcome hidden -> welcome hidden, menu at 350,82 -> welcome hidden; port: welcome shown -> welcome hidden -> welcome h |
+| context menu | locked: the menu opened | yes | no | static 0 / 1414 / 0; interactive 1189 / 1472 / 1190; stored elements differs (#0 locked true->false) / differs (1 elements -> 0) / differs (#0 locked true->fals |
+| context menu | sticky note: the menu opened | yes | no | interactive 0 / 0 / 1712; frames differ (original: welcome shown -> welcome hidden -> welcome hidden, menu at 600,99 -> welcome hidden; port: welcome shown -> w |
+| context menu | canvas: Paste | yes | yes |  |
+| context menu | canvas: Select all | yes | yes |  |
+| context menu | canvas: Toggle grid | yes | yes |  |
+| context menu | canvas: Snap to objects | yes | yes |  |
+| context menu | canvas: Arrow binding | yes | yes |  |
+| context menu | canvas: Snap to midpoints | yes | yes |  |
+| context menu | canvas: Zen mode | yes | yes |  |
+| context menu | canvas: View mode | yes | yes |  |
+| context menu | canvas: Minimap | yes | yes |  |
+| context menu | canvas: Canvas & Shape properties | yes | yes |  |
+| context menu | rectangle: Cut | yes | yes |  |
+| context menu | rectangle: Copy | yes | yes |  |
+| context menu | rectangle: Paste | yes | yes |  |
+| context menu | rectangle: Wrap selection in frame | yes | no | static 1850 / 1414 / 1850; interactive 3076 / 1472 / 3076; stored elements differs (2 elements -> 1) / differs (1 elements -> 0) / differs (2 elements -> 1) |
+| context menu | rectangle: Copy styles | yes | yes |  |
+| context menu | rectangle: Paste styles | yes | yes |  |
+| context menu | rectangle: Add to library | yes | yes |  |
+| context menu | rectangle: Send backward | yes | yes |  |
+| context menu | rectangle: Bring forward | yes | yes |  |
+| context menu | rectangle: Send to back | yes | yes |  |
+| context menu | rectangle: Bring to front | yes | yes |  |
+| context menu | rectangle: Flip horizontal | yes | yes |  |
+| context menu | rectangle: Flip vertical | yes | yes |  |
+| context menu | rectangle: Add link | yes | yes |  |
+| context menu | rectangle: Duplicate | yes | yes |  |
+| context menu | rectangle: Lock | yes | yes |  |
+| context menu | rectangle: Delete | yes | yes |  |
+| context menu | rectangle: Copy to clipboard as PNG | no | - | writes an image to the system clipboard, which the check cannot read back on both sides alike |
+| context menu | rectangle: Copy to clipboard as SVG | no | - | writes to the system clipboard, read back unlike on both sides |
+| context menu | rectangle: Copy link to object | no | - | writes a link to the system clipboard |
+| context menu | arrow: Edit arrow | yes | no | static 0 / 688 / 0; interactive 353 / 177 / 351; stored elements same / differs (1 elements -> 0) / same; frames differ (original: welcome shown -> welcome hidd |
+| context menu | line: Edit line | yes | no | static 0 / 623 / 0; interactive 353 / 177 / 351; stored elements same / differs (1 elements -> 0) / same; frames differ (original: welcome shown -> welcome hidd |
+| context menu | text: Copy to clipboard as text | yes | no | frames differ (original: welcome shown -> welcome hidden -> welcome hidden, menu at 515,30 -> welcome hidden; port: welcome shown -> welcome hidden -> welcome h |
+| context menu | text: Wrap text in a container | yes | no | static 315 / 143 / 315; interactive 812 / 391 / 812; stored elements differs (2 elements -> 1) / differs (1 elements -> 0) / differs (2 elements -> 1); frames d |
+| context menu | two shapes: Group selection | yes | no | interactive 745 / 1002 / 745; stored elements differs (#0 groupIds ["group1"]->[], #1 groupIds ["group1"]->[]) / same / differs (#0 groupIds ["group1"]->[], #1  |
+| context menu | group: Ungroup selection | yes | no | interactive 745 / 745 / 745; stored elements differs (#0 groupIds []->["group1"], #1 groupIds []->["group1"]) / differs (#0 groupIds ["group1"]->[], #1 groupIds |
+| context menu | locked: Unlock | yes | no | static 0 / 1414 / 0; interactive 0 / 366 / 0; stored elements same / differs (1 elements -> 0) / same; frames differ (original: welcome shown -> welcome hidden  |
+| context menu | frame: the menu opened | no | - | frames are not ported |
+| tool | selection tool chosen by its button and used | no | - | no journey yet (selection tool, its button, used once) |
+| tool | rectangle tool chosen by its button and used | no | - | no journey yet (rectangle tool, its button, used once) |
+| tool | diamond tool chosen by its button and used | no | - | no journey yet (diamond tool, its button, used once) |
+| tool | ellipse tool chosen by its button and used | no | - | no journey yet (ellipse tool, its button, used once) |
+| tool | arrow tool chosen by its button and used | no | - | no journey yet (arrow tool, its button, used once) |
+| tool | line tool chosen by its button and used | no | - | no journey yet (line tool, its button, used once) |
+| tool | freedraw tool chosen by its button and used | no | - | no journey yet (freedraw tool, its button, used once) |
+| tool | text tool chosen by its button and used | no | - | no journey yet (text tool, its button, used once) |
+| tool | eraser tool chosen by its button and used | no | - | no journey yet (eraser tool, its button, used once) |
+| tool | hand tool chosen by its button and used | no | - | no journey yet (hand tool, its button, used once) |
+| tool | lasso tool chosen by its button and used | no | - | no journey yet (lasso tool, its button, used once) |
+| tool | stickynote tool chosen by its button and used | no | - | no journey yet (stickynote tool, its button, used once) |
+| tool | frame tool chosen by its button and used | no | - | no journey yet (frame tool, its button, used once) |
+| tool | laser tool chosen by its button and used | no | - | no journey yet (laser tool, its button, used once) |
+| tool | bucketfill tool chosen by its button and used | no | - | no journey yet (bucketfill tool, its button, used once) |
+| tool | autoshape tool chosen by its button and used | no | - | no journey yet (autoshape tool, its button, used once) |
+| tool | image tool | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| tool | Web Embed tool | no | - | embeddables load third-party pages |
+| tool | Wireframe to code (magicframe) | no | - | calls oss-ai.excalidraw.com |
+| tool | Text to diagram / Mermaid | no | - | the text-to-diagram dialog is not ported (it calls oss-ai.excalidraw.com) |
+| gesture | wheel scrolls the canvas | no | - | no journey yet (rectangle, the wheel scrolls down and right) |
+| gesture | Cmd/Ctrl+wheel zooms at the pointer | no | - | no journey yet (rectangle, Cmd/Ctrl+wheel zooms in at the pointer) |
+| gesture | Shift+wheel scrolls sideways | no | - | no journey yet (rectangle, Shift+wheel scrolls sideways) |
+| gesture | pinch zooms (touch) | yes | no | frames differ (original: welcome shown -> welcome hidden; port: welcome shown -> welcome hidden -> welcome hidden, 1 popup -> welcome hidden) |
+| gesture | two fingers pan (touch) | yes | no | frames differ (original: welcome shown -> welcome hidden; port: welcome shown -> welcome hidden -> welcome hidden, 1 popup -> welcome hidden) |
+| gesture | long press opens the context menu (touch) | yes | no | frames differ (original: welcome shown -> welcome hidden -> welcome hidden, menu at 202,264; port: welcome shown -> welcome hidden -> welcome hidden, 1 popup -> |
+| gesture | paste of text makes a text element | no | - | no journey yet (text on the clipboard, pasted on the canvas) |
+| gesture | paste of copied elements (JSON) | yes | yes |  |
+| gesture | paste of an image | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| gesture | drop of a .excalidraw file | no | - | no journey yet (a saved scene dropped on the canvas) |
+| gesture | drop of an image file | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| gesture | open a saved scene (menu) | yes | no | frames differ (original: welcome shown -> welcome shown, 1 popup -> welcome shown -> welcome hidden, 1 popup; port: welcome shown -> welcome shown, 1 popup -> w |
+| gesture | open a saved scene (Cmd/Ctrl+O) | yes | yes |  |
+| gesture | export a PNG | yes | yes |  |
+| gesture | export an SVG | yes | yes |  |
+| gesture | save to a file (dialog) | yes | yes |  |
+| gesture | save to a file (Cmd/Ctrl+S) | yes | yes |  |
+| gesture | double-click on the canvas: new text | yes | yes |  |
+| gesture | double-click in a shape: its label | yes | yes |  |
+| gesture | double-click a group: enter it | yes | yes |  |
+| gesture | box selection | yes | yes |  |
+| gesture | shape drawn with Shift (square) | no | - | no journey yet (rectangle drawn with Shift: a square) |
+| gesture | shape drawn with Alt (from the centre) | no | - | no journey yet (rectangle drawn with Alt: from the centre) |
+| gesture | line drawn with Shift (angle locked) | no | - | no journey yet (line drawn with Shift: its angle locked) |
+
+</details>
+
+## 2026-12-05: round 3 continued: the keyboard as the original's ActionManager, menus by selection kind, the 37 missing journeys, flowcharts, frames, lasso
+
+**The largest group, "undo after a setting change", had one cause: the keyboard.** The port's `keyDown` asked a hand-picked list of
+actions (the five Preferences toggles, the panel's and the arrange actions) for each key; every other action the original binds a key
+to (view mode, text auto-resize, lock, select all, flips, copy and paste styles, wrap) did nothing, so the undo that followed took back
+the element drawn before. Keys now go through `ActionManager.handleKeyDown` as the original runs it (`actionForKey` in `menus.ts`): the
+registered actions sorted by `keyPriority`, the one whose `keyTest` takes the key (none when two do), and in view mode only an action
+marked `viewMode: true`. Undo, cut, link and delete do not run in view mode. Found on the way, each its own cause:
+
+| Differed | Cause | Fix |
+| --- | --- | --- |
+| Cmd/Ctrl+Shift+G, Shift+H/V by key | `App.onKeyDown` puts a Latin letter's key in Shift's case (a Cmd+Shift chord reports "g"); the port did not | the same normalization (`normalizedKey`) |
+| Cmd/Ctrl+Alt+V (paste styles) | the port returned after Cmd+V's paste flag; the original goes on to the actions | it goes on |
+| Cmd/Ctrl+F | `actionToggleSearchMenu` not ported | its perform (`searchAction`) |
+| undo with the export dialog's switch focused | the port took any input for a writable target | the original's `isWritableElement` (a checkbox is not one) |
+| the context menu after undo | undo bypassed `syncActionResult`, which closes it | undo and redo through it |
+| G, S, Shift+F and the palette's colour entries | not ported | the panel's trigger pressed (the popover port opens it); a panel popover goes when an undo takes its panel |
+| view mode | entering it did not end what was going on or clear the selection; its UI is a state convert had not captured | `handleInteractionStateChange`'s resets, and a declared `view-mode` state |
+| Zoom to selection from the palette | fitted scaled down, as fit-in-viewport does | `contain`, as `actionZoomToFitSelection` |
+
+**Context menus by selection kind** (gap 13) are declared in the port's own `states.json` today: an arrow's, a line's, a text's, several
+shapes' and a group's menu, each captured with its items; `context-menu.ts` chooses the one `getContextMenuItems` would fill. Group,
+Ungroup, Edit line/arrow, Wrap text in a container and Wrap selection in frame run their actions. #800 (variants) will let one
+declaration hold them all. A long press's release no longer clicks the item under the finger in the menu it opened (the original's
+menu takes no click from the press that opened it).
+
+**The 37 rows without a journey** have one each (every tool by its button, the text editor's keys, Q, a Cmd-held arrow, Space and
+middle-button pans, Shift-click, deep selection by Cmd-click and Cmd-drag, copy and paste styles, the wheel with and without
+modifiers, a pasted text, a dropped scene, Shift and Alt drawing), each undone and redone. What they found, ported from the original:
+Space held pans (`AppPan.setSpaceHeld`); Cmd/Ctrl-click selects deep (`getSelectionStateForElements` with `deep`); a dropped
+`.excalidraw` file replaces the scene as one undo step (`loadFileToCanvas`); a pasted text becomes one text element at the pointer
+(`addTextFromPaste`; its split into lines and toast not ported); an arrow tool hovering a shape suggests its binding.
+
+**Ported this round from the original's modules (vendored, React-free):** `App.flowchart.ts` (Cmd/Ctrl+arrows add pending nodes,
+committed on key up; Alt+arrows walk the chart), `App.wrap.ts` and `actionToggleWrap` (W), `actionTextAutoResize`, `actionBoundText`,
+`actionFrame`, `lasso/index.ts`. PgUp/PgDn scroll a screen. **Frames:** the Frame tool draws a frame that takes in what it was drawn
+around (`getElementsInNewFrame`, `addElementsToFrame`); hits are clipped by frames (`isClippedByFrameAt`). A frame's name is not shown (gap 17):
+`frames.ts` gives the rows of a declared list `frame-names` (each frame in view, placed as `renderFrameNames` places it) and hit tests
+read a row's box as the original's `frameNameBoundsCache` does, but declaring the list broke the page, so it is not declared. Not ported yet: a new element drawn inside a frame joining it, elements dragged in or out, a
+frame resized taking in or letting go, the name edited by double-click. **Lasso:** the selection button pressed again chooses lasso
+(`SelectionToolButton`), and the lasso selects what it encloses as it is drawn (`LassoTrail`); its trail is not drawn (gap 14).
+
+**compare-panel**: a journey that uses the clipboard now runs its two sides one after the other (both sides copied to the one machine
+clipboard at once, so one could paste the other's copy: the cut row differed only so).
+
+**Migrator gaps, as PRs against main** (each with a fixture test that does not name the app):
+
+- gap 2 (13 here), the context menu by selection kind: #800, a declared state lists variants, each captured from its own steps, and a
+  part shows one by key.
+- gap 3 (9 here), a phone toggle whose one tap chooses a tool and opens its popover: #801, the opened popover is a state of its own.
+- gap 5 (12 here), the export dialog's file name field and the Open confirmation: #799; the field is shown only by a browser without
+  the File System Access API, so a declared state can now load without named window globals; the confirmation needed no change, only a
+  state continuing from a drawing.
+- gap 6, a popup placed at the pointer: #803, the varying inline place is written as state the part sets in the event that opens it.
+- gap 4 (10 here), fonts added through `document.fonts`: #798 (excal-perf). Gap 1 (11 here), the welcome screen on reload: #802
+  (excal-perf).
+
+**New gaps.**
+
+14. **A trail an engine draws into a captured container.** `AnimatedTrail` (the lasso's and the laser's) appends an SVG `path` to the
+    page's `.SVGLayer` and rewrites its `d` each frame; a part may not add the node. It could be a declared list of one row with `d` as
+    a field, or a declared state holding the path with its `d` as state (#803's form).
+15. **The eyedropper and bucket fill**: `App.bucketFill.ts` imports the actions index and `EyeDropper.tsx`'s atom (React), and the
+    eyedropper's preview is a React overlay; not ported (4 rows).
+16. **Image elements** are not ported: insert (`initializeImage`: file id, resize with pica, data URL), the files store the app keeps in
+    IndexedDB, the image cache the renderer reads, and the crop editor (7 rows). Markless 0.16 does not change this.
+17. **A declared list whose rows sit among other children of the editor's root.** `renderFrameNames` renders the frame names as
+    children of `.excalidraw-container`, beside the canvases and the UI layers. Declared with that container (`lists.json`,
+    `frame-names`), convert captured one row but rewrote the page without much of the editor (the compact panel, the hints) and the
+    editor no longer started, so the list is not declared. `src/convert/declared-lists.ts` (`listChildren`) should keep a container's
+    other children as they are, whatever the container.
+
+### The inventory now
+
+Measured on the build of this commit: 400 compare-panel journeys, 365 the same as the original (364 and 294 before this round's second
+half). The rows that still differ, by cause: the eyedropper and bucket fill (5, gap 15), the phone popover's one-frame flash after a
+touch (3, gap 3, #801), the autoshape tool (1, not ported), a Cmd-held arrow's hover outline (1), redo after a sticky note's or a
+freedraw's menu (3), the export preview after an undo (1), the menu Open's frame (1), the cut row (1, the same when run alone), a first
+frame recorded late on the original (1).
+
+Total 270, covered 240, same 223, differ 17, not run 30:
+- 7: image elements are not ported (no image cache, crop or files in the scene)
+- 7: opens an external site or a third-party service (blocked in the check)
+- 3: writes an image to the system clipboard, which the check cannot read back on both sides alike
+- 3: the text-to-diagram dialog is not ported (it calls oss-ai.excalidraw.com)
+- 2: writes a link to the system clipboard
+- 2: writes to the system clipboard, read back unlike on both sides
+- 2: live collaboration writes to excalidraw.com and Firebase (blocked in the check, not captured)
+- 2: embeddables load third-party pages
+- 1: frames are not ported
+- 1: calls oss-ai.excalidraw.com
+
+Action registry: 101 actions, 90 run by a row or journey above, 11 not run (each with its reason in deploy/excalidraw/inventory.ts).
+
+<details><summary>The inventory table (270 rows)</summary>
+
+| Source | Interaction | Journey | Same as original | Left out because / what differs |
+| --- | --- | --- | --- | --- |
+| help | Hand (panning tool) (h) | yes | yes |  |
+| help | Selection (v) | yes | yes |  |
+| help | Selection (1) | yes | yes |  |
+| help | Rectangle (r) | yes | yes |  |
+| help | Rectangle (2) | yes | yes |  |
+| help | Diamond (d) | yes | yes |  |
+| help | Diamond (3) | yes | yes |  |
+| help | Ellipse (o) | yes | yes |  |
+| help | Ellipse (4) | yes | yes |  |
+| help | Arrow (a) | yes | yes |  |
+| help | Arrow (5) | yes | yes |  |
+| help | Line (l) | yes | yes |  |
+| help | Line (6) | yes | no | frames differ (original: welcome shown -> welcome hidden; port: welcome hidden) |
+| help | Draw (p) | yes | yes |  |
+| help | Draw (7) | yes | yes |  |
+| help | Text (t) | yes | yes |  |
+| help | Text (8) | yes | yes |  |
+| help | Sticky note (n) | yes | yes |  |
+| help | Insert image (9) | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| help | Eraser (e) | yes | yes |  |
+| help | Eraser (0) | yes | yes |  |
+| help | Frame tool (f) | yes | yes |  |
+| help | Laser pointer (k) | yes | yes |  |
+| help | Bucket fill (b) | yes | no | static 40959 / 1414 / 40959; interactive 0 / 1472 / 1472; stored elements differs (2 elements -> 1) / differs (1 elements -> 0) / differs (2 elements -> 1) |
+| help | Pick color from canvas (I) | yes | no | interactive 1472 / 0 / 1472; stored elements differs (#0 backgroundColor "#ffffff"->"transparent") / same / differs (#0 backgroundColor "#ffffff"->"transparent" |
+| help | Pick color from canvas (Shift+S) | yes | no | static 1414 / 0 / 1414; interactive 1472 / 0 / 1472; stored elements differs (#0 strokeColor "#ffffff"->"#1e1e1e") / same / differs (#0 strokeColor "#ffffff"->" |
+| help | Pick color from canvas (Shift+G) | yes | no | interactive 1472 / 0 / 1472; stored elements differs (#0 backgroundColor "#ffffff"->"transparent") / same / differs (#0 backgroundColor "#ffffff"->"transparent" |
+| help | Edit line/arrow points (Cmd+Enter) | yes | yes |  |
+| help | Edit text / add label (Enter) | yes | yes |  |
+| help | Add new line (text editor) (Enter) | yes | yes |  |
+| help | Add new line (text editor) (Shift+Enter) | yes | yes |  |
+| help | Finish editing (text editor) (Esc) | yes | yes |  |
+| help | Finish editing (text editor) (Cmd+Enter) | yes | yes |  |
+| help | Curved arrow (A click click click) | yes | yes |  |
+| help | Curved line (L click click click) | yes | yes |  |
+| help | Crop image (double-click or Enter) | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| help | Finish image cropping (Enter or Esc) | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| help | Keep selected tool active after drawing (Q) | yes | yes |  |
+| help | Prevent arrow binding (Cmd) | yes | no | interactive 1370 / 1370 / 1370 |
+| help | Add / Update link for a selected shape (Cmd+K) | yes | yes |  |
+| help | Toggle shape type (Tab) | yes | yes |  |
+| help | Toggle shape type (Shift+Tab) | yes | yes |  |
+| help | Zoom in (Cmd+) | yes | yes |  |
+| help | Zoom out (Cmd-) | yes | yes |  |
+| help | Reset zoom (Cmd+0) | yes | yes |  |
+| help | Zoom to fit all elements (Shift+1) | yes | yes |  |
+| help | Zoom to selection (Shift+2) | yes | yes |  |
+| help | Move page up/down (PgUp/PgDn) | yes | yes |  |
+| help | Move page left/right (Shift+PgUp/PgDn) | yes | yes |  |
+| help | Zen mode (Alt+Z) | yes | yes |  |
+| help | Snap to objects (Alt+S) | yes | yes |  |
+| help | Toggle grid (Cmd+') | yes | yes |  |
+| help | View mode (Alt+R) | yes | yes |  |
+| help | Toggle light/dark theme (Alt+Shift+D) | yes | yes |  |
+| help | Canvas & Shape properties (Alt+/) | yes | yes |  |
+| help | Find on canvas (Cmd+F) | yes | yes |  |
+| help | Command palette (Cmd+/) | yes | yes |  |
+| help | Command palette (Cmd+Shift+P) | yes | yes |  |
+| help | Create a flowchart from a generic element (Cmd+Arrow) | yes | yes |  |
+| help | Navigate a flowchart (Alt+Arrow) | yes | yes |  |
+| help | Move canvas (Space+drag) | yes | yes |  |
+| help | Move canvas (wheel drag) | yes | yes |  |
+| help | Reset the canvas (Cmd+Delete) | yes | yes |  |
+| help | Delete (Delete) | yes | yes |  |
+| help | Cut (Cmd+X) | yes | no | static 1309; interactive 1472; stored elements differs (0 elements -> 1) |
+| help | Copy (Cmd+C) | yes | yes |  |
+| help | Paste (Cmd+V) | yes | yes |  |
+| help | Paste as plaintext (Cmd+Shift+V) | yes | yes |  |
+| help | Select all (Cmd+A) | yes | yes |  |
+| help | Add element to selection (Shift+click) | yes | yes |  |
+| help | Deep select (Cmd+click) | yes | yes |  |
+| help | Deep select within box, and prevent dragging (Cmd+drag) | yes | yes |  |
+| help | Copy to clipboard as PNG (Shift+Alt+C) | no | - | writes an image to the system clipboard, which the check cannot read back on both sides alike |
+| help | Copy styles (Cmd+Alt+C) | yes | yes |  |
+| help | Paste styles (Cmd+Alt+V) | yes | yes |  |
+| help | Send to back (Cmd+Alt+[) | yes | yes |  |
+| help | Bring to front (Cmd+Alt+]) | yes | yes |  |
+| help | Send backward (Cmd+[) | yes | yes |  |
+| help | Bring forward (Cmd+]) | yes | yes |  |
+| help | Align top (Cmd+Shift+Up) | yes | yes |  |
+| help | Align bottom (Cmd+Shift+Down) | yes | yes |  |
+| help | Align left (Cmd+Shift+Left) | yes | yes |  |
+| help | Align right (Cmd+Shift+Right) | yes | yes |  |
+| help | Duplicate (Cmd+D) | yes | yes |  |
+| help | Duplicate (Alt+drag) | yes | yes |  |
+| help | Lock/unlock selection (Cmd+Shift+L) | yes | yes |  |
+| help | Undo (Cmd+Z) | yes | yes |  |
+| help | Redo (Cmd+Shift+Z) | yes | yes |  |
+| help | Group selection (Cmd+G) | yes | yes |  |
+| help | Ungroup selection (Cmd+Shift+G) | yes | yes |  |
+| help | Wrap or unwrap selection (W) | yes | yes |  |
+| help | Toggle text auto-resizing (Alt+W) | yes | yes |  |
+| help | Flip horizontal (Shift+H) | yes | yes |  |
+| help | Flip vertical (Shift+V) | yes | yes |  |
+| help | Show stroke color picker (S) | yes | yes |  |
+| help | Show background color picker (G) | yes | yes |  |
+| help | Show font picker (Shift+F) | yes | yes |  |
+| help | Decrease font size (Cmd+Shift+<) | yes | yes |  |
+| help | Increase font size (Cmd+Shift+>) | yes | yes |  |
+| palette | Add link | yes | yes |  |
+| palette | Arrow | yes | yes |  |
+| palette | Bring forward | yes | yes |  |
+| palette | Bring to front | yes | yes |  |
+| palette | Bucket fill | yes | yes |  |
+| palette | Canvas & Shape properties | yes | yes |  |
+| palette | Canvas background | yes | yes |  |
+| palette | Change background color | yes | yes |  |
+| palette | Change stroke color | yes | yes |  |
+| palette | Clear canvas | yes | yes |  |
+| palette | Copy link to object | no | - | writes a link to the system clipboard |
+| palette | Copy styles | yes | yes |  |
+| palette | Copy to clipboard as PNG | no | - | writes an image to the system clipboard, which the check cannot read back on both sides alike |
+| palette | Copy to clipboard as SVG | no | - | writes to the system clipboard, read back unlike on both sides |
+| palette | Copy | yes | yes |  |
+| palette | Cut | yes | yes |  |
+| palette | Dark mode | yes | yes |  |
+| palette | Decrease font size | yes | yes |  |
+| palette | Delete | yes | yes |  |
+| palette | Diamond | yes | yes |  |
+| palette | Discord chat | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Draw to shape | yes | yes |  |
+| palette | Draw | yes | yes |  |
+| palette | Duplicate | yes | yes |  |
+| palette | Ellipse | yes | yes |  |
+| palette | Eraser | yes | yes |  |
+| palette | Excalidraw+ | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Export image... | yes | no | export preview Infinity / 0 |
+| palette | Export to Excalidraw+ | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Find on canvas | yes | yes |  |
+| palette | Flip horizontal | yes | yes |  |
+| palette | Flip vertical | yes | yes |  |
+| palette | Follow us | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Frame tool | yes | yes |  |
+| palette | GitHub | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Hand (panning tool) | yes | yes |  |
+| palette | Increase font size | yes | yes |  |
+| palette | Insert image | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| palette | Keep selected tool active after drawing | yes | yes |  |
+| palette | Laser pointer | yes | yes |  |
+| palette | Lasso selection | yes | yes |  |
+| palette | Library | yes | yes |  |
+| palette | Line | yes | yes |  |
+| palette | Link to object | yes | yes |  |
+| palette | Live collaboration... | no | - | live collaboration writes to excalidraw.com and Firebase (blocked in the check, not captured) |
+| palette | Lock | yes | yes |  |
+| palette | Mermaid to Excalidraw... | no | - | the text-to-diagram dialog is not ported (it calls oss-ai.excalidraw.com) |
+| palette | Minimap | yes | yes |  |
+| palette | Paste styles | yes | yes |  |
+| palette | Rectangle | yes | yes |  |
+| palette | Redo | yes | yes |  |
+| palette | Reset zoom | yes | yes |  |
+| palette | Save to disk | yes | yes |  |
+| palette | Select all | yes | yes |  |
+| palette | Selection | yes | yes |  |
+| palette | Send backward | yes | yes |  |
+| palette | Send to back | yes | yes |  |
+| palette | Share | no | - | live collaboration writes to excalidraw.com and Firebase (blocked in the check, not captured) |
+| palette | Shortcuts & help | yes | yes |  |
+| palette | Sign up | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Snap to objects | yes | yes |  |
+| palette | Sticky note | yes | yes |  |
+| palette | Switch shape | yes | yes |  |
+| palette | Text to diagram... | no | - | the text-to-diagram dialog is not ported (it calls oss-ai.excalidraw.com) |
+| palette | Text | yes | yes |  |
+| palette | Toggle grid | yes | yes |  |
+| palette | Toolbar hints | yes | yes |  |
+| palette | Undo | yes | yes |  |
+| palette | View mode | yes | yes |  |
+| palette | Web Embed | no | - | embeddables load third-party pages |
+| palette | Wrap or unwrap selection | yes | yes |  |
+| palette | Wrap selection in frame | yes | yes |  |
+| palette | YouTube | no | - | opens an external site or a third-party service (blocked in the check) |
+| palette | Zen mode | yes | yes |  |
+| palette | Zoom in | yes | yes |  |
+| palette | Zoom out | yes | yes |  |
+| palette | Zoom to fit all elements | yes | yes |  |
+| palette | Zoom to fit in viewport | yes | yes |  |
+| palette | Zoom to selection | yes | yes |  |
+| context menu | canvas: the menu opened | yes | yes |  |
+| context menu | rectangle: the menu opened | yes | yes |  |
+| context menu | arrow: the menu opened | yes | yes |  |
+| context menu | line: the menu opened | yes | yes |  |
+| context menu | text: the menu opened | yes | yes |  |
+| context menu | freedraw: the menu opened | yes | no | interactive 0 / 0 / 1472 |
+| context menu | two shapes: the menu opened | yes | yes |  |
+| context menu | group: the menu opened | yes | yes |  |
+| context menu | locked: the menu opened | yes | yes |  |
+| context menu | sticky note: the menu opened | yes | no | interactive 0 / 0 / 1712 |
+| context menu | canvas: Paste | yes | yes |  |
+| context menu | canvas: Select all | yes | yes |  |
+| context menu | canvas: Toggle grid | yes | yes |  |
+| context menu | canvas: Snap to objects | yes | yes |  |
+| context menu | canvas: Arrow binding | yes | yes |  |
+| context menu | canvas: Snap to midpoints | yes | yes |  |
+| context menu | canvas: Zen mode | yes | yes |  |
+| context menu | canvas: View mode | yes | yes |  |
+| context menu | canvas: Minimap | yes | yes |  |
+| context menu | canvas: Canvas & Shape properties | yes | yes |  |
+| context menu | rectangle: Cut | yes | yes |  |
+| context menu | rectangle: Copy | yes | yes |  |
+| context menu | rectangle: Paste | yes | yes |  |
+| context menu | rectangle: Wrap selection in frame | yes | yes |  |
+| context menu | rectangle: Copy styles | yes | yes |  |
+| context menu | rectangle: Paste styles | yes | yes |  |
+| context menu | rectangle: Add to library | yes | yes |  |
+| context menu | rectangle: Send backward | yes | yes |  |
+| context menu | rectangle: Bring forward | yes | yes |  |
+| context menu | rectangle: Send to back | yes | yes |  |
+| context menu | rectangle: Bring to front | yes | yes |  |
+| context menu | rectangle: Flip horizontal | yes | yes |  |
+| context menu | rectangle: Flip vertical | yes | yes |  |
+| context menu | rectangle: Add link | yes | yes |  |
+| context menu | rectangle: Duplicate | yes | yes |  |
+| context menu | rectangle: Lock | yes | yes |  |
+| context menu | rectangle: Delete | yes | yes |  |
+| context menu | rectangle: Copy to clipboard as PNG | no | - | writes an image to the system clipboard, which the check cannot read back on both sides alike |
+| context menu | rectangle: Copy to clipboard as SVG | no | - | writes to the system clipboard, read back unlike on both sides |
+| context menu | rectangle: Copy link to object | no | - | writes a link to the system clipboard |
+| context menu | arrow: Edit arrow | yes | yes |  |
+| context menu | line: Edit line | yes | yes |  |
+| context menu | text: Copy to clipboard as text | yes | yes |  |
+| context menu | text: Wrap text in a container | yes | yes |  |
+| context menu | two shapes: Group selection | yes | yes |  |
+| context menu | group: Ungroup selection | yes | yes |  |
+| context menu | locked: Unlock | yes | yes |  |
+| context menu | frame: the menu opened | no | - | frames are not ported |
+| tool | selection tool chosen by its button and used | yes | yes |  |
+| tool | rectangle tool chosen by its button and used | yes | yes |  |
+| tool | diamond tool chosen by its button and used | yes | yes |  |
+| tool | ellipse tool chosen by its button and used | yes | yes |  |
+| tool | arrow tool chosen by its button and used | yes | yes |  |
+| tool | line tool chosen by its button and used | yes | yes |  |
+| tool | freedraw tool chosen by its button and used | yes | yes |  |
+| tool | text tool chosen by its button and used | yes | yes |  |
+| tool | eraser tool chosen by its button and used | yes | yes |  |
+| tool | hand tool chosen by its button and used | yes | yes |  |
+| tool | lasso tool chosen by its button and used | yes | yes |  |
+| tool | stickynote tool chosen by its button and used | yes | no | interactive 0 / 0 / 1712 |
+| tool | frame tool chosen by its button and used | yes | yes |  |
+| tool | laser tool chosen by its button and used | yes | yes |  |
+| tool | bucketfill tool chosen by its button and used | yes | no | static 40959 / 1414 / 40959; interactive 0 / 1472 / 1472; stored elements differs (2 elements -> 1) / differs (1 elements -> 0) / differs (2 elements -> 1) |
+| tool | autoshape tool chosen by its button and used | yes | no | static 1256 / 0 / 1256; stored elements differs (1 elements -> 0) / same / differs (1 elements -> 0) |
+| tool | image tool | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| tool | Web Embed tool | no | - | embeddables load third-party pages |
+| tool | Wireframe to code (magicframe) | no | - | calls oss-ai.excalidraw.com |
+| tool | Text to diagram / Mermaid | no | - | the text-to-diagram dialog is not ported (it calls oss-ai.excalidraw.com) |
+| gesture | wheel scrolls the canvas | yes | yes |  |
+| gesture | Cmd/Ctrl+wheel zooms at the pointer | yes | yes |  |
+| gesture | Shift+wheel scrolls sideways | yes | yes |  |
+| gesture | pinch zooms (touch) | yes | no | frames differ (original: welcome shown -> welcome hidden; port: welcome shown -> welcome hidden -> welcome hidden, 1 popup -> welcome hidden) |
+| gesture | two fingers pan (touch) | yes | no | frames differ (original: welcome shown -> welcome hidden; port: welcome shown -> welcome hidden -> welcome hidden, 1 popup -> welcome hidden) |
+| gesture | long press opens the context menu (touch) | yes | no | frames differ (original: welcome shown -> welcome hidden -> welcome hidden, menu at 202,264; port: welcome shown -> welcome hidden -> welcome hidden, 1 popup -> |
+| gesture | paste of text makes a text element | yes | yes |  |
+| gesture | paste of copied elements (JSON) | yes | yes |  |
+| gesture | paste of an image | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| gesture | drop of a .excalidraw file | yes | yes |  |
+| gesture | drop of an image file | no | - | image elements are not ported (no image cache, crop or files in the scene) |
+| gesture | open a saved scene (menu) | yes | no | frames differ (original: welcome shown -> welcome shown, 1 popup -> welcome shown -> welcome hidden, 1 popup; port: welcome shown -> welcome shown, 1 popup -> w |
+| gesture | open a saved scene (Cmd/Ctrl+O) | yes | yes |  |
+| gesture | export a PNG | yes | yes |  |
+| gesture | export an SVG | yes | yes |  |
+| gesture | save to a file (dialog) | yes | yes |  |
+| gesture | save to a file (Cmd/Ctrl+S) | yes | yes |  |
+| gesture | double-click on the canvas: new text | yes | yes |  |
+| gesture | double-click in a shape: its label | yes | yes |  |
+| gesture | double-click a group: enter it | yes | yes |  |
+| gesture | box selection | yes | yes |  |
+| gesture | shape drawn with Shift (square) | yes | yes |  |
+| gesture | shape drawn with Alt (from the centre) | yes | yes |  |
+| gesture | line drawn with Shift (angle locked) | yes | yes |  |
+
+</details>
+
+## 2026-12-04: performance: first paint without the engine, input before it kept, and what is left
+
+Measured with Lighthouse 12.8.2 on the phone profile (simulated slow 4G, 4x CPU) against local Cloudflare builds (`cache apply
+--prerender`, `NITRO_PRESET=cloudflare-module vp build`), the original at https://excalidraw.com/. Medians of 5 runs, the builds run
+round by round. The full diagnosis is in the worker's report; the short of it:
+
+**What LCP waited on.** The LCP element is the welcome heading on both sides. The port paints it from HTML and CSS at first paint,
+but LCP moved to the same heading when the engine started:
+- the phone root classes came from script, so the heading grew;
+- the part hid the welcome screen for one frame on the engine's first update (`showWelcomeScreen` starts false), and Chrome reports
+  the re-shown heading as a new candidate.
+
+**Fixed in the part:**
+- The first update's rules run before the page is written, so the welcome screen is never hidden for a frame.
+- Input before the engine arrives was dropped. `held.ts` now keeps a tool chosen, a shortcut, a context menu and a press on the
+  canvas with its moves and release, and the editor does them in order once it has started:
+  - a press made before the part's code ran gets its release from the click (a mouse) or the pointerout after it (touch and pen);
+  - popovers (layer copies of the container, without a canvas) are not held.
+- The editor starts in a task of its own after the engine's modules have run (two shorter tasks instead of one).
+
+**Fixed in the migrator:** #794 (another worker: a class only the phone gives the root is written into the markup) and #798 (a font
+the page's script registers and a first screen draws is declared for the first paint; preloads of script fonts no first screen draws
+wait for idle). The port's numbers below with them were taken from a scratch reconvert; the reconvert lands once both are on main.
+
+| | Before (afbd9445) | Part changes alone | With #794 and #798 reconverted | Original |
+| --- | --- | --- | --- | --- |
+| Score | 76 | 83 | 83 | 64 |
+| FCP | 2.27 s | 2.29 s | 2.28 s | 5.17 s |
+| LCP | 5.89 s | 4.22 s | 4.26 s | 6.47 s |
+| TBT | 82 ms | 119 ms | 77 ms | 51 ms |
+| CLS | 0.018 | 0.033 | 0 | 0 |
+| Bytes before first paint (script) | 115 KB (2 KB) | 115 KB (2 KB) | 82 KB (2 KB) | 759 KB (641 KB) |
+| Total | 785 KB | 785 KB | 786 KB | 832 KB |
+
+With Lighthouse's real (DevTools) throttling, the part changes alone take LCP from 7.05 s to 1.77 s and the score from 73 to about 96.
+TBT is about the same (144, 172 and one 320 ms run, against 158 to 170). With the reconvert: LCP 1.44 s, score 99, TBT about 100 ms.
+The simulated TBT of the part changes alone is higher only because of how the simulation counts: a task that does a layout counts half.
+- The welcome fix removed a layout from the engine-start task, so the same work counted twice as much.
+- The part changes alone also shift more (0.033): the heading stays and grows when script adds the phone classes, where before it
+  was hidden and shown again, which does not count as a shift. #794 removes that.
+- So the part changes should land together with the reconvert.
+
+**compare-panel** has a journey that chooses the rectangle tool and draws on Lighthouse's throttling as soon as the page has
+painted ("at load, throttled: rectangle chosen and drawn"). Before, the port drew nothing; now it matches the original.
+
+**What is left, and why:**
+- Lighthouse's simulated LCP stays near 4.2 s even with the engine blocked. It counts every module script that finishes before
+  LCP, and Markless preloads the page's whole resume graph from the head. That includes the render data for every `@if` arm
+  (2.7 MB raw), 100% unused at load. This is with Markless (the resume graph, and dynamic imports not preloading their static
+  imports, which loads the engine in 3 serial waves).
+- Excalifont downloads twice (the CDN preload and the build's `/assets` copy): the part sets `EXCALIDRAW_ASSET_PATH` to this origin
+  because the bundler renames the font files.
+- A touch stroke begun before the page's code ran is drawn from its press to its release: the moves in between are not handed over
+  (Markless replays only events the page root handles).
+- Gap 11 (the welcome screen for a frame on a reload with a saved scene) is a convert change, #802:
+  - a declared state the old page keeps across visits becomes a `storage()` cell (Markless 0.16) under a pinned key;
+  - what it removes is hidden before the page runs by a rule on the cell's `<html>` attribute. Markless's seed sets that attribute
+    before first paint but does not swap `@if` arms, and this page is served prerendered.
+  - It takes effect when the port is reconverted with it.
+
+## 2026-12-05: on main with #794, #795, #797, #798 and #800, and #804 merged
+
+Merged origin/main and excal-perf's #804 (first screen without the engine, input before it held), reconverted. #800 replaces the
+context menu's state per selection kind: the element menu is one declaration with variants (arrow, line, text, shapes, group), and
+the part shows one by key (`showDeclared` takes a variant). excal-perf's `held.ts` and editor change were made in the app's
+`lib/parts` copy; they are now in `parts/excalidraw/`, which convert copies from.
+
+- compare-panel: 366 of 401 journeys the same as the original (365 of 400 before); the inventory unchanged at 240 covered, 223 same,
+  17 differ, 30 not run. The one row that moved is the late first frame (gap 1, #802) passing from Line (6) to Diamond (3).
+- check, Lighthouse mobile (median of 5, 4x CPU): original score 54, port 97; FCP 13.48 s -> 1.57 s, LCP 13.75 s -> 1.57 s, SI
+  13.75 s -> 1.65 s, TBT 143 ms -> 151 ms, CLS 0.000 -> 0.000. The load stage is green (the CLS of 0.033 is gone with #794).
+- check, the rest: drawing green; long 395 red findings (429 before); probes 11 (13 before).
