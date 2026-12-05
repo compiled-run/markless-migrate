@@ -2770,3 +2770,28 @@ the part shows one by key (`showDeclared` takes a variant). excal-perf's `held.t
 - check, Lighthouse mobile (median of 5, 4x CPU): original score 54, port 97; FCP 13.48 s -> 1.57 s, LCP 13.75 s -> 1.57 s, SI
   13.75 s -> 1.65 s, TBT 143 ms -> 151 ms, CLS 0.000 -> 0.000. The load stage is green (the CLS of 0.033 is gone with #794).
 - check, the rest: drawing green; long 395 red findings (429 before); probes 11 (13 before).
+
+## 2026-12-05: on main with #796, #799 and #802; bucket fill, the eye dropper, redo after menus, frames, the lasso trail, images
+
+Reconverted on main with #796, #799 and #802, and removed the workarounds #799 replaces (the export dialog without the File System
+Access API and the menu's Open confirmation are now declared states). New in the part: the bucket fill and the eye dropper; deleted
+elements leave the selection after every update (redo after a sticky note's or stroke's menu); new elements join the frame under them
+and a drag moves them in or out; the lasso trail in the trail layer the eraser shares; image elements (the image tool and 9, paste,
+drop, the crop editor, files kept in IndexedDB and read back at load); dialogs focus their input once its declared markup is on the page.
+
+#802 does not take away the welcome frame at reload here: the declared state's undo button is not kept by the browser, so the state is
+judged not saved. #810 (a state the browser restores in part) is the fix; #811 (a declared list among other children) is needed to
+declare the frame names.
+
+- compare-panel (Chromium, built port on 4562): 381 of 408 journeys the same (366 of 401 before; the 7 new journeys are the image
+  rows, all the same). Fixed this round: bucket fill (2 rows), the eye dropper's three shortcuts, the sticky note's and stroke's menus,
+  the sticky note tool. None newly differ. Inventory: 247 covered, 238 same, 9 differ (240, 223, 17 before).
+- check (full, no --route, --only or --no-*; original on 4560, port on 4561, the same --block list): / red with 422 findings
+  (behaviour 331, a11y 75, responsiveness 7, css 4, assets 2, visual 1, rendered 1, motion 1); drawing same (0 differ); shortcuts 13
+  declared, 11 compared, 0 differ; 205 of 213 interactions exercised; 45 controls probed; load green. /manifest.webmanifest and
+  /robots.txt green; /sitemap.xml red on its Content-Type (the original serves application/octet-stream).
+- Lighthouse mobile (median of 5, 4x CPU): score 54 -> 96; FCP 13.47 s -> 1.57 s, LCP 13.74 s -> 1.57 s, SI 13.74 s -> 1.66 s,
+  TBT 145 ms -> 187 ms, CLS 0 -> 0.
+- Still differs: the reload welcome frame (#810), the phone popovers (#801), autoshape, the Cmd-held arrow, cut at the pointer, the
+  font panel, the phone background picker, the Preferences submenu, the export preview. Not ported: moving an image inside its crop,
+  the bucket fill panel.
