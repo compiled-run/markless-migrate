@@ -1,18 +1,48 @@
 import { LATE_FONT, type LateFace } from '../../parts/late-fonts.ts';
 import { attr, removeAttr, setAttr, walk, type Document } from './dom.ts';
 
+/** A face the page's script constructs: FontFace's arguments, its source a string. */
+export interface ScriptFace {
+	readonly family: string;
+	readonly src: string;
+	readonly descriptors: Readonly<Record<string, string>>;
+}
+
+/**
+ * Runs before the page's own scripts: keeps on `__mmScriptFonts`, for each FontFace the page constructs from a string
+ * source, the face and the family, source and descriptors it was given. A face built from binary data has no file to
+ * declare, and is skipped. The constructor stays the browser's, so `instanceof FontFace` holds for every face.
+ */
+export function watchScriptFonts(): void {
+	const kept: { face: FontFace; family: string; src: string; descriptors: Record<string, string> }[] = [];
+	(window as unknown as { __mmScriptFonts?: typeof kept }).__mmScriptFonts = kept;
+	window.FontFace = new Proxy(window.FontFace, {
+		construct(target, args, newTarget) {
+			const face = Reflect.construct(target, args, newTarget) as FontFace;
+			const [family, source, descriptors] = args as [unknown, unknown, Record<string, unknown> | undefined];
+			if (typeof source === 'string') {
+				const given: Record<string, string> = {};
+				for (const [k, v] of Object.entries(descriptors ?? {})) if (typeof v === 'string') given[k] = v;
+				kept.push({ face, family: String(family), src: source, descriptors: given });
+			}
+			return face;
+		},
+	});
+}
+
 /** The attribute capture puts on the blocks whose text a candidate late font draws: the faces' ids, space-separated. */
 export const LATE_CANDIDATE = 'data-mm-lf';
 
 /**
- * Runs in the page at the desktop capture: each web font face the page fetched, the blocks whose text it draws, and
+ * Runs in the page at the desktop capture: each web font face the page fetched (its stylesheets' and those its script
+ * added, watchScriptFonts), the blocks whose text it draws, and
  * whether any of that text is in the first screen. A face draws a character when its family is the first in the
  * element's font-family list with a face whose unicode-range has it, as the browser matches fonts; spaces count, since
  * they fetch the face too. The blocks are marked `data-mm-lf` with the face's id before the document is kept;
  * `lateFontsInFirstScreen` then checks them at a phone's width.
  */
-export function markLateFontCandidates(attribute: string): { id: string; key: string; family: string; firstScreen: boolean; url: string; urls: string[]; preloaded: boolean; face: { family: string; src: string; descriptors: Record<string, string> } }[] {
-	type Face = { key: string; family: string; ranges: [number, number][]; urls: string[]; face: { family: string; src: string; descriptors: Record<string, string> } };
+export function markLateFontCandidates(attribute: string): { id: string; key: string; family: string; firstScreen: boolean; url: string; urls: string[]; preloaded: boolean; script: boolean; face: { family: string; src: string; descriptors: Record<string, string> } }[] {
+	type Face = { key: string; family: string; ranges: [number, number][]; urls: string[]; script: boolean; loaded: boolean; face: { family: string; src: string; descriptors: Record<string, string> } };
 	const faces: Face[] = [];
 	const parseRanges = (value: string): [number, number][] =>
 		value
@@ -39,7 +69,7 @@ export function markLateFontCandidates(attribute: string): { id: string; key: st
 					if (name === 'src' || name === 'font-family') continue;
 					descriptors[name.replace(/^font-(?=style|weight|stretch|display|feature-settings|variation-settings)/, '').replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())] = rule.style.getPropertyValue(name);
 				}
-				faces.push({ key, family, ranges: range ? parseRanges(range) : [[0, 0x10ffff]], urls, face: { family, src, descriptors } });
+				faces.push({ key, family, ranges: range ? parseRanges(range) : [[0, 0x10ffff]], urls, script: false, loaded: false, face: { family, src, descriptors } });
 			} else if ('cssRules' in rule && (rule as CSSGroupingRule).cssRules) visit((rule as CSSGroupingRule).cssRules);
 		}
 	};
@@ -48,9 +78,18 @@ export function markLateFontCandidates(attribute: string): { id: string; key: st
 			visit(sheet.cssRules);
 		} catch {}
 	}
+	// The faces the page's script added (watchScriptFonts), matched as the stylesheets' are.
+	for (const k of (window as unknown as { __mmScriptFonts?: { face: FontFace; family: string; src: string; descriptors: Record<string, string> }[] }).__mmScriptFonts ?? []) {
+		if (!document.fonts.has(k.face)) continue;
+		const family = k.family.replace(/^["']|["']$/g, '').trim();
+		const urls = [...k.src.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)].map((m) => new URL(m[1]!, location.href).href);
+		const src = k.src.replace(/url\(\s*["']?([^"')]+)["']?\s*\)/g, (_, u: string) => `url(${JSON.stringify(new URL(u, location.href).href)})`);
+		const range = k.descriptors.unicodeRange ?? '';
+		faces.push({ key: `${family}|${k.descriptors.weight ?? ''}|${k.descriptors.style ?? ''}|${range}`, family, ranges: range ? parseRanges(range) : [[0, 0x10ffff]], urls, script: true, loaded: k.face.status !== 'unloaded', face: { family, src, descriptors: k.descriptors } });
+	}
 	const fetched = new Set(performance.getEntriesByType('resource').map((e) => e.name));
 	const preloaded = new Set([...document.querySelectorAll('link[rel~="preload"][as="font"]')].map((l) => (l as HTMLLinkElement).href));
-	const used = faces.filter((f) => f.urls.some((u) => fetched.has(u)));
+	const used = faces.filter((f) => f.loaded || f.urls.some((u) => fetched.has(u)));
 	const byFamily = new Map<string, Face[]>();
 	for (const f of faces) byFamily.set(f.family.toLowerCase(), [...(byFamily.get(f.family.toLowerCase()) ?? []), f]);
 	const blockOf = (el: Element | null): Element | null => {
@@ -110,7 +149,7 @@ export function markLateFontCandidates(attribute: string): { id: string; key: st
 			if (block.getBoundingClientRect().top + scrollY < innerHeight) firstScreen = true;
 			block.setAttribute(attribute, `${block.getAttribute(attribute) ?? ''} ${id}`.trim());
 		}
-		out.push({ id, key: face.key, family: face.family, firstScreen, url: face.urls.find((u) => fetched.has(u))!, urls: face.urls, preloaded: face.urls.some((u) => preloaded.has(u)), face: face.face });
+		out.push({ id, key: face.key, family: face.family, firstScreen, url: face.urls.find((u) => fetched.has(u)) ?? face.urls[0]!, urls: face.urls, preloaded: face.urls.some((u) => preloaded.has(u)), script: face.script, face: face.face });
 	}
 	return out;
 }
@@ -157,7 +196,7 @@ export function fontPreloads(urls: readonly string[], origin: string, already: n
 }
 
 /**
- * Runs in the page: the font files it preloads that a face of its stylesheets names, and those of them the first screen
+ * Runs in the page: the font files it preloads that a face of its stylesheets or its script names, and those of them the first screen
  * draws, by the font matching a browser does (the first family in an element's list with a face whose range has the
  * character). A preload the first screen does not draw takes bandwidth the stylesheets and scripts need. `swap` holds the
  * preloaded files every face naming which is `font-display: swap`: their text paints in a fallback, so first paint does not need them.
@@ -189,6 +228,12 @@ export function fontPreloadsInFirstScreen(): { preloaded: string[]; drawn: strin
 		try {
 			visit(sheet.cssRules);
 		} catch {}
+	}
+	for (const k of (window as unknown as { __mmScriptFonts?: { face: FontFace; family: string; src: string; descriptors: Record<string, string> }[] }).__mmScriptFonts ?? []) {
+		if (!document.fonts.has(k.face)) continue;
+		const range = k.descriptors.unicodeRange ?? '';
+		const urls = [...k.src.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)].map((m) => new URL(m[1]!, location.href).href);
+		faces.push({ family: k.family.replace(/^["']|["']$/g, '').trim(), ranges: range ? parseRanges(range) : [[0, 0x10ffff]], urls, display: k.descriptors.display || 'auto' });
 	}
 	const named = new Set(faces.flatMap((f) => f.urls));
 	const preloaded = [...new Set([...document.querySelectorAll<HTMLLinkElement>('link[rel~="preload"][as="font"]')].map((l) => l.href))].filter((u) => named.has(u));
@@ -257,4 +302,14 @@ export function lateFaces(faces: readonly { readonly family: string; readonly sr
 		unique.set(JSON.stringify(face), face);
 	}
 	return [...unique.values()];
+}
+
+const DESCRIPTORS: Readonly<Record<string, string>> = { unicodeRange: 'unicode-range', weight: 'font-weight', style: 'font-style', stretch: 'font-stretch', display: 'font-display', featureSettings: 'font-feature-settings', variationSettings: 'font-variation-settings' };
+
+/** The page script's faces a first screen draws as `@font-face` rules, so its first paint has them; files on the page's own origin given by path. */
+export function scriptFontFaces(faces: readonly ScriptFace[], origin: string): string[] {
+	return lateFaces(faces, origin).map((f) => {
+		const descriptors = Object.entries(f.descriptors).map(([k, v]) => `${DESCRIPTORS[k] ?? k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}:${v}`);
+		return `@font-face{${[`font-family:${JSON.stringify(f.family)}`, `src:${f.src}`, ...descriptors].join(';')}}`;
+	});
 }

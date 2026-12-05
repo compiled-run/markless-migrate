@@ -98,6 +98,7 @@
 		"test/convert-reuse.test.ts": {"shard":3,"seconds":1},
 		"test/convert-routing-source.test.ts": {"shard":4,"seconds":1},
 		"test/convert-runtime-entry.test.ts": {"shard":5,"seconds":1},
+		"test/convert-script-fonts.test.ts": {"shard":2,"seconds":27},
 		"test/convert-scroll-state.test.ts": {"shard":4,"seconds":5},
 		"test/convert-served-marks.test.ts": {"shard":1,"seconds":1},
 		"test/convert-settle.test.ts": {"shard":2,"seconds":7},
