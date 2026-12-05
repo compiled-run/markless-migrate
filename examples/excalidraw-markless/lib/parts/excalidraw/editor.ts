@@ -15,6 +15,7 @@ import { fontPickerKey, fontRowClick, fontPointer, fontSearchInput, showFontRows
 import { notePointerType, refreshEditorInterface, showFormFactor } from './form-factor.ts';
 import { freedrawDown } from './freedraw.ts';
 import { gestureDown, gestureMove, gestureUp, newGesture, touchEnd, touchStart } from './gesture.ts';
+import { hold, holding, holdPress, holdPressClick, holdPressOut, replay } from './held.ts';
 import { capture, commit, startHistory, travel } from './history.ts';
 import { cut, cutForKey, pasteShortcut, startClipboard } from './clipboard.ts';
 import { isLinkButton, linkForKey, linkKey, openLink, showLink } from './hyperlink.ts';
@@ -373,6 +374,8 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	const e = await load();
 	const missing = ENGINE_NAMES.filter((name) => e[name] === undefined);
 	if (missing.length) throw new Error(`the engine module lacks ${missing.join(', ')}`);
+	// The engine's modules run in the task their import resolved in: the editor starts in a task of its own.
+	await new Promise((resolve) => setTimeout(resolve));
 	const scene = new e.Scene();
 	const host: Record<string, unknown> = {
 		scene,
@@ -486,6 +489,8 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	followPopups(ed);
 	followContextMenu(ed);
 	if (localStorage.getItem(e.STORAGE_KEYS.LOCAL_STORAGE_THEME) === 'system') followSystem(ed);
+	// The first update's rules before the page is written: the welcome screen the markup shows is not hidden for a frame.
+	didUpdate(ed);
 	showState(ed);
 	void startLanguage(ed);
 	// App.tsx applies a tool's cursor when the tool changes or the pointer moves, not to the tool a reload restores.
@@ -537,6 +542,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		paint(ed);
 	}).observe(container);
 	paint(ed);
+	await replay(ed, pointerDown, canvasClick);
 }
 
 /** What the page shows of the editor's state: the toolbar and cursor, the hint line, the zoom, the theme. */
@@ -571,9 +577,19 @@ const pageEditor = (target: Element): Editor | undefined => editorOf(target) ?? 
 
 const starting = new WeakSet<HTMLElement>();
 
+/**
+ * The editor a use is for while its engine has not arrived: the one whose canvas the target is beside, else the page's first. A
+ * layer's copy of the editor's container (a menu, a popover) holds no canvas and starts no editor.
+ */
+function waiting(target: Element): HTMLElement | undefined {
+	const own = target.closest<HTMLElement>(CONTAINER);
+	const container = (own?.querySelector(INTERACTIVE) ? own : document.querySelector(INTERACTIVE)?.closest<HTMLElement>(CONTAINER)) ?? undefined;
+	return container && holding(container) ? container : undefined;
+}
+
 /** The editor's part: `load` imports the engine module, so the engine is fetched only when a page shows the canvas. */
 export function editor(load: () => Promise<Engine>): Part {
-	return {
+	const part: Part = {
 		mount(el) {
 			const container = el.closest<HTMLElement>(CONTAINER);
 			if (!container || starting.has(container)) return;
@@ -585,6 +601,12 @@ export function editor(load: () => Promise<Engine>): Part {
 			void start(container, canvas, interactive, load);
 		},
 		click(target, event) {
+			const early = target.closest(CONTAINER)?.querySelector(INTERACTIVE) && waiting(target);
+			if (early && holdPressClick(event)) return false;
+			if (early && target.closest('button[data-testid^="toolbar-"]')) {
+				hold(early, () => part.click!(target, event));
+				return false;
+			}
 			const contextEditor = editorOf(target);
 			if (contextEditor && (contextMenuClick(contextEditor, target, event) || phoneToolClick(contextEditor, target) || phoneExtraToolsClick(contextEditor, target))) return true;
 			const popoverEditor = pageEditor(target);
@@ -657,6 +679,8 @@ export function editor(load: () => Promise<Engine>): Part {
 				requestAnimationFrame(() => (document.activeElement as HTMLElement | null)?.blur());
 				return;
 			}
+			const early = waiting(target);
+			if (early) return hold(early, () => part.shortcut!(target, event));
 			const ed = editorOf(target) ?? editors.values().next().value;
 			if (ed && keyDown(ed, event)) event.preventDefault();
 		},
@@ -683,6 +707,12 @@ export function editor(load: () => Promise<Engine>): Part {
 				event.preventDefault();
 				return true;
 			}
+			const early = target.matches(INTERACTIVE) ? waiting(target) : undefined;
+			if (early) {
+				event.preventDefault();
+				hold(early, () => part.contextmenu!(target, event));
+				return true;
+			}
 			const ed = target.matches(INTERACTIVE) ? editorOf(target) : undefined;
 			if (!ed) return false;
 			event.preventDefault();
@@ -693,10 +723,20 @@ export function editor(load: () => Promise<Engine>): Part {
 			const ed = pageEditor(target);
 			return ed ? paletteHover(ed, target) : false;
 		},
+		pointerout(target, event) {
+			const early = target.matches(INTERACTIVE) ? waiting(target) : undefined;
+			return early ? holdPressOut(event) : false;
+		},
 		pointerdown(target, event) {
 			if (!target.matches(INTERACTIVE)) return false;
+			const early = waiting(target);
+			if (early) {
+				holdPress(early, event);
+				return true;
+			}
 			const ed = editorOf(target);
 			return ed ? pointerDown(ed, event) : false;
 		},
 	};
+	return part;
 }
