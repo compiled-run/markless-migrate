@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { keepChecked, readClosures, readReusable, referencedFiles, selectReusable, shipKey, writeReusable } from '../src/check/ship-key.ts';
+import { keepChecked, keepFinishedRoute, readClosures, readReusable, referencedFiles, selectReusable, shipKey, writeReusable } from '../src/check/ship-key.ts';
 import type { RouteResult } from '../src/check/types.ts';
 
 const page = (file: string, chunk: string, text = 'Hello') =>
@@ -105,6 +105,38 @@ test('a run reuses the routes whose served HTML and code are as they were, and c
 		const second = await selectReusable({ routes: ['/a', '/b', '/missing'], newOrigin, oldOrigin, closures: closures({ ...base, 'symbol:b:0': 'b9' }), versions, dir });
 		assert.deepEqual(second.check, ['/b', '/missing']);
 		assert.deepEqual(second.reused.map((r) => [r.route, r.reused.checkedAt]), [['/a', '2026-10-28T00:00:00.000Z']]);
+	} finally {
+		server.close();
+		oldServer.close();
+	}
+});
+
+test("a route kept as it finished, before its run's own stages, is resumed by the next run rather than checked again or reused as it is; once its run finishes it is reused", async () => {
+	const server = createServer((req, res) => {
+		if (req.url === '/a' || req.url === '/b') return void res.writeHead(200, { 'content-type': 'text/html' }).end(page(`pages${req.url}.tsrx`, 'AAAAAAAA'));
+		res.writeHead(404, { 'content-type': 'text/html' }).end('gone');
+	});
+	const oldServer = createServer((_, res) => void res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><p>old</p>'));
+	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+	await new Promise<void>((done) => oldServer.listen(0, '127.0.0.1', done));
+	try {
+		const newOrigin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+		const oldOrigin = `http://127.0.0.1:${(oldServer.address() as AddressInfo).port}`;
+		const dir = await mkdtemp(join(tmpdir(), 'ship-'));
+		const select = () => selectReusable({ routes: ['/a', '/b'], newOrigin, oldOrigin, closures: closures(base), versions, dir });
+		const first = await select();
+		// The shard was stopped after both routes finished, before its report.
+		for (const route of ['/a', '/b']) await keepFinishedRoute(dir, result({ route }), first.keys, '2026-12-05T00:00:00.000Z', { newOrigin });
+		const second = await select();
+		assert.deepEqual(second.check, ['/a', '/b']);
+		assert.deepEqual([...second.resumed.keys()], ['/a', '/b']);
+		assert.equal(second.reused.length, 0);
+		assert.ok([...second.resumed.values()].every((r) => !('reused' in r) && !('loads' in r)), 'a resumed result is this run\'s own once resumed');
+		await keepChecked(dir, [result({ route: '/a' })], second.keys, '2026-12-05T01:00:00.000Z', { newOrigin });
+		const third = await select();
+		assert.deepEqual(third.reused.map((r) => r.route), ['/a']);
+		assert.deepEqual(third.check, ['/b']);
+		assert.deepEqual([...third.resumed.keys()], ['/b']);
 	} finally {
 		server.close();
 		oldServer.close();
