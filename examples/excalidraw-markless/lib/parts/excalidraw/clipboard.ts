@@ -3,7 +3,8 @@
 // clipboard.ts reaches PNG metadata code the browser build rejects, so its functions for elements are copied out of it.
 import { syncActionResult, type ActionResult } from './menus.ts';
 import { setActiveTool } from './toolbar.ts';
-import { setState, type Editor, type El } from './state.ts';
+import { setState, strokeWidth, type Editor, type El } from './state.ts';
+import { appText } from './text.ts';
 
 const isActive = (ed: Editor) => ed.container.contains(document.activeElement);
 
@@ -120,6 +121,7 @@ async function paste(ed: Editor, event: ClipboardEvent): Promise<void> {
 	if (!(under instanceof HTMLCanvasElement) || e.isWritableElement(document.activeElement)) return;
 	const data = parseClipboard(ed, event, isPlainPaste);
 	if (data.elements && !data.programmaticAPI) addElements(ed, data.elements, isPlainPaste);
+	else if (data.text) addTextFromPaste(ed, data.text);
 	setActiveTool(ed, ed.state.preferredSelectionTool.type);
 	event.preventDefault();
 }
@@ -167,4 +169,38 @@ export function startClipboard(ed: Editor): void {
 		event.stopPropagation();
 	});
 	document.addEventListener('paste', (event) => void paste(ed, event));
+}
+
+/**
+ * AppClipboard.addTextFromPaste, as one text element centred at the pointer: wrapped as a typed text wraps when wider than it may grow,
+ * then moved into view when it wraps; selected and captured. (Splitting into lines, its toast, embeds and frames are not ported.)
+ */
+function addTextFromPaste(ed: Editor, text: string): void {
+	const { e, state } = ed;
+	const { x, y } = e.viewportCoordsToSceneCoords({ clientX: ed.host.viewport.lastPosition.x, clientY: ed.host.viewport.lastPosition.y }, state);
+	const props = {
+		x, y, strokeColor: state.currentItemStrokeColor, backgroundColor: state.currentItemBackgroundColor, fillStyle: state.currentItemFillStyle, strokeWidth: strokeWidth(ed, 'text'),
+		strokeStyle: state.currentItemStrokeStyle, roundness: null, roughness: state.currentItemRoughness, opacity: state.currentItemOpacity, text, fontSize: state.currentItemFontSize,
+		fontFamily: state.currentItemFontFamily, textAlign: state.currentItemTextAlign, verticalAlign: e.DEFAULT_VERTICAL_ALIGN, locked: false,
+	};
+	const fontString = e.getFontString({ fontSize: props.fontSize, fontFamily: props.fontFamily });
+	const lineHeight = e.getLineHeight(props.fontFamily);
+	const originalText = e.normalizeText(text).trim();
+	if (!originalText.length) return;
+	const text_ = appText(ed);
+	const offsets = text_.getTextViewportOffsets();
+	const maxTextWidth = text_.getMaxTextWidth(offsets);
+	const renderEnvironment = ed.host.renderEnvironment;
+	const wraps = e.measureText(originalText, fontString, lineHeight, renderEnvironment).width > maxTextWidth;
+	const wrappedText = wraps ? e.wrapText(originalText, fontString, maxTextWidth, renderEnvironment) : originalText;
+	const metrics = e.measureText(wrappedText, fontString, lineHeight, renderEnvironment);
+	const { x: anchorRatio } = e.getTextAnchorRatios(props);
+	let element = e.newTextElement({ ...props, x: x + metrics.width * (anchorRatio - 0.5), y: y - metrics.height / 2, text: wrappedText, originalText, lineHeight, autoResize: !wraps, frameId: null, renderEnvironment });
+	const scroll = !element.autoResize ? e.scrollBoundsIntoView({ bounds: e.getCommonBounds([element]), appState: state, offsets }) : null;
+	if (scroll) element = e.newElementWith(element, { x: element.x + scroll.scrollX - state.scrollX, y: element.y + scroll.scrollY - state.scrollY });
+	ed.scene.insertElementsAtIndex([element], null);
+	ed.host.fonts?.repairTextOnFontLoad?.([element]);
+	ed.store.scheduleCapture();
+	setState(ed, { selectedElementIds: e.makeNextSelectedElementIds({ [element.id]: true }, ed.state) });
+	ed.repaint();
 }

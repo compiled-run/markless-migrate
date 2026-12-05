@@ -701,9 +701,10 @@ export function openCanvasBackground(ed: Editor): void {
 	const menu = visible('[data-testid="main-menu-trigger"]');
 	if (!menu) return;
 	const open = menu.getAttribute('aria-expanded') === 'true';
-	menu.click();
+	// The menu port opens and closes the main menu on its trigger's press.
+	menu.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }));
 	if (open) return;
-	requestAnimationFrame(() => visible('[data-openpopup="canvasBackground"]')?.click());
+	requestAnimationFrame(() => requestAnimationFrame(() => visible('[data-openpopup="canvasBackground"]')?.click()));
 }
 
 /**

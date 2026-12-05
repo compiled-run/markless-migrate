@@ -8,7 +8,7 @@ export {
 	getSelectedElements, isSomeElementSelected, makeNextSelectedElementIds, deepCopyElement, getCursorForResizingElement, bindOrUnbindBindingElement,
 	refreshTextDimensions, getMinTextElementWidth, getLineHeightInPx, isPathALoop, isValidPolygon, orderByFractionalIndex,
 	getNonDeletedElements, isArrowElement, isTextBindableContainer, isFlowchartNodeElement,
-	isStickyNoteElement, normalizeStickyNote, syncStickyNoteInk, hasStrokeColor, hasFillStyle, hasBackground, syncInvalidIndices, getColorUpdate, getColorTargetElement, canBecomePolygon, toggleLinePolygonState,
+	isStickyNoteElement, normalizeStickyNote, syncStickyNoteInk, hasStrokeColor, hasFillStyle, hasBackground, syncInvalidIndices, wrapText, getTextAnchorRatios, getColorUpdate, getColorTargetElement, canBecomePolygon, toggleLinePolygonState,
 	getBaseFontSize, getBaseFontSizeUpdate, getBoundTextElement, redrawTextBoundingBox, updateBoundElements, getTargetElements,
 	updateElbowArrowPoints, calculateFixedPointForElbowArrowBinding, bindBindingElement,
 	moveOneLeft, moveOneRight, moveAllLeft, moveAllRight, duplicateElements, syncMovedIndices, showSelectedShapeActions,
