@@ -26,15 +26,33 @@ document.querySelector('.open').addEventListener('click', () => {
 });
 </script></body></html>`;
 
+// A welcome overlay open on a first visit marks the page hidden; dismissed, it stays away. The page's own text differs on a
+// return visit, which is no part of the state: only the attributes the dismissal changed are.
+const WELCOME = `<!doctype html><html lang="en"><head><title>Welcome</title></head><body><main class="page"><h1>Board</h1><p class="greeting">Hello</p></main>
+<div class="welcome" role="dialog"><button type="button" class="start">Get Started</button></div><script>
+const main = document.querySelector('main');
+if (localStorage.getItem('welcome') === 'done') {
+	document.querySelector('.welcome').remove();
+	document.querySelector('.greeting').textContent = 'Welcome back';
+} else main.setAttribute('aria-hidden', 'true');
+document.querySelector('.start').addEventListener('click', () => {
+	localStorage.setItem('welcome', 'done');
+	main.removeAttribute('aria-hidden');
+	document.querySelector('.welcome').remove();
+});
+</script></body></html>`;
+
 const STATES: DeclaredState[] = [
-	{ name: 'tips-dismissed', steps: [{ action: 'click', target: { role: 'button', name: 'Got it', nth: 0 } }] },
-	{ name: 'details-open', steps: [{ action: 'click', target: { role: 'button', name: 'Details', nth: 0 } }] },
+	{ name: 'tips-dismissed', routes: '^/$', steps: [{ action: 'click', target: { role: 'button', name: 'Got it', nth: 0 } }] },
+	{ name: 'details-open', routes: '^/$', steps: [{ action: 'click', target: { role: 'button', name: 'Details', nth: 0 } }] },
+	{ name: 'welcome-done', routes: '^/welcome$', steps: [{ action: 'click', target: { role: 'button', name: 'Get Started', nth: 0 } }] },
 ];
 
 let server: Server;
 let app: string;
 let plain: string;
 let kept: string;
+let welcome: string;
 let css: string;
 
 async function cssOf(dir: string): Promise<string> {
@@ -45,25 +63,27 @@ async function cssOf(dir: string): Promise<string> {
 before(async () => {
 	server = createServer((req, res) => {
 		const path = new URL(req.url ?? '/', 'http://x').pathname;
-		res.writeHead(path === '/' ? 200 : 404, { 'content-type': 'text/html' }).end(path === '/' ? PAGE : '<!doctype html><title>Not found</title><body><main><h1>Not found</h1></main></body>');
+		const html = path === '/' ? PAGE : path === '/welcome' ? WELCOME : undefined;
+		res.writeHead(html ? 200 : 404, { 'content-type': 'text/html' }).end(html ?? '<!doctype html><title>Not found</title><body><main><h1>Not found</h1></main></body>');
 	});
 	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 	const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 	app = await mkdtemp(join(tmpdir(), 'kept-states-'));
 	await mkdir(join(app, '.migrate'), { recursive: true });
 	await mkdir(join(app, 'lib', 'site'), { recursive: true });
-	await writeFile(join(app, '.migrate', 'inventory.json'), JSON.stringify({ origin, routes: [{ route: '/', status: 200 }] }));
+	await writeFile(join(app, '.migrate', 'inventory.json'), JSON.stringify({ origin, routes: [{ route: '/', status: 200 }, { route: '/welcome', status: 200 }] }));
 	await writeFile(join(app, 'package.json'), JSON.stringify({ name: 'kept-states', private: true, type: 'module', dependencies: {} }));
 	await writeFile(join(app, '.migrate', 'libraries.json'), JSON.stringify({ libraries: [] }));
 	await writeFile(join(app, 'lib', 'site', 'states.json'), JSON.stringify(STATES));
 	const pageOf = async () => {
-		const report = await convert({ old: origin, app, only: ['/'] });
-		return readFile(join(app, report.routes.find((r) => r.route === '/')!.page), 'utf8');
+		const report = await convert({ old: origin, app, only: ['/', '/welcome'] });
+		const read = (route: string) => readFile(join(app, report.routes.find((r) => r.route === route)!.page), 'utf8');
+		return [await read('/'), await read('/welcome')] as const;
 	};
-	plain = await pageOf();
+	[plain] = await pageOf();
 	await mkdir(join(app, 'node_modules', '@markless', 'core'), { recursive: true });
 	await writeFile(join(app, 'node_modules', '@markless', 'core', 'package.json'), JSON.stringify({ name: '@markless/core', version: '0.16.0' }));
-	kept = await pageOf();
+	[kept, welcome] = await pageOf();
 	css = await cssOf(join(app, 'public'));
 });
 after(async () => {
@@ -96,4 +116,10 @@ test('what a kept state removes is named on it, and hidden before the page runs 
 test('an app whose Markless has no storage() keeps every declared state a state()', () => {
 	assert.doesNotMatch(plain, /storage\(|data-mm-unless/);
 	assert.ok(plain.includes(`let ${varOf(plain, 'tips-dismissed')} = state(false);`), plain);
+});
+
+test("a kept state that changes only attributes is told kept by them alone, though the elements it changed hold other content on a return visit", () => {
+	const v = varOf(welcome, 'welcome-done');
+	assert.ok(v, welcome);
+	assert.ok(welcome.includes(`let ${v} = storage("mm-welcome-done", '');`), welcome);
 });
