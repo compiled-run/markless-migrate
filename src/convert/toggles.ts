@@ -28,6 +28,12 @@ export interface ToggleGroup {
 	readonly kind: 'toggle' | 'radio';
 	/** Choosing the chosen radio again clears the group (a single-choice toggle group). */
 	readonly clears?: boolean;
+	/**
+	 * The radios whose tap also opens something beside the choice (a phone toolbar's tool and its popover): tapped again
+	 * while chosen, the radio stays chosen and what it opened goes. Their dependents record the choice as it stays
+	 * (`"0"`), and, where they differ, the choice with that open as `"open0"`.
+	 */
+	readonly opens?: readonly number[];
 	readonly controls: readonly {
 		/** The control's tag, data-slot and text, and which element with them it is in document order. */
 		readonly sig: string;
@@ -36,6 +42,8 @@ export interface ToggleGroup {
 		/** Its state when the page loaded: on, or the chosen radio. */
 		readonly initial: boolean;
 		readonly on: ToggleState;
+		/** Its markup while what its tap opened is open, when that differs from `on` (an `aria-expanded`). */
+		readonly open?: ToggleState;
 		/** Its markup at load when the page showed it mixed (a select-all box): the page never shows that state again once used. */
 		readonly mixed?: ToggleState;
 		readonly off: ToggleState;
@@ -130,7 +138,7 @@ async function awaitSettled(page: Page, settled: string, selector: string): Prom
 const SELECTOR = '[role="checkbox"], [role="switch"], [role="radio"], button[aria-pressed], label[data-rac]:has(input[type="checkbox"]), label[data-rac]:has(input[type="radio"])';
 
 // The selector is part of the key: controls it did not find before are captured again.
-const key = (route: string) => createHash('sha256').update(`toggles:${route}|${SELECTOR}|dependents|choice`).digest('hex').slice(0, 16);
+const key = (route: string) => createHash('sha256').update(`toggles:${route}|${SELECTOR}|dependents|choice|opens`).digest('hex').slice(0, 16);
 
 interface Found {
 	readonly id: number;
@@ -202,6 +210,11 @@ async function stateOf(page: Page, id: number): Promise<ToggleState & { on: bool
 		const mixed = el.getAttribute('aria-checked') === 'mixed' || (el.matches('label[data-rac]') && el.hasAttribute('data-indeterminate'));
 		return { attrs, inner: [...el.childNodes].map(canon).join(''), on, mixed };
 	}, id);
+}
+
+/** How many elements the body holds now. */
+async function elementCount(page: Page): Promise<number> {
+	return page.evaluate(() => document.body.querySelectorAll('*').length);
 }
 
 // Between an element's own attributes and text, and the elements it holds, in a snapshot entry.
@@ -396,6 +409,22 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 		return failed;
 	};
 	const { context, page } = await openPage(browser, captureEnv(origin), viewport);
+	// Tapped again, a chosen control that stays chosen may take back what its tap opened beside the choice (a tool's
+	// popover, which the page as loaded does not show): true when it did, the page left without it; otherwise the page
+	// is left as it was, a group that clears chosen again.
+	const closes = async (id: number): Promise<boolean> => {
+		const before = await snapshot(page);
+		const count = await elementCount(page);
+		await useSeen(page, id);
+		if (!(await stateOf(page, id)).on) {
+			await useSeen(page, id);
+			return false;
+		}
+		const now = await elementCount(page);
+		if (now < count) return true;
+		if (now > count || (await snapshot(page)).some((entry, i) => entry !== before[i])) await useSeen(page, id);
+		return false;
+	};
 	try {
 		await loadPage(page, new URL(route, origin).href);
 		await page.waitForTimeout(300);
@@ -408,6 +437,9 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 				skipped.push(`${members[0]!.sig}#${members[0]!.nth}: a radio of its group is not visible`);
 				return;
 			}
+			// The chosen one may have been reached by a tap that opened something beside it (its popover): taken back, as loaded.
+			const chosenNow = (await Promise.all(members.map((m) => stateOf(page, m.id)))).findIndex((s) => s.on);
+			if (chosenNow >= 0) await closes(members[chosenNow]!.id);
 			const initial = await Promise.all(members.map((m) => stateOf(page, m.id)));
 			const on = new Map<number, ToggleState>();
 			const off = new Map<number, ToggleState>();
@@ -430,13 +462,18 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 			const clears = !(await stateOf(page, members[last]!.id)).on;
 			if (clears) snaps.push(await snapshot(page));
 			const chosen = initial.findIndex((s) => s.on);
-			if (chosen >= 0) await useSeen(page, members[chosen]!.id);
+			if (chosen >= 0) {
+				await useSeen(page, members[chosen]!.id);
+				await closes(members[chosen]!.id);
+			}
 			if (failed || members.some((_, k) => !on.has(k) || !off.has(k))) {
 				skipped.push(`${members[0]!.sig}#${members[0]!.nth}: ${failed ?? 'a radio never showed both states'}`);
 				return;
 			}
 			const found = await dependentsOf(page, members.map((m) => m.id), base, snaps, await snapshot(page));
 			let dependents: Dependent[] | undefined;
+			const opens: number[] = [];
+			const opened = new Map<number, ToggleState>();
 			if (found.length) {
 				const states = found.map(() => ({}) as Record<string, DependentState>);
 				const record = async (state: string) => (await dependentMarkup(page, found)).forEach((m, k) => (states[k]![state] = m));
@@ -445,15 +482,37 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 					// Choosing the chosen one of a group that clears clears it: once more chooses it.
 					if (!(await stateOf(page, members[i]!.id)).on) await useSeen(page, members[i]!.id);
 					await record(String(i));
+					if (clears) continue;
+					// Its tap may also have opened something the choice does not hold (a tool's popover): tapped again, it goes.
+					const tapped = await stateOf(page, members[i]!.id);
+					const withOpen = await dependentMarkup(page, found);
+					if (!(await closes(members[i]!.id))) continue;
+					await record(String(i));
+					const kept = await stateOf(page, members[i]!.id);
+					on.set(i, { attrs: kept.attrs, inner: kept.inner });
+					if (!same(tapped, kept)) opened.set(i, { attrs: tapped.attrs, inner: tapped.inner });
+					withOpen.forEach((m, k) => {
+						if (JSON.stringify(m) !== JSON.stringify(states[k]![String(i)])) states[k]![`open${i}`] = m;
+					});
+					if (opened.has(i) || states.some((st) => st[`open${i}`])) opens.push(i);
 				}
 				if (clears) {
 					await useSeen(page, members[last]!.id);
 					await record('-1');
 				}
-				if (chosen >= 0) await useSeen(page, members[chosen]!.id);
+				if (chosen >= 0) {
+					await useSeen(page, members[chosen]!.id);
+					if (opens.includes(chosen)) await closes(members[chosen]!.id);
+				}
 				dependents = found.map((d, k) => ({ sig: d.sig, nth: d.nth, states: states[k]!, ...(d.loaded ? { loaded: d.loaded } : {}) }));
 			}
-			groups.push({ kind: 'radio', ...(clears ? { clears } : {}), controls: members.map((m, k) => ({ sig: m.sig, nth: m.nth, role: m.role, initial: initial[k]!.on, on: on.get(k)!, off: off.get(k)! })), ...(dependents ? { dependents } : {}) });
+			groups.push({
+				kind: 'radio',
+				...(clears ? { clears } : {}),
+				...(opens.length ? { opens } : {}),
+				controls: members.map((m, k) => ({ sig: m.sig, nth: m.nth, role: m.role, initial: initial[k]!.on, on: on.get(k)!, ...(opened.has(k) ? { open: opened.get(k)! } : {}), off: off.get(k)! })),
+				...(dependents ? { dependents } : {}),
+			});
 		};
 		const exclusive = new Set<number>();
 		const pressedGroups = new Map<number, Found[]>();

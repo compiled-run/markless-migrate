@@ -38,12 +38,16 @@ export interface InsertedCapture {
 
 const ownerId = (owner: StateOwner) => ('state' in owner ? `state:${owner.state}` : `control:${owner.control.sig}#${owner.control.nth}${owner.viewport ? `@${owner.viewport}` : ''}`);
 
-/** The state key a dependent records a control's choice under: the radio's index, or a toggle's state other than its first. */
-function choiceOf(groups: readonly ToggleGroup[], control: { readonly sig: string; readonly nth: number }): { group: ToggleGroup; key: string } | undefined {
+/**
+ * The state key each dependent records a control's choice under, as one click on a fresh load shows it: the radio's
+ * index (with what its tap opened, where the dependent records that), or a toggle's state other than its first.
+ */
+function choiceOf(groups: readonly ToggleGroup[], control: { readonly sig: string; readonly nth: number }): { group: ToggleGroup; key: (d: Dependent) => string } | undefined {
 	for (const group of groups) {
 		const k = group.controls.findIndex((c) => c.sig === control.sig && c.nth === control.nth);
 		if (k < 0) continue;
-		return { group, key: group.kind === 'radio' ? String(k) : group.controls[k]!.initial ? 'off' : 'on' };
+		if (group.kind !== 'radio') return { group, key: () => (group.controls[k]!.initial ? 'off' : 'on') };
+		return { group, key: (d) => (group.opens?.includes(k) && d.states[`open${k}`] ? `open${k}` : String(k)) };
 	}
 	return undefined;
 }
@@ -52,7 +56,7 @@ function choiceOf(groups: readonly ToggleGroup[], control: { readonly sig: strin
 function dependentsIn(owner: StateOwner, groups: readonly ToggleGroup[], states: readonly CapturedState[], phone: readonly ToggleGroup[]): { dependent: Dependent; key: string }[] {
 	if ('state' in owner) return (states.find((s) => s.name === owner.state)?.dependents ?? []).filter((d) => !d.inLayer).map((dependent) => ({ dependent, key: 'on' }));
 	const choice = choiceOf(owner.viewport ? phone : groups, owner.control);
-	return choice ? (choice.group.dependents ?? []).map((dependent) => ({ dependent, key: choice.key })) : [];
+	return choice ? (choice.group.dependents ?? []).map((dependent) => ({ dependent, key: choice.key(dependent) })) : [];
 }
 
 /** The markup the owner inserted as the child `child` of the dependent `holder`; undefined when that child is one the page loaded with. */
@@ -66,7 +70,8 @@ export function insertedMarkup(owner: StateOwner, holder: { readonly sig: string
 export function insertedOwners(groups: readonly ToggleGroup[], states: readonly CapturedState[], phone: readonly ToggleGroup[] = []): InsertedOwner[] {
 	const seen = new Set<string>();
 	const out: InsertedOwner[] = [];
-	const choices = (list: readonly ToggleGroup[], viewport?: string): StateOwner[] => list.flatMap((g) => g.controls.flatMap((c) => (g.kind === 'radio' && c.initial ? [] : [{ control: { sig: c.sig, nth: c.nth }, ...(viewport ? { viewport } : {}) }])));
+	// The radio chosen at load inserts nothing when clicked, unless its tap opens something beside the choice.
+	const choices = (list: readonly ToggleGroup[], viewport?: string): StateOwner[] => list.flatMap((g) => g.controls.flatMap((c, k) => (g.kind === 'radio' && c.initial && !g.opens?.includes(k) ? [] : [{ control: { sig: c.sig, nth: c.nth }, ...(viewport ? { viewport } : {}) }])));
 	const owners: StateOwner[] = [...choices(groups), ...states.filter((s) => !s.after).map((s) => ({ state: s.name })), ...choices(phone, PHONE.name)];
 	for (const owner of owners) {
 		const roots: InsertedOwner['roots'][number][] = [];
