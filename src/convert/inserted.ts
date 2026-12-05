@@ -6,6 +6,7 @@ import type { Browser, Page } from 'playwright';
 import { parseFragment } from 'parse5';
 import { openPage } from '../check/browser.ts';
 import { finishAnimations } from '../check/capture.ts';
+import { markHandlers } from '../check/handlers.ts';
 import { loadPage } from '../check/infrastructure.ts';
 import { VIEWPORTS } from '../check/types.ts';
 import { captureEnv } from './capture-env.ts';
@@ -83,11 +84,6 @@ export function insertedOwners(groups: readonly ToggleGroup[], states: readonly 
 	return out;
 }
 
-/** Which inserted markup holds a control the reveal capture uses, matched by the browser. */
-async function holdingControls(page: Page, markup: readonly string[]): Promise<boolean[]> {
-	return page.evaluate(([markup, selector]) => markup.map((html) => Boolean(Object.assign(document.createElement('template'), { innerHTML: html }).content.querySelector(selector))), [markup, CONTROLS.map(([s]) => s).join(', ')] as const);
-}
-
 async function choose(page: Page, control: { readonly sig: string; readonly nth: number }): Promise<void> {
 	const handle = await page.evaluateHandle(([sig, nth]) => {
 		const w = window as unknown as { __mmLoadSig: Map<Element, [string, number]> };
@@ -101,7 +97,7 @@ async function choose(page: Page, control: { readonly sig: string; readonly nth:
 	await finishAnimations(page).catch(() => {});
 }
 
-const key = (route: string, owners: readonly InsertedOwner[], steps: readonly (readonly [string, readonly DeclaredStep[]])[], without: readonly (readonly [string, readonly string[]])[]) => createHash('sha256').update(`inserted:3:${route}|${JSON.stringify(owners)}|${JSON.stringify(steps)}${without.length ? `|${JSON.stringify(without)}` : ''}`).digest('hex').slice(0, 16);
+const key = (route: string, owners: readonly InsertedOwner[], steps: readonly (readonly [string, readonly DeclaredStep[]])[], without: readonly (readonly [string, readonly string[]])[]) => createHash('sha256').update(`inserted:4:${route}|${JSON.stringify(owners)}|${JSON.stringify(steps)}${without.length ? `|${JSON.stringify(without)}` : ''}`).digest('hex').slice(0, 16);
 
 /** At most this many controls inside inserted markup are used on one route. */
 const INSERTED_MAX = 60;
@@ -131,27 +127,15 @@ export async function captureInserted(browser: Browser, origin: string, route: s
 			else await choose(page, owner.control);
 			await page.mouse.move(1, 1).catch(() => {});
 			await quiet(page, 150);
+			await markInsertedHover(page);
 			return { context, page, atLoad, baseline: await bodyHash(page) };
 		} catch (error) {
 			await context.close().catch(() => {});
 			throw error;
 		}
 	};
-	const owners: InsertedOwner[] = [];
-	{
-		const { context, page } = await openPage(browser, captureEnv(origin), VIEWPORTS[0]!);
-		try {
-			const markup = planned.flatMap((o) => o.roots.map((r) => insertedMarkup(o.owner, r.holder, r.child, groups, states, phone) ?? ''));
-			const holds = await holdingControls(page, markup);
-			let i = 0;
-			for (const o of planned) {
-				const roots = o.roots.filter(() => holds[i++]);
-				if (roots.length) owners.push({ owner: o.owner, roots });
-			}
-		} finally {
-			await context.close().catch(() => {});
-		}
-	}
+	// Every owner is opened: an element whose own listener shows something on hover carries no mark in the markup.
+	const owners = planned;
 	const selectors = CONTROLS.filter(([, action]) => action === 'click' || action === 'hover');
 	const find = async (page: Page, roots: InsertedOwner['roots']) => {
 		const found = await page.evaluate((controls) => {
@@ -162,15 +146,25 @@ export async function captureInserted(browser: Browser, origin: string, route: s
 				return out;
 			};
 			w.__mmFound = [];
-			const out: { path: number[]; action: string; visible: boolean }[] = [];
+			const out: { path: number[]; action: string; visible: boolean; listener?: true }[] = [];
+			const push = (el: Element, action: string, listener: boolean) => {
+				const rect = el.getBoundingClientRect();
+				const style = getComputedStyle(el);
+				w.__mmFound.push(el);
+				out.push({ path: pathOf(el), action, visible: rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.pointerEvents !== 'none', ...(listener ? { listener: true as const } : {}) });
+			};
 			for (const [selector, action] of controls) {
 				for (const el of document.body.querySelectorAll(selector)) {
 					if (w.__mmLoadSig.has(el) || el.closest('template') || w.__mmFound.includes(el)) continue;
-					const rect = el.getBoundingClientRect();
-					const style = getComputedStyle(el);
-					w.__mmFound.push(el);
-					out.push({ path: pathOf(el), action, visible: rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.pointerEvents !== 'none' });
+					push(el, action, false);
 				}
+			}
+			const hover = (globalThis as { __markless_migrate_hover__?: WeakSet<Element> }).__markless_migrate_hover__;
+			const fields = 'a[href], input, select, textarea, label';
+			const controlsFound = [...w.__mmFound];
+			for (const el of document.body.querySelectorAll('*')) {
+				if (!hover?.has(el) || w.__mmLoadSig.has(el) || el.closest('template') || el.closest(fields) || controlsFound.some((c) => c.contains(el))) continue;
+				push(el, 'hover', true);
 			}
 			return out;
 		}, selectors as unknown as [string, string][]);
@@ -198,7 +192,8 @@ export async function captureInserted(browser: Browser, origin: string, route: s
 						}
 						const id = `mm-in-${createHash('sha256').update(`${ownerId(owner)}|${JSON.stringify(c.at)}`).digest('hex').slice(0, 10)}`;
 						await opened.page.evaluate(() => void ((window as unknown as { __mmBeforeUse: Set<Element> }).__mmBeforeUse = new Set(document.body.querySelectorAll('*'))));
-						const added = await reveal(opened.page, { path: c.path, key: id, sig: '', nth: 0, action: c.action as 'click' | 'hover', visible: true });
+						const used = await reveal(opened.page, { path: c.path, key: id, sig: '', nth: 0, action: c.action as 'click' | 'hover', visible: true });
+						const added = c.listener && typeof used !== 'string' ? used.filter((a) => a.into === 'body') : used;
 						if (typeof added === 'string') skipped.push(`${ownerId(owner)} ${id}: ${added}`);
 						else if (added.length) {
 							reveals.push({ key: id, path: [-1], action: c.action as 'click' | 'hover', viewport: viewportFor(owner).name, added: await asLoaded(opened.page, added), within: { owner, at: c.at } });
@@ -221,6 +216,27 @@ export async function captureInserted(browser: Browser, origin: string, route: s
 	await mkdir(dir, { recursive: true });
 	await writeRecording(file, JSON.stringify(capture));
 	return capture;
+}
+
+const HOVER_PROBE = 'data-mm-hover-probe';
+
+/** Marks, as check's markHandlers does, the inserted elements that listen for the pointer arriving over them. */
+async function markInsertedHover(page: Page): Promise<void> {
+	const marked = await page.evaluate((probe) => {
+		const w = window as unknown as { __mmLoadSig: Map<Element, unknown> };
+		let n = 0;
+		for (const el of document.body.querySelectorAll('*')) {
+			if (w.__mmLoadSig.has(el) || el.closest('template') || (el.parentElement && el.parentElement !== document.body && !w.__mmLoadSig.has(el.parentElement))) continue;
+			el.setAttribute(probe, '');
+			n++;
+		}
+		return n;
+	}, HOVER_PROBE);
+	if (!marked) return;
+	await markHandlers(page, `[${HOVER_PROBE}]`);
+	await page.evaluate((probe) => {
+		for (const el of document.querySelectorAll(`[${probe}]`)) el.removeAttribute(probe);
+	}, HOVER_PROBE);
 }
 
 /** What a use added, its paths as the page loaded; what went into the inserted markup itself goes to the end of the body. */
