@@ -155,7 +155,7 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           [--source <path>] [--old-hash-routes] [--data record|replay] [--live-window <seconds>] [--staging] [--block <host>]... [--allow <host>]...
           [--no-freeze] [--time <iso>] [--server-clock] [--seed <n>] [--timezone <tz>] [--locale <tag>]
           [--auth <file>] [--header <name:value>]... [--cookie <name=value>]... [--user-agent <ua>]
-          [--all] [--allow-unchecked] [--new-source <path>] [--concurrency <n>] [--changed] [--reuse <dir> [--closures <file>]]
+          [--all] [--allow-unchecked] [--new-source <path>] [--concurrency <n>] [--changed] [--reuse <dir>] [--closures <file>]
           [--journey-budget <seconds>] [--max-journeys <n>] [--journey-depth <steps>] [--timeout <seconds>]
           [--no-responsiveness] [--interaction-budget <ms>] [--cpu-throttle <rate>] [--network-latency <ms>] [--interaction-controls <n>] [--no-motion] [--no-embeds] [--no-probes] [--no-control-parity] [--control-webkit] [--busy-cpu] [--no-behaviours] [--no-media] [--no-shortcuts] [--no-touch] [--touch iphone,android] [--no-cache] [--resume]
           [--no-navigation] [--nav-entries <n>] [--nav-destinations <n>] [--no-load] [--load-runs <n>] [--load-cpu calibrated|<n>]
@@ -364,6 +364,10 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           the Markless packages the port names. A route whose key has a kept result, and whose load-time
           responses fetch the same again, is not checked: its result is reported marked reused. A route
           with no key (no Markless route script, a module without a hash) is always checked.
+          With those build facts (--closures, else the file above when it is there), a control of a
+          page's own content that another route shows with the same markup, handlers and state on
+          the old side, and the same markup, input-event code and served state on the new side, is
+          explored on the first route of the survey that shows it; the others carry its findings.
           Writes .migrate/report.json and .migrate/report.html; --open opens the HTML report. Every
           observation the check makes (each page load, replay, probe and parity reading, as rows, their
           screenshots kept once by content) goes to .migrate/observations/, or --observations <dir>.
@@ -1196,6 +1200,10 @@ async function main(argv: string[]): Promise<number> {
 			}
 			if (!coverageOnly && !routes?.length && !targets?.endpoints.length) fail('no routes: pass --route <path> or run plan first');
 			const partial = !coverageOnly && Boolean(values.route?.length || values.targets || values.changed || loadOnly || embedsOnly);
+			// The new app's build facts: --closures, else the Markless build's own file when this directory holds one. With them a control of a
+			// page's own content that another route shows the same on both sides is explored once a run (docs/check.md).
+			const sameClosures = await readFile(resolve(values.closures ?? join(cwd, '.vercel/output/.markless/static/interaction-closures.json')), 'utf8').then(readClosures, () => undefined);
+			if (values.closures && !sameClosures) fail(`--closures ${values.closures}: no Markless interaction-closures file there`);
 			let reuse: ReuseSelection | undefined;
 			if (values.reuse) {
 				if (auth || loadOnly || embedsOnly || probesOnly || drawingOnly || coverageOnly) fail('--reuse keeps whole anonymous checks: leave out --auth and --only');
@@ -1290,6 +1298,7 @@ async function main(argv: string[]): Promise<number> {
 				artifactsDir: join(cwd, STATE_DIR),
 				progress: { dir: join(cwd, STATE_DIR), resume: Boolean(values.resume) },
 				...(layoutSurvey ? { layoutSurvey } : {}),
+				...(sameClosures ? { closures: sameClosures } : {}),
 				...(slicing ? { slicing } : {}),
 				...(surveyTo ? { writeLayoutSurvey: (survey: LayoutSurvey) => writeFile(surveyTo, `${JSON.stringify(survey, null, '\t')}\n`) } : {}),
 			});
