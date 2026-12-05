@@ -3,6 +3,7 @@ import { attr, childrenOf, find, inner as innerOf, isElement, isText, outer as o
 import { lit, mergeBindings, type Binding } from './tsrx.ts';
 import type { BaseToastCapture, Dependent, DependentState, Notify, SonnerToast, Switch, ToggleGroup, ToggleState } from './toggles.ts';
 import type { CapturedState } from './declared-states.ts';
+import { markValues, valueState } from './pointer-values.ts';
 import { inPhoneCopy } from './viewport-copies.ts';
 import { SONNER_STATE } from '../../parts/sonner.ts';
 import { BASE_TOAST_STATE } from '../../parts/base-ui/toast.ts';
@@ -472,28 +473,41 @@ export class DeclaredStatePlan {
 	private readonly named = new Map<string, Map<string, string>>();
 
 	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number, viewport?: string) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined, inserted: (html: string) => string = emit, holders: readonly { readonly sig: string; readonly nth: number; readonly viewport?: string | undefined }[] = [], shared: (el: Element, before: Node | null, html: string, when: string) => boolean = () => false): number {
-		const named: { name: string; v: string; kept: boolean }[] = [];
+		const named: { name: string; v: string; sets: string[]; kept: boolean }[] = [];
+		const value = (x: string | undefined) => (x === undefined ? 'undefined' : lit(x));
 		const declare: string[] = [];
 		const vars = this.names(route, states);
-		const attrArms = new Map<Element, Map<string, { base: string | undefined; arms: [string, string | undefined][] }>>();
+		// Each arm holds its value as an expression: a literal, or a style that reads a pointer value's variable.
+		const attrArms = new Map<Element, Map<string, { base: string | undefined; arms: [string, string][] }>>();
 		const unless = new Map<Element, string[]>();
 		const innerArms = new Map<Element, { base: string; arms: [string, string][] }>();
 		const touch = (el: Element, binding: Binding) => {
 			this.bindings.set(el, mergeBindings(this.bindings.get(el), binding)!);
 			this.routes.set(el, route);
 		};
-		for (const state of states) {
-			if (!state.dependents.length && !state.layers.length) {
-				this.notes.push(`${route}: declared state "${state.name}" changed nothing on the old page`);
+		for (const captured of states) {
+			if (!captured.dependents.length && !captured.layers.length) {
+				this.notes.push(`${route}: declared state "${captured.name}" changed nothing on the old page`);
 				continue;
 			}
-			const v = vars.get(state.name)!;
-			const kept = state.saved === true && this.canStore;
-			named.push({ name: state.name, v, kept });
-			if (kept) (this.stored.get(route) ?? this.stored.set(route, []).get(route)!).push(state.name);
-			declare.push(kept ? `let ${v} = storage(${lit(storedKey(state.name))}, '');` : `let ${v} = state(false);`);
+			const v = vars.get(captured.name)!;
+			const kept = captured.saved === true && this.canStore;
+			if (kept) (this.stored.get(route) ?? this.stored.set(route, []).get(route)!).push(captured.name);
+			declare.push(kept ? `let ${v} = storage(${lit(storedKey(captured.name))}, '');` : `let ${v} = state(false);`);
+			for (const line of captured.valueNotes ?? []) this.notes.push(`${route}: ${line}`);
+			// Values the pointer placed are state of their own, set by the event that turns the state on, before it renders.
+			const values = captured.values ?? [];
+			const valueVars = values.map((_, i) => `${v}v${i}`);
+			const sets = values.map((x, i) => {
+				const { declare: line, set } = valueState(x, valueVars[i]!);
+				declare.push(line);
+				return set;
+			});
+			if (values.length) this.notes.push(`${route}: declared state "${captured.name}" takes ${values.map((x) => `${x.name} (${x.value} as captured)`).join(', ')} from the part's mmstate values`);
+			named.push({ name: captured.name, v, sets, kept });
+			const { state, ownStyle } = values.length ? markValues(captured, values, valueVars) : { state: captured, ownStyle: new Map<number, string>() };
 			const when = (s: string) => (s === 'on' ? v : `!${v}`);
-			for (const d of state.dependents) {
+			for (const [k, d] of state.dependents.entries()) {
 				if (d.inside || d.inLayer) continue;
 				const el = locate(d.sig, d.nth, state.viewport);
 				if (!el) {
@@ -511,7 +525,7 @@ export class DeclaredStatePlan {
 					}
 					const own = attrArms.get(el) ?? attrArms.set(el, new Map()).get(el)!;
 					const arm = own.get(a) ?? own.set(a, { base: off.attrs[a], arms: [] }).get(a)!;
-					arm.arms.push([v, on.attrs[a]]);
+					arm.arms.push([v, (a === 'style' ? ownStyle.get(k) : undefined) ?? value(on.attrs[a])]);
 				}
 				const held = d.loaded ? heldContent(el, d.loaded, entries, when) : undefined;
 				if (held && held !== 'text') {
@@ -535,26 +549,31 @@ export class DeclaredStatePlan {
 			for (const html of state.layers) (this.layers.get(route) ?? this.layers.set(route, []).get(route)!).push({ when: v, html });
 		}
 		if (!named.length) return 0;
-		const value = (x: string | undefined) => (x === undefined ? 'undefined' : lit(x));
-		for (const [el, attrs] of attrArms) touch(el, { declare, omit: [...attrs.keys()], extra: [...attrs].map(([a, { base, arms }]) => `${a}={${arms.reduceRight((rest, [w, x]) => `${w} ? ${value(x)} : ${rest}`, value(base))}}`) });
+		for (const [el, attrs] of attrArms) touch(el, { declare, omit: [...attrs.keys()], extra: [...attrs].map(([a, { base, arms }]) => `${a}={${arms.reduceRight((rest, [w, x]) => `${w} ? ${x} : ${rest}`, value(base))}}`) });
 		for (const [el, { base, arms }] of innerArms) touch(el, { declare, children: arms.reduceRight((rest, [w, html]) => `@if (${w}) { <>${emit(html)}</> } @else { ${rest} }`, `<>${emit(base)}</>`) });
 		for (const [el, names] of unless) touch(el, { declare, extra: [`${UNLESS}=${lit(names.join(' '))}`] });
 		for (const h of holders) {
 			const el = locate(h.sig, h.nth, h.viewport);
 			if (el) touch(el, { declare });
 		}
+		const valued = named.some((n) => n.sets.length);
 		// A declaration's variants answer to its name: the one `variant` names is on, its others off, so one shows at a time.
 		const variantOf = new Map(states.map((s) => [s.name, s.variant] as const));
 		// Names are unique across declarations and variants, so a declaration's name keys its variants as a plain state's keys it.
+		// A state with pointer values sets them first, then turns on (or stays as it is when the event gives no `on`).
 		const sets = new Map<string, { variants: boolean; arms: string[] }>();
-		for (const { name, v, kept } of named) {
+		for (const { name, v, sets: values, kept } of named) {
 			const of = variantOf.get(name);
 			const at = of?.of ?? name;
-			(sets.get(at) ?? sets.set(at, { variants: of !== undefined, arms: [] }).get(at)!).arms.push(of ? `${v} = on && variant === ${of.key === undefined ? 'undefined' : lit(of.key)};` : `${v} = ${kept ? "on ? '1' : ''" : 'on'};`);
+			const turn = of ? `on && variant === ${of.key === undefined ? 'undefined' : lit(of.key)}` : kept ? "on ? '1' : ''" : 'on';
+			const arm = values.length ? `if (values) { ${values.join(' ')} } ${v} = on === undefined ? ${v} : ${turn};` : `${v} = ${turn};`;
+			(sets.get(at) ?? sets.set(at, { variants: of !== undefined, arms: [] }).get(at)!).arms.push(arm);
 		}
-		const set = ([name, { variants, arms }]: [string, { variants: boolean; arms: string[] }]) => (variants ? `if (name === ${lit(name)}) { ${arms.join(' ')} }` : `if (name === ${lit(name)}) ${arms[0]}`);
-		const detail = [...sets.values()].some((s) => s.variants) ? ['{ name, on, variant }', '{ name: string; on: boolean; variant?: string }'] : ['{ name, on }', '{ name: string; on: boolean }'];
-		touch(root, { declare, extra: [`onMmstate={(event) => { const ${detail[0]} = (event as CustomEvent<${detail[1]}>).detail; ${[...sets].map(set).join(' ')} }}`] });
+		const set = ([name, { variants, arms }]: [string, { variants: boolean; arms: string[] }]) => (variants || arms[0]!.startsWith('if ') ? `if (name === ${lit(name)}) { ${arms.join(' ')} }` : `if (name === ${lit(name)}) ${arms[0]}`);
+		const withVariant = [...sets.values()].some((s) => s.variants);
+		const names = ['name', 'on', ...(valued ? ['values'] : []), ...(withVariant ? ['variant'] : [])];
+		const types = ['name: string', valued ? 'on?: boolean' : 'on: boolean', ...(valued ? ['values?: Readonly<Record<string, string | number>>'] : []), ...(withVariant ? ['variant?: string'] : [])];
+		touch(root, { declare, extra: [`onMmstate={(event) => { const { ${names.join(', ')} } = (event as CustomEvent<{ ${types.join('; ')} }>).detail; ${[...sets].map(set).join(' ')} }}`] });
 		return named.length;
 	}
 }
