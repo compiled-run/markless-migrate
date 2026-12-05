@@ -10,6 +10,9 @@ import { runCheck } from '../../src/check/run.ts';
 import { readClosures } from '../../src/check/ship-key.ts';
 import type { RouteResult } from '../../src/check/types.ts';
 
+// Why each control was or was not found the same, in the test's output when an assertion fails.
+process.env.MARKLESS_MIGRATE_IDENTITY_LOG = '1';
+
 const servers: Server[] = [];
 after(() => {
 	for (const s of servers) {

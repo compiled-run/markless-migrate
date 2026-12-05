@@ -115,6 +115,9 @@ function pageFacts(markName: string): { prints: string[]; chains: number[][]; no
 // How long finding a control again may take: a busy machine's slow read must not leave a control unidentified, and so unshared, by chance.
 const LOCATE_TIMEOUT = 6_000;
 
+/** With MARKLESS_MIGRATE_IDENTITY_LOG set, why each control was or was not found the same, on stderr: every decision here leans to checking per route, so a missing share is otherwise silent. */
+export const identityLog = (line: string) => void (process.env.MARKLESS_MIGRATE_IDENTITY_LOG && process.stderr.write(`identity: ${line}\n`));
+
 /** Marks each target found on the page, in order, for pageFacts to read; the targets found. */
 async function mark(page: Page, targets: readonly IdentityTarget[]): Promise<IdentityTarget[]> {
 	const located: IdentityTarget[] = [];
@@ -127,6 +130,7 @@ async function mark(page: Page, targets: readonly IdentityTarget[]): Promise<Ide
 			() => false,
 		);
 		if (ok) located.push(t);
+		else identityLog(`${t.signature}: not found again on the page`);
 	}
 	return located;
 }
@@ -218,9 +222,11 @@ interface NodeHandlers {
 
 /** Each node's handlers: its input-event listeners and its framework handler props, each read with its closure; undefined when the node cannot be read. */
 async function handlersOf(cdp: CDPSession, markName: string, count: number, inline: (node: number, type: string) => boolean, order: readonly number[], read: (node: number, handlers?: NodeHandlers | null) => boolean): Promise<(NodeHandlers | undefined)[]> {
-	// Scripts of the page's own world: a listener from another world (the checker's injected scripts, Playwright's among them) is not the page's.
+	// The page's own scripts: each has an address (its file's, or the document's for an inline script) and runs in the page's own
+	// world. The checker's init scripts and evaluated code have none, and Playwright's run in a world of their own; the listeners
+	// they add come and go as the checker works, so they are left out.
 	const own = new Set<string>();
-	const parsed = (e: { scriptId: string; executionContextAuxData?: { isDefault?: boolean } }) => void (e.executionContextAuxData?.isDefault !== false && own.add(e.scriptId));
+	const parsed = (e: { scriptId: string; url: string; executionContextAuxData?: { isDefault?: boolean } }) => void (e.url && e.executionContextAuxData?.isDefault !== false && own.add(e.scriptId));
 	cdp.on('Debugger.scriptParsed', parsed);
 	await cdp.send('Debugger.enable');
 	await cdp.send('Debugger.disable').catch(() => {});
@@ -300,11 +306,15 @@ export async function oldIdentities(page: Page, targets: readonly IdentityTarget
 		located.forEach((t, k) => {
 			const chain = facts.chains[k]!;
 			const heard = chain.map((i) => handlers[i]);
-			if (dead.has(k) || heard.some(unreadable)) return;
+			if (dead.has(k) || heard.some(unreadable)) {
+				identityLog(`old ${t.signature}: a handler on it or above it cannot be read (${chain.map((node, depth) => (heard[depth] === undefined ? `node ${depth} unread` : unreadable(heard[depth]) ? `node ${depth}: ${[...heard[depth]!.listeners.filter((l) => !l.handler).map((l) => l.type), ...heard[depth]!.props.filter((p) => !p.handler).map((p) => p.name)].join(',')}` : '')).filter(Boolean).join('; ')})`);
+				return;
+			}
 			const code = chain.flatMap((_, depth) => [...heard[depth]!.listeners.map((l) => `${depth} ${l.type} ${l.capture ? 'capture' : 'bubble'} ${l.handler}`).sort(), ...heard[depth]!.props.map((p) => `${depth} ${p.name} ${p.handler}`)]);
 			const inline = chain.some((_, depth) => heard[depth]!.listeners.some((l) => l.handler!.startsWith('inline ')));
 			const state = { components: facts.state[k], ...(inline ? { page: facts.page } : {}) };
 			out.set(t.signature, sha(JSON.stringify({ signature: t.signature, print: facts.prints[k], code, state })));
+			identityLog(`old ${t.signature}: print ${facts.prints[k]}, code ${sha(JSON.stringify(code)).slice(0, 8)} (${code.length} handlers), state ${sha(JSON.stringify(state)).slice(0, 8)}`);
 		});
 	} finally {
 		await cdp.detach().catch(() => {});
@@ -325,7 +335,10 @@ export async function newIdentities(page: Page, targets: readonly IdentityTarget
 		file = served.route ? (JSON.parse(served.route) as { file?: string }).file : undefined;
 	} catch {}
 	const entry = file ? closures.routes.get(file) : undefined;
-	if (!entry || entry.fallback || !entry.actions) return out;
+	if (!entry || entry.fallback || !entry.actions) {
+		identityLog(`new: ${file ? `${file} has no bounded closures in the build's facts` : 'the page names no Markless route'}`);
+		return out;
+	}
 	const actions = entry.actions.filter((a) => INPUT.has(a.event));
 	if (actions.some((a) => !a.hash)) return out;
 	const code = actions.map((a) => `${a.key} ${a.hash}`).sort();
@@ -360,7 +373,10 @@ export function newFactsReader(browser: Browser, env: SideEnv, viewport: Viewpor
 			} finally {
 				await session.close();
 			}
-		})().catch(() => new Map<string, string>());
+		})().catch((error: Error) => {
+			identityLog(`new ${route}: ${error.message.split('\n')[0]}`);
+			return new Map<string, string>();
+		});
 		read.set(key, reading);
 		return reading;
 	};
@@ -382,6 +398,7 @@ export async function sharedControls(route: string, row: { readonly same?: reado
 		for (const signature of signatures) {
 			const here = mine.get(signature);
 			if (here && here === theirs.get(signature)) out.set(signature, owner);
+			else identityLog(`${route} ${signature}: ${!here ? 'no new-side facts here' : !theirs.get(signature) ? `no new-side facts on ${owner}` : `new-side facts differ from ${owner}'s`}`);
 		}
 	}
 	return out;

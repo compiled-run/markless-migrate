@@ -6,7 +6,7 @@ import type { Browser, BrowserContext, Locator, Page, Request, Route } from 'pla
 import { frameworkTransport, openPage, requestLine, type OpenOptions, type SideEnv, databaseFramesReceived } from './browser.ts';
 import { clickOnce } from './click.ts';
 import { markHandlers } from './handlers.ts';
-import { oldIdentities } from './control-identity.ts';
+import { identityLog, oldIdentities } from './control-identity.ts';
 import { originInQuery } from './capture.ts';
 import { frameSources } from './collect.ts';
 import { signInCookies, storageKeys } from './storage.ts';
@@ -2622,7 +2622,11 @@ export async function survey(browser: Browser, env: SideEnv, route: string, view
 		const ids = await oldIdentities(
 			session.page,
 			last.exercised.filter((c) => !c.destructive && !c.target.structure).map((c) => ({ signature: c.signature, locate: (page: Page) => locate(page, c.target) })),
-		).catch(() => new Map<string, string>());
+		).catch((error: Error) => {
+			identityLog(`old ${route}: ${error.message.split('\n')[0]}`);
+			return new Map<string, string>();
+		});
+		identityLog(`old ${route}: ${ids.size} control${ids.size === 1 ? '' : 's'} identified`);
 		return { ...plain(last), same: [...ids].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) };
 	} finally {
 		await session.close();

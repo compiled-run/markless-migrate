@@ -42,7 +42,7 @@ import { renderHtmlParts } from './html.ts';
 import { classify, InfrastructureError, Scope } from './infrastructure.ts';
 import { themed } from './journeys-compare.ts';
 import { DEFAULT_JOURNEY_BUDGET_MS, doorPageErrors, explore, locate, openSession, replay, replayAll, replayDestructive, survey, type Exploration, type ExploreOptions, type Run as RunResults } from './journeys.ts';
-import { identityOwners, newFactsReader, sharedControls, type NewFacts } from './control-identity.ts';
+import { identityLog, identityOwners, newFactsReader, sharedControls, type NewFacts } from './control-identity.ts';
 import type { Closures } from './ship-key.ts';
 import { learnLiveCounts, pinnedCounts } from './live-counts.ts';
 import { mergeRecordings, recordLive, restRecords } from './live-record.ts';
@@ -518,7 +518,10 @@ async function sameOwners(run: Run, route: string): Promise<Map<string, string>>
 		const nth = Number(signature.slice(signature.lastIndexOf('|') + 1));
 		return { signature, locate: (page: import('playwright').Page) => locate(page, { role, name, nth }) };
 	};
-	return sharedControls(route, rows.get(route), (r) => rows.get(r), owners, facts, target).catch(() => new Map<string, string>());
+	return sharedControls(route, rows.get(route), (r) => rows.get(r), owners, facts, target).catch((error: Error) => {
+		identityLog(`${route}: ${error.message.split('\n')[0]}`);
+		return new Map<string, string>();
+	});
 }
 
 /** How a route's journeys are explored: the run's options, the controls other routes explore for it, and the pages the new app serves. */
