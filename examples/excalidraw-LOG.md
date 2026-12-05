@@ -2697,3 +2697,63 @@ Action registry: 101 actions, 90 run by a row or journey above, 11 not run (each
 | gesture | line drawn with Shift (angle locked) | yes | yes |  |
 
 </details>
+
+## 2026-12-04: performance: first paint without the engine, input before it kept, and what is left
+
+Measured with Lighthouse 12.8.2 on the phone profile (simulated slow 4G, 4x CPU) against local Cloudflare builds (`cache apply
+--prerender`, `NITRO_PRESET=cloudflare-module vp build`), the original at https://excalidraw.com/. Medians of 5 runs, the builds run
+round by round. The full diagnosis is in the worker's report; the short of it:
+
+**What LCP waited on.** The LCP element is the welcome heading on both sides. The port paints it from HTML and CSS at first paint,
+but LCP moved to the same heading when the engine started:
+- the phone root classes came from script, so the heading grew;
+- the part hid the welcome screen for one frame on the engine's first update (`showWelcomeScreen` starts false), and Chrome reports
+  the re-shown heading as a new candidate.
+
+**Fixed in the part:**
+- The first update's rules run before the page is written, so the welcome screen is never hidden for a frame.
+- Input before the engine arrives was dropped. `held.ts` now keeps a tool chosen, a shortcut, a context menu and a press on the
+  canvas with its moves and release, and the editor does them in order once it has started:
+  - a press made before the part's code ran gets its release from the click (a mouse) or the pointerout after it (touch and pen);
+  - popovers (layer copies of the container, without a canvas) are not held.
+- The editor starts in a task of its own after the engine's modules have run (two shorter tasks instead of one).
+
+**Fixed in the migrator:** #794 (another worker: a class only the phone gives the root is written into the markup) and #798 (a font
+the page's script registers and a first screen draws is declared for the first paint; preloads of script fonts no first screen draws
+wait for idle). The port's numbers below with them were taken from a scratch reconvert; the reconvert lands once both are on main.
+
+| | Before (afbd9445) | Part changes alone | With #794 and #798 reconverted | Original |
+| --- | --- | --- | --- | --- |
+| Score | 76 | 83 | 83 | 64 |
+| FCP | 2.27 s | 2.29 s | 2.28 s | 5.17 s |
+| LCP | 5.89 s | 4.22 s | 4.26 s | 6.47 s |
+| TBT | 82 ms | 119 ms | 77 ms | 51 ms |
+| CLS | 0.018 | 0.033 | 0 | 0 |
+| Bytes before first paint (script) | 115 KB (2 KB) | 115 KB (2 KB) | 82 KB (2 KB) | 759 KB (641 KB) |
+| Total | 785 KB | 785 KB | 786 KB | 832 KB |
+
+With Lighthouse's real (DevTools) throttling, the part changes alone take LCP from 7.05 s to 1.77 s and the score from 73 to about 96.
+TBT is about the same (144, 172 and one 320 ms run, against 158 to 170). With the reconvert: LCP 1.44 s, score 99, TBT about 100 ms.
+The simulated TBT of the part changes alone is higher only because of how the simulation counts: a task that does a layout counts half.
+- The welcome fix removed a layout from the engine-start task, so the same work counted twice as much.
+- The part changes alone also shift more (0.033): the heading stays and grows when script adds the phone classes, where before it
+  was hidden and shown again, which does not count as a shift. #794 removes that.
+- So the part changes should land together with the reconvert.
+
+**compare-panel** has a journey that chooses the rectangle tool and draws on Lighthouse's throttling as soon as the page has
+painted ("at load, throttled: rectangle chosen and drawn"). Before, the port drew nothing; now it matches the original.
+
+**What is left, and why:**
+- Lighthouse's simulated LCP stays near 4.2 s even with the engine blocked. It counts every module script that finishes before
+  LCP, and Markless preloads the page's whole resume graph from the head. That includes the render data for every `@if` arm
+  (2.7 MB raw), 100% unused at load. This is with Markless (the resume graph, and dynamic imports not preloading their static
+  imports, which loads the engine in 3 serial waves).
+- Excalifont downloads twice (the CDN preload and the build's `/assets` copy): the part sets `EXCALIDRAW_ASSET_PATH` to this origin
+  because the bundler renames the font files.
+- A touch stroke begun before the page's code ran is drawn from its press to its release: the moves in between are not handed over
+  (Markless replays only events the page root handles).
+- Gap 11 (the welcome screen for a frame on a reload with a saved scene) is a convert change, #802:
+  - a declared state the old page keeps across visits becomes a `storage()` cell (Markless 0.16) under a pinned key;
+  - what it removes is hidden before the page runs by a rule on the cell's `<html>` attribute. Markless's seed sets that attribute
+    before first paint but does not swap `@if` arms, and this page is served prerendered.
+  - It takes effect when the port is reconverted with it.

@@ -14,6 +14,10 @@ const SIZE = { width: 1280, height: 800 };
 // A phone journey's name starts with PHONE: 390x844, touch, a phone's user agent and pointer.
 const PHONE = 'phone: ';
 const PHONE_CONTEXT = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true };
+// A journey whose name starts with AT_LOAD runs on Lighthouse's phone throttling (slow 4G, 4x CPU) and starts as soon as the page
+// paints, not once it has loaded: on the port that is before the engine has arrived.
+const AT_LOAD = 'at load, throttled: ';
+const THROTTLE = { network: { offline: false, latency: 562.5, downloadThroughput: (1.6 * 1024 * 1024 * 0.9) / 8, uploadThroughput: (750 * 1024 * 0.9) / 8 }, cpu: 4 };
 
 const FREEZE = () => {
 	let seed = 42;
@@ -504,6 +508,7 @@ const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	'sticky note dragged with Shift, its size kept free': [tool('stickynote'), (page) => page.keyboard.down('Shift'), drag(300, 200, 700, 320), (page) => page.keyboard.up('Shift'), key('Escape')],
 	'sticky note by key N, placed, its corner resized': [key('Escape'), key('n'), click(600, 400), key('Escape'), drag(725, 525, 800, 560)],
 	'sticky note tool, pink from the panel, placed': [tool('stickynote'), (page) => page.click(`${PANEL} [title="#fcc2d7"]`), click(600, 400), key('Escape')],
+	[`${AT_LOAD}rectangle chosen and drawn`]: [tool('rectangle'), drag(400, 300, 640, 480)],
 	'two rectangles, settings kept for the second':[tool('rectangle'), pick('#e03131'), radio('stroke-width', 2), drag(300, 200, 500, 350), tool('rectangle'), drag(700, 300, 900, 500)],
 };
 
@@ -535,16 +540,28 @@ const browserFor = (side: string): Promise<Browser> => {
 	if (!browsers.has(side)) browsers.set(side, chromium.launch());
 	return browsers.get(side)!;
 };
-async function run(side: string, url: string, steps: readonly Step[], phone: boolean, shot?: string): Promise<{ checkpoints: Checkpoint[]; missing: number; frames: string; files: { name: string; body: Buffer }[] }> {
+async function run(side: string, name: string, url: string, steps: readonly Step[], phone: boolean, shot?: string): Promise<{ checkpoints: Checkpoint[]; missing: number; frames: string; files: { name: string; body: Buffer }[] }> {
 	const context = await (await browserFor(side)).newContext({ ...(phone ? PHONE_CONTEXT : { viewport: SIZE, deviceScaleFactor: 1 }), acceptDownloads: true });
 	try {
 		const page = await context.newPage();
 		await page.addInitScript(FREEZE);
 		await page.addInitScript(NO_FILE_SYSTEM_ACCESS);
-		await page.goto(url, { waitUntil: 'load' });
-		await page.waitForSelector('canvas.excalidraw__canvas.interactive');
-		await page.waitForTimeout(1500);
-		page.setDefaultTimeout(3000);
+		const atLoad = name.startsWith(AT_LOAD);
+		const cdp = atLoad ? await context.newCDPSession(page) : undefined;
+		if (cdp) {
+			await cdp.send('Network.enable');
+			await cdp.send('Network.emulateNetworkConditions', THROTTLE.network);
+			await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE.cpu });
+			await page.goto(url, { waitUntil: 'commit' });
+			page.setDefaultTimeout(60000);
+			// Painted, with its stylesheets: before them every copy of a control has a box, the phone's too.
+			await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length > 0, undefined, { polling: 50 });
+		} else {
+			await page.goto(url, { waitUntil: 'load' });
+			await page.waitForSelector('canvas.excalidraw__canvas.interactive');
+			await page.waitForTimeout(1500);
+			page.setDefaultTimeout(3000);
+		}
 		await page.evaluate(FRAMES);
 		let missing = 0;
 		const checkpoints: Checkpoint[] = [];
@@ -559,7 +576,14 @@ async function run(side: string, url: string, steps: readonly Step[], phone: boo
 			}
 			// A control the page does not show is counted, and the journey goes on as a visitor would.
 			await step(page).catch(() => missing++);
-			await page.waitForTimeout(120);
+			if (!cdp) await page.waitForTimeout(120);
+		}
+		if (cdp) {
+			// Everything the load fetches has arrived and run before the canvases are read.
+			await page.waitForLoadState('load');
+			await page.waitForLoadState('networkidle');
+			await page.waitForTimeout(3000);
+			await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
 		}
 		await checkpoint();
 		if (shot) await page.screenshot({ path: shot });
@@ -625,7 +649,7 @@ const strip = (s: string | null) => JSON.stringify(canonicalIds(JSON.parse(s ?? 
 async function compare(name: string, steps: readonly Step[]): Promise<string> {
 	const slug = name.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
 	const phone = name.startsWith(PHONE);
-	const side = (which: 'original' | 'port') => () => run(which, which === 'original' ? oldUrl : newUrl, steps, phone, shots ? join(out, `${slug}-${which}.png`) : undefined);
+	const side = (which: 'original' | 'port') => () => run(which, name, which === 'original' ? oldUrl : newUrl, steps, phone, shots ? join(out, `${slug}-${which}.png`) : undefined);
 	// The clipboard is the machine's: a journey that uses it runs its two sides one after the other, so neither pastes the other's copy.
 	const [old, port] = usesClipboard([name, steps]) ? [await side('original')(), await side('port')()] : await Promise.all([side('original')(), side('port')()]);
 	const marks = old.checkpoints.map((at, i) => {
@@ -661,8 +685,8 @@ const chosen = Object.entries(JOURNEYS).filter(([name]) => !only || (only === 'e
 // PARALLEL journeys run at once (each its two sides at once); the table keeps the journeys' order.
 const parallel = Number(process.env.PARALLEL ?? 4);
 const results = new Map<string, string>();
-// The clipboard is the machine's: journeys that copy, cut or paste run one at a time, after the rest.
-const usesClipboard = ([name]: [string, unknown]) => /\b(cop|cut|paste|clipboard)/i.test(name);
+// The clipboard is the machine's: journeys that copy, cut or paste run one at a time, after the rest, as do the throttled loads.
+const usesClipboard = ([name]: [string, unknown]) => /\b(cop|cut|paste|clipboard)/i.test(name) || name.startsWith(AT_LOAD);
 for (const [batch, width] of [[chosen.filter((entry) => !usesClipboard(entry)), parallel], [chosen.filter(usesClipboard), 1]] as const) {
 	let next = 0;
 	await Promise.all(
