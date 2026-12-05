@@ -8,7 +8,7 @@ export {
 	getSelectedElements, isSomeElementSelected, makeNextSelectedElementIds, deepCopyElement, getCursorForResizingElement, bindOrUnbindBindingElement,
 	refreshTextDimensions, getMinTextElementWidth, getLineHeightInPx, isPathALoop, isValidPolygon, orderByFractionalIndex,
 	getNonDeletedElements, isArrowElement, isTextBindableContainer, isFlowchartNodeElement,
-	isStickyNoteElement, normalizeStickyNote, syncStickyNoteInk, hasStrokeColor, hasFillStyle, getColorUpdate, getColorTargetElement, canBecomePolygon, toggleLinePolygonState,
+	isStickyNoteElement, normalizeStickyNote, syncStickyNoteInk, hasStrokeColor, hasFillStyle, hasBackground, getColorUpdate, getColorTargetElement, canBecomePolygon, toggleLinePolygonState,
 	getBaseFontSize, getBaseFontSizeUpdate, getBoundTextElement, redrawTextBoundingBox, updateBoundElements, getTargetElements,
 	updateElbowArrowPoints, calculateFixedPointForElbowArrowBinding, bindBindingElement,
 	moveOneLeft, moveOneRight, moveAllLeft, moveAllRight, duplicateElements, syncMovedIndices, showSelectedShapeActions,
@@ -84,6 +84,12 @@ export { actionFlipHorizontal, actionFlipVertical } from '../../vendor/excalidra
 export { actionSelectAll } from '../../vendor/excalidraw/packages/excalidraw/actions/actionSelectAll.ts';
 export { actionCopyStyles, actionPasteStyles } from '../../vendor/excalidraw/packages/excalidraw/actions/actionStyles.ts';
 export { actionToggleElementLock, actionUnlockAllElements } from '../../vendor/excalidraw/packages/excalidraw/actions/actionElementLock.ts';
+export { AppWrap } from '../../vendor/excalidraw/packages/excalidraw/components/App.wrap.ts';
+export { AppFlowchart } from '../../vendor/excalidraw/packages/excalidraw/components/App.flowchart.ts';
+export { actionTextAutoResize } from '../../vendor/excalidraw/packages/excalidraw/actions/actionTextAutoResize.ts';
+export { actionToggleWrap } from '../../vendor/excalidraw/packages/excalidraw/actions/actionToggleWrap.ts';
+export { actionUnbindText, actionBindText, actionWrapTextInContainer } from '../../vendor/excalidraw/packages/excalidraw/actions/actionBoundText.tsx';
+export { actionSelectAllElementsInFrame, actionRemoveAllElementsFromFrame, actionupdateFrameRendering, actionWrapSelectionInFrame } from '../../vendor/excalidraw/packages/excalidraw/actions/actionFrame.ts';
 export { deburr } from '../../vendor/excalidraw/packages/excalidraw/deburr.ts';
 export { default as fuzzy } from 'fuzzy';
 

@@ -1,7 +1,7 @@
 // The dialogs App.tsx opens through appState.openDialog, as convert recorded them for the declared states of lib/site/states.json;
 // Modal and Dialog's own behaviour: Escape or a press on the backdrop closes, focus moves in on open and goes back on close.
 import { loadScene, saveToDisk } from './files.ts';
-import { runAction } from './menus.ts';
+import { runAction, type Action } from './menus.ts';
 import { paletteKey, startPalette } from './palette.ts';
 import { startSearch, stopSearch } from './search.ts';
 import { setState, showDeclared, type Editor, type El } from './state.ts';
@@ -141,6 +141,24 @@ function showSearch(ed: Editor, open: boolean): void {
 
 /** actionToggleSearchMenu from the command palette. */
 export const openSearch = (ed: Editor): void => showSearch(ed, true);
+
+/** actionToggleSearchMenu (Cmd/Ctrl+F): with the search tab open, its input focused and selected; else the tab opened, unless a dialog is. */
+export const searchAction = (ed: Editor): Action => ({
+	name: 'searchMenu',
+	viewMode: true,
+	keyTest: (event) => event[ed.e.KEYS.CTRL_OR_CMD as 'metaKey'] && event.key === ed.e.KEYS.F,
+	perform: (_elements, appState) => {
+		if (appState.openDialog) return false;
+		if (isSearch(ed, appState.openSidebar)) {
+			const input = document.querySelector<HTMLInputElement>('.default-sidebar input');
+			input?.focus();
+			input?.select();
+			return false;
+		}
+		showSearch(ed, true);
+		return false;
+	},
+});
 
 /** Sidebar's closeLibrary: closed unless a dialog is open. */
 function closeSidebar(ed: Editor): void {

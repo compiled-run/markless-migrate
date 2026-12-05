@@ -19,11 +19,11 @@ export const ENGINE_NAMES = [
 	'KEYS', 'Store', 'History', 'CaptureUpdateAction', 'orderByFractionalIndex', 'isShallowEqual',
 	'restoreElements', 'restoreAppState', 'clearAppStateForLocalStorage', 'getNonDeletedElements', 'debounce', 'STORAGE_KEYS', 'SAVE_TO_LOCAL_STORAGE_TIMEOUT',
 	'updateBrowserStateVersion', 'DEFAULT_SIDEBAR', 'CANVAS_SEARCH_TAB', 'LIBRARY_SIDEBAR_TAB', 'THEME', 'MIME_TYPES', 'CODES',
-	'AppViewport', 'AppWheel', 'AppArrowText', 'handleFocusPointPointerDown', 'handleFocusPointDrag', 'handleFocusPointPointerUp', 'handleFocusPointHover', 'isSimpleArrow', 'advanceDuplicatedListMarkers', 'applyListMarkerAdvances', 'isBindableElement', 'getFrameArrowIdsToReattach', 'isBoundToElementNotIn', 'moveFrameArrows', 'removeArrowsWithoutEndInFrame', 'bindOrUnbindBindingElements', 'calculateFixedPointForNonElbowArrowBinding', 'ELEMENT_TRANSLATE_AMOUNT', 'ELEMENT_SHIFT_TRANSLATE_AMOUNT', 'DEFAULT_EXPORT_PADDING', 'exportScene', 'getExportConfigFromAppState', 'prepareElementsForExport', 'exportCanvas', 'saveAsJSON', 'loadFromJSON', 'isImageFileHandle', 'getViewportForZoomWithScrollConstraints', 'getNormalizedZoom', 'ZOOM_STEP',
+	'AppViewport', 'AppWheel', 'AppArrowText', 'AppWrap', 'AppFlowchart', 'handleFocusPointPointerDown', 'handleFocusPointDrag', 'handleFocusPointPointerUp', 'handleFocusPointHover', 'isSimpleArrow', 'advanceDuplicatedListMarkers', 'applyListMarkerAdvances', 'isBindableElement', 'getFrameArrowIdsToReattach', 'isBoundToElementNotIn', 'moveFrameArrows', 'removeArrowsWithoutEndInFrame', 'bindOrUnbindBindingElements', 'calculateFixedPointForNonElbowArrowBinding', 'ELEMENT_TRANSLATE_AMOUNT', 'ELEMENT_SHIFT_TRANSLATE_AMOUNT', 'DEFAULT_EXPORT_PADDING', 'exportScene', 'getExportConfigFromAppState', 'prepareElementsForExport', 'exportCanvas', 'saveAsJSON', 'loadFromJSON', 'isImageFileHandle', 'getViewportForZoomWithScrollConstraints', 'getNormalizedZoom', 'ZOOM_STEP',
 	't', 'getShortcutKey', 'getDateTime', 'isArrowElement', 'isTextBindableContainer', 'isFlowchartNodeElement',
 	'zoomToFitBounds', 'constrainScrollState', 'resolveInputDevice',
 	'actionToggleGridMode', 'actionToggleObjectsSnapMode', 'actionToggleArrowBinding', 'actionToggleMidpointSnapping', 'actionToggleShowHints',
-	'isStickyNoteElement', 'normalizeStickyNote', 'syncStickyNoteInk', 'hasStrokeColor', 'hasFillStyle', 'getColorUpdate', 'getColorTargetElement', 'canBecomePolygon', 'toggleLinePolygonState',
+	'isStickyNoteElement', 'normalizeStickyNote', 'syncStickyNoteInk', 'hasStrokeColor', 'hasFillStyle', 'hasBackground', 'getColorUpdate', 'getColorTargetElement', 'canBecomePolygon', 'toggleLinePolygonState',
 	'getBaseFontSize', 'getBaseFontSizeUpdate', 'getBoundTextElement', 'redrawTextBoundingBox', 'updateBoundElements', 'getTargetElements',
 	'updateElbowArrowPoints', 'calculateFixedPointForElbowArrowBinding', 'bindBindingElement',
 	'isTransparent', 'isColorDark', 'applyDarkModeFilter', 'COLOR_OUTLINE_CONTRAST_THRESHOLD', 'STROKE_WIDTH_KEYS', 'FONT_SIZES', 'DEFAULT_FONT_SIZE', 'randomInteger', 'reduceToCommonValue', 'invariant',
@@ -44,7 +44,7 @@ export const ENGINE_NAMES = [
 	'getFormFactor', 'loadDesktopUIModePreference', 'MQ_RIGHT_SIDEBAR_MIN_WIDTH',
 	'getColorNameAndShadeFromColor', 'DEFAULT_ELEMENT_STROKE_COLOR_INDEX', 'DEFAULT_ELEMENT_BACKGROUND_COLOR_INDEX', 'updateElbowArrowRoute', 'canHaveArrowheads', 'getArrowheadForPicker',
 	'actionToggleZenMode', 'actionToggleViewMode', 'actionToggleStats', 'actionFlipHorizontal', 'actionFlipVertical', 'actionSelectAll', 'actionCopyStyles', 'actionPasteStyles',
-	'actionToggleElementLock', 'actionUnlockAllElements', 'deburr', 'fuzzy', 'measureText', 'isElementCompletelyInViewport', 'FRAME_STYLE', 'lodashDebounce', 'isInteractive', 'AppStateObserver', 'MinimapController',
+	'actionToggleElementLock', 'actionUnlockAllElements', 'actionTextAutoResize', 'actionToggleWrap', 'actionUnbindText', 'actionBindText', 'actionWrapTextInContainer', 'actionSelectAllElementsInFrame', 'actionRemoveAllElementsFromFrame', 'actionupdateFrameRendering', 'actionWrapSelectionInFrame', 'deburr', 'fuzzy', 'measureText', 'isElementCompletelyInViewport', 'FRAME_STYLE', 'lodashDebounce', 'isInteractive', 'AppStateObserver', 'MinimapController',
 	'newStickyNoteElement', 'getStickyNoteLayout', 'getStickyNoteMinSize', 'DEFAULT_STICKY_NOTE_SIZE',
 ] as const;
 

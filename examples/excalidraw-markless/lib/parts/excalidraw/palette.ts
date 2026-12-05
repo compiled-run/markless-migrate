@@ -6,6 +6,7 @@ import { alignActionsPredicate, groupPredicate, ungroupPredicate } from './arran
 import { copySelection, cut } from './clipboard.ts';
 import { closeDialog, openDialog, openSearch } from './dialogs.ts';
 import { travel } from './history.ts';
+import { openCanvasBackground, openPanelPopover } from './properties.ts';
 import { openLink } from './hyperlink.ts';
 import { runAction, zoomToFit, type Action } from './menus.ts';
 import type { Editor, El, Engine } from './state.ts';
@@ -116,9 +117,9 @@ function otherCommands(): Spec[] {
 		{ label: key('toolBar.library'), category: app, viewMode: false },
 		{ label: key('search.title'), category: app, viewMode: true, perform: openSearch },
 		{ label: key('labels.shapeSwitch'), category: elements },
-		{ label: key('labels.changeStroke'), keywords: ['color', 'outline'], category: elements, viewMode: false, predicate: (e) => hasSelection(e) && selected(e).some((x) => e.e.hasStrokeColor(x.type)) },
-		{ label: key('labels.changeBackground'), keywords: ['color', 'fill'], category: elements, viewMode: false, predicate: (e) => hasSelection(e) && selected(e).some((x) => e.e.hasFillStyle(x.type)) },
-		{ label: key('labels.canvasBackground'), keywords: ['color'], category: editor, viewMode: false },
+		{ label: key('labels.changeStroke'), keywords: ['color', 'outline'], category: elements, viewMode: false, predicate: (e) => hasSelection(e) && selected(e).some((x) => e.e.hasStrokeColor(x.type)), perform: () => openPanelPopover('elementStroke') },
+		{ label: key('labels.changeBackground'), keywords: ['color', 'fill'], category: elements, viewMode: false, predicate: (e) => hasSelection(e) && selected(e).some((x) => e.e.hasFillStyle(x.type)), perform: () => openPanelPopover('elementBackground') },
+		{ label: key('labels.canvasBackground'), keywords: ['color'], category: editor, viewMode: false, perform: openCanvasBackground },
 		...TOOL_ORDER.map((type): Spec => ({ label: key(`toolBar.${type}`), category: tools, keywords: ['toolbar'], viewMode: false, perform: TOOLS[type] ? (e) => setActiveTool(e, type) : undefined })),
 		{ label: key('toolBar.lock'), category: tools, viewMode: false, perform: toggleLock },
 		{ label: (e) => `${e.e.t('labels.textToDiagram')}...`, category: tools, viewMode: false },

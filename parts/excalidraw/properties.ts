@@ -1,6 +1,6 @@
 // actionProperties.tsx without its React panels: each action's `perform` as upstream writes it, on the engine's functions, and the
 // captured panel's controls read as the value their PanelComponent passes, with the panel showing the state as it renders it.
-import { closeLayer, layerOf } from '../layer.ts';
+import { closeLayer, layerOf, top } from '../layer.ts';
 import { runAction, type Action } from './menus.ts';
 import { isLive, showDeclared, type AppState, type Editor, type El, type Engine } from './state.ts';
 
@@ -572,10 +572,6 @@ export function panelInput(ed: Editor, target: Element): boolean {
 	return true;
 }
 
-/** The keys of these actions: font size (Cmd/Ctrl+Shift with < or >), the layers (Cmd/Ctrl with [ or ]) and duplicate (Cmd/Ctrl+D). */
-export const propertyForKey = (ed: Editor, event: KeyboardEvent): Action | undefined =>
-	Object.values(ed.properties).find((a) => a.keyTest?.(event, ed.state, ed.scene.getNonDeletedElements(), ed.host));
-
 /** The page states convert recorded for a selection (lib/site/states.json), by element type: one is on while the panel shows that selection. */
 const SELECTED = new Set(['rectangle', 'diamond', 'ellipse', 'arrow', 'line', 'text']);
 /** The types whose selection together shows the panel recorded as `shapes-selected` (several shapes, a group). */
@@ -602,6 +598,7 @@ export function selectionState(ed: Editor): string | null {
 
 /** What each PanelComponent shows of the state, written into the captured controls: the chosen option, the colour, the opacity. */
 export function showProperties(ed: Editor): void {
+	closeUnmountedPopovers(ed);
 	const { e, state } = ed;
 	const elementsMap = ed.scene.getNonDeletedElementsMap();
 	const elements = ed.scene.getElementsIncludingDeleted();
@@ -664,5 +661,62 @@ export function showProperties(ed: Editor): void {
 		// Range renders the value only when it is above the minimum; the captured bubble's text node carries it.
 		const text = bubble?.firstChild;
 		if (text?.nodeType === Node.TEXT_NODE) (text as Text).data = value !== min ? String(value) : '';
+	}
+}
+
+/** The panel's popover trigger for an openPopup, as the panel shows it (not the canvas background's). */
+const panelTrigger = (type: string): HTMLElement | undefined =>
+	[...document.querySelectorAll<HTMLElement>(`${PANEL} [data-openpopup="${type}"]`)].find((el) => el.offsetParent !== null);
+
+/** App.onKeyDown's G, S and Shift+F: the background, stroke or font picker of the panel opened (its trigger pressed, as the popover opens it). */
+export function pickerKey(ed: Editor, event: KeyboardEvent): boolean {
+	const { e, state } = ed;
+	const cmd = event[e.KEYS.CTRL_OR_CMD as 'metaKey'];
+	const selected = ed.scene.getSelectedElements(state);
+	const selectionTool = state.activeTool.type === 'selection' && !selected.length;
+	let type: string | undefined;
+	if ((event.key === e.KEYS.G || event.key === e.KEYS.S) && !event.altKey && !cmd) {
+		if (selectionTool) return false;
+		if (event.key === e.KEYS.S) type = 'elementStroke';
+		else if (e.hasBackground(state.activeTool.type) || selected.some((el: El) => e.hasBackground(el.type))) type = 'elementBackground';
+	} else if (!cmd && event.shiftKey && event.key.toLowerCase() === e.KEYS.F) {
+		if (selectionTool) return false;
+		const elementsMap = ed.scene.getNonDeletedElementsMap();
+		if (state.activeTool.type === 'text' || selected.some((el: El) => e.isTextElement(el) || e.getBoundTextElement(el, elementsMap))) type = 'fontFamily';
+	}
+	if (!type) return false;
+	openPanelPopover(type);
+	return true;
+}
+
+/** setAppState({ openPopup }) for a panel popover: its trigger pressed, as the popover port opens it, unless it is open. */
+export function openPanelPopover(type: string): void {
+	const trigger = panelTrigger(type);
+	if (trigger && trigger.getAttribute('aria-expanded') !== 'true') trigger.click();
+}
+
+/** The command palette's Canvas background: the main menu toggled, its canvas background picker opened once the menu shows. */
+export function openCanvasBackground(ed: Editor): void {
+	const visible = (selector: string) => [...ed.container.querySelectorAll<HTMLElement>(selector)].find((el) => el.offsetParent !== null);
+	const menu = visible('[data-testid="main-menu-trigger"]');
+	if (!menu) return;
+	const open = menu.getAttribute('aria-expanded') === 'true';
+	menu.click();
+	if (open) return;
+	requestAnimationFrame(() => visible('[data-openpopup="canvasBackground"]')?.click());
+}
+
+/**
+ * A panel popover goes with its trigger: when the panel no longer shows it (an undo took the selection away), the popover React
+ * rendered inside the panel is gone too, and the focus it held returns to the container (PropertiesPopover's onCloseAutoFocus).
+ */
+function closeUnmountedPopovers(ed: Editor): void {
+	for (let layer = top(); layer?.trigger.hasAttribute('data-openpopup') && (!layer.trigger.isConnected || layer.trigger.offsetParent === null); layer = top()) {
+		layer.trigger.setAttribute('aria-expanded', 'false');
+		layer.trigger.setAttribute('data-state', 'closed');
+		const active = document.activeElement;
+		const held = !active || layer.nodes.some((node) => node.contains(active));
+		closeLayer(layer, true);
+		if (held || !ed.e.isInteractive(active)) ed.container.focus();
 	}
 }

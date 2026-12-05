@@ -121,7 +121,7 @@ export function enterKey(ed: Editor, event: KeyboardEvent): boolean {
 }
 
 /** actionToggleLinearEditor: the selected line's editor on or off, captured at once. */
-function toggleLinearEditor(ed: Editor): void {
+export function toggleLinearEditor(ed: Editor): void {
 	const editor = ed.state.selectedLinearElement;
 	if (!editor) return;
 	setState(ed, { selectedLinearElement: { ...editor, isEditing: !editor.isEditing } });
@@ -256,8 +256,8 @@ export function startTextEditing(ed: Editor, { sceneX, sceneY, insertAtParentCen
 	else setState(ed, { newElement: element, multiElement: null });
 }
 
-/** getTextViewportOffsets and getMaxTextWidth: how wide a free text may grow before it wraps. */
-function maxTextWidth(ed: Editor, bounds: readonly number[]): { offsets: Record<string, number>; maxWidth: number } {
+/** AppText.getTextViewportOffsets: the side UI a text at these bounds keeps clear of (the stats panel only beside it). */
+function textViewportOffsets(ed: Editor, bounds: readonly number[]): Record<'top' | 'right' | 'bottom' | 'left', number> {
 	const { e, host, state } = ed;
 	const padding = e.TEXT_VIEWPORT_PADDING;
 	const stats = host.viewport.getSideUIRect('stats');
@@ -265,11 +265,28 @@ function maxTextWidth(ed: Editor, bounds: readonly number[]): { offsets: Record<
 	const isBesideStats = !!stats && (bounds[1]! + scrollY) * zoom.value < stats.bottom + padding && (bounds[3]! + scrollY) * zoom.value > stats.top - padding;
 	const panels = ['stats', 'stylesPanel'].filter((name) => name !== 'stats' || isBesideStats);
 	const { left, right } = host.viewport.getSideInsets(['sidebar', ...panels], { reserve: { stylesPanel: true } });
-	const offsets = { top: padding, right: right + padding, bottom: padding, left: left + padding };
-	const viewWidth = state.width - offsets.left - offsets.right;
-	const maxWidth = Math.min(viewWidth > 0 ? viewWidth / zoom.value : Infinity, zoom.value < 1 ? Math.min(e.TEXT_MAX_WRAP_WIDTH / zoom.value, e.TEXT_MAX_WRAP_WIDTH_ZOOMED_OUT) : e.TEXT_MAX_WRAP_WIDTH);
-	return { offsets, maxWidth };
+	return { top: padding, right: right + padding, bottom: padding, left: left + padding };
 }
+
+/** AppText.getMaxTextWidth: the widest a text may grow as it is typed, in scene units. */
+function textMaxWidth(ed: Editor, offsets: { left: number; right: number }): number {
+	const { e, state } = ed;
+	const { zoom } = state;
+	const viewWidth = state.width - offsets.left - offsets.right;
+	return Math.min(viewWidth > 0 ? viewWidth / zoom.value : Infinity, zoom.value < 1 ? Math.min(e.TEXT_MAX_WRAP_WIDTH / zoom.value, e.TEXT_MAX_WRAP_WIDTH_ZOOMED_OUT) : e.TEXT_MAX_WRAP_WIDTH);
+}
+
+/** getTextViewportOffsets and getMaxTextWidth: how wide a free text may grow before it wraps. */
+function maxTextWidth(ed: Editor, bounds: readonly number[]): { offsets: Record<string, number>; maxWidth: number } {
+	const offsets = textViewportOffsets(ed, bounds);
+	return { offsets, maxWidth: textMaxWidth(ed, offsets) };
+}
+
+/** The part of App.text the vendored actions call (actionTextAutoResize). */
+export const appText = (ed: Editor) => ({
+	getTextViewportOffsets: (bounds: readonly number[]) => textViewportOffsets(ed, bounds),
+	getMaxTextWidth: (offsets: { left: number; right: number }) => textMaxWidth(ed, offsets),
+});
 
 /** AppText.handleTextWysiwyg: the editor, its change and submit, the selection cleared, and an initial update of the element. */
 export function handleTextWysiwyg(ed: Editor, element: El, { isExistingElement = false, caretAt }: { isExistingElement?: boolean; caretAt?: StartText['caretAt'] }): void {

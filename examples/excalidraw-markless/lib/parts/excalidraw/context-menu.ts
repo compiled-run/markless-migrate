@@ -5,10 +5,22 @@ import { toggleMinimap } from './minimap.ts';
 import { copySelection, cut, pasteFromSystem } from './clipboard.ts';
 import { openLink } from './hyperlink.ts';
 import { runAction, type Action } from './menus.ts';
+import { groupPredicate, ungroupPredicate } from './arrange.ts';
 import { hitsCommonBounds } from './selection.ts';
+import { toggleLinearEditor } from './text.ts';
 import { coords, elementsAt, hitThreshold, select, setState, showDeclared, type Editor, type El, type Engine } from './state.ts';
 
-const STATES = { canvas: 'canvas-context-menu-open', element: 'shape-context-menu-open' } as const;
+// One captured menu per set of items getContextMenuItems gives: the canvas, one shape, a line or arrow (its editor's item), a text (its
+// clipboard and container items), several shapes (Group) and a group (Ungroup).
+const STATES = {
+	canvas: 'canvas-context-menu-open',
+	element: 'shape-context-menu-open',
+	arrow: 'arrow-context-menu-open',
+	line: 'line-context-menu-open',
+	text: 'text-context-menu-open',
+	shapes: 'shapes-context-menu-open',
+	group: 'group-context-menu-open',
+} as const;
 const POPOVER = '.popover.context-menu-popover';
 const POPOVER_CONTAINER_GAP = 10;
 
@@ -16,6 +28,8 @@ const POPOVER_CONTAINER_GAP = 10;
 const menuType = new WeakMap<Editor, keyof typeof STATES>();
 // The contextMenu objects whose menu was placed and focused once it showed.
 const placed = new WeakSet<object>();
+// The contextMenu objects whose menu a press began in (a click on an item is that press's).
+const pressedInMenu = new WeakSet<object>();
 // App.tsx's module-level touchTimeout and invalidateContextMenu.
 let touchTimeout = 0;
 let invalidated = false;
@@ -70,7 +84,30 @@ const ITEMS: Readonly<Record<string, Item>> = {
 		label: (ed) => ed.e.t(ed.scene.getSelectedElements({ selectedElementIds: ed.state.selectedElementIds, includeBoundTextElement: false }).every((el: El) => !el.locked) ? 'labels.elementLock.lock' : 'labels.elementLock.unlock'),
 	},
 	deleteSelectedElements: { run: (ed) => ed.deleteSelection() },
+	group: { run: (ed) => runAction(ed, ed.arrange.group!), predicate: (ed) => groupPredicate(ed.e, ed.state, ed.host) },
+	ungroup: { run: (ed) => runAction(ed, ed.arrange.ungroup!), predicate: (ed) => ungroupPredicate(ed.e, ed.state) },
+	toggleLinearEditor: {
+		run: toggleLinearEditor,
+		predicate: (ed) => !ed.state.selectedLinearElement?.isEditing && selected(ed).length === 1 && ed.e.isLinearElement(selected(ed)[0]) && !ed.e.isElbowArrow(selected(ed)[0]),
+	},
+	wrapTextInContainer: { run: action('actionWrapTextInContainer') },
+	wrapSelectionInFrame: { run: action('actionWrapSelectionInFrame') },
 };
+
+/** Which captured menu holds the items getContextMenuItems gives the selection. */
+function elementMenu(ed: Editor): keyof typeof STATES {
+	const { e, state } = ed;
+	const elements = selected(ed);
+	if (elements.length === 1) {
+		const [only] = elements;
+		if (e.isTextElement(only)) return 'text';
+		if (only.type === 'arrow' && !e.isElbowArrow(only)) return 'arrow';
+		if (only.type === 'line') return 'line';
+		return 'element';
+	}
+	if (elements.length === 0) return 'element';
+	return e.getSelectedGroupIds(state).length > 0 && !groupPredicate(e, state, ed.host) ? 'group' : 'shapes';
+}
 
 /** getElementAtPosition with preferSelected and includeLockedElements: of several hit, the topmost selected one. */
 function elementForMenu(ed: Editor, x: number, y: number): El | null {
@@ -94,7 +131,7 @@ export function openContextMenu(ed: Editor, pointer: { clientX: number; clientY:
 	const { top: offsetTop, left: offsetLeft } = ed.container.getBoundingClientRect();
 	if (element && !ed.state.selectedElementIds[element.id]) select(ed, [element]);
 	setState(ed, { showHyperlinkPopup: false });
-	menuType.set(ed, type);
+	menuType.set(ed, type === 'canvas' ? 'canvas' : elementMenu(ed));
 	setState(ed, { contextMenu: { top: pointer.clientY - offsetTop, left: pointer.clientX - offsetLeft, items: [] } });
 	ed.repaint();
 }
@@ -177,9 +214,12 @@ function place(ed: Editor, menu: HTMLElement): void {
 }
 
 /** A press on an item: the menu closes, then the item's action runs (ContextMenu's onClose callback). */
-export function contextMenuClick(ed: Editor, target: Element): boolean {
+export function contextMenuClick(ed: Editor, target: Element, event?: Event): boolean {
 	const row = target.closest(`${POPOVER} li[data-testid]`);
 	if (!row || !ed.state.contextMenu) return false;
+	// The release of the long press that opened the menu is no press on an item: the original's menu takes no click from it.
+	// (A click from the keyboard has no press: its detail is 0.)
+	if (event instanceof MouseEvent && event.detail > 0 && !pressedInMenu.has(ed.state.contextMenu)) return true;
 	const item = ITEMS[row.getAttribute('data-testid')!];
 	closeContextMenu(ed);
 	item?.run?.(ed);
@@ -189,7 +229,9 @@ export function contextMenuClick(ed: Editor, target: Element): boolean {
 /** Popover's onCloseRequest: a press anywhere outside the menu closes it. */
 export function contextMenuPointerDown(ed: Editor, target: EventTarget | null): void {
 	const menu = menuOf(ed);
-	if (menu && !(target instanceof Node && menu.contains(target))) closeContextMenu(ed);
+	if (!menu) return;
+	if (target instanceof Node && menu.contains(target)) pressedInMenu.add(ed.state.contextMenu);
+	else closeContextMenu(ed);
 }
 
 /** maybeOpenContextMenuAfterPointerDownOnTouchDevices: a touch held still opens the menu at the first touch; a second touch cancels it. */

@@ -24,6 +24,8 @@ export interface Action {
 	perform(elements: readonly El[], appState: AppState, value: unknown, app: El): ActionResult | false;
 	readonly keyTest?: (event: KeyboardEvent, appState: AppState, elements: readonly El[], app: El) => boolean;
 	readonly checked?: (appState: AppState) => boolean;
+	readonly keyPriority?: number;
+	readonly viewMode?: boolean;
 }
 
 /** The Preferences toggles Excalidraw has as actions, by their label's key. */
@@ -58,9 +60,23 @@ export function syncActionResult(ed: Editor, result: ActionResult): void {
 	ed.repaint();
 }
 
-/** The actions' keyTest, for the vendored ones that have a key (grid, snap to objects). */
-export function actionForKey(ed: Editor, event: KeyboardEvent): Action | undefined {
-	return preferenceActions(ed).find((a) => a.keyTest?.(event, ed.state, ed.scene.getNonDeletedElements(), ed.host));
+/** The vendored actions App registers that have a key, beside the port's own (the panel's and the arrange actions). */
+const KEYED_ACTIONS = [
+	'actionToggleZenMode', 'actionToggleViewMode', 'actionToggleStats', 'actionFlipHorizontal', 'actionFlipVertical', 'actionSelectAll', 'actionCopyStyles',
+	'actionPasteStyles', 'actionToggleElementLock', 'actionTextAutoResize', 'actionToggleWrap',
+] as const;
+
+/**
+ * ActionManager.handleKeyDown: of the registered actions, sorted by keyPriority, the one whose keyTest takes the key (none when two
+ * do), and in view mode only an action that runs there.
+ */
+export function actionForKey(ed: Editor, event: KeyboardEvent, own: readonly Action[] = []): Action | undefined {
+	const elements = ed.scene.getElementsIncludingDeleted();
+	const matching = [...preferenceActions(ed), ...KEYED_ACTIONS.map((name) => ed.e[name] as Action), ...own]
+		.sort((a, b) => (b.keyPriority ?? 0) - (a.keyPriority ?? 0))
+		.filter((a) => a.keyTest?.(event, ed.state, elements, ed.host));
+	if (matching.length !== 1) return undefined;
+	return ed.state.viewModeEnabled && matching[0]!.viewMode !== true ? undefined : matching[0];
 }
 
 /** actionZoomToFit and actionZoomToFitSelectionInViewport: the selection's bounds, or every element's, fitted scaled down into the canvas. */

@@ -6,7 +6,7 @@ import { exportClick, exportInput, fileKey, showExport } from './files.ts';
 import type { Part } from '../index.ts';
 import { arrangeActions, arrangeForButton, showArrange } from './arrange.ts';
 import { contextMenuClick, contextMenuPointerDown, followContextMenu, openContextMenu, pointerRemovedForMenu, resetMenuTimer, showContextMenu, touchDownForMenu, touchMovedForMenu } from './context-menu.ts';
-import { dialogClick, dialogKey, showSidebar, showSidebarDock, sidebarPointerDown } from './dialogs.ts';
+import { dialogClick, dialogKey, searchAction, showSidebar, showSidebarDock, sidebarPointerDown } from './dialogs.ts';
 import { eraserDown } from './eraser.ts';
 import { applyForTool, keepCursor, setCursor } from './cursor.ts';
 import { finalize } from './finalize.ts';
@@ -22,7 +22,7 @@ import { consumesContextMenuEvent, panStart, startsPan } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
 import { actionForKey, extraToolsClick, fitForKey, followMainMenu, followPopups, menuClick, menuInput, runAction, showMenus, zoomToFit } from './menus.ts';
 import { paletteHover, paletteInput, palettePick, paletteKey } from './palette.ts';
-import { panelClick, panelInput, popoverClick, popoverToggleClick, popoverInput, propertyActions, propertyForKey, selectionState, showProperties, showsFill } from './properties.ts';
+import { panelClick, panelInput, popoverClick, popoverToggleClick, popoverInput, pickerKey, propertyActions, selectionState, showProperties, showsFill } from './properties.ts';
 import { phoneCanvasDown, phoneExtraToolsClick, phoneToolClick, showPhone } from './phone.ts';
 import { layout, paint } from './render.ts';
 import { showHint } from './hints.ts';
@@ -32,7 +32,7 @@ import { hitsCommonBounds, hoverCursor, selectionDown } from './selection.ts';
 import { createGeneric, dragGeneric, finishGeneric } from './shape.ts';
 import { coords, elementAt, elementsAt, ENGINE_NAMES, gridSize, hitElement, setState, showDeclared, type Editor, type El, type Engine, type Press, type Session } from './state.ts';
 import { restoreSaved, startSaving, startTabSync } from './storage.ts';
-import { canvasClick, canvasDoubleClick, enterKey, textDown } from './text.ts';
+import { appText, canvasClick, canvasDoubleClick, enterKey, textDown } from './text.ts';
 import { followSystem, isThemeKey, showTheme, toggleTheme } from './theme.ts';
 import { setActiveTool, welcomeBeforeStart, showTool, toggleLock, toolForKey, TOOLS } from './toolbar.ts';
 import { showZoom, startViewport, zoom, zoomForKey } from './viewport.ts';
@@ -279,7 +279,25 @@ function nudgeUp(ed: Editor, event: KeyboardEvent): void {
 	ed.repaint();
 }
 
-function keyDown(ed: Editor, event: KeyboardEvent): boolean {
+/**
+ * App.onKeyDown's normalization (written for Caps Lock): a Latin letter's key in the case Shift gives it, whatever the browser reports
+ * (a Cmd+Shift chord reports the lower case letter).
+ */
+function normalizedKey(event: KeyboardEvent): KeyboardEvent {
+	const { key } = event;
+	const letter = key.length === 1 && key.toLowerCase() !== key.toUpperCase() && key.toLowerCase() >= 'a' && key.toLowerCase() <= 'z';
+	if (!letter || (event.shiftKey ? key === key.toUpperCase() : key === key.toLowerCase())) return event;
+	return new Proxy(event, {
+		get(target, prop) {
+			if (prop === 'key') return event.shiftKey ? key.toUpperCase() : key.toLowerCase();
+			const value = Reflect.get(target, prop, target);
+			return typeof value === 'function' ? value.bind(target) : value;
+		},
+	});
+}
+
+function keyDown(ed: Editor, original: KeyboardEvent): boolean {
+	const event = normalizedKey(original);
 	const { e, state } = ed;
 	const key = event.key.toLowerCase();
 	if (dialogKey(ed, event)) return true;
@@ -288,7 +306,8 @@ function keyDown(ed: Editor, event: KeyboardEvent): boolean {
 		pasteShortcut(event);
 		return false;
 	}
-	if (event[e.KEYS.CTRL_OR_CMD as 'metaKey' | 'ctrlKey'] && (key === 'z' || (key === 'y' && !event.shiftKey))) {
+	// actionUndo and actionRedo do not run in view mode (viewMode: false).
+	if (event[e.KEYS.CTRL_OR_CMD as 'metaKey' | 'ctrlKey'] && (key === 'z' || (key === 'y' && !event.shiftKey)) && !state.viewModeEnabled) {
 		travel(ed, key === 'y' || event.shiftKey ? 'redo' : 'undo');
 		return true;
 	}
@@ -302,12 +321,13 @@ function keyDown(ed: Editor, event: KeyboardEvent): boolean {
 		return true;
 	}
 	if (fileKey(ed, event)) return true;
-	if (linkForKey(ed, event)) return openLink(ed);
-	if (cutForKey(ed, event)) {
+	// actionLink, actionCut and actionDeleteSelected do not run in view mode.
+	if (linkForKey(ed, event) && !state.viewModeEnabled) return openLink(ed);
+	if (cutForKey(ed, event) && !state.viewModeEnabled) {
 		cut(ed, null);
 		return true;
 	}
-	const action = actionForKey(ed, event) ?? propertyForKey(ed, event) ?? Object.values(ed.arrange).find((a) => a.keyTest?.(event, state, ed.scene.getNonDeletedElements(), ed.host));
+	const action = actionForKey(ed, event, [...Object.values(ed.properties), ...Object.values(ed.arrange), searchAction(ed)]);
 	if (action) {
 		runAction(ed, action);
 		return true;
@@ -323,7 +343,7 @@ function keyDown(ed: Editor, event: KeyboardEvent): boolean {
 	}
 	if (enterKey(ed, event)) return true;
 	if (nudge(ed, event)) return true;
-	if ((event.key === 'Delete' || event.key === 'Backspace') && (state.selectedLinearElement?.isEditing || e.isSomeElementSelected(ed.scene.getNonDeletedElements(), state))) {
+	if ((event.key === 'Delete' || event.key === 'Backspace') && !state.viewModeEnabled && (state.selectedLinearElement?.isEditing || e.isSomeElementSelected(ed.scene.getNonDeletedElements(), state))) {
 		ed.deleteSelection();
 		return true;
 	}
@@ -344,7 +364,7 @@ function keyDown(ed: Editor, event: KeyboardEvent): boolean {
 		return true;
 	}
 	const tool = toolForKey(event);
-	if (!tool) return false;
+	if (!tool) return pickerKey(ed, event);
 	setActiveTool(ed, tool, true);
 	return true;
 }
@@ -441,6 +461,8 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		setState: (update: Record<string, unknown>) => setState(ed, update),
 	});
 	host.arrowText = new e.AppArrowText(host);
+	host.wrap = new e.AppWrap(host);
+	host.text = appText(ed);
 	host.dismissLinearEditor = () => setTimeout(() => {
 		if (ed.state.selectedLinearElement?.isEditing) setState(ed, { selectedLinearElement: { ...ed.state.selectedLinearElement, isEditing: false } });
 	});
@@ -564,7 +586,7 @@ export function editor(load: () => Promise<Engine>): Part {
 		},
 		click(target, event) {
 			const contextEditor = editorOf(target);
-			if (contextEditor && (contextMenuClick(contextEditor, target) || phoneToolClick(contextEditor, target) || phoneExtraToolsClick(contextEditor, target))) return true;
+			if (contextEditor && (contextMenuClick(contextEditor, target, event) || phoneToolClick(contextEditor, target) || phoneExtraToolsClick(contextEditor, target))) return true;
 			const popoverEditor = pageEditor(target);
 			if (popoverEditor && exportClick(popoverEditor, target)) return true;
 			if (popoverEditor && popoverToggleClick(popoverEditor, target)) return true;

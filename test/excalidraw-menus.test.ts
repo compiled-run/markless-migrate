@@ -35,6 +35,8 @@ function editor() {
 		actionToggleArrowBinding: toggle('isBindingEnabled'),
 		actionToggleMidpointSnapping: toggle('isMidpointSnappingEnabled'),
 		actionToggleShowHints: toggle('showHints'),
+		actionToggleViewMode: { ...toggle('viewModeEnabled', (event) => !event.metaKey && event.altKey && event.code === 'KeyR'), viewMode: true },
+		...Object.fromEntries(['actionToggleZenMode', 'actionToggleStats', 'actionFlipHorizontal', 'actionFlipVertical', 'actionSelectAll', 'actionCopyStyles', 'actionPasteStyles', 'actionToggleElementLock', 'actionTextAutoResize', 'actionToggleWrap'].map((name) => [name, toggle(name)])),
 	};
 	const elements = [{ x: 100, selected: false }, { x: 400, selected: true }];
 	const ed = {
@@ -132,6 +134,17 @@ test("the keys: Shift+1 fits everything, Shift+2 the selection; an action's keyT
 	runAction(ed, actionForKey(ed, key('KeyS', { altKey: true }))!);
 	assert.equal(ed.state.objectsSnapModeEnabled, true);
 	assert.equal(ed.state.contextMenu, null, "syncActionResult closes the context menu");
+});
+
+test('ActionManager.handleKeyDown: of the actions whose keyTest takes the key, exactly one runs, and in view mode only one marked to run there', () => {
+	const { ed } = editor();
+	const key = (code: string, mods: Partial<KeyboardEvent> = {}) => ({ code, shiftKey: false, altKey: false, metaKey: false, ctrlKey: false, ...mods }) as KeyboardEvent;
+	const own = toggle('own', (event) => event.altKey && event.code === 'KeyS');
+	assert.equal(actionForKey(ed, key('KeyS', { altKey: true }), [own]), undefined, 'two actions take Alt+S: none runs');
+	assert.equal(actionForKey(ed, key('KeyR', { altKey: true }))?.name, 'viewModeEnabled');
+	ed.state.viewModeEnabled = true;
+	assert.equal(actionForKey(ed, key('Quote', { metaKey: true })), undefined, 'the grid action does not run in view mode');
+	assert.equal(actionForKey(ed, key('KeyR', { altKey: true }))?.name, 'viewModeEnabled', 'view mode runs in view mode');
 });
 
 test("an action's result as App's syncActionResult takes it: one that changes neither the elements nor the state still updates the scene once", () => {

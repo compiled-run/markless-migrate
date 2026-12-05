@@ -28,6 +28,8 @@ const ENTRIES = [
 	'packages/excalidraw/components/App.viewport.ts',
 	'packages/excalidraw/components/App.wheel.ts',
 	'packages/excalidraw/components/App.arrowText.ts',
+	'packages/excalidraw/components/App.wrap.ts',
+	'packages/excalidraw/components/App.flowchart.ts',
 	'packages/excalidraw/data/index.ts',
 	'packages/excalidraw/data/json.ts',
 	'packages/excalidraw/data/filesystem.ts',
@@ -56,6 +58,10 @@ const ENTRIES = [
 	'packages/excalidraw/actions/actionSelectAll.ts',
 	'packages/excalidraw/actions/actionStyles.ts',
 	'packages/excalidraw/actions/actionElementLock.ts',
+	'packages/excalidraw/actions/actionTextAutoResize.ts',
+	'packages/excalidraw/actions/actionToggleWrap.ts',
+	'packages/excalidraw/actions/actionBoundText.tsx',
+	'packages/excalidraw/actions/actionFrame.ts',
 	'packages/excalidraw/deburr.ts',
 ];
 // Upstream module -> its stand-in under the port's vendor-shims/ (same exports, no React or jotai).
