@@ -524,8 +524,18 @@ export class DeclaredStatePlan {
 			const el = locate(h.sig, h.nth, h.viewport);
 			if (el) touch(el, { declare });
 		}
-		const sets = named.map(({ name, v }) => `if (name === ${lit(name)}) ${v} = on;`).join(' ');
-		touch(root, { declare, extra: [`onMmstate={(event) => { const { name, on } = (event as CustomEvent<{ name: string; on: boolean }>).detail; ${sets} }}`] });
+		// A declaration's variants answer to its name: the one `variant` names is on, its others off, so one shows at a time.
+		const variantOf = new Map(states.map((s) => [s.name, s.variant] as const));
+		// Names are unique across declarations and variants, so a declaration's name keys its variants as a plain state's keys it.
+		const sets = new Map<string, { variants: boolean; arms: string[] }>();
+		for (const { name, v } of named) {
+			const of = variantOf.get(name);
+			const at = of?.of ?? name;
+			(sets.get(at) ?? sets.set(at, { variants: of !== undefined, arms: [] }).get(at)!).arms.push(of ? `${v} = on && variant === ${of.key === undefined ? 'undefined' : lit(of.key)};` : `${v} = on;`);
+		}
+		const set = ([name, { variants, arms }]: [string, { variants: boolean; arms: string[] }]) => (variants ? `if (name === ${lit(name)}) { ${arms.join(' ')} }` : `if (name === ${lit(name)}) ${arms[0]}`);
+		const detail = [...sets.values()].some((s) => s.variants) ? ['{ name, on, variant }', '{ name: string; on: boolean; variant?: string }'] : ['{ name, on }', '{ name: string; on: boolean }'];
+		touch(root, { declare, extra: [`onMmstate={(event) => { const ${detail[0]} = (event as CustomEvent<${detail[1]}>).detail; ${[...sets].map(set).join(' ')} }}`] });
 		return named.length;
 	}
 }

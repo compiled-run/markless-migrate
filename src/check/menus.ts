@@ -150,6 +150,29 @@ async function side(browser: Browser, env: SideEnv, route: string, viewport: Vie
 	}
 }
 
+export const LAYER = `[${MARK}-layer]`;
+
+export async function listOpeners(page: Page): Promise<Target[]> {
+	const openers: Target[] = [];
+	const listed = (await run<{ role: string; name: string }[]>(page, 'openers')) ?? [];
+	for (const [i, o] of listed.entries()) {
+		if (openers.length >= MAX_OPENERS) break;
+		if (!o.name || DESTRUCTIVE.test(o.name)) continue;
+		const t = await targetOf(page, i, o.role, o.name);
+		if (t && !openers.some((x) => x.role === t.role && x.name === t.name && x.nth === t.nth)) openers.push(t);
+	}
+	return openers;
+}
+
+export async function openedBy(page: Page, act: () => Promise<void>, inflight: () => number): Promise<number> {
+	await run(page, 'arm');
+	await act();
+	await quiet(page, inflight);
+	return ((await run<unknown[]>(page, 'open')) ?? []).length + ((await page.locator(LAYER).count().catch(() => 0)) ? 1 : 0);
+}
+
+export const pressOpener = (page: Page, opener: Target) => press(page, locate(page, opener), false);
+
 async function viewportRow(browser: Browser, sides: { readonly old: SideEnv; readonly new: SideEnv }, route: string, viewport: Viewport): Promise<MenusViewport> {
 	const { context, page } = await openPage(browser, sides.old, viewport, { sameOriginOnly: true });
 	let openers: Target[] = [];
@@ -158,14 +181,8 @@ async function viewportRow(browser: Browser, sides: { readonly old: SideEnv; rea
 	try {
 		await loadPage(page, new URL(route, sides.old.origin).href);
 		await page.waitForLoadState('networkidle', { timeout: 3_000 }).catch(() => {});
-		const listed = (await run<{ role: string; name: string }[]>(page, 'openers')) ?? [];
-		found = listed.length;
-		for (const [i, o] of listed.entries()) {
-			if (openers.length >= MAX_OPENERS) break;
-			if (!o.name || DESTRUCTIVE.test(o.name)) continue;
-			const t = await targetOf(page, i, o.role, o.name);
-			if (t && !openers.some((x) => x.role === t.role && x.name === t.name && x.nth === t.nth)) openers.push(t);
-		}
+		found = ((await run<unknown[]>(page, 'openers')) ?? []).length;
+		openers = await listOpeners(page);
 	} finally {
 		await context.close().catch(() => {});
 	}
