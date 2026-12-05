@@ -53,9 +53,14 @@ export function setActiveEyeDropper(ed: Editor, props: EyeDropperProperties | nu
 	open.set(ed, dropper);
 	showDeclared(ed, STATE, true);
 	// The effect once the backdrop is on the page: its cursor, the focus for Escape, the preview at the last pointer, and its listeners.
-	requestAnimationFrame(() => {
+	const mounted = (frames: number) => requestAnimationFrame(() => {
 		const backdrop = backdropOf(ed);
-		if (!backdrop || open.get(ed) !== dropper) return;
+		if (open.get(ed) !== dropper) return;
+		// The page renders the declared state over a frame or more.
+		if (!backdrop) {
+			if (frames > 0) mounted(frames - 1);
+			return;
+		}
 		backdrop.style.cursor = cursorOf(ed);
 		backdrop.tabIndex = -1;
 		backdrop.focus();
@@ -95,6 +100,7 @@ export function setActiveEyeDropper(ed: Editor, props: EyeDropperProperties | nu
 			document.removeEventListener('pointerdown', outside, true);
 		};
 	});
+	mounted(30);
 }
 
 function close(ed: Editor): void {

@@ -1,4 +1,5 @@
 // The tools as Tools.tsx lists them, setActiveTool, and what the page shows for the active tool (pressed button, lock, cursor, welcome screen).
+import { pickImages } from './images.ts';
 import { followTool } from './cursor.ts';
 import { setState, showDeclared, type Editor } from './state.ts';
 
@@ -16,6 +17,7 @@ export const TOOLS: Readonly<Record<string, { readonly letters: readonly string[
 	stickynote: { letters: ['n'] },
 	// More tools: chosen as Tools.tsx and ExtraToolsDropdown choose them (what each draws is not ported; Shift+X for autoshape is not bound here).
 	frame: { letters: ['f'] },
+	image: { letters: [], numeric: '9' },
 	autoshape: { letters: [] },
 	embeddable: { letters: [] },
 	laser: { letters: ['k'] },
@@ -51,6 +53,8 @@ export function setActiveTool(ed: Editor, type: string, toggle = false): void {
 	ed.placing = false;
 	ed.toolChanged();
 	ed.repaint();
+	// The image tool opens the file picker.
+	if (next.type === 'image') void pickImages(ed);
 }
 
 /** App.tsx's toggleLock: locking keeps the tool; unlocking goes back to selection. */

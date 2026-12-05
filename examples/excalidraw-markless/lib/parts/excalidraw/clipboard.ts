@@ -1,6 +1,7 @@
 // Copy, cut and paste of elements: App.clipboard's onCopy, onCut and pasteFromClipboard, actionCopy's perform, and App's
 // addElementsFromPasteOrLibrary with AppDuplicate's duplicateAtSceneCoords (no frames, files or host callbacks here).
 // clipboard.ts reaches PNG metadata code the browser build rejects, so its functions for elements are copied out of it.
+import { addMissingFiles, addNewImagesToImageCache, insertImages, type FileData } from './images.ts';
 import { syncActionResult, type ActionResult } from './menus.ts';
 import { setActiveTool } from './toolbar.ts';
 import { setState, strokeWidth, type Editor, type El } from './state.ts';
@@ -60,7 +61,7 @@ async function copy(ed: Editor, event: ClipboardEvent | null): Promise<ActionRes
 	const elementsToCopy = ed.scene.getSelectedElements({ selectedElementIds: ed.state.selectedElementIds, includeBoundTextElement: true, includeElementsInFrames: true });
 	const captureUpdate = ed.e.CaptureUpdateAction.EVENTUALLY;
 	try {
-		const json = serializeAsClipboardJSON(ed, elementsToCopy, {});
+		const json = serializeAsClipboardJSON(ed, elementsToCopy, ed.files);
 		await copyTextToSystemClipboard(ed, { [MIME_TYPES.excalidrawClipboard]: json, [MIME_TYPES.text]: json }, event);
 	} catch (error) {
 		return { captureUpdate, appState: { ...ed.state, errorMessage: (error as Error).message } };
@@ -69,14 +70,14 @@ async function copy(ed: Editor, event: ClipboardEvent | null): Promise<ActionRes
 }
 
 /** parseClipboard for a paste event's text (HTML mixed content is not ported): its elements when it holds Excalidraw's JSON, else its text. */
-function parseClipboard(ed: Editor, event: ClipboardEvent, isPlainPaste: boolean): { elements?: El[]; programmaticAPI?: boolean; text?: string } {
+function parseClipboard(ed: Editor, event: ClipboardEvent, isPlainPaste: boolean): { elements?: El[]; files?: Record<string, FileData>; programmaticAPI?: boolean; text?: string } {
 	const { EXPORT_DATA_TYPES, MIME_TYPES } = ed.e;
 	const value = (event.clipboardData?.getData(MIME_TYPES.text) || '').trim();
 	try {
 		const data = JSON.parse(value);
 		const programmaticAPI = data.type === EXPORT_DATA_TYPES.excalidrawClipboardWithAPI;
 		if ([EXPORT_DATA_TYPES.excalidraw, EXPORT_DATA_TYPES.excalidrawClipboard, EXPORT_DATA_TYPES.excalidrawClipboardWithAPI].includes(data?.type) && Array.isArray(data.elements)) {
-			return { elements: data.elements, text: isPlainPaste ? JSON.stringify(data.elements, null, 2) : undefined, programmaticAPI };
+			return { elements: data.elements, files: data.files, text: isPlainPaste ? JSON.stringify(data.elements, null, 2) : undefined, programmaticAPI };
 		}
 	} catch {}
 	return { text: value };
@@ -112,7 +113,7 @@ export function pasteShortcut(event: KeyboardEvent): void {
 	plainPasteTimer = window.setTimeout(() => (plainPaste = false), 100);
 }
 
-/** pasteFromClipboard for what this editor inserts: Excalidraw elements (text, images, embeds and charts are not ported). */
+/** pasteFromClipboard for what this editor inserts: images, Excalidraw elements and text (embeds and charts are not ported). */
 async function paste(ed: Editor, event: ClipboardEvent): Promise<void> {
 	const { e } = ed;
 	const isPlainPaste = plainPaste;
@@ -120,6 +121,21 @@ async function paste(ed: Editor, event: ClipboardEvent): Promise<void> {
 	const under = document.elementFromPoint(ed.host.viewport.lastPosition.x, ed.host.viewport.lastPosition.y);
 	if (!(under instanceof HTMLCanvasElement) || e.isWritableElement(document.activeElement)) return;
 	const data = parseClipboard(ed, event, isPlainPaste);
+	// Image files (or SVG code) are inserted at the pointer.
+	const images = [...(event.clipboardData?.files ?? [])].filter((file) => e.isSupportedImageFile(file));
+	const svg = data.text?.trim();
+	if (!images.length && svg && !isPlainPaste && svg.startsWith('<svg') && svg.endsWith('</svg>')) images.push(e.SVGStringToFile(svg));
+	if (images.length) {
+		event.preventDefault();
+		const { x, y } = e.viewportCoordsToSceneCoords({ clientX: ed.host.viewport.lastPosition.x, clientY: ed.host.viewport.lastPosition.y }, ed.state);
+		await insertImages(ed, images, x, y);
+		return;
+	}
+	// The pasted elements' image files join the app's.
+	if (data.files) {
+		addMissingFiles(ed, data.files);
+		void addNewImagesToImageCache(ed);
+	}
 	if (data.elements && !data.programmaticAPI) addElements(ed, data.elements, isPlainPaste);
 	else if (data.text) addTextFromPaste(ed, data.text);
 	setActiveTool(ed, ed.state.preferredSelectionTool.type);

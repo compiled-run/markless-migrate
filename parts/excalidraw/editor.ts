@@ -1,5 +1,7 @@
 // Excalidraw's editor on its own React-free engine: what App.tsx does between the page's events and the engine (tools, pointer sessions, keys,
 // rendering), with each tool's glue in its own module. The engine is a module the site loads when the canvases are shown.
+import { cropKey } from './crop.ts';
+import { addNewImagesToImageCache } from './images.ts';
 import { bucketDown, cancelBucket, closeTemporaryEyeDropper, cycleBackgroundColor, openEyeDropper, openTemporaryEyeDropper } from './bucket-fill.ts';
 import { closeLayer, layerOf } from '../layer.ts';
 import { minimapClick, showMinimap } from './minimap.ts';
@@ -35,7 +37,7 @@ import { followScene, searchInput, searchKey, searchPick } from './search.ts';
 import { hitsCommonBounds, hoverCursor, selectionDown } from './selection.ts';
 import { createFrame, createGeneric, dragGeneric, finishGeneric } from './shape.ts';
 import { coords, elementAt, elementsAt, ENGINE_NAMES, gridSize, hitElement, setState, showDeclared, type Editor, type El, type AppState, type Engine, type Press, type Session } from './state.ts';
-import { restoreSaved, startSaving, startTabSync } from './storage.ts';
+import { restoreFiles, restoreSaved, startSaving, startTabSync } from './storage.ts';
 import { appText, canvasClick, canvasDoubleClick, enterKey, textDown } from './text.ts';
 import { followSystem, isThemeKey, showTheme, toggleTheme } from './theme.ts';
 import { setActiveTool, welcomeBeforeStart, showTool, showViewMode, toggleLock, toolForKey, TOOLS } from './toolbar.ts';
@@ -162,6 +164,8 @@ function didUpdate(ed: Editor): void {
 	const exportWithDarkMode = (ed.host.sessionExportThemeOverride ?? ed.state.theme) === ed.e.THEME.DARK;
 	if (ed.state.exportWithDarkMode !== exportWithDarkMode) setState(ed, { exportWithDarkMode });
 	if (!ed.state.showWelcomeScreen && !ed.scene.getElementsIncludingDeleted().length) setState(ed, { showWelcomeScreen: true });
+	// App.scheduleImageRefresh's failsafe: an image element whose file is held but not cached yet (a redo, a loaded scene) gets its <img>.
+	if (Object.keys(ed.files).length && ed.e.getInitializedImageElements(ed.scene.getNonDeletedElements()).some((element: El) => !ed.imageCache.has(element.fileId))) void addNewImagesToImageCache(ed);
 	// The selection holds only elements that are there: deleted ones leave it (an undo that removes a selected element).
 	const stale = Object.keys(ed.state.selectedElementIds).filter((id) => {
 		const element = ed.scene.getElement(id);
@@ -424,6 +428,7 @@ function keyDown(ed: Editor, original: KeyboardEvent): boolean {
 		finalize(ed);
 		return true;
 	}
+	if (cropKey(ed, event)) return true;
 	if (enterKey(ed, event)) return true;
 	if (nudge(ed, event)) return true;
 	if ((event.key === 'Delete' || event.key === 'Backspace') && !state.viewModeEnabled && (state.selectedLinearElement?.isEditing || e.isSomeElementSelected(ed.scene.getNonDeletedElements(), state))) {
@@ -504,6 +509,8 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		properties: propertyActions(e),
 		arrange: arrangeActions(e),
 		shown: new Set(),
+		files: {},
+		imageCache: new Map(),
 		shownVariant: new Map(),
 		deleteSelection: () => deleteSelection(ed),
 		repaint: () => {
@@ -609,6 +616,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	await document.fonts.load('20px Excalifont').catch(() => []);
 	layout(ed);
 	startSaving(ed);
+	void restoreFiles(ed);
 	startTabSync(ed);
 	startClipboard(ed);
 	followMainMenu(ed);

@@ -1,5 +1,6 @@
 // The editor's menus as convert captured them (main menu, Preferences, zoom menu, More tools): the Radix menu port opens them, their items
 // run the editor's actions, and what an item shows of the state is written into its captured nodes.
+import { addMissingFiles, addNewImagesToImageCache, type FileData } from './images.ts';
 import { closeFontPicker, openFontPicker } from './font-picker.ts';
 import { focusPicker } from './properties.ts';
 import { setState, type AppState, type Editor, type El } from './state.ts';
@@ -18,6 +19,9 @@ export interface ActionResult {
 	readonly elements?: readonly El[];
 	readonly appState?: AppState;
 	readonly captureUpdate: string;
+	/** Image files the result brings (a loaded scene's), added to the app's or replacing them. */
+	readonly files?: Readonly<Record<string, FileData>> | null;
+	readonly replaceFiles?: boolean;
 }
 export interface Action {
 	readonly name: string;
@@ -53,6 +57,11 @@ export function runAction(ed: Editor, action: Action, value?: unknown): void {
 export function syncActionResult(ed: Editor, result: ActionResult): void {
 	ed.store?.scheduleAction(result.captureUpdate);
 	if (result.elements) ed.scene.replaceAllElements(result.elements);
+	// A result's image files join the app's (or replace them), and their images are cached for drawing.
+	if (result.files) {
+		addMissingFiles(ed, result.files, result.replaceFiles);
+		void addNewImagesToImageCache(ed);
+	}
 	const stateChanged = result.appState !== undefined || ed.state.contextMenu;
 	if (stateChanged) setState(ed, { ...result.appState, contextMenu: null });
 	if (!result.elements && !stateChanged) ed.scene.triggerUpdate();

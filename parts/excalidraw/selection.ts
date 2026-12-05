@@ -1,5 +1,6 @@
 // The selection tool: AppSelectionTool's pointer down (handles, the selected line's points, hit, selection), drag to move, handles to resize, a
 // line's points and segments dragged, box selection, and its pointer up.
+import { crop, finishImageCropping } from './crop.ts';
 import { topLayerFrameAt } from './frames.ts';
 import { setCursor } from './cursor.ts';
 import { finalize, finalizeWithEvent } from './finalize.ts';
@@ -42,7 +43,8 @@ export function selectionDown(ed: Editor, event: PointerEvent, press: Press): Se
 	const selected = scene.getSelectedElements(ed.state);
 	const handle = transformHandleAt(ed, selected, press.origin.x, press.origin.y, event.pointerType);
 	if (handle) {
-		if (handle.element) setState(ed, { resizingElement: handle.element });
+		// In the crop editor the handles crop the image rather than resize it.
+		if (handle.element && !ed.state.croppingElementId) setState(ed, { resizingElement: handle.element });
 		press.resize.handleType = handle.transformHandleType;
 		press.resize.isResizing = true;
 		const [ox, oy] = e.getResizeOffsetXY(handle.transformHandleType, selected, scene.getNonDeletedElementsMap(), press.origin.x, press.origin.y);
@@ -59,6 +61,8 @@ export function selectionDown(ed: Editor, event: PointerEvent, press: Press): Se
 			const hit = press.hit.element ?? elementAt(ed, press.origin.x, press.origin.y, all);
 			press.hit.element = hit;
 			press.hit.allHitElements = all;
+			// A press on anything but the image being cropped ends the crop editor.
+			if (ed.state.croppingElementId && hit?.id !== ed.state.croppingElementId) finishImageCropping(ed);
 			const someHitSelected = all.some((el) => ed.state.selectedElementIds[el.id]) || (hit !== null && ed.state.selectedElementIds[hit.id] === true);
 			const cleared = (hit === null || !someHitSelected) && !event.shiftKey && !press.hit.hasHitCommonBoundingBoxOfSelectedElements && (!editing || (hit !== null && hit.id !== editing.elementId));
 			if (cleared) clearSelection(ed);
@@ -222,6 +226,7 @@ function hoverLinear(ed: Editor, pointer: { x: number; y: number }): void {
 function resize(ed: Editor, press: Press, event: PointerEvent): boolean {
 	const { e, scene } = ed;
 	const selected = scene.getSelectedElements(ed.state);
+	if (ed.state.croppingElementId) return crop(ed, press, event, gridSize(ed, event));
 	const type = press.resize.handleType;
 	if (selected.length === 1 && e.isElbowArrow(selected[0])) return false;
 	ed.host.activeResizeHandle = type && type !== 'rotation' ? type : null;
@@ -363,8 +368,9 @@ function dragIntoFrames(ed: Editor, event: PointerEvent): void {
 function selectionUp(ed: Editor, press: Press, event: PointerEvent): void {
 	const { e, scene } = ed;
 	const resizing = ed.state.resizingElement;
+	const { croppingElementId, isCropping } = ed.state;
 	ed.host.activeResizeHandle = null;
-	setState(ed, { isResizing: false, isRotating: false, resizingElement: null, selectionElement: null, frameToHighlight: null, elementsToHighlight: null, cursorButton: 'up', selectedElementsAreBeingDragged: false, bindMode: 'orbit' });
+	setState(ed, { isCropping: false, isResizing: false, isRotating: false, resizingElement: null, selectionElement: null, frameToHighlight: null, elementsToHighlight: null, cursorButton: 'up', selectedElementsAreBeingDragged: false, bindMode: 'orbit' });
 	if (press.hit.hasBeenDuplicated) commitDuplicates(ed, press);
 	linearUp(ed, press, event);
 	if (press.drag.hasOccurred && !ed.state.selectedLinearElement?.isDragging) dragIntoFrames(ed, event);
@@ -378,6 +384,8 @@ function selectionUp(ed: Editor, press: Press, event: PointerEvent): void {
 		scene.replaceAllElements(next);
 	}
 	const hit = press.hit.element;
+	// A click outside the image being cropped (no crop made, no handle pressed), or on another element, ends the crop editor.
+	if (!croppingElementId || (!hit && !isCropping && !press.resize.handleType) || (hit && hit.id !== croppingElementId)) finishImageCropping(ed);
 	if (ed.state.selectedLinearElement?.elementId !== hit?.id && e.isLinearElement(hit) && scene.getSelectedElements(ed.state).length === 1) setState(ed, { selectedLinearElement: new e.LinearElementEditor(hit, scene.getNonDeletedElementsMap()) });
 	if (hit && !press.drag.hasOccurred && !press.hit.wasAddedToSelection) {
 		if (event.shiftKey) {

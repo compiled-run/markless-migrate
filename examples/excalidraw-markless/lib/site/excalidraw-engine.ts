@@ -41,7 +41,7 @@ export {
 export { default as throttle } from 'lodash.throttle';
 export { default as lodashDebounce } from 'lodash.debounce';
 export { pointFrom, pointDistance, pointRotateRads } from '@excalidraw/math';
-export { getDefaultAppState, updateActiveTool, clearAppStateForLocalStorage, resolveInputDevice } from '../../vendor/excalidraw/packages/excalidraw/appState.ts';
+export { getDefaultAppState, updateActiveTool, clearAppStateForLocalStorage, resolveInputDevice, DEFAULT_IMAGE_OPTIONS } from '../../vendor/excalidraw/packages/excalidraw/appState.ts';
 export { restoreElements, restoreAppState } from '../../vendor/excalidraw/packages/excalidraw/data/restore.ts';
 export { getViewportForZoomWithScrollConstraints, zoomToFitBounds, constrainScrollState, getScrollToContentState, scrollBoundsIntoView } from '../../vendor/excalidraw/packages/excalidraw/viewport.ts';
 export { getNormalizedZoom } from '../../vendor/excalidraw/packages/excalidraw/scene/normalize.ts';
@@ -103,3 +103,8 @@ export { nativeFileSystemSupported } from '../../vendor/excalidraw/packages/exca
 export { computeBucketFillPolygon, isBucketFillCompatible, isRestylableFill, ShapeCache, getCommonFrameId, isElementInFrame } from '@excalidraw/element';
 export { BUCKET_FILL_BACKGROUND_PICKS, COLOR_PALETTE, removeDarkModeFilter, rgbToHex, getSizeFromPoints } from '@excalidraw/common';
 export { clamp } from '@excalidraw/math';
+// Image elements: insertion (App.insertImages, initializeImage), the files and the image cache the renderer reads, and the crop editor.
+export { updateImageCache, positionElementsOnGrid, newImageElement, normalizeSVG, getInitializedImageElements, isImageElement, getFrameChildrenInsertionIndex, cropElement, uncropElementSides } from '@excalidraw/element';
+export { IMAGE_MIME_TYPES } from '@excalidraw/common';
+export { generateIdFromFile, resizeImageFile, getDataURL, getDataURL_sync, SVGStringToFile, isSupportedImageFile, dataURLToString } from '../../vendor/excalidraw/packages/excalidraw/data/blob.ts';
+export { fileOpen } from '../../vendor/excalidraw/packages/excalidraw/data/filesystem.ts';

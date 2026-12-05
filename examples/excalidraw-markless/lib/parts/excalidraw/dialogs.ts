@@ -19,6 +19,20 @@ const MODAL = '.Modal[role="dialog"]';
 const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 const returnTo = new WeakMap<Editor, Element | null>();
 
+/** Dialog's effect once its island mounts: the first focusable other than the close button, else the first. The page renders the
+ * declared state after the event's handlers (in a microtask, or a frame or more later), so the island is waited for. */
+function focusOnMount(): void {
+	const focus = (): boolean => {
+		const island = document.querySelector(`${MODAL} .Island`);
+		if (!island) return false;
+		const focusable = [...island.querySelectorAll<HTMLElement>(FOCUSABLE)];
+		(focusable[1] ?? focusable[0])?.focus();
+		return true;
+	};
+	const frames = (left: number) => requestAnimationFrame(() => void (focus() || (left > 0 && frames(left - 1))));
+	void Promise.resolve().then(() => focus() || frames(30));
+}
+
 export function openDialog(ed: Editor, name: string): void {
 	const declared = declaredOf(ed, name);
 	if (!declared) return;
@@ -29,12 +43,7 @@ export function openDialog(ed: Editor, name: string): void {
 	if (name === 'commandPalette') startPalette(ed);
 	setState(ed, { openDialog: { name }, openMenu: null });
 	showDeclared(ed, declared, true);
-	// Dialog's effect once its island mounts: the first focusable other than the close button, else the first.
-	requestAnimationFrame(() => {
-		const island = document.querySelector(`${MODAL} .Island`);
-		const focusable = island ? [...island.querySelectorAll<HTMLElement>(FOCUSABLE)] : [];
-		(focusable[1] ?? focusable[0])?.focus();
-	});
+	focusOnMount();
 	ed.repaint();
 }
 
@@ -48,11 +57,7 @@ function openShare(ed: Editor, type: string): void {
 	shareOpen.set(ed, type);
 	setState(ed, {});
 	showDeclared(ed, SHARE[type]!, true);
-	requestAnimationFrame(() => {
-		const island = document.querySelector(`${MODAL} .Island`);
-		const focusable = island ? [...island.querySelectorAll<HTMLElement>(FOCUSABLE)] : [];
-		(focusable[1] ?? focusable[0])?.focus();
-	});
+	focusOnMount();
 	ed.repaint();
 }
 

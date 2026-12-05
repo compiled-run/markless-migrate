@@ -1,5 +1,7 @@
 // excalidraw-app's local storage: importFromLocalStorage and the restore initializeScene runs at load, LocalData's debounced save on every
 // update, flushed when the page is hidden, blurred or unloaded, the sync between tabs, and the app theme useHandleAppTheme keeps.
+import { getFiles, saveFiles, savedButPending } from './file-storage.ts';
+import { addMissingFiles, addNewImagesToImageCache, type FileData } from './images.ts';
 import { setState, type AppState, type Editor, type El } from './state.ts';
 
 /** excalidraw-app's importFromLocalStorage: the stored elements as saved, and the stored state over the default one (null when none). */
@@ -58,6 +60,25 @@ export function startTabSync(ed: Editor): void {
 	document.addEventListener('visibilitychange', () => sync());
 }
 
+/**
+ * initializeScene's file load: the restored scene's image files read from the file storage, added and drawn; an image whose file is
+ * missing is marked as errored (updateStaleImageStatuses), not an undo step.
+ */
+export async function restoreFiles(ed: Editor): Promise<void> {
+	const { e } = ed;
+	const ids = [...new Set((e.getInitializedImageElements(ed.scene.getElementsIncludingDeleted()) as El[]).map((element) => element.fileId as string))];
+	if (!ids.length) return;
+	const { loadedFiles, erroredFiles } = await getFiles(ids);
+	if (loadedFiles.length) {
+		addMissingFiles(ed, loadedFiles);
+		await addNewImagesToImageCache(ed);
+	}
+	if (!erroredFiles.size) return;
+	ed.store.scheduleAction(e.CaptureUpdateAction.NEVER);
+	ed.scene.replaceAllElements(ed.scene.getElementsIncludingDeleted().map((element: El) => (e.isInitializedImageElement(element) && erroredFiles.has(element.fileId) ? e.newElementWith(element, { status: 'error' }) : element)));
+	ed.repaint();
+}
+
 /** useHandleAppTheme: the stored app theme, "system" following the colour scheme, light when unset. */
 export function appTheme(ed: Editor, storage: Storage = localStorage): string {
 	const stored = storage.getItem(ed.e.STORAGE_KEYS.LOCAL_STORAGE_THEME) || ed.e.THEME.LIGHT;
@@ -85,9 +106,23 @@ export function writeSaved(ed: Editor, elements: readonly El[], appState: AppSta
 /** LocalData.save: debounced by the app's SAVE_TO_LOCAL_STORAGE_TIMEOUT, skipped while the page is hidden, flushed as excalidraw-app flushes it; the app theme is stored at start as useHandleAppTheme does. */
 export function startSaving(ed: Editor): void {
 	storeTheme(ed, localStorage.getItem(ed.e.STORAGE_KEYS.LOCAL_STORAGE_THEME) || ed.e.THEME.LIGHT);
-	const save = ed.e.debounce((elements: readonly El[], appState: AppState) => writeSaved(ed, elements, appState), ed.e.SAVE_TO_LOCAL_STORAGE_TIMEOUT);
+	// LocalData._save: the scene, then its image files; once those are saved, the images still marked pending are marked saved (not an undo step).
+	const save = ed.e.debounce(async (elements: readonly El[], appState: AppState, files: Readonly<Record<string, FileData>>) => {
+		writeSaved(ed, elements, appState);
+		await saveFiles(ed, elements, files);
+		let changed = false;
+		const next = ed.scene.getElementsIncludingDeleted().map((element: El) => {
+			if (!savedButPending(ed, element)) return element;
+			changed = true;
+			return ed.e.newElementWith(element, { status: 'saved' });
+		});
+		if (!changed) return;
+		ed.store.scheduleAction(ed.e.CaptureUpdateAction.NEVER);
+		ed.scene.replaceAllElements(next);
+		ed.repaint();
+	}, ed.e.SAVE_TO_LOCAL_STORAGE_TIMEOUT);
 	ed.save = () => {
-		if (!document.hidden) save(ed.scene.getElementsIncludingDeleted(), ed.state);
+		if (!document.hidden) save(ed.scene.getElementsIncludingDeleted(), ed.state, ed.files);
 	};
 	const flush = () => save.flush();
 	window.addEventListener('unload', flush);

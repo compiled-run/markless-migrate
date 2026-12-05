@@ -1,5 +1,7 @@
 // Text editing: AppText's startTextEditing and handleTextWysiwyg, App's double click and Enter on a selection, and textWysiwyg's editor
 // over the canvas, for free text and for text bound to a container (no arrow labels, sticky notes, frames or font loading here).
+import { cropDoubleClick } from './crop.ts';
+import { transformHandleAt } from './selection.ts';
 import { topLayerFrameAt } from './frames.ts';
 import { applyForTool } from './cursor.ts';
 import { finishGeneric } from './shape.ts';
@@ -74,6 +76,7 @@ export function canvasDoubleClick(ed: Editor, event: MouseEvent): void {
 			}
 		} else if (editor?.isEditing && editor.elementId === line.id && e.isLineElement(line)) return;
 	}
+	if (cropDoubleClick(ed, sceneX, sceneY, event.altKey, (elements, x, y) => transformHandleAt(ed, elements, x, y, state.lastPointerDownWith))) return;
 	const selectedGroupIds = e.getSelectedGroupIds(state);
 	if (selectedGroupIds.length > 0) {
 		const hit = elementAt(ed, sceneX, sceneY);

@@ -39,7 +39,7 @@ function interactiveChanged(ed: Editor, props: Readonly<Record<string, unknown>>
 }
 
 const staticConfig = (ed: Editor, scale: number, renderGrid: boolean) => ({
-	imageCache: new Map(),
+	imageCache: ed.imageCache,
 	isExporting: false,
 	scale,
 	renderGrid,

@@ -217,6 +217,7 @@ const EDITS: Readonly<Record<string, readonly Step[]>> = {
 };
 const undoRedo = (steps: readonly Step[]): readonly Step[] => [...steps, MARK, key('ControlOrMeta+z'), MARK, key('ControlOrMeta+Shift+z')];
 const SCENE_FILE = join(import.meta.dirname, 'fixtures/scene.excalidraw');
+const IMAGE_FILE = join(import.meta.dirname, 'fixtures/image.png');
 const exportButton = (i: number): Step => (page) => page.locator('.ImageExportModal__settings__buttons__button').locator('visible=true').nth(i).click();
 // Files out and in: each download compared with the original's, each opened file's scene compared after it loads.
 const FILES: Readonly<Record<string, readonly Step[]>> = {
@@ -315,6 +316,27 @@ const dropFile = (file: string, name: string, at: readonly [number, number]): St
 	await page.waitForTimeout(500);
 };
 const TEXT_AT = (x: number, y: number, text: string): readonly Step[] => [tool('text'), click(x, y), type(text)];
+// An image file on the page as a File: dropped on the canvas, or pasted with the pointer over it.
+const imageEvent = (kind: 'drop' | 'paste', at: readonly [number, number]): Step => async (page) => {
+	const body = readFileSync(IMAGE_FILE).toString('base64');
+	await page.mouse.move(at[0], at[1]);
+	await page.evaluate(({ body, kind, at }) => {
+		const bytes = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
+		const transfer = new DataTransfer();
+		transfer.items.add(new File([bytes], 'image.png', { type: 'image/png' }));
+		if (kind === 'paste') document.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: transfer }));
+		else {
+			const target = document.elementFromPoint(at[0], at[1])!;
+			for (const type of ['dragenter', 'dragover', 'drop']) target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, clientX: at[0], clientY: at[1], dataTransfer: transfer }));
+		}
+	}, { body, kind, at });
+	await page.waitForTimeout(1200);
+};
+// An image inserted by 9 from the picker: it lands at the middle of the canvas, selected.
+const pause = (ms: number): Step => (page) => page.waitForTimeout(ms);
+// A file picker opens only on a live input: a key held while the port's engine was still arriving is replayed later without one, so the
+// picker journeys wait for the editor (busy machines start it late).
+const IMAGE: readonly Step[] = [pause(2500), choosing(IMAGE_FILE, key('9')), pause(600)];
 const TOOL_USES: Readonly<Record<string, readonly Step[]>> = {
 	selection: [...RECT, key('Escape'), toolButton('selection'), drag(300, 250, 700, 520)],
 	rectangle: [toolButton('rectangle'), drag(400, 300, 640, 480)],
@@ -336,6 +358,13 @@ const TOOL_USES: Readonly<Record<string, readonly Step[]>> = {
 // The inventory rows that need more than a fixture and a key: each named as its row names it, each also undone and redone.
 const ROW_JOURNEYS: Readonly<Record<string, readonly Step[]>> = Object.fromEntries(Object.entries({
 	'text tool, two lines with Enter': [...TEXT_AT(500, 400, 'One'), key('Enter'), type('Two'), key('Escape')],
+	'image inserted by 9, chosen in the file picker': [...IMAGE],
+	'image tool, its button, an image chosen': [pause(2500), choosing(IMAGE_FILE, toolButton('image'))],
+	'image inserted from the command palette': [pause(2500), choosing(IMAGE_FILE, paletteRun('Insert image'))],
+	'an image file pasted on the canvas': [imageEvent('paste', [500, 350])],
+	'an image file dropped on the canvas': [imageEvent('drop', [500, 350])],
+	'image inserted, Enter, its corner cropped, Enter': [...IMAGE, key('Enter'), pause(300), drag(765, 485, 700, 440), key('Enter')],
+	'image inserted, double-clicked, its side cropped, Escape': [...IMAGE, dblclick(640, 400), pause(300), drag(640, 485, 640, 440), key('Escape')],
 	'text tool, two lines with Shift+Enter': [...TEXT_AT(500, 400, 'One'), key('Shift+Enter'), type('Two'), key('Escape')],
 	'text tool, finished with Cmd/Ctrl+Enter': [...TEXT_AT(500, 400, 'Done'), key('ControlOrMeta+Enter')],
 	'Q, rectangle tool, two rectangles': [key('q'), tool('rectangle'), drag(300, 300, 400, 400), drag(500, 300, 600, 400)],

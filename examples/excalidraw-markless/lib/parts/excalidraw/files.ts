@@ -1,5 +1,6 @@
 // Files in and out, through the original's own data modules: ImageExportDialog's settings, preview and buttons (App.onExportImage's
 // exportCanvas), actionSaveFileToDisk (saveAsJSON) from the Save to dialog, and actionLoadScene (loadFromJSON) from the menu's Open.
+import { insertImages } from './images.ts';
 import { runAction, syncActionResult } from './menus.ts';
 import { setState, type Editor, type El } from './state.ts';
 
@@ -38,7 +39,7 @@ async function renderPreview(ed: Editor, modal: Modal): Promise<void> {
 	const request = ++modal.request;
 	const { exportedElements, exportingFrame } = exported(ed, modal);
 	const config = { ...e.getExportConfigFromAppState({ ...ed.state, exportBackground: modal.background, exportWithDarkMode: ed.state.exportWithDarkMode, exportScale: 1 }), padding: e.DEFAULT_EXPORT_PADDING, maxWidthOrHeight: Math.max(box.offsetWidth, box.offsetHeight), exportingFrame, fontResolvers: ed.host.fonts?.instance.fontResolvers };
-	const rendered: HTMLCanvasElement = await e.exportScene({ type: 'canvas', data: { elements: exportedElements, appState: ed.state, files: {} }, config });
+	const rendered: HTMLCanvasElement = await e.exportScene({ type: 'canvas', data: { elements: exportedElements, appState: ed.state, files: ed.files }, config });
 	if (request !== modal.request) return;
 	// The dialog's own canvas takes the exported one's pixels (the page keeps its nodes).
 	canvas.width = rendered.width;
@@ -114,7 +115,7 @@ export function exportClick(ed: Editor, target: Element): boolean {
 	if (!type) return false;
 	const { exportedElements, exportingFrame } = exported(ed, modal);
 	void ed.e
-		.exportCanvas(type, exportedElements, ed.state, {}, { name: nameOf(ed), exportingFrame, fontResolvers: ed.host.fonts?.instance.fontResolvers, renderEnvironment: ed.host.renderEnvironment })
+		.exportCanvas(type, exportedElements, ed.state, ed.files, { name: nameOf(ed), exportingFrame, fontResolvers: ed.host.fonts?.instance.fontResolvers, renderEnvironment: ed.host.renderEnvironment })
 		.then((fileHandle: unknown) => {
 			if (ed.state.exportEmbedScene && fileHandle && ed.e.isImageFileHandle(fileHandle)) setState(ed, { fileHandle });
 		})
@@ -133,7 +134,7 @@ export function saveToDisk(ed: Editor, toActiveFile = false): void {
 	const elements = ed.scene.getElementsIncludingDeleted();
 	const previous = toActiveFile ? ed.state.fileHandle : null;
 	void e
-		.saveAsJSON({ data: { elements, appState: ed.state, files: {} }, filename: nameOf(ed), fileHandle: previous })
+		.saveAsJSON({ data: { elements, appState: ed.state, files: ed.files }, filename: nameOf(ed), fileHandle: previous })
 		.then(({ fileHandle }: { fileHandle: { name?: string } | null }) => {
 			const message = previous && fileHandle?.name ? e.t('toast.fileSavedToFilename').replace('{filename}', `"${fileHandle.name}"`) : e.t('toast.fileSaved');
 			setState(ed, { ...(toActiveFile ? {} : { openDialog: null }), fileHandle, toast: { message, duration: toActiveFile ? 1500 : 3000 } });
@@ -179,14 +180,31 @@ export function fileKey(ed: Editor, event: KeyboardEvent): boolean {
  */
 export async function dropFile(ed: Editor, event: DragEvent): Promise<void> {
 	const { e } = ed;
-	const files = event.dataTransfer?.files;
-	if (files?.length !== 1) return;
+	const files = [...(event.dataTransfer?.files ?? [])];
+	if (!files.length) return;
 	event.preventDefault();
+	// Image files are inserted where they were dropped (a PNG or SVG holding a scene loads it instead).
+	const insertDropped = async () => {
+		const images = files.filter((file) => e.isSupportedImageFile(file));
+		if (!images.length) return false;
+		const { x, y } = e.viewportCoordsToSceneCoords(event, ed.state);
+		await insertImages(ed, images, x, y);
+		return true;
+	};
 	try {
 		const file = await e.normalizeFile(files[0]!);
 		const elements = ed.scene.getElementsIncludingDeleted();
-		const ret = await e.loadSceneOrLibraryFromBlob(file, ed.state, elements, null);
-		if (ret?.type !== e.MIME_TYPES.excalidraw) return;
+		// A PNG or SVG may hold a scene; another image is inserted; any other file is tried as a scene.
+		const sceneImage = file.type === e.MIME_TYPES.png || file.type === e.MIME_TYPES.svg;
+		if (files.length !== 1 || (!sceneImage && e.isSupportedImageFile(file))) {
+			await insertDropped();
+			return;
+		}
+		const ret = await e.loadSceneOrLibraryFromBlob(file, ed.state, elements, null).catch((error: Error) => (sceneImage ? null : Promise.reject(error)));
+		if (ret?.type !== e.MIME_TYPES.excalidraw) {
+			await insertDropped();
+			return;
+		}
 		e.syncInvalidIndices(elements.concat(ret.data.elements));
 		ed.store.scheduleMicroAction({ action: e.CaptureUpdateAction.NEVER, elements, appState: undefined });
 		syncActionResult(ed, { ...ret.data, appState: { ...(ret.data.appState || ed.state), isLoading: false }, captureUpdate: e.CaptureUpdateAction.IMMEDIATELY });
