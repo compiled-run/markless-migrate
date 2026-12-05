@@ -10,7 +10,7 @@ import { markHandlers } from '../check/handlers.ts';
 import { loadPage } from '../check/infrastructure.ts';
 import { VIEWPORTS } from '../check/types.ts';
 import { captureEnv } from './capture-env.ts';
-import { replaySteps, viewportOf, type CapturedState, type DeclaredState, type DeclaredStep } from './declared-states.ts';
+import { loadWithout, replaySteps, viewportOf, type CapturedState, type DeclaredState, type DeclaredStep } from './declared-states.ts';
 import { attr, childrenOf, elementChildren, outer, setAttr, type Element as Tree } from './dom.ts';
 import { insideOf, markLoaded } from './inside.ts';
 import { documentWords, newWords } from './reached-words.ts';
@@ -102,7 +102,7 @@ async function choose(page: Page, control: { readonly sig: string; readonly nth:
 	await finishAnimations(page).catch(() => {});
 }
 
-const key = (route: string, owners: readonly InsertedOwner[], steps: readonly (readonly [string, readonly DeclaredStep[]])[]) => createHash('sha256').update(`inserted:4:${route}|${JSON.stringify(owners)}|${JSON.stringify(steps)}`).digest('hex').slice(0, 16);
+const key = (route: string, owners: readonly InsertedOwner[], steps: readonly (readonly [string, readonly DeclaredStep[]])[], without: readonly (readonly [string, readonly string[]])[]) => createHash('sha256').update(`inserted:4:${route}|${JSON.stringify(owners)}|${JSON.stringify(steps)}${without.length ? `|${JSON.stringify(without)}` : ''}`).digest('hex').slice(0, 16);
 
 /** At most this many controls inside inserted markup are used on one route. */
 const INSERTED_MAX = 60;
@@ -112,7 +112,8 @@ export async function captureInserted(browser: Browser, origin: string, route: s
 	const planned = insertedOwners(groups, states, phone);
 	if (!planned.length) return { route, reveals: [], skipped: [] };
 	const steps = planned.flatMap(({ owner }) => ('state' in owner ? [[owner.state, declared.find((s) => s.name === owner.state)?.steps ?? []] as const] : []));
-	const file = join(dir, `${key(route, planned, steps)}.json`);
+	const without = planned.flatMap(({ owner }) => ('state' in owner ? [[owner.state, declared.find((s) => s.name === owner.state)?.without ?? []] as const] : [])).filter(([, w]) => w.length);
+	const file = join(dir, `${key(route, planned, steps, without)}.json`);
 	const cached = await readFile(file, 'utf8').then((text) => JSON.parse(text) as InsertedCapture, () => undefined);
 	if (cached?.route === route) return cached;
 	// A state replayed at another viewport is used there, where its controls are.
@@ -120,6 +121,8 @@ export async function captureInserted(browser: Browser, origin: string, route: s
 	const open = async (owner: StateOwner) => {
 		const { context, page } = await openPage(browser, captureEnv(origin), viewportFor(owner));
 		try {
+			// A state that loads without some window globals is used on such a page, where its markup is.
+			if ('state' in owner) await loadWithout(context, declared.find((s) => s.name === owner.state));
 			await trackSettling(context);
 			await loadPage(page, new URL(route, origin).href);
 			await quiet(page, 300);

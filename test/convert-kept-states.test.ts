@@ -1,0 +1,99 @@
+// A page that keeps one of its states in the browser: a tip dismissed stays dismissed on a reload (its script reads localStorage
+// as it loads), while a panel a click opens does not. Both are declared in lib/site/states.json.
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { convert } from '../src/convert/index.ts';
+import type { DeclaredState } from '../src/convert/declared-states.ts';
+
+const PAGE = `<!doctype html><html lang="en"><head><title>Board</title><style>body { margin: 0 } .tips p { color: gray }</style></head><body><main class="board">
+<div class="tips"><p class="tip">Pick a tool and start drawing</p><button type="button" class="dismiss">Got it</button></div>
+<button type="button" class="open">Details</button>
+<div class="details"></div>
+</main><script>
+const tip = () => document.querySelector('.tip');
+if (localStorage.getItem('tips') === 'dismissed') tip().remove();
+document.querySelector('.dismiss').addEventListener('click', () => {
+	localStorage.setItem('tips', 'dismissed');
+	tip()?.remove();
+});
+document.querySelector('.open').addEventListener('click', () => {
+	document.querySelector('.details').innerHTML = '<section class="panel"><h3>Details</h3></section>';
+});
+</script></body></html>`;
+
+const STATES: DeclaredState[] = [
+	{ name: 'tips-dismissed', steps: [{ action: 'click', target: { role: 'button', name: 'Got it', nth: 0 } }] },
+	{ name: 'details-open', steps: [{ action: 'click', target: { role: 'button', name: 'Details', nth: 0 } }] },
+];
+
+let server: Server;
+let app: string;
+let plain: string;
+let kept: string;
+let css: string;
+
+async function cssOf(dir: string): Promise<string> {
+	const files = await readdir(dir, { recursive: true }).catch(() => [] as string[]);
+	return (await Promise.all(files.filter((f) => f.endsWith('.css')).map((f) => readFile(join(dir, f), 'utf8')))).join('\n');
+}
+
+before(async () => {
+	server = createServer((req, res) => {
+		const path = new URL(req.url ?? '/', 'http://x').pathname;
+		res.writeHead(path === '/' ? 200 : 404, { 'content-type': 'text/html' }).end(path === '/' ? PAGE : '<!doctype html><title>Not found</title><body><main><h1>Not found</h1></main></body>');
+	});
+	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+	const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	app = await mkdtemp(join(tmpdir(), 'kept-states-'));
+	await mkdir(join(app, '.migrate'), { recursive: true });
+	await mkdir(join(app, 'lib', 'site'), { recursive: true });
+	await writeFile(join(app, '.migrate', 'inventory.json'), JSON.stringify({ origin, routes: [{ route: '/', status: 200 }] }));
+	await writeFile(join(app, 'package.json'), JSON.stringify({ name: 'kept-states', private: true, type: 'module', dependencies: {} }));
+	await writeFile(join(app, '.migrate', 'libraries.json'), JSON.stringify({ libraries: [] }));
+	await writeFile(join(app, 'lib', 'site', 'states.json'), JSON.stringify(STATES));
+	const pageOf = async () => {
+		const report = await convert({ old: origin, app, only: ['/'] });
+		return readFile(join(app, report.routes.find((r) => r.route === '/')!.page), 'utf8');
+	};
+	plain = await pageOf();
+	await mkdir(join(app, 'node_modules', '@markless', 'core'), { recursive: true });
+	await writeFile(join(app, 'node_modules', '@markless', 'core', 'package.json'), JSON.stringify({ name: '@markless/core', version: '0.16.0' }));
+	kept = await pageOf();
+	css = await cssOf(join(app, 'public'));
+});
+after(async () => {
+	server.close();
+	await rm(app, { recursive: true, force: true });
+});
+
+const varOf = (page: string, name: string) => new RegExp(`if \\(name === "${name}"\\) (ds\\d+) = `).exec(page)?.[1];
+
+test('a state the old page keeps across a reload is a storage() cell under a pinned key, set from the mmstate event', () => {
+	const v = varOf(kept, 'tips-dismissed')!;
+	assert.ok(v, kept);
+	assert.ok(kept.includes(`let ${v} = storage("mm-tips-dismissed", '');`), kept);
+	assert.ok(kept.includes(`if (name === "tips-dismissed") ${v} = on ? '1' : '';`), kept);
+	assert.ok(kept.includes("import { state, storage } from '@markless/core';"), kept);
+});
+
+test('a state the old page does not keep stays a state()', () => {
+	const v = varOf(kept, 'details-open')!;
+	assert.ok(kept.includes(`let ${v} = state(false);`), kept);
+	assert.ok(kept.includes(`if (name === "details-open") ${v} = on;`), kept);
+});
+
+test('what a kept state removes is named on it, and hidden before the page runs when the cell is on', () => {
+	assert.match(kept, /<p class="tip"[^>]*data-mm-unless="tips-dismissed"/, kept);
+	assert.ok(css.includes('html[data-mm-tips-dismissed="1"] [data-mm-unless~="tips-dismissed"] { display: none !important; }'), css);
+	assert.doesNotMatch(kept, /<section class="panel"[^>]*data-mm-unless/);
+});
+
+test('an app whose Markless has no storage() keeps every declared state a state()', () => {
+	assert.doesNotMatch(plain, /storage\(|data-mm-unless/);
+	assert.ok(plain.includes(`let ${varOf(plain, 'tips-dismissed')} = state(false);`), plain);
+});

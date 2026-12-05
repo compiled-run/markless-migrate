@@ -3,6 +3,7 @@ import { describeTarget } from './journeys-compare.ts';
 import type { Target } from './journeys.ts';
 import { diffLines, lineTemplates } from './noise.ts';
 import type { Box, Failure, Shot, Viewport } from './types.ts';
+import { PNG } from 'pngjs';
 import { compareScreenshots, type VisualDiff } from './visual.ts';
 
 /** A canvas qualifies for the drawing journey when its visible part covers at least this share of the first screen. */
@@ -22,6 +23,24 @@ export interface DrawingJourney {
 	readonly to: Point;
 	readonly steps: number;
 	readonly reload?: true;
+	readonly selection?: Box;
+	readonly selectionRead?: string;
+	readonly followUps?: readonly FollowUp[];
+}
+
+export interface FollowUp {
+	readonly what: string;
+	readonly kind: 'drag' | 'double-click';
+	readonly from: Point;
+	readonly to?: Point;
+}
+
+export interface FollowSide {
+	readonly drawn?: Buffer;
+	readonly after?: Buffer;
+	readonly stored?: true;
+	readonly unsettled?: true;
+	readonly failed?: string;
 }
 
 /** One side's run of the journey on a fresh page: every canvas over the box, composited, before the drag and once it held still after it. */
@@ -43,6 +62,7 @@ export interface DrawingRow {
 	/** Two fresh runs of the journey on the old page: the same drag must give the same pixels before it is trusted. */
 	readonly olds: readonly DrawingSide[];
 	readonly next?: DrawingSide;
+	readonly followed?: readonly { readonly olds: readonly FollowSide[]; readonly next?: FollowSide }[];
 }
 
 /** The drawing journey's verdict, for the report: what was done, and how much of the canvas differs. */
@@ -57,6 +77,7 @@ export interface DrawingResult {
 	readonly reason?: string;
 	/** Each drag tried on the old page while choosing the tool. */
 	readonly tried: readonly string[];
+	readonly followUps?: { readonly selection: string; readonly gestures: number; readonly compared: number; readonly differs: number; readonly notCompared: readonly string[] };
 }
 
 const NO_NOISE = { width: 0, height: 0, mask: new Uint8Array(0) };
@@ -85,7 +106,14 @@ function oldUnstable(olds: readonly DrawingSide[]): string | undefined {
 export function judgeDrawing(route: string, viewport: Viewport, row: DrawingRow): { failures: Failure[]; shots: Shot[]; drawing?: DrawingResult } {
 	const judged = judgeDrawn(route, viewport, row);
 	const reload = reloadFailure(route, viewport, row);
-	return reload ? { ...judged, failures: [...judged.failures, reload] } : judged;
+	const out = reload ? { ...judged, failures: [...judged.failures, reload] } : judged;
+	if (!out.drawing || !row.journey?.selectionRead) return out;
+	const selection = row.journey.selectionRead;
+	if (!row.journey.followUps?.length) return { ...out, drawing: { ...out.drawing, followUps: { selection, gestures: 0, compared: 0, differs: 0, notCompared: [] } } };
+	// Follow-ups are held to the new page only once it drew the same pixels: after another drawing every gesture would differ.
+	if (out.drawing.verdict !== 'same') return { ...out, drawing: { ...out.drawing, followUps: { selection, gestures: row.journey.followUps.length, compared: 0, differs: 0, notCompared: ['the new page drew something else'] } } };
+	const follow = followUpFailures(route, viewport, row);
+	return { failures: [...out.failures, ...follow.failures], shots: [...out.shots, ...follow.shots], drawing: { ...out.drawing, followUps: { selection, ...follow.followUps } } };
 }
 
 const reloadLine = (r: NonNullable<DrawingSide['reloaded']>) => ('failed' in r ? r.failed : r.added.length || r.removed.length ? `${r.added.length ? `appears: ${r.added.join(' | ')}` : ''}${r.added.length && r.removed.length ? '; ' : ''}${r.removed.length ? `disappears: ${r.removed.join(' | ')}` : ''}` : 'shows the page as the drawing left it');
@@ -140,4 +168,124 @@ function judgeDrawn(route: string, viewport: Viewport, row: DrawingRow): { failu
 		return { failures: [{ ...base, expected, actual: `new: ${percent(differs)} of the canvas differs from the old drawing after the same drag` }], shots: [shot(false)], drawing: { journey: name, verdict: 'differs', oldChanged, differs, tried } };
 	}
 	return { failures: [], shots: [], drawing: { journey: name, verdict: 'same', oldChanged, differs: 0, tried } };
+}
+
+export function changedPixels(a: Buffer, b: Buffer): { width: number; mask: Uint8Array; around?: Box } {
+	const x = PNG.sync.read(a);
+	const y = PNG.sync.read(b);
+	if (x.width !== y.width || x.height !== y.height) return { width: x.width, mask: new Uint8Array(0) };
+	const mask = new Uint8Array(x.width * x.height);
+	let [left, top, right, bottom] = [Infinity, Infinity, -1, -1];
+	for (let i = 0; i < mask.length; i++) {
+		const o = i * 4;
+		if (x.data[o] === y.data[o] && x.data[o + 1] === y.data[o + 1] && x.data[o + 2] === y.data[o + 2] && x.data[o + 3] === y.data[o + 3]) continue;
+		mask[i] = 1;
+		const px = i % x.width;
+		const py = (i - px) / x.width;
+		left = Math.min(left, px);
+		right = Math.max(right, px);
+		top = Math.min(top, py);
+		bottom = Math.max(bottom, py);
+	}
+	return { width: x.width, mask, ...(right >= 0 ? { around: { x: left, y: top, width: right - left + 1, height: bottom - top + 1 } } : {}) };
+}
+
+export const MAX_FOLLOW_UPS = 12;
+
+export function followUpGestures(journey: Pick<DrawingJourney, 'box' | 'from' | 'to'>, selection: { width: number; mask: Uint8Array; around?: Box }): FollowUp[] {
+	const { box } = journey;
+	const sel = selection.around;
+	if (!sel) return [];
+	const d = Math.round(Math.max(16, Math.min(48, Math.min(box.width, box.height) * 0.05)));
+	const height = selection.mask.length / selection.width;
+	const handle = (p: Point): Point => {
+		let [sx, sy, n] = [0, 0, 0];
+		const [cx, cy] = [p.x - box.x, p.y - box.y];
+		for (let y = Math.max(0, cy - 8); y <= Math.min(height - 1, cy + 8); y++)
+			for (let x = Math.max(0, cx - 8); x <= Math.min(selection.width - 1, cx + 8); x++)
+				if (selection.mask[y * selection.width + x]) [sx, sy, n] = [sx + x, sy + y, n + 1];
+		return n ? { x: box.x + Math.round(sx / n), y: box.y + Math.round(sy / n) } : p;
+	};
+	const left = box.x + sel.x;
+	const top = box.y + sel.y;
+	const right = left + sel.width - 1;
+	const bottom = top + sel.height - 1;
+	const centre = { x: (left + right) / 2, y: (top + bottom) / 2 };
+	const inside = (p: Point) => p.x >= box.x + 2 && p.y >= box.y + 2 && p.x <= box.x + box.width - 3 && p.y <= box.y + box.height - 3;
+	const outward = (p: Point): Point => {
+		const [ux, uy] = [p.x - centre.x, p.y - centre.y];
+		const len = Math.hypot(ux, uy) || 1;
+		const to = { x: Math.round(p.x + (len > 1 ? (ux / len) * d : d)), y: Math.round(p.y + (len > 1 ? (uy / len) * d : d)) };
+		return inside(to) ? to : { x: Math.round(2 * p.x - to.x), y: Math.round(2 * p.y - to.y) };
+	};
+	const middle = { x: Math.round((journey.from.x + journey.to.x) / 2), y: Math.round((journey.from.y + journey.to.y) / 2) };
+	const turn = (p: Point): Point => {
+		const a = Math.PI / 6;
+		const [ux, uy] = [p.x - centre.x, p.y - centre.y];
+		return { x: Math.round(centre.x + ux * Math.cos(a) - uy * Math.sin(a)), y: Math.round(centre.y + ux * Math.sin(a) + uy * Math.cos(a)) };
+	};
+	const handles: [string, Point][] = [
+		['the top left corner', { x: left + 2, y: top + 2 }],
+		['the top right corner', { x: right - 2, y: top + 2 }],
+		['the bottom right corner', { x: right - 2, y: bottom - 2 }],
+		['the bottom left corner', { x: left + 2, y: bottom - 2 }],
+		['the top side', { x: Math.round(centre.x), y: top + 2 }],
+		['the right side', { x: right - 2, y: Math.round(centre.y) }],
+		['the bottom side', { x: Math.round(centre.x), y: bottom - 2 }],
+		['the left side', { x: left + 2, y: Math.round(centre.y) }],
+	];
+	const outside = { x: Math.round(centre.x), y: top - d };
+	const all: FollowUp[] = [
+		{ what: "drag the drawn path's start", kind: 'drag', from: handle(journey.from), to: outward(handle(journey.from)) },
+		{ what: "drag the drawn path's end", kind: 'drag', from: handle(journey.to), to: outward(handle(journey.to)) },
+		{ what: "drag the drawn path's middle", kind: 'drag', from: middle, to: { x: middle.x + d, y: middle.y + d } },
+		{ what: "double-click the drawn path's middle", kind: 'double-click', from: middle },
+		...handles.map(([name, p]): FollowUp => ({ what: `drag the selection's ${name}`, kind: 'drag', from: handle(p), to: outward(handle(p)) })),
+		{ what: 'turn from outside the selection, above its top', kind: 'drag', from: outside, to: turn(outside) },
+	];
+	const kept: FollowUp[] = [];
+	for (const g of all) {
+		if (!inside(g.from) || (g.to && !inside(g.to))) continue;
+		if (kept.some((k) => k.kind === g.kind && Math.hypot(k.from.x - g.from.x, k.from.y - g.from.y) < 6)) continue;
+		kept.push(g);
+	}
+	return kept.slice(0, MAX_FOLLOW_UPS);
+}
+
+export const describeFollowUp = (g: FollowUp) => (g.kind === 'drag' ? `${g.what}: drag from (${g.from.x}, ${g.from.y}) to (${g.to!.x}, ${g.to!.y})` : `${g.what}: double-click at (${g.from.x}, ${g.from.y})`);
+
+function followUpFailures(route: string, viewport: Viewport, row: DrawingRow): { failures: Failure[]; shots: Shot[]; followUps: Omit<NonNullable<DrawingResult['followUps']>, 'selection'> } {
+	const { journey } = row;
+	const gestures = journey?.followUps ?? [];
+	const failures: Failure[] = [];
+	const shots: Shot[] = [];
+	const notCompared: string[] = [];
+	let compared = 0;
+	gestures.forEach((g, i) => {
+		const sides = row.followed?.[i];
+		const [a, b] = sides?.olds ?? [];
+		const what = describeFollowUp(g);
+		const skip = (why: string) => void notCompared.push(`${what}: ${why}`);
+		if (!a || !b) return skip('the old page was run fewer than twice');
+		const broke = [a, b].find((s) => s.failed);
+		if (broke) return skip(`the old page: ${broke.failed}`);
+		if (a.unsettled || b.unsettled) return skip("the old page's canvas kept changing after it");
+		const oldChanged = share(diff(a.drawn!, a.after!));
+		if (!oldChanged && !a.stored) return skip('the old page does nothing');
+		if (diff(a.after!, b.after!).differing || !a.stored !== !b.stored) return skip('two old runs end differently');
+		compared++;
+		const check = `drawing: ${describeDrawing(journey!)}, then ${what}`;
+		const base = { route, dimension: 'behaviour' as const, check, viewport: viewport.name, hint: HINTS.drawingFollowUp };
+		const expected = `old: ${oldChanged ? `the gesture changes ${percent(oldChanged)} of the canvas` : 'the canvas stays'}${a.stored ? ', and the page stores it' : ''}, the same on two runs`;
+		const n = sides?.next;
+		if (!n || n.failed) return void failures.push({ ...base, expected, actual: `new: ${n?.failed ?? 'not run'}` });
+		const against = diff(a.after!, n.after!);
+		const shot = (): Shot => ({ label: check, viewport: viewport.name, old: a.after!, new: n.after!, ...(against.png ? { diff: against.png } : {}), regions: against.regions, ok: false });
+		const newChanged = diff(n.drawn!, n.after!).differing > 0;
+		const actual = !newChanged && !n.stored ? 'new: nothing happens: the canvas does not change and nothing is stored' : n.unsettled ? 'new: the canvas kept changing after it, where the old one held still' : against.differing || against.sizeMismatch ? `new: ${percent(share(against))} of the canvas differs from the old page's after the same gesture` : a.stored && !n.stored ? 'new: the canvas changes alike, but nothing is stored' : undefined;
+		if (!actual) return;
+		failures.push({ ...base, expected, actual });
+		shots.push(shot());
+	});
+	return { failures, shots, followUps: { gestures: gestures.length, compared, differs: failures.length, notCompared } };
 }
