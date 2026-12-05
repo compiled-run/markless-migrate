@@ -532,3 +532,34 @@ test("Radix Menubar takes its dir from the bar's data-mm-dir, the app's state, o
 	assert.equal(await active(page), 'View');
 	await page.close();
 });
+
+test('Radix ContextMenu: a touch held 700 ms in the trigger area opens the menu, as ContextMenuTrigger\'s long press does where no contextmenu event comes (iOS); a short tap or a held touch that moves does not', async () => {
+	const page = await open(
+		`<main><div data-slot="context-menu-trigger" data-state="closed" data-mm-key="ctx" style="position:fixed;left:0;top:0;width:600px;height:300px">Long press here</div></main>
+<div data-mm-layer="ctx" hidden data-radix-popper-content-wrapper style="position:fixed;left:40px;top:100px"><div data-slot="context-menu-content" role="menu" id="ctx-content" data-state="closed" tabindex="-1" data-radix-menu-content=""><div role="menuitem" tabindex="-1">Back</div><div role="menuitem" tabindex="-1">Reload</div></div></div>`,
+		['radix/context-menu'],
+	);
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+	// The page's own long press is what is under test: the emulated touch fires no contextmenu event of its own.
+	await page.evaluate(() => document.addEventListener('contextmenu', (e) => e.stopImmediatePropagation(), true));
+	const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 20, y = 20) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+	const shown = () => page.evaluate(() => !document.querySelector<HTMLElement>('[data-mm-layer="ctx"]')!.hidden);
+	await touch('touchStart');
+	await page.waitForTimeout(200);
+	await touch('touchEnd');
+	await page.waitForTimeout(700);
+	assert.equal(await shown(), false, 'a tap is no long press');
+	await touch('touchStart');
+	await page.waitForTimeout(100);
+	await touch('touchMove', 40, 60);
+	await page.waitForTimeout(800);
+	await touch('touchEnd');
+	assert.equal(await shown(), false, 'a touch that moves is a scroll, not a long press');
+	await touch('touchStart');
+	await page.waitForTimeout(800);
+	assert.equal(await shown(), true, 'held 700 ms, the menu opens while the finger is still down');
+	assert.equal(await page.locator('[data-slot="context-menu-trigger"]').getAttribute('data-state'), 'open');
+	await touch('touchEnd');
+	await page.close();
+});

@@ -888,3 +888,34 @@ test('choosing a Base UI select option drops data-placeholder from its trigger a
 	assert.equal(await marks(), 'true,true');
 	await page.close();
 });
+
+test("a Base UI context menu opens on one finger held 500 ms, as ContextMenuTrigger's long press does where no contextmenu event comes (iOS); a tap, or a finger that moves over 10 px first, opens nothing", async () => {
+	const page = await open(
+		`<main style="padding:20px"><div data-slot="context-menu-trigger" data-mm-key="ctx" style="width:600px;height:300px;border:1px dashed">Long press here</div></main>
+		<div data-base-ui-portal hidden data-mm-layer="ctx"><div role="presentation" style="position:absolute;left:0;top:0" data-closed><div tabindex="-1" role="menu" data-slot="context-menu-content" data-closed style="width:200px">${['Back', 'Forward', 'Reload'].map((t) => `<div role="menuitem" tabindex="-1" data-slot="context-menu-item">${t}</div>`).join('')}</div></div></div>`,
+		['base-ui/context-menu'],
+	);
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+	// The page's own long press is what is under test: the emulated touch fires no contextmenu event of its own.
+	await page.evaluate(() => document.addEventListener('contextmenu', (e) => e.stopImmediatePropagation(), true));
+	const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 60, y = 60) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+	const shown = () => page.evaluate(() => !document.querySelector<HTMLElement>('[data-mm-layer="ctx"]')!.hidden);
+	await touch('touchStart');
+	await page.waitForTimeout(150);
+	await touch('touchEnd');
+	await page.waitForTimeout(500);
+	assert.equal(await shown(), false, 'a tap is no long press');
+	await touch('touchStart');
+	await touch('touchMove', 80, 60);
+	await page.waitForTimeout(600);
+	await touch('touchEnd');
+	assert.equal(await shown(), false, 'a finger that moved 20 px is scrolling');
+	await touch('touchStart');
+	await touch('touchMove', 65, 64);
+	await page.waitForTimeout(600);
+	assert.equal(await shown(), true, 'held 500 ms with a few pixels of drift, the menu opens');
+	assert.equal(await page.locator('[data-slot="context-menu-trigger"]').getAttribute('data-popup-open'), '');
+	await touch('touchEnd');
+	await page.close();
+});
