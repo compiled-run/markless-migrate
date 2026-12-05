@@ -156,12 +156,22 @@ function refreshHover(ed: Editor, event: PointerEvent): void {
 	ed.interactive.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, clientX, clientY, altKey, shiftKey, ctrlKey, metaKey }));
 }
 
-/** componentDidUpdate's state rules: export follows the theme, and an empty scene shows the welcome screen again. */
+/** componentDidUpdate's state rules: export follows the theme, an empty scene shows the welcome screen again, deleted elements leave the selection. */
 function didUpdate(ed: Editor): void {
 	// The export dialog's dark mode choice (sessionExportThemeOverride) stands over the theme for the session.
 	const exportWithDarkMode = (ed.host.sessionExportThemeOverride ?? ed.state.theme) === ed.e.THEME.DARK;
 	if (ed.state.exportWithDarkMode !== exportWithDarkMode) setState(ed, { exportWithDarkMode });
 	if (!ed.state.showWelcomeScreen && !ed.scene.getElementsIncludingDeleted().length) setState(ed, { showWelcomeScreen: true });
+	// The selection holds only elements that are there: deleted ones leave it (an undo that removes a selected element).
+	const stale = Object.keys(ed.state.selectedElementIds).filter((id) => {
+		const element = ed.scene.getElement(id);
+		return !element || element.isDeleted;
+	});
+	if (stale.length) {
+		const next = { ...ed.state.selectedElementIds };
+		for (const id of stale) delete next[id];
+		setState(ed, { selectedElementIds: ed.e.makeNextSelectedElementIds(next, ed.state) });
+	}
 	// handleInteractionStateChange: entering view mode ends what was going on (terminateActiveInteraction), leaving it clears the selection.
 	const viewMode = ed.state.viewModeEnabled === true;
 	if (viewMode !== (ed.viewMode ?? false)) {
