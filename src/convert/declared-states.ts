@@ -255,7 +255,8 @@ async function inPopover(page: Page, indexes: readonly number[]): Promise<(Depen
 }
 
 /** How many elements of the document show each dependent's markup exactly, its tag from its signature. */
-async function showing(page: Page, dependents: readonly { readonly sig: string; readonly state: DependentState }[]): Promise<number[]> {
+/** How many elements show each state; `attrs`: by their attributes alone, for a state that changed no element's content. */
+async function showing(page: Page, dependents: readonly { readonly sig: string; readonly state: DependentState; readonly attrs?: boolean }[]): Promise<number[]> {
 	return page.evaluate((dependents) => {
 		const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 		const value = (n: Element, a: Attr) => (a.name === 'style' && n instanceof HTMLElement ? n.style.cssText : a.value);
@@ -266,9 +267,9 @@ async function showing(page: Page, dependents: readonly { readonly sig: string; 
 			const list = [...n.attributes].sort((a, b) => (a.name < b.name ? -1 : 1)).map((a) => ` ${a.name}="${value(n, a).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).join('');
 			return /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/.test(tag) ? `<${tag}${list}>` : `<${tag}${list}>${[...n.childNodes].map(canon).join('')}</${tag}>`;
 		};
-		return dependents.map(({ sig, state }) => {
+		return dependents.map(({ sig, state, attrs: only }) => {
 			const attrs = JSON.stringify(Object.entries(state.attrs).sort(([a], [b]) => (a < b ? -1 : 1)));
-			return [...document.body.getElementsByTagName(sig.slice(0, sig.indexOf('|')))].filter((el) => !el.closest('template') && JSON.stringify([...el.attributes].map((a) => [a.name, value(el, a)]).sort(([a], [b]) => (a! < b! ? -1 : 1))) === attrs && [...el.childNodes].map(canon).join('') === state.inner).length;
+			return [...document.body.getElementsByTagName(sig.slice(0, sig.indexOf('|')))].filter((el) => !el.closest('template') && JSON.stringify([...el.attributes].map((a) => [a.name, value(el, a)]).sort(([a], [b]) => (a! < b! ? -1 : 1))) === attrs && (only || [...el.childNodes].map(canon).join('') === state.inner)).length;
 		});
 	}, dependents);
 }
@@ -278,7 +279,11 @@ async function showing(page: Page, dependents: readonly { readonly sig: string; 
  * the page shows what the state changed than on a load without them, for every element it changed.
  */
 async function keptInBrowser(page: Page, url: string, dependents: readonly Dependent[]): Promise<boolean> {
-	const changed = dependents.filter((d) => !d.inside && !d.inLayer && JSON.stringify(d.states.on) !== JSON.stringify(d.states.off)).map((d) => ({ sig: d.sig, state: d.states.on! }));
+	// An element whose attributes alone the state changed (a page the dismissed dialog marked hidden) is read by them alone:
+	// what it holds may differ on a return visit for reasons of its own.
+	const changed = dependents
+		.filter((d) => !d.inside && !d.inLayer && JSON.stringify(d.states.on) !== JSON.stringify(d.states.off))
+		.map((d) => ({ sig: d.sig, state: d.states.on!, attrs: d.states.on!.inner === d.states.off?.inner && !d.states.on!.held && !d.states.off?.held }));
 	if (!changed.length || changed.length !== dependents.length) return false;
 	const settle = async () => {
 		await loadPage(page, url);
@@ -300,7 +305,7 @@ async function keptInBrowser(page: Page, url: string, dependents: readonly Depen
 }
 
 // The declarations are part of the key: a state declared anew is captured anew.
-const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:2:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
+const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:3:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
 
 /** The viewport a declared state is replayed at. */
 export const viewportOf = (state: Pick<DeclaredState, 'viewport'>): Viewport => VIEWPORTS.find((v) => v.name === state.viewport) ?? VIEWPORTS.find((v) => !v.isMobile)!;
