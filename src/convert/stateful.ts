@@ -412,7 +412,8 @@ export class CheckablePlan {
 }
 
 /**
- * States the site declares (declared-states.ts) on Markless state: a state() per declared state, set by the `mmstate`
+ * States the site declares (declared-states.ts) on Markless state: a state() per declared state (a storage() cell for one the
+ * old page keeps in the browser, and both for one it keeps in part, each element on the one that matches it), set by the `mmstate`
  * event a part dispatches inside the page root (`detail: { name, on }`). What the state changed on an element is bound
  * to it as a toggle's dependent is, and what it added at the end of the body is written after the page root, shown in it.
  */
@@ -472,7 +473,7 @@ export class DeclaredStatePlan {
 	private readonly named = new Map<string, Map<string, string>>();
 
 	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number, viewport?: string) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined, inserted: (html: string) => string = emit, holders: readonly { readonly sig: string; readonly nth: number; readonly viewport?: string | undefined }[] = [], shared: (el: Element, before: Node | null, html: string, when: string) => boolean = () => false): number {
-		const named: { name: string; v: string; kept: boolean }[] = [];
+		const named: { name: string; v: string; kept: boolean; stored?: string }[] = [];
 		const declare: string[] = [];
 		const vars = this.names(route, states);
 		const attrArms = new Map<Element, Map<string, { base: string | undefined; arms: [string, string | undefined][] }>>();
@@ -489,12 +490,19 @@ export class DeclaredStatePlan {
 			}
 			const v = vars.get(state.name)!;
 			const kept = state.saved === true && this.canStore;
-			named.push({ name: state.name, v, kept });
-			if (kept) (this.stored.get(route) ?? this.stored.set(route, []).get(route)!).push(state.name);
+			// Kept in part: what a reload restores answers to a storage() cell (`stored`), the rest to the plain state(false) `v`.
+			const partly = !kept && this.canStore && state.savedDependents?.length ? new Set(state.savedDependents) : undefined;
+			const stored = partly ? `${v}k` : undefined;
+			named.push({ name: state.name, v, kept, ...(stored ? { stored } : {}) });
+			if (kept || stored) (this.stored.get(route) ?? this.stored.set(route, []).get(route)!).push(state.name);
 			declare.push(kept ? `let ${v} = storage(${lit(storedKey(state.name))}, '');` : `let ${v} = state(false);`);
-			const when = (s: string) => (s === 'on' ? v : `!${v}`);
-			for (const d of state.dependents) {
+			if (stored) declare.push(`let ${stored} = storage(${lit(storedKey(state.name))}, '');`);
+			for (const [i, d] of state.dependents.entries()) {
 				if (d.inside || d.inLayer) continue;
+				const own = stored && partly!.has(i);
+				const dv = own ? stored : v;
+				const dKept = kept || !!own;
+				const when = (s: string) => (s === 'on' ? dv : `!${dv}`);
 				const el = locate(d.sig, d.nth, state.viewport);
 				if (!el) {
 					this.notes.push(`${route}: "${state.name}" changed ${d.sig}#${d.nth}, which is not on the converted page`);
@@ -509,15 +517,15 @@ export class DeclaredStatePlan {
 						this.notes.push(`${route}: "${state.name}" sets ${a} on ${d.sig}#${d.nth}, which another state already binds`);
 						continue;
 					}
-					const own = attrArms.get(el) ?? attrArms.set(el, new Map()).get(el)!;
-					const arm = own.get(a) ?? own.set(a, { base: off.attrs[a], arms: [] }).get(a)!;
-					arm.arms.push([v, on.attrs[a]]);
+					const arms = attrArms.get(el) ?? attrArms.set(el, new Map()).get(el)!;
+					const arm = arms.get(a) ?? arms.set(a, { base: off.attrs[a], arms: [] }).get(a)!;
+					arm.arms.push([dv, on.attrs[a]]);
 				}
 				const held = d.loaded ? heldContent(el, d.loaded, entries, when) : undefined;
 				if (held && held !== 'text') {
 					for (const [kid, test] of held.kids) {
 						touch(kid, { declare, when: test });
-						if (kept && test === when('off')) (unless.get(kid) ?? unless.set(kid, []).get(kid)!).push(state.name);
+						if (dKept && test === when('off')) (unless.get(kid) ?? unless.set(kid, []).get(kid)!).push(state.name);
 					}
 					for (const r of held.runs) if (!shared(el, r.before, r.html, r.when)) this.runs.add(el, r.before, r.html, r.when, inserted);
 					touch(el, { declare });
@@ -529,7 +537,7 @@ export class DeclaredStatePlan {
 						continue;
 					}
 					const arm = innerArms.get(el) ?? innerArms.set(el, { base: off.inner, arms: [] }).get(el)!;
-					arm.arms.push([v, on.inner]);
+					arm.arms.push([dv, on.inner]);
 				}
 			}
 			for (const html of state.layers) (this.layers.get(route) ?? this.layers.set(route, []).get(route)!).push({ when: v, html });
@@ -547,10 +555,10 @@ export class DeclaredStatePlan {
 		const variantOf = new Map(states.map((s) => [s.name, s.variant] as const));
 		// Names are unique across declarations and variants, so a declaration's name keys its variants as a plain state's keys it.
 		const sets = new Map<string, { variants: boolean; arms: string[] }>();
-		for (const { name, v, kept } of named) {
+		for (const { name, v, kept, stored } of named) {
 			const of = variantOf.get(name);
 			const at = of?.of ?? name;
-			(sets.get(at) ?? sets.set(at, { variants: of !== undefined, arms: [] }).get(at)!).arms.push(of ? `${v} = on && variant === ${of.key === undefined ? 'undefined' : lit(of.key)};` : `${v} = ${kept ? "on ? '1' : ''" : 'on'};`);
+			(sets.get(at) ?? sets.set(at, { variants: of !== undefined, arms: [] }).get(at)!).arms.push(of ? `${v} = on && variant === ${of.key === undefined ? 'undefined' : lit(of.key)};` : stored ? `{ ${stored} = on ? '1' : ''; ${v} = on; }` : `${v} = ${kept ? "on ? '1' : ''" : 'on'};`);
 		}
 		const set = ([name, { variants, arms }]: [string, { variants: boolean; arms: string[] }]) => (variants ? `if (name === ${lit(name)}) { ${arms.join(' ')} }` : `if (name === ${lit(name)}) ${arms[0]}`);
 		const detail = [...sets.values()].some((s) => s.variants) ? ['{ name, on, variant }', '{ name: string; on: boolean; variant?: string }'] : ['{ name, on }', '{ name: string; on: boolean }'];
