@@ -84,7 +84,12 @@ afresh at each width instead; one that shows its phone markup only on a phone de
 come back, gets no copies. Each copy's top element is marked with the media query it is shown under
 (`data-mm-media="(min-width: 600px)"` on the desktop one, `data-mm-media="(max-width: 599.98px)"` on the phone one,
 written where the phone page mounted it), and the page's stylesheet hides each one where its query does not apply, so
-the first paint is right with no script and a resize shows the other. Ids in the phone copy that the page holds too
+the first paint is right with no script and a resize shows the other. A class only one width gives an element both
+widths show (a root's phone class) is no copy either: the element keeps its desktop classes and names the phone's own in
+`data-mm-phone-class` and the desktop's own in `data-mm-desktop-class`, and every shipped stylesheet's rule naming such a
+class is written for both widths in its place and with its specificity, so each width has its look from the first paint:
+the desktop's class stops matching that element below the breakpoint (`:not(:where(...))`, with the rule following under
+the desktop's query), and the phone's class matches it through its mark under the phone's. Ids in the phone copy that the page holds too
 get a `-mobile` suffix, with the copy's own references (`for`, `aria-*`, `href="#..."`) following. The controls of a
 phone copy are used at the phone's width, as the desktop's are at its own: what each opens (a layer marked
 `data-mm-viewport="mobile"`) and each toggle's states are recorded there, and bound on the copy's own element. A copy's
