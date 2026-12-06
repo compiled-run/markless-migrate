@@ -3,8 +3,8 @@
 //   node scripts/original-dataset.ts upload <dir> --tag <tag>
 //       one asset per route bucket (its tables and blobs), one for the site-wide tables, then the manifest last: the commit point
 //   node scripts/original-dataset.ts download --tag <tag> --targets <file> --out <dir> [--name <dataset>]
-//       the manifest, the site-wide tables and the buckets of the targets' routes only, of the dataset holding most of them;
-//       none written when no dataset holds any
+//       the manifest, the site-wide tables and the buckets of the targets' routes only, from the dataset holding most of them
+//       and each later one holding routes it lacks, read as one; none written when no dataset holds any
 //   node scripts/original-dataset.ts name <dir>
 //       the dataset's asset prefix: dataset-<producer versions>-<conditions>
 import { execFileSync } from 'node:child_process';
@@ -15,6 +15,7 @@ import { parseArgs } from 'node:util';
 import { digest } from '../src/data/codec.ts';
 import { bucketOf, SITE_TABLES, TABLES, type Manifest } from '../src/data/original/dataset.ts';
 import { readLock } from '../src/data/original/lock.ts';
+import { mergeDatasets } from '../src/data/original/merge.ts';
 import { blobsDir, tableFile } from '../src/data/original/store.ts';
 
 const [command, ...args] = process.argv.slice(2);
@@ -78,40 +79,51 @@ if (command === 'name') {
 	const routes = (JSON.parse(readFileSync(resolve(values.targets), 'utf8')) as { routes: string[] }).routes;
 	const manifests = join(out, '.manifests');
 	mkdirSync(manifests, { recursive: true });
-	// The dataset of this checker's producer versions that holds the most routes asked for; of several, the smallest. A route none holds is observed live by the check.
-	const covering = candidates
-		.map((name) => {
-			gh('release', 'download', values.tag!, '-p', `${name}-manifest.json`, '-D', manifests, '--clobber');
-			const manifest = JSON.parse(readFileSync(join(manifests, `${name}-manifest.json`), 'utf8')) as Manifest;
-			const held = new Set(manifest.routes);
-			return { name, manifest, holds: routes.filter((r) => held.has(r)).length };
-		})
-		.filter((c) => c.holds > 0)
-		.sort((a, b) => b.holds - a.holds || a.manifest.routes.length - b.manifest.routes.length);
-	if (!covering.length) {
+	// The datasets of this checker's producer versions and one set of conditions that hold the routes asked for: the one holding
+	// most first, then each that holds routes the ones before lack (a later production of the routes a check found missing).
+	const all = candidates.map((name) => {
+		gh('release', 'download', values.tag!, '-p', `${name}-manifest.json`, '-D', manifests, '--clobber');
+		return { name, manifest: JSON.parse(readFileSync(join(manifests, `${name}-manifest.json`), 'utf8')) as Manifest };
+	});
+	const holds = (m: Manifest, among: ReadonlySet<string>) => m.routes.filter((r) => among.has(r)).length;
+	const asked = new Set(routes);
+	const best = all.filter((c) => holds(c.manifest, asked) > 0).sort((a, b) => holds(b.manifest, asked) - holds(a.manifest, asked) || a.manifest.routes.length - b.manifest.routes.length)[0];
+	if (!best) {
 		rmSync(manifests, { recursive: true, force: true });
 		process.stdout.write(`${values.tag} holds no dataset of this checker's producer versions (${wanted}) with any of the ${routes.length} routes asked for; it holds ${names.join(', ') || 'none'}\n`);
 		process.exit(0);
 	}
-	const name = covering[0]!.name;
-	execFileSync('mv', [join(manifests, `${name}-manifest.json`), join(out, 'manifest.json')]);
-	rmSync(manifests, { recursive: true, force: true });
-	const manifest = manifestOf(out);
-	const held = new Set(TABLES.flatMap((t) => manifest.tables[t].buckets));
-	const buckets = [...new Set(routes.map(bucketOf))].filter((b) => held.has(b));
-	const patterns = [...buckets.map((b) => `${name}-bucket-${pad(b)}.tar.zst`), `${name}-site.tar.zst`];
-	const stage = join(out, '.download');
-	mkdirSync(stage, { recursive: true });
-	for (const p of patterns) {
-		try {
-			gh('release', 'download', values.tag, '-p', p, '-D', stage, '--clobber');
-		} catch (error) {
-			if (!p.endsWith('-site.tar.zst')) throw error;
-		}
+	const chosen = [best];
+	const left = new Set(routes.filter((r) => !best.manifest.routes.includes(r)));
+	for (const c of all.filter((c) => c !== best && c.manifest.conditionsId === best.manifest.conditionsId).sort((a, b) => holds(b.manifest, left) - holds(a.manifest, left))) {
+		if (!holds(c.manifest, left)) continue;
+		chosen.push(c);
+		for (const r of c.manifest.routes) left.delete(r);
 	}
-	for (const f of readdirSync(stage)) unpack(join(stage, f), out);
+	const stage = join(out, '.download');
+	const dirs: string[] = [];
+	for (const { name, manifest } of chosen) {
+		const dir = join(stage, name);
+		const parts = join(dir, '.parts');
+		mkdirSync(parts, { recursive: true });
+		execFileSync('cp', [join(manifests, `${name}-manifest.json`), join(dir, 'manifest.json')]);
+		const held = new Set(TABLES.flatMap((t) => manifest.tables[t].buckets));
+		const buckets = [...new Set(routes.filter((r) => manifest.routes.includes(r)).map(bucketOf))].filter((b) => held.has(b));
+		for (const p of [...buckets.map((b) => `${name}-bucket-${pad(b)}.tar.zst`), `${name}-site.tar.zst`]) {
+			try {
+				gh('release', 'download', values.tag, '-p', p, '-D', parts, '--clobber');
+			} catch (error) {
+				if (!p.endsWith('-site.tar.zst')) throw error;
+			}
+		}
+		for (const f of readdirSync(parts)) unpack(join(parts, f), dir);
+		rmSync(parts, { recursive: true, force: true });
+		dirs.push(dir);
+	}
+	rmSync(manifests, { recursive: true, force: true });
+	const got = await mergeDatasets(dirs, out, routes);
 	rmSync(stage, { recursive: true, force: true });
-	process.stdout.write(`downloaded ${name}: ${buckets.length} of ${held.size} buckets, holding ${covering[0]!.holds} of the ${routes.length} routes asked for\n`);
+	process.stdout.write(`downloaded ${chosen.map((c) => c.name).join(' + ')}: ${got.length} of the ${routes.length} routes asked for\n`);
 } else {
 	process.stderr.write('usage: original-dataset.ts upload <dir> --tag <tag> | download --tag <tag> --targets <file> --out <dir> [--name <dataset>] | name <dir>\n');
 	process.exit(2);
