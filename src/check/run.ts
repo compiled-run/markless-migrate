@@ -16,7 +16,7 @@ import { checkEmbeds, type EmbedCheckOptions } from '../embed/check.ts';
 import { matchRoute } from '../source/pattern.ts';
 import { isSwitched } from '../switch/state.ts';
 import type { Status } from '../status.ts';
-import type { Accept } from './accepted.ts';
+import { acceptedRoute, type Accept } from './accepted.ts';
 import { joinRounds, plannedLoad, readParts, readPlan, sliceJourneys, SliceDone, writePart, writePlan, type Slicing } from './journey-slices.ts';
 import { journeysFile, journeysJson, RouteArtifacts, SHOTS_DIR, shotName, type Png } from './artifacts.ts';
 import type { AutomaticRule } from './automatic.ts';
@@ -1035,7 +1035,7 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 				if (observed) await observed.route(key, [...(failures.length ? [observed.row({ stage: 'data', req: '', value: failures })] : []), ...log.rows]);
 				const checkedAs = routeOutcome(groupOf, done, role, failures);
 				const kept = artifacts ? await artifacts.keep(checkedAs) : checkedAs;
-				await progress?.write(route, role, kept);
+				await progress?.write(route, role, kept, acceptedRoute(kept, { old: options.oldOrigin, new: options.newOrigin }, startedAt, header.accepted, header.automaticOff));
 				await options.onRoute?.(kept);
 				return kept;
 			});
