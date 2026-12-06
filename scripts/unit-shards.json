@@ -233,6 +233,7 @@
 		"test/qwik-floating-capture.test.ts": {"shard":2,"seconds":3},
 		"test/qwik-served-output.test.ts": {"shard":1,"seconds":1},
 		"test/qwik-ui-parts.test.ts": {"shard":2,"seconds":5},
+		"test/replay-last-timers.test.ts": {"shard":4,"seconds":30},
 		"test/rac-calendar.test.ts": {"shard":2,"seconds":1},
 		"test/rac-submenus-capture.test.ts": {"shard":4,"seconds":4},
 		"test/rac-text.test.ts": {"shard":3,"seconds":1},
