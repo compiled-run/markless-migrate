@@ -438,9 +438,15 @@ test("a closed Base UI select's backdrop goes inert at once and away once the li
 	await page.close();
 });
 
+// A tapped select is placed on its side (SelectPositioner turns alignItemWithTrigger off for touch), so the stub places
+// it below its anchor as Floating UI would, rather than at the page's corner over the trigger.
+const BELOW_STUB = `export const computePosition = async (anchor, floating, o) => { const r = anchor.getBoundingClientRect(); return { x: r.left, y: r.bottom, placement: o.placement, middlewareData: {} }; };
+export const autoUpdate = () => () => {};
+export const arrow = () => ({}), flip = () => ({}), hide = () => ({}), limitShift = () => ({}), offset = () => ({}), shift = () => ({}), size = () => ({});`;
+
 test('a tap opens an item-aligned Base UI select and leaves it open on the chosen value, as SelectRoot opens on the mousedown that follows the touch, after the tap has hit the trigger', async () => {
 	const chosen = select.replace('<span data-slot="select-value">Select a fruit', '<span data-slot="select-value">Banana').replace('aria-selected="false" tabindex="-1" data-slot="select-item"><div>Banana', 'aria-selected="true" tabindex="-1" data-slot="select-item"><div>Banana');
-	const page = await open(chosen, ['base-ui/select'], {}, FLOATING_STUB, true);
+	const page = await open(chosen, ['base-ui/select'], {}, BELOW_STUB, true);
 	await withValue(page);
 	await page.locator('#base').tap();
 	await settled(page);
@@ -934,4 +940,22 @@ test("an open Base UI menu or select marks what lies outside it with data-base-u
 		assert.equal(await marks(), before, `${trigger}: closing clears the marks`);
 		await page.close();
 	}
+});
+
+test("a Base UI select opened by a tap is placed on its positioner's side, not over the trigger, as SelectPositioner turns alignItemWithTrigger off for touch; opened by mouse afterwards it aligns over the trigger again", async () => {
+	const page = await open(select.replace('data-side="none" data-align="center" role="presentation"', 'data-side="none" data-align="center" data-mm-side="bottom" data-mm-align="center" role="presentation"'), ['base-ui/select'], {}, FLOATING_STUB, true);
+	const sides = () => page.evaluate(() => [...document.querySelectorAll('[data-mm-layer="base"] [data-side]')].map((e) => e.getAttribute('data-side')).join(','));
+	await page.tap('#base');
+	await settled(page);
+	assert.equal(await page.locator('#base').getAttribute('aria-expanded'), 'true');
+	assert.equal(await page.evaluate(() => (window as unknown as { asked?: string }).asked), 'bottom', 'placed below its trigger');
+	assert.equal(await sides(), 'bottom,bottom', 'the side it is placed on is rendered');
+	await page.keyboard.press('Escape');
+	await page.waitForTimeout(300);
+	assert.equal(await sides(), 'none,none', 'closed, it is set to align over the trigger again');
+	await page.click('#base');
+	await settled(page);
+	assert.equal(await page.locator('#base').getAttribute('aria-expanded'), 'true');
+	assert.equal(await sides(), 'none,none', 'opened by mouse, it aligns over the trigger');
+	await page.close();
 });
