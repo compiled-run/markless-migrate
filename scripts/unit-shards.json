@@ -341,6 +341,7 @@
 		"test/use-settle.test.ts": {"shard":1,"seconds":10},
 		"test/vite-dev-page-script-imports.test.ts": {"shard":4,"seconds":1},
 		"test/waste.test.ts": {"shard":5,"seconds":1},
-		"test/weight-compare.test.ts": {"shard":1,"seconds":1}
+		"test/weight-compare.test.ts": {"shard":1,"seconds":1},
+		"test/step-page-state.test.ts": {"shard":4,"seconds":10}
 	}
 }
