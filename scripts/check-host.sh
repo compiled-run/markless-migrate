@@ -171,7 +171,7 @@ case "$cmd" in
 		done
 		;;
 	clean)
-		"$0" stop "$RUN"
+		bash "$0" stop "$RUN"
 		rm -rf "$RUN"
 		;;
 	*) echo "usage: check-host.sh prepare|serve|job|stop|clean <run dir> ..." >&2; exit 2 ;;
