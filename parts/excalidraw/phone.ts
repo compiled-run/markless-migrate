@@ -123,6 +123,8 @@ export function showPhone(ed: Editor): void {
 		const on = type === current;
 		// A group whose declared state holds the compact panel keeps the page's own choice off it, so the panel is not written twice.
 		button.dispatchEvent(new CustomEvent('mmset', { detail: on && (!GROUPS[testid] || testid === 'toolbar-selection') }));
+		// The page keeps the selection popover the choice's tap opens in a state of its own: told whether it is open.
+		if (testid === 'toolbar-selection') button.dispatchEvent(new CustomEvent('mmopened', { detail: shown && open.get(ed) === testid }));
 		button.setAttribute('aria-pressed', String(on));
 		button.classList.toggle('ToolIcon--checked', on);
 		if (!GROUPS[testid]) continue;
@@ -130,15 +132,5 @@ export function showPhone(ed: Editor): void {
 		const label = title.charAt(0).toUpperCase() + title.slice(1);
 		button.setAttribute('title', label);
 		button.setAttribute('aria-label', label);
-	}
-	for (const [testid, group] of Object.entries(GROUPS)) {
-		// The selection popover is written twice (the toolbar's choice and the declared state): one shows.
-		let shownOne = false;
-		for (const popover of root.querySelectorAll<HTMLElement>(POPOVER)) {
-			if (!group.options.every((option) => popover.querySelector(`button[data-testid="toolbar-${option}"]`))) continue;
-			const wrapper = popover.closest<HTMLElement>('[data-radix-popper-content-wrapper]') ?? popover;
-			wrapper.hidden = shownOne || open.get(ed) !== testid;
-			shownOne ||= !wrapper.hidden;
-		}
 	}
 }
