@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { after, before, test } from 'node:test';
+import { chromium, type Browser } from 'playwright';
+import { LAUNCH } from '../src/check/browser.ts';
+import { engineRows } from '../src/check/engines.ts';
+import { runCheck } from '../src/check/run.ts';
+import { VIEWPORTS, type Failure } from '../src/check/types.ts';
+
+// A page with a button that shows a note, and a phone menu. `chromiumOnly` is a port whose button shows the note only in
+// Chromium (its handler reads the user agent), as a port relying on one engine's behaviour would.
+const page = (chromiumOnly: boolean) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Site</title><style>
+body{margin:0;font:16px sans-serif} header{display:flex;gap:16px;padding:12px} #toggle{display:none}
+@media (max-width: 700px) { #toggle{display:block} }
+[role=menu]{position:fixed;top:60px;left:20px;width:200px;background:#fff;border:1px solid #888;padding:8px}
+</style></head><body><header><a href="/">Home</a><button id="toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">Menu</button></header>
+<div role="menu" id="menu" aria-label="Site" hidden><a role="menuitem" href="/">Home</a></div>
+<main><h1>Home</h1><button id="show" type="button">Show details</button><p id="note" hidden>Opening hours are nine to five.</p></main>
+<script>
+document.getElementById('show').onclick = () => { ${chromiumOnly ? "if (!navigator.userAgent.includes('Chrome')) return; " : ''}document.getElementById('note').hidden = false; };
+toggle.onclick = () => { menu.hidden = false; toggle.setAttribute('aria-expanded', 'true'); };
+</script></body></html>`;
+
+let browser: Browser;
+const servers: Server[] = [];
+before(async () => {
+	browser = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: [...LAUNCH.ignoreDefaultArgs] });
+});
+after(async () => {
+	await browser?.close();
+	for (const s of servers) {
+		s.closeAllConnections();
+		s.close();
+	}
+});
+
+function serve(html: string): Promise<string> {
+	const server = createServer((req, res) => {
+		if (new URL(req.url ?? '/', 'http://x').pathname !== '/') return void res.writeHead(404, { 'content-type': 'text/html' }).end('<!doctype html><title>Not found</title><h1>Not found</h1>');
+		res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(html);
+	});
+	servers.push(server);
+	return new Promise((done) => server.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));
+}
+
+const about = (f: Failure) => !f.accepted && f.check.includes('Show details');
+
+test('a click the port answers only in Chromium is red in Firefox and in WebKit, each row naming its engine, and a stage an engine cannot run is listed as not run there with why', async () => {
+	const [a, b] = await Promise.all([serve(page(false)), serve(page(true))]);
+	const report = await runCheck({ oldOrigin: a, newOrigin: b, routes: ['/'], viewports: VIEWPORTS, browser, concurrency: 1, touch: { profiles: ['android'] }, behaviourEngines: ['firefox', 'webkit'] });
+	const route = report.routes[0]!;
+	const red = route.failures.filter(about);
+	const lines = route.failures.map((f) => `${f.engine ?? '-'} | ${f.check}: ${f.actual}`);
+	assert.ok(red.some((f) => f.engine === 'Firefox' && f.check.startsWith('in Firefox: ')), JSON.stringify(lines));
+	assert.ok(red.some((f) => f.engine === 'WebKit' && f.check.startsWith('in WebKit: ')), JSON.stringify(lines));
+	// Chromium's port answers the click as its original does.
+	assert.ok(!red.some((f) => f.engine === undefined), JSON.stringify(lines));
+	const rows = route.engines ?? [];
+	assert.ok(rows.some((r) => r.engine === 'Firefox' && r.stage === 'journeys' && !r.notRun), JSON.stringify(rows));
+	assert.ok(rows.some((r) => r.engine === 'WebKit' && r.stage === 'journeys' && !r.notRun), JSON.stringify(rows));
+	assert.ok(rows.some((r) => r.engine === 'WebKit' && r.stage === 'menus' && r.viewport === 'mobile' && !r.notRun), JSON.stringify(rows));
+	const notRun = rows.find((r) => r.engine === 'Firefox' && r.stage === 'menus' && r.viewport === 'mobile');
+	assert.ok(notRun?.notRun, JSON.stringify(rows));
+	assert.match(notRun.notRun, /Firefox/);
+});
+
+test('an identical port is green in every engine', async () => {
+	const [a, b] = await Promise.all([serve(page(false)), serve(page(false))]);
+	const report = await runCheck({ oldOrigin: a, newOrigin: b, routes: ['/'], viewports: VIEWPORTS, browser, concurrency: 1, touch: { profiles: ['android'] }, behaviourEngines: ['firefox', 'webkit'] });
+	const route = report.routes[0]!;
+	assert.deepEqual(route.failures.filter((f) => !f.accepted && f.engine).map((f) => `${f.check}: ${f.actual}`), []);
+});
+
+test('the engine rows say which behaviour stages ran in each engine and which could not, from the stages the route ran', () => {
+	const rows = engineRows(['firefox', 'webkit'], { journeys: ['desktop'], menus: ['desktop', 'mobile'], shortcuts: ['desktop'] }, [{ name: 'desktop', isMobile: false }, { name: 'mobile', isMobile: true }]);
+	assert.deepEqual(
+		rows.map((r) => `${r.engine} ${r.stage} ${r.viewport}${r.notRun ? ' not run' : ''}`),
+		['Firefox journeys desktop', 'Firefox menus desktop', 'Firefox menus mobile not run', 'Firefox shortcuts desktop', 'WebKit journeys desktop', 'WebKit menus desktop', 'WebKit menus mobile', 'WebKit shortcuts desktop'],
+	);
+	// A check whose first width is a phone explores it there: Firefox cannot, and says so.
+	assert.ok(engineRows(['firefox'], { journeys: ['mobile'] }, [{ name: 'mobile', isMobile: true }])[0]!.notRun);
+});

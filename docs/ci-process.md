@@ -6,6 +6,8 @@ CI is green on `main` or the next push to `main` is the fix. A failing check is 
 
 `check` measures the slow network in Chromium, Firefox and WebKit by default. Every workflow job that runs `check` installs all three (`.github/actions/setup` with `browsers: chromium firefox webkit`), and with `CI` set, `check` exits 2 before checking anything if one of them is missing. `--slow-network-browser` narrows the browsers on purpose.
 
+Each check shard (`SHARD_CHECK` in `src/check/ci-settings.ts`) also runs the behaviour stages (journeys, the drawing gesture, menus, shortcuts) in Firefox and WebKit with `--behaviour-engine firefox --behaviour-engine webkit`: each engine's port is compared with the same engine's original, every row names its engine, and a stage an engine cannot run (Firefox emulates no phone, so no menu is tapped at a phone width in it) is listed in the route's report as not run there, with why.
+
 ## Quarantine
 
 A nondeterministic failure whose cause is not fixed yet is listed here with its evidence, an owner and an expiry date at most two weeks out. The test keeps running. A red run of a listed test may be rerun once, and the rerun is noted on the PR. A listed failure in any other test, or a second red on rerun, is treated as a real failure. On the expiry date the entry is either fixed or reviewed and renewed with what was learned.

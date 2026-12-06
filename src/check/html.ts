@@ -218,6 +218,15 @@ function coverage(r: RouteResult): string {
 	return `<details class="states coverage"${missing ? ' open' : ''}><summary>Interactive elements exercised: ${c.exercised} of ${c.total}${missing ? `, <strong>${missing} not exercised</strong>` : ''}${c.skipped ? `, ${c.skipped} keyboard journeys left out for the budget` : ''}${c.sequencesSkipped ? `, ${c.sequencesSkipped} repeated-use sequences left out for the budget` : ''}</summary><ul>${[...c.elements].sort((a, b) => Number(Boolean(a.by || a.shared)) - Number(Boolean(b.by || b.shared))).map(item).join('')}</ul></details>`;
 }
 
+/** Each behaviour stage in each engine besides Chromium: run, or not run there and why. */
+function engines(r: RouteResult): string {
+	const rows = r.engines ?? [];
+	if (!rows.length) return '';
+	const notRun = rows.filter((x) => x.notRun);
+	const line = (x: (typeof rows)[number]) => `<li>${esc(x.engine)}: ${esc(x.stage)} at ${esc(x.viewport)}${x.notRun ? ` not run: ${esc(x.notRun)}` : ''}</li>`;
+	return `<details class="states"><summary>Behaviour in other engines: ${rows.length - notRun.length} stages run${notRun.length ? `, ${notRun.length} not run` : ''}</summary><ul>${rows.map(line).join('')}</ul></details>`;
+}
+
 function failedJourneys(r: RouteResult): number {
 	return journeyNames(r).filter((name) => r.failures.some((f) => f.check.startsWith(name))).length;
 }
@@ -272,6 +281,7 @@ ${network(r)}
 ${noise(r)}
 ${writes(r)}
 ${coverage(r)}
+${engines(r)}
 ${timings(r)}
 ${pageLoad(r)}
 ${firstClickWaste(r)}

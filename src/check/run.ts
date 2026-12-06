@@ -22,6 +22,7 @@ import { journeysFile, journeysJson, RouteArtifacts, SHOTS_DIR, shotName, type P
 import type { AutomaticRule } from './automatic.ts';
 import { accessFailures, compareLogin, loginRoutes, saveState, saysDenied, signIn, type AuthConfig, type RoleSpec } from './auth.ts';
 import { detectChallenge } from './blocked.ts';
+import { ENGINE_NAMES, ENGINES, type Engine } from './engines.ts';
 import { adoptAnswers, DEFINITE, defaultEnv, isLoopback, LAUNCH, offerAnswers, probeWall, pushRecording, resetSharedAnswers, shareAnswers, storedAnswers, tagHeaders, type SideEnv, type StorageState, type StoredAnswer, type WallHit } from './browser.ts';
 import { checkBusyCpu, type BusyCpuOptions } from './busy-cpu.ts';
 import { closedOnExit } from './close-on-exit.ts';
@@ -154,6 +155,8 @@ export interface CheckOptions {
 	readonly shortcuts?: boolean;
 	/** Tap every control a desktop journey clicked with a finger, on an iPhone in WebKit and an Android phone in Chromium, old and new. */
 	readonly touch?: TouchOptions;
+	/** The behaviour stages (journeys, the drawing gesture, menus, shortcuts) again in these engines, each engine's port against the same engine's original. */
+	readonly behaviourEngines?: readonly Engine[];
 	/** Every route the plan lists and the source's route patterns: a page the original serves that a checked page links to, or its journeys reach, and that this does not list, is red. */
 	readonly inventory?: InventoryRoutes;
 	/** How long one route's check (as one role) may take before it is stopped and reported as an infrastructure failure. */
@@ -222,6 +225,8 @@ interface Run {
 	readonly media?: boolean;
 	readonly shortcuts?: boolean;
 	readonly touch?: TouchOptions & { readonly webkit?: Browser };
+	/** The browser of each engine the behaviour stages run in besides Chromium. */
+	readonly engines?: Readonly<Partial<Record<Engine, Browser>>>;
 	readonly inventory?: InventoryRoutes;
 	readonly slicing?: Slicing;
 }
@@ -399,6 +404,12 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 	};
 	// A stage a run takes without the page load (--only probes) has no capture to hold loops from.
 	const later = () => (loaded ? steady() : { old: watched.old, new: watched.new });
+	const engineOf = (engine: Engine | undefined): Browser => {
+		if (!engine) return browser;
+		const found = watched.engines?.[engine];
+		if (!found) throw new Error(`${route}: the check asked for ${ENGINE_NAMES[engine]}, which this run did not start`);
+		return found;
+	};
 	return {
 		wall: async () => {
 			const [old, next] = await Promise.all([probeWall(run.old, route, 'old'), probeWall(run.new, route, 'new')]);
@@ -428,14 +439,19 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 		selfUrls: () => selfUrlFailures(route, Object.values(load().next.pages)[0]?.seo ?? {}, watched.new),
 		// Forced states are the joining part's: the exploring and replaying parts end with their journeys part, whichever stage asks first.
 		states: (asked) => (watched.slicing && watched.slicing.mode !== 'finish' ? sliced().then((): never => { throw new SliceDone(watched.slicing!.mode, route); }) : observeRouteStates(browser, { ...watched, ...later() }, route, viewports, load().olds, asked)),
-		journeys: () => {
-			if (watched.slicing) return sliced();
+		journeys: ({ engine }) => {
+			if (watched.slicing && !engine) return sliced();
 			const sides = steady();
-			return observeJourneys(browser, { ...watched, old: sides.old, new: sides.new }, route, viewport, frontOf(sides.new), load().loads);
+			return observeJourneys(engineOf(engine), { ...watched, old: sides.old, new: sides.new }, route, viewport, frontOf(sides.new), load().loads, engine);
 		},
-		arrival: async ({ entry, journeys }) => {
+		arrival: async ({ entry, journeys, engine }) => {
 			if (!(await servesPage(watched.new, entry))) return null;
 			const sides = steady();
+			if (engine) {
+				const on = engineOf(engine);
+				const [a, b, next] = await Promise.all([replayAll(on, sides.old, route, viewport, journeys), replayAll(on, sides.old, route, viewport, journeys), replayAll(on, sides.new, route, viewport, journeys)]);
+				return { a, b, next };
+			}
 			if (watched.original && !originalRouteRow(watched.original, route).live?.journeys) {
 				const stored = fromDataset(route, () => originalJourneys(watched.original!, route)).arrival;
 				if (!stored || digest(stored.journeys) !== digest(journeys)) throw new InfrastructureError({ cause: 'not in the original dataset', message: `${route}: the original's dataset holds no replays of the journeys after arriving from ${entry} that this check builds` });
@@ -444,22 +460,23 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 			const [a, b, next] = await Promise.all([replayAll(browser, sides.old, route, viewport, journeys), replayAll(browser, sides.old, route, viewport, journeys), replayAll(browser, sides.new, route, viewport, journeys)]);
 			return { a, b, next };
 		},
-		retime: ({ set, journey }) => profiled(route, `retime ${set}`, async () => {
+		retime: ({ set, journey, engine }) => profiled(route, `retime ${set}${engine ? ` in ${ENGINE_NAMES[engine]}` : ''}`, async () => {
 			const sides = steady();
 			const other = set === 'main' ? frontOf(sides.new) : sides.new;
+			const on = engineOf(engine);
 			const rounds: { old: RunResults[number]; next: RunResults[number] }[] = [];
 			for (let i = 0; i < RETIMES; i++) {
-				const old = await replay(browser, sides.old, route, viewport, journey).catch(() => []);
-				rounds.push({ old, next: await replay(browser, other, route, viewport, journey).catch(() => []) });
+				const old = await replay(on, sides.old, route, viewport, journey).catch(() => []);
+				rounds.push({ old, next: await replay(on, other, route, viewport, journey).catch(() => []) });
 			}
 			return rounds.map((r) => ({ old: [...r.old], next: [...r.next] }));
 		}),
 		clock: () => checkClock(browser, later(), route, viewport),
 		probes: ({ notify, prefixes }) => observeProbes(browser, later(), route, viewport, notify, watched.probes, prefixes),
 		parity: ({ film, webkit }) => observeControlParity(browser, later(), route, viewport, { ...watched.controls, webkit: webkit ? watched.controls?.webkit : undefined, film }),
-		drawing: () => observeDrawing(browser, later(), route, viewport),
-		menus: () => observeMenus(browser, later(), route, viewports),
-		shortcuts: () => observeShortcuts(browser, later(), route, viewport),
+		drawing: ({ engine }) => observeDrawing(engineOf(engine), later(), route, viewport),
+		menus: ({ engine, viewports: names }) => observeMenus(engineOf(engine), later(), route, names ? viewports.filter((v) => names.includes(v.name)) : viewports),
+		shortcuts: ({ engine }) => observeShortcuts(engineOf(engine), later(), route, viewport),
 		touch: ({ controls }) => observeTouch({ chromium: browser, ...(watched.touch?.webkit ? { webkit: watched.touch.webkit } : {}) }, later(), route, controls, watched.touch),
 		busy: () => checkBusyCpu(watched.busyCpu!.browsers, later(), route, viewport, watched.busyCpu),
 		motion: ({ journeys }) => observeMotion(browser, later(), route, viewport, journeys, { ...watched.motion, rules: motionRules(parseRules(load().olds[0]!.pages[viewport.name]?.stylesheets ?? [])) }),
@@ -503,9 +520,10 @@ async function observeRouteStates(browser: Browser, run: Run, route: string, vie
 
 // Explores OLD, then replays every journey on OLD again and on NEW; a third OLD replay confirms noise when the first two differ.
 // Journeys that end the session or delete run last, each in a fresh session, so what they end or delete cannot change what the others saw.
-async function observeJourneys(browser: Browser, run: Run, route: string, viewport: Viewport, front: SideEnv, loads: readonly string[]): Promise<JourneysRow> {
-	if (run.original && !originalRouteRow(run.original, route).live?.journeys) return storedJourneys(browser, run, route, viewport, front, fromDataset(route, () => originalJourneys(run.original!, route)));
-	const key = { route, viewport, budgetMs: run.journeys?.budgetMs, maxJourneys: run.journeys?.maxJourneys, owners: run.owners, switched: run.switched, skipTimers: run.old.skipTimers ?? [] };
+// In another engine (`engine`) the original's dataset, which holds Chromium's runs, is not read: that engine's original is explored once, and its runs kept in the old-side store under that engine.
+async function observeJourneys(browser: Browser, run: Run, route: string, viewport: Viewport, front: SideEnv, loads: readonly string[], engine?: Engine): Promise<JourneysRow> {
+	if (!engine && run.original && !originalRouteRow(run.original, route).live?.journeys) return storedJourneys(browser, run, route, viewport, front, fromDataset(route, () => originalJourneys(run.original!, route)));
+	const key = { route, viewport, budgetMs: run.journeys?.budgetMs, maxJourneys: run.journeys?.maxJourneys, owners: run.owners, switched: run.switched, skipTimers: run.old.skipTimers ?? [], ...(engine ? { engine } : {}) };
 	const cached = loads.length ? await run.oldCache?.read<OldJourneys>('journeys', run.old, key) : undefined;
 	const explored = cached?.explored ?? (await profiled(route, 'explore old', () => explore(browser, run.old, route, viewport, { ...run.journeys, serves: (path) => isSwitched([route, ...(run.switched ?? [])], path) })));
 	if (explored.incomplete) throw new InfrastructureError({ cause: 'incomplete', message: `${explored.incomplete}: the machine ran far slower than the journeys need, so ${route} is not checked rather than compared on fewer of them` });
@@ -610,7 +628,10 @@ function routeContext(run: Run, route: string, role: string | undefined, options
 	};
 }
 
-const routeStages = (run: Run): RouteContext['stages'] => ({ ...(run.original ? { original: { originalId: run.original.manifest.originalId, conditionsId: run.original.manifest.conditionsId } } : {}), probes: Boolean(run.probes), ...(run.controls ? { controls: { webkit: Boolean(run.controls.webkit) } } : {}), busyCpu: Boolean(run.busyCpu), ...(run.motion ? { motion: run.motion } : {}), responsiveness: Boolean(run.responsiveness), embeds: Boolean(run.embeds), ...(run.inventory ? { inventory: run.inventory } : {}), ...(run.behaviours ? { behaviours: true } : {}), ...(run.media ? { media: true } : {}), ...(run.shortcuts ? { shortcuts: true } : {}), ...(run.touch ? { touch: true } : {}) });
+/** A sliced route's journeys are explored and replayed across jobs in Chromium alone, so its other engines have no journeys to judge. */
+export const SLICED_ENGINES = "this route's journeys are checked in slices across jobs, and the slices run in Chromium only";
+
+const routeStages = (run: Run): RouteContext['stages'] => ({ ...(run.engines ? { engines: { names: ENGINES.filter((e) => run.engines![e]), ...(run.slicing ? { notRun: SLICED_ENGINES } : {}) } } : {}), ...(run.original ? { original: { originalId: run.original.manifest.originalId, conditionsId: run.original.manifest.conditionsId } } : {}), probes: Boolean(run.probes), ...(run.controls ? { controls: { webkit: Boolean(run.controls.webkit) } } : {}), busyCpu: Boolean(run.busyCpu), ...(run.motion ? { motion: run.motion } : {}), responsiveness: Boolean(run.responsiveness), embeds: Boolean(run.embeds), ...(run.inventory ? { inventory: run.inventory } : {}), ...(run.behaviours ? { behaviours: true } : {}), ...(run.media ? { media: true } : {}), ...(run.shortcuts ? { shortcuts: true } : {}), ...(run.touch ? { touch: true } : {}) });
 
 /** OLD's captures of the route, so a record run can save what OLD fetched. */
 const oldCaptures = new WeakMap<RouteResult, RouteCapture>();
@@ -839,6 +860,7 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 	let webkitBrowser: Browser | undefined;
 	let laneBrowsers: [Browser, Browser] | undefined;
 	let touchWebkit: Browser | undefined;
+	let engines: { readonly browsers: Partial<Record<Engine, Browser>>; readonly own: readonly Browser[] } | undefined;
 	try {
 		webkitBrowser = options.controls?.webkit && !options.writeLayoutSurvey ? await webkit.launch().then(closedOnExit, (error: Error) => {
 			throw new Error(`control parity compares pop-up places in WebKit, which did not start (${error.message.split('\n')[0]}): install it with \`npx playwright install webkit\`, or leave out --control-webkit`);
@@ -849,13 +871,16 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 		laneBrowsers = options.busyCpu && !options.writeLayoutSurvey ? await launchedTogether([firefox.launch().then(closedOnExit), webkitBrowser ? Promise.resolve(webkitBrowser) : webkit.launch().then(closedOnExit)], webkitBrowser).catch((error: Error) => {
 			throw new Error(`the busy-CPU lane uses Firefox and WebKit, which did not start (${error.message.split('\n')[0]}): install them with \`npx playwright install firefox webkit\`, or leave out --busy-cpu`);
 		}) : undefined;
+		engines = options.behaviourEngines?.length && !options.writeLayoutSurvey && !options.only ? await launchEngines(options.behaviourEngines, { firefox: laneBrowsers?.[0], webkit: webkitBrowser ?? laneBrowsers?.[1] ?? touchWebkit }) : undefined;
 	} catch (error) {
 		await relaunched?.close();
 		await webkitBrowser?.close();
 		if (touchWebkit !== webkitBrowser) await touchWebkit?.close();
+		await laneBrowsers?.[0].close();
+		if (!webkitBrowser) await laneBrowsers?.[1].close();
 		throw error;
 	}
-	const base: Run = { ...(options.slicing ? { slicing: options.slicing } : {}), ...(options.original ? { original: options.original } : {}), old: defaultEnv(options.oldOrigin, { ...shared, ...(options.oldRouting ? { routing: options.oldRouting } : {}) }), new: defaultEnv(options.newOrigin, { ...shared, liveCounts: new Map<string, string>() }), frozen: Boolean(freeze), ...(oldCache ? { oldCache } : {}), ...(options.responsiveness ? { responsiveness: options.responsiveness } : {}), ...(options.motion ? { motion: options.motion } : {}), ...(options.embeds ? { embeds: { ...options.embeds, claimed: new Map<string, string>() } } : {}), ...(options.probes ? { probes: options.probes } : {}), ...(options.controls ? { controls: { ...options.controls, webkit: webkitBrowser } } : {}), ...(options.touch ? { touch: { ...options.touch, ...(touchWebkit ? { webkit: touchWebkit } : {}) } } : {}), ...(options.busyCpu && laneBrowsers ? { busyCpu: { ...options.busyCpu, browsers: { chromium: browser, firefox: laneBrowsers[0], webkit: laneBrowsers[1] } } } : {}), ...(options.switched ? { switched: options.switched } : {}), ...(options.inventory ? { inventory: options.inventory } : {}), ...(options.behaviours ? { behaviours: true } : {}), ...(options.media ? { media: true } : {}), ...(options.shortcuts ? { shortcuts: true } : {}), ...(options.source ? { source: options.source } : {}), ...(options.sourceDirs ? { sourceDirs: options.sourceDirs } : {}) };
+	const base: Run = { ...(options.slicing ? { slicing: options.slicing } : {}), ...(options.original ? { original: options.original } : {}), old: defaultEnv(options.oldOrigin, { ...shared, ...(options.oldRouting ? { routing: options.oldRouting } : {}) }), new: defaultEnv(options.newOrigin, { ...shared, liveCounts: new Map<string, string>() }), frozen: Boolean(freeze), ...(oldCache ? { oldCache } : {}), ...(options.responsiveness ? { responsiveness: options.responsiveness } : {}), ...(options.motion ? { motion: options.motion } : {}), ...(options.embeds ? { embeds: { ...options.embeds, claimed: new Map<string, string>() } } : {}), ...(options.probes ? { probes: options.probes } : {}), ...(options.controls ? { controls: { ...options.controls, webkit: webkitBrowser } } : {}), ...(options.touch ? { touch: { ...options.touch, ...(touchWebkit ? { webkit: touchWebkit } : {}) } } : {}), ...(engines ? { engines: engines.browsers } : {}), ...(options.busyCpu && laneBrowsers ? { busyCpu: { ...options.busyCpu, browsers: { chromium: browser, firefox: laneBrowsers[0], webkit: laneBrowsers[1] } } } : {}), ...(options.switched ? { switched: options.switched } : {}), ...(options.inventory ? { inventory: options.inventory } : {}), ...(options.behaviours ? { behaviours: true } : {}), ...(options.media ? { media: true } : {}), ...(options.shortcuts ? { shortcuts: true } : {}), ...(options.source ? { source: options.source } : {}), ...(options.sourceDirs ? { sourceDirs: options.sourceDirs } : {}) };
 	const auth = options.auth;
 	const roles: (string | undefined)[] = auth ? [ANONYMOUS, ...Object.keys(auth.roles)] : [undefined];
 	const logins: LoginResult[] = [];
@@ -1116,7 +1141,26 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 		await laneBrowsers?.[0].close();
 		if (!webkitBrowser) await laneBrowsers?.[1].close();
 		if (touchWebkit !== webkitBrowser) await touchWebkit?.close();
+		await Promise.all((engines?.own ?? []).map((b) => b.close()));
 	}
+}
+
+/** The browsers of the engines the behaviour stages run in: one another stage of the check already started is shared; the rest are started here, and closed by the caller (`own`). */
+async function launchEngines(names: readonly Engine[], started: Partial<Record<Engine, Browser>>): Promise<{ browsers: Partial<Record<Engine, Browser>>; own: Browser[] }> {
+	const types = { firefox, webkit } as const;
+	const own: Browser[] = [];
+	const settled = await Promise.allSettled(names.map(async (name) => {
+		if (started[name]) return [name, started[name]] as const;
+		const launched = await types[name].launch().then(closedOnExit);
+		own.push(launched);
+		return [name, launched] as const;
+	}));
+	const failed = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+	if (failed) {
+		await Promise.all(own.map((b) => b.close()));
+		throw new Error(`the behaviour stages run in ${names.map((n) => ENGINE_NAMES[n]).join(' and ')} too, which did not start (${(failed.reason as Error).message.split('\n')[0]}): install ${names.length > 1 ? 'them' : 'it'} with \`npx playwright install ${names.join(' ')}\`, or leave out --behaviour-engine`);
+	}
+	return { browsers: Object.fromEntries(settled.map((r) => (r as PromiseFulfilledResult<readonly [Engine, Browser]>).value)), own };
 }
 
 export async function writeReport(report: Report, dir: string, status?: Status): Promise<string> {
