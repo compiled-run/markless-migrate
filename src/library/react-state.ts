@@ -468,6 +468,8 @@ const UNROUTED = new Set(['ArrayExpression', 'ObjectExpression', 'ArrowFunctionE
 function routed(scope: Scope, expr: N, hint: string, code: StateCode): StateCode {
 	let unrouted = false;
 	walk(expr, (n) => {
+		// A ported translation is written as its fixed text, so its options object is not in the markup.
+		if (isTranslation(scope, n)) return false;
 		if (UNROUTED.has(n.type)) unrouted = true;
 	});
 	if (!unrouted) return code;
