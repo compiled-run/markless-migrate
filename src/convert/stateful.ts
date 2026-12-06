@@ -481,7 +481,7 @@ export class DeclaredStatePlan {
 	}
 	private readonly named = new Map<string, Map<string, string>>();
 
-	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number, viewport?: string) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined, inserted: (html: string) => string = emit, holders: readonly { readonly sig: string; readonly nth: number; readonly viewport?: string | undefined }[] = [], shared: (el: Element, before: Node | null, html: string, when: string) => boolean = () => false): number {
+	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number, viewport?: string) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined, inserted: (html: string, viewport?: string) => string = emit, holders: readonly { readonly sig: string; readonly nth: number; readonly viewport?: string | undefined }[] = [], shared: (el: Element, before: Node | null, html: string, when: string) => boolean = () => false): number {
 		const named: { name: string; v: string; sets: string[]; kept: boolean }[] = [];
 		const value = (x: string | undefined) => (x === undefined ? 'undefined' : lit(x));
 		const declare: string[] = [];
@@ -542,7 +542,7 @@ export class DeclaredStatePlan {
 						touch(kid, { declare, when: test });
 						if (kept && test === when('off')) (unless.get(kid) ?? unless.set(kid, []).get(kid)!).push(state.name);
 					}
-					for (const r of held.runs) if (!shared(el, r.before, r.html, r.when)) this.runs.add(el, r.before, r.html, r.when, inserted);
+					for (const r of held.runs) if (!shared(el, r.before, r.html, r.when)) this.runs.add(el, r.before, r.html, r.when, (html) => inserted(html, state.viewport));
 					touch(el, { declare });
 				} else if (d.loaded && held === undefined) {
 					this.notes.push(`${route}: "${state.name}" changes the children of ${d.sig}#${d.nth}, which the converted page holds otherwise`);
