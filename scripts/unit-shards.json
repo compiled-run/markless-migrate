@@ -159,7 +159,6 @@
 		"test/interaction-quality.test.ts": {"shard":3,"seconds":633},
 		"test/interim-views.test.ts": {"shard":4,"seconds":366},
 		"test/menus.test.ts": {"shard":2,"seconds":50},
-		"test/behaviour-engines.test.ts": {"shard":4,"seconds":150},
 		"test/drawing-follow-ups.test.ts": {"shard":1,"seconds":30},
 		"test/declared-shortcuts.test.ts": {"shard":5,"seconds":65},
 		"test/painted-on-the-way.test.ts": {"shard":3,"seconds":110},

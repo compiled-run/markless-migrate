@@ -3,10 +3,10 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
-import { LAUNCH } from '../src/check/browser.ts';
-import { engineRows } from '../src/check/engines.ts';
-import { runCheck } from '../src/check/run.ts';
-import { VIEWPORTS, type Failure } from '../src/check/types.ts';
+import { LAUNCH } from '../../src/check/browser.ts';
+import { engineRows } from '../../src/check/engines.ts';
+import { runCheck } from '../../src/check/run.ts';
+import { VIEWPORTS, type Failure } from '../../src/check/types.ts';
 
 // A page with a button that shows a note, and a phone menu. `chromiumOnly` is a port whose button shows the note only in
 // Chromium (its handler reads the user agent), as a port relying on one engine's behaviour would.
