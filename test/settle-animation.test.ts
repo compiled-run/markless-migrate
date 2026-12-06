@@ -91,3 +91,30 @@ test('a request the checker sees in flight holds a page that is idle in itself',
 		await page.context().close();
 	}
 });
+
+// The checker sees a request only when it samples, every 25 ms: a request that ends just before a sample ended after the
+// last sample that saw it, so the quiet window starts at the first sample that finds it gone, never at the last that saw it.
+for (const checker of [true, false]) {
+	test(`a request that ends between two samples holds the page for the whole quiet window after it ended (${checker ? 'waited for in the page' : 'polled from the checker'})`, async () => {
+		const page = await open('<!doctype html><p>Loading</p>', checker);
+		try {
+			for (let round = 0; round < 3; round++) {
+				const started = Date.now();
+				let inflight = 1;
+				let ended = Infinity;
+				const read = () => {
+					if (inflight && ended === Infinity && Date.now() - started >= 300) {
+						ended = -1;
+						setTimeout(() => ((inflight = 0), (ended = Date.now())), 20);
+					}
+					return inflight;
+				};
+				await quiet(page, read);
+				const returned = Date.now();
+				assert.ok(ended > 0 && returned - ended >= 150, `quiet returned ${returned - ended} ms after the request ended`);
+			}
+		} finally {
+			await page.context().close();
+		}
+	});
+}
