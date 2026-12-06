@@ -16,6 +16,9 @@ test('stateless: a rule\'s selector without its :hover and :focus states and pse
 	assert.equal(stateless('.card:hover > .title'), '.card>.title');
 	assert.equal(stateless('a:focus-visible::after'), 'a');
 	assert.equal(stateless(':hover'), '*');
+	assert.equal(stateless('.ring:has(> [data-slot="field"]:focus-visible)'), '.ring:has(>[data-slot="field"])');
+	assert.equal(stateless('.group:has(:focus-visible) .label'), '.group:has(*) .label');
+	assert.equal(stateless('.row:not(:hover):is(.a:hover, .b)'), '.row:is(.a,.b)');
 });
 
 const PNG8 = (() => {
@@ -25,7 +28,7 @@ const PNG8 = (() => {
 })();
 
 // A card with a :hover rule, a badge the page animates as it loads, a header the page shrinks on scroll and a picture; the port has the card and badge but none of what they do, and no picture.
-const page = (full: boolean) => `<!doctype html><html lang="en"><head><title>Inventory</title><style>.card { padding: 8px } ${full ? '.card:hover { background: #eef } .gone:hover { color: red }' : ''} .tall { height: 2000px }</style></head><body><header id="top">Top</header><main><h1>Inventory</h1><div class="card">A card</div><span id="badge">New</span>${full ? '<img src="/a.png" alt="A" width="8" height="8">' : ''}<div class="tall"></div></main>${full ? '<script>document.getElementById("badge").animate([{ opacity: 0 }, { opacity: 1 }], 300); addEventListener("scroll", () => document.getElementById("top").classList.toggle("small", scrollY > 10));</script>' : ''}</body></html>`;
+const page = (full: boolean) => `<!doctype html><html lang="en"><head><title>Inventory</title><style>.card { padding: 8px } ${full ? '.card:hover { background: #eef } .gone:hover { color: red } .card:has(> em:focus-visible) { outline: 1px solid } .has-\\[\\>\\[data-slot\\=code-block-content\\]\\:focus-visible\\]\\:ring-ring\\/50:has(> [data-slot="code-block-content"]:focus-visible) { outline: 2px solid }' : ''} .tall { height: 2000px }</style></head><body><header id="top">Top</header><main><h1>Inventory</h1><div class="card">A card <em tabindex="0">now</em></div><span id="badge">New</span>${full ? '<img src="/a.png" alt="A" width="8" height="8">' : ''}<div class="tall"></div></main>${full ? '<script>document.getElementById("badge").animate([{ opacity: 0 }, { opacity: 1 }], 300); addEventListener("scroll", () => document.getElementById("top").classList.toggle("small", scrollY > 10));</script>' : ''}</body></html>`;
 
 function serve(html: string): Promise<{ server: Server; origin: string }> {
 	return new Promise((done) => {
@@ -46,6 +49,9 @@ test('every :hover rule, animated element, scroll listener and media element of 
 		assert.ok(route.behaviours?.some((b) => b.key === 'css|.card:hover' && b.status === 'missing'));
 		// A rule for an element this page does not have is another page's (a site-wide sheet, a port's per-page cut).
 		assert.ok(!route.behaviours?.some((b) => b.key === 'css|.gone:hover'), JSON.stringify(route.behaviours));
+		// A rule whose state sits inside :has() counts where its element is, judged by its whole selector however long.
+		assert.ok(route.behaviours?.some((b) => b.key === 'css|.card:has(>em:focus-visible)' && b.status === 'missing'), JSON.stringify(route.behaviours));
+		assert.ok(!route.behaviours?.some((b) => b.key.includes('code-block-content')), JSON.stringify(route.behaviours));
 		// The source's hover rule was seen and not ported; its animation and scroll hook are of kinds the page showed and the port lacks.
 		assert.deepEqual(report.inventory?.source.map((s) => s.status), ['missing', 'missing', 'missing']);
 		assert.equal(report.inventory?.failures.length, 3);
