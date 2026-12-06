@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { Window } from 'happy-dom';
 import { parseFragment } from 'parse5';
 import type { Browser } from 'playwright';
 import { openPage } from '../check/browser.ts';
@@ -12,7 +13,7 @@ import type { Target } from '../check/journeys.ts';
 import { VIEWPORTS } from '../check/types.ts';
 import { captureEnv } from './capture-env.ts';
 import { loadWithout, replaySteps, stepsOf, type DeclaredState, type DeclaredStep } from './declared-states.ts';
-import { attr, childrenOf, elementChildren, isElement, isText, remove, walk, type Element as HtmlElement, type Node as HtmlNode, type ParentNode as HtmlParent } from './dom.ts';
+import { attr, childrenOf, elementChildren, isElement, isText, outer, remove, walk, type Element as HtmlElement, type Node as HtmlNode, type ParentNode as HtmlParent } from './dom.ts';
 import { writeRecording } from './recording-file.ts';
 import { lit, mergeBindings, type Binding } from './tsrx.ts';
 
@@ -54,6 +55,8 @@ export interface CapturedList {
 	readonly chain: readonly { readonly tag: string; readonly cls: string }[];
 	/** The container's children, with the rows (or groups) cut out and `<mm-list-rows>` where the first one was. */
 	readonly container: string;
+	/** The selector the container's children cut out match: the declared row, or the group's element. */
+	readonly cut: string;
 	/** The first group with its rows cut out the same way, its heading marked `data-mm-list-heading`. */
 	readonly group?: string;
 	/** The first row holding every field's element, each marked `data-mm-list` with the fields it shows. */
@@ -111,7 +114,7 @@ export async function readDeclaredLists(app: string, states: readonly DeclaredSt
 export const listsOn = (lists: readonly DeclaredList[], route: string): DeclaredList[] => lists.filter((l) => l.routes === undefined || new RegExp(l.routes).test(route));
 
 // The declarations are part of the key: a list declared anew is captured anew.
-const key = (route: string, lists: readonly DeclaredList[], states: readonly DeclaredState[]) => createHash('sha256').update(`lists:1:${route}|${JSON.stringify(lists)}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
+const key = (route: string, lists: readonly DeclaredList[], states: readonly DeclaredState[]) => createHash('sha256').update(`lists:2:${route}|${JSON.stringify(lists)}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
 
 /** Replays each declared list's steps on a fresh load of the route at the desktop viewport and records its rows. Cached by route and declarations. */
 export async function captureDeclaredLists(browser: Browser, origin: string, route: string, dir: string, declared: readonly DeclaredList[], states: readonly DeclaredState[]): Promise<ListsCapture> {
@@ -216,7 +219,7 @@ function readList({ list, mark, heading, rows: marker }: { list: DeclaredList; m
 	}
 	const chain: { tag: string; cls: string }[] = [];
 	for (let el: Element | null = box; el && el !== document.body; el = el.parentElement) chain.push({ tag: el.tagName.toLowerCase(), cls: el.getAttribute('class') ?? '' });
-	return { chain, container: [...container.childNodes].map(canon).join(''), ...(group !== undefined ? { group } : {}), row: canon(row), rows };
+	return { chain, container: [...container.childNodes].map(canon).join(''), cut: list.group ? list.group.element : list.row, ...(group !== undefined ? { group } : {}), row: canon(row), rows };
 }
 
 /** Emits markup as tsrx with the given bindings (and the page's own: its library parts). */
@@ -225,7 +228,9 @@ export type ListEmit = (fragment: HtmlParent, bind: (el: HtmlElement) => Binding
 interface Planned {
 	readonly list: CapturedList;
 	readonly v: string;
-	/** The container's children: the rows as a keyed @for over the state. */
+	/** The rows (in their groups) as a keyed @for over the state. */
+	readonly each: string;
+	/** The container's children as captured, that @for where the rows were. */
 	readonly children: string;
 }
 
@@ -249,6 +254,8 @@ export class ListPlan {
 	private readonly bindings = new Map<HtmlElement, Binding>();
 	private readonly routes = new Map<HtmlElement, string>();
 	private readonly placed = new Set<string>();
+	/** Rows the page itself writes in a container whose own children are kept: the @for stands for them. */
+	private readonly dropped = new WeakSet<HtmlElement>();
 	private n = 0;
 	/** What was not written, and why. */
 	readonly notes: string[] = [];
@@ -267,7 +274,7 @@ export class ListPlan {
 		if (!lists.length) return 0;
 		const planned = lists.map((list) => {
 			const v = `ml${this.n++}`;
-			return { list, v, children: listChildren(list, v, emit) };
+			return { list, v, ...listChildren(list, v, emit) };
 		});
 		this.planned.set(route, planned);
 		const declare = planned.map(({ list, v }) => `let ${v} = state(${initial(list)} as ${stateType(list)});`);
@@ -284,10 +291,16 @@ export class ListPlan {
 	/** Binds the container of a list of the route wherever it is written (the page, a state's inserted markup, a layer). */
 	within(route: string): (el: HtmlElement) => Binding | undefined {
 		return (el) => {
+			if (this.dropped.has(el)) return { replace: '' };
 			const found = this.planned.get(route)?.find((p) => holds(el, p.list.chain));
 			if (!found) return undefined;
 			this.placed.add(`${route}\u0000${found.list.name}`);
-			return { children: found.children, extra: picks(found.list.name) };
+			// A container holding children of its own beside the rows keeps them as the page writes them (with whatever
+			// else binds them), the @for where the rows were; one whose children are all rows is written as captured.
+			const kept = keptChildren(el, found.list);
+			if (!kept) return { children: found.children, extra: picks(found.list.name) };
+			for (const row of kept.rows) this.dropped.add(row);
+			return { inserts: [{ before: kept.before, markup: found.each }], extra: picks(found.list.name) };
 		};
 	}
 
@@ -401,8 +414,8 @@ function initial(list: CapturedList): string {
 	return JSON.stringify(groups);
 }
 
-/** The container's children as tsrx: its own children kept, the rows (in their groups) a keyed @for where the first one was. */
-function listChildren(list: CapturedList, v: string, emit: ListEmit): string {
+/** The rows (in their groups) as a keyed @for, and the captured container's children as tsrx with it where the first row was. */
+function listChildren(list: CapturedList, v: string, emit: ListEmit): { each: string; children: string } {
 	const fields = fieldsOf(list);
 	const rowFragment = parseFragment(list.row) as unknown as HtmlElement;
 	// The text a text field replaces is not the template's.
@@ -428,7 +441,51 @@ function listChildren(list: CapturedList, v: string, emit: ListEmit): string {
 	const rows = (of: string) => `@for (const item of ${of}; key item.key) { ${rowMarkup} }`;
 	const inGroup = list.group !== undefined ? emit(parseFragment(list.group) as unknown as HtmlElement, (el) => (el.tagName === ROWS ? { replace: rows('g.items') } : attr(el, HEADING) !== undefined ? { omit: [HEADING], children: '{g.group}' } : undefined)) : undefined;
 	const each = inGroup !== undefined ? `@for (const g of ${v}; key g.key) { ${inGroup} }` : rows(v);
-	return emit(parseFragment(list.container) as unknown as HtmlElement, (el) => (el.tagName === ROWS ? { replace: each } : undefined));
+	return { each, children: emit(parseFragment(list.container) as unknown as HtmlElement, (el) => (el.tagName === ROWS ? { replace: each } : undefined)) };
+}
+
+const describe = (el: HtmlElement) => `${el.tagName}#${attr(el, 'id') ?? ''}.${classOf(el)}`;
+
+/**
+ * The page's own container, when it holds children that are not rows: the rows it writes (the @for stands for them) and
+ * the child the @for goes before, the one that followed the rows in the capture (found by tag, id and class, else by its
+ * place among the children that are not rows), or none to go last. Undefined when every child is a row.
+ */
+function keptChildren(el: HtmlElement, list: CapturedList): { rows: HtmlElement[]; before: HtmlElement | null } | undefined {
+	const kids = elementChildren(el);
+	if (!kids.length) return undefined;
+	const isRow = rowsAmong(el, list.cut);
+	if (!isRow) return undefined;
+	const rows = kids.filter((_, i) => isRow[i]);
+	const own = kids.filter((_, i) => !isRow[i]);
+	if (!own.length) return undefined;
+	const captured = elementChildren(parseFragment(list.container) as unknown as HtmlElement);
+	const next = captured.slice(captured.findIndex((c) => c.tagName === ROWS) + 1)[0];
+	if (!next) return { rows, before: null };
+	return { rows, before: own.find((c) => describe(c) === describe(next)) ?? own[captured.filter((c) => c.tagName !== ROWS).indexOf(next)] ?? null };
+}
+
+let templates: (() => HTMLTemplateElement) | undefined;
+const PROBE = 'data-mm-list-container';
+
+/** Whether each element child of the page's container matches the selector, there among its ancestors; undefined when it cannot be read. */
+function rowsAmong(el: HtmlElement, selector: string): boolean[] | undefined {
+	templates ??= (() => {
+		const { document } = new Window();
+		return () => document.createElement('template') as unknown as HTMLTemplateElement;
+	})();
+	const open = (x: HtmlElement, extra = '') => `<${x.tagName}${x.attrs.map((a) => ` ${a.prefix ? `${a.prefix}:` : ''}${a.name}="${a.value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).join('')}${extra}>`;
+	const up: HtmlElement[] = [];
+	for (let at = el.parentNode; at && isElement(at) && at.tagName !== 'body' && at.tagName !== 'html'; at = at.parentNode) up.unshift(at);
+	const template = templates();
+	template.innerHTML = `${up.map((x) => open(x)).join('')}${open(el, ` ${PROBE}=""`)}${elementChildren(el).map(outer).join('')}</${el.tagName}>${[...up].reverse().map((x) => `</${x.tagName}>`).join('')}`;
+	const box = template.content.querySelector(`[${PROBE}]`);
+	if (!box || box.children.length !== elementChildren(el).length) return undefined;
+	try {
+		return [...box.children].map((c) => c.matches(selector));
+	} catch {
+		return undefined;
+	}
 }
 
 // An attribute an item leaves out keeps the value most rows showed, the shortest of a tie.

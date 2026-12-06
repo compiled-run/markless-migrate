@@ -3151,3 +3151,16 @@ test('a vaul drawer with snap points is not dragged by the port, which leaves sn
 	assert.equal(drag.open, 'open');
 	await page.close();
 });
+
+test("shadcn-ui site: the RTL drawer demo's goal steps too, its buttons told by their Minus and Plus icons and the goal written in the preview's language (Arabic-Indic digits, as drawer-rtl.tsx's ar-EG writes them)", async () => {
+	const icon = (name: string) => `<svg class="lucide lucide-${name}" viewBox="0 0 24 24"></svg>`;
+	// The harness serves its page without a charset: its Arabic is written as character references.
+	const page = await open(`<div data-slot="drawer-content" data-lang="ar" dir="rtl"><div><button type="button">${icon('minus')}<span class="sr-only">&#x062a;&#x0642;&#x0644;&#x064a;&#x0644;</span></button><div><div>&#x0663;&#x0665;&#x0660;</div><div>&#x0633;&#x0639;&#x0631;&#x0629;/&#x064a;&#x0648;&#x0645;</div></div><button type="button">${icon('plus')}<span class="sr-only">&#x0632;&#x064a;&#x0627;&#x062f;&#x0629;</span></button></div></div>`, ['site'], 'body');
+	const shown = () => page.locator('[data-slot=drawer-content] > div > div > div').first().textContent();
+	await page.locator('button').nth(0).click();
+	assert.equal(await shown(), '٣٤٠');
+	for (let i = 0; i < 6; i++) await page.locator('button').nth(1).click();
+	assert.equal(await shown(), '٤٠٠');
+	assert.equal(await page.locator('button').nth(1).isDisabled(), true, 'the increase button is disabled at 400');
+	await page.close();
+});

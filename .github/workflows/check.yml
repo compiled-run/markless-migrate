@@ -229,7 +229,8 @@ jobs:
           set -euo pipefail
           over="${TIMEOUT:-$(node --input-type=module -e "import('./src/check/ci-settings.ts').then((m) => console.log(m.SHARD_CHECK.timeoutSeconds))")}"
           # shellcheck disable=SC2046
-          matrix=$(node scripts/check-shards.ts split "${{ inputs.only-artifact != '' && format('{0}/only/targets.json', runner.temp) || env.TARGETS }}" "$SHARDS" shards $(for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/$d/report.json" ] || echo "$RUNNER_TEMP/earlier/$d/report.json"; done) --slice-over "$over")
+          # --fit is the Check step's timeout-minutes (320) in seconds: more shards than asked when the routes' times would not fit.
+          matrix=$(node scripts/check-shards.ts split "${{ inputs.only-artifact != '' && format('{0}/only/targets.json', runner.temp) || env.TARGETS }}" "$SHARDS" shards $(for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/$d/report.json" ] || echo "$RUNNER_TEMP/earlier/$d/report.json"; done) --slice-over "$over" --fit 19200)
           {
             echo "matrix=$matrix"
             echo "sliced=$(node -p "JSON.stringify(require('./shards/sliced.json').map((r) => r.shard))")"
@@ -638,7 +639,7 @@ jobs:
           # A shard that wrote no report has each of its routes listed as not checked.
           node scripts/check-shards.ts merge shards merged shards/check-shards --original "$ORIGINAL"
           reported=$(find shards -name report.json | wc -l)
-          { echo "### $SITE: $BUILD"; echo; echo "$reported of $SHARDS shards reported."; echo; cat merged/summary.md; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### $SITE: $BUILD"; echo; echo "$reported of $(find shards/check-shards -name 'shard-*.json' | wc -l) shards reported."; echo; cat merged/summary.md; } >> "$GITHUB_STEP_SUMMARY"
       # Every shard's kept results in one entry, which the next run's shards restore whatever way it deals the routes.
       - name: The old side as earlier runs joined it
         uses: actions/cache/restore@v4
