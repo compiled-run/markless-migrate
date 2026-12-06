@@ -7,6 +7,7 @@ import { assetsToProbe, compareRoute, noiseReport, withFailures, type Probe } fr
 import { judgeControlParity, type ControlParityResult, type ParityRow } from './control-parity-compare.ts';
 import { judgeDrawing, MIN_CANVAS_SHARE, type DrawingRow } from './drawing-compare.ts';
 import { judgeMenus, type MenusRow } from './menus-compare.ts';
+import { judgeReentry, type ReentryRow } from './reentry-compare.ts';
 import { judgeShortcuts, type ShortcutsRow } from './shortcuts-compare.ts';
 import { judgeLongPress, type LongPressRow } from './long-press-compare.ts';
 import { shellRoute, type OldRouting } from './hash-routes.ts';
@@ -96,6 +97,8 @@ export interface RouteStages {
 	readonly shortcuts: { readonly request: Record<string, never>; readonly value: ShortcutsRow };
 	/** Each element the original opens something on with a right click, held with a finger on a phone, old and new. */
 	readonly longPress: { readonly request: Record<string, never>; readonly value: LongPressRow };
+	/** Each roving-tabindex widget the original renders: a key inside it, then Shift+Tab and Tab, focus read after each, on two old pages and the new one. */
+	readonly reentry: { readonly request: Record<string, never>; readonly value: ReentryRow };
 	readonly responsiveness: { readonly request: { readonly journeys: readonly RecordedJourney[] }; readonly value: { readonly responsiveness: Responsiveness; readonly failures: readonly Failure[] } };
 	readonly embeds: { readonly request: Record<string, never>; readonly value: { readonly failures: readonly Failure[]; readonly shots: readonly Shot[] } };
 	/** Every picture of the page at each named width once it was scrolled through and they loaded, old and new. */
@@ -135,7 +138,7 @@ export interface RouteContext {
 	/** Writes are sent on a side: forced states and journeys run one after the other. */
 	readonly writes: { readonly old: { readonly sendWrites?: boolean }; readonly new: { readonly sendWrites?: boolean } };
 	readonly oldRouting?: OldRouting;
-	readonly stages: { readonly probes: boolean; readonly controls?: { readonly webkit: boolean }; readonly busyCpu: boolean; readonly motion?: MotionOptions; readonly responsiveness: boolean; readonly embeds: boolean; readonly behaviours?: boolean; readonly media?: boolean; readonly touch?: boolean; readonly shortcuts?: boolean; readonly longPress?: boolean; /** The plan's routes: a page the original serves that it does not list is red. */ readonly inventory?: InventoryRoutes; /** The old side's loads and journeys come from this original's dataset: timing is judged from fresh paired rounds alone. */ readonly original?: { readonly originalId: string; readonly conditionsId: string } };
+	readonly stages: { readonly probes: boolean; readonly controls?: { readonly webkit: boolean }; readonly busyCpu: boolean; readonly motion?: MotionOptions; readonly responsiveness: boolean; readonly embeds: boolean; readonly behaviours?: boolean; readonly media?: boolean; readonly touch?: boolean; readonly shortcuts?: boolean; readonly longPress?: boolean; readonly reentry?: boolean; /** The plan's routes: a page the original serves that it does not list is red. */ readonly inventory?: InventoryRoutes; /** The old side's loads and journeys come from this original's dataset: timing is judged from fresh paired rounds alone. */ readonly original?: { readonly originalId: string; readonly conditionsId: string } };
 	/** Live: names the part of the check running, for the report's step times and a stopped route's message. */
 	readonly span?: <T>(part: string, work: () => Promise<T>) => Promise<T>;
 	/** The result as far as the check has got: what a route stopped at its deadline still reports. */
@@ -263,7 +266,7 @@ export async function routeCheck(o: Observe, ctx: RouteContext): Promise<RouteRe
 	const journeyed = reach(ctx, await statesAndJourneys(ctx.writes, result, (input) => span(ctx, 'forced states', () => statesCheck(o, ctx, olds, input)), (input) => span(ctx, 'journeys', () => journeysCheck(o, ctx, input, owner))));
 	const probed = reach(ctx, ctx.stages.probes ? await span(ctx, 'widget probes', () => probeCheck(o, ctx, journeyed, true, Boolean(ctx.stages.controls?.webkit))) : journeyed);
 	const explored = reach(ctx, drawsOn(oldA, viewports[0]!) ? await span(ctx, 'drawing', () => drawingCheck(o, ctx, probed)) : probed);
-	const tapped = reach(ctx, await longPressCheck(o, ctx, await shortcutsCheck(o, ctx, await menusCheck(o, ctx, await touchCheck(o, ctx, explored)))));
+	const tapped = reach(ctx, await reentryCheck(o, ctx, oldA, await longPressCheck(o, ctx, await shortcutsCheck(o, ctx, await menusCheck(o, ctx, await touchCheck(o, ctx, explored))))));
 	const busy = ctx.stages.busyCpu ? await span(ctx, 'busy CPU', () => o('busy', {})) : undefined;
 	const lane = reach(ctx, busy?.failures.length ? withFailures(tapped, [...tapped.failures, ...busy.failures]) : tapped);
 	const animated = reach(ctx, ctx.stages.motion && lane.journeys?.length ? await span(ctx, 'motion', () => motionCheck(o, ctx, lane, oldA.pages[viewports[0]!.name]?.stylesheets ?? [])) : lane);
@@ -518,6 +521,18 @@ async function longPressCheck(o: Observe, ctx: RouteContext, result: RouteResult
 	if (!ctx.stages.longPress) return result;
 	const { failures, longPress } = judgeLongPress(ctx.route, await span(ctx, 'long press', () => o('longPress', {})));
 	return { ...(failures.length ? withFailures(result, [...result.failures, ...failures]) : result), longPress };
+}
+
+// The roles of a widget that is one tab stop with keys moving inside it: a page whose accessibility tree has none is not opened for it.
+const COMPOSITE_ROLES = new Set(['grid', 'listbox', 'menu', 'menubar', 'tablist', 'radiogroup', 'toolbar', 'tree', 'treegrid']);
+
+/** Each roving-tabindex widget the original renders: focus leaving it with Shift+Tab after a key and coming back with Tab lands where it lands on the original. */
+async function reentryCheck(o: Observe, ctx: RouteContext, old: RouteCapture, result: RouteResult): Promise<RouteResult> {
+	if (!ctx.stages.reentry) return result;
+	const aria = old.pages[ctx.viewports[0]!.name]?.aria ?? [];
+	if (!aria.some((line) => COMPOSITE_ROLES.has(line.trim().replace(/^- /, '').split(/[\s:"]/)[0]!))) return result;
+	const { failures, reentry } = judgeReentry(ctx.route, await span(ctx, 'tab re-entry', () => o('reentry', {})));
+	return { ...(failures.length ? withFailures(result, [...result.failures, ...failures.map((f) => ({ ...f, viewport: ctx.viewports[0]!.name }))]) : result), reentry };
 }
 
 async function menusCheck(o: Observe, ctx: RouteContext, result: RouteResult): Promise<RouteResult> {
