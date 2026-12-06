@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
 import { openContextMenu } from '../parts/excalidraw/context-menu.ts';
+import { showExport } from '../parts/excalidraw/files.ts';
 import { showDeclared, type Editor } from '../parts/excalidraw/state.ts';
 import { showWelcome, welcomeBeforeStart } from '../parts/excalidraw/toolbar.ts';
 
@@ -93,4 +94,31 @@ test('a right click shows the context menu from its event, at the pointer: the e
 	ed.container.addEventListener('mmstate', (event) => states.push((event as CustomEvent).detail));
 	openContextMenu(ed, { clientX: 300, clientY: 478 });
 	assert.deepEqual(states, [{ name: 'canvas-context-menu-open', on: true, values: { left: 300, top: 478 } }]);
+});
+
+test('the export dialog draws its preview once the page has inserted it, however late: an empty scene draws its background too', async () => {
+	const ed = editor({ openDialog: { name: 'imageExport' }, exportBackground: true, exportEmbedScene: false, exportScale: 1, exportWithDarkMode: false });
+	const scenes: unknown[] = [];
+	const drawn = document.createElement('canvas');
+	Object.assign(ed, {
+		files: {},
+		host: {},
+		e: {
+			cloneJSON: (x: unknown) => JSON.parse(JSON.stringify(x)),
+			isSomeElementSelected: () => false,
+			prepareElementsForExport: (elements: unknown[]) => ({ exportedElements: elements, exportingFrame: null }),
+			getExportConfigFromAppState: (s: { exportBackground: boolean }) => ({ canvasBackgroundColor: s.exportBackground ? '#ffffff' : false }),
+			DEFAULT_EXPORT_PADDING: 10,
+			exportScene: async (args: unknown) => (scenes.push(args), drawn),
+		},
+	});
+	// The dialog opened in the event; the editor updates before the page has inserted it.
+	showExport(ed);
+	await settled();
+	assert.equal(scenes.length, 0, 'no preview box yet');
+	ed.container.insertAdjacentHTML('beforeend', '<div class="ImageExportModal"><div class="ImageExportModal__preview__canvas"><canvas width="20" height="20"></canvas></div></div>');
+	Object.defineProperty(ed.container.querySelector('.ImageExportModal__preview__canvas'), 'offsetWidth', { value: 400 });
+	await settled();
+	await settled();
+	assert.equal(scenes.length, 1, 'drawn as the dialog is inserted');
 });

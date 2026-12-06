@@ -77,8 +77,28 @@ export function showExport(ed: Editor): void {
 		const filename = document.querySelector<HTMLInputElement>(FILENAME);
 		if (filename) filename.value = nameOf(ed);
 	}
-	// The dialog's markup is in once the page has rendered the declared state: the next frame draws the preview.
-	requestAnimationFrame(() => void renderPreview(ed, modal));
+	drawPreviewWhenShown(ed, modal);
+}
+
+// The modals whose preview waits for the page to insert the dialog.
+const awaitingBox = new WeakSet<Modal>();
+
+/** The preview effect runs once the dialog has mounted. The page inserts the declared dialog when its markup is ready, which can be a
+ * task or frames after the event (after the editor's next frame): with the box on the page the next frame draws the preview, and
+ * before it, the preview is drawn as the box is inserted (an empty scene gets no other update to draw it). */
+function drawPreviewWhenShown(ed: Editor, modal: Modal): void {
+	const shown = (): boolean => !!document.querySelector<HTMLCanvasElement>(PREVIEW)?.parentElement?.offsetWidth;
+	if (shown()) return void requestAnimationFrame(() => void renderPreview(ed, modal));
+	if (awaitingBox.has(modal)) return;
+	awaitingBox.add(modal);
+	const observer = new MutationObserver(() => {
+		if (modals.get(ed) !== modal) return observer.disconnect();
+		if (!shown()) return;
+		observer.disconnect();
+		awaitingBox.delete(modal);
+		void renderPreview(ed, modal);
+	});
+	observer.observe(document.body, { childList: true, subtree: true });
 }
 
 /** The settings' onChange: each switch, the scale and the selection-only switch, as ImageExportModal sets its state and runs its action. */

@@ -29,7 +29,7 @@ import { consumesContextMenuEvent, panStart, startsPan } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
 import { actionForKey, extraToolsClick, fitForKey, followMainMenu, followPopups, menuClick, menuInput, runAction, showMenus, syncActionResult, zoomToFit, type ActionResult } from './menus.ts';
 import { paletteEarlyKey, paletteHover, paletteInput, palettePick, paletteKey } from './palette.ts';
-import { panelClick, panelInput, popoverClick, popoverToggleClick, popoverInput, pickerKey, propertyActions, selectionState, showProperties, showsFill } from './properties.ts';
+import { panelClick, panelInput, popoverClick, popoverToggleClick, popoverInput, pickerKey, hexInputKeeps, propertyActions, selectionState, showProperties, showsFill } from './properties.ts';
 import { phoneCanvasDown, phoneExtraToolsClick, phoneToolClick, showPhone } from './phone.ts';
 import { layout, paint } from './render.ts';
 import { showHint } from './hints.ts';
@@ -670,6 +670,11 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		if (name === 'command-palette-results') palettePick(ed, key);
 		else if (name === 'find-on-canvas-results') searchPick(ed, key);
 	});
+	// ColorInput stops Escape at the hex input, so the picker's popover (whose Root only opens on a change, never closes) stays open: the
+	// popover layer listens for Escape on the document's capture, so the key is stopped before it, as the window sees it first.
+	window.addEventListener('keydown', (event) => {
+		if (event.key === 'Escape' && event.target instanceof Element && hexInputKeeps(event.target, event)) event.stopPropagation();
+	}, true);
 	// App's onKeyUp, on the document as App listens.
 	document.addEventListener('keyup', (event) => {
 		if (event.key === ed.e.KEYS.SPACE) spaceUp(ed);
@@ -841,8 +846,9 @@ export function editor(load: () => Promise<Engine>): Part {
 		shortcut(target, event) {
 			// App.onKeyDown takes Escape from inputs too, and a layer closing on it does not stop it.
 			if (event.key !== 'Escape' && (event.defaultPrevented || isWritable(target))) return;
-			// Picker's colorPickerKeyNavHandler handles Escape inside the palette and stops it (its hex input does not).
-			if (event.key === 'Escape' && target.closest('.color-picker-content') && !target.matches('input.color-picker-input')) return;
+			// Picker's colorPickerKeyNavHandler handles Escape inside the palette and stops it; ColorInput stops every key but Tab.
+			if (hexInputKeeps(target, event)) return;
+			if (event.key === 'Escape' && target.closest('.color-picker-content')) return;
 			// DropdownMenuContent stops Escape while open: only the menu closes, and the focus it held falls to the body as it unmounts.
 			if (event.key === 'Escape' && target.closest('.dropdown-menu')) {
 				requestAnimationFrame(() => (document.activeElement as HTMLElement | null)?.blur());

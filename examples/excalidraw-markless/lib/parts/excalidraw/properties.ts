@@ -396,6 +396,12 @@ const HEX = 'input.color-picker-input';
 // getArrowheadOptions' visible section, in the picker's order.
 const ARROWHEADS = [null, 'arrow', 'triangle', 'triangle_outline'] as const;
 
+/** ColorInput's onKeyDown: every key but Tab stops at the hex input, so neither the popover nor App.onKeyDown sees it (Escape included:
+ * it focuses the eyedropper trigger's ref, which is not attached on this layout, and the picker stays open with the tool kept). */
+export function hexInputKeeps(target: Element, event: KeyboardEvent): boolean {
+	return target.matches(HEX) && event.key !== 'Tab';
+}
+
 /** The trigger of the captured popover the element sits in (any copy of it: every copy picks the same). */
 export function popoverTrigger(el: Element): Element | null {
 	const key = el.closest(LAYER)?.getAttribute('data-mm-layer');

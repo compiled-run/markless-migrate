@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
 import { menuClick } from '../parts/excalidraw/menus.ts';
-import { panelClick, panelInput, propertyActions, selectionState, showProperties } from '../parts/excalidraw/properties.ts';
+import { hexInputKeeps, panelClick, panelInput, propertyActions, selectionState, showProperties } from '../parts/excalidraw/properties.ts';
 import type { Editor } from '../parts/excalidraw/state.ts';
 
 // The properties panel as convert captures it for a drawing tool: its controls run the property actions and show the current item's values.
@@ -218,4 +218,15 @@ test("one selected element asks for its type's declared panel state (a shape hol
 	selected = [{ type: 'ellipse' }];
 	ed.state.activeTool = { type: 'rectangle' };
 	assert.equal(selectionState(ed), null);
+});
+
+test("ColorInput's onKeyDown: every key but Tab stays in the hex input (Escape too: the picker stays open and the tool is kept)", () => {
+	document.body.innerHTML = '<div class="color-picker-content"><button data-testid="color-red"></button><input class="color-picker-input"></div><input class="other">';
+	const hex = document.querySelector('input.color-picker-input')!;
+	const key = (k: string) => new window.KeyboardEvent('keydown', { key: k }) as unknown as KeyboardEvent;
+	assert.equal(hexInputKeeps(hex as unknown as Element, key('Escape')), true);
+	assert.equal(hexInputKeeps(hex as unknown as Element, key('a')), true);
+	assert.equal(hexInputKeeps(hex as unknown as Element, key('Tab')), false);
+	assert.equal(hexInputKeeps(document.querySelector('[data-testid="color-red"]') as unknown as Element, key('Escape')), false);
+	assert.equal(hexInputKeeps(document.querySelector('input.other') as unknown as Element, key('Escape')), false);
 });
