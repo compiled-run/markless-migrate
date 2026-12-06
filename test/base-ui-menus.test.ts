@@ -888,3 +888,19 @@ test('choosing a Base UI select option drops data-placeholder from its trigger a
 	assert.equal(await marks(), 'true,true');
 	await page.close();
 });
+
+test("an open Base UI menu or select marks what lies outside it with data-base-ui-inert and hides nothing, as FloatingFocusManager does around a non-modal popup; closed layers are left alone, and closing clears the marks", async () => {
+	const region = '<section aria-label="Notifications alt+T" tabindex="-1" aria-live="polite"></section><div data-mm-layer="other" hidden><div role="dialog">Other</div></div>';
+	for (const [body, trigger] of [[menu(FRUITS), '#dd'], [select, '#base']] as const) {
+		const page = await open(`${body}${region}`, ['base-ui/menu', 'base-ui/select']);
+		const marks = () => page.evaluate(() => [...document.body.children].filter((e) => e.localName !== 'script').map((e) => `${e.localName}${e.hasAttribute('data-base-ui-inert') ? ' inert' : ''}${e.hasAttribute('aria-hidden') ? ' hidden-from-at' : ''}`).join(', '));
+		const before = await marks();
+		await page.click(trigger);
+		await settled(page);
+		assert.equal(await marks(), 'main inert, div, section inert, div', `${trigger}: the page and the live region are marked, the open portal and the closed layer are not`);
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(300);
+		assert.equal(await marks(), before, `${trigger}: closing clears the marks`);
+		await page.close();
+	}
+});

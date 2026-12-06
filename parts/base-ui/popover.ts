@@ -19,7 +19,7 @@ export function click(target: Element): boolean {
 			if (p) closePopup(p);
 			return true;
 		}
-		const p = openPopup(trigger, { popupSelector: '[role="dialog"]', key: keyOf(trigger), onDismiss: (x) => closePopup(x) });
+		const p = openPopup(trigger, { popupSelector: '[role="dialog"]', key: keyOf(trigger), marks: true, onDismiss: (x) => closePopup(x) });
 		if (!p) return false;
 		(tabbablesIn(p.popup)[0] ?? p.popup).focus({ preventScroll: true });
 		// The popup's focus guards (previousFocusableElement, nextFocusableElement): Tab past its last element closes it
