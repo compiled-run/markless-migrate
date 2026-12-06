@@ -49,6 +49,7 @@ import { ReactStatePlan } from './react-state.ts';
 import type { StateComponent } from '../library/types.ts';
 import { captureFormLibraries, FormPlan, type CapturedForm } from './form-libraries.ts';
 import { RadixFormPlan, radixFormSources } from './radix-form.ts';
+import { cssModuleClasses } from './css-modules.ts';
 import { formSources } from './form-schemas.ts';
 import { captureTables, CELLS_PREFIX, mayHoldTable, SHARED_MODULE as TABLES_SHARED, SPEC_PREFIX, SPECS_MODULE as TABLE_SPECS, TablePlan, tablesShown, type CapturedTable } from './tanstack-table.ts';
 import { captureDayPickers, CONFIG_PREFIX, CONFIGS_MODULE, DayPickerPlan, type CapturedPickers } from './day-picker.ts';
@@ -1318,6 +1319,17 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 	return { appends, hides: placedWith.size > 0 || written.some((w) => w?.markup) };
 }
 
+/** The built names of the CSS module classes app components on React state read, from the stylesheets the old pages link. */
+async function cssModuleNames(facts: readonly StateComponent[], pages: Iterable<Prepared>, origin: string, source: string | undefined): Promise<(module: string, local: string) => string | undefined> {
+	const modules = new Set(facts.flatMap((f) => (f.refused ? [] : (f.slots ?? []).flatMap((s) => (s.kind === 'class' ? [s.module!] : [])))));
+	if (!modules.size || !source) return () => undefined;
+	const hrefs = new Set([...pages].flatMap((p) => p.head.filter((t) => t.tag === 'link' && t.attrs.rel === 'stylesheet' && t.attrs.href).map((t) => new URL(t.attrs.href!, origin).href)));
+	const built = (await Promise.all([...hrefs].map((href) => fetch(href).then((r) => (r.ok ? r.text() : ''), () => '')))).filter(Boolean);
+	const names = new Map<string, ReadonlyMap<string, string> | undefined>();
+	for (const module of modules) names.set(module, cssModuleClasses(await readFile(join(source, module), 'utf8').catch(() => ''), built));
+	return (module, local) => names.get(module)?.get(local);
+}
+
 function pageMarkup(root: string, leading: string, after: readonly { readonly markup: string; readonly toaster?: boolean }[]): string {
 	const body = pageBody(root, after, PAGE_SHOWN);
 	return leading ? `<>@if (${PAGE_SHOWN}) { <>${leading}</> }${body === root ? `@if (${PAGE_SHOWN}) { ${root} }` : body}</>` : body;
@@ -2436,7 +2448,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	let disclosureGroups = 0;
 	for (const p of prepared.values()) disclosureGroups += disclosures.add(p.root, isRadixDisclosure, (panel) => panelContent.get(panel), multiple);
 	if (disclosureGroups) log(`accordions and collapsibles on Markless state: ${disclosureGroups}`);
-	const reactState = new ReactStatePlan(libraries?.stateComponents);
+	const reactState = new ReactStatePlan(libraries?.stateComponents, await cssModuleNames(libraries?.stateComponents ?? [], prepared.values(), options.old, options.source));
 	// A closed control whose panel is empty and got no captured content opens nothing on the port: never silently.
 	for (const [route, p] of prepared) {
 		const ids = new Map<string, Element>();

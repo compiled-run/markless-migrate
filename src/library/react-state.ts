@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { isFunction, patternNames, staticValue, known, unwrap, walk, type Module, type N } from '../source/js.ts';
 import { announcedChange, callbackEvents, conditionalElement, configAttribute, followedProp, followsAny, givenTo, passedEvent, renderedChildren, rendersChildren, wrappedPart } from '../convert/parts.ts';
 import type { Compositions, PartRef } from './composition.ts';
@@ -233,6 +234,11 @@ function rewrite(scope: Scope, node: N, outer: ReadonlySet<string> = new Set(), 
 				return false;
 			}
 		}
+		const css = n.type === 'MemberExpression' && !n.computed && n.object.type === 'Identifier' && n.property.type === 'Identifier' && !off.has(n.object.name) && !shadow.has(n.object.name) ? cssModule(scope.mod, n.object.name) : undefined;
+		if (css) {
+			edits.push({ start: n.start, end: n.end, out: [classSlot(scope, css, n.object.name, n.property.name)] });
+			return false;
+		}
 		const parent = ancestors.at(-1);
 		if (n.type === 'Property' && n.shorthand && n.value.type === 'Identifier') {
 			const name = n.value.name;
@@ -271,6 +277,23 @@ function rewrite(scope: Scope, node: N, outer: ReadonlySet<string> = new Set(), 
 	return tidy(out);
 }
 
+/** The source file of a CSS module a name imports whole (`import styles from './x.module.css'`), from the source root. */
+function cssModule(mod: Module, name: string): string | undefined {
+	const imp = mod.imports.get(name);
+	if (!imp || (imp.imported !== 'default' && imp.imported !== '*') || !imp.source.startsWith('.') || !imp.source.endsWith('.module.css')) return undefined;
+	return posix.normalize(posix.join(posix.dirname(mod.file), imp.source));
+}
+
+/** The slot of a CSS module's class: its built name is the old site's, which convert finds; its value here stands in for it. */
+function classSlot(scope: Scope, module: string, name: string, local: string): number {
+	const key = `${name}.${local}`;
+	const at = scope.index.get(key);
+	if (at !== undefined) return at;
+	scope.index.set(key, scope.slots.length);
+	scope.slots.push({ name: key, kind: 'class', init: [], module, local, value: key });
+	return scope.slots.length - 1;
+}
+
 /** A module-level const fixed by literals (plain data), as a literal; undefined for anything else. */
 function moduleLiteral(mod: Module, name: string): string | undefined {
 	const bound = mod.bindings.get(name);
@@ -302,6 +325,7 @@ function writesThrough(scope: Scope, name: string, seen: Set<string>): boolean {
 function checkNames(scope: Scope, node: N, allowed: ReadonlySet<string> = new Set()): void {
 	for (const name of freeNames(node)) {
 		if (scope.index.has(name) || scope.setters.has(name) || scope.dispatchers.has(name) || allowed.has(name) || PURE.has(name)) continue;
+		if (cssModule(scope.mod, name) && onlyMembers(node, name)) continue;
 		const local = scope.locals.get(name);
 		if (local && 'value' in local && !local.fn) continue;
 		if (!local && !scope.props.has(name) && moduleLiteral(scope.mod, name) !== undefined) continue;
@@ -310,6 +334,16 @@ function checkNames(scope: Scope, node: N, allowed: ReadonlySet<string> = new Se
 		if (local) throw new Refused(`its state's markup reads ${name}, which the component computes from more than its state`);
 		throw new Refused(`its state's markup reads ${name}, which the page has no value for`);
 	}
+}
+
+/** Whether every read of a name in a node takes a property of it by name (`styles.open`). */
+function onlyMembers(node: N, name: string): boolean {
+	let ok = true;
+	walk(node, (n, ancestors) => {
+		const parent = ancestors.at(-1);
+		if (n.type === 'Identifier' && n.name === name && isReference(n, parent) && !(parent?.type === 'MemberExpression' && parent.object === n && !parent.computed)) ok = false;
+	});
+	return ok;
 }
 
 /** Runs a code at load: the value the page shows for it. */
@@ -426,14 +460,15 @@ export class StateComponents {
 			const first = announced.list && !Array.isArray(value) ? '[0]' : '';
 			pair.node.events = { ...pair.node.events, [`on${announced.event[0]!.toUpperCase()}${announced.event.slice(1)}`]: tidy(['(mmEvent) => (', ...rewrite(scope, pair.change), `)((mmEvent as CustomEvent).detail${first})`]) };
 		}
-		if (!partState.length) return { slots: scope.slots.map(({ name, kind, init }) => ({ name, kind, init })), nodes };
+		const slotOf = ({ name, kind, init, module, local }: StateSlot) => ({ name, kind, init, ...(module !== undefined ? { module, local } : {}) });
+		if (!partState.length) return { slots: scope.slots.map(slotOf), nodes };
 		// The part keeps a mirrored state itself; the others are renumbered past it (nothing but the part's props named it).
 		const renumber = new Map<number, number>();
 		scope.slots.forEach((_, i) => {
 			if (!mirrored.has(i)) renumber.set(i, renumber.size);
 		});
 		const code = (c: StateCode): StateCode => c.map((x) => (typeof x === 'number' ? renumber.get(x)! : x));
-		const slots = scope.slots.filter((_, i) => renumber.has(i)).map(({ name, kind, init }) => ({ name, kind, init: code(init) }));
+		const slots = scope.slots.filter((_, i) => renumber.has(i)).map((s) => ({ ...slotOf(s), init: code(s.init) }));
 		return { slots, nodes: nodes.map((n) => renumbered(n, code)), partState };
 	}
 
