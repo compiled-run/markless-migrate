@@ -22,13 +22,33 @@ export interface ProduceOptions {
 	/** The site's layout survey (check --write-layout-survey), its anonymous rows. */
 	readonly survey: readonly SurveyRow[];
 	readonly out: string;
-	/** This shard's buckets: those whose number modulo `count` is `index`. */
+	/** This shard's routes (shardRoutes). */
 	readonly shard?: { readonly index: number; readonly count: number };
 	readonly concurrency?: number;
 	readonly log?: (line: string) => void;
 }
 
-export const shardRoutes = (routes: readonly string[], shard: ProduceOptions['shard']): string[] => (shard ? routes.filter((r) => bucketOf(r) % shard.count === shard.index) : [...routes]);
+/**
+ * A shard's routes. With at most BUCKETS shards, shard i owns the buckets whose number modulo the count is i. Past that the
+ * count is a multiple of BUCKETS, and shard i owns a slice of one bucket, i modulo BUCKETS: every (count / BUCKETS)th of its
+ * routes in site order, from the (i / BUCKETS)th. So a bucket too slow for one runner is produced on several, each slice in a
+ * folder of its own, and `mergeParts` puts the slices' rows together before the commit.
+ */
+export const shardRoutes = (routes: readonly string[], shard: ProduceOptions['shard']): string[] => {
+	if (!shard) return [...routes];
+	if (shard.count <= BUCKETS) return routes.filter((r) => bucketOf(r) % shard.count === shard.index);
+	const slices = shard.count / BUCKETS;
+	const slice = Math.floor(shard.index / BUCKETS);
+	return routes.filter((r) => bucketOf(r) === shard.index % BUCKETS).filter((_, i) => i % slices === slice);
+};
+
+/** Why a shard cannot be produced, or undefined when it can. */
+export const shardProblem = (shard: { readonly index: number; readonly count: number }): string | undefined =>
+	!Number.isInteger(shard.count) || !Number.isInteger(shard.index) || shard.count < 1 || shard.index < 0 || shard.index >= shard.count
+		? 'a shard is 0 to count-1'
+		: shard.count > BUCKETS && shard.count % BUCKETS
+			? `past ${BUCKETS} shards the count is a multiple of ${BUCKETS}, each shard a slice of one bucket`
+			: undefined;
 
 /** A route the original could not be observed on is a row too: a check reports it not checked, never observes it live instead. */
 export interface FailedRoute {
@@ -45,7 +65,8 @@ export async function produceOriginal(options: ProduceOptions): Promise<Part> {
 	const lock = await readLock();
 	const moved = await drift(lock);
 	if (moved.length) throw new Error(`datasets.lock is behind the producers' code for ${moved.map((d) => d.table).join(', ')}: run \`node scripts/datasets-lint.ts --update\` (and bump a version if its rows are meant to change) before producing`);
-	if (options.shard && (options.shard.count < 1 || options.shard.count > BUCKETS || options.shard.index < 0 || options.shard.index >= options.shard.count)) throw new Error(`a shard is 0 to count-1 of at most ${BUCKETS}`);
+	const problem = options.shard && shardProblem(options.shard);
+	if (problem) throw new Error(problem);
 	const log = options.log ?? (() => {});
 	const c = options.conditions;
 	const env = defaultEnv(options.oldOrigin, { freeze: c.freeze, block: blocker(c.block), sendWrites: c.sendWrites, ...(c.serverClock ? { serverClock: true } : {}), ...(c.routing ? { routing: c.routing } : {}) });

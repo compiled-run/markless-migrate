@@ -31,7 +31,7 @@ import { jsonReportParts, originalConditions, runCheck, writePieces, writeReport
 import { judgeObserved, reportDifferences } from './check/judge.ts';
 import { openOriginal } from './data/original/read.ts';
 import { produceOriginal } from './data/original/run-produce.ts';
-import { commitDataset } from './data/original/store.ts';
+import { commitDataset, mergeParts } from './data/original/store.ts';
 import { parseLayoutSurvey, surveyRows, type LayoutSurvey } from './check/layout-survey.ts';
 import { DirObservations, readObservations } from './data/store.ts';
 import { loadSourceFacts } from './check/source-facts.ts';
@@ -386,9 +386,11 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           [--shard <i>/<n>] [--journey-budget <seconds>] [--max-journeys <n>] [--journey-depth <steps>] [--concurrency <n>]
           Record the frozen original once as data: each route's loads (3), exploration and replays, as rows
           by route bucket, for check --original to read instead of observing the original. A shard writes
-          the buckets it owns; the layout survey (check --write-layout-survey) deals shared controls.
-  original commit <dir>
-          Write the dataset's manifest over every shard's part: from then on it can be read.
+          the buckets it owns (past 64 shards, a slice of one bucket); the layout survey (check
+          --write-layout-survey) deals shared controls.
+  original commit <dir> [<part folder>...]
+          Write the dataset's manifest over every shard's part: from then on it can be read. Part folders,
+          each one shard's output, are first put together into <dir> (slices of one bucket share files).
   parity  <library> [--route <path>]... [--new-source <path>]
           Write a port skeleton for one library into lib/parity/<library>/ of the new app: exactly the
           components, props, hooks, options and fields the old app uses (narrowed to --route), plus
@@ -994,8 +996,9 @@ async function run(args: string[], cwd: string): Promise<number> {
 async function originalCommand(args: readonly string[], cwd: string): Promise<number> {
 	const [sub, ...rest] = args;
 	if (sub === 'commit') {
-		const [dir] = rest;
+		const [dir, ...parts] = rest;
 		if (!dir) fail('original commit needs the dataset folder');
+		if (parts.length) await mergeParts(resolve(dir), parts.map((p) => resolve(p))).catch((error: Error) => fail(`original commit: ${error.message}`));
 		const manifest = await commitDataset(resolve(dir)).catch((error: Error) => fail(`original commit: ${error.message}`));
 		out(`Committed the original ${manifest.originalId.slice(0, 12)}'s dataset: ${manifest.routes.length} routes, ${Object.entries(manifest.tables).filter(([, t]) => t.rows).map(([name, t]) => `${t.rows} ${name}`).join(', ')}.\n`);
 		return 0;

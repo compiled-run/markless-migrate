@@ -4,12 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { canary, differences, diffTable, families, same } from '../src/data/original/canary.ts';
-import { bucketOf, conditionsId, keys, SAMPLES, type Conditions } from '../src/data/original/dataset.ts';
+import { BUCKETS, bucketOf, conditionsId, keys, SAMPLES, type Conditions } from '../src/data/original/dataset.ts';
 import { readLock } from '../src/data/original/lock.ts';
 import { writeObserved, writeRoute, type RouteObservation } from '../src/data/original/produce.ts';
 import { digest } from '../src/data/codec.ts';
 import { CHECK_READS, originalAnswers, originalJourneys, originalLoads, originalRoute, originalStates } from '../src/data/original/read.ts';
-import { commitDataset, Dataset, DatasetError, DatasetWriter, filesFor, MissingRow, type ProducerVersions } from '../src/data/original/store.ts';
+import { commitDataset, Dataset, DatasetError, DatasetWriter, filesFor, mergeParts, MissingRow, type ProducerVersions } from '../src/data/original/store.ts';
+import { shardProblem, shardRoutes } from '../src/data/original/run-produce.ts';
 
 const conditions: Conditions = {
 	viewports: [
@@ -182,4 +183,61 @@ test('the canary names a field family that differs between two runs of the same 
 	assert.deepEqual([alike.nondeterministic, alike.tables.replays!.same], [[], true]);
 	assert.equal(families({ a: [1, 2] }).get('.a[]'), families({ a: [1, 2] }).get('.a[]'));
 	assert.notEqual(families({ a: [1, 2] }).get('.a[]'), families({ a: [2, 1] }).get('.a[]'), 'order is a fact, not sorted away');
+});
+
+test('past 64 shards each shard is a slice of one bucket, and the slices, put together, read back as one shard of the bucket would', async () => {
+	const routes = Array.from({ length: 400 }, (_, i) => `/r/${i}`);
+	const count = BUCKETS * 3;
+	const owned = Array.from({ length: count }, (_, index) => shardRoutes(routes, { index, count }));
+	assert.deepEqual(owned.flat().sort(), [...routes].sort(), 'every route is in exactly one slice');
+	for (const [index, mine] of owned.entries()) assert.ok(mine.every((r) => bucketOf(r) === index % BUCKETS), 'a slice holds routes of its bucket alone');
+	assert.ok(owned.slice(0, BUCKETS).every((mine, b) => mine.length >= owned[b + BUCKETS]!.length && owned[b + BUCKETS]!.length >= owned[b + 2 * BUCKETS]!.length), "a bucket's routes are dealt in turn");
+	assert.equal(shardProblem({ index: 0, count: BUCKETS + 1 }), `past ${BUCKETS} shards the count is a multiple of ${BUCKETS}, each shard a slice of one bucket`);
+	assert.equal(shardProblem({ index: count, count }), 'a shard is 0 to count-1');
+	assert.equal(shardProblem({ index: count - 1, count }), undefined);
+
+	// One bucket, produced whole in one folder and in three slices in three folders.
+	const bucket = bucketOf(routes[0]!);
+	const site = routes.filter((r) => bucketOf(r) === bucket);
+	assert.ok(site.length >= 3, 'the bucket has a route for every slice');
+	const v = await versions();
+	const root = await mkdtemp(join(tmpdir(), 'mm-original-'));
+	try {
+		const whole = join(root, 'whole');
+		const writer = new DatasetWriter(whole, { site: 'test', originalId: ORIGINAL, conditions, versions: v, routes: site, runner: 'test', shard: 'whole' });
+		for (const route of shardRoutes(site, { index: bucket, count: BUCKETS })) await writeObserved(writer, route, observation(route));
+		await writer.close();
+		await commitDataset(whole);
+		const slices: string[] = [];
+		for (let slice = 0; slice < 3; slice++) {
+			const index = bucket + slice * BUCKETS;
+			const out = join(root, `slice-${slice}`);
+			const part = new DatasetWriter(out, { site: 'test', originalId: ORIGINAL, conditions, versions: v, routes: site, runner: 'test', shard: `${index}-of-${count}` });
+			for (const route of shardRoutes(site, { index, count })) await writeObserved(part, route, observation(route));
+			await part.close();
+			slices.push(out);
+		}
+		const merged = join(root, 'merged');
+		await mergeParts(merged, slices);
+		await commitDataset(merged);
+		const tables = ['loads', 'journeys', 'replays', 'forced_states'] as const;
+		const [a, b] = [await Dataset.open(whole, { originalId: ORIGINAL, conditions, versions: v, tables }), await Dataset.open(merged, { originalId: ORIGINAL, conditions, versions: v, tables })];
+		for (const route of site) {
+			assert.deepEqual(originalLoads(b, route, conditions.viewports), originalLoads(a, route, conditions.viewports));
+			assert.deepEqual(originalJourneys(b, route), originalJourneys(a, route));
+			assert.deepEqual(originalStates(b, route, 'desktop', []), originalStates(a, route, 'desktop', []));
+		}
+		assert.deepEqual((await readdir(merged)).filter((f) => f.startsWith('blobs-')), (await readdir(whole)).filter((f) => f.startsWith('blobs-')));
+		await assert.rejects(mergeParts(join(root, 'again'), [slices[0]!, slices[0]!]), /is in two of the folders put together/);
+		// The same slice produced twice under two names: its routes would be read twice.
+		const dup = join(root, 'dup');
+		const part = new DatasetWriter(dup, { site: 'test', originalId: ORIGINAL, conditions, versions: v, routes: site, runner: 'test', shard: 'dup' });
+		await writeObserved(part, site[0]!, observation(site[0]!));
+		await part.close();
+		const twice = join(root, 'twice');
+		await mergeParts(twice, [...slices, dup]);
+		await assert.rejects(commitDataset(twice), new RegExp(`1 route\\(s\\) were produced by two shards, for example ${site[0]!.replaceAll('/', '\\/')}`));
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
 });

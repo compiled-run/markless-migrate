@@ -18,8 +18,14 @@ on:
         description: The site's targets file, under deploy/<site>/
         default: check-targets.json
       shards:
-        description: Producer shards (at most 64, one or more route buckets each)
+        description: Producer shards (up to 64, one or more route buckets each; past 64 a multiple of 64, each a slice of one bucket)
         default: '16'
+      only:
+        description: Produce only these shard indices (comma separated); empty produces every shard
+        default: ''
+      parts-from:
+        description: A run of this workflow whose produced parts the commit takes too (the shards it finished, when this run fills the rest)
+        default: ''
       flags:
         description: Journey flags, as check takes them (--journey-budget, --max-journeys, --journey-depth)
         default: ''
@@ -54,9 +60,17 @@ jobs:
         env:
           ID: ${{ inputs.original || steps.resolve.outputs.id }}
           SHARDS: ${{ inputs.shards }}
+          ONLY: ${{ inputs.only }}
+          PARTS_FROM: ${{ inputs.parts-from }}
         run: |
           [[ "$ID" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::no original is published for this recipe: run the check workflow once to publish it"; exit 1; }
-          echo "matrix=$(node -e "console.log(JSON.stringify([...Array(Number(process.env.SHARDS)).keys()]))")" >> "$GITHUB_OUTPUT"
+          [[ -z "$PARTS_FROM" || "$PARTS_FROM" =~ ^[0-9]+$ ]] || { echo "::error::parts-from is a run id"; exit 1; }
+          echo "matrix=$(node -e "
+            const n = Number(process.env.SHARDS);
+            const only = process.env.ONLY.split(',').map((s) => s.trim()).filter(Boolean).map(Number);
+            if (only.some((i) => !Number.isInteger(i) || i < 0 || i >= n)) throw new Error('only names shards 0 to ' + (n - 1));
+            console.log(JSON.stringify(only.length ? only : [...Array(n).keys()]));
+          ")" >> "$GITHUB_OUTPUT"
 
   # Which route exercises each shared layout control, decided once over the whole site, as every check deals them.
   survey:
@@ -129,12 +143,14 @@ jobs:
           retention-days: 7
 
   # The manifest is written over every shard's part and uploaded last: the dataset is readable once it is up.
+  # Each part is downloaded into a folder of its own: slices of one bucket write the same file names.
   commit:
     needs: [original, produce]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -143,12 +159,18 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: original-part-*
-          path: ${{ runner.temp }}/dataset
-          merge-multiple: true
+          path: ${{ runner.temp }}/parts/this
+      - if: inputs.parts-from != ''
+        uses: actions/download-artifact@v4
+        with:
+          pattern: original-part-*
+          path: ${{ runner.temp }}/parts/earlier
+          run-id: ${{ inputs.parts-from }}
+          github-token: ${{ github.token }}
       - env:
           GH_TOKEN: ${{ github.token }}
           ID: ${{ needs.original.outputs.id }}
         run: |
           set -euo pipefail
-          node src/cli.ts original commit "$RUNNER_TEMP/dataset" | tee -a "$GITHUB_STEP_SUMMARY"
+          node src/cli.ts original commit "$RUNNER_TEMP/dataset" "$RUNNER_TEMP"/parts/*/original-part-* | tee -a "$GITHUB_STEP_SUMMARY"
           node scripts/original-dataset.ts upload "$RUNNER_TEMP/dataset" --tag "original-$SITE-${ID:0:12}" | tee -a "$GITHUB_STEP_SUMMARY"
