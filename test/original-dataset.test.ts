@@ -131,6 +131,11 @@ test('a dataset is read only by a check of the same original, conditions and pro
 		await writeRoute(partial, '/', observation('/'));
 		await partial.close();
 		await assert.rejects(commitDataset(two), /1 route\(s\) were not produced, for example \/docs/);
+		const partly = await commitDataset(two, { partial: true });
+		assert.deepEqual(partly.routes, ['/'], 'a partial commit names the routes produced alone');
+		const held = await Dataset.open(two, { conditions, versions: v, tables: ['loads'] });
+		assert.equal(held.has('/'), true);
+		assert.equal(held.has('/docs'), false, 'a route not produced is not in the dataset, so a check observes it live');
 		await rm(two, { recursive: true, force: true });
 	} finally {
 		await rm(dir, { recursive: true, force: true });

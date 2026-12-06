@@ -118,8 +118,12 @@ export async function mergeParts(dir: string, from: readonly string[]): Promise<
 	}
 }
 
-/** Writes the manifest over every shard's part in `dir`: the dataset is readable from here on. */
-export async function commitDataset(dir: string): Promise<Manifest> {
+/**
+ * Writes the manifest over every shard's part in `dir`: the dataset is readable from here on. With `partial`, the manifest names
+ * only the routes the parts hold, and a check observes the others live and lists them for a later production (a dataset of those
+ * routes, read with this one); without it, a route not produced refuses the commit.
+ */
+export async function commitDataset(dir: string, options: { readonly partial?: boolean } = {}): Promise<Manifest> {
 	const parts: Part[] = [];
 	for (const f of (await readdir(dir)).filter((f) => /^part-.+\.json$/.test(f)).sort()) parts.push(JSON.parse(await readFile(join(dir, f), 'utf8')) as Part);
 	if (!parts.length) throw new Error(`${dir} holds no producer part: nothing was produced`);
@@ -130,11 +134,11 @@ export async function commitDataset(dir: string): Promise<Manifest> {
 	if (twice.length) throw new Error(`${twice.length} route(s) were produced by two shards, for example ${twice.slice(0, 3).join(', ')}: the dataset is not committed`);
 	const produced = new Set(parts.flatMap((p) => p.routes));
 	const missing = meta.routes.filter((r) => !produced.has(r));
-	if (missing.length) throw new Error(`${missing.length} route(s) were not produced, for example ${missing.slice(0, 3).join(', ')}: the dataset is not committed`);
+	if (missing.length && !options.partial) throw new Error(`${missing.length} route(s) were not produced, for example ${missing.slice(0, 3).join(', ')}: the dataset is not committed`);
 	const tables = Object.fromEntries(
 		TABLES.map((t): [Table, TableManifest] => [t, { producerVersion: meta.versions[t].version, closure: meta.versions[t].closure, rows: parts.reduce((n, p) => n + (p.rows[t] ?? 0), 0), buckets: [...new Set(parts.flatMap((p) => p.buckets[t] ?? []))].sort((a, b) => a - b) }]),
 	) as Record<Table, TableManifest>;
-	const manifest: Manifest = { v: DATASET_VERSION, site: meta.site, originalId: meta.originalId, conditionsId: conditionsId(meta.conditions), conditions: meta.conditions, tables, routes: meta.routes, producedAt: new Date().toISOString() };
+	const manifest: Manifest = { v: DATASET_VERSION, site: meta.site, originalId: meta.originalId, conditionsId: conditionsId(meta.conditions), conditions: meta.conditions, tables, routes: meta.routes.filter((r) => produced.has(r)), producedAt: new Date().toISOString() };
 	await writeFile(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, '\t')}\n`);
 	return manifest;
 }

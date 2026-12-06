@@ -388,9 +388,11 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           by route bucket, for check --original to read instead of observing the original. A shard writes
           the buckets it owns (past 64 shards, a slice of one bucket); the layout survey (check
           --write-layout-survey) deals shared controls.
-  original commit <dir> [<part folder>...]
+  original commit <dir> [<part folder>...] [--partial]
           Write the dataset's manifest over every shard's part: from then on it can be read. Part folders,
           each one shard's output, are first put together into <dir> (slices of one bucket share files).
+          --partial commits the routes produced when some were not (a shard ran out of time): a check
+          observes the rest live and lists them, and a later dataset of those routes is read with this one.
   parity  <library> [--route <path>]... [--new-source <path>]
           Write a port skeleton for one library into lib/parity/<library>/ of the new app: exactly the
           components, props, hooks, options and fields the old app uses (narrowed to --route), plus
@@ -996,10 +998,11 @@ async function run(args: string[], cwd: string): Promise<number> {
 async function originalCommand(args: readonly string[], cwd: string): Promise<number> {
 	const [sub, ...rest] = args;
 	if (sub === 'commit') {
-		const [dir, ...parts] = rest;
+		const partial = rest.includes('--partial');
+		const [dir, ...parts] = rest.filter((a) => a !== '--partial');
 		if (!dir) fail('original commit needs the dataset folder');
 		if (parts.length) await mergeParts(resolve(dir), parts.map((p) => resolve(p))).catch((error: Error) => fail(`original commit: ${error.message}`));
-		const manifest = await commitDataset(resolve(dir)).catch((error: Error) => fail(`original commit: ${error.message}`));
+		const manifest = await commitDataset(resolve(dir), { partial }).catch((error: Error) => fail(`original commit: ${error.message}`));
 		out(`Committed the original ${manifest.originalId.slice(0, 12)}'s dataset: ${manifest.routes.length} routes, ${Object.entries(manifest.tables).filter(([, t]) => t.rows).map(([name, t]) => `${t.rows} ${name}`).join(', ')}.\n`);
 		return 0;
 	}
