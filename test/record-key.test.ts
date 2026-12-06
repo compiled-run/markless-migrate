@@ -9,6 +9,7 @@ import { analyze } from 'yuku/analyzer';
 import { expectedStatus, unexpectedStatus } from '../src/check/expected-status.ts';
 import { resolveSpecifier, ROOT } from '../src/code-closure.ts';
 import { HANDLES, INDEX, recordingFacts, STORE } from '../src/convert/record-facts.ts';
+import { visitorHeaders, visitorKey } from '../src/convert/capture-env.ts';
 import { FORMAT, givenDigest, oldPageSource, OPTIONS_READ, pageKey, pageStatus, readVisits, RECORDING_VERSION, recordDirKey, RecordDirs, recordingVersions, UNKEYED_INPUTS, VISITS, type KindVersion } from '../src/convert/record-key.ts';
 
 // Every version below is read for one old site; without one, nothing is ever read back (its own test).
@@ -26,6 +27,22 @@ test("a page's key carries its status and ignores the order of its head's meta a
 	assert.equal(pageStatus(pageKey(o, '/', 404, page(''))), 404);
 	assert.equal(pageStatus('unreachable-1234abcd'), undefined);
 	assert.equal(oldPageSource(200, '<p>no head</p>'), '200\n<p>no head</p>');
+});
+
+test("a page's key holds who visited it: the role, not its session, and the bypass values; an anonymous visit's key is as it was", () => {
+	const o = 'http://localhost:4000';
+	const html = '<!doctype html><html><head><title>T</title></head><body><div id="root"></div></body></html>';
+	const session = (value: string) => ({ cookies: [{ name: 'session', value, domain: 'localhost', path: '/', expires: -1, httpOnly: true, secure: false, sameSite: 'Lax' as const }], origins: [] });
+	const anonymous = pageKey(o, '/', 200, html);
+	assert.equal(pageKey(o, '/', 200, html, visitorKey(undefined)), anonymous);
+	assert.equal(visitorKey({}), '');
+	const member = pageKey(o, '/', 200, html, visitorKey({ role: 'member', storageState: session('a') }));
+	assert.notEqual(member, anonymous, 'the same app shell signed in is another recording');
+	assert.equal(pageKey(o, '/', 200, html, visitorKey({ role: 'member', storageState: session('b') })), member, 'a new sign-in of the same role reads the recording back');
+	assert.notEqual(pageKey(o, '/', 200, html, visitorKey({ role: 'admin', storageState: session('a') })), member);
+	assert.notEqual(pageKey(o, '/', 200, html, visitorKey({ headers: { 'x-pass': 't' } })), anonymous);
+	assert.equal(visitorKey({ headers: { b: '2', a: '1' } }), visitorKey({ headers: { a: '1', b: '2' } }));
+	assert.deepEqual(visitorHeaders(o, { role: 'member', storageState: session('a'), cookies: [{ name: 'pass', value: 't' }], headers: { 'x-pass': 't' }, userAgent: 'UA' }), { 'x-pass': 't', cookie: 'session=a; pass=t', 'user-agent': 'UA' });
 });
 
 test('what a recorder is handed is keyed by its data, in any key order; a handle at the top counts by place, and any other function or a class is refused', () => {
