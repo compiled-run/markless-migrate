@@ -23,7 +23,7 @@ export interface Row {
 	readonly reason?: string;
 }
 
-const NOT_PORTED_IMAGE = 'image elements are not ported (no image cache, crop or files in the scene)';
+const CROP_ACTION = 'the crop editor runs from Enter and a double-click (the help rows); the action itself is the image panel\'s and context menu\'s Crop button, and neither is declared for an image';
 const EXTERNAL = 'opens an external site or a third-party service (blocked in the check)';
 const COLLAB = 'live collaboration writes to excalidraw.com and Firebase (blocked in the check, not captured)';
 const CLIPBOARD_IMAGE = 'writes an image to the system clipboard, which the check cannot read back on both sides alike';
@@ -316,7 +316,7 @@ export const ACTIONS: Readonly<Record<string, string>> = {
 	copyElementLink: 'writes a link to the system clipboard',
 	copyStyles: 'help Copy styles',
 	copyText: 'context menu text: Copy to clipboard as text',
-	cropEditor: NOT_PORTED_IMAGE,
+	cropEditor: CROP_ACTION,
 	cut: 'help Cut',
 	decreaseFontSize: 'help Decrease font size',
 	default: 'not an action anyone runs (the registry\'s fallback)',

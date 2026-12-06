@@ -237,7 +237,42 @@ function resize(ed: Editor, press: Press, event: PointerEvent): boolean {
 	return e.transformElements(press.originalElements, type, selected, scene, e.shouldRotateWithDiscreteAngle(event), e.shouldResizeFromCenter(event), proportional ? !e.shouldMaintainAspectRatio(event) : e.shouldMaintainAspectRatio(event), x, y, press.resize.center.x, press.resize.center.y, undefined);
 }
 
-/** handleSelectionDragOnPointerMove, without snapping, frames or crop. */
+/**
+ * handleSelectionDragOnPointerMove's crop region move: in the crop editor, a drag on the cropped image moves the image inside its crop by
+ * what the drag moved since the previous move (so it comes back at once after being dragged past its edge), scaled to the image's pixels
+ * and decomposed along its rotated edges, kept within the image.
+ */
+function moveCrop(ed: Editor, press: Press, dragOffset: { x: number; y: number }): boolean {
+	const { e, scene, state } = ed;
+	if (!state.croppingElementId) return false;
+	const cropping = scene.getNonDeletedElementsMap().get(state.croppingElementId);
+	if (!cropping || !e.isImageElement(cropping) || cropping.crop === null || press.hit.element?.id !== cropping.id) return false;
+	const image = e.isInitializedImageElement(cropping) && ed.imageCache.get(cropping.fileId)?.image;
+	if (!image || image instanceof Promise) return false;
+	const crop = cropping.crop;
+	const uncropped = e.getUncroppedWidthAndHeight(cropping);
+	const { lastOffset } = press.drag;
+	const instant = e.vector(dragOffset.x - lastOffset.x, dragOffset.y - lastOffset.y);
+	press.drag.lastOffset = dragOffset;
+	instant[0] *= image.naturalWidth / uncropped.width;
+	instant[1] *= image.naturalHeight / uncropped.height;
+	const [x1, y1, x2, y2, cx, cy] = e.getElementAbsoluteCoords(cropping, scene.getNonDeletedElementsMap());
+	const corner = (x: number, y: number) => e.vectorFromPoint(e.pointRotateRads(e.pointFrom(x, y), e.pointFrom(cx, cy), cropping.angle));
+	const topLeft = corner(x1, y1);
+	const topEdge = e.vectorNormalize(e.vectorSubtract(corner(x2, y1), topLeft));
+	const leftEdge = e.vectorNormalize(e.vectorSubtract(corner(x1, y2), topLeft));
+	const along = e.vector(e.vectorDot(instant, topEdge), e.vectorDot(instant, leftEdge));
+	scene.mutateElement(cropping, {
+		crop: {
+			...crop,
+			x: e.clamp(crop.x - along[0] * Math.sign(cropping.scale[0]), 0, image.naturalWidth - crop.width),
+			y: e.clamp(crop.y - along[1] * Math.sign(cropping.scale[1]), 0, image.naturalHeight - crop.height),
+		},
+	});
+	return true;
+}
+
+/** handleSelectionDragOnPointerMove, without snapping. */
 function dragSelection(ed: Editor, press: Press, event: PointerEvent, pointer: { x: number; y: number }): boolean {
 	const { e, scene } = ed;
 	const hitSelected = press.hit.allHitElements.some((el) => ed.state.selectedElementIds[el.id]);
@@ -258,6 +293,7 @@ function dragSelection(ed: Editor, press: Press, event: PointerEvent, pointer: {
 			if (ax < ay) offset.x = 0;
 			if (ax > ay) offset.y = 0;
 		}
+		if (moveCrop(ed, press, offset)) return true;
 		e.dragSelectedElements(press, selected, offset, scene, { x: 0, y: 0 }, null, undefined);
 		setState(ed, { selectedElementsAreBeingDragged: true, selectionElement: null });
 		if (event.altKey && !press.hit.hasBeenDuplicated) duplicateDragged(ed, press, event);

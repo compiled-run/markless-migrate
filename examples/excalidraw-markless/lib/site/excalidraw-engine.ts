@@ -10,7 +10,7 @@ export {
 	getNonDeletedElements, isArrowElement, isTextBindableContainer, isFlowchartNodeElement,
 	isStickyNoteElement, normalizeStickyNote, syncStickyNoteInk, hasStrokeColor, hasFillStyle, hasBackground, syncInvalidIndices, wrapText, getTextAnchorRatios, newFrameElement, getElementsInNewFrame, addElementsToFrame, getFrameLikeTitle, isElementInViewport, isFrameClippable, isCursorInFrame, getHoveredElementForBinding, getSnapOutlineMidPoint, isPointInElement, isBindingEnabled, isBindingElementType, getColorUpdate, getColorTargetElement, canBecomePolygon, toggleLinePolygonState,
 	getBaseFontSize, getBaseFontSizeUpdate, getBoundTextElement, redrawTextBoundingBox, updateBoundElements, getTargetElements,
-	updateElbowArrowPoints, calculateFixedPointForElbowArrowBinding, bindBindingElement, convertToShape, convertToShapeHandlePointerMoveFromPointerDown, updateBoundPoint,
+	updateElbowArrowPoints, calculateFixedPointForElbowArrowBinding, bindBindingElement, getUncroppedWidthAndHeight, convertToShape, convertToShapeHandlePointerMoveFromPointerDown, updateBoundPoint,
 	moveOneLeft, moveOneRight, moveAllLeft, moveAllRight, duplicateElements, syncMovedIndices, showSelectedShapeActions,
 	alignElements, distributeElements, updateFrameMembershipOfSelectedElements, getSelectedElementsByGroup, isFrameLikeElement, getRootElements, getSelectedGroupIds,
 	getElementsInGroup, addToGroup, selectGroup, isElementInGroup, frameAndChildrenSelectedTogether, groupByFrameLikes, removeElementsFromFrame, removeFromSelectedGroups,
@@ -40,7 +40,7 @@ export {
 } from '@excalidraw/common';
 export { default as throttle } from 'lodash.throttle';
 export { default as lodashDebounce } from 'lodash.debounce';
-export { pointFrom, pointDistance, pointRotateRads } from '@excalidraw/math';
+export { pointFrom, pointDistance, pointRotateRads, vector, vectorFromPoint, vectorNormalize, vectorSubtract, vectorDot } from '@excalidraw/math';
 export { getDefaultAppState, updateActiveTool, clearAppStateForLocalStorage, resolveInputDevice, DEFAULT_IMAGE_OPTIONS } from '../../vendor/excalidraw/packages/excalidraw/appState.ts';
 export { restoreElements, restoreAppState } from '../../vendor/excalidraw/packages/excalidraw/data/restore.ts';
 export { getViewportForZoomWithScrollConstraints, zoomToFitBounds, constrainScrollState, getScrollToContentState, scrollBoundsIntoView } from '../../vendor/excalidraw/packages/excalidraw/viewport.ts';

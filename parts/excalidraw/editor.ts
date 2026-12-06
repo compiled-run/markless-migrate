@@ -71,7 +71,7 @@ function pressOf(ed: Editor, event: PointerEvent): Press {
 		originalElements: new Map(scene.getNonDeletedElements().map((el: { id: string }) => [el.id, e.deepCopyElement(el)])),
 		resize: { handleType: false, isResizing: false, offset: { x: 0, y: 0 }, arrowDirection: 'origin', center: { x: (maxX + minX) / 2, y: (maxY + minY) / 2 } },
 		hit: { element: null, allHitElements: [], wasAddedToSelection: false, hasHitCommonBoundingBoxOfSelectedElements: hitsCommonBounds(ed, origin, selected) },
-		drag: { hasOccurred: false, offset: null, origin: { ...origin }, blockDragging: false },
+		drag: { hasOccurred: false, offset: null, origin: { ...origin }, blockDragging: false, lastOffset: { x: 0, y: 0 } },
 		boxSelection: { hasOccurred: false },
 	};
 }

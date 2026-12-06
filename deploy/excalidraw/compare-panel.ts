@@ -334,6 +334,20 @@ const imageEvent = (kind: 'drop' | 'paste', at: readonly [number, number]): Step
 };
 // An image inserted by 9 from the picker: it lands at the middle of the canvas, selected.
 const pause = (ms: number): Step => (page) => page.waitForTimeout(ms);
+/**
+ * A step on the image as it lies on screen (where insertImages placed it varies from run to run): its box read from the saved scene and
+ * the saved scroll (at zoom 1), once the debounced save has written them.
+ */
+const onImage = (step: (box: { left: number; top: number; right: number; bottom: number }) => Step): Step => async (page) => {
+	await page.waitForTimeout(400);
+	const box = await page.evaluate(() => {
+		const image = (JSON.parse(localStorage.getItem('excalidraw') || '[]') as { type: string; isDeleted: boolean; x: number; y: number; width: number; height: number }[]).findLast((el) => el.type === 'image' && !el.isDeleted);
+		const { scrollX = 0, scrollY = 0 } = JSON.parse(localStorage.getItem('excalidraw-state') || '{}') as { scrollX?: number; scrollY?: number };
+		return image && { left: image.x + scrollX, top: image.y + scrollY, right: image.x + image.width + scrollX, bottom: image.y + image.height + scrollY };
+	});
+	if (!box) throw new Error('no image on the canvas');
+	await step(box)(page);
+};
 // A file picker opens only on a live input: a key held while the port's engine was still arriving is replayed later without one, so the
 // picker journeys wait for the editor (busy machines start it late).
 const IMAGE: readonly Step[] = [pause(2500), choosing(IMAGE_FILE, key('9')), pause(600)];
@@ -363,8 +377,9 @@ const ROW_JOURNEYS: Readonly<Record<string, readonly Step[]>> = Object.fromEntri
 	'image inserted from the command palette': [pause(2500), choosing(IMAGE_FILE, paletteRun('Insert image'))],
 	'an image file pasted on the canvas': [imageEvent('paste', [500, 350])],
 	'an image file dropped on the canvas': [imageEvent('drop', [500, 350])],
-	'image inserted, Enter, its corner cropped, Enter': [...IMAGE, key('Enter'), pause(300), drag(765, 485, 700, 440), key('Enter')],
-	'image inserted, double-clicked, its side cropped, Escape': [...IMAGE, dblclick(640, 400), pause(300), drag(640, 485, 640, 440), key('Escape')],
+	'image inserted, Enter, its corner cropped, Enter': [...IMAGE, key('Enter'), pause(300), onImage((b) => drag(b.right + 1, b.bottom + 1, b.right - 55, b.bottom - 40)), key('Enter')],
+	'image inserted, Enter, its corner cropped, the image dragged inside its crop, Enter': [...IMAGE, key('Enter'), pause(300), onImage((b) => drag(b.right + 1, b.bottom + 1, b.right - 55, b.bottom - 40)), onImage((b) => drag(b.left + 60, b.top + 50, b.left + 30, b.top + 30)), key('Enter')],
+	'image inserted, double-clicked, its side cropped, Escape': [...IMAGE, onImage((b) => dblclick((b.left + b.right) / 2, (b.top + b.bottom) / 2)), pause(300), onImage((b) => drag((b.left + b.right) / 2, b.bottom + 1, (b.left + b.right) / 2, b.bottom - 40)), key('Escape')],
 	'text tool, two lines with Shift+Enter': [...TEXT_AT(500, 400, 'One'), key('Shift+Enter'), type('Two'), key('Escape')],
 	'text tool, finished with Cmd/Ctrl+Enter': [...TEXT_AT(500, 400, 'Done'), key('ControlOrMeta+Enter')],
 	'Q, rectangle tool, two rectangles': [key('q'), tool('rectangle'), drag(300, 300, 400, 400), drag(500, 300, 600, 400)],
