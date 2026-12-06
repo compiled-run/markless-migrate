@@ -1281,25 +1281,30 @@ function scheduledRefresh(): { delay: number } | null {
 
 // Runs in the page: true once no timeout of up to a second is pending and no animation with up to a second left runs (what
 // pendingWork counts), at every sample for `idleMs`, sampled every `pollMs`; a sample that comes late (the page was held up)
-// starts the window again. False at `timeoutMs`; undefined in a page without the checker's own timer (keepCheckerTimer).
-function idleInPage({ idleMs, pollMs, timeoutMs }: { idleMs: number; pollMs: number; timeoutMs: number }): Promise<boolean | undefined> {
-	const later = (globalThis as { __markless_migrate_timer__?: typeof setTimeout }).__markless_migrate_timer__;
+// starts the window again. With `resume`, the window the last call ended with goes on (the gap since its last sample is
+// held to the same rule), and the call lasts at least `atLeastMs`: the rest of the time the checker still needs the network
+// quiet. False at `timeoutMs`; undefined in a page without the checker's own timer (keepCheckerTimer).
+function idleInPage({ idleMs, pollMs, timeoutMs, resume, atLeastMs }: { idleMs: number; pollMs: number; timeoutMs: number; resume: boolean; atLeastMs: number }): Promise<boolean | undefined> {
+	type Window = { since: number; last: number };
+	const g = globalThis as { __markless_migrate_timer__?: typeof setTimeout; __markless_migrate_idle__?: Window };
+	const later = g.__markless_migrate_timer__;
 	if (!later) return Promise.resolve(undefined);
 	const busy = () => {
 		const timers = (globalThis as { __markless_migrate_pending_timers__?: () => number }).__markless_migrate_pending_timers__?.() ?? 0;
 		const left = (a: Animation) => Number(a.effect?.getComputedTiming().endTime ?? Infinity) - Number(a.currentTime ?? 0);
 		return timers + document.getAnimations().filter((a) => a.playState === 'running' && a.timeline === document.timeline && left(a) <= 1000).length > 0;
 	};
+	if (!g.__markless_migrate_idle__) Object.defineProperty(g, '__markless_migrate_idle__', { value: { since: 0, last: 0 } });
+	const w = g.__markless_migrate_idle__!;
 	return new Promise((done) => {
 		const t0 = performance.now();
-		let since = t0;
-		let last = t0;
+		if (!resume) w.since = w.last = t0;
 		const tick = () => {
 			const now = performance.now();
-			if (busy() || now - last > idleMs / 2) since = now;
-			else if (now - since >= idleMs) return done(true);
+			if (busy() || now - w.last > idleMs / 2) w.since = now;
+			w.last = now;
+			if (now - w.since >= idleMs && now - t0 >= atLeastMs) return done(true);
 			if (now - t0 >= timeoutMs) return done(false);
-			last = now;
 			later(tick, pollMs);
 		};
 		tick();
@@ -1308,31 +1313,36 @@ function idleInPage({ idleMs, pollMs, timeoutMs }: { idleMs: number; pollMs: num
 
 // No request in flight, no timeout or animation of up to a second due for 150 ms (at most 3 s); a poll that came back late means the checker itself was held up, and what began meanwhile may not have been seen yet.
 // The page's own work is watched in the page, in one round trip; the requests, which only the checker sees, are sampled here meanwhile.
+// A request seen during the page's quiet window does not throw that window away: the next call carries it on for as long as the network still needs.
 async function idle(page: Page, inflight: () => number): Promise<void> {
 	const deadline = Date.now() + IDLE_LIMIT_MS;
-	for (;;) {
-		const left = deadline - Date.now();
-		if (left <= 0) return;
-		let last = Date.now();
-		let busyAt = inflight() > 0 ? last : -Infinity;
-		const sample = () => {
-			const now = Date.now();
-			if (inflight() > 0 || now - last > IDLE_MS / 2) busyAt = now;
-			last = now;
-		};
-		let watching = true;
-		void (async () => {
-			while (watching) {
-				await sleep(25);
-				sample();
-			}
-		})();
-		const quietPage = await page.evaluate(idleInPage, { idleMs: IDLE_MS, pollMs: 25, timeoutMs: left }).catch(() => undefined);
+	let last = Date.now();
+	let busyAt = inflight() > 0 ? last : -Infinity;
+	const sample = () => {
+		const now = Date.now();
+		if (inflight() > 0 || now - last > IDLE_MS / 2) busyAt = now;
+		last = now;
+	};
+	let watching = true;
+	void (async () => {
+		while (watching) {
+			await sleep(25);
+			sample();
+		}
+	})();
+	try {
+		for (let resume = false; ; resume = true) {
+			const left = deadline - Date.now();
+			if (left <= 0) return;
+			const atLeastMs = resume ? Math.max(0, IDLE_MS - (Date.now() - busyAt)) : 0;
+			const quietPage = await page.evaluate(idleInPage, { idleMs: IDLE_MS, pollMs: 25, timeoutMs: left, resume, atLeastMs }).catch(() => undefined);
+			sample();
+			// A page without the checker's timer, or one that navigated meanwhile, is polled from here.
+			if (typeof quietPage !== 'boolean') return await idlePolled(page, inflight, deadline);
+			if (!quietPage || Date.now() - busyAt >= IDLE_MS) return;
+		}
+	} finally {
 		watching = false;
-		sample();
-		// A page without the checker's timer, or one that navigated meanwhile, is polled from here.
-		if (typeof quietPage !== 'boolean') return idlePolled(page, inflight, deadline);
-		if (!quietPage || Date.now() - busyAt >= IDLE_MS) return;
 	}
 }
 
