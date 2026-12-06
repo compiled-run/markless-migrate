@@ -145,6 +145,34 @@ function declaredInside(node: N): Set<string> {
 	return out;
 }
 
+const scopes = new WeakMap<N, ReadonlySet<string>>();
+/** The names a scope declares for the code inside it: a function's parameters and its var and function names, a block's let, const and class, a loop's head, a catch's parameter. */
+function scopeNames(n: N): ReadonlySet<string> {
+	let out = scopes.get(n) as Set<string> | undefined;
+	if (out) return out;
+	out = new Set<string>();
+	const lexical = (list: readonly N[]) => {
+		for (const st of list) {
+			if (st.type === 'VariableDeclaration' && st.kind !== 'var') for (const d of st.declarations as N[]) for (const name of patternNames(d.id)) out!.add(name);
+			if ((st.type === 'FunctionDeclaration' || st.type === 'ClassDeclaration') && st.id) out!.add(st.id.name);
+		}
+	};
+	if (isFunction(n)) {
+		for (const p of n.params as N[]) for (const name of patternNames(p)) out.add(name);
+		if (n.type === 'FunctionExpression' && n.id) out.add(n.id.name);
+		walk(n.body, (x) => {
+			if (isFunction(x)) return false;
+			if (x.type === 'VariableDeclaration' && x.kind === 'var') for (const d of x.declarations as N[]) for (const name of patternNames(d.id)) out!.add(name);
+		});
+		if (n.body.type === 'BlockStatement') lexical(n.body.body as N[]);
+	} else if (n.type === 'BlockStatement' || n.type === 'StaticBlock') lexical(n.body as N[]);
+	else if (n.type === 'SwitchStatement') lexical((n.cases as N[]).flatMap((c) => c.consequent as N[]));
+	else if (n.type === 'ForStatement' || n.type === 'ForInStatement' || n.type === 'ForOfStatement') lexical([n.type === 'ForStatement' ? n.init : n.left].filter(Boolean));
+	else if (n.type === 'CatchClause' && n.param) for (const name of patternNames(n.param)) out.add(name);
+	scopes.set(n, out);
+	return out;
+}
+
 /**
  * A node's source as code: each state or computed read is its slot, each setter call an assignment to its slot
  * (`setOpen(!open)` is `open = !open`, an updater `setN((n) => n + 1)` is applied to the slot), each dispatch an
@@ -153,16 +181,16 @@ function declaredInside(node: N): Set<string> {
 function rewrite(scope: Scope, node: N, outer: ReadonlySet<string> = new Set()): StateCode {
 	const shadow = declaredInside(node);
 	const isOwn = (name: string) => scope.index.has(name) || scope.setters.has(name) || scope.dispatchers.has(name);
-	// A parameter may take a state's name (`(value) => setValue(value)`): inside its function the name is the parameter.
-	const params = new Set<string>();
+	// A parameter or a local may take a state's name (`(value) => setValue(value)`): inside its scope the name is its own.
+	const scoped = new Set<string>();
 	walk(node, (n) => {
-		if (isFunction(n)) for (const p of n.params as N[]) for (const name of patternNames(p)) params.add(name);
+		for (const name of scopeNames(n)) scoped.add(name);
 	});
-	for (const name of shadow) if (isOwn(name) && !params.has(name)) throw new Refused(`declares ${name} again inside its code, the name of its state`);
+	for (const name of shadow) if (isOwn(name) && !scoped.has(name)) throw new Refused(`declares ${name} again inside its code, the name of its state`);
 	const edits: { start: number; end: number; out: StateCode }[] = [];
 	const hidden = (ancestors: readonly N[]): Set<string> => {
 		const out = new Set(outer);
-		for (const a of ancestors) if (isFunction(a)) for (const p of a.params as N[]) for (const name of patternNames(p)) out.add(name);
+		for (const a of ancestors) for (const name of scopeNames(a)) out.add(name);
 		return out;
 	};
 	const inner = (n: N, ancestors: readonly N[]) => rewrite(scope, n, hidden(ancestors));
