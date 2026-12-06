@@ -1,5 +1,6 @@
 import type { Page } from 'playwright';
 import { maskClocks } from './clock.ts';
+import { canonicalTransform } from './transform-value.ts';
 import { armState, type PageMotion, type PagePopupPlace, type PageScriptMotion, type PageState } from './state-page.ts';
 import type { Dimension } from './types.ts';
 
@@ -124,6 +125,12 @@ const motionKey = (m: PageMotion) => m.properties.join(',');
 // A size or position keyframe is read from the layout (a menu's max-height is the room left below it, which the scroll position sets): only that it animates is compared.
 const sized = (frame: string) => frame.replace(/\b((?:max-|min-)?(?:height|width|block-size|inline-size)|top|left|right|bottom|inset[\w-]*)=[^,]*/g, '$1=*');
 
+// A transform keyframe is compared as the transform it is, not as the functions it is written with.
+const transformed = (frame: string) => frame.split(/, (?=[a-z-]+=)/).map((part) => {
+	const at = part.indexOf('transform=');
+	return at < 0 || (at > 0 && part[at - 1] !== ' ') ? part : `${part.slice(0, at)}transform=${canonicalTransform(part.slice(at + 'transform='.length))}`;
+}).join(', ');
+
 /** Whether two lists of animations of one subject run alike: the same properties, timing within tolerance, the same easing and keyframes. */
 export function sameMotion(a: readonly PageMotion[], b: readonly PageMotion[]): boolean {
 	const t = STATE_TOLERANCE;
@@ -144,7 +151,7 @@ export function sameMotion(a: readonly PageMotion[], b: readonly PageMotion[]): 
 		if (!near(x.duration, y.duration, t.ms, t.ratio) || !near(x.delay, y.delay, t.ms, t.ratio)) return false;
 		if (easing(x.easing) !== easing(y.easing) || x.iterations !== y.iterations || x.direction !== y.direction) return false;
 		// A transition's keyframes run from wherever the property was, which a retargeted transition reads mid-flight: only an animation's are its own.
-		if (x.kind !== 'transition' && (x.keyframes.length !== y.keyframes.length || x.keyframes.some((f, i) => !nearText(sized(f), sized(y.keyframes[i]!), t.value)))) return false;
+		if (x.kind !== 'transition' && (x.keyframes.length !== y.keyframes.length || x.keyframes.some((f, i) => !nearText(transformed(sized(f)), transformed(sized(y.keyframes[i]!)), t.value)))) return false;
 	}
 	return true;
 }
