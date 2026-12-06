@@ -532,3 +532,24 @@ test("Radix Menubar takes its dir from the bar's data-mm-dir, the app's state, o
 	assert.equal(await active(page), 'View');
 	await page.close();
 });
+
+test('Radix DropdownMenu: reopened with Enter under a pointer that has not moved since it chose an item, the first item is focused, as MenuItem highlights on pointermove only; moving the pointer then highlights the item under it', async () => {
+	const page = await open(dropdown, ['radix/dropdown-menu']);
+	await page.click('#menu');
+	await settled(page);
+	await hoverItem(page, 'Settings');
+	await page.mouse.down();
+	await page.mouse.up();
+	await settled(page);
+	assert.equal(await page.locator('#menu').getAttribute('aria-expanded'), 'false', 'choosing Settings closed the menu');
+	// The pointer stays where Settings was; Enter reopens the menu with Settings under it again.
+	await page.focus('#menu');
+	await press(page, 'Enter');
+	assert.deepEqual(await highlighted(page), ['Profile']);
+	assert.equal(await active(page), 'Profile');
+	const box = (await page.getByText('Settings').boundingBox())!;
+	await page.mouse.move(box.x + 10, box.y + box.height / 2 + 2);
+	await settled(page);
+	assert.deepEqual(await highlighted(page), ['Settings'], 'a move over an item highlights it');
+	await page.close();
+});
