@@ -79,12 +79,15 @@ export function loadLayers(): Promise<void> {
 /** Whether the page names a served layer whose file is not in yet. */
 export const layersPending = (): boolean => [...document.querySelectorAll<HTMLTemplateElement>(LAYER_SOURCE)].some((t) => !markup.has(t.dataset.mmLayerSrc!));
 
+/** Where a layer captured at the phone's width is the one shown (`data-mm-viewport="mobile"`). */
+export const PHONE_LAYER_MEDIA = '(max-width: 767px)';
+
 /** The nodes a control portals, for this viewport when the page has a variant of its own for it. */
 export function layersFor(key: string): HTMLElement[] {
 	const served = document.querySelector<HTMLTemplateElement>(`${LAYER_SOURCE}[data-mm-layer-keys~="${CSS.escape(key)}"]`);
 	if (served) mountServed(served);
 	const all = [...document.querySelectorAll<HTMLElement>(`[data-mm-layer="${CSS.escape(key)}"]`)];
-	const mobile = matchMedia('(max-width: 767px)').matches;
+	const mobile = matchMedia(PHONE_LAYER_MEDIA).matches;
 	const own = all.filter((n) => (n.dataset.mmViewport === 'mobile') === mobile);
 	return own.length ? own : all.filter((n) => !n.dataset.mmViewport);
 }

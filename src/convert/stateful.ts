@@ -6,6 +6,7 @@ import type { CapturedState } from './declared-states.ts';
 import { inPhoneCopy } from './viewport-copies.ts';
 import { SONNER_STATE } from '../../parts/sonner.ts';
 import { BASE_TOAST_STATE } from '../../parts/base-ui/toast.ts';
+import { PHONE_LAYER_MEDIA } from '../../parts/reveal.ts';
 
 /**
  * Radix Tabs on Markless state: each tab list becomes one state() in the component that renders it, holding the active
@@ -936,7 +937,8 @@ export class SwitchPlan {
 		return this.bindings.get(el);
 	}
 
-	add(switches: readonly Switch[], locate: (sig: string, nth: number) => Element | undefined): number {
+	/** `phoneLayer`: whether a control opens a layer at the phone's width alone, where its switch then leaves the attributes and cookies as they are. */
+	add(switches: readonly Switch[], locate: (sig: string, nth: number) => Element | undefined, phoneLayer: (control: Element) => boolean = () => false): number {
 		const groups = new Map<string, Switch[]>();
 		for (const s of switches) {
 			const key = s.changes.map((c) => `${c.sig}#${c.nth}:${c.attr}`).sort().join('|');
@@ -960,7 +962,8 @@ export class SwitchPlan {
 			const cookies = (list: Switch['cookiesOn']) => JSON.stringify(list);
 			controls.forEach((control) => {
 				const own = this.bindings.get(control!);
-				this.bindings.set(control!, { declare, omit: own?.omit ?? [], extra: [...(own?.extra ?? []), `onClick={() => { ${name} = !${name}; writeCookies(${name} ? ${cookies(first.cookiesOn)} : ${cookies(first.cookiesOff)}); }}`] });
+				const phone = phoneLayer(control!) ? `if (matchMedia(${lit(PHONE_LAYER_MEDIA)}).matches) return; ` : '';
+				this.bindings.set(control!, { declare, omit: own?.omit ?? [], extra: [...(own?.extra ?? []), `onClick={() => { ${phone}${name} = !${name}; writeCookies(${name} ? ${cookies(first.cookiesOn)} : ${cookies(first.cookiesOff)}); }}`] });
 			});
 			placed++;
 		}

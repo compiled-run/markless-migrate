@@ -16,6 +16,10 @@ function triggerOf(target: Element): HTMLElement | null {
 	const trigger = target.closest<HTMLElement>(TRIGGER) ?? closestTrigger(target, '[aria-haspopup="dialog"][aria-controls], [data-mm-key]:not([aria-haspopup]):not([data-state])', isDialogSlot);
 	if (trigger) return trigger;
 	for (let el = target.closest<HTMLElement>('[aria-haspopup="dialog"][aria-controls]'); el; el = el.parentElement?.closest<HTMLElement>('[aria-haspopup="dialog"][aria-controls]') ?? null) if (isDialogSlot(layerSlot(el))) return el;
+	// A plain control whose layer at this width is a Radix dialog of its own (shadcn's sidebar trigger, whose sidebar is a
+	// sheet only on a phone): its part is named for what it is at other widths, its layer's content for what it holds.
+	const keyed = target.closest<HTMLElement>('[data-mm-key]:not([aria-haspopup]):not([data-state])');
+	if (keyed && layersFor(layerKey(keyed)).some((n) => n.getAttribute('role') === 'dialog' && n.hasAttribute('data-state') && !n.hasAttribute('data-base-ui-portal'))) return keyed;
 	return null;
 }
 // data-mm-part: a Close the source renders through its child (asChild), which gives the element its own data-slot.
