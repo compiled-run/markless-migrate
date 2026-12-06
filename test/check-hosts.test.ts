@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { nextJob, parseHosts, planJobs } from '../scripts/check-hosts.ts';
+import { detached, Lost, nextJob, onHost, parseHosts, planJobs, pull, settle, SSH_OPTIONS } from '../scripts/check-hosts.ts';
 
 const routes = Array.from({ length: 40 }, (_, i) => `/r${i}`);
 const timed = (ms: (i: number) => number) => {
@@ -51,4 +54,40 @@ test('a lane takes the survey first, then a sliced route\'s parts, then batches,
 	assert.match(take()!, /^check-/);
 	jobs.find((j) => j.id === 'slice-1001-explore')!.state = 'done';
 	assert.equal(take(), 'slice-1001-part-1');
+});
+
+test('a job whose files came back is done even when the dispatcher lost track of it; a lost job with none runs once more, then fails', () => {
+	assert.deepEqual(settle({ attempts: 1 }, { exit: 0, returned: true }), { state: 'done' });
+	assert.deepEqual(settle({ attempts: 1 }, { returned: true, lost: 'copying back timed out' }), { state: 'done' });
+	assert.equal(settle({ attempts: 1 }, { returned: false, lost: 'mini-2 unreachable for 30 minutes' }).state, 'waiting');
+	assert.match(settle({ attempts: 2 }, { returned: false, lost: 'mini-2 unreachable for 30 minutes' }).error!, /^lost twice: mini-2 unreachable/);
+	assert.equal(settle({ attempts: 2 }, { returned: false, lost: 'gone' }).state, 'failed');
+	// A job that ran and failed is a result: it is not run again.
+	assert.deepEqual(settle({ attempts: 1 }, { exit: 6, returned: true }), { state: 'failed', error: 'exit 6' });
+	assert.equal(settle({ attempts: 1 }, { exit: 0, returned: false }).state, 'waiting');
+});
+
+test('ssh closes a link that stops answering, and no call to a host outlives its deadline', async () => {
+	assert.ok(SSH_OPTIONS.includes('ServerAliveInterval=15') && SSH_OPTIONS.includes('ServerAliveCountMax=4') && SSH_OPTIONS.includes('ConnectTimeout=20'));
+	const here = parseHosts('localhost')[0]!;
+	const t = Date.now();
+	const r = await onHost(here, 'sleep 30', { quiet: true, deadlineMs: 300 });
+	assert.equal(r.code, 124);
+	assert.ok(Date.now() - t < 5000, `${Date.now() - t} ms`);
+});
+
+test('a job whose process goes without an exit status is lost at the next poll; one that exits is waited for; files copy back', async () => {
+	const dir = mkdtempSync(join(tmpdir(), 'check-hosts-'));
+	try {
+		const here = { ...parseHosts('localhost')[0]!, dir };
+		// The nohup shell killed before it can write the status, as a restart or a kill would leave it.
+		await assert.rejects(detached(here, 'kill -9 $$', dir, { pollMs: 100 }), (e) => e instanceof Lost && /without an exit status/.test(e.message));
+		assert.deepEqual(await detached(here, 'sleep 0.3; echo hi; (exit 3)', dir, { pollMs: 100 }), { code: 3, text: 'hi\n' });
+		writeFileSync(join(dir, 'report.json'), '{}');
+		await pull(here, dir, join(dir, 'back'));
+		assert.equal(readFileSync(join(dir, 'back', 'report.json'), 'utf8'), '{}');
+		await assert.rejects(pull(here, join(dir, 'nowhere'), join(dir, 'back2'), 1), Lost);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 });

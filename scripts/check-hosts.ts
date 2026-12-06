@@ -48,6 +48,8 @@ interface Job {
 	startedAt?: number;
 	endedAt?: number;
 	error?: string;
+	/** How many times a lane has started it: a lost job is run once more. */
+	attempts?: number;
 }
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
@@ -66,64 +68,116 @@ export function parseHosts(spec: string, here = hostname().split('.')[0]!): Host
 /** A bash command line with each argument quoted. */
 const sh = (args: readonly string[]) => args.map((a) => `'${a.replaceAll("'", `'\\''`)}'`).join(' ');
 
-/** Runs a shell command on the host (a login shell over ssh, so node, pnpm and heavy are on its PATH), with stdin from `input`. */
-function onHost(host: Host, command: string, opts: { input?: NodeJS.ReadableStream; out?: NodeJS.WritableStream; quiet?: boolean } = {}): Promise<{ code: number; text: string }> {
-	const [bin, args] = host.local ? ['bash', ['-c', command]] : ['ssh', ['-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=30', host.name, `zsh -lc ${sh([command])}`]];
+/**
+ * ssh that notices a dead link: a connection that cannot be made in 20 s fails, and one that stops answering for a minute
+ * (4 keepalives 15 s apart) is closed, so no call waits on a host that has gone.
+ */
+export const SSH_OPTIONS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4'];
+
+/** What a call that ran out of time exits with, as timeout(1) does. */
+const TIMED_OUT = 124;
+
+/**
+ * Runs a shell command on the host (a login shell over ssh, so node, pnpm and heavy are on its PATH), with stdin from `input`.
+ * Every call has a deadline (10 minutes unless given): past it the command is killed and the call exits 124, so no call waits forever.
+ */
+export function onHost(host: Host, command: string, opts: { input?: NodeJS.ReadableStream; out?: NodeJS.WritableStream; quiet?: boolean; deadlineMs?: number } = {}): Promise<{ code: number; text: string }> {
+	const [bin, args] = host.local ? ['bash', ['-c', command]] : ['ssh', [...SSH_OPTIONS, host.name, `zsh -lc ${sh([command])}`]];
 	return new Promise((done) => {
 		const child = spawn(bin as string, args as string[], { stdio: [opts.input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
 		let text = '';
-		if (opts.input) opts.input.pipe(child.stdin!);
+		let late = false;
+		const timer = setTimeout(() => {
+			late = true;
+			child.kill('SIGKILL');
+		}, opts.deadlineMs ?? 10 * 60_000);
+		if (opts.input) {
+			opts.input.pipe(child.stdin!);
+			child.stdin!.on('error', () => {});
+		}
 		if (opts.out) child.stdout!.pipe(opts.out);
 		else child.stdout!.on('data', (d: Buffer) => (text += d));
 		child.stderr!.on('data', (d: Buffer) => {
 			text += d;
 			if (!opts.quiet) process.stderr.write(`[${host.name}] ${d}`);
 		});
-		child.on('close', (code) => done({ code: code ?? 1, text }));
+		child.on('close', (code) => {
+			clearTimeout(timer);
+			done(late ? { code: TIMED_OUT, text: `${text}timed out after ${Math.round((opts.deadlineMs ?? 600_000) / 1000)} s` } : { code: code ?? 1, text });
+		});
 	});
 }
+
+/** How long copying a job's folder either way may take: a check's kept results are a few hundred MB at most. */
+const COPY_DEADLINE_MS = 20 * 60_000;
 
 /** A local folder's contents into a folder on the host. */
 async function push(host: Host, from: string, to: string): Promise<void> {
 	const tar = spawn('tar', ['-cf', '-', '-C', from, '.'], { stdio: ['ignore', 'pipe', 'inherit'] });
-	const r = await onHost(host, `mkdir -p ${sh([to])} && tar -xf - -C ${sh([to])}`, { input: tar.stdout! });
-	if (r.code) throw new Error(`copying ${from} to ${host.name}:${to} failed: ${r.text}`);
+	const r = await onHost(host, `mkdir -p ${sh([to])} && tar -xf - -C ${sh([to])}`, { input: tar.stdout!, deadlineMs: COPY_DEADLINE_MS });
+	if (r.code) {
+		tar.kill('SIGKILL');
+		throw new Lost(`copying ${from} to ${host.name}:${to} failed: ${r.text.trim()}`);
+	}
 }
 
-/** A folder on the host into a local folder. */
-async function pull(host: Host, from: string, to: string): Promise<void> {
+/** A folder on the host into a local folder. The local tar gets a minute after the copy ends to finish writing, then is stopped. */
+export async function pull(host: Host, from: string, to: string, deadlineMs = COPY_DEADLINE_MS): Promise<void> {
 	mkdirSync(to, { recursive: true });
 	const untar = spawn('tar', ['-xf', '-', '-C', to], { stdio: ['pipe', 'inherit', 'inherit'] });
 	// Listened for before anything is read: tar can be done before the ssh command returns, and a missed close never comes.
 	const unpacked = new Promise((done) => untar.on('close', done));
-	const r = await onHost(host, `[ ! -d ${sh([from])} ] || tar -cf - -C ${sh([from])} .`, { out: untar.stdin! });
+	untar.stdin!.on('error', () => {});
+	const r = await onHost(host, `[ ! -d ${sh([from])} ] || tar -cf - -C ${sh([from])} .`, { out: untar.stdin!, deadlineMs });
+	const grace = setTimeout(() => untar.kill('SIGKILL'), 60_000);
 	await unpacked;
-	if (r.code) throw new Error(`copying ${host.name}:${from} back failed: ${r.text}`);
+	clearTimeout(grace);
+	if (r.code) throw new Lost(`copying ${host.name}:${from} back failed: ${r.text.trim()}`);
 }
+
+/** The dispatcher lost track of a job (its host stopped answering, a copy failed, or its process went without an exit status), as against a job that ran and failed. */
+export class Lost extends Error {}
 
 /**
  * Runs a long command on the host apart from this connection (nohup), and polls for its exit status: a dropped ssh session
- * or a dispatcher machine that loses the network for a while does not stop a job. Gives up after 30 minutes of failed polls.
+ * or a dispatcher machine that loses the network for a while does not stop a job. Each poll also asks whether the job's process
+ * is still there, so one that went without writing its status (the host restarted, something killed it) is lost at the next
+ * poll, not waited on. Gives up (lost) after 30 minutes of failed polls.
  */
-async function detached(host: Host, command: string, dir: string): Promise<{ code: number; text: string }> {
+export async function detached(host: Host, command: string, dir: string, opts: { pollMs?: number; unreachableMs?: number } = {}): Promise<{ code: number; text: string }> {
 	const q = (p: string) => sh([`${dir}/${p}`]);
-	const started = await onHost(host, `rm -f ${q('exit')}; nohup bash -c ${sh([`${command}; echo $? > ${q('exit')}`])} > ${q('job.log')} 2>&1 < /dev/null & echo started`, { quiet: true });
-	if (!started.text.includes('started')) return { code: 1, text: `could not start: ${started.text}` };
+	const started = await onHost(host, `rm -f ${q('exit')} ${q('pid')}; nohup bash -c ${sh([`${command}; echo $? > ${q('exit')}`])} > ${q('job.log')} 2>&1 < /dev/null & echo $! > ${q('pid')}; echo started`, { quiet: true, deadlineMs: 2 * 60_000 });
+	if (!started.text.includes('started')) throw new Lost(`could not start on ${host.name}: ${started.text.trim()}`);
 	let failingSince = 0;
 	for (;;) {
-		await new Promise((r) => setTimeout(r, 20_000));
-		const r = await onHost(host, `cat ${q('exit')} 2>/dev/null || echo running`, { quiet: true });
+		await new Promise((r) => setTimeout(r, opts.pollMs ?? 20_000));
+		// The status is read again after the process is found gone: it may have written it between the two looks.
+		const r = await onHost(host, `cat ${q('exit')} 2>/dev/null || { kill -0 "$(cat ${q('pid')})" 2>/dev/null && echo running; } || cat ${q('exit')} 2>/dev/null || echo gone`, { quiet: true, deadlineMs: 2 * 60_000 });
 		if (r.code) {
 			failingSince ||= Date.now();
-			if (Date.now() - failingSince > 30 * 60_000) return { code: 1, text: `${host.name} unreachable for 30 minutes: ${r.text}` };
+			if (Date.now() - failingSince > (opts.unreachableMs ?? 30 * 60_000)) throw new Lost(`${host.name} unreachable for ${Math.round((opts.unreachableMs ?? 1_800_000) / 60_000)} minutes: ${r.text.trim()}`);
 			continue;
 		}
 		failingSince = 0;
+		if (/^gone\s*$/m.test(r.text)) throw new Lost(`the job's process on ${host.name} went without an exit status`);
 		const code = /^(\d+)\s*$/m.exec(r.text)?.[1];
 		if (code === undefined) continue;
-		const tail = await onHost(host, `tail -n 5 ${q('job.log')}`, { quiet: true });
+		const tail = await onHost(host, `tail -n 5 ${q('job.log')}`, { quiet: true, deadlineMs: 2 * 60_000 });
 		return { code: Number(code), text: tail.text };
 	}
+}
+
+/**
+ * What becomes of a job when its run ends. A job whose files came back is done when it exited 0, or when the dispatcher lost
+ * track of it after it finished (its files are the result); a job that ran and exited otherwise failed; a lost job with no
+ * files is run again once, then reported failed.
+ */
+export function settle(job: Pick<Job, 'attempts'>, end: { exit?: number; returned: boolean; lost?: string }): { state: 'done' | 'failed' | 'waiting'; error?: string } {
+	if (end.exit === 0 && end.returned) return { state: 'done' };
+	if (end.exit !== undefined && end.exit !== 0) return { state: 'failed', error: `exit ${end.exit}` };
+	if (end.returned && end.lost) return { state: 'done' };
+	const why = end.lost ?? 'exited 0 but brought nothing back';
+	return (job.attempts ?? 1) < 2 ? { state: 'waiting', error: `lost, run again: ${why}` } : { state: 'failed', error: `lost twice: ${why}` };
 }
 
 const git = (args: string[]) => new Promise<string>((done, fail) => {
@@ -273,16 +327,17 @@ async function main(): Promise<void> {
 	const givenSurvey = values.survey ? (await fromRun(values.survey, 'survey'))[0] : undefined;
 	const only = values.only ? (existsSync(values.only) ? readFileSync(values.only, 'utf8') : values.only).split(/[\s,]+/).filter(Boolean) : undefined;
 	await Promise.all(hosts.map(async (host) => {
-		host.dir = (await onHost(host, `mkdir -p ~/check-hosts/${runId} && cd ~/check-hosts/${runId} && pwd`, { quiet: true })).text.trim().split('\n').pop()!;
+		host.dir = (await onHost(host, `mkdir -p ~/check-hosts/${runId} && cd ~/check-hosts/${runId} && pwd`, { quiet: true, deadlineMs: 2 * 60_000 })).text.trim().split('\n').pop()!;
 		const tar = spawn('cat', [archive], { stdio: ['ignore', 'pipe', 'inherit'] });
-		const r = await onHost(host, `mkdir -p ${sh([`${host.dir}/src`])} && tar -xf - -C ${sh([`${host.dir}/src`])} && printf %s ${sh([original!])} > ${sh([`${host.dir}/original-id`])}`, { input: tar.stdout! });
+		const r = await onHost(host, `mkdir -p ${sh([`${host.dir}/src`])} && tar -xf - -C ${sh([`${host.dir}/src`])} && printf %s ${sh([original!])} > ${sh([`${host.dir}/original-id`])}`, { input: tar.stdout!, deadlineMs: COPY_DEADLINE_MS });
 		if (r.code) throw new Error(`${host.name}: copying the repository failed: ${r.text}`);
 		const hostScript = `${host.dir}/src/scripts/check-host.sh`;
-		const prepared = await onHost(host, sh(['bash', hostScript, 'prepare', host.dir, site, original!, values.build!]));
-		if (prepared.code) throw new Error(`${host.name}: prepare failed`);
+		// Apart from the connection, as jobs are: the install waits its turn in heavy's queue, which a dropped ssh session must not end.
+		const prepared = await detached(host, sh(['bash', hostScript, 'prepare', host.dir, site, original!, values.build!]), host.dir);
+		if (prepared.code) throw new Error(`${host.name}: prepare failed: ${prepared.text.trim()}`);
 		log(prepared.text.trim().split('\n').pop()!);
-		const served = await onHost(host, sh(['bash', hostScript, 'serve', host.dir, site, values['old-workers']]));
-		if (served.code) throw new Error(`${host.name}: serve failed`);
+		const served = await detached(host, sh(['bash', hostScript, 'serve', host.dir, site, values['old-workers']]), host.dir, { pollMs: 5000 });
+		if (served.code) throw new Error(`${host.name}: serve failed: ${served.text.trim()}`);
 		log(`${host.name}: ${served.text.trim().split('\n').slice(-2).join(' ')}`);
 	}));
 	rmSync(archive, { force: true });
@@ -298,7 +353,7 @@ async function main(): Promise<void> {
 
 	// Every check reads the whole site's survey: joined here from the slices once they are all back, and sent to each host.
 	const sendSurvey = () => Promise.all(hosts.map(async (h) => {
-		const r = await onHost(h, `cat > ${sh([`${h.dir}/layout-survey.json`])}`, { input: spawn('cat', [surveyFile], { stdio: ['ignore', 'pipe', 'inherit'] }).stdout! });
+		const r = await onHost(h, `cat > ${sh([`${h.dir}/layout-survey.json`])}`, { input: spawn('cat', [surveyFile], { stdio: ['ignore', 'pipe', 'inherit'] }).stdout!, deadlineMs: COPY_DEADLINE_MS });
 		if (r.code) throw new Error(`${h.name}: sending the layout survey failed`);
 	}));
 	let surveyShipped = jobs.every((j) => j.kind !== 'survey');
@@ -326,23 +381,62 @@ async function main(): Promise<void> {
 		if (job.kind === 'replay' || job.kind === 'finish') for (const dep of job.after) cpSync(join(out, 'slices', dep), join(stage, 'slice'), { recursive: true });
 		if (job.kind === 'finish') cpSync(join(out, 'slices', job.after[0]!.replace(/-part-\d+$/, '-explore')), join(stage, 'slice'), { recursive: true, force: false });
 		if (values['reuse-from'] && (job.kind === 'check')) cpSync(resolve(values['reuse-from']), join(stage, 'reuse-in'), { recursive: true });
-		const remote = `${host.dir}/jobs/${job.id}`;
-		await push(host, stage, remote);
+		// Each attempt in a folder of its own, so a run again never shares one with a lost run that may still be going.
+		const remote = `${host.dir}/jobs/${job.id}-${job.attempts ?? 1}`;
+		for (const d of where(job)) rmSync(d, { recursive: true, force: true });
+		let exit: number | undefined;
+		let lost: string | undefined;
+		let tail = '';
+		const keep = async (step: () => Promise<void>) => {
+			try {
+				await step();
+			} catch (error) {
+				if (!(error instanceof Lost)) throw error;
+				lost ??= error.message;
+			}
+		};
+		await keep(async () => {
+			await push(host, stage, remote);
+			const r = await detached(host, sh(['bash', `${host.dir}/src/scripts/check-host.sh`, 'job', host.dir, remote]), remote);
+			exit = r.code;
+			tail = r.text;
+		});
 		rmSync(stage, { recursive: true, force: true });
-		const r = await detached(host, sh(['bash', `${host.dir}/src/scripts/check-host.sh`, 'job', host.dir, remote]), remote);
-		if (job.kind === 'survey') await pull(host, `${remote}/out`, local);
-		else if (job.kind === 'explore' || job.kind === 'replay') await pull(host, `${remote}/slice`, join(out, 'slices', job.id));
+		// Copied back even when the job was lost: one that finished before the dispatcher lost track of it has its files there.
+		if (job.kind === 'survey') await keep(() => pull(host, `${remote}/out`, local));
+		else if (job.kind === 'explore' || job.kind === 'replay') await keep(() => pull(host, `${remote}/slice`, join(out, 'slices', job.id)));
 		// What check.yml uploads as check-<shard> (a check job, or a sliced route's last part); the other parts' logs are kept apart.
-		if (job.kind === 'check' || job.kind === 'finish') await pull(host, `${remote}/out`, join(out, 'shards', `check-${job.shard}`));
-		else if (job.kind !== 'survey') await pull(host, `${remote}/out`, join(out, 'partial', job.id));
+		if (job.kind === 'check' || job.kind === 'finish') await keep(() => pull(host, `${remote}/out`, join(out, 'shards', `check-${job.shard}`)));
+		else if (job.kind !== 'survey') await keep(() => pull(host, `${remote}/out`, join(out, 'partial', job.id)));
 		if (job.kind === 'survey' && existsSync(join(local, 'layout-survey.json'))) cpSync(join(local, 'layout-survey.json'), join(out, 'survey', `layout-survey-${job.id.split('-')[1]}.json`));
-		await onHost(host, `rm -rf ${sh([remote])}`, { quiet: true });
-		if (r.code) throw new Error(`exit ${r.code}: ${r.text.trim().split('\n').slice(-5).join(' | ')}`);
+		// A lost run's processes are stopped (the whole tree under its nohup shell) before its folder goes; best effort, with a deadline.
+		const stopTree = 'kt() { for c in $(pgrep -P "$1"); do kt "$c"; done; kill -TERM "$1" 2>/dev/null; }';
+		await onHost(host, `${stopTree}; [ -f ${sh([`${remote}/exit`])} ] || { [ ! -f ${sh([`${remote}/pid`])} ] || kt "$(cat ${sh([`${remote}/pid`])})"; }; rm -rf ${sh([remote])}`, { quiet: true, deadlineMs: 2 * 60_000 });
+		return { exit, lost, returned: returned(job), tail };
+	};
+
+	/** The local folders a job's files come back to. */
+	const where = (job: Job): string[] => {
+		if (job.kind === 'survey') return [join(out, 'jobs', job.id), join(out, 'survey', `layout-survey-${job.id.split('-')[1]}.json`)];
+		if (job.kind === 'explore' || job.kind === 'replay') return [join(out, 'slices', job.id), join(out, 'partial', job.id)];
+		return [join(out, 'shards', `check-${job.shard}`)];
+	};
+	/** Whether a job's result came back: the survey slice, the slice part, or the shard's report. */
+	const returned = (job: Job): boolean => {
+		if (job.kind === 'survey') return existsSync(where(job)[1]!);
+		if (job.kind === 'explore' || job.kind === 'replay') return existsSync(where(job)[0]!) && readdirSync(where(job)[0]!).length > 0;
+		return existsSync(join(where(job)[0]!, '.migrate', 'report.json'));
 	};
 
 	mkdirSync(join(out, 'survey'), { recursive: true });
+	const misses = new Map<string, number>();
+	const down = (h: Host) => (misses.get(h.name) ?? 0) >= 2;
 	const lane = async (host: Host, n: number) => {
 		for (;;) {
+			if (down(host)) {
+				log(`${host.name} lane ${n}: stopped, the host lost two jobs in a row`);
+				return;
+			}
 			for (const j of jobs) if (j.state === 'waiting' && blocked(jobs, j)) {
 				j.state = 'failed';
 				j.error = 'a job it needs failed';
@@ -360,25 +454,46 @@ async function main(): Promise<void> {
 			job.state = 'running';
 			job.host = host.name;
 			job.startedAt = Date.now();
-			log(`${job.id} (${job.kind}, ${job.targets.routes.length} routes) on ${host.name} lane ${n}`);
+			job.attempts = (job.attempts ?? 0) + 1;
+			log(`${job.id} (${job.kind}, ${job.targets.routes.length} routes) on ${host.name} lane ${n}${job.attempts > 1 ? `, attempt ${job.attempts}` : ''}`);
 			try {
-				await runJob(host, job);
-				job.state = 'done';
+				const end = await runJob(host, job);
+				const next = settle(job, end);
+				job.state = next.state;
+				job.error = next.error && next.state === 'failed' && end.exit ? `${next.error}: ${end.tail.trim().split('\n').slice(-5).join(' | ')}` : next.error;
+				// A host that loses two jobs running and brings nothing back stops taking jobs, so its lanes do not lose the rest.
+				misses.set(host.name, end.lost && !end.returned ? (misses.get(host.name) ?? 0) + 1 : 0);
 			} catch (error) {
 				job.state = 'failed';
 				job.error = (error as Error).message;
 			}
 			job.endedAt = Date.now();
+			if (job.state === 'waiting') {
+				log(`${job.id} on ${host.name}: ${job.error}`);
+				continue;
+			}
 			const done = jobs.filter((j) => j.state === 'done' || j.state === 'failed').length;
 			log(`${job.id} ${job.state} on ${host.name} in ${Math.round((job.endedAt - job.startedAt) / 1000)} s${job.error ? `: ${job.error}` : ''} (${done} of ${jobs.length} jobs)`);
 		}
 	};
+	// A line every 10 minutes naming what runs and for how long, so a quiet stretch of long jobs reads as work, and a stuck one shows.
+	const heartbeat = setInterval(() => {
+		const running = jobs.filter((j) => j.state === 'running').map((j) => `${j.id} ${Math.round((Date.now() - j.startedAt!) / 60_000)} min`);
+		log(`running on ${running.length} lanes: ${running.join(', ') || 'nothing'}`);
+	}, 10 * 60_000);
+	heartbeat.unref();
 	try {
 		await Promise.all(hosts.flatMap((h) => Array.from({ length: h.lanes }, (_, i) => lane(h, i + 1))));
+		for (const j of jobs) if (j.state === 'waiting') {
+			j.state = 'failed';
+			j.error = 'no host left to run it';
+			log(`${j.id}: not run, no host left`);
+		}
 	} finally {
+		clearInterval(heartbeat);
 		await Promise.all(hosts.map(async (h) => {
-			await onHost(h, `cat ${sh([`${h.dir}/tmp/load.log`])}`, { out: (await import('node:fs')).createWriteStream(join(out, `load-${h.name}.log`)), quiet: true });
-			await onHost(h, sh(['bash', `${h.dir}/src/scripts/check-host.sh`, values.keep ? 'stop' : 'clean', h.dir]), { quiet: true });
+			await onHost(h, `cat ${sh([`${h.dir}/tmp/load.log`])}`, { out: (await import('node:fs')).createWriteStream(join(out, `load-${h.name}.log`)), quiet: true, deadlineMs: 5 * 60_000 });
+			await onHost(h, sh(['bash', `${h.dir}/src/scripts/check-host.sh`, values.keep ? 'stop' : 'clean', h.dir]), { quiet: true, deadlineMs: 5 * 60_000 });
 		}));
 	}
 	const checks = jobs.filter((j) => j.kind !== 'survey' && j.startedAt);
