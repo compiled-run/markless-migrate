@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Serves one side of the ui.shadcn.com check on a CI runner, never a Vercel deployment:
-#   ci-serve.sh old          builds the old site (fetch-old.sh) and serves it on http://localhost:4000
+#   ci-serve.sh old          builds the old site (fetch-old.sh) and serves it on http://localhost:4000 ($OLD_PORT on a machine
+#                            running several checks, scripts/check-host.sh, which serves a copy rewritten for that port)
 #   ci-serve.sh new <url>    serves a built port (a .tar.gz of .vercel/output, or of .output: node-server, or cloudflare-module in workerd) on http://127.0.0.1:$PORT (3000)
 # Both start in the background and return once the site answers. PRESET=vercel|node-server|cloudflare-module fails unless the archive holds that build.
 set -euo pipefail
@@ -26,9 +27,10 @@ case "${1:-}" in
 			ORIGIN=http://localhost:4000 "$DIR/fetch-old.sh" > "$RUNNER_TEMP/old-build.log" 2>&1 || { tail -n 60 "$RUNNER_TEMP/old-build.log"; exit 1; }
 			echo "$built" > "$DIR/old/.ci-built"
 		fi
-		NODE_OPTIONS="$CLOCK${NODE_OPTIONS:+ $NODE_OPTIONS}" nohup "$DIR/serve-old.sh" > "$RUNNER_TEMP/old-serve.log" 2>&1 &
-		wait_for http://localhost:4000/
-		for path in / /blocks /view/new-york-v4/dashboard-01; do curl -s -o /dev/null -w "old $path: %{http_code} in %{time_total} s\n" "http://localhost:4000$path"; done
+		old_port="${OLD_PORT:-4000}"
+		PORT="$old_port" NODE_OPTIONS="$CLOCK${NODE_OPTIONS:+ $NODE_OPTIONS}" nohup "$DIR/serve-old.sh" > "$RUNNER_TEMP/old-serve.log" 2>&1 &
+		wait_for "http://localhost:$old_port/"
+		for path in / /blocks /view/new-york-v4/dashboard-01; do curl -s -o /dev/null -w "old $path: %{http_code} in %{time_total} s\n" "http://localhost:$old_port$path"; done
 		;;
 	new)
 		dest="$RUNNER_TEMP/new"

@@ -32,6 +32,7 @@
 		"test/check-browser-crash.test.ts": {"shard":4,"seconds":25},
 		"test/check-budget.test.ts": {"shard":3,"seconds":1},
 		"test/check-closes-browsers.test.ts": {"shard":2,"seconds":105},
+		"test/check-hosts.test.ts": {"shard":4,"seconds":1},
 		"test/check-progress.test.ts": {"shard":2,"seconds":16},
 		"test/check-shards.test.ts": {"shard":2,"seconds":9},
 		"test/checker-noise.test.ts": {"shard":1,"seconds":849},

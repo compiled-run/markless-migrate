@@ -449,6 +449,35 @@ export function probesOnly(o: Observe, ctx: RouteContext): Promise<RouteResult> 
 	});
 }
 
+/**
+ * `check --only busy`: a template representative's busy-CPU lane alone, after the page load the whole check makes before it
+ * (so the lane holds the same loops), and stopped by the same walls, gates and failed loads. Its rows are the lane's alone;
+ * the rest of the route is another run's (check-shards.ts busy-join adds the lane's differences to that run's result).
+ */
+export async function busyOnly(o: Observe, ctx: RouteContext): Promise<RouteResult> {
+	const { route } = ctx;
+	const walls = await o('wall', {});
+	const wall = walls.old ?? walls.new;
+	if (wall) return partialResult(route, [], [], wall);
+	if (ctx.role && !(await o('gate', { role: ctx.role })).comparable) return { ...partialResult(route, [], []), ok: true };
+	try {
+		const { olds } = await span(ctx, 'load both sides', () => o('load', { light: false }));
+		const broken = brokenOld(route, olds);
+		if (broken) return broken;
+		const busy = await span(ctx, 'busy CPU', () => o('busy', {}));
+		const hits = await o('walls', {});
+		const hit = hits.old ? ({ side: 'old', ...hits.old } as const) : hits.new ? ({ side: 'new', ...hits.new } as const) : undefined;
+		if (hit) return partialResult(route, [], [], blockedResult(hit.side, hit.status, hit));
+		return { ...partialResult(route, busy.failures, ['behaviour']), ok: busy.failures.length === 0 };
+	} catch (error) {
+		if (stops(ctx, error)) throw error;
+		const timedOut = loadTimeout(route, error, [ctx.origins.old, ctx.origins.new]);
+		if (timedOut) return timedOut;
+		if (!(error instanceof BlockedError)) throw error;
+		return partialResult(route, [], [], blockedResult(error.origin === ctx.origins.new && error.origin !== ctx.origins.old ? 'new' : 'old', error.blocked.status, error.blocked));
+	}
+}
+
 /** The old page's load shows a canvas over at least `MIN_CANVAS_SHARE` of the first screen: a page the drawing journey may draw on. */
 function drawsOn(old: RouteCapture, viewport: Viewport): boolean {
 	const elements = old.pages[viewport.name]?.elements ?? [];

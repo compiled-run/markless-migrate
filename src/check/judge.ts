@@ -5,7 +5,7 @@ import { routeKey, type RouteKey } from '../data/observations.ts';
 import { replaying, type Row } from '../data/rows.ts';
 import { forgetFailures } from './compare.ts';
 import { applyLoads, asRole, embedsOnly, finishReport, jsonReport, outOfPart, roleCompared, routeOutcome, templateGroups, withTemplate, type RunEvent, type RunHeader } from './report-judge.ts';
-import { deadlineResult, drawingOnly, loadTimeout, partialResult, probesOnly, roleCheck, stopped, Unobserved, type Deadline, type RouteContext } from './route-judge.ts';
+import { busyOnly, deadlineResult, drawingOnly, loadTimeout, partialResult, probesOnly, roleCheck, stopped, Unobserved, type Deadline, type RouteContext } from './route-judge.ts';
 import type { TemplateGroup } from './templates.ts';
 import { ANONYMOUS, type Failure, type LoginResult, type Report, type RouteCoverage, type RouteResult } from './types.ts';
 import type { NavigationResult } from './nav-parity.ts';
@@ -53,6 +53,23 @@ export async function judgeRouteRows(header: RunHeader, route: string, role: str
 	return routeOutcome(groupOf, done, role, (special('data')?.value as Failure[] | undefined) ?? []);
 }
 
+/** A representative's busy-CPU lane from its rows (`check --only busy`), stopped where its deadline stopped it, as the live run built it. */
+async function busyRows(header: RunHeader, route: string, role: string | undefined, rows: readonly Row[]): Promise<RouteResult> {
+	const special = (stage: string) => rows.find((r) => r.stage === stage);
+	const origins = [header.old, header.new] as const;
+	let latest: RouteResult | undefined;
+	try {
+		const first = await busyOnly(replaying(rows), { ...headerContext(header, route, role, false), reached: (result) => void (latest = result) });
+		const timing = special('timing');
+		return timing ? { ...first, timing: timing.value as NonNullable<RouteResult['timing']> } : first;
+	} catch (error) {
+		const deadline = special('deadline');
+		if (error instanceof Unobserved && deadline) return deadlineResult(route, deadline.value as Deadline, latest?.failures ?? []);
+		if (error instanceof Unobserved) throw new Error(`${route}${role ? ` as ${role}` : ''}: its busy-CPU lane rows end before the lane did (no ${error.stage} observation), and no deadline stopped it`);
+		return loadTimeout(route, error, origins) ?? stopped(route, error, origins);
+	}
+}
+
 /** The run's report from its observations, as the live run built it. */
 export async function judgeObserved(observed: Observed): Promise<Report> {
 	const { header, events } = observed;
@@ -96,6 +113,18 @@ export async function judgeObserved(observed: Observed): Promise<Report> {
 				routes.push(asRole(withTemplate(groupOf, { ...result, ok: result.failures.length === 0, only: 'probes' as const }), role));
 			}
 			routes.push(...outOfPart(plan.endpoints, plan.redirects, 'probes', role));
+			continue;
+		}
+		if (header.only === 'busy') {
+			for (const route of allPages) {
+				if (light(route)) {
+					routes.push(asRole(withTemplate(groupOf, { ...partialResult(route, [], []), ok: true, only: 'busy' as const }), role));
+					continue;
+				}
+				const rows = rowsOf({ route, ...(role ? { role } : {}), kind: 'busy' });
+				routes.push(asRole(withTemplate(groupOf, { ...(await busyRows(header, route, role, rows)), only: 'busy' as const }), role));
+			}
+			routes.push(...outOfPart(plan.endpoints, plan.redirects, 'busy', role));
 			continue;
 		}
 		if (header.only === 'drawing') {

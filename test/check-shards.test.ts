@@ -4,7 +4,7 @@ import { constants } from 'node:buffer';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { accounts, combine, profiled, costsOf, datasets, joinKept, joinOld, lostUploads, phases, readReport, reports, routeTimes, split, summary, unfinished, unreported, estimatesOf, MAX_SLICES, SLICED_SHARD, sliceLong, writeReport } from '../scripts/check-shards.ts';
+import { accounts, busyJoin, combine, profiled, costsOf, datasets, joinKept, joinOld, lostUploads, phases, readReport, reports, routeTimes, split, summary, unfinished, unreported, estimatesOf, MAX_SLICES, SLICED_SHARD, sliceLong, withBusy, writeReport } from '../scripts/check-shards.ts';
 
 test('targets are dealt across shards in turn, with nothing lost or repeated', () => {
 	const routes = Array.from({ length: 10 }, (_, i) => `/r${i}`);
@@ -343,4 +343,52 @@ test('a shard the slicing leaves with no routes is not dealt: every route sliced
 	assert.deepEqual([one.routes, one.endpoints], [['/short'], ['/api/x']]);
 	await writeFile(join(dir, 'targets.json'), JSON.stringify({ routes: ['/dashboard', '/date-picker'], endpoints: [], redirects: [] }));
 	assert.deepEqual(matrix(2), [], 'both routes sliced: no plain shard');
+});
+
+test('a busy-CPU lane run apart joins its shard as the whole check would have reported it: report, progress and kept results', async () => {
+	const pass = { http: 'pass', behaviour: 'pass', visual: 'pass' };
+	const green = { route: '/a', ok: true, dimensions: pass, failures: [], state: 'pass' };
+	const lane = { dimension: 'behaviour', check: 'button "Save" on a busy CPU (Firefox)' };
+	// An open difference fails its dimension and the route; an accepted one is carried and fails nothing.
+	assert.deepEqual(withBusy(green, { route: '/a', ok: false, failures: [lane] }), { ...green, ok: false, failures: [lane], dimensions: { ...pass, behaviour: 'fail' }, state: 'differs' });
+	const accepted = { ...lane, accepted: { reason: 'known' } };
+	assert.deepEqual(withBusy(green, { route: '/a', ok: true, failures: [accepted] }), { ...green, failures: [accepted] });
+	// A lane stopped by a failed load leaves the route not checked to the end; a route its own run did not finish stays as it was.
+	const stoppedLane = withBusy(green, { route: '/a', ok: false, failures: [], infrastructure: { cause: 'timeout', message: 'OLD did not finish loading' } });
+	assert.equal(stoppedLane.state, 'incomplete');
+	assert.deepEqual(unfinished([stoppedLane]).map((r) => r.route), ['/a']);
+	const cut = { route: '/a', ok: false, failures: [], infrastructure: { cause: 'check timeout' } };
+	assert.equal(withBusy(cut, { route: '/a', ok: false, failures: [lane] }), cut);
+
+	const dir = await mkdtemp(join(tmpdir(), 'busy-join-'));
+	try {
+		const shard = join(dir, 'check-3');
+		await mkdir(join(shard, '.migrate', 'check-progress'), { recursive: true });
+		await mkdir(join(shard, '.migrate', 'reuse'), { recursive: true });
+		const light = { ...green, route: '/b' };
+		await writeFile(join(shard, '.migrate', 'report.json'), JSON.stringify({ ok: true, checkedOk: true, routes: [green, light] }));
+		await writeFile(join(shard, '.migrate', 'check-progress', 'a.json'), JSON.stringify({ route: '/a', result: green, judged: green }));
+		await writeFile(join(shard, '.migrate', 'reuse', 'k1.json'), JSON.stringify({ checkedAt: '2026-12-06', result: green }));
+		const busy = join(dir, 'busy.json');
+		// The lane runs on the representative /a; /b, a lighter member, is in the lane run's report with nothing to add.
+		await writeFile(busy, JSON.stringify({ routes: [{ route: '/a', ok: false, failures: [lane], only: 'busy' }, { route: '/b', ok: true, failures: [], only: 'busy' }] }));
+		assert.deepEqual(await busyJoin(shard, busy), { joined: 1, routes: 2 });
+		const report = await readReport(join(shard, '.migrate', 'report.json'));
+		assert.equal(report.ok, false);
+		assert.equal(report.checkedOk, false);
+		assert.deepEqual(report.routes!.map((r) => [r.route, r.ok, r.failures!.length]), [['/a', false, 1], ['/b', true, 0]]);
+		const progress = JSON.parse(await readFile(join(shard, '.migrate', 'check-progress', 'a.json'), 'utf8'));
+		assert.deepEqual([progress.result.ok, progress.judged.ok, progress.judged.dimensions.behaviour], [false, false, 'fail']);
+		assert.equal(JSON.parse(await readFile(join(shard, '.migrate', 'reuse', 'k1.json'), 'utf8')).result.failures.length, 1);
+		// A lane whose load failed: its kept result goes, since a kept result is reused as a whole check.
+		await writeFile(busy, JSON.stringify({ routes: [{ route: '/a', ok: false, failures: [], infrastructure: { cause: 'timeout' } }, { route: '/b', ok: true, failures: [] }] }));
+		await writeFile(join(shard, '.migrate', 'report.json'), JSON.stringify({ routes: [green, light] }));
+		await busyJoin(shard, busy);
+		assert.deepEqual(await readdir(join(shard, '.migrate', 'reuse')), []);
+		// Every page of the shard must be in the lane run's report.
+		await writeFile(busy, JSON.stringify({ routes: [{ route: '/a', ok: true, failures: [] }] }));
+		await assert.rejects(busyJoin(shard, busy), /\/b is in .* but not in/);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
 });
