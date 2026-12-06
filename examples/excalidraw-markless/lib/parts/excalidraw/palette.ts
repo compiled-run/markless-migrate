@@ -230,6 +230,35 @@ export function paletteInput(ed: Editor, target: Element): boolean {
 	return true;
 }
 
+// The characters typed while the palette is open but its input is not on the page yet, by editor.
+const early = new WeakMap<Editor, string>();
+
+/** CommandPalette opens inside the key's event and its input has the focus there, so what is typed straight after goes into the
+ * search. The page inserts the declared dialog when its markup is ready, which can be a task or more later: a character typed
+ * before then is the search's, written into the input as it is inserted (not a tool key on the canvas). */
+export function paletteEarlyKey(ed: Editor, event: KeyboardEvent): boolean {
+	if (!palettes.has(ed) || !isOpen(ed) || document.querySelector(`${DIALOG} input`)) return false;
+	if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return false;
+	event.preventDefault();
+	const waiting = early.has(ed);
+	early.set(ed, (early.get(ed) ?? '') + event.key);
+	if (waiting) return true;
+	const write = (): boolean => {
+		const input = document.querySelector<HTMLInputElement>(`${DIALOG} input`);
+		if (!input) return false;
+		const typed = early.get(ed) ?? '';
+		early.delete(ed);
+		if (!isOpen(ed)) return true;
+		input.value += typed;
+		input.setSelectionRange(input.value.length, input.value.length);
+		paletteInput(ed, input);
+		return true;
+	};
+	const observer = new MutationObserver(() => void (write() && observer.disconnect()));
+	observer.observe(ed.container.ownerDocument.body, { childList: true, subtree: true });
+	return true;
+}
+
 /** executeCommand: the palette closes, then the command runs and becomes the recent one. */
 function execute(ed: Editor, command: Command): void {
 	if (!isOpen(ed)) return;

@@ -734,7 +734,7 @@
 				"action": "click",
 				"target": {
 					"role": "button",
-					"name": "Red — b",
+					"name": "Red \u2014 b",
 					"nth": 0
 				}
 			}
@@ -754,7 +754,7 @@
 				"action": "click",
 				"target": {
 					"role": "button",
-					"name": "Blue — s",
+					"name": "Blue \u2014 s",
 					"nth": 0
 				}
 			}
@@ -914,6 +914,50 @@
 					"x": 700,
 					"y": 300
 				}
+			}
+		],
+		"variants": [
+			{
+				"key": "drawn",
+				"steps": [
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "Rectangle",
+							"nth": 0
+						}
+					},
+					{
+						"action": "drag",
+						"from": {
+							"x": 300,
+							"y": 450
+						},
+						"to": {
+							"x": 500,
+							"y": 600
+						}
+					},
+					{
+						"action": "drag",
+						"from": {
+							"x": 1000,
+							"y": 200
+						},
+						"to": {
+							"x": 1000,
+							"y": 200
+						}
+					},
+					{
+						"action": "rightclick",
+						"at": {
+							"x": 700,
+							"y": 300
+						}
+					}
+				]
 			}
 		]
 	},

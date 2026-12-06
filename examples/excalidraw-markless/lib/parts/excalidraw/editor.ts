@@ -28,7 +28,7 @@ import { isLinkButton, linkForKey, linkKey, openLink, showLink } from './hyperli
 import { consumesContextMenuEvent, panStart, startsPan } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
 import { actionForKey, extraToolsClick, fitForKey, followMainMenu, followPopups, menuClick, menuInput, runAction, showMenus, syncActionResult, zoomToFit, type ActionResult } from './menus.ts';
-import { paletteHover, paletteInput, palettePick, paletteKey } from './palette.ts';
+import { paletteEarlyKey, paletteHover, paletteInput, palettePick, paletteKey } from './palette.ts';
 import { panelClick, panelInput, popoverClick, popoverToggleClick, popoverInput, pickerKey, propertyActions, selectionState, showProperties, showsFill } from './properties.ts';
 import { phoneCanvasDown, phoneExtraToolsClick, phoneToolClick, showPhone } from './phone.ts';
 import { layout, paint } from './render.ts';
@@ -851,6 +851,7 @@ export function editor(load: () => Promise<Engine>): Part {
 			const early = waiting(target);
 			if (early) return hold(early, () => part.shortcut!(target, event));
 			const ed = editorOf(target) ?? editors.values().next().value;
+			if (ed && paletteEarlyKey(ed, event)) return;
 			if (ed && keyDown(ed, event)) event.preventDefault();
 		},
 		input(target) {

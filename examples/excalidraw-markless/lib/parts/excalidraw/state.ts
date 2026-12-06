@@ -144,13 +144,17 @@ export interface Editor {
  * Turns a declared page state (lib/site/states.json) on or off: the page holds it in Markless state and is told from inside its root.
  * A declaration with variants shows one at a time, the one `variant` names (none for the declaration's own steps).
  */
-export function showDeclared(ed: Editor, name: string, on: boolean, variant?: string): void {
-	if (ed.shown.has(name) === on && (!on || ed.shownVariant.get(name) === variant)) return;
+/**
+ * `values` are the inline values convert found following the pointer (a menu's `left` and `top`): the event that turns the state on
+ * carries them, so its first frame paints them; sent again with the state on, they move it.
+ */
+export function showDeclared(ed: Editor, name: string, on: boolean, variant?: string, values?: Readonly<Record<string, string | number>>): void {
+	if (!values && ed.shown.has(name) === on && (!on || ed.shownVariant.get(name) === variant)) return;
 	if (on) ed.shown.add(name);
 	else ed.shown.delete(name);
 	if (on) ed.shownVariant.set(name, variant);
 	else ed.shownVariant.delete(name);
-	ed.container.dispatchEvent(new CustomEvent('mmstate', { bubbles: true, detail: { name, on, ...(variant === undefined ? {} : { variant }) } }));
+	ed.container.dispatchEvent(new CustomEvent('mmstate', { bubbles: true, detail: { name, on, ...(variant === undefined ? {} : { variant }), ...(values ? { values } : {}) } }));
 	// The @if arms Markless renders for the change hold their captured attributes until the editor writes its state into them again.
 	requestAnimationFrame(() => ed.repaint());
 }

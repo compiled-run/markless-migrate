@@ -10,18 +10,22 @@ import { hitsCommonBounds } from './selection.ts';
 import { toggleLinearEditor } from './text.ts';
 import { coords, elementsAt, frameNameBound, hitThreshold, select, setState, showDeclared, type Editor, type El, type Engine } from './state.ts';
 
-// One captured menu per set of items getContextMenuItems gives: the canvas, and the element menu declared once with a variant per
-// set of element items: one shape (its own steps), a line or arrow (its editor's item), a text (its clipboard and container items),
+// One captured menu per set of items getContextMenuItems gives: the canvas (a variant with something drawn, for its export items), and
+// the element menu declared once with a variant per set of element items: one shape (its own steps), a line or arrow (its editor's item), a text (its clipboard and container items),
 // several shapes (Group) and a group (Ungroup).
 const CANVAS = 'canvas-context-menu-open';
 const ELEMENT = 'shape-context-menu-open';
 const VARIANTS = { element: undefined, arrow: 'arrow', line: 'line', text: 'text', shapes: 'shapes', group: 'group' } as const;
 type MenuType = 'canvas' | keyof typeof VARIANTS;
 const POPOVER = '.popover.context-menu-popover';
+/** The canvas menu's variant: captured with a shape drawn, it holds the export items an empty canvas's menu leaves out. */
+const canvasVariant = (ed: Editor): string | undefined => (ed.scene.getNonDeletedElements().length > 0 ? 'drawn' : undefined);
 const POPOVER_CONTAINER_GAP = 10;
 
 // Which menu the app's contextMenu is: its items (getContextMenuItems) are the page's, so the state keeps none.
 const menuType = new WeakMap<Editor, MenuType>();
+// The contextMenu objects whose place at the pointer was given to the page.
+const sentPlace = new WeakSet<object>();
 // The contextMenu objects whose menu was placed and focused once it showed.
 const placed = new WeakSet<object>();
 // The contextMenu objects whose menu a press began in (a click on an item is that press's).
@@ -129,6 +133,8 @@ export function openContextMenu(ed: Editor, pointer: { clientX: number; clientY:
 	setState(ed, { showHyperlinkPopup: false });
 	menuType.set(ed, type === 'canvas' ? 'canvas' : elementMenu(ed));
 	setState(ed, { contextMenu: { top: pointer.clientY - offsetTop, left: pointer.clientX - offsetLeft, items: [] } });
+	// Shown from the event: the event that turns the menu on carries the pointer's place, so the menu Markless inserts is there.
+	showContextMenu(ed);
 	ed.repaint();
 }
 
@@ -146,9 +152,13 @@ const menuOf = (ed: Editor): HTMLElement | null => (ed.state.contextMenu ? ed.co
 /** The declared context menu state for the menu the app has open, the other one off; once shown, its items and its place. */
 export function showContextMenu(ed: Editor): void {
 	const open = ed.state.contextMenu ? menuType.get(ed) : undefined;
-	showDeclared(ed, CANVAS, open === 'canvas');
+	// A menu opens at the pointer: the event that turns it on carries the place (the values convert found it takes), once per opening, so a
+	// later render does not move it back from the place it is fitted to.
+	const at = open !== undefined && !sentPlace.has(ed.state.contextMenu) ? { left: ed.state.contextMenu.left, top: ed.state.contextMenu.top } : undefined;
+	if (at) sentPlace.add(ed.state.contextMenu);
+	showDeclared(ed, CANVAS, open === 'canvas', canvasVariant(ed), open === 'canvas' ? at : undefined);
 	if (open === undefined || open === 'canvas') showDeclared(ed, ELEMENT, false);
-	else showDeclared(ed, ELEMENT, true, VARIANTS[open]);
+	else showDeclared(ed, ELEMENT, true, VARIANTS[open], at);
 	const menu = menuOf(ed);
 	if (!menu) return;
 	showItems(ed, menu);
@@ -160,7 +170,10 @@ export function showContextMenu(ed: Editor): void {
 	}
 }
 
-/** Markless inserts the declared menu with the place it was captured at: its items and place are written as it is inserted, before the frame paints. */
+/**
+ * Markless inserts the declared menu when its markup is ready, which can be a task after the event that opened it: as it is inserted, its
+ * items and its place fitted to the editor are written, before the frame paints. (Its place at the pointer is the page's own state.)
+ */
 export function followContextMenu(ed: Editor): void {
 	const inserted = (node: Node) => node instanceof Element && (node.matches(POPOVER) || node.querySelector(POPOVER) !== null);
 	new MutationObserver((records) => {

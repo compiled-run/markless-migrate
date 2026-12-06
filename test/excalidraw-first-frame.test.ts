@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
-import { followContextMenu } from '../parts/excalidraw/context-menu.ts';
+import { openContextMenu } from '../parts/excalidraw/context-menu.ts';
 import type { Editor } from '../parts/excalidraw/state.ts';
 import { showWelcome, welcomeBeforeStart } from '../parts/excalidraw/toolbar.ts';
 
 // Markless renders a declared state's arm again with the markup convert captured (the welcome screen shown, the context menu where it was
-// captured): the editor writes its own look into what was inserted before the frame paints, not on its next frame.
+// captured): the editor writes its own look into what was inserted before the frame paints, not on its next frame. A place that
+// follows the pointer is the page's state (the values convert found), carried by the event that shows the menu.
 const window = new Window({ url: 'http://localhost/' });
 Object.assign(globalThis, { requestAnimationFrame: () => 0, window, localStorage: window.localStorage, document: window.document, MutationObserver: window.MutationObserver, Element: window.Element, Node: window.Node, CustomEvent: window.CustomEvent, CSS: { escape: (s: string) => s } });
 
@@ -54,11 +55,11 @@ test('renderWelcomeScreen: shown on an empty scene with the preferred selection 
 	assert.equal((ed.container.querySelector('.welcome-screen-center') as HTMLElement).style.display, 'none');
 });
 
-test('the context menu Markless inserts at its captured place is placed at the pointer as it is inserted', async () => {
-	const ed = editor({ width: 1280, height: 800, contextMenu: { top: 478, left: 300, items: [] } });
-	followContextMenu(ed);
-	ed.container.insertAdjacentHTML('beforeend', '<div class="popover context-menu-popover" tabindex="-1" style="top: 300px; left: 700px;"><ul class="context-menu"></ul></div>');
-	await settled();
-	const menu = ed.container.querySelector<HTMLElement>('.context-menu-popover')!;
-	assert.deepEqual([menu.style.left, menu.style.top], ['300px', '478px']);
+test('a right click shows the context menu from its event, at the pointer: the event that turns the menu on carries the place', () => {
+	const ed = editor({ width: 1280, height: 800, selectedElementIds: {}, contextMenu: null });
+	Object.assign(ed, { e: { viewportCoordsToSceneCoords: (p: { clientX: number; clientY: number }) => ({ x: p.clientX, y: p.clientY }) } });
+	const states: unknown[] = [];
+	ed.container.addEventListener('mmstate', (event) => states.push((event as CustomEvent).detail));
+	openContextMenu(ed, { clientX: 300, clientY: 478 });
+	assert.deepEqual(states, [{ name: 'canvas-context-menu-open', on: true, values: { left: 300, top: 478 } }]);
 });
