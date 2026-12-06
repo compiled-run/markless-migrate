@@ -118,6 +118,7 @@
 		"test/coverage.test.ts": {"shard":4,"seconds":608},
 		"test/crawl-endless-pagination.test.ts": {"shard":5,"seconds":1},
 		"test/css-geometry.test.ts": {"shard":4,"seconds":15},
+		"test/css-modules.test.ts": {"shard":4,"seconds":1},
 		"test/cycles.test.ts": {"shard":2,"seconds":642},
 		"test/data-codec.test.ts": {"shard":1,"seconds":1},
 		"test/data-store.test.ts": {"shard":2,"seconds":1},
