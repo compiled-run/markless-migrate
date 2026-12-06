@@ -178,7 +178,7 @@ function scopeNames(n: N): ReadonlySet<string> {
  * (`setOpen(!open)` is `open = !open`, an updater `setN((n) => n + 1)` is applied to the slot), each dispatch an
  * assignment of its reducer's answer, a component's static value its literal, TypeScript taken out.
  */
-function rewrite(scope: Scope, node: N, outer: ReadonlySet<string> = new Set()): StateCode {
+function rewrite(scope: Scope, node: N, outer: ReadonlySet<string> = new Set(), swap: ReadonlyMap<N, string> = new Map()): StateCode {
 	const shadow = declaredInside(node);
 	const isOwn = (name: string) => scope.index.has(name) || scope.setters.has(name) || scope.dispatchers.has(name);
 	// A parameter or a local may take a state's name (`(value) => setValue(value)`): inside its scope the name is its own.
@@ -193,7 +193,7 @@ function rewrite(scope: Scope, node: N, outer: ReadonlySet<string> = new Set()):
 		for (const a of ancestors) for (const name of scopeNames(a)) out.add(name);
 		return out;
 	};
-	const inner = (n: N, ancestors: readonly N[]) => rewrite(scope, n, hidden(ancestors));
+	const inner = (n: N, ancestors: readonly N[]) => rewrite(scope, n, hidden(ancestors), swap);
 	// A component's or module's value fixed by literals, written in where the code reads it.
 	const literal = (name: string): string | undefined => {
 		if (shadow.has(name) || outer.has(name) || scope.index.has(name)) return undefined;
@@ -202,6 +202,11 @@ function rewrite(scope: Scope, node: N, outer: ReadonlySet<string> = new Set()):
 		return scope.props.has(name) ? undefined : moduleLiteral(scope.mod, name);
 	};
 	walk(node, (n, ancestors) => {
+		const swapped = swap.get(n);
+		if (swapped !== undefined) {
+			edits.push({ start: n.start, end: n.end, out: [swapped] });
+			return false;
+		}
 		if (n.type === 'TSTypeAnnotation' || n.type === 'TSTypeParameterInstantiation' || n.type === 'TSTypeParameterDeclaration') {
 			edits.push({ start: n.start, end: n.end, out: [] });
 			return false;
@@ -623,7 +628,7 @@ export class StateComponents {
 				if (!DOM_EVENTS.test(prop)) throw new Refused(`sets its state from <${name}>'s ${prop}, a callback no DOM event fires`);
 				if (!passesEvent(prop)) throw new Refused(`sets its state from <${name}>'s ${prop}, which <${name}> answers itself, not as the DOM event`);
 				const event = prop === 'onChange' && wraps && TEXT_INPUT.test(wraps) ? 'onInput' : prop === 'onDoubleClick' ? 'onDblClick' : prop;
-				events[event] = await this.handler(scope, expr);
+				events[event] = await this.handler(scope, expr, event);
 				handlers.push(expr);
 				continue;
 			}
@@ -670,7 +675,7 @@ export class StateComponents {
 			const expr = own?.value?.type === 'JSXExpressionContainer' ? unwrap(own.value.expression) : undefined;
 			if (expr && !passesEvent(event)) throw new Refused(`runs a library callback after <${name}>'s ${event}, which <${name}> answers itself, not as the DOM event`);
 			if (expr && !events[event]) handlers.push(expr);
-			events[event] = expr ? await this.handler(scope, expr, after) : tidy(['(mmEvent) => { ', ...after.flatMap((c, i) => (i ? [' ', ...c] : c)), ' }']);
+			events[event] = expr ? await this.handler(scope, expr, event, after) : tidy(['(mmEvent) => { ', ...after.flatMap((c, i) => (i ? [' ', ...c] : c)), ' }']);
 		}
 		const kids = (el.children as N[]).filter((c) => !(c.type === 'JSXText' && !jsxTextValue(c.value)));
 		const stateInside = kids.some((c) => (c.type === 'JSXExpressionContainer' ? reads(scope, c.expression) : c.type !== 'JSXText' && jsxReads(scope, c)));
@@ -789,9 +794,11 @@ export class StateComponents {
 	}
 
 	/** A handler that reads or sets state: its setter calls as assignments, the component functions it calls inside it. */
-	private async handler(scope: Scope, expr: N, after: readonly StateCode[] = []): Promise<StateCode> {
+	private async handler(scope: Scope, expr: N, event?: string, after: readonly StateCode[] = []): Promise<StateCode> {
 		const fn = expr.type === 'Identifier' ? scope.locals.get(expr.name)?.fn : isFunction(expr) ? expr : undefined;
 		if (!fn && expr.type !== 'Identifier') throw new Refused('gives a handler that is computed');
+		// A submit or reset fires at the form itself: its target is the element a deferred handler finds no currentTarget for.
+		const swap = fn && (event === 'onSubmit' || event === 'onReset') ? currentTargetReads(fn) : new Map<N, string>();
 		if (!fn && !scope.setters.has(expr.name) && !scope.dispatchers.has(expr.name)) throw new Refused(`gives the handler ${expr.name}, which it does not declare`);
 		const declarations: StateCode[] = [];
 		const module = new Set<string>();
@@ -807,7 +814,7 @@ export class StateComponents {
 				if (scope.kept.has(name)) throw new Refused(`its handler reads ${name}, a value its hook gives`);
 				if (local?.fn) {
 					need(local.fn);
-					declarations.push(local.fn.type === 'FunctionDeclaration' ? rewrite(scope, local.fn) : tidy([`const ${name} = `, ...rewrite(scope, local.fn), ';']));
+					declarations.push(local.fn.type === 'FunctionDeclaration' ? rewrite(scope, local.fn, undefined, swap) : tidy([`const ${name} = `, ...rewrite(scope, local.fn, undefined, swap), ';']));
 				} else if (local && 'value' in local) continue;
 				else if (local) {
 					if (reads(scope, local.node.init)) continue;
@@ -821,7 +828,7 @@ export class StateComponents {
 		const calls = Object.entries(carried.calls);
 		if (calls.length) throw new Refused(`its handler calls ${calls.map(([, c]) => `${c.from}'s ${c.imported}`).join(', ')}, which a state handler does not port yet`);
 		const cancels = fn && fn.params.length ? cancelOf(fn) : undefined;
-		const own = expr.type === 'Identifier' && scope.locals.get(expr.name)?.fn ? [expr.name] : rewrite(scope, expr);
+		const own = expr.type === 'Identifier' && scope.locals.get(expr.name)?.fn ? [expr.name] : rewrite(scope, expr, undefined, swap);
 		if (!declarations.length && !carried.declarations.length && !cancels && !after.length) return own;
 		// What runs after the handler (a library callback) follows its call, whatever the handler gives back.
 		const call = after.length ? ['const mmOwn = (', ...own, ')(mmEvent);\n', ...after.flatMap((c) => [...c, '\n']), 'return mmOwn;\n'] : ['return (', ...own, ')(mmEvent);\n'];
@@ -878,7 +885,7 @@ export class StateComponents {
 				if (/^on[A-Z]/.test(prop)) {
 					if (!expr) continue;
 					if (allowed.size && [...freeNames(expr)].some((x) => allowed.has(x))) throw new Refused(`a row's handler reads the row, which convert does not port yet`);
-					out.push(` ${prop === 'onChange' && TEXT_INPUT.test(name) ? 'onInput' : prop === 'onDoubleClick' ? 'onDblClick' : prop}={`, ...(await this.handler(scope, expr)), '}');
+					out.push(` ${prop === 'onChange' && TEXT_INPUT.test(name) ? 'onInput' : prop === 'onDoubleClick' ? 'onDblClick' : prop}={`, ...(await this.handler(scope, expr, prop)), '}');
 					continue;
 				}
 				if (prop === 'style' && expr) throw new Refused(`gives a <${name}> the page shows nothing of at load a style object`);
@@ -902,6 +909,19 @@ export class StateComponents {
 		await emit(node);
 		return tidy(out);
 	}
+}
+
+/** The `currentTarget` names of a handler's reads of its event's currentTarget, each to be read as `target`. */
+function currentTargetReads(fn: N): Map<N, string> {
+	const out = new Map<N, string>();
+	const param = (fn.params as N[])[0];
+	if (param?.type !== 'Identifier') return out;
+	walk(fn.body, (n, ancestors) => {
+		if (n.type !== 'MemberExpression' || n.computed || n.object.type !== 'Identifier' || n.object.name !== param.name || n.property.name !== 'currentTarget') return;
+		if (ancestors.some((a) => a !== fn && isFunction(a) && (a.params as N[]).some((p) => patternNames(p).includes(param.name)))) return;
+		out.set(n.property, 'target');
+	});
+	return out;
 }
 
 /** `on ? Menu.Portal : React.Fragment`: a tag state picks between a library's Portal and React's Fragment. */
