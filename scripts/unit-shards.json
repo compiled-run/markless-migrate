@@ -161,6 +161,7 @@
 		"test/menus.test.ts": {"shard":2,"seconds":50},
 		"test/drawing-follow-ups.test.ts": {"shard":1,"seconds":30},
 		"test/declared-shortcuts.test.ts": {"shard":5,"seconds":65},
+		"test/long-press.test.ts": {"shard":1,"seconds":30},
 		"test/painted-on-the-way.test.ts": {"shard":3,"seconds":110},
 		"test/journey-alike-menus.test.ts": {"shard":4,"seconds":118},
 		"test/journey-cap-revealed.test.ts": {"shard":3,"seconds":341},
