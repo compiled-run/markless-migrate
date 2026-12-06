@@ -402,6 +402,14 @@ export function hexInputKeeps(target: Element, event: KeyboardEvent): boolean {
 	return target.matches(HEX) && event.key !== 'Tab';
 }
 
+/** Whether an Escape stays in the hex input: ColorInput keeps it, unless a dropdown menu is open, whose DropdownMenuContent listens on
+ * the document's capture and closes first (the canvas background's picker sits in the main menu). */
+export function escapeStaysInHex(target: Element, event: KeyboardEvent): boolean {
+	if (event.key !== 'Escape' || !hexInputKeeps(target, event)) return false;
+	const shown = (el: Element): boolean => (typeof el.checkVisibility === 'function' ? el.checkVisibility() : getComputedStyle(el).display !== 'none');
+	return ![...document.querySelectorAll('.dropdown-menu')].some(shown);
+}
+
 /** The trigger of the captured popover the element sits in (any copy of it: every copy picks the same). */
 export function popoverTrigger(el: Element): Element | null {
 	const key = el.closest(LAYER)?.getAttribute('data-mm-layer');

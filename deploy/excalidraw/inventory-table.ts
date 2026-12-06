@@ -12,7 +12,7 @@ for (const file of process.argv.slice(2)) {
 	}
 }
 
-const SAME = /^static 0( \/ 0)*, interactive 0( \/ 0)*(, export preview 0)?(, minimap 0( \/ 0)*)?, stored elements same( \/ same)*, controls missing \(original\/port\) \d+\/\d+, frames same(, files same)?$/;
+const SAME = /^static 0( \/ 0)*, interactive 0( \/ 0)*(, export preview 0( \/ 0)*)*(, minimap 0( \/ 0)*)?, stored elements same( \/ same)*, controls missing \(original\/port\) \d+\/\d+, frames same(, files same)?$/;
 const journeyOf = (row: Row): string | undefined => row.journey ?? (row.reason ? undefined : `${row.source}: ${row.name}`);
 const brief = (result: string): string =>
 	result

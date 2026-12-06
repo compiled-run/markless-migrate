@@ -232,8 +232,7 @@ function resize(ed: Editor, press: Press, event: PointerEvent): boolean {
 	ed.host.activeResizeHandle = type && type !== 'rotation' ? type : null;
 	setState(ed, { isResizing: type && type !== 'rotation', isRotating: type === 'rotation', activeEmbeddable: null });
 	const [x, y] = e.getGridPoint(press.lastCoords.x - press.resize.offset.x, press.lastCoords.y - press.resize.offset.y, gridSize(ed, event));
-	// A sticky note's corner is proportional by default (Shift frees it); its edges are free (no images here).
-	const proportional = selected.length === 1 && e.isStickyNoteElement(selected[0]) && typeof type === 'string' && type.length === 2;
+	const proportional = proportionalByDefault(e, selected, type);
 	return e.transformElements(press.originalElements, type, selected, scene, e.shouldRotateWithDiscreteAngle(event), e.shouldResizeFromCenter(event), proportional ? !e.shouldMaintainAspectRatio(event) : e.shouldMaintainAspectRatio(event), x, y, press.resize.center.x, press.resize.center.y, undefined);
 }
 
@@ -485,4 +484,10 @@ export function hoverCursor(ed: Editor, event: PointerEvent): void {
 	if (elementsAt(ed, pointer.x, pointer.y).length || hitsCommonBounds(ed, pointer, selected)) setCursor(ed, e.CURSOR_TYPE.MOVE);
 	else setCursor(ed, '');
 	if (ed.state.selectedLinearElement) hoverLinear(ed, pointer);
+}
+
+/** AppSelectionTool's resize: images are proportional by default, and so is a sticky note's corner (its label's font ceiling scales
+ * with it); Shift frees them. A note's edges stay free by default, Shift constraining them as any shape. */
+export function proportionalByDefault(e: Editor['e'], selected: readonly El[], type: unknown): boolean {
+	return selected.some((element) => e.isImageElement(element)) || (selected.length === 1 && e.isStickyNoteElement(selected[0]) && typeof type === 'string' && type.length === 2);
 }

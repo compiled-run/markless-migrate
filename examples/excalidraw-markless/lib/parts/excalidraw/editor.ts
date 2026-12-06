@@ -29,7 +29,7 @@ import { consumesContextMenuEvent, panStart, startsPan } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
 import { actionForKey, extraToolsClick, fitForKey, followMainMenu, followPopups, menuClick, menuInput, runAction, showMenus, syncActionResult, zoomToFit, type ActionResult } from './menus.ts';
 import { paletteEarlyKey, paletteHover, paletteInput, palettePick, paletteKey } from './palette.ts';
-import { panelClick, panelInput, popoverClick, popoverToggleClick, popoverInput, pickerKey, hexInputKeeps, propertyActions, selectionState, showProperties, showsFill } from './properties.ts';
+import { panelClick, panelInput, popoverClick, popoverToggleClick, popoverInput, pickerKey, escapeStaysInHex, hexInputKeeps, propertyActions, selectionState, showProperties, showsFill } from './properties.ts';
 import { phoneCanvasDown, phoneExtraToolsClick, phoneToolClick, showPhone } from './phone.ts';
 import { layout, paint } from './render.ts';
 import { showHint } from './hints.ts';
@@ -229,9 +229,28 @@ function suggestBindingOnHover(ed: Editor, event: PointerEvent): void {
 	}
 }
 
-/** handleCanvasPointerMove with no button down: the next point of a line being placed, and the selection tool's hover cursor. */
+/** handleCanvasPointerMove after its line placing: with the arrow tool and nothing drawn out, a pointer on a shape's outline but outside
+ * it suggests that shape, binding on or off (with Cmd held too), and nothing clears it here. */
+export function suggestOutlineOnHover(ed: Editor): void {
+	const { e, state } = ed;
+	if (state.activeTool.type !== 'arrow' || state.newElement) return;
+	const point = e.pointFrom(ed.host.lastPointerMoveCoords.x, ed.host.lastPointerMoveCoords.y);
+	const elementsMap = ed.scene.getNonDeletedElementsMap();
+	const hit = e.getHoveredElementForBinding(point, ed.scene.getNonDeletedElements(), elementsMap, state.zoom);
+	if (!hit || e.isPointInElement(point, hit, elementsMap)) return;
+	setState(ed, { suggestedBinding: { element: hit, midPoint: e.getSnapOutlineMidPoint(point, hit, elementsMap, state.zoom, { elbowed: state.currentItemArrowType === e.ARROW_TYPE.elbow }) } });
+	ed.repaint();
+}
+
+/** Whether a move over the canvas is handleCanvasPointerMove's here: always but during the editor's own press, whose session takes the
+ * moves (a button held from a press elsewhere, on the panel say, still hovers: the arrow tool's outline shows). */
+export function hoversCanvas(ed: Editor, event: PointerEvent): boolean {
+	return !event.buttons || ed.endSession === undefined;
+}
+
+/** handleCanvasPointerMove outside the editor's own press: the next point of a line being placed, and the selection tool's hover cursor. */
 function hover(ed: Editor, event: PointerEvent): void {
-	if (event.buttons) return;
+	if (!hoversCanvas(ed, event)) return;
 	ed.host.lastPointerMoveEvent = event;
 	ed.host.lastPointerMoveCoords = coords(ed, event);
 	// AppPan.isNavigating: with Space held the hover and cursor are the pan's.
@@ -239,8 +258,9 @@ function hover(ed: Editor, event: PointerEvent): void {
 	const { newElement, selectionElement, selectedElementsAreBeingDragged, multiElement } = ed.state;
 	if (!newElement && !selectionElement && !selectedElementsAreBeingDragged && !multiElement) applyForTool(ed);
 	suggestBindingOnHover(ed, event);
-	if (multiElement) linearHover(ed, event);
-	else hoverCursor(ed, event);
+	if (multiElement) return void linearHover(ed, event);
+	suggestOutlineOnHover(ed);
+	hoverCursor(ed, event);
 }
 
 /** isWritableElement: the text editor, a text area, a text-like input (not a checkbox, radio or range), a code editor. */
@@ -671,9 +691,10 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		else if (name === 'find-on-canvas-results') searchPick(ed, key);
 	});
 	// ColorInput stops Escape at the hex input, so the picker's popover (whose Root only opens on a change, never closes) stays open: the
-	// popover layer listens for Escape on the document's capture, so the key is stopped before it, as the window sees it first.
+	// popover layer listens for Escape on the document's capture, so the key is stopped before it, as the window sees it first (an open
+	// dropdown menu still takes it, as its own capture listener does).
 	window.addEventListener('keydown', (event) => {
-		if (event.key === 'Escape' && event.target instanceof Element && hexInputKeeps(event.target, event)) event.stopPropagation();
+		if (event.target instanceof Element && escapeStaysInHex(event.target, event)) event.stopPropagation();
 	}, true);
 	// App's onKeyUp, on the document as App listens.
 	document.addEventListener('keyup', (event) => {

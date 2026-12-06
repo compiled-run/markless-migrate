@@ -43,6 +43,13 @@ export function drawShapeDown(ed: Editor, press: Press, finalize: () => void): S
 			ed.e.convertToShapeHandlePointerMoveFromPointerDown(recognition, pointer);
 		},
 		up() {
+			// onPointerUpFromPointerDownHandler before its autoshape branch: the newElement (the sketch's preview) normalized, and the
+			// scene told to render again, ahead of actionFinalize.
+			const preview = ed.state.newElement;
+			if (preview) {
+				ed.scene.mutateElement(preview, ed.e.getNormalizedDimensions(preview), { informMutation: false, isDragging: false });
+				ed.scene.triggerUpdate();
+			}
 			finalize();
 		},
 	};

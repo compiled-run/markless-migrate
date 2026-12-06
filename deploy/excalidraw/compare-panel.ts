@@ -177,6 +177,8 @@ const held = (k: string, step: Step): Step => async (page) => {
 };
 const dblclick = (x: number, y: number): Step => (page) => page.mouse.dblclick(x, y);
 const RECT: readonly Step[] = [tool('rectangle'), drag(400, 300, 640, 480)];
+// A rectangle with a solid red background, to pick a colour from (the panel's red, solid fill), deselected.
+const RED_RECT: readonly Step[] = [tool('rectangle'), (page) => page.click(`${PANEL} button[data-openpopup="elementBackground"]`), (page) => page.locator('.color-picker-content [data-testid="color-red"]:visible').first().click(), key('Escape'), fill('solid'), drag(300, 300, 450, 420), key('Escape')];
 const THREE_CLICKS = (name: string): readonly Step[] => [tool(name), click(300, 300), click(450, 350), click(600, 300), key('Escape')];
 const BOXES: readonly Step[] = [tool('rectangle'), drag(300, 300, 450, 420), tool('rectangle'), drag(700, 300, 850, 420)];
 // Edits of an element already on the canvas, each also undone: the gesture on the original's handles, points and labels.
@@ -372,6 +374,18 @@ const TOOL_USES: Readonly<Record<string, readonly Step[]>> = {
 // The inventory rows that need more than a fixture and a key: each named as its row names it, each also undone and redone.
 const ROW_JOURNEYS: Readonly<Record<string, readonly Step[]>> = Object.fromEntries(Object.entries({
 	'text tool, two lines with Enter': [...TEXT_AT(500, 400, 'One'), key('Enter'), type('Two'), key('Escape')],
+	// The not-ported list's behaviours no journey ran: the eye dropper picking from the canvas, the bucket fill's B and Alt, images
+	// resized, flipped and duplicated, the lasso crossing a shape and moving what it took.
+	'red rectangle drawn, rectangle tool, Shift+G, a pick on it, a second rectangle': [...RED_RECT, tool('rectangle'), key('Shift+G'), pause(300), click(375, 360), drag(600, 300, 750, 420)],
+	'red rectangle drawn, rectangle tool, the stroke picker\'s eye dropper, a pick on it, a second rectangle': [...RED_RECT, tool('rectangle'), (page: Page) => page.click(`${PANEL} button[data-openpopup="elementStroke"]`), (page: Page) => press(page, '.color-picker__eyedropper, .excalidraw-eye-dropper-trigger'), pause(300), click(375, 360), drag(600, 300, 750, 420)],
+	'bucket fill, B twice, a fill in a rectangle': [...RECT, key('Escape'), toolButton('bucketfill'), key('b'), key('b'), click(520, 390)],
+	'red rectangle drawn, bucket fill, Alt held, a pick on it, a fill in a second rectangle': [...RED_RECT, tool('rectangle'), drag(600, 300, 750, 420), key('Escape'), toolButton('bucketfill'), held('Alt', click(375, 360)), click(675, 360)],
+	'image inserted, its corner dragged out': [...IMAGE, onImage((b) => drag(b.right + 4, b.bottom + 4, b.right + 80, b.bottom + 60))],
+	'image inserted, flipped with Shift+H': [...IMAGE, key('Shift+H')],
+	'image inserted, duplicated with Cmd/Ctrl+D': [...IMAGE, key('ControlOrMeta+d')],
+	'image inserted, Export image, SVG downloaded': [...IMAGE, key('Escape'), menuItem('image-export-button'), saving(exportButton(1))],
+	'two rectangles, the lasso crossing the first': [...BOXES, key('Escape'), toolButton('lasso'), path([[250, 360], [400, 250], [420, 480], [250, 360]])],
+	'two rectangles, the lasso around the second, then it dragged': [...BOXES, key('Escape'), toolButton('lasso'), path([[650, 250], [900, 250], [900, 470], [650, 470], [650, 250]]), drag(775, 300, 775, 200)],
 	'image inserted by 9, chosen in the file picker': [...IMAGE],
 	'image tool, its button, an image chosen': [pause(2500), choosing(IMAGE_FILE, toolButton('image'))],
 	'image inserted from the command palette': [pause(2500), choosing(IMAGE_FILE, paletteRun('Insert image'))],

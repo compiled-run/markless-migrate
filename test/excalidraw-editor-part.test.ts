@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hitsCommonBounds } from '../parts/excalidraw/selection.ts';
+import { hoversCanvas, suggestOutlineOnHover } from '../parts/excalidraw/editor.ts';
+import { drawShapeDown } from '../parts/excalidraw/drawshape.ts';
+import { hitsCommonBounds, proportionalByDefault } from '../parts/excalidraw/selection.ts';
 import type { Editor } from '../parts/excalidraw/state.ts';
 import { setActiveTool, showTool, toggleLock, toolForKey } from '../parts/excalidraw/toolbar.ts';
 
@@ -130,4 +132,63 @@ test('a declared state with variants shows one at a time: each change is one mms
 	showDeclared(ed, 'menu', false);
 	assert.deepEqual(sent, [{ name: 'menu', on: true }, { name: 'menu', on: true, variant: 'arrow' }, { name: 'menu', on: false }]);
 	assert.equal(ed.shownVariant.has('menu'), false);
+});
+
+test("handleCanvasPointerMove runs for a move over the canvas with a button held that was pressed elsewhere (the arrow tool's outline shows); the editor's own press keeps its moves", () => {
+	const move = (buttons: number) => ({ buttons }) as PointerEvent;
+	const ed = { endSession: undefined } as unknown as Editor;
+	assert.equal(hoversCanvas(ed, move(0)), true);
+	assert.equal(hoversCanvas(ed, move(1)), true, 'pressed on the panel, moved onto the canvas');
+	(ed as { endSession?: unknown }).endSession = () => {};
+	assert.equal(hoversCanvas(ed, move(1)), false, 'a press on the canvas: its session has the moves');
+});
+
+test("handleCanvasPointerMove's arrow hover: a pointer on a shape's outline, outside it, suggests that shape even with binding turned off (Cmd held); inside it, or while drawing, nothing changes", () => {
+	const rect = { id: 'r' };
+	let inside = false;
+	const ed = {
+		state: { activeTool: { type: 'arrow' }, newElement: null, isBindingEnabled: false, suggestedBinding: null as unknown, currentItemArrowType: 'round', zoom: { value: 1 } },
+		host: { lastPointerMoveCoords: { x: 400, y: 390 } },
+		scene: { getNonDeletedElements: () => [rect], getNonDeletedElementsMap: () => new Map([['r', rect]]) },
+		e: { ARROW_TYPE: { elbow: 'elbow' }, pointFrom: (x: number, y: number) => [x, y], getHoveredElementForBinding: () => rect, isPointInElement: () => inside, getSnapOutlineMidPoint: () => [400, 390] },
+		repaint() {},
+	} as unknown as Editor;
+	suggestOutlineOnHover(ed);
+	assert.deepEqual(ed.state.suggestedBinding, { element: rect, midPoint: [400, 390] });
+	(ed.state as { suggestedBinding: unknown }).suggestedBinding = null;
+	inside = true;
+	suggestOutlineOnHover(ed);
+	assert.equal(ed.state.suggestedBinding, null, 'inside the shape: left as it was');
+	inside = false;
+	(ed.state as { newElement: unknown }).newElement = { id: 'a' };
+	suggestOutlineOnHover(ed);
+	assert.equal(ed.state.suggestedBinding, null, 'drawing out an arrow: left as it was');
+});
+
+test("the autoshape release: onPointerUpFromPointerDownHandler normalizes the preview in newElement and updates the scene before actionFinalize (the scene's update draws its random number first)", () => {
+	const calls: string[] = [];
+	const preview = { id: 'preview', width: -10, height: 5 };
+	const trail = { startPath() {}, addPointToPath() {}, endPath() {}, clearTrails() {}, getCurrentPoints: () => [], start() {} };
+	const ed = {
+		state: { newElement: preview },
+		host: { drawShape: { trail } },
+		scene: {
+			mutateElement: (el: unknown, update: unknown, options: unknown) => calls.push(`mutate ${(el as { id: string }).id} ${JSON.stringify(update)} ${JSON.stringify(options)}`),
+			triggerUpdate: () => calls.push('triggerUpdate'),
+		},
+		e: { getNormalizedDimensions: (el: { width: number; height: number }) => ({ width: Math.abs(el.width), height: Math.abs(el.height) }) },
+	} as unknown as Editor;
+	const session = drawShapeDown(ed, { lastCoords: { x: 0, y: 0 } } as never, () => calls.push('finalize'));
+	session.up!({} as PointerEvent);
+	assert.deepEqual(calls, ['mutate preview {"width":10,"height":5} {"informMutation":false,"isDragging":false}', 'triggerUpdate', 'finalize']);
+});
+
+test("a resize is proportional by default with an image in the selection, or a sticky note's corner; Shift frees them", () => {
+	const e = { isImageElement: (el: { type: string }) => el.type === 'image', isStickyNoteElement: (el: { type: string }) => el.type === 'stickynote' };
+	const of = (...types: string[]) => types.map((type) => ({ type }));
+	assert.equal(proportionalByDefault(e as never, of('image') as never, 'se'), true);
+	assert.equal(proportionalByDefault(e as never, of('rectangle', 'image') as never, 'e'), true, 'any image in the selection');
+	assert.equal(proportionalByDefault(e as never, of('stickynote') as never, 'nw'), true);
+	assert.equal(proportionalByDefault(e as never, of('stickynote') as never, 'n'), false, "a note's edge is free");
+	assert.equal(proportionalByDefault(e as never, of('rectangle') as never, 'se'), false);
 });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
 import { menuClick } from '../parts/excalidraw/menus.ts';
-import { hexInputKeeps, panelClick, panelInput, propertyActions, selectionState, showProperties } from '../parts/excalidraw/properties.ts';
+import { escapeStaysInHex, hexInputKeeps, panelClick, panelInput, propertyActions, selectionState, showProperties } from '../parts/excalidraw/properties.ts';
 import type { Editor } from '../parts/excalidraw/state.ts';
 
 // The properties panel as convert captures it for a drawing tool: its controls run the property actions and show the current item's values.
@@ -229,4 +229,15 @@ test("ColorInput's onKeyDown: every key but Tab stays in the hex input (Escape t
 	assert.equal(hexInputKeeps(hex as unknown as Element, key('Tab')), false);
 	assert.equal(hexInputKeeps(document.querySelector('[data-testid="color-red"]') as unknown as Element, key('Escape')), false);
 	assert.equal(hexInputKeeps(document.querySelector('input.other') as unknown as Element, key('Escape')), false);
+});
+
+test("Escape in a hex input with a dropdown menu open is the menu's (DropdownMenuContent's capture listener closes it first: the canvas background's picker in the main menu)", () => {
+	document.body.innerHTML = '<div class="color-picker-content"><input class="color-picker-input"></div>';
+	const hex = document.querySelector('input.color-picker-input') as unknown as Element;
+	const escape = new window.KeyboardEvent('keydown', { key: 'Escape' }) as unknown as KeyboardEvent;
+	assert.equal(escapeStaysInHex(hex, escape), true, 'no menu open: the hex input keeps it');
+	document.body.insertAdjacentHTML('beforeend', '<div class="dropdown-menu"></div>');
+	assert.equal(escapeStaysInHex(hex, escape), false, 'the main menu open: it closes');
+	(document.querySelector('.dropdown-menu') as unknown as HTMLElement).style.display = 'none';
+	assert.equal(escapeStaysInHex(hex, escape), true, 'a hidden copy of a menu is not open');
 });

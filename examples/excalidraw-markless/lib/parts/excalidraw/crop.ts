@@ -1,7 +1,7 @@
 // The image crop editor: App.tsx's startImageCropping and finishImageCropping (each a capture), Enter to start it on a lone selected image
 // and Enter or Escape to end it, a double-click on an image to start it (on one of its handles in the editor, the side uncropped instead,
-// AppSelectionTool.maybeUncropSides), and the handles cropping the image (maybeHandleCrop, without snapping). Moving the image inside its
-// crop by dragging it is not ported.
+// AppSelectionTool.maybeUncropSides), the handles cropping the image (maybeHandleCrop, without snapping), and the image moved inside its
+// crop by dragging it.
 import { setState, type Editor, type El, type Press } from './state.ts';
 
 /** startImageCropping. */

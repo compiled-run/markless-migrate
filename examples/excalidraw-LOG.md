@@ -2866,3 +2866,25 @@ Counts (Chromium, scratch build of this commit on 4564, PARALLEL=3): 397 of 409 
 - The hex-typed colour: ColorInput's onKeyDown stops every key but Tab at the hex input. For Escape it focuses the eyedropper trigger's ref, which is not attached here, so the picker stays open and the tool is kept. The port sent Escape on to App.onKeyDown (back to the selection tool, the welcome screen shown) and the shared popover layer closed the picker. The picker's Popover.Root only opens on a change, never closes, so Radix's own Escape dismissal does nothing in the original. The part now keeps Escape at the hex input (properties.ts hexInputKeeps, a window capture listener ahead of the layer's document one). Port recipe: whether a captured popover closes on Escape depends on its Root's onOpenChange, which convert cannot see.
 
 Also: my counting script missed "palette: Export image..." (it repeats the export preview field); it was the same all along, so the count before this round was 398 of 409.
+
+### The other two known rows
+
+- The Cmd-held arrow: not about Cmd. The journey starts its drag at 200,390, which is on the arrow tool's properties panel, so the press is the panel's and the release lands on the canvas. Neither side draws. Two things in handleCanvasPointerMove the port lacked:
+  - It runs for every move over the canvas, a button held or not. The port skipped any move with a button down, so a press begun on the panel never hovered. Now only the editor's own press keeps its moves (editor.ts hoversCanvas).
+  - After the line placing, with the arrow tool and nothing drawn out, a pointer on a shape's outline but outside it sets suggestedBinding to that shape, binding enabled or not (so with Cmd held too), and nothing there clears it. The drag steps through x = 400, the rectangle's edge, so the original shows the outline when Cmd is released. Now in editor.ts suggestOutlineOnHover.
+- Autoshape's stored seed: the seed is randomInteger from roughjs's Random, seeded with the frozen Date.now. Counting the generator's draws, the original makes one more before finalize: onPointerUpFromPointerDownHandler normalizes the newElement (the sketch's preview) and calls scene.triggerUpdate (a new sceneNonce) before its autoshape branch runs actionFinalize. The port's release went straight to finalize. Now drawshape.ts does both first.
+
+All four are port recipe fixes. Each started from a failing unit test (test/excalidraw-first-frame, -properties, -editor-part).
+- Found by the full panel after the hex fix: "canvas background typed as ffd8a8" started to differ. The canvas background's picker sits in the main menu, and DropdownMenuContent closes on Escape from its own document capture listener, ahead of ColorInput. The part's window listener now leaves Escape alone while a dropdown menu is open (properties.ts escapeStaysInHex).
+
+### The not-ported list: eyedropper, bucket fill, image elements, lasso trail
+
+Everything the panel ran for these matched already, so the gaps were behaviours no journey ran. New journeys, each also undone and redone:
+- The eye dropper picking from the canvas: by Shift+G with the rectangle tool, and from the stroke picker's eye dropper button, onto a red rectangle, then a second rectangle drawn with the pick. Both match.
+- Bucket fill: B twice then a fill (the colour cycled); Alt held for a pick on a red rectangle, then a fill in a second one. Both match.
+- Images: resized by a corner, flipped (Shift+H), duplicated (Cmd/Ctrl+D), exported as SVG. The resize differed: AppSelectionTool's resize is proportional by default with an image in the selection (Shift frees it), and the port only had the sticky note's corner rule (written before images were ported, "no images here"). Fixed in selection.ts proportionalByDefault, with a unit test. All 12 image journeys match.
+- The lasso: crossing a rectangle, and around one then dragged. Both match. The lasso trail itself (the SVG path drawn during the gesture, which the panel's canvas comparison does not see) is the same path on both sides mid-gesture, same fill, stroke and dash. The eraser trail's path varies from run to run on each side alike (its width decays with time).
+
+So none of the four is left unported as far as these journeys reach. The crop part's header still said moving the image inside its crop was not ported; it is (bf5d49c9).
+
+The inventory table counted "palette: Export image..." as differing (its pattern did not allow the export preview field repeated); fixed in deploy/excalidraw/inventory-table.ts.
