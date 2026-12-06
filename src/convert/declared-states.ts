@@ -69,6 +69,8 @@ export interface CapturedState {
 	readonly dependents: readonly Dependent[];
 	/** What the state added at the end of the body (a dialog portaled there), in order. */
 	readonly layers: readonly string[];
+	/** What the page showed at the end of the body as it loaded and the state removed (a dialog open at load, closed), by signature at load. */
+	readonly removed?: readonly Removed[];
 	/** The state it continued from; a dependent inside what that state inserted says where (`inside`). */
 	readonly after?: StateOwner;
 	/** The control `open` used: on the page as loaded, or where it is inside what `after` inserted; a dependent inside its popover says where (`inLayer`). */
@@ -79,6 +81,13 @@ export interface CapturedState {
 	readonly saved?: true;
 	/** The declaration it is a variant of, as declared (`DeclaredState['variant']`). */
 	readonly variant?: DeclaredState['variant'];
+}
+
+/** An element at the end of the body as loaded that a state removed: its signature and occurrence at load, and its attributes then. */
+export interface Removed {
+	readonly sig: string;
+	readonly nth: number;
+	readonly attrs: Readonly<Record<string, string>>;
 }
 
 export interface StatesCapture {
@@ -219,6 +228,24 @@ async function addedToBody(page: Page): Promise<string[]> {
 	});
 }
 
+/** The body's children at load (`__mmBodyKids`, signed by `markLoaded`) the page no longer holds, as `addedToBody` reads what it added. */
+async function removedFromBody(page: Page): Promise<Removed[]> {
+	return page.evaluate(() => {
+		const w = window as unknown as { __mmBodyKids: Element[]; __mmLoadSig: Map<Element, [string, number]> };
+		const value = (n: Element, a: Attr) => (a.name === 'style' && n instanceof HTMLElement ? n.style.cssText : a.value);
+		const guard = (el: Element) => [...el.attributes].some((a) => a.name.startsWith('data-') && a.name.endsWith('focus-guard'));
+		const now = new Set(document.body.children);
+		// One put back as it was (a framework rendering it anew) is not removed.
+		const markup = new Set([...document.body.children].map((el) => el.outerHTML));
+		return w.__mmBodyKids
+			.filter((el) => !now.has(el) && !markup.has(el.outerHTML) && w.__mmLoadSig.has(el) && !['script', 'style', 'link', 'template', 'noscript'].includes(el.tagName.toLowerCase()) && !guard(el) && !el.hasAttribute('data-mm-layer'))
+			.map((el) => {
+				const [sig, nth] = w.__mmLoadSig.get(el)!;
+				return { sig, nth, attrs: Object.fromEntries([...el.attributes].map((a) => [a.name, value(el, a)])) };
+			});
+	});
+}
+
 /** Uses the control that opens the state's popover, noting what the page held before and what the opening added. */
 async function openPopover(page: Page, name: string, open: Target): Promise<NonNullable<CapturedState['opened']>> {
 	const control = await locate(page, open).elementHandle({ timeout: 2000 }).catch(() => null);
@@ -255,7 +282,8 @@ async function inPopover(page: Page, indexes: readonly number[]): Promise<(Depen
 }
 
 /** How many elements of the document show each dependent's markup exactly, its tag from its signature. */
-async function showing(page: Page, dependents: readonly { readonly sig: string; readonly state: DependentState }[]): Promise<number[]> {
+/** How many elements show each state; `attrs`: by their attributes alone, for a state that changed no element's content. */
+async function showing(page: Page, dependents: readonly { readonly sig: string; readonly state: DependentState; readonly attrs?: boolean }[]): Promise<number[]> {
 	return page.evaluate((dependents) => {
 		const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 		const value = (n: Element, a: Attr) => (a.name === 'style' && n instanceof HTMLElement ? n.style.cssText : a.value);
@@ -266,20 +294,37 @@ async function showing(page: Page, dependents: readonly { readonly sig: string; 
 			const list = [...n.attributes].sort((a, b) => (a.name < b.name ? -1 : 1)).map((a) => ` ${a.name}="${value(n, a).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).join('');
 			return /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/.test(tag) ? `<${tag}${list}>` : `<${tag}${list}>${[...n.childNodes].map(canon).join('')}</${tag}>`;
 		};
-		return dependents.map(({ sig, state }) => {
+		return dependents.map(({ sig, state, attrs: only }) => {
 			const attrs = JSON.stringify(Object.entries(state.attrs).sort(([a], [b]) => (a < b ? -1 : 1)));
-			return [...document.body.getElementsByTagName(sig.slice(0, sig.indexOf('|')))].filter((el) => !el.closest('template') && JSON.stringify([...el.attributes].map((a) => [a.name, value(el, a)]).sort(([a], [b]) => (a! < b! ? -1 : 1))) === attrs && [...el.childNodes].map(canon).join('') === state.inner).length;
+			return [...document.body.getElementsByTagName(sig.slice(0, sig.indexOf('|')))].filter((el) => !el.closest('template') && JSON.stringify([...el.attributes].map((a) => [a.name, value(el, a)]).sort(([a], [b]) => (a! < b! ? -1 : 1))) === attrs && (only || [...el.childNodes].map(canon).join('') === state.inner)).length;
 		});
 	}, dependents);
 }
 
+/** How many of the body's children have each removed element's tag and attributes. */
+async function atBodyEnd(page: Page, removed: readonly Removed[]): Promise<number[]> {
+	return page.evaluate((removed) => {
+		const value = (n: Element, a: Attr) => (a.name === 'style' && n instanceof HTMLElement ? n.style.cssText : a.value);
+		const attrsOf = (el: Element) => JSON.stringify([...el.attributes].map((a) => [a.name, value(el, a)]).sort(([a], [b]) => (a! < b! ? -1 : 1)));
+		return removed.map(({ sig, attrs }) => {
+			const want = JSON.stringify(Object.entries(attrs).sort(([a], [b]) => (a < b ? -1 : 1)));
+			return [...document.body.children].filter((el) => el.tagName.toLowerCase() === sig.slice(0, sig.indexOf('|')) && attrsOf(el) === want).length;
+		});
+	}, removed);
+}
+
 /**
  * Whether the old page keeps a state it reached in the browser past the visit: reloaded with its local storage and cookies, more of
- * the page shows what the state changed than on a load without them, for every element it changed.
+ * the page shows what the state changed than on a load without them, for every element it changed, and less of what it removed
+ * from the end of the body.
  */
-async function keptInBrowser(page: Page, url: string, dependents: readonly Dependent[]): Promise<boolean> {
-	const changed = dependents.filter((d) => !d.inside && !d.inLayer && JSON.stringify(d.states.on) !== JSON.stringify(d.states.off)).map((d) => ({ sig: d.sig, state: d.states.on! }));
-	if (!changed.length || changed.length !== dependents.length) return false;
+async function keptInBrowser(page: Page, url: string, dependents: readonly Dependent[], removed: readonly Removed[] = []): Promise<boolean> {
+	// An element whose attributes alone the state changed (a page the dismissed dialog marked hidden) is read by them alone:
+	// what it holds may differ on a return visit for reasons of its own.
+	const changed = dependents
+		.filter((d) => !d.inside && !d.inLayer && JSON.stringify(d.states.on) !== JSON.stringify(d.states.off))
+		.map((d) => ({ sig: d.sig, state: d.states.on!, attrs: d.states.on!.inner === d.states.off?.inner && !d.states.on!.held && !d.states.off?.held }));
+	if ((!changed.length && !removed.length) || changed.length !== dependents.length) return false;
 	const settle = async () => {
 		await loadPage(page, url);
 		await page.waitForTimeout(300);
@@ -289,6 +334,7 @@ async function keptInBrowser(page: Page, url: string, dependents: readonly Depen
 	await page.evaluate(() => sessionStorage.clear());
 	await settle();
 	const kept = await showing(page, changed);
+	const keptEnd = await atBodyEnd(page, removed);
 	await page.context().clearCookies();
 	await page.evaluate(() => {
 		localStorage.clear();
@@ -296,11 +342,12 @@ async function keptInBrowser(page: Page, url: string, dependents: readonly Depen
 	});
 	await settle();
 	const fresh = await showing(page, changed);
-	return kept.every((n, i) => n > fresh[i]!);
+	const freshEnd = await atBodyEnd(page, removed);
+	return kept.every((n, i) => n > fresh[i]!) && keptEnd.every((n, i) => n < freshEnd[i]!);
 }
 
 // The declarations are part of the key: a state declared anew is captured anew.
-const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:2:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
+const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:4:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
 
 /** The viewport a declared state is replayed at. */
 export const viewportOf = (state: Pick<DeclaredState, 'viewport'>): Viewport => VIEWPORTS.find((v) => v.name === state.viewport) ?? VIEWPORTS.find((v) => !v.isMobile)!;
@@ -323,7 +370,8 @@ export async function captureDeclaredStates(browser: Browser, origin: string, ro
 			const atLoad = await documentWords(page);
 			let after: StateOwner | undefined;
 			let opened: CapturedState['opened'];
-			if (state.after !== undefined || state.open !== undefined) await markLoaded(page);
+			// Signed at load as well for a state reached from the page as loaded: what it removes from the end of the body is named so.
+			await markLoaded(page);
 			if (state.after !== undefined) {
 				if (typeof state.after !== 'string') {
 					const control = await locate(page, state.after).elementHandle({ timeout: 2000 }).catch(() => null);
@@ -344,10 +392,11 @@ export async function captureDeclaredStates(browser: Browser, origin: string, ro
 			const inLayer = opened ? await inPopover(page, found.map((f) => f.index)) : [];
 			const dependents = found.map((d, k) => ({ ...sigs[k]!, states: { on: on[k]!, off: off[k]! }, ...(d.loaded ? { loaded: d.loaded } : {}), ...(inLayer[k] ? { inLayer: inLayer[k] } : inside[k] ? { inside: inside[k] } : {}) }));
 			const layers = await addedToBody(page);
+			const removed = !after && !opened ? await removedFromBody(page) : [];
 			for (const w of newWords(atLoad, await documentWords(page))) reached.add(w);
 			// Only a state reached from the page as loaded, changing elements in place, and one at a time (no variants), can be told apart on a reload.
-			const saved = !after && !opened && !layers.length && !state.variant && (await keptInBrowser(page, new URL(route, origin).href, dependents));
-			states.push({ name: state.name, dependents, layers, ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}), ...(state.variant ? { variant: state.variant } : {}), ...(saved ? { saved: true as const } : {}) });
+			const saved = !after && !opened && !layers.length && !state.variant && (await keptInBrowser(page, new URL(route, origin).href, dependents, removed));
+			states.push({ name: state.name, dependents, layers, ...(removed.length ? { removed } : {}), ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}), ...(state.variant ? { variant: state.variant } : {}), ...(saved ? { saved: true as const } : {}) });
 		} finally {
 			await context.close().catch(() => {});
 		}
