@@ -620,7 +620,9 @@ export class StateComponents {
 		const slots = host ? [] : await this.composer.slotsOf(mod, el);
 		const spreads = await this.composer.spreadsProps(mod, el);
 		const wraps = host ?? (tag.part ? undefined : await this.composer.rootHost(mod, el));
-		const passesProp = (prop: string) => Boolean(host) || (spreads && (wraps ? DOM_PROPS : PART_DOM_PROPS).test(prop));
+		// A library part the page shows as its own element writes the className it is given on it.
+		const partClass = Boolean(tag.part && !tag.component && slots.length);
+		const passesProp = (prop: string) => Boolean(host) || (prop === 'className' && partClass) || (spreads && (wraps ? DOM_PROPS : PART_DOM_PROPS).test(prop));
 		const passesEvent = (prop: string) => (wraps ? DOM_EVENTS.test(prop) : (spreads && PART_EVENTS.test(prop) && !CALLBACK_LIBRARIES.has(tag.part?.library ?? '')) || (!!tag.part && passedEvent(tag.part.library, tag.part.export, prop)));
 		const attrs: Record<string, string> = {};
 		const bound: Record<string, BoundAttribute> = { ...given };
@@ -663,7 +665,7 @@ export class StateComponents {
 			}
 			if (prop === 'className' || prop === 'style') {
 				if (expr && reads(scope, expr)) {
-					if (!host || prop === 'style') throw new Refused(`its ${prop} on <${name}> reads state`);
+					if ((!host && !partClass) || prop === 'style') throw new Refused(`its ${prop} on <${name}> reads state`);
 					checkNames(scope, expr);
 					const code = rewrite(scope, expr);
 					bound[dom] = { code, initial: attributeText(dom, evaluate(scope, code)) };
