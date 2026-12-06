@@ -645,10 +645,10 @@ export async function captureReveals(browser: Browser, origin: string, route: st
 			for (const first of found) {
 				const ownHere = own && underPaths(phoneOwn, first.path);
 				if (!first.visible || !(all || ownHere)) continue;
-				if (done.has(first.key)) {
-					if (ownHere && !all && !taken.has(first.key)) skipped.push(`${first.key} (${viewport.name}): a control of the phone's own markup with the key of one used at another viewport`);
-					continue;
-				}
+				// A control of the phone's own markup where a desktop control was used (keyed by the same place: the source
+				// renders another component there at this width) opens its own layer, under a key of its own.
+				const rekey = done.has(first.key) && ownHere && !all && !taken.has(first.key) ? `${first.key}-${viewport.name}` : undefined;
+				if (done.has(rekey ?? first.key)) continue;
 				let candidate = current === found ? first : foundAgain(current, first);
 				if (!candidate?.visible && current !== found && !waited) {
 					waited = true;
@@ -658,6 +658,7 @@ export async function captureReveals(browser: Browser, origin: string, route: st
 					lost.push(`${first.key} (${viewport.name})`);
 					continue;
 				}
+				if (rekey) candidate = { ...candidate, key: rekey };
 				const used = await useCandidate(open, candidate);
 				if (!used.clean) {
 					open = await reload(open, load);
