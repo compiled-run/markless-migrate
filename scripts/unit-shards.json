@@ -81,6 +81,7 @@
 		"test/convert-radix-form.test.ts": {"shard":5,"seconds":1},
 		"test/convert-declared-right-click.test.ts": {"shard":1,"seconds":30},
 		"test/convert-declared-lists.test.ts": {"shard":2,"seconds":45},
+		"test/convert-declared-list-siblings.test.ts": {"shard":1,"seconds":25},
 		"test/convert-declared-states.test.ts": {"shard":2,"seconds":30},
 		"test/convert-toggle-opens.test.ts": {"shard":2,"seconds":40},
 		"test/convert-dialog-fields-and-confirms.test.ts": {"shard":1,"seconds":35},
