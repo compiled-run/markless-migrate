@@ -2,6 +2,10 @@
 
 `scripts/check-hosts.ts` runs the same `check` as each `check.yml` shard, with the same flags (`scripts/ci-flags.ts check`), on Macs you can ssh to. It hands the routes out to them and then merges the results with the merge job's own steps. Use it when hosted runners would take too long. The first check of all 612 shadcn routes took about 23 minutes a route on a hosted runner, which is 235 runner-hours.
 
+This is tooling for a few extra lanes on machines you own, not a way to make a whole-site check fast. Two Macs under heavy's shared budget give the check about 16 cores, against about 120 vCPUs on 30 hosted runners (see "What was measured").
+
+**The busy-CPU lane must have its host to itself.** It starts two spinning processes per CPU to keep the whole machine busy, so anything else running there (another check, or another planner's job) is slowed too, and so are its timing verdicts. The dispatcher runs the lane apart for that reason (step 4 below). Do not run `check --busy-cpu` by hand on a host that is doing other work.
+
 ## Security: nothing listens to GitHub
 
 The repository is public, so a fork's pull request must never run code on these machines. A self-hosted runner would put the machines in reach of any workflow that names their label, including a `pull_request` workflow edited in a fork. Fencing that off needs a runner group limited to chosen workflows, which only an org admin can set up. So there is no runner:
@@ -39,6 +43,19 @@ Everything else is prepared by the run: the repository copy, the install, the br
 - A job's status is polled every 20 s. Each poll also checks that the job's process is still alive, so a job whose process died without writing an exit status counts as lost at the next poll. A host that has not answered for 30 minutes loses its running jobs.
 - A job whose results came back counts as done, even if the dispatcher lost track of it afterwards. A lost job with no results is run once more, then reported failed. A host that loses two jobs in a row stops taking jobs. Jobs that no host is left to run are reported failed.
 - A job waiting in heavy's queue is alive, and is waited for. Every 10 minutes the log names each running job and how long it has run, so a quiet stretch of long jobs shows as work.
+
+## What was measured, and what was not
+
+Measured on 2026-12-05 and 2026-12-06 (build `shadcn-ui-build-0f2fba840fd3`, original `cdfdad623a71`, checker at 26e5211b):
+- One route at a time on mini-1 at load about 30, with 18 journey sessions (the check's default on an 18-core machine): 0.44 to 0.69 times the hosted time, on 6 routes. Mini then hosted, in seconds: 279 vs 478, 253 vs 506, 476 vs 1085, 696 vs 1217, 969 vs 1406, 1394 vs 2261.
+- Four jobs at once on mini-2, each with 18 sessions and 1 core reserved: 12 routes in 45 minutes, but 7 of the 12 stopped on old-side page loads during bursts of load 115 to 172. That is why each job now opens 4 sessions and reserves 4 cores, as a hosted runner.
+- Two runner-sized jobs at once on mini-2 (with the lane still inside each check): load 60, 8 other jobs held in heavy's queue for 28 minutes, and single-route jobs still running at 30 minutes when the run was stopped. No route time at runner size was measured.
+- A one-route run on mini-1 through the dispatcher went from prepare to merge and gate on its own, in 8 minutes.
+
+Not measured:
+- Route time on a mini at runner size, so routes per hour per mini is an estimate: 5.2 to 8.7 (2 runner-sized jobs under heavy's 8-core budget, at 830 to 1385 s a route).
+- `check --only busy` and `busy-join` on a real route. They are covered by unit tests only; the one live run waited in heavy's queue and was stopped.
+- A run of the whole site. At the estimate above it would take about 40 to 65 hours on two minis, including about 5.5 hours per mini of the busy lane run alone (242 template representatives at about 165 s each).
 
 ## Running it
 
