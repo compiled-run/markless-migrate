@@ -1,7 +1,7 @@
 // The tools as Tools.tsx lists them, setActiveTool, and what the page shows for the active tool (pressed button, lock, cursor, welcome screen).
 import { pickImages } from './images.ts';
 import { followTool } from './cursor.ts';
-import { setState, showDeclared, type Editor } from './state.ts';
+import { afterDeclared, setState, showDeclared, type Editor } from './state.ts';
 
 /** Tools.tsx's TOOLS: the keys that choose each tool this editor has. `toggle` tools switch back on a second press of their key. */
 export const TOOLS: Readonly<Record<string, { readonly letters: readonly string[]; readonly numeric?: string; readonly toggle?: boolean }>> = {
@@ -71,6 +71,8 @@ export function toggleLock(ed: Editor): void {
 const buttonOf = (el: Element) => el.getAttribute('data-testid')?.slice('toolbar-'.length);
 
 const WELCOME = '.welcome-screen-center, .welcome-screen-decor';
+/** The declared states the phone copy of the welcome screen's arm is held away by (the page's condition, as convert captured it). */
+const PHONE_WELCOME_AWAY: ReadonlySet<string> = new Set(['phone-freedraw-open', 'phone-shapes-open', 'phone-linear-open', 'phone-scene-drawn', 'phone-shapes-panel', 'phone-linear-panel', 'phone-freedraw-panel', 'phone-shape-selected']);
 // The declared states that hold "an element was drawn" (desktop and phone): the welcome screen's arms read them, so no render shows it wrongly.
 const DRAWN = ['scene-drawn', 'phone-scene-drawn'];
 
@@ -84,10 +86,21 @@ export function showViewMode(ed: Editor): void {
  * ones count). The last is the page's state; the rest is written on what the arm shows.
  */
 export function showWelcome(ed: Editor): void {
-	const { state } = ed;
 	for (const name of DRAWN) showDeclared(ed, name, ed.scene.getElementsIncludingDeleted().length > 0);
-	const on = !state.isLoading && state.showWelcomeScreen && state.activeTool.type === state.preferredSelectionTool.type && !state.zenModeEnabled;
-	for (const el of ed.container.querySelectorAll<HTMLElement>(WELCOME)) if (el.style.display !== (on ? '' : 'none')) el.style.display = on ? '' : 'none';
+	const shows = (): boolean => {
+		const { state } = ed;
+		return !state.isLoading && state.showWelcomeScreen && state.activeTool.type === state.preferredSelectionTool.type && !state.zenModeEnabled;
+	};
+	const on = shows();
+	const write = () => {
+		const now = shows();
+		for (const el of ed.container.querySelectorAll<HTMLElement>(WELCOME)) if (el.style.display !== (now ? '' : 'none')) el.style.display = now ? '' : 'none';
+	};
+	// App renders the welcome screen away in the same frame as what the change opens. The phone copy's arm is taken away by the phone
+	// toolbar's states (a tool's popover or panel, a selected shape's panel): with one of them sent by the same pass (showPhone's come
+	// after this), the screen is hidden as the page renders it, not a frame before.
+	if (on) write();
+	else queueMicrotask(() => afterDeclared(ed, PHONE_WELCOME_AWAY, write));
 }
 
 /**

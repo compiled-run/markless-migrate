@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
 import { openContextMenu } from '../parts/excalidraw/context-menu.ts';
-import type { Editor } from '../parts/excalidraw/state.ts';
+import { showDeclared, type Editor } from '../parts/excalidraw/state.ts';
 import { showWelcome, welcomeBeforeStart } from '../parts/excalidraw/toolbar.ts';
 
 // Markless renders a declared state's arm again with the markup convert captured (the welcome screen shown, the context menu where it was
@@ -42,16 +42,47 @@ test('before the engine loads, a scene saved in browser storage sets that state;
 	assert.deepEqual(states, [{ name: 'scene-drawn', on: true }, { name: 'phone-scene-drawn', on: true }]);
 });
 
-test('renderWelcomeScreen: shown on an empty scene with the preferred selection tool, not with another tool or in zen mode', () => {
+test('renderWelcomeScreen: shown on an empty scene with the preferred selection tool, not with another tool or in zen mode', async () => {
 	const ed = editor({});
 	ed.container.innerHTML = WELCOME;
 	showWelcome(ed);
 	assert.equal((ed.container.querySelector('.welcome-screen-center') as HTMLElement).style.display, '');
 	Object.assign(ed.state, { activeTool: { type: 'rectangle' } });
 	showWelcome(ed);
+	await settled();
 	assert.equal((ed.container.querySelector('.welcome-screen-center') as HTMLElement).style.display, 'none');
 	Object.assign(ed.state, { activeTool: { type: 'selection' }, zenModeEnabled: true });
 	showWelcome(ed);
+	await settled();
+	assert.equal((ed.container.querySelector('.welcome-screen-center') as HTMLElement).style.display, 'none');
+});
+
+test('a tool whose phone popover the same pass opens hides the welcome screen as the page renders the popover, not a frame before', async () => {
+	const ed = editor({});
+	ed.container.innerHTML = WELCOME;
+	showWelcome(ed);
+	Object.assign(ed.state, { activeTool: { type: 'rectangle' } });
+	showWelcome(ed);
+	// showPhone, later in the same pass: the popover's declared state, which Markless renders a task or a frame later.
+	showDeclared(ed, 'phone-shapes-open', true);
+	await settled();
+	await settled();
+	const welcome = ed.container.querySelector('.welcome-screen-center') as HTMLElement;
+	assert.equal(welcome.style.display, '', 'still shown while the popover is not on the page');
+	ed.container.insertAdjacentHTML('beforeend', '<div class="tool-popover-content"></div>');
+	await settled();
+	await settled();
+	assert.equal(welcome.style.display, 'none');
+});
+
+test('a state that leaves the welcome arm in place (a More tools tool) does not hold the screen: it hides with the pass', async () => {
+	const ed = editor({});
+	ed.container.innerHTML = WELCOME;
+	showWelcome(ed);
+	Object.assign(ed.state, { activeTool: { type: 'frame' } });
+	showWelcome(ed);
+	showDeclared(ed, 'extra-tool-active', true, 'frame');
+	await settled();
 	assert.equal((ed.container.querySelector('.welcome-screen-center') as HTMLElement).style.display, 'none');
 });
 

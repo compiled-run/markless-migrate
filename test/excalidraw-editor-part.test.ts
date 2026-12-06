@@ -6,7 +6,9 @@ import { setActiveTool, showTool, toggleLock, toolForKey } from '../parts/excali
 
 // Excalidraw's editor part: the glue between the page and the engine, with an engine that does what appState.ts's
 // updateActiveTool and selection.ts's makeNextSelectedElementIds do, and a page reduced to the elements the part touches.
-Object.assign(globalThis, { requestAnimationFrame: () => 0 });
+// The page here is plain objects, so nothing Markless renders is observed: a state the part waits on stays unrendered.
+class NoMutations { observe(): void {} disconnect(): void {} }
+Object.assign(globalThis, { requestAnimationFrame: () => 0, MutationObserver: NoMutations });
 const engine = {
 	updateActiveTool: (state: { activeTool: object }, tool: object) => ({ ...state.activeTool, lastActiveTool: null, locked: false, ...tool }),
 	makeNextSelectedElementIds: (ids: object) => ids,
@@ -67,7 +69,7 @@ test("each tool's letter and number choose it as Tools.tsx binds them; a modifie
 	assert.equal(key('z'), undefined);
 });
 
-test('choosing a tool presses its button only, sets the cursor, clears the selection and hides the welcome screen', () => {
+test('choosing a tool presses its button only, sets the cursor, clears the selection and hides the welcome screen (once the pass has sent its states)', async () => {
 	const { ed, buttons, welcome } = editorWith(0);
 	showTool(ed);
 	assert.equal(welcome[0]!.style.display, '');
@@ -77,6 +79,7 @@ test('choosing a tool presses its button only, sets the cursor, clears the selec
 	assert.ok(buttons[3]!.classes.has('ToolIcon--checked'));
 	assert.equal(ed.interactive.style.cursor, 'crosshair');
 	assert.deepEqual(ed.state.selectedElementIds, {});
+	await Promise.resolve();
 	assert.equal(welcome[0]!.style.display, 'none');
 	setActiveTool(ed, 'selection');
 	assert.equal(welcome[0]!.style.display, '', 'nothing drawn yet: the welcome screen comes back with the selection tool');

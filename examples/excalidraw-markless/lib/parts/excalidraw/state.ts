@@ -155,8 +155,40 @@ export function showDeclared(ed: Editor, name: string, on: boolean, variant?: st
 	if (on) ed.shownVariant.set(name, variant);
 	else ed.shownVariant.delete(name);
 	ed.container.dispatchEvent(new CustomEvent('mmstate', { bubbles: true, detail: { name, on, ...(variant === undefined ? {} : { variant }), ...(values ? { values } : {}) } }));
+	awaitRender(ed, name);
 	// The @if arms Markless renders for the change hold their captured attributes until the editor writes its state into them again.
 	requestAnimationFrame(() => ed.repaint());
+}
+
+// The declared states sent since Markless last rendered, by editor, and what waits for that render.
+const rendering = new WeakMap<Editor, { readonly names: Set<string>; readonly waiting: (() => void)[] }>();
+
+/** Markless renders a declared state's change when its markup is ready, which can be a task or a frame after the event: the first
+ * insert or removal in the editor is that render. A change that renders nothing is taken as rendered after two frames. */
+function awaitRender(ed: Editor, name: string): void {
+	const pending = rendering.get(ed);
+	if (pending) return void pending.names.add(name);
+	const sent = { names: new Set([name]), waiting: [] as (() => void)[] };
+	rendering.set(ed, sent);
+	let done = false;
+	const rendered = (): void => {
+		if (done) return;
+		done = true;
+		observer.disconnect();
+		rendering.delete(ed);
+		for (const run of sent.waiting) run();
+	};
+	const observer = new MutationObserver(rendered);
+	observer.observe(ed.container, { childList: true, subtree: true });
+	requestAnimationFrame(() => requestAnimationFrame(rendered));
+}
+
+/** Runs now, or, when one of `names` was sent and Markless has not rendered it yet, as it renders it (before that frame paints): what the
+ * editor writes beside an arm those states take away then changes in the same frame as the page. */
+export function afterDeclared(ed: Editor, names: ReadonlySet<string>, run: () => void): void {
+	const pending = rendering.get(ed);
+	if (pending && [...pending.names].some((name) => names.has(name))) pending.waiting.push(run);
+	else run();
 }
 
 /** Whether the element shows at this width: outside convert's viewport copies, or in the copy whose media query applies. */
