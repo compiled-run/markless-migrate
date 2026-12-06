@@ -29,15 +29,12 @@ jobs:
         run: |
           set -uo pipefail
           git show "$BASE:datasets.lock" > "$RUNNER_TEMP/base.lock" 2>/dev/null || cp datasets.lock "$RUNNER_TEMP/base.lock"
-          touched=$(git diff --name-only "$BASE"...HEAD -- datasets.lock src/data/original | head -n 1)
           status=0
           node scripts/datasets-lint.ts > "$RUNNER_TEMP/lint.txt" 2>&1 || status=$?
           cat "$RUNNER_TEMP/lint.txt"
-          if [ "$status" -ne 0 ]; then
-            # No check reads a dataset by default yet: a producer change elsewhere is reported, and the lock is settled when one is produced.
-            if [ -z "$touched" ]; then echo "::warning::$(tail -n 1 "$RUNNER_TEMP/lint.txt")"; exit 0; fi
-            exit "$status"
-          fi
+          # The pipeline's check reads the original's dataset: a producer whose code moved without the lock settled would stop the
+          # next production, and with it the recording of every route a check finds missing.
+          if [ "$status" -ne 0 ]; then exit "$status"; fi
           status=0
           node scripts/datasets-lint.ts --base "$RUNNER_TEMP/base.lock" > "$RUNNER_TEMP/base.txt" 2>&1 || status=$?
           cat "$RUNNER_TEMP/base.txt"
