@@ -1,5 +1,6 @@
 import { markOthers } from './mark-others.ts';
 import { acquireScrollLock, closePopup, isOpen, openPopup, popupOf, setTrigger, top, type Popup } from './popup.ts';
+import { installDrawerSwipe } from './drawer-swipe.ts';
 import { enter, exit } from './transition.ts';
 import { announceOpen, followOpen, followsOpen } from '../open-state.ts';
 import { closestTrigger, layerKey, layersFor } from '../reveal.ts';
@@ -94,8 +95,12 @@ function open(trigger: HTMLElement, { shown, rendered, key = trigger.id || layer
 	};
 	document.addEventListener('keydown', onKey, true);
 	const timer = setTimeout(() => document.addEventListener('pointerdown', onPress, true), 0);
+	// A drawer's popup (data-swipe-direction) is swiped away from its Drawer.Viewport, the portal's child holding it.
+	const viewport = [...p.portal.children].find((el): el is HTMLElement => el instanceof HTMLElement && el.contains(p.popup)) ?? p.popup;
+	const unswipe = p.popup.hasAttribute('data-swipe-direction') ? installDrawerSwipe(p.popup, viewport, overlay, () => close(p)) : () => {};
 	undo.set(p, () => {
 		clearTimeout(timer);
+		unswipe();
 		document.removeEventListener('keydown', onKey, true);
 		document.removeEventListener('pointerdown', onPress, true);
 		others();
