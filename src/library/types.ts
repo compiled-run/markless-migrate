@@ -185,9 +185,13 @@ export type StateCode = readonly (string | number)[];
 /** One value a component keeps: a useState/useReducer state, or a value derived from them (a `const`, a useMemo). */
 export interface StateSlot {
 	readonly name: string;
-	readonly kind: 'state' | 'computed';
+	/** `class`: a CSS module's class (`styles.open`), its built name the old site's: its value at load here is its `name`. */
+	readonly kind: 'state' | 'computed' | 'class';
 	/** A state's initial value as a literal, a computed's expression. */
 	readonly init: StateCode;
+	/** A class's CSS module, from the source root, and its name there. */
+	readonly module?: string;
+	readonly local?: string;
 }
 
 /** An attribute that reads state: its expression and the value the page shows at load (null for absent). */

@@ -47,8 +47,15 @@ export class ReactStatePlan {
 	/** Instances found, by component. */
 	readonly counts = new Map<string, number>();
 
-	constructor(facts: readonly StateComponent[] | undefined) {
-		this.facts = (facts ?? []).filter((f) => !f.refused && f.nodes?.length);
+	/** `cssClass`: a CSS module class's built name on the old site (css-modules.ts), where it was found. */
+	constructor(facts: readonly StateComponent[] | undefined, cssClass: (module: string, local: string) => string | undefined = () => undefined) {
+		this.facts = (facts ?? []).flatMap((f) => {
+			if (f.refused || !f.nodes?.length) return [];
+			const built = new Map((f.slots ?? []).flatMap((s) => (s.kind === 'class' ? [[s.name, cssClass(s.module!, s.local!)] as const] : [])));
+			if (!built.size) return [f];
+			if ([...built.values()].some((b) => b === undefined)) return [];
+			return [{ ...f, slots: f.slots!.map((s) => (s.kind === 'class' ? { ...s, init: [JSON.stringify(built.get(s.name))] } : s)), nodes: f.nodes.map((n) => builtClasses(n, built as Map<string, string>)) }];
+		});
 	}
 
 	bind(el: Element): Binding | undefined {
@@ -179,7 +186,12 @@ export class ReactStatePlan {
 		const n = this.n++;
 		const names = fact.slots!.map((s) => `${s.name}_${n}`);
 		const write = (code: StateCode) => code.map((c) => (typeof c === 'number' ? names[c] : c)).join('');
-		const declare = fact.slots!.map((s, i) => {
+		// A CSS module's class is its built name, written in where the code reads it.
+		fact.slots!.forEach((s, i) => {
+			if (s.kind === 'class') names[i] = s.init.join('');
+		});
+		const declare = fact.slots!.flatMap((s, i) => {
+			if (s.kind === 'class') return [];
 			if (s.kind === 'state') return `let ${names[i]} = state(${write(s.init)});`;
 			const line = `const ${names[i]} = computed(() => ${write(s.init)});`;
 			this.computed.add(line);
@@ -289,6 +301,15 @@ function push<K, V>(map: Map<K, V[]>, key: K, value: V): void {
 	const list = map.get(key);
 	if (list) list.push(value);
 	else map.set(key, [value]);
+}
+
+/** A render with each CSS module class its class attributes show at load named as the build named it, in every render it holds. */
+function builtClasses(node: StateNode, built: ReadonlyMap<string, string>): StateNode {
+	const out: Record<string, unknown> = { ...node };
+	for (const [key, value] of Object.entries(node)) if (Array.isArray(value) && value.every((v) => typeof v === 'object' && v !== null && 'kind' in v)) out[key] = value.map((n: StateNode) => builtClasses(n, built));
+	const own = node.kind === 'element' ? node.bound?.class : undefined;
+	if (own && node.kind === 'element') out.bound = { ...node.bound, class: { ...own, initial: own.initial?.split(/[ \t\n\r\f]+/).map((c) => built.get(c) ?? c).join(' ') ?? null } };
+	return out as StateNode;
 }
 
 /** Whether an element's class is what a state-read class shows at load: the source's classes all present. */
