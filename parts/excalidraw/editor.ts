@@ -94,6 +94,8 @@ function pointerDown(ed: Editor, event: PointerEvent): boolean {
 		panStart(ed, event);
 		return true;
 	}
+	// handleCanvasPointerDown: with Ctrl not held, binding is as the preference says.
+	if (!event.ctrlKey) bindingAsPreferred(ed);
 	const type = ed.state.activeTool.type;
 	ed.lastPointerDown = event;
 	const press = pressOf(ed, event);
@@ -138,6 +140,7 @@ function pointerDown(ed: Editor, event: PointerEvent): boolean {
 		ed.lastPointerUp = ev;
 		const before = ed.state;
 		session?.up?.(ev);
+		if (!ev.ctrlKey) bindingAsPreferred(ed);
 		if (shouldCapture(ed, before)) capture(ed);
 		setState(ed, { cursorButton: 'up' });
 		showTool(ed);
@@ -149,6 +152,12 @@ function pointerDown(ed: Editor, event: PointerEvent): boolean {
 	window.addEventListener('pointerup', up);
 	ed.endSession = up;
 	return true;
+}
+
+/** isBindingEnabled back to what the binding preference says, where Cmd/Ctrl had turned it. */
+function bindingAsPreferred(ed: Editor): void {
+	const preferred = ed.state.bindingPreference === 'enabled';
+	if (ed.state.isBindingEnabled !== preferred) setState(ed, { isBindingEnabled: preferred });
 }
 
 /** AppCursor.refreshHover once the release has settled: the hover cursor where a mouse pointer now rests. */
@@ -385,6 +394,8 @@ function keyDown(ed: Editor, original: KeyboardEvent): boolean {
 		openTemporaryEyeDropper(ed);
 		return true;
 	}
+	// Cmd/Ctrl held turns binding the other way from the preference (so an arrow drawn with it held does not bind), until its release.
+	if (event[e.KEYS.CTRL_OR_CMD as 'metaKey' | 'ctrlKey'] && !event.repeat && !state.viewModeEnabled) setState(ed, { isBindingEnabled: state.bindingPreference !== 'enabled' });
 	// The paste event that follows does the paste; the key only says whether it is plain, and goes on to the actions (Cmd+Alt+V pastes styles).
 	if (event[e.KEYS.CTRL_OR_CMD as 'metaKey' | 'ctrlKey'] && key === e.KEYS.V) pasteShortcut(event);
 	// actionUndo and actionRedo do not run in view mode (viewMode: false).
@@ -651,6 +662,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	document.addEventListener('keyup', (event) => {
 		if (event.key === ed.e.KEYS.SPACE) spaceUp(ed);
 		if (event.key === ed.e.KEYS.ALT) closeTemporaryEyeDropper(ed);
+		if (!event[ed.e.KEYS.CTRL_OR_CMD as 'metaKey' | 'ctrlKey']) bindingAsPreferred(ed);
 		ed.host.flowchart.handleKeyEvent(event);
 		ed.repaint();
 		if (!(event.target instanceof Element) || !isWritable(event.target)) nudgeUp(ed, event);

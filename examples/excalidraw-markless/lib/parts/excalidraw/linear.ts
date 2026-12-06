@@ -6,7 +6,10 @@ import { coords, gridSize, insertNewElement, isToolLocked, setState, strokeWidth
 import { setActiveTool } from './toolbar.ts';
 
 export function linearDown(ed: Editor, event: PointerEvent, type: string, press: Press): Session | undefined {
-	const { e, state, scene } = ed;
+	const { e, scene } = ed;
+	// handleLinearElementOnPointerDown: Ctrl held at the press turns binding from the preference.
+	if (event.ctrlKey) setState(ed, { isBindingEnabled: ed.state.bindingPreference !== 'enabled' });
+	const { state } = ed;
 	if (state.multiElement) {
 		const { multiElement, selectedLinearElement } = state;
 		if (multiElement.type === 'line' && e.isPathALoop(multiElement.points, state.zoom.value)) {

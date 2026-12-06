@@ -428,7 +428,7 @@ const JOURNEYS: Readonly<Record<string, readonly Step[]>> = {
 	'help dialog from ?, then a press on the backdrop': [key('Shift+Slash'), click(20, 400)],
 	'export image dialog from the main menu': [menuItem('image-export-button')],
 	'main menu open': [(page) => press(page, '[data-testid="main-menu-trigger"]')],
-	'Preferences submenu open': [(page) => press(page, '[data-testid="main-menu-trigger"]'), (page) => page.click('.dropdown-menu__submenu-trigger')],
+	'Preferences submenu open': [(page) => press(page, '[data-testid="main-menu-trigger"]'), (page) => page.locator('.dropdown-menu__submenu-trigger').locator('visible=true').first().click()],
 	'Preferences, Toggle grid, then a rectangle off the grid': [preference('Toggle grid'), tool('rectangle'), drag(403, 297, 617, 463)],
 	'canvas background colour picker open': [(page) => press(page, '[data-testid="main-menu-trigger"]'), (page) => page.click('[aria-label="Canvas background"][data-openpopup="canvasBackground"]')],
 	'canvas background typed as ffd8a8, then a rectangle': [canvasColour('ffd8a8'), key('Escape'), key('Escape'), tool('rectangle'), drag(400, 300, 640, 480)],
