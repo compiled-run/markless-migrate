@@ -254,18 +254,6 @@
 			"class": "part",
 			"why": "some runs leave <body style=\"pointer-events: none\"> after the dialog closes, so the next press on the trigger is refused (parts/radix/dialog-engine.ts, DismissableLayer's body pointer-events); about half the port runs, quarantined in docs/ci-process.md",
 			"racy": "it passes on most runs; the failure is the defect, a pass is not its fix"
-		},
-		"cypress/e2e/Toast.cy.ts > electron > Toast > given multiple toasts > should reverse tab order from most recent to least": {
-			"class": "part",
-			"why": "outside conversion first: Radix Toast has no port (no radix-ui Toast.* in src/convert/parts.ts PORTS), so nothing answers F8 or orders the viewport's tab stops. convert also refuses the story's component: its rows are Toast.Root parts mapped from [...Array(count)] with a block body, which it cannot render from the source",
-			"owner": "thejackshelton",
-			"expires": "2026-12-01"
-		},
-		"cypress/e2e/Toast.cy.ts > electron > Toast > given multiple toasts > should tab forwards from viewport to latest toast or backwards into the document": {
-			"class": "part",
-			"why": "outside conversion first: Radix Toast has no port (no radix-ui Toast.* in src/convert/parts.ts PORTS), so nothing answers F8 or orders the viewport's tab stops. convert also refuses the story's component: its rows are Toast.Root parts mapped from [...Array(count)] with a block body, which it cannot render from the source",
-			"owner": "thejackshelton",
-			"expires": "2026-12-01"
 		}
 	}
 }

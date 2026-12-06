@@ -3,7 +3,7 @@ import { isFunction, patternNames, staticValue, known, unwrap, walk, type Module
 import { announcedChange, callbackEvents, conditionalElement, configAttribute, followedProp, followsAny, givenTo, passedEvent, renderedChildren, rendersChildren, wrappedPart } from '../convert/parts.ts';
 import type { Compositions, PartRef } from './composition.ts';
 import { cancelOf, freeNames, GLOBALS, HOOK, Refused, TS_EXPRESSIONS, WRAPPERS, type Handlers } from './handlers.ts';
-import type { BoundAttribute, StateCode, StateComponent, StateNode, StateSlot } from './types.ts';
+import type { BoundAttribute, RowShape, StateCode, StateComponent, StateNode, StateSlot } from './types.ts';
 
 // React's hooks a component's own state converts from; any other hook leaves the component in React.
 const STATE = new Set(['useState', 'useReducer']);
@@ -631,7 +631,6 @@ export class StateComponents {
 		const { body, consts } = row;
 		const opening = body.openingElement;
 		const name = tagName(opening.name);
-		if (!/^[a-z]/.test(name)) throw new Refused(`maps each row to <${name}>, which convert cannot render from the source`);
 		const allowed = new Set([itemParam.name, ...(indexParam ? [indexParam.name] : [])]);
 		const own = new Map<string, StateCode>();
 		scope.row = own;
@@ -652,12 +651,61 @@ export class StateComponents {
 				...(index ? { index } : {}),
 				key: keyExpr ? rewrite(scope, keyExpr) : [index!],
 				initial: value.length,
-				tag: name,
-				markup: await this.markup(scope, body, allowed),
+				tag: /^[a-z]/.test(name) ? name : '',
+				// A library part's row is the old page's own markup, the source deciding what reads the row.
+				...(/^[a-z]/.test(name) ? { markup: await this.markup(scope, body, allowed) } : { row: await this.shape(scope, body, allowed) }),
 			};
 		} finally {
 			scope.row = undefined;
 		}
+	}
+
+	/** A row's element that is a library part, and the host elements and parts inside it: what of each reads the row or state. */
+	private async shape(scope: Scope, el: N, allowed: ReadonlySet<string>): Promise<RowShape> {
+		const opening = el.openingElement;
+		const name = tagName(opening.name);
+		const { host, part, component } = await this.composer.tag(scope.mod, opening.name);
+		if (!host && (!part || component)) throw new Refused(`maps each row to <${name}>, which convert cannot render from the source`);
+		const varies = (e: N) => reads(scope, e) || [...freeNames(e)].some((x) => allowed.has(x));
+		const attrs: Record<string, StateCode> = {};
+		for (const a of opening.attributes as N[]) {
+			if (a.type === 'JSXSpreadAttribute') {
+				if (varies(a.argument)) throw new Refused(`spreads its row onto <${name}>`);
+				continue;
+			}
+			const prop: string = a.name.type === 'JSXIdentifier' ? a.name.name : '';
+			const expr = a.value?.type === 'JSXExpressionContainer' ? unwrap(a.value.expression) : undefined;
+			if (!prop || prop === 'key' || prop === 'ref' || !expr) continue;
+			if (/^on[A-Z]/.test(prop)) throw new Refused(`gives a row's <${name}> a handler, which the old page's row does not carry`);
+			if (!varies(expr)) continue;
+			if (prop === 'className' || prop === 'style' || !(host || PART_DOM_PROPS.test(prop))) throw new Refused(`passes its row to <${name}>'s ${prop}, a prop convert does not port yet`);
+			checkNames(scope, expr, allowed);
+			attrs[domName(prop)] = rewrite(scope, expr);
+		}
+		const children: RowShape[] = [];
+		const texts: StateCode[] = [];
+		let text = false;
+		for (const c of el.children as N[]) {
+			if (c.type === 'JSXElement') children.push(await this.shape(scope, c, allowed));
+			else if (c.type === 'JSXText') {
+				const value = jsxTextValue(c.value);
+				if (value) texts.push([JSON.stringify(value)]);
+			} else if (c.type === 'JSXExpressionContainer') {
+				const e = unwrap(c.expression);
+				if (!e || e.type === 'JSXEmptyExpression') continue;
+				if (isJsx(e) || !varies(e)) {
+					const v = isJsx(e) ? undefined : staticValue(e, scope.mod);
+					if (known(v) && (typeof v === 'string' || typeof v === 'number')) texts.push([JSON.stringify(String(v))]);
+					else if (isJsx(e) || text) throw new Refused(`renders what convert cannot read in a row's <${name}>`);
+					continue;
+				}
+				checkNames(scope, e, allowed);
+				texts.push(['(', ...rewrite(scope, e), ')']);
+				text = true;
+			} else throw new Refused(`renders a ${c.type} in a row's <${name}>`);
+		}
+		if (text && children.length) throw new Refused(`mixes text that reads its row with elements in <${name}>`);
+		return { attrs, ...(text ? { text: tidy(texts.flatMap((t, i) => [...(i ? [' + '] : []), ...t])) } : {}), children };
 	}
 
 	private async element(scope: Scope, el: N, given: Readonly<Record<string, BoundAttribute>> = {}): Promise<StateNode> {
@@ -1111,8 +1159,12 @@ function renumbered(node: StateNode, code: (c: StateCode) => StateCode): StateNo
 		case 'if':
 			return { ...node, test: code(node.test), then: each(node.then), else: each(node.else), ...(node.markup ? { markup: code(node.markup) } : {}) };
 		case 'for':
-			return { ...node, list: code(node.list), key: code(node.key), markup: code(node.markup) };
+			return { ...node, list: code(node.list), key: code(node.key), ...(node.markup ? { markup: code(node.markup) } : {}), ...(node.row ? { row: renumberedRow(node.row, code) } : {}) };
 	}
+}
+
+function renumberedRow(row: RowShape, code: (c: StateCode) => StateCode): RowShape {
+	return { attrs: Object.fromEntries(Object.entries(row.attrs).map(([k, c]) => [k, code(c)])), ...(row.text ? { text: code(row.text) } : {}), children: row.children.map((c) => renumberedRow(c, code)) };
 }
 
 function jsxReads(scope: Scope, n: N): boolean {
