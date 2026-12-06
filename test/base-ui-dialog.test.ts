@@ -20,8 +20,8 @@ before(async () => {
 after(() => browser.close());
 
 // The registry is convert's: the ports in module order.
-async function open(body: string, ports: readonly string[]): Promise<Page> {
-	const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+async function open(body: string, ports: readonly string[], hasTouch = false): Promise<Page> {
+	const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, ...(hasTouch ? { hasTouch } : {}) });
 	const registry = registryModule(ports, '.');
 	await page.route('http://parts.test/**', async (route) => {
 		const path = new URL(route.request().url()).pathname;
@@ -324,5 +324,146 @@ test("a dialog a site component opens from a plain button (Base UI's open prop, 
 	assert.equal(await page.locator('#rendered').isHidden(), true);
 	assert.equal(await attrs(), before);
 	assert.equal(await page.evaluate(() => document.activeElement?.id), 'add');
+	await page.close();
+});
+
+// As convert renders shadcn's Base UI Drawer: its Backdrop, Viewport and Popup (a swipe handle, then Drawer.Content), with
+// the drawer's own styles reduced to what places it from the swipe variables. A right drawer 400px wide, or a bottom one
+// 400px tall whose content holds a list scrolling inside it.
+const swipeDrawer = (direction: 'right' | 'down') => {
+	const right = direction === 'right';
+	const closed = right ? 'translate3d(calc(100% + 2px),0,0)' : 'translate3d(0,calc(100% + 2px),0)';
+	return `<style>
+	[data-slot=drawer-overlay]{position:fixed;inset:0;background:#000;opacity:calc(0.5 * (1 - var(--drawer-swipe-progress, 0)))}
+	[data-slot=drawer-viewport]{position:fixed;inset:0}
+	[data-slot=drawer-popup]{position:fixed;display:flex;${right ? 'top:0;bottom:0;right:0;width:400px' : 'left:0;right:0;bottom:0;height:400px;flex-direction:column'};background:#fff;transform:translate3d(var(--drawer-swipe-movement-x),var(--drawer-swipe-movement-y),0);transition:transform 450ms cubic-bezier(0.22,1,0.36,1)}
+	[data-slot=drawer-popup][data-swiping]{transition-duration:0s}
+	[data-slot=drawer-popup][data-ending-style]{transform:${closed};transition-duration:calc(var(--drawer-swipe-strength) * 400ms)}
+	[data-slot=drawer-swipe-handle]{flex:none;${right ? 'width:24px' : 'height:24px'}}
+	[data-drawer-content]{flex:1;min-height:0;padding:20px}
+	</style>
+	<main><button type="button" data-slot="drawer-trigger" data-base-ui-click-trigger aria-haspopup="dialog" aria-expanded="false" id="sw">Open Drawer</button></main>
+	<div data-base-ui-portal hidden data-mm-layer="sw">${INTERNAL_BACKDROP}<div role="presentation" data-slot="drawer-overlay" aria-hidden="true" data-base-ui-inert data-closed></div><div role="presentation" data-slot="drawer-viewport" data-closed><div role="dialog" tabindex="-1" data-base-ui-focusable data-slot="drawer-popup" data-swipe-direction="${direction}" data-swipe-axis="${right ? 'x' : 'y'}" data-closed id="sw-popup"><div data-slot="drawer-swipe-handle" aria-hidden="true"></div><div data-drawer-content data-slot="drawer-content"><p>Move goal</p><div id="list" style="height:100px;overflow:auto"><div style="height:400px">Rows</div></div><button type="button" data-slot="drawer-close">Close</button></div></div></div></div>`;
+};
+const popupBox = async (page: Page) => (await page.locator('#sw-popup').boundingBox())!;
+const swipeState = (page: Page) =>
+	page.evaluate(() => {
+		const popup = document.querySelector<HTMLElement>('#sw-popup')!;
+		const overlay = document.querySelector<HTMLElement>('[data-slot=drawer-overlay]')!;
+		return { x: popup.style.getPropertyValue('--drawer-swipe-movement-x'), y: popup.style.getPropertyValue('--drawer-swipe-movement-y'), swiping: popup.hasAttribute('data-swiping') && overlay.hasAttribute('data-swiping'), progress: overlay.style.getPropertyValue('--drawer-swipe-progress') };
+	});
+const opened = (page: Page) => page.locator('#sw').getAttribute('aria-expanded');
+/**
+ * Moves from `from` by (dx, dy) in `moves` moves `gap` ms apart, pressed with the mouse or a touch; resolves with how far
+ * the popup has moved and the swipe state at the middle move, and the strength it was left with after release. Base UI
+ * starts the drag where the first move lands, so the first move's distance is not counted.
+ */
+async function swipe(page: Page, from: { x: number; y: number }, dx: number, dy: number, { moves = 10, gap = 50, touch = false } = {}) {
+	const rest = await popupBox(page);
+	const cdp = touch ? await page.context().newCDPSession(page) : null;
+	const to = (i: number) => ({ x: from.x + (dx * i) / moves, y: from.y + (dy * i) / moves });
+	if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+	else {
+		await page.mouse.move(from.x, from.y);
+		await page.mouse.down();
+	}
+	let mid = { dx: 0, dy: 0, state: await swipeState(page) };
+	for (let i = 1; i <= moves; i++) {
+		if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [to(i)] });
+		else await page.mouse.move(to(i).x, to(i).y);
+		if (gap) await page.waitForTimeout(gap);
+		if (i === Math.ceil(moves / 2)) {
+			const box = await popupBox(page);
+			mid = { dx: Math.round((box.x - rest.x) * 100) / 100, dy: Math.round((box.y - rest.y) * 100) / 100, state: await swipeState(page) };
+		}
+	}
+	if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	else await page.mouse.up();
+	const strength = await page.locator('#sw-popup').evaluate((el) => el.style.getPropertyValue('--drawer-swipe-strength'));
+	await cdp?.detach();
+	return { mid, strength };
+}
+// The spring back and the exit take at most 450 ms.
+const afterTransition = (page: Page) => page.waitForTimeout(600);
+
+test("Base UI Drawer: a mouse drag from its swipe handle moves it along its direction through Base UI's swipe variables, with resistance the other way; released short and slow it springs back, past half its width or fast it closes with a swipe strength", async () => {
+	const page = await open(swipeDrawer('right'), ['base-ui/dialog']);
+	await page.getByText('Open Drawer').click();
+	await afterTransition(page);
+	assert.equal((await popupBox(page)).x, 600);
+	const handle = { x: 612, y: 400 };
+
+	// 150px in 10 moves 50ms apart: 135px counted, 0.3 px/ms, under FAST_SWIPE_VELOCITY and half of 400px.
+	const short = await swipe(page, handle, 150, 0);
+	assert.equal(short.mid.dx, 60, 'at the fifth move it is 4 moves of 15px along, under the pointer');
+	assert.deepEqual(short.mid.state, { x: '60px', y: '0px', swiping: true, progress: '0.15' }, 'the movement variable and data-swiping on popup and backdrop, the backdrop at 60/400 of its progress');
+	assert.equal(await opened(page), 'true');
+	assert.deepEqual(await swipeState(page), { x: '0px', y: '0px', swiping: false, progress: '0' }, 'released, the variables go back to rest');
+	await afterTransition(page);
+	assert.equal((await popupBox(page)).x, 600, 'and it springs back');
+
+	// Against its direction it moves by the square root of the distance.
+	const against = await swipe(page, handle, -100, 0);
+	assert.equal(against.mid.dx, -6.32, 'at 40px against, it is sqrt(40) along');
+	assert.equal(await opened(page), 'true', 'a drag against its direction never closes it');
+	await afterTransition(page);
+
+	// A drag that starts on Drawer.Content is left to text selection: the drawer stays put.
+	const content = await swipe(page, { x: 800, y: 400 }, 300, 0);
+	assert.equal(content.mid.dx, 0);
+	assert.equal(await opened(page), 'true');
+
+	// 300px slowly: 270px counted, past half of 400px.
+	const long = await swipe(page, handle, 300, 0);
+	assert.equal(await opened(page), 'false', 'released past half its width, it closes');
+	const strength = Number(long.strength);
+	assert.ok(strength > 0.1 && strength < 1, `the exit is scaled by the remaining distance over the release velocity (${long.strength})`);
+	assert.equal(await page.locator('#sw-popup').getAttribute('data-swipe-dismiss'), '');
+	await afterTransition(page);
+	assert.equal(await page.locator('[data-base-ui-portal]').evaluate((el) => (el as HTMLElement).hidden), true, 'and its exit ends');
+
+	await page.getByText('Open Drawer').click();
+	assert.deepEqual(await swipeState(page), { x: '0px', y: '0px', swiping: false, progress: '0' }, 'opened again, it starts from rest');
+	assert.equal(await page.locator('#sw-popup').evaluate((el) => [el.hasAttribute('data-swipe-dismiss'), el.style.getPropertyValue('--drawer-swipe-strength')].join()), 'false,1');
+	await afterTransition(page);
+	// A flick: 60px counted in no time, over 0.5 px/ms.
+	const flick = await swipe(page, handle, 90, 0, { moves: 3, gap: 0 });
+	assert.equal(await opened(page), 'false', 'a fast flick closes it however short');
+	assert.ok(Number(flick.strength) < 1, `and its exit is quicker (${flick.strength})`);
+	await page.close();
+});
+
+test('Base UI Drawer: a touch swipes a bottom drawer from anywhere on it, its content and buttons too, but a list scrolled inside it scrolls instead', async () => {
+	const page = await open(swipeDrawer('down'), ['base-ui/dialog'], true);
+	await page.getByText('Open Drawer').click();
+	await afterTransition(page);
+	assert.equal((await popupBox(page)).y, 400);
+
+	// The list, scrolled 200px: a touch on it moving down 150px is the list's, which never reaches its top.
+	await page.locator('#list').evaluate((el) => (el.scrollTop = 200));
+	const list = (await page.locator('#list').boundingBox())!;
+	const scrolled = await swipe(page, { x: 300, y: list.y + 50 }, 0, 150, { touch: true });
+	assert.equal(scrolled.mid.dy, 0, 'the drawer stays put');
+	assert.equal(await opened(page), 'true');
+
+	// On the content's text, a slow short swipe follows the finger from the first move the page is sent (Chrome holds back
+	// moves inside its touch slop) and springs back.
+	await page.evaluate(() => addEventListener('touchmove', (e) => ((window as unknown as { first?: number }).first ??= e.touches[0]!.clientY), { capture: true }));
+	const text = (await page.getByText('Move goal').boundingBox())!;
+	const short = await swipe(page, { x: text.x + 10, y: text.y + 5 }, 0, 150, { touch: true });
+	const first = await page.evaluate(() => (window as unknown as { first: number }).first);
+	// The fifth move is at text.y + 5 + 75.
+	const along = Math.round((text.y + 80 - first) * 100) / 100;
+	assert.ok(along >= 45, `the fifth move is at least three moves of 15px past the first one sent (${along})`);
+	assert.equal(short.mid.dy, along, 'under the finger');
+	assert.deepEqual(short.mid.state, { x: '0px', y: `${along}px`, swiping: true, progress: `${along / 400}` });
+	assert.equal(await opened(page), 'true');
+	await afterTransition(page);
+	assert.equal((await popupBox(page)).y, 400);
+
+	// From the Close button, past half its height: a touch on a button still swipes a drawer.
+	const close = (await page.getByText('Close').boundingBox())!;
+	await swipe(page, { x: close.x + 5, y: close.y + 5 }, 0, 300, { touch: true });
+	assert.equal(await opened(page), 'false');
 	await page.close();
 });
