@@ -1,5 +1,5 @@
 import { isFunction, patternNames, staticValue, known, unwrap, walk, type Module, type N } from '../source/js.ts';
-import { announcedChange, callbackEvents, conditionalElement, configAttribute, followedProp, followsAny, givenTo, passedEvent, renderedChildren } from '../convert/parts.ts';
+import { announcedChange, callbackEvents, conditionalElement, configAttribute, followedProp, followsAny, givenTo, passedEvent, renderedChildren, rendersChildren, wrappedPart } from '../convert/parts.ts';
 import type { Compositions, PartRef } from './composition.ts';
 import { cancelOf, freeNames, GLOBALS, HOOK, Refused, TS_EXPRESSIONS, WRAPPERS, type Handlers } from './handlers.ts';
 import type { BoundAttribute, StateCode, StateComponent, StateNode, StateSlot } from './types.ts';
@@ -718,6 +718,10 @@ export class StateComponents {
 		}
 		const kids = (el.children as N[]).filter((c) => !(c.type === 'JSXText' && !jsxTextValue(c.value)));
 		const stateInside = kids.some((c) => (c.type === 'JSXExpressionContainer' ? reads(scope, c.expression) : c.type !== 'JSXText' && jsxReads(scope, c)));
+		if (tag.part && !host && wrappedPart(tag.part.library, tag.part.export)) {
+			if (stateInside || Object.keys(bound).length || Object.keys(events).length) throw new Refused(`its state reaches <${name}>, whose element is inside markup its library renders around it`);
+			return { kind: 'opaque' };
+		}
 		if (tag.part && !host && followsAny(tag.part.library, tag.part.export)) {
 			// A Root that renders no element: its content is a layer, what the page shows of it the wrapper's own.
 			if (stateInside) throw new Refused(`its state reaches inside <${name}>, whose content is a layer convert does not search yet`);
@@ -775,6 +779,11 @@ export class StateComponents {
 		const { part, component } = await this.composer.tag(scope.mod, opening.name);
 		if (!part || component) return undefined;
 		const name = tagName(opening.name);
+		if (rendersChildren(part.library, part.export)) {
+			const values = (opening.attributes as N[]).map((a) => (a.type === 'JSXSpreadAttribute' ? a.argument : a.value?.type === 'JSXExpressionContainer' ? a.value.expression : undefined));
+			if (values.some((v) => v && reads(scope, v))) throw new Refused(`passes its state to <${name}>, which renders no element of its own`);
+			return this.nodes(scope, el.children as N[]);
+		}
 		const given = new Map<string, { props: string[]; bound: Record<string, BoundAttribute> }>();
 		for (const a of opening.attributes as N[]) {
 			if (a.type !== 'JSXAttribute' || a.name.type !== 'JSXIdentifier') continue;

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { attr, childrenOf, elementChildren, walk, type Element } from './dom.ts';
+import { attr, childrenOf, elementChildren, isElement, walk, type Element } from './dom.ts';
 import type { Binding } from './tsrx.ts';
 import { APPLE_KEY, CTRL_KEYS } from '../../parts/docsearch.ts';
 import { LAYER_OPEN_ATTRIBUTE, LAYER_OPEN_EVENT } from '../../parts/open-state.ts';
@@ -74,6 +74,10 @@ export interface Port {
 	 * (`export`), known by the library's own markup contract, marked as `part` for the port.
 	 */
 	readonly bare?: readonly { readonly export: string; readonly part: string; readonly locate: (el: Element) => boolean }[];
+	/** Exports that render their children alone, with no element of their own (a toast Provider). */
+	readonly fragments?: readonly string[];
+	/** Exports whose element sits inside markup the library renders around it, which the page shows in its place (a toast Viewport's region). */
+	readonly wrapped?: readonly string[];
 }
 
 export interface QwikContextProps {
@@ -97,7 +101,12 @@ function beforeBaseInput(el: Element): boolean {
 }
 const base = (el: Element) => el.attrs.some((a) => a.name.startsWith('data-base-ui')) || /^base-ui-/.test(idOf(el)) || beforeBaseInput(el);
 // Radix writes data-state on its parts (a closed tooltip's trigger carries nothing else); Base UI, cmdk and React Aria never do.
-const radix = (el: Element) => /^radix-/.test(generated.get(el) ?? '') || el.attrs.some((a) => a.name.startsWith('data-radix-') || a.name === 'data-state' || ((a.name === 'id' || a.name === 'aria-controls') && a.value.startsWith('radix-')));
+const radix = (el: Element) => /^radix-/.test(generated.get(el) ?? '') || el.attrs.some((a) => a.name.startsWith('data-radix-') || a.name === 'data-state' || ((a.name === 'id' || a.name === 'aria-controls') && a.value.startsWith('radix-'))) || radixToastList(el);
+// Radix's toast viewport writes nothing of its own on its list: it is the focusable list in the focusable region it renders.
+function radixToastList(el: Element): boolean {
+	const parent = el.parentNode;
+	return el.tagName === 'ol' && attr(el, 'tabindex') === '-1' && !!parent && isElement(parent) && attr(parent, 'role') === 'region' && attr(parent, 'tabindex') === '-1';
+}
 
 // Base UI's ScrollArea writes its generated id only as data-id, on the viewport and scrollbars.
 const ids = (el: Element) => [generated.get(el) ?? '', ...el.attrs.filter((a) => a.name === 'id' || a.name === 'data-id' || a.name.startsWith('aria-')).map((a) => a.value)].join(' ');
@@ -161,6 +170,7 @@ export const PORTS: readonly Port[] = [
 	// recharts' tooltips and active points are Markless state (convert's ChartPlan); the part follows the pointer and keys.
 	{ module: 'recharts', library: 'recharts', exports: ['Tooltip'], events: ['pointerover', 'focusin', 'focusout', 'keydown'], locate: () => false, needs: ['recharts-motion', 'recharts-layout', 'clock'] },
 	// Radix NavigationMenu: each trigger's viewport and content are rendered beside the list (convert's companions).
+	{ module: 'radix/toast', library: 'radix-ui', exports: ['Toast.Provider', 'Toast.Viewport', 'Toast.Root', 'Toast.Title', 'Toast.Description', 'Toast.Action', 'Toast.Close'], events: ['keydown', 'focusin'], fragments: ['Toast.Provider'], wrapped: ['Toast.Viewport'], locate: (el) => radix(el), bare: [{ export: 'Toast.Viewport', part: 'toast-viewport', locate: radixToastList }] },
 	{ module: 'radix/navigation-menu', library: 'radix-ui', needs: [], exports: ['NavigationMenu.Root', 'NavigationMenu.List', 'NavigationMenu.Item', 'NavigationMenu.Trigger', 'NavigationMenu.Content', 'NavigationMenu.Link', 'NavigationMenu.Viewport', 'NavigationMenu.Indicator'], events: ['click', 'pointerover', 'pointerout', 'keydown', 'focusin'], locate: (el) => radix(el) },
 	// Radix ScrollArea: the scrollbars it mounts on hover are rendered hidden in the area (convert's companions).
 	{ module: 'radix/scroll-area', library: 'radix-ui', needs: [], exports: ['ScrollArea.Root', 'ScrollArea.Viewport', 'ScrollArea.Scrollbar', 'ScrollArea.ScrollAreaScrollbar', 'ScrollArea.Thumb', 'ScrollArea.ScrollAreaThumb', 'ScrollArea.Corner'], events: ['pointerover', 'pointerdown'], locate: (el) => radix(el) || attr(el, 'data-slot') === 'scroll-area' },
@@ -385,6 +395,12 @@ export function givenTo(children: readonly N[], isChild: (el: N) => boolean, pro
 export function followedProp(library: string, exportName: string, prop: string): { readonly attribute: string; readonly event: string } | undefined {
 	return PORTS.find((p) => p.library === library && p.follows?.roots.includes(exportName) && p.follows.props[prop])?.follows!.props[prop];
 }
+
+/** Whether a part renders its children alone, with no element of its own. */
+export const rendersChildren = (library: string, exportName: string): boolean => PORTS.some((p) => p.library === library && p.fragments?.includes(exportName));
+
+/** Whether a part's element is inside markup its library renders around it, so the page shows another element in its place. */
+export const wrappedPart = (library: string, exportName: string): boolean => PORTS.some((p) => p.library === library && p.wrapped?.includes(exportName));
 
 /** Whether a part is a Root a port follows, which renders no element of its own. */
 export const followsAny = (library: string, exportName: string): boolean => PORTS.some((p) => p.library === library && p.follows?.roots.includes(exportName));
