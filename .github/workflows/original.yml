@@ -72,25 +72,40 @@ jobs:
             console.log(JSON.stringify(only.length ? only : [...Array(n).keys()]));
           ")" >> "$GITHUB_OUTPUT"
 
-  # Which route exercises each shared layout control, decided once over the whole site, as every check deals them.
+  # Which route exercises each shared layout control, decided once over the whole site, as every check deals them. A run that
+  # fills an earlier run's shards takes that run's survey, so every shard of the dataset dealt the controls the same way.
   survey:
     needs: original
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
     steps:
-      - uses: actions/checkout@v4
+      - if: inputs.parts-from != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PARTS_FROM: ${{ inputs.parts-from }}
+        run: gh run download "${PARTS_FROM%%,*}" --repo "$GITHUB_REPOSITORY" --name original-survey --dir "$RUNNER_TEMP"
+      - if: inputs.parts-from == ''
+        uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
-      - uses: oven-sh/setup-bun@v2
-      - uses: ./.github/actions/old-site
+      - if: inputs.parts-from == ''
+        uses: ./.github/actions/setup
+      - if: inputs.parts-from == ''
+        uses: oven-sh/setup-bun@v2
+      - if: inputs.parts-from == ''
+        uses: ./.github/actions/old-site
         with:
           site: ${{ env.SITE }}
           step: restore
           id: ${{ needs.original.outputs.id }}
           token: ${{ github.token }}
-      - run: bash "deploy/$SITE/ci-serve.sh" old
-      - run: node src/cli.ts check --old "$OLD" --new "$OLD" --targets "$TARGETS" --site-targets "$TARGETS" --write-layout-survey "$RUNNER_TEMP/layout-survey.json"
+      - if: inputs.parts-from == ''
+        run: bash "deploy/$SITE/ci-serve.sh" old
+      - if: inputs.parts-from == ''
+        run: node src/cli.ts check --old "$OLD" --new "$OLD" --targets "$TARGETS" --site-targets "$TARGETS" --write-layout-survey "$RUNNER_TEMP/layout-survey.json"
       - uses: actions/upload-artifact@v4
         with:
           name: original-survey
