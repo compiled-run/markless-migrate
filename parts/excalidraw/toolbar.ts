@@ -27,6 +27,9 @@ export const TOOLS: Readonly<Record<string, { readonly letters: readonly string[
 	eraser: { letters: ['e'], numeric: '0', toggle: true },
 };
 
+/** The More tools the declared extra-tool-active state was captured for: its variant per tool (bucket fill is its default). */
+const EXTRA_TOOLS: Readonly<Record<string, string>> = { bucketfill: '', autoshape: 'autoshape', frame: 'frame' };
+
 /** findShapeByKey: CapsLock-insensitive, no modifiers (no tool here is bound with shift). */
 export function toolForKey(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>): string | undefined {
 	if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return undefined;
@@ -115,6 +118,14 @@ export function showTool(ed: Editor): void {
 		button.setAttribute('aria-pressed', String(on));
 		button.classList.toggle('ToolIcon--checked', on);
 	}
+	// An extra tool chosen from More tools: the toolbar shows it in the trigger's place, with the panel the tool shows (bucket fill the
+	// default, a variant for each other one); not on a phone, whose toolbar is its own.
+	const extra = EXTRA_TOOLS[activeTool.type];
+	showDeclared(ed, 'extra-tool-active', extra !== undefined && ed.host?.editorInterface?.formFactor !== 'phone', extra || undefined);
+	// Toolbar.tsx's trigger is marked selected while a More tools tool is active (the lasso only when it is not the preferred selection tool).
+	const type = activeTool.type;
+	const selected = ['image', 'frame', 'embeddable', 'autoshape', 'bucketfill', 'laser'].includes(type) || (type === 'lasso' && ed.state.preferredSelectionTool?.type !== 'lasso');
+	for (const trigger of ed.container.querySelectorAll('.App-toolbar__extra-tools-trigger:not(.App-toolbar__extra-tools-trigger--mobile)')) trigger.classList.toggle('App-toolbar__extra-tools-trigger--selected', selected);
 	followTool(ed);
 	showWelcome(ed);
 	for (const [id, empty] of [['button-undo', ed.history?.isUndoStackEmpty !== false], ['button-redo', ed.history?.isRedoStackEmpty !== false]] as const) {

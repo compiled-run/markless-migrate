@@ -1797,5 +1797,71 @@
 				}
 			}
 		]
+	},
+	{
+		"name": "extra-tool-active",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "More tools",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Bucket fill B",
+					"nth": 0
+				}
+			}
+		],
+		"variants": [
+			{
+				"key": "autoshape",
+				"steps": [
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "More tools",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "menuitem",
+							"name": "Draw to shape Shift+X",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "frame",
+				"steps": [
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "More tools",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "menuitem",
+							"name": "Frame tool F",
+							"nth": 0
+						}
+					}
+				]
+			}
+		]
 	}
 ]

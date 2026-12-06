@@ -1,5 +1,6 @@
 // actionProperties.tsx without its React panels: each action's `perform` as upstream writes it, on the engine's functions, and the
 // captured panel's controls read as the value their PanelComponent passes, with the panel showing the state as it renders it.
+import { bucketFillColor } from './bucket-fill.ts';
 import { closeLayer, layerOf, top } from '../layer.ts';
 import { runAction, type Action } from './menus.ts';
 import { isLive, showDeclared, type AppState, type Editor, type El, type Engine } from './state.ts';
@@ -425,6 +426,8 @@ function currentColor(ed: Editor, property: 'strokeColor' | 'backgroundColor'): 
 	const elements = ed.scene.getElementsIncludingDeleted();
 	const elementsMap = ed.scene.getNonDeletedElementsMap();
 	const target = e.resolveColorTarget(state, elements, property);
+	// The bucket fill's picker shows getBucketFillBackgroundColor (green for transparent).
+	if (property === 'backgroundColor' && state.activeTool.type === 'bucketfill') return bucketFillColor(ed, state.currentItemBackgroundColor);
 	return getFormValue(ed, (el) => (property === 'backgroundColor' ? e.getColorTargetElement(el, 'backgroundColor', elementsMap).backgroundColor : el.strokeColor), true, (s) => (!s ? target.currentValue : null));
 }
 
@@ -636,8 +639,7 @@ export function showProperties(ed: Editor): void {
 	for (const trigger of document.querySelectorAll<HTMLElement>(`${PANEL} ${TRIGGER}`)) {
 		const kind = COLOR_ACTION[trigger.getAttribute('data-openpopup')!];
 		if (!kind) continue;
-		const target = e.resolveColorTarget(state, elements, kind.property);
-		const color = getFormValue(ed, (el) => (kind.property === 'backgroundColor' ? e.getColorTargetElement(el, 'backgroundColor', elementsMap).backgroundColor : el.strokeColor), true, (s) => (!s ? target.currentValue : null));
+		const color = currentColor(ed, kind.property);
 		const display = color ? e.applyDarkModeFilter(color, state.theme === e.THEME.DARK) : null;
 		if (display) trigger.style.setProperty('--swatch-color', display);
 		else trigger.style.removeProperty('--swatch-color');
