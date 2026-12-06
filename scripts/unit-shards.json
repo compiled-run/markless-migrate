@@ -262,6 +262,7 @@
 		"test/responsiveness-probe.test.ts": {"shard":5,"seconds":9},
 		"test/responsiveness.test.ts": {"shard":2,"seconds":1},
 		"test/retime-fresh.test.ts": {"shard":3,"seconds":1},
+		"test/retime-shared.test.ts": {"shard":3,"seconds":1},
 		"test/reveal-capture-incomplete.test.ts": {"shard":4,"seconds":10},
 		"test/reveal-copy-label.test.ts": {"shard":5,"seconds":2},
 		"test/reveal-copy-shown.test.ts": {"shard":5,"seconds":2},

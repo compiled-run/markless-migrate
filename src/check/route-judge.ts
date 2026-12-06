@@ -402,13 +402,23 @@ export async function retime(o: Observe, set: 'main' | 'arrival', journeys: read
 		if (!replays.has(journey)) replays.set(journey, o('retime', { set, journey: journeys[journey]! }));
 		return replays.get(journey)!;
 	};
+	// A step is the same experiment in every journey that starts on the same page with the same steps up to it: one journey's rounds serve them all.
+	const sameSteps = new Map<string, number>();
+	const replayedFor = (journey: number, step: number) => {
+		const j = journeys[journey]!;
+		if (step >= j.steps.length) return journey;
+		const key = JSON.stringify([j.start ?? null, j.patience ?? null, j.steps.slice(0, step + 1), Boolean(j.destructive) && step === j.steps.length - 1]);
+		if (!sameSteps.has(key)) sameSteps.set(key, journey);
+		return sameSteps.get(key)!;
+	};
 	const unconfirmed = new Set<Failure>();
 	const sample = async (i: number): Promise<Samples> => {
 		const failure = candidates[i]!;
 		const { journey, step, views, cadence } = timedOnly.get(failure)!;
 		const first = olds.map((x) => x[journey]?.[step]).filter((r): r is StepResult => Boolean(r));
-		const got = await roundsOf(journey);
-		if (fresh) got.forEach((r, k) => ((freshOld[k] ??= [])[journey] = [...r.old]));
+		const source = replayedFor(journey, step);
+		const got = await roundsOf(source);
+		if (fresh) got.forEach((r, k) => ((freshOld[k] ??= [])[source] = [...r.old]));
 		const rounds = got.map((r) => ({ old: r.old[step], next: r.next[step] }));
 		if (views || cadence) {
 			const shows = (r: StepResult | undefined) => (r?.reaction?.views ? (cadence ? choppier(first, r) : interimViews(first, r)) !== undefined : undefined);
