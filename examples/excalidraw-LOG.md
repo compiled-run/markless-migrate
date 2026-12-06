@@ -2818,3 +2818,23 @@ Firefox and WebKit, both sides, first pass in parallel and the differences rerun
 - WebKit: 382 of 407 the same. WebKit-only: the phone main menu and More tools rows (the original's menus do not open on a tap in WebKit), point drags with undo and redo, a click on a label, and the image crop row.
 
 The check's sections by engine: slow network runs in Chromium, Firefox and WebKit (the original's cells read "-" in all three, and WebKit's port cells, 0 kB at 0.3 s, look unmeasured); the iPhone taps run in WebKit (28 red findings); everything else (the long section, probes, drawing, shortcuts, motion, Lighthouse, the Android taps) runs in Chromium only.
+
+### Which check stages take an engine (from src/check/run.ts, the CLI help in src/cli.ts and docs/check.md, at a59ebf55)
+
+check launches one Chromium (run.ts:830) and hands it to every per-route stage; only five stages launch Firefox or WebKit, and each has its own switch. There is no general engine option.
+
+Chromium only, fixed in the code (each stage is called with the one `browser`, run.ts:447-480): the capture and compare of the page (rendered, visual, assets, css, a11y), the behaviour exploration and replays, retime, weight (Chromium's coverage API), the widget probes, drawing, menus, shortcuts, motion, scroll, dialogs, responsiveness (Chromium's CPU throttling), embeds, hash links, the behaviour inventory, media, the clock check, in-place navigation, and page load (Lighthouse is Chromium).
+
+With an engine, each behind its own switch:
+- Control parity's pop-up places: Chromium, and WebKit too with `--control-webkit` (off by default; run.ts:843). Not on in this port's runs.
+- Touch: an iPhone in WebKit and an Android phone in Chromium (on by default; `--touch iphone|android` keeps one; run.ts:846). Ran here: the 28 iPhone findings.
+- Busy CPU: the same controls in Chromium, Firefox and WebKit with every core busy (`--busy-cpu`, off by default; run.ts:849). Not on here.
+- Slow network: Chromium, Firefox and WebKit (on by default; `--slow-network-browser` narrows; slow-network.ts). Ran here, but its cells compare nothing (see below).
+- Navigation timing: the default six cells include Firefox and an iPhone in WebKit (on by default; nav-timing.ts). Not measured here: the site has one page, so there is no shared navigation to follow.
+
+So for this port, the checks of what the page shows and does ran in Chromium only, by design of check. The touch and slow-network stages are the only ones that ran outside Chromium.
+
+### Why the slow-network cells compared nothing (PR #837)
+
+- The original's "-": each old run stops waiting once the port's latest paint and answer, and a margin, have passed. The verdicts count a stopped run at its stop, but the summary line and the HTML table printed the median of finished runs only, which was empty: the original paints at about 7 s on Regular 3G in Chromium against the port's 1.2 s. #837 shows such a cell as "at least" that bound.
+- WebKit's port figures: WebKit on macOS sends most loopback loads past the throttling proxy (0 kB through it, a 0.01 s load event). #837 loads a loopback page in WebKit by a `.test` name only the proxy knows, and fails a run that sent nothing through the proxy. Navigation timing's WebKit cells have the same launch and are left for a follow-up.
