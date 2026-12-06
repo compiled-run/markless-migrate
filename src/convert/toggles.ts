@@ -370,15 +370,13 @@ async function labelOf(page: Page, id: number) {
 
 // Per page, the controls used through their label once a click could not reach them.
 const throughLabel = new WeakMap<Page, Set<number>>();
-// Per page, the marked buttons of a group the page hides as loaded (a code view behind its preview): pressed by their own
-// click(), as nothing else reaches them, so what each shows is still recorded.
-const byScript = new WeakMap<Page, Set<number>>();
 
-async function use(page: Page, id: number): Promise<string | undefined> {
+/** `scripted`: the marked buttons of a group the page hides as loaded (a code view behind its preview), pressed by their own click(), as nothing else reaches them, so what each shows is still recorded. */
+async function use(page: Page, id: number, scripted?: ReadonlySet<number>): Promise<string | undefined> {
 	const handle = await page.evaluateHandle((id) => (window as unknown as { __mmToggles: Element[] }).__mmToggles[id]!, id);
 	const el = handle.asElement();
 	if (!el) return 'not found';
-	if (byScript.get(page)?.has(id)) {
+	if (scripted?.has(id)) {
 		await el.evaluate((e) => (e as HTMLElement).click());
 		await page.waitForTimeout(150);
 		await finishAnimations(page).catch(() => {});
@@ -432,8 +430,9 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 	const unrecorded: string[] = [];
 	let atLoad: string[] = [];
 	const seen = new Set<string>();
+	const scripted = new Set<number>();
 	const useSeen = async (page: Page, id: number) => {
-		const failed = await use(page, id);
+		const failed = await use(page, id, scripted);
 		for (const w of await documentWords(page).catch(() => [])) seen.add(w);
 		return failed;
 	};
@@ -462,7 +461,7 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 		const found = await find(page);
 		// One choice among buttons: a radio group, or a single-choice toggle group whose pressed buttons unpress each other.
 		const chooseOne = async (members: Found[]): Promise<void> => {
-			if (members.some((m) => !m.visible) && !members.every((m) => byScript.get(page)?.has(m.id))) {
+			if (members.some((m) => !m.visible) && !members.every((m) => scripted.has(m.id))) {
 				skipped.push(`${members[0]!.sig}#${members[0]!.nth}: a radio of its group is not visible`);
 				return;
 			}
@@ -646,7 +645,7 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 		const markedGroups = new Map<number, Found[]>();
 		for (const m of found.filter((f) => f.role === 'marked')) (markedGroups.get(m.group!) ?? markedGroups.set(m.group!, []).get(m.group!)!).push(m);
 		for (const all of markedGroups.values()) {
-			if (all.every((m) => !m.visible)) for (const m of all) (byScript.get(page) ?? byScript.set(page, new Set()).get(page)!).add(m.id);
+			if (all.every((m) => !m.visible)) for (const m of all) scripted.add(m.id);
 			else if (all.some((m) => !m.visible)) {
 				skipped.push(`${all[0]!.sig}#${all[0]!.nth}: a marked button of its group is not visible`);
 				continue;
