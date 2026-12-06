@@ -133,6 +133,35 @@ export default function Fruit() {
 	await compiles(declarations, out);
 });
 
+test('a row function that declares consts before it returns the row is a @for over a computed() of the list, its row reading each const as the code it stands for', async () => {
+	const list = await facts({
+		'app/page.tsx': `import * as React from "react"
+export default function Counter() {
+  const [count, setCount] = React.useState(0)
+  return (
+    <div data-counter="">
+      <button type="button" onClick={() => setCount((c) => c + 1)}>Add a row</button>
+      <ol data-rows="">
+        {[...Array(count)].map((_, index) => {
+          const n = index + 1;
+          const label = \`Row \${n}\`;
+          return <li key={index} data-row={\`row-\${n}\`} title={label}>Row {n} of the list</li>;
+        })}
+      </ol>
+    </div>
+  )
+}
+`,
+	});
+	assert.equal(list[0]!.refused, undefined);
+	const { found, out, declarations } = convert(list, '<div data-counter=""><button type="button">Add a row</button><ol data-rows=""></ol></div>');
+	assert.equal(found, 1);
+	// A keyed @for resumes over a state or computed() alone: the list it maps is a computed() of its own.
+	assert.deepEqual(declarations, ['let count_0 = state(0);', 'const list0_0 = computed(() => [...Array(count_0)]);']);
+	assert.ok(out.includes('<ol data-rows="">@for (const _ of list0_0; index index; key index) { <li data-row={`row-${(index + 1)}`} title={(`Row ${(index + 1)}`)}>Row {(index + 1)} of the list</li> }</ol>'), out);
+	await compiles(declarations, out, true);
+});
+
 test("a state a slider's value takes and its text reads follows the slider: the slider's root runs the callback on each value its port announces", async () => {
 	const list = await facts({
 		'package.json': JSON.stringify({ name: 'state', dependencies: { next: '16.0.0', react: '19.0.0', 'radix-ui': '1.0.0' } }),

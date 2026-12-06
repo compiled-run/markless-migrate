@@ -185,6 +185,16 @@ export class ReactStatePlan {
 			this.computed.add(line);
 			return line;
 		});
+		// Markless resumes a keyed @for over a state or computed() alone: a list computed from state gets a computed() of its own.
+		const lists = new Map<ForNode, string>();
+		for (const f of fors(found)) {
+			if (f.node.list.length === 1 && typeof f.node.list[0] === 'number') continue;
+			const name = `list${lists.size}_${n}`;
+			lists.set(f.node, name);
+			const line = `const ${name} = computed(() => ${write(f.node.list)});`;
+			this.computed.add(line);
+			declare.push(line);
+		}
 		const put = (el: Element, b: Binding) => {
 			const own = this.bindings.get(el);
 			this.bindings.set(el, {
@@ -225,7 +235,7 @@ export class ReactStatePlan {
 					visit(f.inner);
 				} else {
 					const { node } = f;
-					const markup = `@for (const ${node.item} of ${write(node.list)}${node.index ? `; index ${node.index}` : ''}; key ${write(node.key)}) { ${write(node.markup)} }`;
+					const markup = `@for (const ${node.item} of ${lists.get(node) ?? write(node.list)}${node.index ? `; index ${node.index}` : ''}; key ${write(node.key)}) { ${write(node.markup)} }`;
 					if (f.els.length) {
 						put(f.els[0]!, { replace: markup });
 						for (const el of f.els.slice(1)) put(el, { replace: '' });
@@ -235,6 +245,11 @@ export class ReactStatePlan {
 		};
 		visit(found);
 	}
+}
+
+/** The lists among what a match found, at any depth. */
+function fors(found: readonly Found[]): Extract<Found, { kind: 'for' }>[] {
+	return found.flatMap((f) => (f.kind === 'for' ? [f] : f.kind === 'element' || f.kind === 'if' ? fors(f.inner) : []));
 }
 
 interface Start {

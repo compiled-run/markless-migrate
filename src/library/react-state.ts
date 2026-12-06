@@ -125,6 +125,8 @@ interface Scope {
 	readonly controlled: Map<number, ControlledPair[]>;
 	/** Each element found with DOM event handlers, and the handlers' expressions. */
 	readonly sites: { readonly node: ElementNode; readonly exprs: readonly N[] }[];
+	/** While a row is written: the consts its function declares before it returns the row, as the code each stands for. */
+	row?: ReadonlyMap<string, StateCode>;
 }
 
 const isReference = (n: N, parent: N | undefined) =>
@@ -204,11 +206,18 @@ function rewrite(scope: Scope, node: N, outer: ReadonlySet<string> = new Set()):
 			if (off.has(name)) return false;
 			const slot = scope.index.get(name);
 			const value = literal(name);
-			if (slot !== undefined) edits.push({ start: n.start, end: n.end, out: [`${name}: `, slot] });
+			const own = shadow.has(name) ? undefined : scope.row?.get(name);
+			if (own) edits.push({ start: n.start, end: n.end, out: [`${name}: `, ...own] });
+			else if (slot !== undefined) edits.push({ start: n.start, end: n.end, out: [`${name}: `, slot] });
 			else if (value !== undefined) edits.push({ start: n.start, end: n.end, out: [`${name}: ${value}`] });
 			return false;
 		}
 		if (n.type !== 'Identifier' || !isReference(n, parent) || off.has(n.name)) return;
+		const own = shadow.has(n.name) ? undefined : scope.row?.get(n.name);
+		if (own) {
+			edits.push({ start: n.start, end: n.end, out: [...own] });
+			return;
+		}
 		const slot = scope.index.get(n.name);
 		const setter = scope.setters.get(n.name);
 		const d = scope.dispatchers.get(n.name);
@@ -535,26 +544,38 @@ export class StateComponents {
 		if (!Array.isArray(value)) throw new Refused('maps over a state that is not an array at load');
 		const [itemParam, indexParam] = fn.params as N[];
 		if (itemParam?.type !== 'Identifier' || (indexParam && indexParam.type !== 'Identifier')) throw new Refused('maps with a destructured row');
-		const body = fn.body.type === 'BlockStatement' ? (fn.body.body.length === 1 && fn.body.body[0].type === 'ReturnStatement' ? unwrap(fn.body.body[0].argument) : undefined) : unwrap(fn.body);
-		if (body?.type !== 'JSXElement') throw new Refused('maps each row to something other than one element');
+		const row = rowOf(fn);
+		if (!row) throw new Refused('maps each row to something other than one element');
+		const { body, consts } = row;
 		const opening = body.openingElement;
 		const name = tagName(opening.name);
 		if (!/^[a-z]/.test(name)) throw new Refused(`maps each row to <${name}>, which convert cannot render from the source`);
 		const allowed = new Set([itemParam.name, ...(indexParam ? [indexParam.name] : [])]);
-		const keyAttr = (opening.attributes as N[]).find((a) => a.type === 'JSXAttribute' && a.name.name === 'key');
-		const keyExpr = keyAttr?.value?.type === 'JSXExpressionContainer' ? unwrap(keyAttr.value.expression) : undefined;
-		if (keyExpr) checkNames(scope, keyExpr, allowed);
-		const index = indexParam?.name ?? (keyExpr ? undefined : 'mmIndex');
-		return {
-			kind: 'for',
-			list: code,
-			item: itemParam.name,
-			...(index ? { index } : {}),
-			key: keyExpr ? rewrite(scope, keyExpr) : [index!],
-			initial: value.length,
-			tag: name,
-			markup: await this.markup(scope, body, allowed),
-		};
+		const own = new Map<string, StateCode>();
+		scope.row = own;
+		try {
+			for (const d of consts) {
+				checkNames(scope, d.init, allowed);
+				own.set(d.id.name, tidy(['(', ...rewrite(scope, d.init), ')']));
+				allowed.add(d.id.name);
+			}
+			const keyAttr = (opening.attributes as N[]).find((a) => a.type === 'JSXAttribute' && a.name.name === 'key');
+			const keyExpr = keyAttr?.value?.type === 'JSXExpressionContainer' ? unwrap(keyAttr.value.expression) : undefined;
+			if (keyExpr) checkNames(scope, keyExpr, allowed);
+			const index = indexParam?.name ?? (keyExpr ? undefined : 'mmIndex');
+			return {
+				kind: 'for',
+				list: code,
+				item: itemParam.name,
+				...(index ? { index } : {}),
+				key: keyExpr ? rewrite(scope, keyExpr) : [index!],
+				initial: value.length,
+				tag: name,
+				markup: await this.markup(scope, body, allowed),
+			};
+		} finally {
+			scope.row = undefined;
+		}
 	}
 
 	private async element(scope: Scope, el: N, given: Readonly<Record<string, BoundAttribute>> = {}): Promise<StateNode> {
@@ -936,6 +957,27 @@ function jsxReads(scope: Scope, n: N): boolean {
 		if (x.type === 'JSXExpressionContainer' && x.expression.type !== 'JSXEmptyExpression' && reads(scope, x.expression)) hit = true;
 	});
 	return hit;
+}
+
+/** A row function's element and the consts it declares before returning it (`(_, i) => { const n = i + 1; return <li … /> }`). */
+function rowOf(fn: N): { body: N; consts: N[] } | undefined {
+	if (fn.body.type !== 'BlockStatement') {
+		const body = unwrap(fn.body);
+		return body?.type === 'JSXElement' ? { body, consts: [] } : undefined;
+	}
+	const statements = fn.body.body as N[];
+	const last = statements.at(-1);
+	const body = last?.type === 'ReturnStatement' ? unwrap(last.argument) : undefined;
+	if (body?.type !== 'JSXElement') return undefined;
+	const consts: N[] = [];
+	for (const st of statements.slice(0, -1)) {
+		if (st.type !== 'VariableDeclaration' || st.kind !== 'const') return undefined;
+		for (const d of st.declarations as N[]) {
+			if (d.id.type !== 'Identifier' || !d.init || isFunction(unwrap(d.init))) return undefined;
+			consts.push(d);
+		}
+	}
+	return { body, consts };
 }
 
 /** `list.map((item) => <li … />)`: the list and the row function. */
