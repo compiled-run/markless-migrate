@@ -90,6 +90,7 @@
 		"test/convert-phone-continuing-states.test.ts": {"shard":3,"seconds":40},
 		"test/convert-phone-inserted-once.test.ts": {"shard":3,"seconds":40},
 		"test/convert-phone-inserted.test.ts": {"shard":3,"seconds":40},
+		"test/convert-pointer-values.test.ts": {"shard":2,"seconds":45},
 		"test/convert-inserted-panel.test.ts": {"shard":3,"seconds":30},
 		"test/convert-inside-inserted.test.ts": {"shard":4,"seconds":30},
 		"test/convert-inserted-hover-tips.test.ts": {"shard":4,"seconds":30},
