@@ -748,6 +748,18 @@ const designerGetCode: Part = {
 	},
 };
 
+// app/(app)/(create)/components/welcome-dialog.tsx: onOpenChange(false), however the dialog closes, keeps its dismissal in
+// localStorage, so a later visit does not open it. The page keeps it as the declared state create-welcome-dismissed
+// (lib/site/states.json), set once the dialog's exit has played.
+const WELCOME_TITLE = 'Build your own shadcn/ui';
+document.addEventListener('mmclose', (event) => {
+	const popup = event.target as Element;
+	if (popup.querySelector?.('[data-slot="dialog-title"]')?.textContent?.trim() !== WELCOME_TITLE) return;
+	const done = () => document.querySelector('[data-slot="layout"]')?.dispatchEvent(new CustomEvent('mmstate', { bubbles: true, detail: { name: 'create-welcome-dismissed', on: true } }));
+	const portal = popup.closest('[data-base-ui-portal]') ?? popup;
+	requestAnimationFrame(() => void Promise.all(portal.getAnimations({ subtree: true }).map((a) => a.finished)).then(done, done));
+});
+
 // The /colors swatches, on use-colors.ts's localStorage "colors" config (the copy check stays: timeout 0).
 const COLORS = 'colors';
 const FORMATS = ['className', 'hex', 'rgb', 'hsl', 'oklch', 'var'];
