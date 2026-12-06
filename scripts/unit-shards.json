@@ -204,6 +204,7 @@
 		"test/noise.test.ts": {"shard":2,"seconds":1},
 		"test/non-controls.test.ts": {"shard":3,"seconds":18},
 		"test/original-dataset.test.ts": {"shard":3,"seconds":1},
+		"test/original-fallback.test.ts": {"shard":3,"seconds":60},
 		"test/page-root.test.ts": {"shard":4,"seconds":1},
 		"test/panel-motion-reads.test.ts": {"shard":5,"seconds":1},
 		"test/parts-browser.test.ts": {"shard":5,"seconds":94},

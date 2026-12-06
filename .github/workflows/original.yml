@@ -23,13 +23,28 @@ on:
       flags:
         description: Journey flags, as check takes them (--journey-budget, --max-journeys, --journey-depth)
         default: ''
+  # check.yml's record job: the routes a check found missing from the dataset, produced and published beside it.
+  workflow_call:
+    inputs:
+      site: { type: string, required: true }
+      original: { type: string, required: true }
+      app: { type: string, required: true }
+      targets: { type: string, required: true }
+      shards: { type: string, required: true }
+      flags: { type: string, required: false, default: '' }
+      routes-artifact:
+        description: An artifact of the calling run holding targets.json, the routes to produce; the site's targets still deal the layout survey
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 env:
   SITE: ${{ inputs.site }}
-  TARGETS: deploy/${{ inputs.site }}/${{ inputs.targets }}
+  # The file under deploy/<site>/, or its path in the repository as check.yml takes it.
+  TARGETS: ${{ startsWith(inputs.targets, 'deploy/') && inputs.targets || format('deploy/{0}/{1}', inputs.site, inputs.targets) }}
   OLD: http://localhost:4000
 
 jobs:
@@ -89,7 +104,8 @@ jobs:
     timeout-minutes: 345
     strategy:
       fail-fast: false
-      max-parallel: 10
+      # The org's 60 jobs minus what everything else needs, as check.yml's shards (docs/ci-process.md).
+      max-parallel: 30
       matrix:
         shard: ${{ fromJSON(needs.original.outputs.shards) }}
     steps:
@@ -109,6 +125,11 @@ jobs:
         with:
           name: original-survey
           path: ${{ runner.temp }}
+      - uses: actions/download-artifact@v4
+        if: inputs.routes-artifact != ''
+        with:
+          name: ${{ inputs.routes-artifact }}
+          path: ${{ runner.temp }}/routes
       - name: Produce
         timeout-minutes: 330
         env:
@@ -116,10 +137,11 @@ jobs:
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ inputs.shards }}
           FLAGS: ${{ inputs.flags }}
+          ROUTES: ${{ inputs.routes-artifact != '' && format('{0}/routes/targets.json', runner.temp) || '' }}
         run: |
           cd "${{ inputs.app }}"
           # shellcheck disable=SC2086
-          node "$GITHUB_WORKSPACE/src/cli.ts" original produce --old "$OLD" --site "$SITE" --original-id "$ID" --targets "$GITHUB_WORKSPACE/$TARGETS" --layout-survey "$RUNNER_TEMP/layout-survey.json" --out "$RUNNER_TEMP/dataset" --shard "$SHARD/$SHARDS" $FLAGS
+          node "$GITHUB_WORKSPACE/src/cli.ts" original produce --old "$OLD" --site "$SITE" --original-id "$ID" --targets "${ROUTES:-$GITHUB_WORKSPACE/$TARGETS}" --layout-survey "$RUNNER_TEMP/layout-survey.json" --out "$RUNNER_TEMP/dataset" --shard "$SHARD/$SHARDS" $(node "$GITHUB_WORKSPACE/scripts/ci-flags.ts" produce) $FLAGS
       - uses: actions/upload-artifact@v4
         with:
           name: original-part-${{ matrix.shard }}

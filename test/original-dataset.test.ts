@@ -9,6 +9,7 @@ import { readLock } from '../src/data/original/lock.ts';
 import { writeObserved, writeRoute, type RouteObservation } from '../src/data/original/produce.ts';
 import { digest } from '../src/data/codec.ts';
 import { CHECK_READS, originalAnswers, originalJourneys, originalLoads, originalRoute, originalStates } from '../src/data/original/read.ts';
+import { mergeDatasets } from '../src/data/original/merge.ts';
 import { commitDataset, Dataset, DatasetError, DatasetWriter, filesFor, MissingRow, type ProducerVersions } from '../src/data/original/store.ts';
 
 const conditions: Conditions = {
@@ -182,4 +183,26 @@ test('the canary names a field family that differs between two runs of the same 
 	assert.deepEqual([alike.nondeterministic, alike.tables.replays!.same], [[], true]);
 	assert.equal(families({ a: [1, 2] }).get('.a[]'), families({ a: [1, 2] }).get('.a[]'));
 	assert.notEqual(families({ a: [1, 2] }).get('.a[]'), families({ a: [2, 1] }).get('.a[]'), 'order is a fact, not sorted away');
+});
+
+test('a later dataset of the routes the first lacked is read with it as one, each route from the first that holds it', async () => {
+	const base = await produced(['/', '/docs']);
+	const later = await produced(['/docs', '/blog']);
+	const out = await mkdtemp(join(tmpdir(), 'mm-merged-'));
+	try {
+		const held = await mergeDatasets([base, later], out, ['/', '/docs', '/blog', '/gone']);
+		assert.deepEqual(held, ['/', '/docs', '/blog']);
+		const merged = await Dataset.open(out, { conditions, versions: await versions(), tables: CHECK_READS });
+		assert.deepEqual(merged.manifest.routes, ['/', '/docs', '/blog']);
+		for (const route of held) {
+			assert.equal(originalRoute(merged, route).kind, 'page');
+			assert.equal(originalJourneys(merged, route).explored.journeys.length, 2);
+			assert.equal(originalLoads(merged, route, conditions.viewports).olds.length, SAMPLES.loads);
+		}
+		// One copy of each route's rows: the first dataset's, never both.
+		assert.equal(merged.rows('journeys', '/docs').length, (await Dataset.open(base, { conditions, versions: await versions(), tables: CHECK_READS })).rows('journeys', '/docs').length);
+		assert.equal(merged.has('/gone'), false);
+	} finally {
+		await Promise.all([base, later, out].map((d) => rm(d, { recursive: true, force: true })));
+	}
 });
