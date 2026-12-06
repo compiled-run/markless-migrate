@@ -577,6 +577,10 @@ async function run(side: string, name: string, url: string, steps: readonly Step
 	// Firefox has no mobile emulation (isMobile): its phone is the size and touch alone.
 	const { isMobile, ...phoneContext } = PHONE_CONTEXT;
 	const context = await (await browserFor(side)).newContext({ ...(phone ? (ENGINE === 'firefox' ? phoneContext : { ...phoneContext, isMobile }) : { viewport: SIZE, deviceScaleFactor: 1 }), acceptDownloads: true });
+	// A browser lets a keypress write to the clipboard without asking; headless Chromium refuses unless granted, and then a cut copies
+	// nothing and the paste reads whatever the machine's clipboard held. Write is granted on both sides; read stays refused, as a browser
+	// asks the user before a page reads the clipboard (Firefox and WebKit have no such permission to grant).
+	if (ENGINE === 'chromium') await context.grantPermissions(['clipboard-write'], { origin: new URL(url).origin });
 	try {
 		const page = await context.newPage();
 		await page.addInitScript(FREEZE);
