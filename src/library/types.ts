@@ -223,6 +223,8 @@ export type StateNode =
 	| { readonly kind: 'text'; readonly value: string; readonly bound?: BoundAttribute }
 	/** Markup the page has and the state does not decide (the component's children, a library component). */
 	| { readonly kind: 'opaque' }
+	/** What a Root's Portal renders: found in the layer an element of the same render opens, not among the page's elements. */
+	| { readonly kind: 'layer'; readonly nodes: readonly StateNode[] }
 	| {
 			readonly kind: 'if';
 			readonly test: StateCode;
