@@ -94,8 +94,10 @@ async function push(host: Host, from: string, to: string): Promise<void> {
 async function pull(host: Host, from: string, to: string): Promise<void> {
 	mkdirSync(to, { recursive: true });
 	const untar = spawn('tar', ['-xf', '-', '-C', to], { stdio: ['pipe', 'inherit', 'inherit'] });
+	// Listened for before anything is read: tar can be done before the ssh command returns, and a missed close never comes.
+	const unpacked = new Promise((done) => untar.on('close', done));
 	const r = await onHost(host, `[ ! -d ${sh([from])} ] || tar -cf - -C ${sh([from])} .`, { out: untar.stdin! });
-	await new Promise((done) => untar.on('close', done));
+	await unpacked;
 	if (r.code) throw new Error(`copying ${host.name}:${from} back failed: ${r.text}`);
 }
 
