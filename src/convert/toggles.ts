@@ -137,21 +137,27 @@ async function awaitSettled(page: Page, settled: string, selector: string): Prom
 // React Aria's Checkbox, Switch and Radio are a label around a visually hidden input: the label is the control.
 const SELECTOR = '[role="checkbox"], [role="switch"], [role="radio"], button[aria-pressed], label[data-rac]:has(input[type="checkbox"]), label[data-rac]:has(input[type="radio"])';
 
-// The selector is part of the key: controls it did not find before are captured again.
-const key = (route: string) => createHash('sha256').update(`toggles:${route}|${SELECTOR}|dependents|choice|opens`).digest('hex').slice(0, 16);
+// Buttons a site marks as the chosen one of their kind by an attribute alone, no ARIA (a file tree's active file:
+// SidebarMenuButton's isActive): one carries data-active="true", the others data-active="false". A group is the buttons
+// so marked under the highest ancestor of a chosen one that holds no other chosen one; a member is one whose press moves
+// the mark to it (captureToggles tries each), so a list whose mark never moves (a fixed current item) is no choice.
+const MARKED = 'button[data-active]';
+
+// The selectors are part of the key: controls they did not find before are captured again.
+const key = (route: string) => createHash('sha256').update(`toggles:${route}|${SELECTOR}|${MARKED}|dependents|choice|opens`).digest('hex').slice(0, 16);
 
 interface Found {
 	readonly id: number;
 	readonly sig: string;
 	readonly nth: number;
 	readonly role: string;
-	/** The radio group's id, for radios, or the group a pressed toggle sits in. */
+	/** The radio group's id, for radios, or the group a pressed toggle or a marked button sits in. */
 	readonly group?: number;
 	readonly visible: boolean;
 }
 
 async function find(page: Page): Promise<Found[]> {
-	return page.evaluate((selector) => {
+	return page.evaluate(([selector, marker]) => {
 		const sigOf = (el: Element) => `${el.tagName.toLowerCase()}|${el.getAttribute('data-slot') ?? ''}|${(el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 60)}`;
 		const counts = new Map<string, number>();
 		const order = new Map<Element, number>();
@@ -185,19 +191,33 @@ async function find(page: Page): Promise<Found[]> {
 			out.push({ id: w.__mmToggles.length, sig: sigOf(el), nth: order.get(el) ?? 0, role, ...(group !== undefined ? { group } : {}), visible });
 			w.__mmToggles.push(el);
 		}
+		const marked = [...document.body.querySelectorAll(marker)].filter((el) => !el.matches(selector) && !el.closest('template, [role="menu"], [role="listbox"], [cmdk-root], [data-mm-layer]') && !el.hasAttribute('disabled'));
+		const chosen = marked.filter((el) => el.getAttribute('data-active') === 'true');
+		for (const one of chosen) {
+			let holder: Element = one;
+			for (let up = one.parentElement; up && up !== document.body && !chosen.some((o) => o !== one && up!.contains(o)); up = up.parentElement) holder = up;
+			if (holder === one) continue;
+			const group = groups.size;
+			groups.set(holder, group);
+			for (const el of marked.filter((m) => holder.contains(m))) {
+				const rect = el.getBoundingClientRect();
+				out.push({ id: w.__mmToggles.length, sig: sigOf(el), nth: order.get(el) ?? 0, role: 'marked', group, visible: rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== 'hidden' });
+				w.__mmToggles.push(el);
+			}
+		}
 		return out;
-	}, SELECTOR);
+	}, [SELECTOR, MARKED] as const);
 }
 
 async function stateOf(page: Page, id: number): Promise<ToggleState & { on: boolean; mixed: boolean }> {
-	return page.evaluate((id) => {
+	return page.evaluate(([id, marker]) => {
 		const el = (window as unknown as { __mmToggles: Element[] }).__mmToggles[id]!;
 		// A style attribute as the CSSOM writes it: React's server markup and its later writes spell it differently.
 		const value = (n: Element, a: Attr) => (a.name === 'style' && n instanceof HTMLElement ? n.style.cssText : a.value);
 		// React Aria's hover, press and focus states follow the pointer and focus, not the control's state (its port writes them).
 		const kept = (n: Element, a: Attr) => !(/^data-(hovered|pressed|focused|focus-visible|focus-visible-within)$/.test(a.name) && (n.hasAttribute('data-rac') || n.hasAttribute('data-react-aria-pressable')));
 		const attrs = Object.fromEntries([...el.attributes].filter((a) => kept(el, a)).map((a) => [a.name, value(el, a)]));
-		const on = el.getAttribute('aria-checked') === 'true' || el.getAttribute('aria-pressed') === 'true' || (el.matches('label[data-rac]') && el.hasAttribute('data-selected'));
+		const on = el.getAttribute('aria-checked') === 'true' || el.getAttribute('aria-pressed') === 'true' || (el.matches('label[data-rac]') && el.hasAttribute('data-selected')) || (el.matches(marker) && el.getAttribute('data-active') === 'true');
 		// Children with their attributes in name order: a library that re-sets an attribute moves it to the end.
 		const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 		const canon = (n: Node): string => {
@@ -209,7 +229,7 @@ async function stateOf(page: Page, id: number): Promise<ToggleState & { on: bool
 		};
 		const mixed = el.getAttribute('aria-checked') === 'mixed' || (el.matches('label[data-rac]') && el.hasAttribute('data-indeterminate'));
 		return { attrs, inner: [...el.childNodes].map(canon).join(''), on, mixed };
-	}, id);
+	}, [id, MARKED] as const);
 }
 
 /** How many elements the body holds now. */
@@ -351,10 +371,17 @@ async function labelOf(page: Page, id: number) {
 // Per page, the controls used through their label once a click could not reach them.
 const throughLabel = new WeakMap<Page, Set<number>>();
 
-async function use(page: Page, id: number): Promise<string | undefined> {
+/** `scripted`: the marked buttons of a group the page hides as loaded (a code view behind its preview), pressed by their own click(), as nothing else reaches them, so what each shows is still recorded. */
+async function use(page: Page, id: number, scripted?: ReadonlySet<number>): Promise<string | undefined> {
 	const handle = await page.evaluateHandle((id) => (window as unknown as { __mmToggles: Element[] }).__mmToggles[id]!, id);
 	const el = handle.asElement();
 	if (!el) return 'not found';
+	if (scripted?.has(id)) {
+		await el.evaluate((e) => (e as HTMLElement).click());
+		await page.waitForTimeout(150);
+		await finishAnimations(page).catch(() => {});
+		return undefined;
+	}
 	let labelled = throughLabel.get(page);
 	if (!labelled) throughLabel.set(page, (labelled = new Set()));
 	const target = (labelled.has(id) ? await labelOf(page, id) : undefined) ?? el;
@@ -403,8 +430,9 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 	const unrecorded: string[] = [];
 	let atLoad: string[] = [];
 	const seen = new Set<string>();
+	const scripted = new Set<number>();
 	const useSeen = async (page: Page, id: number) => {
-		const failed = await use(page, id);
+		const failed = await use(page, id, scripted);
 		for (const w of await documentWords(page).catch(() => [])) seen.add(w);
 		return failed;
 	};
@@ -433,7 +461,7 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 		const found = await find(page);
 		// One choice among buttons: a radio group, or a single-choice toggle group whose pressed buttons unpress each other.
 		const chooseOne = async (members: Found[]): Promise<void> => {
-			if (members.some((m) => !m.visible)) {
+			if (members.some((m) => !m.visible) && !members.every((m) => scripted.has(m.id))) {
 				skipped.push(`${members[0]!.sig}#${members[0]!.nth}: a radio of its group is not visible`);
 				return;
 			}
@@ -550,7 +578,7 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 		// By the control chosen at load: the controls whose use unchose it and stayed chosen, which choosing it again undid.
 		const selections = new Map<number, Found[]>();
 		const controls = found;
-		for (const c of found.filter((f) => f.role !== 'radio' && !exclusive.has(f.id))) {
+		for (const c of found.filter((f) => f.role !== 'radio' && f.role !== 'marked' && !exclusive.has(f.id))) {
 			if (!c.visible) {
 				skipped.push(`${c.sig}#${c.nth}: not visible`);
 				continue;
@@ -613,6 +641,34 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 		const radios = new Map<number, Found[]>();
 		for (const r of found.filter((f) => f.role === 'radio')) (radios.get(r.group!) ?? radios.set(r.group!, []).get(r.group!)!).push(r);
 		for (const members of radios.values()) await chooseOne(members);
+		// Marked buttons: a member is one a press marks chosen; another (a folder of the tree) is pressed again if it changed.
+		const markedGroups = new Map<number, Found[]>();
+		for (const m of found.filter((f) => f.role === 'marked')) (markedGroups.get(m.group!) ?? markedGroups.set(m.group!, []).get(m.group!)!).push(m);
+		for (const all of markedGroups.values()) {
+			if (all.every((m) => !m.visible)) for (const m of all) scripted.add(m.id);
+			else if (all.some((m) => !m.visible)) {
+				skipped.push(`${all[0]!.sig}#${all[0]!.nth}: a marked button of its group is not visible`);
+				continue;
+			}
+			const before = await Promise.all(all.map((m) => stateOf(page, m.id)));
+			const chosen = all[before.findIndex((st) => st.on)];
+			if (!chosen) continue;
+			const members = [chosen];
+			for (const [k, m] of all.entries()) {
+				if (m === chosen) continue;
+				if (await useSeen(page, m.id)) continue;
+				const now = await stateOf(page, m.id);
+				if (now.on && !(await stateOf(page, chosen.id)).on) {
+					members.push(m);
+					await useSeen(page, chosen.id);
+				} else if (!same(now, before[k]!)) await useSeen(page, m.id);
+			}
+			if (members.length < 2) {
+				skipped.push(`${chosen.sig}#${chosen.nth}: no other marked button of its group takes the mark when pressed`);
+				continue;
+			}
+			await chooseOne(members.sort((a, b) => a.id - b.id));
+		}
 	} finally {
 		await context.close().catch(() => {});
 	}
