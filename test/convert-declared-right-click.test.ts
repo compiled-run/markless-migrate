@@ -63,16 +63,18 @@ after(async () => {
 	await rm(app, { recursive: true, force: true });
 });
 
-const stateOf = (name: string) => new RegExp(`if \\(name === "${name}"\\) (ds\\d+) = on;`).exec(page)?.[1];
+// A state whose markup the pointer places sets its values before it turns on.
+const stateOf = (name: string) => new RegExp(`if \\(name === "${name}"\\) (?:\\{ if \\(values\\) \\{ .*? \\} )?(ds\\d+) = on`).exec(page)?.[1];
 
-test('a right click at a point on the canvas captures the menu it inserts where it mounted, at the pointer, only in its state', () => {
+test('a right click at a point on the canvas captures the menu it inserts where it mounted, placed by state the part sets from the pointer, only in its state', () => {
 	const v = stateOf('canvas-menu');
 	assert.ok(v, page);
 	const layer = /<div class="layer">(.*?)<\/div>\{" "\}<button/s.exec(page)?.[1] ?? '';
 	assert.ok(layer.startsWith(`@if (${v}) { <><div class="ctx"`), page);
 	assert.ok(layer.endsWith('</> }'), layer);
-	assert.match(layer, /top: 150px/, 'the menu keeps where the old page put it');
-	assert.match(layer, /left: 200px/);
+	assert.match(layer, new RegExp(`<div class="ctx" style=\\{"top: " \\+ ${v}v0 \\+ "; left: " \\+ ${v}v1 \\+ ";"\\}>`), 'the menu is placed by the values the pointer moved in a second capture');
+	assert.match(page, new RegExp(`let ${v}v0 = state\\("150px"\\);`), 'it starts where the old page put it for the captured click');
+	assert.match(page, new RegExp(`let ${v}v1 = state\\("200px"\\);`));
 	assert.match(layer, /<ul class="ctx-menu"><li><button type="button">Paste<\/button><\/li>/);
 	assert.equal(page.split('Select all').length, 2, 'the menu is written once');
 });

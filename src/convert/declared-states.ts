@@ -13,6 +13,7 @@ import { locate, perform, type Step, type Target } from '../check/journeys.ts';
 import { VIEWPORTS, type Viewport } from '../check/types.ts';
 import { captureEnv } from './capture-env.ts';
 import { insideOf, markLoaded } from './inside.ts';
+import { movedSteps, pointerValues, rightClicks, type MovedRightClick, type PointerValue } from './pointer-values.ts';
 import { documentWords, newWords } from './reached-words.ts';
 import { writeRecording } from './recording-file.ts';
 import type { InsideAt, StateOwner } from './reveal.ts';
@@ -75,6 +76,10 @@ export interface CapturedState {
 	readonly opened?: { readonly control: { readonly sig: string; readonly nth: number } } | { readonly at: InsideAt };
 	/** The viewport it was replayed at, when not the desktop: its dependents are named in that viewport's document. */
 	readonly viewport?: string;
+	/** Inline style values in what it changed that followed its right clicks, found by capturing it again with them moved. */
+	readonly values?: readonly PointerValue[];
+	/** What else differed in that second capture, whose values are written as captured. */
+	readonly valueNotes?: readonly string[];
 	/** The old page keeps it in the browser: a reload with its local storage and cookies shows it, a load without them does not. */
 	readonly saved?: true;
 	/** The declaration it is a variant of, as declared (`DeclaredState['variant']`). */
@@ -172,10 +177,10 @@ export const stepsOf = (after: string | Target, states: readonly DeclaredState[]
 /** The declared states whose `routes` match the route. */
 export const statesOn = (states: readonly DeclaredState[], route: string): DeclaredState[] => states.filter((s) => s.routes === undefined || new RegExp(s.routes).test(route));
 
-const describe = (step: DeclaredStep) => (step.action === 'drag' ? `drag from (${step.from.x}, ${step.from.y}) to (${step.to.x}, ${step.to.y})` : atPoint(step) ? `right-click at (${step.at.x}, ${step.at.y})` : describeStep(step));
+const describe = (step: DeclaredStep | MovedRightClick) => ('by' in step ? `${describeStep({ action: 'rightclick', target: step.target })}, ${step.by.x}, ${step.by.y} from its centre` : step.action === 'drag' ? `drag from (${step.from.x}, ${step.from.y}) to (${step.to.x}, ${step.to.y})` : atPoint(step) ? `right-click at (${step.at.x}, ${step.at.y})` : describeStep(step));
 
 /** Replays steps in order; a step that fails throws, naming what they reach (`label`) and the step. */
-export async function replaySteps(page: Page, label: string, steps: readonly DeclaredStep[]): Promise<void> {
+export async function replaySteps(page: Page, label: string, steps: readonly (DeclaredStep | MovedRightClick)[]): Promise<void> {
 	for (const [i, step] of steps.entries()) {
 		const failed = await replay(page, step).then(() => undefined, (error: Error) => error.message.split('\n')[0]!);
 		if (failed) throw new Error(`${label}: step ${i + 1} (${describe(step)}) failed: ${failed}`);
@@ -186,8 +191,17 @@ export async function replaySteps(page: Page, label: string, steps: readonly Dec
 	});
 }
 
-async function replay(page: Page, step: DeclaredStep): Promise<void> {
-	if (step.action === 'drag') {
+async function replay(page: Page, step: DeclaredStep | MovedRightClick): Promise<void> {
+	if ('by' in step) {
+		// A right click away from the control's centre, inside its box, as a person's pointer lands anywhere on it.
+		const control = locate(page, step.target);
+		await control.scrollIntoViewIfNeeded({ timeout: 2000 });
+		const box = await control.boundingBox();
+		if (!box) throw new Error('the control has no box');
+		// At most a quarter of its size from the centre, so the point stays well inside what the pointer hits.
+		const inside = (extent: number, by: number) => extent / 2 + Math.sign(by) * Math.min(Math.abs(by), extent / 4);
+		await control.click({ button: 'right', position: { x: inside(box.width, step.by.x), y: inside(box.height, step.by.y) }, timeout: 2000 });
+	} else if (step.action === 'drag') {
 		await page.mouse.move(step.from.x, step.from.y);
 		await page.mouse.down();
 		await page.mouse.move(step.to.x, step.to.y, { steps: step.steps ?? DRAG_STEPS });
@@ -313,47 +327,61 @@ export async function captureDeclaredStates(browser: Browser, origin: string, ro
 	const states: CapturedState[] = [];
 	const reached = new Set<string>();
 	for (const state of declared) {
-		const viewport = viewportOf(state);
-		const { context, page } = await openPage(browser, captureEnv(origin), viewport);
-		try {
-			await loadWithout(context, state);
-			await loadPage(page, new URL(route, origin).href);
-			await page.waitForTimeout(300);
-			await finishAnimations(page).catch(() => {});
-			const atLoad = await documentWords(page);
-			let after: StateOwner | undefined;
-			let opened: CapturedState['opened'];
-			if (state.after !== undefined || state.open !== undefined) await markLoaded(page);
-			if (state.after !== undefined) {
-				if (typeof state.after !== 'string') {
-					const control = await locate(page, state.after).elementHandle({ timeout: 2000 }).catch(() => null);
-					const at = control && (await control.evaluate((el) => (window as unknown as { __mmLoadSig: Map<Element, [string, number]> }).__mmLoadSig.get(el) ?? null));
-					if (!at) throw new Error(`declared state "${state.name}": the control it continues from is not on the page as loaded`);
-					after = { control: { sig: at[0], nth: at[1] }, ...(viewport.isMobile ? { viewport: viewport.name } : {}) };
-				} else after = { state: state.after };
-				await replaySteps(page, `declared state "${state.name}", reaching the state it continues from`, stepsOf(state.after, declared));
-			}
-			if (state.open !== undefined) opened = await openPopover(page, state.name, state.open);
-			const base = await snapshot(page);
-			await keepLoaded(page);
-			await page.evaluate(() => void ((window as unknown as { __mmBodyKids: Element[] }).__mmBodyKids = [...document.body.children]));
-			await replaySteps(page, `declared state "${state.name}"`, state.steps);
-			const now = await snapshot(page);
-			const found = await dependentsOf(page, [], base, [now], base);
-			const [on, off, sigs, inside] = await Promise.all([dependentMarkup(page, found), dependentMarkup(page, found, true), loadedSigs(page, found.map((f) => f.index)), after ? insideOf(page, (indexes) => indexes.map((i) => (window as unknown as { __mmAll: Element[] }).__mmAll[i]!), found.map((f) => f.index)) : []]);
-			const inLayer = opened ? await inPopover(page, found.map((f) => f.index)) : [];
-			const dependents = found.map((d, k) => ({ ...sigs[k]!, states: { on: on[k]!, off: off[k]! }, ...(d.loaded ? { loaded: d.loaded } : {}), ...(inLayer[k] ? { inLayer: inLayer[k] } : inside[k] ? { inside: inside[k] } : {}) }));
-			const layers = await addedToBody(page);
-			for (const w of newWords(atLoad, await documentWords(page))) reached.add(w);
-			// Only a state reached from the page as loaded, changing elements in place, and one at a time (no variants), can be told apart on a reload.
-			const saved = !after && !opened && !layers.length && !state.variant && (await keptInBrowser(page, new URL(route, origin).href, dependents));
-			states.push({ name: state.name, dependents, layers, ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}), ...(state.variant ? { variant: state.variant } : {}), ...(saved ? { saved: true as const } : {}) });
-		} finally {
-			await context.close().catch(() => {});
+		const first = await captureState(browser, origin, route, state, declared, state.steps, reached);
+		// Where a right click opens something may follow the pointer: a second capture with the right clicks moved tells which inline values do.
+		if (!rightClicks(state.steps) || (!first.dependents.length && !first.layers.length)) {
+			states.push(first);
+			continue;
 		}
+		// The second capture only refines the first: when it cannot be made, the state is written as captured.
+		const moved = await captureState(browser, origin, route, state, declared, movedSteps(state.steps, viewportOf(state)), new Set(), true).catch((error: Error) => error.message.split('\n')[0]!);
+		const { values, notes } = typeof moved === 'string' ? { values: [], notes: [`${moved}, with its right clicks moved; where it opens is written as captured`] } : pointerValues(first, moved);
+		states.push({ ...first, ...(values.length ? { values } : {}), ...(notes.length ? { valueNotes: notes } : {}) });
 	}
 	const capture: StatesCapture = { route, states, ...(reached.size ? { reached: [...reached].sort() } : {}) };
 	await mkdir(dir, { recursive: true });
 	await writeRecording(file, JSON.stringify(capture));
 	return capture;
+}
+
+/** One declared state replayed with the given steps on a fresh load of the route, against the page as loaded (or the state it continues from); the class and id words it reached go into `reached`. */
+async function captureState(browser: Browser, origin: string, route: string, state: DeclaredState, declared: readonly DeclaredState[], steps: readonly (DeclaredStep | MovedRightClick)[], reached: Set<string>, refining = false): Promise<CapturedState> {
+	const viewport = viewportOf(state);
+	const { context, page } = await openPage(browser, captureEnv(origin), viewport);
+	try {
+		await loadWithout(context, state);
+		await loadPage(page, new URL(route, origin).href);
+		await page.waitForTimeout(300);
+		await finishAnimations(page).catch(() => {});
+		const atLoad = await documentWords(page);
+		let after: StateOwner | undefined;
+		let opened: CapturedState['opened'];
+		if (state.after !== undefined || state.open !== undefined) await markLoaded(page);
+		if (state.after !== undefined) {
+			if (typeof state.after !== 'string') {
+				const control = await locate(page, state.after).elementHandle({ timeout: 2000 }).catch(() => null);
+				const at = control && (await control.evaluate((el) => (window as unknown as { __mmLoadSig: Map<Element, [string, number]> }).__mmLoadSig.get(el) ?? null));
+				if (!at) throw new Error(`declared state "${state.name}": the control it continues from is not on the page as loaded`);
+				after = { control: { sig: at[0], nth: at[1] }, ...(viewport.isMobile ? { viewport: viewport.name } : {}) };
+			} else after = { state: state.after };
+			await replaySteps(page, `declared state "${state.name}", reaching the state it continues from`, stepsOf(state.after, declared));
+		}
+		if (state.open !== undefined) opened = await openPopover(page, state.name, state.open);
+		const base = await snapshot(page);
+		await keepLoaded(page);
+		await page.evaluate(() => void ((window as unknown as { __mmBodyKids: Element[] }).__mmBodyKids = [...document.body.children]));
+		await replaySteps(page, `declared state "${state.name}"`, steps);
+		const now = await snapshot(page);
+		const found = await dependentsOf(page, [], base, [now], base);
+		const [on, off, sigs, inside] = await Promise.all([dependentMarkup(page, found), dependentMarkup(page, found, true), loadedSigs(page, found.map((f) => f.index)), after ? insideOf(page, (indexes) => indexes.map((i) => (window as unknown as { __mmAll: Element[] }).__mmAll[i]!), found.map((f) => f.index)) : []]);
+		const inLayer = opened ? await inPopover(page, found.map((f) => f.index)) : [];
+		const dependents = found.map((d, k) => ({ ...sigs[k]!, states: { on: on[k]!, off: off[k]! }, ...(d.loaded ? { loaded: d.loaded } : {}), ...(inLayer[k] ? { inLayer: inLayer[k] } : inside[k] ? { inside: inside[k] } : {}) }));
+		const layers = await addedToBody(page);
+		for (const w of newWords(atLoad, await documentWords(page))) reached.add(w);
+		// Only a state reached from the page as loaded, changing elements in place, and one at a time (no variants), can be told apart on a reload.
+		const saved = !refining && !after && !opened && !layers.length && !state.variant && (await keptInBrowser(page, new URL(route, origin).href, dependents));
+		return { name: state.name, dependents, layers, ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}), ...(state.variant ? { variant: state.variant } : {}), ...(saved ? { saved: true as const } : {}) };
+	} finally {
+		await context.close().catch(() => {});
+	}
 }
