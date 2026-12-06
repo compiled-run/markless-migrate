@@ -171,7 +171,7 @@ export async function openedBy(page: Page, act: () => Promise<void>, inflight: (
 	return ((await run<unknown[]>(page, 'open')) ?? []).length + ((await page.locator(LAYER).count().catch(() => 0)) ? 1 : 0);
 }
 
-export const pressOpener = (page: Page, opener: Target) => press(page, locate(page, opener), false);
+export const pressOpener = (page: Page, opener: Target, touch = false) => press(page, locate(page, opener), touch);
 
 async function viewportRow(browser: Browser, sides: { readonly old: SideEnv; readonly new: SideEnv }, route: string, viewport: Viewport): Promise<MenusViewport> {
 	const { context, page } = await openPage(browser, sides.old, viewport, { sameOriginOnly: true });

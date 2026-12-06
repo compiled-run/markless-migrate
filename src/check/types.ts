@@ -303,6 +303,7 @@ export interface RouteResult {
 	readonly drawing?: import('./drawing-compare.ts').DrawingResult;
 	readonly menus?: import('./menus-compare.ts').MenusSummary;
 	readonly shortcuts?: import('./shortcuts-compare.ts').ShortcutsSummary;
+	readonly layerDrag?: import('./layer-drag-compare.ts').LayerDragSummary;
 }
 
 /** The new app's in-place navigation to one route, compared with a fresh load of it (src/check/nav-parity.ts). */
