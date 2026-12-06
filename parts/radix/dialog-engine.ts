@@ -17,6 +17,10 @@ interface Dialog {
 	readonly alert: boolean;
 	/** Controls written with `autofocus`, which React's autoFocus focuses as the dialog mounts. */
 	readonly autofocus: readonly HTMLElement[];
+	/** Whether it opens modal (Dialog.Root's modal), read each time it mounts. */
+	readonly modal: () => boolean;
+	/** How the current mount opened: a non-modal dialog neither traps focus nor blocks the page. */
+	modalNow: boolean;
 	contentCleanup?: () => void;
 	overlayCleanup?: () => void;
 	untrap?: () => void;
@@ -29,14 +33,14 @@ const dialogs = new WeakMap<HTMLElement, Dialog>();
 const presences = new WeakMap<HTMLElement, Presence>();
 
 /** Wires a dialog's elements once; every later open and close is read off their `data-state`. */
-export function installDialog(triggers: readonly HTMLElement[] | undefined, overlay: HTMLElement | undefined, content: HTMLElement | undefined, cancel: HTMLElement | undefined, alert: boolean): void {
+export function installDialog(triggers: readonly HTMLElement[] | undefined, overlay: HTMLElement | undefined, content: HTMLElement | undefined, cancel: HTMLElement | undefined, alert: boolean, modal: () => boolean = () => true): void {
 	if (!content || dialogs.has(content)) return;
 	// React renders no autofocus attribute; it focuses the control when it mounts, so the attribute leaves the page here.
 	const autofocus = [...content.querySelectorAll<HTMLElement>('[autofocus]')];
 	for (const el of autofocus) el.removeAttribute('autofocus');
 	// Markless spreads every prop onto a dynamic tag, so AlertDialogDescription's asChild lands on its element.
 	for (const el of content.querySelectorAll('[aschild]')) el.removeAttribute('aschild');
-	const dialog: Dialog = { triggers: triggers ?? [], overlay, content, cancel, alert, autofocus };
+	const dialog: Dialog = { triggers: triggers ?? [], overlay, content, cancel, alert, autofocus, modal, modalNow: true };
 	dialogs.set(content, dialog);
 	// Markless finds a bound element by its place in the page's element order: a dialog holding handlers stays where it was rendered.
 	if (content.matches('[m\\:on]') || content.querySelector('[m\\:on]')) for (const el of [overlay, content]) if (el) staying.add(el);
@@ -154,11 +158,14 @@ function transition(state: Presence['state'], event: 'MOUNT' | 'UNMOUNT' | 'ANIM
 // DismissableLayer: the stack of mounted layers, the highest answers Escape, and while any is mounted the body takes no
 // pointer input.
 const layers: HTMLElement[] = [];
+// The layers that disable outside pointer events (a modal dialog's); a non-modal one leaves the page's.
+const blocking = new WeakSet<HTMLElement>();
 let originalBodyPointerEvents = '';
 
-// Every layer below the highest one takes no pointer input, as DismissableLayer's style on it says.
+// While a layer blocks, every layer below the highest blocking one takes no pointer input, as DismissableLayer's style on it says.
 function restyleLayers(): void {
-	for (const [i, layer] of layers.entries()) layer.style.pointerEvents = i === layers.length - 1 ? 'auto' : 'none';
+	const highest = layers.findLastIndex((l) => blocking.has(l));
+	for (const [i, layer] of layers.entries()) layer.style.pointerEvents = highest < 0 ? '' : i >= highest ? 'auto' : 'none';
 }
 
 // FocusScope's stack: the newest scope traps and loops, the ones under it are paused until it leaves.
@@ -312,7 +319,7 @@ function focusFirst(candidates: HTMLElement[]): void {
 function setTrapped(dialog: Dialog, open: boolean): void {
 	dialog.untrap?.();
 	dialog.untrap = undefined;
-	if (!open || !isMounted(dialog.content)) return;
+	if (!open || !isMounted(dialog.content) || !dialog.modalNow) return;
 	trap(dialog);
 }
 
@@ -361,6 +368,11 @@ function dismiss(content: HTMLElement): void {
 
 function mountContent(dialog: Dialog): void {
 	const { content } = dialog;
+	const modal = (dialog.modalNow = dialog.modal());
+	// DialogContentNonModal: an outside interaction keeps the focus where it went on close; a press on the trigger is the trigger's.
+	let interactedOutside = false;
+	let pressedOutside = false;
+	const onTrigger = (target: Node) => dialog.triggers.some((t) => t.contains(target));
 	const onLoopKey = (event: KeyboardEvent) => {
 		if (paused.has(dialog)) return;
 		const isTab = event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey;
@@ -379,9 +391,12 @@ function mountContent(dialog: Dialog): void {
 	};
 	content.addEventListener('keydown', onLoopKey);
 	// DismissableLayer
-	if (layers.length === 0) {
-		originalBodyPointerEvents = document.body.style.pointerEvents;
-		document.body.style.pointerEvents = 'none';
+	if (modal) {
+		if (!layers.some((l) => blocking.has(l))) {
+			originalBodyPointerEvents = document.body.style.pointerEvents;
+			document.body.style.pointerEvents = 'none';
+		}
+		blocking.add(content);
 	}
 	layers.push(content);
 	restyleLayers();
@@ -400,6 +415,10 @@ function mountContent(dialog: Dialog): void {
 		}
 		const outside = () => {
 			if (layers.indexOf(content) !== layers.length - 1 || innerLayerHoldsPresses()) return;
+			if (!modal) {
+				interactedOutside = pressedOutside = true;
+				if (onTrigger(target)) return;
+			}
 			const isRightClick = event.button === 2 || (event.button === 0 && event.ctrlKey);
 			if (isRightClick || dialog.alert) return;
 			dismiss(content);
@@ -411,11 +430,20 @@ function mountContent(dialog: Dialog): void {
 		} else outside();
 	};
 	const timer = window.setTimeout(() => document.addEventListener('pointerdown', onPointerDown), 0);
-	// FocusScope: trap now, autofocus on mount
-	trap(dialog);
+	// A modal dialog keeps focus in; a non-modal one closes when focus moves out, unless a press outside moved it.
+	const onFocusOutside = (event: FocusEvent) => {
+		const target = event.target as Node | null;
+		if (modal || !target || content.contains(target) || isInnerLayer(target)) return;
+		interactedOutside = true;
+		if (onTrigger(target) || pressedOutside) return;
+		dismiss(content);
+	};
+	document.addEventListener('focusin', onFocusOutside);
+	// FocusScope: trap now (modal only), autofocus on mount
+	if (modal) trap(dialog);
 	addScope(dialog);
 	const removeGuards = addGuards();
-	const showOthers = hideOthers(content);
+	const showOthers = modal ? hideOthers(content) : () => {};
 	whenWritten(() => {
 		if (dialog.contentCleanup !== cleanup) return;
 		for (const el of dialog.autofocus) {
@@ -441,17 +469,18 @@ function mountContent(dialog: Dialog): void {
 		document.removeEventListener('keydown', onEscape, { capture: true });
 		window.clearTimeout(timer);
 		document.removeEventListener('pointerdown', onPointerDown);
+		document.removeEventListener('focusin', onFocusOutside);
 		if (onClick) document.removeEventListener('click', onClick);
 		showOthers();
 		removeGuards();
-		if (layers.length === 1 && layers[0] === content) document.body.style.pointerEvents = originalBodyPointerEvents;
 		layers.splice(layers.indexOf(content), 1);
+		if (blocking.delete(content) && !layers.some((l) => blocking.has(l))) document.body.style.pointerEvents = originalBodyPointerEvents;
 		restyleLayers();
-		content.style.pointerEvents = 'auto';
+		if (modal) content.style.pointerEvents = 'auto';
 		dialog.untrap?.();
 		dialog.untrap = undefined;
 		setTimeout(() => {
-			dialog.triggers.find((el) => el.isConnected)?.focus();
+			if (modal || !interactedOutside) dialog.triggers.find((el) => el.isConnected)?.focus();
 			removeScope(dialog);
 		}, 0);
 	};
