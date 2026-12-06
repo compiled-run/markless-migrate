@@ -453,8 +453,9 @@ jobs:
           pattern: ${{ env.SLICE_IN }}
           path: ${{ runner.temp }}/slice
           merge-multiple: true
+      # A sliced route's parts observe the original live: slicing splits the exploration a dataset would have spared.
       - name: The original's dataset
-        if: inputs.dataset == 'true'
+        if: inputs.dataset == 'true' && env.SLICES == ''
         env:
           GH_TOKEN: ${{ github.token }}
           ID: ${{ needs.original.outputs.id }}
@@ -469,7 +470,6 @@ jobs:
           CONCURRENCY: ${{ inputs.concurrency }}
           TIMEOUT: ${{ inputs.timeout }}
           REUSE: ${{ inputs.reuse != 'false' && '--reuse .migrate/reuse' || '' }}
-          DATASET: ${{ inputs.dataset == 'true' && format('--original {0}/dataset', runner.temp) || '' }}
           # Each route's time per part (explore, replays, probes, slow network) in check.txt, to tell a slow route's cause.
           MARKLESS_MIGRATE_PROFILE: '1'
         run: |
@@ -481,6 +481,9 @@ jobs:
           [ -z "$REUSE" ] || REUSE="$REUSE --closures ${closures:-$RUNNER_TEMP/new/.vercel/output/.markless/static/interaction-closures.json}"
           # A part of a sliced route holds that route alone, so the job's own limit, not a route's --timeout, bounds it.
           if [ -n "${SLICES:-}" ]; then REUSE=""; TIMEOUT="$SLICE_TIMEOUT"; SLICES="$SLICES --slice-dir $RUNNER_TEMP/slice"; fi
+          # No dataset holding any of the shard's routes leaves none to read: every route is observed live.
+          DATASET=""
+          if [ -f "$RUNNER_TEMP/dataset/manifest.json" ]; then DATASET="--original $RUNNER_TEMP/dataset"; fi
           status=0
           # Template groups and layout owners are made over the whole site, so page load, visual, responsiveness and motion run on one page per group of the site, and each shared control on one route of it.
           # --busy-cpu: each representative's controls are also used with the runner's CPUs kept busy, in all three engines.
@@ -542,6 +545,7 @@ jobs:
           name: ${{ inputs.artifacts }}check-${{ matrix.shard }}
           path: |
             ${{ env.APP }}/.migrate/report.json
+            ${{ env.APP }}/.migrate/dataset-missed.json
             ${{ env.APP }}/.migrate/check-progress
             ${{ env.APP }}/.migrate/reuse
             ${{ env.APP }}/.migrate/cache/old
@@ -607,6 +611,9 @@ jobs:
     needs: [plan, original, check, slice-finish]
     if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-24.04
+    outputs:
+      missed: ${{ steps.missed.outputs.count }}
+      record_shards: ${{ steps.missed.outputs.shards }}
     # A 90-shard merge took 1.7 min (run 41487965270); a 240-shard one reads about 3 GB of shard artifacts.
     timeout-minutes: 20
     steps:
@@ -640,6 +647,24 @@ jobs:
           node scripts/check-shards.ts merge shards merged shards/check-shards --original "$ORIGINAL"
           reported=$(find shards -name report.json | wc -l)
           { echo "### $SITE: $BUILD"; echo; echo "$reported of $(find shards/check-shards -name 'shard-*.json' | wc -l) shards reported."; echo; cat merged/summary.md; } >> "$GITHUB_STEP_SUMMARY"
+      # The routes the original's dataset lacked, observed live by the shards: the record job produces them for later runs.
+      - id: missed
+        name: Routes the dataset lacked
+        if: inputs.dataset == 'true'
+        run: |
+          mkdir -p missed
+          # shellcheck disable=SC2046
+          node -e 'const fs=require("fs");const [out,...files]=process.argv.slice(1);const routes=[...new Set(files.flatMap((f)=>JSON.parse(fs.readFileSync(f,"utf8")).routes))];fs.writeFileSync(out,JSON.stringify({routes}));console.log(routes.length)' missed/targets.json $(find shards -name dataset-missed.json) > missed/count
+          count=$(cat missed/count)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          echo "shards=$(( count < 30 ? (count > 0 ? count : 1) : 30 ))" >> "$GITHUB_OUTPUT"
+          echo "$count routes were not in the original's dataset and were observed live; the record job produces them." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: steps.missed.outputs.count != '' && steps.missed.outputs.count != '0'
+        with:
+          name: ${{ inputs.artifacts }}check-dataset-missed
+          path: missed/targets.json
+          retention-days: 7
       # Every shard's kept results in one entry, which the next run's shards restore whatever way it deals the routes.
       - name: The old side as earlier runs joined it
         uses: actions/cache/restore@v4
@@ -676,3 +701,19 @@ jobs:
       - name: Every shard uploaded what it kept
         if: always()
         run: node scripts/check-shards.ts uploaded shards
+
+  # The routes the dataset lacked are produced and published beside it, so the next check reads them too.
+  record:
+    needs: [original, merge]
+    if: ${{ !cancelled() && inputs.dataset == 'true' && needs.merge.outputs.missed != '' && needs.merge.outputs.missed != '0' }}
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/original.yml
+    with:
+      site: ${{ inputs.site }}
+      original: ${{ needs.original.outputs.id }}
+      app: ${{ inputs.app }}
+      targets: ${{ inputs.targets }}
+      shards: ${{ needs.merge.outputs.record_shards }}
+      routes-artifact: ${{ inputs.artifacts }}check-dataset-missed

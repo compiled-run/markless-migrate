@@ -183,6 +183,8 @@ export interface CheckOptions {
 	readonly observations?: Observations;
 	/** The original's dataset (`--original`): the old side's loads and journeys are read from it by route, not observed; timing stays live and paired. */
 	readonly original?: Dataset;
+	/** A route the dataset lacks, observed live instead. */
+	readonly onDatasetMiss?: (route: string) => void;
 }
 
 
@@ -440,8 +442,8 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 			const sides = steady();
 			if (watched.original && !originalRouteRow(watched.original, route).live?.journeys) {
 				const stored = fromDataset(route, () => originalJourneys(watched.original!, route)).arrival;
-				if (!stored || digest(stored.journeys) !== digest(journeys)) throw new InfrastructureError({ cause: 'not in the original dataset', message: `${route}: the original's dataset holds no replays of the journeys after arriving from ${entry} that this check builds` });
-				return { a: stored.runs[0]!, b: stored.runs[1]!, next: await replayAll(browser, sides.new, route, viewport, journeys) };
+				// Replays of other arrival journeys than this check builds are the original's too, observed live.
+				if (stored && digest(stored.journeys) === digest(journeys)) return { a: stored.runs[0]!, b: stored.runs[1]!, next: await replayAll(browser, sides.new, route, viewport, journeys) };
 			}
 			const [a, b, next] = await Promise.all([replayAll(browser, sides.old, route, viewport, journeys), replayAll(browser, sides.old, route, viewport, journeys), replayAll(browser, sides.new, route, viewport, journeys)]);
 			return { a, b, next };
@@ -586,9 +588,11 @@ async function storedJourneys(browser: Browser, run: Run, route: string, viewpor
 	const reachable = await profiled(route, 'unreachable on new', async () => (tried.length ? unreachableAlike(elements, await replayAll(browser, front, route, viewport, tried.map((e) => e.unreachable!.journey))) : []));
 	const doorErrors = [...(await doorPageErrors(browser, run.old, viewport, [...next, ...newRisky]))];
 	const dark = themed(plain);
-	if (dark.length && !stored.dark) throw new InfrastructureError({ cause: 'not in the original dataset', message: `${route}: the original's dataset has no dark-mode replays of its theme cycles` });
+	const darkOld: SideEnv = { ...run.old, colorScheme: 'dark' };
+	// Dark-mode replays the dataset lacks are observed live, twice, as without it.
+	const darkOlds = dark.length ? (stored.dark ? [...stored.dark] : await profiled(route, 'dark-mode replays', () => Promise.all([replayAll(browser, darkOld, route, viewport, dark), replayAll(browser, darkOld, route, viewport, dark)]))) : undefined;
 	const darkNext = dark.length ? await profiled(route, 'dark-mode replays', () => replayAll(browser, { ...front, colorScheme: 'dark' }, route, viewport, dark)) : undefined;
-	return { explored, runs: [...runs], next, oldRisky, oldRiskyAgain, newRisky, reachable, doorErrors, ...(darkNext ? { dark: { olds: [...stored.dark!], next: darkNext } } : {}) };
+	return { explored, runs: [...runs], next, oldRisky, oldRiskyAgain, newRisky, reachable, doorErrors, ...(darkNext && darkOlds ? { dark: { olds: darkOlds, next: darkNext } } : {}) };
 }
 
 /** What the judge reads of the run's configuration for one route. */
@@ -614,11 +618,31 @@ function routeContext(run: Run, route: string, role: string | undefined, options
 
 const routeStages = (run: Run): RouteContext['stages'] => ({ ...(run.original ? { original: { originalId: run.original.manifest.originalId, conditionsId: run.original.manifest.conditionsId } } : {}), probes: Boolean(run.probes), ...(run.controls ? { controls: { webkit: Boolean(run.controls.webkit) } } : {}), busyCpu: Boolean(run.busyCpu), ...(run.motion ? { motion: run.motion } : {}), responsiveness: Boolean(run.responsiveness), embeds: Boolean(run.embeds), ...(run.inventory ? { inventory: run.inventory } : {}), ...(run.behaviours ? { behaviours: true } : {}), ...(run.media ? { media: true } : {}), ...(run.shortcuts ? { shortcuts: true } : {}), ...(run.touch ? { touch: true } : {}) });
 
+/** The dataset holds the route, observed: a route it lacks, or could not observe when it was produced, is observed live. */
+function storedRoute(dataset: Dataset, route: string): boolean {
+	if (!dataset.has(route)) return false;
+	try {
+		originalRoute(dataset, route);
+		return true;
+	} catch (error) {
+		if (error instanceof DatasetError) return false;
+		throw error;
+	}
+}
+
+/** The run without its dataset, for a route the dataset lacks, which the caller is told of so a later run can record it. */
+function liveRun(run: Run, route: string, options: Pick<CheckOptions, 'onDatasetMiss'>): Run {
+	options.onDatasetMiss?.(route);
+	const { original: _, ...live } = run;
+	return live;
+}
+
 /** OLD's captures of the route, so a record run can save what OLD fetched. */
 const oldCaptures = new WeakMap<RouteResult, RouteCapture>();
 
 /** Checks one route as one role, its rows in `log`: a bot wall stops it, a different access decision is reported without comparing two different pages. */
-async function liveRouteCheck(browser: Browser, run: Run, route: string, role: string | undefined, logins: readonly string[], options: CheckOptions, light: boolean, log: RouteLog): Promise<RouteResult> {
+async function liveRouteCheck(browser: Browser, given: Run, route: string, role: string | undefined, logins: readonly string[], options: CheckOptions, light: boolean, log: RouteLog): Promise<RouteResult> {
+	const run = given.original && !storedRoute(given.original, route) ? liveRun(given, route, options) : given;
 	const walls = { old: [] as WallHit[], new: [] as WallHit[] };
 	const watched: Run = { ...run, old: { ...run.old, walls: walls.old }, new: { ...run.new, walls: walls.new } };
 	let passed = false;
