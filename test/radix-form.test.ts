@@ -20,8 +20,10 @@ interface Msg {
 	readonly field: string;
 	readonly match: string;
 	readonly text: string;
+	readonly when?: number;
+	readonly force?: number;
 }
-const msg = (field: string, match: string, text: string): Msg => ({ field, match, text });
+const msg = (field: string, match: string, text: string, given: { when?: number; force?: number } = {}): Msg => ({ field, match, text, ...given });
 const field = (name: string, input: string, messages: readonly Msg[], all: Msg[], id = `radix-${name}`) =>
 	`<div data-slot="form-field" data-f="${name}"><label data-slot="form-label" data-f="${name}" for="${id}">${name}</label><input title="" data-slot="form-control" data-mm-rf-control="" data-f="${name}" id="${id}" name="${name}" ${input} />${messages.map((m) => `<!--m${all.push(m) - 1}-->`).join('')}</div>`;
 
@@ -58,14 +60,14 @@ form.addEventListener('mmradixform', (event) => {
 	});
 	for (const el of form.querySelectorAll('[data-f]')) {
 		const f = el.getAttribute('data-f');
-		for (const [attr, value] of [['data-valid', view.v[f]], ['data-invalid', view.i[f]], ...(el.tagName === 'INPUT' ? [['aria-describedby', view.d[f]]] : [])]) value === undefined ? el.removeAttribute(attr) : el.setAttribute(attr, value);
+		for (const [attr, value] of [['data-valid', view.v[f]], ['data-invalid', view.i[f]], ...(el.tagName === 'INPUT' ? [['aria-describedby', view.d[f]], ['aria-invalid', (view.a ?? {})[f]]] : [])]) value === undefined ? el.removeAttribute(attr) : el.setAttribute(attr, value);
 	}
 });`;
 
 async function open(made = story()): Promise<Page> {
 	const page = await browser.newPage();
 	const js = (text: string) => ts.transpileModule(text, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-	const messages = made.messages.map((m, k) => ({ field: m.field, id: `radix-m${k}`, ...(m.match.startsWith('#') ? { matcher: Number(m.match.slice(1)) } : { match: m.match }) }));
+	const messages = made.messages.map((m, k) => ({ field: m.field, id: `radix-m${k}`, ...(m.match.startsWith('#') ? { matcher: Number(m.match.slice(1)) } : m.match ? { match: m.match } : {}), ...(m.when !== undefined ? { when: m.when } : {}), ...(m.force !== undefined ? { force: m.force } : {}) }));
 	const fields = [...new Set(made.messages.map((m) => m.field))];
 	await page.route('http://form.test/**', async (route) => {
 		const path = new URL(route.request().url()).pathname;
@@ -191,5 +193,50 @@ test('a submit that passes leaves the messages alone and reaches the page; reset
 	await page.keyboard.type('John');
 	await page.click('text=submit');
 	assert.deepEqual(await page.evaluate(() => (window as unknown as { submitted?: Record<string, string> }).submitted?.name), 'John');
+	await page.close();
+});
+
+// The story's server-side fields: the email's message renders only while the state says so, the pin's pattern message
+// also when its forceMatch does; convert's state plan writes both, and each field's serverInvalid, on the field.
+function serverStory(): { html: string; messages: Msg[] } {
+	const all: Msg[] = [];
+	const html = `<form data-slot="form" data-mm-rf="rf_test" onsubmit="event.preventDefault()">
+${field('name', 'type="text"', [msg('name', 'valueMissing', 'This value is missing')], all)}
+${field('email', 'type="email"', [msg('email', 'typeMismatch', 'This value does not match the required type'), msg('email', '', 'Email is actually required server side!', { when: 0 })], all)}
+${field('pin', 'type="text" pattern="\\d{4,4}"', [msg('pin', 'patternMismatch', 'This value does not match the required pattern', { force: 0 })], all)}
+<button type="submit" data-slot="form-submit">submit</button></form>`;
+	return { html, messages: all };
+}
+
+const give = (page: Page, given: Record<string, [boolean, string]>) =>
+	page.evaluate((given) => {
+		for (const [name, [server, values]] of Object.entries(given)) {
+			const fieldEl = document.querySelector(`div[data-f="${name}"]`)!;
+			fieldEl.setAttribute('data-mm-server-invalid', String(server));
+			fieldEl.setAttribute('data-mm-rf-given', values);
+		}
+	}, given);
+
+test("the page state's server errors flag the fields, show their forced and conditional messages, describe and focus the first, and clearing them undoes it", async () => {
+	const page = await open(serverStory());
+	await page.focus('#radix-name');
+	await give(page, { email: [true, '1'], pin: [true, '1'] });
+	await page.waitForFunction(() => document.querySelector('div[data-f="pin"] > span'));
+	const email = await state(page, 'email');
+	assert.deepEqual(email.messages, ['Email is actually required server side!']);
+	assert.equal(email.describedby, email.ids[0]);
+	assert.equal(email.attrs, '-/true -/true -/true');
+	const pin = await state(page, 'pin');
+	assert.deepEqual(pin.messages, ['This value does not match the required pattern']);
+	assert.equal(pin.describedby, pin.ids[0]);
+	assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('input')].map((i) => i.getAttribute('aria-invalid'))), [null, 'true', 'true']);
+	// Radix focuses a control the server just set invalid when it is the form's first invalid one.
+	assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('name')), 'email');
+	await give(page, { email: [false, '0'], pin: [false, '0'] });
+	await page.waitForFunction(() => !document.querySelector('div[data-f="pin"] > span'));
+	assert.deepEqual((await state(page, 'email')).messages, []);
+	assert.equal((await state(page, 'email')).describedby, null);
+	assert.equal((await state(page, 'pin')).attrs, '-/- -/- -/-');
+	assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('input')].map((i) => i.getAttribute('aria-invalid'))), [null, null, null]);
 	await page.close();
 });

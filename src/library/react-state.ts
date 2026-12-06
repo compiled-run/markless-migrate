@@ -1,5 +1,5 @@
 import { isFunction, patternNames, staticValue, known, unwrap, walk, type Module, type N } from '../source/js.ts';
-import { announcedChange, configAttribute, followedProp, followsAny } from '../convert/parts.ts';
+import { announcedChange, conditionalElement, configAttribute, followedProp, followsAny, givenTo, renderedChildren } from '../convert/parts.ts';
 import type { Compositions, PartRef } from './composition.ts';
 import { cancelOf, freeNames, GLOBALS, HOOK, Refused, TS_EXPRESSIONS, WRAPPERS, type Handlers } from './handlers.ts';
 import type { BoundAttribute, StateCode, StateComponent, StateNode, StateSlot } from './types.ts';
@@ -624,6 +624,24 @@ export class StateComponents {
 				if (text !== null) attrs[dom] = text;
 			}
 		}
+		// Children the part's port renders are none of the page's at load; what the state gives them is the part's attribute.
+		const portRendered = new Set<N>();
+		const rendered = tag.part && !host ? renderedChildren(tag.part.library, tag.part.export) : undefined;
+		if (rendered) {
+			const own = new Set<N>();
+			for (const c of el.children as N[]) {
+				const found = conditionalElement(c);
+				const part = found && (await this.composer.tag(mod, found.el.openingElement.name)).part;
+				if (part?.library === rendered.library && part.export === rendered.child) own.add(found!.el);
+			}
+			const { items, values } = givenTo(el.children as N[], (x) => own.has(x), rendered.props);
+			for (const item of items) portRendered.add(item.child);
+			if (values.some((v) => reads(scope, v))) {
+				for (const v of values) checkNames(scope, v);
+				const code = tidy(['""', ...values.flatMap((v) => [' + ((', ...rewrite(scope, v), ') ? "1" : "0")'])]);
+				bound[rendered.attribute] = { code, initial: String(evaluate(scope, code)), added: true };
+			}
+		}
 		const kids = (el.children as N[]).filter((c) => !(c.type === 'JSXText' && !jsxTextValue(c.value)));
 		const stateInside = kids.some((c) => (c.type === 'JSXExpressionContainer' ? reads(scope, c.expression) : c.type !== 'JSXText' && jsxReads(scope, c)));
 		if (tag.part && !host && followsAny(tag.part.library, tag.part.export)) {
@@ -645,7 +663,8 @@ export class StateComponents {
 		for (const pair of controlled.pairs) pair.node = node;
 		const passes = host ? true : await this.composer.passesChildren(mod, el);
 		if (!passes && !stateInside) return node;
-		const children = await this.nodes(scope, el.children as N[]);
+		const children: StateNode[] = [];
+		for (const c of el.children as N[]) children.push(...(portRendered.has(c) ? [{ kind: 'opaque' as const }] : await this.nodes(scope, [c])));
 		const texts = children.filter((c): c is Extract<StateNode, { kind: 'text' }> => c.kind === 'text');
 		if (texts.length === children.length && texts.some((c) => c.bound)) {
 			node.text = { code: tidy(texts.flatMap((c, i) => [...(i ? [' + '] : texts.length > 1 ? ['"" + '] : []), ...(c.bound ? (texts.length > 1 ? ['(', ...c.bound.code, ')'] : c.bound.code) : [JSON.stringify(c.value)])])), initial: texts.map((c) => c.bound?.initial ?? c.value).join('') };
