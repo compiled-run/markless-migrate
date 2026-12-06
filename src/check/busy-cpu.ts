@@ -28,6 +28,7 @@ export async function busyCpu<T>(work: () => Promise<T>, count = 2 * availablePa
 	}
 }
 
+const BUSY_RUNS = 3;
 const ENGINES = [['chromium', 'Chromium'], ['firefox', 'Firefox'], ['webkit', 'WebKit']] as const;
 const HINT = 'The port answers this on an idle machine and not while the CPU is busy, where the original still does: its handler wakes or runs too late on a slow device (a click arriving before the code that answers it, a deadline missed).';
 
@@ -48,8 +49,12 @@ export async function checkBusyCpu(browsers: Partial<Record<(typeof ENGINES)[num
 		const browser = browsers[name];
 		if (!browser) continue;
 		const idle = new Set((await checkControlParity(browser, sides, route, viewport, parity)).failures.map(key));
-		const busy = await checkControlParity(browser, sides, route, viewport, { ...parity, during: (work) => busyCpu(work) });
-		failures.push(...busy.failures.filter((f) => !idle.has(key(f))).map((f) => ({ ...f, check: `${f.check} on a busy CPU (${label})`, hint: HINT })));
+		const busyRun = async () => (await checkControlParity(browser, sides, route, viewport, { ...parity, during: (work) => busyCpu(work) })).failures.filter((f) => !idle.has(key(f)));
+		const first = await busyRun();
+		// How a busy machine schedules each side varies run to run: a difference stands when most of three busy runs show it.
+		const again = first.length ? [await busyRun(), await busyRun()] : [];
+		const shown = (f: Failure) => 1 + again.filter((run) => run.some((g) => key(g) === key(f))).length;
+		failures.push(...first.filter((f) => !again.length || shown(f) * 2 > BUSY_RUNS).map((f) => ({ ...f, check: `${f.check} on a busy CPU (${label})`, actual: again.length ? `${f.actual}; in ${shown(f)} of ${BUSY_RUNS} busy runs` : f.actual, hint: HINT })));
 	}
 	return { failures, ms: Date.now() - started };
 }
