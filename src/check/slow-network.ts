@@ -309,7 +309,11 @@ async function measureOnce(url: string, profile: NetworkProfile, name: NetworkBr
 	if (profile.devtools && name !== 'chromium') return { clicks: 0, bytes: 0, jsDownloaded: 0, requests: [], error: `${profile.name} is DevTools throttling, which only Chromium has` };
 	// DevTools throttling happens in the browser; the proxy then only counts the bytes.
 	const link = profile.devtools ? { ...profile, downBytesPerSecond: Infinity, upBytesPerSecond: Infinity, rttMs: 0 } : profile;
-	const throttle = await startThrottle(link, options.hosts ? { hosts: options.hosts } : {});
+	// WebKit sends loopback origins past its proxy (on macOS, for most loads), so it loads a loopback page by a name that only the proxy
+	// knows; a load that tried to go direct would fail to resolve rather than go unthrottled.
+	const alias = name === 'webkit' && !profile.devtools ? loopbackAlias(url) : undefined;
+	const throttle = await startThrottle(link, { ...(options.hosts ? { hosts: options.hosts } : {}), ...(alias ? { aliases: { [alias.name]: alias.origin } } : {}) });
+	const shown = (address: string) => (alias ? throughAlias(address, alias.name, alias.origin) : address);
 	let browser: Browser | undefined;
 	try {
 		browser = await launch(name, throttle);
@@ -340,7 +344,7 @@ async function measureOnce(url: string, profile: NetworkProfile, name: NetworkBr
 		const navigated = Date.now();
 		let loaded = false;
 		page.once('load', () => (loaded = true));
-		await page.goto(url, { waitUntil: 'commit', timeout: timeoutMs });
+		await page.goto(alias ? alias.url : url, { waitUntil: 'commit', timeout: timeoutMs });
 		let clicks = 0;
 		let done = false;
 		let seen = false;
@@ -396,16 +400,17 @@ async function measureOnce(url: string, profile: NetworkProfile, name: NetworkBr
 		const answerEpoch = timings.answered !== undefined ? timings.origin + timings.answered : undefined;
 		// The page's own Resource Timing, where it lists the request: Chromium reports some preloads to Playwright as finishing seconds after their bytes arrived.
 		const listed = new Map<string, { start: number; end: number }[]>();
-		for (const r of timings.resources) if (r.end > 0) listed.set(r.url, [...(listed.get(r.url) ?? []), r]);
+		for (const r of timings.resources) if (r.end > 0) listed.set(shown(r.url), [...(listed.get(shown(r.url)) ?? []), r]);
 		const scripts: (NetworkRequest & { text: string })[] = [];
 		let document: RunCapture['document'];
 		for (const got of await Promise.all(finished)) {
 			if (!got) continue;
-			const own = listed.get(got.request.url())?.shift();
+			const address = shown(got.request.url());
+			const own = listed.get(address)?.shift();
 			const timing = got.request.timing();
 			const start = Math.round(own ? own.start : timing.startTime - timings.origin);
 			const end = Math.round(own ? own.end : timing.startTime - timings.origin + Math.max(timing.responseEnd, 0));
-			const request = { url: got.request.url(), type: got.request.resourceType(), start, end, bytes: got.bytes };
+			const request = { url: address, type: got.request.resourceType(), start, end, bytes: got.bytes };
 			requests.push(request);
 			if (got.text !== undefined && got.script) scripts.push({ ...request, text: got.text });
 			if (got.text !== undefined && request.type === 'document' && !document) document = { url: request.url, text: got.text };
@@ -416,6 +421,8 @@ async function measureOnce(url: string, profile: NetworkProfile, name: NetworkBr
 		}
 		requests.sort((a, b) => a.start - b.start);
 		const { origin: _, resources: __, ...rest } = timings;
+		// The times are the proxy's only if the page's bytes crossed it: a browser that sent the page past it measured an unthrottled load.
+		const bypassed = !profile.devtools && throttle.downloaded() === 0;
 		return {
 			...rest,
 			...(firstFrame !== undefined ? { firstFrame } : {}),
@@ -429,7 +436,8 @@ async function measureOnce(url: string, profile: NetworkProfile, name: NetworkBr
 			...(noControl ? { noControl } : {}),
 			...(cut && timings.answered === undefined ? { answeredAfter: Math.round(Date.now() - timings.origin) } : {}),
 			...(cut && firstFrame === undefined && options.firstFrame !== false ? { firstFrameAfter: Math.round(Date.now() - timings.origin), lcpAfter: Math.round(Date.now() - timings.origin) } : {}),
-			...(timings.answered === undefined && !noControl && !cut ? { error: seen ? `the control (${options.control ?? 'first unselected tab or closed disclosure'}) never answered a click within ${Math.round(timeoutMs / 1000)} s` : `no control (${options.control ?? 'first unselected tab or closed disclosure'}) showed, and the page had not finished loading, within ${Math.round(timeoutMs / 1000)} s` } : {}),
+			...(bypassed ? { error: `nothing crossed the throttling proxy: ${name} loaded the page past it, so its times are not the network's` } : {}),
+			...(timings.answered === undefined && !noControl && !cut && !bypassed ? { error: seen ? `the control (${options.control ?? 'first unselected tab or closed disclosure'}) never answered a click within ${Math.round(timeoutMs / 1000)} s` : `no control (${options.control ?? 'first unselected tab or closed disclosure'}) showed, and the page had not finished loading, within ${Math.round(timeoutMs / 1000)} s` } : {}),
 		};
 	} catch (error) {
 		return { clicks: 0, bytes: throttle.downloaded(), jsDownloaded: 0, requests: [], error: (error as Error).message.split('\n')[0]! };
@@ -437,6 +445,31 @@ async function measureOnce(url: string, profile: NetworkProfile, name: NetworkBr
 		await browser?.close().catch(() => {});
 		await throttle.close();
 	}
+}
+
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+/** A loopback page's stand-in: a name under .test (never resolvable) that the proxy connects to the page's origin. */
+export function loopbackAlias(url: string): { readonly name: string; readonly origin: string; readonly url: string } | undefined {
+	const parsed = new URL(url);
+	if (parsed.protocol !== 'http:' || !LOOPBACK.has(parsed.hostname)) return undefined;
+	const name = `mm-loopback-${parsed.port || '80'}.test`;
+	const origin = parsed.host;
+	parsed.hostname = name;
+	return { name, origin, url: parsed.href };
+}
+
+/** An address the page requested by the stand-in name, written with the origin it stands for. */
+export function throughAlias(address: string, name: string, origin: string): string {
+	let parsed: URL;
+	try {
+		parsed = new URL(address);
+	} catch {
+		return address;
+	}
+	if (parsed.hostname !== name) return address;
+	parsed.host = origin;
+	return parsed.href;
 }
 
 /** Whether Playwright has this browser installed here. */

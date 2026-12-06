@@ -297,6 +297,7 @@
 		"test/slow-network-settle.test.ts": {"shard":1,"seconds":1},
 		"test/slow-network-stop.test.ts": {"shard":2,"seconds":1},
 		"test/slow-network-verdicts.test.ts": {"shard":5,"seconds":3},
+		"test/slow-network-webkit-loopback.test.ts": {"shard":1,"seconds":6},
 		"test/slow-network.test.ts": {"shard":3,"seconds":1},
 		"test/source-nextauth.test.ts": {"shard":4,"seconds":1},
 		"test/source-stacks.test.ts": {"shard":5,"seconds":1},

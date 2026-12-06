@@ -5,7 +5,7 @@ import { headlines } from './responsiveness-summary.ts';
 import { type LoadDetail, type RouteLoad } from './load.ts';
 import { formatMetric, METRIC_LABEL, psiLines } from './load-verdicts.ts';
 import { CLICK_EVERY_MS, formatValue, RUN_METRIC_LABEL, RUN_METRICS, type RunMetric } from './slow-network-verdicts.ts';
-import { GATED, networkHeadline, routeVerdicts } from './slow-network-verdicts.ts';
+import { GATED, networkHeadline, routeVerdicts, summaryValue } from './slow-network-verdicts.ts';
 import { overBudget, referenceLine, wasteHeadline, wasteHtml } from './waste.ts';
 import { NETWORK_PROFILES } from './throttle.ts';
 import { partialLine } from './summary.ts';
@@ -96,8 +96,8 @@ function slowNetwork(network: RouteLoad['network']): string {
 			if (!v) return GATED.includes(m) ? 'no verdict' : '';
 			return v.ok ? `ok (old against old: ±${esc(formatValue(m, v.band))})` : `<strong>slower</strong> by ${esc(v.reason ? 'never answering' : formatValue(m, v.worse))} (old against old: ±${esc(formatValue(m, v.band))}, p = ${v.p.toFixed(3)})`;
 		};
-		const rows = RUN_METRICS.filter((m) => old.median[m] !== undefined || next.median[m] !== undefined)
-			.map((m) => `<tr${verdicts.get(m)?.ok === false ? ' class="differs"' : ''}><td>${esc(RUN_METRIC_LABEL[m])}</td><td>${esc(formatValue(m, old.median[m]))}</td><td>${esc(formatValue(m, next.median[m]))}</td><td>${verdict(m)}</td></tr>`)
+		const rows = RUN_METRICS.filter((m) => summaryValue(old, m) !== undefined || summaryValue(next, m) !== undefined)
+			.map((m) => `<tr${verdicts.get(m)?.ok === false ? ' class="differs"' : ''}><td>${esc(RUN_METRIC_LABEL[m])}</td><td>${esc(summaryValue(old, m) ?? '-')}</td><td>${esc(summaryValue(next, m) ?? '-')}</td><td>${verdict(m)}</td></tr>`)
 			.join('');
 		const notes = [old, next].flatMap((c, side) => (c.runs.some((r) => r.error) ? [`${side ? 'New' : 'Old'}: ${c.runs.filter((r) => r.error).length} of ${c.runs.length} runs failed (${c.runs.find((r) => r.error)!.error})`] : []));
 		if (old.cached) notes.push('Old: runs reused from an earlier check of the same deploy.');
