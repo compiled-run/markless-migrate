@@ -305,6 +305,7 @@
 		"test/state-attributes.test.ts": {"shard":1,"seconds":32},
 		"test/state-copy-adapters.test.ts": {"shard":1,"seconds":1},
 		"test/state-probe.test.ts": {"shard":2,"seconds":116},
+		"test/state-rows-capture.test.ts": {"shard":1,"seconds":3},
 		"test/states-force.test.ts": {"shard":2,"seconds":3},
 		"test/states-journeys.test.ts": {"shard":3,"seconds":1},
 		"test/states-settle.test.ts": {"shard":5,"seconds":2},

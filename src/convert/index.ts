@@ -26,7 +26,7 @@ import { parse as parseCss } from 'yuku-css';
 import { applyQwikFloating, captureQwikFloating, type QwikFloating } from './qwik-floating.ts';
 import { cleanDocument, frameworkBuilds, lateHead, type Dropped, type QwikHandlers } from './clean.ts';
 import { RuntimeScripts } from '../client/builds.ts';
-import { attr, body, childrenOf, elementChildren, head, html, isElement, outer, parseDocument, setAttr, textContent, walk, type Document, type Element } from './dom.ts';
+import { attr, body, childrenOf, elementChildren, head, html, isElement, outer, parseDocument, setAttr, textContent, walk, type Document, type Element, type ParentNode } from './dom.ts';
 import { factor, type Factored, type SharedComponent } from './factor.ts';
 import { besideTrigger } from './beside-trigger.ts';
 import { authorIdNames, hollowOf, layerIds, layerNames, renameAuthorIds } from './layer-ids.ts';
@@ -44,8 +44,9 @@ import { QWIK_CONTEXT_PROPS, QWIK_HANDLER_MARKS, announced, triggerPorts, useMar
 import { sourceSlotResolver, usageResolver, type PartResolver } from './usage.ts';
 import { markCompositions, useCompositions, type CompositionFact } from './compositions.ts';
 import { carriedBinding, carriesCall, markHandlers, notCarried, useHandlers, type HandlerFact, type PortedCall } from './handlers.ts';
-import { ReactStatePlan } from './react-state.ts';
-import type { StateComponent } from '../library/types.ts';
+import { ReactStatePlan, type CapturedRow } from './react-state.ts';
+import { captureRows } from './state-rows.ts';
+import type { StateComponent, StateNode } from '../library/types.ts';
 import { captureFormLibraries, FormPlan, type CapturedForm } from './form-libraries.ts';
 import { RadixFormPlan, radixFormSources } from './radix-form.ts';
 import { formSources } from './form-schemas.ts';
@@ -985,6 +986,27 @@ function locator(root: Element, copies = false): (sig: string, nth: number) => E
 	return (sig, nth) => bySig.get(sig)?.[nth] ?? asLoaded.get(sig)?.[nth];
 }
 
+/** Whether a render has a list whose rows are the old page's own markup. */
+const takesRows = (nodes: readonly StateNode[]): boolean => nodes.some((n) => (n.kind === 'for' ? n.row !== undefined : n.kind === 'element' ? takesRows(n.children ?? []) : n.kind === 'if' && (takesRows(n.then) || takesRows(n.else))));
+
+/** Each element's place as the capture names it in the page as loaded: its signature and how many before it share it. */
+function placesIn(root: Element): (el: Element) => { sig: string; nth: number } | undefined {
+	const places = new Map<Element, { sig: string; nth: number }>();
+	const counts = new Map<string, number>();
+	const index = (el: Element) => {
+		for (const child of childrenOf(el)) {
+			if (!isElement(child) || child.tagName === 'template') continue;
+			const sig = sigOf(child);
+			const nth = counts.get(sig) ?? 0;
+			counts.set(sig, nth + 1);
+			places.set(child, { sig, nth });
+			index(child);
+		}
+	};
+	index(root);
+	return (el) => places.get(el);
+}
+
 // A desktop state's elements are named in the desktop document, another viewport's in the document written from it.
 function viewportLocator(p: Prepared): (sig: string, nth: number, viewport?: string) => Element | undefined {
 	const desktop = locator(p.root.parentNode as Element);
@@ -1723,6 +1745,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const breakpoints = new Map<string, Breakpoint>();
 	const declaredRead = new Map<string, readonly CapturedState[]>();
 	const listsRead = new Map<string, readonly CapturedList[]>();
+	const rowsRead = new Map<string, readonly CapturedRow[]>();
 	const switched = new Map<string, readonly Switch[]>();
 	const submitted = new Map<string, FormCapture['forms']>();
 	const notified = new Map<string, readonly Notify[]>();
@@ -1845,6 +1868,11 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		const racCalendar = (html: string) => /role="application"[^>]*data-rac=|data-rac=[^>]*role="application"/.test(html);
 		let revealedCount = 0;
 		let toggledCount = 0;
+		// The components whose lists' rows are the old page's own markup, read from the source's facts once.
+		const rowLists = readFile(join(state, 'libraries.json'), 'utf8').then((text) => {
+			const facts = ((JSON.parse(text) as { stateComponents?: StateComponent[] }).stateComponents ?? []).filter((f) => !f.refused && takesRows(f.nodes ?? []));
+			return facts.length ? new ReactStatePlan(facts) : undefined;
+		}, () => undefined);
 		// Everything one route's old page is read for, each capture taking a slot of the limit; set in the maps in route order once all are in.
 		interface RouteFacts {
 			reveals?: readonly Reveal[];
@@ -1866,6 +1894,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			toggles?: readonly ToggleGroup[];
 			states?: readonly CapturedState[];
 			lists?: readonly CapturedList[];
+			rows?: readonly CapturedRow[];
 			switches?: readonly Switch[];
 			floating?: readonly QwikFloating[];
 			otps?: OtpCapture['fields'];
@@ -1964,6 +1993,18 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 					log(`declared states ${route} (${states.states.map((s) => `${s.name}: ${s.dependents.length} changed, ${s.layers.length} added to the body`).join('; ')})`);
 					facts.states = states.states;
 					if (states.reached) facts.reached = [...(facts.reached ?? []), ...states.reached];
+				})(),
+				(async () => {
+					// The rows a list on React state shows only once its control is used, where they are the old page's own markup.
+					if (!reveal || !routes.includes(route) || ref.status !== 200) return;
+					const plan = await rowLists;
+					const tree = plan && body(parseDocument((await page()).settled.desktop ?? (await page()).server));
+					const name = tree && placesIn(tree);
+					const controls = tree ? plan!.asks(tree, name!).flatMap((a) => (name!(a.control) ? [{ key: a.key, control: name!(a.control)! }] : [])) : [];
+					if (!controls.length) return;
+					const got = await limit(async () => record('toggles', captureRows, browser, route, controls));
+					facts.rows = got.rows;
+					if (got.reached) facts.reached = [...(facts.reached ?? []), ...got.reached];
 				})(),
 				(async () => {
 					const own = listsOn(declaredLists, route);
@@ -2171,6 +2212,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			if (f.phoneToggles?.length) phoneToggled.set(route, f.phoneToggles);
 			if (f.states) declaredRead.set(route, f.states);
 			if (f.lists) listsRead.set(route, f.lists);
+			if (f.rows) rowsRead.set(route, f.rows);
 			if (f.switches) switched.set(route, f.switches);
 			if (f.floating?.length) floatingRead.set(route, f.floating);
 			if (f.otps) otpsRead.set(route, f.otps);
@@ -2761,9 +2803,11 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	// An app component's state is found last, on elements no other plan binds.
 	const bound = (el: Element) => statePlans.some((plan) => plan.bind(el)) || tables.nameOf(el) !== undefined;
 	let stateInstances = 0;
-	for (const p of prepared.values()) {
+	const emitRows = (fragment: ParentNode, bind: (el: Element) => Binding | undefined) => emitChildren(fragment, { bind: (x) => mergeBindings(bindParts(x, templatePorts), bind(x)), dropped: (what) => dropped.set(`${what}: not writable as an attribute`, (dropped.get(`${what}: not writable as an attribute`) ?? 0) + 1) });
+	for (const [route, p] of prepared) {
 		const keys = new Set(p.layers.map((l) => l.key));
-		stateInstances += reactState.add(p.root, bound, (el) => [triggerKeys.get(el), attr(el, 'aria-controls'), attr(el, 'id')].some((k) => k !== undefined && keys.has(k)));
+		const rows = { rows: rowsRead.get(route) ?? [], name: placesIn(p.root.parentNode as Element), locate: locator(p.root.parentNode as Element), emit: emitRows };
+		stateInstances += reactState.add(p.root, bound, (el) => [triggerKeys.get(el), attr(el, 'aria-controls'), attr(el, 'id')].some((k) => k !== undefined && keys.has(k)), rows);
 	}
 	const stateFacts = libraries?.stateComponents ?? [];
 	if (stateFacts.length) log(`app components on React state: ${stateFacts.length - stateFacts.filter((c) => c.refused).length} converted from the source, ${stateFacts.filter((c) => c.refused).length} not (effects, refs, library hooks, props in their markup); ${stateInstances} found on these pages${reactState.counts.size ? ` (${[...reactState.counts].map(([c, n]) => `${c} ${n}`).join(', ')})` : ''}`);

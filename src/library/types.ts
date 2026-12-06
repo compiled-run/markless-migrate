@@ -243,8 +243,17 @@ export type StateNode =
 			/** The tag of each row's element. */
 			readonly tag: string;
 			/** One row as tsrx written from the source, reading `item`. */
-			readonly markup: StateCode;
+			readonly markup?: StateCode;
+			/** What of a row the source decides, where the row is written from the old page's own (a library part's markup). */
+			readonly row?: RowShape;
 	  };
+
+/** A row's element as the source renders it: the attributes and text that read the row or state, and its child elements in order. */
+export interface RowShape {
+	readonly attrs: Readonly<Record<string, StateCode>>;
+	readonly text?: StateCode;
+	readonly children: readonly RowShape[];
+}
 
 /** A component of the app that keeps React state, converted to Markless state, or refused with why. */
 export interface StateComponent {

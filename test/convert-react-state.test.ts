@@ -6,9 +6,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { attr, body, parseDocument, type Element } from '../src/convert/dom.ts';
-import { ReactStatePlan } from '../src/convert/react-state.ts';
-import { emitElement } from '../src/convert/tsrx.ts';
+import { attr, body, parseDocument, textContent, walk, type Element } from '../src/convert/dom.ts';
+import { ReactStatePlan, type CapturedRow } from '../src/convert/react-state.ts';
+import { emitChildren, emitElement } from '../src/convert/tsrx.ts';
 import { scanLibraries } from '../src/library/index.ts';
 import type { StateComponent } from '../src/library/types.ts';
 
@@ -131,6 +131,51 @@ export default function Fruit() {
 	assert.ok(out.includes('<ul>@for (const item of items_0; key item.id) { <li>{item.name}</li> }</ul>'), out);
 	assert.match(out, /onClick=\{\(\) => \(items_0 = \[\]\)\}/);
 	await compiles(declarations, out);
+});
+
+test("a list whose rows are a library part's is written from the row the old page inserted when its control was used, where the page put it", async () => {
+	const list = await facts({
+		'app/page.tsx': `import * as React from "react"
+import { Toast } from "radix-ui"
+import styles from "./toast.module.css"
+export default function Notices() {
+  const [count, setCount] = React.useState(0)
+  return (
+    <div data-notices="">
+      <button type="button" data-add="" onClick={() => setCount((c) => c + 1)}>Add a toast</button>
+      {[...Array(count)].map((_, index) => (
+        <Toast.Root key={index} open className={styles.root} data-testid={\`toast-\${index + 1}\`}>
+          <Toast.Title className={styles.title}>Toast {index + 1} title</Toast.Title>
+          <Toast.Close aria-label="Close">Close</Toast.Close>
+        </Toast.Root>
+      ))}
+    </div>
+  )
+}
+`,
+		'app/toast.module.css': '.root { color: red } .title { font-weight: bold }',
+	});
+	assert.equal(list[0]!.refused, undefined);
+	const html = '<div data-notices=""><button type="button" data-add="">Add a toast</button></div><div role="region" tabindex="-1"><ol tabindex="-1" data-viewport=""></ol></div>';
+	const root = body(parseDocument(`<body><main>${html}</main></body>`));
+	const name = (el: Element) => ({ sig: `${el.tagName}|${attr(el, 'data-slot') ?? ''}|${textContent(el).trim()}`, nth: 0 });
+	const asks = new ReactStatePlan(list).asks(root, name);
+	assert.deepEqual(asks.map((a) => attr(a.control, 'data-add')), ['']);
+	// The press also announced the toast at the end of the body, which is not the row's shape.
+	const rows: CapturedRow[] = [{ key: asks[0]!.key, inserted: [
+		{ html: '<span role="status">Notification Toast 1 title</span>', parent: { sig: 'main||Add a toast', nth: 0 }, before: null },
+		{ html: '<li tabindex="0" data-state="open" class="_root_x_1" data-testid="toast-1" style="user-select: none;"><div class="_title_x_2">Toast 1 title</div><button type="button" aria-label="Close">Close</button></li>', parent: { sig: 'ol|data-viewport|', nth: 0 }, before: null },
+	] }];
+	const plan = new ReactStatePlan(list);
+	const viewport = [...walk(root)].find((el) => el.tagName === 'ol')!;
+	const found = plan.add(root, undefined, undefined, { rows, name, locate: (sig) => (sig === 'ol|data-viewport|' ? viewport : undefined), emit: (fragment, bind) => emitChildren(fragment, { bind }) });
+	assert.equal(found, 1);
+	const declarations: string[] = [];
+	const out = emitElement(root.childNodes[0] as never, { declarations, bind: (el) => plan.bind(el) });
+	assert.ok(out.includes('<ol tabindex="-1" data-viewport="">@for (const _ of [...Array(count_0)]; index index; key index) { <li tabindex="0" data-state="open" class="_root_x_1" style="user-select: none;" data-testid={`toast-${index + 1}`}><div class="_title_x_2">{"Toast " + (index + 1) + " title"}</div><button type="button" aria-label="Close">Close</button></li> }</ol>'), out);
+	await compiles(declarations, out);
+	// No row inserted where the page has nothing to put it: the component is left as the page shows it.
+	assert.equal(new ReactStatePlan(list).add(root, undefined, undefined, { rows, name, locate: () => undefined, emit: (fragment, bind) => emitChildren(fragment, { bind }) }), 0);
 });
 
 test("a state a slider's value takes and its text reads follows the slider: the slider's root runs the callback on each value its port announces", async () => {

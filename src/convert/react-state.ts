@@ -1,5 +1,6 @@
-import type { BoundAttribute, StateCode, StateComponent, StateNode } from '../library/types.ts';
-import { attr, childrenOf, elementChildren, isElement, textContent, walk, type Element, type Node } from './dom.ts';
+import { parseFragment } from 'parse5';
+import type { BoundAttribute, RowShape, StateCode, StateComponent, StateNode } from '../library/types.ts';
+import { attr, childrenOf, elementChildren, isElement, textContent, walk, type Element, type Node, type ParentNode } from './dom.ts';
 import type { Binding } from './tsrx.ts';
 
 type ElementNode = Extract<StateNode, { kind: 'element' }>;
@@ -27,6 +28,38 @@ const MIN_EVIDENCE = 3;
 const MAX_STEPS = 20_000;
 
 const collapse = (t: string) => t.replace(/[ \t\n\r\f]+/g, ' ').trim();
+
+type Place = { readonly sig: string; readonly nth: number };
+
+/** What the old page inserted when a control that sets a list's state was used once on a fresh load: each element, where it went. */
+export interface CapturedRow {
+	readonly key: string;
+	readonly inserted: readonly { readonly html: string; readonly parent: Place; readonly before: Place | null }[];
+}
+
+/** A control on the page to use once for the row its list shows only once used. */
+export interface RowAsk {
+	readonly key: string;
+	readonly control: Element;
+}
+
+/** Where the rows the old page inserted come from, and how the page names, finds and writes elements. */
+export interface RowSource {
+	readonly rows: readonly CapturedRow[];
+	/** An element's place in the page as the capture names it. */
+	readonly name: (el: Element) => Place | undefined;
+	readonly locate: (sig: string, nth: number) => Element | undefined;
+	readonly emit: (fragment: ParentNode, bind: (el: Element) => Binding | undefined) => string;
+}
+
+/** A row written from the old page's: its markup with what reads the row bound, in the element it went into. */
+interface Template {
+	readonly fragment: ParentNode;
+	readonly emit: RowSource['emit'];
+	readonly shapes: ReadonlyMap<Element, RowShape>;
+	readonly parent: Element;
+	readonly before: Element | null;
+}
 
 /**
  * The app's components that keep React state, on Markless state: each instance plan's facts find on the page
@@ -64,7 +97,32 @@ export class ReactStatePlan {
 	 * Finds each instance of a converted component in `root`, never on an element `taken` (another plan binds it), an
 	 * opener only where the element `opens` a layer of the page; how many it found.
 	 */
-	add(root: Element, taken: (el: Element) => boolean = () => false, opens: (el: Element) => boolean = () => false): number {
+	add(root: Element, taken: (el: Element) => boolean = () => false, opens: (el: Element) => boolean = () => false, source?: RowSource): number {
+		return this.each(root, taken, opens, (fact, found) => {
+			const templates = this.templates(fact, found, source);
+			if (!templates) return false;
+			this.instance(fact, found, templates);
+			this.counts.set(fact.component, (this.counts.get(fact.component) ?? 0) + 1);
+			return true;
+		});
+	}
+
+	/** The controls to use once on the old page, for each list found in `root` whose rows are the old page's own markup. */
+	asks(root: Element, name: (el: Element) => Place | undefined): RowAsk[] {
+		const out: RowAsk[] = [];
+		new ReactStatePlan(this.facts).each(root, () => false, () => false, (fact, found) => {
+			for (const f of fors(found)) {
+				const control = f.node.row && controlOf(f.node, found);
+				const place = control && name(control);
+				if (place) out.push({ key: rowKey(fact, f.node, place), control: control! });
+			}
+			return false;
+		});
+		return out;
+	}
+
+	/** Each instance of a converted component in `root` that `accept` takes, which no other then takes. */
+	private each(root: Element, taken: (el: Element) => boolean, opens: (el: Element) => boolean, accept: (fact: StateComponent, found: readonly Found[]) => boolean): number {
 		this.taken = taken;
 		this.opens = opens;
 		const page = new PageIndex(root);
@@ -76,15 +134,28 @@ export class ReactStatePlan {
 				const seq = this.sequence(fact.nodes!, 0, kids, at, parent, false, { steps: 0 });
 				if (!seq || seq.end === at || seq.evidence < MIN_EVIDENCE || !seq.state) continue;
 				const consumed = consumedOf(seq.found);
-				if (consumed.some((el) => this.used.has(el))) continue;
+				if (consumed.some((el) => this.used.has(el)) || !accept(fact, seq.found)) continue;
 				for (const el of consumed) for (const x of walk(el)) this.used.add(x);
-				this.instance(fact, seq.found);
-				this.counts.set(fact.component, (this.counts.get(fact.component) ?? 0) + 1);
 				found++;
 			}
 		}
 		this.kidsOf = elementChildren;
 		return found;
+	}
+
+	/** Each list's row taken from the old page, where its rows are the old page's own markup; undefined when one is not there. */
+	private templates(fact: StateComponent, found: readonly Found[], source: RowSource | undefined): Map<ForNode, Template> | undefined {
+		const out = new Map<ForNode, Template>();
+		for (const f of fors(found)) {
+			if (!f.node.row) continue;
+			const control = controlOf(f.node, found);
+			const place = control && source?.name(control);
+			const captured = place && source!.rows.find((r) => r.key === rowKey(fact, f.node, place));
+			const template = captured && captured.inserted.map((i) => templateOf(i, f.node.row!, source!)).find((t) => t !== undefined);
+			if (!template) return undefined;
+			out.set(f.node, template);
+		}
+		return out;
 	}
 
 	/** Matches `nodes[i..]` against `kids[j..]`, all of them when `full`. */
@@ -175,7 +246,7 @@ export class ReactStatePlan {
 		return seq && { found: seq.found, evidence: evidence + seq.evidence, state: state + seq.state };
 	}
 
-	private instance(fact: StateComponent, found: readonly Found[]): void {
+	private instance(fact: StateComponent, found: readonly Found[], templates: ReadonlyMap<ForNode, Template> = new Map()): void {
 		const n = this.n++;
 		const names = fact.slots!.map((s) => `${s.name}_${n}`);
 		const write = (code: StateCode) => code.map((c) => (typeof c === 'number' ? names[c] : c)).join('');
@@ -225,8 +296,11 @@ export class ReactStatePlan {
 					visit(f.inner);
 				} else {
 					const { node } = f;
-					const markup = `@for (const ${node.item} of ${write(node.list)}${node.index ? `; index ${node.index}` : ''}; key ${write(node.key)}) { ${write(node.markup)} }`;
-					if (f.els.length) {
+					const template = templates.get(node);
+					const row = template ? emitRow(template, write) : write(node.markup ?? []);
+					const markup = `@for (const ${node.item} of ${write(node.list)}${node.index ? `; index ${node.index}` : ''}; key ${write(node.key)}) { ${row} }`;
+					if (template) put(template.parent, { inserts: [{ before: template.before, markup }] });
+					else if (f.els.length) {
 						put(f.els[0]!, { replace: markup });
 						for (const el of f.els.slice(1)) put(el, { replace: '' });
 					} else put(f.parent, { inserts: [{ before: f.before, markup }] });
@@ -235,6 +309,56 @@ export class ReactStatePlan {
 		};
 		visit(found);
 	}
+}
+
+/** The lists among what a match found, at any depth. */
+function fors(found: readonly Found[]): Extract<Found, { kind: 'for' }>[] {
+	return found.flatMap((f) => (f.kind === 'for' ? [f] : f.kind === 'element' || f.kind === 'if' ? fors(f.inner) : []));
+}
+
+/** The first element found whose handler sets a state the list reads: the control that adds its rows. */
+function controlOf(node: ForNode, found: readonly Found[]): Element | undefined {
+	const slots = new Set(node.list.filter((c): c is number => typeof c === 'number'));
+	for (const f of found) {
+		if (f.kind === 'for') continue;
+		if (f.kind === 'element' && Object.values(f.node.events ?? {}).some((code) => code.some((c) => typeof c === 'number' && slots.has(c)))) return f.el;
+		const inner = controlOf(node, f.inner);
+		if (inner) return inner;
+	}
+	return undefined;
+}
+
+const rowKey = (fact: StateComponent, node: ForNode, control: Place) => `${fact.file}:${fact.line}:${JSON.stringify(node.list)}@${control.sig}#${control.nth}`;
+
+/** An element the old page inserted, as the row the source renders: each element of the shape at its place, in an element the page has. */
+function templateOf(inserted: CapturedRow['inserted'][number], shape: RowShape, source: RowSource): Template | undefined {
+	const fragment = parseFragment(inserted.html) as unknown as ParentNode;
+	const [el, ...rest] = elementChildren(fragment as Element);
+	const shapes = new Map<Element, RowShape>();
+	if (!el || rest.length || !aligned(shape, el, shapes)) return undefined;
+	const parent = source.locate(inserted.parent.sig, inserted.parent.nth);
+	const before = inserted.before ? source.locate(inserted.before.sig, inserted.before.nth) : null;
+	if (!parent || before === undefined || (before && before.parentNode !== parent)) return undefined;
+	return { fragment, emit: source.emit, shapes, parent, before };
+}
+
+/** Whether an element has the shape's child elements, and each attribute it binds, all the way down. */
+function aligned(shape: RowShape, el: Element, out: Map<Element, RowShape>): boolean {
+	const kids = elementChildren(el);
+	if (kids.length !== shape.children.length || (shape.text && kids.length) || Object.keys(shape.attrs).some((name) => attr(el, name) === undefined)) return false;
+	out.set(el, shape);
+	return shape.children.every((c, i) => aligned(c, kids[i]!, out));
+}
+
+/** The old page's row with what reads the row or state bound: its attributes as expressions, its text as one. */
+function emitRow(template: Template, write: (code: StateCode) => string): string {
+	return template.emit(template.fragment, (el) => {
+		const shape = template.shapes.get(el);
+		if (!shape) return undefined;
+		const attrs = Object.entries(shape.attrs);
+		if (!attrs.length && !shape.text) return undefined;
+		return { omit: attrs.map(([name]) => name), extra: attrs.map(([name, code]) => `${name}={${write(code)}}`), ...(shape.text ? { children: `{${write(shape.text)}}` } : {}) };
+	});
 }
 
 interface Start {
