@@ -109,6 +109,17 @@ app's tool palette, a segmented control without `role="group"`). Every button fo
 at load, is recorded as one single-choice group. A control that unpresses another which then cannot bring the page
 back still fails the capture.
 
+One tap on a choice may also open something beside it (a phone toolbar's tool button that chooses the tool and opens
+its popover). Each choice is tapped once more while chosen: when it stays chosen and the page then holds fewer elements,
+what the second tap took away is a state of its own, not the choice's. The choice is written as it stays (what the
+page as loaded shows for the choice chosen at load, so no popover paints on the first load), and what the tap opened
+in a `state(false)` beside the group's: a tap on a choice that is not chosen chooses it and opens it, a tap on the
+chosen one opens or closes it, choosing another closes it, and what else reads the choice (a welcome screen shown
+with the tool) reads the choice alone. The library's own dismissal (an outside tap, Escape) is a part's: it dispatches
+`mmopened` with `detail: false` on the control, which closes what that control opened while it stays chosen, and
+`mmset` choosing another control closes it too. The capture closes what the chosen control opened before it compares
+the group's states with the page, and again once it is done: one more tap per choice and two per group.
+
 What using a control changes elsewhere on the page is recorded for each state too: an element's attributes and text,
 and the children a state adds, removes or replaces (the properties panel a drawing tool shows in a container that is
 empty at load). The children such an element loaded with stay the page's own, each rendered in the states that hold

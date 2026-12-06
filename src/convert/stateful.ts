@@ -310,14 +310,20 @@ export class CheckablePlan {
 			if (els.some((el) => !el || this.bindings.has(el) || skip(el))) continue;
 			const name = `${group.kind === 'radio' ? 'rg' : 'tg'}${this.n++}`;
 			const initial = group.controls.findIndex((c) => c.initial);
+			// Radios whose tap also opens something beside the choice (a tool's popover) keep that open in a state of its
+			// own, closed at load: a tap on the chosen one opens or closes it, choosing another closes it, and a part closes
+			// it (an outside tap, Escape) by dispatching `mmopened` with false on the control.
+			const opens = group.kind === 'radio' ? (group.opens ?? []) : [];
+			const open = `${name}o`;
 			// A control that loaded mixed starts with no value; its first click (`!null`) checks it, as on the old page.
-			const declare = [group.kind === 'radio' ? `let ${name} = state(${initial});` : group.controls[0]!.mixed ? `let ${name} = state(null as boolean | null);` : `let ${name} = state(${group.controls[0]!.initial});`];
+			const declare = [group.kind === 'radio' ? `let ${name} = state(${initial});` : group.controls[0]!.mixed ? `let ${name} = state(null as boolean | null);` : `let ${name} = state(${group.controls[0]!.initial});`, ...(opens.length ? [`let ${open} = state(false);`] : [])];
 			group.controls.forEach((c, k) => {
 				const el = els[k]!;
 				const on = group.kind === 'radio' ? `${name} === ${k}` : name;
-				const choose = group.kind === 'radio' ? (group.clears ? `${name} = ${name} === ${k} ? -1 : ${k}` : `${name} = ${k}`) : `${name} = !${name}`;
+				const opener = opens.includes(k);
+				const choose = opener ? `if (${name} === ${k}) ${open} = !${open}; else { ${name} = ${k}; ${open} = true; }` : opens.length ? `${name} = ${k}; ${open} = false` : group.kind === 'radio' ? (group.clears ? `${name} = ${name} === ${k} ? -1 : ${k}` : `${name} = ${k}`) : `${name} = !${name}`;
 				// The tab stop follows focus (a roving group's part moves it), not the control's state.
-				const arms: Arms = [...(c.mixed ? [[`${name} === null`, c.mixed] as const] : []), [on, c.on], [undefined, c.off]];
+				const arms: Arms = [...(c.mixed ? [[`${name} === null`, c.mixed] as const] : []), ...(opener && c.open ? [[`${name} === ${k} && ${open}`, c.open] as const] : []), [on, c.on], [undefined, c.off]];
 				const checked = c.mixed ? `${name} === true` : on;
 				const names = [...new Set(arms.flatMap(([, st]) => Object.keys(st.attrs)))].filter((a) => new Set(arms.map(([, st]) => st.attrs[a])).size > 1 && a !== 'tabindex' && /^[A-Za-z_][\w.-]*$/.test(a));
 				const bound = (a: string) => `${a}={${pick(arms.map(([when, st]) => [when, st.attrs[a]] as const))}}`;
@@ -334,14 +340,15 @@ export class CheckablePlan {
 								: [`onKeyDown={(event) => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); ${choose}; } }}`];
 				// React Aria's ToggleButtonGroup and Radix's RovingFocusGroup items move focus in toggle.ts's keydown.
 				// A form's Reset (parts/form-library.ts) sets each control as its defaults say, which may leave no radio chosen.
-				const set = `onMmset={(event) => { ${group.kind === 'radio' ? `if ((event as CustomEvent<boolean>).detail) ${name} = ${k}; else if (${name} === ${k}) ${name} = -1;` : `${name} = (event as CustomEvent<boolean>).detail;`} }}`;
+				const set = `onMmset={(event) => { ${opens.length ? `if ((event as CustomEvent<boolean>).detail) { if (${name} !== ${k}) ${open} = false; ${name} = ${k}; } else if (${name} === ${k}) { ${name} = -1; ${open} = false; }` : group.kind === 'radio' ? `if ((event as CustomEvent<boolean>).detail) ${name} = ${k}; else if (${name} === ${k}) ${name} = -1;` : `${name} = (event as CustomEvent<boolean>).detail;`} }}`;
+				const opened = opener ? [`onMmopened={(event) => { if (${name} === ${k}) ${open} = (event as CustomEvent<boolean>).detail; }}`] : [];
 				const radioRoving = el.tagName === 'button' && group.kind === 'radio' && attr(el, 'role') === 'radio' && attr(el, 'data-rac') === undefined && attr(el, 'data-radix-collection-item') === undefined ? [`onKeyDown={(event) => radioKeys(event, ${!group.clears})}`] : [];
 				// React Aria's Checkbox, Switch and Radio: a label around a visually hidden input that holds focus. A click
 				// on the label reaches the input too, and Space on the input clicks it: the input's click is the one use.
 				// Only the descendants that differ are bound, so the focused input is never rendered again.
 				if (el.tagName === 'label' && attr(el, 'data-rac') !== undefined) {
-					const choosing = group.kind === 'radio' ? `${name} = ${k}` : choose;
-					this.bindings.set(el, { declare, omit: names, extra: [...names.map(bound), `onClick={(event) => { if ((event.target as Element).tagName === 'INPUT') { ${choosing}; } }}`, set] });
+					const choosing = group.kind === 'radio' && !opens.length ? `${name} = ${k}` : choose;
+					this.bindings.set(el, { declare, omit: names, extra: [...names.map(bound), `onClick={(event) => { if ((event.target as Element).tagName === 'INPUT') { ${choosing}; } }}`, set, ...opened] });
 					this.diff(el, arms.map(([when, st]) => [when, st.inner] as const), declare, emit);
 					const input = [...walk(el)].find((x) => x.tagName === 'input');
 					if (input) this.bindings.set(input, mergeBindings(this.bindings.get(input), { declare, omit: ['checked'], extra: [`checked={${checked}}`] })!);
@@ -350,7 +357,7 @@ export class CheckablePlan {
 				this.bindings.set(el, {
 					declare,
 					omit: names,
-					extra: [...names.map(bound), `onClick={() => { ${choose}; }}`, ...keys, ...radioRoving, set],
+					extra: [...names.map(bound), `onClick={() => { ${choose}; }}`, ...keys, ...radioRoving, set, ...opened],
 					...(new Set(arms.map(([, st]) => st.inner)).size > 1 ? { children: armsOf(arms.map(([when, st]) => [when, emit(st.inner)] as const)) } : {}),
 				});
 				const parent = el.parentNode as Element | null;
@@ -358,14 +365,16 @@ export class CheckablePlan {
 				const input = siblings[siblings.indexOf(el) + 1];
 				if (input && input.tagName === 'input' && attr(input, 'aria-hidden') === 'true' && /^(checkbox|radio)$/.test(attr(input, 'type') ?? '')) {
 					// Its label's click focuses the input: Base UI hands focus on to the control.
-					this.bindings.set(input, { declare, omit: ['checked'], extra: [`checked={${checked}}`, `onClick={() => { ${group.kind === 'radio' ? `${name} = ${k}` : choose}; }}`, `onFocus={(event) => focusControl(event)}`] });
+					this.bindings.set(input, { declare, omit: ['checked'], extra: [`checked={${checked}}`, `onClick={() => { ${group.kind === 'radio' && !opens.length ? `${name} = ${k}` : choose}; }}`, `onFocus={(event) => focusControl(event)}`] });
 				}
 			});
 			for (const d of group.dependents ?? []) {
 				const el = locate(d.sig, d.nth);
 				if (!el || controls.has(el) || this.bindings.has(el) || skip(el)) continue;
-				const states = Object.entries(d.states);
-				const when = (state: string) => (group.kind === 'radio' ? `${name} === ${state}` : state === 'on' ? name : `!${name}`);
+				// A choice with its open first: the last state is every other's fallback.
+				const openOf = new Map<string, number>(opens.map((k) => [`open${k}`, k]));
+				const states = [...Object.entries(d.states).filter(([state]) => openOf.has(state)), ...Object.entries(d.states).filter(([state]) => !openOf.has(state))];
+				const when = (state: string) => (group.kind !== 'radio' ? (state === 'on' ? name : `!${name}`) : openOf.has(state) ? `${name} === ${openOf.get(state)} && ${open}` : d.states[`open${state}`] ? `${name} === ${state} && !${open}` : `${name} === ${state}`);
 				const value = (v: string | undefined) => (v === undefined ? 'undefined' : lit(v));
 				const pick = (values: readonly (string | undefined)[]) => values.reduceRight<string>((rest, v, k) => (k === values.length - 1 ? value(v) : `${when(states[k]![0])} ? ${value(v)} : ${rest}`), '');
 				const names = [...new Set(states.flatMap(([, st]) => Object.keys(st.attrs)))].filter((a) => new Set(states.map(([, st]) => st.attrs[a])).size > 1 && /^[A-Za-z_][\w.-]*$/.test(a));
