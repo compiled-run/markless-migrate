@@ -34,4 +34,4 @@ const why = !versions ? 'the checker has uncommitted changes or the port names n
 const reasons = new Map<string, number>();
 for (const reason of selection?.unkeyed.values() ?? []) reasons.set(reason.replace(/^\S+ /, ''), (reasons.get(reason.replace(/^\S+ /, '')) ?? 0) + 1);
 console.error([...reasons].map(([why, n]) => `no reuse key: ${n} ${why}`).join('\n'));
-console.log(JSON.stringify({ routes: targets.routes.length, reused: reused.length, check: check.length, other: (targets.endpoints?.length ?? 0) + (targets.redirects?.length ?? 0), unkeyed: selection?.unkeyed.size ?? targets.routes.length, ...(why ? { why } : {}) }));
+console.log(JSON.stringify({ routes: targets.routes.length, reused: reused.length, check: check.length, resumed: selection?.resumed.size ?? 0, other: (targets.endpoints?.length ?? 0) + (targets.redirects?.length ?? 0), unkeyed: selection?.unkeyed.size ?? targets.routes.length, ...(why ? { why } : {}) }));
