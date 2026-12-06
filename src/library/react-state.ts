@@ -356,6 +356,20 @@ function evaluate(scope: Scope, code: StateCode): unknown {
 	}
 }
 
+// What Markless cannot keep current in markup: a value it builds anew (a list, an object, a function) has no graph node.
+const UNROUTED = new Set(['ArrayExpression', 'ObjectExpression', 'ArrowFunctionExpression', 'FunctionExpression', 'NewExpression']);
+
+/** A markup expression's code, or a computed() of it where Markless could not keep the expression itself current. */
+function routed(scope: Scope, expr: N, hint: string, code: StateCode): StateCode {
+	let unrouted = false;
+	walk(expr, (n) => {
+		if (UNROUTED.has(n.type)) unrouted = true;
+	});
+	if (!unrouted) return code;
+	scope.slots.push({ name: `${hint}${scope.slots.length}`, kind: 'computed', init: code, value: evaluate(scope, code) });
+	return [scope.slots.length - 1];
+}
+
 const isJsx = (n: N | undefined) => n?.type === 'JSXElement' || n?.type === 'JSXFragment';
 const isEmpty = (n: N | undefined) => !n || (n.type === 'Literal' && (n.value === null || n.value === false || n.value === '')) || (n.type === 'Identifier' && n.name === 'undefined');
 
@@ -587,7 +601,7 @@ export class StateComponents {
 		const map = mapOf(e);
 		if (map) return [await this.list(scope, map.list, map.fn)];
 		checkNames(scope, e);
-		const code = rewrite(scope, e);
+		const code = routed(scope, e, 'text', rewrite(scope, e));
 		const value = evaluate(scope, code);
 		// React renders nothing for null, undefined and booleans; strings and numbers as they are.
 		return [{ kind: 'text', value: '', bound: { code: typeof value === 'string' || typeof value === 'number' ? code : ['(', ...code, ') || ""'], initial: childText(value) } }];
@@ -702,7 +716,7 @@ export class StateComponents {
 				if (expr && reads(scope, expr)) {
 					if ((!host && !partClass) || prop === 'style') throw new Refused(`its ${prop} on <${name}> reads state`);
 					checkNames(scope, expr);
-					const code = rewrite(scope, expr);
+					const code = routed(scope, expr, 'className', rewrite(scope, expr));
 					bound[dom] = { code, initial: attributeText(dom, evaluate(scope, code)) };
 				}
 				continue;
@@ -711,7 +725,7 @@ export class StateComponents {
 			else if (a.value.type === 'Literal') attrs[dom] = String(a.value.value);
 			else if (expr && reads(scope, expr)) {
 				checkNames(scope, expr);
-				const code = rewrite(scope, expr);
+				const code = routed(scope, expr, 'value', rewrite(scope, expr));
 				const value = evaluate(scope, code);
 				// React writes a boolean aria-/data- value as its word, where Markless leaves false out.
 				bound[dom] = { code: /^(aria|data)-/.test(dom) && typeof value === 'boolean' ? ['(', ...code, ') ? "true" : "false"'] : code, initial: attributeText(dom, value) };
