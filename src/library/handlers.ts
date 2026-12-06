@@ -40,12 +40,13 @@ export function stripTypes(text: string, node: N, drop: ReadonlySet<N> = new Set
 	return out + text.slice(at, node.end);
 }
 
-/** The names a function reads that it does not declare itself, outside its types. */
-export function freeNames(fn: N): Set<string> {
+/** The names a function reads that it does not declare itself, outside its types and the nodes `skip` takes whole. */
+export function freeNames(fn: N, skip?: (n: N) => boolean): Set<string> {
 	const declared = new Set<string>();
 	const used = new Set<string>();
 	walk(fn, (n, ancestors) => {
 		if (n.type.startsWith('TS') && !TS_EXPRESSIONS.has(n.type)) return false;
+		if (skip?.(n)) return false;
 		if (isFunction(n)) for (const p of n.params as N[]) for (const name of patternNames(p)) declared.add(name);
 		if ((n.type === 'FunctionDeclaration' || n.type === 'FunctionExpression') && n.id) declared.add(n.id.name);
 		if (n.type === 'VariableDeclarator') for (const name of patternNames(n.id)) declared.add(name);
