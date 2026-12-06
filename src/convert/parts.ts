@@ -327,6 +327,20 @@ export function configAttribute(library: string, exportName: string, prop: strin
 	return CONFIG_PROPS.find((c) => c.library === library && c.export === exportName && c.prop === prop);
 }
 
+// DOM event props a part hands its element's handler as React fires them (`passes`), beyond the pointer and key events
+// every part does, and the library callbacks it runs after the app's handler of an event (`after`): Radix's Form.Root
+// clears the server errors after each submit, cancelled or not, and after a reset no handler cancelled.
+const PART_EVENT_PROPS: readonly { readonly library: string; readonly export: string; readonly passes: readonly string[]; readonly after?: Readonly<Record<string, Readonly<Record<string, 'always' | 'unless cancelled'>>>> }[] = [
+	{ library: 'radix-ui', export: 'Form.Root', passes: ['onSubmit', 'onReset', 'onInvalid'], after: { onClearServerErrors: { onSubmit: 'always', onReset: 'unless cancelled' } } },
+];
+const eventProps = (library: string, exportName: string) => PART_EVENT_PROPS.find((e) => e.library === library && e.export === exportName);
+
+/** Whether a part hands a DOM event prop to its element's handler as React fires it. */
+export const passedEvent = (library: string, exportName: string, prop: string): boolean => eventProps(library, exportName)?.passes.includes(prop) ?? false;
+
+/** The DOM events after whose handler a part runs a library callback prop, and whether it runs on a cancelled one. */
+export const callbackEvents = (library: string, exportName: string, prop: string): Readonly<Record<string, 'always' | 'unless cancelled'>> | undefined => eventProps(library, exportName)?.after?.[prop];
+
 /** How a port follows a controlled prop of a part that renders no element from the app's state, if it does. */
 export function followedProp(library: string, exportName: string, prop: string): { readonly attribute: string; readonly event: string } | undefined {
 	return PORTS.find((p) => p.library === library && p.follows?.roots.includes(exportName) && p.follows.props[prop])?.follows!.props[prop];

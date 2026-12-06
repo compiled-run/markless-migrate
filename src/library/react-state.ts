@@ -1,5 +1,5 @@
 import { isFunction, patternNames, staticValue, known, unwrap, walk, type Module, type N } from '../source/js.ts';
-import { announcedChange, configAttribute, followedProp, followsAny } from '../convert/parts.ts';
+import { announcedChange, callbackEvents, configAttribute, followedProp, followsAny, passedEvent } from '../convert/parts.ts';
 import type { Compositions, PartRef } from './composition.ts';
 import { cancelOf, freeNames, GLOBALS, HOOK, Refused, TS_EXPRESSIONS, WRAPPERS, type Handlers } from './handlers.ts';
 import type { BoundAttribute, StateCode, StateComponent, StateNode, StateSlot } from './types.ts';
@@ -567,11 +567,12 @@ export class StateComponents {
 		const spreads = await this.composer.spreadsProps(mod, el);
 		const wraps = host ?? (tag.part ? undefined : await this.composer.rootHost(mod, el));
 		const passesProp = (prop: string) => Boolean(host) || (spreads && (wraps ? DOM_PROPS : PART_DOM_PROPS).test(prop));
-		const passesEvent = (prop: string) => (wraps ? DOM_EVENTS.test(prop) : spreads && PART_EVENTS.test(prop) && !CALLBACK_LIBRARIES.has(tag.part?.library ?? ''));
+		const passesEvent = (prop: string) => (wraps ? DOM_EVENTS.test(prop) : (spreads && PART_EVENTS.test(prop) && !CALLBACK_LIBRARIES.has(tag.part?.library ?? '')) || (!!tag.part && passedEvent(tag.part.library, tag.part.export, prop)));
 		const attrs: Record<string, string> = {};
 		const bound: Record<string, BoundAttribute> = { ...given };
 		const events: Record<string, StateCode> = {};
 		const handlers: N[] = [];
+		const callbacks: { expr: N; after: Readonly<Record<string, 'always' | 'unless cancelled'>> }[] = [];
 		const controlled = host ? { attrs: new Set<N>(), pairs: [] } : await this.controlledPairs(scope, opening, name, tag.part);
 		for (const a of opening.attributes as N[]) {
 			if (controlled.attrs.has(a)) continue;
@@ -586,6 +587,11 @@ export class StateComponents {
 			if (prop === 'key' || prop === 'ref' || prop === 'children') continue;
 			if (/^on[A-Z]/.test(prop)) {
 				if (!expr || !reads(scope, expr)) continue;
+				const after = tag.part && callbackEvents(tag.part.library, tag.part.export, prop);
+				if (after) {
+					callbacks.push({ expr, after });
+					continue;
+				}
 				if (!DOM_EVENTS.test(prop)) throw new Refused(`sets its state from <${name}>'s ${prop}, a callback no DOM event fires`);
 				if (!passesEvent(prop)) throw new Refused(`sets its state from <${name}>'s ${prop}, which <${name}> answers itself, not as the DOM event`);
 				const event = prop === 'onChange' && wraps && TEXT_INPUT.test(wraps) ? 'onInput' : prop === 'onDoubleClick' ? 'onDblClick' : prop;
@@ -623,6 +629,20 @@ export class StateComponents {
 				const text = typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? attributeText(dom, v) : null;
 				if (text !== null) attrs[dom] = text;
 			}
+		}
+		// The library runs the callback after the app's handler of each event it follows, as composeEventHandlers does.
+		const afterEvent = new Map<string, StateCode[]>();
+		for (const { expr, after } of callbacks) {
+			const code = await this.handler(scope, expr);
+			handlers.push(expr);
+			for (const [event, when] of Object.entries(after)) afterEvent.set(event, [...(afterEvent.get(event) ?? []), tidy([when === 'always' ? '' : 'if (!mmEvent.defaultPrevented) ', '(', ...code, ')(mmEvent);'])]);
+		}
+		for (const [event, after] of afterEvent) {
+			const own = (opening.attributes as N[]).find((x) => x.type === 'JSXAttribute' && x.name.type === 'JSXIdentifier' && x.name.name === event);
+			const expr = own?.value?.type === 'JSXExpressionContainer' ? unwrap(own.value.expression) : undefined;
+			if (expr && !passesEvent(event)) throw new Refused(`runs a library callback after <${name}>'s ${event}, which <${name}> answers itself, not as the DOM event`);
+			if (expr && !events[event]) handlers.push(expr);
+			events[event] = expr ? await this.handler(scope, expr, after) : tidy(['(mmEvent) => { ', ...after.flatMap((c, i) => (i ? [' ', ...c] : c)), ' }']);
 		}
 		const kids = (el.children as N[]).filter((c) => !(c.type === 'JSXText' && !jsxTextValue(c.value)));
 		const stateInside = kids.some((c) => (c.type === 'JSXExpressionContainer' ? reads(scope, c.expression) : c.type !== 'JSXText' && jsxReads(scope, c)));
@@ -741,7 +761,7 @@ export class StateComponents {
 	}
 
 	/** A handler that reads or sets state: its setter calls as assignments, the component functions it calls inside it. */
-	private async handler(scope: Scope, expr: N): Promise<StateCode> {
+	private async handler(scope: Scope, expr: N, after: readonly StateCode[] = []): Promise<StateCode> {
 		const fn = expr.type === 'Identifier' ? scope.locals.get(expr.name)?.fn : isFunction(expr) ? expr : undefined;
 		if (!fn && expr.type !== 'Identifier') throw new Refused('gives a handler that is computed');
 		if (!fn && !scope.setters.has(expr.name) && !scope.dispatchers.has(expr.name)) throw new Refused(`gives the handler ${expr.name}, which it does not declare`);
@@ -774,8 +794,10 @@ export class StateComponents {
 		if (calls.length) throw new Refused(`its handler calls ${calls.map(([, c]) => `${c.from}'s ${c.imported}`).join(', ')}, which a state handler does not port yet`);
 		const cancels = fn && fn.params.length ? cancelOf(fn) : undefined;
 		const own = expr.type === 'Identifier' && scope.locals.get(expr.name)?.fn ? [expr.name] : rewrite(scope, expr);
-		if (!declarations.length && !carried.declarations.length && !cancels) return own;
-		return tidy(['(mmEvent) => {', ...(cancels ? [' mmEvent.preventDefault();'] : []), '\n', ...carried.declarations.map((d) => `${d}\n`), ...declarations.flatMap((d) => [...d, '\n']), 'return (', ...own, ')(mmEvent);\n}']);
+		if (!declarations.length && !carried.declarations.length && !cancels && !after.length) return own;
+		// What runs after the handler (a library callback) follows its call, whatever the handler gives back.
+		const call = after.length ? ['const mmOwn = (', ...own, ')(mmEvent);\n', ...after.flatMap((c) => [...c, '\n']), 'return mmOwn;\n'] : ['return (', ...own, ')(mmEvent);\n'];
+		return tidy(['(mmEvent) => {', ...(cancels ? [' mmEvent.preventDefault();'] : []), '\n', ...carried.declarations.map((d) => `${d}\n`), ...declarations.flatMap((d) => [...d, '\n']), ...call, '}']);
 	}
 
 	/** An arm or a row the page does not show at load, as tsrx written from the source: host elements, text and state. */
