@@ -58,6 +58,7 @@ import { observeMenus } from './menus.ts';
 import { observeReentry } from './reentry.ts';
 import { observeShortcuts } from './shortcuts.ts';
 import { observeLongPress } from './long-press.ts';
+import { observeLayerDrag } from './layer-drag.ts';
 import type { DrawingRow } from './drawing-compare.ts';
 import { CheckProgress } from './progress.ts';
 import { measurePsi, psiKey } from './psi.ts';
@@ -158,6 +159,8 @@ export interface CheckOptions {
 	readonly longPress?: boolean;
 	/** Each roving-tabindex widget the original renders (up to 4 a route): a key inside it, then Shift+Tab and Tab, on both sides; focus landing elsewhere than on the original is red. */
 	readonly reentry?: boolean;
+	/** Each dialog, drawer or sheet the original opens, dragged with a finger at a phone width on both sides; one the original's follows and the port's does not is red. */
+	readonly layerDrag?: boolean;
 	/** Tap every control a desktop journey clicked with a finger, on an iPhone in WebKit and an Android phone in Chromium, old and new. */
 	readonly touch?: TouchOptions;
 	/** Every route the plan lists and the source's route patterns: a page the original serves that a checked page links to, or its journeys reach, and that this does not list, is red. */
@@ -229,6 +232,7 @@ interface Run {
 	readonly shortcuts?: boolean;
 	readonly longPress?: boolean;
 	readonly reentry?: boolean;
+	readonly layerDrag?: boolean;
 	readonly touch?: TouchOptions & { readonly webkit?: Browser };
 	readonly inventory?: InventoryRoutes;
 	readonly slicing?: Slicing;
@@ -470,6 +474,7 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 		shortcuts: () => observeShortcuts(browser, later(), route, viewport),
 		longPress: () => observeLongPress(browser, later(), route, viewports),
 		reentry: () => observeReentry(browser, later(), route, viewport),
+		layerDrag: () => observeLayerDrag(browser, later(), route, viewports.find((v) => v.isMobile) ?? VIEWPORTS.find((v) => v.isMobile)!),
 		touch: ({ controls }) => observeTouch({ chromium: browser, ...(watched.touch?.webkit ? { webkit: watched.touch.webkit } : {}) }, later(), route, controls, watched.touch),
 		busy: () => checkBusyCpu(watched.busyCpu!.browsers, later(), route, viewport, watched.busyCpu),
 		motion: ({ journeys }) => observeMotion(browser, later(), route, viewport, journeys, { ...watched.motion, rules: motionRules(parseRules(load().olds[0]!.pages[viewport.name]?.stylesheets ?? [])) }),
@@ -620,7 +625,7 @@ function routeContext(run: Run, route: string, role: string | undefined, options
 	};
 }
 
-const routeStages = (run: Run): RouteContext['stages'] => ({ ...(run.original ? { original: { originalId: run.original.manifest.originalId, conditionsId: run.original.manifest.conditionsId } } : {}), probes: Boolean(run.probes), ...(run.controls ? { controls: { webkit: Boolean(run.controls.webkit) } } : {}), busyCpu: Boolean(run.busyCpu), ...(run.motion ? { motion: run.motion } : {}), responsiveness: Boolean(run.responsiveness), embeds: Boolean(run.embeds), ...(run.inventory ? { inventory: run.inventory } : {}), ...(run.behaviours ? { behaviours: true } : {}), ...(run.media ? { media: true } : {}), ...(run.shortcuts ? { shortcuts: true } : {}), ...(run.longPress ? { longPress: true } : {}), ...(run.reentry ? { reentry: true } : {}), ...(run.touch ? { touch: true } : {}) });
+const routeStages = (run: Run): RouteContext['stages'] => ({ ...(run.original ? { original: { originalId: run.original.manifest.originalId, conditionsId: run.original.manifest.conditionsId } } : {}), probes: Boolean(run.probes), ...(run.controls ? { controls: { webkit: Boolean(run.controls.webkit) } } : {}), busyCpu: Boolean(run.busyCpu), ...(run.motion ? { motion: run.motion } : {}), responsiveness: Boolean(run.responsiveness), embeds: Boolean(run.embeds), ...(run.inventory ? { inventory: run.inventory } : {}), ...(run.behaviours ? { behaviours: true } : {}), ...(run.media ? { media: true } : {}), ...(run.shortcuts ? { shortcuts: true } : {}), ...(run.longPress ? { longPress: true } : {}), ...(run.reentry ? { reentry: true } : {}), ...(run.layerDrag ? { layerDrag: true } : {}), ...(run.touch ? { touch: true } : {}) });
 
 /** OLD's captures of the route, so a record run can save what OLD fetched. */
 const oldCaptures = new WeakMap<RouteResult, RouteCapture>();
@@ -865,7 +870,7 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 		if (touchWebkit !== webkitBrowser) await touchWebkit?.close();
 		throw error;
 	}
-	const base: Run = { ...(options.slicing ? { slicing: options.slicing } : {}), ...(options.original ? { original: options.original } : {}), old: defaultEnv(options.oldOrigin, { ...shared, ...(options.oldRouting ? { routing: options.oldRouting } : {}) }), new: defaultEnv(options.newOrigin, { ...shared, liveCounts: new Map<string, string>() }), frozen: Boolean(freeze), ...(oldCache ? { oldCache } : {}), ...(options.responsiveness ? { responsiveness: options.responsiveness } : {}), ...(options.motion ? { motion: options.motion } : {}), ...(options.embeds ? { embeds: { ...options.embeds, claimed: new Map<string, string>() } } : {}), ...(options.probes ? { probes: options.probes } : {}), ...(options.controls ? { controls: { ...options.controls, webkit: webkitBrowser } } : {}), ...(options.touch ? { touch: { ...options.touch, ...(touchWebkit ? { webkit: touchWebkit } : {}) } } : {}), ...(options.busyCpu && laneBrowsers ? { busyCpu: { ...options.busyCpu, browsers: { chromium: browser, firefox: laneBrowsers[0], webkit: laneBrowsers[1] } } } : {}), ...(options.switched ? { switched: options.switched } : {}), ...(options.inventory ? { inventory: options.inventory } : {}), ...(options.behaviours ? { behaviours: true } : {}), ...(options.media ? { media: true } : {}), ...(options.shortcuts ? { shortcuts: true } : {}), ...(options.longPress ? { longPress: true } : {}), ...(options.reentry ? { reentry: true } : {}), ...(options.source ? { source: options.source } : {}), ...(options.sourceDirs ? { sourceDirs: options.sourceDirs } : {}) };
+	const base: Run = { ...(options.slicing ? { slicing: options.slicing } : {}), ...(options.original ? { original: options.original } : {}), old: defaultEnv(options.oldOrigin, { ...shared, ...(options.oldRouting ? { routing: options.oldRouting } : {}) }), new: defaultEnv(options.newOrigin, { ...shared, liveCounts: new Map<string, string>() }), frozen: Boolean(freeze), ...(oldCache ? { oldCache } : {}), ...(options.responsiveness ? { responsiveness: options.responsiveness } : {}), ...(options.motion ? { motion: options.motion } : {}), ...(options.embeds ? { embeds: { ...options.embeds, claimed: new Map<string, string>() } } : {}), ...(options.probes ? { probes: options.probes } : {}), ...(options.controls ? { controls: { ...options.controls, webkit: webkitBrowser } } : {}), ...(options.touch ? { touch: { ...options.touch, ...(touchWebkit ? { webkit: touchWebkit } : {}) } } : {}), ...(options.busyCpu && laneBrowsers ? { busyCpu: { ...options.busyCpu, browsers: { chromium: browser, firefox: laneBrowsers[0], webkit: laneBrowsers[1] } } } : {}), ...(options.switched ? { switched: options.switched } : {}), ...(options.inventory ? { inventory: options.inventory } : {}), ...(options.behaviours ? { behaviours: true } : {}), ...(options.media ? { media: true } : {}), ...(options.shortcuts ? { shortcuts: true } : {}), ...(options.longPress ? { longPress: true } : {}), ...(options.reentry ? { reentry: true } : {}), ...(options.layerDrag ? { layerDrag: true } : {}), ...(options.source ? { source: options.source } : {}), ...(options.sourceDirs ? { sourceDirs: options.sourceDirs } : {}) };
 	const auth = options.auth;
 	const roles: (string | undefined)[] = auth ? [ANONYMOUS, ...Object.keys(auth.roles)] : [undefined];
 	const logins: LoginResult[] = [];

@@ -305,6 +305,7 @@ export interface RouteResult {
 	readonly shortcuts?: import('./shortcuts-compare.ts').ShortcutsSummary;
 	readonly longPress?: import('./long-press-compare.ts').LongPressSummary;
 	readonly reentry?: import('./reentry-compare.ts').ReentrySummary;
+	readonly layerDrag?: import('./layer-drag-compare.ts').LayerDragSummary;
 }
 
 /** The new app's in-place navigation to one route, compared with a fresh load of it (src/check/nav-parity.ts). */
