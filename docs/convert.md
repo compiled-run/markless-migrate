@@ -185,6 +185,17 @@ page; a part sets it by dispatching `mmstate` from inside the page root:
 `el.dispatchEvent(new CustomEvent('mmstate', { bubbles: true, detail: { name: 'shape-selected', on: true } }))`. A
 change another state already binds on the same attribute (a tool group's) is left to that state and logged.
 
+A state the old page keeps in the browser across visits (a tip dismissed stays dismissed on a reload, read from local
+storage as the page loads) is written as a `storage()` cell under the key `mm-<name>` when the app's Markless has it
+(0.16 and later). Convert tells by reloading after the steps, once with the page's local storage and cookies and once
+without, and judges each element the state changed on its own: kept when more of the page shows what the state put there
+after the first reload than after the second. Only a state reached from the page as loaded is judged (no `after`, no
+`open`, nothing added at the end of the body, no `variants`). Markup a kept state removes carries `data-mm-unless="<name>"`,
+and a rule on the attribute Markless's seed sets on `<html>` before first paint hides it, so a reload never shows it for a
+frame. A state that keeps only part of what it changed (Dismiss hides a tip for good, and enables an Undo button that every
+load starts disabled) is two cells: the elements a reload restores answer to the `storage()` cell, the others to a
+`state(false)`, and `mmstate` sets both. The capture lists such elements in `savedDependents`; a state kept whole is `saved`.
+
 One popup can show other markup for what it opened on: a context menu lists Edit arrow when right-clicked on an arrow,
 Group on several shapes, and only Paste on the empty canvas. A capture holds what one target showed, so the site lists
 the others as `variants` of the declaration, each with a `key` and the steps that reach it from a fresh load in place of
