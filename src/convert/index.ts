@@ -330,6 +330,8 @@ export interface Prepared {
 	readonly clipboard: Readonly<Record<string, string>>;
 	/** The label a copy control took once it had copied, by the same key. */
 	readonly copyLabels: Readonly<Record<string, string>>;
+	/** Where the text a copy control wrote was shown (`Revealed.from` as `up tag nth`), by the same key: read again on each copy. */
+	readonly copyFrom: Readonly<Record<string, string>>;
 	/** The file each listed download control saved on the old page, by its signature#nth, as JSON ({ name, type, text }). */
 	readonly downloads: Readonly<Record<string, string>>;
 	/** The styles the old page's scripts injected after load, linked after the page so they never block its first paint. */
@@ -531,6 +533,8 @@ let layerChoices: Record<string, Record<string, Choice>> = {};
 let currentClipboard: Record<string, string> = {};
 // The label each copy control took once it had copied, where it changed (a message's Copy reads Copied).
 let currentCopyLabels: Record<string, string> = {};
+// Where the text each copy control wrote was shown, where it was an element's text.
+let currentCopyFrom: Record<string, string> = {};
 let currentDownloads: Record<string, string> = {};
 // Routes with a block that waits for the load event to render (its web font is fetched after the load).
 const lateFontPages = new Set<string>();
@@ -1185,6 +1189,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 			} else if (added.into === 'clipboard') {
 				if (reveal.sig !== undefined) currentClipboard[`${reveal.sig}#${reveal.nth ?? 0}`] = added.html;
 				if (reveal.sig !== undefined && added.label !== undefined) currentCopyLabels[`${reveal.sig}#${reveal.nth ?? 0}`] = added.label;
+				if (reveal.sig !== undefined && added.from) currentCopyFrom[`${reveal.sig}#${reveal.nth ?? 0}`] = `${added.from.up} ${added.from.tag} ${added.from.nth}`;
 			} else if (added.into === 'download') {
 				if (reveal.sig !== undefined) currentDownloads[`${reveal.sig}#${reveal.nth ?? 0}`] = added.html;
 			} else if (added.into === 'replace') {
@@ -1481,6 +1486,7 @@ function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: stri
 	currentLayers = [];
 	currentClipboard = {};
 	currentCopyLabels = {};
+	currentCopyFrom = {};
 	currentDownloads = {};
 	comboboxChips(doc, reveals);
 	const { appends, hides } = resolveReveals(doc, reveals, (what) => dropped.set(`${what}: not writable as an attribute`, (dropped.get(`${what}: not writable as an attribute`) ?? 0) + 1), copies);
@@ -1490,6 +1496,7 @@ function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: stri
 	const layers = currentLayers;
 	const clipboard = currentClipboard;
 	const copyLabels = currentCopyLabels;
+	const copyFrom = currentCopyFrom;
 	const downloads = currentDownloads;
 	cleanDocument(doc, ctx, dropped);
 	// Only the served <html> element's attributes are read: what precedes <head> is parsed, not the whole document.
@@ -1553,7 +1560,7 @@ function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: stri
 	const kids = bodyChildren(doc);
 	const root = pageRoot(kids);
 	const at = kids.indexOf(root);
-	return { resources: resourcePaths(doc, origin), htmlAttrs: attrsOf(html(served)), bodyAttrs: attrsOf(body(doc)), head: tags, root, before: kids.slice(0, at), after: kids.slice(at + 1), appends, layers, siteLayers: [...new Set([...walk(body(doc))].map((el) => pageComponentOf(el, siteComponents)).filter((c) => c?.layers))] as SiteComponent[], clipboard, copyLabels, downloads, late, lateFontPaths, bodyCss, ...(copies ? { phone: copies } : {}) };
+	return { resources: resourcePaths(doc, origin), htmlAttrs: attrsOf(html(served)), bodyAttrs: attrsOf(body(doc)), head: tags, root, before: kids.slice(0, at), after: kids.slice(at + 1), appends, layers, siteLayers: [...new Set([...walk(body(doc))].map((el) => pageComponentOf(el, siteComponents)).filter((c) => c?.layers))] as SiteComponent[], clipboard, copyLabels, copyFrom, downloads, late, lateFontPaths, bodyCss, ...(copies ? { phone: copies } : {}) };
 }
 
 const markupOf = (p: Prepared): string[] => [...p.appends.values(), ...p.layers.flatMap((l) => [l.markup, l.shell, l.fill])];
@@ -2892,7 +2899,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		for (const el of ownedExtras.filter((x) => !p.before.includes(x) || notifyPlan.rendersToasts(x))) after.push({ markup: emitOwn(el), toaster: notifyPlan.rendersToasts(el) });
 		if (!ownExtras.has(route)) for (const el of trailingExtras(bodyParts, route)) after.push({ markup: emitElement(el, { declarations, bind: (x) => bindParts(x, usedPorts), dropped: noteDropped }) });
 		// A copy control's text rides in the page's HTML as the old page's props did (an attribute: template content must be literal).
-		const copied = Object.entries(p.clipboard).map(([key, text]) => `<template data-mm-clipboard=${lit(key)} data-mm-text={${lit(text)}}${p.copyLabels[key] !== undefined ? ` data-mm-label=${lit(p.copyLabels[key]!)}` : ''}></template>`).join('') + Object.entries(p.downloads).map(([key, file]) => { const { name, type, text } = JSON.parse(file) as { name: string; type: string; text: string }; return `<template data-mm-download=${lit(key)} data-mm-name=${lit(name)} data-mm-type=${lit(type)} data-mm-text={${lit(text)}}></template>`; }).join('');
+		const copied = Object.entries(p.clipboard).map(([key, text]) => `<template data-mm-clipboard=${lit(key)} data-mm-text={${lit(text)}}${p.copyLabels[key] !== undefined ? ` data-mm-label=${lit(p.copyLabels[key]!)}` : ''}${p.copyFrom[key] !== undefined ? ` data-mm-from=${lit(p.copyFrom[key]!)}` : ''}></template>`).join('') + Object.entries(p.downloads).map(([key, file]) => { const { name, type, text } = JSON.parse(file) as { name: string; type: string; text: string }; return `<template data-mm-download=${lit(key)} data-mm-name=${lit(name)} data-mm-type=${lit(type)} data-mm-text={${lit(text)}}></template>`; }).join('');
 		// What a declared state added at the end of the old body, shown while the state holds.
 		for (const l of declaredStates.layersOf(route)) after.push({ markup: `@if (${l.when}) { <>${emitChildren(parseFragment(l.html) as unknown as Element, { declarations, bind: (x) => mergeBindings(mergeBindings(bindParts(x, usedPorts), lists.within(route)(x)), valueBinding(x)), dropped: noteDropped })}</> }` });
 		after.push(...pageLayers.map((n) => ({ markup: `<${n} />`, layer: n })), ...p.siteLayers.map((c) => ({ markup: `<${layersName(c)} />` })), { markup: copied });

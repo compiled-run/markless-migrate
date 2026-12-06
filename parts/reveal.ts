@@ -197,7 +197,21 @@ export function clipboardFor(control: Element): Promise<string> | undefined {
 		if (signature(el) === sig) nth++;
 	}
 	const copied = document.querySelector<HTMLTemplateElement>(`template[data-mm-clipboard="${CSS.escape(`${sig}#${nth}`)}"]`);
-	return copied ? Promise.resolve(copied.getAttribute('data-mm-text') ?? '') : undefined;
+	return copied ? Promise.resolve(shownText(control, copied.getAttribute('data-mm-from')) ?? copied.getAttribute('data-mm-text') ?? '') : undefined;
+}
+
+/**
+ * The text a copy control copies now, where the old page copied the text it showed (`up tag nth`, as convert found it):
+ * the `nth` shown `tag` under the control's ancestor `up` levels above it, so a state that changed what is shown there
+ * (a file tree's choice) changes what is copied, as it did on the old page.
+ */
+function shownText(control: Element, from: string | null): string | undefined {
+	const [up, tag, nth] = from?.split(' ') ?? [];
+	if (!up || !tag || nth === undefined) return undefined;
+	let scope: Element | null = control;
+	for (let i = 0; i < Number(up) && scope; i++) scope = scope.parentElement;
+	const shown = scope ? [...scope.getElementsByTagName(tag)].filter((el) => el.getClientRects().length > 0 && !control.contains(el)) : [];
+	return shown[Number(nth)]?.textContent ?? undefined;
 }
 
 /** The label a copy control took on the old page once it had copied ("Copied"), from the same template; undefined if it kept its own. */

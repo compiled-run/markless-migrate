@@ -49,6 +49,11 @@ export interface Revealed {
 	readonly html: string;
 	/** `clipboard`: the label (aria-label) the control took once it had copied, where it changed. */
 	readonly label?: string;
+	/**
+	 * `clipboard`: where what it copied was shown, when that is the text of an element the page showed: the `nth` shown
+	 * `tag` under the control's ancestor `up` levels above it (the code a file tree chose), read again on each copy.
+	 */
+	readonly from?: { readonly up: number; readonly tag: string; readonly nth: number };
 	/** The key of its own trigger, which another subtree the same use added holds (a tooltip a sheet's opening focus showed). */
 	readonly layer?: string;
 	/** `body` for content that mounted inside markup a state inserted: the elements it mounted under, from the body's child down, each as its empty tag. */
@@ -135,7 +140,32 @@ const SCROLL_HOVER: readonly (readonly [selector: string, action: RevealAction])
 export const WIDE: Viewport = { name: 'wide', width: 1920, height: 1080, isMobile: false };
 
 // reveal:3: older captures could hold another page's content for a control several pages share.
-const key = (route: string, extra: readonly (readonly [string, string])[] = []) => createHash('sha256').update(`reveal:3:${route}${extra.length ? `|${JSON.stringify(extra)}` : ''}`).digest('hex').slice(0, 16);
+/**
+ * The nearest shown element outside the control whose text is `text`, as `Revealed.from` finds it again: the first level
+ * up from the control holding one, the innermost such (the code, not the wrappers holding only it), by its tag and which shown one of that tag it is
+ * there (run in the page; parts/reveal.ts reads it the same way).
+ */
+function shownAt(control: Element, text: string): { up: number; tag: string; nth: number } | undefined {
+	if (!text.trim()) return undefined;
+	// A control behind a view not shown (a code view behind its preview) counts what that view would show with it.
+	const hider = (el: Element) => {
+		let out: Element | undefined;
+		for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) if (getComputedStyle(n).display === 'none') out = n;
+		return out;
+	};
+	const behind = control.getClientRects().length ? undefined : hider(control);
+	const shown = (el: Element) => !control.contains(el) && (el.getClientRects().length > 0 || (behind !== undefined && hider(el) === behind));
+	let scope = control.parentElement;
+	for (let up = 1; scope && scope !== document.documentElement; up++, scope = scope.parentElement) {
+		const match = [...scope.querySelectorAll('*')].findLast((el) => shown(el) && el.textContent === text);
+		if (!match) continue;
+		const tag = match.tagName.toLowerCase();
+		return { up, tag, nth: [...scope.getElementsByTagName(tag)].filter(shown).indexOf(match) };
+	}
+	return undefined;
+}
+
+const key = (route: string, extra: readonly (readonly [string, string])[] = []) => createHash('sha256').update(`reveal:4:${route}${extra.length ? `|${JSON.stringify(extra)}` : ''}`).digest('hex').slice(0, 16);
 
 export interface Candidate {
 	/** Listed by the site: only a control that takes itself away is recorded. */
@@ -174,7 +204,8 @@ async function candidates(page: Page, extra: readonly (readonly [string, RevealA
 				seen.add(el);
 				const rect = el.getBoundingClientRect();
 				const style = getComputedStyle(el);
-				const visible = rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.pointerEvents !== 'none';
+				// What a copy control writes needs no box: one behind a view not shown (a code view behind its preview) is used by a script click.
+				const visible = action === 'copy' || (rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.pointerEvents !== 'none');
 				const path = pathOf(el);
 				// A second control with an id the page already gave another (shadcn's React Aria date pickers) is keyed by the id the converter gives it.
 				let key = el.id || el.getAttribute('aria-controls') || `p:${path.join('.')}`;
@@ -294,11 +325,16 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 			Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: write, write: () => Promise.resolve(), readText: () => Promise.resolve('') } });
 		});
 		const before = await el.getAttribute('aria-label').catch(() => null);
-		await el.click({ timeout: 2000 }).catch(() => {});
+		// One behind a view not shown copies on a script click, as its press would once that view shows.
+		if (await el.evaluate((e) => e.getClientRects().length > 0).catch(() => false)) await el.click({ timeout: 2000 }).catch(() => {});
+		else await el.evaluate((e) => (e as HTMLElement).click()).catch(() => {});
 		await quiet(page, 300);
 		const written = await page.evaluate(() => (window as unknown as { __mmClipboard?: string[] }).__mmClipboard ?? []);
 		const after = await el.getAttribute('aria-label').catch(() => null);
-		return written.length ? [{ into: 'clipboard', before: -1, html: written[written.length - 1]!, ...(after !== null && after !== before ? { label: after } : {}) }] : [];
+		if (!written.length) return [];
+		const text = written[written.length - 1]!;
+		const from = await el.evaluate(shownAt, text).catch(() => undefined);
+		return [{ into: 'clipboard', before: -1, html: text, ...(after !== null && after !== before ? { label: after } : {}), ...(from ? { from } : {}) }];
 	}
 	const ready = async (el: ElementHandle<Element>) => {
 		await el.evaluate((e) => {
