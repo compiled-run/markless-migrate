@@ -123,6 +123,21 @@ test("shards are packed longest first by each route's time in an earlier run, so
 	assert.deepEqual(split(targets, 3, costsOf([{ route: '/a', ok: true, timing: { ms: 1 } }] as never)).map((s) => s.routes), [['/a', '/d'], ['/b', '/e'], ['/c', '/f']], 'times for under a quarter of the routes are not used');
 });
 
+test('when the routes\' estimated time would leave a shard past its step, there are as many more shards as it takes, each within it', () => {
+	const routes = Array.from({ length: 600 }, (_, i) => `/r${i}`);
+	const earlier = costsOf(routes.slice(0, 225).map((route, i) => ({ route, ok: true, timing: { ms: 1_000_000 + (i % 5) * 200_000 } })) as never);
+	const fitMs = 19_200_000 * 0.6;
+	const shards = split({ routes, endpoints: ['/robots.txt'], redirects: [], unchecked: [] }, 24, earlier, fitMs);
+	assert.ok(shards.length > 24 && shards.length <= 256, String(shards.length));
+	const cost = (r: string) => earlier.get(r) ?? 1_400_000;
+	const loads = shards.map((s) => s.routes.reduce((t, r) => t + cost(r), 0));
+	assert.ok(Math.max(...loads) <= fitMs + 1_800_000, String(Math.max(...loads)));
+	assert.deepEqual(shards.flatMap((s) => s.routes).sort(), [...routes].sort());
+	assert.equal(split({ routes, endpoints: [], redirects: [], unchecked: [] }, 24, undefined, fitMs).length, 24, 'with no times to go by, the shards asked for');
+	assert.equal(split({ routes: routes.slice(0, 20), endpoints: [], redirects: [], unchecked: [] }, 24, earlier, fitMs).length, 24, 'routes that fit keep the shards asked for');
+	assert.equal(split({ routes: Array.from({ length: 40_000 }, (_, i) => `/r${i}`), endpoints: [], redirects: [], unchecked: [] }, 24, costsOf(Array.from({ length: 40_000 }, (_, i) => ({ route: `/r${i}`, ok: true, timing: { ms: 1_000_000 } })) as never), fitMs).length, 256, 'never past what a job matrix holds');
+});
+
 test("a route's newest time in any earlier run packs the shards, and a route stopped at its deadline took at least the deadline", () => {
 	const newest = [
 		{ route: '/a', ok: true, timing: { ms: 10 } },

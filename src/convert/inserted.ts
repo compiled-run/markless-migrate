@@ -10,7 +10,7 @@ import { markHandlers } from '../check/handlers.ts';
 import { loadPage } from '../check/infrastructure.ts';
 import { VIEWPORTS } from '../check/types.ts';
 import { captureEnv } from './capture-env.ts';
-import { replaySteps, viewportOf, type CapturedState, type DeclaredState, type DeclaredStep } from './declared-states.ts';
+import { loadWithout, replaySteps, viewportOf, type CapturedState, type DeclaredState, type DeclaredStep } from './declared-states.ts';
 import { attr, childrenOf, elementChildren, outer, setAttr, type Element as Tree } from './dom.ts';
 import { insideOf, markLoaded } from './inside.ts';
 import { documentWords, newWords } from './reached-words.ts';
@@ -39,12 +39,16 @@ export interface InsertedCapture {
 
 const ownerId = (owner: StateOwner) => ('state' in owner ? `state:${owner.state}` : `control:${owner.control.sig}#${owner.control.nth}${owner.viewport ? `@${owner.viewport}` : ''}`);
 
-/** The state key a dependent records a control's choice under: the radio's index, or a toggle's state other than its first. */
-function choiceOf(groups: readonly ToggleGroup[], control: { readonly sig: string; readonly nth: number }): { group: ToggleGroup; key: string } | undefined {
+/**
+ * The state key each dependent records a control's choice under, as one click on a fresh load shows it: the radio's
+ * index (with what its tap opened, where the dependent records that), or a toggle's state other than its first.
+ */
+function choiceOf(groups: readonly ToggleGroup[], control: { readonly sig: string; readonly nth: number }): { group: ToggleGroup; key: (d: Dependent) => string } | undefined {
 	for (const group of groups) {
 		const k = group.controls.findIndex((c) => c.sig === control.sig && c.nth === control.nth);
 		if (k < 0) continue;
-		return { group, key: group.kind === 'radio' ? String(k) : group.controls[k]!.initial ? 'off' : 'on' };
+		if (group.kind !== 'radio') return { group, key: () => (group.controls[k]!.initial ? 'off' : 'on') };
+		return { group, key: (d) => (group.opens?.includes(k) && d.states[`open${k}`] ? `open${k}` : String(k)) };
 	}
 	return undefined;
 }
@@ -53,7 +57,7 @@ function choiceOf(groups: readonly ToggleGroup[], control: { readonly sig: strin
 function dependentsIn(owner: StateOwner, groups: readonly ToggleGroup[], states: readonly CapturedState[], phone: readonly ToggleGroup[]): { dependent: Dependent; key: string }[] {
 	if ('state' in owner) return (states.find((s) => s.name === owner.state)?.dependents ?? []).filter((d) => !d.inLayer).map((dependent) => ({ dependent, key: 'on' }));
 	const choice = choiceOf(owner.viewport ? phone : groups, owner.control);
-	return choice ? (choice.group.dependents ?? []).map((dependent) => ({ dependent, key: choice.key })) : [];
+	return choice ? (choice.group.dependents ?? []).map((dependent) => ({ dependent, key: choice.key(dependent) })) : [];
 }
 
 /** The markup the owner inserted as the child `child` of the dependent `holder`; undefined when that child is one the page loaded with. */
@@ -67,7 +71,8 @@ export function insertedMarkup(owner: StateOwner, holder: { readonly sig: string
 export function insertedOwners(groups: readonly ToggleGroup[], states: readonly CapturedState[], phone: readonly ToggleGroup[] = []): InsertedOwner[] {
 	const seen = new Set<string>();
 	const out: InsertedOwner[] = [];
-	const choices = (list: readonly ToggleGroup[], viewport?: string): StateOwner[] => list.flatMap((g) => g.controls.flatMap((c) => (g.kind === 'radio' && c.initial ? [] : [{ control: { sig: c.sig, nth: c.nth }, ...(viewport ? { viewport } : {}) }])));
+	// The radio chosen at load inserts nothing when clicked, unless its tap opens something beside the choice.
+	const choices = (list: readonly ToggleGroup[], viewport?: string): StateOwner[] => list.flatMap((g) => g.controls.flatMap((c, k) => (g.kind === 'radio' && c.initial && !g.opens?.includes(k) ? [] : [{ control: { sig: c.sig, nth: c.nth }, ...(viewport ? { viewport } : {}) }])));
 	const owners: StateOwner[] = [...choices(groups), ...states.filter((s) => !s.after).map((s) => ({ state: s.name })), ...choices(phone, PHONE.name)];
 	for (const owner of owners) {
 		const roots: InsertedOwner['roots'][number][] = [];
@@ -97,7 +102,7 @@ async function choose(page: Page, control: { readonly sig: string; readonly nth:
 	await finishAnimations(page).catch(() => {});
 }
 
-const key = (route: string, owners: readonly InsertedOwner[], steps: readonly (readonly [string, readonly DeclaredStep[]])[]) => createHash('sha256').update(`inserted:4:${route}|${JSON.stringify(owners)}|${JSON.stringify(steps)}`).digest('hex').slice(0, 16);
+const key = (route: string, owners: readonly InsertedOwner[], steps: readonly (readonly [string, readonly DeclaredStep[]])[], without: readonly (readonly [string, readonly string[]])[]) => createHash('sha256').update(`inserted:4:${route}|${JSON.stringify(owners)}|${JSON.stringify(steps)}${without.length ? `|${JSON.stringify(without)}` : ''}`).digest('hex').slice(0, 16);
 
 /** At most this many controls inside inserted markup are used on one route. */
 const INSERTED_MAX = 60;
@@ -107,7 +112,8 @@ export async function captureInserted(browser: Browser, origin: string, route: s
 	const planned = insertedOwners(groups, states, phone);
 	if (!planned.length) return { route, reveals: [], skipped: [] };
 	const steps = planned.flatMap(({ owner }) => ('state' in owner ? [[owner.state, declared.find((s) => s.name === owner.state)?.steps ?? []] as const] : []));
-	const file = join(dir, `${key(route, planned, steps)}.json`);
+	const without = planned.flatMap(({ owner }) => ('state' in owner ? [[owner.state, declared.find((s) => s.name === owner.state)?.without ?? []] as const] : [])).filter(([, w]) => w.length);
+	const file = join(dir, `${key(route, planned, steps, without)}.json`);
 	const cached = await readFile(file, 'utf8').then((text) => JSON.parse(text) as InsertedCapture, () => undefined);
 	if (cached?.route === route) return cached;
 	// A state replayed at another viewport is used there, where its controls are.
@@ -115,6 +121,8 @@ export async function captureInserted(browser: Browser, origin: string, route: s
 	const open = async (owner: StateOwner) => {
 		const { context, page } = await openPage(browser, captureEnv(origin), viewportFor(owner));
 		try {
+			// A state that loads without some window globals is used on such a page, where its markup is.
+			if ('state' in owner) await loadWithout(context, declared.find((s) => s.name === owner.state));
 			await trackSettling(context);
 			await loadPage(page, new URL(route, origin).href);
 			await quiet(page, 300);

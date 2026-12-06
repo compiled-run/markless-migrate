@@ -109,6 +109,17 @@ app's tool palette, a segmented control without `role="group"`). Every button fo
 at load, is recorded as one single-choice group. A control that unpresses another which then cannot bring the page
 back still fails the capture.
 
+One tap on a choice may also open something beside it (a phone toolbar's tool button that chooses the tool and opens
+its popover). Each choice is tapped once more while chosen: when it stays chosen and the page then holds fewer elements,
+what the second tap took away is a state of its own, not the choice's. The choice is written as it stays (what the
+page as loaded shows for the choice chosen at load, so no popover paints on the first load), and what the tap opened
+in a `state(false)` beside the group's: a tap on a choice that is not chosen chooses it and opens it, a tap on the
+chosen one opens or closes it, choosing another closes it, and what else reads the choice (a welcome screen shown
+with the tool) reads the choice alone. The library's own dismissal (an outside tap, Escape) is a part's: it dispatches
+`mmopened` with `detail: false` on the control, which closes what that control opened while it stays chosen, and
+`mmset` choosing another control closes it too. The capture closes what the chosen control opened before it compares
+the group's states with the page, and again once it is done: one more tap per choice and two per group.
+
 What using a control changes elsewhere on the page is recorded for each state too: an element's attributes and text,
 and the children a state adds, removes or replaces (the properties panel a drawing tool shows in a container that is
 empty at load). The children such an element loaded with stay the page's own, each rendered in the states that hold
@@ -245,6 +256,38 @@ costs one page load at the phone's size, like a desktop state.
 { "name": "phone-shapes-open", "routes": "^/$", "viewport": "mobile",
   "steps": [{ "action": "click", "target": { "role": "button", "name": "Rectangle", "nth": 0 } },
             { "action": "click", "target": { "role": "button", "name": "Rectangle", "nth": 0 } }] }
+```
+
+Every capture runs in Chromium, so markup a page renders only where a feature check fails is never on it: a file name
+field an export dialog shows only when the browser has no native save dialog (`!('showSaveFilePicker' in window)`),
+which Firefox and Safari visitors get. A declared state reaches it with `without`, the window globals its page loads
+without. Convert deletes each one from the window and the prototypes it inherits it from before any of the page's
+scripts runs, then replays the steps as for any state, so what it adds is that browser's markup. The dialog is written
+again for that state, with the field, beside the one the plain state writes; the site's part sets one or the other by the
+same feature check. A state that continues from it, and a list read after it, load without the same globals.
+
+```json
+[
+	{ "name": "export-open", "routes": "^/$", "steps": [
+		{ "action": "click", "target": { "role": "button", "name": "Menu", "nth": 0 } },
+		{ "action": "click", "target": { "role": "menuitem", "name": "Export image", "nth": 0 } }] },
+	{ "name": "export-open-no-save-picker", "routes": "^/$",
+	  "without": ["showSaveFilePicker", "showOpenFilePicker", "showDirectoryPicker"], "steps": [
+		{ "action": "click", "target": { "role": "button", "name": "Menu", "nth": 0 } },
+		{ "action": "click", "target": { "role": "menuitem", "name": "Export image", "nth": 0 } }] }
+]
+```
+
+A dialog a menu item opens only in some state of the page (an overwrite confirmation Open asks for once something is
+drawn, nothing on an empty canvas) is a declared state that continues from the state that makes it appear. The item
+closes its menu and opens the dialog a frame later; each step waits for the page to settle, so the dialog is on the page
+when the state is compared. It is compared with the drawing, not the page as loaded, so only the dialog is written, after
+the page root, and the drawing's panel stays its own state's:
+
+```json
+{ "name": "open-confirm", "routes": "^/$", "after": "shape-selected", "steps": [
+	{ "action": "click", "target": { "role": "button", "name": "Menu", "nth": 0 } },
+	{ "action": "click", "target": { "role": "menuitem", "name": "Open", "nth": 0 } }] }
 ```
 
 Some lists are data the page computes while it is used: search results sorted by score and grouped by kind, one row
