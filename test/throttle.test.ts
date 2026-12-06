@@ -122,3 +122,23 @@ test('a CONNECT tunnel (how a browser reaches an https origin) is throttled the 
 		echo.close();
 	}
 });
+
+test('an alias stands for a loopback origin: connected there, the request answered as if asked of the origin itself (its Host header)', async () => {
+	const hostSeen: string[] = [];
+	const echo = createServer((req, res) => {
+		hostSeen.push(req.headers.host ?? '');
+		res.writeHead(200).end('ok');
+	});
+	await new Promise<void>((done) => echo.listen(0, '127.0.0.1', done));
+	const origin = `127.0.0.1:${(echo.address() as AddressInfo).port}`;
+	const throttle = await startThrottle(FAST, { aliases: { 'mm-loopback-1.test': origin } });
+	try {
+		const got = await get(throttle.proxy, 'http://mm-loopback-1.test/');
+		assert.equal(got.bytes, 2);
+		assert.deepEqual(hostSeen, [origin]);
+		assert.ok(throttle.downloaded() > 0);
+	} finally {
+		await throttle.close();
+		echo.close();
+	}
+});

@@ -268,6 +268,17 @@ export function networkHeadline(network: RouteNetwork): string {
 	return `slow network: ${cells.length - skipped} of ${cells.length} browser and network cells measured${skipped ? `, ${skipped} skipped` : ''}${reused ? `, old runs reused from an earlier check of the same deploy in ${reused}` : ''}${minutes}`;
 }
 
+/**
+ * A cell's summary value: its median, or, where runs stopped waiting before showing the time (the other page had long shown it), the
+ * median counting each such run at its stop, as a lower bound ("at least"). The verdicts count them the same way.
+ */
+export function summaryValue(cell: NetworkCell, metric: RunMetric): string | undefined {
+	if (cell.median[metric] !== undefined) return formatValue(metric, cell.median[metric]);
+	if (!cell.runs.some((r) => stoppedAt(r, metric) !== undefined)) return undefined;
+	const bound = median(values(cell.runs, metric));
+	return bound === undefined ? undefined : `at least ${formatValue(metric, bound)}`;
+}
+
 /** One line per browser and network: the summary's medians, old -> new, a gated time marked when it is slower beyond noise. */
 export function networkLines(network: RouteNetwork | { readonly unavailable: string } | undefined): string[] {
 	if (!network) return [];
@@ -282,7 +293,7 @@ export function networkLines(network: RouteNetwork | { readonly unavailable: str
 			if (skip) return `${label}: skipped, ${skip}`;
 			const slower = new Set((verdicts[i] ?? []).filter((v) => !v.ok).map((v) => v.metric));
 			const runs = Math.min(old.runs.filter((r) => !r.error).length, next.runs.filter((r) => !r.error).length);
-			const parts = SUMMARY_METRICS.filter((m) => old.median[m] !== undefined || next.median[m] !== undefined).map((m) => `${RUN_METRIC_LABEL[m].replace(/ \(Chromium\)$/, '')} ${formatValue(m, old.median[m])} -> ${formatValue(m, next.median[m])}${slower.has(m) ? ' (slower)' : ''}`);
+			const parts = SUMMARY_METRICS.filter((m) => summaryValue(old, m) !== undefined || summaryValue(next, m) !== undefined).map((m) => `${RUN_METRIC_LABEL[m].replace(/ \(Chromium\)$/, '')} ${summaryValue(old, m) ?? '-'} -> ${summaryValue(next, m) ?? '-'}${slower.has(m) ? ' (slower)' : ''}`);
 			const failed = [old, next].flatMap((c, side) => (c.runs.some((r) => r.error) ? [`${side ? 'new' : 'old'} ${c.runs.filter((r) => r.error).length} of ${c.runs.length} runs failed: ${c.runs.find((r) => r.error)!.error}`] : []));
 			const none = [old, next].every((c) => c.runs.length && c.runs.every((r) => r.noControl)) ? '; nothing to click on either page' : '';
 			return `${label} (median of ${runs} cold loads${old.cached ? ', old reused' : ''}): ${parts.join(', ') || 'no run finished'}${none}${failed.length ? `; ${failed.join('; ')}` : ''}`;

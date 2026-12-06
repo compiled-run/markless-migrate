@@ -57,6 +57,11 @@ export interface Throttle {
 export interface ThrottleOptions {
 	/** Host names the proxy connects elsewhere, `app.test` to `127.0.0.1:4000`: a browser sends loopback origins past its proxy, so tests reach a local server by another name. */
 	readonly hosts?: Readonly<Record<string, string>>;
+	/**
+	 * Names that stand for a loopback origin, `mm-loopback-4560.test` for `127.0.0.1:4560`: connected there like `hosts`, and the request's
+	 * Host header set back to the origin's, so the app answers as it would to the browser loading it directly.
+	 */
+	readonly aliases?: Readonly<Record<string, string>>;
 }
 
 // A slice of at most this many bytes crosses the link at a time, so flows sharing the link take turns.
@@ -189,7 +194,8 @@ function target(hostPort: string, hosts: Readonly<Record<string, string>>, defau
  * It shapes every browser alike, unlike DevTools throttling, which Firefox applies as one fixed delay per response.
  */
 export async function startThrottle(profile: NetworkProfile, options: ThrottleOptions = {}): Promise<Throttle> {
-	const hosts = options.hosts ?? {};
+	const aliases = options.aliases ?? {};
+	const hosts = { ...(options.hosts ?? {}), ...aliases };
 	const delivered: [number, number][] = [];
 	let down = 0;
 	let up = 0;
@@ -226,7 +232,9 @@ export async function startThrottle(profile: NetworkProfile, options: ThrottleOp
 		}
 		const to = target(url.host, hosts, 80);
 		void lookup(to.name).then(() => {
-			const upstream = httpRequest({ host: to.host, port: to.port, method: req.method, path: `${url.pathname}${url.search}`, headers: req.headers }, (answer) => {
+			const alias = aliases[url.hostname];
+			const headers = alias ? { ...req.headers, host: alias } : req.headers;
+			const upstream = httpRequest({ host: to.host, port: to.port, method: req.method, path: `${url.pathname}${url.search}`, headers }, (answer) => {
 				res.writeHead(answer.statusCode ?? 502, answer.rawHeaders);
 				answer.pipe(res);
 			});
