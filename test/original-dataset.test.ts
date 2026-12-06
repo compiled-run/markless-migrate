@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { canary, differences, diffTable, families, same } from '../src/data/original/canary.ts';
-import { bucketOf, conditionsId, keys, SAMPLES, type Conditions } from '../src/data/original/dataset.ts';
+import { bucketOf, conditionsId, keys, OPTIONAL_TABLES, SAMPLES, type Conditions } from '../src/data/original/dataset.ts';
 import { readLock } from '../src/data/original/lock.ts';
-import { writeObserved, writeRoute, type RouteObservation } from '../src/data/original/produce.ts';
+import { writeObserved, writeProbes, writeRoute, type ProbesOriginal, type RouteObservation } from '../src/data/original/produce.ts';
+import type { SideEnv } from '../src/check/browser.ts';
+import { controlKey } from '../src/check/probes-compare.ts';
+import { probesAsked, sequencesFor, type OldSequence } from '../src/check/probes.ts';
 import { digest } from '../src/data/codec.ts';
-import { CHECK_READS, originalAnswers, originalJourneys, originalLoads, originalRoute, originalStates } from '../src/data/original/read.ts';
+import { CHECK_READS, openOriginal, originalAnswers, originalJourneys, originalLoads, originalProbes, originalRoute, originalStates } from '../src/data/original/read.ts';
 import { mergeDatasets } from '../src/data/original/merge.ts';
 import { commitDataset, Dataset, DatasetError, DatasetWriter, filesFor, MissingRow, type ProducerVersions } from '../src/data/original/store.ts';
 
@@ -204,5 +207,50 @@ test('a later dataset of the routes the first lacked is read with it as one, eac
 		assert.equal(merged.has('/gone'), false);
 	} finally {
 		await Promise.all([base, later, out].map((d) => rm(d, { recursive: true, force: true })));
+	}
+});
+
+test("a route's probes read back as the old half asked of them; a dataset produced without the table has none and is read whole", async () => {
+	const dir = await produced(['/', '/docs']);
+	const bare = await mkdtemp(join(tmpdir(), 'mm-bare-'));
+	const out = await mkdtemp(join(tmpdir(), 'mm-merged-'));
+	try {
+		const v = await versions();
+		const control = { role: 'button', name: 'Options', nth: 0, kind: 'button', classes: ['popup'], region: 'main', popup: 'menu' };
+		const sequence = sequencesFor('popup', control)[0]!;
+		const asked = probesAsked(['Save'], [['button|Options|0', [{ action: 'click', target: { role: 'button', name: 'Open', nth: 0 } }]]], { origin: 'http://old' } as SideEnv);
+		const runs: OldSequence = { old: [{ control: 'button "Options"' }, { open: ['menu'] }], oldStates: [], again: [{ control: 'button "Options"' }, { open: ['menu'] }], againStates: [] };
+		const scan = { found: [control], prints: { [controlKey(control)]: 'print' } };
+		const probes: ProbesOriginal = { viewport: 'desktop', asked, scan, sequences: [{ control, sequence, runs }] };
+		const writer = new DatasetWriter(dir, { site: 'test', originalId: ORIGINAL, conditions, versions: v, routes: ['/', '/docs'], runner: 'test', shard: 'probes' });
+		await writeProbes(writer, '/', probes);
+		await writeProbes(writer, '/docs', { viewport: 'desktop', asked, failed: 'the old page did not load' });
+		await writer.close();
+		await commitDataset(dir);
+		const dataset = await openOriginal(dir);
+		assert.ok(dataset.holds('probes'));
+		const stored = originalProbes(dataset, '/', 'desktop', asked)!;
+		assert.deepEqual(stored.scan, scan);
+		assert.deepEqual(stored.sequence(control, sequence), runs);
+		assert.throws(() => stored.sequence(control, sequencesFor('popup', control)[1]!), MissingRow, 'a sequence the dataset lacks is an error, never a miss');
+		assert.equal(originalProbes(dataset, '/', 'desktop', { ...asked, notify: [] }), undefined, 'probes asked otherwise are observed live');
+		assert.equal(originalProbes(dataset, '/docs', 'desktop', asked), undefined, 'a route the old site could not be probed on is probed live');
+		assert.ok(OPTIONAL_TABLES.has('probes') && !(CHECK_READS as readonly string[]).includes('probes'), 'a dataset without probes is read, its probes observed live');
+		const later = await Dataset.open(dir, { versions: { ...v, probes: { ...v.probes, version: v.probes.version + 1 } }, tables: CHECK_READS });
+		assert.equal(originalProbes(later, '/', 'desktop', asked), undefined, 'probes of another producer version are observed live');
+		// The dataset as one produced before the table: read whole, its probes observed live, merged with and downloaded like any.
+		await cp(dir, bare, { recursive: true });
+		const manifest = JSON.parse(await readFile(join(bare, 'manifest.json'), 'utf8')) as { tables: Record<string, unknown> };
+		delete manifest.tables.probes;
+		await writeFile(join(bare, 'manifest.json'), JSON.stringify(manifest));
+		const older = await openOriginal(bare);
+		assert.equal(older.holds('probes'), false);
+		assert.equal(originalProbes(older, '/', 'desktop', asked), undefined);
+		assert.equal(originalRoute(older, '/').kind, 'page');
+		assert.ok(filesFor(older.manifest, ['/']).length > 1);
+		assert.deepEqual(await mergeDatasets([bare, dir], out, ['/', '/docs']), ['/', '/docs']);
+		assert.equal((await openOriginal(out)).holds('probes'), false, 'merged after one produced without it, the table is not read');
+	} finally {
+		await Promise.all([dir, bare, out].map((d) => rm(d, { recursive: true, force: true })));
 	}
 });

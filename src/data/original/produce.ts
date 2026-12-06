@@ -7,13 +7,17 @@ import { isPage } from '../../check/endpoints.ts';
 import { request } from '../../check/http.ts';
 import { themed } from '../../check/journeys-compare.ts';
 import { explore, replayAll, replayDestructive, type Exploration, type ExploreOptions, type Journey, type Run } from '../../check/journeys.ts';
-import { arrivalJourneys } from '../../check/route-judge.ts';
+import { probesRequest } from '../../check/probes-compare.ts';
+import { observeOldProbes, probesAsked, sequenceId, type OldScan, type OldSequence } from '../../check/probes.ts';
+import type { ProbeControl } from '../../check/probe-page.ts';
+import type { Sequence } from '../../check/probes-compare.ts';
+import { arrivalJourneys, recordedJourneys } from '../../check/route-judge.ts';
 import { stateNoise, type ForcedStatesRow } from '../../check/states-compare.ts';
 import { observeOldStates } from '../../check/states.ts';
 import { discoverStates, parseRules } from '../../check/stylesheet.ts';
 import type { HttpCapture, RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, SAMPLES, statesKey, type ReplayMode } from './dataset.ts';
+import { keys, probesKey, SAMPLES, statesKey, type ReplayMode } from './dataset.ts';
 import type { DatasetWriter } from './store.ts';
 
 export interface RouteRow {
@@ -102,6 +106,26 @@ export async function observeJourneys(browser: Browser, env: SideEnv, route: str
 	return { explored, replays: { plain: runs, risky: riskyRuns, dark: darkRuns, arrival: arrivalRuns }, arrival };
 }
 
+/** The old half of a route's probes, under what a check of the route asks of them; a route the old site could not be probed on keeps why, and a check probes it live. */
+export type ProbesOriginal = { readonly viewport: string; readonly asked: ReturnType<typeof probesAsked> } & ({ readonly scan: OldScan; readonly sequences: readonly { readonly control: ProbeControl; readonly sequence: Sequence; readonly runs: OldSequence }[] } | { readonly failed: string });
+
+/** The probes' old half, asked what a check asks after these journeys: their notifiers and the steps that reach a hidden control. */
+export async function observeOriginalProbes(browser: Browser, env: SideEnv, route: string, viewport: Viewport, journeys: JourneysOriginal): Promise<ProbesOriginal> {
+	const { notify, prefixes = [] } = probesRequest(recordedJourneys(journeys.explored, journeys.replays.risky[0] ?? []), journeys.explored.elements);
+	const asked = probesAsked(notify, prefixes, env);
+	try {
+		return { viewport: viewport.name, asked, ...(await observeOldProbes(browser, env, route, viewport, notify, prefixes)) };
+	} catch (error) {
+		return { viewport: viewport.name, asked, failed: (error as Error).message.split('\n')[0]! };
+	}
+}
+
+export async function writeProbes(writer: DatasetWriter, path: string, row: ProbesOriginal): Promise<void> {
+	if ('failed' in row) return writer.add('probes', probesKey(path, row.viewport, row.asked), path, { failed: row.failed });
+	await writer.add('probes', probesKey(path, row.viewport, row.asked), path, row.scan);
+	for (const s of row.sequences) await writer.add('probes', probesKey(path, row.viewport, row.asked, sequenceId(s.control, s.sequence)), path, s.runs);
+}
+
 /** Whether the original's journeys made no request to an app and wrote nothing: what they did is the page's own code, the same every run. */
 export function clientOnly(journeys: JourneysOriginal): boolean {
 	return Object.values(journeys.replays).every((runs) => runs.every((run) => run.every((steps) => steps.every((step) => !step.requests.length && !step.writes?.length && !step.door))));
@@ -128,8 +152,13 @@ export interface RouteObservation {
 	readonly journeys: JourneysOriginal;
 }
 
+/** A route's observations with the old half of its probes, which writeObserved writes beside the rest. */
+export interface ObservedRoute extends RouteObservation {
+	readonly probes?: ProbesOriginal;
+}
+
 /** Observes every table of one route; an endpoint or a redirect has its routes row alone. */
-export async function observeOriginal(browser: Browser, env: SideEnv, route: string, options: ProduceRouteOptions): Promise<RouteObservation | Omit<RouteRow, 'live'>> {
+export async function observeOriginal(browser: Browser, env: SideEnv, route: string, options: ProduceRouteOptions): Promise<ObservedRoute | Omit<RouteRow, 'live'>> {
 	const seen = await observeRoute(env, route);
 	if (!seen.served) return seen.route;
 	const loads = await observeLoads(browser, env, route, options.viewports);
@@ -137,13 +166,17 @@ export async function observeOriginal(browser: Browser, env: SideEnv, route: str
 	const states = await observeForcedStates(browser, env, route, options.viewports[0]!, loads.samples);
 	// What the original's loads held as loops (an autoplaying carousel) stays held in every page its journeys open, as a check holds it.
 	const timers = [...new Set(loads.samples.flatMap((c) => Object.values(c.pages).flatMap((p) => p.timers ?? [])))].sort();
-	const journeys = await observeJourneys(browser, timers.length ? { ...env, skipTimers: timers } : env, route, options.viewports[0]!, options.explore);
-	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, states, journeys };
+	const held = timers.length ? { ...env, skipTimers: timers } : env;
+	const journeys = await observeJourneys(browser, held, route, options.viewports[0]!, options.explore);
+	// After the journeys, as a check probes after them: the probes are asked what the journeys gave them.
+	const probes = await observeOriginalProbes(browser, held, route, options.viewports[0]!, journeys);
+	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, states, journeys, probes };
 }
 
 /** Every row of one route's observations, its routes row last, so a route with a routes row is whole. */
-export async function writeObserved(writer: DatasetWriter, path: string, seen: RouteObservation | Omit<RouteRow, 'live'>): Promise<RouteRow> {
+export async function writeObserved(writer: DatasetWriter, path: string, seen: ObservedRoute | Omit<RouteRow, 'live'>): Promise<RouteRow> {
 	if ('served' in seen && seen.states) await writeForcedStates(writer, path, seen.states);
+	if ('served' in seen && seen.probes) await writeProbes(writer, path, seen.probes);
 	return writeRoute(writer, path, seen);
 }
 

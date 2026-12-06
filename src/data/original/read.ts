@@ -5,10 +5,11 @@ import type { ForcedStatesRow } from '../../check/states-compare.ts';
 import type { StyleSource } from '../../check/stylesheet.ts';
 import type { RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, SAMPLES, statesKey, type ReplayMode } from './dataset.ts';
+import { keys, probesKey, SAMPLES, statesKey, type ReplayMode } from './dataset.ts';
 import type { RouteRow } from './produce.ts';
 import { readLock } from './lock.ts';
-import { Dataset, DatasetError } from './store.ts';
+import { Dataset, DatasetError, MissingRow } from './store.ts';
+import { sequenceId, type OldScan, type OldSequence, type StoredProbes } from '../../check/probes.ts';
 
 export interface OriginalLoads {
 	readonly olds: readonly RouteCapture[];
@@ -94,7 +95,27 @@ export function originalStates(dataset: Dataset, route: string, viewport: string
 	return row;
 }
 
-/** The tables a check reads of the original. */
+/**
+ * The old half of the route's probes on `viewport`, asked what this check asks of them (probes.ts probesAsked). None when the
+ * dataset was produced without probes, holds none asked that, or the old site could not be probed then: the check probes it live.
+ */
+export function originalProbes(dataset: Dataset, route: string, viewport: string, asked: unknown): StoredProbes | undefined {
+	if (!dataset.holds('probes')) return undefined;
+	const rows = new Map(dataset.rows<OldScan | OldSequence | { readonly failed: string }>('probes', route).map((r) => [r.key, r.value]));
+	const scan = rows.get(probesKey(route, viewport, asked));
+	if (!scan || 'failed' in scan || !('found' in scan)) return undefined;
+	return {
+		scan,
+		sequence: (control, sequence) => {
+			const key = probesKey(route, viewport, asked, sequenceId(control, sequence));
+			const runs = rows.get(key);
+			if (!runs || !('old' in runs)) throw new MissingRow(dataset.manifest.originalId, 'probes', route, key);
+			return runs;
+		},
+	};
+}
+
+/** The tables a check reads of the original and refuses a dataset without; it reads OPTIONAL_TABLES too, when the dataset holds them. */
 export const CHECK_READS = ['routes', 'responses', 'loads', 'controls', 'journeys', 'replays', 'forced_states'] as const;
 
 /** Opens the dataset a check names, refusing one of producer versions other than datasets.lock's. */

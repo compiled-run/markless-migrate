@@ -9,7 +9,7 @@ import { Relauncher } from '../convert/relaunch.ts';
 import { digest } from '../data/codec.ts';
 import { recording, RouteLog, type Producers } from '../data/rows.ts';
 import { conditionsId, type Conditions } from '../data/original/dataset.ts';
-import { originalAnswers, originalJourneys, originalLoads, originalRoute, originalStates, type OriginalJourneys } from '../data/original/read.ts';
+import { originalAnswers, originalJourneys, originalLoads, originalProbes, originalRoute, originalStates, type OriginalJourneys } from '../data/original/read.ts';
 import { DatasetError, type Dataset } from '../data/original/store.ts';
 import { GuardedObservations, type Observations } from '../data/observations.ts';
 import { checkEmbeds, type EmbedCheckOptions } from '../embed/check.ts';
@@ -52,7 +52,7 @@ import { observeScroll } from './scroll-motion.ts';
 import { observeDialogs } from './dialogs.ts';
 import { checkNavigation, type NavigationOptions, type NavigationResult } from './nav-parity.ts';
 import { contractLines, type NetworkRecord } from './network.ts';
-import { observeProbes, type ProbeOptions, type SharedProbe } from './probes.ts';
+import { observeProbes, probesAsked, type ProbeOptions, type SharedProbe, type StoredProbes } from './probes.ts';
 import { observeDrawing } from './drawing.ts';
 import { observeMenus } from './menus.ts';
 import { observeShortcuts } from './shortcuts.ts';
@@ -457,7 +457,10 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 			return rounds.map((r) => ({ old: [...r.old], next: [...r.next] }));
 		}),
 		clock: () => checkClock(browser, later(), route, viewport),
-		probes: ({ notify, prefixes }) => observeProbes(browser, later(), route, viewport, notify, watched.probes, prefixes),
+		probes: ({ notify, prefixes = [] }) => {
+			const sides = later();
+			return observeProbes(browser, sides, route, viewport, notify, watched.probes, prefixes, storedProbes(watched, route, viewport, probesAsked(notify, prefixes, sides.old)));
+		},
 		parity: ({ film, webkit }) => observeControlParity(browser, later(), route, viewport, { ...watched.controls, webkit: webkit ? watched.controls?.webkit : undefined, film }),
 		drawing: () => observeDrawing(browser, later(), route, viewport),
 		menus: () => observeMenus(browser, later(), route, viewports),
@@ -483,6 +486,12 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 		served: ({ paths }) => servedPaths(watched.old, paths),
 		walls: async () => ({ ...(walls.old[0] ? { old: walls.old[0] } : {}), ...(walls.new[0] ? { new: walls.new[0] } : {}) }),
 	};
+}
+
+/** The probes' old half from the original's dataset, when it holds one asked the same and the route's loads and journeys are not that moment's data; else none, and the old side is probed live. */
+function storedProbes(run: Run, route: string, viewport: Viewport, asked: unknown): StoredProbes | undefined {
+	const live = run.original && originalRouteRow(run.original, route).live;
+	return run.original && !live?.loads && !live?.journeys ? fromDataset(route, () => originalProbes(run.original!, route, viewport.name, asked)) : undefined;
 }
 
 // Forces every state the OLD stylesheets style, on the first viewport, and traces each default-state computed style the judge asks about to its OLD rule.

@@ -16,7 +16,7 @@ import { choppier, compareJourneys, describeTarget, inDarkMode, interimViews, MA
 import type { ElementCoverage, Exploration, Journey, RecordedJourney, Run as Runs, Step, StepResult, Target } from './journeys.ts';
 import { NOT_EXERCISED } from './locate.ts';
 import { judgeMotion, motionRules, type MotionOptions, type MotionRow } from './motion-compare.ts';
-import { journeyPrefixes, judgeProbes, notifiers, type ProbesRow } from './probes-compare.ts';
+import { judgeProbes, probesRequest, type ProbesRow } from './probes-compare.ts';
 import type { Responsiveness } from './responsiveness.ts';
 import { judgeResponsiveness } from './responsiveness-compare.ts';
 import type { SourceFacts } from './source-facts.ts';
@@ -307,8 +307,7 @@ async function journeysCheck(o: Observe, ctx: RouteContext, result: RouteResult,
 	const row = await o('journeys', {});
 	const { explored, runs, next, oldRisky, oldRiskyAgain, newRisky } = row;
 	const plain = explored.journeys;
-	const risky = explored.deferred.map((d) => d.journey);
-	const journeys: RecordedJourney[] = [...plain, ...risky.map((j, i) => ({ ...j, expected: oldRisky[i]! }))];
+	const journeys = recordedJourneys(explored, oldRisky);
 	const olds = runs.map((r, k) => [...r, ...(k === 0 ? oldRisky : oldRiskyAgain)]);
 	const elements = explored.elements.map((e) => destructiveCoverage(e, explored.deferred, oldRisky));
 	const reachable = new Map(row.reachable);
@@ -330,6 +329,11 @@ async function journeysCheck(o: Observe, ctx: RouteContext, result: RouteResult,
 	const darkFailures = dark.length ? compareJourneys(route, row.dark!.olds, inDarkMode(dark), row.dark!.next, owner, doorErrors, improvements) : [];
 	const compared = withFailures(result, [...result.failures, ...mainFailures, ...darkFailures, ...arrivedFailures, ...unexercised], { journeys, coverage, writes: [...(result.writes ?? []), ...writes] });
 	return improvements.length ? { ...compared, improvements: [...(compared.improvements ?? []), ...improvements] } : compared;
+}
+
+/** OLD's journeys as the stages after the journeys read them: the explored ones, then those that end the session or delete with their first old run. */
+export function recordedJourneys(explored: Exploration, oldRisky: Runs): RecordedJourney[] {
+	return [...explored.journeys, ...explored.deferred.map((d, i) => ({ ...d.journey, expected: oldRisky[i]! }))];
 }
 
 /** The journeys run after arriving from another page: one per kind of control, each starting with the link that arrives. */
@@ -426,8 +430,7 @@ export async function retime(o: Observe, set: 'main' | 'arrival', journeys: read
 export async function probeCheck(o: Observe, ctx: RouteContext, result: RouteResult, film: boolean, webkit: boolean): Promise<RouteResult> {
 	const { route } = ctx;
 	const clock = await span(ctx, 'moved clock', () => o('clock', {}));
-	const prefixes = journeyPrefixes(result.journeys, result.coverage?.elements);
-	const out = judgeProbes(route, await span(ctx, 'probe sequences', () => o('probes', { notify: notifiers(result.journeys), ...(prefixes.length ? { prefixes } : {}) })));
+	const out = judgeProbes(route, await span(ctx, 'probe sequences', () => o('probes', probesRequest(result.journeys, result.coverage?.elements))));
 	const parity = ctx.stages.controls
 		? await span(ctx, 'control parity', () => o('parity', { film: film && Boolean(ctx.stages.motion), webkit }).then((row) => judgeControlParity(route, row))).catch((error: Error): ControlParityResult => {
 				if (error instanceof Unobserved) throw error;
