@@ -1,0 +1,1867 @@
+[
+	{
+		"name": "rectangle-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			}
+		]
+	},
+	{
+		"name": "help-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Help",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "export-image-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Export image...",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "export-image-open-no-file-system",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Export image...",
+					"nth": 0
+				}
+			}
+		],
+		"without": [
+			"showOpenFilePicker",
+			"showSaveFilePicker",
+			"showDirectoryPicker"
+		]
+	},
+	{
+		"name": "diamond-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Diamond",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			}
+		]
+	},
+	{
+		"name": "ellipse-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Ellipse",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			}
+		]
+	},
+	{
+		"name": "labelled-shape-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Text",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 400,
+					"y": 525
+				},
+				"to": {
+					"x": 400,
+					"y": 525
+				}
+			},
+			{
+				"action": "type",
+				"target": {
+					"role": "textbox",
+					"name": "",
+					"nth": 0
+				},
+				"value": "Hi",
+				"delayMs": 0
+			},
+			{
+				"action": "press",
+				"key": "Escape",
+				"target": {
+					"role": "textbox",
+					"name": "",
+					"nth": 0
+				}
+			}
+		],
+		"variants": [
+			{
+				"key": "diamond",
+				"steps": [
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "Diamond",
+							"nth": 0
+						}
+					},
+					{
+						"action": "drag",
+						"from": {
+							"x": 300,
+							"y": 450
+						},
+						"to": {
+							"x": 500,
+							"y": 600
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "Text",
+							"nth": 0
+						}
+					},
+					{
+						"action": "drag",
+						"from": {
+							"x": 400,
+							"y": 525
+						},
+						"to": {
+							"x": 400,
+							"y": 525
+						}
+					},
+					{
+						"action": "type",
+						"target": {
+							"role": "textbox",
+							"name": "",
+							"nth": 0
+						},
+						"value": "Hi",
+						"delayMs": 0
+					},
+					{
+						"action": "press",
+						"key": "Escape",
+						"target": {
+							"role": "textbox",
+							"name": "",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "ellipse",
+				"steps": [
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "Ellipse",
+							"nth": 0
+						}
+					},
+					{
+						"action": "drag",
+						"from": {
+							"x": 300,
+							"y": 450
+						},
+						"to": {
+							"x": 500,
+							"y": 600
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "Text",
+							"nth": 0
+						}
+					},
+					{
+						"action": "drag",
+						"from": {
+							"x": 400,
+							"y": 525
+						},
+						"to": {
+							"x": 400,
+							"y": 525
+						}
+					},
+					{
+						"action": "type",
+						"target": {
+							"role": "textbox",
+							"name": "",
+							"nth": 0
+						},
+						"value": "Hi",
+						"delayMs": 0
+					},
+					{
+						"action": "press",
+						"key": "Escape",
+						"target": {
+							"role": "textbox",
+							"name": "",
+							"nth": 0
+						}
+					}
+				]
+			}
+		]
+	},
+	{
+		"name": "arrow-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Arrow",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			}
+		]
+	},
+	{
+		"name": "line-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Line",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			}
+		]
+	},
+	{
+		"name": "text-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Text",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 500,
+					"y": 400
+				},
+				"to": {
+					"x": 500,
+					"y": 400
+				}
+			},
+			{
+				"action": "type",
+				"target": {
+					"role": "textbox",
+					"name": "",
+					"nth": 0
+				},
+				"value": "Hello",
+				"delayMs": 0
+			},
+			{
+				"action": "press",
+				"key": "Escape",
+				"target": {
+					"role": "textbox",
+					"name": "",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "shapes-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 300
+				},
+				"to": {
+					"x": 400,
+					"y": 400
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Ellipse",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 500,
+					"y": 300
+				},
+				"to": {
+					"x": 600,
+					"y": 400
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Diamond",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 700,
+					"y": 300
+				},
+				"to": {
+					"x": 800,
+					"y": 400
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 250,
+					"y": 250
+				},
+				"to": {
+					"x": 850,
+					"y": 450
+				}
+			}
+		]
+	},
+	{
+		"name": "link-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Add link",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "reset-canvas-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Reset the canvas",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "save-to-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Save to...",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "command-palette-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Command palette",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "find-on-canvas-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Find on canvas",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "scrolled-away",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Hand (panning tool)",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 100,
+					"y": 400
+				},
+				"to": {
+					"x": 1200,
+					"y": 400
+				}
+			}
+		]
+	},
+	{
+		"name": "rectangle-tool-background",
+		"routes": "^/$",
+		"after": {
+			"role": "button",
+			"name": "Rectangle",
+			"nth": 0
+		},
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "#ffc9c9",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "ellipse-tool-background",
+		"routes": "^/$",
+		"after": {
+			"role": "button",
+			"name": "Ellipse",
+			"nth": 0
+		},
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "#ffc9c9",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "rectangle-selected-background",
+		"routes": "^/$",
+		"after": "rectangle-selected",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "#ffc9c9",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "rectangle-selected-background-shades",
+		"routes": "^/$",
+		"after": "rectangle-selected",
+		"open": {
+			"role": "button",
+			"name": "Background",
+			"nth": 0
+		},
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Red — b",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "rectangle-selected-stroke-shades",
+		"routes": "^/$",
+		"after": "rectangle-selected",
+		"open": {
+			"role": "button",
+			"name": "Stroke",
+			"nth": 0
+		},
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Blue — s",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "ellipse-selected-background",
+		"routes": "^/$",
+		"after": "ellipse-selected",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "#ffc9c9",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "shapes-and-arrow-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 300
+				},
+				"to": {
+					"x": 400,
+					"y": 400
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Arrow",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 460,
+					"y": 350
+				},
+				"to": {
+					"x": 620,
+					"y": 350
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 250,
+					"y": 250
+				},
+				"to": {
+					"x": 680,
+					"y": 470
+				}
+			}
+		]
+	},
+	{
+		"name": "shapes-and-text-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 300
+				},
+				"to": {
+					"x": 400,
+					"y": 400
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Text",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 500,
+					"y": 350
+				},
+				"to": {
+					"x": 500,
+					"y": 350
+				}
+			},
+			{
+				"action": "type",
+				"target": {
+					"role": "textbox",
+					"name": "",
+					"nth": 0
+				},
+				"value": "Hello",
+				"delayMs": 0
+			},
+			{
+				"action": "press",
+				"key": "Escape",
+				"target": {
+					"role": "textbox",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 250,
+					"y": 250
+				},
+				"to": {
+					"x": 680,
+					"y": 470
+				}
+			}
+		]
+	},
+	{
+		"name": "canvas-context-menu-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "rightclick",
+				"at": {
+					"x": 700,
+					"y": 300
+				}
+			}
+		]
+	},
+	{
+		"name": "shape-context-menu-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			},
+			{
+				"action": "rightclick",
+				"at": {
+					"x": 300,
+					"y": 525
+				}
+			}
+		],
+		"variants": [
+			{
+				"key": "arrow",
+				"steps": [
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "Arrow",
+							"nth": 0
+						}
+					},
+					{
+						"action": "drag",
+						"from": {
+							"x": 300,
+							"y": 450
+						},
+						"to": {
+							"x": 500,
+							"y": 600
+						}
+					},
+					{
+						"action": "rightclick",
+						"at": {
+							"x": 400,
+							"y": 525
+						}
+					}
+				]
+			},
+			{
+				"key": "line",
+				"steps": [
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "Line",
+							"nth": 0
+						}
+					},
+					{
+						"action": "drag",
+						"from": {
+							"x": 300,
+							"y": 450
+						},
+						"to": {
+							"x": 500,
+							"y": 600
+						}
+					},
+					{
+						"action": "rightclick",
+						"at": {
+							"x": 400,
+							"y": 525
+						}
+					}
+				]
+			},
+			{
+				"key": "text",
+				"steps": [
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "Text",
+							"nth": 0
+						}
+					},
+					{
+						"action": "drag",
+						"from": {
+							"x": 500,
+							"y": 400
+						},
+						"to": {
+							"x": 500,
+							"y": 400
+						}
+					},
+					{
+						"action": "type",
+						"target": {
+							"role": "textbox",
+							"name": "",
+							"nth": 0
+						},
+						"value": "Hello",
+						"delayMs": 0
+					},
+					{
+						"action": "press",
+						"key": "Escape",
+						"target": {
+							"role": "textbox",
+							"name": "",
+							"nth": 0
+						}
+					},
+					{
+						"action": "rightclick",
+						"at": {
+							"x": 515,
+							"y": 400
+						}
+					}
+				]
+			},
+			{
+				"key": "shapes",
+				"steps": [
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "Rectangle",
+							"nth": 0
+						}
+					},
+					{
+						"action": "drag",
+						"from": {
+							"x": 300,
+							"y": 450
+						},
+						"to": {
+							"x": 400,
+							"y": 550
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "Rectangle",
+							"nth": 0
+						}
+					},
+					{
+						"action": "drag",
+						"from": {
+							"x": 500,
+							"y": 450
+						},
+						"to": {
+							"x": 600,
+							"y": 550
+						}
+					},
+					{
+						"action": "drag",
+						"from": {
+							"x": 250,
+							"y": 400
+						},
+						"to": {
+							"x": 650,
+							"y": 600
+						}
+					},
+					{
+						"action": "rightclick",
+						"at": {
+							"x": 300,
+							"y": 500
+						}
+					}
+				]
+			},
+			{
+				"key": "group",
+				"steps": [
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "Rectangle",
+							"nth": 0
+						}
+					},
+					{
+						"action": "drag",
+						"from": {
+							"x": 300,
+							"y": 450
+						},
+						"to": {
+							"x": 400,
+							"y": 550
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "Rectangle",
+							"nth": 0
+						}
+					},
+					{
+						"action": "drag",
+						"from": {
+							"x": 500,
+							"y": 450
+						},
+						"to": {
+							"x": 600,
+							"y": 550
+						}
+					},
+					{
+						"action": "drag",
+						"from": {
+							"x": 250,
+							"y": 400
+						},
+						"to": {
+							"x": 650,
+							"y": 600
+						}
+					},
+					{
+						"action": "press",
+						"key": "ControlOrMeta+g",
+						"target": {
+							"role": "button",
+							"name": "Rectangle",
+							"nth": 0
+						}
+					},
+					{
+						"action": "rightclick",
+						"at": {
+							"x": 300,
+							"y": 500
+						}
+					}
+				]
+			}
+		]
+	},
+	{
+		"name": "phone-selection-open",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Selection",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-freedraw-open",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Draw",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-shapes-open",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-linear-open",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Arrow",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "collab-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Live collaboration...",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "share-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Live collaboration...",
+					"nth": 1
+				}
+			}
+		]
+	},
+	{
+		"name": "library-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Library",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "stickynote-label-editing",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Sticky note",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 600,
+					"y": 400
+				},
+				"to": {
+					"x": 600,
+					"y": 400
+				}
+			}
+		]
+	},
+	{
+		"name": "empty-stickynote-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Sticky note",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 600,
+					"y": 400
+				},
+				"to": {
+					"x": 600,
+					"y": 400
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 900,
+					"y": 650
+				},
+				"to": {
+					"x": 900,
+					"y": 650
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 600,
+					"y": 400
+				},
+				"to": {
+					"x": 600,
+					"y": 400
+				}
+			}
+		]
+	},
+	{
+		"name": "stickynote-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Sticky note",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 600,
+					"y": 400
+				},
+				"to": {
+					"x": 600,
+					"y": 400
+				}
+			},
+			{
+				"action": "type",
+				"target": {
+					"role": "textbox",
+					"name": "",
+					"nth": 0
+				},
+				"value": "Hi",
+				"delayMs": 0
+			},
+			{
+				"action": "press",
+				"key": "Escape",
+				"target": {
+					"role": "textbox",
+					"name": "",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "library-comments-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Library",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "tab",
+					"name": "",
+					"nth": 2
+				}
+			}
+		]
+	},
+	{
+		"name": "library-presentation-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Library",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "tab",
+					"name": "",
+					"nth": 3
+				}
+			}
+		]
+	},
+	{
+		"name": "scene-drawn",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 1000,
+					"y": 200
+				},
+				"to": {
+					"x": 1000,
+					"y": 200
+				}
+			}
+		]
+	},
+	{
+		"name": "open-confirm-open",
+		"routes": "^/$",
+		"after": "scene-drawn",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Open",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-scene-drawn",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 100,
+					"y": 350
+				},
+				"to": {
+					"x": 250,
+					"y": 500
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 200
+				},
+				"to": {
+					"x": 300,
+					"y": 200
+				}
+			}
+		]
+	},
+	{
+		"name": "library-with-selection",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Library",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "stats-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			},
+			{
+				"action": "rightclick",
+				"at": {
+					"x": 900,
+					"y": 200
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Canvas & Shape propertiesOption+/",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "library-item-added",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			},
+			{
+				"action": "rightclick",
+				"at": {
+					"x": 300,
+					"y": 525
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Add to library",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Library",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-shapes-panel",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-linear-panel",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Arrow",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Arrow",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-freedraw-panel",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Draw",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Draw",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-shape-selected",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 100,
+					"y": 350
+				},
+				"to": {
+					"x": 250,
+					"y": 500
+				}
+			}
+		]
+	},
+	{
+		"name": "view-mode",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "press",
+				"key": "Alt+r",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "eyedropper-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "press",
+				"key": "i",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "extra-tool-active",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "More tools",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Bucket fill B",
+					"nth": 0
+				}
+			}
+		],
+		"variants": [
+			{
+				"key": "autoshape",
+				"steps": [
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "More tools",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "menuitem",
+							"name": "Draw to shape Shift+X",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "frame",
+				"steps": [
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "More tools",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "menuitem",
+							"name": "Frame tool F",
+							"nth": 0
+						}
+					}
+				]
+			}
+		]
+	}
+]
