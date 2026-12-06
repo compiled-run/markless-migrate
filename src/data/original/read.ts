@@ -107,7 +107,7 @@ const unpackUse = (u: Use): Use => ({ ...u, ...(u.motion ? { motion: unpackMotio
  * The original's half of control parity on a route, for a check whose stage runs with `settings` on old pages holding
  * `skipTimers`. None, so the stage is observed live as without a dataset, where the dataset lacks the table (one produced
  * before it), could not observe the stage on the route, or observed it under other settings or loops. A use of an engine
- * the producer did not run (WebKit) is observed live; any other use the row lacks is an error.
+ * the producer did not run (WebKit, when it was produced without it) is observed live; any other use the row lacks is an error.
  */
 export function originalParity(dataset: Dataset, route: string, settings: ParitySettings, skipTimers: readonly string[]): OldHalf | undefined {
 	if (!dataset.holds('control_parity')) return undefined;

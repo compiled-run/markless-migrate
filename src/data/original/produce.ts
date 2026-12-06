@@ -77,10 +77,13 @@ export async function writeForcedStates(writer: DatasetWriter, path: string, row
 /** A route's control_parity row: the original's half, or why it could not be observed (a check then observes the stage live, as it would). */
 export type ParityStored = ParityOriginal | { readonly failed: string };
 
-/** The original's half of control parity on the first viewport, as a check's stage asks it with its default settings. */
-export async function observeParity(browser: Browser, env: SideEnv, route: string, viewport: Viewport): Promise<ParityStored> {
+/**
+ * The original's half of control parity on the first viewport, as a check's stage asks it with its default settings; its
+ * pop-up places in WebKit too when `webkit` is given, whether or not a check asks for them (a check without WebKit reads the rest).
+ */
+export async function observeParity(browser: Browser, env: SideEnv, route: string, viewport: Viewport, webkit?: Browser): Promise<ParityStored> {
 	try {
-		return await observeOldParity(browser, env, route, viewport);
+		return await observeOldParity(browser, env, route, viewport, webkit ? { webkit } : {});
 	} catch (error) {
 		return { failed: (error as Error).message.split('\n')[0]!.slice(0, 300) };
 	}
@@ -139,6 +142,8 @@ const journeyRow = (j: Exploration['journeys'][number]) => {
 export interface ProduceRouteOptions {
 	readonly viewports: readonly Viewport[];
 	readonly explore: ExploreOptions;
+	/** WebKit, for control parity's pop-up places there; without it a check asking for them observes those uses live. */
+	readonly webkit?: Browser;
 }
 
 /** One page route's observations of the original, before they are rows. */
@@ -164,7 +169,7 @@ export async function observeOriginal(browser: Browser, env: SideEnv, route: str
 	const held = timers.length ? { ...env, skipTimers: timers } : env;
 	const journeys = await observeJourneys(browser, held, route, options.viewports[0]!, options.explore);
 	// After the journeys, as a check uses controls after its journeys, on pages holding the same loops.
-	const parity = await observeParity(browser, held, route, options.viewports[0]!);
+	const parity = await observeParity(browser, held, route, options.viewports[0]!, options.webkit);
 	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, states, journeys, parity };
 }
 

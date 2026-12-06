@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { chromium, type Browser } from 'playwright';
+import { chromium, webkit, type Browser } from 'playwright';
 import { defaultEnv, LAUNCH } from '../../src/check/browser.ts';
 import { observeControlParity, observeOldParity, paritySettings, type ControlParityOptions } from '../../src/check/control-parity.ts';
 import { judgeControlParity, type ParityRow, type Use } from '../../src/check/control-parity-compare.ts';
@@ -54,21 +54,27 @@ function serve(pages: Record<string, string>): Promise<string> {
 }
 
 let browser: Browser;
+let webkitBrowser: Browser;
 let oldOrigin: string, sameOrigin: string, bugOrigin: string;
 before(async () => {
 	browser = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: [...LAUNCH.ignoreDefaultArgs] });
+	// As a check with --control-webkit launches it, and the producer.
+	webkitBrowser = await webkit.launch();
 	[oldOrigin, sameOrigin, bugOrigin] = await Promise.all([serve({ '/menu': ORIGINAL }), serve({ '/menu': ORIGINAL }), serve({ '/menu': PORT_BUG })]);
 });
 after(async () => {
 	await browser?.close();
+	await webkitBrowser?.close();
 	for (const s of servers) {
 		s.closeAllConnections();
 		s.close();
 	}
 });
 
-// Fewer widths and uses than a site's check, so the test is short; filmed, so the filmed uses and their second runs are read too.
-const OPTIONS: ControlParityOptions = { widths: [1280, 1440], anchorWidths: [1280, 1440], settleMs: 250, maxUses: 3, maxKeys: 4, maxInputs: 2, film: true };
+// Fewer widths and uses than a site's check, so the test is short; filmed, so the filmed uses and their second runs are read
+// too; and with pop-up places in WebKit, as every CI check compares them (--control-webkit), read from the dataset as well.
+const SETTINGS: ControlParityOptions = { widths: [1280, 1440], anchorWidths: [1280, 1440], settleMs: 250, maxUses: 3, maxKeys: 4, maxInputs: 2, film: true };
+const options = (): ControlParityOptions => ({ ...SETTINGS, webkit: webkitBrowser });
 const ROUTE = '/menu';
 const viewport = VIEWPORTS[0]!;
 
@@ -77,11 +83,11 @@ async function recorded(): Promise<{ half: NonNullable<ReturnType<typeof origina
 	const dir = await mkdtemp(join(tmpdir(), 'original-parity-'));
 	const conditions = originalConditions({ oldOrigin, newOrigin: sameOrigin });
 	const writer = new DatasetWriter(dir, { site: 'fixture', originalId: '0'.repeat(64), conditions, versions: (await readLock()).producers, routes: [ROUTE], runner: 'test' });
-	await writeParity(writer, ROUTE, viewport.name, await observeOldParity(browser, defaultEnv(oldOrigin), ROUTE, viewport, OPTIONS));
+	await writeParity(writer, ROUTE, viewport.name, await observeOldParity(browser, defaultEnv(oldOrigin), ROUTE, viewport, options()));
 	await writer.add('routes', ROUTE, ROUTE, { kind: 'page', status: 200, contentType: 'text/html', chain: [] });
 	await writer.close();
 	await commitDataset(dir);
-	const half = originalParity(await openOriginal(dir), ROUTE, paritySettings(viewport, OPTIONS), []);
+	const half = originalParity(await openOriginal(dir), ROUTE, paritySettings(viewport, options()), []);
 	assert.ok(half, 'the dataset holds control parity for the route under these settings');
 	return { half, done: () => rm(dir, { recursive: true, force: true }) };
 }
@@ -98,11 +104,12 @@ test("control parity reading the original's half from its dataset makes the live
 	const { half, done } = await recorded();
 	try {
 		const sides = { old: defaultEnv(oldOrigin), new: defaultEnv(sameOrigin) };
-		const live = await observeControlParity(browser, sides, ROUTE, viewport, OPTIONS);
+		const live = await observeControlParity(browser, sides, ROUTE, viewport, options());
 		const before = served.get(oldOrigin)!.length;
-		const stored = await observeControlParity(browser, sides, ROUTE, viewport, OPTIONS, half);
+		const stored = await observeControlParity(browser, sides, ROUTE, viewport, options(), half);
 		assert.deepEqual(served.get(oldOrigin)!.slice(before), [], 'no request reaches the original');
 		t.diagnostic(`control parity took ${live.ms} ms observing the original, ${stored.ms} ms reading its half`);
+		assert.ok(live.trials.some((t) => t.phase === 'anchor' && t.engine === 'WebKit' && !('leftOut' in t)), 'pop-up places were compared in WebKit');
 		assert.ok(live.trials.some((t) => t.phase === 'use' && t.film) && live.trials.some((t) => t.phase === 'anchor') && live.trials.some((t) => t.phase === 'key') && live.trials.some((t) => t.phase === 'input'), 'every kind of trial ran');
 		assert.deepEqual(shape(stored), shape(live));
 		assert.deepEqual(verdicts(stored), verdicts(live));
@@ -116,9 +123,9 @@ test("a defect seeded on the port is found with the original's half read from it
 	const { half, done } = await recorded();
 	try {
 		const sides = { old: defaultEnv(oldOrigin), new: defaultEnv(bugOrigin) };
-		const live = await observeControlParity(browser, sides, ROUTE, viewport, OPTIONS);
+		const live = await observeControlParity(browser, sides, ROUTE, viewport, options());
 		const before = served.get(oldOrigin)!.length;
-		const stored = await observeControlParity(browser, sides, ROUTE, viewport, OPTIONS, half);
+		const stored = await observeControlParity(browser, sides, ROUTE, viewport, options(), half);
 		assert.deepEqual(served.get(oldOrigin)!.slice(before), [], 'no request reaches the original');
 		const found = verdicts(stored);
 		assert.ok(found.some((f) => f.startsWith('hit target over a control') && f.includes('button "Options"')), found.join('\n'));

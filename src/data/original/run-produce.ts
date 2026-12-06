@@ -1,7 +1,7 @@
 // The `original produce` stage: one shard of the original's dataset, the routes of the buckets it owns, observed on the frozen
 // old site alone and written as rows. Shared layout controls are dealt by the site's one layout survey, as a check deals them.
 import { availableParallelism, hostname } from 'node:os';
-import { chromium, type Browser } from 'playwright';
+import { chromium, webkit, type Browser } from 'playwright';
 import { Relauncher } from '../../convert/relaunch.ts';
 import { defaultEnv, LAUNCH } from '../../check/browser.ts';
 import { layoutOwners, type SurveyRow } from '../../check/layout-survey.ts';
@@ -54,12 +54,21 @@ export async function produceOriginal(options: ProduceOptions): Promise<Part> {
 	// The site-wide survey is written once, by the first shard.
 	if (!options.shard?.index) for (const row of options.survey) await writer.add('layout_survey', keys.route(row.route), undefined, row);
 	const relaunched = await new Relauncher<Browser>(() => chromium.launch({ ...LAUNCH, ignoreDefaultArgs: [...LAUNCH.ignoreDefaultArgs] }), log).start();
+	// WebKit, for control parity's pop-up places there: every check that compares them reads them from the dataset.
+	let webkitBrowser: Browser | undefined;
+	const webkitOf = async (): Promise<Browser> => {
+		if (webkitBrowser?.isConnected()) return webkitBrowser;
+		webkitBrowser = await webkit.launch().catch((error: Error) => {
+			throw new Error(`control parity's pop-up places are recorded in WebKit, which did not start (${error.message.split('\n')[0]}): install it with \`npx playwright install webkit\``);
+		});
+		return webkitBrowser;
+	};
 	const mine = shardRoutes(options.routes, options.shard);
 	let next = 0;
 	const one = async (route: string) => {
 		const started = Date.now();
 		const explore = { ...c.journeys, owner: (signature: string) => owners.get(signature.split(' > ')[0]!), serves: (path: string) => isSwitched([route, ...c.switched], path) };
-		const got = await relaunched.retried(route, (browser) => observeOriginal(browser, env, route, { viewports: c.viewports, explore }), async () => {}).catch((error: Error) => ({ failed: failure(error) }));
+		const got = await relaunched.retried(route, async (browser) => observeOriginal(browser, env, route, { viewports: c.viewports, explore, webkit: await webkitOf() }), async () => {}).catch((error: Error) => ({ failed: failure(error) }));
 		let row: RouteRow | FailedRoute;
 		if ('value' in got) row = await writeObserved(writer, route, got.value);
 		else {
@@ -69,6 +78,7 @@ export async function produceOriginal(options: ProduceOptions): Promise<Part> {
 		log(`${route} ${'failed' in row ? `not observed: ${row.failed}` : `${row.kind}${row.live ? ` (live: ${Object.keys(row.live).join(', ')})` : ''}`} in ${((Date.now() - started) / 1000).toFixed(0)} s`);
 	};
 	try {
+		await webkitOf();
 		await Promise.all(
 			Array.from({ length: Math.max(1, Math.min(options.concurrency ?? Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2))), mine.length)) }, async () => {
 				while (next < mine.length) await one(mine[next++]!);
@@ -77,5 +87,6 @@ export async function produceOriginal(options: ProduceOptions): Promise<Part> {
 		return await writer.close();
 	} finally {
 		await relaunched.close();
+		await webkitBrowser?.close();
 	}
 }
