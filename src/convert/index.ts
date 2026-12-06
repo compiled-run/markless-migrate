@@ -20,6 +20,7 @@ import { capturePhoneSwitchLayers, captureRouteReveals, incompleteCapture, openD
 import { captureChoices, copyBinding, markChosenHref, optionsShown, scrollBinding, type Choice } from './choices.ts';
 import { parseFragment, serialize } from 'parse5';
 import { captureDeclaredStates, readDeclaredStates, statesOn, type CapturedState } from './declared-states.ts';
+import { valueBinding } from './pointer-values.ts';
 import { captureDeclaredLists, listsOn, ListPlan, readDeclaredLists, type CapturedList } from './declared-lists.ts';
 import { captureInserted, insertedOwners, insideChange, markInserted, popoverChanges, type InsideChange, type PopoverMark } from './inserted.ts';
 import { parse as parseCss } from 'yuku-css';
@@ -2578,7 +2579,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 				bind: (x) => {
 					const was = templatePorts.routes;
 					templatePorts.routes = [route];
-					const binding = mergeBindings(mergeBindings(bindParts(x, templatePorts, true), kids.get(x)), lists.within(route)(x));
+					const binding = mergeBindings(mergeBindings(mergeBindings(bindParts(x, templatePorts, true), kids.get(x)), lists.within(route)(x)), valueBinding(x));
 					templatePorts.routes = was;
 					const id = insideChange(x);
 					if (id === undefined) return binding;
@@ -2883,7 +2884,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		// A copy control's text rides in the page's HTML as the old page's props did (an attribute: template content must be literal).
 		const copied = Object.entries(p.clipboard).map(([key, text]) => `<template data-mm-clipboard=${lit(key)} data-mm-text={${lit(text)}}${p.copyLabels[key] !== undefined ? ` data-mm-label=${lit(p.copyLabels[key]!)}` : ''}></template>`).join('') + Object.entries(p.downloads).map(([key, file]) => { const { name, type, text } = JSON.parse(file) as { name: string; type: string; text: string }; return `<template data-mm-download=${lit(key)} data-mm-name=${lit(name)} data-mm-type=${lit(type)} data-mm-text={${lit(text)}}></template>`; }).join('');
 		// What a declared state added at the end of the old body, shown while the state holds.
-		for (const l of declaredStates.layersOf(route)) after.push({ markup: `@if (${l.when}) { <>${emitChildren(parseFragment(l.html) as unknown as Element, { declarations, bind: (x) => mergeBindings(bindParts(x, usedPorts), lists.within(route)(x)), dropped: noteDropped })}</> }` });
+		for (const l of declaredStates.layersOf(route)) after.push({ markup: `@if (${l.when}) { <>${emitChildren(parseFragment(l.html) as unknown as Element, { declarations, bind: (x) => mergeBindings(mergeBindings(bindParts(x, usedPorts), lists.within(route)(x)), valueBinding(x)), dropped: noteDropped })}</> }` });
 		after.push(...pageLayers.map((n) => ({ markup: `<${n} />`, layer: n })), ...p.siteLayers.map((c) => ({ markup: `<${layersName(c)} />` })), { markup: copied });
 		const list = byFile.get(file) ?? [];
 		list.push({ route, search: url.search, markup: pageMarkup(rootMarkup, leading, after), root: rootMarkup, ...(plannedRoot !== undefined ? { planned: plannedRoot } : {}), leading, after, parts, declarations, layers: pageLayers });

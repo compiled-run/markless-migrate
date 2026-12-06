@@ -202,18 +202,42 @@ const gpuCount: Part = {
 	},
 };
 
-// examples/radix/drawer-demo.tsx: the daily goal steps by 10 between 200 and 400, each button disabled at its end.
+// examples/radix/drawer-demo.tsx and drawer-rtl.tsx: the daily goal steps by 10 between 200 and 400, each button disabled
+// at its end. The buttons are told by their Minus and Plus icons (the RTL demo translates their labels), and the goal is
+// written with goal.toLocaleString(locale) in the preview's language (Arabic-Indic digits in Arabic, ar-EG).
+const STEP_ICONS: Readonly<Record<string, number>> = { 'lucide-minus': -10, 'lucide-plus': 10 };
+const stepOf = (button: Element): number | undefined => {
+	const icon = button.querySelector('svg');
+	for (const c of icon?.classList ?? []) if (c in STEP_ICONS) return STEP_ICONS[c];
+	return { Decrease: -10, Increase: 10 }[button.querySelector('.sr-only')?.textContent ?? ''];
+};
+const GOAL_LOCALES: Readonly<Record<string, string>> = { ar: 'ar-EG', he: 'he-IL' };
+// A number written with toLocaleString(locale): each of its digits read by the digit that locale writes.
+function readLocaleNumber(text: string, locale: string): number | undefined {
+	const format = new Intl.NumberFormat(locale);
+	const digits = new Map(Array.from({ length: 10 }, (_, d) => [format.format(d), String(d)] as const));
+	let out = '';
+	for (const ch of text.trim()) {
+		const d = digits.get(ch) ?? (ch >= '0' && ch <= '9' ? ch : undefined);
+		if (d === undefined) return undefined;
+		out += d;
+	}
+	return out ? Number(out) : undefined;
+}
 const drawerGoal: Part = {
 	click(target) {
 		const button = target.closest('[data-slot="drawer-content"] button');
-		const step = { Decrease: -10, Increase: 10 }[button?.querySelector('.sr-only')?.textContent ?? ''];
+		const step = button ? stepOf(button) : undefined;
 		if (!button || step === undefined) return false;
 		const row = button.parentElement!;
-		const shown = [...row.querySelectorAll('div')].find((d) => /^\d+$/.test(d.textContent?.trim() ?? '') && !d.querySelector('div'));
-		if (!shown) return false;
-		const goal = Math.max(200, Math.min(400, Number(shown.textContent) + step));
-		writeText(shown, String(goal));
-		for (const b of row.querySelectorAll<HTMLButtonElement>(':scope > button')) b.disabled = (b.querySelector('.sr-only')?.textContent === 'Decrease' && goal <= 200) || (b.querySelector('.sr-only')?.textContent === 'Increase' && goal >= 400);
+		// The RTL preview marks the example and the layers it opens with its language (rtlPreview); drawer-rtl.tsx's table names the locale.
+		const locale = GOAL_LOCALES[button.closest('[data-lang]')?.getAttribute('data-lang') ?? ''] ?? 'en-US';
+		const shown = [...row.querySelectorAll('div')].find((d) => !d.querySelector('div') && readLocaleNumber(d.textContent ?? '', locale) !== undefined);
+		const now = shown && readLocaleNumber(shown.textContent ?? '', locale);
+		if (!shown || now === undefined) return false;
+		const goal = Math.max(200, Math.min(400, now + step));
+		writeText(shown, goal.toLocaleString(locale));
+		for (const b of row.querySelectorAll<HTMLButtonElement>(':scope > button')) b.disabled = (stepOf(b) === -10 && goal <= 200) || (stepOf(b) === 10 && goal >= 400);
 		return true;
 	},
 };

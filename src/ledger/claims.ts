@@ -4,6 +4,7 @@ import { register } from 'node:module';
 import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Window } from 'happy-dom';
+import { VIEWPORTS } from '../check/types.ts';
 
 /** What answered an event dispatched on an element of the port. */
 export type Answer =
@@ -217,7 +218,28 @@ export class Sandbox {
 	}
 
 	/** Who answers `kind` on `target`: a Markless handler on it or around it, else the first part that takes it. */
+	/**
+	 * Whether a part or handler answers `kind` on the element. One inside markup the port shows at some widths only (a phone
+	 * copy, `data-mm-media`) is tried at the first of check's viewports where that markup shows, as a visitor meets it.
+	 */
 	async answer(target: Element, kind: string, registry: string | undefined, options: { readonly library?: boolean; readonly changes?: boolean } = {}): Promise<Answer> {
+		const media = target.closest('[data-mm-media]')?.getAttribute('data-mm-media');
+		if (!media) return this.answerHere(target, kind, registry, options);
+		const before = { width: this.window.innerWidth, height: this.window.innerHeight };
+		const shows = (width: number) => {
+			this.window.happyDOM.setViewport({ width });
+			return this.window.matchMedia(media).matches;
+		};
+		const width = VIEWPORTS.map((v) => v.width).find(shows);
+		this.window.happyDOM.setViewport(width === undefined ? before : { width });
+		try {
+			return await this.answerHere(target, kind, registry, options);
+		} finally {
+			this.window.happyDOM.setViewport(before);
+		}
+	}
+
+	private async answerHere(target: Element, kind: string, registry: string | undefined, options: { readonly library?: boolean; readonly changes?: boolean }): Promise<Answer> {
 		const own = target.closest(`[data-mm-ledger-on~="${kind}"]`);
 		if (own) return { by: 'markless', where: own.getAttribute('data-mm-ledger') ?? '' };
 		// A value a part changes reaches the page's Markless handler as the part's own event, on the control or close around it.

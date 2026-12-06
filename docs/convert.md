@@ -109,6 +109,17 @@ app's tool palette, a segmented control without `role="group"`). Every button fo
 at load, is recorded as one single-choice group. A control that unpresses another which then cannot bring the page
 back still fails the capture.
 
+One tap on a choice may also open something beside it (a phone toolbar's tool button that chooses the tool and opens
+its popover). Each choice is tapped once more while chosen: when it stays chosen and the page then holds fewer elements,
+what the second tap took away is a state of its own, not the choice's. The choice is written as it stays (what the
+page as loaded shows for the choice chosen at load, so no popover paints on the first load), and what the tap opened
+in a `state(false)` beside the group's: a tap on a choice that is not chosen chooses it and opens it, a tap on the
+chosen one opens or closes it, choosing another closes it, and what else reads the choice (a welcome screen shown
+with the tool) reads the choice alone. The library's own dismissal (an outside tap, Escape) is a part's: it dispatches
+`mmopened` with `detail: false` on the control, which closes what that control opened while it stays chosen, and
+`mmset` choosing another control closes it too. The capture closes what the chosen control opened before it compares
+the group's states with the page, and again once it is done: one more tap per choice and two per group.
+
 What using a control changes elsewhere on the page is recorded for each state too: an element's attributes and text,
 and the children a state adds, removes or replaces (the properties panel a drawing tool shows in a container that is
 empty at load). The children such an element loaded with stay the page's own, each rendered in the states that hold
@@ -140,8 +151,30 @@ accessible name and occurrence, replayed by check's own code), or a `drag` in vi
 A context menu is reached with `rightclick`: on a control (`{ "action": "rightclick", "target": { ... } }`, check's
 step), or at a point in the same viewport pixels for a canvas (`{ "action": "rightclick", "at": { "x": 600, "y": 400 } }`).
 The menu it opens is captured like any other added markup: in place where it mounted, or after the page root when
-portaled to the body. Its position is captured as the old page set it for that click (an inline `top` and `left`);
-the port's part places it at the pointer of each right click.
+portaled to the body. Where such a menu shows usually comes from the pointer (an inline `top` and `left` the old
+page set from the click), so a state whose own steps right-click is captured twice: once as declared, and once more on
+a fresh load with each right click moved 24 px on both axes toward the viewport's centre (a right click on a control
+lands up to 24 px from its centre, at most a quarter of its size, so it stays on the control). Every inline style declaration of what the state changed whose value
+differs between the two captures (in markup it inserted in place, in what it added to the body, or on an element it
+restyled) is written as a `state()` of the page, starting at the first capture's value, and the element's `style`
+reads it (`style={"top: " + ds0v0 + "; left: " + ds0v1 + ";"}`). The part sets those values in the same `mmstate`
+event that turns the state on, so Markless inserts the menu where it belongs and its first frame paints there, with
+no observer moving it after:
+
+```js
+canvas.addEventListener('contextmenu', (event) => {
+	event.preventDefault();
+	event.target.dispatchEvent(new CustomEvent('mmstate', { bubbles: true, detail: { name: 'canvas-menu', on: true, values: { top: event.clientY, left: event.clientX } } }));
+});
+```
+
+A value is named by its CSS property (`top`, `left`; a property that varies on a second element of the state is
+`top-2`, and so on, in document order). A number is taken as pixels where the captured value was in pixels; any other
+value is a string of CSS (`'calc(100% - 12px)'`). A value the event leaves out keeps the one it had; an event with
+`values` and no `on` moves the state's markup without turning it on or off. A part that sends no values shows the
+markup where the old page put it for the declared click. When the second capture differs otherwise (other markup,
+other elements changed, other properties in a style) or a step of it fails, what the state changed is written with
+its values as captured, and convert logs why. The second capture costs one more page load per such state.
 `routes` is a pattern over the route; a state without it is declared on every route. Convert loads the route, replays
 the steps and compares the page with how it loaded, as it does for a control's states: an element whose attributes or
 text the state changed binds them to the state, and children the state added are written where they mounted, shown
@@ -317,7 +350,13 @@ rows (or groups) replaced by a keyed `@for` over a `state()` of the page:
 ```
 
 The row is the first row shown that holds an element for every field, and the group the first group, both with the
-old page's markup; what is not a field stays as captured. A list whose rows the old page shows at load (no `after`, no
+old page's markup; what is not a field stays as captured. A container the page itself fills with children of its own
+beside the rows (an editor root holding canvases and a layer of controls, the script adding one tag per item in view
+after them) keeps those children as the page writes them, each in its place, and only the rows become the `@for`,
+where the capture showed them: before, between or after the container's own children. Rows the page writes there
+itself are the `@for`'s. Which children are rows is the `row` selector (or the group's `element`) matched in the page's
+markup; the declaration is the same as for any list. A container whose own markup holds nothing but rows is written
+as captured. A list whose rows the old page shows at load (no `after`, no
 `steps`) starts with those rows as its items, keyed by the field `key` names (their order otherwise); any other list
 starts empty. A part supplies the items by dispatching `mmlist` from inside the page root, in the order to show:
 `el.dispatchEvent(new CustomEvent('mmlist', { bubbles: true, detail: { name: 'palette-results', items: [{ key: 'rect',

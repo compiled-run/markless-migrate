@@ -34,19 +34,26 @@ interface ReportRoute {
 	readonly reused?: { readonly checkedAt: string };
 }
 
+export const MAX_SHARDS = 256;
+// A shard's estimated time may fill this share of its step's limit: runners differ in speed by about 1.6 times.
+export const FIT_SHARE = 0.6;
+
 /**
- * The targets in `n` shards. With `costs` (each route's time in an earlier run), the longest route goes first to the shard with
+ * The targets in `wanted` shards, or more when the routes' estimated time would leave one past `fitMs`. With `costs` (each route's time in an earlier run), the longest route goes first to the shard with
  * the least time so far, so no runner is left with the slow pages; a route the earlier run did not time counts as its median.
  * Without, routes are dealt in turn, so pages from one section (and their cost) spread over every runner.
  */
-export function split(targets: Targets, n: number, costs?: ReadonlyMap<string, number>): Targets[] {
-	const shards = Array.from({ length: n }, () => ({ routes: [] as string[], endpoints: [] as string[], redirects: [] as string[], unchecked: [] as unknown[] }));
+export function split(targets: Targets, wanted: number, costs?: ReadonlyMap<string, number>, fitMs?: number): Targets[] {
 	const known = targets.routes.map((r) => costs?.get(r)).filter((ms): ms is number => ms !== undefined).sort((x, y) => x - y);
 	// Times for under a quarter of the routes (another site's report, or a run of a few) would pack by guesses; full runs stopped
 	// at the step cap time about half of shadcn's 605.
-	if (known.length && known.length * 4 >= targets.routes.length) {
-		const median = known[known.length >> 1]!;
-		const cost = (r: string) => costs!.get(r) ?? median;
+	const trusted = known.length > 0 && known.length * 4 >= targets.routes.length;
+	const median = trusted ? known[known.length >> 1]! : 0;
+	const cost = (r: string) => costs?.get(r) ?? median;
+	const total = trusted ? targets.routes.reduce((sum, r) => sum + cost(r), 0) : 0;
+	const n = Math.min(MAX_SHARDS, Math.max(wanted, fitMs && total ? Math.ceil(total / fitMs) : 0));
+	const shards = Array.from({ length: n }, () => ({ routes: [] as string[], endpoints: [] as string[], redirects: [] as string[], unchecked: [] as unknown[] }));
+	if (trusted) {
 		const load = new Array<number>(n).fill(0);
 		for (const r of [...targets.routes].sort((x, y) => cost(y) - cost(x) || (x < y ? -1 : 1))) {
 			const at = load.indexOf(Math.min(...load));
@@ -453,7 +460,11 @@ async function main(): Promise<void> {
 		const at = process.argv.indexOf('--slice-over');
 		const over = at > 0 ? Number(process.argv[at + 1]) : undefined;
 		if (at > 0 && !(over! > 0)) throw new Error(`split: --slice-over takes the seconds a route may take, got ${process.argv[at + 1]}`);
-		const files = process.argv.slice(6).filter((_, i) => at < 0 || (i + 6 !== at && i + 6 !== at + 1));
+		const fitAt = process.argv.indexOf('--fit');
+		const fit = fitAt > 0 ? Number(process.argv[fitAt + 1]) : undefined;
+		if (fitAt > 0 && !(fit! > 0)) throw new Error(`split: --fit takes the seconds a shard's check step may take, got ${process.argv[fitAt + 1]}`);
+		const flags = new Set([at, at + 1, fitAt, fitAt + 1].filter((i) => i > 0));
+		const files = process.argv.slice(6).filter((_, i) => !flags.has(i + 6));
 		const earlier = (await Promise.all(files.map((f) => readReport(f).then((r) => r.routes ?? [], () => [] as ReportRoute[])))).filter((r) => r.length);
 		const costs = earlier.length ? costsOf(...earlier) : undefined;
 		// Slicing reads each route's newest record, newest run first.
@@ -462,7 +473,8 @@ async function main(): Promise<void> {
 		const targets = JSON.parse(await readFile(a, 'utf8')) as Targets;
 		const { kept, sliced } = over ? sliceLong(targets, estimatesOf(newest), over * 1000) : { kept: targets, sliced: [] };
 		// A shard left with no routes once the long ones are sliced out checks nothing: its endpoints and redirects go to the first one with routes.
-		const dealt = split(kept, Number(b), costs);
+		const dealt = split(kept, Number(b), costs, fit ? fit * 1000 * FIT_SHARE : undefined);
+		if (dealt.length > Number(b)) console.error(`${dealt.length} shards, not ${b}: with ${b}, the routes' estimated times would leave a shard past ${FIT_SHARE * 100}% of its ${fit} s step`);
 		const shards = dealt.filter((s) => s.routes.length);
 		if (shards.length) shards[0] = { ...shards[0]!, endpoints: [...new Set(dealt.flatMap((s) => s.endpoints ?? []))], redirects: [...new Set(dealt.flatMap((s) => s.redirects ?? []))] } as Targets;
 		if (costs?.size) console.error(`shards packed by ${costs.size} routes' times in ${earlier.length} earlier runs`);
