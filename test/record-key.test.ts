@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { analyze } from 'yuku/analyzer';
 import { expectedStatus, unexpectedStatus } from '../src/check/expected-status.ts';
 import { resolveSpecifier, ROOT } from '../src/code-closure.ts';
+import { declarationClosure, type ParsedFiles } from '../src/declaration-closure.ts';
 import { HANDLES, INDEX, recordingFacts, STORE } from '../src/convert/record-facts.ts';
 import { FORMAT, givenDigest, oldPageSource, OPTIONS_READ, pageKey, pageStatus, readVisits, RECORDING_VERSION, recordDirKey, RecordDirs, recordingVersions, UNKEYED_INPUTS, VISITS, type KindVersion } from '../src/convert/record-key.ts';
 
@@ -189,6 +190,24 @@ test('without an old site id, no recording is read back', async () => {
 	} finally {
 		process.env.MIGRATE_ORIGINAL_ID = 'test-original';
 	}
+});
+
+test("each kind's closure, read from the files the kinds before it read, is the one it reads alone, and its version holds that closure's files and units", async () => {
+	const facts = recordingFacts();
+	const kinds = [...facts.kinds].sort(([a], [b]) => (a < b ? -1 : 1));
+	const entriesOf = (k: (typeof kinds)[number][1]) => [...k.entries.map((e) => ({ file: e.file, names: [e.name] })), { file: INDEX, names: k.names }];
+	const parsed: ParsedFiles = new Map();
+	const versions = await recordingVersions();
+	assert.deepEqual(Object.keys(versions).sort(), kinds.map(([kind]) => kind));
+	for (const [kind, k] of kinds) {
+		const shared = await declarationClosure(entriesOf(k), parsed);
+		const alone = await declarationClosure(entriesOf(k));
+		assert.deepEqual(shared, alone, kind);
+		const v = versions[kind]!;
+		assert.deepEqual(v.files, [...new Set([...alone.statements.map((st) => relative(ROOT, st.file)), ...alone.files.map((f) => relative(ROOT, f))])].sort(), kind);
+		assert.deepEqual(v.units, [...alone.units, ...k.statements.map((st) => `${relative(ROOT, INDEX)}:${st.start} (orchestration)`)].sort(), kind);
+	}
+	assert.deepEqual(await recordingVersions(), versions, 'read again, every kind has the same version, files, units, env, state and problems');
 });
 
 // A convert of two kinds, a and b, over a small module graph: one file per sort of edge the key must follow.

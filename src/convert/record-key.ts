@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { ROOT } from '../code-closure.ts';
-import { declarationClosure, type DeclarationClosure } from '../declaration-closure.ts';
+import { declarationClosure, type DeclarationClosure, type ParsedFiles } from '../declaration-closure.ts';
 import { INDEX, recordingFacts, STORE, type RecordingFacts } from './record-facts.ts';
 import { ClosureProject, SpanIndex, type Span } from './record-reads.ts';
 
@@ -96,9 +96,12 @@ export async function recordingVersions(app?: string, facts: RecordingFacts = re
 	const inputParts: [string, string | Uint8Array][] = [];
 	for (const p of inputs) inputParts.push([`input ${p}`, app ? await readFile(join(app, p)).catch(() => '\0absent') : '\0no app']);
 	const kinds = [...facts.kinds].sort(([a], [b]) => (a < b ? -1 : 1));
-	// One at a time: each closure parses its whole graph, and twelve at once held 700 MB of syntax trees.
+	// One at a time, each file read once for all of them and kept only as what a closure needs of it (twelve closures at once,
+	// each parsing its whole graph and keeping the trees, held 700 MB of syntax trees; one after another they parsed 14.5 MB of source for 1.7 MB).
+	const parsed: ParsedFiles = new Map();
 	const closures: DeclarationClosure[] = [];
-	for (const [, k] of kinds) closures.push(await declarationClosure([...k.entries.map((e) => ({ file: e.file, names: [e.name] })), { file: INDEX, names: k.names }]));
+	for (const [, k] of kinds) closures.push(await declarationClosure([...k.entries.map((e) => ({ file: e.file, names: [e.name] })), { file: INDEX, names: k.names }], parsed));
+	parsed.clear();
 	const project = new ClosureProject(new Set([INDEX, ...closures.flatMap((c) => c.statements.map((st) => st.file))]));
 	const spansOf = kinds.map(([, k], i): Span[] => [...(closures[i]?.statements ?? []), ...k.statements.map((st) => ({ file: INDEX, ...st }))]);
 	const recording = new SpanIndex(spansOf.flat());
