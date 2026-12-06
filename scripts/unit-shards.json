@@ -260,6 +260,7 @@
 		"test/retime-fresh.test.ts": {"shard":3,"seconds":1},
 		"test/reveal-capture-incomplete.test.ts": {"shard":4,"seconds":10},
 		"test/reveal-copy-label.test.ts": {"shard":5,"seconds":2},
+		"test/reveal-copy-shown.test.ts": {"shard":5,"seconds":2},
 		"test/reveal-download.test.ts": {"shard":4,"seconds":1},
 		"test/reveal-every-page.test.ts": {"shard":3,"seconds":3},
 		"test/reveal-inner-tooltip.test.ts": {"shard":1,"seconds":2},

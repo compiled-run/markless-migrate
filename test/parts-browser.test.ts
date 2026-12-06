@@ -1249,6 +1249,16 @@ test('shadcn-ui site: a copy control whose label followed the copy on the old pa
 	await page.close();
 });
 
+test('shadcn-ui site: a copy button that copied the code it sits by on the old page copies the code shown there now, once a file tree has chosen another file', async () => {
+	const icon = '<svg width="24" height="24"><rect></rect><path d="M4 16"></path></svg>';
+	const page = await open(`<figure><figcaption><button data-slot="button" type="button">${icon}</button></figcaption><div><pre hidden><code>first file</code></pre><pre><code>second file</code></pre></div></figure><template data-mm-clipboard="button|button|#0" data-mm-text="first file" data-mm-from="2 code 0"></template>`, ['site']);
+	await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (t: string) => ((window as unknown as { copied: string }).copied = t, Promise.resolve()), write: () => Promise.reject(new Error('no')) } }));
+	await page.locator('button').click();
+	await page.waitForTimeout(100);
+	assert.equal(await page.evaluate(() => (window as unknown as { copied?: string }).copied), 'second file');
+	await page.close();
+});
+
 test('shadcn-ui site: a copy button pressed with Enter keeps focus when the clipboard API refuses and the copy falls back to a selection', async () => {
 	const icon = '<svg width="24" height="24"><rect></rect><path d="M4 16"></path></svg>';
 	const page = await open(`<button data-slot="code-block-copy-button" type="button" aria-label="Copy">${icon}</button><template data-mm-clipboard="button|code-block-copy-button|#0" data-mm-text="code"></template>`, ['site']);
