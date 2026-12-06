@@ -3136,6 +3136,62 @@ test("a plain control whose layer at the phone's width is a Radix sheet opens it
 	await page.close();
 });
 
+// As convert renders shadcn's Drawer (vaul 1.1.2): the overlay and the content, a bottom drawer 400px tall.
+const drawerLayer = (snap = 'false') => `<div data-mm-layer="drawer" hidden data-slot="drawer-overlay" data-vaul-overlay data-state="closed" style="position:fixed;inset:0;background:rgba(0,0,0,.5)"></div>
+	<div data-mm-layer="drawer" hidden role="dialog" id="drawer" data-slot="drawer-content" data-vaul-drawer data-vaul-drawer-direction="bottom" data-vaul-snap-points="${snap}" data-state="closed" tabindex="-1" style="position:fixed;left:0;right:0;bottom:0;height:400px;background:#fff"><p style="padding:40px">Move goal</p><button>Submit</button></div>`;
+const drawerPage = (snap?: string) => open(`<main style="padding:40px"><button data-slot="drawer-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="drawer" data-state="closed">Open Drawer</button></main>${drawerLayer(snap)}`, ['radix/dialog']);
+/** Drags from the drawer's top edge by `dy`, in `moves` moves `gap` ms apart; resolves with the drawer's top midway and after release. */
+async function dragDrawer(page: Page, dy: number, gap: number, moves = 10): Promise<{ mid: number; open: string | null }> {
+	const box = (await page.locator('#drawer').boundingBox())!;
+	const x = box.x + 100;
+	await page.mouse.move(x, box.y + 20);
+	await page.mouse.down();
+	let mid = 0;
+	for (let i = 1; i <= moves; i++) {
+		await page.mouse.move(x, box.y + 20 + (dy * i) / moves);
+		if (gap) await page.waitForTimeout(gap);
+		if (i === moves / 2) mid = Math.round((await page.locator('#drawer').boundingBox())!.y - box.y);
+	}
+	await page.mouse.up();
+	// vaul's spring back takes 0.5 s.
+	await page.waitForTimeout(600);
+	return { mid, open: await page.locator('#drawer').getAttribute('data-state') };
+}
+
+test("a vaul drawer follows a drag in its direction and closes past a quarter of its height; a short drag springs it back and an upward one does not move it, as vaul's onDrag and onRelease do", async () => {
+	const page = await drawerPage();
+	await page.getByText('Open Drawer').click();
+	// vaul lets a vertical drawer scroll instead of drag for 500 ms after it opens.
+	await page.waitForTimeout(550);
+	const short = await dragDrawer(page, 60, 30);
+	assert.equal(short.mid, 30, 'the drawer is under the pointer while it drags');
+	assert.equal(short.open, 'open', 'a slow drag of 60px, under a quarter of 400px, leaves it open');
+	assert.match(await page.locator('#drawer').evaluate((el) => el.style.transform), /translate3d\(0(px)?, 0(px)?, 0(px)?\)/, 'and springs it back');
+	const up = await dragDrawer(page, -60, 30);
+	assert.equal(up.mid, 0, 'an upward drag from rest is left to scrolling, as vaul\'s shouldDrag refuses it');
+	assert.equal(up.open, 'open');
+	const long = await dragDrawer(page, 160, 30);
+	assert.ok(long.mid > 70 && long.mid <= 80, `midway it is 80px down (${long.mid})`);
+	assert.equal(long.open, 'closed', 'released 160px down, past 100px, it closes');
+	assert.equal(await page.getByText('Open Drawer').getAttribute('aria-expanded'), 'false');
+	await page.getByText('Open Drawer').click();
+	assert.equal(await page.locator('#drawer').evaluate((el) => el.style.transform), '', 'opened again, it starts where it rests');
+	await page.waitForTimeout(550);
+	const flick = await dragDrawer(page, 90, 0, 3);
+	assert.equal(flick.open, 'closed', 'a fast flick (over 0.4 px/ms) closes it however short');
+	await page.close();
+});
+
+test('a vaul drawer with snap points is not dragged by the port, which leaves snapping to its own CSS', async () => {
+	const page = await drawerPage('true');
+	await page.getByText('Open Drawer').click();
+	await page.waitForTimeout(550);
+	const drag = await dragDrawer(page, 160, 30);
+	assert.equal(drag.mid, 0);
+	assert.equal(drag.open, 'open');
+	await page.close();
+});
+
 test("shadcn-ui site: the RTL drawer demo's goal steps too, its buttons told by their Minus and Plus icons and the goal written in the preview's language (Arabic-Indic digits, as drawer-rtl.tsx's ar-EG writes them)", async () => {
 	const icon = (name: string) => `<svg class="lucide lucide-${name}" viewBox="0 0 24 24"></svg>`;
 	// The harness serves its page without a charset: its Arabic is written as character references.
