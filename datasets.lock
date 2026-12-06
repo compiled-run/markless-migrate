@@ -36,6 +36,10 @@
 		"forced_states": {
 			"version": 3,
 			"closure": "1Q4_qvRAwSbHplYsCljwch"
+		},
+		"control_parity": {
+			"version": 1,
+			"closure": "2h43fbgp8hRkF4106X0ga8"
 		}
 	}
 }

@@ -370,9 +370,10 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           Writes .migrate/report.json and .migrate/report.html; --open opens the HTML report. Every
           observation the check makes (each page load, replay, probe and parity reading, as rows, their
           screenshots kept once by content) goes to .migrate/observations/, or --observations <dir>.
-          --original <dir> reads the old side's loads and journeys from the original's dataset (original
-          produce) instead of observing them; timing is still measured live on both sides, in pairs. A
-          route the dataset lacks is observed live and listed in .migrate/dataset-missed.json.
+          --original <dir> reads the old side's loads, journeys, forced states and control parity uses
+          from the original's dataset (original produce) instead of observing them; timing is still
+          measured live on both sides, in pairs. A route the dataset lacks is observed live and listed in
+          .migrate/dataset-missed.json; a stage whose table the dataset lacks is observed live.
           Pages load with a fixed clock, seeded randomness, a fixed timezone and locale, and trackers
           blocked. --source scans the old app's code for what varies and which handlers write.
           --data record saves what OLD fetched per route in .migrate/data/; --data replay serves it to

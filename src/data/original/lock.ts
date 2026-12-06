@@ -23,6 +23,7 @@ export const PRODUCERS: Readonly<Record<Table, readonly { readonly file: string;
 	journeys: [{ file: here('produce.ts'), names: ['observeJourneys', 'writeRoute'] }],
 	replays: [{ file: here('produce.ts'), names: ['observeJourneys', 'writeRoute'] }],
 	forced_states: [{ file: here('produce.ts'), names: ['observeForcedStates', 'writeForcedStates'] }],
+	control_parity: [{ file: here('produce.ts'), names: ['observeParity', 'writeParity'] }],
 };
 
 // The old server runs the request recorder when its start command preloads it; what it records is part of every row.

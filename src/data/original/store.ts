@@ -135,9 +135,11 @@ export class Dataset {
 	readonly dir: string;
 	readonly manifest: Manifest;
 	readonly #loaded = new Map<string, Map<string, Row[]>>();
-	private constructor(dir: string, manifest: Manifest) {
+	readonly #versions: ProducerVersions;
+	private constructor(dir: string, manifest: Manifest, versions: ProducerVersions) {
 		this.dir = dir;
 		this.manifest = manifest;
+		this.#versions = versions;
 	}
 
 	/** Opens the dataset in `dir`, refusing one of another original, other conditions or other producer versions than expected. */
@@ -153,11 +155,16 @@ export class Dataset {
 			const want = expect.versions[t];
 			if (!has || has.producerVersion !== want.version) throw new Error(`${dir} holds ${t} of producer version ${has?.producerVersion ?? 'none'}; this checker reads version ${want.version} (datasets.lock)`);
 		}
-		return new Dataset(dir, manifest);
+		return new Dataset(dir, manifest, expect.versions);
 	}
 
 	has(route: string): boolean {
 		return this.manifest.routes.includes(route);
+	}
+
+	/** Whether the dataset holds `table` at the producer version the reader reads: a table it lacks (OPTIONAL_TABLES) is observed live. */
+	holds(table: Table): boolean {
+		return this.manifest.tables[table]?.producerVersion === this.#versions[table].version;
 	}
 
 	#file(table: Table, bucket: number | undefined): Map<string, Row[]> {
@@ -222,10 +229,11 @@ export function filesFor(manifest: Manifest, routes: readonly string[]): string[
 	const files: string[] = ['manifest.json'];
 	for (const t of TABLES) {
 		if (SITE_TABLES.has(t)) {
-			if (manifest.tables[t].rows) files.push(tableFile(t));
+			if (manifest.tables[t]?.rows) files.push(tableFile(t));
 			continue;
 		}
-		for (const b of manifest.tables[t].buckets) if (buckets.has(b)) files.push(tableFile(t, b));
+		// A table the dataset was produced without (OPTIONAL_TABLES) has no files.
+		for (const b of manifest.tables[t]?.buckets ?? []) if (buckets.has(b)) files.push(tableFile(t, b));
 	}
 	files.push(blobsDir());
 	for (const b of [...buckets].sort((x, y) => x - y)) files.push(blobsDir(b));

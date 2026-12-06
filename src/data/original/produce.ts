@@ -1,8 +1,11 @@
 // The producers of the original's tables: each observes the frozen old site alone, with nothing of a port in the room, and
 // returns rows. What a row holds is what the check's old half held, so the judges read either the same way.
 import type { Browser } from 'playwright';
+import { PNG } from 'pngjs';
 import { storedAnswers, tagHeaders, type SideEnv, type StoredAnswer } from '../../check/browser.ts';
 import { captureRoute, captureRouteHttp, pageLoads, thirdPartyLoads } from '../../check/capture.ts';
+import { observeOldParity, type ParityOriginal } from '../../check/control-parity.ts';
+import type { Motion, Use } from '../../check/control-parity-compare.ts';
 import { isPage } from '../../check/endpoints.ts';
 import { request } from '../../check/http.ts';
 import { themed } from '../../check/journeys-compare.ts';
@@ -13,7 +16,7 @@ import { observeOldStates } from '../../check/states.ts';
 import { discoverStates, parseRules } from '../../check/stylesheet.ts';
 import type { HttpCapture, RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, SAMPLES, statesKey, type ReplayMode } from './dataset.ts';
+import { keys, parityKey, SAMPLES, statesKey, type ReplayMode } from './dataset.ts';
 import type { DatasetWriter } from './store.ts';
 
 export interface RouteRow {
@@ -71,6 +74,26 @@ export async function writeForcedStates(writer: DatasetWriter, path: string, row
 	await writer.add('forced_states', statesKey(path, row.viewport), path, row);
 }
 
+/** A route's control_parity row: the original's half, or why it could not be observed (a check then observes the stage live, as it would). */
+export type ParityStored = ParityOriginal | { readonly failed: string };
+
+/** The original's half of control parity on the first viewport, as a check's stage asks it with its default settings. */
+export async function observeParity(browser: Browser, env: SideEnv, route: string, viewport: Viewport): Promise<ParityStored> {
+	try {
+		return await observeOldParity(browser, env, route, viewport);
+	} catch (error) {
+		return { failed: (error as Error).message.split('\n')[0]!.slice(0, 300) };
+	}
+}
+
+// A filmed use's frames as PNG files: the codec keeps no class instance.
+const packMotion = (m: Motion) => ({ ...m, frames: m.frames.map((f) => PNG.sync.write(f)) });
+const packUse = (u: Use) => ({ ...u, ...(u.motion ? { motion: packMotion(u.motion) } : {}), ...(u.close?.motion ? { close: { ...u.close, motion: packMotion(u.close.motion) } } : {}) });
+
+export async function writeParity(writer: DatasetWriter, path: string, viewport: string, row: ParityStored): Promise<void> {
+	await writer.add('control_parity', parityKey(path, viewport), path, 'failed' in row ? row : { ...row, uses: Object.fromEntries(Object.entries(row.uses).map(([k, u]) => [k, packUse(u)])) });
+}
+
 export interface JourneysOriginal {
 	readonly explored: Exploration;
 	/** Every replay of the original, by mode: `plain[0]` is what exploring recorded. */
@@ -126,6 +149,7 @@ export interface RouteObservation {
 	readonly loads: LoadsRow;
 	readonly states?: ForcedStatesRow;
 	readonly journeys: JourneysOriginal;
+	readonly parity?: ParityStored;
 }
 
 /** Observes every table of one route; an endpoint or a redirect has its routes row alone. */
@@ -137,13 +161,17 @@ export async function observeOriginal(browser: Browser, env: SideEnv, route: str
 	const states = await observeForcedStates(browser, env, route, options.viewports[0]!, loads.samples);
 	// What the original's loads held as loops (an autoplaying carousel) stays held in every page its journeys open, as a check holds it.
 	const timers = [...new Set(loads.samples.flatMap((c) => Object.values(c.pages).flatMap((p) => p.timers ?? [])))].sort();
-	const journeys = await observeJourneys(browser, timers.length ? { ...env, skipTimers: timers } : env, route, options.viewports[0]!, options.explore);
-	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, states, journeys };
+	const held = timers.length ? { ...env, skipTimers: timers } : env;
+	const journeys = await observeJourneys(browser, held, route, options.viewports[0]!, options.explore);
+	// After the journeys, as a check uses controls after its journeys, on pages holding the same loops.
+	const parity = await observeParity(browser, held, route, options.viewports[0]!);
+	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, states, journeys, parity };
 }
 
 /** Every row of one route's observations, its routes row last, so a route with a routes row is whole. */
 export async function writeObserved(writer: DatasetWriter, path: string, seen: RouteObservation | Omit<RouteRow, 'live'>): Promise<RouteRow> {
 	if ('served' in seen && seen.states) await writeForcedStates(writer, path, seen.states);
+	if ('served' in seen && seen.parity) await writeParity(writer, path, seen.viewports[0]!, seen.parity);
 	return writeRoute(writer, path, seen);
 }
 
