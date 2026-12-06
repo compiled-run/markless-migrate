@@ -1585,6 +1585,15 @@ async function showsTooltip(page: Page, control: Locator): Promise<boolean> {
 }
 
 /** Where a step acts: a keyboard pattern step's marked widget, else its target by role and name. */
+/**
+ * Where a control is now, or null: a control no longer in the page (one the step removed) is not waited for, since the frame
+ * its box masks is taken already; one still there gets the 500 ms a box can take to settle.
+ */
+export async function boxNow(control: Pick<Locator, 'count' | 'boundingBox'>): Promise<Box | null> {
+	if (!(await control.count().catch(() => 0))) return null;
+	return control.boundingBox({ timeout: 500 }).catch(() => null);
+}
+
 async function stepTarget(page: Page, step: Step): Promise<Locator> {
 	const marked = page.locator(`[${WIDGET}]`).first();
 	return (step.action === 'key' || step.action === 'outside') && (await marked.count().catch(() => 0)) ? marked : locate(page, step.target);
@@ -1802,7 +1811,7 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		accepting = destructive;
 		log.holdAll = destructive && !env.sendWrites;
 		// What a surface shows where it is pointed at (a chart's tooltip) is inside its own box, so that box is not left out for a hover.
-		const ownBox = async () => (used && step?.action !== 'hover' ? await used.boundingBox({ timeout: 500 }).catch(() => null) : null);
+		const ownBox = async () => (used && step?.action !== 'hover' ? await boxNow(used) : null);
 		const boxBefore = await ownBox();
 		const frameBefore = reload ? undefined : await page.screenshot({ timeout: 10_000 }).catch(() => undefined);
 		// However long reading the result takes on a slow machine, what the step set going for later has not happened yet on either side.
