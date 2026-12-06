@@ -29,6 +29,7 @@ import { cleanDocument, frameworkBuilds, lateHead, type Dropped, type QwikHandle
 import { RuntimeScripts } from '../client/builds.ts';
 import { attr, body, childrenOf, elementChildren, head, html, isElement, outer, parseDocument, setAttr, textContent, walk, type Document, type Element } from './dom.ts';
 import { factor, type Factored, type SharedComponent } from './factor.ts';
+import { writePartsManifest } from './parts-manifest.ts';
 import { besideTrigger } from './beside-trigger.ts';
 import { authorIdNames, hollowOf, layerIds, layerNames, renameAuthorIds } from './layer-ids.ts';
 import { widthClassCss } from './width-classes.ts';
@@ -3178,6 +3179,9 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		for (const r of prefetchDecision.reasons) log(`  ${r.says}`);
 		if (missing.length) log(`  the router does not take ${missing.join(', ')}: the port is less eager there than the original`);
 	}
+	// Which component instance renders each element of each page, read back from the files written: check carries a repeated part by it (src/check/parts.ts).
+	const partsWritten = await writePartsManifest(app);
+	log(`parts manifest: ${partsWritten.instances} component instances placed on ${partsWritten.pages} pages, in ${partsWritten.file}`);
 	const readme = await writeMigratedReadme({ app, ...(options.source ? { source: options.source } : {}), state });
 	if (readme !== 'unchanged') log(readme === 'written' ? 'README: the old README, with the stack, commands and editor setup changed for Markless' : 'README: kept, edited since convert last wrote it');
 	const report: ConvertReport = {

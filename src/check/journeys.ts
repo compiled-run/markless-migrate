@@ -6,6 +6,7 @@ import type { Browser, BrowserContext, Locator, Page, Request, Route } from 'pla
 import { frameworkTransport, openPage, requestLine, type OpenOptions, type SideEnv, databaseFramesReceived } from './browser.ts';
 import { clickOnce } from './click.ts';
 import { markHandlers } from './handlers.ts';
+import { partsLog, readControls } from './parts.ts';
 import { originInQuery } from './capture.ts';
 import { frameSources } from './collect.ts';
 import { signInCookies, storageKeys } from './storage.ts';
@@ -1889,6 +1890,10 @@ export interface ExploreOptions {
 	readonly maxDepth?: number;
 	/** The route of this run that exercises a shared layout control, when it is another route. */
 	readonly owner?: (signature: string) => string | undefined;
+	/** The route of this run that explores a control of this page's own content, and its signature there, when another route shows the same control on both sides (parts.ts). */
+	readonly same?: (signature: string) => { readonly owner: string; readonly as: string } | undefined;
+	/** A control another route would explore for this one, explored here anyway for the run's audit (parts.ts): its owner and signature there. */
+	readonly audit?: (signature: string) => { readonly owner: string; readonly as: string } | undefined;
 	/** Paths the new app serves in this run (the rest the front door sends to the old app): a stored mode is followed to one of them. */
 	readonly serves?: (path: string) => boolean;
 }
@@ -1898,7 +1903,7 @@ export interface ElementCoverage {
 	/** Role and name, and the steps that reveal it when it is not on the page at load. */
 	readonly element: string;
 	readonly signature: string;
-	/** In a shared header, nav, sidebar or footer: exercised once per run, by the first route that has it. */
+	/** In a shared header, nav, sidebar or footer: exercised once per run, by the first route that has it. (A control of the page's own content another route explores, `shared` without `layout`, is one both sides show the same there.) */
 	readonly layout: boolean;
 	/** The journey that uses it, or the check that covers it. */
 	readonly by?: string;
@@ -1906,6 +1911,12 @@ export interface ElementCoverage {
 	readonly reason?: string;
 	/** The route of this run whose journeys exercise it. */
 	readonly shared?: string;
+	/** Its signature on that route, when it differs (a control of the page's own content another route shows the same, at another place in its order). */
+	readonly sharedAs?: string;
+	/** Another route explores it for routes that show it the same, and this route explored it anyway for the run's audit: that route and its signature there. Its rows must equal the ones it would have carried. */
+	readonly audit?: { readonly owner: string; readonly as: string };
+	/** The digest of the new side's rows of every journey through it (parts.ts), for the audit to compare. */
+	readonly rows?: string;
 	/** The journeys of this route that use it. */
 	readonly journeys?: readonly string[];
 	/** It ends the session or deletes: used last, in a fresh session, and compared by the request it makes (held back unless writes are sent). */
@@ -1983,6 +1994,8 @@ interface Tracked {
 	by?: string;
 	reason?: string;
 	shared?: string;
+	sharedAs?: string;
+	audit?: { readonly owner: string; readonly as: string };
 	unreachable?: { readonly journey: Journey; readonly kind: Unreachability };
 	readonly journeys: string[];
 }
@@ -2196,10 +2209,18 @@ export async function explore(browser: Browser, env: SideEnv, route: string, vie
 			const signature = parent ? `${parent.signature} > ${c.target.role}|${c.target.name}|${c.target.nth}` : c.signature;
 			const element = `${describeTarget(c.target)}${prefix.length ? ` (after ${prefix.map(describeStep).join(', then ')})` : ''}`;
 			const t: Tracked = { candidate: c, element, signature, layout, prefix, journeys: [] };
-			const owner = layout ? options.owner?.(signature) : undefined;
-			if (owner && owner !== route) t.shared = owner;
+			const carried = !layout && !parent && !prefix.length ? options.same?.(signature) : undefined;
+			const owner = layout ? options.owner?.(signature) : carried?.owner;
+			if (owner && owner !== route) {
+				t.shared = owner;
+				if (carried && carried.as !== signature) t.sharedAs = carried.as;
+			}
 			else if (c.covered) t.by = c.covered;
 			else if (c.skip) t.reason = c.skip;
+			if (!t.shared && !layout && !parent && !prefix.length) {
+				const audit = options.audit?.(signature);
+				if (audit && audit.owner !== route) t.audit = audit;
+			}
 			tracked.push(t);
 			// Alike in kind, but each shows its own result (each demo's View Code its own source): used one after another in one page, each step compared.
 			if (repeat) batched.set(`${group}|${prefix.map(describeStep).join('>')}`, [...(batched.get(`${group}|${prefix.map(describeStep).join('>')}`) ?? []), t]);
@@ -2562,6 +2583,8 @@ export async function explore(browser: Browser, env: SideEnv, route: string, vie
 		...(t.by ? { by: t.by } : {}),
 		...(t.reason && !t.by ? { reason: t.reason } : {}),
 		...(t.shared ? { shared: t.shared } : {}),
+		...(t.sharedAs ? { sharedAs: t.sharedAs } : {}),
+		...(t.audit ? { audit: t.audit } : {}),
 		...(t.journeys.length ? { journeys: t.journeys } : {}),
 		...(t.candidate.destructive ? { destructive: true } : {}),
 		...(t.unreachable && !t.by ? { unreachable: t.unreachable } : {}),
@@ -2587,30 +2610,42 @@ const sameTarget = (a: Target, b: Target) => a.role === b.role && a.name === b.n
 const sameSteps = (a: readonly Step[], b: readonly Step[]) => a.length === b.length && a.every((s, i) => s.action === b[i]!.action && sameTarget(s.target, b[i]!.target));
 
 /** The initial interactive elements of the OLD page, to decide which route of a run exercises each shared layout control. */
-/** A page's layout controls by signature, and how many controls of its own it has to exercise. */
-export async function survey(browser: Browser, env: SideEnv, route: string, viewport: Viewport): Promise<{ layout: string[]; own: number }> {
+/** A page's layout controls by signature, how many controls of its own it has to exercise, and the markup print of each of those shown at load (parts.ts). */
+export async function survey(browser: Browser, env: SideEnv, route: string, viewport: Viewport): Promise<{ layout: string[]; own: number; prints?: (readonly [string, string])[] }> {
 	const session = await openSession(browser, env, route, viewport);
 	try {
 		// Read until two reads agree: a control still arriving would move a shared control's result to another route.
 		const read = async () => {
-			const found = await candidates(session.page, new URL(env.origin).origin);
+			const found = await candidates(session.page, env.origin);
 			const sampled = new Map<string, number>();
 			const exercised = found.filter((c) => {
 				if (c.covered || c.skip || isLayout(c)) return false;
-				if (!c.group) return true;
+				if (!SAMPLED.has(c.target.role) || !c.group) return true;
 				sampled.set(c.group, (sampled.get(c.group) ?? 0) + 1);
 				return sampled.get(c.group)! <= SAMPLES;
 			});
-			return { layout: found.filter(isLayout).map((c) => c.signature).sort(), own: exercised.length };
+			return { layout: found.filter(isLayout).map((c) => c.signature).sort(), own: exercised.length, exercised };
 		};
+		const plain = ({ exercised: _, ...rest }: Awaited<ReturnType<typeof read>>) => rest;
 		let last = await read();
 		for (let i = 0; i < SURVEY_READS; i++) {
 			await session.page.waitForTimeout(250);
 			const now = await read();
-			if (JSON.stringify(now) === JSON.stringify(last)) return now;
+			if (JSON.stringify(plain(now)) === JSON.stringify(plain(last))) {
+				last = now;
+				break;
+			}
 			last = now;
 		}
-		return last;
+		// A control a step reveals, a destructive one and one a structure finds are explored on their own route: only what the page shows by role and name at load is printed.
+		const prints = await readControls(
+			session.page,
+			last.exercised.filter((c) => !c.destructive && !c.target.structure).map((c) => ({ signature: c.signature, locate: (page: Page) => locate(page, c.target) })),
+		).catch((error: Error) => {
+			partsLog(`old ${route}: ${error.message.split('\n')[0]}`);
+			return new Map<string, { print: string }>();
+		});
+		return { ...plain(last), prints: [...prints].map(([signature, r]) => [signature, r.print] as const).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) };
 	} finally {
 		await session.close();
 	}

@@ -7,8 +7,17 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RouteResult } from './types.ts';
 
+/** One action consumer of a route page: its key (`action:<module>#<host>:<event>`), its event, and its closure's modules with their code hashes ('' when one has none). */
+export interface ClosureAction {
+	readonly key: string;
+	readonly event: string;
+	readonly hash: string;
+	/** Each module of its closure, with its code hash ('' when the build had none). */
+	readonly modules?: readonly (readonly [string, string])[];
+}
+
 export interface Closures {
-	readonly routes: ReadonlyMap<string, { readonly fallback?: string; readonly modules: ReadonlyMap<string, string> }>;
+	readonly routes: ReadonlyMap<string, { readonly fallback?: string; readonly modules: ReadonlyMap<string, string>; readonly actions?: readonly ClosureAction[] }>;
 }
 
 /** The Markless build's interaction-closures asset: per route page, each module any of its consumers can run, with its code hash ('' when the build had none). */
@@ -17,13 +26,28 @@ export function readClosures(source: string): Closures {
 		readonly modules: readonly string[];
 		readonly moduleHashes?: readonly string[];
 		readonly closures: readonly (readonly number[])[];
-		readonly routes: readonly { readonly route: string; readonly fallback?: string; readonly consumers: readonly { readonly closure: number }[] }[];
+		readonly routes: readonly { readonly route: string; readonly fallback?: string; readonly consumers: readonly { readonly key?: string; readonly kind?: string; readonly closure: number }[] }[];
 	};
-	const routes = new Map<string, { fallback?: string; modules: Map<string, string> }>();
+	const routes = new Map<string, { fallback?: string; modules: Map<string, string>; actions: ClosureAction[] }>();
+	const closureHash = new Map<number, string>();
+	const closureModules = new Map<number, (readonly [string, string])[]>();
+	const modulesOf = (closure: number) => closureModules.get(closure) ?? closureModules.set(closure, (parsed.closures[closure] ?? []).map((index) => [parsed.modules[index]!, parsed.moduleHashes?.[index] ?? ''] as const)).get(closure)!;
+	const hashOf = (closure: number) => {
+		const known = closureHash.get(closure);
+		if (known !== undefined) return known;
+		const hashes = modulesOf(closure);
+		const hash = hashes.some(([, h]) => !h) ? '' : createHash('sha256').update(hashes.map(([id, h]) => `${id} ${h}`).sort().join('\n')).digest('base64url');
+		closureHash.set(closure, hash);
+		return hash;
+	};
 	for (const route of parsed.routes) {
 		const modules = new Map<string, string>();
-		for (const consumer of route.consumers) for (const index of parsed.closures[consumer.closure] ?? []) modules.set(parsed.modules[index]!, parsed.moduleHashes?.[index] ?? '');
-		routes.set(route.route, { ...(route.fallback ? { fallback: route.fallback } : {}), modules });
+		const actions: ClosureAction[] = [];
+		for (const consumer of route.consumers) {
+			for (const index of parsed.closures[consumer.closure] ?? []) modules.set(parsed.modules[index]!, parsed.moduleHashes?.[index] ?? '');
+			if (consumer.kind === 'action' && consumer.key) actions.push({ key: consumer.key, event: consumer.key.slice(consumer.key.lastIndexOf(':') + 1), hash: hashOf(consumer.closure), modules: modulesOf(consumer.closure) });
+		}
+		routes.set(route.route, { ...(route.fallback ? { fallback: route.fallback } : {}), modules, actions });
 	}
 	return { routes };
 }

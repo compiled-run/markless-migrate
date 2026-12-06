@@ -206,6 +206,8 @@
 		"test/original-dataset.test.ts": {"shard":3,"seconds":1},
 		"test/page-root.test.ts": {"shard":4,"seconds":1},
 		"test/panel-motion-reads.test.ts": {"shard":5,"seconds":1},
+		"test/parts-manifest.test.ts": {"shard":1,"seconds":2},
+		"test/parts.test.ts": {"shard":1,"seconds":2},
 		"test/parts-browser.test.ts": {"shard":5,"seconds":94},
 		"test/parts-guard.test.ts": {"shard":1,"seconds":1},
 		"test/parts-registries.test.ts": {"shard":2,"seconds":1},

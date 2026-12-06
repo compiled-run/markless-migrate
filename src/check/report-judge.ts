@@ -20,6 +20,9 @@ import { navTimingFailures } from './nav-timing-verdicts.ts';
 import { ANONYMOUS, type Dimension, type Failure, type LoginResult, type Report, type RouteCoverage, type RouteNavigation, type RouteResult, type Viewport } from './types.ts';
 import type { RouteLoad } from './load.ts';
 import type { RouteContext } from './route-judge.ts';
+import type { ElementCoverage } from './journeys.ts';
+import { describeTarget } from './journeys-compare.ts';
+import { pageTarget } from './parts.ts';
 import type { WasteReport } from './waste.ts';
 
 /** What a run was asked to check and how: the inputs its judges read beside the rows. */
@@ -100,24 +103,39 @@ export function embedsOnly(groupOf: ReadonlyMap<string, TemplateGroup>, route: s
 	return asRole(withTemplate(groupOf, { ...result, ok: out.failures.length === 0 }), role);
 }
 
-/** Each shared layout control is exercised by the first route of the run that has it; the others carry its verdict. */
+/** How a route's copy of its owner's finding names where the control was driven: a shared layout, or a control both sides show the same on another route. */
+export const sharedWith = (e: { readonly layout: boolean; readonly shared?: string }) => (e.layout ? `, in the layout shared with ${e.shared}` : `, on ${e.shared}, which shows the same control`);
+
+/**
+ * Whether an owner's finding is one a route that carries the control takes: a finding of a journey that uses it, and, for a
+ * control of the page's own content, a tap of it on a phone (the taps follow from the owner's journeys).
+ */
+function carries(e: ElementCoverage, theirs: ElementCoverage, f: Pick<Failure, 'check'>): boolean {
+	if ((theirs.journeys ?? []).some((n) => f.check === n || f.check.startsWith(`${n} (step `))) return true;
+	const target = e.layout ? undefined : pageTarget(theirs.signature);
+	if (!target) return false;
+	const tap = `tap ${describeTarget(target)}`;
+	return f.check.startsWith(`${tap} on `) || f.check.startsWith(`${tap}, then `);
+}
+
+/** Each shared layout control, and each control of a page's own content both sides show the same on another route, is exercised by one route of the run; the others carry its verdict. */
 export function shareLayout(results: readonly RouteResult[]): RouteResult[] {
 	const byRoute = new Map(results.map((r) => [r.route, r]));
 	return results.map((r) => {
 		const shared = r.coverage?.elements.filter((e) => e.shared) ?? [];
-		if (!shared.length) return r;
-		const added: Failure[] = [];
+		const audits = auditFailures(r.route, r.coverage?.elements ?? [], (route) => byRoute.get(route));
+		if (!shared.length && !audits.length) return r;
+		const added: Failure[] = [...audits];
 		let exercised = r.coverage!.exercised;
 		for (const e of shared) {
 			const owner = byRoute.get(e.shared!);
-			const theirs = owner?.coverage?.elements.find((o) => o.signature === e.signature);
+			const theirs = owner?.coverage?.elements.find((o) => o.signature === (e.sharedAs ?? e.signature));
 			if (!theirs || !theirs.by) {
 				added.push(notExercised(r.route, `${e.element}, shared with ${e.shared}`, theirs?.reason ?? `${e.shared} was not compared, so its shared controls were not exercised`));
 				continue;
 			}
 			exercised++;
-			const names = theirs.journeys ?? [];
-			for (const f of owner!.failures) if (names.some((n) => f.check === n || f.check.startsWith(`${n} (step `))) added.push({ ...f, route: r.route, check: `${f.check}, in the layout shared with ${e.shared}` });
+			for (const f of owner!.failures) if (carries(e, theirs, f)) added.push({ ...f, route: r.route, check: `${f.check}${sharedWith(e)}` });
 		}
 		const coverage = { ...r.coverage!, exercised };
 		return added.length ? withFailures({ ...r, coverage }, [...r.failures, ...added]) : { ...r, coverage };
@@ -144,9 +162,34 @@ export function applyNavigation(results: readonly RouteResult[], nav: Navigation
 	});
 }
 
+/**
+ * The run's audit of carried controls (parts.ts): each control this route explored although another route explores it for the
+ * routes that show it the same must have come out with that route's rows. One whose rows differ is red, by name: carrying it
+ * would have lost what this route found.
+ */
+export function auditFailures(route: string, elements: readonly ElementCoverage[], ownerOf: (route: string) => Pick<RouteResult, 'coverage'> | undefined): Failure[] {
+	const out: Failure[] = [];
+	for (const e of elements) {
+		if (!e.audit) continue;
+		const theirs = ownerOf(e.audit.owner)?.coverage?.elements.find((o) => o.signature === e.audit!.as);
+		// An owner that was not compared has no rows to hold this route's against; the routes that carry it are red for that already.
+		if (!theirs?.rows || !e.rows) continue;
+		if (theirs.rows !== e.rows)
+			out.push({
+				route,
+				dimension: 'behaviour',
+				check: `audit of the shared part ${e.element}`,
+				expected: `the rows ${e.audit.owner} explored for it, which every route that shows it the same carries`,
+				actual: `its journeys' rows on ${route} differ from ${e.audit.owner}'s: carrying them would lose what ${route} shows`,
+				hint: 'A control two routes show the same (same recorded rows on the old side; same component, input, code, markup and style on the new side) answered differently on the new side here. Read both routes\' journeys through it: the rule that called them the same missed a fact.',
+			});
+	}
+	return out;
+}
+
 /** One role's pages after the run-wide comparisons over them: shared layouts, then in-place navigation. A shard of a site's run (`later`) leaves shared layouts to the merge of every shard, where each owner's results are. */
 export function roleCompared(checked: readonly RouteResult[], navigated: NavigationResult | undefined, later = false): RouteResult[] {
-	const shared = later ? checked.map((r) => (r.coverage?.elements.some((e) => e.shared) ? { ...r, sharedLater: true as const } : r)) : shareLayout(checked);
+	const shared = later ? checked.map((r) => (r.coverage?.elements.some((e) => e.shared || e.audit) ? { ...r, sharedLater: true as const } : r)) : shareLayout(checked);
 	return navigated ? applyNavigation(shared, navigated) : shared;
 }
 
@@ -163,18 +206,17 @@ export function shareLayoutLater<R extends Sharing>(routes: readonly R[]): R[] {
 	return routes.map((r) => {
 		if (!r.sharedLater) return r;
 		const { sharedLater: _, ...rest } = r;
-		const added: Failure[] = [];
+		const added: Failure[] = auditFailures(r.route, r.coverage!.elements, (route) => byRoute.get(key(r.role, route)));
 		let exercised = r.coverage!.exercised;
 		for (const e of r.coverage!.elements.filter((x) => x.shared)) {
 			const owner = byRoute.get(key(r.role, e.shared!));
-			const theirs = owner?.coverage?.elements.find((o) => o.signature === e.signature);
+			const theirs = owner?.coverage?.elements.find((o) => o.signature === (e.sharedAs ?? e.signature));
 			if (!theirs || !theirs.by) {
 				added.push(notExercised(r.route, `${e.element}, shared with ${e.shared}`, theirs?.reason ?? `${e.shared} was not compared, so its shared controls were not exercised`));
 				continue;
 			}
 			exercised++;
-			const names = theirs.journeys ?? [];
-			for (const { id: _id, ...f } of owner!.failures) if (names.some((n) => f.check === n || f.check.startsWith(`${n} (step `))) added.push({ ...f, route: r.route, check: `${f.check}, in the layout shared with ${e.shared}` });
+			for (const { id: _id, ...f } of owner!.failures) if (carries(e, theirs, f)) added.push({ ...f, route: r.route, check: `${f.check}${sharedWith(e)}` });
 		}
 		const open = added.filter((f) => !f.accepted);
 		const dimensions = { ...r.dimensions };

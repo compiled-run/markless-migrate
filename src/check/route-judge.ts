@@ -17,6 +17,7 @@ import type { ElementCoverage, Exploration, Journey, RecordedJourney, Run as Run
 import { NOT_EXERCISED } from './locate.ts';
 import { judgeMotion, motionRules, type MotionOptions, type MotionRow } from './motion-compare.ts';
 import { journeyPrefixes, judgeProbes, notifiers, type ProbesRow } from './probes-compare.ts';
+import { rowsThrough } from './parts.ts';
 import type { Responsiveness } from './responsiveness.ts';
 import { judgeResponsiveness } from './responsiveness-compare.ts';
 import type { SourceFacts } from './source-facts.ts';
@@ -310,7 +311,12 @@ async function journeysCheck(o: Observe, ctx: RouteContext, result: RouteResult,
 	const risky = explored.deferred.map((d) => d.journey);
 	const journeys: RecordedJourney[] = [...plain, ...risky.map((j, i) => ({ ...j, expected: oldRisky[i]! }))];
 	const olds = runs.map((r, k) => [...r, ...(k === 0 ? oldRisky : oldRiskyAgain)]);
-	const elements = explored.elements.map((e) => destructiveCoverage(e, explored.deferred, oldRisky));
+	// Each control of the page's own content carries the digest of its journeys' new-side rows: a route that carries it, audited, compares its own with them (parts.ts).
+	const elements = explored.elements.map((e) => {
+		const plainCoverage = destructiveCoverage(e, explored.deferred, oldRisky);
+		const rows = !e.layout && !e.shared && !e.destructive ? rowsThrough(route, e, plain, next) : undefined;
+		return rows ? { ...plainCoverage, rows } : plainCoverage;
+	});
 	const reachable = new Map(row.reachable);
 	const writes = journeys.flatMap((j) => j.expected.flatMap((step) => (step.writes ?? []).map((w) => ({ ...w, during: j.name }))));
 	const coverage: Coverage = { total: elements.length, exercised: elements.filter((e) => e.by).length, elements, skipped: explored.skipped, ...(explored.sequencesSkipped ? { sequencesSkipped: explored.sequencesSkipped } : {}) };

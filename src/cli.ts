@@ -40,6 +40,9 @@ import { TEMPLATE_THRESHOLD } from './check/templates.ts';
 import { chromium } from 'playwright';
 import { defaultEnv } from './check/browser.ts';
 import { DEFAULT_FREEZE } from './check/freeze.ts';
+import { DEFAULT_AUDIT_SHARE, PARTS_MANIFEST_FILE, parsePartsManifest, parseRecordedParts } from './check/parts.ts';
+import { partsCommand } from './check/parts-cli.ts';
+import { writePartsManifest } from './convert/parts-manifest.ts';
 import { VIEWPORTS } from './check/types.ts';
 import { discoverEndpoints, redirectTargets, UNKNOWN_PATH } from './check/endpoints.ts';
 import { readSamples, routeTargets } from './plan/routes.ts';
@@ -101,6 +104,9 @@ const USAGE = `markless-migrate ${VERSION}
           checks each must pass in .migrate/obligations.json. Another framework's runtime is never
           kept: what the pages use of it is implemented in Markless. Only static assets (CSS, fonts,
           images, SVG, media) are copied byte for byte.
+  convert parts [<app>] [--out <file>]
+          Write the app's parts manifest (.migrate/parts.json) from its source, as convert does at its end:
+          each page's component instances, where each one's root sits and the input it renders from.
   convert --old <origin> [--source <path>] [--only <file of routes>] [--fallthrough <old deployment>] [--page-order-from <deployment>] [--no-reveal] [--concurrency <n>] [--capture-only] [--reuse] [--ledger fail|report|off] [--record-keys <file>]
           Turn every planned HTML route into a Markless page in the current app: each page as a visitor's
           browser holds it once settled (loaded as check loads it), without the old framework's runtime;
@@ -155,7 +161,8 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           [--source <path>] [--old-hash-routes] [--data record|replay] [--live-window <seconds>] [--staging] [--block <host>]... [--allow <host>]...
           [--no-freeze] [--time <iso>] [--server-clock] [--seed <n>] [--timezone <tz>] [--locale <tag>]
           [--auth <file>] [--header <name:value>]... [--cookie <name=value>]... [--user-agent <ua>]
-          [--all] [--allow-unchecked] [--new-source <path>] [--concurrency <n>] [--changed] [--reuse <dir> [--closures <file>]]
+          [--all] [--allow-unchecked] [--new-source <path>] [--concurrency <n>] [--changed] [--reuse <dir>] [--closures <file>]
+          [--recorded-parts <file> [--parts <file>] [--audit-share <fraction>] [--audit-seed <n>]]
           [--journey-budget <seconds>] [--max-journeys <n>] [--journey-depth <steps>] [--timeout <seconds>]
           [--no-responsiveness] [--interaction-budget <ms>] [--cpu-throttle <rate>] [--network-latency <ms>] [--interaction-controls <n>] [--no-motion] [--no-embeds] [--no-probes] [--no-control-parity] [--control-webkit] [--busy-cpu] [--no-behaviours] [--no-media] [--no-shortcuts] [--no-touch] [--touch iphone,android] [--no-cache] [--resume]
           [--no-navigation] [--nav-entries <n>] [--nav-destinations <n>] [--no-load] [--load-runs <n>] [--load-cpu calibrated|<n>]
@@ -364,6 +371,13 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           the Markless packages the port names. A route whose key has a kept result, and whose load-time
           responses fetch the same again, is not checked: its result is reported marked reused. A route
           with no key (no Markless route script, a module without a hash) is always checked.
+          --recorded-parts <file> (check parts) carries repeated template parts: a control of a page's
+          own content that another route shows with the same markup and the same recorded rows on the
+          old side, and on the new side is rendered by the same component (convert's parts manifest,
+          --parts, else .migrate/parts.json) with the same input, code (--closures), markup and style
+          at load, is explored by the first route of the survey that shows it; the others carry its
+          findings. --audit-share (default 0.05) of carried controls are explored anyway, drawn by
+          --audit-seed (default --seed), and a run whose audited rows differ from the carried ones is red.
           Writes .migrate/report.json and .migrate/report.html; --open opens the HTML report. Every
           observation the check makes (each page load, replay, probe and parity reading, as rows, their
           screenshots kept once by content) goes to .migrate/observations/, or --observations <dir>.
@@ -377,6 +391,10 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           --auth names roles (a login script or a Playwright storage state file each, see plan's
           .migrate/auth.json); every route is checked once per role and once anonymous. A route a bot
           wall answers is stopped as blocked; --header and --cookie send a bypass token to both apps.
+  check parts --layout-survey <file> (--original <dataset> | --observations <dir>...) --out <file>
+          The old side's identity of each control of a page's own content shown at load: its markup print
+          (from the survey) and the rows of every journey through it in the original's recording. A route
+          the recording does not hold has none, and shares nothing.
   check judge [<dir>] [--report <report.json>] [--out <dir>] [--json]
           Judge a check again from the observations it wrote (default .migrate/observations/), with no
           browser and the checker's judges as they are now: a change to how check decides is scored on
@@ -1093,6 +1111,7 @@ async function main(argv: string[]): Promise<number> {
 			return planCommand(rest, cwd, out, fail);
 		case 'check': {
 			if (rest[0] === 'judge') return judgeCheck(rest.slice(1), cwd);
+			if (rest[0] === 'parts') return partsCommand(rest.slice(1), out, fail);
 			const { values } = parseArgs({
 				args: rest,
 				options: {
@@ -1125,6 +1144,10 @@ async function main(argv: string[]): Promise<number> {
 					changed: { type: 'boolean' },
 					reuse: { type: 'string' },
 					closures: { type: 'string' },
+					'recorded-parts': { type: 'string' },
+					parts: { type: 'string' },
+					'audit-share': { type: 'string' },
+					'audit-seed': { type: 'string' },
 					concurrency: { type: 'string' },
 					'new-source': { type: 'string' },
 					'journey-budget': { type: 'string' },
@@ -1196,6 +1219,17 @@ async function main(argv: string[]): Promise<number> {
 			}
 			if (!coverageOnly && !routes?.length && !targets?.endpoints.length) fail('no routes: pass --route <path> or run plan first');
 			const partial = !coverageOnly && Boolean(values.route?.length || values.targets || values.changed || loadOnly || embedsOnly);
+			// A control of a page's own content that another route shows the same on both sides is explored once a run (docs/check.md): the old
+			// side's identities from the original's recording (--recorded-parts, `check parts`), the new side's from convert's parts manifest
+			// (--parts, else the app's .migrate/parts.json) and the build's closures (--closures, else the Markless build's own file).
+			const recordedParts = values['recorded-parts'] ? await readFile(resolve(values['recorded-parts']), 'utf8').then((text) => parseRecordedParts(text, values['recorded-parts']!), (error: Error) => fail(`--recorded-parts: ${error.message}`)) : undefined;
+			const partsManifest = recordedParts ? await readFile(resolve(values.parts ?? join(cwd, STATE_DIR, PARTS_MANIFEST_FILE)), 'utf8').then((text) => parsePartsManifest(text, values.parts ?? PARTS_MANIFEST_FILE), (error: Error) => (values.parts ? fail(`--parts: ${error.message}`) : undefined)) : undefined;
+			const sameClosures = recordedParts ? await readFile(resolve(values.closures ?? join(cwd, '.vercel/output/.markless/static/interaction-closures.json')), 'utf8').then(readClosures, () => undefined) : undefined;
+			if (values.closures && recordedParts && !sameClosures) fail(`--closures ${values.closures}: no Markless interaction-closures file there`);
+			const auditShare = values['audit-share'] === undefined ? DEFAULT_AUDIT_SHARE : Number(values['audit-share']);
+			if (!(auditShare >= 0 && auditShare <= 1)) fail('--audit-share takes a fraction from 0 to 1');
+			const auditSeed = values['audit-seed'] === undefined ? undefined : Number(values['audit-seed']);
+			if (auditSeed !== undefined && !Number.isInteger(auditSeed)) fail('--audit-seed takes a whole number');
 			let reuse: ReuseSelection | undefined;
 			if (values.reuse) {
 				if (auth || loadOnly || embedsOnly || probesOnly || drawingOnly || coverageOnly) fail('--reuse keeps whole anonymous checks: leave out --auth and --only');
@@ -1290,6 +1324,10 @@ async function main(argv: string[]): Promise<number> {
 				artifactsDir: join(cwd, STATE_DIR),
 				progress: { dir: join(cwd, STATE_DIR), resume: Boolean(values.resume) },
 				...(layoutSurvey ? { layoutSurvey } : {}),
+				...(sameClosures ? { closures: sameClosures } : {}),
+				...(recordedParts ? { recordedParts } : {}),
+				...(partsManifest ? { partsManifest } : {}),
+				...(values['audit-share'] !== undefined || auditSeed !== undefined ? { audit: { share: auditShare, seed: auditSeed ?? (values.seed === undefined ? DEFAULT_FREEZE.seed : Number(values.seed)) } } : {}),
 				...(slicing ? { slicing } : {}),
 				...(surveyTo ? { writeLayoutSurvey: (survey: LayoutSurvey) => writeFile(surveyTo, `${JSON.stringify(survey, null, '\t')}\n`) } : {}),
 			});
@@ -1385,6 +1423,13 @@ async function main(argv: string[]): Promise<number> {
 			return ledger.failures.length ? 1 : 0;
 		}
 		case 'convert': {
+			if (rest[0] === 'parts') {
+				// An app converted before convert wrote its parts manifest: read it from the app's source, as convert does at its end.
+				const { values: v, positionals } = parseArgs({ args: rest.slice(1), allowPositionals: true, options: { out: { type: 'string' } } });
+				const written = await writePartsManifest(resolve(positionals[0] ?? cwd), v.out ? resolve(v.out) : undefined);
+				out(`parts manifest: ${written.instances} component instances placed on ${written.pages} pages, in ${written.file}\n`);
+				return 0;
+			}
 			const { values } = parseArgs({ args: rest, options: { old: { type: 'string' }, source: { type: 'string' }, only: { type: 'string' }, fallthrough: { type: 'string' }, 'page-order-from': { type: 'string' }, 'no-reveal': { type: 'boolean' }, concurrency: { type: 'string' }, 'capture-only': { type: 'boolean' }, reuse: { type: 'boolean' }, ledger: { type: 'string' }, 'record-keys': { type: 'string' } } });
 			if (values.ledger && !['fail', 'report', 'off'].includes(values.ledger)) fail('--ledger is fail, report or off');
 			if (!values.old) fail('convert needs --old <origin>');

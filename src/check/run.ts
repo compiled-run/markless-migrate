@@ -41,7 +41,9 @@ import { HINTS } from './hints.ts';
 import { renderHtmlParts } from './html.ts';
 import { classify, InfrastructureError, Scope } from './infrastructure.ts';
 import { themed } from './journeys-compare.ts';
-import { DEFAULT_JOURNEY_BUDGET_MS, doorPageErrors, explore, replay, replayAll, replayDestructive, survey, type Exploration, type ExploreOptions, type Run as RunResults } from './journeys.ts';
+import { DEFAULT_JOURNEY_BUDGET_MS, doorPageErrors, explore, locate, openSession, replay, replayAll, replayDestructive, survey, type Exploration, type ExploreOptions, type Run as RunResults } from './journeys.ts';
+import { audited, carriedControls, DEFAULT_AUDIT_SHARE, newFactsReader, pageTarget, partOwners, partsLog, type Carried, type NewFacts, type PartsManifest, type RecordedParts } from './parts.ts';
+import type { Closures } from './ship-key.ts';
 import { learnLiveCounts, pinnedCounts } from './live-counts.ts';
 import { mergeRecordings, recordLive, restRecords } from './live-record.ts';
 import { measureLoad, type LoadOptions } from './load.ts';
@@ -170,6 +172,14 @@ export interface CheckOptions {
 	readonly layoutSurvey?: LayoutSurvey;
 	/** Survey the site's shared layout controls and hand the survey here, checking nothing. */
 	readonly writeLayoutSurvey?: (survey: LayoutSurvey) => Promise<void>;
+	/** The new app's Markless build facts (its interaction-closures.json): with recorded parts and a parts manifest, a control of a page's own content that another route shows the same on both sides is explored there once (parts.ts). */
+	readonly closures?: Closures;
+	/** The old side's control identities, from the original's recording (`check parts`): a route with none shares nothing. */
+	readonly recordedParts?: RecordedParts;
+	/** Convert's parts manifest of the new app: which component instance renders each element (src/convert/parts-manifest.ts). */
+	readonly partsManifest?: PartsManifest;
+	/** The share of carried controls that routes which do not own them explore anyway, and the seed of that draw (default 0.05, and --seed). */
+	readonly audit?: { readonly share: number; readonly seed: number };
 	/** Where OLD's captures and journeys are kept between runs (`.migrate/cache`), reused only while every response the old page loaded is unchanged. */
 	readonly cacheDir?: string;
 	/** The report directory: each route's screenshots, diffs and motion frames are written under its `shots` as soon as the route is checked, and the report keeps only their paths. */
@@ -211,6 +221,8 @@ interface Run {
 	readonly source?: SourceFacts;
 	readonly sourceDirs?: { readonly old?: string; readonly new?: string };
 	readonly journeys?: ExploreOptions;
+	/** Controls of a page's own content that one route explores for every route showing them the same on both sides (parts.ts): the recorded identities, each one's owner, the new side's facts read once a run, the audit, and each route's decision once made. */
+	readonly parts?: { readonly recorded: RecordedParts; readonly owners: ReadonlyMap<string, { readonly route: string; readonly signature: string }>; readonly facts: NewFacts; readonly audit: { readonly share: number; readonly seed: number }; readonly decided: Map<string, Promise<RouteParts>> };
 	readonly switched?: readonly string[];
 	readonly responsiveness?: ResponsivenessOptions;
 	readonly motion?: MotionOptions;
@@ -501,13 +513,55 @@ async function observeRouteStates(browser: Browser, run: Run, route: string, vie
 	return { viewports: out };
 }
 
+/** What a route leaves to other routes: the controls it carries, and those of them the audit explores here anyway. */
+interface RouteParts {
+	readonly carried: ReadonlyMap<string, Carried>;
+	readonly audits: ReadonlyMap<string, Carried>;
+}
+
+const NO_PARTS: RouteParts = { carried: new Map(), audits: new Map() };
+
+/** The controls of this route's own content another route explores for it: same recorded old identity, same new-side facts on both routes; decided once per route. */
+function routeParts(run: Run, route: string): Promise<RouteParts> {
+	const parts = run.parts;
+	if (!parts) return Promise.resolve(NO_PARTS);
+	const known = parts.decided.get(route);
+	if (known) return known;
+	const target = (signature: string) => ({ signature, locate: (page: import('playwright').Page) => locate(page, pageTarget(signature)!) });
+	const deciding = carriedControls(route, parts.recorded, parts.owners, parts.facts, target).then(
+		(found): RouteParts => {
+			const carried = new Map<string, Carried>();
+			const audits = new Map<string, Carried>();
+			for (const [signature, c] of found) (audited(parts.audit.seed, route, signature, parts.audit.share) ? audits : carried).set(signature, c);
+			partsLog(`${route}: ${carried.size} carried, ${audits.size} audited`);
+			return { carried, audits };
+		},
+		(error: Error) => {
+			partsLog(`${route}: ${error.message.split('\n')[0]}`);
+			return NO_PARTS;
+		},
+	);
+	parts.decided.set(route, deciding);
+	return deciding;
+}
+
+/** How a route's journeys are explored: the run's options, the controls other routes explore for it, and the pages the new app serves. */
+async function exploreOptions(run: Run, route: string): Promise<{ readonly options: ExploreOptions; readonly same: readonly (readonly [string, string])[] }> {
+	const { carried, audits } = await routeParts(run, route);
+	return {
+		options: { ...run.journeys, ...(carried.size ? { same: (signature: string) => carried.get(signature) } : {}), ...(audits.size ? { audit: (signature: string) => audits.get(signature) } : {}), serves: (path) => isSwitched([route, ...(run.switched ?? [])], path) },
+		same: [...carried].map(([signature, c]) => [signature, `${c.owner} ${c.as}`] as const).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+	};
+}
+
 // Explores OLD, then replays every journey on OLD again and on NEW; a third OLD replay confirms noise when the first two differ.
 // Journeys that end the session or delete run last, each in a fresh session, so what they end or delete cannot change what the others saw.
 async function observeJourneys(browser: Browser, run: Run, route: string, viewport: Viewport, front: SideEnv, loads: readonly string[]): Promise<JourneysRow> {
 	if (run.original && !originalRouteRow(run.original, route).live?.journeys) return storedJourneys(browser, run, route, viewport, front, fromDataset(route, () => originalJourneys(run.original!, route)));
-	const key = { route, viewport, budgetMs: run.journeys?.budgetMs, maxJourneys: run.journeys?.maxJourneys, owners: run.owners, switched: run.switched, skipTimers: run.old.skipTimers ?? [] };
+	const exploring = await exploreOptions(run, route);
+	const key = { route, viewport, budgetMs: run.journeys?.budgetMs, maxJourneys: run.journeys?.maxJourneys, owners: run.owners, ...(exploring.same.length ? { same: exploring.same } : {}), switched: run.switched, skipTimers: run.old.skipTimers ?? [] };
 	const cached = loads.length ? await run.oldCache?.read<OldJourneys>('journeys', run.old, key) : undefined;
-	const explored = cached?.explored ?? (await profiled(route, 'explore old', () => explore(browser, run.old, route, viewport, { ...run.journeys, serves: (path) => isSwitched([route, ...(run.switched ?? [])], path) })));
+	const explored = cached?.explored ?? (await profiled(route, 'explore old', () => explore(browser, run.old, route, viewport, exploring.options)));
 	if (explored.incomplete) throw new InfrastructureError({ cause: 'incomplete', message: `${explored.incomplete}: the machine ran far slower than the journeys need, so ${route} is not checked rather than compared on fewer of them` });
 	const plain = explored.journeys;
 	const recorded = plain.map((j) => j.expected);
@@ -546,7 +600,8 @@ async function journeysTail(browser: Browser, run: Run, route: string, viewport:
 async function slicedJourneys(browser: Browser, run: Run, route: string, viewport: Viewport, front: SideEnv, slicing: Slicing, loaded: { req: string; value: RouteStages['load']['value'] }): Promise<JourneysRow> {
 	if (run.oldCache || run.original) throw new Error(`${route}: a sliced check reads no old-side store or dataset`);
 	if (slicing.mode === 'explore') {
-		const explored = await profiled(route, 'explore old', () => explore(browser, run.old, route, viewport, { ...run.journeys, serves: (path) => isSwitched([route, ...(run.switched ?? [])], path) }));
+		const { options: exploring } = await exploreOptions(run, route);
+		const explored = await profiled(route, 'explore old', () => explore(browser, run.old, route, viewport, exploring));
 		await writePlan(slicing.dir, { route, loadReq: loaded.req, load: loaded.value, explored });
 		throw new SliceDone('explore', route);
 	}
@@ -994,8 +1049,14 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 			const data = options.data && role && role !== ANONYMOUS ? { ...options.data, dir: join(options.data.dir, slug(role)) } : options.data;
 			const sharedData = data?.mode === 'replay' ? everyRecording(data.dir).then((responses) => ({ set: randomUUID(), responses })) : undefined;
 			const pages = allPages;
-			const owners = layoutOwners(await layoutOf(roleRun, role));
-			roleRun = { ...roleRun, owners: [...owners].sort(), journeys: { ...options.journeys, owner: (signature) => owners.get(signature.split(' > ')[0]!) } };
+			const surveyed = await layoutOf(roleRun, role);
+			const owners = layoutOwners(surveyed);
+			// A control of a page's own content is carried only with the original's recording on the old side and convert's and the build's facts on the new side: without them nothing says the two routes answer it the same.
+			const parts =
+				options.recordedParts && options.partsManifest && options.closures && !options.original && (!role || role === ANONYMOUS)
+					? { recorded: options.recordedParts, owners: partOwners(surveyed.map((row) => row.route), options.recordedParts), facts: newFactsReader(browser, roleRun.new, (options.viewports ?? VIEWPORTS)[0]!, options.partsManifest, options.closures, openSession), audit: options.audit ?? { share: DEFAULT_AUDIT_SHARE, seed: (options.freeze ? options.freeze.seed : undefined) ?? DEFAULT_FREEZE.seed }, decided: new Map<string, Promise<RouteParts>>() }
+					: undefined;
+			roleRun = { ...roleRun, owners: [...owners].sort(), journeys: { ...options.journeys, owner: (signature) => owners.get(signature.split(' > ')[0]!) }, ...(parts ? { parts } : {}) };
 			const progress = options.progress && artifacts ? new CheckProgress(options.progress.dir, { old: options.oldOrigin, new: options.newOrigin, routes: [...options.routes].sort(), role, freeze, block: options.block ?? null, motion: options.motion ?? null, responsiveness: options.responsiveness ?? null, journeys: options.journeys ?? null, only: options.only ?? null, templates: options.templates ?? null, data: options.data?.mode ?? null }, options.progress.resume) : undefined;
 			const checked = await pool(pages, options.concurrency ?? DEFAULT_CONCURRENCY, async (route) => {
 				const key = { route, ...(role ? { role } : {}), kind: 'page' as const };
