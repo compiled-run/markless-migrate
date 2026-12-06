@@ -1,4 +1,5 @@
 // actionFinalize's perform, applied as App.tsx's syncActionResult does (the elements replaced, the state merged): ends a line, arrow or stroke.
+import { finishSketch, hasPendingSketch } from './drawshape.ts';
 import { setState, type Editor, type El } from './state.ts';
 import { TOOLS } from './toolbar.ts';
 
@@ -46,10 +47,18 @@ export function finalizeWithEvent(ed: Editor, event: PointerEvent, sceneCoords: 
 export function finalize(ed: Editor, after: Record<string, unknown> = {}): void {
 	const { e, state, scene } = ed;
 	let elements = scene.getElementsIncludingDeleted();
+	// A pending sketch is resolved even when the active tool is no longer autoshape; what it inserts is in the elements applied below.
+	const isDrawShapeTool = state.activeTool.type === 'autoshape';
+	const hadPendingSketch = hasPendingSketch(ed);
+	if (hadPendingSketch || isDrawShapeTool) {
+		finishSketch(ed);
+		if (hadPendingSketch) elements = scene.getElementsIncludingDeleted();
+	}
 	const elementsMap = scene.getNonDeletedElementsMap();
 	let element: El | null = null;
 	if (state.multiElement) element = state.multiElement;
-	else if (state.newElement?.type === 'freedraw' || e.isBindingElement(state.newElement)) element = state.newElement;
+	// The sketch's preview in newElement is not a scene element.
+	else if (!isDrawShapeTool && !hadPendingSketch && (state.newElement?.type === 'freedraw' || e.isBindingElement(state.newElement))) element = state.newElement;
 	else if (Object.keys(state.selectedElementIds).length === 1) element = elementsMap.get(Object.keys(state.selectedElementIds)[0]) ?? null;
 	if (element) {
 		if (state.selectedLinearElement && state.multiElement && element.type !== 'freedraw') {
@@ -70,7 +79,8 @@ export function finalize(ed: Editor, after: Record<string, unknown> = {}): void 
 	const reverted = TOOLS[type]?.toggle
 		? e.updateActiveTool(state, { ...(state.activeTool.lastActiveTool || { type: 'selection' }), lastActiveTool: null })
 		: e.updateActiveTool(state, { type: 'selection' });
-	const keep = (state.activeTool.locked === true || type === 'freedraw') && !!element;
+	// The autoshape tool finalizes without a newElement and stays active whatever was selected.
+	const keep = type === 'autoshape' || ((state.activeTool.locked === true || type === 'freedraw') && !!element);
 	let selectedLinearElement = element && e.isLinearElement(element) ? new e.LinearElementEditor(element, e.arrayToMap(elements)) : state.selectedLinearElement;
 	if (selectedLinearElement) selectedLinearElement = { ...selectedLinearElement, isEditing: state.newElement ? false : selectedLinearElement.isEditing, initialState: { ...selectedLinearElement.initialState, lastClickedPoint: -1, origin: null } };
 	apply(ed, elements, {

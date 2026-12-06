@@ -593,6 +593,8 @@ export function selectionState(ed: Editor): string | null {
 	const [type] = types;
 	// A sticky note's panel has the font rows once it holds a label.
 	if (selected.length === 1 && type === 'stickynote') return e.getBoundTextElement(selected[0], ed.scene.getNonDeletedElementsMap()) ? 'stickynote-selected' : 'empty-stickynote-selected';
+	// A shape holding a label: its panel has the text rows (the declared state's variant is the shape; a rectangle is its default).
+	if (selected.length === 1 && SHAPES.has(type!) && e.getBoundTextElement(selected[0], ed.scene.getNonDeletedElementsMap())) return 'labelled-shape-selected';
 	return selected.length === 1 && SELECTED.has(type!) ? `${type}-selected` : null;
 }
 

@@ -15,7 +15,7 @@ export const TOOLS: Readonly<Record<string, { readonly letters: readonly string[
 	freedraw: { letters: ['p', 'x'], numeric: '7' },
 	text: { letters: ['t'], numeric: '8' },
 	stickynote: { letters: ['n'] },
-	// More tools: chosen as Tools.tsx and ExtraToolsDropdown choose them (what each draws is not ported; Shift+X for autoshape is not bound here).
+	// More tools: chosen as Tools.tsx and ExtraToolsDropdown choose them (the embeddable and magic frame draw nothing here; Shift+X for autoshape is not bound here).
 	frame: { letters: ['f'] },
 	image: { letters: [], numeric: '9' },
 	autoshape: { letters: [] },

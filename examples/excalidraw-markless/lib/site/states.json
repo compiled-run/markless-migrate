@@ -146,6 +146,195 @@
 		]
 	},
 	{
+		"name": "labelled-shape-selected",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 300,
+					"y": 450
+				},
+				"to": {
+					"x": 500,
+					"y": 600
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Text",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 400,
+					"y": 525
+				},
+				"to": {
+					"x": 400,
+					"y": 525
+				}
+			},
+			{
+				"action": "type",
+				"target": {
+					"role": "textbox",
+					"name": "",
+					"nth": 0
+				},
+				"value": "Hi",
+				"delayMs": 0
+			},
+			{
+				"action": "press",
+				"key": "Escape",
+				"target": {
+					"role": "textbox",
+					"name": "",
+					"nth": 0
+				}
+			}
+		],
+		"variants": [
+			{
+				"key": "diamond",
+				"steps": [
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "Diamond",
+							"nth": 0
+						}
+					},
+					{
+						"action": "drag",
+						"from": {
+							"x": 300,
+							"y": 450
+						},
+						"to": {
+							"x": 500,
+							"y": 600
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "Text",
+							"nth": 0
+						}
+					},
+					{
+						"action": "drag",
+						"from": {
+							"x": 400,
+							"y": 525
+						},
+						"to": {
+							"x": 400,
+							"y": 525
+						}
+					},
+					{
+						"action": "type",
+						"target": {
+							"role": "textbox",
+							"name": "",
+							"nth": 0
+						},
+						"value": "Hi",
+						"delayMs": 0
+					},
+					{
+						"action": "press",
+						"key": "Escape",
+						"target": {
+							"role": "textbox",
+							"name": "",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "ellipse",
+				"steps": [
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "Ellipse",
+							"nth": 0
+						}
+					},
+					{
+						"action": "drag",
+						"from": {
+							"x": 300,
+							"y": 450
+						},
+						"to": {
+							"x": 500,
+							"y": 600
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "Text",
+							"nth": 0
+						}
+					},
+					{
+						"action": "drag",
+						"from": {
+							"x": 400,
+							"y": 525
+						},
+						"to": {
+							"x": 400,
+							"y": 525
+						}
+					},
+					{
+						"action": "type",
+						"target": {
+							"role": "textbox",
+							"name": "",
+							"nth": 0
+						},
+						"value": "Hi",
+						"delayMs": 0
+					},
+					{
+						"action": "press",
+						"key": "Escape",
+						"target": {
+							"role": "textbox",
+							"name": "",
+							"nth": 0
+						}
+					}
+				]
+			}
+		]
+	},
+	{
 		"name": "arrow-selected",
 		"routes": "^/$",
 		"steps": [

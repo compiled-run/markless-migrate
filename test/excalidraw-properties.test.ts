@@ -179,11 +179,12 @@ test('the Layers row runs the four z-order actions in order, and the actions row
 	assert.deepEqual(deleted, [true]);
 });
 
-test("one selected element asks for its type's declared panel state, several shapes (a group too) for the shapes' one, shapes with one arrow or one text for that mix's; a tool, shapes mixed with a line, or none asks for none", () => {
+test("one selected element asks for its type's declared panel state (a shape holding a label for the labelled one), several shapes (a group too) for the shapes' one, shapes with one arrow or one text for that mix's; a tool, shapes mixed with a line, or none asks for none", () => {
 	const { ed } = editor();
 	let selected: { type: string }[] = [{ type: 'rectangle' }];
 	Object.assign(engine, { showSelectedShapeActions: () => selected.length > 0 });
-	Object.assign(ed.scene, { getSelectedElements: () => selected });
+	Object.assign(ed.scene, { getSelectedElements: () => selected, getNonDeletedElementsMap: () => new Map() });
+	Object.assign(engine, { getBoundTextElement: () => null });
 	ed.state.activeTool = { type: 'selection' };
 	assert.equal(selectionState(ed), 'rectangle-selected');
 	selected = [{ type: 'text' }];
@@ -211,6 +212,9 @@ test("one selected element asks for its type's declared panel state, several sha
 	assert.equal(selectionState(ed), 'empty-stickynote-selected');
 	Object.assign(engine, { getBoundTextElement: () => ({ type: 'text' }) });
 	assert.equal(selectionState(ed), 'stickynote-selected');
+	selected = [{ type: 'diamond' }];
+	assert.equal(selectionState(ed), 'labelled-shape-selected', 'a shape holding a label asks for the labelled panel (its variant is the shape)');
+	Object.assign(engine, { getBoundTextElement: () => null });
 	selected = [{ type: 'ellipse' }];
 	ed.state.activeTool = { type: 'rectangle' };
 	assert.equal(selectionState(ed), null);

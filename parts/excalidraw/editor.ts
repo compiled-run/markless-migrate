@@ -22,6 +22,7 @@ import { freedrawDown } from './freedraw.ts';
 import { gestureDown, gestureMove, gestureUp, newGesture, touchEnd, touchStart } from './gesture.ts';
 import { hold, holding, holdPress, holdPressClick, holdPressOut, replay } from './held.ts';
 import { capture, commit, startHistory, travel } from './history.ts';
+import { drawShapeDown, drawShapeTrail } from './drawshape.ts';
 import { cut, cutForKey, pasteShortcut, startClipboard } from './clipboard.ts';
 import { isLinkButton, linkForKey, linkKey, openLink, showLink } from './hyperlink.ts';
 import { consumesContextMenuEvent, panStart, startsPan } from './hand.ts';
@@ -108,6 +109,7 @@ function pointerDown(ed: Editor, event: PointerEvent): boolean {
 	else if (type === 'freedraw') session = freedrawDown(ed, event, press);
 	else if (type === 'eraser') session = eraserDown(ed, press);
 	else if (type === 'bucketfill') session = bucketDown(ed, press);
+	else if (type === 'autoshape') session = drawShapeDown(ed, press, () => finalize(ed));
 	else if (GENERIC.has(type) || type === 'frame') {
 		const element = type === 'frame' ? createFrame(ed, press) : createGeneric(ed, type, press);
 		session = {
@@ -281,9 +283,12 @@ function showScrolledOutside(ed: Editor): void {
 /** The selection's panel: the declared state for the selected type on, every other selection state off. */
 function showSelection(ed: Editor): void {
 	const name = selectionState(ed);
-	const before = [...ed.shown].join();
+	const shownNow = () => [...ed.shown].join() + [...ed.shownVariant].join();
+	const before = shownNow();
 	for (const shown of [...ed.shown]) if (shown.endsWith('-selected') && shown !== name) showDeclared(ed, shown, false);
-	if (name) showDeclared(ed, name, true);
+	// A labelled shape's state has a variant per shape, a rectangle its default.
+	const shape = name === 'labelled-shape-selected' ? ed.scene.getSelectedElements(ed.state)[0]?.type : undefined;
+	if (name) showDeclared(ed, name, true, shape && shape !== 'rectangle' ? shape : undefined);
 	const fill = showsFill(ed);
 	for (const background of FILL_STATES) showDeclared(ed, background, fill);
 	// Editing a sticky note's label shows the note's text panel.
@@ -291,7 +296,7 @@ function showSelection(ed: Editor): void {
 	const container = editing?.containerId ? ed.scene.getNonDeletedElementsMap().get(editing.containerId) : null;
 	showDeclared(ed, 'stickynote-label-editing', !!container && ed.e.isStickyNoteElement(container));
 	// Markless renders the state's panel after this event; its controls then show the values.
-	if ([...ed.shown].join() !== before) requestAnimationFrame(() => {
+	if (shownNow() !== before) requestAnimationFrame(() => {
 		showProperties(ed);
 		showArrange(ed);
 	});
@@ -619,10 +624,11 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	refreshEditorInterface(ed);
 	startViewport(ed);
 	ed.eraserTrail = new e.EraserTrail(host);
-	// The eraser's and the lasso's trails draw in the one layer, as both draw in SVGLayer's svg upstream.
+	// The eraser's, the lasso's and the autoshape sketch's trails draw in the one layer, as both draw in SVGLayer's svg upstream.
 	const trails = trailLayer(container);
 	ed.eraserTrail.start(trails);
 	ed.host.lassoTrail.start(trails);
+	drawShapeTrail(ed).start(trails);
 	startFonts(ed);
 	await document.fonts.load('20px Excalifont').catch(() => []);
 	layout(ed);

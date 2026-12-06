@@ -50,7 +50,7 @@ function followActiveTool(ed: Editor): void {
 
 function choose(ed: Editor, testid: string, type: string): void {
 	if (testid === 'toolbar-selection') setState(ed, { preferredSelectionTool: { type, initialized: true } });
-	// Lasso and draw-to-shape are not ported: their choice is the popover's, the tool stays.
+	// The popover's choice is the active tool (the selection group's is also the preferred selection tool).
 	if (TOOLS[type]) setActiveTool(ed, type);
 	followActiveTool(ed);
 }
