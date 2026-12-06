@@ -76,6 +76,7 @@
 		"test/convert-motion-capture.test.ts": {"shard":4,"seconds":24},
 		"test/convert-page-body.test.ts": {"shard":2,"seconds":1},
 		"test/convert-page-parts.test.ts": {"shard":3,"seconds":28},
+		"test/convert-part-class-state.test.ts": {"shard":4,"seconds":1},
 		"test/convert-query-variants.test.ts": {"shard":3,"seconds":1},
 		"test/convert-rac-placement.test.ts": {"shard":4,"seconds":1},
 		"test/convert-radix-form.test.ts": {"shard":5,"seconds":1},
