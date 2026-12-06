@@ -291,3 +291,49 @@ test('a list cannot continue from a state replayed at the phone viewport', async
 		await rm(dir, { recursive: true, force: true });
 	}
 });
+
+test("a control the source renders as another component's part at the phone's width (its data-slot) is another subtree, though its tags, text and place are the same", () => {
+	const button = (slot: string) => `<main><h1>Profile</h1><div class="demo"><button type="button" data-slot="${slot}" aria-haspopup="dialog" aria-expanded="false">Edit profile</button></div></main>`;
+	const diff = viewportDiff(body(parseDocument(button('dialog-trigger'))), body(parseDocument(button('drawer-trigger'))));
+	assert.deepEqual(diff.desktop.map((el) => attr(el, 'data-slot')), ['dialog-trigger']);
+	assert.deepEqual(diff.phone.map((p) => attr(p.node, 'data-slot')), ['drawer-trigger']);
+	const same = (cls: string) => `<main><button type="button" data-slot="dialog-trigger" class="${cls}">Edit profile</button></main>`;
+	assert.deepEqual(viewportDiff(body(parseDocument(same('wide'))), body(parseDocument(same('narrow')))), { desktop: [], phone: [] }, 'one part with other classes is still one element');
+});
+
+test("a dialog at the desktop's width that the source renders as a drawer at the phone's is written as both, each trigger opening its own layer at its width", { timeout: 180_000 }, async () => {
+	// As shadcn's responsive dialog: useMediaQuery picks Dialog or Drawer, so the trigger and what it opens change with the width.
+	const trigger = (slot: string) => `<button type="button" data-slot="${slot}" aria-haspopup="dialog" aria-expanded="false" class="edit">Edit profile</button>`;
+	const html = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Profile</title></head><body>
+<div id="app"><main><h1>Profile</h1><div id="demo"></div></main></div><script>
+const q = matchMedia('(max-width: 599px)');
+const render = () => { document.getElementById('demo').innerHTML = q.matches ? ${JSON.stringify(trigger('drawer-trigger'))} : ${JSON.stringify(trigger('dialog-trigger'))}; };
+document.addEventListener('click', (event) => {
+	const edit = event.target.closest('.edit');
+	if (!edit || edit.getAttribute('aria-expanded') === 'true') return;
+	edit.setAttribute('aria-expanded', 'true');
+	const drawer = edit.getAttribute('data-slot') === 'drawer-trigger';
+	document.body.insertAdjacentHTML('beforeend', drawer ? '<div role="dialog" data-slot="drawer-content" class="sheet"><span>Swipe down to close</span></div>' : '<div role="dialog" data-slot="dialog-content" class="centered"><span>Press Escape to close</span></div>');
+});
+q.addEventListener('change', render);
+render();
+</script></body></html>`;
+	const { server: one, origin } = await serve(html);
+	const { app: made, page, components } = await convertApp(origin, 'viewport-part-', [], ['/'], []);
+	try {
+		const all = [page, ...components.values()].join('\n');
+		const desk = /<button type="button" data-slot="dialog-trigger"[^>]*>/.exec(page)?.[0];
+		const phone = /<button type="button" data-slot="drawer-trigger"[^>]*>/.exec(page)?.[0];
+		assert.ok(desk && phone, page);
+		assert.match(desk, /data-mm-media="\(min-width: 600px\)"/, desk);
+		assert.match(phone, /data-mm-media="\(max-width: 599\.98px\)"/, phone);
+		const keyOf = (el: string) => /data-mm-key="([^"]+)"/.exec(el)?.[1];
+		const [dk, pk] = [keyOf(desk), keyOf(phone)];
+		assert.ok(dk && pk && dk !== pk, `each trigger names a layer of its own: ${desk} ${phone}`);
+		assert.match(all, new RegExp(`<div role="dialog" data-slot="dialog-content" class="centered" hidden data-mm-layer=${JSON.stringify(dk)}`), all);
+		assert.match(all, new RegExp(`<div role="dialog" data-slot="drawer-content" class="sheet" hidden data-mm-layer=${JSON.stringify(pk)} data-mm-viewport="mobile"`), all);
+	} finally {
+		one.close();
+		await rm(made, { recursive: true, force: true });
+	}
+});
