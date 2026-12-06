@@ -1317,10 +1317,14 @@ function idleInPage({ idleMs, pollMs, timeoutMs, resume, atLeastMs }: { idleMs: 
 async function idle(page: Page, inflight: () => number): Promise<void> {
 	const deadline = Date.now() + IDLE_LIMIT_MS;
 	let last = Date.now();
-	let busyAt = inflight() > 0 ? last : -Infinity;
+	let busy = inflight() > 0;
+	let busyAt = busy ? last : -Infinity;
+	// A request seen at the last sample ended somewhere before this one: the first sample that finds it gone still counts it.
 	const sample = () => {
 		const now = Date.now();
-		if (inflight() > 0 || now - last > IDLE_MS / 2) busyAt = now;
+		const was = busy;
+		busy = inflight() > 0;
+		if (busy || was || now - last > IDLE_MS / 2) busyAt = now;
 		last = now;
 	};
 	let watching = true;
@@ -1349,10 +1353,14 @@ async function idle(page: Page, inflight: () => number): Promise<void> {
 async function idlePolled(page: Page, inflight: () => number, deadline: number): Promise<void> {
 	let idleSince = Date.now();
 	let last = idleSince;
+	let was = false;
 	while (Date.now() < deadline) {
 		const busy = inflight() > 0 || (await pendingWork(page)) > 0;
 		const now = Date.now();
-		if (busy || now - last > IDLE_MS / 2) idleSince = now;
+		// What was busy at the last sample ended somewhere before this one, so the window starts here.
+		const held = busy || was;
+		was = busy;
+		if (held || now - last > IDLE_MS / 2) idleSince = now;
 		else if (now - idleSince >= IDLE_MS) break;
 		last = now;
 		await sleep(25);
