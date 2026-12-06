@@ -1,4 +1,5 @@
 import { installDialog } from './dialog-engine.ts';
+import { installVaulDrag } from './vaul-drag.ts';
 import { announceOpen, followOpen, followsOpen } from '../open-state.ts';
 import { layersFor, closestTrigger, layerKey, layerSlot } from '../reveal.ts';
 
@@ -30,6 +31,18 @@ interface Open {
 }
 
 const opened = new Map<string, Open>();
+// vaul's drag on an open drawer: removed when it closes, its inline styles kept for the exit animation to start from.
+const drags = new Map<string, () => void>();
+function startDrag(key: string, d: Open): void {
+	if (!d.content.hasAttribute('data-vaul-drawer') || drags.has(key)) return;
+	for (const el of [d.content, d.overlay]) for (const k of ['transform', 'transition', 'opacity']) el?.style.removeProperty(k);
+	const stop = installVaulDrag(d.content, d.overlay, () => close(key));
+	drags.set(key, () => stop(false));
+}
+function stopDrag(key: string): void {
+	drags.get(key)?.();
+	drags.delete(key);
+}
 const installed = new Set<string>();
 const announce = (d: Open, open: boolean) => announceOpen(d.trigger, open);
 // A Base UI dialog's layer is its portal: its own port follows it.
@@ -45,6 +58,7 @@ function close(key: string, own = true): void {
 	const d = opened.get(key);
 	if (!d) return;
 	opened.delete(key);
+	stopDrag(key);
 	if (own) announce(d, false);
 	setTrigger(d.trigger, false);
 	// dialog-engine.ts hides each part once its exit animation ends.
@@ -60,6 +74,7 @@ function open(trigger: HTMLElement, own = true): boolean {
 	const shown = adopted.get(key);
 	if (shown) {
 		opened.set(key, shown);
+		startDrag(key, shown);
 		if (own) announce(shown, true);
 		setTrigger(trigger, true);
 		for (const el of [shown.overlay, shown.content]) el?.setAttribute('data-state', 'open');
@@ -82,6 +97,7 @@ function open(trigger: HTMLElement, own = true): boolean {
 	}
 	const d = { trigger, nodes, content, overlay };
 	opened.set(key, d);
+	startDrag(key, d);
 	if (own) announce(d, true);
 	setTrigger(trigger, true);
 	for (const el of [overlay, content]) el?.setAttribute('data-state', 'open');
