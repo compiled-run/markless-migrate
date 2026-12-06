@@ -91,3 +91,28 @@ test('a job whose process goes without an exit status is lost at the next poll; 
 		rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+test('each check has its busy-CPU lane after it, which runs on a host with nothing else of the run, once no other job is ready', () => {
+	const jobs = planJobs({ routes: routes.slice(0, 6) }, { lanes: 2, batchMinutes: 1, timeoutSeconds: 3600, surveySlices: 1, survey: false, earlier: timed((i) => (i === 0 ? 4_000_000 : 600_000)), busyApart: true });
+	const lanes = jobs.filter((j) => j.kind === 'busy');
+	const owners = jobs.filter((j) => j.kind === 'check' || j.kind === 'finish');
+	assert.deepEqual(lanes.map((j) => j.after[0]).sort(), owners.map((j) => j.id).sort());
+	for (const l of lanes) assert.deepEqual(l.targets, owners.find((o) => o.id === l.after[0])!.targets);
+	const set = (id: string, state: 'running' | 'done', host?: string) => Object.assign(jobs.find((j) => j.id === id)!, { state, host });
+	// check-1 done: its lane is ready, but other checks are too, and they go first.
+	set('check-1', 'done');
+	assert.equal(nextJob(jobs, 'mini-1')!.kind !== 'busy', true);
+	for (const j of jobs) if (j.kind !== 'busy' && j.state === 'waiting') Object.assign(j, { state: 'done' });
+	// Nothing else is ready now, but mini-1 still runs a check: its lane waits there, and runs on an idle mini-2.
+	set('check-2', 'running', 'mini-1');
+	assert.equal(nextJob(jobs, 'mini-1'), undefined);
+	const lane = nextJob(jobs, 'mini-2')!;
+	assert.equal(lane.kind, 'busy');
+	set(lane.id, 'running', 'mini-2');
+	// While it runs, mini-2 takes nothing else, even a ready check.
+	jobs.push({ id: 'check-late', kind: 'check', targets: { routes: ['/x'] }, shard: 99, after: [], state: 'waiting' });
+	assert.equal(nextJob(jobs, 'mini-2'), undefined);
+	assert.equal(nextJob(jobs, 'mini-1')!.id, 'check-late');
+	// Without --busy-cpu in CI's check (or a checker that cannot run the lane alone) there are no busy jobs.
+	assert.equal(planJobs({ routes }, { lanes: 2, batchMinutes: 40, timeoutSeconds: 3600, surveySlices: 1, survey: false, earlier: timed(() => 600_000) }).filter((j) => j.kind === 'busy').length, 0);
+});

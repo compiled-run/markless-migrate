@@ -148,13 +148,31 @@ case "$cmd" in
 		esac
 		# A part of a sliced route holds that route alone, so the slice's own limit (check.yml's SLICE_TIMEOUT), not a route's, bounds it.
 		[ -z "$slices" ] || { reuse=""; flags=$(cd "$SRC" && node scripts/ci-flags.ts check "${CONCURRENCY:-}" 18000); }
+		# The busy-CPU lane keeps every CPU of the machine busy, which on a shared host would load every other job running there
+		# too. So the dispatcher gives each check its own busy job (KIND=busy: `check --only busy`, the lane alone on the same
+		# pages), run with nothing else of the run on the host, and the other jobs leave the lane out (BUSY_APART=1);
+		# check-shards.ts busy-join then adds the lane to the check's results.
+		only=""
+		cores="$CORES"
+		if [ "$KIND" = busy ]; then
+			only="--only busy"
+			reuse=""
+			# The whole of heavy's processor budget here, so heavy keeps its other jobs off the machine while the lane runs.
+			cores=$("$HEAVY" --status 2> /dev/null | sed -n 's/^budget \([0-9.]*\) cores.*/\1/p')
+			cores="${cores:-$CORES}"
+		elif [ "${BUSY_APART:-}" = 1 ]; then
+			flags=" $flags "
+			flags="${flags// --busy-cpu / }"
+			FLAGS=" ${FLAGS:-} "
+			FLAGS="${FLAGS// --busy-cpu / }"
+		fi
 		# check.yml's Check step, word for word but for the origins and paths.
 		# shellcheck disable=SC2086
-		MARKLESS_MIGRATE_PROFILE=1 HEAVY_MAX_WAIT=0 HEAVY_CORES="$CORES" HEAVY_GB="$GB" "$HEAVY" node "$SRC/src/cli.ts" check --old "$OLD" --new "$NEW" --targets "$job/targets.json" --site-targets "$SRC/$TARGETS" --layout-survey "$RUN/layout-survey.json" $flags $reuse $slices ${FLAGS:-} > "$job/out/check.txt" 2>&1 || status=$?
+		MARKLESS_MIGRATE_PROFILE=1 HEAVY_MAX_WAIT=0 HEAVY_CORES="$cores" HEAVY_GB="$GB" "$HEAVY" node "$SRC/src/cli.ts" check --old "$OLD" --new "$NEW" --targets "$job/targets.json" --site-targets "$SRC/$TARGETS" --layout-survey "$RUN/layout-survey.json" $flags $reuse $slices $only ${FLAGS:-} > "$job/out/check.txt" 2>&1 || status=$?
 		# 1 is a red route and 4 a partial run: both are results.
 		[ "$status" -eq 0 ] || [ "$status" -eq 1 ] || [ "$status" -eq 3 ] || [ "$status" -eq 4 ] || { tail -n 40 "$job/out/check.txt" >&2; exit "$status"; }
 		# The rows the check recorded, judged again with no browser (check.yml's next step); a slice part has no report of its own.
-		if [ "$KIND" = check ] || [ "$KIND" = finish ]; then
+		if [ "$KIND" = check ] || [ "$KIND" = finish ] || [ "$KIND" = busy ]; then
 			node "$SRC/src/cli.ts" check judge .migrate/observations --report .migrate/report.json > "$job/out/judge.txt" 2>&1 || { cat "$job/out/judge.txt" >&2; exit 6; }
 			node "$SRC/scripts/check-shards.ts" times .migrate "$job/out/route-times.json" > /dev/null || true
 			mkdir -p "$job/out/.migrate"

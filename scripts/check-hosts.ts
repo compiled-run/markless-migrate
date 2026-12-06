@@ -33,7 +33,7 @@ interface Host {
 	dir: string;
 }
 
-type Kind = 'survey' | 'check' | 'explore' | 'replay' | 'finish';
+type Kind = 'survey' | 'check' | 'explore' | 'replay' | 'finish' | 'busy';
 
 interface Job {
 	readonly id: string;
@@ -209,7 +209,7 @@ function earlierTimes(files: readonly string[]) {
  * (check-shards.ts split, as check.yml packs its shards), and each route longer than three quarters of a route's limit
  * explored, replayed in slices and finished as check.yml's slice jobs do.
  */
-export function planJobs(site: Targets, opts: { lanes: number; batchMinutes: number; timeoutSeconds: number; surveySlices: number; survey: boolean; earlier: ReturnType<typeof earlierTimes>; only?: readonly string[] }): Job[] {
+export function planJobs(site: Targets, opts: { lanes: number; batchMinutes: number; timeoutSeconds: number; surveySlices: number; survey: boolean; earlier: ReturnType<typeof earlierTimes>; only?: readonly string[]; busyApart?: boolean }): Job[] {
 	// The survey always covers the whole site (every check picks layout owners from it); --only narrows what is checked.
 	const targets: Targets = opts.only ? { routes: site.routes.filter((r) => opts.only!.includes(r)), endpoints: [], redirects: [], unchecked: [] } : site;
 	const jobs: Job[] = [];
@@ -241,14 +241,25 @@ export function planJobs(site: Targets, opts: { lanes: number; batchMinutes: num
 	const order = batches.map((b, i) => ({ b, i })).sort((x, y) => cost(y.b) - cost(x.b) || x.i - y.i);
 	for (const { b, i } of order) jobs.push({ id: `check-${i + 1}`, kind: 'check', targets: b, shard: i + 1, after: surveyIds, state: 'waiting' });
 	if (batches.length >= SLICED_SHARD) throw new Error(`${batches.length} batches would reach the sliced routes' shard numbers (${SLICED_SHARD}+): raise --batch-minutes`);
+	// The busy-CPU lane of each check (and of each sliced route's last part), on the same routes, after it: a job that keeps
+	// every CPU of its host busy, so nextJob runs it with nothing else of the run on that host.
+	if (opts.busyApart) for (const j of jobs.filter((x) => x.kind === 'check' || x.kind === 'finish')) jobs.push({ id: `busy-${j.shard}`, kind: 'busy', targets: j.targets, shard: j.shard, after: [j.id], state: 'waiting' });
 	return jobs;
 }
 
-/** The next job a free lane takes: a sliced route's parts first (they are a chain), then the rest in plan order. */
-export function nextJob(jobs: readonly Job[]): Job | undefined {
+/**
+ * The next job a free lane of `host` takes: a sliced route's parts first (they are a chain), then the rest in plan order.
+ * A busy-CPU lane job runs on a host alone: only when no other job of the run is ready, and once nothing else of the run is
+ * running there (until then the lane waits, so the host drains); while one runs, the host's other lanes take nothing.
+ */
+export function nextJob(jobs: readonly Job[], host?: string): Job | undefined {
+	const here = jobs.filter((j) => j.state === 'running' && (host === undefined || j.host === host));
+	if (here.some((j) => j.kind === 'busy')) return undefined;
 	const ready = jobs.filter((j) => j.state === 'waiting' && j.after.every((id) => jobs.find((k) => k.id === id)?.state === 'done'));
-	const rank = (j: Job) => ({ survey: 0, finish: 1, replay: 2, explore: 3, check: 4 })[j.kind];
-	return ready.sort((a, b) => rank(a) - rank(b))[0];
+	const rank = (j: Job) => ({ survey: 0, finish: 1, replay: 2, explore: 3, check: 4, busy: 5 })[j.kind];
+	const next = ready.sort((a, b) => rank(a) - rank(b))[0];
+	if (next?.kind !== 'busy') return next;
+	return here.length ? undefined : next;
 }
 
 /** A job that cannot run because one it needs failed. */
@@ -346,7 +357,11 @@ async function main(): Promise<void> {
 	// The plan: the survey (unless one is given), sliced routes and batches.
 	const targets = JSON.parse(readFileSync(join(REPO_ROOT, targetsPath), 'utf8')) as Targets;
 	const lanes = hosts.reduce((s, h) => s + h.lanes, 0);
-	const jobs = planJobs(targets, { lanes, batchMinutes: Number(values['batch-minutes']), timeoutSeconds: SHARD_CHECK.timeoutSeconds, surveySlices: Number(values['survey-slices']), survey: !givenSurvey, earlier: earlierTimes(earlierFiles), ...(only ? { only } : {}) });
+	// The busy-CPU lane runs apart when CI's check runs it and the checker sent can run it alone (`check --only busy`).
+	const laneAlone = (await git(['show', `${sha}:src/check/route-judge.ts`]).catch(() => '')).includes('export async function busyOnly');
+	const busyApart = [...SHARD_CHECK.flags, ...values.flags.split(/\s+/)].includes('--busy-cpu') && laneAlone;
+	if (!laneAlone) log(`the checker at ${sha.slice(0, 9)} has no check --only busy: the busy-CPU lane runs inside each check, alongside the others on its host`);
+	const jobs = planJobs(targets, { lanes, batchMinutes: Number(values['batch-minutes']), timeoutSeconds: SHARD_CHECK.timeoutSeconds, surveySlices: Number(values['survey-slices']), survey: !givenSurvey, earlier: earlierTimes(earlierFiles), busyApart, ...(only ? { only } : {}) });
 	for (const j of jobs) if (j.shard && (j.kind === 'check' || j.kind === 'explore')) writeFileSync(join(out, 'shards', 'check-shards', `shard-${j.shard}.json`), `${JSON.stringify(j.targets)}\n`);
 	const surveyFile = join(out, 'layout-survey.json');
 	if (givenSurvey) cpSync(givenSurvey, surveyFile);
@@ -372,7 +387,7 @@ async function main(): Promise<void> {
 	const runJob = async (host: Host, job: Job) => {
 		const local = join(out, 'jobs', job.id);
 		mkdirSync(local, { recursive: true });
-		const env = [`KIND=${job.kind}`, `APP=${app}`, `TARGETS=${targetsPath}`, `CORES=${values.cores}`, `GB=${values.gb}`, `FLAGS=${sh([values.flags])}`, job.slice ? `SLICE=${job.slice}` : ''].filter(Boolean).join('\n');
+		const env = [`KIND=${job.kind}`, `APP=${app}`, `TARGETS=${targetsPath}`, `CORES=${values.cores}`, `GB=${values.gb}`, `FLAGS=${sh([values.flags])}`, job.slice ? `SLICE=${job.slice}` : '', busyApart && job.kind !== 'busy' ? 'BUSY_APART=1' : ''].filter(Boolean).join('\n');
 		const stage = join(out, 'stage', job.id);
 		rmSync(stage, { recursive: true, force: true });
 		mkdirSync(stage, { recursive: true });
@@ -408,6 +423,8 @@ async function main(): Promise<void> {
 		else if (job.kind === 'explore' || job.kind === 'replay') await keep(() => pull(host, `${remote}/slice`, join(out, 'slices', job.id)));
 		// What check.yml uploads as check-<shard> (a check job, or a sliced route's last part); the other parts' logs are kept apart.
 		if (job.kind === 'check' || job.kind === 'finish') await keep(() => pull(host, `${remote}/out`, join(out, 'shards', `check-${job.shard}`)));
+		// Kept apart from the shards, which the merge reads every report.json of: busy-join adds it to its shard first.
+		else if (job.kind === 'busy') await keep(() => pull(host, `${remote}/out`, join(out, 'busy', job.id)));
 		else if (job.kind !== 'survey') await keep(() => pull(host, `${remote}/out`, join(out, 'partial', job.id)));
 		if (job.kind === 'survey' && existsSync(join(local, 'layout-survey.json'))) cpSync(join(local, 'layout-survey.json'), join(out, 'survey', `layout-survey-${job.id.split('-')[1]}.json`));
 		// A lost run's processes are stopped (the whole tree under its nohup shell) before its folder goes; best effort, with a deadline.
@@ -420,6 +437,7 @@ async function main(): Promise<void> {
 	const where = (job: Job): string[] => {
 		if (job.kind === 'survey') return [join(out, 'jobs', job.id), join(out, 'survey', `layout-survey-${job.id.split('-')[1]}.json`)];
 		if (job.kind === 'explore' || job.kind === 'replay') return [join(out, 'slices', job.id), join(out, 'partial', job.id)];
+		if (job.kind === 'busy') return [join(out, 'busy', job.id)];
 		return [join(out, 'shards', `check-${job.shard}`)];
 	};
 	/** Whether a job's result came back: the survey slice, the slice part, or the shard's report. */
@@ -446,7 +464,7 @@ async function main(): Promise<void> {
 			const surveys = jobs.filter((j) => j.kind === 'survey');
 			if (!surveyShipped && surveys.every((j) => j.state === 'done')) await shipSurveyOnce();
 			if (!surveyShipped && surveys.some((j) => j.state === 'failed')) throw new Error('a layout survey slice failed, so no route can be checked');
-			const job = nextJob(surveyShipped ? jobs : surveys);
+			const job = nextJob(surveyShipped ? jobs : surveys, host.name);
 			if (!job) {
 				if (jobs.every((j) => j.state === 'done' || j.state === 'failed')) return;
 				await new Promise((r) => setTimeout(r, 2000));
@@ -501,6 +519,24 @@ async function main(): Promise<void> {
 	const checkWall = checks.length ? Math.round((Math.max(...checks.map((j) => j.endedAt ?? Date.now())) - Math.min(...checks.map((j) => j.startedAt!))) / 1000) : 0;
 	log(`checks took ${checkWall} s from the first job to the last, on ${lanes} lanes`);
 	writeFileSync(join(out, 'jobs.json'), `${JSON.stringify(jobs.map(({ targets, ...j }) => ({ ...j, routes: targets.routes.length })), null, '\t')}\n`);
+
+	// Each check's busy-CPU lane into its shard, before the merge reads it. A lane that did not come back (its job failed, or
+	// the check before it) leaves the shard's pages not checked to the end: no route is reported without its lane.
+	for (const b of jobs.filter((j) => j.kind === 'busy')) {
+		const shardDir = join(out, 'shards', `check-${b.shard}`);
+		if (!existsSync(shardDir)) continue;
+		const lane = join(out, 'busy', b.id, '.migrate', 'report.json');
+		const missing = async (why: string) => {
+			const file = join(out, 'busy', `${b.id}-missing.json`);
+			mkdirSync(join(out, 'busy'), { recursive: true });
+			const page = (route: string) => ({ route, ok: false, failures: [], infrastructure: { cause: 'incomplete', message: `the busy-CPU lane did not run: ${why}` } });
+			writeFileSync(file, `${JSON.stringify({ routes: [...b.targets.routes.map(page), ...[...(b.targets.endpoints ?? []), ...(b.targets.redirects ?? [])].map((route) => ({ route, ok: true, failures: [] }))] })}\n`);
+			return run('node', ['scripts/check-shards.ts', 'busy-join', shardDir, file]);
+		};
+		let r = b.state === 'done' && existsSync(lane) ? await run('node', ['scripts/check-shards.ts', 'busy-join', shardDir, lane]) : await missing(b.error ?? 'its job did not finish');
+		if (r.code && b.state === 'done') r = await missing(`joining it failed: ${r.out.trim().split('\n').pop() ?? ''}`);
+		log(`${b.id}: ${r.out.trim().split('\n').pop() ?? ''}${r.code ? ` (exit ${r.code})` : ''}`);
+	}
 
 	// The merge job's steps, on this machine.
 	const shards = join(out, 'shards');

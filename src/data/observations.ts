@@ -4,11 +4,11 @@ import type { RunEvent, RunHeader } from '../check/report-judge.ts';
 import { decode, encode, MemoryBlobs, type Blobs, type Json } from './codec.ts';
 import { rowJson, type Row } from './rows.ts';
 
-/** Which route's rows: a page checked as a role, or a page whose widget probes alone ran (`--only probes`). */
+/** Which route's rows: a page checked as a role, or a page whose widget probes (`--only probes`) or busy-CPU lane (`--only busy`) alone ran. */
 export interface RouteKey {
 	readonly route: string;
 	readonly role?: string;
-	readonly kind: 'page' | 'probes';
+	readonly kind: 'page' | 'probes' | 'busy';
 }
 
 export const routeKey = (key: RouteKey): string => `${key.kind}\u0000${key.role ?? ''}\u0000${key.route}`;
