@@ -35,9 +35,17 @@ test('an original within the budget holds the port to the budget: over it is red
 	assert.match(failures[0]!.expected, /and under the budget, fetching no code$/);
 });
 
-test('an original that meets the budget in one of its runs holds the port to the budget', () => {
-	const { timing } = judged([sample(190), sample(260)], [sample(262), sample(270)]);
-	assert.deepEqual([timing.ok, timing.problems], [false, ['over the 200 ms budget']]);
+test('an original that meets the budget in most of its runs holds the port to the budget, pair by pair', () => {
+	const runs = (...ms: number[]) => ms.map((n) => sample(n));
+	const { timing } = judged(runs(190, 180, 260, 185, 170), runs(262, 270, 270, 250, 240));
+	assert.deepEqual([timing.ok, timing.problems], [false, ['over the 200 ms budget']], 'in four of five pairs the old run kept within it and the new did not');
+});
+
+test('runs over the budget only where the machine slowed both sides of a pair are the machine, not the port', () => {
+	const runs = (...ms: number[]) => ms.map((n) => sample(n));
+	// Pairs 2 and 3 ran under load: both sides over. Only pair 4 has the port over where the original kept within it.
+	const { timing } = judged(runs(150, 250, 260, 160, 170), runs(190, 270, 280, 230, 180));
+	assert.deepEqual([timing.ok, timing.problems], [true, []]);
 });
 
 test('with five runs a side the budget is decided by most runs, both for the port and for an original over it too', () => {
