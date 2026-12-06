@@ -19,7 +19,8 @@ import { closedBy, describeStep, describeTarget, near, SECTION } from './journey
 import { compositeWidgets, controlPattern, focusEntry, MAX_PATTERN_WIDGETS, outsidePoint, PATTERN_BUDGET_MS, PATTERN_SAMPLES, patternJourneys, TOOLTIP_PROBES, TOOLTIP_WAIT_MS, typeaheadLetter, unsafeChoice, widgetState, type PatternKey, type PatternWidget } from './patterns.ts';
 import { DESTRUCTIVE } from './destructive.ts';
 import { armFlashes, readFlashes, type Flashes } from './flashes.ts';
-import { countWrites, writesSoFar } from './writes.ts';
+import { countWrites, writesInPage, writesSoFar } from './writes.ts';
+import { together } from './together.ts';
 
 export interface Target {
 	readonly role: string;
@@ -1115,8 +1116,9 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 }
 
 type TimerWindow = { __markless_migrate_timer_mark__?: () => number; __markless_migrate_timers_after__?: (mark: number) => number; __markless_migrate_hold_timers__?: (on: boolean) => void };
-const holdTimers = (page: Page, on: boolean) => page.evaluate((o) => (globalThis as TimerWindow).__markless_migrate_hold_timers__?.(o), on).catch(() => {});
-const timerMark = (page: Page) => page.evaluate(() => (globalThis as TimerWindow).__markless_migrate_timer_mark__?.() ?? 0).catch(() => 0);
+const holdTimersInPage = (on: boolean) => (globalThis as TimerWindow).__markless_migrate_hold_timers__?.(on);
+const timerMarkInPage = () => (globalThis as TimerWindow).__markless_migrate_timer_mark__?.() ?? 0;
+const holdTimers = (page: Page, on: boolean) => page.evaluate(holdTimersInPage, on).catch(() => {});
 
 /** Waits (at most `cap`) until the timeouts of up to 3 s set since `mark` have fired. */
 async function timersOut(page: Page, mark: number, cap = 3_500): Promise<void> {
@@ -1776,8 +1778,10 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		if (inflight() > 0) await quiet(page, inflight, navigations);
 		documentLoaded = false;
 		const before = await snapshot(page, hosts);
-		const framesBefore = await page.evaluate(frameSources).catch(() => [] as string[]);
-		const liveBefore = await page.evaluate(liveRegions).catch(() => [] as string[]);
+		const [framesBefore, liveBefore] = (await together(page, [
+			[frameSources, undefined, []],
+			[liveRegions, undefined, []],
+		])) as [string[], string[]];
 		const stateBefore = await readState(page, signedIn);
 		requests = [];
 		errors = [];
@@ -1794,11 +1798,12 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		const boxBefore = await ownBox();
 		const frameBefore = reload ? undefined : await page.screenshot({ timeout: 10_000 }).catch(() => undefined);
 		// However long reading the result takes on a slow machine, what the step set going for later has not happened yet on either side.
-		const mark = await timerMark(page);
-		const storedBefore = await writesSoFar(page);
-		if (ownTimers) await holdTimers(page, true);
-		if (frameBefore) await page.evaluate(watchReaction).catch(() => {});
-		if (frameBefore) await page.evaluate(armFlashes).catch(() => {});
+		const [mark, storedBefore] = (await together(page, [
+			[timerMarkInPage, undefined, 0],
+			[writesInPage, undefined, 0],
+			...(ownTimers ? [[holdTimersInPage, true, undefined] as const] : []),
+			...(frameBefore ? [[watchReaction, undefined, undefined] as const, [armFlashes, undefined, undefined] as const] : []),
+		])) as [number, number];
 		try {
 			await act();
 		} catch (error) {
@@ -1817,8 +1822,11 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		const saved = (await Promise.all(downloads)).sort();
 		const after = await snapshot(page, hosts);
 		const pageOrigin = new URL(page.url()).origin;
-		const frames = documentLoaded ? [] : [...new Set((await page.evaluate(frameSources).catch(() => [] as string[])).filter((src) => !framesBefore.includes(src) && URL.parse(src)?.origin === pageOrigin))].map((src) => new URL(src).pathname);
-		const liveAfter = await page.evaluate(liveRegions).catch(() => [] as string[]);
+		const [liveAfter, framesAfter = []] = (await together(page, [
+			[liveRegions, undefined, []],
+			...(documentLoaded ? [] : [[frameSources, undefined, []] as const]),
+		])) as [string[], string[]?];
+		const frames = [...new Set(framesAfter.filter((src) => !framesBefore.includes(src) && URL.parse(src)?.origin === pageOrigin))].map((src) => new URL(src).pathname);
 		// Lines the page changes on its own while nothing is used (a demo toggling a class on a timer) are no step's doing.
 		const own = (lines: string[]) => (documentLoaded || !ambient.lines.length ? lines : lines.filter((l) => !ambient.lines.includes(l)));
 		const diff = stepDiff(before, after);
@@ -1830,14 +1838,15 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		const state = stateChange(stateBefore, await readState(page, signedIn));
 		const stayed = !documentLoaded && new URL(shownUrl(page)).pathname === startPath;
 		let reaction: Reaction | undefined;
-		const flashes = frameBefore ? await page.evaluate(readFlashes).catch(() => undefined) : undefined;
+		// What painted on the way and, when the step stayed or a router swapped the page in place, what the reaction watcher saw.
+		const [flashes, reacted] = (frameBefore ? await together(page, [[readFlashes, undefined, undefined], ...(stayed || !documentLoaded ? [[readReaction, undefined, undefined] as const] : [])]) : []) as [Flashes?, ReturnType<typeof readReaction>?];
 		if (frameBefore && !documentLoaded && !stayed) {
 			// A router that swapped the page in place: what morphed on the way is compared, the rest is the new page's own.
-			const read = await page.evaluate(readReaction).catch(() => undefined);
+			const read = reacted;
 			if (read) reaction = { regions: [], changes: [], ...(read.transitions.length ? { transitions: read.transitions } : {}), ...(read.views ? { views: read.views } : {}), ...(read.tweened.length ? { tweened: read.tweened } : {}) };
 		}
 		if (frameBefore && stayed) {
-			const read = await page.evaluate(readReaction).catch(() => undefined);
+			const read = reacted;
 			const frameAfter = await page.screenshot({ timeout: 10_000 }).catch(() => undefined);
 			const boxAfter = await ownBox();
 			// What the page changes on its own (an autoplaying carousel, a ticking counter) is no step's answer.
