@@ -683,16 +683,28 @@ export class StateComponents {
 		if (!part || component) return undefined;
 		const name = tagName(opening.name);
 		const given = new Map<string, { props: string[]; bound: Record<string, BoundAttribute> }>();
+		let other = false;
 		for (const a of opening.attributes as N[]) {
-			if (a.type !== 'JSXAttribute' || a.name.type !== 'JSXIdentifier') continue;
+			if (a.type !== 'JSXAttribute' || a.name.type !== 'JSXIdentifier') {
+				other ||= a.type === 'JSXSpreadAttribute' && reads(scope, a.argument);
+				continue;
+			}
 			const expr = a.value?.type === 'JSXExpressionContainer' ? unwrap(a.value.expression) : undefined;
 			const config = configAttribute(part.library, part.export, a.name.name);
-			if (!config?.on || !expr || !reads(scope, expr)) continue;
+			if (!config?.on || !expr || !reads(scope, expr)) {
+				other ||= Boolean(expr && reads(scope, expr));
+				continue;
+			}
 			const at = given.get(config.on) ?? given.set(config.on, { props: [], bound: {} }).get(config.on)!;
 			at.props.push(a.name.name);
 			at.bound[config.attribute] = configBound(scope, config.attribute, expr);
 		}
-		if (!given.size) return undefined;
+		const readsState = (c: N) => (c.type === 'JSXExpressionContainer' ? reads(scope, c.expression) : c.type === 'JSXElement' && jsxReads(scope, c));
+		// A Root a port follows, whose state reaches its Portal: what the Portal holds is the layer its trigger opens.
+		const portals = new Set<N>();
+		for (const c of el.children as N[]) if (c.type === 'JSXElement' && readsState(c) && (await this.composer.tag(scope.mod, c.openingElement.name)).part?.export === `${part.export.split('.')[0]}.Portal`) portals.add(c);
+		const layered = !other && followsAny(part.library, part.export) && portals.size > 0;
+		if (!given.size && !layered) return undefined;
 		const out: StateNode[] = [];
 		for (const c of el.children as N[]) {
 			if (c.type === 'JSXText' && !jsxTextValue(c.value)) continue;
@@ -701,7 +713,9 @@ export class StateComponents {
 			if (placed) {
 				out.push(await this.element(scope, c, placed.bound));
 				given.delete(child!.export);
-			} else if (c.type === 'JSXExpressionContainer' ? reads(scope, c.expression) : jsxReads(scope, c)) throw new Refused(`its state reaches <${name}>'s children, which convert cannot find on the page`);
+			} else if (layered && child?.library === part.library && child.export === `${part.export.split('.')[0]}.Trigger`) out.push(await this.element(scope, c));
+			else if (layered && portals.has(c)) out.push({ kind: 'layer', nodes: await this.nodes(scope, c.children as N[]) });
+			else if (readsState(c)) throw new Refused(`its state reaches <${name}>'s children, which convert cannot find on the page`);
 			else out.push({ kind: 'opaque' });
 		}
 		const [unplaced] = given;
@@ -922,6 +936,8 @@ function renumbered(node: StateNode, code: (c: StateCode) => StateCode): StateNo
 			return node.bound ? { ...node, bound: bound(node.bound) } : node;
 		case 'opaque':
 			return node;
+		case 'layer':
+			return { ...node, nodes: each(node.nodes) };
 		case 'if':
 			return { ...node, test: code(node.test), then: each(node.then), else: each(node.else), ...(node.markup ? { markup: code(node.markup) } : {}) };
 		case 'for':

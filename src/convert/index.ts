@@ -45,7 +45,7 @@ import { sourceSlotResolver, usageResolver, type PartResolver } from './usage.ts
 import { markCompositions, useCompositions, type CompositionFact } from './compositions.ts';
 import { carriedBinding, carriesCall, markHandlers, notCarried, useHandlers, type HandlerFact, type PortedCall } from './handlers.ts';
 import { ReactStatePlan } from './react-state.ts';
-import type { StateComponent } from '../library/types.ts';
+import type { StateComponent, StateNode } from '../library/types.ts';
 import { captureFormLibraries, FormPlan, type CapturedForm } from './form-libraries.ts';
 import { RadixFormPlan, radixFormSources } from './radix-form.ts';
 import { formSources } from './form-schemas.ts';
@@ -322,7 +322,7 @@ export interface Prepared {
 	/** Templates of what controls reveal, by the element they go in. */
 	readonly appends: Map<Element, string>;
 	/** What controls portal to the end of the body, rendered hidden by the Document. */
-	readonly layers: readonly { readonly key: string; readonly markup: string; readonly shell: string; readonly fill: string }[];
+	readonly layers: readonly PageLayer[];
 	/** The page site components on the page that render their own layers, with the page's layers (their `Layers` export). */
 	readonly siteLayers: readonly SiteComponent[];
 	/** What copy controls write, by signature and occurrence. */
@@ -509,7 +509,21 @@ const insertedContent = new Set<Element>();
 
 // What the old page portaled to the end of the body on use (a dialog, a menu, a select), for the page being prepared:
 // rendered by Markless, hidden and in its closed state, marked with the control's key.
-let currentLayers: { key: string; markup: string; shell: string; fill: string; declare?: readonly string[]; imports?: readonly string[] }[] = [];
+interface PageLayer {
+	readonly key: string;
+	readonly markup: string;
+	readonly shell: string;
+	readonly fill: string;
+	readonly declare?: readonly string[];
+	readonly imports?: readonly string[];
+	/** Its top elements, and its markup written again with another plan's bindings (an app component's state that reaches it). */
+	readonly tops?: readonly Element[];
+	readonly again?: (declarations: string[], bind: (el: Element) => Binding | undefined) => string;
+}
+let currentLayers: PageLayer[] = [];
+// A layer's elements are kept for the React state plan only when some app component's state reaches a Portal.
+let keepLayerTrees = false;
+const holdsLayer = (nodes: readonly StateNode[]): boolean => nodes.some((n) => n.kind === 'layer' || (n.kind === 'element' && holdsLayer(n.children ?? [])) || (n.kind === 'if' && holdsLayer([...n.then, ...n.else])));
 let siteComponents: readonly SiteComponent[] = [];
 // What a carried handler's library calls become on the page being emitted (set once the notification plan has placed its toasters).
 let portedCall: (el: Element, port: string) => PortedCall | undefined = () => undefined;
@@ -853,7 +867,7 @@ function remountedCommand(own: Binding | undefined, n: number): Binding | undefi
 	return mergeBindings(own, { declare: [`let ${mounted} = state(true);`], extra: [`onMmunmount={() => (${mounted} = false)}`, `onMmmount={() => (${mounted} = true)}`], wrap: (children) => `@if (${mounted}) { <>${own?.wrap ? own.wrap(children) : children}</> }` });
 }
 
-function layerMarkup(reveal: Reveal, added: Reveal['added'][number], dropped: (what: string) => void, rename: ReadonlyMap<string, string> = new Map(), kept: Element[] = layerElements(added), trigger?: Element, inside?: (el: Element) => Binding | undefined): { markup: string; shell: string; fill: string; declare: string[]; site?: SiteComponent } {
+function layerMarkup(reveal: Reveal, added: Reveal['added'][number], dropped: (what: string) => void, rename: ReadonlyMap<string, string> = new Map(), kept: Element[] = layerElements(added), trigger?: Element, inside?: (el: Element) => Binding | undefined): { markup: string; shell: string; fill: string; declare: string[]; site?: SiteComponent; again?: PageLayer['again'] } {
 	// A calendar in the layer is bound on the view its opener shares (DayPickerPlan.layer): read before ids are renamed.
 	const pickers = layerPickers?.(currentRoute, reveal, kept);
 	const tableMenu = layerTables?.layer(currentRoute, reveal, kept);
@@ -892,14 +906,14 @@ function layerMarkup(reveal: Reveal, added: Reveal['added'][number], dropped: (w
 	// A Command whose items a state plan binds (a table's facet filter) reads that state from inside the @if, which Markless cannot render again.
 	const stateBound = (x: Element) => [x, ...walkAll(x)].some((d) => racLayer?.plan.bind(d) || pickers?.bind(d) || tableMenu?.bind(d));
 	const commands = kept.flatMap((top) => [top, ...walkAll(top)]).filter((x) => attr(x, 'cmdk-root') !== undefined && !siteComponentOf(x, siteComponents) && !stateBound(x));
-	const emit = (shell: boolean) =>
+	const emit = (shell: boolean, into = declarations, more?: (el: Element) => Binding | undefined) =>
 		kept
 			.map((top) =>
 				emitElement(top, {
 					dropped,
-					declarations,
+					declarations: into,
 					bind: (x) => {
-						const own = mergeBindings(mergeBindings(mergeBindings(mergeBindings(racLayer?.plan.bind(x), mergeBindings(x === top ? mergeBindings(bindParts(x, templatePorts), extra.length ? { extra } : undefined) : bindParts(x, templatePorts), dayPickerIn(pickers?.bind(x)))), mergeBindings(tableMenu?.bind(x), mergeBindings(copyBinding(x, copies), scrollBinding(x, copies)))), carriedBinding(x, announced, false, portedCall)), inside?.(x));
+						const own = mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(racLayer?.plan.bind(x), mergeBindings(x === top ? mergeBindings(bindParts(x, templatePorts), extra.length ? { extra } : undefined) : bindParts(x, templatePorts), dayPickerIn(pickers?.bind(x)))), mergeBindings(tableMenu?.bind(x), mergeBindings(copyBinding(x, copies), scrollBinding(x, copies)))), carriedBinding(x, announced, false, portedCall)), inside?.(x)), more?.(x));
 						const command = commands.indexOf(x);
 						const bound = withInPlace(x, command < 0 ? own : remountedCommand(own, command));
 						return shell && x === hollow ? mergeBindings(bound, { children: '', extra: [`data-mm-layer-fill="${LAYER_FILL}"`] }) : bound;
@@ -929,10 +943,11 @@ function layerMarkup(reveal: Reveal, added: Reveal['added'][number], dropped: (w
 			.join('');
 		return { markup, shell, fill: emitHtmlChildren(hollow), declare: declarations, site: sited.site };
 	}
+	const again = (into: string[], more: (el: Element) => Binding | undefined) => emit(false, into, more);
 	// A layer with handlers of its own is a component, never a served file (whose content is HTML).
-	if (declarations.length || copying) return { markup, shell: '', fill: '', declare: declarations };
+	if (declarations.length || copying) return { markup, shell: '', fill: '', declare: declarations, again };
 	// The shell goes into a <template>, whose content Markless never resumes: its origin is the token, like the file's.
-	return { markup, shell: withOriginToken(() => emit(true)), fill: hollow ? emitHtmlChildren(hollow) : '', declare: declarations };
+	return { markup, shell: withOriginToken(() => emit(true)), fill: hollow ? emitHtmlChildren(hollow) : '', declare: declarations, again };
 }
 
 /** A resolver that asks `first`, and `then` for what `first` does not know. */
@@ -1308,9 +1323,10 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		if (markup && l.trigger && owner.has(l.trigger) && !attr(l.trigger, 'id') && !attr(l.trigger, 'aria-controls')) setAttr(l.trigger, 'data-mm-key', key);
 	}
 	for (const [i, l] of pendingLayers.entries()) {
-		const { markup, shell, fill, declare, site } = written[i]!;
+		const { markup, shell, fill, declare, site, again } = written[i]!;
 		const key = names.each[i]!.get(l.reveal.key) ?? l.reveal.key;
-		if (markup && !(l.at && !site)) currentLayers.push({ key, markup: underAncestors(markup, l.added.ancestors, dropped), shell: shell && underAncestors(shell, l.added.ancestors, dropped), fill, ...(declare.length ? { declare } : {}), ...(site ? { imports: [componentImport(site, '../../..')] } : {}) });
+		const rewrite = keepLayerTrees && again && !site ? { tops: l.kept, again: (into: string[], bind: (el: Element) => Binding | undefined) => underAncestors(again(into, bind), l.added.ancestors, dropped) } : {};
+		if (markup && !(l.at && !site)) currentLayers.push({ key, markup: underAncestors(markup, l.added.ancestors, dropped), shell: shell && underAncestors(shell, l.added.ancestors, dropped), fill, ...(declare.length ? { declare } : {}), ...(site ? { imports: [componentImport(site, '../../..')] } : {}), ...rewrite });
 		// A trigger that names its layer neither by id nor by aria-controls (a Radix tooltip's) is marked with the key.
 		if (markup && l.trigger && !owner.has(l.trigger) && !attr(l.trigger, 'id') && !attr(l.trigger, 'aria-controls') && !triggerKeys.has(l.trigger)) triggerKeys.set(l.trigger, key);
 	}
@@ -2215,6 +2231,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const resolver: PartResolver = options.resolver ?? (hasUsage ? (hasLibraries ? combined(await usageResolver(usagePath, options.source), await sourceSlotResolver(librariesPath, options.source)) : await usageResolver(usagePath, options.source)) : await sourceSlotResolver(librariesPath, options.source));
 	useResolver(resolver);
 	const libraries = hasLibraries ? (JSON.parse(await readFile(librariesPath, 'utf8')) as { libraries?: { name: string }[]; compositions?: CompositionFact[]; handlers?: HandlerFact[]; stateComponents?: StateComponent[] }) : undefined;
+	keepLayerTrees = (libraries?.stateComponents ?? []).some((f) => !f.refused && holdsLayer(f.nodes ?? []));
 	useMarkupLibraries((libraries?.libraries ?? []).map((l) => l.name));
 	useCompositions(libraries?.compositions);
 	useHandlers(libraries?.handlers);
@@ -2761,9 +2778,14 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	// An app component's state is found last, on elements no other plan binds.
 	const bound = (el: Element) => statePlans.some((plan) => plan.bind(el)) || tables.nameOf(el) !== undefined;
 	let stateInstances = 0;
-	for (const p of prepared.values()) {
+	// A layer an app component's state reaches is written in its page, where that state is declared.
+	const stateLayers = new Map<string, PageLayer[]>();
+	for (const [route, p] of prepared) {
 		const keys = new Set(p.layers.map((l) => l.key));
-		stateInstances += reactState.add(p.root, bound, (el) => [triggerKeys.get(el), attr(el, 'aria-controls'), attr(el, 'id')].some((k) => k !== undefined && keys.has(k)));
+		const searched = p.layers.filter((l) => l.tops && l.again && !l.declare?.length);
+		stateInstances += reactState.add(p.root, bound, (el) => [triggerKeys.get(el), attr(el, 'aria-controls'), attr(el, 'id')].some((k) => k !== undefined && keys.has(k)), searched.map((l) => ({ key: l.key, tops: l.tops! })));
+		const reached = searched.filter((l) => l.tops!.some((top) => [...walk(top)].some((x) => reactState.bind(x))));
+		if (reached.length) stateLayers.set(route, reached);
 	}
 	const stateFacts = libraries?.stateComponents ?? [];
 	if (stateFacts.length) log(`app components on React state: ${stateFacts.length - stateFacts.filter((c) => c.refused).length} converted from the source, ${stateFacts.filter((c) => c.refused).length} not (effects, refs, library hooks, props in their markup); ${stateInstances} found on these pages${reactState.counts.size ? ` (${[...reactState.counts].map(([c, n]) => `${c} ${n}`).join(', ')})` : ''}`);
@@ -2777,7 +2799,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const out: ConvertedRoute[] = [];
 	const byFile = new Map<string, { route: string; search: string; markup: string; root: string; planned?: string; leading: string; after: readonly { markup: string; toaster?: boolean; layer?: string }[]; parts: PartUse[]; declarations: string[]; layers: readonly string[] }[]>();
 	const noteDropped = (what: string) => dropped.set(`${what}: not writable as an attribute`, (dropped.get(`${what}: not writable as an attribute`) ?? 0) + 1);
-	const layers = layerTable(new Map([...prepared].map(([route, p]) => [route, p.layers])));
+	const layers = layerTable(new Map([...prepared].map(([route, p]) => [route, p.layers.filter((l) => !stateLayers.get(route)?.includes(l))])));
 	const afterKeys = new Map<string, string>();
 	const bodyAfter = bodyAfterModule(bodyParts, (el) => withInPlace(el, bindParts(el, usedPorts)), noteDropped, ownAfter.size > 0, afterKeys);
 	// Markless wires no handler and no state the Document renders: a page's own body children that hold some (a header
@@ -2865,7 +2887,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		const copied = Object.entries(p.clipboard).map(([key, text]) => `<template data-mm-clipboard=${lit(key)} data-mm-text={${lit(text)}}${p.copyLabels[key] !== undefined ? ` data-mm-label=${lit(p.copyLabels[key]!)}` : ''}></template>`).join('') + Object.entries(p.downloads).map(([key, file]) => { const { name, type, text } = JSON.parse(file) as { name: string; type: string; text: string }; return `<template data-mm-download=${lit(key)} data-mm-name=${lit(name)} data-mm-type=${lit(type)} data-mm-text={${lit(text)}}></template>`; }).join('');
 		// What a declared state added at the end of the old body, shown while the state holds.
 		for (const l of declaredStates.layersOf(route)) after.push({ markup: `@if (${l.when}) { <>${emitChildren(parseFragment(l.html) as unknown as Element, { declarations, bind: (x) => mergeBindings(bindParts(x, usedPorts), lists.within(route)(x)), dropped: noteDropped })}</> }` });
-		after.push(...pageLayers.map((n) => ({ markup: `<${n} />`, layer: n })), ...p.siteLayers.map((c) => ({ markup: `<${layersName(c)} />` })), { markup: copied });
+		after.push(...pageLayers.map((n) => ({ markup: `<${n} />`, layer: n })), ...(stateLayers.get(route) ?? []).map((l) => ({ markup: l.again!(declarations, (x) => reactState.bind(x)) })), ...p.siteLayers.map((c) => ({ markup: `<${layersName(c)} />` })), { markup: copied });
 		const list = byFile.get(file) ?? [];
 		list.push({ route, search: url.search, markup: pageMarkup(rootMarkup, leading, after), root: rootMarkup, ...(plannedRoot !== undefined ? { planned: plannedRoot } : {}), leading, after, parts, declarations, layers: pageLayers });
 		byFile.set(file, list);

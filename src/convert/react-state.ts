@@ -6,11 +6,18 @@ type ElementNode = Extract<StateNode, { kind: 'element' }>;
 type IfNode = Extract<StateNode, { kind: 'if' }>;
 type ForNode = Extract<StateNode, { kind: 'for' }>;
 
+/** A layer of the page as convert writes it: the key its opener names, and its top elements. */
+export interface StateLayer {
+	readonly key: string;
+	readonly tops: readonly Element[];
+}
+
 /** What one node of a component's render was found as on the page. */
 type Found =
 	| { readonly kind: 'element'; readonly node: ElementNode; readonly el: Element; readonly inner: readonly Found[] }
 	| { readonly kind: 'if'; readonly node: IfNode; readonly els: readonly Element[]; readonly inner: readonly Found[]; readonly parent: Element; readonly before: Node | null }
-	| { readonly kind: 'for'; readonly node: ForNode; readonly els: readonly Element[]; readonly parent: Element; readonly before: Node | null };
+	| { readonly kind: 'for'; readonly node: ForNode; readonly els: readonly Element[]; readonly parent: Element; readonly before: Node | null }
+	| { readonly kind: 'layer'; readonly key: string; readonly els: readonly Element[]; readonly inner: readonly Found[] };
 
 interface Seq {
 	readonly found: Found[];
@@ -44,6 +51,7 @@ export class ReactStatePlan {
 	private taken: (el: Element) => boolean = () => false;
 	private opens: (el: Element) => boolean = () => false;
 	private kidsOf: (el: Element) => readonly Element[] = elementChildren;
+	private layers: readonly StateLayer[] = [];
 	/** Instances found, by component. */
 	readonly counts = new Map<string, number>();
 
@@ -64,9 +72,10 @@ export class ReactStatePlan {
 	 * Finds each instance of a converted component in `root`, never on an element `taken` (another plan binds it), an
 	 * opener only where the element `opens` a layer of the page; how many it found.
 	 */
-	add(root: Element, taken: (el: Element) => boolean = () => false, opens: (el: Element) => boolean = () => false): number {
+	add(root: Element, taken: (el: Element) => boolean = () => false, opens: (el: Element) => boolean = () => false, layers: readonly StateLayer[] = []): number {
 		this.taken = taken;
 		this.opens = opens;
+		this.layers = layers;
 		const page = new PageIndex(root);
 		this.kidsOf = (el) => page.kids(el);
 		let found = 0;
@@ -77,13 +86,14 @@ export class ReactStatePlan {
 				if (!seq || seq.end === at || seq.evidence < MIN_EVIDENCE || !seq.state) continue;
 				const consumed = consumedOf(seq.found);
 				if (consumed.some((el) => this.used.has(el))) continue;
-				for (const el of consumed) for (const x of walk(el)) this.used.add(x);
+				for (const el of [...consumed, ...layersOf(seq.found).flatMap((f) => f.els)]) for (const x of walk(el)) this.used.add(x);
 				this.instance(fact, seq.found);
 				this.counts.set(fact.component, (this.counts.get(fact.component) ?? 0) + 1);
 				found++;
 			}
 		}
 		this.kidsOf = elementChildren;
+		this.layers = [];
 		return found;
 	}
 
@@ -117,6 +127,19 @@ export class ReactStatePlan {
 				const els = kids.slice(j, shown.end);
 				const before = kids[shown.end] ?? null;
 				return rest(shown.end, [{ kind: 'if', node, els, inner: shown.found, parent, before }], shown.evidence, shown.state + 1);
+			}
+			case 'layer': {
+				// The layer a Portal renders is the one an element of the same render before it (its trigger) opens.
+				const opened = new Set(kids.slice(0, j).flatMap((el) => [...walk(el)].flatMap((x) => [attr(x, 'aria-controls'), attr(x, 'data-mm-key')])));
+				for (const layer of this.layers) {
+					if (!opened.has(layer.key) || layer.tops.some((el) => this.used.has(el))) continue;
+					const inside = this.sequence(node.nodes, 0, layer.tops, 0, parent, true, budget);
+					// Each top is written on its own: an @if or @for among them has no parent element to sit in.
+					if (!inside || inside.found.some((f) => f.kind !== 'element')) continue;
+					const hit = rest(j, [{ kind: 'layer', key: layer.key, els: layer.tops, inner: inside.found }], inside.evidence, inside.state);
+					if (hit) return hit;
+				}
+				return undefined;
 			}
 			case 'for': {
 				const rows = kids.slice(j, j + node.initial);
@@ -211,7 +234,8 @@ export class ReactStatePlan {
 						...(node.text ? { children: `{${write(node.text.code)}}` } : {}),
 					});
 					visit(f.inner);
-				} else if (f.kind === 'if') {
+				} else if (f.kind === 'layer') visit(f.inner);
+				else if (f.kind === 'if') {
 					const test = write(f.node.test);
 					const other = f.node.markup ? write(f.node.markup) : '';
 					// The arm the page shows is emitted as it is, between the two halves; the other is written from the source.
@@ -302,7 +326,10 @@ function consumedOf(found: readonly Found[]): Element[] {
 	const out: Element[] = [];
 	for (const f of found) {
 		if (f.kind === 'element') out.push(f.el);
-		else out.push(...f.els);
+		else if (f.kind !== 'layer') out.push(...f.els);
 	}
 	return out;
 }
+
+/** The layers a match found its render's Portal in. */
+const layersOf = (found: readonly Found[]): Extract<Found, { kind: 'layer' }>[] => found.flatMap((f) => (f.kind === 'layer' ? [f] : f.kind === 'element' || f.kind === 'if' ? layersOf(f.inner) : []));
