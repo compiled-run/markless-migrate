@@ -682,51 +682,72 @@ function storageChange(before: readonly string[], after: readonly string[]): str
 	return [...added.map((k) => `+ ${k}`), ...removed.map((k) => `- ${k}`)];
 }
 
-// Runs in the page: whether a colour transition on <html> or <body> is still running.
+// Runs in the page: whether a colour transition on <html> or <body> is still running (stateInPage has its own copy).
 function colourMoving(): boolean {
 	return [document.documentElement, document.body].flatMap((el) => el?.getAnimations() ?? []).some((a) => a instanceof CSSTransition && /^(background|color|color-scheme|all)/.test(a.transitionProperty) && a.playState === 'running');
 }
 
-// Runs in the page: what a theme, a mode or a preference is kept as, `subject\tvalue`.
-function pageState(): string[] {
-	const root = document.documentElement;
-	const body = document.body as HTMLElement | null;
-	const own = [root, body].filter((el): el is HTMLElement => Boolean(el));
-	const out: string[] = [];
-	const clip = (v: string) => (v.length > 120 ? `${v.slice(0, 120)}…` : v);
-	for (const el of own) {
-		const tag = el.localName;
-		for (const a of el.attributes) {
-			if (a.name.startsWith('data-markless-migrate')) continue;
-			if (a.name === 'class') for (const c of el.classList) out.push(`${tag} class +${c}\t`);
-			else out.push(`${tag} ${a.name}\t${clip(a.value)}`);
+// Runs in the page: what a theme, a mode or a preference is kept as, `subject\tvalue`. With `wait`, read once a colour has
+// stopped moving: after two frames (at most 100 ms), so a transition that starts a frame late (`transition: all` on <html>
+// after a theme class) has started, until no colour transition on <html> or <body> runs, at most `capMs`, polling with the
+// checker's own timer (undefined in a page without it), which a capture holding the page's loops does not hold.
+function stateInPage(wait: { capMs: number } | null): string[] | Promise<string[] | undefined> {
+	const colourMoving = () => [document.documentElement, document.body].flatMap((el) => el?.getAnimations() ?? []).some((a) => a instanceof CSSTransition && /^(background|color|color-scheme|all)/.test(a.transitionProperty) && a.playState === 'running');
+	const pageState = (): string[] => {
+		const root = document.documentElement;
+		const body = document.body as HTMLElement | null;
+		const own = [root, body].filter((el): el is HTMLElement => Boolean(el));
+		const out: string[] = [];
+		const clip = (v: string) => (v.length > 120 ? `${v.slice(0, 120)}…` : v);
+		for (const el of own) {
+			const tag = el.localName;
+			for (const a of el.attributes) {
+				if (a.name.startsWith('data-markless-migrate')) continue;
+				if (a.name === 'class') for (const c of el.classList) out.push(`${tag} class +${c}\t`);
+				else out.push(`${tag} ${a.name}\t${clip(a.value)}`);
+			}
 		}
-	}
-	const opaque = (c: string) => c !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(c);
-	const bodyBg = body ? getComputedStyle(body).backgroundColor : '';
-	out.push(`page background\t${opaque(bodyBg) ? bodyBg : getComputedStyle(root).backgroundColor}`);
-	out.push(`page text colour\t${getComputedStyle(body ?? root).color}`);
-	out.push(`page color-scheme\t${getComputedStyle(root).colorScheme}`);
-	out.push(`page overflow\t${getComputedStyle(root).overflow} / ${body ? getComputedStyle(body).overflow : ''}`);
-	out.push(`page pointer-events\t${getComputedStyle(body ?? root).pointerEvents}`);
-	for (const [label, store] of [['localStorage', () => localStorage], ['sessionStorage', () => sessionStorage]] as const) {
-		try {
-			const s = store();
-			for (let i = 0; i < s.length; i++) out.push(`${label} ${s.key(i)}\t${clip(JSON.stringify(s.getItem(s.key(i)!)))}`);
-		} catch {}
-	}
-	return out;
+		const opaque = (c: string) => c !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(c);
+		const bodyBg = body ? getComputedStyle(body).backgroundColor : '';
+		out.push(`page background\t${opaque(bodyBg) ? bodyBg : getComputedStyle(root).backgroundColor}`);
+		out.push(`page text colour\t${getComputedStyle(body ?? root).color}`);
+		out.push(`page color-scheme\t${getComputedStyle(root).colorScheme}`);
+		out.push(`page overflow\t${getComputedStyle(root).overflow} / ${body ? getComputedStyle(body).overflow : ''}`);
+		out.push(`page pointer-events\t${getComputedStyle(body ?? root).pointerEvents}`);
+		for (const [label, store] of [['localStorage', () => localStorage], ['sessionStorage', () => sessionStorage]] as const) {
+			try {
+				const s = store();
+				for (let i = 0; i < s.length; i++) out.push(`${label} ${s.key(i)}\t${clip(JSON.stringify(s.getItem(s.key(i)!)))}`);
+			} catch {}
+		}
+		return out;
+	};
+	if (!wait) return pageState();
+	const later = (globalThis as { __markless_migrate_timer__?: typeof setTimeout }).__markless_migrate_timer__;
+	if (!later) return Promise.resolve(undefined);
+	const until = performance.now() + wait.capMs;
+	return new Promise<void>((done) => {
+		later(done, 100);
+		requestAnimationFrame(() => requestAnimationFrame(() => done()));
+	})
+		.then(async () => {
+			while (performance.now() < until && colourMoving()) await new Promise((done) => later(done, 50));
+		})
+		.then(pageState);
 }
 
-// Waiting is done from here, never by a loop in the page: a capture that holds the page's own loops would hold that loop too, and the read would never end.
 async function readState(page: Page, signedIn: ReadonlySet<string>): Promise<string[]> {
-	// A colour is read once its transition has ended, one that starts a frame late (`transition: all` on <html> after a theme class) too, at most 2 s.
-	const until = Date.now() + 2_000;
-	await sleep(50);
-	while (Date.now() < until && (await page.evaluate(colourMoving).catch(() => false))) await sleep(50);
-	const inPage = await page.evaluate(pageState).catch(() => [] as string[]);
+	// A colour is read once its transition has ended, one that starts a frame late too, at most 2 s: waited for in the page, in one round trip.
+	// A page without the checker's timer is waited for from here.
+	let inPage = await page.evaluate(stateInPage, { capMs: 2_000 }).catch(() => [] as string[]);
+	if (!inPage) {
+		const until = Date.now() + 2_000;
+		await sleep(50);
+		while (Date.now() < until && (await page.evaluate(colourMoving).catch(() => false))) await sleep(50);
+		inPage = (await page.evaluate(stateInPage, null).catch(() => undefined)) ?? [];
+	}
 	const cookies = (await page.context().cookies(page.url()).catch(() => [])).filter((c) => !signedIn.has(c.name)).map((c) => `cookie ${c.name}\t${c.value.length > 120 ? `${c.value.slice(0, 120)}…` : c.value}`);
-	return [...inPage, ...cookies];
+	return [...(inPage ?? []), ...cookies];
 }
 
 /** What changed between two readings of the page state, one line per subject: `html data-theme: light → dark`, `html class +dark`. */
