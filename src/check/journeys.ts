@@ -20,6 +20,7 @@ import { compositeWidgets, controlPattern, focusEntry, MAX_PATTERN_WIDGETS, outs
 import { DESTRUCTIVE } from './destructive.ts';
 import { armFlashes, readFlashes, type Flashes } from './flashes.ts';
 import { countWrites, writesSoFar } from './writes.ts';
+import { changedParts, pageFingerprint, type Fingerprint } from './pristine.ts';
 
 export interface Target {
 	readonly role: string;
@@ -190,12 +191,20 @@ const CONCURRENCY = 8;
 const SESSIONS = Math.max(2, Number(process.env.MARKLESS_MIGRATE_JOURNEY_SESSIONS) || availableParallelism());
 let sessionsOpen = 0;
 const sessionWaiters: (() => void)[] = [];
+export const jcTrace = { wait: 0, open: 0, opens: 0, close: 0, sessions: 0, busy: 0, since: Date.now(), exSteps: 0, exAfter: 0, exItems: 0, pA: 0, pB: 0, pC: 0, pD: 0, pE: 0, steps: 0, pElast: 0, last: false };
+let busyMark = Date.now();
+const busyTick = () => { const now = Date.now(); jcTrace.busy += sessionsOpen * (now - busyMark); busyMark = now; };
 async function inSession<T>(task: () => Promise<T>): Promise<T> {
+	const w0 = Date.now();
 	while (sessionsOpen >= SESSIONS) await new Promise<void>((wake) => sessionWaiters.push(wake));
+	busyTick();
 	sessionsOpen++;
+	jcTrace.wait += Date.now() - w0;
+	jcTrace.sessions++;
 	try {
 		return await task();
 	} finally {
+		busyTick();
 		sessionsOpen--;
 		sessionWaiters.shift()?.();
 	}
@@ -1610,11 +1619,15 @@ export interface Session {
 	cycle(steps: readonly Step[], act: CycleAct): Promise<StepResult>;
 	/** Console errors the page logged while it loaded, before any step. */
 	readonly loadErrors: readonly string[];
+	/** Why the page is not as its load left it (empty when it is), after putting back what a visitor leaves behind: the pointer, focus, a selection and the scroll. */
+	pristine(): Promise<string[]>;
+	setLast(v: boolean): void;
 	close(): Promise<void>;
 }
 
 /** `loops`: track loops so the caller can hold them (motion records what an interaction starts, not what a loop keeps doing). */
 export async function openSession(browser: Browser, env: SideEnv, route: string, viewport: Viewport, options: Pick<OpenOptions, 'loops'> & { readonly initScripts?: readonly (() => void)[] } = {}): Promise<Session> {
+	const o0 = Date.now();
 	const origin = env.origin;
 	const { initScripts, ...opening } = options;
 	const { context, page, log } = await openPage(browser, env, viewport, { sameOriginOnly: true, ...opening });
@@ -1637,7 +1650,16 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 	const pending = new Set<Request>();
 	// Pages the framework fetched from the server (a router fragment, an RSC payload), prefetched ahead of a click included.
 	const fetchedPages = new Set<string>();
+	let allRequests = 0;
+	let sawDialogs = false;
+	page.on('dialog', () => {
+		sawDialogs = true;
+	});
+	page.on('download', () => {
+		sawDialogs = true;
+	});
 	page.on('request', (request) => {
+		allRequests++;
 		pending.add(request);
 		requests.push(request);
 		const url = new URL(request.url());
@@ -1664,12 +1686,25 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 	await quiet(page, inflight, navigations);
 	const loadErrors = [...errors];
 	const ambient = await ambientOnce(env.origin, route, page, hosts);
+	jcTrace.open += Date.now() - o0;
+	jcTrace.opens++;
+	const atLoad: Fingerprint | undefined = process.env.JC_NOREUSE ? undefined : await page.evaluate(pageFingerprint).catch(() => undefined);
+	const loadScroll = await page.evaluate(() => [scrollX, scrollY] as const).catch(() => [0, 0] as const);
+	const widgetAtLoad = await page.evaluate(() => Boolean(document.querySelector('[data-markless-migrate-widget]'))).catch(() => true);
+	const requestsAtLoad = allRequests;
+	const documentsAtLoad = documents;
+	const writesAtLoad = log.writes.length;
+	const dialogsAtLoad = sawDialogs;
 	// A motion recording holds the timeouts itself, across its film.
 	const ownTimers = !options.loops;
 	// Where a redirect landed is the http and auth checks' business; a step that stays there compares alike.
 	const landing = here(page.url());
 	const redirected = landing !== localUrl(new URL(route, origin).href, origin);
+	let lastAct = false;
 	const observe = async (act: () => Promise<void>, what: string, step: Step | undefined, destructive: boolean, reload: boolean): Promise<StepResult> => {
+		let pt = Date.now();
+		const lap = (k: 'pA' | 'pB' | 'pC' | 'pD' | 'pE') => { const n = Date.now(); jcTrace[k] += n - pt; pt = n; };
+		jcTrace.steps++;
 		const startPath = new URL(shownUrl(page)).pathname;
 		const href = step?.target.role === 'link' ? await locate(page, step.target).getAttribute('href', { timeout: STEP_TIMEOUT }).catch(() => null) : null;
 		const used = step && !reload && step.action !== 'scroll' && step.action !== 'live' ? await stepTarget(page, step) : undefined;
@@ -1706,17 +1741,20 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		if (ownTimers) await holdTimers(page, true);
 		if (frameBefore) await page.evaluate(watchReaction).catch(() => {});
 		if (frameBefore) await page.evaluate(armFlashes).catch(() => {});
+		lap('pA');
 		try {
 			await act();
 		} catch (error) {
 			failed = `${what} could not be used: ${(error as Error).message.split('\n')[0]}`;
 			if (error instanceof UnreachableError) unreachable = error.kind;
 		}
+		lap('pB');
 		await quiet(page, inflight, navigations);
 		// A router swapping the page in place renders after its fetch has finished: the page is read once its DOM has held still.
 		if (!documentLoaded && new URL(shownUrl(page)).pathname !== startPath) await domQuiet(page);
 		// A race can end with the page swapped before the address follows: both have to hold still before it is read.
 		else if (step?.action === 'race') await settledAddress(page);
+		lap('pC');
 		log.holdAll = false;
 		accepting = false;
 		const widget = step && (step.action === 'key' || step.action === 'outside') ? await readWidget(page, step) : undefined;
@@ -1781,11 +1819,14 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 			...(widget ? { widget } : {}),
 			...(wrote ? { wrote } : {}),
 		};
+		lap('pD');
 		// The 1 to 3 s timeouts the step set (a "Copied" label's reset) run once its result is read, and are waited out before the next step.
 		if (ownTimers) {
 			await holdTimers(page, false);
 			await timersOut(page, mark);
 		}
+		if (lastAct) jcTrace.pElast += Date.now() - pt;
+		lap('pE');
 		// Where a race ended must show what that address shows when loaded on its own: lines that differ are an answer that came late and won.
 		if (step?.action === 'race' && !failed) {
 			// The fresh load is this app's own, even for a page the front door would still send to the old app.
@@ -1819,31 +1860,85 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 			if ('outside' in act) return observe(() => page.mouse.click(act.outside.x, act.outside.y), `a click at (${act.outside.x}, ${act.outside.y})`, undefined, false, false);
 			return use({ action: 'click', target: act.navigate });
 		},
-		close: () => context.close(),
+		setLast(v: boolean) {
+			lastAct = v;
+		},
+		async pristine() {
+			if (!atLoad) return ['no fingerprint at load'];
+			const why: string[] = [];
+			if (allRequests !== requestsAtLoad) why.push(`requests ${requests.map((r) => r.resourceType() + ' ' + new URL(r.url()).pathname).slice(0, 2).join(' ')}`);
+			if (documents !== documentsAtLoad) why.push('navigation');
+			if (log.writes.length !== writesAtLoad) why.push('writes');
+			if (sawDialogs !== dialogsAtLoad) why.push('dialogs');
+			if (why.length) return why;
+			await page.mouse.move(-1, -1).catch(() => {});
+			await page.keyboard.press('Tab').catch(() => {});
+			await page.evaluate(([x, y, widget]) => {
+				for (const mark of ['data-markless-migrate-used', 'data-markless-migrate-holder', 'data-markless-migrate-dismiss', 'data-markless-migrate-label', ...(widget ? [] : ['data-markless-migrate-widget'])]) for (const el of document.querySelectorAll(`[${mark}]`)) el.removeAttribute(mark);
+				(document.activeElement as HTMLElement | null)?.blur?.();
+				getSelection()?.removeAllRanges();
+				scrollTo(x, y);
+			}, [...loadScroll, widgetAtLoad] as const).catch(() => {});
+			await quiet(page, inflight, navigations);
+			if (allRequests !== requestsAtLoad) return ['requests after putting back'];
+			const now = await page.evaluate(pageFingerprint).catch(() => undefined);
+			return now ? changedParts(atLoad, now).map((k) => (k === 'clock' ? `clock+${Number(now.clock) - Number(atLoad.clock)}` : k)) : ['unreadable'];
+		},
+		close: async () => { const c0 = Date.now(); await context.close(); jcTrace.close += Date.now() - c0; },
 	};
 }
 
-export function replay(browser: Browser, env: SideEnv, route: string, viewport: Viewport, journey: Journey): Promise<StepResult[]> {
-	return inSession(() => replayOnce(browser, env, route, viewport, journey));
+/**
+ * Pages one run of journeys keeps between them, by the page they start on: a page whose last journey left it as its load did
+ * (`Session.pristine`) takes the next journey there in place of a fresh load. A run closes what it kept when it ends.
+ */
+export class Pages {
+	private readonly idle = new Map<string, Session[]>();
+	take(start: string): Session | undefined {
+		return this.idle.get(start)?.pop();
+	}
+	async give(start: string, session: Session): Promise<void> {
+		const kept = this.idle.get(start) ?? [];
+		this.idle.set(start, kept);
+		if (kept.length >= SESSIONS) return session.close();
+		kept.push(session);
+	}
+	async close(): Promise<void> {
+		const all = [...this.idle.values()].flat();
+		this.idle.clear();
+		await Promise.all(all.map((s) => s.close().catch(() => {})));
+	}
 }
 
-async function replayOnce(browser: Browser, env: SideEnv, route: string, viewport: Viewport, journey: Journey): Promise<StepResult[]> {
-	const session = await openSession(browser, env, journey.start ?? route, viewport);
+export function replay(browser: Browser, env: SideEnv, route: string, viewport: Viewport, journey: Journey, pages?: Pages): Promise<StepResult[]> {
+	return inSession(() => replayOnce(browser, env, route, viewport, journey, pages));
+}
+
+async function replayOnce(browser: Browser, env: SideEnv, route: string, viewport: Viewport, journey: Journey, pages?: Pages): Promise<StepResult[]> {
+	const start = journey.start ?? route;
+	const session = (!journey.destructive && pages?.take(start)) || (await openSession(browser, env, start, viewport));
+	let keep = false;
 	try {
 		const results: StepResult[] = [];
 		for (const [i, step] of journey.steps.entries()) {
+			session.setLast(i === journey.steps.length - 1 && !journey.cycle?.length);
 			const result = await session.run(step, Boolean(journey.destructive) && i === journey.steps.length - 1, journey.patience);
 			results.push(result);
 			if (result.failed) return results;
 		}
-		for (const act of journey.cycle ?? []) {
+		for (const [k, act] of (journey.cycle ?? []).entries()) {
+			session.setLast(k === journey.cycle!.length - 1);
 			const result = await session.cycle(journey.steps, act);
 			results.push(result);
-			if (result.failed) break;
+			if (result.failed) return results;
 		}
+		const why = pages && !journey.destructive ? await session.pristine() : ['not kept'];
+		if (process.env.JC_PRISTINE) process.stderr.write(`[pristine] ${env.origin} ${route} | ${journey.name} | ${why.join(',') || 'PRISTINE'}\n`);
+		keep = !why.length;
 		return results;
 	} finally {
-		await session.close();
+		if (keep) await pages!.give(start, session);
+		else await session.close();
 	}
 }
 
@@ -2353,6 +2448,7 @@ export async function explore(browser: Browser, env: SideEnv, route: string, vie
 	const runItem = (item: Item) => inSession(() => runItemOnce(item));
 	const runItemOnce = async (item: Item) => {
 		const session = await openSession(browser, env, route, viewport);
+		const exT0 = Date.now();
 		try {
 			const expected: StepResult[] = [];
 			const page = session.page;
@@ -2408,6 +2504,10 @@ export async function explore(browser: Browser, env: SideEnv, route: string, vie
 				outside = now?.outside ?? null;
 				historyGrew = (await page.evaluate(() => history.length).catch(() => 0)) > historyBefore;
 			}
+			const exT1 = Date.now();
+			jcTrace.exSteps += exT1 - exT0;
+			jcTrace.exItems++;
+			try {
 			const last = expected.at(-1)!;
 			const done = expected.length === ran.length && !last.failed;
 			const stayed = done && new URL(shownUrl(page)).pathname === new URL(route, origin).pathname && !last.navigated;
@@ -2438,6 +2538,7 @@ export async function explore(browser: Browser, env: SideEnv, route: string, vie
 				if (stored && navLink) sequences.push({ journey: { name: `${item.journey.name}, then follow ${describeTarget(navLink)}`, steps, cycle: [{ navigate: navLink }, 'again', 'reload'] }, depth: item.depth, expand: false, rank: URGENT, of: item.element });
 			}
 			return { item: { ...item, journey }, expected, memberAt, done, failed: last.failed, unreachable: last.unreachable, revealed, expanded, sequences, widgets, empty: !item.discover && Boolean(item.journey.cycle) && !journey.cycle?.length };
+			} finally { jcTrace.exAfter += Date.now() - exT1; }
 		} finally {
 			await session.close();
 		}
@@ -2622,7 +2723,12 @@ const SURVEY_READS = 4;
 export type Run = readonly (readonly StepResult[])[];
 
 export async function replayAll(browser: Browser, env: SideEnv, route: string, viewport: Viewport, journeys: readonly Journey[]): Promise<Run> {
-	return pool(journeys, CONCURRENCY, (journey) => replay(browser, env, route, viewport, journey));
+	const pages = process.env.JC_NOREUSE ? undefined : new Pages();
+	try {
+		return await pool(journeys, CONCURRENCY, (journey) => replay(browser, env, route, viewport, journey, pages));
+	} finally {
+		await pages?.close();
+	}
 }
 
 /** What each unswitched page a NEW journey reached logs to the console on a plain load from the old app: those errors are that page's own, not the port's. */
