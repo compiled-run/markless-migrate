@@ -36,6 +36,14 @@
 		"forced_states": {
 			"version": 3,
 			"closure": "1Q4_qvRAwSbHplYsCljwch"
+		},
+		"touch": {
+			"version": 1,
+			"closure": "btDXRDfduvSVAYD3XkNv6q"
+		},
+		"menus": {
+			"version": 1,
+			"closure": "gtpF1gyzJfG6qOOdGIqPVS"
 		}
 	}
 }

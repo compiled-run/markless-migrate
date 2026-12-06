@@ -2,10 +2,12 @@
 import type { StoredAnswer } from '../../check/browser.ts';
 import type { ElementCoverage, Exploration, Journey, RecordedJourney, Run } from '../../check/journeys.ts';
 import type { ForcedStatesRow } from '../../check/states-compare.ts';
+import type { MenusOld, StoredMenus } from '../../check/menus.ts';
+import type { OldTaps, StoredTaps } from '../../check/touch.ts';
 import type { StyleSource } from '../../check/stylesheet.ts';
 import type { RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, SAMPLES, statesKey, type ReplayMode } from './dataset.ts';
+import { keys, menusKey, SAMPLES, statesKey, touchKey, type ReplayMode } from './dataset.ts';
 import type { RouteRow } from './produce.ts';
 import { readLock } from './lock.ts';
 import { Dataset, DatasetError } from './store.ts';
@@ -94,7 +96,21 @@ export function originalStates(dataset: Dataset, route: string, viewport: string
 	return row;
 }
 
-/** The tables a check reads of the original. */
+/** OLD's two runs of each control a phone tapped on the route; a control or phone the dataset lacks is tapped live, and every one when it was produced without the table. */
+export function originalTouch(dataset: Dataset, route: string): StoredTaps | undefined {
+	if (!dataset.holds('touch')) return undefined;
+	const rows = new Map(dataset.rows<OldTaps>('touch', route).map((r) => [r.key, r.value]));
+	return (profile, targets) => rows.get(touchKey(route, profile, targets));
+}
+
+/** OLD's half of the route's menus at each viewport; a viewport the dataset lacks is observed live, and every one when it was produced without the table. */
+export function originalMenus(dataset: Dataset, route: string): StoredMenus | undefined {
+	if (!dataset.holds('menus')) return undefined;
+	const rows = new Map(dataset.rows<MenusOld>('menus', route).map((r) => [r.key, r.value]));
+	return (viewport) => rows.get(menusKey(route, viewport));
+}
+
+/** The tables a check reads of the original and refuses a dataset without; it reads OPTIONAL_TABLES too, when the dataset holds them. */
 export const CHECK_READS = ['routes', 'responses', 'loads', 'controls', 'journeys', 'replays', 'forced_states'] as const;
 
 /** Opens the dataset a check names, refusing one of producer versions other than datasets.lock's. */

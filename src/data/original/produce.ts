@@ -10,10 +10,13 @@ import { explore, replayAll, replayDestructive, type Exploration, type ExploreOp
 import { arrivalJourneys } from '../../check/route-judge.ts';
 import { stateNoise, type ForcedStatesRow } from '../../check/states-compare.ts';
 import { observeOldStates } from '../../check/states.ts';
+import { observeOldMenus, type MenusOld } from '../../check/menus.ts';
+import { observeOldTouch, type OldTaps } from '../../check/touch.ts';
+import { tappedControls, TOUCH_PROFILES, type TouchProfileName } from '../../check/touch-compare.ts';
 import { discoverStates, parseRules } from '../../check/stylesheet.ts';
 import type { HttpCapture, RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, SAMPLES, statesKey, type ReplayMode } from './dataset.ts';
+import { keys, menusKey, SAMPLES, statesKey, touchKey, type ReplayMode } from './dataset.ts';
 import type { DatasetWriter } from './store.ts';
 
 export interface RouteRow {
@@ -113,9 +116,35 @@ const journeyRow = (j: Exploration['journeys'][number]) => {
 	return rest;
 };
 
+export interface TouchOriginal {
+	readonly profile: TouchProfileName;
+	readonly controls: readonly OldTaps[];
+}
+
+/**
+ * The controls a check taps, chosen from the produced journeys as the judge chooses them, each tapped on OLD twice per phone:
+ * the second run is the one a check takes again where OLD and NEW differ. A phone whose browser is not given is not recorded.
+ */
+export async function observeTouchOriginal(browsers: { readonly chromium: Browser; readonly webkit?: Browser }, env: SideEnv, route: string, journeys: JourneysOriginal): Promise<TouchOriginal[]> {
+	const oldRisky = journeys.replays.risky[0] ?? [];
+	const controls = tappedControls([...journeys.explored.journeys, ...journeys.explored.deferred.map((d, i) => ({ ...d.journey, expected: oldRisky[i]! }))]);
+	if (!controls.length) return [];
+	return observeOldTouch(browsers, env, route, controls, { profiles: TOUCH_PROFILES.filter((p) => p.engine === 'chromium' || browsers.webkit).map((p) => p.name) });
+}
+
+export async function writeTouch(writer: DatasetWriter, path: string, rows: readonly TouchOriginal[]): Promise<void> {
+	for (const { profile, controls } of rows) for (const c of controls) await writer.add('touch', touchKey(path, profile, c.targets), path, c);
+}
+
+export async function writeMenus(writer: DatasetWriter, path: string, rows: readonly MenusOld[]): Promise<void> {
+	for (const row of rows) await writer.add('menus', menusKey(path, row.viewport), path, row);
+}
+
 export interface ProduceRouteOptions {
 	readonly viewports: readonly Viewport[];
 	readonly explore: ExploreOptions;
+	/** For the taps on an iPhone; left out, the touch rows hold the Android phone's alone and a check taps the iPhone's old side live. */
+	readonly webkit?: Browser;
 }
 
 /** One page route's observations of the original, before they are rows. */
@@ -126,6 +155,8 @@ export interface RouteObservation {
 	readonly loads: LoadsRow;
 	readonly states?: ForcedStatesRow;
 	readonly journeys: JourneysOriginal;
+	readonly touch?: readonly TouchOriginal[];
+	readonly menus?: readonly MenusOld[];
 }
 
 /** Observes every table of one route; an endpoint or a redirect has its routes row alone. */
@@ -137,13 +168,19 @@ export async function observeOriginal(browser: Browser, env: SideEnv, route: str
 	const states = await observeForcedStates(browser, env, route, options.viewports[0]!, loads.samples);
 	// What the original's loads held as loops (an autoplaying carousel) stays held in every page its journeys open, as a check holds it.
 	const timers = [...new Set(loads.samples.flatMap((c) => Object.values(c.pages).flatMap((p) => p.timers ?? [])))].sort();
-	const journeys = await observeJourneys(browser, timers.length ? { ...env, skipTimers: timers } : env, route, options.viewports[0]!, options.explore);
-	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, states, journeys };
+	const held = timers.length ? { ...env, skipTimers: timers } : env;
+	const journeys = await observeJourneys(browser, held, route, options.viewports[0]!, options.explore);
+	// After the journeys, as a check taps and opens menus after them.
+	const touch = await observeTouchOriginal({ chromium: browser, ...(options.webkit ? { webkit: options.webkit } : {}) }, held, route, journeys);
+	const menus = await observeOldMenus(browser, held, route, options.viewports);
+	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, states, journeys, touch, menus };
 }
 
 /** Every row of one route's observations, its routes row last, so a route with a routes row is whole. */
 export async function writeObserved(writer: DatasetWriter, path: string, seen: RouteObservation | Omit<RouteRow, 'live'>): Promise<RouteRow> {
 	if ('served' in seen && seen.states) await writeForcedStates(writer, path, seen.states);
+	if ('served' in seen && seen.touch) await writeTouch(writer, path, seen.touch);
+	if ('served' in seen && seen.menus) await writeMenus(writer, path, seen.menus);
 	return writeRoute(writer, path, seen);
 }
 

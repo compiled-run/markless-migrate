@@ -173,25 +173,56 @@ export async function openedBy(page: Page, act: () => Promise<void>, inflight: (
 
 export const pressOpener = (page: Page, opener: Target) => press(page, locate(page, opener), false);
 
-async function viewportRow(browser: Browser, sides: { readonly old: SideEnv; readonly new: SideEnv }, route: string, viewport: Viewport): Promise<MenusViewport> {
-	const { context, page } = await openPage(browser, sides.old, viewport, { sameOriginOnly: true });
-	let openers: Target[] = [];
-	let found = 0;
-	let items = 0;
+/** OLD's half of one viewport: the openers its page lists, which both sides use, and what each opened and its items did on OLD. */
+export interface MenusOld {
+	readonly viewport: string;
+	readonly found: number;
+	readonly openers: readonly Target[];
+	readonly old: MenusSide;
+}
+
+/** OLD's half of a viewport, stored; undefined where none is, and OLD is observed live. */
+export type StoredMenus = (viewport: string) => MenusOld | undefined;
+
+async function openersOf(browser: Browser, old: SideEnv, route: string, viewport: Viewport): Promise<{ found: number; openers: Target[] }> {
+	const { context, page } = await openPage(browser, old, viewport, { sameOriginOnly: true });
 	try {
-		await loadPage(page, new URL(route, sides.old.origin).href);
+		await loadPage(page, new URL(route, old.origin).href);
 		await page.waitForLoadState('networkidle', { timeout: 3_000 }).catch(() => {});
-		found = ((await run<unknown[]>(page, 'openers')) ?? []).length;
-		openers = await listOpeners(page);
+		const found = ((await run<unknown[]>(page, 'openers')) ?? []).length;
+		return { found, openers: await listOpeners(page) };
 	} finally {
 		await context.close().catch(() => {});
 	}
-	const [old, next] = await Promise.all([side(browser, sides.old, route, viewport, openers), side(browser, sides.new, route, viewport, openers)]);
-	for (const o of old.opened) items += Math.max(0, o.items.length - o.presses.length);
-	openers = [];
-	return { viewport: viewport.name, input: viewport.isMobile ? 'touch' : 'mouse', found, old, new: next, skipped: items };
 }
 
-export async function observeMenus(browser: Browser, sides: { readonly old: SideEnv; readonly new: SideEnv }, route: string, viewports: readonly Viewport[]): Promise<MenusRow> {
-	return { viewports: await Promise.all(viewports.map((v) => viewportRow(browser, sides, route, v))) };
+const rowOf = (viewport: Viewport, half: MenusOld, next: MenusSide): MenusViewport => ({
+	viewport: viewport.name,
+	input: viewport.isMobile ? 'touch' : 'mouse',
+	found: half.found,
+	old: half.old,
+	new: next,
+	skipped: half.old.opened.reduce((n, o) => n + Math.max(0, o.items.length - o.presses.length), 0),
+});
+
+/** OLD's half alone, at every viewport: its openers listed, then each opened and its items pressed on OLD. */
+export async function observeOldMenus(browser: Browser, old: SideEnv, route: string, viewports: readonly Viewport[]): Promise<MenusOld[]> {
+	return Promise.all(
+		viewports.map(async (viewport) => {
+			const { found, openers } = await openersOf(browser, old, route, viewport);
+			return { viewport: viewport.name, found, openers, old: await side(browser, old, route, viewport, openers) };
+		}),
+	);
+}
+
+async function viewportRow(browser: Browser, sides: { readonly old: SideEnv; readonly new: SideEnv }, route: string, viewport: Viewport, stored?: MenusOld): Promise<MenusViewport> {
+	if (stored) return rowOf(viewport, stored, await side(browser, sides.new, route, viewport, stored.openers));
+	const { found, openers } = await openersOf(browser, sides.old, route, viewport);
+	const [old, next] = await Promise.all([side(browser, sides.old, route, viewport, openers), side(browser, sides.new, route, viewport, openers)]);
+	return rowOf(viewport, { viewport: viewport.name, found, openers, old }, next);
+}
+
+/** Each viewport's openers, listed on OLD, opened on both sides and their items pressed; OLD's half comes from `stored` where it holds it. */
+export async function observeMenus(browser: Browser, sides: { readonly old: SideEnv; readonly new: SideEnv }, route: string, viewports: readonly Viewport[], stored?: StoredMenus): Promise<MenusRow> {
+	return { viewports: await Promise.all(viewports.map((v) => viewportRow(browser, sides, route, v, stored?.(v.name)))) };
 }

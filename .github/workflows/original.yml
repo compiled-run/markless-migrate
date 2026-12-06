@@ -113,6 +113,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+        # WebKit for the iPhone's taps (the touch table), as a check taps them.
+        with:
+          browsers: chromium webkit
       - uses: oven-sh/setup-bun@v2
       - uses: ./.github/actions/old-site
         with:

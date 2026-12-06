@@ -8,8 +8,22 @@ import type { Viewport } from '../../check/types.ts';
 export const DATASET_VERSION = 1;
 
 /** The tables of the original (design §1.2) this version produces. */
-export const TABLES = ['routes', 'served', 'responses', 'loads', 'layout_survey', 'controls', 'journeys', 'replays', 'forced_states'] as const;
+export const TABLES = [
+	'routes', 'served', 'responses', 'loads', 'layout_survey', 'controls', 'journeys', 'replays', 'forced_states',
+	'touch',
+	'menus',
+] as const;
 export type Table = (typeof TABLES)[number];
+
+/**
+ * Tables a dataset may lack, or hold of another producer version, because it was produced before them: a check reads such a
+ * table when the dataset holds it at datasets.lock's version and otherwise observes its stage live, and a dataset's name
+ * leaves them out, so a dataset produced before them is still found.
+ */
+export const OPTIONAL_TABLES: ReadonlySet<Table> = new Set<Table>([
+	'touch',
+	'menus',
+]);
 
 /** Tables over the whole site, in one file each; every other table is split into buckets by route. */
 export const SITE_TABLES: ReadonlySet<Table> = new Set(['layout_survey']);
@@ -70,6 +84,7 @@ export interface Manifest {
 	readonly originalId: string;
 	readonly conditionsId: string;
 	readonly conditions: Conditions;
+	/** Every table a dataset of its producer versions held; one in OPTIONAL_TABLES may be absent. */
 	readonly tables: Readonly<Record<Table, TableManifest>>;
 	/** The routes produced, in site order. */
 	readonly routes: readonly string[];
@@ -96,6 +111,12 @@ export type ReplayMode = 'plain' | 'risky' | 'dark' | 'arrival';
 
 /** A forced_states row's key: its own binding, so the other tables' producers do not read it. */
 export const statesKey = (route: string, viewport: string) => `${route}\u0000states\u0000${viewport}`;
+
+/** A touch row's key: one phone's two old runs of one control's taps, by the digest of its targets; its own binding, as statesKey. */
+export const touchKey = (route: string, profile: string, targets: unknown) => `${route}\u0000touch\u0000${profile}\u0000${digest(targets)}`;
+
+/** A menus row's key: one viewport's openers and old side; its own binding, as statesKey. */
+export const menusKey = (route: string, viewport: string) => `${route}\u0000menus\u0000${viewport}`;
 
 /** Samples of the original each kind of observation keeps. */
 export const SAMPLES = { loads: 3, plain: 3, risky: 2, dark: 2, arrival: 2 } as const;

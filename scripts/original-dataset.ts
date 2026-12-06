@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { digest } from '../src/data/codec.ts';
-import { bucketOf, SITE_TABLES, TABLES, type Manifest } from '../src/data/original/dataset.ts';
+import { bucketOf, OPTIONAL_TABLES, SITE_TABLES, TABLES, type Manifest } from '../src/data/original/dataset.ts';
 import { readLock } from '../src/data/original/lock.ts';
 import { mergeDatasets } from '../src/data/original/merge.ts';
 import { blobsDir, tableFile } from '../src/data/original/store.ts';
@@ -23,8 +23,12 @@ const { values, positionals } = parseArgs({ args, allowPositionals: true, option
 const repo = values.repo ?? process.env.GITHUB_REPOSITORY;
 const gh = (...a: string[]) => execFileSync('gh', [...a, ...(repo ? ['-R', repo] : [])], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 
+/** The producer versions a dataset's name starts with: those of every table a dataset must hold. */
+const required = (version: (t: (typeof TABLES)[number]) => number | undefined) => digest(TABLES.filter((t) => !OPTIONAL_TABLES.has(t)).map(version)).slice(0, 8);
+/** The optional tables a dataset holds, with their versions, as a last part of its name (none for a dataset holding none). */
+const optional = (manifest: Manifest) => TABLES.filter((t) => OPTIONAL_TABLES.has(t) && manifest.tables[t]).map((t) => [t, manifest.tables[t].producerVersion]);
 /** A dataset's assets are named by the producer versions it holds, the conditions it was produced under and its routes. */
-export const datasetName = (manifest: Manifest): string => `dataset-${digest(TABLES.map((t) => manifest.tables[t].producerVersion)).slice(0, 8)}-${manifest.conditionsId.slice(0, 12)}-${digest([...manifest.routes].sort()).slice(0, 8)}`;
+export const datasetName = (manifest: Manifest): string => `dataset-${required((t) => manifest.tables[t].producerVersion)}-${manifest.conditionsId.slice(0, 12)}-${digest([...manifest.routes].sort()).slice(0, 8)}${optional(manifest).length ? `-${digest(optional(manifest)).slice(0, 8)}` : ''}`;
 const pad = (b: number) => String(b).padStart(2, '0');
 
 function pack(dir: string, files: readonly string[], to: string): void {
@@ -52,7 +56,7 @@ if (command === 'name') {
 	const stage = join(tmpdir(), `original-dataset-${process.pid}`);
 	rmSync(stage, { recursive: true, force: true });
 	mkdirSync(stage, { recursive: true });
-	const buckets = [...new Set(TABLES.flatMap((t) => manifest.tables[t].buckets))].sort((a, b) => a - b);
+	const buckets = [...new Set(TABLES.flatMap((t) => manifest.tables[t]?.buckets ?? []))].sort((a, b) => a - b);
 	const assets: string[] = [];
 	for (const b of buckets) {
 		const to = join(stage, `${name}-bucket-${pad(b)}.tar.zst`);
@@ -74,7 +78,7 @@ if (command === 'name') {
 	const out = resolve(values.out);
 	mkdirSync(out, { recursive: true });
 	const names = gh('release', 'view', values.tag, '--json', 'assets', '--jq', '.assets[].name').split('\n').filter((n) => /^dataset-.+-manifest\.json$/.test(n)).map((n) => n.replace(/-manifest\.json$/, ''));
-	const wanted = digest(TABLES.map((t) => lock.producers[t].version)).slice(0, 8);
+	const wanted = required((t) => lock.producers[t].version);
 	const candidates = values.name ? names.filter((n) => n === values.name) : names.filter((n) => n.startsWith(`dataset-${wanted}-`));
 	const routes = (JSON.parse(readFileSync(resolve(values.targets), 'utf8')) as { routes: string[] }).routes;
 	const manifests = join(out, '.manifests');
@@ -86,8 +90,10 @@ if (command === 'name') {
 		return { name, manifest: JSON.parse(readFileSync(join(manifests, `${name}-manifest.json`), 'utf8')) as Manifest };
 	});
 	const holds = (m: Manifest, among: ReadonlySet<string>) => m.routes.filter((r) => among.has(r)).length;
+	// Of datasets holding as many routes, the one holding more optional tables at this checker's versions: fewer stages observed live.
+	const current = (m: Manifest) => TABLES.filter((t) => OPTIONAL_TABLES.has(t) && m.tables[t]?.producerVersion === lock.producers[t].version).length;
 	const asked = new Set(routes);
-	const best = all.filter((c) => holds(c.manifest, asked) > 0).sort((a, b) => holds(b.manifest, asked) - holds(a.manifest, asked) || a.manifest.routes.length - b.manifest.routes.length)[0];
+	const best = all.filter((c) => holds(c.manifest, asked) > 0).sort((a, b) => holds(b.manifest, asked) - holds(a.manifest, asked) || current(b.manifest) - current(a.manifest) || a.manifest.routes.length - b.manifest.routes.length)[0];
 	if (!best) {
 		rmSync(manifests, { recursive: true, force: true });
 		process.stdout.write(`${values.tag} holds no dataset of this checker's producer versions (${wanted}) with any of the ${routes.length} routes asked for; it holds ${names.join(', ') || 'none'}\n`);
@@ -107,7 +113,7 @@ if (command === 'name') {
 		const parts = join(dir, '.parts');
 		mkdirSync(parts, { recursive: true });
 		execFileSync('cp', [join(manifests, `${name}-manifest.json`), join(dir, 'manifest.json')]);
-		const held = new Set(TABLES.flatMap((t) => manifest.tables[t].buckets));
+		const held = new Set(TABLES.flatMap((t) => manifest.tables[t]?.buckets ?? []));
 		const buckets = [...new Set(routes.filter((r) => manifest.routes.includes(r)).map(bucketOf))].filter((b) => held.has(b));
 		for (const p of [...buckets.map((b) => `${name}-bucket-${pad(b)}.tar.zst`), `${name}-site.tar.zst`]) {
 			try {

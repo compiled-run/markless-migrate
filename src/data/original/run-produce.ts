@@ -1,7 +1,7 @@
 // The `original produce` stage: one shard of the original's dataset, the routes of the buckets it owns, observed on the frozen
 // old site alone and written as rows. Shared layout controls are dealt by the site's one layout survey, as a check deals them.
 import { availableParallelism, hostname } from 'node:os';
-import { chromium, type Browser } from 'playwright';
+import { chromium, webkit, type Browser } from 'playwright';
 import { Relauncher } from '../../convert/relaunch.ts';
 import { defaultEnv, LAUNCH } from '../../check/browser.ts';
 import { layoutOwners, type SurveyRow } from '../../check/layout-survey.ts';
@@ -53,13 +53,15 @@ export async function produceOriginal(options: ProduceOptions): Promise<Part> {
 	const writer = new DatasetWriter(options.out, { site: options.site, originalId: options.originalId, conditions: c, versions: lock.producers, routes: options.routes, runner: process.env.RUNNER_NAME ?? hostname(), shard: options.shard ? `${options.shard.index}-of-${options.shard.count}` : '0' });
 	// The site-wide survey is written once, by the first shard.
 	if (!options.shard?.index) for (const row of options.survey) await writer.add('layout_survey', keys.route(row.route), undefined, row);
+	// The iPhone's taps: without WebKit the touch rows hold the Android phone's alone, and a check taps the iPhone's old side live.
+	const phone = await webkit.launch().catch((error: Error) => void log(`WebKit did not start (${error.message.split('\n')[0]}): the iPhone's taps are left to the checks`));
 	const relaunched = await new Relauncher<Browser>(() => chromium.launch({ ...LAUNCH, ignoreDefaultArgs: [...LAUNCH.ignoreDefaultArgs] }), log).start();
 	const mine = shardRoutes(options.routes, options.shard);
 	let next = 0;
 	const one = async (route: string) => {
 		const started = Date.now();
 		const explore = { ...c.journeys, owner: (signature: string) => owners.get(signature.split(' > ')[0]!), serves: (path: string) => isSwitched([route, ...c.switched], path) };
-		const got = await relaunched.retried(route, (browser) => observeOriginal(browser, env, route, { viewports: c.viewports, explore }), async () => {}).catch((error: Error) => ({ failed: failure(error) }));
+		const got = await relaunched.retried(route, (browser) => observeOriginal(browser, env, route, { viewports: c.viewports, explore, ...(phone ? { webkit: phone } : {}) }), async () => {}).catch((error: Error) => ({ failed: failure(error) }));
 		let row: RouteRow | FailedRoute;
 		if ('value' in got) row = await writeObserved(writer, route, got.value);
 		else {
@@ -77,5 +79,6 @@ export async function produceOriginal(options: ProduceOptions): Promise<Part> {
 		return await writer.close();
 	} finally {
 		await relaunched.close();
+		await phone?.close();
 	}
 }

@@ -10,6 +10,7 @@ import { digest } from '../data/codec.ts';
 import { recording, RouteLog, type Producers } from '../data/rows.ts';
 import { conditionsId, type Conditions } from '../data/original/dataset.ts';
 import { originalAnswers, originalJourneys, originalLoads, originalRoute, originalStates, type OriginalJourneys } from '../data/original/read.ts';
+import { originalMenus, originalTouch } from '../data/original/read.ts';
 import { DatasetError, type Dataset } from '../data/original/store.ts';
 import { GuardedObservations, type Observations } from '../data/observations.ts';
 import { checkEmbeds, type EmbedCheckOptions } from '../embed/check.ts';
@@ -285,6 +286,13 @@ function fromDataset<T>(route: string, read: () => T): T {
 
 const originalRouteRow = (dataset: Dataset, route: string) => fromDataset(route, () => originalRoute(dataset, route));
 
+/** OLD's half of the touch or menus stage, read when the route's loads and journeys are not that moment's data; undefined (and the stage observed live) otherwise, or when the dataset lacks the table. */
+const heldHalf = <T>(run: Run, route: string, read: (dataset: Dataset) => T | undefined): T | undefined => {
+	if (!run.original) return undefined;
+	const live = originalRouteRow(run.original, route).live;
+	return live?.loads || live?.journeys ? undefined : read(run.original);
+};
+
 /** What the run's conditions are, as an original's dataset names those it was produced under. */
 export function originalConditions(options: Pick<CheckOptions, 'viewports' | 'freeze' | 'block' | 'journeys' | 'switched' | 'oldRouting' | 'serverClock' | 'oldOrigin' | 'newOrigin' | 'staging'>, role: string | null = null): Conditions {
 	const freeze: FreezeOptions | false = options.freeze === false ? false : { ...DEFAULT_FREEZE, ...options.freeze };
@@ -460,9 +468,9 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 		probes: ({ notify, prefixes }) => observeProbes(browser, later(), route, viewport, notify, watched.probes, prefixes),
 		parity: ({ film, webkit }) => observeControlParity(browser, later(), route, viewport, { ...watched.controls, webkit: webkit ? watched.controls?.webkit : undefined, film }),
 		drawing: () => observeDrawing(browser, later(), route, viewport),
-		menus: () => observeMenus(browser, later(), route, viewports),
+		menus: () => observeMenus(browser, later(), route, viewports, heldHalf(watched, route, (dataset) => originalMenus(dataset, route))),
 		shortcuts: () => observeShortcuts(browser, later(), route, viewport),
-		touch: ({ controls }) => observeTouch({ chromium: browser, ...(watched.touch?.webkit ? { webkit: watched.touch.webkit } : {}) }, later(), route, controls, watched.touch),
+		touch: ({ controls }) => observeTouch({ chromium: browser, ...(watched.touch?.webkit ? { webkit: watched.touch.webkit } : {}) }, later(), route, controls, watched.touch, heldHalf(watched, route, (dataset) => originalTouch(dataset, route))),
 		busy: () => checkBusyCpu(watched.busyCpu!.browsers, later(), route, viewport, watched.busyCpu),
 		motion: ({ journeys }) => observeMotion(browser, later(), route, viewport, journeys, { ...watched.motion, rules: motionRules(parseRules(load().olds[0]!.pages[viewport.name]?.stylesheets ?? [])) }),
 		scroll: () => observeScroll(browser, later(), route, viewports),
