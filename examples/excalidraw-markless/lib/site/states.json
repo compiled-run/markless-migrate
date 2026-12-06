@@ -1743,6 +1743,32 @@
 		]
 	},
 	{
+		"name": "phone-shape-selected",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Rectangle",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 100,
+					"y": 350
+				},
+				"to": {
+					"x": 250,
+					"y": 500
+				}
+			}
+		]
+	},
+	{
 		"name": "view-mode",
 		"routes": "^/$",
 		"steps": [

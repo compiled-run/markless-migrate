@@ -280,15 +280,21 @@ function showScrolledOutside(ed: Editor): void {
 	showDeclared(ed, 'scrolled-away', !ed.state.editingTextElement && !ed.host.visibleElements.length && ed.host.hasRenderableElements === true);
 }
 
+const PHONE_SELECTED = 'phone-shape-selected';
+
 /** The selection's panel: the declared state for the selected type on, every other selection state off. */
 function showSelection(ed: Editor): void {
 	const name = selectionState(ed);
 	const shownNow = () => [...ed.shown].join() + [...ed.shownVariant].join();
 	const before = shownNow();
-	for (const shown of [...ed.shown]) if (shown.endsWith('-selected') && shown !== name) showDeclared(ed, shown, false);
+	// The desktop panel's states (the phone's compact panel is set on its own below).
+	for (const shown of [...ed.shown]) if (shown.endsWith('-selected') && shown !== name && shown !== PHONE_SELECTED) showDeclared(ed, shown, false);
 	// A labelled shape's state has a variant per shape, a rectangle its default.
 	const shape = name === 'labelled-shape-selected' ? ed.scene.getSelectedElements(ed.state)[0]?.type : undefined;
 	if (name) showDeclared(ed, name, true, shape && shape !== 'rectangle' ? shape : undefined);
+	// The phone's compact panel for one selected shape (MobileToolbar's compact style panel), on a phone (the form factor, not the bar's
+	// liveness: the state replaces the bar it would read).
+	showDeclared(ed, PHONE_SELECTED, ed.host.editorInterface.formFactor === 'phone' && !!name && ['rectangle-selected', 'diamond-selected', 'ellipse-selected', 'labelled-shape-selected'].includes(name));
 	const fill = showsFill(ed);
 	for (const background of FILL_STATES) showDeclared(ed, background, fill);
 	// Editing a sticky note's label shows the note's text panel.

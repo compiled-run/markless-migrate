@@ -106,6 +106,6 @@ export { BUCKET_FILL_BACKGROUND_PICKS, COLOR_PALETTE, removeDarkModeFilter, rgbT
 export { clamp } from '@excalidraw/math';
 // Image elements: insertion (App.insertImages, initializeImage), the files and the image cache the renderer reads, and the crop editor.
 export { updateImageCache, positionElementsOnGrid, newImageElement, normalizeSVG, getInitializedImageElements, isImageElement, getFrameChildrenInsertionIndex, cropElement, uncropElementSides } from '@excalidraw/element';
-export { IMAGE_MIME_TYPES } from '@excalidraw/common';
+export { IMAGE_MIME_TYPES, cloneJSON } from '@excalidraw/common';
 export { generateIdFromFile, resizeImageFile, getDataURL, getDataURL_sync, SVGStringToFile, isSupportedImageFile, dataURLToString } from '../../vendor/excalidraw/packages/excalidraw/data/blob.ts';
 export { fileOpen } from '../../vendor/excalidraw/packages/excalidraw/data/filesystem.ts';

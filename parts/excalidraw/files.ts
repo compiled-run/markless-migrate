@@ -17,6 +17,9 @@ interface Modal {
 	embed: boolean;
 	scale: number;
 	request: number;
+	/** ImageExportDialog's snapshots, taken as it opens (cloneJSON): what the preview and the export show, whatever changes meanwhile. */
+	readonly elements: readonly El[];
+	readonly appState: Record<string, unknown>;
 }
 const modals = new WeakMap<Editor, Modal>();
 
@@ -27,7 +30,7 @@ const appStateAction = (ed: Editor, name: string, key: string) => ({ name, perfo
 const nameOf = (ed: Editor): string => ed.state.name || `${ed.e.t('labels.untitled')}-${ed.e.getDateTime()}`;
 
 function exported(ed: Editor, modal: Modal): { exportedElements: readonly El[]; exportingFrame: El | null } {
-	return ed.e.prepareElementsForExport(ed.scene.getNonDeletedElements(), ed.state, modal.selectionOnly);
+	return ed.e.prepareElementsForExport(modal.elements, modal.appState, modal.selectionOnly);
 }
 
 /** The preview effect: the scene exported at scale 1 to fit the preview box, drawn on the preview's canvas. */
@@ -38,8 +41,8 @@ async function renderPreview(ed: Editor, modal: Modal): Promise<void> {
 	if (!canvas || !box?.offsetWidth) return;
 	const request = ++modal.request;
 	const { exportedElements, exportingFrame } = exported(ed, modal);
-	const config = { ...e.getExportConfigFromAppState({ ...ed.state, exportBackground: modal.background, exportWithDarkMode: ed.state.exportWithDarkMode, exportScale: 1 }), padding: e.DEFAULT_EXPORT_PADDING, maxWidthOrHeight: Math.max(box.offsetWidth, box.offsetHeight), exportingFrame, fontResolvers: ed.host.fonts?.instance.fontResolvers };
-	const rendered: HTMLCanvasElement = await e.exportScene({ type: 'canvas', data: { elements: exportedElements, appState: ed.state, files: ed.files }, config });
+	const config = { ...e.getExportConfigFromAppState({ ...modal.appState, exportBackground: modal.background, exportWithDarkMode: ed.state.exportWithDarkMode, exportScale: 1 }), padding: e.DEFAULT_EXPORT_PADDING, maxWidthOrHeight: Math.max(box.offsetWidth, box.offsetHeight), exportingFrame, fontResolvers: ed.host.fonts?.instance.fontResolvers };
+	const rendered: HTMLCanvasElement = await e.exportScene({ type: 'canvas', data: { elements: exportedElements, appState: modal.appState, files: ed.files }, config });
 	if (request !== modal.request) return;
 	// The dialog's own canvas takes the exported one's pixels (the page keeps its nodes).
 	canvas.width = rendered.width;
@@ -57,7 +60,8 @@ export function showExport(ed: Editor): void {
 	let modal = modals.get(ed);
 	if (!modal) {
 		const { state } = ed;
-		modal = { selectionOnly: ed.e.isSomeElementSelected(ed.scene.getNonDeletedElements(), state), background: state.exportBackground, embed: state.exportEmbedScene, scale: state.exportScale, request: 0 };
+		const elements = ed.scene.getNonDeletedElements();
+		modal = { selectionOnly: ed.e.isSomeElementSelected(elements, state), background: state.exportBackground, embed: state.exportEmbedScene, scale: state.exportScale, request: 0, elements: ed.e.cloneJSON(elements), appState: ed.e.cloneJSON(state) };
 		modals.set(ed, modal);
 		// The settings show the modal's state as it starts.
 		const set = (id: string, on: boolean) => {
