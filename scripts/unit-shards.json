@@ -332,6 +332,7 @@
 		"test/toggles-mixed-initial.test.ts": {"shard":5,"seconds":3},
 		"test/touch.test.ts": {"shard":1,"seconds":24},
 		"test/trial.test.ts": {"shard":2,"seconds":2},
+		"test/transform-value.test.ts": {"shard":2,"seconds":1},
 		"test/unit-shards.test.ts": {"shard":5,"seconds":1},
 		"test/unlisted-routes.test.ts": {"shard":4,"seconds":30},
 		"test/unreachable.test.ts": {"shard":5,"seconds":171},
