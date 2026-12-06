@@ -1279,9 +1279,64 @@ function scheduledRefresh(): { delay: number } | null {
 	return { delay: seconds };
 }
 
+// Runs in the page: true once no timeout of up to a second is pending and no animation with up to a second left runs (what
+// pendingWork counts), at every sample for `idleMs`, sampled every `pollMs`; a sample that comes late (the page was held up)
+// starts the window again. False at `timeoutMs`; undefined in a page without the checker's own timer (keepCheckerTimer).
+function idleInPage({ idleMs, pollMs, timeoutMs }: { idleMs: number; pollMs: number; timeoutMs: number }): Promise<boolean | undefined> {
+	const later = (globalThis as { __markless_migrate_timer__?: typeof setTimeout }).__markless_migrate_timer__;
+	if (!later) return Promise.resolve(undefined);
+	const busy = () => {
+		const timers = (globalThis as { __markless_migrate_pending_timers__?: () => number }).__markless_migrate_pending_timers__?.() ?? 0;
+		const left = (a: Animation) => Number(a.effect?.getComputedTiming().endTime ?? Infinity) - Number(a.currentTime ?? 0);
+		return timers + document.getAnimations().filter((a) => a.playState === 'running' && a.timeline === document.timeline && left(a) <= 1000).length > 0;
+	};
+	return new Promise((done) => {
+		const t0 = performance.now();
+		let since = t0;
+		let last = t0;
+		const tick = () => {
+			const now = performance.now();
+			if (busy() || now - last > idleMs / 2) since = now;
+			else if (now - since >= idleMs) return done(true);
+			if (now - t0 >= timeoutMs) return done(false);
+			last = now;
+			later(tick, pollMs);
+		};
+		tick();
+	});
+}
+
 // No request in flight, no timeout or animation of up to a second due for 150 ms (at most 3 s); a poll that came back late means the checker itself was held up, and what began meanwhile may not have been seen yet.
+// The page's own work is watched in the page, in one round trip; the requests, which only the checker sees, are sampled here meanwhile.
 async function idle(page: Page, inflight: () => number): Promise<void> {
 	const deadline = Date.now() + IDLE_LIMIT_MS;
+	for (;;) {
+		const left = deadline - Date.now();
+		if (left <= 0) return;
+		let last = Date.now();
+		let busyAt = inflight() > 0 ? last : -Infinity;
+		const sample = () => {
+			const now = Date.now();
+			if (inflight() > 0 || now - last > IDLE_MS / 2) busyAt = now;
+			last = now;
+		};
+		let watching = true;
+		void (async () => {
+			while (watching) {
+				await sleep(25);
+				sample();
+			}
+		})();
+		const quietPage = await page.evaluate(idleInPage, { idleMs: IDLE_MS, pollMs: 25, timeoutMs: left }).catch(() => undefined);
+		watching = false;
+		sample();
+		// A page without the checker's timer, or one that navigated meanwhile, is polled from here.
+		if (typeof quietPage !== 'boolean') return idlePolled(page, inflight, deadline);
+		if (!quietPage || Date.now() - busyAt >= IDLE_MS) return;
+	}
+}
+
+async function idlePolled(page: Page, inflight: () => number, deadline: number): Promise<void> {
 	let idleSince = Date.now();
 	let last = idleSince;
 	while (Date.now() < deadline) {
@@ -1307,8 +1362,15 @@ export async function quiet(page: Page, inflight: () => number, navigations: () 
 		}
 		if (navigations() === before) break;
 	}
-	await page.evaluate(() => document.fonts?.ready).catch(() => {});
-	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))).catch(() => {});
+	const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+	// One round trip for both; a page that navigated while its fonts loaded still gets its two frames.
+	await page
+		.evaluate(async () => {
+			await document.fonts?.ready;
+			await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+		})
+		.catch(() => page.evaluate(frames))
+		.catch(() => {});
 }
 
 export type Unreachability = 'occluded' | 'hidden' | 'offscreen' | 'disabled' | 'missing' | 'timeout';

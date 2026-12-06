@@ -5,6 +5,7 @@ import { SLOTS } from '../embed/providers.ts';
 import { pinLiveCounts } from './live-counts.ts';
 import { request as playwrightRequest, type APIRequestContext, type Browser, type BrowserContext, type BrowserContextOptions, type Frame, type Page, type Request, type Route } from 'playwright';
 import { DEFAULT_FREEZE, freezePage, type FreezeOptions } from './freeze.ts';
+import { keepCheckerTimer } from './settle.ts';
 import { bodyShape, MAX_BODY, sameApp, type NetworkRecord } from './network.ts';
 import { at, writeHandler, type WriteFact } from './source-facts.ts';
 import { blockedResult, detectChallenge } from './blocked.ts';
@@ -394,6 +395,7 @@ export async function openPage(browser: Browser, env: SideEnv, viewport: Viewpor
 	env.scope?.track(context);
 	if (env.cookies?.length) await context.addCookies(env.cookies.map((c) => ({ ...c, url: env.origin })));
 	const extra = env.headers ?? {};
+	await context.addInitScript(keepCheckerTimer);
 	if (env.freeze) await context.addInitScript(freezePage, { time: env.freeze.time, seed: env.freeze.seed, ...(env.freeze.clock ? { clock: env.freeze.clock } : {}) });
 	if (options.loops) await context.addInitScript(trackLoops, options.loops === true ? [] : [...options.loops.known]);
 	else if (env.skipTimers?.length) await context.addInitScript(skipHeldTimers, [...env.skipTimers]);
