@@ -226,8 +226,8 @@ export default function Notices() {
 	assert.equal(found, 1);
 	const declarations: string[] = [];
 	const out = emitElement(root.childNodes[0] as never, { declarations, bind: (el) => plan.bind(el) });
-	assert.ok(out.includes('<ol tabindex="-1" data-viewport="">@for (const _ of [...Array(count_0)]; index index; key index) { <li tabindex="0" data-state="open" class="_root_x_1" style="user-select: none;" data-testid={`toast-${index + 1}`}><div class="_title_x_2">{"Toast " + (index + 1) + " title"}</div><button type="button" aria-label="Close">Close</button></li> }</ol>'), out);
-	await compiles(declarations, out);
+	assert.ok(out.includes('<ol tabindex="-1" data-viewport="">@for (const _ of list0_0; index index; key index) { <li tabindex="0" data-state="open" class="_root_x_1" style="user-select: none;" data-testid={`toast-${index + 1}`}><div class="_title_x_2">{"Toast " + (index + 1) + " title"}</div><button type="button" aria-label="Close">Close</button></li> }</ol>'), out);
+	await compiles(declarations, out, true);
 	// No row inserted where the page has nothing to put it: the component is left as the page shows it.
 	assert.equal(new ReactStatePlan(list).add(root, undefined, undefined, [], { rows, name, locate: () => undefined, emit: (fragment, bind) => emitChildren(fragment, { bind }) }), 0);
 });
