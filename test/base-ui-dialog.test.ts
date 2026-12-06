@@ -210,6 +210,23 @@ test('a Base UI dialog the page shows open at load closes from its Close part, E
 	}
 });
 
+test('a Base UI dialog the page shows open at load that a state kept from an earlier visit hides is not taken as open: the page behind is shown and keeps focus', async () => {
+	const hidden = `<style>html[data-mm-done="1"] [data-mm-unless~="done"] { display: none !important; }</style>${shownAtLoad.replace('<div data-base-ui-portal>', '<div data-base-ui-portal data-mm-unless="done">')}`;
+	const kept = await open(`<script>document.documentElement.setAttribute('data-mm-done', '1')</script>${hidden}`, ['base-ui/dialog']);
+	await kept.waitForTimeout(100);
+	assert.equal(await kept.evaluate(() => `main-hidden=${document.querySelector('main')!.getAttribute('aria-hidden')} inert=${document.querySelectorAll('main[data-base-ui-inert]').length}`), 'main-hidden=null inert=0');
+	await kept.getByText('Behind').focus();
+	await press(kept, 'Tab');
+	assert.notEqual(await kept.evaluate(() => document.activeElement?.textContent), 'Get Started', 'Tab is not kept inside a dialog no one sees');
+	await kept.close();
+	// Not kept, it is the open dialog it was.
+	const fresh = await open(hidden, ['base-ui/dialog']);
+	await press(fresh, 'Escape');
+	await fresh.waitForTimeout(100);
+	assert.equal(await shownState(fresh), 'open=false main-hidden=null');
+	await fresh.close();
+});
+
 test("a plain button a page opens a Radix dialog from is left to the Radix port when the Base UI one has no portal for it (the radix Command page's Open Menu)", async () => {
 	const page = await open(
 		`<main><button data-slot="button" type="button" data-mm-key="p:1.2">Open Menu</button></main><div data-mm-layer="p:1.2" hidden data-slot="dialog-overlay" data-state="closed"></div><div data-mm-layer="p:1.2" hidden role="dialog" data-slot="dialog-content" data-state="closed"><button>Inside</button></div>`,
