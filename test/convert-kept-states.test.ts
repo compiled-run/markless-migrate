@@ -52,11 +52,29 @@ document.addEventListener('click', (event) => {
 });
 </script></body></html>`;
 
+// A welcome dialog marks the page layout hidden while it is open, and what it starts changes a line inside that layout: the
+// layout's own attribute and its paragraph's text both change, the first not lost to the second.
+const LAYOUT = `<!doctype html><html lang="en"><head><title>Layout</title></head><body><main class="layout"><h1>Create</h1><p class="status">No template</p></main>
+<div class="greet" role="dialog"><button type="button" class="begin">Begin</button></div><script>
+const layout = document.querySelector('main');
+if (localStorage.getItem('greet') === 'done') {
+	document.querySelector('.greet').remove();
+	document.querySelector('.status').textContent = 'Template chosen';
+} else layout.setAttribute('aria-hidden', 'true');
+document.querySelector('.begin').addEventListener('click', () => {
+	localStorage.setItem('greet', 'done');
+	layout.removeAttribute('aria-hidden');
+	document.querySelector('.status').textContent = 'Template chosen';
+	document.querySelector('.greet').remove();
+});
+</script></body></html>`;
+
 const STATES: DeclaredState[] = [
 	{ name: 'tips-dismissed', routes: '^/$', steps: [{ action: 'click', target: { role: 'button', name: 'Got it', nth: 0 } }] },
 	{ name: 'details-open', routes: '^/$', steps: [{ action: 'click', target: { role: 'button', name: 'Details', nth: 0 } }] },
 	{ name: 'welcome-done', routes: '^/welcome$', steps: [{ action: 'click', target: { role: 'button', name: 'Get Started', nth: 0 } }] },
 	{ name: 'intro-done', routes: '^/intro$', steps: [{ action: 'click', target: { role: 'button', name: 'Close intro', nth: 0 } }] },
+	{ name: 'greet-done', routes: '^/layout$', steps: [{ action: 'click', target: { role: 'button', name: 'Begin', nth: 0 } }] },
 ];
 
 let server: Server;
@@ -65,6 +83,7 @@ let plain: string;
 let kept: string;
 let welcome: string;
 let intro: string;
+let layout: string;
 let css: string;
 
 async function cssOf(dir: string): Promise<string> {
@@ -75,7 +94,7 @@ async function cssOf(dir: string): Promise<string> {
 before(async () => {
 	server = createServer((req, res) => {
 		const path = new URL(req.url ?? '/', 'http://x').pathname;
-		const html = path === '/' ? PAGE : path === '/welcome' ? WELCOME : path === '/intro' ? INTRO : undefined;
+		const html = path === '/' ? PAGE : path === '/welcome' ? WELCOME : path === '/intro' ? INTRO : path === '/layout' ? LAYOUT : undefined;
 		res.writeHead(html ? 200 : 404, { 'content-type': 'text/html' }).end(html ?? '<!doctype html><title>Not found</title><body><main><h1>Not found</h1></main></body>');
 	});
 	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -83,19 +102,19 @@ before(async () => {
 	app = await mkdtemp(join(tmpdir(), 'kept-states-'));
 	await mkdir(join(app, '.migrate'), { recursive: true });
 	await mkdir(join(app, 'lib', 'site'), { recursive: true });
-	await writeFile(join(app, '.migrate', 'inventory.json'), JSON.stringify({ origin, routes: [{ route: '/', status: 200 }, { route: '/welcome', status: 200 }, { route: '/intro', status: 200 }] }));
+	await writeFile(join(app, '.migrate', 'inventory.json'), JSON.stringify({ origin, routes: [{ route: '/', status: 200 }, { route: '/welcome', status: 200 }, { route: '/intro', status: 200 }, { route: '/layout', status: 200 }] }));
 	await writeFile(join(app, 'package.json'), JSON.stringify({ name: 'kept-states', private: true, type: 'module', dependencies: {} }));
 	await writeFile(join(app, '.migrate', 'libraries.json'), JSON.stringify({ libraries: [] }));
 	await writeFile(join(app, 'lib', 'site', 'states.json'), JSON.stringify(STATES));
 	const pageOf = async () => {
-		const report = await convert({ old: origin, app, only: ['/', '/welcome', '/intro'] });
+		const report = await convert({ old: origin, app, only: ['/', '/welcome', '/intro', '/layout'] });
 		const read = (route: string) => readFile(join(app, report.routes.find((r) => r.route === route)!.page), 'utf8');
-		return [await read('/'), await read('/welcome'), await read('/intro')] as const;
+		return [await read('/'), await read('/welcome'), await read('/intro'), await read('/layout')] as const;
 	};
 	[plain] = await pageOf();
 	await mkdir(join(app, 'node_modules', '@markless', 'core'), { recursive: true });
 	await writeFile(join(app, 'node_modules', '@markless', 'core', 'package.json'), JSON.stringify({ name: '@markless/core', version: '0.16.0' }));
-	[kept, welcome, intro] = await pageOf();
+	[kept, welcome, intro, layout] = await pageOf();
 	css = await cssOf(join(app, 'public'));
 });
 after(async () => {
@@ -150,4 +169,11 @@ test('a state whose only change is removing what the page opened at the end of t
 
 test('a state the page does not keep leaves what it removed from the end of the body unmarked', () => {
 	assert.doesNotMatch(plain, /data-mm-unless/);
+});
+
+test("an element's own attribute a state changes is bound though the state also changes an element inside it", () => {
+	const v = varOf(layout, 'greet-done');
+	assert.ok(v, layout);
+	assert.match(layout, new RegExp(`<main class="layout"[^>]*aria-hidden=\\{${v} \\? undefined : "true"\\}`), layout);
+	assert.match(layout, /<p class="status"[^>]*>\s*@if \(ds\d+\)/, layout);
 });

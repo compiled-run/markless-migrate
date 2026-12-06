@@ -210,9 +210,10 @@ test('a Base UI dialog the page shows open at load closes from its Close part, E
 	}
 });
 
-test('a Base UI dialog the page shows open at load that a state kept from an earlier visit hides is not taken as open: the page behind is shown and keeps focus', async () => {
+test('a Base UI dialog the page shows open at load that a state kept from an earlier visit hides is not taken as open: the page behind is left as its state renders it and keeps focus', async () => {
 	const hidden = `<style>html[data-mm-done="1"] [data-mm-unless~="done"] { display: none !important; }</style>${shownAtLoad.replace('<div data-base-ui-portal>', '<div data-base-ui-portal data-mm-unless="done">')}`;
-	const kept = await open(`<script>document.documentElement.setAttribute('data-mm-done', '1')</script>${hidden}`, ['base-ui/dialog']);
+	// The layout's marks are bound to the kept state, so with it on the page renders them gone; the part puts none back.
+	const kept = await open(`<script>document.documentElement.setAttribute('data-mm-done', '1')</script>${hidden.replace('<main aria-hidden="true" data-base-ui-inert=""', '<main')}`, ['base-ui/dialog']);
 	await kept.waitForTimeout(100);
 	assert.equal(await kept.evaluate(() => `main-hidden=${document.querySelector('main')!.getAttribute('aria-hidden')} inert=${document.querySelectorAll('main[data-base-ui-inert]').length}`), 'main-hidden=null inert=0');
 	await kept.getByText('Behind').focus();

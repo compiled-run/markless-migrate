@@ -161,7 +161,7 @@ export function closeRendered(portal: HTMLElement): void {
 /**
  * A dialog the page shows open when it loads (a welcome dialog its state opened on mount) is taken as open, so its Close,
  * Escape and backdrop close it. One a state kept from an earlier visit hides before the page runs (data-mm-unless) is
- * closed: the marks markOthers left on the page for it go, as they would have when it closed.
+ * not; the marks markOthers left on the page for it are the page's, bound to that state.
  */
 function adoptShown(): void {
 	for (const portal of document.querySelectorAll<HTMLElement>('[data-base-ui-portal]:not([hidden])')) {
@@ -169,11 +169,6 @@ function adoptShown(): void {
 		const popup = portal.querySelector<HTMLElement>('[role="dialog"][data-open], [role="alertdialog"][data-open]');
 		if (!popup || popup.closest('[hidden]')) continue;
 		if (popup.getClientRects().length) open(document.createElement('button'), { shown: portal });
-		else if (!top()) for (const el of document.querySelectorAll('[data-base-ui-inert]')) if (!portal.contains(el)) {
-			el.removeAttribute('data-base-ui-inert');
-			el.removeAttribute('aria-hidden');
-			el.removeAttribute('inert');
-		}
 	}
 }
 

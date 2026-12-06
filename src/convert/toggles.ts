@@ -138,7 +138,7 @@ async function awaitSettled(page: Page, settled: string, selector: string): Prom
 const SELECTOR = '[role="checkbox"], [role="switch"], [role="radio"], button[aria-pressed], label[data-rac]:has(input[type="checkbox"]), label[data-rac]:has(input[type="radio"])';
 
 // The selector is part of the key: controls it did not find before are captured again.
-const key = (route: string) => createHash('sha256').update(`toggles:${route}|${SELECTOR}|dependents|choice|opens`).digest('hex').slice(0, 16);
+const key = (route: string) => createHash('sha256').update(`toggles:${route}|${SELECTOR}|dependents|choice|opens|own`).digest('hex').slice(0, 16);
 
 interface Found {
 	readonly id: number;
@@ -250,16 +250,18 @@ const ownOf = (entry: string) => entry.slice(0, entry.indexOf(HOLDS));
 /**
  * The elements outside the controls that differ from `base` in some state and are as they were once the group is back
  * in its first state (a clock or a carousel changing on its own is not), by signature at load: the innermost, and
- * each whose children a state added, removed or replaced (a panel a tool shows), with the tags of those it held.
+ * each whose children a state added, removed or replaced (a panel a tool shows), with the tags of those it held; and
+ * `attrs`, each other whose own attributes changed (a layout a dialog marks hidden), for those alone.
  */
-export async function dependentsOf(page: Page, controls: readonly number[], base: readonly string[], states: readonly (readonly string[])[], restored: readonly string[]): Promise<{ index: number; sig: string; nth: number; loaded?: string[] }[]> {
+export async function dependentsOf(page: Page, controls: readonly number[], base: readonly string[], states: readonly (readonly string[])[], restored: readonly string[]): Promise<{ index: number; sig: string; nth: number; loaded?: string[]; attrs?: true }[]> {
 	const changed = [...base.keys()].filter((i) => base[i] !== '∅' && restored[i] === base[i] && states.some((s) => s[i] !== base[i] && s[i] !== '∅'));
 	if (!changed.length) return [];
 	const holding = changed.filter((i) => states.some((s) => s[i] !== '∅' && heldOf(s[i]!) !== heldOf(base[i]!)));
 	// Only what it holds changed: its children around the controls stay the page's, so it may hold them.
 	const around = holding.filter((i) => states.every((s) => s[i] === '∅' || ownOf(s[i]!) === ownOf(base[i]!)));
+	const selfChanged = changed.filter((i) => states.some((s) => s[i] !== '∅' && ownOf(s[i]!) !== ownOf(base[i]!)));
 	return page.evaluate(
-		({ changed, holding, around, controls }) => {
+		({ changed, holding, around, selfChanged, controls }) => {
 			const w = window as unknown as { __mmAll: Element[]; __mmToggles: Element[]; __mmKids: Map<Element, Element[]> };
 			const own = controls.map((id) => w.__mmToggles[id]!);
 			const sigOf = (el: Element) => `${el.tagName.toLowerCase()}|${el.getAttribute('data-slot') ?? ''}|${(el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 60)}`;
@@ -273,17 +275,20 @@ export async function dependentsOf(page: Page, controls: readonly number[], base
 			}
 			const holders = new Set(holding.map((i) => w.__mmAll[i]!));
 			const mayHold = new Set(around.map((i) => w.__mmAll[i]!));
-			const els = changed.map((i) => w.__mmAll[i]!).filter((el) => !own.some((c) => c.contains(el) || (el.contains(c) && !mayHold.has(el))));
-			return els
-				.filter((el) => holders.has(el) || !els.some((o) => o !== el && el.contains(o)))
-				.map((el) => ({ index: w.__mmAll.indexOf(el), sig: sigOf(el), nth: order.get(el) ?? 0, ...(holders.has(el) ? { loaded: (w.__mmKids.get(el) ?? []).map((c) => c.tagName.toLowerCase()) } : {}) }));
+			const self = new Set(selfChanged.map((i) => w.__mmAll[i]!));
+			const outside = changed.map((i) => w.__mmAll[i]!).filter((el) => !own.some((c) => c.contains(el)));
+			const els = outside.filter((el) => !own.some((c) => el.contains(c) && !mayHold.has(el)));
+			const whole = new Set(els.filter((el) => holders.has(el) || !els.some((o) => o !== el && el.contains(o))));
+			return outside
+				.filter((el) => whole.has(el) || self.has(el))
+				.map((el) => ({ index: w.__mmAll.indexOf(el), sig: sigOf(el), nth: order.get(el) ?? 0, ...(!whole.has(el) ? { attrs: true as const } : holders.has(el) ? { loaded: (w.__mmKids.get(el) ?? []).map((c) => c.tagName.toLowerCase()) } : {}) }));
 		},
-		{ changed, holding, around, controls },
+		{ changed, holding, around, selfChanged, controls },
 	);
 }
 
-/** The dependents' markup as the page shows them now, with which children each holder holds; `atLoad`: as `keepLoaded` kept them. */
-export async function dependentMarkup(page: Page, found: readonly { readonly index: number; readonly loaded?: readonly string[] }[], atLoad = false): Promise<DependentState[]> {
+/** The dependents' markup as the page shows them now, with which children each holder holds (none for one taken by its attributes alone); `atLoad`: as `keepLoaded` kept them. */
+export async function dependentMarkup(page: Page, found: readonly { readonly index: number; readonly loaded?: readonly string[]; readonly attrs?: boolean }[], atLoad = false): Promise<DependentState[]> {
 	return page.evaluate(({ found, atLoad }) => {
 		const w = window as unknown as { __mmAll: Element[]; __mmKids: Map<Element, Element[]>; __mmLoaded?: Map<Element, Element> };
 		const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -295,12 +300,13 @@ export async function dependentMarkup(page: Page, found: readonly { readonly ind
 			const list = [...n.attributes].sort((a, b) => (a.name < b.name ? -1 : 1)).map((a) => ` ${a.name}="${value(n, a).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).join('');
 			return /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/.test(tag) ? `<${tag}${list}>` : `<${tag}${list}>${[...n.childNodes].map(canon).join('')}</${tag}>`;
 		};
-		return found.map(({ index, loaded }) => {
+		return found.map(({ index, loaded, attrs }) => {
 			const el = atLoad ? w.__mmLoaded!.get(w.__mmAll[index]!)! : w.__mmAll[index]!;
 			const kids = atLoad ? [...el.children].filter((c) => !c.closest('template, [data-mm-layer]')) : (w.__mmKids.get(el) ?? []);
 			const at = (c: Element) => (kids.includes(c) ? kids.indexOf(c) : kids.findIndex((k) => !k.isConnected && k.outerHTML === c.outerHTML));
 			const held = loaded ? [...el.children].filter((c) => !c.closest('template, [data-mm-layer]')).map((c) => (at(c) >= 0 ? at(c) : canon(c))) : undefined;
-			return { attrs: Object.fromEntries([...el.attributes].map((a) => [a.name, value(el, a)])), inner: [...el.childNodes].map(canon).join(''), ...(held ? { held } : {}) };
+			// Taken by its attributes alone: what it holds is other dependents', so it is the same in every state.
+			return { attrs: Object.fromEntries([...el.attributes].map((a) => [a.name, value(el, a)])), inner: attrs ? '' : [...el.childNodes].map(canon).join(''), ...(held ? { held } : {}) };
 		});
 	}, { found, atLoad });
 }
