@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, type TestContext } from 'node:test';
@@ -759,6 +759,35 @@ describe('vite multi-page site', { concurrency: SUITE_CONCURRENCY }, () => {
 		const html = await readFile(join(cwd, '.migrate', 'report.html'), 'utf8');
 		assert.deepEqual([...html.matchAll(/<h2>As ([\w-]+)<\/h2>/g)].map((m) => m[1]), ['anonymous', 'signed-in', 'admin']);
 		assert.match(await readFile(join(cwd, '.migrate', 'auth', 'admin.new.json'), 'utf8'), /"name": "session"/);
+	});
+
+	shard.test('convert --auth --role signs in once and converts the pages that role reaches, as that role sees them; --header gets it past a wall', async () => {
+		const cwd = await realpath(await mkdtemp(join(tmpdir(), 'mm-convert-auth-')));
+		const auth = join((await writeAuth({ loginRoute: '/login/', member: 'sam@lighthouse.example', admin: 'kit@lighthouse.example', landing: '/members/' })).dir, 'auth.json');
+		const planned = await cli(['plan', '--old', old.origin, '--source', SOURCE, '--auth', auth, '--no-caching'], cwd);
+		assert.equal(planned.status, 0, planned.stderr);
+		await writeFile(join(cwd, 'package.json'), JSON.stringify({ name: 'convert-auth', private: true, type: 'module', dependencies: {} }));
+		await writeFile(join(cwd, 'members.txt'), '/members/\n');
+		const ambiguous = await cli(['convert', '--old', old.origin, '--auth', auth, '--only', 'members.txt'], cwd);
+		assert.equal(ambiguous.status, 2);
+		assert.match(ambiguous.stderr, /names 2 roles \(member, admin\): pass --role <name>/);
+		const converted = await cli(['convert', '--old', old.origin, '--auth', auth, '--role', 'member', '--only', 'members.txt', '--no-reveal'], cwd);
+		assert.equal(converted.status, 0, `${converted.stdout}\n${converted.stderr}\n${JSON.stringify((JSON.parse(await readFile(join(cwd, '.migrate', 'inventory.json'), 'utf8')) as { allRoutes: { route: string }[] }).allRoutes.filter((r) => r.route.includes('members')))}`);
+		const report = JSON.parse(await readFile(join(cwd, '.migrate', 'convert', 'report.json'), 'utf8')) as { routes: { route: string; page: string }[] };
+		assert.deepEqual(report.routes.map((r) => r.route), ['/members/'], 'a page only a signed-in visitor reaches is converted as that role');
+		const written = async (dir: string) => (await Promise.all((await readdir(dir, { recursive: true })).filter((f) => f.endsWith('.tsrx')).map((f) => readFile(join(dir, f), 'utf8')))).join('\n');
+		const pages = await written(cwd);
+		assert.match(pages, /Welcome back, Sam\./, 'the page as the member sees it');
+		assert.doesNotMatch(pages, /Sign in/, 'not the login page a visitor who is not signed in is sent to');
+		const walledApp = await realpath(await mkdtemp(join(tmpdir(), 'mm-convert-wall-')));
+		await cli(['plan', '--old', walled.origin, '--header', `x-staging-pass: ${WALL}`, '--no-caching'], walledApp);
+		await writeFile(join(walledApp, 'package.json'), JSON.stringify({ name: 'convert-wall', private: true, type: 'module', dependencies: {} }));
+		await writeFile(join(walledApp, 'about.txt'), '/about/\n');
+		const through = await cli(['convert', '--old', walled.origin, '--header', `x-staging-pass: ${WALL}`, '--only', 'about.txt', '--no-reveal'], walledApp);
+		assert.equal(through.status, 0, `${through.stdout}\n${through.stderr}`);
+		const about = await written(walledApp);
+		assert.match(about, /About the guides/);
+		assert.doesNotMatch(about, /Just a moment/, 'not the challenge page');
 	});
 
 	shard.test('a Cloudflare-style challenge stops the route over the CLI and MCP, and --header or a cookie with the staging pass gets through', async () => {

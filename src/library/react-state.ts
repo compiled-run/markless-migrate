@@ -2,6 +2,7 @@ import { posix } from 'node:path';
 import { isFunction, patternNames, staticValue, known, unwrap, walk, type Module, type N } from '../source/js.ts';
 import { announcedChange, callbackEvents, conditionalElement, configAttribute, followedProp, followsAny, givenTo, passedEvent, renderedChildren, rendersChildren, wrappedPart } from '../convert/parts.ts';
 import type { Compositions, PartRef } from './composition.ts';
+import { hookPort, MESSAGE_BUILDERS, type HookPort } from './hook-ports.ts';
 import { cancelOf, freeNames, GLOBALS, HOOK, Refused, TS_EXPRESSIONS, WRAPPERS, type Handlers } from './handlers.ts';
 import type { BoundAttribute, RowShape, StateCode, StateComponent, StateNode, StateSlot } from './types.ts';
 
@@ -91,6 +92,8 @@ interface Local {
 	readonly value?: unknown;
 	/** A function the component declares (a handler, a useCallback). */
 	readonly fn?: N;
+	/** What a library hook it calls gives, as the port writes it (hook-ports.ts): a translation function, a message resolver. */
+	readonly port?: HookPort;
 }
 
 /** A state given as it is to a library part's controlled prop beside the callback that sets it to the part's next value. */
@@ -216,6 +219,11 @@ function rewrite(scope: Scope, node: N, outer: ReadonlySet<string> = new Set(), 
 		}
 		if (TS_EXPRESSIONS.has(n.type)) edits.push({ start: n.expression.end, end: n.end, out: [] });
 		const off = hidden(ancestors);
+		// A translated message is the text it shows in the default locale, unless a function around it names its translator again.
+		if (isTranslation(scope, n) && ![...freeNames(n)].some((name) => off.has(name) && scope.locals.get(name)?.port)) {
+			edits.push({ start: n.start, end: n.end, out: [JSON.stringify(messageText(scope, scope.mod, n))] });
+			return false;
+		}
 		if (isFunction(n) && n !== node) {
 			// A function's parameters are its own names, not the state's; its body is rewritten with them hidden.
 			for (const p of n.params as N[]) for (const name of patternNames(p)) off.add(name);
@@ -257,6 +265,8 @@ function rewrite(scope: Scope, node: N, outer: ReadonlySet<string> = new Set(), 
 			edits.push({ start: n.start, end: n.end, out: [...own] });
 			return;
 		}
+		const ported = scope.locals.get(n.name)?.port;
+		if (ported) throw new Refused(`hands on ${n.name}, the ${ported === 'translate' ? 'translation function' : 'message resolver'} its hook gives, which convert does not port yet`);
 		const slot = scope.index.get(n.name);
 		const setter = scope.setters.get(n.name);
 		const d = scope.dispatchers.get(n.name);
@@ -321,9 +331,104 @@ function writesThrough(scope: Scope, name: string, seen: Set<string>): boolean {
 	return [...freeNames(local.fn)].some((n) => scope.index.has(n) || scope.setters.has(n) || scope.dispatchers.has(n) || writesThrough(scope, n, seen));
 }
 
+/** The local a name is when a ported hook gave it, unless the code around it declares the name again. */
+function portedLocal(scope: Scope, n: N | undefined, port?: HookPort): Local | undefined {
+	if (n?.type !== 'Identifier') return undefined;
+	const local = scope.locals.get(n.name);
+	return local?.port && (!port || local.port === port) ? local : undefined;
+}
+
+/** The value a module's top-level `const name = …` declares (exported or not); none for another binding. */
+function topConst(mod: Module, name: string): N | undefined {
+	for (const st of mod.program.body as N[]) {
+		const decl = st.type === 'ExportNamedDeclaration' ? st.declaration : st;
+		if (decl?.type !== 'VariableDeclaration' || decl.kind !== 'const') continue;
+		for (const d of decl.declarations as N[]) if (d.id.type === 'Identifier' && d.id.name === name) return d.init ?? undefined;
+	}
+	return undefined;
+}
+
+/** Whether a name is a message builder imported from a package whose hooks are ported (gt-react's `msg`). */
+function messageBuilder(mod: Module, n: N | undefined): boolean {
+	if (n?.type !== 'Identifier') return false;
+	const imp = mod.imports.get(n.name);
+	return !!imp && !!MESSAGE_BUILDERS[imp.source]?.has(imp.imported);
+}
+
+/** A translation's tag: the translation function or a message builder, alone or given its options (`gt({ context })`). */
+function translationTag(scope: Scope, mod: Module, tag: N): { options?: N } | undefined {
+	const t = unwrap(tag);
+	if (!t) return undefined;
+	if ((mod === scope.mod && portedLocal(scope, t, 'translate')) || messageBuilder(mod, t)) return {};
+	if (t.type === 'CallExpression' && (t.arguments as N[]).length === 1 && ((mod === scope.mod && portedLocal(scope, unwrap(t.callee), 'translate')) || messageBuilder(mod, unwrap(t.callee)))) return { options: (t.arguments as N[])[0] };
+	return undefined;
+}
+
+/** Whether a node is a use of a ported translation: a translated template, or a call of the translation function or the message resolver. */
+function isTranslation(scope: Scope, n: N): boolean {
+	if (n.type === 'TaggedTemplateExpression') return !!translationTag(scope, scope.mod, n.tag);
+	return n.type === 'CallExpression' && (!!portedLocal(scope, unwrap(n.callee)) || messageBuilder(scope.mod, unwrap(n.callee)));
+}
+
+/**
+ * The text a message shows in the app's default locale: its source text, each value written as it is given (gt-i18n's
+ * fallback, which renders no locale's formats and parses no braces). Its values must be fixed in the source; a value
+ * from state, a prop or a formatter (`num()`, `plural()`) is refused, as is `maxChars`, which cuts the text.
+ */
+function messageText(scope: Scope, mod: Module, node: N, seen: Set<N> = new Set()): string {
+	const n = unwrap(node);
+	const why = (what: string): never => {
+		throw new Refused(`translates a message ${what} (line ${mod.line(node.start)}), which convert does not port yet`);
+	};
+	if (!n || seen.has(n)) return why('it cannot read');
+	seen.add(n);
+	if (n.type === 'Literal' && typeof n.value === 'string') return n.value;
+	if (n.type === 'TemplateLiteral' && n.expressions.length === 0) return n.quasis[0]?.value.cooked ?? why('with an escape it cannot read');
+	if (n.type === 'TaggedTemplateExpression') {
+		const tag = translationTag(scope, mod, n.tag);
+		if (!tag) return why('built by a function it does not know');
+		if (tag.options) {
+			const o = unwrap(tag.options);
+			if (o?.type !== 'ObjectExpression') return why('whose options are not written in place');
+			for (const p of o.properties as N[]) {
+				if (p.type !== 'Property' || p.computed || p.key.type !== 'Identifier') return why('whose options are not written in place');
+				if (p.key.name === 'maxChars') return why('cut to maxChars');
+			}
+		}
+		const quasis = n.quasi.quasis as N[];
+		let text = '';
+		for (const [i, q] of quasis.entries()) {
+			if (q.value.cooked == null) return why('with an escape it cannot read');
+			text += q.value.cooked;
+			const hole = unwrap((n.quasi.expressions as N[])[i]);
+			if (!hole) continue;
+			const props = hole.type === 'ObjectExpression' ? (hole.properties as N[]) : [];
+			const only = props.length === 1 ? props[0] : undefined;
+			const value = only?.type === 'Property' ? staticValue(only.value, mod) : undefined;
+			if (!known(value) || !(typeof value === 'string' || (typeof value === 'number' && Number.isInteger(value)))) return why('with a value that is not fixed in its source');
+			text += String(value);
+		}
+		return text;
+	}
+	if (n.type === 'CallExpression') {
+		const [arg, ...rest] = n.arguments as N[];
+		if (!arg || rest.length || arg.type === 'SpreadElement') return why('with values given beside it');
+		return messageText(scope, mod, arg, seen);
+	}
+	if (n.type === 'Identifier') {
+		// A message the module builds ahead: `const TITLE = msg\`Feedback\``, read where the component resolves it.
+		const imp = mod.imports.get(n.name);
+		if (imp || scope.locals.has(n.name) || scope.props.has(n.name) || scope.index.has(n.name)) return why(`held in ${n.name}`);
+		const bound = topConst(mod, n.name);
+		if (!bound) return why(`held in ${n.name}`);
+		return messageText(scope, mod, bound, seen);
+	}
+	return why('it cannot read');
+}
+
 /** Refuses an expression that reads what the page would not have: a prop, a kept value, a hook, a name it cannot place. */
 function checkNames(scope: Scope, node: N, allowed: ReadonlySet<string> = new Set()): void {
-	for (const name of freeNames(node)) {
+	for (const name of freeNames(node, (n) => isTranslation(scope, n))) {
 		if (scope.index.has(name) || scope.setters.has(name) || scope.dispatchers.has(name) || allowed.has(name) || PURE.has(name)) continue;
 		if (cssModule(scope.mod, name) && onlyMembers(node, name)) continue;
 		const local = scope.locals.get(name);
@@ -537,8 +642,16 @@ export class StateComponents {
 			if (!expr) throw new Refused('computes a useMemo in statements');
 			return this.derive(scope, d.id.name, expr, add);
 		}
+		const imported = hook ? (mod.imports.get(hook.split('.')[0]!) ?? mod.imports.get(hook)) : undefined;
+		const port = imported && hook && !hook.includes('.') ? hookPort(imported.source, imported.imported) : undefined;
+		if (port) {
+			if (d.id.type !== 'Identifier') throw new Refused(`destructures what ${hook} from ${imported!.source} gives`);
+			if (args.length) throw new Refused(`gives ${hook} from ${imported!.source} arguments, which convert does not port yet`);
+			scope.locals.set(d.id.name, { node: d, statement: st, port });
+			return;
+		}
 		if (hook) {
-			const imp = mod.imports.get(hook.split('.')[0]!) ?? mod.imports.get(hook);
+			const imp = imported;
 			const fromPackage = imp && !imp.source.startsWith('.') && !imp.source.startsWith('@/') && imp.source !== 'react';
 			throw new Refused(fromPackage ? `calls ${hook} from ${imp!.source}, a library hook convert does not port yet` : hook === 'useRef' ? 'keeps a useRef, which convert does not port yet' : `calls ${hook}, a hook convert does not port yet`);
 		}
@@ -591,6 +704,7 @@ export class StateComponents {
 	/** A `{…}` child: markup the page shows as it is when it reads no state, else an @if, a @for or text. */
 	private async expression(scope: Scope, e: N): Promise<StateNode[]> {
 		if (!reads(scope, e)) {
+			if (isTranslation(scope, e)) return [{ kind: 'text', value: messageText(scope, scope.mod, e) }];
 			const v = staticValue(e, scope.mod);
 			if (known(v) && (typeof v === 'string' || typeof v === 'number')) return [{ kind: 'text', value: String(v) }];
 			if (isJsx(e)) return this.nodes(scope, [e]);

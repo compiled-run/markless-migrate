@@ -5,6 +5,7 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promise
 import { join, relative } from 'node:path';
 import { ROOT } from '../code-closure.ts';
 import { declarationClosure, type DeclarationClosure, type ParsedFiles } from '../declaration-closure.ts';
+import { visitorHeaders, visitorKey, type Visitor } from './capture-env.ts';
 import { INDEX, recordingFacts, STORE, type RecordingFacts } from './record-facts.ts';
 import { ClosureProject, SpanIndex, type Span } from './record-reads.ts';
 
@@ -26,9 +27,12 @@ export function oldPageSource(status: number, html: string): string {
 	return `${status}\n${html.replace(inner, head)}`;
 }
 
-/** The key of a route's old page as its origin serves it (`<status>.<hash>`), which each kind of its recordings is kept under. */
-export function pageKey(origin: string, route: string, status: number, html: string): string {
-	return `${status}.${createHash('sha256').update(`record ${new URL(origin).origin} ${route}\n`).update(oldPageSource(status, html)).digest('base64url')}`;
+/**
+ * The key of a route's old page as its origin serves it (`<status>.<hash>`), which each kind of its recordings is kept
+ * under. `visitor` is who it was visited as (`visitorKey`): empty for an anonymous visit, whose key it leaves as it was.
+ */
+export function pageKey(origin: string, route: string, status: number, html: string, visitor = ''): string {
+	return `${status}.${createHash('sha256').update(`record ${new URL(origin).origin} ${route}\n`).update(visitor ? `visitor ${visitor}\n` : '').update(oldPageSource(status, html)).digest('base64url')}`;
 }
 
 /** The status the page answered the request its key was made from; none for a page that did not answer. */
@@ -37,11 +41,11 @@ export function pageStatus(page: string): number | undefined {
 	return page.indexOf('.') > 0 && Number.isInteger(status) ? status : undefined;
 }
 
-/** The key of a route's old page, from one plain request for it (no browser). An unreachable page's key matches nothing kept. */
-export async function fetchPageKey(origin: string, route: string, headers: Readonly<Record<string, string>> = {}): Promise<string> {
+/** The key of a route's old page, from one plain request for it (no browser) as `visitor`. An unreachable page's key matches nothing kept. */
+export async function fetchPageKey(origin: string, route: string, visitor?: Visitor): Promise<string> {
 	try {
-		const response = await fetch(new URL(route, origin), { headers: { ...headers }, redirect: 'manual' });
-		return pageKey(origin, route, response.status, await response.text());
+		const response = await fetch(new URL(route, origin), { headers: visitorHeaders(origin, visitor), redirect: 'manual' });
+		return pageKey(origin, route, response.status, await response.text(), visitorKey(visitor));
 	} catch (error) {
 		return `unreachable-${createHash('sha256').update(String(error) + randomUUID()).digest('hex').slice(0, 8)}`;
 	}
@@ -51,6 +55,7 @@ export async function fetchPageKey(origin: string, route: string, headers: Reado
 export const OPTIONS_READ: Readonly<Record<string, string>> = {
 	app: "the app's folder: each file the orchestration reads from it is keyed by its bytes",
 	old: "the old site's origin: in every page key",
+	visitor: "who the old site is visited as: in every page key (visitorKey: the role, not its session, and the headers, cookies and user agent given)",
 	only: "which routes are recorded, not what a route's recordings hold",
 	reveal: 'whether controls are used at all: a recording it turns off is not read',
 	concurrency: 'how many pages are recorded at once',

@@ -72,6 +72,14 @@ it mounted too: a submenu inside the menu's content, a popover in its container.
 recorded content, not the page as it loaded, and the focus guards the menu put at the start of the body are taken off its
 recorded paths. A submenu also captured by hovering its trigger, as a layer at the end of the body, is then left out.
 
+An app that shows its pages only to a signed-in visitor is converted signed in: `convert --auth .migrate/auth.json
+--role <name>` (the auth file `plan` writes and `check` reads; `--role` may be left out when the file names one role)
+signs in once, from the role's storage state or login steps, and `captureEnv` gives every capture that session. The
+pages plan reached as that role are converted as well, even where a visitor who is not signed in is sent elsewhere.
+`--header`, `--cookie` and `--user-agent` go with every capture and with the sign-in, as for `plan` and `check`. Each
+page's recording key holds the role and those values (not the session, which is new on every sign-in), so a page
+recorded signed out is never read back signed in.
+
 The page is written from the desktop capture (1280 px wide). When the old page's script mounts other markup at the
 phone's width (390 px), not just other styles (a drawing app's bottom toolbar instead of its top one), the port holds
 both. Convert pairs the two documents' elements from the body down, child by child, by tag and then by the same

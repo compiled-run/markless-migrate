@@ -8,6 +8,7 @@ import { copyAssets, copyStaticDir, MANAGED_ASSETS, pruneUnreferenced, readManag
 import { capturePage, SCRIPTS_STILL_CAP_MS, type CapturedPage, type CapturedRef } from './capture.ts';
 import { eachLimited, limiter } from './limit.ts';
 import { Relauncher } from './relaunch.ts';
+import { visiting, type Visitor } from './capture-env.ts';
 import { fetchPageKey, pageStatus, recordingVersions, RecordDirs } from './record-key.ts';
 import { expectedStatus } from '../check/expected-status.ts';
 import { VIEWPORTS } from '../check/types.ts';
@@ -233,6 +234,8 @@ export interface ConvertOptions {
 	readonly reuse?: boolean;
 	/** Each route's recording key as one earlier request made it (the pipeline's prepare), so every job of a run keys a route alike. */
 	readonly recordKeys?: ReadonlyMap<string, string>;
+	/** Who the old site is visited as (`--auth` and `--role`, `--header`, `--cookie`, `--user-agent`): every capture, and each page's key, is made as this visitor. */
+	readonly visitor?: Visitor;
 }
 
 export interface HeadTag {
@@ -1717,11 +1720,14 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const limit = limiter(width);
 	const app = options.app;
 	const state = join(app, '.migrate');
-	const planned = JSON.parse(await readFile(join(state, 'inventory.json'), 'utf8')) as { routes: { route: string; status: number }[]; allRoutes?: { route: string; status?: number; contentType?: string; redirectsTo?: string }[] };
+	const planned = JSON.parse(await readFile(join(state, 'inventory.json'), 'utf8')) as { routes: { route: string; status: number }[]; allRoutes?: { route: string; status?: number; contentType?: string; redirectsTo?: string; roles?: string[] }[] };
 	// allRoutes carries each route's content type; routes only those the browser inventoried.
 	const types = new Map((planned.allRoutes ?? []).map((r) => [r.route, r]));
 	const inventory = { routes: [...new Map([...planned.routes.map((r) => [r.route, { route: r.route, status: r.status, contentType: types.get(r.route)?.contentType }] as const), ...(planned.allRoutes ?? []).filter((r) => r.status !== undefined).map((r) => [r.route, { route: r.route, status: r.status!, contentType: r.contentType }] as const)]).values()] };
-	const htmlRoutes = inventory.routes.filter((r) => r.status === 200 && (r.contentType ?? 'text/html').includes('html')).map((r) => r.route);
+	// A page plan reached signed in as the visitor's role is one of its pages, whatever it answered a visitor who was not.
+	const role = options.visitor?.role;
+	const asRole = new Set(role ? (planned.allRoutes ?? []).filter((r) => r.roles?.includes(role) && (r.contentType ?? 'text/html').includes('html')).map((r) => r.route) : []);
+	const htmlRoutes = [...new Set([...inventory.routes.filter((r) => r.status === 200 && (r.contentType ?? 'text/html').includes('html')).map((r) => r.route), ...asRole])];
 	const routes = options.only?.length ? htmlRoutes.filter((r) => options.only!.includes(r)) : htmlRoutes;
 	useSiteInstanceProps(await readFile(join(app, 'lib', 'site', 'instance-props.json'), 'utf8').then((t) => JSON.parse(t) as InstanceSpec[], () => []));
 	// Each kind of a route's recordings is kept under a key of its old page, the code that records that kind and the data the recorder is given (record-key.ts).
@@ -1734,7 +1740,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const keyedDirs = new Map<string, Map<string, Set<string>>>();
 	const pageKeyOf = (route: string): Promise<string> => {
 		let source = sources.get(route);
-		if (!source) sources.set(route, (source = options.recordKeys?.has(route) ? Promise.resolve(options.recordKeys.get(route) ?? '') : fetchPageKey(options.old, route)));
+		if (!source) sources.set(route, (source = options.recordKeys?.has(route) ? Promise.resolve(options.recordKeys.get(route) ?? '') : fetchPageKey(options.old, route, options.visitor)));
 		return source;
 	};
 	// The functions a recorder may be handed (HANDLES in record-facts.ts): any other is refused when its recording is keyed.
@@ -1753,7 +1759,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const record = async <A extends unknown[], R>(kind: string, recorder: (browser: Browser, origin: string, route: string, dir: string, ...given: A) => Promise<R>, browser: Browser, route: string, ...given: A): Promise<R> => {
 		const target = await atFor(route, kind, given);
 		const status = pageStatus(await pageKeyOf(route));
-		const run = () => recorder(browser, options.old, route, target.dir, ...given);
+		const visitor = options.visitor;
+		const run = visitor ? () => visiting.run(visitor, () => recorder(browser, options.old, route, target.dir, ...given)) : () => recorder(browser, options.old, route, target.dir, ...given);
 		try {
 			// A redirect's key holds the redirect; the browser follows it, so its answer is not compared.
 			const got = status !== undefined && (status < 300 || status >= 400) ? await expectedStatus.run({ url: new URL(route, options.old).href, status }, run) : await run();
