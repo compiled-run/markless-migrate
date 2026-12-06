@@ -320,6 +320,7 @@ const CONFIG_PROPS: readonly { readonly library: string; readonly export: string
 	// Menubar.Root hands dir to its RovingFocusGroup and menus, and writes none of it on the bar.
 	{ library: 'radix-ui', export: 'Menubar.Root', prop: 'dir', attribute: 'data-mm-dir' },
 	{ library: 'radix-ui', export: 'Menubar.Root', prop: 'loop', attribute: 'data-mm-loop' },
+	{ library: 'radix-ui', export: 'Dialog.Root', prop: 'modal', attribute: 'data-mm-modal', on: 'Dialog.Trigger' },
 ];
 
 /** Where a port reads a part's config prop: the attribute, and the export whose element has it when the part renders none. */

@@ -60,6 +60,7 @@
 		"test/convert-command-remount.test.ts": {"shard":2,"seconds":6},
 		"test/convert-compositions.test.ts": {"shard":3,"seconds":1},
 		"test/convert-diff.test.ts": {"shard":4,"seconds":1},
+		"test/convert-dialog-modal-state.test.ts": {"shard":4,"seconds":1},
 		"test/convert-endpoints.test.ts": {"shard":2,"seconds":5},
 		"test/convert-fold-body-styles.test.ts": {"shard":5,"seconds":1},
 		"test/convert-font-heads.test.ts": {"shard":1,"seconds":4},
