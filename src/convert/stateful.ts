@@ -475,7 +475,7 @@ export class DeclaredStatePlan {
 	names(route: string, states: readonly CapturedState[]): ReadonlyMap<string, string> {
 		const known = this.named.get(route);
 		if (known) return known;
-		const names = new Map(states.filter((s) => s.dependents.length || s.layers.length).map((s) => [s.name, `ds${this.n++}`] as const));
+		const names = new Map(states.filter((s) => s.dependents.length || s.layers.length || s.removed?.length).map((s) => [s.name, `ds${this.n++}`] as const));
 		this.named.set(route, names);
 		return names;
 	}
@@ -495,7 +495,7 @@ export class DeclaredStatePlan {
 			this.routes.set(el, route);
 		};
 		for (const captured of states) {
-			if (!captured.dependents.length && !captured.layers.length) {
+			if (!captured.dependents.length && !captured.layers.length && !captured.removed?.length) {
 				this.notes.push(`${route}: declared state "${captured.name}" changed nothing on the old page`);
 				continue;
 			}
@@ -556,6 +556,13 @@ export class DeclaredStatePlan {
 				}
 			}
 			for (const html of state.layers) (this.layers.get(route) ?? this.layers.set(route, []).get(route)!).push({ when: v, html });
+			// What it removed from the end of the body (a dialog the page opens at load) is the page's parts' to close during the
+			// visit; on a later one a kept state hides it before the page runs.
+			for (const r of state.removed ?? []) {
+				const el = kept ? locate(r.sig, r.nth, state.viewport) : undefined;
+				if (el) (unless.get(el) ?? unless.set(el, []).get(el)!).push(state.name);
+				else this.notes.push(kept ? `${route}: "${state.name}" removed ${r.sig}#${r.nth}, which is not on the converted page` : `${route}: "${state.name}" removes ${r.sig}#${r.nth} from the end of the body, which only a state kept across visits hides`);
+			}
 		}
 		if (!named.length) return 0;
 		for (const [el, attrs] of attrArms) touch(el, { declare, omit: [...attrs.keys()], extra: [...attrs].map(([a, { base, arms }]) => `${a}={${arms.reduceRight((rest, [w, x]) => `${w} ? ${x} : ${rest}`, value(base))}}`) });

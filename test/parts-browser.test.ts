@@ -3037,6 +3037,26 @@ test('shadcn-ui site: the drawer demo\'s goal steps by 10 between 200 and 400, i
 	await page.close();
 });
 
+test("shadcn-ui site: /create's welcome dialog, however it closes, sets the kept state create-welcome-dismissed on the page once its exit has played", async () => {
+	const welcome = `<div data-slot="layout" aria-hidden="true" data-base-ui-inert=""><button type="button">Behind</button></div><div data-base-ui-portal data-slot="dialog-portal"><div role="presentation" data-base-ui-inert="" aria-hidden="true"></div><div data-open role="dialog" tabindex="-1" data-slot="dialog-content"><h2 data-slot="dialog-title">Build your own shadcn/ui</h2><button type="button" data-mm-part="dialog-close">Get Started</button></div></div>`;
+	for (const how of ['button', 'escape'] as const) {
+		const page = await open(welcome, ['base-ui/dialog', 'site']);
+		await page.evaluate(() => document.querySelector('[data-slot="layout"]')!.addEventListener('mmstate', (e) => ((window as unknown as { states: unknown[] }).states ??= []).push((e as CustomEvent).detail)));
+		if (how === 'button') await page.getByText('Get Started').click();
+		else await page.keyboard.press('Escape');
+		await page.waitForFunction(() => (window as unknown as { states?: unknown[] }).states?.length, undefined, { timeout: 3000 });
+		assert.deepEqual(await page.evaluate(() => (window as unknown as { states: unknown[] }).states), [{ name: 'create-welcome-dismissed', on: true }], how);
+		await page.close();
+	}
+	// Another dialog closing sets nothing.
+	const other = await open(welcome.replace('Build your own shadcn/ui', 'Get Code'), ['base-ui/dialog', 'site']);
+	await other.evaluate(() => document.querySelector('[data-slot="layout"]')!.addEventListener('mmstate', () => ((window as unknown as { sent: boolean }).sent = true)));
+	await other.getByText('Get Started').click();
+	await other.waitForTimeout(300);
+	assert.equal(await other.evaluate(() => (window as unknown as { sent?: boolean }).sent ?? false), false);
+	await other.close();
+});
+
 test("Base UI RadioGroup: Home and End neither move focus nor choose, and are not prevented (the page scrolls); a group of another library's radios still goes to its ends", async () => {
 	const group = (prefix: string) => `<div role="radiogroup">${['a', 'b', 'c'].map((v, i) => `<span role="radio" tabindex="${i === 1 ? 0 : -1}" id="${prefix}${v}" aria-checked="${i === 1}">${v}</span>`).join('')}</div>`;
 	const page = await open(`${group('base-ui-')}${group('other-')}<div style="height:3000px"></div>`, ['toggle']);

@@ -42,10 +42,21 @@ document.querySelector('.start').addEventListener('click', () => {
 });
 </script></body></html>`;
 
+// A notice the page opens at the end of the body on a first visit and nothing else: dismissed, it is gone on a return visit.
+const INTRO = `<!doctype html><html lang="en"><head><title>Intro</title></head><body><main class="page"><h1>Board</h1></main><script>
+if (localStorage.getItem('intro') !== 'done') document.body.insertAdjacentHTML('beforeend', '<div class="intro" role="dialog" aria-label="Intro"><button type="button" class="close">Close intro</button></div>');
+document.addEventListener('click', (event) => {
+	if (!event.target.closest('.close')) return;
+	localStorage.setItem('intro', 'done');
+	document.querySelector('.intro').remove();
+});
+</script></body></html>`;
+
 const STATES: DeclaredState[] = [
 	{ name: 'tips-dismissed', routes: '^/$', steps: [{ action: 'click', target: { role: 'button', name: 'Got it', nth: 0 } }] },
 	{ name: 'details-open', routes: '^/$', steps: [{ action: 'click', target: { role: 'button', name: 'Details', nth: 0 } }] },
 	{ name: 'welcome-done', routes: '^/welcome$', steps: [{ action: 'click', target: { role: 'button', name: 'Get Started', nth: 0 } }] },
+	{ name: 'intro-done', routes: '^/intro$', steps: [{ action: 'click', target: { role: 'button', name: 'Close intro', nth: 0 } }] },
 ];
 
 let server: Server;
@@ -53,6 +64,7 @@ let app: string;
 let plain: string;
 let kept: string;
 let welcome: string;
+let intro: string;
 let css: string;
 
 async function cssOf(dir: string): Promise<string> {
@@ -63,7 +75,7 @@ async function cssOf(dir: string): Promise<string> {
 before(async () => {
 	server = createServer((req, res) => {
 		const path = new URL(req.url ?? '/', 'http://x').pathname;
-		const html = path === '/' ? PAGE : path === '/welcome' ? WELCOME : undefined;
+		const html = path === '/' ? PAGE : path === '/welcome' ? WELCOME : path === '/intro' ? INTRO : undefined;
 		res.writeHead(html ? 200 : 404, { 'content-type': 'text/html' }).end(html ?? '<!doctype html><title>Not found</title><body><main><h1>Not found</h1></main></body>');
 	});
 	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -71,19 +83,19 @@ before(async () => {
 	app = await mkdtemp(join(tmpdir(), 'kept-states-'));
 	await mkdir(join(app, '.migrate'), { recursive: true });
 	await mkdir(join(app, 'lib', 'site'), { recursive: true });
-	await writeFile(join(app, '.migrate', 'inventory.json'), JSON.stringify({ origin, routes: [{ route: '/', status: 200 }, { route: '/welcome', status: 200 }] }));
+	await writeFile(join(app, '.migrate', 'inventory.json'), JSON.stringify({ origin, routes: [{ route: '/', status: 200 }, { route: '/welcome', status: 200 }, { route: '/intro', status: 200 }] }));
 	await writeFile(join(app, 'package.json'), JSON.stringify({ name: 'kept-states', private: true, type: 'module', dependencies: {} }));
 	await writeFile(join(app, '.migrate', 'libraries.json'), JSON.stringify({ libraries: [] }));
 	await writeFile(join(app, 'lib', 'site', 'states.json'), JSON.stringify(STATES));
 	const pageOf = async () => {
-		const report = await convert({ old: origin, app, only: ['/', '/welcome'] });
+		const report = await convert({ old: origin, app, only: ['/', '/welcome', '/intro'] });
 		const read = (route: string) => readFile(join(app, report.routes.find((r) => r.route === route)!.page), 'utf8');
-		return [await read('/'), await read('/welcome')] as const;
+		return [await read('/'), await read('/welcome'), await read('/intro')] as const;
 	};
 	[plain] = await pageOf();
 	await mkdir(join(app, 'node_modules', '@markless', 'core'), { recursive: true });
 	await writeFile(join(app, 'node_modules', '@markless', 'core', 'package.json'), JSON.stringify({ name: '@markless/core', version: '0.16.0' }));
-	[kept, welcome] = await pageOf();
+	[kept, welcome, intro] = await pageOf();
 	css = await cssOf(join(app, 'public'));
 });
 after(async () => {
@@ -122,4 +134,20 @@ test("a kept state that changes only attributes is told kept by them alone, thou
 	const v = varOf(welcome, 'welcome-done');
 	assert.ok(v, welcome);
 	assert.ok(welcome.includes(`let ${v} = storage("mm-welcome-done", '');`), welcome);
+});
+
+test('what a kept state removed from the end of the body as loaded (a dialog open at load) is named on it, and hidden before the page runs when the cell is on', () => {
+	assert.match(welcome, /<div class="welcome"[^>]*data-mm-unless="welcome-done"/, welcome);
+	assert.ok(css.includes('html[data-mm-welcome-done="1"] [data-mm-unless~="welcome-done"] { display: none !important; }'), css);
+});
+
+test('a state whose only change is removing what the page opened at the end of the body is told kept by that alone', () => {
+	const v = varOf(intro, 'intro-done');
+	assert.ok(v, intro);
+	assert.ok(intro.includes(`let ${v} = storage("mm-intro-done", '');`), intro);
+	assert.match(intro, /<div class="intro"[^>]*data-mm-unless="intro-done"/, intro);
+});
+
+test('a state the page does not keep leaves what it removed from the end of the body unmarked', () => {
+	assert.doesNotMatch(plain, /data-mm-unless/);
 });
