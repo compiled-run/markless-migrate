@@ -89,7 +89,8 @@ jobs:
     timeout-minutes: 345
     strategy:
       fail-fast: false
-      max-parallel: 10
+      # The org's 60 jobs minus what everything else needs, as check.yml's shards (docs/ci-process.md).
+      max-parallel: 30
       matrix:
         shard: ${{ fromJSON(needs.original.outputs.shards) }}
     steps:
@@ -119,7 +120,7 @@ jobs:
         run: |
           cd "${{ inputs.app }}"
           # shellcheck disable=SC2086
-          node "$GITHUB_WORKSPACE/src/cli.ts" original produce --old "$OLD" --site "$SITE" --original-id "$ID" --targets "$GITHUB_WORKSPACE/$TARGETS" --layout-survey "$RUNNER_TEMP/layout-survey.json" --out "$RUNNER_TEMP/dataset" --shard "$SHARD/$SHARDS" $FLAGS
+          node "$GITHUB_WORKSPACE/src/cli.ts" original produce --old "$OLD" --site "$SITE" --original-id "$ID" --targets "$GITHUB_WORKSPACE/$TARGETS" --layout-survey "$RUNNER_TEMP/layout-survey.json" --out "$RUNNER_TEMP/dataset" --shard "$SHARD/$SHARDS" $(node "$GITHUB_WORKSPACE/scripts/ci-flags.ts" produce) $FLAGS
       - uses: actions/upload-artifact@v4
         with:
           name: original-part-${{ matrix.shard }}
