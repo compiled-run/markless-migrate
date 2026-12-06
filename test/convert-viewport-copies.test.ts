@@ -335,3 +335,49 @@ document.addEventListener('click', (event) => {
 		await rm(made, { recursive: true, force: true });
 	}
 });
+
+test("a control whose desktop use mounted a Base UI drawer is pressed again at the phone's width: the other drawer it opens there is written as its phone layer, keyed as the desktop one", { timeout: 180_000 }, async () => {
+	// As shadcn's Base UI drawer demo: useIsMobile picks swipeDirection "down" and a swipe handle below 768 px, "right" above.
+	const drawer = (phone: boolean) => `<div data-base-ui-portal="" data-slot="drawer-portal"><div role="presentation" data-slot="drawer-viewport"><div role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-direction="${phone ? 'down' : 'right'}" data-swipe-axis="${phone ? 'y' : 'x'}" data-open="" class="popup">${phone ? '<div data-slot="drawer-swipe-handle" aria-hidden="true"></div>' : ''}<div data-drawer-content="" data-slot="drawer-content"><h2>Move goal</h2><button type="button" data-slot="drawer-close">Close</button></div></div></div></div>`;
+	const html = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Drawer</title></head><body>
+<div id="app"><main><h1>Goals</h1><button type="button" data-slot="drawer-trigger" data-base-ui-click-trigger="" aria-haspopup="dialog" aria-expanded="false" class="open">Open Drawer</button></main></div><script>
+document.addEventListener('click', (event) => {
+	const open = event.target.closest('.open');
+	if (!open || open.getAttribute('aria-expanded') === 'true') return;
+	open.setAttribute('aria-expanded', 'true');
+	document.body.insertAdjacentHTML('beforeend', matchMedia('(max-width: 767px)').matches ? ${JSON.stringify(drawer(true))} : ${JSON.stringify(drawer(false))});
+});
+</script></body></html>`;
+	const { server: one, origin } = await serve(html);
+	const made = await mkdtemp(join(tmpdir(), 'phone-drawer-'));
+	try {
+		await mkdir(join(made, '.migrate'), { recursive: true });
+		await writeFile(join(made, '.migrate', 'inventory.json'), JSON.stringify({ origin, routes: [{ route: '/', status: 200 }] }));
+		await writeFile(join(made, 'package.json'), JSON.stringify({ name: 'phone-drawer', private: true, type: 'module', dependencies: {} }));
+		await writeFile(join(made, '.migrate', 'libraries.json'), JSON.stringify({ libraries: [] }));
+		const lines: string[] = [];
+		const report = await convert({ old: origin, app: made, only: ['/'], log: (line) => lines.push(line) });
+		const page = await readFile(join(made, report.routes.find((r) => r.route === '/')!.page), 'utf8');
+		const components: string[] = [];
+		for (const entry of await readdir(join(made, 'components', 'converted'), { recursive: true }).catch((): string[] => [])) if (entry.endsWith('.tsrx')) components.push(await readFile(join(made, 'components', 'converted', entry), 'utf8'));
+		const all = [page, ...components].join('\n');
+		const els = [...walk(body(parseDocument(all)))];
+		const layers = els.filter((el) => attr(el, 'data-mm-layer') !== undefined && [...walk(el)].some((x) => attr(x, 'data-swipe-direction') !== undefined));
+		const seen = layers.map((el) => ({ key: attr(el, 'data-mm-layer'), viewport: attr(el, 'data-mm-viewport') ?? 'desktop', direction: [...walk(el)].map((x) => attr(x, 'data-swipe-direction')).find(Boolean), handle: [...walk(el)].some((x) => attr(x, 'data-slot') === 'drawer-swipe-handle') }));
+		assert.equal(seen.length, 2, `both drawers are written: ${JSON.stringify(seen)}\n${lines.join('\n')}\n${all}`);
+		assert.deepEqual(
+			seen.map(({ viewport, direction, handle }) => ({ viewport, direction, handle })).sort((a, b) => a.viewport.localeCompare(b.viewport)),
+			[
+				{ viewport: 'desktop', direction: 'right', handle: false },
+				{ viewport: 'mobile', direction: 'down', handle: true },
+			],
+		);
+		assert.equal(seen[0]!.key, seen[1]!.key, 'under one key, so the trigger opens the one for its width');
+		const trigger = els.find((el) => attr(el, 'data-slot') === 'drawer-trigger');
+		assert.equal(trigger && (attr(trigger, 'data-mm-key') ?? attr(trigger, 'id')), seen[0]!.key, 'the key the trigger carries');
+		assert.ok(lines.includes("drawers of their own at the phone's width / (1)"), lines.join('\n'));
+	} finally {
+		one.close();
+		await rm(made, { recursive: true, force: true });
+	}
+});

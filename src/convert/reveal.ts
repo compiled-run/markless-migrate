@@ -16,6 +16,8 @@ import type { Limit } from './limit.ts';
 import { writeRecording } from './recording-file.ts';
 import { documentWords, newWords } from './reached-words.ts';
 import { underPaths } from './viewport-copies.ts';
+import { parseFragment } from 'parse5';
+import { attr, walk, type ParentNode } from './dom.ts';
 
 // What the old page's React tree knows of the content a gesture added, written on it before it is read.
 async function markAdded(page: Page): Promise<void> {
@@ -596,7 +598,7 @@ async function awaitMarks(page: Page, ids: readonly string[], selectors: readonl
 }
 
 /** Uses every control on a route that holds content back, on each viewport where it can be used, and records what each showed. */
-export async function captureReveals(browser: Browser, origin: string, route: string, dir: string, viewports: readonly Viewport[] = VIEWPORTS, extra: readonly (readonly [string, RevealAction])[] = [], pass: { readonly controls?: readonly (readonly [string, RevealAction])[]; readonly tag?: string; readonly dismiss?: boolean; readonly settled?: Readonly<Record<string, string>>; readonly phoneOwn?: readonly (readonly number[])[] } = {}, marks: readonly Mark[] = addedMarks(), taken: ReadonlySet<string> = new Set()): Promise<RevealCapture> {
+export async function captureReveals(browser: Browser, origin: string, route: string, dir: string, viewports: readonly Viewport[] = VIEWPORTS, extra: readonly (readonly [string, RevealAction])[] = [], pass: { readonly controls?: readonly (readonly [string, RevealAction])[]; readonly tag?: string; readonly dismiss?: boolean; readonly settled?: Readonly<Record<string, string>>; readonly phoneOwn?: readonly (readonly number[])[]; readonly only?: readonly string[] } = {}, marks: readonly Mark[] = addedMarks(), taken: ReadonlySet<string> = new Set()): Promise<RevealCapture> {
 	const controls = pass.controls ?? CONTROLS;
 	const phoneOwn = pass.phoneOwn ?? [];
 	const file = join(dir, `${key(`${pass.tag ?? ''}${phoneOwn.length ? `phone-own:${JSON.stringify(phoneOwn)}:` : ''}${route}`, extra)}.json`);
@@ -645,6 +647,8 @@ export async function captureReveals(browser: Browser, origin: string, route: st
 			for (const first of found) {
 				const ownHere = own && underPaths(phoneOwn, first.path);
 				if (!first.visible || !(all || ownHere)) continue;
+				// `only`: the controls a pass is for, by signature and order (found again by these on a load at another width).
+				if (pass.only && !pass.only.includes(`${first.sig}#${first.nth}`)) continue;
 				if (done.has(first.key)) {
 					if (ownHere && !all && !taken.has(first.key)) skipped.push(`${first.key} (${viewport.name}): a control of the phone's own markup with the key of one used at another viewport`);
 					continue;
@@ -796,6 +800,32 @@ export async function capturePhoneSwitchLayers(browser: Browser, origin: string,
 	const phone = VIEWPORTS.find((v) => v.isMobile)!;
 	const got = await captureReveals(browser, origin, route, dir, [phone], [], { controls: selectors.map((s) => [s, 'click'] as const), tag: 'phone-switch:', ...(settled ? { settled } : {}) }, addedMarks(), taken);
 	return { ...got, reveals: got.reveals.filter((r) => r.added.some((a) => a.into === 'body')).flatMap(ownLayers) };
+}
+
+const bodyLayers = (r: Reveal) => r.added.filter((a) => a.into === 'body');
+/** Whether a use mounted a Base UI drawer at the end of the body: a layer holding a popup with data-swipe-direction. */
+export const mountsBaseDrawer = (r: Reveal): boolean => bodyLayers(r).some((a) => [...walk(parseFragment(a.html) as unknown as ParentNode)].some((el) => attr(el, 'data-swipe-direction') !== undefined));
+
+/**
+ * The drawers a control opens at the phone's width when its desktop use mounted a Base UI drawer: a page can give the same
+ * trigger another drawer there (useIsMobile choosing its swipe direction and a swipe handle). Only those controls are
+ * pressed again, on a page loaded at the phone's size, so a page with no such control loads nothing more; a phone layer
+ * whose markup is the desktop one is dropped, and one that differs is kept under the desktop use's key, as its phone
+ * variant. Cached by route and the controls' signatures.
+ */
+export async function capturePhoneDrawerLayers(browser: Browser, origin: string, route: string, dir: string, desktop: readonly Reveal[], settled?: Readonly<Record<string, string>>): Promise<RevealCapture> {
+	const phone = VIEWPORTS.find((v) => v.isMobile)!;
+	const wanted = new Map(desktop.filter((r) => r.viewport !== phone.name && r.sig !== undefined && r.action === 'click' && !r.from && mountsBaseDrawer(r)).map((r) => [`${r.sig}#${r.nth ?? 0}`, r]));
+	if (!wanted.size) return { route, reveals: [], skipped: [] };
+	const only = [...wanted.keys()].sort();
+	const got = await captureReveals(browser, origin, route, dir, [phone], [], { controls: CONTROLS, tag: `phone-drawer:${JSON.stringify(only)}:`, only, ...(settled ? { settled } : {}) });
+	const markup = (r: Reveal) => bodyLayers(r).map((a) => a.html).join('\n');
+	const reveals = got.reveals.flatMap((r) => {
+		const own = wanted.get(`${r.sig}#${r.nth ?? 0}`);
+		if (!own || !bodyLayers(r).length || markup(r) === markup(own)) return [];
+		return ownLayers({ ...r, key: own.key, added: bodyLayers(r) });
+	});
+	return { ...got, reveals };
 }
 
 // React Aria's TooltipTrigger renders no element and marks nothing on its child, a PreviewTrigger's press opens nothing,

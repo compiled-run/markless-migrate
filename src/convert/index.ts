@@ -16,7 +16,7 @@ import { recordPrefetch } from '../prefetch/record.ts';
 import { decidePrefetch, type PrefetchDecision } from '../prefetch/decide.ts';
 import { routerOptions, routerPrefetchSupport } from './prefetch-config.ts';
 import { atRest } from './at-rest.ts';
-import { capturePhoneSwitchLayers, captureRouteReveals, incompleteCapture, openDialogAtLoad, captureBaseSubmenus, captureNestedReveals, captureRacComboInputs, captureRacHovers, captureRacSubmenus, captureRadixSubmenus, type Reveal } from './reveal.ts';
+import { capturePhoneDrawerLayers, capturePhoneSwitchLayers, mountsBaseDrawer, captureRouteReveals, incompleteCapture, openDialogAtLoad, captureBaseSubmenus, captureNestedReveals, captureRacComboInputs, captureRacHovers, captureRacSubmenus, captureRadixSubmenus, type Reveal } from './reveal.ts';
 import { captureChoices, copyBinding, markChosenHref, optionsShown, scrollBinding, type Choice } from './choices.ts';
 import { parseFragment, serialize } from 'parse5';
 import { captureDeclaredStates, readDeclaredStates, statesOn, type CapturedState } from './declared-states.ts';
@@ -2012,6 +2012,16 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 					const phone = await limit(() => record('reveals', capturePhoneSwitchLayers, browser, route, switchSelectors, settledDocs, keys));
 					if (phone.reveals.length) log(`switch layers at the phone's width ${route} (${phone.reveals.length})`);
 					reveals = [...reveals, ...phone.reveals.filter((r) => !keys.has(r.key))];
+				}
+				// The drawers the controls that opened a Base UI drawer open at the phone's width, where a page can give them another
+				// (its swipe direction and handle chosen by width): pressed again there only on a page with such a control.
+				if (reveals.some(mountsBaseDrawer)) {
+					const desktop = reveals;
+					const settledDocs = (await page()).settled;
+					const phone = await limit(() => record('reveals', capturePhoneDrawerLayers, browser, route, desktop.filter(mountsBaseDrawer), settledDocs));
+					if (phone.reveals.length) log(`drawers of their own at the phone's width ${route} (${phone.reveals.length})`);
+					const had = new Set(desktop.filter((r) => r.viewport === PHONE.name).map((r) => r.key));
+					reveals = [...desktop, ...phone.reveals.filter((r) => !had.has(r.key))];
 				}
 			}
 			// React Aria tooltips and previews, on the pages whose server HTML has React Aria controls.
