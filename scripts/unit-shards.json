@@ -242,6 +242,7 @@
 		"test/rapid-journeys.test.ts": {"shard":3,"seconds":276},
 		"test/react-aria-port.test.ts": {"shard":1,"seconds":20},
 		"test/react-state-plan.test.ts": {"shard":5,"seconds":1},
+		"test/react-state-shadowed-name.test.ts": {"shard":1,"seconds":1},
 		"test/reaction-own-writes.test.ts": {"shard":2,"seconds":2},
 		"test/record-key.test.ts": {"shard":1,"seconds":1},
 		"test/recorder-next-cache.test.ts": {"shard":2,"seconds":1},
