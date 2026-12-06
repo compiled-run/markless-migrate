@@ -116,8 +116,10 @@ async function finished(dir: string): Promise<{ path: string; routes: ReportRout
 	const routes: ReportRoute[] = [];
 	for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
 		if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
-		const saved = JSON.parse(await readFile(join(entry.parentPath, entry.name), 'utf8')) as { result?: ReportRoute };
-		if (saved.result) routes.push(saved.result);
+		// The route as the report would have shown it (accepted differences and automatic rules applied), when the check wrote it.
+		const saved = JSON.parse(await readFile(join(entry.parentPath, entry.name), 'utf8')) as { result?: ReportRoute; judged?: ReportRoute };
+		const route = saved.judged ?? saved.result;
+		if (route) routes.push(route);
 	}
 	return routes.length ? [{ path: join(dir, 'report.json'), routes }] : [];
 }

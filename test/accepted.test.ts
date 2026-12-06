@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { acceptFailure, applyAccepted, failureId, matches, type Accept } from '../src/check/accepted.ts';
+import { acceptedRoute, acceptFailure, applyAccepted, failureId, matches, type Accept } from '../src/check/accepted.ts';
 import { summarize } from '../src/check/summary.ts';
 import { DIMENSIONS, type Failure, type Report, type RouteResult } from '../src/check/types.ts';
 
@@ -104,4 +104,19 @@ test('in a run limited to some routes, an accept whose route glob reaches other 
 	const exact = accept({ route: '/expensive', dimension: 'seo', check: 'title' });
 	assert.deepEqual(applyAccepted(partial, [spread, exact]).staleAccepts?.map((a) => a.route), ['/expensive'], 'an entry for this route alone is still judged');
 	assert.deepEqual(applyAccepted(report([route([failure({ route: '/expensive' })])]), [spread]).staleAccepts?.map((a) => a.route), ['**'], 'a full run judges every entry');
+});
+
+test("one route judged alone gets the marks the report gives it: what a stopped shard's progress file keeps for the merge", () => {
+	// Pipeline run 47436495221: every shard was killed at its step limit, so the merge read raw progress files, and a route whose
+	// only rendered row is Next.js's route announcer (accepted automatically) was marked red in rendered; its report says pass.
+	const announcer = failure({ route: '/docs/a', check: 'accessibility tree', expected: '- alert', actual: '(absent)', automatic: { rule: 'framework-markup', reason: "Next.js's route announcer" } });
+	const css = failure({ route: '/docs/a', dimension: 'css', check: 'computed style of button "Copy"', expected: '12px', actual: '14px' });
+	const raw = route([announcer, css]);
+	assert.equal(raw.dimensions.rendered, 'fail');
+	const alone = acceptedRoute(raw, { old: 'http://127.0.0.1:3000', new: 'http://127.0.0.1:4000' }, '2026-12-04T22:00:00Z', []);
+	const inReport = applyAccepted({ ...report([raw]), startedAt: '2026-12-04T22:00:00Z' }, []).routes[0]!;
+	assert.deepEqual(alone, inReport);
+	assert.equal(alone.dimensions.rendered, 'pass');
+	assert.equal(alone.dimensions.css, 'fail');
+	assert.equal(acceptedRoute(route([css]), { old: 'o', new: 'n' }, 'x', [accept({ route: '/docs/*', dimension: 'css', check: 'computed style of button "Copy"' })]).ok, true);
 });
