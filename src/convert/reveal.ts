@@ -787,6 +787,18 @@ export async function captureRouteReveals(browser: Browser, origin: string, rout
 	return { route: own.route, reveals: [...base, ...more.filter((r) => !keys.has(r.key))].flatMap(ownLayers), ...(lost.length ? { lost } : {}), ...(oneViewport.length ? { oneViewport } : {}), ...(reached.length ? { reached } : {}), skipped: [...own.skipped, ...(listed?.skipped ?? []), ...child.skipped, ...(opened?.skipped ?? []), ...wide.skipped, ...(dismissed?.skipped ?? []), ...(dismissedOpens?.skipped ?? [])] };
 }
 
+/**
+ * The layers the site's listed switches open at the phone's width, where the source does something else than switch
+ * attributes in place (shadcn's sidebar trigger opens the sidebar in a sheet below 768 px): each switch is pressed on a
+ * page loaded at the phone's size, and only a press that mounts a layer at the end of the body is kept, as a phone reveal
+ * of that control. Cached by route and selectors.
+ */
+export async function capturePhoneSwitchLayers(browser: Browser, origin: string, route: string, dir: string, selectors: readonly string[], settled?: Readonly<Record<string, string>>, taken: ReadonlySet<string> = new Set()): Promise<RevealCapture> {
+	const phone = VIEWPORTS.find((v) => v.isMobile)!;
+	const got = await captureReveals(browser, origin, route, dir, [phone], [], { controls: selectors.map((s) => [s, 'click'] as const), tag: 'phone-switch:', ...(settled ? { settled } : {}) }, addedMarks(), taken);
+	return { ...got, reveals: got.reveals.filter((r) => r.added.some((a) => a.into === 'body')).flatMap(ownLayers) };
+}
+
 // React Aria's TooltipTrigger renders no element and marks nothing on its child, a PreviewTrigger's press opens nothing,
 // and a context-menu MenuTrigger's area is a plain pressable: what each shows is found by resting on each React Aria
 // control that opens nothing else, and right-clicking each such area.

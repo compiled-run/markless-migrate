@@ -3116,6 +3116,26 @@ test("shadcn-ui site: after each in-place page swap the docs sidebar keeps the p
 	await page.close();
 });
 
+// shadcn's sidebar as convert writes it: a listed switch at the desktop's width, and below 768 px the sheet its trigger
+// opens there, a layer captured at the phone's width under the trigger's key (the sheet's content is data-slot="sidebar").
+const phoneSheet = `<main><div data-slot="sidebar" data-state="expanded"></div><button data-slot="sidebar-trigger" data-mm-key="p:0.1" type="button">Toggle Sidebar</button></main>
+	<div data-mm-layer="p:0.1" data-mm-viewport="mobile" hidden data-slot="sheet-overlay" data-state="closed"></div>
+	<div data-mm-layer="p:0.1" data-mm-viewport="mobile" hidden role="dialog" data-slot="sidebar" data-mobile="true" data-state="closed" tabindex="-1" style="position:fixed;left:0;top:0;width:288px;height:100%"><div data-slot="sidebar-content"><a href="/a">Playground</a></div></div>`;
+
+test("a plain control whose layer at the phone's width is a Radix sheet opens it there, though its part (sidebar-trigger) names no dialog; at the desktop's width it opens nothing", async () => {
+	const page = await open(phoneSheet, ['radix/dialog']);
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.getByText('Toggle Sidebar').click();
+	assert.equal(await page.locator('[data-slot="sidebar"][data-mobile]').getAttribute('data-state'), 'open');
+	assert.equal(await page.locator('[data-slot="sidebar"][data-mobile]').isVisible(), true);
+	await page.keyboard.press('Escape');
+	await page.waitForFunction(() => document.querySelector('[data-mobile]')?.getAttribute('data-state') === 'closed', undefined, { timeout: 2000 });
+	await page.setViewportSize({ width: 1000, height: 800 });
+	await page.getByText('Toggle Sidebar').click();
+	assert.equal(await page.locator('[data-slot="sidebar"][data-mobile]').getAttribute('data-state'), 'closed', 'the desktop has no variant of the layer, so the switch is left to the page');
+	await page.close();
+});
+
 test("shadcn-ui site: the RTL drawer demo's goal steps too, its buttons told by their Minus and Plus icons and the goal written in the preview's language (Arabic-Indic digits, as drawer-rtl.tsx's ar-EG writes them)", async () => {
 	const icon = (name: string) => `<svg class="lucide lucide-${name}" viewBox="0 0 24 24"></svg>`;
 	// The harness serves its page without a charset: its Arabic is written as character references.

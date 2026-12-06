@@ -16,7 +16,7 @@ import { recordPrefetch } from '../prefetch/record.ts';
 import { decidePrefetch, type PrefetchDecision } from '../prefetch/decide.ts';
 import { routerOptions, routerPrefetchSupport } from './prefetch-config.ts';
 import { atRest } from './at-rest.ts';
-import { captureRouteReveals, incompleteCapture, openDialogAtLoad, captureBaseSubmenus, captureNestedReveals, captureRacComboInputs, captureRacHovers, captureRacSubmenus, captureRadixSubmenus, type Reveal } from './reveal.ts';
+import { capturePhoneSwitchLayers, captureRouteReveals, incompleteCapture, openDialogAtLoad, captureBaseSubmenus, captureNestedReveals, captureRacComboInputs, captureRacHovers, captureRacSubmenus, captureRadixSubmenus, type Reveal } from './reveal.ts';
 import { captureChoices, copyBinding, markChosenHref, optionsShown, scrollBinding, type Choice } from './choices.ts';
 import { parseFragment, serialize } from 'parse5';
 import { captureDeclaredStates, readDeclaredStates, statesOn, type CapturedState } from './declared-states.ts';
@@ -1725,6 +1725,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const declaredRead = new Map<string, readonly CapturedState[]>();
 	const listsRead = new Map<string, readonly CapturedList[]>();
 	const switched = new Map<string, readonly Switch[]>();
+	const phoneLayerControls = new Map<string, ReadonlySet<Element>>();
 	const submitted = new Map<string, FormCapture['forms']>();
 	const notified = new Map<string, readonly Notify[]>();
 	const accordionModes = new Map<string, readonly AccordionMode[]>();
@@ -2004,6 +2005,15 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 				for (const why of own.skipped.filter((s) => s.startsWith('the route: '))) log(`  controls on ${route} not used: ${why.slice('the route: '.length)}`);
 				await scenesRead;
 				reveals = own.reveals.filter((r) => !r.sig || !played(route).has(r.sig));
+				// What the site's switches open at the phone's width instead of switching in place (a sidebar's sheet).
+				await side.catch(() => {});
+				if (facts.switches?.length) {
+					const keys = new Set(reveals.map((r) => r.key));
+					const settledDocs = (await page()).settled;
+					const phone = await limit(() => record('reveals', capturePhoneSwitchLayers, browser, route, switchSelectors, settledDocs, keys));
+					if (phone.reveals.length) log(`switch layers at the phone's width ${route} (${phone.reveals.length})`);
+					reveals = [...reveals, ...phone.reveals.filter((r) => !keys.has(r.key))];
+				}
 			}
 			// React Aria tooltips and previews, on the pages whose server HTML has React Aria controls.
 			if (reveal && (await page()).server.includes('data-react-aria-pressable')) {
@@ -2322,6 +2332,11 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			if (collection) appendEmptyState(collection, e.html);
 		}
 		for (const r of revealed.get(ref.route) ?? []) if (r.sig) racChips(prepared.get(ref.route)!.root.parentNode as Element, r);
+		// The controls whose layer exists only at the phone's width: a switch among them does nothing there (the source branches on the width).
+		const reveals = revealed.get(ref.route) ?? [];
+		const locate = locator(prepared.get(ref.route)!.root.parentNode as Element);
+		const phoneOnly = reveals.filter((r) => r.viewport === PHONE.name && r.sig && !reveals.some((d) => d.key === r.key && d.viewport !== PHONE.name)).map((r) => locate(r.sig!, r.nth ?? 0));
+		if (phoneOnly.length) phoneLayerControls.set(ref.route, new Set(phoneOnly.filter((el): el is Element => el !== undefined)));
 	}
 	revealed.clear();
 	templatePorts.routes = undefined;
@@ -2510,7 +2525,11 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	for (const [route, extras] of bodyParts.extras) if (extras.some((el) => [...walk(el)].some((x) => notifyPlan.hosts(x)))) ownExtras.set(route, extras);
 	const switchPlan = new SwitchPlan();
 	let switchGroups = 0;
-	for (const [route, p] of prepared) switchGroups += switchPlan.add(switched.get(route) ?? [], locator(p.root.parentNode as Element));
+	for (const [route, p] of prepared) {
+		// A switch whose control opens a layer only at the phone's width does nothing there itself (the source branches on the width).
+		const phoneOnly = phoneLayerControls.get(route);
+		switchGroups += switchPlan.add(switched.get(route) ?? [], locator(p.root.parentNode as Element), (el) => phoneOnly?.has(el) ?? false);
+	}
 	if (switchGroups) {
 		log(`site switches on Markless state: ${switchGroups}`);
 		templatePorts.plan('switch');

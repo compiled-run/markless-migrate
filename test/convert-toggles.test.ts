@@ -157,6 +157,19 @@ test('controls that switch the same attributes share one state, and each use wri
 	assert.equal(out.match(/sw0 = !sw0; writeCookies\(sw0 \? \[\{"name":"sidebar_state","value":"false"/g)?.length, 2, 'the trigger and the rail switch one state');
 });
 
+test("a switch whose control opens a layer only at the phone's width leaves its attributes and cookies alone there, as the source opens the sheet instead", async () => {
+	const { SwitchPlan } = await import('../src/convert/stateful.ts');
+	const doc = parseDocument('<body><div data-slot="sidebar" data-state="expanded"></div><button data-slot="sidebar-trigger" data-mm-key="p:0.1"></button><button data-slot="sidebar-rail"></button></body>');
+	const [sidebar, trigger, rail] = [...walk(body(doc))].filter((el) => el.tagName !== 'body') as [Element, Element, Element];
+	const changes = [{ sig: 's', nth: 0, attr: 'data-state', before: 'expanded', after: 'collapsed' }];
+	const cookies = [{ name: 'sidebar_state', value: 'false', path: '/' }];
+	const plan = new SwitchPlan();
+	plan.add([{ sig: 't', nth: 0, changes, cookiesOn: cookies, cookiesOff: cookies }, { sig: 'r', nth: 0, changes, cookiesOn: cookies, cookiesOff: cookies }], (sig) => ({ s: sidebar, t: trigger, r: rail })[sig as 's' | 't' | 'r'], (el) => attr(el, 'data-mm-key') === 'p:0.1');
+	const out = emitElement(body(doc), { bind: (el) => plan.bind(el) });
+	assert.match(out, /<button data-slot="sidebar-trigger" data-mm-key="p:0.1" onClick=\{\(\) => \{ if \(matchMedia\("\(max-width: 767px\)"\)\.matches\) return; sw0 = !sw0;/, out);
+	assert.match(out, /<button data-slot="sidebar-rail" onClick=\{\(\) => \{ sw0 = !sw0;/, 'a control with no phone layer switches at every width');
+});
+
 test('an accordion that lets several items be open gives each item its own state; one that does not shares one', async () => {
 	const { DisclosurePlan } = await import('../src/convert/stateful.ts');
 	const html = '<body><div data-slot="accordion"><div data-slot="accordion-item"><h3><button data-slot="accordion-trigger" aria-expanded="false" aria-controls="radix-a" data-state="closed">A</button></h3><div id="radix-a" data-slot="accordion-content" data-state="closed" hidden></div></div><div data-slot="accordion-item"><h3><button data-slot="accordion-trigger" aria-expanded="false" aria-controls="radix-b" data-state="closed">B</button></h3><div id="radix-b" data-slot="accordion-content" data-state="closed" hidden></div></div></div></body>';
