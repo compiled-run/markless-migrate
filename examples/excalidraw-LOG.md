@@ -2795,3 +2795,26 @@ declare the frame names.
 - Still differs: the reload welcome frame (#810), the phone popovers (#801), autoshape, the Cmd-held arrow, cut at the pointer, the
   font panel, the phone background picker, the Preferences submenu, the export preview. Not ported: moving an image inside its crop,
   the bucket fill panel.
+
+## 2026-12-06: #801 adopted; the not-ported list; the panel in Firefox and WebKit
+
+Merged main with #801 and reconverted. The phone selection popover is now a page state of its own, and the part tells it whether it is open instead of hiding the second copy: 26 of 29 phone journeys match (about 17 before).
+
+Ported or fixed this round:
+- Cut at the pointer. In the panel's Chromium, clipboard writes were refused, so a cut copied nothing and the paste read whatever the machine's clipboard held. The panel now grants clipboard-write on both sides, as a browser lets a keypress write. Read stays refused, as a browser asks first. All 18 clipboard journeys match.
+- The Preferences submenu: the journey clicked the hidden phone copy of the trigger; it now clicks the one a visitor sees.
+- Cmd/Ctrl turns binding the other way from the preference while held (onKeyDown, onKeyUp, the pointer down and up). The Cmd-held arrow row still differs: on macOS neither side draws the arrow, and only the original then shows the hover outline.
+- The font panel: a shape holding a label shows the text rows (declared labelled-shape-selected, a variant per shape).
+- Autoshape (AppDrawShape and DrawShapeTrail, vendored). The shape is recognized and committed. The stored seed still differs (the original draws more random numbers during the gesture).
+- The phone compact panel for a selected shape (declared phone-shape-selected); its background picker matches. Its Stroke popover is not wired by convert: PR #836 (a control its first state can't use is tried with the next state showing the same markup).
+- The export preview and export use the scene as the dialog opened (ImageExportDialog's snapshots).
+- Moving an image inside its crop. The crop journeys used fixed points that missed the image's handles on both sides, so they had matched without cropping; they now find the image, and a new journey drags inside the crop. All 6 image journeys match.
+- The bucket fill panel, and autoshape's and the frame tool's toolbar and panel (declared extra-tool-active, a variant per tool, the trigger marked selected).
+
+Counts (Chromium, scratch build of 09a55b4d on 4564): 398 of 409 journeys the same (381 of 408 before). Inventory 247 covered, 242 same, 5 differ. Of the 11 left, 7 are the reload welcome frame (#810).
+
+Firefox and WebKit, both sides, first pass in parallel and the differences rerun one at a time (build of 536b565f):
+- Firefox: 391 of 407 the same. Firefox-only: the Alt corner drag (a float rounding), the caret of a click on a label, a start arrowhead drawn.
+- WebKit: 382 of 407 the same. WebKit-only: the phone main menu and More tools rows (the original's menus do not open on a tap in WebKit), point drags with undo and redo, a click on a label, and the image crop row.
+
+The check's sections by engine: slow network runs in Chromium, Firefox and WebKit (the original's cells read "-" in all three, and WebKit's port cells, 0 kB at 0.3 s, look unmeasured); the iPhone taps run in WebKit (28 red findings); everything else (the long section, probes, drawing, shortcuts, motion, Lighthouse, the Android taps) runs in Chromium only.
