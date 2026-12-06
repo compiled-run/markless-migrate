@@ -65,15 +65,22 @@ export const open = (r: Report) => r.routes.flatMap((x) => x.failures).filter((f
 // A control the run never used is a gap in coverage, not a report of what it does.
 const names = (c: Case, f: Failure) => !f.check.startsWith('not exercised') && c.caught.test(text(f));
 
+/** The corpus shards in ci.yml, over which the original's check against itself is dealt. */
+const SELF_PARTS = 4;
+
 /** Not caught yet, each taken by the structured state probe: motion on pages that are not their template's representative, and a check mark only pixels show (lucide's icon is aria-hidden). */
 const PENDING = new Set(['three-dots-motion', 'combobox-close-motion', 'combobox-check']);
 
 describe('corpus', { concurrency: SUITE_CONCURRENCY }, () => {
 	const suite = sharded();
-	suite.test('the original against itself: no page of the micro-site is red', async () => {
-		const report = await checkCase(CASES['create-get-started']!, { mutant: false, routes: Object.keys(ORIGINAL) });
-		assert.deepEqual(open(report).map(text), []);
-	});
+	// A quarter of the pages a test, registered first so each corpus shard takes one; together they check every page, as one check did.
+	const pages = Object.keys(ORIGINAL);
+	for (let part = 0; part < SELF_PARTS; part++) {
+		suite.test(`the original against itself, pages ${part + 1} of ${SELF_PARTS}: no page of the micro-site is red`, async () => {
+			const report = await checkCase(CASES['create-get-started']!, { mutant: false, routes: pages.filter((_, i) => i % SELF_PARTS === part) });
+			assert.deepEqual(open(report).map(text), []);
+		});
+	}
 	for (const [id, c] of Object.entries(CASES)) {
 		if (PENDING.has(id)) {
 			test.todo(`${id}: ${c.bug} (pending: the structured state probe)`);
