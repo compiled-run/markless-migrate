@@ -453,8 +453,9 @@ jobs:
           pattern: ${{ env.SLICE_IN }}
           path: ${{ runner.temp }}/slice
           merge-multiple: true
+      # A sliced route's parts observe the original live: slicing splits the exploration a dataset would have spared.
       - name: The original's dataset
-        if: inputs.dataset == 'true'
+        if: inputs.dataset == 'true' && env.SLICES == ''
         env:
           GH_TOKEN: ${{ github.token }}
           ID: ${{ needs.original.outputs.id }}
@@ -469,7 +470,6 @@ jobs:
           CONCURRENCY: ${{ inputs.concurrency }}
           TIMEOUT: ${{ inputs.timeout }}
           REUSE: ${{ inputs.reuse != 'false' && '--reuse .migrate/reuse' || '' }}
-          DATASET: ${{ inputs.dataset == 'true' && format('--original {0}/dataset', runner.temp) || '' }}
           # Each route's time per part (explore, replays, probes, slow network) in check.txt, to tell a slow route's cause.
           MARKLESS_MIGRATE_PROFILE: '1'
         run: |
@@ -481,6 +481,9 @@ jobs:
           [ -z "$REUSE" ] || REUSE="$REUSE --closures ${closures:-$RUNNER_TEMP/new/.vercel/output/.markless/static/interaction-closures.json}"
           # A part of a sliced route holds that route alone, so the job's own limit, not a route's --timeout, bounds it.
           if [ -n "${SLICES:-}" ]; then REUSE=""; TIMEOUT="$SLICE_TIMEOUT"; SLICES="$SLICES --slice-dir $RUNNER_TEMP/slice"; fi
+          # No dataset holding any of the shard's routes leaves none to read: every route is observed live.
+          DATASET=""
+          if [ -f "$RUNNER_TEMP/dataset/manifest.json" ]; then DATASET="--original $RUNNER_TEMP/dataset"; fi
           status=0
           # Template groups and layout owners are made over the whole site, so page load, visual, responsiveness and motion run on one page per group of the site, and each shared control on one route of it.
           # --busy-cpu: each representative's controls are also used with the runner's CPUs kept busy, in all three engines.
@@ -542,6 +545,7 @@ jobs:
           name: ${{ inputs.artifacts }}check-${{ matrix.shard }}
           path: |
             ${{ env.APP }}/.migrate/report.json
+            ${{ env.APP }}/.migrate/dataset-missed.json
             ${{ env.APP }}/.migrate/check-progress
             ${{ env.APP }}/.migrate/reuse
             ${{ env.APP }}/.migrate/cache/old

@@ -71,6 +71,9 @@ import { profileLine, record, RECORD_DIR } from './upgrade/record.ts';
 import { scanLibraries } from './library/index.ts';
 import { buildLedger, summarizeLedger, writeLedger } from './ledger/index.ts';
 
+/** The routes a check with --original found missing from the dataset and observed live: the ones a later production records. */
+const DATASET_MISSED = 'dataset-missed.json';
+
 const USAGE = `markless-migrate ${VERSION}
 
   plan    --old <origin> [--source <path>] [--auth <file>] [--limit <n>] [--crawl-limit <n>] [--header <name:value>]... [--cookie <name=value>]... [--user-agent <ua>] [--no-caching] [--concurrency <n>]
@@ -368,7 +371,8 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           observation the check makes (each page load, replay, probe and parity reading, as rows, their
           screenshots kept once by content) goes to .migrate/observations/, or --observations <dir>.
           --original <dir> reads the old side's loads and journeys from the original's dataset (original
-          produce) instead of observing them; timing is still measured live on both sides, in pairs.
+          produce) instead of observing them; timing is still measured live on both sides, in pairs. A
+          route the dataset lacks is observed live and listed in .migrate/dataset-missed.json.
           Pages load with a fixed clock, seeded randomness, a fixed timezone and locale, and trackers
           blocked. --source scans the old app's code for what varies and which handlers write.
           --data record saves what OLD fetched per route in .migrate/data/; --data replay serves it to
@@ -1244,9 +1248,10 @@ async function main(argv: string[]): Promise<number> {
 			const freeze = values['no-freeze'] ? false : { ...(time !== undefined ? { time } : {}), ...(seed !== undefined ? { seed } : {}), ...(values.timezone ? { timezone: values.timezone } : {}), ...(values.locale ? { locale: values.locale } : {}) };
 			const observations = new DirObservations(resolve(values.observations ?? join(cwd, STATE_DIR, 'observations')));
 			const original = values.original ? await openOriginal(resolve(values.original)).catch((error: Error) => fail(error.message)) : undefined;
+			const missed = new Set<string>();
 			let report = await runCheck({
 				observations,
-				...(original ? { original } : {}),
+				...(original ? { original, onDatasetMiss: (route: string) => void missed.add(route) } : {}),
 				oldOrigin: values.old,
 				newOrigin: values.new,
 				routes: routes ?? [],
@@ -1304,6 +1309,10 @@ async function main(argv: string[]): Promise<number> {
 				await observations.event({ kind: 'reused', routes: reuse.reused });
 			}
 			await recordResults(cwd, report, commit ? { commit } : {});
+			if (original) {
+				await writeFile(join(cwd, STATE_DIR, DATASET_MISSED), `${JSON.stringify({ routes: [...missed] }, null, '\t')}\n`);
+				if (missed.size) out(`--original: the dataset lacked ${missed.size} route${missed.size === 1 ? '' : 's'}, observed live (${DATASET_MISSED}).\n`);
+			}
 			const path = await writeReport(report, join(cwd, STATE_DIR), await status(cwd));
 			const html = join(dirname(path), 'report.html');
 			if (values.json) await writePieces(process.stdout, jsonReportParts(report));

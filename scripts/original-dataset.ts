@@ -3,7 +3,8 @@
 //   node scripts/original-dataset.ts upload <dir> --tag <tag>
 //       one asset per route bucket (its tables and blobs), one for the site-wide tables, then the manifest last: the commit point
 //   node scripts/original-dataset.ts download --tag <tag> --targets <file> --out <dir> [--name <dataset>]
-//       the manifest, the site-wide tables and the buckets of the targets' routes only
+//       the manifest, the site-wide tables and the buckets of the targets' routes only, of the dataset holding most of them;
+//       none written when no dataset holds any
 //   node scripts/original-dataset.ts name <dir>
 //       the dataset's asset prefix: dataset-<producer versions>-<conditions>
 import { execFileSync } from 'node:child_process';
@@ -77,15 +78,21 @@ if (command === 'name') {
 	const routes = (JSON.parse(readFileSync(resolve(values.targets), 'utf8')) as { routes: string[] }).routes;
 	const manifests = join(out, '.manifests');
 	mkdirSync(manifests, { recursive: true });
-	// The dataset of this checker's producer versions that holds every route asked for; of several, the smallest.
+	// The dataset of this checker's producer versions that holds the most routes asked for; of several, the smallest. A route none holds is observed live by the check.
 	const covering = candidates
 		.map((name) => {
 			gh('release', 'download', values.tag!, '-p', `${name}-manifest.json`, '-D', manifests, '--clobber');
-			return { name, manifest: JSON.parse(readFileSync(join(manifests, `${name}-manifest.json`), 'utf8')) as Manifest };
+			const manifest = JSON.parse(readFileSync(join(manifests, `${name}-manifest.json`), 'utf8')) as Manifest;
+			const held = new Set(manifest.routes);
+			return { name, manifest, holds: routes.filter((r) => held.has(r)).length };
 		})
-		.filter((c) => routes.every((r) => c.manifest.routes.includes(r)))
-		.sort((a, b) => a.manifest.routes.length - b.manifest.routes.length);
-	if (!covering.length) throw new Error(`${values.tag} holds no dataset of this checker's producer versions (${wanted}) with every route asked for; it holds ${names.join(', ') || 'none'}`);
+		.filter((c) => c.holds > 0)
+		.sort((a, b) => b.holds - a.holds || a.manifest.routes.length - b.manifest.routes.length);
+	if (!covering.length) {
+		rmSync(manifests, { recursive: true, force: true });
+		process.stdout.write(`${values.tag} holds no dataset of this checker's producer versions (${wanted}) with any of the ${routes.length} routes asked for; it holds ${names.join(', ') || 'none'}\n`);
+		process.exit(0);
+	}
 	const name = covering[0]!.name;
 	execFileSync('mv', [join(manifests, `${name}-manifest.json`), join(out, 'manifest.json')]);
 	rmSync(manifests, { recursive: true, force: true });
@@ -104,7 +111,7 @@ if (command === 'name') {
 	}
 	for (const f of readdirSync(stage)) unpack(join(stage, f), out);
 	rmSync(stage, { recursive: true, force: true });
-	process.stdout.write(`downloaded ${name}: ${buckets.length} of ${held.size} buckets for ${routes.length} routes\n`);
+	process.stdout.write(`downloaded ${name}: ${buckets.length} of ${held.size} buckets, holding ${covering[0]!.holds} of the ${routes.length} routes asked for\n`);
 } else {
 	process.stderr.write('usage: original-dataset.ts upload <dir> --tag <tag> | download --tag <tag> --targets <file> --out <dir> [--name <dataset>] | name <dir>\n');
 	process.exit(2);
