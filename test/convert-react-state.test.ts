@@ -133,6 +133,31 @@ export default function Fruit() {
 	await compiles(declarations, out);
 });
 
+test("a toast Provider renders its children alone and a Viewport shows the region Radix renders around its list: the state around them is found", async () => {
+	const list = await facts({
+		'app/page.tsx': `import * as React from "react"
+import { Toast } from "radix-ui"
+export default function Notices() {
+  const [count, setCount] = React.useState(0)
+  return (
+    <Toast.Provider data-slot="toast-provider">
+      <button type="button" data-notify="" onClick={() => setCount((c) => c + 1)}>Notify</button>
+      <p data-count="">{count}</p>
+      <Toast.Viewport data-slot="toast-viewport" />
+    </Toast.Provider>
+  )
+}
+`,
+	});
+	assert.equal(list[0]!.refused, undefined);
+	const { found, out, declarations } = convert(list, '<button type="button" data-notify="">Notify</button><p data-count="">0</p><div role="region" aria-label="Notifications (F8)" tabindex="-1" style="pointer-events: none;"><ol tabindex="-1" data-slot="toast-viewport"></ol></div>');
+	assert.equal(found, 1);
+	assert.deepEqual(declarations, ['let count_0 = state(0);']);
+	assert.ok(out.includes('<p data-count="">{count_0}</p>'), out);
+	assert.match(out, /onClick=\{\(\) => \(count_0 = \(\(c\) => c \+ 1\)\(count_0\)\)\}/);
+	await compiles(declarations, out);
+});
+
 test("a state a slider's value takes and its text reads follows the slider: the slider's root runs the callback on each value its port announces", async () => {
 	const list = await facts({
 		'package.json': JSON.stringify({ name: 'state', dependencies: { next: '16.0.0', react: '19.0.0', 'radix-ui': '1.0.0' } }),
