@@ -100,7 +100,10 @@ export function embedsOnly(groupOf: ReadonlyMap<string, TemplateGroup>, route: s
 	return asRole(withTemplate(groupOf, { ...result, ok: out.failures.length === 0 }), role);
 }
 
-/** Each shared layout control is exercised by the first route of the run that has it; the others carry its verdict. */
+/** How a route's copy of its owner's finding names where the control was driven: a shared layout, or a control both sides show the same on another route. */
+export const sharedWith = (e: { readonly layout: boolean; readonly shared?: string }) => (e.layout ? `, in the layout shared with ${e.shared}` : `, on ${e.shared}, which shows the same control`);
+
+/** Each shared layout control, and each control of a page's own content both sides show the same on another route, is exercised by one route of the run; the others carry its verdict. */
 export function shareLayout(results: readonly RouteResult[]): RouteResult[] {
 	const byRoute = new Map(results.map((r) => [r.route, r]));
 	return results.map((r) => {
@@ -117,7 +120,7 @@ export function shareLayout(results: readonly RouteResult[]): RouteResult[] {
 			}
 			exercised++;
 			const names = theirs.journeys ?? [];
-			for (const f of owner!.failures) if (names.some((n) => f.check === n || f.check.startsWith(`${n} (step `))) added.push({ ...f, route: r.route, check: `${f.check}, in the layout shared with ${e.shared}` });
+			for (const f of owner!.failures) if (names.some((n) => f.check === n || f.check.startsWith(`${n} (step `))) added.push({ ...f, route: r.route, check: `${f.check}${sharedWith(e)}` });
 		}
 		const coverage = { ...r.coverage!, exercised };
 		return added.length ? withFailures({ ...r, coverage }, [...r.failures, ...added]) : { ...r, coverage };
@@ -174,7 +177,7 @@ export function shareLayoutLater<R extends Sharing>(routes: readonly R[]): R[] {
 			}
 			exercised++;
 			const names = theirs.journeys ?? [];
-			for (const { id: _id, ...f } of owner!.failures) if (names.some((n) => f.check === n || f.check.startsWith(`${n} (step `))) added.push({ ...f, route: r.route, check: `${f.check}, in the layout shared with ${e.shared}` });
+			for (const { id: _id, ...f } of owner!.failures) if (names.some((n) => f.check === n || f.check.startsWith(`${n} (step `))) added.push({ ...f, route: r.route, check: `${f.check}${sharedWith(e)}` });
 		}
 		const open = added.filter((f) => !f.accepted);
 		const dimensions = { ...r.dimensions };

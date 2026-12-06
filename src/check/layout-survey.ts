@@ -6,6 +6,8 @@ export interface SurveyRow {
 	readonly route: string;
 	readonly layout: readonly string[];
 	readonly own: number;
+	/** The controls of its own content shown at load that another route may explore for it: each one's signature and old-side identity (control-identity.ts). */
+	readonly same?: readonly (readonly [string, string])[];
 	/** The page could not be surveyed on either try: it owns no shared control. */
 	readonly failed?: true;
 }
@@ -16,7 +18,7 @@ export interface LayoutSurvey {
 	readonly roles: readonly { readonly role: string | null; readonly routes: readonly SurveyRow[] }[];
 }
 
-export const LAYOUT_SURVEY_VERSION = 1;
+export const LAYOUT_SURVEY_VERSION = 2;
 
 // About as many controls as a route's journey budget exercises at its default (49 on ui.shadcn.com's home page, its heaviest).
 const ROUTE_ROOM = 40;
