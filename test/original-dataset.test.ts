@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -8,7 +8,7 @@ import { BUCKETS, bucketOf, conditionsId, keys, SAMPLES, type Conditions } from 
 import { readLock } from '../src/data/original/lock.ts';
 import { writeObserved, writeRoute, type RouteObservation } from '../src/data/original/produce.ts';
 import { digest } from '../src/data/codec.ts';
-import { CHECK_READS, originalAnswers, originalJourneys, originalLoads, originalRoute, originalStates } from '../src/data/original/read.ts';
+import { CHECK_READS, originalAnswers, originalJourneys, originalLoads, originalRoute, originalShortcuts, originalStates } from '../src/data/original/read.ts';
 import { mergeDatasets } from '../src/data/original/merge.ts';
 import { commitDataset, Dataset, DatasetError, DatasetWriter, filesFor, mergeParts, MissingRow, type ProducerVersions } from '../src/data/original/store.ts';
 import { shardProblem, shardRoutes } from '../src/data/original/run-produce.ts';
@@ -55,6 +55,12 @@ function observation(route: string): RouteObservation {
 				{ label: ':hover on button', kind: 'pseudo', state: { kind: 'pseudo', pseudo: 'hover', target: 'button', label: ':hover on button' }, targets: [0], containers: [], s1: [hovered], s2: [hovered], answers: new Map([[1, { color: { rule: 0, value: 'green' } }]]), images: [[], []], shots: [Buffer.from(`hover ${route} 1`), Buffer.from(`hover ${route} 2`)] },
 				{ label: ':checked on input', kind: 'property', skipped: ':checked on input: no visible element on the page matches it on both sides' },
 			],
+		},
+		shortcuts: {
+			viewport: 'desktop',
+			declared: [{ text: 'Control+K', keys: ['ControlOrMeta+k'], where: 'button "Search"', how: 'aria-keyshortcuts' }],
+			unread: ['"Fn" on the page'],
+			pressed: [{ shortcut: { text: 'Control+K', keys: ['ControlOrMeta+k'], where: 'button "Search"', how: 'aria-keyshortcuts' }, olds: [1, 2].map((n) => ({ from: `http://old${route}`, url: `http://old${route}`, added: [`dialog "Search" ${n}`], removed: [] })) }],
 		},
 		loads: { samples: [capture(1), capture(2), capture(3)], loads: [`http://old${route}`], answers: [{ url: 'https://api.github.com/repos/x', status: 200, headers: { 'content-type': 'application/json' }, body: Buffer.from('{"stars":1}') }] },
 		journeys: {
@@ -106,6 +112,8 @@ test("a route's observations of the original read back as the old half a live ch
 			assert.ok(states.noise[0]!.props instanceof Set, 'the noise reads back as a set of properties');
 			assert.ok(Buffer.isBuffer(states.states[0] && 'shots' in states.states[0] ? states.states[0].shots![0] : undefined), "a state's shot is bytes again");
 			assert.throws(() => originalStates(dataset, route, 'desktop', [{ url: '/other.css', text: 'a {}' }]), DatasetError, 'states found in other stylesheets than the stored loads hold are not read');
+			assert.deepEqual(originalShortcuts(dataset, route, 'desktop'), seen.shortcuts);
+			assert.throws(() => originalShortcuts(dataset, route, 'mobile'), MissingRow, 'a dataset holding the table answers for every route it holds, or says it lacks the row');
 		}
 		assert.ok(CHECK_READS.includes('forced_states'), "a check refuses a dataset whose forced states are another producer version's");
 		assert.equal(originalAnswers(dataset, routes).length, 1, 'one third-party answer, however many routes read it');
@@ -262,5 +270,37 @@ test('past 64 shards each shard is a slice of one bucket, and the slices, put to
 		await assert.rejects(commitDataset(twice), new RegExp(`1 route\\(s\\) were produced by two shards, for example ${site[0]!.replaceAll('/', '\\/')}`));
 	} finally {
 		await rm(root, { recursive: true, force: true });
+	}
+});
+
+/** Takes `table` out of a committed dataset's manifest, as a dataset produced before the table was has it. */
+async function without(dir: string, table: string): Promise<void> {
+	const manifest = JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8')) as { tables: Record<string, unknown> };
+	delete manifest.tables[table];
+	await writeFile(join(dir, 'manifest.json'), JSON.stringify(manifest));
+}
+
+test('a dataset produced without the shortcuts table is read, its shortcuts observed live, and merged with one holding them without them', async () => {
+	const base = await produced(['/', '/docs']);
+	const later = await produced(['/blog']);
+	const out = await mkdtemp(join(tmpdir(), 'mm-merged-'));
+	try {
+		await without(base, 'shortcuts');
+		const v = await versions();
+		const older = await Dataset.open(base, { conditions, versions: v, tables: CHECK_READS });
+		assert.equal(older.holds('shortcuts'), false);
+		assert.equal(originalShortcuts(older, '/', 'desktop'), undefined, 'no old half to read: the stage is observed live');
+		assert.ok(filesFor(older.manifest, ['/docs']).every((f) => !f.startsWith('shortcuts')), 'a shard downloads no file of a table the dataset lacks');
+		const current = await Dataset.open(later, { conditions, versions: v, tables: CHECK_READS });
+		assert.equal(current.holds('shortcuts'), true);
+		const stale = await Dataset.open(later, { conditions, versions: { ...v, shortcuts: { ...v.shortcuts, version: v.shortcuts.version + 1 } }, tables: CHECK_READS });
+		assert.equal(originalShortcuts(stale, '/blog', 'desktop'), undefined, "a table of another producer version than the checker's is observed live, never misread");
+		assert.deepEqual(await mergeDatasets([base, later], out, ['/', '/docs', '/blog']), ['/', '/docs', '/blog']);
+		const merged = await Dataset.open(out, { conditions, versions: v, tables: CHECK_READS });
+		assert.equal(merged.holds('shortcuts'), false, 'a table some of the merged datasets lack is left out');
+		assert.equal(merged.rows('shortcuts', '/blog').length, 0);
+		assert.equal(originalJourneys(merged, '/blog').explored.journeys.length, 2, 'every other table is merged as before');
+	} finally {
+		await Promise.all([base, later, out].map((d) => rm(d, { recursive: true, force: true })));
 	}
 });
