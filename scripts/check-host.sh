@@ -127,6 +127,10 @@ case "$cmd" in
 		mkdir -p "$app/.migrate/cache/old" "$app/.migrate/slow-network"
 		[ ! -d "$job/reuse-in" ] || { mkdir -p "$app/.migrate/reuse" && cp -R "$job/reuse-in/." "$app/.migrate/reuse/"; }
 		flags=$(cd "$SRC" && node scripts/ci-flags.ts check "${CONCURRENCY:-}" "${TIMEOUT:-}")
+		# A check opens as many journey sessions at once as its machine has CPUs (src/check/journeys.ts): 4 on a hosted runner,
+		# 18 on a mini, where four jobs at once had 64 sessions on 18 cores and old-side loads ran past their limit. Each job
+		# opens what a CI shard opens.
+		export MARKLESS_MIGRATE_JOURNEY_SESSIONS="${JOURNEY_SESSIONS:-4}"
 		status=0
 		cd "$app"
 		if [ "$KIND" = survey ]; then

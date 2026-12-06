@@ -4,7 +4,7 @@
 //
 //   node scripts/check-hosts.ts run --hosts <host[:lanes]>,... --build <url of the port's .tar.gz> --out <dir>
 //        [--site shadcn-ui] [--app examples/shadcn-ui-markless] [--targets deploy/<site>/check-targets.json] [--original <id>]
-//        [--earlier <report.json or route-times.json>]... [--batch-minutes 40] [--old-workers 2] [--cores 3] [--gb 8]
+//        [--earlier <report.json or route-times.json>]... [--batch-minutes 40] [--old-workers 2] [--cores 4] [--gb 8]
 //        [--survey-slices 8] [--flags '<extra check flags>'] [--reuse-from <dir>] [--keep]
 //
 // A host is `local` (this machine) or an ssh destination; each host serves both sides itself (scripts/check-host.sh serve)
@@ -82,7 +82,8 @@ const TIMED_OUT = 124;
  * Every call has a deadline (10 minutes unless given): past it the command is killed and the call exits 124, so no call waits forever.
  */
 export function onHost(host: Host, command: string, opts: { input?: NodeJS.ReadableStream; out?: NodeJS.WritableStream; quiet?: boolean; deadlineMs?: number } = {}): Promise<{ code: number; text: string }> {
-	const [bin, args] = host.local ? ['bash', ['-c', command]] : ['ssh', [...SSH_OPTIONS, host.name, `zsh -lc ${sh([command])}`]];
+	// zsh lowers what it puts in the background by 5 (BG_NICE), which would leave a nohup job below the host's other work.
+	const [bin, args] = host.local ? ['bash', ['-c', command]] : ['ssh', [...SSH_OPTIONS, host.name, `zsh -lc ${sh([`setopt no_bg_nice; ${command}`])}`]];
 	return new Promise((done) => {
 		const child = spawn(bin as string, args as string[], { stdio: [opts.input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
 		let text = '';
@@ -265,7 +266,7 @@ async function main(): Promise<void> {
 			hosts: { type: 'string' }, build: { type: 'string' }, out: { type: 'string' }, site: { type: 'string', default: 'shadcn-ui' },
 			app: { type: 'string', default: 'examples/shadcn-ui-markless' }, targets: { type: 'string' }, original: { type: 'string' },
 			earlier: { type: 'string', multiple: true, default: [] }, 'batch-minutes': { type: 'string', default: '40' }, 'old-workers': { type: 'string', default: '2' },
-			cores: { type: 'string', default: '3' }, gb: { type: 'string', default: '8' }, 'survey-slices': { type: 'string', default: '8' }, survey: { type: 'string' },
+			cores: { type: 'string', default: '4' }, gb: { type: 'string', default: '8' }, 'survey-slices': { type: 'string', default: '8' }, survey: { type: 'string' },
 			flags: { type: 'string', default: '' }, 'reuse-from': { type: 'string' }, keep: { type: 'boolean', default: false },
 			only: { type: 'string' }, ref: { type: 'string' },
 		},
