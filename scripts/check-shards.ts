@@ -7,7 +7,10 @@
 // routes without page load, page load on the representatives) into one result per route; `keep <dir> <out dir>` joins the
 // results the shards kept for reuse (check --reuse), dropping any checked more than 30 days ago; `times <.migrate dir>
 // <out.json>` writes a shard's route times, however it ended (a route stopped at its deadline as that deadline), for a later run's `split`; `survey-join <site targets.json>
-// <out.json> <slice survey.json>...` joins the layout surveys of the site's slices in the site's order. The merged summary also tells the
+// <out.json> <slice survey.json>...` joins the layout surveys of the site's slices in the site's order; `groups <out.json> <survey
+// report.json>...` joins the site's template groups from the survey slices' reports, which `split --groups <file> --first-wave
+// <seconds> --first-shards <n> [--only-first]` deals the first wave by (dealWaves, waves.json); `verdicts <.migrate dir> <shard
+// file> <out.json> [<check.txt>]` writes a shard's routes as the merge reads them, for the report so far (check-report.ts). The merged summary also tells the
 // original served, the old-side store's counts and the runner time of each part of the check.
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';

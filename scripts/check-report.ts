@@ -10,7 +10,7 @@
 // as the merge reads them, uploaded when the shard ends, however it ends). A shard's final verdicts replace its streamed ones.
 // The jobs' states say which shards are still running or waiting for a runner.
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -222,8 +222,8 @@ export async function readUploaded(dir: string, prefix: string, jobs: Uploaded['
 		const rest = name.slice(prefix.length);
 		const final = /^check-verdicts-(\d+)$/.exec(rest);
 		const one = /^check-route-(\d+)-(\d+)$/.exec(rest);
-		if (final) finals.set(Number(final[1]), JSON.parse(await readFile(join(dir, name, 'verdicts.json'), 'utf8')) as { routes: Route[]; stopped: { route: string; stages: string[] }[] });
-		else if (one) {
+		if (final && existsSync(join(dir, name, 'verdicts.json'))) finals.set(Number(final[1]), JSON.parse(await readFile(join(dir, name, 'verdicts.json'), 'utf8')) as { routes: Route[]; stopped: { route: string; stages: string[] }[] });
+		else if (one && existsSync(join(dir, name, 'verdict.json'))) {
 			const v = JSON.parse(await readFile(join(dir, name, 'verdict.json'), 'utf8')) as { route: string; role?: string; result: Route };
 			(streamed.get(Number(one[1])) ?? streamed.set(Number(one[1]), []).get(Number(one[1]))!).push({ n: Number(one[2]), route: { ...v.result, route: v.route, ...(v.role ? { role: v.role } : {}) } });
 		}
@@ -270,12 +270,14 @@ async function download(repo: string, id: string, dir: string): Promise<string[]
 		return n.endsWith('check-shards') || /check-verdicts-\d+$/.test(n);
 	});
 	await mkdir(dir, { recursive: true });
-	const missing = wanted.filter((n) => !existsSync(join(dir, n)));
+	// An artifact folder a failed download left empty is downloaded again.
+	const missing = wanted.filter((n) => !existsSync(join(dir, n)) || !readdirSync(join(dir, n)).length);
 	let next = 0;
 	await Promise.all(Array.from({ length: Math.min(8, missing.length) }, async () => {
 		while (next < missing.length) {
 			const name = missing[next++]!;
-			await gh(['run', 'download', id, '-R', repo, '-n', name, '-D', join(dir, name)]);
+			// One artifact that fails to download (expired, or a transient error) leaves its routes still to come, not the report unread.
+			await gh(['run', 'download', id, '-R', repo, '-n', name, '-D', join(dir, name)]).catch((error: Error) => console.error(`${name} not downloaded: ${error.message.split('\n')[0]}`));
 		}
 	}));
 	return prefixes;
