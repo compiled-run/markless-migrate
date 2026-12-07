@@ -64,6 +64,7 @@ import { CheckProgress } from './progress.ts';
 import { measurePsi, psiKey } from './psi.ts';
 import { applyLoads, asRole, embedsOnly, finishReport, jsonReport, loadable, outOfPart, roleCompared, routeOutcome, templateGroups, withTemplate, type RunEvent, type RunHeader } from './report-judge.ts';
 import { checkResponsiveness, type ResponsivenessOptions } from './responsiveness.ts';
+import { auditDiff, type AuditOptions } from './reuse-audit.ts';
 import { reusing, routeBase, RouteStageStore, type StageReuseOptions, type StageTally } from './stage-reuse.ts';
 import { deadlineResult, destructiveCoverage, drawingOnly, loadTimeout, partialResult, probesOnly, roleCheck, stopped, unreachableAlike, unreachableTried, type Deadline, type JourneysRow, type RouteContext, type RouteStages } from './route-judge.ts';
 import { selfUrlFailures } from './self-urls.ts';
@@ -190,6 +191,8 @@ export interface CheckOptions {
 	readonly resumed?: ReadonlyMap<string, RouteResult>;
 	/** Stage rows kept between checks (stage-reuse.ts): a route's stage is answered from its row while what the row depends on is unchanged. */
 	readonly stageReuse?: StageReuseOptions;
+	/** The reuse audit (reuse-audit.ts): routes checked again in full and compared. */
+	readonly audit?: AuditOptions;
 	readonly oldRouting?: OldRouting;
 	/** Where every observation the check makes is written as it is made, for `check judge` to judge again with no browser. */
 	readonly observations?: Observations;
@@ -680,10 +683,14 @@ async function liveRouteCheck(browser: Browser, given: Run, route: string, role:
 	if (passed && old) oldCaptures.set(result, old);
 	if (store && !given.old.scope?.closed) {
 		const kept = await store.commit(result);
+		stageTallies.set(result, store.tally);
 		process.stderr.write(`${stageLine(route, store.tally)}${kept ? `; kept ${kept} row${kept === 1 ? '' : 's'}` : ''}\n`);
 	}
 	return result;
 }
+
+/** What each route's check took from kept stage rows, for the audit. */
+const stageTallies = new WeakMap<RouteResult, StageTally>();
 
 export const stageLine = (route: string, tally: StageTally) => `--reuse: ${route}: ${tally.reused.length} stage row${tally.reused.length === 1 ? '' : 's'} reused, ${tally.observed.length} observed${tally.observed.length ? ` (${[...new Set(tally.observed)].join(', ')})` : ''}`;
 
@@ -714,7 +721,8 @@ export function stageFlags(options: CheckOptions, run: Pick<Run, 'owners'>, role
 /** The route's kept stage rows, when this check keeps them: an anonymous check of a route with a served state, not sliced and not on recorded data. */
 function stageStore(run: Run, route: string, role: string | undefined, options: CheckOptions, light: boolean): RouteStageStore | undefined {
 	const reuse = options.stageReuse;
-	if (!reuse || options.slicing || options.data || (role && role !== ANONYMOUS)) return undefined;
+	// A route the audit checks again because it was reused whole is checked in full, nothing reused.
+	if (!reuse || options.slicing || options.data || (role && role !== ANONYMOUS) || options.audit?.whole.has(route)) return undefined;
 	const base = routeBase(reuse, route, stageFlags(options, run, role, light));
 	return base ? new RouteStageStore(reuse, base) : undefined;
 }
@@ -1113,6 +1121,14 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 						})
 					: checkOn(browser)
 				).catch(unreachable(route));
+				const audit = options.audit && (!role || role === ANONYMOUS) ? options.audit : undefined;
+				if (audit?.stages.has(route) && !audit.whole.has(route) && stageTallies.get(done)?.reused.length) {
+					// Checked again with nothing reused, its rows kept nowhere: what the run reports stays the reusing check's.
+					const full = await withDeadline(route, run, routeTimeout(options), (scoped) => liveRouteCheck(browser, scoped, route, role, loginPaths, { ...options, stageReuse: undefined }, light(route), new RouteLog())).catch(unreachable(route));
+					oldCaptures.delete(full);
+					forgetFailures(full.failures);
+					audit.checked(route, auditDiff(route, 'stages', done, full));
+				}
 				const old = oldCaptures.get(done);
 				oldCaptures.delete(done);
 				forgetFailures(done.failures);
@@ -1136,6 +1152,11 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 				await event({ kind: 'navigation', result: navigated });
 			}
 			const compared = roleCompared(checked, navigated, Boolean(options.layoutSurvey));
+			// A route reused whole is compared once its run-level stages are added, as its kept result had them.
+			if (options.audit && (!role || role === ANONYMOUS)) for (const result of compared) {
+				const whole = options.audit.whole.get(result.route);
+				if (whole) options.audit.checked(result.route, auditDiff(result.route, 'whole', whole, result));
+			}
 			routes.push(...(artifacts ? await Promise.all(compared.map((r) => artifacts.keep(r))) : compared));
 			for (const route of endpoints) {
 				const result = await checkEndpoint(roleRun, route).catch(unreachable(route));

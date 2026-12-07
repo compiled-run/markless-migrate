@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { split } from '../scripts/check-shards.ts';
+import { AUDIT_SHARE, auditDiff, auditLines, auditPick } from '../src/check/reuse-audit.ts';
+import type { RouteResult } from '../src/check/types.ts';
+
+const routes = Array.from({ length: 200 }, (_, i) => `/r${i}`);
+
+test('the audit picks a seeded one in twenty of the reused routes, the same for the same seed, and at least one', () => {
+	const one = auditPick(routes, AUDIT_SHARE, 'seed-a');
+	assert.equal(one.length, 10);
+	assert.deepEqual(auditPick(routes, AUDIT_SHARE, 'seed-a'), one);
+	assert.deepEqual(auditPick([...routes].reverse(), AUDIT_SHARE, 'seed-a'), one, 'the order they come in does not matter');
+	assert.notDeepEqual(auditPick(routes, AUDIT_SHARE, 'seed-b'), one);
+	assert.equal(auditPick(routes.slice(0, 3), AUDIT_SHARE, 'seed-a').length, 1);
+	assert.deepEqual(auditPick([], AUDIT_SHARE, 'seed-a'), []);
+	// Over many seeds every route is picked now and then: no route is never audited.
+	const seen = new Set(Array.from({ length: 400 }, (_, i) => auditPick(routes, AUDIT_SHARE, `s${i}`)).flat());
+	assert.equal(seen.size, routes.length);
+});
+
+const result = (failures: Partial<RouteResult['failures'][number]>[], extra: Partial<RouteResult> = {}) => ({ route: '/a', ok: !failures.length, dimensions: {}, failures: failures.map((f) => ({ route: '/a', expected: '', actual: '', ...f })), weight: { old: {}, new: {} }, visualDiffs: [], shots: [], ...extra }) as unknown as RouteResult;
+
+test('a full check that finds what the reused one found passes; any finding only one has fails, named', () => {
+	const reused = result([{ dimension: 'behaviour', check: 'click button "Open"' }, { dimension: 'visual', check: 'desktop screenshot', actual: '3.1% differ' }]);
+	assert.equal(auditDiff('/a', 'whole', reused, result([{ dimension: 'visual', check: 'desktop screenshot', actual: '3.4% differ' }, { dimension: 'behaviour', check: 'click button "Open"' }])), undefined, 'numbers in a message are not compared');
+	const missed = auditDiff('/a', 'stages', reused, result([{ dimension: 'visual', check: 'desktop screenshot' }, { dimension: 'behaviour', check: 'click button "Open"' }, { dimension: 'behaviour', check: 'press Escape' }]));
+	assert.deepEqual(missed, { route: '/a', level: 'stages', onlyReused: [], onlyFull: ['behaviour | press Escape'] });
+	assert.match(auditLines({ seed: 's1', share: AUDIT_SHARE, checked: ['/a', '/b'], differing: [missed!] }), /seed s1, 5%\): 2 routes checked again in full, 1 differ\.\n {2}\/a \(stage rows reused\):\n {4}only in full: behaviour \| press Escape/);
+	assert.ok(auditDiff('/a', 'whole', reused, result([{ dimension: 'behaviour', check: 'click button "Open"' }, { dimension: 'visual', check: 'desktop screenshot', accepted: true } as never])), 'an accepted finding is another finding');
+});
+
+test('page-load timings, measured afresh by every run, and a check that could not run are not what the audit compares', () => {
+	const reused = result([{ dimension: 'load', check: 'page load: slow network, webkit Regular 2G: First painted frame' }]);
+	assert.equal(auditDiff('/a', 'whole', reused, result([])), undefined);
+	assert.equal(auditDiff('/a', 'whole', result([{ dimension: 'http', check: 'status' }]), result([], { infrastructure: { message: 'timeout' } as never })), undefined);
+});
+
+test("the routes the selection sends to be audited go to the shard that checks them", () => {
+	const shards = split({ routes: ['/a', '/b', '/c', '/d'], audit: ['/c'] }, 2);
+	assert.deepEqual(shards.map((s) => s.audit), [['/c'], []]);
+	assert.equal(split({ routes: ['/a', '/b'] }, 2)[0]!.audit, undefined);
+});

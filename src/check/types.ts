@@ -412,6 +412,8 @@ export interface PinnedSource extends NondeterminismFact {
 
 export interface Report {
 	readonly version: 1;
+	/** The reuse audit's routes checked again in full, and any that differed (reuse-audit.ts). */
+	readonly audit?: import('./reuse-audit.ts').AuditReport;
 	readonly old: string;
 	readonly new: string;
 	readonly startedAt: string;
