@@ -2,7 +2,7 @@ import { parseFragment } from 'parse5';
 import { attr, childrenOf, find, inner as innerOf, isElement, isText, outer as outerOf, textContent, walk, type Element, type Node } from './dom.ts';
 import { lit, mergeBindings, type Binding } from './tsrx.ts';
 import type { BaseToastCapture, Dependent, DependentState, Notify, SonnerToast, Switch, ToggleGroup, ToggleState } from './toggles.ts';
-import type { CapturedState } from './declared-states.ts';
+import { EMPTY_STORED, type CapturedState, type StoredIn } from './declared-states.ts';
 import { markValues, valueState } from './pointer-values.ts';
 import { inPhoneCopy } from './viewport-copies.ts';
 import { SONNER_STATE } from '../../parts/sonner.ts';
@@ -422,9 +422,10 @@ export class CheckablePlan {
 }
 
 /**
- * States the site declares (declared-states.ts) on Markless state: a state() per declared state (a storage() cell for one the
- * old page keeps in the browser, and both for one it keeps in part, each element on the one that matches it), set by the `mmstate`
- * event a part dispatches inside the page root (`detail: { name, on }`). What the state changed on an element is bound
+ * States the site declares (declared-states.ts) on Markless state: a state() per declared state, set by the `mmstate` event a
+ * part dispatches inside the page root (`detail: { name, on }`). One the old page keeps in its own local storage key is read from
+ * that key before first paint (a head script sets an attribute on <html> that hides what it removes), so the page is the same
+ * for every visitor and may be built ahead. What the state changed on an element is bound
  * to it as a toggle's dependent is, and what it added at the end of the body is written after the page root, shown in it.
  */
 export class DeclaredStatePlan {
@@ -432,29 +433,30 @@ export class DeclaredStatePlan {
 	private readonly runs = new InsertedRuns();
 	private readonly routes = new Map<Element, string>();
 	private readonly layers = new Map<string, { when: string; html: string }[]>();
-	private readonly stored = new Map<string, string[]>();
-	private readonly canStore: boolean;
+	private readonly stored = new Map<string, { readonly name: string; readonly storedIn: StoredIn }[]>();
 	private n = 0;
 	/** What was not written, and why. */
 	readonly notes: string[] = [];
 
-	/** `canStore`: the app's Markless has `storage()` (0.16 and later), so a state the old page keeps in the browser is kept the same way. */
-	constructor(canStore = false) {
-		this.canStore = canStore;
-	}
-
-	/** Whether the route keeps a state in browser storage (its page imports `storage`). */
-	stores(route: string): boolean {
-		return this.stored.has(route);
+	/**
+	 * What hides, before the page's script runs, the markup a kept state removes: the route's head script sets the state's attribute
+	 * on <html> before first paint, and the page as built holds the markup as it is with the state off.
+	 */
+	storedCss(route: string): string | undefined {
+		const kept = this.stored.get(route);
+		return kept?.length ? kept.map(({ name }) => `html[${storedAttribute(name)}="1"] [${UNLESS}~=${JSON.stringify(name)}] { display: none !important; }`).join('\n') : undefined;
 	}
 
 	/**
-	 * What hides, before the page's script runs, the markup a kept state removes: the seed Markless writes in the head sets the
-	 * cell's attribute on <html> before first paint, and a page served as a file holds the markup as it was without one.
+	 * The route's head script, run before first paint: each kept state's attribute on <html> from the old page's own local storage
+	 * key, so a visitor whose browser holds what the old page saved is shown it from the first frame. On when the key holds a value
+	 * that is not empty and not what a fresh load leaves; nothing the page writes is read, so it never disagrees with the old page.
 	 */
-	storedCss(route: string): string | undefined {
-		const names = this.stored.get(route);
-		return names?.length ? names.map((name) => `html[${storedAttribute(name)}="1"] [${UNLESS}~=${JSON.stringify(name)}] { display: none !important; }`).join('\n') : undefined;
+	storedScript(route: string): string | undefined {
+		const kept = this.stored.get(route);
+		if (!kept?.length) return undefined;
+		const table = JSON.stringify(kept.map(({ name, storedIn }) => [storedIn.key, storedAttribute(name), storedIn.off]));
+		return `(()=>{try{const h=document.documentElement,e=${JSON.stringify(EMPTY_STORED)};for(const[k,a,o]of ${table}){const v=localStorage.getItem(k);h.setAttribute(a,v!==null&&!e.includes(v.trim())&&!o.includes(v)?"1":"")}}catch{}})()`;
 	}
 
 	bind(el: Element): Binding | undefined {
@@ -483,7 +485,7 @@ export class DeclaredStatePlan {
 	private readonly named = new Map<string, Map<string, string>>();
 
 	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number, viewport?: string) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined, inserted: (html: string, viewport?: string) => string = emit, holders: readonly { readonly sig: string; readonly nth: number; readonly viewport?: string | undefined }[] = [], shared: (el: Element, before: Node | null, html: string, when: string) => boolean = () => false): number {
-		const named: { name: string; v: string; sets: string[]; kept: boolean; stored?: string }[] = [];
+		const named: { name: string; v: string; sets: string[]; kept: boolean }[] = [];
 		const value = (x: string | undefined) => (x === undefined ? 'undefined' : lit(x));
 		const declare: string[] = [];
 		const vars = this.names(route, states);
@@ -501,13 +503,13 @@ export class DeclaredStatePlan {
 				continue;
 			}
 			const v = vars.get(captured.name)!;
-			const kept = captured.saved === true && this.canStore;
-			// Kept in part: what a reload restores answers to a storage() cell (`stored`), the rest to the plain state(false) `v`.
-			const partly = !kept && this.canStore && captured.savedDependents?.length ? new Set(captured.savedDependents) : undefined;
-			const stored = partly ? `${v}k` : undefined;
-			if (kept || stored) (this.stored.get(route) ?? this.stored.set(route, []).get(route)!).push(captured.name);
-			declare.push(kept ? `let ${v} = storage(${lit(storedKey(captured.name))}, '');` : `let ${v} = state(false);`);
-			if (stored) declare.push(`let ${stored} = storage(${lit(storedKey(captured.name))}, '');`);
+			// Kept in the old page's own key: the elements a reload restores are hidden before first paint while the key says on.
+			const { storedIn } = captured;
+			const kept = storedIn !== undefined && (captured.saved === true || Boolean(captured.savedDependents?.length));
+			const restores = kept ? new Set(captured.saved ? captured.dependents.keys() : captured.savedDependents) : new Set<number>();
+			if (kept) (this.stored.get(route) ?? this.stored.set(route, []).get(route)!).push({ name: captured.name, storedIn });
+			else if (captured.saved || captured.savedDependents?.length) this.notes.push(`${route}: the old page keeps declared state "${captured.name}" across a reload, but in no local storage key of its own that decides it; written as a state reached each visit`);
+			declare.push(`let ${v} = state(false);`);
 			for (const line of captured.valueNotes ?? []) this.notes.push(`${route}: ${line}`);
 			// Values the pointer placed are state of their own, set by the event that turns the state on, before it renders.
 			const values = captured.values ?? [];
@@ -518,13 +520,12 @@ export class DeclaredStatePlan {
 				return set;
 			});
 			if (values.length) this.notes.push(`${route}: declared state "${captured.name}" takes ${values.map((x) => `${x.name} (${x.value} as captured)`).join(', ')} from the part's mmstate values`);
-			named.push({ name: captured.name, v, sets, kept, ...(stored ? { stored } : {}) });
+			named.push({ name: captured.name, v, sets, kept });
 			const { state, ownStyle } = values.length ? markValues(captured, values, valueVars) : { state: captured, ownStyle: new Map<number, string>() };
 			for (const [k, d] of state.dependents.entries()) {
 				if (d.inside || d.inLayer) continue;
-				const own = stored && partly!.has(k);
-				const dv = own ? stored : v;
-				const dKept = kept || !!own;
+				const dv = v;
+				const dKept = restores.has(k);
 				const when = (s: string) => (s === 'on' ? dv : `!${dv}`);
 				const el = locate(d.sig, d.nth, state.viewport);
 				if (!el) {
@@ -579,13 +580,13 @@ export class DeclaredStatePlan {
 		// Names are unique across declarations and variants, so a declaration's name keys its variants as a plain state's keys it.
 		// A state with pointer values sets them first, then turns on (or stays as it is when the event gives no `on`).
 		const sets = new Map<string, { variants: boolean; arms: string[] }>();
-		for (const { name, v, sets: values, kept, stored } of named) {
+		for (const { name, v, sets: values, kept } of named) {
 			const of = variantOf.get(name);
 			const at = of?.of ?? name;
-			const turn = of ? `on && variant === ${of.key === undefined ? 'undefined' : lit(of.key)}` : kept ? "on ? '1' : ''" : 'on';
-			// Kept in part: the storage() cell and the plain state turn on and off together.
-			const assign = stored ? `{ ${stored} = on ? '1' : ''; ${v} = on; }` : `${v} = ${turn};`;
-			const arm = values.length ? (stored ? `if (values) { ${values.join(' ')} } if (on !== undefined) ${assign}` : `if (values) { ${values.join(' ')} } ${v} = on === undefined ? ${v} : ${turn};`) : assign;
+			const turn = of ? `on && variant === ${of.key === undefined ? 'undefined' : lit(of.key)}` : 'on';
+			// A kept state's attribute on <html> follows it once the part tells it, so the head script's guess stops hiding anything.
+			const assign = kept ? `{ ${v} = on; document.documentElement.setAttribute(${lit(storedAttribute(name))}, on ? '1' : ''); }` : `${v} = ${turn};`;
+			const arm = values.length ? (kept ? `if (values) { ${values.join(' ')} } if (on !== undefined) ${assign}` : `if (values) { ${values.join(' ')} } ${v} = on === undefined ? ${v} : ${turn};`) : assign;
 			(sets.get(at) ?? sets.set(at, { variants: of !== undefined, arms: [] }).get(at)!).arms.push(arm);
 		}
 		const set = ([name, { variants, arms }]: [string, { variants: boolean; arms: string[] }]) => (variants || arms[0]!.startsWith('if ') ? `if (name === ${lit(name)}) { ${arms.join(' ')} }` : `if (name === ${lit(name)}) ${arms[0]}`);
@@ -599,10 +600,8 @@ export class DeclaredStatePlan {
 
 // The attribute naming the kept states whose being on removes an element.
 const UNLESS = 'data-mm-unless';
-/** A kept state's storage key, pinned so a rename of the variable never loses what visitors saved. */
-const storedKey = (name: string) => `mm-${name}`;
-/** The attribute Markless sets on <html> for a storage key: anything outside letters, digits and hyphens is a hyphen. */
-const storedAttribute = (name: string) => `data-${storedKey(name).replace(/[^A-Za-z0-9-]+/g, '-')}`;
+/** The attribute on <html> a kept state's head script sets: anything outside letters, digits and hyphens is a hyphen. */
+const storedAttribute = (name: string) => `data-mm-${name.replace(/[^A-Za-z0-9-]+/g, '-')}`;
 
 type Arms = readonly (readonly [string | undefined, ToggleState])[];
 
