@@ -5,3 +5,5 @@
 @media not all and (max-width: 599.98px) { [data-mm-media="(max-width: 599.98px)"] { display: none !important; } }
 [data-mm-layer][hidden], [data-mm-shown-with][hidden] { display: none !important; }
 [data-mm-ancestor]:not(:has([data-mm-layer]:not([hidden]))) { display: none !important; }
+html[data-mm-stickynote-label-editing="1"] [data-mm-unless~="stickynote-label-editing"] { display: none !important; }
+html[data-mm-scene-drawn="1"] [data-mm-unless~="scene-drawn"] { display: none !important; }

@@ -179,5 +179,52 @@
 				"text": ".preview-text > b"
 			}
 		}
+	},
+	{
+		"name": "frame-names",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "More tools",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Frame tool F",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 400,
+					"y": 300
+				},
+				"to": {
+					"x": 700,
+					"y": 550
+				}
+			}
+		],
+		"container": ".excalidraw-container",
+		"row": ".frame-name",
+		"fields": {
+			"id": {
+				"attr": "id"
+			},
+			"style": {
+				"attr": "style"
+			},
+			"label": {
+				"text": ":scope"
+			}
+		},
+		"pick": false
 	}
 ]

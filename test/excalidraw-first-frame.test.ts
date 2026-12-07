@@ -4,7 +4,7 @@ import { Window } from 'happy-dom';
 import { openContextMenu } from '../parts/excalidraw/context-menu.ts';
 import { showExport } from '../parts/excalidraw/files.ts';
 import { showDeclared, type Editor } from '../parts/excalidraw/state.ts';
-import { showWelcome, welcomeBeforeStart } from '../parts/excalidraw/toolbar.ts';
+import { showWelcome } from '../parts/excalidraw/toolbar.ts';
 
 // Markless renders a declared state's arm again with the markup convert captured (the welcome screen shown, the context menu where it was
 // captured): the editor writes its own look into what was inserted before the frame paints, not on its next frame. A place that
@@ -28,18 +28,6 @@ test("whether a scene was drawn is the page's state, so the welcome screen arm n
 	const states: unknown[] = [];
 	ed.container.addEventListener('mmstate', (event) => states.push((event as CustomEvent).detail));
 	showWelcome(ed);
-	assert.deepEqual(states, [{ name: 'scene-drawn', on: true }, { name: 'phone-scene-drawn', on: true }]);
-});
-
-test('before the engine loads, a scene saved in browser storage sets that state; an empty or deleted-only one does not', () => {
-	const container = document.createElement('div');
-	const states: unknown[] = [];
-	container.addEventListener('mmstate', (event) => states.push((event as CustomEvent).detail));
-	for (const saved of [null, '[]', JSON.stringify([{ id: 'a', isDeleted: true }]), JSON.stringify([{ id: 'b', isDeleted: false }])]) {
-		if (saved === null) localStorage.removeItem('excalidraw');
-		else localStorage.setItem('excalidraw', saved);
-		welcomeBeforeStart(container);
-	}
 	assert.deepEqual(states, [{ name: 'scene-drawn', on: true }, { name: 'phone-scene-drawn', on: true }]);
 });
 

@@ -41,7 +41,7 @@ import { coords, elementAt, elementsAt, ENGINE_NAMES, gridSize, hitElement, setS
 import { restoreFiles, restoreSaved, startSaving, startTabSync } from './storage.ts';
 import { appText, canvasClick, canvasDoubleClick, enterKey, textDown } from './text.ts';
 import { followSystem, isThemeKey, showTheme, toggleTheme } from './theme.ts';
-import { setActiveTool, welcomeBeforeStart, showTool, showViewMode, toggleLock, toolForKey, TOOLS } from './toolbar.ts';
+import { setActiveTool, showTool, showViewMode, toggleLock, toolForKey, TOOLS } from './toolbar.ts';
 import { showZoom, startViewport, zoom, zoomForKey } from './viewport.ts';
 
 export { toolForKey, TOOLS } from './toolbar.ts';
@@ -790,7 +790,6 @@ export function editor(load: () => Promise<Engine>): Part {
 			const interactive = container.querySelector<HTMLCanvasElement>(INTERACTIVE);
 			if (!canvas || !interactive) return;
 			starting.add(container);
-			welcomeBeforeStart(container);
 			void start(container, canvas, interactive, load);
 		},
 		click(target, event) {

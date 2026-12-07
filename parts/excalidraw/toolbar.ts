@@ -103,21 +103,6 @@ export function showWelcome(ed: Editor): void {
 	else queueMicrotask(() => afterDeclared(ed, PHONE_WELCOME_AWAY, write));
 }
 
-/**
- * The part's first code, before the engine loads: what App's restore will read (excalidraw-app's importFromLocalStorage, under
- * STORAGE_KEYS.LOCAL_STORAGE_ELEMENTS) decides whether a scene was drawn, so a saved scene's reload never renders the welcome screen again.
- */
-export function welcomeBeforeStart(container: HTMLElement): void {
-	let saved: unknown = null;
-	try {
-		saved = JSON.parse(localStorage.getItem('excalidraw') ?? 'null');
-	} catch {
-		saved = null;
-	}
-	const drawn = Array.isArray(saved) && saved.some((el) => el && typeof el === 'object' && !(el as { isDeleted?: boolean }).isDeleted);
-	if (drawn) for (const name of DRAWN) container.dispatchEvent(new CustomEvent('mmstate', { bubbles: true, detail: { name, on: true } }));
-}
-
 /** The page's look of the tool: the chosen button pressed, the lock's state, the canvas cursor (AppCursor.applyForTool) and the welcome screen. */
 export function showTool(ed: Editor): void {
 	const { activeTool } = ed.state;
