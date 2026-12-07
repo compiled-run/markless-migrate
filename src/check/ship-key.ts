@@ -62,21 +62,21 @@ export function reuseKey(versions: Readonly<Record<string, string>>, parts: read
 	return hash.digest('base64url');
 }
 
-export type Reused = RouteResult & { readonly reused: { readonly key: string; readonly checkedAt: string }; readonly loads?: Record<string, string> };
+export type Reused = RouteResult & { readonly reused: { readonly key: string; readonly checkedAt: string; readonly unfinished?: true }; readonly loads?: Record<string, string> };
 
 /** A kept result only when it compared the whole route: never one cut short by the network, a bot wall or `--only`. */
-export async function writeReusable(dir: string, key: string, result: RouteResult & { readonly loads?: Record<string, string> }, checkedAt: string): Promise<void> {
+export async function writeReusable(dir: string, key: string, result: RouteResult & { readonly loads?: Record<string, string> }, checkedAt: string, unfinished = false): Promise<void> {
 	if (result.infrastructure || result.blocked || result.only || result.reused) return;
 	await mkdir(dir, { recursive: true });
 	const path = join(dir, `${key}.json`);
-	await writeFile(`${path}.tmp`, JSON.stringify({ checkedAt, result }));
+	await writeFile(`${path}.tmp`, JSON.stringify({ checkedAt, result, ...(unfinished ? { unfinished } : {}) }));
 	await rename(`${path}.tmp`, path);
 }
 
 export async function readReusable(dir: string, key: string): Promise<Reused | undefined> {
 	try {
-		const { checkedAt, result } = JSON.parse(await readFile(join(dir, `${key}.json`), 'utf8')) as { checkedAt: string; result: RouteResult & { loads?: Record<string, string> } };
-		return { ...result, reused: { key, checkedAt } };
+		const { checkedAt, result, unfinished } = JSON.parse(await readFile(join(dir, `${key}.json`), 'utf8')) as { checkedAt: string; result: RouteResult & { loads?: Record<string, string> }; unfinished?: true };
+		return { ...result, reused: { key, checkedAt, ...(unfinished ? { unfinished } : {}) } };
 	} catch {
 		return undefined;
 	}
@@ -108,6 +108,8 @@ export async function shipVersions(appDir: string, git: (args: string[]) => Prom
 export interface ReuseSelection {
 	readonly check: string[];
 	readonly reused: Reused[];
+	/** Routes in `check` an earlier run checked but stopped before its run-level stages: their results, to resume. */
+	readonly resumed: ReadonlyMap<string, RouteResult>;
 	/** Per route checked this run: its key and the extra inputs it was made from. */
 	readonly keys: ReadonlyMap<string, string>;
 	/** Routes with no key, and why. */
@@ -173,6 +175,7 @@ export async function selectReusable(input: { readonly routes: readonly string[]
 	const headers = input.headers ?? {};
 	const check: string[] = [];
 	const reused: Reused[] = [];
+	const resumed = new Map<string, RouteResult>();
 	const keys = new Map<string, string>();
 	const unkeyed = new Map<string, string>();
 	const files = new Map<string, Promise<string | undefined>>();
@@ -213,10 +216,23 @@ export async function selectReusable(input: { readonly routes: readonly string[]
 		keys.set(route, key);
 		const kept = await readReusable(input.dir, key);
 		const loads = kept ? await loadHashes(kept.network?.new, input.newOrigin, headers) : undefined;
-		if (kept && kept.route === route && !kept.role && loads && kept.loads && JSON.stringify(loads) === JSON.stringify(kept.loads)) reused.push(kept);
+		const same = kept && kept.route === route && !kept.role && loads && kept.loads && JSON.stringify(loads) === JSON.stringify(kept.loads);
+		if (same && kept.reused.unfinished) {
+			const { reused: _, loads: __, ...result } = kept;
+			resumed.set(route, result);
+			check.push(route);
+		} else if (same) reused.push(kept);
 		else check.push(route);
 	}
-	return { check, reused, keys, unkeyed };
+	return { check, reused, resumed, keys, unkeyed };
+}
+
+/** Keeps one route as soon as it is checked, before the run's own stages (page load, navigation, shared layout) add to it: the next run resumes it and adds those. */
+export async function keepFinishedRoute(dir: string, result: RouteResult, keys: ReadonlyMap<string, string>, checkedAt: string, input: { readonly newOrigin: string; readonly headers?: Record<string, string> }): Promise<void> {
+	const key = !result.role || result.role === 'anonymous' ? keys.get(result.route) : undefined;
+	if (!key || result.reused) return;
+	const loads = await loadHashes(result.network?.new, input.newOrigin, input.headers ?? {}).catch(() => undefined);
+	if (loads) await writeReusable(dir, key, { ...result, loads }, checkedAt, true);
 }
 
 /** Keeps every route this run checked under its key, for the next run, with the responses it fetched at load as they are now. */

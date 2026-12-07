@@ -53,7 +53,10 @@ async function tapJourney(browser: Browser, env: SideEnv, route: string, viewpor
 
 const tapsOf = (run: readonly Tap[] | undefined, n: number): Tap[] => Array.from({ length: n }, (_, k) => run?.[k] ?? { url: '', navigated: false, added: [], removed: [], failed: k > 0 && run?.[k - 1]?.failed ? 'an earlier tap could not be made' : 'the page did not open' });
 
-/** Each control tapped once on a freshly loaded page per side and phone; OLD again where it and NEW differ. */
+// Rounds of OLD then NEW taken in turn where the first taps differ: five runs a side let a one-sided exact test reach 0.05.
+const ROUNDS = 4;
+
+/** Each control tapped once on a freshly loaded page per side and phone; where OLD and NEW differ, rounds of both in turn. */
 export async function observeTouch(browsers: { readonly chromium: Browser; readonly webkit?: Browser }, sides: { readonly old: SideEnv; readonly new: SideEnv }, route: string, controls: readonly (readonly Target[])[], options: TouchOptions = {}): Promise<TouchRow> {
 	const wanted = TOUCH_PROFILES.filter((p) => (options.profiles ?? TOUCH_PROFILES.map((x) => x.name)).includes(p.name));
 	// The two phones are different browsers: each taps on its own, at the same time.
@@ -66,13 +69,22 @@ export async function observeTouch(browsers: { readonly chromium: Browser; reado
 		const tapAll = (side: SideEnv, list: readonly (readonly Target[])[]) => pool(list, CONCURRENCY, (targets) => tapJourney(browser, env(side), route, viewport, targets));
 		const [olds, news] = await Promise.all([tapAll(sides.old, controls), tapAll(sides.new, controls)]);
 		const differing = controls.filter((targets, i) => !tapsOf(olds[i], targets.length).every((t, k) => alike(t, tapsOf(news[i], targets.length)[k]!)));
-		const again = await tapAll(sides.old, differing);
+		// Each round taps OLD then NEW straight after it, so both sides meet the same load.
+		const rounds = await pool(differing, CONCURRENCY, async (targets) => {
+			const out: { old: Tap[]; new: Tap[] }[] = [];
+			for (let r = 0; r < ROUNDS; r++) {
+				const old = tapsOf(await tapJourney(browser, env(sides.old), route, viewport, targets), targets.length);
+				out.push({ old, new: tapsOf(await tapJourney(browser, env(sides.new), route, viewport, targets), targets.length) });
+			}
+			return out;
+		});
 		return {
 			profile: profile.name,
 			controls: controls.map((targets, i) => {
 				const old = tapsOf(olds[i], targets.length);
+				const first = tapsOf(news[i], targets.length);
 				const at = differing.indexOf(targets);
-				return { targets, old: at < 0 ? [old] : [old, tapsOf(again[at], targets.length)], new: tapsOf(news[i], targets.length) };
+				return at < 0 ? { targets, old: [old], new: first } : { targets, old: [old, ...rounds[at]!.map((r) => r.old)], new: first, news: rounds[at]!.map((r) => r.new) };
 			}),
 		};
 	}));

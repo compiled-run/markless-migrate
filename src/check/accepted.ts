@@ -121,14 +121,9 @@ function settle(route: RouteResult, failures: readonly Failure[]): RouteResult {
 export function applyAccepted(report: Report, accepted: readonly Accept[], off: readonly AutomaticRule[] = []): Report {
 	const origins = { old: report.old, new: report.new };
 	const used = new Set<Accept>();
-	const mark = (f: Failure): Failure => {
-		const id = failureId(f, origins);
-		const hit = accepted.find((a) => matches(a, f, origins));
-		if (hit) used.add(hit);
-		return { ...f, id, ...(hit ? { accepted: { reason: hit.reason, by: hit.by, date: hit.date } } : {}) };
-	};
+	const mark = marker(accepted, origins, used);
 	const date = report.startedAt.slice(0, 10);
-	const routes = report.routes.map((route) => navNotChecked(unmeasuredNotChecked(settle(route, grantAutomatic(route.failures.map(mark), off, date)))));
+	const routes = report.routes.map((route) => judgedRoute(route, mark, off, date));
 	const logins = report.logins?.map((login) => {
 		const failures = login.failures.map(mark);
 		return { ...login, failures, ok: failures.every((f) => f.accepted) };
@@ -153,6 +148,28 @@ export function applyAccepted(report: Report, accepted: readonly Accept[], off: 
 		...(all.some((f) => f.accepted?.automatic) ? { automaticCount: all.filter((f) => f.accepted?.automatic).length } : {}),
 		...(stale.length ? { staleAccepts: stale } : {}),
 	};
+}
+
+/** Gives a failure its id and marks it accepted when an entry covers it, noting each entry used. */
+function marker(accepted: readonly Accept[], origins: Origins, used = new Set<Accept>()): (f: Failure) => Failure {
+	return (f) => {
+		const id = failureId(f, origins);
+		const hit = accepted.find((a) => matches(a, f, origins));
+		if (hit) used.add(hit);
+		return { ...f, id, ...(hit ? { accepted: { reason: hit.reason, by: hit.by, date: hit.date } } : {}) };
+	};
+}
+
+function judgedRoute(route: RouteResult, mark: (f: Failure) => Failure, off: readonly AutomaticRule[], date: string): RouteResult {
+	return navNotChecked(unmeasuredNotChecked(settle(route, grantAutomatic(route.failures.map(mark), off, date))));
+}
+
+/**
+ * One route as `applyAccepted` leaves it in the report: what a route's progress file keeps beside its raw result, so a run
+ * stopped before its report (a shard killed at its step limit) is merged with the same marks the report would have given.
+ */
+export function acceptedRoute(route: RouteResult, origins: Origins, startedAt: string, accepted: readonly Accept[], off: readonly AutomaticRule[] = []): RouteResult {
+	return judgedRoute(route, marker(accepted, origins), off, startedAt.slice(0, 10));
 }
 
 /** An accept entry for one failure exactly as it was seen: its route, role, dimension, check, viewport, expected and actual. */

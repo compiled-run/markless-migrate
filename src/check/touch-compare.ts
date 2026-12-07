@@ -2,6 +2,8 @@
 import { HINTS } from './hints.ts';
 import { describeTarget } from './journeys-compare.ts';
 import type { RecordedJourney, StepResult, Target } from './journeys.ts';
+import { SIGNIFICANCE } from './stats.ts';
+import { fisherGreater } from './timing-verdicts.ts';
 import type { Failure } from './types.ts';
 
 export type TouchProfileName = 'iphone' | 'android';
@@ -29,9 +31,11 @@ export interface Tap {
 /** The controls of one desktop journey of clicks, tapped in turn on a freshly loaded page. */
 export interface TouchControl {
 	readonly targets: readonly Target[];
-	/** One run on OLD, and a second when the first and NEW's differ, so what OLD varies on its own is not the port's; each a tap per target. */
+	/** OLD's runs, each a tap per target: one, and when it and NEW's first differ, one more per round taken in turn with NEW. */
 	readonly old: readonly (readonly Tap[])[];
 	readonly new: readonly Tap[];
+	/** NEW's runs of those rounds, each straight after OLD's of the same round, under the same load. */
+	readonly news?: readonly (readonly Tap[])[];
 }
 
 export interface TouchRow {
@@ -65,22 +69,33 @@ function describe(t: Tap): string {
 	return `${parts.join(' | ')}${more > 0 ? ` (and ${more} more)` : ''}`;
 }
 
-/** Red when a tap answered on OLD and NEW answers it otherwise: with nothing, or with other content or another page. Lines OLD's two taps disagree on are its own and not compared. */
+/**
+ * Red when a tap answered on OLD and NEW answers it otherwise: with nothing, or with other content or another page. Lines
+ * OLD's answering taps disagree on are its own and not compared. With rounds taken in turn, a tap stands only when NEW misses
+ * it significantly more often than OLD under the same load (one-sided Fisher exact): a tap a busy machine made before the
+ * page was ready, on either side, is the machine's.
+ */
 export function judgeTouch(route: string, row: TouchRow): Failure[] {
 	const failures: Failure[] = [];
 	for (const { profile, controls } of row.profiles) {
 		const p = TOUCH_PROFILES.find((x) => x.name === profile)!;
 		for (const c of controls) {
+			const news = [c.new, ...(c.news ?? [])];
 			for (const [k, target] of c.targets.entries()) {
-				const [a, b] = c.old.map((run) => run[k]);
+				const olds = c.old.map((run) => run[k]);
+				const answering = olds.filter((t): t is Tap => Boolean(t && answered(t)));
 				// A tap OLD itself could not make, or that changed nothing, holds the port to nothing; the taps after it are another state's.
-				if (!a || !answered(a) || (b && !answered(b))) break;
-				const steady = b ? { ...a, added: a.added.filter((l) => b.added.includes(l)), removed: a.removed.filter((l) => b.removed.includes(l)), navigated: a.navigated && b.navigated, url: a.url === b.url ? a.url : '' } : a;
-				const n = c.new[k]!;
-				const missing = [...steady.added.filter((l) => !n.added.includes(l)), ...steady.removed.filter((l) => !n.removed.includes(l))];
-				const wrongPage = steady.url !== '' && steady.navigated && (n.url !== steady.url || !n.navigated);
-				if (!n.failed && !missing.length && !wrongPage && answered(n)) continue;
-				failures.push({ route, dimension: 'behaviour', check: `${tapping(c.targets.slice(0, k + 1))} on ${p.label}`, viewport: p.name, expected: describe(a), actual: n.failed ? `it could not be tapped: ${n.failed}` : !answered(n) ? `nothing changes: ${describeTarget(target)} answers a mouse click but not a tap` : describe(n), hint: HINTS.touch });
+				if (!answering.length || (news.length === 1 ? answering.length < olds.length : answering.length * 2 <= olds.length)) break;
+				const steady = answering.reduce((s, t) => ({ ...s, added: s.added.filter((l) => t.added.includes(l)), removed: s.removed.filter((l) => t.removed.includes(l)), navigated: s.navigated && t.navigated, url: s.url === t.url ? s.url : '' }));
+				const matches = (n: Tap | undefined) => Boolean(n && !n.failed && answered(n) && steady.added.every((l) => n.added.includes(l)) && steady.removed.every((l) => n.removed.includes(l)) && !(steady.url !== '' && steady.navigated && (n.url !== steady.url || !n.navigated)));
+				const taps = news.map((run) => run[k]);
+				const missed = taps.filter((n) => !matches(n)).length;
+				if (!missed) continue;
+				const first = taps.find((n) => !matches(n)) ?? { url: '', navigated: false, added: [], removed: [], failed: 'an earlier tap could not be made' };
+				const p0 = news.length > 1 ? fisherGreater(olds.length - answering.length, olds.length, missed, taps.length) : 0;
+				if (p0 >= SIGNIFICANCE) continue;
+				const rounds = news.length > 1 ? `; in turn under the same load, the old page answered ${answering.length} of ${olds.length} taps, the new page ${taps.length - missed} of ${taps.length} (p = ${p0.toFixed(3)})` : '';
+				failures.push({ route, dimension: 'behaviour', check: `${tapping(c.targets.slice(0, k + 1))} on ${p.label}`, viewport: p.name, expected: describe(answering[0]!), actual: `${first.failed ? `it could not be tapped: ${first.failed}` : !answered(first) ? `nothing changes: ${describeTarget(target)} answers a mouse click but not a tap` : describe(first)}${rounds}`, hint: HINTS.touch });
 				break;
 			}
 		}

@@ -53,6 +53,10 @@ on:
         description: Extra check flags
         required: false
         default: ''
+      check-dataset:
+        description: "'true' reads the old side from the original's dataset where it holds the route (original.yml), observing the rest live; 'false' observes every route live"
+        required: false
+        default: 'true'
       preset:
         description: The Nitro preset the build uses (vercel is what ci-serve.sh serves today; cloudflare-module for a Cloudflare deploy)
         required: false
@@ -864,6 +868,7 @@ jobs:
       only-artifact: pl-check-select
       reuse: ${{ inputs.fresh && 'false' || 'true' }}
       max_parallel: ${{ inputs.check-max-parallel }}
+      dataset: ${{ inputs.check-dataset || 'true' }}
       priority: ${{ inputs.priority }}
 
   deploy:

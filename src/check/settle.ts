@@ -52,6 +52,16 @@ export function trackRequests(page: RequestEvents): Requests {
 	};
 }
 
+/**
+ * Init script, registered before every other: the browser's own setTimeout, kept for the checker's waits that run in the page.
+ * Polling with the page's setTimeout would move the frozen clock (it moves when a timer fires), count as the page's pending
+ * timers, and read as a loop to the loop tracker.
+ */
+export function keepCheckerTimer(): void {
+	if ('__markless_migrate_timer__' in globalThis) return;
+	Object.defineProperty(globalThis, '__markless_migrate_timer__', { value: setTimeout.bind(globalThis) });
+}
+
 interface SettleState {
 	pending: Map<number, number>;
 	/** Every timer and idle callback the page has pending, by when it is due, whenever it was set. */

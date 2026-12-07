@@ -46,13 +46,41 @@ export function armFlashes(): void {
 			else if (whole && r.target instanceof Element && !r.attributeName?.startsWith('data-markless-migrate')) fresh.add(r.target);
 		}
 		for (const el of fresh) roots.add(el);
+		if (fresh.size) readMoving();
 		for (const [el, box] of shownParts(fresh)) if (glimpsed.size < 400) (glimpsed.get(el) ?? glimpsed.set(el, []).get(el)!).push(box);
 	};
 	const observer = new MutationObserver((records) => take(records));
 	observer.observe(document, { subtree: true, childList: true, attributes: true });
+	// An element its own animation is moving (a menu sliding and zooming in) is read where it is laid out, without that transform: how it moves is the motion check's, where it is placed is this one's.
+	const MOVES = new Set(['transform', 'translate', 'scale', 'rotate', 'all']);
+	const moves = new WeakMap<Animation, boolean>();
+	let moving = new Set<Element>();
+	const readMoving = () => {
+		moving = new Set();
+		for (const a of document.getAnimations()) {
+			const effect = a.effect as KeyframeEffect | null;
+			if (!effect?.target || (a.playState !== 'running' && !a.pending)) continue;
+			if (!moves.has(a)) moves.set(a, typeof CSSTransition !== 'undefined' && a instanceof CSSTransition ? MOVES.has(a.transitionProperty) : effect.getKeyframes().some((k) => Object.keys(k).some((p) => MOVES.has(p))));
+			if (moves.get(a)) moving.add(effect.target);
+		}
+	};
+	const laidOut = (el: Element): DOMRect | undefined => {
+		if (!(el instanceof HTMLElement)) return undefined;
+		const parent = el.offsetParent;
+		const at = parent ? parent.getBoundingClientRect() : { left: 0, top: 0 };
+		const [x, y] = parent ? [at.left + parent.clientLeft, at.top + parent.clientTop] : [0, 0];
+		return new DOMRect(x + el.offsetLeft, y + el.offsetTop, el.offsetWidth, el.offsetHeight);
+	};
+	const placed = (el: Element): DOMRect | undefined => {
+		if (moving.size === 0) return el.getBoundingClientRect();
+		if (moving.has(el)) return laidOut(el);
+		for (let at = el.parentElement, depth = 0; at && depth < 30; at = at.parentElement, depth++) if (moving.has(at)) return undefined;
+		return el.getBoundingClientRect();
+	};
 	const shownBox = (el: Element): Box | undefined => {
 		if (!el.isConnected || !el.checkVisibility(SHOWN)) return undefined;
-		const r = el.getBoundingClientRect();
+		const r = placed(el);
+		if (!r) return undefined;
 		let [left, top, right, bottom] = [Math.max(r.left, 0), Math.max(r.top, 0), Math.min(r.right, innerWidth), Math.min(r.bottom, innerHeight)];
 		for (let at = el.parentElement, depth = 0; at && at !== document.body && depth < 30 && right > left && bottom > top; at = at.parentElement, depth++) {
 			const s = getComputedStyle(at);
@@ -83,6 +111,7 @@ export function armFlashes(): void {
 	const scrolled = { at: `${scrollX},${scrollY}`, moved: false };
 	const sample = () => {
 		take(observer.takeRecords());
+		readMoving();
 		if (`${scrollX},${scrollY}` !== scrolled.at) scrolled.moved = true;
 		for (const [el, box] of shownParts()) {
 			const s = seen.get(el) ?? seen.set(el, { boxes: [], text: text(el) }).get(el)!;
@@ -112,6 +141,7 @@ export function armFlashes(): void {
 			const name = el.getAttribute('aria-label') ?? words;
 			return `${el.getAttribute('role') ?? IMPLICIT[el.localName] ?? el.localName}${name ? ` "${name.length > 40 ? `${name.slice(0, 40)}…` : name}"` : ''}`;
 		};
+		readMoving();
 		const now = shownParts();
 		const near = (a: Box, b: Box) => Math.abs(a.x - b.x) <= 8 && Math.abs(a.y - b.y) <= 8 && Math.abs(a.width - b.width) <= 8 && Math.abs(a.height - b.height) <= 8;
 		const centre = (b: Box) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });

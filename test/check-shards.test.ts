@@ -165,6 +165,17 @@ test("a shard's route times come from its progress files when it stopped before 
 	assert.equal(estimatesOf(times as never).get('/b'), (60_000 * 6) / 2, 'how far the stopped route got stays with its time, so the next run scales it');
 });
 
+test("a stopped shard's routes are merged as its report would have marked them, when its progress files say", async () => {
+	const root = await mkdtemp(join(tmpdir(), 'judged-'));
+	const dir = join(root, 'check-2/app/.migrate/check-progress/abc');
+	await mkdir(dir, { recursive: true });
+	const row = { dimension: 'rendered', check: 'accessibility tree' };
+	await writeFile(join(dir, '1.json'), JSON.stringify({ route: '/a', result: { route: '/a', ok: false, dimensions: { rendered: 'fail' }, failures: [row] }, judged: { route: '/a', ok: true, dimensions: { rendered: 'pass' }, failures: [{ ...row, accepted: { reason: 'r', by: 'markless-migrate', date: 'd', automatic: 'framework-markup' } }] } }));
+	await writeFile(join(dir, '2.json'), JSON.stringify({ route: '/b', result: { route: '/b', ok: true, dimensions: { rendered: 'pass' }, failures: [] } }));
+	const got = (await reports(root)).flatMap((r) => r.routes).sort((x, y) => (x.route < y.route ? -1 : 1));
+	assert.deepEqual(got.map((r) => [r.route, r.ok, (r as { dimensions?: Record<string, string> }).dimensions?.rendered]), [['/a', true, 'pass'], ['/b', true, 'pass']]);
+});
+
 test('the merged summary tells the runner time of each part of the check, the original served and the old-side store counts', async () => {
 	const routes = [
 		{ route: '/a', ok: true, timing: { ms: 3_600_000, steps: [{ name: 'explore old', ms: 1_800_000 }, { name: 'motion', ms: 900_000 }] } },

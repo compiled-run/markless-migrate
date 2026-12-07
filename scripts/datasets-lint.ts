@@ -13,7 +13,8 @@ const { values } = parseArgs({ options: { update: { type: 'boolean' }, base: { t
 
 const now = await producerClosures();
 if (values.update) {
-	const old = await readLock().catch((): Lock => ({ v: 1, producers: {} as Lock['producers'] }));
+	// Read as written, so a table this change adds (which the lock does not name yet) keeps every other table's version.
+	const old = await readFile(LOCK_FILE, 'utf8').then((text) => JSON.parse(text) as Lock).catch((): Lock => ({ v: 1, producers: {} as Lock['producers'] }));
 	const producers = Object.fromEntries(TABLES.map((t) => [t, { version: old.producers[t]?.version ?? 1, closure: now[t] }])) as Lock['producers'];
 	await writeLock({ v: 1, producers });
 	process.stdout.write(`datasets.lock: digests recorded for ${TABLES.length} tables\n`);
@@ -30,12 +31,14 @@ if (!values.base) {
 	process.stdout.write(`datasets.lock matches the producers' code (${LOCK_FILE})\n`);
 	process.exit(0);
 }
-const base = await readLock(values.base);
+// The base may lack a table this change adds: a new table is produced afresh, as a bumped one is.
+const base = JSON.parse(await readFile(values.base, 'utf8')) as { producers: Partial<Lock['producers']> };
+const was = (t: Table) => base.producers[t] ?? { version: 0, closure: '' };
 // A digest that moved with the version kept needs the canary's word; a bumped version schedules a re-production.
-const unproved: Table[] = TABLES.filter((t) => base.producers[t].closure !== lock.producers[t].closure && base.producers[t].version === lock.producers[t].version);
-const bumped = TABLES.filter((t) => lock.producers[t].version !== base.producers[t].version);
-for (const t of bumped) if (lock.producers[t].version < base.producers[t].version) {
-	process.stderr.write(`datasets.lock: ${t}'s version went back from ${base.producers[t].version} to ${lock.producers[t].version}\n`);
+const unproved: Table[] = TABLES.filter((t) => was(t).closure !== lock.producers[t].closure && was(t).version === lock.producers[t].version);
+const bumped = TABLES.filter((t) => lock.producers[t].version !== was(t).version);
+for (const t of bumped) if (lock.producers[t].version < was(t).version) {
+	process.stderr.write(`datasets.lock: ${t}'s version went back from ${was(t).version} to ${lock.producers[t].version}\n`);
 	process.exit(1);
 }
 if (!unproved.length) {
