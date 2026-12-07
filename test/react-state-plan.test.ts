@@ -548,10 +548,10 @@ test("a config prop no port reads, a Root whose trigger is not its child, and a 
 	const list = await scan({
 		'package.json': RADIX,
 		'app/page.tsx': `import * as React from "react"
-import { Dialog, DropdownMenu, Menubar } from "radix-ui"
+import { DropdownMenu, Menubar, Popover } from "radix-ui"
 export function Modal() {
   const [modal, setModal] = React.useState(true)
-  return <div data-modal=""><input type="checkbox" checked={modal} onChange={(e) => setModal(e.currentTarget.checked)} /><Dialog.Root modal={modal}><Dialog.Trigger data-slot="dialog-trigger">open</Dialog.Trigger></Dialog.Root></div>
+  return <div data-modal=""><input type="checkbox" checked={modal} onChange={(e) => setModal(e.currentTarget.checked)} /><Popover.Root modal={modal}><Popover.Trigger data-slot="popover-trigger">open</Popover.Trigger></Popover.Root></div>
 }
 export function Nested() {
   const [rtl, setRtl] = React.useState(false)
@@ -564,7 +564,7 @@ export default function Chosen() {
 }
 `,
 	});
-	assert.equal(only(list, 'Modal').refused, "passes its state to <Dialog.Root>'s modal, a prop convert does not port yet");
+	assert.equal(only(list, 'Modal').refused, "passes its state to <Popover.Root>'s modal, a prop convert does not port yet");
 	assert.equal(only(list, 'Nested').refused, "passes its state to <DropdownMenu.Root>'s dir, which its port reads on <DropdownMenu.Trigger>, not a child of it here");
 	assert.equal(only(list, 'Chosen').refused, "its state's markup reads Menubar, which the page has no value for");
 });

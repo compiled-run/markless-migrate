@@ -82,6 +82,11 @@ export interface CapturedState {
 	readonly valueNotes?: readonly string[];
 	/** The old page keeps it in the browser: a reload with its local storage and cookies shows it, a load without them does not. */
 	readonly saved?: true;
+	/**
+	 * When the old page keeps only some of what it changed (a tip it hides for good, an Undo button it enables for the visit),
+	 * the indexes into `dependents` a reload with storage restores; `saved` is then absent. Never present with every index.
+	 */
+	readonly savedDependents?: readonly number[];
 	/** The declaration it is a variant of, as declared (`DeclaredState['variant']`). */
 	readonly variant?: DeclaredState['variant'];
 }
@@ -288,12 +293,12 @@ async function showing(page: Page, dependents: readonly { readonly sig: string; 
 }
 
 /**
- * Whether the old page keeps a state it reached in the browser past the visit: reloaded with its local storage and cookies, more of
- * the page shows what the state changed than on a load without them, for every element it changed.
+ * Which of the elements a state changed the old page keeps in the browser past the visit (indexes into `dependents`): reloaded
+ * with its local storage and cookies, more of the page shows what the state changed on that element than on a load without them.
  */
-async function keptInBrowser(page: Page, url: string, dependents: readonly Dependent[]): Promise<boolean> {
+async function keptInBrowser(page: Page, url: string, dependents: readonly Dependent[]): Promise<number[]> {
 	const changed = dependents.filter((d) => !d.inside && !d.inLayer && JSON.stringify(d.states.on) !== JSON.stringify(d.states.off)).map((d) => ({ sig: d.sig, state: d.states.on! }));
-	if (!changed.length || changed.length !== dependents.length) return false;
+	if (!changed.length || changed.length !== dependents.length) return [];
 	const settle = async () => {
 		await loadPage(page, url);
 		await page.waitForTimeout(300);
@@ -310,11 +315,11 @@ async function keptInBrowser(page: Page, url: string, dependents: readonly Depen
 	});
 	await settle();
 	const fresh = await showing(page, changed);
-	return kept.every((n, i) => n > fresh[i]!);
+	return kept.flatMap((n, i) => (n > fresh[i]! ? [i] : []));
 }
 
 // The declarations are part of the key: a state declared anew is captured anew.
-const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:2:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
+const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:3:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
 
 /** The viewport a declared state is replayed at. */
 export const viewportOf = (state: Pick<DeclaredState, 'viewport'>): Viewport => VIEWPORTS.find((v) => v.name === state.viewport) ?? VIEWPORTS.find((v) => !v.isMobile)!;
@@ -379,8 +384,11 @@ async function captureState(browser: Browser, origin: string, route: string, sta
 		const layers = await addedToBody(page);
 		for (const w of newWords(atLoad, await documentWords(page))) reached.add(w);
 		// Only a state reached from the page as loaded, changing elements in place, and one at a time (no variants), can be told apart on a reload.
-		const saved = !refining && !after && !opened && !layers.length && !state.variant && (await keptInBrowser(page, new URL(route, origin).href, dependents));
-		return { name: state.name, dependents, layers, ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}), ...(state.variant ? { variant: state.variant } : {}), ...(saved ? { saved: true as const } : {}) };
+		// Each element is judged on its own: a state can keep one thing (a tip hidden for good) and not another (an Undo enabled for the visit).
+		const restored = !refining && !after && !opened && !layers.length && !state.variant ? await keptInBrowser(page, new URL(route, origin).href, dependents) : [];
+		const saved = restored.length > 0 && restored.length === dependents.length;
+		const partly = restored.length > 0 && !saved;
+		return { name: state.name, dependents, layers, ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}), ...(state.variant ? { variant: state.variant } : {}), ...(saved ? { saved: true as const } : {}), ...(partly ? { savedDependents: restored } : {}) };
 	} finally {
 		await context.close().catch(() => {});
 	}
