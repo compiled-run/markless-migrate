@@ -159,3 +159,41 @@ test('a control a render replaced between finding and pressing it is pressed as 
 		await rm(dir, { recursive: true, force: true });
 	}
 });
+
+// The same data-table, again on a busy runner: a press that left the page changed loaded it afresh, and the next row's menu
+// button, read before the client gave it its id, was found again by its text and place; its layer was filed under the id it
+// had then, so its own id stayed unused at desktop and the mobile load recorded it there.
+// `menu` shows only below 768 px, so the mobile viewport is loaded too. Pressing `stay` changes the page for good, so the
+// page is loaded again; on that load, the second, the two Open buttons carry ids the client replaces 2.5 s later.
+const renamedPage = (reloaded: boolean) => `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>
+#menu { display: none } @media (max-width: 767px) { #menu { display: inline-block } }
+</style></head><body>
+<button id="menu" aria-expanded="false">Menu</button>
+<button id="stay" aria-expanded="false">Stay</button>
+<button id="${reloaded ? 'tmp-1' : 'row-1'}" aria-haspopup="menu" aria-expanded="false">Open</button>
+<button id="${reloaded ? 'tmp-2' : 'row-2'}" aria-haspopup="menu" aria-expanded="false">Open</button>
+<script>
+${reloaded ? "setTimeout(() => { document.getElementById('tmp-1').id = 'row-1'; document.getElementById('tmp-2').id = 'row-2'; }, 2500);" : ''}
+document.addEventListener('click', (event) => {
+	const b = event.target.closest('button');
+	if (!b) return;
+	if (b.id === 'stay') { document.body.append(Object.assign(document.createElement('p'), { textContent: 'stayed' })); return; }
+	b.setAttribute('aria-expanded', 'true');
+	document.body.append(Object.assign(document.createElement('div'), { role: 'menu', textContent: b.textContent + ' menu' }));
+});
+</script></body></html>`;
+
+test('a control found again by its text and place on a page loaded again is recorded under the key it was found by', async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'reveal-renamed-'));
+	let served = 0;
+	const s = createServer((request, res) => (request.url === '/' ? res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(renamedPage(++served === 2)) : res.writeHead(404).end()));
+	await new Promise<void>((done) => s.listen(0, '127.0.0.1', done));
+	try {
+		const capture = await captureReveals(browser, `http://127.0.0.1:${(s.address() as AddressInfo).port}`, '/', dir, VIEWPORTS);
+		assert.equal(incompleteCapture(capture), undefined);
+		assert.deepEqual(at(capture.reveals.filter((r) => r.key !== 'stay')), { 'row-1': 'desktop', 'row-2': 'desktop', menu: 'mobile' });
+	} finally {
+		s.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+});

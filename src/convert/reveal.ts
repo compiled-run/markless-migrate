@@ -698,7 +698,9 @@ export async function captureReveals(browser: Browser, origin: string, route: st
 					lost.push(`${first.key} (${viewport.name})`);
 					continue;
 				}
-				if (rekey) candidate = { ...candidate, key: rekey };
+				// Found again by its tag, text and place (a load that read it before the client gave it its id), it is still the
+				// control found first: its reveal goes under the key it was found by, which the other viewports and passes know.
+				candidate = { ...candidate, key: rekey ?? first.key };
 				const used = await useCandidate(open, candidate);
 				if (!used.clean) {
 					open = await reload(open, load);

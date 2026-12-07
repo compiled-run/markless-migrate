@@ -8,7 +8,7 @@ import type { RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
 import { keys, SAMPLES, shortcutsKey, statesKey, type ReplayMode } from './dataset.ts';
 import type { RouteRow } from './produce.ts';
-import { readLock } from './lock.ts';
+import { readLock } from './lock-file.ts';
 import { Dataset, DatasetError } from './store.ts';
 
 export interface OriginalLoads {
