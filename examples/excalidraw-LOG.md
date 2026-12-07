@@ -2890,3 +2890,19 @@ So none of the four is left unported as far as these journeys reach. The crop pa
 The inventory table counted "palette: Export image..." as differing (its pattern did not allow the export preview field repeated); fixed in deploy/excalidraw/inventory-table.ts.
 
 Counts (Chromium, scratch build of 1e1f4545 on 4564, PARALLEL=3): 412 of 419 journeys the same (10 new). The 7 left: 6 reload welcome frames (#810) and the phone Stroke picker (#836). Inventory: 247 covered, 246 same, 1 differs (open a saved scene, the reload welcome frame).
+
+### #872 (with #810 and #836) merged
+
+Merged main (d47ce9ea). #805 moved each unit test file's shard into an entry file of its own, so the port's 10 entries are now scripts/unit-shards/test/excalidraw-*.test.ts.json. Reconverted (b5f7ae72):
+- #836: the phone Stroke picker now opens as the page shows it. Same.
+- #810: the scene and selection states a reload restores became storage() cells (mm-scene-drawn and others). But the desktop welcome screen's arm still read the plain state, so the reload rows still differed. welcomeBeforeStart stays for now.
+
+Why #810 missed it: it judges each changed element by its whole markup after a reload. scene-drawn changes `.layer-ui__wrapper`, which holds the welcome screen, an Undo button every load starts disabled, and an id the page makes anew on every load (`aria-labelledby="<random>-shapes-title"`, not pinned by the capture's seeded randomness). So it never matched. Fix as a migrator PR, #877: a kept state is judged only on what it changed (the elements it added and removed, by tag, attributes and own text, counted on both reloads). With #877, scene-drawn's welcome arm reads the storage() cell, and "rectangle drawn, then a reload" and "text written, then a reload" are the same.
+
+Two of the rows I counted as reload welcome frames were not: "empty canvas, Open, a saved scene chosen" and "a scene opened from a file, then undone and redone". The original closes the main menu on Open (DropdownMenuItem's select) and opens it again with the loaded scene, because actionLoadScene's result holds the app state of the click, openMenu with it. The port kept the menu open throughout. Port recipe fix (167d2baf): Open on an empty scene closes the menu and, once the scene loads, opens it again with a pointerdown on the shown trigger (the dropdown part opens on pointerdown). Unit test first in test/excalidraw-menus.test.ts. Both rows are now the same.
+
+The one row left with #877: "a saved scene in the old fonts, reloaded". The journey writes the scene straight into localStorage under "excalidraw", so the page's own mm-scene-drawn key is never set and the welcome screen paints for a frame before the part hides it. On the deployed port every scene the port saves sets that key too. The case this leaves is a scene saved by the deploy before this reconvert: its first reload shows the welcome screen for one frame.
+
+Counts (Chromium, scratch builds on 4564, PARALLEL=4):
+- b5f7ae72 (main's convert): 414 of 419. The 5 left: 3 reload welcome frames and the 2 Open rows. help: Laser pointer differed once in the first run and matched alone 2 of 2 times (frame timing under load).
+- With #877's convert and the Open fix: full panel 416 of 419 before the Open fix, and the file and reload rows rerun after it are 6 of 7 the same. So 418 of 419, the one left being the old-fonts reload.
