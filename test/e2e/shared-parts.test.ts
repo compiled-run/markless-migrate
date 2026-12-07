@@ -50,8 +50,9 @@ document.getElementById('own').addEventListener('click', () => { document.getEle
 </script></main></body></html>`;
 
 // The new side as a Markless page: rendered between the page markers, naming its route module. `deadCopy`: the port's Copy shows
-// nothing; `deadOwn`: the route's own button does nothing; `copyClass`: the Copy button's class as rendered.
-const newPage = (name: string, copies: string, o: { deadCopy?: boolean; deadOwn?: boolean; copyClass?: string } = {}) => `<!doctype html><html lang="en"><head><title>${name}</title></head><body><!--markless:page-start--><main><h1>${name}</h1>
+// nothing; `deadOwn`: the route's own button does nothing; `copyClass`: the Copy button's class as rendered. /b's stylesheet
+// declares the same custom properties in another order, as two pages' stylesheets do: its computed style lists them in that order.
+const newPage = (name: string, copies: string, o: { deadCopy?: boolean; deadOwn?: boolean; copyClass?: string } = {}) => `<!doctype html><html lang="en"><head><title>${name}</title><style>:root { ${name === 'B' ? '--y: 2; --x: 1' : '--x: 1; --y: 2'} }</style></head><body><!--markless:page-start--><main><h1>${name}</h1>
 <div class="demo"><button class="${o.copyClass ?? 'copy'}">Copy</button><p class="copied" hidden></p></div>
 <button id="own">${name} action</button><p id="own-out"></p></main><!--markless:page-end-->
 <script type="@markless/core/route">{"file":"pages/${name.toLowerCase()}.tsrx"}</script>

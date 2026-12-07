@@ -121,7 +121,8 @@ function readMarked(markName: string): ControlReading[] {
 		const s = getComputedStyle(el);
 		const out: string[] = [];
 		for (let i = 0; i < s.length; i++) out.push(`${s[i]}:${s.getPropertyValue(s[i]!)}`);
-		return out.join(';');
+		// Sorted: a page lists custom properties in the order its stylesheets declare them, so the same values on two pages can come in another order.
+		return out.sort().join(';');
 	};
 	// The nodes Markless renders a page into lie between its page-start and page-end comments.
 	let start: Node | null = null;
