@@ -2914,3 +2914,13 @@ On 09d11051, `cache apply --prerender` wrote "prerender 0, revalidated 0, never 
 620ccd81 reverts b5f7ae72's page, heads and CSS (the cells and their hiding rules), so '/' prerenders again: prerender 1, never cached 0, index.html in the build. Full panel on that prerendered build: 414 of 419 (4 reload welcome frames and the phone Stroke picker).
 
 The fix goes in the migrator as #882, stacked on #877. A kept state is a plain state(false). Before paint, a head script reads the original's own localStorage key (for Excalidraw, `excalidraw`) and sets the `<html>` attribute the hiding rule reads. So no cookie is involved, the page is the same for everyone and is built ahead, and a visitor whose scene the original saved (same origin) gets the right first frame. Convert finds the key by reloading with each key alone. It reads the storage after a reload, because Excalidraw writes its scene on a timer and flushes on unload. It drops a key that other states' values of it don't confirm. Converted with #877 and #882 and prerendered: 418 of 419, all four reload rows the same (the old-fonts scene written straight into storage too). The one left, Cmd+O with a scene chosen, matched 6 of 6 reruns and 8 of 8 probes. welcomeBeforeStart can go once #882 is in.
+
+### #883 merged (#875, #877, #882): reconverted (2560a0fd)
+
+Merged main (1a00c7f6). Frame names are declared in lib/site/lists.json with `"pick": false` (#875). welcomeBeforeStart and its test are gone. The page has no storage() cells. A head script reads the original's own `excalidraw` key before paint, for scene-drawn and stickynote-label-editing. The reconvert ran in the scratch copy, and only the generated files were copied over, so the worktree's .migrate stayed as it was for the deploy.
+
+cache apply --prerender on the committed app: prerender 1, revalidated 0, never cached 0, and the build has index.html.
+
+Full panel on the prerendered build (Chromium, PARALLEL=4): 416 of 419.
+- "context menu: canvas: Canvas & Shape properties" and "image inserted, duplicated with Cmd/Ctrl+D" matched 2 of 2 times each when rerun alone, so that was load.
+- "phone: a rectangle by touch, then a reload" really differs: the phone copy of the welcome screen paints for a frame. In this capture convert found no key that decides phone-scene-drawn (the log says so). In #882's trial capture it found `excalidraw`, so the key search is not steady at the phone viewport. That is next, in the migrator.
