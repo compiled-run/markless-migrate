@@ -31,6 +31,7 @@ import { DATA_DIR } from './check/data.ts';
 import { RECORDER, recorderEnv } from './check/recorder.ts';
 import { jsonReportParts, originalConditions, runCheck, writePieces, writeReport, type CheckOptions } from './check/run.ts';
 import { judgeObserved, reportDifferences } from './check/judge.ts';
+import { buildFacts } from './data/original/answers.ts';
 import { openOriginal } from './data/original/read.ts';
 import { produceOriginal } from './data/original/run-produce.ts';
 import { commitDataset, mergeParts } from './data/original/store.ts';
@@ -170,7 +171,7 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           [--no-responsiveness] [--interaction-budget <ms>] [--cpu-throttle <rate>] [--network-latency <ms>] [--interaction-controls <n>] [--no-motion] [--no-embeds] [--no-probes] [--no-control-parity] [--control-webkit] [--behaviour-engine firefox|webkit] [--busy-cpu] [--no-behaviours] [--no-media] [--no-shortcuts] [--no-long-press] [--no-reentry] [--no-layer-drag] [--no-touch] [--touch iphone,android] [--no-cache] [--resume]
           [--no-navigation] [--nav-entries <n>] [--nav-destinations <n>] [--no-load] [--load-runs <n>] [--load-cpu calibrated|<n>]
           [--psi-key <key>] [--psi-runs <n>] [--no-psi] [--no-waste] [--waste-profile <name>] [--js-budget <kB>] [--waste-maps <dir>] [--reference <url>]...
-          [--observations <dir>] [--original <dir>]
+          [--observations <dir>] [--original <dir> [--original-build <file>]]
           Compare routes old vs new (default: every route of the old site plan listed). Exits 1 when any is red.
           Coverage: every route of the old site must exist on the new app, with the same status class
           and the same redirect target, or carry an accepted difference (accept <id>); each missing
@@ -398,7 +399,11 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           screenshots kept once by content) goes to .migrate/observations/, or --observations <dir>.
           --original <dir> reads the old side's loads and journeys from the original's dataset (original
           produce) instead of observing them; timing is still measured live on both sides, in pairs. A
-          route the dataset lacks is observed live and listed in .migrate/dataset-missed.json.
+          route the dataset lacks is observed live and listed in .migrate/dataset-missed.json. Journeys
+          the dataset marks live (a step made a request) are observed live, unless --original-build names
+          the paths the original's build answers with a fixed output (src/check/build-facts.cjs, preloaded
+          in the old server, writes them to MARKLESS_MIGRATE_BUILD_FACTS): then only a write, a request not a GET, or a GET of a path the
+          build computes per request keeps them live.
           Pages load with a fixed clock, seeded randomness, a fixed timezone and locale, and trackers
           blocked. --source scans the old app's code for what varies and which handlers write.
           --data record saves what OLD fetched per route in .migrate/data/; --data replay serves it to
@@ -418,9 +423,12 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           by route bucket, for check --original to read instead of observing the original. A shard writes
           the buckets it owns (past 64 shards, a slice of one bucket); the layout survey (check
           --write-layout-survey) deals shared controls.
-  original commit <dir> [<part folder>...]
+  original commit <dir> [<part folder>...] [--partial] [--move]
           Write the dataset's manifest over every shard's part: from then on it can be read. Part folders,
-          each one shard's output, are first put together into <dir> (slices of one bucket share files).
+          each one shard's output, are first put together into <dir> (slices of one bucket share files);
+          --move moves their files there instead of copying, so a site's parts are not held twice on disk.
+          --partial commits the routes produced when some were not (a shard ran out of time): a check
+          observes the rest live and lists them, and a later dataset of those routes is read with this one.
   parity  <library> [--route <path>]... [--new-source <path>]
           Write a port skeleton for one library into lib/parity/<library>/ of the new app: exactly the
           components, props, hooks, options and fields the old app uses (narrowed to --route), plus
@@ -1070,10 +1078,12 @@ async function run(args: string[], cwd: string): Promise<number> {
 async function originalCommand(args: readonly string[], cwd: string): Promise<number> {
 	const [sub, ...rest] = args;
 	if (sub === 'commit') {
-		const [dir, ...parts] = rest;
+		const partial = rest.includes('--partial');
+		const move = rest.includes('--move');
+		const [dir, ...parts] = rest.filter((a) => a !== '--partial' && a !== '--move');
 		if (!dir) fail('original commit needs the dataset folder');
-		if (parts.length) await mergeParts(resolve(dir), parts.map((p) => resolve(p))).catch((error: Error) => fail(`original commit: ${error.message}`));
-		const manifest = await commitDataset(resolve(dir)).catch((error: Error) => fail(`original commit: ${error.message}`));
+		if (parts.length) await mergeParts(resolve(dir), parts.map((p) => resolve(p)), { move }).catch((error: Error) => fail(`original commit: ${error.message}`));
+		const manifest = await commitDataset(resolve(dir), { partial }).catch((error: Error) => fail(`original commit: ${error.message}`));
 		out(`Committed the original ${manifest.originalId.slice(0, 12)}'s dataset: ${manifest.routes.length} routes, ${Object.entries(manifest.tables).filter(([, t]) => t.rows).map(([name, t]) => `${t.rows} ${name}`).join(', ')}.\n`);
 		return 0;
 	}
@@ -1175,6 +1185,7 @@ async function main(argv: string[]): Promise<number> {
 				options: {
 					observations: { type: 'string' },
 					original: { type: 'string' },
+					'original-build': { type: 'string' },
 					old: { type: 'string' },
 					new: { type: 'string' },
 					route: { type: 'string', multiple: true },
@@ -1320,6 +1331,8 @@ async function main(argv: string[]): Promise<number> {
 			const freeze = values['no-freeze'] ? false : { ...(time !== undefined ? { time } : {}), ...(seed !== undefined ? { seed } : {}), ...(values.timezone ? { timezone: values.timezone } : {}), ...(values.locale ? { locale: values.locale } : {}) };
 			const observations = new DirObservations(resolve(values.observations ?? join(cwd, STATE_DIR, 'observations')));
 			const original = values.original ? await openOriginal(resolve(values.original)).catch((error: Error) => fail(error.message)) : undefined;
+			if (values['original-build'] && !original) fail('--original-build reads with --original');
+			const originalBuild = values['original-build'] ? await readFile(resolve(values['original-build']), 'utf8').then((text) => buildFacts(JSON.parse(text)), (error: Error) => fail(`--original-build: ${error.message}`)) : undefined;
 			const reuseDir = values.reuse ? resolve(values.reuse) : undefined;
 			const stages = reuse && reuseDir ? await stageCode() : undefined;
 			if (stages?.unreadable) out(`--reuse: no stage row reused, the stages' code could not be read: ${stages.unreadable}.\n`);
@@ -1329,7 +1342,7 @@ async function main(argv: string[]): Promise<number> {
 			let report = await runCheck({
 				observations,
 				...(reuse && reuseDir ? { resumed: reuse.resumed, onRoute: (r: RouteResult) => keepFinishedRoute(reuseDir, r, reuse!.keys, keptAt, { newOrigin: values.new!, ...(bypass.headers ? { headers: bypass.headers } : {}) }) } : {}),
-				...(original ? { original, onDatasetMiss: (route: string) => void missed.add(route) } : {}),
+				...(original ? { original, ...(originalBuild ? { originalBuild } : {}), onDatasetMiss: (route: string) => void missed.add(route) } : {}),
 				...(stageReuse ? { stageReuse } : {}),
 				oldOrigin: values.old,
 				newOrigin: values.new,

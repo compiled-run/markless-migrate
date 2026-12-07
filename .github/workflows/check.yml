@@ -396,6 +396,13 @@ jobs:
       # journeys are replayed in slices by others, and a last job joins them by journey index and checks the rest.
       # The first wave: one route of each template group, biggest first, packed into at most as many shards as run at once,
       # each estimated within FIRST_WAVE_SECONDS (src/check/ci-settings.ts), so the wave ends within the hour.
+      # A route the original's dataset holds is not sliced: a sliced check observes the original live.
+      - name: The routes the original's dataset holds
+        if: inputs.dataset == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ needs.original.outputs.id }}
+        run: node scripts/original-dataset.ts held --tag "original-$SITE-${ID:0:12}" --out "$RUNNER_TEMP/held.json"
       - id: split
         env:
           TIMEOUT: ${{ inputs.timeout }}
@@ -417,7 +424,7 @@ jobs:
           fi
           # shellcheck disable=SC2046
           # --fit is the Check step's timeout-minutes (320) in seconds: more shards than asked when the routes' times would not fit.
-          matrix=$(node scripts/check-shards.ts split "$RUNNER_TEMP/only/targets.json" "$SHARDS" shards $(for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/report-$d.json" ] || echo "$RUNNER_TEMP/earlier/report-$d.json"; done) --slice-over "$over" --fit 19200 ${waves[@]+"${waves[@]}"})
+          matrix=$(node scripts/check-shards.ts split "$RUNNER_TEMP/only/targets.json" "$SHARDS" shards $(for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/report-$d.json" ] || echo "$RUNNER_TEMP/earlier/report-$d.json"; done) --slice-over "$over" --fit 19200 ${waves[@]+"${waves[@]}"} $([ ! -f "$RUNNER_TEMP/held.json" ] || echo --held "$RUNNER_TEMP/held.json"))
           {
             echo "matrix=$matrix"
             echo "sliced=$(node -p "JSON.stringify(require('./shards/sliced.json').map((r) => r.shard))")"
@@ -476,7 +483,8 @@ jobs:
           id: ${{ needs.original.outputs.id }}
           token: ${{ github.token }}
       - name: Serve the old site
-        run: bash "deploy/$SITE/ci-serve.sh" old
+        # The old server writes the paths its build answers with a fixed output (build-facts.cjs), for --original-build.
+        run: MARKLESS_MIGRATE_BUILD_FACTS="$RUNNER_TEMP/original-build.json" NODE_OPTIONS="--require=$GITHUB_WORKSPACE/src/check/build-facts.cjs${NODE_OPTIONS:+ $NODE_OPTIONS}" bash "deploy/$SITE/ci-serve.sh" old
       - name: Serve the port
         env:
           GH_TOKEN: ${{ github.token }}
@@ -563,6 +571,8 @@ jobs:
           # No dataset holding any of the shard's routes leaves none to read: every route is observed live.
           DATASET=""
           if [ -f "$RUNNER_TEMP/dataset/manifest.json" ]; then DATASET="--original $RUNNER_TEMP/dataset"; fi
+          # A journey that asked only for the build's fixed outputs is read from the dataset; with no facts, any request keeps it live.
+          if [ -n "$DATASET" ] && [ -f "$RUNNER_TEMP/original-build.json" ]; then DATASET="$DATASET --original-build $RUNNER_TEMP/original-build.json"; fi
           status=0
           # Template groups and layout owners are made over the whole site, so page load, visual, responsiveness and motion run on one page per group of the site, and each shared control on one route of it.
           # --busy-cpu: each representative's controls are also used with the runner's CPUs kept busy, in all three engines.
