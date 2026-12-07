@@ -389,7 +389,10 @@ Markless cannot rebuild: a field an item leaves out is empty text, no markup, or
 rows had, and `null` removes the attribute. A markup field shows the markup of the captured row whose `by` field had
 the value given, and nothing for any other value. Each row carries `data-mm-item` with its key; one handler on the
 container answers a click or Enter on a row by dispatching `mmpick` with `detail: { name, key }` from the row, bubbling
-to the part (a handler on each row would keep Markless from building rows that arrive later). Markless renders, keys
+to the part (a handler on each row would keep Markless from building rows that arrive later). A list whose rows the
+site's part answers itself declares `"pick": false` and gets no such handler: without it, a container that holds the
+page's own children beside the rows (an editor root) routes every click and key inside it through the list's handler,
+and Markless holds the first of them back while it loads that handler. Markless renders, keys
 and orders the rows; the part never touches them. The container is found in the converted page by its tag and class
 and those of its ancestors, wherever it was written (the page as loaded, a declared state's inserted markup or the
 dialog it added at the end of the body); a list whose container is in none of those is logged and not written. Only a
