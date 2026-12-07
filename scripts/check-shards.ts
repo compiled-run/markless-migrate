@@ -66,8 +66,8 @@ export function split(targets: Targets, wanted: number, costs?: ReadonlyMap<stri
 	(targets.endpoints ?? []).forEach((r, i) => shards[i % n]!.endpoints.push(r));
 	(targets.redirects ?? []).forEach((r, i) => shards[i % n]!.redirects.push(r));
 	shards[0]!.unchecked.push(...(targets.unchecked ?? []));
-	const audit = new Set(targets.audit ?? []);
-	return audit.size ? shards.map((s) => ({ ...s, audit: s.routes.filter((r) => audit.has(r)) })) : shards;
+	const audit = targets.audit ? new Set(targets.audit) : undefined;
+	return audit ? shards.map((s) => ({ ...s, audit: s.routes.filter((r) => audit.has(r)) })) : shards;
 }
 
 const targetsOf = (t: Targets) => [...t.routes, ...(t.endpoints ?? []), ...(t.redirects ?? [])];

@@ -21,6 +21,15 @@ test('the audit picks a seeded one in twenty of the reused routes, the same for 
 
 const result = (failures: Partial<RouteResult['failures'][number]>[], extra: Partial<RouteResult> = {}) => ({ route: '/a', ok: !failures.length, dimensions: {}, failures: failures.map((f) => ({ route: '/a', expected: '', actual: '', ...f })), weight: { old: {}, new: {} }, visualDiffs: [], shots: [], ...extra }) as unknown as RouteResult;
 
+test("a shard picks route by route with the run's seed: every shard picks the same routes, about one in twenty in all", () => {
+	const all = auditPick(routes, AUDIT_SHARE, 'run-1', true);
+	assert.deepEqual([...auditPick(routes.slice(0, 100), AUDIT_SHARE, 'run-1', true), ...auditPick(routes.slice(100), AUDIT_SHARE, 'run-1', true)].sort(), all);
+	const many = Array.from({ length: 4000 }, (_, i) => `/p${i}`);
+	const share = auditPick(many, AUDIT_SHARE, 'run-1', true).length / many.length;
+	assert.ok(share > 0.04 && share < 0.06, String(share));
+	assert.deepEqual(auditPick(['/only'], AUDIT_SHARE, 'run-1', true).length <= 1, true, 'a shard of one route need not audit it');
+});
+
 test('a full check that finds what the reused one found passes; any finding only one has fails, named', () => {
 	const reused = result([{ dimension: 'behaviour', check: 'click button "Open"' }, { dimension: 'visual', check: 'desktop screenshot', actual: '3.1% differ' }]);
 	assert.equal(auditDiff('/a', 'whole', reused, result([{ dimension: 'visual', check: 'desktop screenshot', actual: '3.4% differ' }, { dimension: 'behaviour', check: 'click button "Open"' }])), undefined, 'numbers in a message are not compared');
@@ -40,4 +49,5 @@ test("the routes the selection sends to be audited go to the shard that checks t
 	const shards = split({ routes: ['/a', '/b', '/c', '/d'], audit: ['/c'] }, 2);
 	assert.deepEqual(shards.map((s) => s.audit), [['/c'], []]);
 	assert.equal(split({ routes: ['/a', '/b'] }, 2)[0]!.audit, undefined);
+	assert.deepEqual(split({ routes: ['/a', '/b'], audit: [] }, 2).map((s) => s.audit), [[], []], 'named empty: no shard picks its own');
 });

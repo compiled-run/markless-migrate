@@ -1240,7 +1240,7 @@ async function main(argv: string[]): Promise<number> {
 			const planned = inventory ? plannedRoutes(inventory) : undefined;
 			if (coverageOnly && !planned?.length) fail('check --only coverage needs .migrate/inventory.json with the old site\'s routes: run plan first');
 			let routes = coverageOnly ? [] : values.route?.length ? values.route : planned;
-			let auditNamed: string[] = [];
+			let auditNamed: string[] | undefined;
 			let targets: { endpoints: string[]; unchecked: CheckOptions['unchecked']; redirects: string[] } | undefined;
 			if (values.all && !coverageOnly) {
 				if (!inventory) fail('check --all needs .migrate/inventory.json: run plan first');
@@ -1258,7 +1258,7 @@ async function main(argv: string[]): Promise<number> {
 				if (values.all || values.route?.length) fail('--targets names the routes itself: leave out --all and --route');
 				const file = JSON.parse(await readFile(resolve(values.targets), 'utf8')) as { routes: string[]; endpoints?: string[]; redirects?: string[]; unchecked?: CheckOptions['unchecked']; audit?: string[] };
 				routes = file.routes;
-				auditNamed = file.audit ?? [];
+				auditNamed = file.audit;
 				targets = { endpoints: file.endpoints ?? [], redirects: file.redirects ?? [], unchecked: file.unchecked ?? [] };
 			}
 			if (!coverageOnly && !routes?.length && !targets?.endpoints.length) fail('no routes: pass --route <path> or run plan first');
@@ -1276,11 +1276,14 @@ async function main(argv: string[]): Promise<number> {
 					const selected = await selectReusable({ routes: routes ?? [], newOrigin: values.new, oldOrigin: values.old, ...(bypass.headers ? { headers: bypass.headers } : {}), closures, versions, dir: resolve(values.reuse) });
 					// The audit: a seeded share of the routes reused whole (and every one the selection that sent them here named) is
 					// checked in full and compared with its kept result; a seeded share of the rest is checked again with no stage row.
-					const seed = values['audit-seed'] ?? randomUUID().slice(0, 8);
-					const named = new Set(auditNamed);
-					const whole = new Set([...auditPick(selected.reused.map((r) => r.route), AUDIT_SHARE, seed), ...selected.reused.map((r) => r.route).filter((r) => named.has(r))]);
+					// A shard (--targets) is one part of a run: it picks with the run's seed, route by route, so the run audits its share
+					// in all and not one route in every shard; and the routes the pipeline's selection named are the run's whole-route picks.
+					const part = Boolean(values.targets);
+					const seed = values['audit-seed'] ?? (part ? process.env.GITHUB_RUN_ID : undefined) ?? randomUUID().slice(0, 8);
+					const named = new Set(auditNamed ?? []);
+					const whole = new Set(auditNamed ? selected.reused.map((r) => r.route).filter((r) => named.has(r)) : auditPick(selected.reused.map((r) => r.route), AUDIT_SHARE, seed, part));
 					reuse = { ...selected, reused: selected.reused.filter((r) => !whole.has(r.route)), check: [...selected.check, ...[...whole].filter((r) => !selected.check.includes(r))] };
-					audit = { seed, whole: new Map(selected.reused.filter((r) => whole.has(r.route)).map((r) => [r.route, r])), stages: new Set(auditPick(selected.check.filter((r) => selected.served.has(r)), AUDIT_SHARE, seed)) };
+					audit = { seed, whole: new Map(selected.reused.filter((r) => whole.has(r.route)).map((r) => [r.route, r])), stages: new Set(auditPick(selected.check.filter((r) => selected.served.has(r)), AUDIT_SHARE, seed, part)) };
 					routes = reuse.check;
 					const why = new Map<string, number>();
 					for (const reason of reuse.unkeyed.values()) why.set(reason.replace(/^\S+ /, ''), (why.get(reason.replace(/^\S+ /, '')) ?? 0) + 1);

@@ -38,9 +38,15 @@ export interface AuditReport {
 
 const rank = (seed: string, item: string) => createHash('sha256').update(`${seed}\0${item}`).digest('hex');
 
-/** The seeded-random `share` of `items`, at least one when there is any: the items whose seeded hash is lowest. */
-export function auditPick(items: readonly string[], share: number, seed: string): string[] {
+/**
+ * The seeded-random `share` of `items`. For a whole run, exactly that share, at least one when there is any: the items whose
+ * seeded hash is lowest. For one part of a run (`part`: a shard), each item on its own, picked when its seeded hash falls in
+ * the share, so every part with the run's seed picks the same routes and the run as a whole audits about the share, not at
+ * least one route in every shard.
+ */
+export function auditPick(items: readonly string[], share: number, seed: string, part = false): string[] {
 	if (!items.length || share <= 0) return [];
+	if (part) return items.filter((item) => Number.parseInt(rank(seed, item).slice(0, 12), 16) / 16 ** 12 < share).sort();
 	const count = Math.min(items.length, Math.max(1, Math.ceil(items.length * share)));
 	return [...items].sort((a, b) => (rank(seed, a) < rank(seed, b) ? -1 : 1)).slice(0, count).sort();
 }

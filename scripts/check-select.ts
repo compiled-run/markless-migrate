@@ -33,7 +33,8 @@ const audit = auditPick((selection?.reused ?? []).map((r) => r.route), AUDIT_SHA
 const check = [...(selection?.check ?? targets.routes), ...audit];
 const reused = (selection?.reused ?? []).filter((r) => !audit.includes(r.route));
 await mkdir(join(out, 'check-reused'), { recursive: true });
-await writeFile(join(out, 'targets.json'), `${JSON.stringify({ ...targets, routes: check, ...(audit.length ? { audit } : {}) })}\n`);
+// Named even when empty: the shards then pick no whole route of their own, the selection having picked the run's.
+await writeFile(join(out, 'targets.json'), `${JSON.stringify({ ...targets, routes: check, ...(selection ? { audit } : {}) })}\n`);
 await writeFile(join(out, 'check-reused', 'report.json'), `${JSON.stringify({ ok: reused.every((r) => r.ok), routes: reused })}\n`);
 const why = !versions ? 'the port names no Markless packages' : !closures ? `no closures at ${closuresFile || '(none found)'}` : '';
 const reasons = new Map<string, number>();
