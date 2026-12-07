@@ -9,13 +9,19 @@ import { CHILD_KEYS } from 'yuku/ast';
 import { moduleEdges, resolveSpecifier, ROOT, type Target } from './code-closure.ts';
 import { keyName, patternNames, rootName, type N } from './source/js.ts';
 
-interface Parsed {
+/** A top-level statement as the closure reads it: where it is and the names it reads. Its syntax tree is not kept. */
+interface Statement {
+	readonly start: number;
+	readonly end: number;
+	readonly references: readonly string[];
+}
+
+export interface Parsed {
 	readonly file: string;
 	readonly text: string;
 	readonly ok: boolean;
-	readonly body: readonly N[];
 	/** Top-level runtime binding to the statement that declares it. */
-	readonly decls: ReadonlyMap<string, N>;
+	readonly decls: ReadonlyMap<string, Statement>;
 	readonly imports: ReadonlyMap<string, { readonly target: Target; readonly imported: string }>;
 	readonly exports: ReadonlyMap<string, string>;
 	readonly reexports: ReadonlyMap<string, { readonly target: Target; readonly imported: string }>;
@@ -23,11 +29,11 @@ interface Parsed {
 	/** What loading the module loads: its runtime static imports, re-exports and side-effect imports. */
 	readonly loads: readonly Target[];
 	/** Top-level statements run at load for their effect (a constant's initializer counts once something reads the constant). */
-	readonly effects: readonly N[];
+	readonly effects: readonly Statement[];
 	/** Loads made from inside code (import(), require, new URL(…, import.meta.url), paths beside the module), by offset. */
 	readonly inner: readonly { readonly at: number; readonly target: Target; readonly read: boolean }[];
 	/** Declarations kept as load-time effects only because their initializer runs code. */
-	readonly declEffects: ReadonlySet<N>;
+	readonly declEffects: ReadonlySet<Statement>;
 	readonly unresolved: readonly { readonly at: number | undefined; readonly why: string }[];
 }
 
@@ -165,7 +171,24 @@ async function load(file: string): Promise<Parsed> {
 		}
 	}
 	const inner = found.edges.filter((e) => !e.typeOnly && !structural.has(offset(e.site))).map((e) => ({ at: offset(e.site), target: e.target, read: e.read === true }));
-	return { file, text, ok: Boolean(found.program), body, decls, imports, exports, reexports, stars, loads, effects, declEffects, inner, unresolved };
+	// Each statement read once, here: what the closure needs of it outlives the syntax tree, which is garbage once load returns.
+	const summaries = new Map<N, Statement>();
+	const summary = (stmt: N): Statement => summaries.get(stmt) ?? summaries.set(stmt, { start: stmt.start, end: stmt.end, references: [...references(stmt)] }).get(stmt)!;
+	return {
+		file,
+		text,
+		ok: Boolean(found.program),
+		decls: new Map([...decls].map(([name, stmt]) => [name, summary(stmt)])),
+		imports,
+		exports,
+		reexports,
+		stars,
+		loads,
+		effects: effects.map(summary),
+		declEffects: new Set([...declEffects].map(summary)),
+		inner,
+		unresolved,
+	};
 }
 
 async function filesIn(dir: string): Promise<string[]> {
@@ -204,9 +227,15 @@ const PARSED = /\.[cm]?[jt]sx?$/;
 // The key's own machinery: a cache that keys itself by its code reaches these, and they record nothing.
 const OPAQUE = new Set([fileURLToPath(import.meta.url), fileURLToPath(new URL('./code-closure.ts', import.meta.url))]);
 
-/** The declarations `entries` (a file and top-level names in it) can run, and the code every module they load runs at load. */
-export async function declarationClosure(entries: readonly { readonly file: string; readonly names: readonly string[] }[]): Promise<DeclarationClosure> {
-	const reached = new Map<string, Map<number, { node: N; name: string }>>();
+/** Files read for closures, each once: closures handed the same map share them. Hold it only while the files cannot change. */
+export type ParsedFiles = Map<string, Promise<Parsed>>;
+
+/**
+ * The declarations `entries` (a file and top-level names in it) can run, and the code every module they load runs at load.
+ * `parsed`: files already read by closures over the same tree, which this one reads from and adds to.
+ */
+export async function declarationClosure(entries: readonly { readonly file: string; readonly names: readonly string[] }[], parsed: ParsedFiles = new Map()): Promise<DeclarationClosure> {
+	const reached = new Map<string, Map<number, { node: Statement; name: string }>>();
 	const loaded = new Set<string>();
 	const whole = new Set<string>();
 	const raw = new Set<string>();
@@ -214,7 +243,6 @@ export async function declarationClosure(entries: readonly { readonly file: stri
 	const unresolved = new Set<string>();
 	const queue: (() => Promise<void>)[] = [];
 	const exportsSeen = new Set<string>();
-	const parsed = new Map<string, Promise<Parsed>>();
 	const parseFile = (file: string): Promise<Parsed> => {
 		let p = parsed.get(file);
 		if (!p) parsed.set(file, (p = load(file)));
@@ -259,10 +287,10 @@ export async function declarationClosure(entries: readonly { readonly file: stri
 	};
 	// A declaration run at load but read by nothing: its calls run, the files its paths name are not read until something reads it.
 	const unread = new Set<string>();
-	const reads = (mod: Parsed, stmt: N) => {
+	const reads = (mod: Parsed, stmt: Statement) => {
 		for (const e of mod.inner) if (e.read && e.at >= stmt.start && e.at < stmt.end) target(e.target, `${relative(ROOT, mod.file)}:${e.at}`, true);
 	};
-	const unit = (mod: Parsed, stmt: N, name: string, readsToo = true): void => {
+	const unit = (mod: Parsed, stmt: Statement, name: string, readsToo = true): void => {
 		const units = reached.get(mod.file) ?? reached.set(mod.file, new Map()).get(mod.file)!;
 		const id = `${mod.file}\0${stmt.start}`;
 		if (units.has(stmt.start)) {
@@ -270,7 +298,7 @@ export async function declarationClosure(entries: readonly { readonly file: stri
 			return;
 		}
 		units.set(stmt.start, { node: stmt, name });
-		for (const ref of references(stmt)) queue.push(() => local(mod.file, ref));
+		for (const ref of stmt.references) queue.push(() => local(mod.file, ref));
 		for (const u of mod.unresolved) if (u.at !== undefined && u.at >= stmt.start && u.at < stmt.end) unresolved.add(u.why);
 		for (const e of mod.inner) if (!e.read && e.at >= stmt.start && e.at < stmt.end) target(e.target, `${relative(ROOT, mod.file)}:${e.at}`);
 		if (readsToo) reads(mod, stmt);

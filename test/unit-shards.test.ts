@@ -1,17 +1,25 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { test } from 'node:test';
-import { modelled, pack, readList, shards, unitTestFiles, type ShardList } from '../scripts/unit-shards.ts';
+import { entryFile, modelled, pack, readList, shards, unitTestFiles, type ShardList } from '../scripts/unit-shards.ts';
 
 const list = readList();
 const files = unitTestFiles();
 const total = Math.max(...Object.values(list.files).map((e) => e.shard));
 const shardOf = (dealt: string[][]) => new Map(dealt.flatMap((s, i) => s.map((f) => [f, i + 1] as const)));
 
-test('every unit test file has an entry in scripts/unit-shards.json, and every entry is a file', () => {
+test('every unit test file has an entry file in scripts/unit-shards/, and every entry is a file', () => {
 	const dealt = shards(list, files, total);
 	const lightest = dealt.findIndex((s) => s.some((f) => !list.files[f])) + 1;
-	assert.deepEqual(files.filter((f) => !list.files[f]).map((f) => `${f}: add "${f}": {"shard":${lightest},"seconds":<its slowest time on CI>}`), []);
+	assert.deepEqual(files.filter((f) => !list.files[f]).map((f) => `${f}: add ${entryFile(f)} holding {"shard":${lightest},"seconds":<its slowest time on CI>}`), []);
 	assert.deepEqual(Object.keys(list.files).filter((f) => !files.includes(f)), []);
+});
+
+test('each entry is a file of its own, so two changes that add test files never edit the same file', () => {
+	assert.equal(existsSync('scripts/unit-shards.json'), false);
+	const entries = Object.keys(list.files).map(entryFile);
+	assert.equal(new Set(entries).size, entries.length);
+	assert.deepEqual(entries.filter((e) => !existsSync(e)), []);
 });
 
 test(`every shard runs files, and none is modelled past ${list.budgetSeconds} s from its files' slowest measured times`, () => {
