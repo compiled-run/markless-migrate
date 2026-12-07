@@ -650,30 +650,57 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 		// Marked buttons: a member is one a press marks chosen; another (a folder of the tree) is pressed again if it changed.
 		const markedGroups = new Map<number, Found[]>();
 		for (const m of found.filter((f) => f.role === 'marked')) (markedGroups.get(m.group!) ?? markedGroups.set(m.group!, []).get(m.group!)!).push(m);
-		for (const all of markedGroups.values()) {
+		// A press that unmounted and mounted again the buttons it holds (a tree's folder closed and opened again, as Radix
+		// Collapsible does) leaves those found before out of the page: every marked button is found again, by what it is and
+		// its place, and the groups take the new ones (finding again numbers every control afresh).
+		let ids = new Map<number, Found>();
+		const again = async (): Promise<void> => {
+			const held = [...markedGroups.values()].flat().map((m) => ids.get(m.id) ?? m);
+			if (!(await page.evaluate((list) => list.some((id) => !(window as unknown as { __mmToggles: Element[] }).__mmToggles[id]?.isConnected), held.map((m) => m.id)))) return;
+			const now = (await find(page)).filter((f) => f.role === 'marked');
+			const next = new Map<number, Found>();
+			for (const m of [...markedGroups.values()].flat()) {
+				const was = ids.get(m.id) ?? m;
+				const is = now.find((f) => f.sig === was.sig && f.nth === was.nth);
+				if (!is) continue;
+				next.set(m.id, is);
+				if (scripted.has(was.id)) scripted.add(is.id);
+			}
+			ids = next;
+		};
+		const current = (m: Found) => ids.get(m.id) ?? m;
+		for (const group of markedGroups.values()) {
+			await again();
+			const all = group.map(current);
 			if (all.every((m) => !m.visible)) for (const m of all) scripted.add(m.id);
 			else if (all.some((m) => !m.visible)) {
 				skipped.push(`${all[0]!.sig}#${all[0]!.nth}: a marked button of its group is not visible`);
 				continue;
 			}
 			const before = await Promise.all(all.map((m) => stateOf(page, m.id)));
-			const chosen = all[before.findIndex((st) => st.on)];
-			if (!chosen) continue;
-			const members = [chosen];
-			for (const [k, m] of all.entries()) {
-				if (m === chosen) continue;
-				if (await useSeen(page, m.id)) continue;
-				const now = await stateOf(page, m.id);
-				if (now.on && !(await stateOf(page, chosen.id)).on) {
+			const k0 = before.findIndex((st) => st.on);
+			if (k0 < 0) continue;
+			const members = [group[k0]!];
+			for (const [k, m] of group.entries()) {
+				if (k === k0) continue;
+				await again();
+				if (await useSeen(page, current(m).id)) continue;
+				const now = await stateOf(page, current(m).id);
+				if (now.on && !(await stateOf(page, current(group[k0]!).id)).on) {
 					members.push(m);
-					await useSeen(page, chosen.id);
-				} else if (!same(now, before[k]!)) await useSeen(page, m.id);
+					await useSeen(page, current(group[k0]!).id);
+				} else if (!same(now, before[k]!)) {
+					await useSeen(page, current(m).id);
+					await again();
+				}
 			}
+			await again();
+			const chosen = current(group[k0]!);
 			if (members.length < 2) {
 				skipped.push(`${chosen.sig}#${chosen.nth}: no other marked button of its group takes the mark when pressed`);
 				continue;
 			}
-			await chooseOne(members.sort((a, b) => a.id - b.id));
+			await chooseOne(members.map(current).sort((a, b) => a.id - b.id));
 		}
 	} finally {
 		await context.close().catch(() => {});
