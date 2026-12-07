@@ -19,19 +19,19 @@
 		},
 		"layout_survey": {
 			"version": 6,
-			"closure": "fQ9vsH0GFNd4q1NRiJkg01"
+			"closure": "MbB92QCX1uBWsx8i3SWA2D"
 		},
 		"controls": {
 			"version": 5,
-			"closure": "nAOa45gZ7VIhA3sQMme33j"
+			"closure": "viGov5BmYt7N9fop6n0MIX"
 		},
 		"journeys": {
-			"version": 5,
-			"closure": "nAOa45gZ7VIhA3sQMme33j"
+			"version": 6,
+			"closure": "viGov5BmYt7N9fop6n0MIX"
 		},
 		"replays": {
-			"version": 5,
-			"closure": "nAOa45gZ7VIhA3sQMme33j"
+			"version": 6,
+			"closure": "viGov5BmYt7N9fop6n0MIX"
 		},
 		"forced_states": {
 			"version": 3,
