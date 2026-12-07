@@ -257,6 +257,7 @@ export function writeCopies(root: Element, diff: ViewportDiff, desktopFrom: numb
 	if (!diff.desktop.length && !diff.phone.length) return undefined;
 	const media = copyMedia(desktopFrom);
 	for (const el of diff.desktop) setAttr(el, COPY_MEDIA, media.desktop);
+	const groups = radioGroups([root]);
 	const used = new Set<string>();
 	for (const el of walk(root)) if (attr(el, 'id')) used.add(attr(el, 'id')!);
 	const rename = new Map<string, string>();
@@ -273,6 +274,10 @@ export function writeCopies(root: Element, diff: ViewportDiff, desktopFrom: numb
 		const els = [...walk(node)];
 		for (const el of els) inCopy.add(el);
 		renameAuthorIds(els, rename);
+		for (const el of els) {
+			const own = phoneRadioName(el, groups, [node]);
+			if (own) setAttr(el, 'name', own);
+		}
 		setAttr(node, COPY_MEDIA, media.phone);
 		const kids = childrenOf(parent);
 		const at = before && before.parentNode === parent ? kids.indexOf(before) : -1;
@@ -280,6 +285,21 @@ export function writeCopies(root: Element, diff: ViewportDiff, desktopFrom: numb
 		kids.splice(at < 0 ? kids.length : at, 0, node);
 	}
 	return copyCss(desktopFrom);
+}
+
+const isRadio = (el: Element) => el.tagName === 'input' && attr(el, 'type')?.toLowerCase() === 'radio' && Boolean(attr(el, 'name'));
+
+export function radioGroups(tops: Iterable<Element>): Set<string> {
+	const out = new Set<string>();
+	for (const top of tops) for (const el of walk(top)) if (isRadio(el)) out.add(attr(el, 'name')!);
+	return out;
+}
+
+/** A phone radio's own name when the desktop side holds its group: radios of one name and form owner are one group. */
+export function phoneRadioName(el: Element, taken: ReadonlySet<string>, tops: readonly Element[]): string | undefined {
+	if (!isRadio(el) || !taken.has(attr(el, 'name')!)) return undefined;
+	for (let at: Element | undefined = el; at && 'tagName' in at; at = tops.includes(at) ? undefined : (at.parentNode as Element | undefined)) if (at.tagName === 'form') return undefined;
+	return `${attr(el, 'name')}-${phoneName}`;
 }
 
 /** Whether the phone's settled document holds a subtree the desktop one lacks: the routes whose breakpoint is learned. */

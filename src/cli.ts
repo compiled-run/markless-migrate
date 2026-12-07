@@ -23,7 +23,8 @@ import { AGENTS, detectAgents, findBinary, type HostEnv, type ServerCommand } fr
 import { applySetup, describeChanges, planSetup, undoSetup, writeUndo } from './agents/setup.ts';
 import { renderStatusPage } from './check/html.ts';
 import { openFile } from './check/open.ts';
-import { readAuthFile } from './check/auth.ts';
+import { readAuthFile, signIn } from './check/auth.ts';
+import type { Visitor } from './convert/capture-env.ts';
 import { bypassOptions } from './check/blocked.ts';
 import { DATA_DIR } from './check/data.ts';
 import { RECORDER, recorderEnv } from './check/recorder.ts';
@@ -102,6 +103,7 @@ const USAGE = `markless-migrate ${VERSION}
           kept: what the pages use of it is implemented in Markless. Only static assets (CSS, fonts,
           images, SVG, media) are copied byte for byte.
   convert --old <origin> [--source <path>] [--only <file of routes>] [--fallthrough <old deployment>] [--page-order-from <deployment>] [--no-reveal] [--concurrency <n>] [--capture-only] [--reuse] [--ledger fail|report|off] [--record-keys <file>]
+          [--auth <file> [--role <name>]] [--header <name:value>]... [--cookie <name=value>]... [--user-agent <ua>]
           Turn every planned HTML route into a Markless page in the current app: each page as a visitor's
           browser holds it once settled (loaded as check loads it), without the old framework's runtime;
           shared regions (header, sidebar, footer) as components; what controls reveal (menus, dialogs,
@@ -120,6 +122,9 @@ const USAGE = `markless-migrate ${VERSION}
           app's public/ is not copied again, and the server is kept, with only its list of pages written again.
           --record-keys takes each route's recording key from a JSON file of route to key (the pipeline's
           prepare made them) instead of requesting the old page again, so every job of one run keys a route alike.
+          --auth (the file plan and check read) signs in once as --role (or the file's only role) and captures every
+          page as that visitor, with each page plan reached as that role converted too; --header, --cookie and
+          --user-agent go with every capture and the sign-in, as for plan and check. Recordings are kept per role.
           With --source, the handler ledger runs after the pages are written (see ledger); --ledger report
           writes it without failing convert, --ledger off skips it.
   ledger --source <path> [--json]
@@ -828,6 +833,34 @@ async function setup(args: string[]): Promise<number> {
 	return 0;
 }
 
+/**
+ * Who convert visits the old site as: the auth file's role (`--role`, or its only role), signed in once from its storage
+ * state or login steps, and the --header, --cookie and --user-agent values, which also reach the sign-in.
+ */
+async function convertVisitor(old: string, values: { auth?: string; role?: string; header?: string[]; cookie?: string[]; 'user-agent'?: string }): Promise<Visitor | undefined> {
+	if (values.role && !values.auth) fail('--role names a role of the --auth file: pass --auth <file> too');
+	let bypass: ReturnType<typeof bypassOptions> = {};
+	try {
+		bypass = bypassOptions(values.header, values.cookie);
+	} catch (error) {
+		fail((error as Error).message);
+	}
+	const userAgent = values['user-agent'];
+	const plain = { ...bypass, ...(userAgent ? { userAgent } : {}) };
+	if (!values.auth) return Object.keys(plain).length ? plain : undefined;
+	const auth = await readAuthFile(values.auth).catch((error: Error) => fail(error.message));
+	const roles = Object.keys(auth.roles);
+	const role = values.role ?? (roles.length === 1 ? roles[0]! : fail(`--auth ${values.auth} names ${roles.length} roles (${roles.join(', ')}): pass --role <name>, the one convert visits the old site as`));
+	const spec = auth.roles[role] ?? fail(`--auth ${values.auth} has no role "${role}" (it has ${roles.join(', ')})`);
+	const browser = await chromium.launch();
+	try {
+		const storageState = await signIn(browser, defaultEnv(old, plain), 'old', role, spec, auth.dir).catch((error: Error) => fail(`signing in as ${role} on ${old}: ${error.message.split('\n')[0]}`));
+		return { role, storageState, ...plain };
+	} finally {
+		await browser.close();
+	}
+}
+
 async function run(args: string[], cwd: string): Promise<number> {
 	const { values } = parseArgs({
 		args,
@@ -1403,12 +1436,13 @@ async function main(argv: string[]): Promise<number> {
 			return ledger.failures.length ? 1 : 0;
 		}
 		case 'convert': {
-			const { values } = parseArgs({ args: rest, options: { old: { type: 'string' }, source: { type: 'string' }, only: { type: 'string' }, fallthrough: { type: 'string' }, 'page-order-from': { type: 'string' }, 'no-reveal': { type: 'boolean' }, concurrency: { type: 'string' }, 'capture-only': { type: 'boolean' }, reuse: { type: 'boolean' }, ledger: { type: 'string' }, 'record-keys': { type: 'string' } } });
+			const { values } = parseArgs({ args: rest, options: { old: { type: 'string' }, source: { type: 'string' }, only: { type: 'string' }, fallthrough: { type: 'string' }, 'page-order-from': { type: 'string' }, 'no-reveal': { type: 'boolean' }, concurrency: { type: 'string' }, 'capture-only': { type: 'boolean' }, reuse: { type: 'boolean' }, ledger: { type: 'string' }, 'record-keys': { type: 'string' }, auth: { type: 'string' }, role: { type: 'string' }, header: { type: 'string', multiple: true }, cookie: { type: 'string', multiple: true }, 'user-agent': { type: 'string' } } });
 			if (values.ledger && !['fail', 'report', 'off'].includes(values.ledger)) fail('--ledger is fail, report or off');
 			if (!values.old) fail('convert needs --old <origin>');
+			const visitor = await convertVisitor(values.old, values);
 			const recordKeys = values['record-keys'] ? new Map(Object.entries(JSON.parse(await readFile(resolve(values['record-keys']), 'utf8')) as Record<string, string>)) : undefined;
 			const only = values.only ? (await readFile(resolve(values.only), 'utf8')).split('\n').map((l) => l.trim()).filter(Boolean) : undefined;
-			const report = await convert({ old: values.old, app: cwd, ...(values.source ? { source: resolve(values.source) } : {}), ...(only ? { only } : {}), ...(values.fallthrough ? { fallthrough: values.fallthrough } : {}), ...(values['page-order-from'] ? { pageOrderFrom: values['page-order-from'] } : {}), reveal: !values['no-reveal'], ...(values.concurrency ? { concurrency: Number(values.concurrency) } : {}), ...(values['capture-only'] ? { captureOnly: true } : {}), ...(values.reuse ? { reuse: true } : {}), ...(recordKeys ? { recordKeys } : {}), log: (line) => out(`${line}\n`) });
+			const report = await convert({ old: values.old, app: cwd, ...(values.source ? { source: resolve(values.source) } : {}), ...(only ? { only } : {}), ...(values.fallthrough ? { fallthrough: values.fallthrough } : {}), ...(values['page-order-from'] ? { pageOrderFrom: values['page-order-from'] } : {}), reveal: !values['no-reveal'], ...(values.concurrency ? { concurrency: Number(values.concurrency) } : {}), ...(values['capture-only'] ? { captureOnly: true } : {}), ...(values.reuse ? { reuse: true } : {}), ...(recordKeys ? { recordKeys } : {}), ...(visitor ? { visitor } : {}), log: (line) => out(`${line}\n`) });
 			if (values['capture-only']) {
 				// A page whose capture failed keeps no recording: the convert after this records it again, and fails if it fails there.
 				for (const f of report.unconverted) out(`not captured ${f.route}: ${f.reason}\n`);

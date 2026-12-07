@@ -84,6 +84,11 @@ export interface CapturedState {
 	readonly valueNotes?: readonly string[];
 	/** The old page keeps it in the browser: a reload with its local storage and cookies shows it, a load without them does not. */
 	readonly saved?: true;
+	/**
+	 * When the old page keeps only some of what it changed (a tip it hides for good, an Undo button it enables for the visit),
+	 * the indexes into `dependents` a reload with storage restores; `saved` is then absent. Never present with every index.
+	 */
+	readonly savedDependents?: readonly number[];
 	/** The declaration it is a variant of, as declared (`DeclaredState['variant']`). */
 	readonly variant?: DeclaredState['variant'];
 }
@@ -328,17 +333,17 @@ async function atBodyEnd(page: Page, removed: readonly Removed[]): Promise<numbe
 }
 
 /**
- * Whether the old page keeps a state it reached in the browser past the visit: reloaded with its local storage and cookies, more of
- * the page shows what the state changed than on a load without them, for every element it changed, and less of what it removed
- * from the end of the body.
+ * Which of the elements a state changed the old page keeps in the browser past the visit (indexes into `dependents`), and
+ * whether what it removed from the end of the body stays away: reloaded with its local storage and cookies, more of the page
+ * shows what the state changed on that element than on a load without them, and less of what it removed.
  */
-async function keptInBrowser(page: Page, url: string, dependents: readonly Dependent[], removed: readonly Removed[] = []): Promise<boolean> {
+async function keptInBrowser(page: Page, url: string, dependents: readonly Dependent[], removed: readonly Removed[] = []): Promise<{ restored: number[]; removedKept: boolean }> {
 	// An element whose attributes alone the state changed (a page the dismissed dialog marked hidden) is read by them alone:
 	// what it holds may differ on a return visit for reasons of its own.
 	const changed = dependents
 		.filter((d) => !d.inside && !d.inLayer && JSON.stringify(d.states.on) !== JSON.stringify(d.states.off))
 		.map((d) => ({ sig: d.sig, state: d.states.on!, attrs: d.states.on!.inner === d.states.off?.inner && !d.states.on!.held && !d.states.off?.held }));
-	if ((!changed.length && !removed.length) || changed.length !== dependents.length) return false;
+	if ((!changed.length && !removed.length) || changed.length !== dependents.length) return { restored: [], removedKept: false };
 	const settle = async () => {
 		await loadPage(page, url);
 		await page.waitForTimeout(300);
@@ -357,11 +362,11 @@ async function keptInBrowser(page: Page, url: string, dependents: readonly Depen
 	await settle();
 	const fresh = await showing(page, changed);
 	const freshEnd = await atBodyEnd(page, removed);
-	return kept.every((n, i) => n > fresh[i]!) && keptEnd.every((n, i) => n < freshEnd[i]!);
+	return { restored: kept.flatMap((n, i) => (n > fresh[i]! ? [i] : [])), removedKept: removed.length > 0 && keptEnd.every((n, i) => n < freshEnd[i]!) };
 }
 
 // The declarations are part of the key: a state declared anew is captured anew.
-const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:5:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
+const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:6:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
 
 /** The viewport a declared state is replayed at. */
 export const viewportOf = (state: Pick<DeclaredState, 'viewport'>): Viewport => VIEWPORTS.find((v) => v.name === state.viewport) ?? VIEWPORTS.find((v) => !v.isMobile)!;
@@ -428,8 +433,12 @@ async function captureState(browser: Browser, origin: string, route: string, sta
 		const removed = !after && !opened ? await removedFromBody(page) : [];
 		for (const w of newWords(atLoad, await documentWords(page))) reached.add(w);
 		// Only a state reached from the page as loaded, changing elements in place, and one at a time (no variants), can be told apart on a reload.
-		const saved = !refining && !after && !opened && !layers.length && !state.variant && (await keptInBrowser(page, new URL(route, origin).href, dependents, removed));
-		return { name: state.name, dependents, layers, ...(removed.length ? { removed } : {}), ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}), ...(state.variant ? { variant: state.variant } : {}), ...(saved ? { saved: true as const } : {}) };
+		// Each element is judged on its own: a state can keep one thing (a tip hidden for good) and not another (an Undo enabled for the visit).
+		// What it removed from the end of the body belongs to the whole state: it is kept only when the state is kept whole.
+		const { restored, removedKept } = !refining && !after && !opened && !layers.length && !state.variant ? await keptInBrowser(page, new URL(route, origin).href, dependents, removed) : { restored: [], removedKept: false };
+		const saved = restored.length === dependents.length && (removed.length ? removedKept : restored.length > 0);
+		const partly = restored.length > 0 && !saved;
+		return { name: state.name, dependents, layers, ...(removed.length ? { removed } : {}), ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}), ...(state.variant ? { variant: state.variant } : {}), ...(saved ? { saved: true as const } : {}), ...(partly ? { savedDependents: restored } : {}) };
 	} finally {
 		await context.close().catch(() => {});
 	}

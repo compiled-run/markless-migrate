@@ -367,6 +367,53 @@ test("an outside press closes an open Radix sheet while the tooltip its opening 
 	await page.close();
 });
 
+test("a Radix dialog whose trigger says it is not modal (data-mm-modal=\"false\") leaves the page live: a press outside counts and closes it, the input pressed keeps focus, and it opens modal again once the attribute goes", async () => {
+	const page = await open(
+		`<main style="padding:40px"><button data-slot="dialog-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="dlg" data-state="closed" data-mm-modal="false">open</button>
+		<button id="count" type="button" onclick="this.textContent = String(Number(this.textContent) + 1)">0</button><input placeholder="name"></main>
+		<div data-mm-layer="dlg" hidden data-slot="dialog-overlay" data-state="closed" style="position:fixed;inset:0"></div>
+		<div data-mm-layer="dlg" hidden role="dialog" id="dlg" data-slot="dialog-content" data-state="closed" tabindex="-1" style="position:fixed;right:0;top:0;width:300px;height:200px;pointer-events: auto;"><h2>title</h2><button data-slot="dialog-close" type="button">close</button></div>`,
+		['radix/dialog'],
+	);
+	const state = () => page.locator('#dlg').getAttribute('data-state');
+	const closed = () => page.waitForFunction(() => document.querySelector('#dlg')?.getAttribute('data-state') === 'closed', undefined, { timeout: 2000 });
+	await page.getByText('open').click();
+	assert.equal(await state(), 'open');
+	assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'close');
+	assert.equal(await page.evaluate(() => document.body.style.pointerEvents), '', 'a non-modal dialog leaves the page its presses');
+	assert.equal(await page.locator('[data-slot="dialog-overlay"]').evaluate((el) => (el as HTMLElement).hidden), true, 'and renders no overlay');
+	assert.equal(await page.locator('main').getAttribute('aria-hidden'), null, 'nor hides the page from assistive technology');
+	await page.waitForTimeout(50);
+	await page.locator('#count').click();
+	await closed();
+	assert.equal(await page.locator('#count').textContent(), '1', 'the press outside reaches the button');
+	await page.getByText('open').click();
+	await page.waitForTimeout(50);
+	await page.getByPlaceholder('name').click();
+	await closed();
+	await page.waitForTimeout(50);
+	assert.equal(await page.evaluate(() => (document.activeElement as HTMLInputElement | null)?.placeholder), 'name', 'focus stays where the outside press put it');
+	await page.getByText('open').click();
+	await page.waitForTimeout(50);
+	await page.getByText('open').click();
+	await closed();
+	assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'open', 'the trigger toggles it closed');
+	await page.getByText('open').click();
+	await page.waitForTimeout(50);
+	await page.keyboard.press('Shift+Tab');
+	await page.keyboard.press('Shift+Tab');
+	assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'close', 'focus still loops inside it');
+	await page.keyboard.press('Escape');
+	await closed();
+	await page.locator('[data-slot="dialog-trigger"]').evaluate((el) => el.removeAttribute('data-mm-modal'));
+	await page.getByText('open').click();
+	assert.equal(await page.evaluate(() => document.body.style.pointerEvents), 'none', 'modal again: the page takes no presses');
+	assert.equal(await page.locator('[data-slot="dialog-overlay"]').getAttribute('data-state'), 'open');
+	await page.keyboard.press('Escape');
+	await closed();
+	await page.close();
+});
+
 // The site's Document as convert writes it for ui.shadcn.com: next-themes' options and the toggle controls.json names.
 const EARLY_THEME = `<script>${earlyThemeScript({ attribute: 'class', storageKey: 'theme', defaultTheme: 'system', themes: ['light', 'dark'], enableSystem: true, enableColorScheme: true, disableTransitionOnChange: true }, { name: 'Toggle theme', key: 'd' })}</script>`;
 const themeFlips = (page: Page) => page.evaluate(() => (window as unknown as { flips?: number }).flips ?? 0);

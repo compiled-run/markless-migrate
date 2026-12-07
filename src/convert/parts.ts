@@ -3,11 +3,13 @@ import { readFileSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { attr, childrenOf, elementChildren, walk, type Element } from './dom.ts';
+import { attr, childrenOf, elementChildren, isElement, walk, type Element } from './dom.ts';
 import type { Binding } from './tsrx.ts';
 import { APPLE_KEY, CTRL_KEYS } from '../../parts/docsearch.ts';
 import { LAYER_OPEN_ATTRIBUTE, LAYER_OPEN_EVENT } from '../../parts/open-state.ts';
+import { GIVEN_ATTRIBUTE, SERVER_INVALID_ATTRIBUTE } from '../../parts/radix/form.ts';
 import { SLIDER_VALUE_EVENT } from '../../parts/slider.ts';
+import { unwrap, type N } from '../source/js.ts';
 import { PART_MARK } from './compositions.ts';
 import type { PartResolver, PartUsage } from './usage.ts';
 
@@ -72,6 +74,10 @@ export interface Port {
 	 * (`export`), known by the library's own markup contract, marked as `part` for the port.
 	 */
 	readonly bare?: readonly { readonly export: string; readonly part: string; readonly locate: (el: Element) => boolean }[];
+	/** Exports that render their children alone, with no element of their own (a toast Provider). */
+	readonly fragments?: readonly string[];
+	/** Exports whose element sits inside markup the library renders around it, which the page shows in its place (a toast Viewport's region). */
+	readonly wrapped?: readonly string[];
 }
 
 export interface QwikContextProps {
@@ -95,7 +101,12 @@ function beforeBaseInput(el: Element): boolean {
 }
 const base = (el: Element) => el.attrs.some((a) => a.name.startsWith('data-base-ui')) || /^base-ui-/.test(idOf(el)) || beforeBaseInput(el);
 // Radix writes data-state on its parts (a closed tooltip's trigger carries nothing else); Base UI, cmdk and React Aria never do.
-const radix = (el: Element) => /^radix-/.test(generated.get(el) ?? '') || el.attrs.some((a) => a.name.startsWith('data-radix-') || a.name === 'data-state' || ((a.name === 'id' || a.name === 'aria-controls') && a.value.startsWith('radix-')));
+const radix = (el: Element) => /^radix-/.test(generated.get(el) ?? '') || el.attrs.some((a) => a.name.startsWith('data-radix-') || a.name === 'data-state' || ((a.name === 'id' || a.name === 'aria-controls') && a.value.startsWith('radix-'))) || radixToastList(el);
+// Radix's toast viewport writes nothing of its own on its list: it is the focusable list in the focusable region it renders.
+function radixToastList(el: Element): boolean {
+	const parent = el.parentNode;
+	return el.tagName === 'ol' && attr(el, 'tabindex') === '-1' && !!parent && isElement(parent) && attr(parent, 'role') === 'region' && attr(parent, 'tabindex') === '-1';
+}
 
 // Base UI's ScrollArea writes its generated id only as data-id, on the viewport and scrollbars.
 const ids = (el: Element) => [generated.get(el) ?? '', ...el.attrs.filter((a) => a.name === 'id' || a.name === 'data-id' || a.name.startsWith('aria-')).map((a) => a.value)].join(' ');
@@ -159,6 +170,7 @@ export const PORTS: readonly Port[] = [
 	// recharts' tooltips and active points are Markless state (convert's ChartPlan); the part follows the pointer and keys.
 	{ module: 'recharts', library: 'recharts', exports: ['Tooltip'], events: ['pointerover', 'focusin', 'focusout', 'keydown'], locate: () => false, needs: ['recharts-motion', 'recharts-layout', 'clock'] },
 	// Radix NavigationMenu: each trigger's viewport and content are rendered beside the list (convert's companions).
+	{ module: 'radix/toast', library: 'radix-ui', exports: ['Toast.Provider', 'Toast.Viewport', 'Toast.Root', 'Toast.Title', 'Toast.Description', 'Toast.Action', 'Toast.Close'], events: ['keydown', 'focusin'], fragments: ['Toast.Provider'], wrapped: ['Toast.Viewport'], locate: (el) => radix(el), bare: [{ export: 'Toast.Viewport', part: 'toast-viewport', locate: radixToastList }] },
 	{ module: 'radix/navigation-menu', library: 'radix-ui', needs: [], exports: ['NavigationMenu.Root', 'NavigationMenu.List', 'NavigationMenu.Item', 'NavigationMenu.Trigger', 'NavigationMenu.Content', 'NavigationMenu.Link', 'NavigationMenu.Viewport', 'NavigationMenu.Indicator'], events: ['click', 'pointerover', 'pointerout', 'keydown', 'focusin'], locate: (el) => radix(el) },
 	// Radix ScrollArea: the scrollbars it mounts on hover are rendered hidden in the area (convert's companions).
 	{ module: 'radix/scroll-area', library: 'radix-ui', needs: [], exports: ['ScrollArea.Root', 'ScrollArea.Viewport', 'ScrollArea.Scrollbar', 'ScrollArea.ScrollAreaScrollbar', 'ScrollArea.Thumb', 'ScrollArea.ScrollAreaThumb', 'ScrollArea.Corner'], events: ['pointerover', 'pointerdown'], locate: (el) => radix(el) || attr(el, 'data-slot') === 'scroll-area' },
@@ -320,6 +332,8 @@ const CONFIG_PROPS: readonly { readonly library: string; readonly export: string
 	// Menubar.Root hands dir to its RovingFocusGroup and menus, and writes none of it on the bar.
 	{ library: 'radix-ui', export: 'Menubar.Root', prop: 'dir', attribute: 'data-mm-dir' },
 	{ library: 'radix-ui', export: 'Menubar.Root', prop: 'loop', attribute: 'data-mm-loop' },
+	{ library: 'radix-ui', export: 'Form.Field', prop: 'serverInvalid', attribute: SERVER_INVALID_ATTRIBUTE },
+	{ library: 'radix-ui', export: 'Dialog.Root', prop: 'modal', attribute: 'data-mm-modal', on: 'Dialog.Trigger' },
 ];
 
 /** Where a port reads a part's config prop: the attribute, and the export whose element has it when the part renders none. */
@@ -327,10 +341,67 @@ export function configAttribute(library: string, exportName: string, prop: strin
 	return CONFIG_PROPS.find((c) => c.library === library && c.export === exportName && c.prop === prop);
 }
 
+// DOM event props a part hands its element's handler as React fires them (`passes`), beyond the pointer and key events
+// every part does, and the library callbacks it runs after the app's handler of an event (`after`): Radix's Form.Root
+// clears the server errors after each submit, cancelled or not, and after a reset no handler cancelled.
+const PART_EVENT_PROPS: readonly { readonly library: string; readonly export: string; readonly passes: readonly string[]; readonly after?: Readonly<Record<string, Readonly<Record<string, 'always' | 'unless cancelled'>>>> }[] = [
+	{ library: 'radix-ui', export: 'Form.Root', passes: ['onSubmit', 'onReset', 'onInvalid'], after: { onClearServerErrors: { onSubmit: 'always', onReset: 'unless cancelled' } } },
+];
+const eventProps = (library: string, exportName: string) => PART_EVENT_PROPS.find((e) => e.library === library && e.export === exportName);
+
+/** Whether a part hands a DOM event prop to its element's handler as React fires it. */
+export const passedEvent = (library: string, exportName: string, prop: string): boolean => eventProps(library, exportName)?.passes.includes(prop) ?? false;
+
+/** The DOM events after whose handler a part runs a library callback prop, and whether it runs on a cancelled one. */
+export const callbackEvents = (library: string, exportName: string, prop: string): Readonly<Record<string, 'always' | 'unless cancelled'>> | undefined => eventProps(library, exportName)?.after?.[prop];
+
+// Children a part's port renders itself (none on the page at load); what the app gives them is the parent's `attribute`.
+const RENDERED_CHILDREN: readonly { readonly library: string; readonly export: string; readonly child: string; readonly props: readonly string[]; readonly attribute: string }[] = [
+	{ library: 'radix-ui', export: 'Form.Field', child: 'Form.Message', props: ['forceMatch'], attribute: GIVEN_ATTRIBUTE },
+];
+
+/** The children a part's port renders itself, if it renders any. */
+export const renderedChildren = (library: string, exportName: string) => RENDERED_CHILDREN.find((r) => r.library === library && r.export === exportName);
+
+/** A JSX child as an element it renders: itself, or the element a `{cond && <X/>}` or `{cond ? <X/> : null}` renders under its condition. */
+export function conditionalElement(c: N): { readonly el: N; readonly when?: N } | undefined {
+	if (c.type === 'JSXElement') return { el: c };
+	const e = c.type === 'JSXExpressionContainer' ? unwrap(c.expression) : undefined;
+	const nothing = (n: N | undefined) => !n || (n.type === 'Literal' && (n.value === null || n.value === false)) || (n.type === 'Identifier' && n.name === 'undefined');
+	if (e?.type === 'LogicalExpression' && e.operator === '&&' && unwrap(e.right)?.type === 'JSXElement') return { el: unwrap(e.right)!, when: e.left };
+	if (e?.type === 'ConditionalExpression' && unwrap(e.consequent)?.type === 'JSXElement' && nothing(unwrap(e.alternate))) return { el: unwrap(e.consequent)!, when: e.test };
+	return undefined;
+}
+
+/** The children a port renders (`isChild`) in source order, each with its index among `values` of its condition, then of each of `props` given as an expression. */
+export function givenTo(children: readonly N[], isChild: (el: N) => boolean, props: readonly string[]): { items: { child: N; el: N; when?: number; props: Readonly<Record<string, number>> }[]; values: N[] } {
+	const items: { child: N; el: N; when?: number; props: Record<string, number> }[] = [];
+	const values: N[] = [];
+	for (const child of children) {
+		const found = conditionalElement(child);
+		if (!found || !isChild(found.el)) continue;
+		const item: { child: N; el: N; when?: number; props: Record<string, number> } = { child, el: found.el, props: {} };
+		if (found.when) item.when = values.push(found.when) - 1;
+		for (const prop of props) {
+			const a = (found.el.openingElement.attributes as N[]).find((x) => x.type === 'JSXAttribute' && x.name.type === 'JSXIdentifier' && x.name.name === prop);
+			const v = a?.value?.type === 'JSXExpressionContainer' ? unwrap(a.value.expression) : undefined;
+			if (v && !(v.type === 'Literal' && typeof v.value === 'boolean')) item.props[prop] = values.push(v) - 1;
+		}
+		items.push(item);
+	}
+	return { items, values };
+}
+
 /** How a port follows a controlled prop of a part that renders no element from the app's state, if it does. */
 export function followedProp(library: string, exportName: string, prop: string): { readonly attribute: string; readonly event: string } | undefined {
 	return PORTS.find((p) => p.library === library && p.follows?.roots.includes(exportName) && p.follows.props[prop])?.follows!.props[prop];
 }
+
+/** Whether a part renders its children alone, with no element of its own. */
+export const rendersChildren = (library: string, exportName: string): boolean => PORTS.some((p) => p.library === library && p.fragments?.includes(exportName));
+
+/** Whether a part's element is inside markup its library renders around it, so the page shows another element in its place. */
+export const wrappedPart = (library: string, exportName: string): boolean => PORTS.some((p) => p.library === library && p.wrapped?.includes(exportName));
 
 /** Whether a part is a Root a port follows, which renders no element of its own. */
 export const followsAny = (library: string, exportName: string): boolean => PORTS.some((p) => p.library === library && p.follows?.roots.includes(exportName));
