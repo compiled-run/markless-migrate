@@ -77,7 +77,7 @@ jobs:
       # With the five short e2e jobs, one pull request holds at most 11 of the org's 60 runners, for about 15 minutes.
       max-parallel: 5
       matrix:
-        # Each file's shard is its entry in scripts/unit-shards.json (docs/ci-process.md, "Unit shards"); the count here is the list's.
+        # Each file's shard is its entry file in scripts/unit-shards/ (docs/ci-process.md, "Unit shards"); the count here is the entries'.
         shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
@@ -97,7 +97,9 @@ jobs:
         include:
           # Suites of 0 to 4 minutes share a runner, one file after another, instead of each paying its own setup.
           - { suite: quick, files: convert-compiles dev-builds markless-site proxy waste responsiveness nav-parity layout-owners }
-          - { suite: pages, files: motion scroll-and-dialogs page-load radix-dialog-port embeds original-dataset }
+          # Two halves of about 15 min each (run 47607824532: page load 688 s, the dataset 390 s, motion 308 s, embeds 228 s).
+          - { suite: pages, files: page-load radix-dialog-port scroll-and-dialogs }
+          - { suite: pages-2, files: original-dataset motion embeds }
           - { suite: networks, files: slow-network late-fonts busy-cpu state-engines, browsers: chromium firefox webkit }
           - { suite: shadcn, files: shadcn-typeset shadcn-create judge-offline, browsers: chromium webkit }
           - { suite: parity, files: control-parity touch, browsers: chromium webkit }
@@ -198,14 +200,22 @@ jobs:
     needs: changes
     if: github.event_name != 'pull_request' && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-24.04
-    # Corpus shard 1 holds "the original against itself", every micro-site page in one check: 35 to 40 min on main before
-    # phone taps; with them the other corpus shards ran 14 to 22 min where they had run 11 to 16, and shard 1 passed 45.
+    # "The original against itself" is dealt over the four corpus shards a quarter of the pages each: in one check it held
+    # shard 1 at 39 to 46 min while the others ran 13 to 18.
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 5
+      # These run only in the merge queue and on main. Eight at once, the longest listed first, end within about 30 min of
+      # the queue run's start (at 5, corpus waited about 40 min for a runner and the run took 78; runs of 2026-12-03 to 05).
+      max-parallel: 8
       matrix:
         include:
+          # The owner's hand-found shadcn bugs, each put back into a micro-site page: check must report every one.
+          - { suite: corpus, shard: 1/4, browsers: chromium webkit }
+          - { suite: corpus, shard: 2/4, browsers: chromium webkit }
+          - { suite: corpus, shard: 3/4, browsers: chromium webkit }
+          - { suite: corpus, shard: 4/4, browsers: chromium webkit }
+          - { suite: vite-site, shard: 4/4 }
           - { suite: next-app, shard: 1/6 }
           - { suite: next-app, shard: 2/6 }
           - { suite: next-app, shard: 3/6 }
@@ -215,12 +225,6 @@ jobs:
           - { suite: vite-site, shard: 1/4 }
           - { suite: vite-site, shard: 2/4 }
           - { suite: vite-site, shard: 3/4 }
-          - { suite: vite-site, shard: 4/4 }
-          # The owner's hand-found shadcn bugs, each put back into a micro-site page: check must report every one.
-          - { suite: corpus, shard: 1/4, browsers: chromium webkit }
-          - { suite: corpus, shard: 2/4, browsers: chromium webkit }
-          - { suite: corpus, shard: 3/4, browsers: chromium webkit }
-          - { suite: corpus, shard: 4/4, browsers: chromium webkit }
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup

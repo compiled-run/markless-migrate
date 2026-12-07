@@ -1,13 +1,17 @@
-// The unit job's shards, by name in unit-shards.json: `run <k>/<n>` runs shard k's test files, longest first, LANES at a time,
-// then prints each file's time; `pack <n>` deals every listed file afresh by its seconds and rewrites the list (it moves files:
-// a deliberate rebalance only). A file's shard is its own entry, so adding, renaming or removing a file never moves another.
-import { globSync, readFileSync, writeFileSync } from 'node:fs';
+// The unit job's shards, one entry file per test file in unit-shards/ (`test/a.test.ts` is `unit-shards/test/a.test.ts.json`),
+// the budget in unit-shards/budget.json: `run <k>/<n>` runs shard k's test files, longest first, LANES at a time, then prints
+// each file's time; `pack <n>` deals every file afresh by its seconds and rewrites the entries (it moves files: a deliberate
+// rebalance only). A file's shard is its own entry file, so adding, renaming or removing a file never moves or edits another.
+import { globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { run } from 'node:test';
 import { spec } from 'node:test/reporters';
 
 /** Files one shard runs at once: node's default on the 4-CPU ubuntu-24.04 runner (its CPUs less one), the times were measured at. */
 export const LANES = 3;
-const LIST = new URL('unit-shards.json', import.meta.url);
+const DIR = new URL('unit-shards/', import.meta.url);
+const BUDGET = new URL('budget.json', DIR);
+/** Where a test file's entry is kept. */
+export const entryFile = (file: string): string => `scripts/unit-shards/${file}.json`;
 
 export interface Entry {
 	readonly shard: number;
@@ -22,7 +26,11 @@ export interface ShardList {
 }
 
 export const unitTestFiles = (): string[] => globSync('test/*.test.ts', { cwd: new URL('..', import.meta.url) }).sort();
-export const readList = (): ShardList => JSON.parse(readFileSync(LIST, 'utf8')) as ShardList;
+export const readList = (): ShardList => ({
+	budgetSeconds: (JSON.parse(readFileSync(BUDGET, 'utf8')) as { budgetSeconds: number }).budgetSeconds,
+	files: Object.fromEntries(entryFiles().map((f) => [f.slice(0, -'.json'.length), JSON.parse(readFileSync(new URL(f, DIR), 'utf8')) as Entry])),
+});
+const entryFiles = (): string[] => globSync('test/*.json', { cwd: DIR }).sort();
 
 /** How long files of these seconds take when run longest first, each starting as soon as one of `lanes` frees. */
 export function modelled(seconds: readonly number[], lanes = LANES): number {
@@ -56,8 +64,10 @@ export function pack(seconds: Readonly<Record<string, number>>, n: number): Reco
 }
 
 const write = (list: ShardList) => {
-	const rows = Object.keys(list.files).sort().map((f) => `\t\t${JSON.stringify(f)}: ${JSON.stringify(list.files[f])}`);
-	writeFileSync(LIST, `{\n\t"budgetSeconds": ${list.budgetSeconds},\n\t"files": {\n${rows.join(',\n')}\n\t}\n}\n`);
+	for (const f of entryFiles()) if (!list.files[f.slice(0, -'.json'.length)]) rmSync(new URL(f, DIR));
+	mkdirSync(new URL('test/', DIR), { recursive: true });
+	writeFileSync(BUDGET, `${JSON.stringify({ budgetSeconds: list.budgetSeconds })}\n`);
+	for (const [f, e] of Object.entries(list.files)) writeFileSync(new URL(`${f}.json`, DIR), `${JSON.stringify(e)}\n`);
 };
 
 async function main(): Promise<void> {
@@ -66,7 +76,7 @@ async function main(): Promise<void> {
 	const total = Math.max(...Object.values(list.files).map((e) => e.shard));
 	if (command === 'run' && arg && /^\d+\/\d+$/.test(arg)) {
 		const [k, n] = arg.split('/').map(Number) as [number, number];
-		if (n !== total || k < 1 || k > n) throw new Error(`unit-shards.json deals ${total} shards; asked for ${arg}`);
+		if (n !== total || k < 1 || k > n) throw new Error(`scripts/unit-shards/ deals ${total} shards; asked for ${arg}`);
 		const files = shards(list, unitTestFiles(), n)[k - 1]!;
 		const took = new Map<string, number>();
 		const stream = run({ files, concurrency: LANES, timeout: 600_000 });

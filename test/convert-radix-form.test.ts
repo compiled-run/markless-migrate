@@ -70,26 +70,28 @@ const PAGE = `<div id="storybook-root"><form data-slot="form"><div data-slot="fo
 const pageRoot = () => elementChildren(parseFragment(PAGE) as unknown as Element)[0]!;
 const emit = (html: string) => emitChildren(parseFragment(html) as unknown as Element);
 
-test('the source gives each Form.Field its messages in order: built-in matches, custom matchers, and what renders only from page state', () => {
+test('the source gives each Form.Field its messages in order: built-in matches, custom matchers, and what the page state gives them', () => {
 	const [form] = radixForms('src/form.tsx', SOURCE);
 	assert.ok(form);
 	assert.deepEqual(form.fields.map((f) => f.name), ['name', 'email', 'pin', 'secret', 'asyncSecret', 'country']);
 	const name = form.fields[0]!;
 	assert.deepEqual(name.children.map((c) => c.kind), ['label', 'control', 'message', 'message']);
 	const messages = form.fields.flatMap((f) => f.children.flatMap((c) => (c.kind === 'message' ? [c] : [])));
-	assert.deepEqual(messages.map((m) => m.match), ['valueMissing', 'valid', 'typeMismatch', 'patternMismatch', 0, 1, 'patternMismatch']);
+	assert.deepEqual(messages.map((m) => m.match), ['valueMissing', 'valid', 'typeMismatch', undefined, 'patternMismatch', 0, 1, 'patternMismatch']);
 	assert.deepEqual(messages.map((m) => `${m.attrs}|${m.text}`), [
 		' data-slot="form-message"|This value is missing',
 		' data-slot="form-message"|valid!',
 		' data-slot="form-message"|This value does not match the required type',
+		' data-slot="form-message"|Email is actually required server side!',
 		' data-slot="form-message"|This value does not match the required pattern',
 		' data-slot="form-message"|This value is not valid',
 		' data-slot="form-message"|This value is not valid',
 		' data-slot="form-message"|Country should be "France" or "Spain"',
 	]);
-	// The server message renders only while the story's own state says so: nothing at load, and nothing the port shows.
-	assert.deepEqual(form.fields[1]!.children.map((c) => c.kind), ['label', 'control', 'message', 'dynamic']);
-	assert.ok(form.notes.some((n) => /pin.*forceMatch/.test(n)), form.notes.join('\n'));
+	// The server message renders while the story's own state says so, and the pin's pattern message also when its forceMatch does.
+	assert.deepEqual(form.fields[1]!.children.map((c) => c.kind), ['label', 'control', 'message', 'message']);
+	assert.deepEqual(messages.map((m) => [m.when, m.force]), [[undefined, undefined], [undefined, undefined], [undefined, undefined], [0, undefined], [undefined, 0], [undefined, undefined], [undefined, undefined], [undefined, undefined]]);
+	assert.deepEqual(form.notes, []);
 	// The custom matchers are the source's functions, with the module function they call.
 	assert.match(form.matchers!, /export const matchers = \[\(value\) => value !== 'shush', async \(value\) => \{/);
 	assert.match(form.matchers!, /async function wait\(ms: number\)/);
@@ -103,15 +105,18 @@ test("the page form gets each message as an arm where Radix renders it, and each
 	const out = emitElement(root, { bind: (el) => plan.bind(el), declarations });
 	const key = /data-mm-rf="(rf_[0-9a-f]+)"/.exec(out)?.[1];
 	assert.ok(key, out);
-	assert.deepEqual(declarations, ['let rf0 = state({"s":{},"d":{},"v":{},"i":{}});']);
+	assert.deepEqual(declarations, ['let rf0 = state({"s":{},"d":{},"v":{},"i":{},"a":{}});']);
 	assert.match(out, /<form data-slot="form" data-mm-rf="rf_[0-9a-f]+" onVisible=\{\(\) => mount\("data-mm-rf"\)\} onMmradixform=\{\(event\) => \(rf0 = \(event as CustomEvent\)\.detail\)\}>/);
 	const flags = (f: string) => `data-valid=\\{rf0\\.v\\["${f}"\\]\\} data-invalid=\\{rf0\\.i\\["${f}"\\]\\}`;
-	assert.match(out, new RegExp(`<div data-slot="form-field" ${flags('name')}><label data-slot="form-label" for="radix-_r_0_" ${flags('name')}>Name \\(required\\)</label><input title="" data-slot="form-control" required id="radix-_r_0_" type="text" name="name" ${flags('name')} aria-describedby=\\{rf0\\.d\\["name"\\]\\} data-mm-rf-control="" />@if \\(rf0\\.s\\[0\\]\\) \\{ <span id="radix-rf0m0" data-slot="form-message">This value is missing</span> \\}@if \\(rf0\\.s\\[1\\]\\) \\{ <span id="radix-rf0m1" data-slot="form-message">valid!</span> \\}</div>`));
-	assert.match(out, /@if \(rf0\.s\[6\]\) \{ <span id="radix-rf0m6" data-slot="form-message">Country should be "France" or "Spain"<\/span> \}/);
+	assert.match(out, new RegExp(`<div data-slot="form-field" ${flags('name')}><label data-slot="form-label" for="radix-_r_0_" ${flags('name')}>Name \\(required\\)</label><input title="" data-slot="form-control" required id="radix-_r_0_" type="text" name="name" ${flags('name')} aria-describedby=\\{rf0\\.d\\["name"\\]\\} aria-invalid=\\{rf0\\.a\\["name"\\]\\} data-mm-rf-control="" />@if \\(rf0\\.s\\[0\\]\\) \\{ <span id="radix-rf0m0" data-slot="form-message">This value is missing</span> \\}@if \\(rf0\\.s\\[1\\]\\) \\{ <span id="radix-rf0m1" data-slot="form-message">valid!</span> \\}</div>`));
+	assert.match(out, /@if \(rf0\.s\[7\]\) \{ <span id="radix-rf0m7" data-slot="form-message">Country should be "France" or "Spain"<\/span> \}/);
+	// The server message is an arm after the email's, the port showing it while the field's given condition holds.
+	assert.match(out, /@if \(rf0\.s\[2\]\) \{ <span id="radix-rf0m2" data-slot="form-message">This value does not match the required type<\/span> \}@if \(rf0\.s\[3\]\) \{ <span id="radix-rf0m3" data-slot="form-message">Email is actually required server side!<\/span> \}<\/div>/);
 	const files = plan.files();
 	const entry = files.get('radix-forms.ts')!;
 	assert.match(entry, new RegExp(`"${key}": \\{ \\.\\.\\.\\{"fields":\\["name","email","pin","secret","asyncSecret","country"\\],"messages":\\[\\{"field":"name","id":"radix-rf0m0","match":"valueMissing"\\}`));
-	assert.match(entry, /\{"field":"secret","id":"radix-rf0m4","matcher":0\},\{"field":"asyncSecret","id":"radix-rf0m5","matcher":1\}/);
+	assert.match(entry, /\{"field":"email","id":"radix-rf0m3","when":0\},\{"field":"pin","id":"radix-rf0m4","match":"patternMismatch","force":0\}/);
+	assert.match(entry, /\{"field":"secret","id":"radix-rf0m5","matcher":0\},\{"field":"asyncSecret","id":"radix-rf0m6","matcher":1\}/);
 	const matchers = /import\('\.\/radix-form-matchers\/(rfm_[0-9a-f]+)\.ts'\)\.then\(\(m\) => m\.matchers\)/.exec(entry)?.[1];
 	assert.ok(matchers, entry);
 	assert.match(files.get(`radix-form-matchers/${matchers}.ts`)!, /export const matchers = \[/);
