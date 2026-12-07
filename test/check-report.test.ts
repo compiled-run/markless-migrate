@@ -239,3 +239,14 @@ test("the site's template groups come from the plan a survey's check recorded, a
 		await rm(dir, { recursive: true, force: true });
 	}
 });
+
+test("a lead nobody timed counts as the median of the run's own timed routes, and only once a quarter of them are timed, as split counts it", () => {
+	const routes = ['/docs/a', '/blog/x', '/about', '/docs/b', '/docs/c', '/docs/d', '/blog/y', '/z'];
+	// Times of other pages (another run's) say nothing of these: with one of eight timed, each untimed lead gets a shard of its own.
+	const elsewhere = new Map([['/about', 600_000], ...Array.from({ length: 40 }, (_, i) => [`/other/${i}`, 3_000_000] as const)]);
+	assert.deepEqual(dealWaves({ routes }, groups, { wanted: 1, costs: elsewhere, budgetMs: 2_400_000, firstShards: 5 }).waves.first, [1, 2, 3, 4]);
+	// With a quarter timed, the median of those stands in: here past the budget, so only the timed lead fits.
+	const timed = new Map([['/about', 600_000], ['/docs/b', 3_000_000], ['/docs/c', 3_000_000]]);
+	const { shards, waves } = dealWaves({ routes }, groups, { wanted: 1, costs: timed, budgetMs: 2_400_000, firstShards: 5 });
+	assert.deepEqual(waves.first.map((n) => shards[n - 1]!.routes), [['/about']]);
+});

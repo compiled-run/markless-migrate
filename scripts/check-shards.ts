@@ -145,10 +145,11 @@ export interface Waves {
 export function dealWaves(targets: Targets, groups: readonly Group[], options: { readonly wanted: number; readonly costs?: ReadonlyMap<string, number>; readonly estimates?: ReadonlyMap<string, number>; readonly fitMs?: number; readonly budgetMs: number; readonly firstShards: number; readonly onlyFirst?: boolean }): { shards: Targets[]; waves: Waves } {
 	const { order, leads } = waveOrder(targets.routes, groups);
 	const at = new Map(order.map((r, i) => [r, i]));
-	const known = [...(options.estimates ?? options.costs ?? new Map()).values()].sort((x, y) => x - y);
-	// As split counts a route nobody timed: the median, once enough routes are timed to trust it.
+	const timed = (r: string) => options.estimates?.get(r) ?? options.costs?.get(r);
+	// As split counts a route nobody timed: the median of this run's timed routes, once a quarter of them are timed.
+	const known = targets.routes.map(timed).filter((ms): ms is number => ms !== undefined).sort((x, y) => x - y);
 	const trusted = known.length > 0 && known.length * 4 >= targets.routes.length;
-	const cost = (r: string) => options.estimates?.get(r) ?? options.costs?.get(r) ?? (trusted ? known[known.length >> 1] : undefined);
+	const cost = (r: string) => timed(r) ?? (trusted ? known[known.length >> 1] : undefined);
 	const first = firstWave(leads, cost, options.budgetMs, options.firstShards);
 	const inFirst = new Set(first.flat());
 	const rest = options.onlyFirst ? [] : split({ routes: targets.routes.filter((r) => !inFirst.has(r)) }, options.wanted, options.costs, options.fitMs).filter((s) => s.routes.length);
