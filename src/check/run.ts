@@ -66,6 +66,7 @@ import { applyLoads, asRole, embedsOnly, finishReport, jsonReport, loadable, out
 import { checkResponsiveness, type ResponsivenessOptions } from './responsiveness.ts';
 import { auditConfirm, auditDiff, type AuditOptions } from './reuse-audit.ts';
 import { measuredOnce, type RunStageReuseOptions } from './run-stage-reuse.ts';
+import { routeDir } from './ship-key.ts';
 import { fetchAnswer, reusing, routeBase, RouteStageStore, type StageReuseOptions, type StageTally } from './stage-reuse.ts';
 import { deadlineResult, destructiveCoverage, drawingOnly, loadTimeout, partialResult, probesOnly, roleCheck, stopped, unreachableAlike, unreachableTried, type Deadline, type JourneysRow, type RouteContext, type RouteStages } from './route-judge.ts';
 import { selfUrlFailures } from './self-urls.ts';
@@ -730,7 +731,7 @@ function stageStore(run: Run, route: string, role: string | undefined, options: 
 	// A route the audit checks again because it was reused whole is checked in full, nothing reused.
 	if (!reuse || options.slicing || options.data || (role && role !== ANONYMOUS) || options.audit?.whole.has(route)) return undefined;
 	const base = routeBase(reuse, route, stageFlags(options, run, role, light));
-	return base ? new RouteStageStore(reuse, base, undefined, fetchAnswer(run.new.origin, run.new.headers ?? {})) : undefined;
+	return base ? new RouteStageStore({ ...reuse, dir: join(routeDir(reuse.dir, route), 'rows') }, base, undefined, fetchAnswer(run.new.origin, run.new.headers ?? {})) : undefined;
 }
 
 /** The parts of each route's check that have finished, the ones running and how many it was going to run: what a timed-out route reports. */

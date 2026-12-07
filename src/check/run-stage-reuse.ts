@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { digest } from '../data/codec.ts';
+import { routeDir, touch } from './ship-key.ts';
 
 /** The run-level stages, by the name their code key is kept under. */
 export type RunStage = 'lighthouse' | 'psi' | 'network' | 'navTiming' | 'waste';
@@ -62,18 +63,21 @@ export async function measuredOnce<T>(reuse: RunStageReuseOptions | undefined, s
 		const key = keyOf(route);
 		if (!key) continue;
 		keys.set(route, key);
+		const path = join(routeDir(reuse!.dir, route), 'run-stages', `${key}.json`);
 		try {
-			kept.set(route, JSON.parse(await readFile(join(reuse!.dir, `${key}.json`), 'utf8')).value as T);
+			kept.set(route, JSON.parse(await readFile(path, 'utf8')).value as T);
+			await touch(path);
 		} catch {}
 	}
 	const rest = routes.filter((r) => !kept.has(r));
 	for (const route of kept.keys()) taken?.add(route);
 	const measured = rest.length ? await measure(rest) : new Map<string, T>();
-	if (reuse) await mkdir(reuse.dir, { recursive: true });
 	for (const [route, value] of measured) {
 		const key = keys.get(route);
 		if (!key || incomplete(value)) continue;
-		const path = join(reuse!.dir, `${key}.json`);
+		const at = join(routeDir(reuse!.dir, route), 'run-stages');
+		await mkdir(at, { recursive: true });
+		const path = join(at, `${key}.json`);
 		await writeFile(`${path}.tmp`, JSON.stringify({ stage, route, value }));
 		await rename(`${path}.tmp`, path);
 	}

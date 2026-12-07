@@ -76,10 +76,10 @@ const result = (extra: Partial<RouteResult> = {}): RouteResult => ({ route: '/a'
 test('a kept result is read back marked reused, with the key and when it was checked', async () => {
 	const dir = await mkdtemp(join(tmpdir(), 'ship-'));
 	await writeReusable(dir, 'k1', result(), '2026-10-28T00:00:00.000Z');
-	const back = await readReusable(dir, 'k1');
+	const back = await readReusable(dir, '/a', 'k1');
 	assert.equal(back?.route, '/a');
 	assert.deepEqual(back?.reused, { key: 'k1', checkedAt: '2026-10-28T00:00:00.000Z' });
-	assert.equal(await readReusable(dir, 'k2'), undefined);
+	assert.equal(await readReusable(dir, '/a', 'k2'), undefined);
 });
 
 test('a result that compared nothing (unreachable, a bot wall, one dimension only) is never kept', async () => {
