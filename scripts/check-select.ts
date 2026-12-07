@@ -5,6 +5,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { optionsKey } from '../src/check/check-args.ts';
 import { AUDIT_SHARE, auditPick } from '../src/check/reuse-audit.ts';
 import { readClosures, selectReusable, shipVersions } from '../src/check/ship-key.ts';
 
@@ -23,7 +24,10 @@ if (!targetsFile || !oldOrigin || !newOrigin || !reuseDir || !out) {
 const all = JSON.parse(await readFile(targetsFile, 'utf8')) as Targets;
 const converted = routesFile ? new Set((await readFile(routesFile, 'utf8')).split('\n').map((s) => s.trim()).filter(Boolean)) : undefined;
 const targets: Targets = converted ? { ...all, routes: all.routes.filter((r) => converted.has(r)) } : all;
-const versions = await shipVersions(process.cwd());
+// The flags check will run with (CHECK_ARGS, as check.yml composes them), so a route checked with other options is checked again.
+const checkArgs = ['--old', oldOrigin, '--new', newOrigin, ...(process.env.CHECK_ARGS ?? '').split(/\s+/).filter(Boolean)];
+const shipped = await shipVersions(process.cwd());
+const versions = shipped && { ...shipped, options: optionsKey(checkArgs) };
 const closures = closuresFile ? await readFile(closuresFile, 'utf8').then(readClosures, () => undefined) : undefined;
 const selection = versions && closures ? await selectReusable({ routes: targets.routes, newOrigin, oldOrigin, closures, versions, dir: resolve(reuseDir) }) : undefined;
 // The reuse audit's share of the reused routes goes to check's shards, named in the targets, so each is checked in full
