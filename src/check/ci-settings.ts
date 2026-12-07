@@ -1,6 +1,13 @@
 /** What check.yml gives each shard's `check` besides its routes, origins and site targets: `dev --verdict` runs the same. */
 export const SHARD_CHECK = { concurrency: 1, timeoutSeconds: 3600, flags: ['--control-webkit', '--busy-cpu', '--server-clock'] } as const;
 
+/**
+ * The estimated seconds of routes a first-wave shard of check.yml may hold: an hour, less the 20 minutes a run spent before
+ * its first shard's Check step began (check run 47723841170: queued at 00:39:24, Check began at 00:58:57, through the gate,
+ * the plan, the original and the four survey slices). Estimates are each route's newest time on a hosted runner.
+ */
+export const FIRST_WAVE_SECONDS = 2400;
+
 export type ProbeEngine = 'chromium' | 'webkit';
 
 /** The dead-controls probe's budgets per engine in probe-dead-controls.yml. */
