@@ -8,6 +8,7 @@ import { withFailures } from './compare.ts';
 import { mergeCoverage } from './coverage.ts';
 import { pinnedBy, pinnedSummary, type FreezeOptions } from './freeze.ts';
 import type { NavigationResult } from './nav-parity.ts';
+import { NOT_EXERCISED } from './locate.ts';
 import { notExercised, partialResult } from './route-judge.ts';
 import { summarizeResponsiveness } from './responsiveness-summary.ts';
 import { routeState } from './route-state.ts';
@@ -107,6 +108,16 @@ export function embedsOnly(groupOf: ReadonlyMap<string, TemplateGroup>, route: s
 export const sharedWith = (e: { readonly layout: boolean; readonly shared?: string }) => (e.layout ? `, in the layout shared with ${e.shared}` : `, on ${e.shared}, which shows the same control`);
 
 /**
+ * What a route that carries a control takes when its owner did not exercise it: the owner's own verdict on it, its
+ * acceptance kept (none when the owner found it is not a control, such as a card's button under its stretched link).
+ * Undefined when the owner did not list the control: then nothing was compared, and the route says so.
+ */
+function ownerLeftOut(theirs: ElementCoverage | undefined, owner: { readonly failures: readonly Failure[] } | undefined): Failure[] | undefined {
+	if (!theirs || theirs.by || !owner) return undefined;
+	return owner.failures.filter((f) => f.check === `${NOT_EXERCISED}${theirs.element}`);
+}
+
+/**
  * Whether an owner's finding is one a route that carries the control takes: a finding of a journey that uses it, and, for a
  * control of the page's own content, a tap of it on a phone (the taps follow from the owner's journeys).
  */
@@ -130,8 +141,13 @@ export function shareLayout(results: readonly RouteResult[]): RouteResult[] {
 		for (const e of shared) {
 			const owner = byRoute.get(e.shared!);
 			const theirs = owner?.coverage?.elements.find((o) => o.signature === (e.sharedAs ?? e.signature));
+			const left = ownerLeftOut(theirs, owner);
+			if (left) {
+				for (const f of left) added.push({ ...f, route: r.route, check: `${f.check}${sharedWith(e)}` });
+				continue;
+			}
 			if (!theirs || !theirs.by) {
-				added.push(notExercised(r.route, `${e.element}, shared with ${e.shared}`, theirs?.reason ?? `${e.shared} was not compared, so its shared controls were not exercised`));
+				added.push(notExercised(r.route, `${e.element}, shared with ${e.shared}`, `${e.shared} was not compared, so its shared controls were not exercised`));
 				continue;
 			}
 			exercised++;
@@ -211,8 +227,13 @@ export function shareLayoutLater<R extends Sharing>(routes: readonly R[]): R[] {
 		for (const e of r.coverage!.elements.filter((x) => x.shared)) {
 			const owner = byRoute.get(key(r.role, e.shared!));
 			const theirs = owner?.coverage?.elements.find((o) => o.signature === (e.sharedAs ?? e.signature));
+			const left = ownerLeftOut(theirs, owner);
+			if (left) {
+				for (const { id: _id, ...f } of left) added.push({ ...f, route: r.route, check: `${f.check}${sharedWith(e)}` });
+				continue;
+			}
 			if (!theirs || !theirs.by) {
-				added.push(notExercised(r.route, `${e.element}, shared with ${e.shared}`, theirs?.reason ?? `${e.shared} was not compared, so its shared controls were not exercised`));
+				added.push(notExercised(r.route, `${e.element}, shared with ${e.shared}`, `${e.shared} was not compared, so its shared controls were not exercised`));
 				continue;
 			}
 			exercised++;

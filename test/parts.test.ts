@@ -106,6 +106,19 @@ test('a route that carries a control takes its owner’s findings, of its journe
 	assert.deepEqual(shared.failures.map((f) => f.check), ['click button "Copy" #3 (step 1), on /a, which shows the same control', 'tap button "Copy" #3 on iPhone, on /a, which shows the same control']);
 });
 
+test('a carried control its owner did not exercise takes the owner’s verdict on it: none for what is not a control, the owner’s finding with its acceptance otherwise', () => {
+	const covered = { element: 'button "Deploy Now"', signature: 'page|button|Deploy Now|0', layout: false, reason: 'it could not be used on the old page: button "Deploy Now" could not be used: occluded: covered by a.absolute "Deploy"' } satisfies ElementCoverage;
+	const carrier = () => result('/b', [{ element: 'button "Deploy Now"', signature: 'page|button|Deploy Now|0', layout: false, shared: '/a' }]);
+	// The owner found it is not a control (a card's button under its stretched link) and reported nothing for it: nor does /b.
+	const quiet = shareLayout([result('/a', [covered]), carrier()]).find((r) => r.route === '/b')!;
+	assert.deepEqual(quiet.failures, []);
+	assert.ok(quiet.ok);
+	// The owner reported it not exercised and accepted that automatically: /b carries the same finding, accepted the same way.
+	const finding = { route: '/a', dimension: 'behaviour', check: 'not exercised: button "Deploy Now"', expected: 'a journey', actual: 'occluded', hint: '', accepted: { reason: 'refused alike', automatic: { rule: 'unreachable-alike' } } } as unknown as RouteResult['failures'][number];
+	const loud = shareLayout([result('/a', [covered], [finding]), carrier()]).find((r) => r.route === '/b')!;
+	assert.deepEqual(loud.failures.map((f) => [f.check, Boolean(f.accepted)]), [['not exercised: button "Deploy Now", on /a, which shows the same control', true]]);
+});
+
 test('an audited control whose rows differ from the ones its owner explored is red, by name; equal rows add nothing', () => {
 	const owner = result('/a', [{ element: 'button "Copy"', signature: 'page|button|Copy|0', layout: false, by: 'j', journeys: ['j'], rows: 'rows-a' }]);
 	const audit = (rows: string) => [{ element: 'button "Copy"', signature: 'page|button|Copy|1', layout: false, by: 'j', journeys: ['j'], audit: { owner: '/a', as: 'page|button|Copy|0' }, rows }] satisfies ElementCoverage[];
