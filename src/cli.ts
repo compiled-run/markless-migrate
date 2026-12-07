@@ -376,10 +376,13 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           --changed checks only routes not green last time, and routes whose files in the new app
           (--new-source, else this directory) changed since the commit of their last check.
           --reuse <dir> keeps each route's result there under a key of what it ships: the HTML NEW
-          serves (pack file names aside), the code hash of every module the route can run (the Markless
-          build's interaction-closures.json, --closures, else .vercel/output/.markless/static/), the
-          bytes of every other file its HTML names, OLD's HTML, and the git trees of this checker and
-          the Markless packages the port names. A route whose key has a kept result, and whose load-time
+          serves, the code hash of every module the route can run and the bytes of every file the build
+          says it can load (the Markless build's interaction-closures.json, --closures, else
+          .vercel/output/.markless/static/), the bytes of every other file its HTML loads, OLD's HTML,
+          the check engine's code (the declaration closure of runCheck) and the Markless packages the
+          port names. A route that is checked takes back each stage's row (stages/ in <dir>) while the
+          route's served state, the run's options, that stage's own code and what the judge asks of it
+          are unchanged, so a change to one stage observes that stage again and no other. A route whose key has a kept result, and whose load-time
           responses fetch the same again, is not checked: its result is reported marked reused. A route
           with no key (no Markless route script, a module without a hash) is always checked.
           Each route is kept as soon as it is checked, so a run that is stopped keeps what it finished;
