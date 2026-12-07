@@ -147,7 +147,11 @@ times the same ones), a fresh visitor loads the page and follows two links of ea
 nav, the header; at phone width a nav, the header and the content), each to a page not seen yet, then comes back to
 the first of them by its link: first visits and a revisit. The links are chosen by walking them on the old app first,
 as the cell's device presses: a link A on the page, a link B in the same region on A's page, and a link back to A on
-B's page, the next region starting from A. So every step is one the old app can make. Among candidates the order is a
+B's page, the next region starting from A. The walk presses each link when a measured run would: once the page is loaded,
+its network quiet and settled, and only where a press at the link's point reaches the link, not a layer over it (a dialog
+a page opens on its own a moment after loading). So every step is one the old app can make when it is timed, and the
+same links are kept on every run: walking at once, before such a layer opened, kept links the timed press could not
+reach, which then waited 20 s on both sides in every run, and which links survived that race changed from run to run. Among candidates the order is a
 hash of their address, and links are found by their resolved address, the same on every run. Each press is timed from the browser's own
 `pointerdown` (or `touchstart`) to the frame after the address has changed and the page's own content differs from
 the page pressed on: its main landmark, else the body without its header, navigation, sidebar and footer. The heading
