@@ -709,7 +709,8 @@ async function liveRouteCheck(browser: Browser, given: Run, route: string, role:
 function journeysKept(store: RouteStageStore, reuse: StageReuseOptions, route: string, flags: unknown): JourneyReuse | undefined {
 	const code = reuse.code.get('journeys');
 	if (!code || !reuse.closures) return undefined;
-	return { dir: join(routeDir(reuse.dir, route), 'journeys'), base: `${code}\0${route}\0${digest(flags)}`, closures: reuse.closures, usable: () => store.usable(), tally: { taken: 0, replayed: 0 }, pending: [] };
+	const runs = reuse.modules?.get(route);
+	return { dir: join(routeDir(reuse.dir, route), 'journeys'), base: `${code}\0${route}\0${digest(flags)}`, closures: reuse.closures, ...(runs ? { runs } : {}), usable: () => store.usable(), tally: { taken: 0, replayed: 0 }, pending: [] };
 }
 
 /** What each route's check took from kept stage rows, for the audit. */

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 import { defaultEnv } from '../src/check/browser.ts';
-import { journeyControls, keepJourneys, packsRan, replayReusing, type JourneyReuse } from '../src/check/journey-reuse.ts';
+import { journeyControls, keepJourneys, packCode, packsRan, replayReusing, type JourneyReuse } from '../src/check/journey-reuse.ts';
 import type { Journey } from '../src/check/journeys.ts';
 import { VIEWPORTS } from '../src/check/types.ts';
 
@@ -76,4 +76,16 @@ test("a journey is taken back while its control and the packs it ran are as they
 	} finally {
 		server.close();
 	}
+});
+
+test("a pack counts by the members this route's handlers can run: another route's module bundled beside them changing leaves the journey's key alone", () => {
+	const closures = (dialog: string, other: string) => ({ packs: new Map([['shared', `${dialog}${other}`]]), packOfFile: new Map([['/build/s.js', 'shared']]), packMembers: new Map([['shared', ['lib/parts/dialog.ts', 'lib/parts/chart.ts']]]) });
+	const runs = (dialog: string) => new Map([['lib/parts/dialog.ts', dialog], ['pages/a.tsrx', 'p1']]);
+	const before = packCode('shared', closures('d1', 'c1'), runs('d1'));
+	assert.equal(packCode('shared', closures('d1', 'c2'), runs('d1')), before, 'the chart is no code this route can run');
+	assert.notEqual(packCode('shared', closures('d2', 'c1'), runs('d2')), before, 'the dialog is');
+	assert.notEqual(packCode('shared', closures('d1', 'c1'), new Map([...runs('d1'), ['lib/parts/chart.ts', 'c1']])), before, 'a member the route can now reach counts from then on');
+	assert.equal(packCode('shared', closures('d1', 'c1')), 'd1c1', "without the route's closures every member counts");
+	assert.equal(packCode('shared', closures('d1', 'c1'), new Map([['lib/parts/dialog.ts', '']])), undefined, 'a member with no code hash');
+	assert.deepEqual(packsRan(['http://x.test/build/s.js'], 'http://x.test', closures('d1', 'c1'), runs('d1'))?.packs, { shared: before });
 });

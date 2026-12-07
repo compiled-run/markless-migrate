@@ -1233,7 +1233,7 @@ async function main(argv: string[]): Promise<number> {
 			const auditNoise: AuditDifference[] = [];
 			const stages = reuse && reuseDir ? await stageCode() : undefined;
 			if (stages?.unreadable) out(`--reuse: no stage row reused, the stages' code could not be read: ${stages.unreadable}.\n`);
-			const stageReuse = reuse && reuseDir && stages && !stages.unreadable ? { dir: reuseDir, code: stages.stages, served: reuse.served, ...(reuseClosures ? { closures: reuseClosures } : {}) } : undefined;
+			const stageReuse = reuse && reuseDir && stages && !stages.unreadable ? { dir: reuseDir, code: stages.stages, served: reuse.served, modules: reuse.modules, ...(reuseClosures ? { closures: reuseClosures } : {}) } : undefined;
 			const keptAt = new Date().toISOString();
 			const missed = new Set<string>();
 			let report = await runCheck({

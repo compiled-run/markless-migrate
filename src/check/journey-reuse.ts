@@ -41,7 +41,9 @@ export interface JourneyReuse {
 	readonly dir: string;
 	/** What every kept journey's key holds besides the journey: the journeys stage's code, the run's flags, the route. */
 	readonly base: string;
-	readonly closures: Pick<Closures, 'packs' | 'packOfFile'>;
+	readonly closures: Pick<Closures, 'packs' | 'packOfFile' | 'packMembers'>;
+	/** Every module the route's handlers can run, with its code hash (the build's interaction closures for the route). */
+	readonly runs?: ReadonlyMap<string, string>;
 	/** Whether the route's server answers are as they were when its rows were kept (stage-reuse.ts): if not, nothing is taken back. */
 	readonly usable: () => Promise<boolean>;
 	/** Journeys taken back and replayed, by name, for the route's reuse line. */
@@ -118,7 +120,21 @@ export async function controlPrints(page: Page, targets: readonly Target[]): Pro
  * same-origin files by path, and whether an inline script of a page did (its URL is the page's). Undefined when a pack file
  * has no code hash.
  */
-export function packsRan(urls: readonly string[], origin: string, closures: JourneyReuse['closures']): { packs: Record<string, string>; files: string[]; inline: boolean } | undefined {
+/**
+ * A pack's code as a journey on this route can run it: the members the route's handlers can run (its interaction
+ * closures), each with its code hash. A member no handler of the route can reach (another route's code bundled in the same
+ * pack) is left out, so a fix to it leaves this journey's key alone. Without the route's closures, every member counts.
+ * Undefined when a member that counts has no code hash.
+ */
+export function packCode(pack: string, closures: JourneyReuse['closures'], runs?: ReadonlyMap<string, string>): string | undefined {
+	const members = closures.packMembers?.get(pack);
+	if (!runs || !members) return closures.packs?.get(pack) || undefined;
+	const mine = members.filter((m) => runs.has(m)).sort();
+	if (mine.some((m) => !runs.get(m))) return undefined;
+	return hash(mine.map((m) => `${m} ${runs.get(m)}`).join('\n'));
+}
+
+export function packsRan(urls: readonly string[], origin: string, closures: JourneyReuse['closures'], runs?: ReadonlyMap<string, string>): { packs: Record<string, string>; files: string[]; inline: boolean } | undefined {
 	const out: Record<string, string> = {};
 	const files = new Set<string>();
 	let inline = false;
@@ -140,8 +156,8 @@ export function packsRan(urls: readonly string[], origin: string, closures: Jour
 			else inline = true;
 			continue;
 		}
-		const code = closures.packs?.get(pack);
-		if (!code) return undefined;
+		const code = packCode(pack, closures, runs);
+		if (code === undefined) return undefined;
 		out[pack] = code;
 	}
 	return { packs: out, files: [...files].sort(), inline };
@@ -163,11 +179,11 @@ async function fileHash(origin: string, path: string, headers: Readonly<Record<s
 }
 
 /** One journey replayed on `env` as replay() does, with what it used read alongside: the controls before the first step, the scripts that ran from it to the last. */
-export function watchedReplay(browser: Browser, env: SideEnv, route: string, viewport: Viewport, journey: Journey, controls: readonly Target[], closures: JourneyReuse['closures']): Promise<{ steps: StepResult[]; print?: JourneyPrint }> {
-	return inSession(() => watchedOnce(browser, env, route, viewport, journey, controls, closures));
+export function watchedReplay(browser: Browser, env: SideEnv, route: string, viewport: Viewport, journey: Journey, controls: readonly Target[], closures: JourneyReuse['closures'], runs?: ReadonlyMap<string, string>): Promise<{ steps: StepResult[]; print?: JourneyPrint }> {
+	return inSession(() => watchedOnce(browser, env, route, viewport, journey, controls, closures, runs));
 }
 
-async function watchedOnce(browser: Browser, env: SideEnv, route: string, viewport: Viewport, journey: Journey, controls: readonly Target[], closures: JourneyReuse['closures']): Promise<{ steps: StepResult[]; print?: JourneyPrint }> {
+async function watchedOnce(browser: Browser, env: SideEnv, route: string, viewport: Viewport, journey: Journey, controls: readonly Target[], closures: JourneyReuse['closures'], runs?: ReadonlyMap<string, string>): Promise<{ steps: StepResult[]; print?: JourneyPrint }> {
 	const session = await openSession(browser, env, route, viewport);
 	try {
 		const prints = await controlPrints(session.page, controls);
@@ -183,7 +199,7 @@ async function watchedOnce(browser: Browser, env: SideEnv, route: string, viewpo
 		if (!cdp || !started) return { steps };
 		const taken = (await cdp.send('Profiler.takePreciseCoverage').catch(() => undefined)) as { result: { url: string; functions: { ranges: { count: number }[] }[] }[] } | undefined;
 		const ran = (taken?.result ?? []).filter((s) => s.functions.some((f) => f.ranges.some((r) => r.count > 0))).map((s) => s.url);
-		const got = taken ? packsRan(ran, env.origin, closures) : undefined;
+		const got = taken ? packsRan(ran, env.origin, closures, runs) : undefined;
 		const files = got ? await Promise.all(got.files.map(async (path) => [path, await fileHash(env.origin, path, env.headers)] as const)) : [];
 		const readable = got && files.every(([, sha]) => sha) && controls.every((t) => prints.has(targetKey(t)));
 		return { steps, ...(readable ? { print: { controls: Object.fromEntries([...prints].sort(([a], [b]) => (a < b ? -1 : 1))), packs: got.packs, ...(files.length ? { files: Object.fromEntries(files as [string, string][]) } : {}), ...(got.inline ? { inline: inlineNow } : {}) } } : {}) };
@@ -223,7 +239,7 @@ export async function replayReusing(browser: Browser, env: SideEnv, route: strin
 			for (const [i, entry] of kept) {
 				const same =
 					Object.entries(entry.print.controls).every(([k, v]) => now.get(k) === v) &&
-					Object.entries(entry.print.packs).every(([pack, code]) => reuse.closures.packs?.get(pack) === code) &&
+					Object.entries(entry.print.packs).every(([pack, code]) => packCode(pack, reuse.closures, reuse.runs) === code) &&
 					Object.entries(entry.print.files ?? {}).every(([path, sha]) => files.get(path) === sha) &&
 					(entry.print.inline === undefined || entry.print.inline === inlineNow);
 				if (same) taken.set(i, entry.steps);
@@ -238,7 +254,7 @@ export async function replayReusing(browser: Browser, env: SideEnv, route: strin
 	await Promise.all([
 		// As many at once as replayAll runs, the plain ones sharing the browser alongside.
 		pool(watched, CONCURRENCY, async (i) => {
-			const got = await watchedReplay(browser, env, route, viewport, journeys[i]!, controls[i]!, reuse.closures);
+			const got = await watchedReplay(browser, env, route, viewport, journeys[i]!, controls[i]!, reuse.closures, reuse.runs);
 			out[i] = got.steps;
 			if (got.print) reuse.pending.push({ key: keyOf(reuse, journeys[i]!, viewport), value: { print: got.print, steps: got.steps } });
 		}),

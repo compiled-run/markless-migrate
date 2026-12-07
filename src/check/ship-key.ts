@@ -25,6 +25,8 @@ export interface Closures {
 	readonly packs?: ReadonlyMap<string, string>;
 	/** Each pack file, as a path from the site's root, to the pack it holds. */
 	readonly packOfFile?: ReadonlyMap<string, string>;
+	/** Each pack's members, by its id. */
+	readonly packMembers?: ReadonlyMap<string, readonly string[]>;
 }
 
 /** The Markless build's interaction-closures asset: per route page, each module any of its consumers can run, with its code hash ('' when the build had none), and the files it can load. */
@@ -50,7 +52,8 @@ export function readClosures(source: string): Closures {
 	const hashOf = new Map(parsed.modules.map((m, i) => [m, parsed.moduleHashes?.[i] ?? ''] as const));
 	const packs = new Map(Object.entries(parsed.packs ?? {}).map(([id, members]) => [id, members.some((m) => !hashOf.get(m)) ? '' : createHash('sha256').update([...members].sort().map((m) => `${m} ${hashOf.get(m)}\n`).join('')).digest('base64url').slice(0, 22)] as const));
 	const packOfFile = new Map(Object.entries(parsed.packFiles ?? {}).flatMap(([id, files]) => files.map((f) => [f.startsWith('/') ? f : `/${f}`, id] as const)));
-	return { routes, packs, packOfFile };
+	const packMembers = new Map(Object.entries(parsed.packs ?? {}).map(([id, members]) => [id, [...members]] as const));
+	return { routes, packs, packOfFile, packMembers };
 }
 
 type Element = DefaultTreeAdapterMap['element'];
@@ -227,6 +230,8 @@ export interface ReuseSelection {
 	readonly keys: ReadonlyMap<string, string>;
 	/** Per keyed route: what both sides serve for it, without the checker's code (the base of its stage rows' keys, stage-reuse.ts). */
 	readonly served: ReadonlyMap<string, string>;
+	/** Per keyed route: every module its handlers can run, with its code hash (the build's interaction closures). */
+	readonly modules: ReadonlyMap<string, ReadonlyMap<string, string>>;
 	/** Routes with no key, and why. */
 	readonly unkeyed: ReadonlyMap<string, string>;
 }
@@ -320,6 +325,7 @@ export async function selectReusable(input: { readonly routes: readonly string[]
 	const resumed = new Map<string, RouteResult>();
 	const keys = new Map<string, string>();
 	const served = new Map<string, string>();
+	const modules = new Map<string, ReadonlyMap<string, string>>();
 	const unkeyed = new Map<string, string>();
 	const files = new Map<string, Promise<string | undefined>>();
 	const fileHash = (url: string) => files.get(url) ?? files.set(url, fetchHash(url, headers)).get(url)!;
@@ -365,6 +371,8 @@ export async function selectReusable(input: { readonly routes: readonly string[]
 			continue;
 		}
 		served.set(route, shipped.key);
+		const entry = input.closures?.routes.get(routeFile(now.text) ?? '');
+		if (entry) modules.set(route, entry.modules);
 		const key = reuseKey({ checker: checker ?? '', ...(options ? { options } : {}) }, [shipped.key]);
 		keys.set(route, key);
 		const kept = await readReusable(input.dir, route, key);
@@ -378,7 +386,7 @@ export async function selectReusable(input: { readonly routes: readonly string[]
 		} else if (same) reused.push(kept);
 		else check.push(route);
 	}
-	return { check, reused, resumed, keys, served, unkeyed };
+	return { check, reused, resumed, keys, served, modules, unkeyed };
 }
 
 /** Keeps one route as soon as it is checked, before the run's own stages (page load, navigation, shared layout) add to it: the next run resumes it and adds those. */

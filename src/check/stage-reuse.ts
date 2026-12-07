@@ -28,7 +28,9 @@ export interface StageReuseOptions {
 	/** Each route's served state, from both sides (ship-key.ts); a route with none is observed in full. */
 	readonly served: ReadonlyMap<string, string>;
 	/** The build's packs, for taking journeys back control by control (journey-reuse.ts). */
-	readonly closures?: Pick<Closures, 'packs' | 'packOfFile'>;
+	readonly closures?: Pick<Closures, 'packs' | 'packOfFile' | 'packMembers'>;
+	/** Per route: every module its handlers can run, with its code hash, so a journey's packs count only what the route can run. */
+	readonly modules?: ReadonlyMap<string, ReadonlyMap<string, string>>;
 }
 
 /** What one route's check took from kept rows and what it observed. */
