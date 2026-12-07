@@ -65,6 +65,7 @@ import { measurePsi, psiKey } from './psi.ts';
 import { applyLoads, asRole, embedsOnly, finishReport, jsonReport, loadable, outOfPart, roleCompared, routeOutcome, templateGroups, withTemplate, type RunEvent, type RunHeader } from './report-judge.ts';
 import { checkResponsiveness, type ResponsivenessOptions } from './responsiveness.ts';
 import { auditConfirm, auditDiff, type AuditOptions } from './reuse-audit.ts';
+import { measuredOnce, type RunStageReuseOptions } from './run-stage-reuse.ts';
 import { fetchAnswer, reusing, routeBase, RouteStageStore, type StageReuseOptions, type StageTally } from './stage-reuse.ts';
 import { deadlineResult, destructiveCoverage, drawingOnly, loadTimeout, partialResult, probesOnly, roleCheck, stopped, unreachableAlike, unreachableTried, type Deadline, type JourneysRow, type RouteContext, type RouteStages } from './route-judge.ts';
 import { selfUrlFailures } from './self-urls.ts';
@@ -191,6 +192,8 @@ export interface CheckOptions {
 	readonly resumed?: ReadonlyMap<string, RouteResult>;
 	/** Stage rows kept between checks (stage-reuse.ts): a route's stage is answered from its row while what the row depends on is unchanged. */
 	readonly stageReuse?: StageReuseOptions;
+	/** The run-level stages' measurements kept between checks (run-stage-reuse.ts). */
+	readonly runStageReuse?: RunStageReuseOptions;
 	/** The reuse audit (reuse-audit.ts): routes checked again in full and compared. */
 	readonly audit?: AuditOptions;
 	readonly oldRouting?: OldRouting;
@@ -1191,19 +1194,31 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 			const bypassed = Boolean(options.headers && Object.keys(options.headers).length) || Boolean(options.cookies?.length);
 			// The bypass token goes to the two apps' origins alone; PageSpeed Insights, which cannot carry it, is left out.
 			const bypass = bypassed ? { origins: [options.oldOrigin, options.newOrigin], ...(options.headers ? { headers: options.headers } : {}), ...(options.cookies?.length ? { cookies: options.cookies } : {}) } : undefined;
-			const loads = await measureLoad({ old: options.oldOrigin, new: options.newOrigin }, routesToLoad, { ...(options.block ? { block: options.block } : {}), ...options.load, ...(bypass ? { bypass } : {}) });
-			for (const [route, load] of loads) if (load.ms !== undefined) profileLine(route, 'Lighthouse', load.ms);
+			// With --reuse, each measurement is taken back while what both sides serve for its route is as it was (run-stage-reuse.ts).
+			const kept = options.runStageReuse;
+			const say = (line: string) => void process.stderr.write(line);
+			// Routes whose Lighthouse and slow-network measurements were taken back: their times are not this run's.
+			const taken = new Set<string>();
+			const networkTaken = new Set<string>();
+			const lighthouse = { ...(options.block ? { block: options.block } : {}), ...options.load, ...(bypass ? { bypass } : {}) };
+			const { psi: _psi, ...measuredWith } = lighthouse;
+			const loads = bypassed ? await measureLoad({ old: options.oldOrigin, new: options.newOrigin }, routesToLoad, lighthouse) : await measuredOnce(kept, 'lighthouse', routesToLoad, { origins: [options.oldOrigin, options.newOrigin], measuredWith }, (rs) => measureLoad({ old: options.oldOrigin, new: options.newOrigin }, rs, lighthouse), { log: say, taken });
+			for (const [route, load] of loads) if (load.ms !== undefined && !taken.has(route)) profileLine(route, 'Lighthouse', load.ms);
 			const psiOptions = options.load?.psi;
 			if (psiOptions !== false && !bypassed) {
 				const key = psiOptions?.key ?? psiKey();
-				for (const [route, load] of loads) loads.set(route, { ...load, psi: await measurePsi({ old: options.oldOrigin, new: options.newOrigin }, route, { ...psiOptions, ...(key ? { key } : {}) }) });
+				const { key: _key, ...psiWith } = psiOptions ?? {};
+				const psi = await measuredOnce(kept, 'psi', [...loads.keys()], { origins: [options.oldOrigin, options.newOrigin], psiWith, keyed: Boolean(key) }, async (rs) => new Map(await Promise.all(rs.map(async (route) => [route, await measurePsi({ old: options.oldOrigin, new: options.newOrigin }, route, { ...psiOptions, ...(key ? { key } : {}) })] as const))), { log: say });
+				for (const [route, load] of loads) loads.set(route, { ...load, psi: psi.get(route)! });
 			}
 			const networkOptions = options.load?.network;
 			if (networkOptions) {
 				// The proxy cannot add a bypass token to https requests it only tunnels.
-				const measured = bypassed ? undefined : await measureRoutesNetwork({ old: options.oldOrigin, new: options.newOrigin }, [...loads.keys()], { afterAnswerMs: CHECK_AFTER_ANSWER_MS, timeoutMs: CHECK_RUN_TIMEOUT_MS, ...networkOptions });
+				const networkWith = { afterAnswerMs: CHECK_AFTER_ANSWER_MS, timeoutMs: CHECK_RUN_TIMEOUT_MS, ...networkOptions };
+				const { concurrency: _concurrency, cacheDir: _cacheDir, ...networkKeyed } = networkWith as typeof networkWith & { concurrency?: number; cacheDir?: string };
+				const measured = bypassed ? undefined : await measuredOnce(kept, 'network', [...loads.keys()], { origins: [options.oldOrigin, options.newOrigin], networkKeyed }, (rs) => measureRoutesNetwork({ old: options.oldOrigin, new: options.newOrigin }, rs, networkWith), { log: say, taken: networkTaken });
 				for (const [route, load] of loads) loads.set(route, { ...load, network: measured?.get(route) ?? { unavailable: 'not measured: --header and --cookie cannot be sent through the throttling proxy' } });
-				for (const [route, network] of measured ?? []) if (network.ms) profileLine(route, 'slow network', network.ms);
+				for (const [route, network] of measured ?? []) if (network.ms && !networkTaken.has(route)) profileLine(route, 'slow network', network.ms);
 			}
 			const navOptions = options.load?.navTiming;
 			if (navOptions) {
@@ -1215,7 +1230,8 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 					else if (timed.includes(route)) {
 						// Every route the site times shares the check's significance: as many as the largest groups give, at most the cap.
 						const share = Math.min(navOptions.layouts ?? DEFAULT_NAV_LAYOUTS, groups.length || loads.size);
-						const navTiming = await measureNavTiming({ old: options.oldOrigin, new: options.newOrigin }, route, { ...navOptions, layouts: share }).catch((error: Error) => ({ unavailable: `not measured: ${error.message.split('\n')[0]}`, failed: true as const }));
+						// It moves between pages of the site: every route the run measures counts, as served now.
+						const navTiming = (await measuredOnce(kept, 'navTiming', [route], { origins: [options.oldOrigin, options.newOrigin], navOptions, share }, async () => new Map([[route, await measureNavTiming({ old: options.oldOrigin, new: options.newOrigin }, route, { ...navOptions, layouts: share }).catch((error: Error) => ({ unavailable: `not measured: ${error.message.split('\n')[0]}`, failed: true as const }))]]), { extra: () => [...loads.keys()].sort().map((r) => [r, kept?.served.get(r) ?? null]), log: say })).get(route)!;
 						loads.set(route, { ...load, navTiming });
 						if ('ms' in navTiming) profileLine(route, 'navigation timing', navTiming.ms);
 					}
@@ -1224,8 +1240,9 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 			const wasteOptions = options.load?.waste;
 			if (wasteOptions) {
 				const control = networkOptions?.control ? { control: networkOptions.control } : {};
+				const wasted = bypassed ? undefined : await measuredOnce(kept, 'waste', [...loads.keys()], { origin: options.newOrigin, wasteOptions, control }, async (rs) => new Map(await Promise.all(rs.map(async (route) => [route, await measureWaste(new URL(route, options.newOrigin).href, { ...wasteOptions, ...control }).catch((error: Error) => ({ unavailable: error.message.split('\n')[0]! }))] as const))), { log: say });
 				for (const [route, load] of loads) {
-					const waste = bypassed ? { unavailable: 'not measured: --header and --cookie cannot be sent through the throttling proxy' } : await measureWaste(new URL(route, options.newOrigin).href, { ...wasteOptions, ...control }).catch((error: Error) => ({ unavailable: error.message.split('\n')[0]! }));
+					const waste = bypassed ? { unavailable: 'not measured: --header and --cookie cannot be sent through the throttling proxy' } : wasted!.get(route)!;
 					loads.set(route, { ...load, waste });
 				}
 				for (const url of wasteOptions.references ?? []) wasteReferences.push(await measureWaste(url, wasteOptions));
