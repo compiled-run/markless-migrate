@@ -56,6 +56,7 @@ import { runRoutes, summarizeRun } from './run/loop.ts';
 import { acceptedLabel } from './check/automatic.ts';
 import { readCoverage, readInventory, readResults, recordResults, STATE_DIR, status, summarizeStatus } from './status.ts';
 import { changedSince, git, gitHead, selectChanged } from './check/changed.ts';
+import { stageCode } from './check/stage-code.ts';
 import { keepChecked, keepFinishedRoute, readClosures, selectReusable, shipVersions, type ReuseSelection } from './check/ship-key.ts';
 import { VERSION } from './version.ts';
 import { buildAssets, nitroSnippet, notServedBy, pageAssets, vercelConfig } from './switch/deploy.ts';
@@ -375,10 +376,13 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           --changed checks only routes not green last time, and routes whose files in the new app
           (--new-source, else this directory) changed since the commit of their last check.
           --reuse <dir> keeps each route's result there under a key of what it ships: the HTML NEW
-          serves (pack file names aside), the code hash of every module the route can run (the Markless
-          build's interaction-closures.json, --closures, else .vercel/output/.markless/static/), the
-          bytes of every other file its HTML names, OLD's HTML, and the git trees of this checker and
-          the Markless packages the port names. A route whose key has a kept result, and whose load-time
+          serves, the code hash of every module the route can run and the bytes of every file the build
+          says it can load (the Markless build's interaction-closures.json, --closures, else
+          .vercel/output/.markless/static/), the bytes of every other file its HTML loads, OLD's HTML,
+          the check engine's code (the declaration closure of runCheck) and the Markless packages the
+          port names. A route that is checked takes back each stage's row (stages/ in <dir>) while the
+          route's served state, the run's options, that stage's own code and what the judge asks of it
+          are unchanged, so a change to one stage observes that stage again and no other. A route whose key has a kept result, and whose load-time
           responses fetch the same again, is not checked: its result is reported marked reused. A route
           with no key (no Markless route script, a module without a hash) is always checked.
           Each route is kept as soon as it is checked, so a run that is stopped keeps what it finished;
@@ -1257,11 +1261,10 @@ async function main(argv: string[]): Promise<number> {
 			let reuse: ReuseSelection | undefined;
 			if (values.reuse) {
 				if (auth || loadOnly || embedsOnly || probesOnly || drawingOnly || coverageOnly) fail('--reuse keeps whole anonymous checks: leave out --auth and --only');
-				const migrateDir = fileURLToPath(new URL('..', import.meta.url));
-				const versions = await shipVersions(cwd, (args) => git(migrateDir, args));
+				const versions = await shipVersions(cwd);
 				const closuresFile = resolve(values.closures ?? join(cwd, '.vercel/output/.markless/static/interaction-closures.json'));
 				const closures = await readFile(closuresFile, 'utf8').then(readClosures, () => undefined);
-				if (!versions) out('--reuse: nothing reused, the checker has uncommitted changes or the port names no Markless packages.\n');
+				if (!versions) out('--reuse: nothing reused, the port names no Markless packages.\n');
 				else if (!closures) out(`--reuse: nothing reused, no closures at ${closuresFile}.\n`);
 				else {
 					reuse = await selectReusable({ routes: routes ?? [], newOrigin: values.new, oldOrigin: values.old, ...(bypass.headers ? { headers: bypass.headers } : {}), closures, versions, dir: resolve(values.reuse) });
@@ -1303,12 +1306,16 @@ async function main(argv: string[]): Promise<number> {
 			const observations = new DirObservations(resolve(values.observations ?? join(cwd, STATE_DIR, 'observations')));
 			const original = values.original ? await openOriginal(resolve(values.original)).catch((error: Error) => fail(error.message)) : undefined;
 			const reuseDir = values.reuse ? resolve(values.reuse) : undefined;
+			const stages = reuse && reuseDir ? await stageCode() : undefined;
+			if (stages?.unreadable) out(`--reuse: no stage row reused, the stages' code could not be read: ${stages.unreadable}.\n`);
+			const stageReuse = reuse && reuseDir && stages && !stages.unreadable ? { dir: join(reuseDir, 'stages'), code: stages.stages, served: reuse.served } : undefined;
 			const keptAt = new Date().toISOString();
 			const missed = new Set<string>();
 			let report = await runCheck({
 				observations,
 				...(reuse && reuseDir ? { resumed: reuse.resumed, onRoute: (r: RouteResult) => keepFinishedRoute(reuseDir, r, reuse!.keys, keptAt, { newOrigin: values.new!, ...(bypass.headers ? { headers: bypass.headers } : {}) }) } : {}),
 				...(original ? { original, onDatasetMiss: (route: string) => void missed.add(route) } : {}),
+				...(stageReuse ? { stageReuse } : {}),
 				oldOrigin: values.old,
 				newOrigin: values.new,
 				routes: routes ?? [],
