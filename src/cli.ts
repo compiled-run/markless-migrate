@@ -14,6 +14,7 @@ import { PSI_KEY_ENV, userEnvFile } from './check/psi.ts';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { TOUCH_PROFILES, type TouchOptions, type TouchProfileName } from './check/touch-compare.ts';
+import { parseEngines, type Engine } from './check/engines.ts';
 import { measureSlowNetwork, missingBrowsersError, NETWORK_BROWSERS, networkTables, shortNames, slowNetworkFlags, type NetworkBrowser, type SlowNetworkFlags, type SlowNetworkOptions } from './check/slow-network.ts';
 import { NETWORK_PROFILES } from './check/throttle.ts';
 import { networkHtml } from './check/slow-network-html.ts';
@@ -166,7 +167,7 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           [--auth <file>] [--header <name:value>]... [--cookie <name=value>]... [--user-agent <ua>]
           [--all] [--allow-unchecked] [--new-source <path>] [--concurrency <n>] [--changed] [--reuse <dir> [--closures <file>]]
           [--journey-budget <seconds>] [--max-journeys <n>] [--journey-depth <steps>] [--timeout <seconds>]
-          [--no-responsiveness] [--interaction-budget <ms>] [--cpu-throttle <rate>] [--network-latency <ms>] [--interaction-controls <n>] [--no-motion] [--no-embeds] [--no-probes] [--no-control-parity] [--control-webkit] [--busy-cpu] [--no-behaviours] [--no-media] [--no-shortcuts] [--no-long-press] [--no-reentry] [--no-layer-drag] [--no-touch] [--touch iphone,android] [--no-cache] [--resume]
+          [--no-responsiveness] [--interaction-budget <ms>] [--cpu-throttle <rate>] [--network-latency <ms>] [--interaction-controls <n>] [--no-motion] [--no-embeds] [--no-probes] [--no-control-parity] [--control-webkit] [--behaviour-engine firefox|webkit] [--busy-cpu] [--no-behaviours] [--no-media] [--no-shortcuts] [--no-long-press] [--no-reentry] [--no-layer-drag] [--no-touch] [--touch iphone,android] [--no-cache] [--resume]
           [--no-navigation] [--nav-entries <n>] [--nav-destinations <n>] [--no-load] [--load-runs <n>] [--load-cpu calibrated|<n>]
           [--psi-key <key>] [--psi-runs <n>] [--no-psi] [--no-waste] [--waste-profile <name>] [--js-budget <kB>] [--waste-maps <dir>] [--reference <url>]...
           [--observations <dir>] [--original <dir>]
@@ -266,7 +267,11 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           text, invalid input) typed into each field then Enter and a blur must leave the same value,
           aria-invalid, regions, address and the pop-up it drives; an error thrown only by the port after
           any of these is red. A difference stands only when a second run of each side repeats it.
-          --no-control-parity leaves it out. --busy-cpu adds the busy-CPU lane on one page per template
+          --no-control-parity leaves it out. --behaviour-engine firefox|webkit (repeatable) runs the
+          behaviour stages again in that engine: the journeys (with their keys, storage and in-between
+          views), the drawing gesture, the menus and the shortcuts, each engine's port against the
+          same engine's original, every row naming its engine; a stage the engine's automation cannot
+          run (Firefox emulates no phone) is listed as not run there, with why. --busy-cpu adds the busy-CPU lane on one page per template
           group: a few of its controls and keys used while every CPU of the machine is kept busy, in
           Chromium, Firefox and WebKit; a control the port answers on an idle machine but not on a busy
           one, where the original still does, is red.
@@ -598,6 +603,14 @@ function timeoutOption(value: string | undefined): { timeoutMs?: number } {
 	return { timeoutMs: seconds * 1000 };
 }
 
+function behaviourEngines(values: readonly string[]): Engine[] {
+	try {
+		return parseEngines(values);
+	} catch (error) {
+		return fail((error as Error).message);
+	}
+}
+
 const TIMING_FLAGS = {
 	'no-responsiveness': { type: 'boolean' },
 	'interaction-budget': { type: 'string' },
@@ -610,6 +623,7 @@ const TIMING_FLAGS = {
 	'no-control-parity': { type: 'boolean' },
 	'control-webkit': { type: 'boolean' },
 	'busy-cpu': { type: 'boolean' },
+	'behaviour-engine': { type: 'string', multiple: true },
 	'no-behaviours': { type: 'boolean' },
 	'no-media': { type: 'boolean' },
 	'no-shortcuts': { type: 'boolean' },
@@ -997,6 +1011,7 @@ async function run(args: string[], cwd: string): Promise<number> {
 					...(values['no-reentry'] || values.only ? {} : { reentry: true }),
 					...(values['no-layer-drag'] || values.only ? {} : { layerDrag: true }),
 					...(values['no-touch'] || values.only ? {} : { touch: touchOptions(values.touch) }),
+					...(values['behaviour-engine']?.length && !values.only ? { behaviourEngines: behaviourEngines(values['behaviour-engine']) } : {}),
 					...(navigation ? { navigation } : {}),
 					...(load ? { load } : {}),
 					...(values.only === 'load' || values.only === 'embeds' ? { only: values.only } : {}),
@@ -1350,6 +1365,7 @@ async function main(argv: string[]): Promise<number> {
 				...(values['no-reentry'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { reentry: true }),
 				...(values['no-layer-drag'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { layerDrag: true }),
 				...(values['no-touch'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { touch: touchOptions(values.touch) }),
+				...(values['behaviour-engine']?.length && !probesOnly && !drawingOnly && !loadOnly && !embedsOnly && !coverageOnly ? { behaviourEngines: behaviourEngines(values['behaviour-engine']) } : {}),
 				...(navigation && !probesOnly && !drawingOnly ? { navigation } : {}),
 				...(load && !coverageOnly && !probesOnly && !drawingOnly ? { load } : {}),
 				...(loadOnly ? { only: 'load' as const } : embedsOnly ? { only: 'embeds' as const } : probesOnly ? { only: 'probes' as const } : drawingOnly ? { only: 'drawing' as const } : {}),

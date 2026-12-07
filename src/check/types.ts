@@ -212,6 +212,8 @@ export interface Failure {
 	readonly expected: string;
 	readonly actual: string;
 	readonly hint: string;
+	/** The engine a behaviour stage found it in besides Chromium (`check --behaviour-engine`); unset is Chromium. */
+	readonly engine?: import('./engines.ts').EngineName;
 	/** Where the element behind this failure comes from in the old and new source. */
 	readonly old?: SourceLink;
 	readonly new?: SourceLink;
@@ -306,6 +308,8 @@ export interface RouteResult {
 	readonly longPress?: import('./long-press-compare.ts').LongPressSummary;
 	readonly reentry?: import('./reentry-compare.ts').ReentrySummary;
 	readonly layerDrag?: import('./layer-drag-compare.ts').LayerDragSummary;
+	/** Each behaviour stage in each engine besides Chromium (`check --behaviour-engine`): run, or not run and why. */
+	readonly engines?: readonly import('./engines.ts').EngineRow[];
 }
 
 /** The new app's in-place navigation to one route, compared with a fresh load of it (src/check/nav-parity.ts). */

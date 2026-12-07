@@ -7,12 +7,15 @@ import { navRows, navTimingFailures, navTimingUnmeasured } from '../src/check/na
 
 // In-place routers over the same pages, each page's data 150 ms from the server. Every page has the same site title in an
 // <h1>: the content that changes is the main landmark. `ahead` fetches a page when its link is hovered and keeps it;
-// `plain` fetches only on the click and keeps nothing; `stuck` changes the address and never the content.
-type Kind = 'ahead' | 'plain' | 'stuck' | 'spent';
+// `plain` fetches only on the click and keeps nothing; `stuck` changes the address and never the content; `late` covers the
+// second page a visitor reaches with a layer 800 ms after showing it (a dialog that opens on its own), so a quick walk
+// passes and a press made after the page settles lands on the layer.
+type Kind = 'ahead' | 'plain' | 'stuck' | 'spent' | 'late';
 const router = (kind: Kind) => `
 ${kind === 'spent' ? "performance.mark('test:budget-spent', { detail: { page: location.pathname, bytes: 3000000 } }); const mark = () => performance.mark('test:budget-spent', { detail: { page: location.pathname, bytes: 3000000 } }); const push = history.pushState.bind(history); history.pushState = (...a) => { push(...a); mark(); };" : ''}
 const kept = new Map();
 const ahead = ${kind === 'ahead'};
+let reached = 0;
 const data = (path) => { const hit = ahead && kept.get(path); if (hit) return hit; const p = fetch(path + '.data').then((r) => r.json()); if (ahead) kept.set(path, p); return p; };
 if (ahead) document.addEventListener('mouseover', (e) => { const a = e.target.closest('a[href]'); if (a) data(new URL(a.href).pathname); });
 document.addEventListener('click', async (e) => {
@@ -22,6 +25,7 @@ document.addEventListener('click', async (e) => {
 	const page = await data(new URL(a.href).pathname);
 	history.pushState(null, '', a.href);
 	if (${kind !== 'stuck'}) document.querySelector('main').innerHTML = '<h2>' + page.title + '</h2><p>' + page.title + ' body</p>';
+	if (${kind === 'late'} && ++reached === 2) setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;z-index:9"></div>'), 800);
 });`;
 
 function site(kind: Kind): Server {
@@ -37,7 +41,7 @@ function site(kind: Kind): Server {
 const servers = new Map<string, Server>();
 const origin: Record<string, string> = {};
 before(async () => {
-	for (const [name, kind] of [['ahead', 'ahead'], ['ahead2', 'ahead'], ['plain', 'plain'], ['stuck', 'stuck'], ['spent', 'spent']] as const) {
+	for (const [name, kind] of [['ahead', 'ahead'], ['ahead2', 'ahead'], ['plain', 'plain'], ['stuck', 'stuck'], ['spent', 'spent'], ['late', 'late']] as const) {
 		const server = site(kind);
 		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 		servers.set(name, server);
@@ -86,10 +90,24 @@ test('a port that changes the address and never the content is red as did not ar
 	assert.ok(Date.now() - started < 120_000);
 });
 
-test('an original that never shows the next page leaves the route not checked, never green', async () => {
+test('an original that never shows the next page leaves the route not checked, never green, after one run a side', async () => {
 	const timing = await measureNavTiming({ old: origin.stuck!, new: origin.ahead! }, '/home', options);
 	assert.deepEqual(navTimingFailures('/home', timing), []);
 	assert.match(navTimingUnmeasured(timing)!, /not checked .*the original/);
+	assert.equal(timing.cells[0]!.old.length, 1, 'one missed press of each kind already leaves both rows not checked');
+	assert.equal(timing.cells[0]!.notChecked, undefined, 'stopped because nothing could change, not by the deadline');
+});
+
+test('an original that never answers its revisit leaves that row not checked and still times first visits, with the revisit left out of later runs', async () => {
+	const timing = await measureNavTiming({ old: origin.late!, new: origin.plain! }, '/home', options);
+	const cell = timing.cells[0]!;
+	const rows = navRows(timing);
+	assert.equal(rows.find((r) => r.kind === 'revisit')!.verdict, 'not checked');
+	const first = rows.find((r) => r.kind === 'first')!;
+	assert.equal(first.verdict, 'same', JSON.stringify(first));
+	assert.equal(cell.old.length, 7);
+	assert.ok(cell.steps.at(-1)!.kind === 'revisit' && cell.steps.length === 3, JSON.stringify(cell.steps));
+	assert.deepEqual(cell.old.map((r) => r.clicks.length), [3, 2, 2, 2, 2, 2, 2], 'every run after the first presses the two first visits only');
 });
 
 test('the deadline stops the route with what it has, and what it did not reach is not checked', async () => {

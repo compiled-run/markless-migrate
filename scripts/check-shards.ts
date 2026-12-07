@@ -7,9 +7,12 @@
 // routes without page load, page load on the representatives) into one result per route; `keep <dir> <out dir>` joins the
 // results the shards kept for reuse (check --reuse), dropping any checked more than 30 days ago; `times <.migrate dir>
 // <out.json>` writes a shard's route times, however it ended (a route stopped at its deadline as that deadline), for a later run's `split`; `survey-join <site targets.json>
-// <out.json> <slice survey.json>...` joins the layout surveys of the site's slices in the site's order. The merged summary also tells the
+// <out.json> <slice survey.json>...` joins the layout surveys of the site's slices in the site's order; `groups <out.json>
+// <run.ndjson>...` joins the site's template groups from the plan the survey slices recorded, which `split --groups <file> --first-wave
+// <seconds> --first-shards <n> [--only-first]` deals the first wave by (dealWaves, waves.json); `verdicts <.migrate dir> <shard
+// file> <out.json> [<check.txt>]` writes a shard's routes as the merge reads them, for the report so far (check-report.ts). The merged summary also tells the
 // original served, the old-side store's counts and the runner time of each part of the check.
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -67,6 +70,122 @@ export function split(targets: Targets, wanted: number, costs?: ReadonlyMap<stri
 	return shards;
 }
 
+/** A template group of the site, as check groups pages (src/check/templates.ts): its representative and every member. */
+export interface Group {
+	readonly representative: string;
+	readonly members: readonly string[];
+}
+
+/**
+ * The order a whole-site check takes its routes in: first one route of every template group, biggest group first (its
+ * representative, or when a run checks only some routes, its first member among them), then every other route, the routes
+ * of bigger groups first. A route no group holds is a group of its own. Defects repeat across a template's routes, so the
+ * first routes checked speak for the most routes.
+ */
+export function waveOrder(routes: readonly string[], groups: readonly Group[]): { readonly order: string[]; readonly leads: string[] } {
+	const wanted = new Set(routes);
+	const sizeOf = new Map<string, number>();
+	const leadOf = new Map<string, string>();
+	for (const g of groups) {
+		const mine = [g.representative, ...[...g.members].sort()].filter((r) => wanted.has(r));
+		for (const r of mine) {
+			sizeOf.set(r, g.members.length);
+			leadOf.set(r, mine[0]!);
+		}
+	}
+	const size = (r: string) => sizeOf.get(r) ?? 1;
+	const isLead = (r: string) => (leadOf.get(r) ?? r) === r;
+	const byPriority = (a: string, b: string) => size(b) - size(a) || (a < b ? -1 : a > b ? 1 : 0);
+	const unique = [...wanted];
+	const leads = unique.filter(isLead).sort(byPriority);
+	return { order: [...leads, ...unique.filter((r) => !isLead(r)).sort(byPriority)], leads };
+}
+
+/**
+ * The first wave's shards: the leads of `waveOrder`, in its order, each into the first of at most `shards` shards whose
+ * routes' estimated time stays within `budgetMs`. A lead estimated past the budget on its own is left to the later shards,
+ * where it is checked first, so one long page never holds the wave back. With no estimate (`cost` undefined) a lead gets a
+ * shard of its own.
+ */
+export function firstWave(leads: readonly string[], cost: (route: string) => number | undefined, budgetMs: number, shards: number): string[][] {
+	const bins: { routes: string[]; ms: number }[] = [];
+	for (const lead of leads) {
+		const ms = cost(lead);
+		if (ms === undefined) {
+			if (bins.length < shards) bins.push({ routes: [lead], ms: budgetMs });
+			continue;
+		}
+		if (ms > budgetMs) continue;
+		const bin = bins.find((b) => b.ms + ms <= budgetMs) ?? (bins.length < shards ? bins[bins.push({ routes: [], ms: 0 }) - 1] : undefined);
+		if (!bin) continue;
+		bin.routes.push(lead);
+		bin.ms += ms;
+	}
+	return bins.map((b) => b.routes);
+}
+
+/** The waves a check run deals its routes in: written beside the shard files as waves.json, which the report so far reads. */
+export interface Waves {
+	/** The first wave's shard numbers. */
+	readonly first: number[];
+	/** Routes in the order the run takes them (waveOrder). */
+	readonly order: string[];
+	/** The estimated seconds a first-wave shard's routes may take. */
+	readonly budgetSeconds: number;
+	/** The site's template groups the order was made from. */
+	readonly groups: number;
+}
+
+/**
+ * The shards of a run in waves: the first wave (firstWave over the run's routes), then the rest dealt as `split` deals them,
+ * each shard's routes in wave order and the shards ordered by their first route, so a matrix that starts its jobs in order
+ * checks the first wave first and then the leads the first wave had no room for. Endpoints and redirects go with the first
+ * later shard, or the last first-wave shard when there is no later one. `onlyFirst` leaves out every later shard.
+ */
+export function dealWaves(targets: Targets, groups: readonly Group[], options: { readonly wanted: number; readonly costs?: ReadonlyMap<string, number>; readonly estimates?: ReadonlyMap<string, number>; readonly fitMs?: number; readonly budgetMs: number; readonly firstShards: number; readonly onlyFirst?: boolean }): { shards: Targets[]; waves: Waves } {
+	const { order, leads } = waveOrder(targets.routes, groups);
+	const at = new Map(order.map((r, i) => [r, i]));
+	const timed = (r: string) => options.estimates?.get(r) ?? options.costs?.get(r);
+	// As split counts a route nobody timed: the median of this run's timed routes, once a quarter of them are timed.
+	const known = targets.routes.map(timed).filter((ms): ms is number => ms !== undefined).sort((x, y) => x - y);
+	const trusted = known.length > 0 && known.length * 4 >= targets.routes.length;
+	const cost = (r: string) => timed(r) ?? (trusted ? known[known.length >> 1] : undefined);
+	const first = firstWave(leads, cost, options.budgetMs, options.firstShards);
+	const inFirst = new Set(first.flat());
+	const rest = options.onlyFirst ? [] : split({ routes: targets.routes.filter((r) => !inFirst.has(r)) }, options.wanted, options.costs, options.fitMs).filter((s) => s.routes.length);
+	const byOrder = (a: string, b: string) => at.get(a)! - at.get(b)!;
+	const later = rest.map((s) => [...s.routes].sort(byOrder)).sort((a, b) => byOrder(a[0]!, b[0]!));
+	const shards: Targets[] = [...first, ...later].map((routes) => ({ routes, endpoints: [], redirects: [], unchecked: [] }));
+	const extra = options.onlyFirst ? undefined : shards[first.length] ?? shards.at(-1);
+	if (extra) Object.assign(extra, { endpoints: [...(targets.endpoints ?? [])], redirects: [...(targets.redirects ?? [])], unchecked: [...(targets.unchecked ?? [])] });
+	return { shards, waves: { first: first.map((_, i) => i + 1), order, budgetSeconds: options.budgetMs / 1000, groups: groups.length } };
+}
+
+/**
+ * The template groups a check made, from the plan event in its observations' run.ndjson (a layout survey writes no report.json,
+ * but records its plan as every check does). A file with no plan event is an error, never an empty list: the first wave would
+ * be dealt with no groups and nobody told.
+ */
+export async function planGroups(file: string): Promise<Group[]> {
+	for await (const line of createInterface({ input: createReadStream(file, 'utf8'), crlfDelay: Infinity })) {
+		if (!line) continue;
+		const row = JSON.parse(line) as { kind?: string; event?: { kind?: string; groups?: Group[] } };
+		if (row.kind === 'event' && row.event?.kind === 'plan') return (row.event.groups ?? []).map((g) => ({ representative: g.representative, members: g.members }));
+	}
+	throw new Error(`${file} records no plan event: it is not the observations of a check that planned its routes`);
+}
+
+/** The template groups the survey slices made, joined: every slice groups the whole site, so they agree. */
+export function joinGroups(parts: readonly (readonly Group[])[]): Group[] {
+	const by = new Map<string, Group>();
+	for (const g of parts.flat()) {
+		const was = by.get(g.representative);
+		if (was && JSON.stringify([...was.members].sort()) !== JSON.stringify([...g.members].sort())) throw new Error(`the survey slices grouped ${g.representative}'s template differently (${was.members.length} and ${g.members.length} pages): every slice groups the whole site, so they should agree`);
+		by.set(g.representative, g);
+	}
+	return [...by.values()].sort((a, b) => (a.representative < b.representative ? -1 : 1));
+}
+
 const targetsOf = (t: Targets) => [...t.routes, ...(t.endpoints ?? []), ...(t.redirects ?? [])];
 
 /** Every target of a shard that wrote no report (its job timed out, was cancelled or failed), or that its report leaves out, as not checked. */
@@ -109,6 +228,14 @@ export async function reports(dir: string): Promise<{ path: string; routes: Repo
 		} else if (entry.name === 'report.json') out.push({ path, routes: (await readReport(path)).routes ?? [] });
 	}
 	return out;
+}
+
+/** A shard's routes as the merge reads its artifact: its report.json, or for a shard stopped before one, its progress files. */
+export async function shardRoutes(migrate: string): Promise<ReportRoute[]> {
+	const report = join(migrate, 'report.json');
+	if (existsSync(report)) return (await readReport(report)).routes ?? [];
+	const progress = join(migrate, 'check-progress');
+	return existsSync(progress) ? (await finished(progress)).flatMap((r) => r.routes) : [];
 }
 
 /** The results a check wrote route by route as each finished (.migrate/check-progress), as one report. */
@@ -258,10 +385,13 @@ const partName = (name: string) => name.replace(/\d+/g, 'N');
 /** Each route's finished parts from the `[profile] <route> <part>: <s> s` lines of every shard's check.txt (MARKLESS_MIGRATE_PROFILE), which a route stopped at its deadline also wrote. */
 export async function profiled(dir: string): Promise<Map<string, Part[]>> {
 	const parts = new Map<string, Part[]>();
-	for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
-		if (!entry.isFile() || entry.name !== 'check.txt') continue;
-		for (const m of (await readFile(join(entry.parentPath, entry.name), 'utf8')).matchAll(/^\[profile\] (\S+) (.+): ([\d.]+) s$/gm)) (parts.get(m[1]!) ?? parts.set(m[1]!, []).get(m[1]!)!).push({ name: m[2]!, ms: Number(m[3]) * 1000 });
-	}
+	for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) if (entry.isFile() && entry.name === 'check.txt') profileOf(await readFile(join(entry.parentPath, entry.name), 'utf8'), parts);
+	return parts;
+}
+
+/** The `[profile]` lines of one check log, added to `parts` by route. */
+export function profileOf(text: string, parts = new Map<string, Part[]>()): Map<string, Part[]> {
+	for (const m of text.matchAll(/^\[profile\] (\S+) (.+): ([\d.]+) s$/gm)) (parts.get(m[1]!) ?? parts.set(m[1]!, []).get(m[1]!)!).push({ name: m[2]!, ms: Number(m[3]) * 1000 });
 	return parts;
 }
 
@@ -398,8 +528,8 @@ export async function lostUploads(dir: string): Promise<string[]> {
 /** Routes the run did not check to the end: not checked at all, or stopped at --timeout part way. Any of them makes the run red. */
 export const unfinished = (routes: readonly ReportRoute[]): ReportRoute[] => routes.filter((r) => (r.infrastructure && !r.blocked) || r.failures?.some((f) => f.check === 'the check of this route'));
 
-const state = (r: ReportRoute) => (r.blocked ? 'blocked' : r.infrastructure ? 'not checked' : r.ok ? 'green' : r.notPorted ? 'not ported' : routeState(r) === 'incomplete' ? 'incomplete' : 'red');
-const cause = (f: { dimension: string; check: string }) => `${f.dimension}: ${f.check.replace(/ #\d+/g, '').replace(/\(main.*$/, '').replace(/"[^"]*"/g, '"…"').trim().slice(0, 90)}`;
+export const state = (r: ReportRoute) => (r.blocked ? 'blocked' : r.infrastructure ? 'not checked' : r.ok ? 'green' : r.notPorted ? 'not ported' : routeState(r) === 'incomplete' ? 'incomplete' : 'red');
+export const cause = (f: { dimension: string; check: string }) => `${f.dimension}: ${f.check.replace(/ #\d+/g, '').replace(/\(main.*$/, '').replace(/"[^"]*"/g, '"…"').trim().slice(0, 90)}`;
 
 export function summary(routes: readonly ReportRoute[], data?: Datasets, profile?: ReadonlyMap<string, readonly Part[]>): string {
 	const counts = new Map<string, number>();
@@ -465,7 +595,15 @@ async function main(): Promise<void> {
 		const fitAt = process.argv.indexOf('--fit');
 		const fit = fitAt > 0 ? Number(process.argv[fitAt + 1]) : undefined;
 		if (fitAt > 0 && !(fit! > 0)) throw new Error(`split: --fit takes the seconds a shard's check step may take, got ${process.argv[fitAt + 1]}`);
-		const flags = new Set([at, at + 1, fitAt, fitAt + 1].filter((i) => i > 0));
+		// --groups <template-groups.json> --first-wave <seconds> --first-shards <n> [--only-first]: the first wave, then the rest (dealWaves).
+		const groupsAt = process.argv.indexOf('--groups');
+		const waveAt = process.argv.indexOf('--first-wave');
+		const firstAt = process.argv.indexOf('--first-shards');
+		const onlyAt = process.argv.indexOf('--only-first');
+		const budget = waveAt > 0 ? Number(process.argv[waveAt + 1]) : undefined;
+		const firstShards = firstAt > 0 ? Number(process.argv[firstAt + 1]) : undefined;
+		if (groupsAt > 0 && !(budget! > 0 && Number.isInteger(firstShards) && firstShards! > 0)) throw new Error('split: --groups takes --first-wave <seconds a first-wave shard may take> and --first-shards <shards in the first wave>');
+		const flags = new Set([at, at + 1, fitAt, fitAt + 1, groupsAt, groupsAt + 1, waveAt, waveAt + 1, firstAt, firstAt + 1, onlyAt].filter((i) => i > 0));
 		const files = process.argv.slice(6).filter((_, i) => !flags.has(i + 6));
 		const earlier = (await Promise.all(files.map((f) => readReport(f).then((r) => r.routes ?? [], () => [] as ReportRoute[])))).filter((r) => r.length);
 		const costs = earlier.length ? costsOf(...earlier) : undefined;
@@ -474,18 +612,60 @@ async function main(): Promise<void> {
 		const newest = earlier.flat().filter((r) => !seen.has(r.route) && seen.add(r.route));
 		const targets = JSON.parse(await readFile(a, 'utf8')) as Targets;
 		const { kept, sliced } = over ? sliceLong(targets, estimatesOf(newest), over * 1000) : { kept: targets, sliced: [] };
-		// A shard left with no routes once the long ones are sliced out checks nothing: its endpoints and redirects go to the first one with routes.
-		const dealt = split(kept, Number(b), costs, fit ? fit * 1000 * FIT_SHARE : undefined);
-		if (dealt.length > Number(b)) console.error(`${dealt.length} shards, not ${b}: with ${b}, the routes' estimated times would leave a shard past ${FIT_SHARE * 100}% of its ${fit} s step`);
-		const shards = dealt.filter((s) => s.routes.length);
-		if (shards.length) shards[0] = { ...shards[0]!, endpoints: [...new Set(dealt.flatMap((s) => s.endpoints ?? []))], redirects: [...new Set(dealt.flatMap((s) => s.redirects ?? []))] } as Targets;
+		const fitMs = fit ? fit * 1000 * FIT_SHARE : undefined;
+		let shards: Targets[];
+		let waves: Waves = { first: [], order: [...kept.routes], budgetSeconds: 0, groups: 0 };
+		if (groupsAt > 0) {
+			const groups = (JSON.parse(await readFile(process.argv[groupsAt + 1]!, 'utf8')) as { groups: Group[] }).groups;
+			// Each route's newest time scaled up to the steps a stopped route had left: the first wave's shards must end in time.
+			({ shards, waves } = dealWaves(kept, groups, { wanted: Number(b), ...(costs ? { costs, estimates: estimatesOf(newest) } : {}), ...(fitMs ? { fitMs } : {}), budgetMs: budget! * 1000, firstShards: firstShards!, onlyFirst: onlyAt > 0 }));
+			const leads = waveOrder(kept.routes, groups).leads.length;
+			console.error(`first wave: ${waves.first.length} shards holding ${waves.first.reduce((n, s) => n + shards[s - 1]!.routes.length, 0)} of the ${leads} routes that lead a template group (${groups.length} groups of more than one page), each shard estimated within ${budget} s; ${onlyAt > 0 ? 'no later shards (--only-first)' : `then ${shards.length - waves.first.length} more shards`}`);
+		} else {
+			// A shard left with no routes once the long ones are sliced out checks nothing: its endpoints and redirects go to the first one with routes.
+			const dealt = split(kept, Number(b), costs, fitMs);
+			if (dealt.length > Number(b)) console.error(`${dealt.length} shards, not ${b}: with ${b}, the routes' estimated times would leave a shard past ${FIT_SHARE * 100}% of its ${fit} s step`);
+			shards = dealt.filter((s) => s.routes.length);
+			if (shards.length) shards[0] = { ...shards[0]!, endpoints: [...new Set(dealt.flatMap((s) => s.endpoints ?? []))], redirects: [...new Set(dealt.flatMap((s) => s.redirects ?? []))] } as Targets;
+		}
 		if (costs?.size) console.error(`shards packed by ${costs.size} routes' times in ${earlier.length} earlier runs`);
-		for (const r of sliced) console.error(`${r.route} is checked in parts, its journeys in ${r.slices} slices: the earlier runs say it takes ${Math.round(estimatesOf(newest).get(r.route)! / 1000)} s, past three quarters of its ${over} s`);
+		// A first-wave-only run checks none of the long routes: none fits a first-wave shard.
+		const slicedNow = onlyAt > 0 ? [] : sliced;
+		for (const r of slicedNow) console.error(`${r.route} is checked in parts, its journeys in ${r.slices} slices: the earlier runs say it takes ${Math.round(estimatesOf(newest).get(r.route)! / 1000)} s, past three quarters of its ${over} s`);
 		await mkdir(c, { recursive: true });
 		for (const [i, shard] of shards.entries()) await writeFile(join(c, `shard-${i + 1}.json`), `${JSON.stringify(shard)}\n`);
-		for (const r of sliced) await writeFile(join(c, `shard-${r.shard}.json`), `${JSON.stringify({ routes: [r.route], endpoints: [], redirects: [], unchecked: [] })}\n`);
-		await writeFile(join(c, 'sliced.json'), `${JSON.stringify(sliced)}\n`);
+		for (const r of slicedNow) await writeFile(join(c, `shard-${r.shard}.json`), `${JSON.stringify({ routes: [r.route], endpoints: [], redirects: [], unchecked: [] })}\n`);
+		await writeFile(join(c, 'sliced.json'), `${JSON.stringify(slicedNow)}\n`);
+		await writeFile(join(c, 'waves.json'), `${JSON.stringify(waves)}\n`);
 		console.log(JSON.stringify(shards.map((_, i) => i + 1)));
+		return;
+	}
+	if (command === 'groups' && a) {
+		// groups <out.json> <run.ndjson>...: the site's template groups, from the plan event each survey slice's check recorded in its observations.
+		const parts = await Promise.all(process.argv.slice(4).map((f) => planGroups(f)));
+		const groups = joinGroups(parts).filter((g) => g.members.length > 1);
+		await writeFile(a, `${JSON.stringify({ groups })}\n`);
+		console.log(`${groups.length} template groups of more than one page, holding ${groups.reduce((n, g) => n + g.members.length, 0)} pages`);
+		return;
+	}
+	if (command === 'groups-join' && a) {
+		// groups-join <out.json> <template-groups.json>...: the slices' groups (written by `groups`) as one list.
+		const parts = await Promise.all(process.argv.slice(4).map(async (f) => (JSON.parse(await readFile(f, 'utf8')) as { groups: Group[] }).groups));
+		if (!parts.length) throw new Error('groups-join: no template groups files: every survey slice writes one');
+		const groups = joinGroups(parts);
+		await writeFile(a, `${JSON.stringify({ groups })}\n`);
+		console.log(`${groups.length} template groups of more than one page from ${parts.length} survey slices`);
+		return;
+	}
+	if (command === 'verdicts' && a && b && c) {
+		// verdicts <.migrate dir> <shard targets.json> <out.json> [<check.txt>]: the shard's routes as the merge reads them, and how far each route without a result got.
+		const routes = await shardRoutes(a);
+		const shard = JSON.parse(await readFile(b, 'utf8')) as Targets;
+		const stages = profileOf(process.argv[6] ? await readFile(process.argv[6], 'utf8').catch(() => '') : '');
+		const got = new Set(routes.map((r) => r.route));
+		const stopped = targetsOf(shard).filter((r) => !got.has(r)).map((route) => ({ route, stages: (stages.get(route) ?? []).map((p) => p.name) }));
+		await writeFile(c, `${JSON.stringify({ routes, stopped })}\n`);
+		console.log(`${routes.length} routes with a result, ${stopped.length} without`);
 		return;
 	}
 	if (command === 'survey-join' && a && b && c) {

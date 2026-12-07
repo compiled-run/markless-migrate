@@ -157,3 +157,14 @@ test('rows between, before or after the children of its own are written where th
 	assert.match(onlyRows, /><p class="head">Tags<\/p>\s*@for /, "a container holding nothing but rows in the page is written as captured");
 	assert.doesNotMatch(onlyRows, /Old/);
 });
+
+test('a list declared with pick false gives its container no mmpick handler, so presses on its own children stay its own', () => {
+	const ui = '<div class="ui"><button id="go">Go</button></div>';
+	const page = `<div class="root"><canvas class="a"></canvas>${ui}</div>`;
+	const rows = `<canvas class="a"></canvas>${ui}<mm-list-rows></mm-list-rows>`;
+	const picked = write(page, capture(rows));
+	assert.match(picked, /<div class="root" onClick=\{[^]*mmpick[^]*onKeyDown=\{/, 'by default the container answers a click or Enter on a row');
+	const own = write(page, { ...capture(rows), pick: false });
+	assert.doesNotMatch(own, /mmpick|onClick|onKeyDown/, own);
+	assert.ok(own.includes(`<div class="ui"><button id="go">Go</button></div>${FOR}</div>`), 'the rows are written as before');
+});

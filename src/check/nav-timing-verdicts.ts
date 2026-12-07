@@ -57,7 +57,7 @@ const aheadOf = (clicks: readonly NavClick[]) => ({ arrived: clicks.filter((c) =
 const timed = (c: NavClick) => c.ms !== undefined && !c.error;
 
 /** A run's value for one kind of press: the median of its presses, or why it has none (a press that did not arrive, a failed run). */
-function runValue(run: NavRun, kind: StepKind, presses: number): { readonly value?: number; readonly missing?: string } {
+export function runValue(run: NavRun, kind: StepKind, presses: number): { readonly value?: number; readonly missing?: string } {
 	if (run.error) return { missing: run.error };
 	const mine = run.clicks.filter((c) => c.kind === kind);
 	const failed = mine.find((c) => !timed(c));
