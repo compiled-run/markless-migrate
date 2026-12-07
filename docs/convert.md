@@ -199,8 +199,11 @@ change another state already binds on the same attribute (a tool group's) is lef
 A state the old page keeps in the browser across visits (a tip dismissed stays dismissed on a reload, read from local
 storage as the page loads) is written as a `storage()` cell under the key `mm-<name>` when the app's Markless has it
 (0.16 and later). Convert tells by reloading after the steps, once with the page's local storage and cookies and once
-without, and judges each element the state changed on its own: kept when more of the page shows what the state put there
-after the first reload than after the second. Only a state reached from the page as loaded is judged (no `after`, no
+without, and judges each element the state changed on its own: kept when, after the first reload, the page shows more of
+the elements the state put there and fewer of those it took away than after the second. Only what the state changed is
+compared, each element by its tag, attributes and own text, so the rest of a large element shows alike on both loads: an id
+the page makes anew on every load, or an Undo inside it that every load starts disabled, does not hide that a note it holds
+was removed for good. Only a state reached from the page as loaded is judged (no `after`, no
 `open`, nothing added at the end of the body, no `variants`). Markup a kept state removes carries `data-mm-unless="<name>"`,
 and a rule on the attribute Markless's seed sets on `<html>` before first paint hides it, so a reload never shows it for a
 frame. A state that keeps only part of what it changed (Dismiss hides a tip for good, and enables an Undo button that every

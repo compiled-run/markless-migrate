@@ -273,31 +273,47 @@ async function inPopover(page: Page, indexes: readonly number[]): Promise<(Depen
 	}, indexes);
 }
 
-/** How many elements of the document show each dependent's markup exactly, its tag from its signature. */
-async function showing(page: Page, dependents: readonly { readonly sig: string; readonly state: DependentState }[]): Promise<number[]> {
-	return page.evaluate((dependents) => {
-		const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** A changed element's tag (from its signature) and its markup with the state on and off. */
+type Changed = { readonly tag: string; readonly on: DependentState; readonly off: DependentState };
+
+/**
+ * What the state changed on each element, as the elements it put there and took away (each one's tag, attributes and own text, with how
+ * many more or fewer the state left), and how many of each the document shows now.
+ */
+async function showing(page: Page, changed: readonly Changed[]): Promise<{ readonly delta: number; readonly count: number }[][]> {
+	return page.evaluate((changed) => {
 		const value = (n: Element, a: Attr) => (a.name === 'style' && n instanceof HTMLElement ? n.style.cssText : a.value);
-		const canon = (n: Node): string => {
-			if (n.nodeType === Node.TEXT_NODE) return esc(n.textContent ?? '');
-			if (!(n instanceof Element)) return '';
-			const tag = n.tagName.toLowerCase();
-			const list = [...n.attributes].sort((a, b) => (a.name < b.name ? -1 : 1)).map((a) => ` ${a.name}="${value(n, a).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).join('');
-			return /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/.test(tag) ? `<${tag}${list}>` : `<${tag}${list}>${[...n.childNodes].map(canon).join('')}</${tag}>`;
+		const own = (el: Element, attrs: readonly (readonly [string, string])[]) =>
+			JSON.stringify([el.tagName.toLowerCase(), [...attrs].sort(([a], [b]) => (a < b ? -1 : 1)), [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent ?? '').join('')]);
+		const keyOf = (el: Element) => own(el, [...el.attributes].map((a) => [a.name, value(el, a)] as const));
+		// The captured markup is read in a document of its own, which loads nothing it names.
+		const inert = document.implementation.createHTMLDocument('');
+		const tally = (tag: string, state: DependentState) => {
+			const counts = new Map<string, number>();
+			const add = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1);
+			const root = inert.createElement(tag);
+			root.innerHTML = state.inner;
+			add(own(root, Object.entries(state.attrs)));
+			for (const el of root.querySelectorAll('*')) add(keyOf(el));
+			return counts;
 		};
-		return dependents.map(({ sig, state }) => {
-			const attrs = JSON.stringify(Object.entries(state.attrs).sort(([a], [b]) => (a < b ? -1 : 1)));
-			return [...document.body.getElementsByTagName(sig.slice(0, sig.indexOf('|')))].filter((el) => !el.closest('template') && JSON.stringify([...el.attributes].map((a) => [a.name, value(el, a)]).sort(([a], [b]) => (a! < b! ? -1 : 1))) === attrs && [...el.childNodes].map(canon).join('') === state.inner).length;
+		const live = new Map<string, number>();
+		for (const el of document.body.querySelectorAll('*')) if (!el.closest('template')) live.set(keyOf(el), (live.get(keyOf(el)) ?? 0) + 1);
+		return changed.map(({ tag, on, off }) => {
+			const [withOn, withOff] = [tally(tag, on), tally(tag, off)];
+			return [...new Set([...withOn.keys(), ...withOff.keys()])].map((key) => ({ delta: (withOn.get(key) ?? 0) - (withOff.get(key) ?? 0), count: live.get(key) ?? 0 })).filter((d) => d.delta !== 0);
 		});
-	}, dependents);
+	}, changed);
 }
 
 /**
  * Which of the elements a state changed the old page keeps in the browser past the visit (indexes into `dependents`): reloaded
- * with its local storage and cookies, more of the page shows what the state changed on that element than on a load without them.
+ * with its local storage and cookies, the page shows more of what the state put on that element, and less of what it took away, than
+ * on a load without them. Only what the state changed is compared: the rest of the element (an id the page makes anew on each load, an
+ * Undo inside it that every load starts disabled) shows alike on both loads.
  */
 async function keptInBrowser(page: Page, url: string, dependents: readonly Dependent[]): Promise<number[]> {
-	const changed = dependents.filter((d) => !d.inside && !d.inLayer && JSON.stringify(d.states.on) !== JSON.stringify(d.states.off)).map((d) => ({ sig: d.sig, state: d.states.on! }));
+	const changed: Changed[] = dependents.filter((d) => !d.inside && !d.inLayer && JSON.stringify(d.states.on) !== JSON.stringify(d.states.off)).map((d) => ({ tag: d.sig.slice(0, d.sig.indexOf('|')), on: d.states.on!, off: d.states.off! }));
 	if (!changed.length || changed.length !== dependents.length) return [];
 	const settle = async () => {
 		await loadPage(page, url);
@@ -315,11 +331,13 @@ async function keptInBrowser(page: Page, url: string, dependents: readonly Depen
 	});
 	await settle();
 	const fresh = await showing(page, changed);
-	return kept.flatMap((n, i) => (n > fresh[i]! ? [i] : []));
+	// Each difference counts up to how many the state changed: toward the state on the kept load, against it the other way.
+	const toward = (k: number) => kept[k]!.reduce((sum, { delta, count }, j) => sum + Math.sign(delta) * Math.max(-Math.abs(delta), Math.min(Math.abs(delta), count - fresh[k]![j]!.count)), 0);
+	return kept.flatMap((_, k) => (toward(k) > 0 ? [k] : []));
 }
 
 // The declarations are part of the key: a state declared anew is captured anew.
-const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:3:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
+const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:4:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
 
 /** The viewport a declared state is replayed at. */
 export const viewportOf = (state: Pick<DeclaredState, 'viewport'>): Viewport => VIEWPORTS.find((v) => v.name === state.viewport) ?? VIEWPORTS.find((v) => !v.isMobile)!;

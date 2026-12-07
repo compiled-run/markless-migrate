@@ -1,6 +1,8 @@
 // A page that keeps one of its states in the browser: a tip dismissed stays dismissed on a reload (its script reads localStorage
 // as it loads), while a panel a click opens does not. A third state keeps only part of what it changed: Dismiss hides a hint for
-// good, and enables Undo, which every load starts disabled. All three are declared in lib/site/states.json.
+// good, and enables Undo, which every load starts disabled. A fourth does the same inside one container: Hide note removes a note
+// for good and enables the Redo beside it, so the container a reload shows is never the one the state left; the container also names
+// an id the page makes anew on every load. All four are declared in lib/site/states.json.
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
@@ -17,6 +19,8 @@ const PAGE = `<!doctype html><html lang="en"><head><title>Board</title><style>bo
 <div class="details"></div>
 <div class="hints"><p class="hint">Double-click to add text</p></div>
 <button type="button" class="hint-dismiss">Dismiss</button><button type="button" class="undo" disabled>Undo</button>
+<div class="notes"><section class="tools"><span>Tools</span></section><p class="note">Your work is saved in this browser</p><button type="button" class="redo" disabled>Redo</button></div>
+<button type="button" class="note-dismiss">Hide note</button>
 </main><script>
 const tip = () => document.querySelector('.tip');
 if (localStorage.getItem('tips') === 'dismissed') tip().remove();
@@ -34,12 +38,21 @@ document.querySelector('.hint-dismiss').addEventListener('click', () => {
 	hint()?.remove();
 	document.querySelector('.undo').disabled = false;
 });
+document.querySelector('.tools').setAttribute('aria-labelledby', 'notes-' + String(performance.now()).replace('.', '-'));
+const note = () => document.querySelector('.note');
+if (localStorage.getItem('note') === 'dismissed') note().remove();
+document.querySelector('.note-dismiss').addEventListener('click', () => {
+	localStorage.setItem('note', 'dismissed');
+	note()?.remove();
+	document.querySelector('.redo').disabled = false;
+});
 </script></body></html>`;
 
 const STATES: DeclaredState[] = [
 	{ name: 'tips-dismissed', steps: [{ action: 'click', target: { role: 'button', name: 'Got it', nth: 0 } }] },
 	{ name: 'details-open', steps: [{ action: 'click', target: { role: 'button', name: 'Details', nth: 0 } }] },
 	{ name: 'hint-dismissed', steps: [{ action: 'click', target: { role: 'button', name: 'Dismiss', nth: 0 } }] },
+	{ name: 'note-dismissed', steps: [{ action: 'click', target: { role: 'button', name: 'Hide note', nth: 0 } }] },
 ];
 
 let server: Server;
@@ -122,6 +135,17 @@ test('a state the old page keeps only in part is two cells: what a reload restor
 	assert.ok(undo.includes(`disabled={${plainVar} ? undefined : `), undo);
 	assert.ok(!undo.includes(stored!), undo);
 	assert.ok(!undo.includes('data-mm-unless'), undo);
+});
+
+test('what a kept state removes inside an element whose other change is not kept, and which names an id made on each load, is still kept: the note reads the storage() cell, the Redo beside it the state(false)', () => {
+	const m = /if \(name === "note-dismissed"\) \{ (ds\d+k) = on \? '1' : ''; (ds\d+) = on; \}/.exec(kept);
+	assert.ok(m, kept);
+	const [, stored, plainVar] = m;
+	assert.ok(kept.includes(`@if (!${stored}) { <><p class="note"`), kept);
+	assert.ok(css.includes('html[data-mm-note-dismissed="1"] [data-mm-unless~="note-dismissed"] { display: none !important; }'), css);
+	const redo = /<button[^>]*class="redo"[^>]*>/.exec(kept)?.[0] ?? '';
+	assert.ok(redo.includes(`disabled={${plainVar} ? undefined : `), redo);
+	assert.ok(!redo.includes(stored!), redo);
 });
 
 test('a state kept only in part, in an app without storage(), is one state(false)', () => {
