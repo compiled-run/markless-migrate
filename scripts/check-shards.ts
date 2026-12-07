@@ -7,8 +7,8 @@
 // routes without page load, page load on the representatives) into one result per route; `keep <dir> <out dir>` joins the
 // results the shards kept for reuse (check --reuse), dropping any checked more than 30 days ago; `times <.migrate dir>
 // <out.json>` writes a shard's route times, however it ended (a route stopped at its deadline as that deadline), for a later run's `split`; `survey-join <site targets.json>
-// <out.json> <slice survey.json>...` joins the layout surveys of the site's slices in the site's order; `groups <out.json> <survey
-// report.json>...` joins the site's template groups from the survey slices' reports, which `split --groups <file> --first-wave
+// <out.json> <slice survey.json>...` joins the layout surveys of the site's slices in the site's order; `groups <out.json>
+// <run.ndjson>...` joins the site's template groups from the plan the survey slices recorded, which `split --groups <file> --first-wave
 // <seconds> --first-shards <n> [--only-first]` deals the first wave by (dealWaves, waves.json); `verdicts <.migrate dir> <shard
 // file> <out.json> [<check.txt>]` writes a shard's routes as the merge reads them, for the report so far (check-report.ts). The merged summary also tells the
 // original served, the old-side store's counts and the runner time of each part of the check.
@@ -160,7 +160,21 @@ export function dealWaves(targets: Targets, groups: readonly Group[], options: {
 	return { shards, waves: { first: first.map((_, i) => i + 1), order, budgetSeconds: options.budgetMs / 1000, groups: groups.length } };
 }
 
-/** The template groups in survey reports (check --write-layout-survey also writes report.json, whose templates hold the site's groups of more than one page that touch its slice), joined. */
+/**
+ * The template groups a check made, from the plan event in its observations' run.ndjson (a layout survey writes no report.json,
+ * but records its plan as every check does). A file with no plan event is an error, never an empty list: the first wave would
+ * be dealt with no groups and nobody told.
+ */
+export async function planGroups(file: string): Promise<Group[]> {
+	for await (const line of createInterface({ input: createReadStream(file, 'utf8'), crlfDelay: Infinity })) {
+		if (!line) continue;
+		const row = JSON.parse(line) as { kind?: string; event?: { kind?: string; groups?: Group[] } };
+		if (row.kind === 'event' && row.event?.kind === 'plan') return (row.event.groups ?? []).map((g) => ({ representative: g.representative, members: g.members }));
+	}
+	throw new Error(`${file} records no plan event: it is not the observations of a check that planned its routes`);
+}
+
+/** The template groups the survey slices made, joined: every slice groups the whole site, so they agree. */
 export function joinGroups(parts: readonly (readonly Group[])[]): Group[] {
 	const by = new Map<string, Group>();
 	for (const g of parts.flat()) {
@@ -626,11 +640,20 @@ async function main(): Promise<void> {
 		return;
 	}
 	if (command === 'groups' && a) {
-		// groups <out.json> <survey report.json>...: the site's template groups from the survey slices' reports.
-		const parts = await Promise.all(process.argv.slice(4).map(async (f) => ((await readReport(f).catch(() => ({}))) as { templates?: { groups?: Group[] } }).templates?.groups ?? []));
-		const groups = joinGroups(parts);
+		// groups <out.json> <run.ndjson>...: the site's template groups, from the plan event each survey slice's check recorded in its observations.
+		const parts = await Promise.all(process.argv.slice(4).map((f) => planGroups(f)));
+		const groups = joinGroups(parts).filter((g) => g.members.length > 1);
 		await writeFile(a, `${JSON.stringify({ groups })}\n`);
 		console.log(`${groups.length} template groups of more than one page, holding ${groups.reduce((n, g) => n + g.members.length, 0)} pages`);
+		return;
+	}
+	if (command === 'groups-join' && a) {
+		// groups-join <out.json> <template-groups.json>...: the slices' groups (written by `groups`) as one list.
+		const parts = await Promise.all(process.argv.slice(4).map(async (f) => (JSON.parse(await readFile(f, 'utf8')) as { groups: Group[] }).groups));
+		if (!parts.length) throw new Error('groups-join: no template groups files: every survey slice writes one');
+		const groups = joinGroups(parts);
+		await writeFile(a, `${JSON.stringify({ groups })}\n`);
+		console.log(`${groups.length} template groups of more than one page from ${parts.length} survey slices`);
 		return;
 	}
 	if (command === 'verdicts' && a && b && c) {

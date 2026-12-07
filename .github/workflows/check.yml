@@ -341,8 +341,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/survey"
           # shellcheck disable=SC2086
           node "$GITHUB_WORKSPACE/src/cli.ts" check --old "$OLD" --new "$OLD" --targets "$RUNNER_TEMP/slices/shard-$SLICE.json" --site-targets "$GITHUB_WORKSPACE/$TARGETS" --write-layout-survey "$RUNNER_TEMP/survey/layout-survey-$SLICE.json" $(node "$GITHUB_WORKSPACE/scripts/ci-flags.ts" check "$CONCURRENCY") $FLAGS --no-cache
-          # The survey groups the whole site's pages by template as every shard does; its report keeps the groups touching this slice.
-          node "$GITHUB_WORKSPACE/scripts/check-shards.ts" groups "$RUNNER_TEMP/survey/template-groups-$SLICE.json" .migrate/report.json
+          # The survey groups the whole site's pages by template as every shard does, and records the groups in its plan event.
+          node "$GITHUB_WORKSPACE/scripts/check-shards.ts" groups "$RUNNER_TEMP/survey/template-groups-$SLICE.json" .migrate/observations/run.ndjson
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.artifacts }}check-layout-survey-${{ matrix.slice }}
@@ -391,7 +391,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/survey"
           node scripts/check-shards.ts survey-join "$TARGETS" "$RUNNER_TEMP/survey/layout-survey.json" "$RUNNER_TEMP"/slices/layout-survey-*.json
           # shellcheck disable=SC2046
-          node scripts/check-shards.ts groups "$RUNNER_TEMP/survey/template-groups.json" $(find "$RUNNER_TEMP/slices" -name 'template-groups-*.json' | sort)
+          node scripts/check-shards.ts groups-join "$RUNNER_TEMP/survey/template-groups.json" $(find "$RUNNER_TEMP/slices" -name 'template-groups-*.json' | sort)
       # A route the last check says takes longer than a route may (--timeout) is checked in parts: one job explores it, its
       # journeys are replayed in slices by others, and a last job joins them by journey index and checks the rest.
       # The first wave: one route of each template group, biggest first, packed into at most as many shards as run at once,

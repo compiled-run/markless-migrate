@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { shareLayoutLater } from '../src/check/report-judge.ts';
 import { causeGroups, compareGroups, counts, readUploaded, render, shardJobs, soFar, type Route, type Uploaded } from '../scripts/check-report.ts';
-import { dealWaves, firstWave, joinGroups, unreported, waveOrder } from '../scripts/check-shards.ts';
+import { dealWaves, firstWave, joinGroups, planGroups, unreported, waveOrder } from '../scripts/check-shards.ts';
 import { backendIds, pass, verdictOf, zipOne } from '../scripts/route-stream.ts';
 import { narrow } from '../scripts/check-routes.ts';
 
@@ -223,6 +223,18 @@ test("a shard's verdicts are what the merge reads of it, and a route with no res
 		await writeFile(join(dir, 'check.txt'), '[profile] /b load both sides: 12.5 s\nother\n[profile] /b forced states: 3.0 s\n');
 		execFileSync(process.execPath, ['scripts/check-shards.ts', 'verdicts', join(dir, '.migrate'), join(dir, 'shard.json'), join(dir, 'out.json'), join(dir, 'check.txt')]);
 		assert.deepEqual(JSON.parse(await readFile(join(dir, 'out.json'), 'utf8')), { routes: [{ route: '/a', ok: true }], stopped: [{ route: '/b', stages: ['load both sides', 'forced states'] }] });
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test("the site's template groups come from the plan a survey's check recorded, and observations with no plan are an error, not an empty list", async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'plan-groups-'));
+	try {
+		await writeFile(join(dir, 'run.ndjson'), `${JSON.stringify({ kind: 'header', v: 1, header: {} })}\n${JSON.stringify({ kind: 'event', event: { kind: 'plan', endpoints: [], redirects: [], groups } })}\n`);
+		assert.deepEqual(await planGroups(join(dir, 'run.ndjson')), groups);
+		await writeFile(join(dir, 'none.ndjson'), `${JSON.stringify({ kind: 'header', v: 1, header: {} })}\n`);
+		await assert.rejects(planGroups(join(dir, 'none.ndjson')), /records no plan event/);
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
