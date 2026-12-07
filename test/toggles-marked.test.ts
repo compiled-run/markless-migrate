@@ -90,3 +90,47 @@ test('the port renders each file a marked button chooses from Markless state, th
 	assert.match(out, /<pre>@if \(rg0 === 0\)/, out);
 	assert.ok(out.includes('data-active="false" class="folder"'), out);
 });
+
+// shadcn's /blocks file tree: a folder comes first, and closing it unmounts what it holds (Radix Collapsible), so opening
+// it again mounts new buttons. Pressed in order, the folder left the files found before out of the page, and no press
+// on them moved the mark: the tree was no choice.
+const REMOUNT = `<!doctype html><html><body><main>
+<section class="viewer"><div class="code" style="display:none"><ul class="tree">
+<li><button data-slot="menu-button" data-active="false" class="folder" data-state="open">app</button><ul class="sub"></ul></li>
+</ul><pre>${FILES['page.tsx']}</pre></div></section>
+</main><script>
+const files = ${JSON.stringify(FILES)};
+const sub = document.querySelector('.sub');
+let active = 'page.tsx';
+const mount = () => { sub.innerHTML = Object.keys(files).map((n) => '<li><button data-slot="menu-button" data-active="' + (n === active) + '">' + n + '</button></li>').join(''); };
+mount();
+document.querySelector('.tree').addEventListener('click', (event) => {
+	const b = event.target.closest('button');
+	if (!b) return;
+	if (b.classList.contains('folder')) {
+		const open = b.dataset.state !== 'open';
+		b.dataset.state = open ? 'open' : 'closed';
+		if (open) mount(); else sub.innerHTML = '';
+		return;
+	}
+	active = b.textContent;
+	for (const o of sub.querySelectorAll('button')) o.dataset.active = String(o === b);
+	document.querySelector('pre').textContent = files[active];
+});
+</script></body></html>`;
+
+test('a folder whose press unmounts and mounts again the buttons it holds leaves them one choice, found again on the page', async () => {
+	const s = createServer((_, res) => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(REMOUNT));
+	await new Promise<void>((done) => s.listen(0, '127.0.0.1', done));
+	const dir = await mkdtemp(join(tmpdir(), 'marked-remount-'));
+	try {
+		const got = await captureToggles(browser, `http://127.0.0.1:${(s.address() as AddressInfo).port}`, '/', dir);
+		assert.equal(got.groups.length, 1, JSON.stringify(got));
+		assert.deepEqual(got.groups[0]!.controls.map((c) => [c.sig.split('|')[2], c.initial]), [['page.tsx', true], ['data.json', false], ['nav.tsx', false]]);
+		const code = got.groups[0]!.dependents?.find((d) => d.sig.startsWith('pre|'));
+		assert.deepEqual(code && ['0', '1', '2'].map((k) => code.states[k]!.inner), [FILES['page.tsx'], '[{ "id": 1 }]', FILES['nav.tsx']]);
+	} finally {
+		s.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+});
