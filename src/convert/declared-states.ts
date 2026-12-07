@@ -89,6 +89,11 @@ export interface CapturedState {
 	 * the indexes into `dependents` a reload with storage restores; `saved` is then absent. Never present with every index.
 	 */
 	readonly savedDependents?: readonly number[];
+	/**
+	 * The old page's own local storage key that keeps it: a reload with that key alone restores what it keeps, and every other
+	 * state's storage that holds the key restores it too. `off` is what a fresh load leaves in the key.
+	 */
+	readonly storedIn?: StoredIn;
 	/** The declaration it is a variant of, as declared (`DeclaredState['variant']`). */
 	readonly variant?: DeclaredState['variant'];
 }
@@ -99,6 +104,18 @@ export interface Removed {
 	readonly nth: number;
 	readonly attrs: Readonly<Record<string, string>>;
 }
+
+/** A local storage key the old page reads a state from as it loads, and the values it leaves there with the state off. */
+export interface StoredIn {
+	readonly key: string;
+	readonly off: readonly string[];
+}
+
+/** Values a page leaves in a key for nothing: absent, empty, or an empty JSON value. */
+export const EMPTY_STORED: readonly string[] = ['', 'null', 'undefined', '[]', '{}', '""', 'false', '0'];
+
+/** Whether a stored value says the state is on: present, not empty, and not what a fresh load leaves. */
+export const storedOn = (value: string | null | undefined, off: readonly string[]): boolean => value != null && !EMPTY_STORED.includes(value.trim()) && !off.includes(value);
 
 export interface StatesCapture {
 	readonly route: string;
@@ -345,15 +362,56 @@ async function atBodyEnd(page: Page, removed: readonly Removed[]): Promise<numbe
 	}, removed);
 }
 
+type Counts = Awaited<ReturnType<typeof showing>>;
+
+/** How far a load shows element `k`'s change toward the state, against `fresh`: each difference counts up to how many the state changed. */
+const toward = (now: Counts, fresh: Counts, k: number) => now[k]!.reduce((sum, { delta, count }, j) => sum + Math.sign(delta) * Math.max(-Math.abs(delta), Math.min(Math.abs(delta), count - fresh[k]![j]!.count)), 0);
+
+/** What `keptInBrowser` found, with what a later check of the key against other states' storage needs. */
+interface Kept {
+	readonly restored: number[];
+	/** Whether what the state removed from the end of the body stays away on the kept load. */
+	readonly removedKept?: boolean;
+	/** The page's local storage once a reload has let it write what it saves on leaving. */
+	readonly stored?: Readonly<Record<string, string>>;
+	readonly storedIn?: StoredIn;
+	readonly changed?: readonly Changed[];
+	readonly fresh?: Counts;
+}
+
+/** The page's local storage after a reload, which lets it write what it saves as it unloads. */
+async function storedAfterReload(page: Page, url: string): Promise<Record<string, string>> {
+	await page.evaluate(() => sessionStorage.clear());
+	await loadPage(page, url);
+	return storageOf(page);
+}
+
+/** The page's local storage, every key. */
+const storageOf = (page: Page) => page.evaluate(() => Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k) ?? ''])));
+
+/** The page loaded again with only `store` in its local storage (and no session storage or cookies). */
+async function loadWith(page: Page, url: string, store: Readonly<Record<string, string>>): Promise<void> {
+	await page.context().clearCookies();
+	await page.evaluate((store) => {
+		localStorage.clear();
+		sessionStorage.clear();
+		for (const [k, v] of Object.entries(store)) localStorage.setItem(k, v);
+	}, store);
+	await loadPage(page, url);
+	await page.waitForTimeout(300);
+	await finishAnimations(page).catch(() => {});
+}
+
 /**
  * Which of the elements a state changed the old page keeps in the browser past the visit (indexes into `dependents`): reloaded
  * with its local storage and cookies, the page shows more of what the state put on that element, and less of what it took away, than
  * on a load without them, and what it removed from the end of the body stays away. Only what the state changed is compared: the rest of the element (an id the page makes anew on each load, an
- * Undo inside it that every load starts disabled) shows alike on both loads.
+ * Undo inside it that every load starts disabled) shows alike on both loads. For a kept state, the local storage key that keeps it on
+ * its own, when one does: the page reads what it keeps from there as it loads.
  */
-async function keptInBrowser(page: Page, url: string, dependents: readonly Dependent[], removed: readonly Removed[] = []): Promise<{ restored: number[]; removedKept: boolean }> {
+async function keptInBrowser(page: Page, url: string, dependents: readonly Dependent[], removed: readonly Removed[] = []): Promise<Kept> {
 	const changed: Changed[] = dependents.filter((d) => !d.inside && !d.inLayer && JSON.stringify(d.states.on) !== JSON.stringify(d.states.off)).map((d) => ({ tag: d.sig.slice(0, d.sig.indexOf('|')), on: d.states.on!, off: d.states.off! }));
-	if ((!changed.length && !removed.length) || changed.length !== dependents.length) return { restored: [], removedKept: false };
+	if ((!changed.length && !removed.length) || changed.length !== dependents.length) return { restored: [], stored: await storedAfterReload(page, url) };
 	const settle = async () => {
 		await loadPage(page, url);
 		await page.waitForTimeout(300);
@@ -362,23 +420,31 @@ async function keptInBrowser(page: Page, url: string, dependents: readonly Depen
 	// What lasts past the visit: a state the page keeps for the tab only is not one storage() keeps.
 	await page.evaluate(() => sessionStorage.clear());
 	await settle();
+	// What the state left: a page may save on a timer or only as it unloads, so the storage is read after the reload.
+	const left = await storageOf(page);
 	const kept = await showing(page, changed);
 	const keptEnd = await atBodyEnd(page, removed);
-	await page.context().clearCookies();
-	await page.evaluate(() => {
-		localStorage.clear();
-		sessionStorage.clear();
-	});
-	await settle();
+	await loadWith(page, url, {});
 	const fresh = await showing(page, changed);
 	const freshEnd = await atBodyEnd(page, removed);
-	// Each difference counts up to how many the state changed: toward the state on the kept load, against it the other way.
-	const toward = (k: number) => kept[k]!.reduce((sum, { delta, count }, j) => sum + Math.sign(delta) * Math.max(-Math.abs(delta), Math.min(Math.abs(delta), count - fresh[k]![j]!.count)), 0);
-	return { restored: kept.flatMap((_, k) => (toward(k) > 0 ? [k] : [])), removedKept: removed.length > 0 && keptEnd.every((n, i) => n < freshEnd[i]!) };
+	const removedKept = removed.length > 0 && keptEnd.every((n, i) => n < freshEnd[i]!);
+	const restored = kept.flatMap((_, k) => (toward(kept, fresh, k) > 0 ? [k] : []));
+	if (!restored.length && !removedKept) return { restored, stored: left };
+	// The key that keeps it: one the state left a value in that a fresh load does not, which on its own restores all it keeps.
+	const freshStore = await storageOf(page);
+	for (const key of Object.keys(left).sort()) {
+		const off = freshStore[key] === undefined ? [] : [freshStore[key]!];
+		if (!storedOn(left[key], off)) continue;
+		await loadWith(page, url, { [key]: left[key]! });
+		const alone = await showing(page, changed);
+		const aloneEnd = await atBodyEnd(page, removed);
+		if (restored.every((k) => toward(alone, fresh, k) > 0) && (!removedKept || aloneEnd.every((n, i) => n < freshEnd[i]!))) return { restored, removedKept, stored: left, storedIn: { key, off }, changed, fresh };
+	}
+	return { restored, removedKept, stored: left };
 }
 
 // The declarations are part of the key: a state declared anew is captured anew.
-const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:7:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
+const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:8:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
 
 /** The viewport a declared state is replayed at. */
 export const viewportOf = (state: Pick<DeclaredState, 'viewport'>): Viewport => VIEWPORTS.find((v) => v.name === state.viewport) ?? VIEWPORTS.find((v) => !v.isMobile)!;
@@ -390,8 +456,9 @@ export async function captureDeclaredStates(browser: Browser, origin: string, ro
 	if (cached?.route === route) return cached;
 	const states: CapturedState[] = [];
 	const reached = new Set<string>();
+	const probes = new Map<string, Probe>();
 	for (const state of declared) {
-		const first = await captureState(browser, origin, route, state, declared, state.steps, reached);
+		const first = await captureState(browser, origin, route, state, declared, state.steps, reached, false, probes);
 		// Where a right click opens something may follow the pointer: a second capture with the right clicks moved tells which inline values do.
 		if (!rightClicks(state.steps) || (!first.dependents.length && !first.layers.length)) {
 			states.push(first);
@@ -402,14 +469,58 @@ export async function captureDeclaredStates(browser: Browser, origin: string, ro
 		const { values, notes } = typeof moved === 'string' ? { values: [], notes: [`${moved}, with its right clicks moved; where it opens is written as captured`] } : pointerValues(first, moved);
 		states.push({ ...first, ...(values.length ? { values } : {}), ...(notes.length ? { valueNotes: notes } : {}) });
 	}
+	await checkStoredIn(browser, origin, route, states, probes);
 	const capture: StatesCapture = { route, states, ...(reached.size ? { reached: [...reached].sort() } : {}) };
 	await mkdir(dir, { recursive: true });
 	await writeRecording(file, JSON.stringify(capture));
 	return capture;
 }
 
+/** What one state's capture left for the check of other states' keys: its local storage after its steps and, kept, how to judge it. */
+interface Probe {
+	readonly viewport: string;
+	readonly store: Readonly<Record<string, string>>;
+	readonly restored: readonly number[];
+	readonly changed?: readonly Changed[];
+	readonly fresh?: Counts;
+}
+
+/** At most this many other states' storage are tried against a state's key (each a load of the page). */
+const STORED_IN_TRIES = 6;
+
+/**
+ * A key that keeps a state on its own may still not be what decides it: a page keeps all its settings in one key, and any visit
+ * fills it. Each value other states left in the key that says on is loaded alone; a load that does not restore the state shows
+ * the key does not decide it, and the state loses `storedIn`.
+ */
+async function checkStoredIn(browser: Browser, origin: string, route: string, states: CapturedState[], probes: ReadonlyMap<string, Probe>): Promise<void> {
+	for (const [i, captured] of states.entries()) {
+		const own = probes.get(captured.name);
+		const { storedIn } = captured;
+		if (!storedIn || !own?.changed || !own.fresh) continue;
+		// Each other value of the key alone: what else a state left in storage may change the page for reasons of its own.
+		const others = [...new Set([...probes].filter(([name, p]) => name !== captured.name && p.viewport === own.viewport && storedOn(p.store[storedIn.key], storedIn.off)).map(([, p]) => p.store[storedIn.key]!))].slice(0, STORED_IN_TRIES);
+		if (!others.length) continue;
+		const { context, page } = await openPage(browser, captureEnv(origin), viewportOf({ viewport: captured.viewport }));
+		try {
+			const url = new URL(route, origin).href;
+			await loadPage(page, url);
+			for (const value of others) {
+				await loadWith(page, url, { [storedIn.key]: value });
+				const now = await showing(page, own.changed);
+				if (own.restored.every((k) => toward(now, own.fresh!, k) > 0)) continue;
+				const { storedIn: _, ...without } = captured;
+				states[i] = without;
+				break;
+			}
+		} finally {
+			await context.close().catch(() => {});
+		}
+	}
+}
+
 /** One declared state replayed with the given steps on a fresh load of the route, against the page as loaded (or the state it continues from); the class and id words it reached go into `reached`. */
-async function captureState(browser: Browser, origin: string, route: string, state: DeclaredState, declared: readonly DeclaredState[], steps: readonly (DeclaredStep | MovedRightClick)[], reached: Set<string>, refining = false): Promise<CapturedState> {
+async function captureState(browser: Browser, origin: string, route: string, state: DeclaredState, declared: readonly DeclaredState[], steps: readonly (DeclaredStep | MovedRightClick)[], reached: Set<string>, refining = false, probes?: Map<string, Probe>): Promise<CapturedState> {
 	const viewport = viewportOf(state);
 	const { context, page } = await openPage(browser, captureEnv(origin), viewport);
 	try {
@@ -446,11 +557,14 @@ async function captureState(browser: Browser, origin: string, route: string, sta
 		for (const w of newWords(atLoad, await documentWords(page))) reached.add(w);
 		// Only a state reached from the page as loaded, changing elements in place, and one at a time (no variants), can be told apart on a reload.
 		// Each element is judged on its own: a state can keep one thing (a tip hidden for good) and not another (an Undo enabled for the visit).
+		const url = new URL(route, origin).href;
+		const kept: Kept = !refining && !after && !opened && !layers.length && !state.variant ? await keptInBrowser(page, url, dependents, removed) : { restored: [] };
+		const { restored, storedIn, removedKept } = kept;
 		// What it removed from the end of the body belongs to the whole state: it is kept only when the state is kept whole.
-		const { restored, removedKept } = !refining && !after && !opened && !layers.length && !state.variant ? await keptInBrowser(page, new URL(route, origin).href, dependents, removed) : { restored: [], removedKept: false };
-		const saved = restored.length === dependents.length && (removed.length ? removedKept : restored.length > 0);
+		if (probes) probes.set(state.name, { viewport: viewport.name, store: kept.stored ?? (await storedAfterReload(page, url)), ...(kept.changed && kept.fresh ? { changed: kept.changed, fresh: kept.fresh } : {}), restored });
+		const saved = restored.length === dependents.length && (removed.length ? Boolean(removedKept) : restored.length > 0);
 		const partly = restored.length > 0 && !saved;
-		return { name: state.name, dependents, layers, ...(removed.length ? { removed } : {}), ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}), ...(state.variant ? { variant: state.variant } : {}), ...(saved ? { saved: true as const } : {}), ...(partly ? { savedDependents: restored } : {}) };
+		return { name: state.name, dependents, layers, ...(removed.length ? { removed } : {}), ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}), ...(state.variant ? { variant: state.variant } : {}), ...(saved ? { saved: true as const } : {}), ...(partly ? { savedDependents: restored } : {}), ...(storedIn ? { storedIn } : {}) };
 	} finally {
 		await context.close().catch(() => {});
 	}
