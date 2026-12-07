@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { canary, differences, diffTable, families, same } from '../src/data/original/canary.ts';
+import { CANARY_RUNS, canary, canaryDir, differences, diffTable, families, same } from '../src/data/original/canary.ts';
 import { BUCKETS, bucketOf, conditionsId, keys, SAMPLES, type Conditions } from '../src/data/original/dataset.ts';
 import { readLock } from '../src/data/original/lock.ts';
 import { writeObserved, writeRoute, type RouteObservation } from '../src/data/original/produce.ts';
@@ -302,5 +303,34 @@ test('a dataset produced without the shortcuts table is read, its shortcuts obse
 		assert.equal(originalJourneys(merged, '/blog').explored.journeys.length, 2, 'every other table is merged as before');
 	} finally {
 		await Promise.all([base, later, out].map((d) => rm(d, { recursive: true, force: true })));
+	}
+});
+
+test('the canary is four productions, one a job, and its diff reads each from the folder its job kept it in', async () => {
+	const script = new URL('../scripts/datasets-canary.ts', import.meta.url).pathname;
+	const node = (...args: string[]) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+	// One production of the canary's routes took 25 to 28 minutes on a runner, so the job matrix datasets.yml reads from here
+	// has one production in each entry and two runs a side, never several productions queued in one job's 60 minutes.
+	const runs = JSON.parse(node('runs').stdout) as typeof CANARY_RUNS;
+	assert.deepEqual(runs, CANARY_RUNS);
+	for (const side of ['base', 'head'] as const) assert.deepEqual(runs.filter((r) => r.side === side).map((r) => r.run), [1, 2], `two runs of ${side}`);
+	assert.equal(new Set(runs.map(canaryDir)).size, runs.length, 'each production has a folder of its own');
+	const root = await mkdtemp(join(tmpdir(), 'mm-canary-'));
+	const one = await produced(['/', '/docs']);
+	const other = await produced(['/', '/blog']);
+	try {
+		for (const r of runs) await cp(one, join(root, canaryDir(r)), { recursive: true });
+		const alike = node('diff', '--root', root);
+		assert.equal(alike.status, 0, alike.stderr);
+		assert.ok(Object.values((JSON.parse(alike.stdout) as ReturnType<typeof canary>).tables).every((t) => t.same));
+		// Seeded: the last job's production holds other routes; a diff that did not read that job's folder would pass.
+		const last = join(root, canaryDir(runs.at(-1)!));
+		await rm(last, { recursive: true });
+		await cp(other, last, { recursive: true });
+		const seeded = node('diff', '--root', root);
+		assert.notEqual(seeded.status, 0);
+		assert.match(seeded.stderr, /the four canaries hold other routes/);
+	} finally {
+		for (const dir of [root, one, other]) await rm(dir, { recursive: true, force: true });
 	}
 });
