@@ -1604,10 +1604,13 @@ async function patiently(page: Page, step: Step, patience = QUICK): Promise<void
 export interface Session {
 	readonly context: BrowserContext;
 	readonly page: Page;
-	/** `destructive`: the step uses a control that ends the session or deletes, so its dialogs are accepted and, when writes are held back, every request it makes to the app is held back too. */
-	run(step: Step, destructive?: boolean, patience?: number): Promise<StepResult>;
-	/** One act of a journey's cycle after its `steps`. */
-	cycle(steps: readonly Step[], act: CycleAct): Promise<StepResult>;
+	/**
+	 * `destructive`: the step uses a control that ends the session or deletes, so its dialogs are accepted and, when writes are held back, every request it makes to the app is held back too.
+	 * `last`: nothing reads the page after this step (the session closes next), so the 1 to 3 s timeouts it set are not waited out.
+	 */
+	run(step: Step, destructive?: boolean, patience?: number, last?: boolean): Promise<StepResult>;
+	/** One act of a journey's cycle after its `steps`; `last` as for `run`. */
+	cycle(steps: readonly Step[], act: CycleAct, last?: boolean): Promise<StepResult>;
 	/** Console errors the page logged while it loaded, before any step. */
 	readonly loadErrors: readonly string[];
 	close(): Promise<void>;
@@ -1669,7 +1672,7 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 	// Where a redirect landed is the http and auth checks' business; a step that stays there compares alike.
 	const landing = here(page.url());
 	const redirected = landing !== localUrl(new URL(route, origin).href, origin);
-	const observe = async (act: () => Promise<void>, what: string, step: Step | undefined, destructive: boolean, reload: boolean): Promise<StepResult> => {
+	const observe = async (act: () => Promise<void>, what: string, step: Step | undefined, destructive: boolean, reload: boolean, last = false): Promise<StepResult> => {
 		const startPath = new URL(shownUrl(page)).pathname;
 		const href = step?.target.role === 'link' ? await locate(page, step.target).getAttribute('href', { timeout: STEP_TIMEOUT }).catch(() => null) : null;
 		const used = step && !reload && step.action !== 'scroll' && step.action !== 'live' ? await stepTarget(page, step) : undefined;
@@ -1782,7 +1785,8 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 			...(wrote ? { wrote } : {}),
 		};
 		// The 1 to 3 s timeouts the step set (a "Copied" label's reset) run once its result is read, and are waited out before the next step.
-		if (ownTimers) {
+		// After a journey's last step nothing reads the page again, so they are not; a race's fresh load below still comes after them.
+		if (ownTimers && (!last || step?.action === 'race')) {
 			await holdTimers(page, false);
 			await timersOut(page, mark);
 		}
@@ -1807,16 +1811,16 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		context,
 		page,
 		loadErrors,
-		run: (step, destructive = false, patience = QUICK) => observe(() => patiently(page, step, patience), describeTarget(step.target), step, destructive, false),
-		cycle(steps, act) {
-			const use = (step: Step) => observe(() => patiently(page, step), describeTarget(step.target), step, false, false);
+		run: (step, destructive = false, patience = QUICK, last = false) => observe(() => patiently(page, step, patience), describeTarget(step.target), step, destructive, false, last),
+		cycle(steps, act, last = false) {
+			const use = (step: Step) => observe(() => patiently(page, step), describeTarget(step.target), step, false, false, last);
 			if (act === 'again') return use(steps.at(-1)!);
 			if (typeof act === 'object' && 'use' in act) return use({ ...steps.at(-1)!, target: act.use } as Step);
 			if (act === 'reopen') return use(steps.at(-2) ?? steps.at(-1)!);
-			if (act === 'escape') return observe(() => page.keyboard.press('Escape'), 'Escape', undefined, false, false);
-			if (act === 'reload') return observe(async () => void (await page.reload({ waitUntil: 'load', timeout: 30_000 })), 'reloading the page', undefined, false, true);
-			if (act === 'back') return observe(async () => void (await page.goBack({ waitUntil: 'load', timeout: 10_000 })), 'going back', undefined, false, false);
-			if ('outside' in act) return observe(() => page.mouse.click(act.outside.x, act.outside.y), `a click at (${act.outside.x}, ${act.outside.y})`, undefined, false, false);
+			if (act === 'escape') return observe(() => page.keyboard.press('Escape'), 'Escape', undefined, false, false, last);
+			if (act === 'reload') return observe(async () => void (await page.reload({ waitUntil: 'load', timeout: 30_000 })), 'reloading the page', undefined, false, true, last);
+			if (act === 'back') return observe(async () => void (await page.goBack({ waitUntil: 'load', timeout: 10_000 })), 'going back', undefined, false, false, last);
+			if ('outside' in act) return observe(() => page.mouse.click(act.outside.x, act.outside.y), `a click at (${act.outside.x}, ${act.outside.y})`, undefined, false, false, last);
 			return use({ action: 'click', target: act.navigate });
 		},
 		close: () => context.close(),
@@ -1831,13 +1835,14 @@ async function replayOnce(browser: Browser, env: SideEnv, route: string, viewpor
 	const session = await openSession(browser, env, journey.start ?? route, viewport);
 	try {
 		const results: StepResult[] = [];
+		const acts = journey.steps.length + (journey.cycle?.length ?? 0);
 		for (const [i, step] of journey.steps.entries()) {
-			const result = await session.run(step, Boolean(journey.destructive) && i === journey.steps.length - 1, journey.patience);
+			const result = await session.run(step, Boolean(journey.destructive) && i === journey.steps.length - 1, journey.patience, i === acts - 1);
 			results.push(result);
 			if (result.failed) return results;
 		}
-		for (const act of journey.cycle ?? []) {
-			const result = await session.cycle(journey.steps, act);
+		for (const [k, act] of (journey.cycle ?? []).entries()) {
+			const result = await session.cycle(journey.steps, act, journey.steps.length + k === acts - 1);
 			results.push(result);
 			if (result.failed) break;
 		}
