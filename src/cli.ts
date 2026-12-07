@@ -30,6 +30,7 @@ import { DATA_DIR } from './check/data.ts';
 import { RECORDER, recorderEnv } from './check/recorder.ts';
 import { jsonReportParts, originalConditions, runCheck, writePieces, writeReport, type CheckOptions } from './check/run.ts';
 import { judgeObserved, reportDifferences } from './check/judge.ts';
+import { buildFacts } from './data/original/answers.ts';
 import { openOriginal } from './data/original/read.ts';
 import { produceOriginal } from './data/original/run-produce.ts';
 import { commitDataset } from './data/original/store.ts';
@@ -168,7 +169,7 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           [--no-responsiveness] [--interaction-budget <ms>] [--cpu-throttle <rate>] [--network-latency <ms>] [--interaction-controls <n>] [--no-motion] [--no-embeds] [--no-probes] [--no-control-parity] [--control-webkit] [--busy-cpu] [--no-behaviours] [--no-media] [--no-shortcuts] [--no-touch] [--touch iphone,android] [--no-cache] [--resume]
           [--no-navigation] [--nav-entries <n>] [--nav-destinations <n>] [--no-load] [--load-runs <n>] [--load-cpu calibrated|<n>]
           [--psi-key <key>] [--psi-runs <n>] [--no-psi] [--no-waste] [--waste-profile <name>] [--js-budget <kB>] [--waste-maps <dir>] [--reference <url>]...
-          [--observations <dir>] [--original <dir>]
+          [--observations <dir>] [--original <dir> [--original-build <file>]]
           Compare routes old vs new (default: every route of the old site plan listed). Exits 1 when any is red.
           Coverage: every route of the old site must exist on the new app, with the same status class
           and the same redirect target, or carry an accepted difference (accept <id>); each missing
@@ -377,7 +378,11 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           screenshots kept once by content) goes to .migrate/observations/, or --observations <dir>.
           --original <dir> reads the old side's loads and journeys from the original's dataset (original
           produce) instead of observing them; timing is still measured live on both sides, in pairs. A
-          route the dataset lacks is observed live and listed in .migrate/dataset-missed.json.
+          route the dataset lacks is observed live and listed in .migrate/dataset-missed.json. Journeys
+          the dataset marks live (a step made a request) are observed live, unless --original-build names
+          the paths the original's build answers with a fixed output (src/check/build-facts.cjs, preloaded
+          in the old server, writes them to MARKLESS_MIGRATE_BUILD_FACTS): then only a write, a request not a GET, or a GET of a path the
+          build computes per request keeps them live.
           Pages load with a fixed clock, seeded randomness, a fixed timezone and locale, and trackers
           blocked. --source scans the old app's code for what varies and which handlers write.
           --data record saves what OLD fetched per route in .migrate/data/; --data replay serves it to
@@ -1135,6 +1140,7 @@ async function main(argv: string[]): Promise<number> {
 				options: {
 					observations: { type: 'string' },
 					original: { type: 'string' },
+					'original-build': { type: 'string' },
 					old: { type: 'string' },
 					new: { type: 'string' },
 					route: { type: 'string', multiple: true },
@@ -1281,10 +1287,12 @@ async function main(argv: string[]): Promise<number> {
 			const freeze = values['no-freeze'] ? false : { ...(time !== undefined ? { time } : {}), ...(seed !== undefined ? { seed } : {}), ...(values.timezone ? { timezone: values.timezone } : {}), ...(values.locale ? { locale: values.locale } : {}) };
 			const observations = new DirObservations(resolve(values.observations ?? join(cwd, STATE_DIR, 'observations')));
 			const original = values.original ? await openOriginal(resolve(values.original)).catch((error: Error) => fail(error.message)) : undefined;
+			if (values['original-build'] && !original) fail('--original-build reads with --original');
+			const originalBuild = values['original-build'] ? await readFile(resolve(values['original-build']), 'utf8').then((text) => buildFacts(JSON.parse(text)), (error: Error) => fail(`--original-build: ${error.message}`)) : undefined;
 			const missed = new Set<string>();
 			let report = await runCheck({
 				observations,
-				...(original ? { original, onDatasetMiss: (route: string) => void missed.add(route) } : {}),
+				...(original ? { original, ...(originalBuild ? { originalBuild } : {}), onDatasetMiss: (route: string) => void missed.add(route) } : {}),
 				oldOrigin: values.old,
 				newOrigin: values.new,
 				routes: routes ?? [],

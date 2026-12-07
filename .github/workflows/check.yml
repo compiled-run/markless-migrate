@@ -423,7 +423,8 @@ jobs:
           id: ${{ needs.original.outputs.id }}
           token: ${{ github.token }}
       - name: Serve the old site
-        run: bash "deploy/$SITE/ci-serve.sh" old
+        # The old server writes the paths its build answers with a fixed output (build-facts.cjs), for --original-build.
+        run: MARKLESS_MIGRATE_BUILD_FACTS="$RUNNER_TEMP/original-build.json" NODE_OPTIONS="--require=$GITHUB_WORKSPACE/src/check/build-facts.cjs${NODE_OPTIONS:+ $NODE_OPTIONS}" bash "deploy/$SITE/ci-serve.sh" old
       - name: Serve the port
         env:
           GH_TOKEN: ${{ github.token }}
@@ -501,6 +502,8 @@ jobs:
           # No dataset holding any of the shard's routes leaves none to read: every route is observed live.
           DATASET=""
           if [ -f "$RUNNER_TEMP/dataset/manifest.json" ]; then DATASET="--original $RUNNER_TEMP/dataset"; fi
+          # A journey that asked only for the build's fixed outputs is read from the dataset; with no facts, any request keeps it live.
+          if [ -n "$DATASET" ] && [ -f "$RUNNER_TEMP/original-build.json" ]; then DATASET="$DATASET --original-build $RUNNER_TEMP/original-build.json"; fi
           status=0
           # Template groups and layout owners are made over the whole site, so page load, visual, responsiveness and motion run on one page per group of the site, and each shared control on one route of it.
           # --busy-cpu: each representative's controls are also used with the runner's CPUs kept busy, in all three engines.
