@@ -40,22 +40,25 @@ function textOf(el: Element): string {
 const sigOf = (el: Element) => `${el.tagName}|${attr(el, 'data-slot') ?? ''}|${textOf(el).trim().replace(/\s+/g, ' ').slice(0, 60)}`;
 
 const shapes = new WeakMap<Element, string>();
-// The element tree's tags alone: two subtrees alike in it differ only by attributes and text.
+// The element tree's tags and the component part each element renders (its data-slot) alone: two subtrees alike in it
+// differ only by attributes and text. A part is no attribute: a Dialog's trigger at one width and a Drawer's at the
+// other (a source choosing its component by the window's width) are two elements, each opening its own layer.
 function shapeOf(el: Element): string {
 	const known = shapes.get(el);
 	if (known !== undefined) return known;
 	const kids = drawnChildren(el).map(shapeOf).join(',');
-	const shape = createHash('sha1').update(`${el.tagName}(${kids})`).digest('base64url');
+	const shape = createHash('sha1').update(`${el.tagName}${slotOf(el)}(${kids})`).digest('base64url');
 	shapes.set(el, shape);
 	return shape;
 }
 
+const slotOf = (el: Element) => { const slot = attr(el, 'data-slot'); return slot ? `[${slot}]` : ''; };
 const drawnChildren = (el: Element): Element[] => childrenOf(el).filter((n): n is Element => isElement(n) && !INERT.has(n.tagName));
 const classesOf = (el: Element) => new Set((attr(el, 'class') ?? '').split(' ').filter(Boolean));
 
 // How surely two children at one anchor are one element: 0 when they are two.
 function pairing(a: Element, b: Element): number {
-	if (a.tagName !== b.tagName) return 0;
+	if (a.tagName !== b.tagName || slotOf(a) !== slotOf(b)) return 0;
 	if (shapeOf(a) === shapeOf(b)) return sigOf(a) === sigOf(b) ? 4 : 3;
 	if (attr(a, 'id') && attr(a, 'id') === attr(b, 'id')) return 3;
 	const ca = classesOf(a);
@@ -95,8 +98,9 @@ export interface ViewportDiff {
 }
 
 /**
- * The whole subtrees present in only one of two documents, at anchors both share: children are paired by tag, then by
- * same markup, id or a shared class, so a difference of attributes, classes or text alone is never one.
+ * The whole subtrees present in only one of two documents, at anchors both share: children are paired by tag and
+ * component part (data-slot), then by same markup, id or a shared class, so a difference of other attributes, classes or
+ * text alone is never one.
  */
 export function viewportDiff(desktop: Element, phone: Element, covered: (el: Element) => boolean = () => false, pair?: (phone: Element, desktop: Element) => void): ViewportDiff {
 	const desktopOnly: Element[] = [];
@@ -253,6 +257,7 @@ export function writeCopies(root: Element, diff: ViewportDiff, desktopFrom: numb
 	if (!diff.desktop.length && !diff.phone.length) return undefined;
 	const media = copyMedia(desktopFrom);
 	for (const el of diff.desktop) setAttr(el, COPY_MEDIA, media.desktop);
+	const groups = radioGroups([root]);
 	const used = new Set<string>();
 	for (const el of walk(root)) if (attr(el, 'id')) used.add(attr(el, 'id')!);
 	const rename = new Map<string, string>();
@@ -269,6 +274,10 @@ export function writeCopies(root: Element, diff: ViewportDiff, desktopFrom: numb
 		const els = [...walk(node)];
 		for (const el of els) inCopy.add(el);
 		renameAuthorIds(els, rename);
+		for (const el of els) {
+			const own = phoneRadioName(el, groups, [node]);
+			if (own) setAttr(el, 'name', own);
+		}
 		setAttr(node, COPY_MEDIA, media.phone);
 		const kids = childrenOf(parent);
 		const at = before && before.parentNode === parent ? kids.indexOf(before) : -1;
@@ -276,6 +285,21 @@ export function writeCopies(root: Element, diff: ViewportDiff, desktopFrom: numb
 		kids.splice(at < 0 ? kids.length : at, 0, node);
 	}
 	return copyCss(desktopFrom);
+}
+
+const isRadio = (el: Element) => el.tagName === 'input' && attr(el, 'type')?.toLowerCase() === 'radio' && Boolean(attr(el, 'name'));
+
+export function radioGroups(tops: Iterable<Element>): Set<string> {
+	const out = new Set<string>();
+	for (const top of tops) for (const el of walk(top)) if (isRadio(el)) out.add(attr(el, 'name')!);
+	return out;
+}
+
+/** A phone radio's own name when the desktop side holds its group: radios of one name and form owner are one group. */
+export function phoneRadioName(el: Element, taken: ReadonlySet<string>, tops: readonly Element[]): string | undefined {
+	if (!isRadio(el) || !taken.has(attr(el, 'name')!)) return undefined;
+	for (let at: Element | undefined = el; at && 'tagName' in at; at = tops.includes(at) ? undefined : (at.parentNode as Element | undefined)) if (at.tagName === 'form') return undefined;
+	return `${attr(el, 'name')}-${phoneName}`;
 }
 
 /** Whether the phone's settled document holds a subtree the desktop one lacks: the routes whose breakpoint is learned. */
