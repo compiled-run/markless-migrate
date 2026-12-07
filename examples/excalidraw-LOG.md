@@ -2924,3 +2924,12 @@ cache apply --prerender on the committed app: prerender 1, revalidated 0, never 
 Full panel on the prerendered build (Chromium, PARALLEL=4): 416 of 419.
 - "context menu: canvas: Canvas & Shape properties" and "image inserted, duplicated with Cmd/Ctrl+D" matched 2 of 2 times each when rerun alone, so that was load.
 - "phone: a rectangle by touch, then a reload" really differs: the phone copy of the welcome screen paints for a frame. In this capture convert found no key that decides phone-scene-drawn (the log says so). In #882's trial capture it found `excalidraw`, so the key search is not steady at the phone viewport. That is next, in the migrator.
+
+### The phone reload row: the key search made steady (#905)
+
+On 36eec0d7 (deployed), "phone: a rectangle by touch, then a reload" paints the phone welcome screen for a frame, because that convert found no key for phone-scene-drawn. Repeated captures with a debug log gave three causes:
+- Each reload was judged after a fixed 300 ms, and the original sometimes had not restored its scene by then.
+- One small element (a toolbar icon count a saved scene changes by 1) depends on the scene's contents. Requiring every element to come back dropped the key under another state's scene.
+- Loosening that let `excalidraw-state` through on a 1-count blip.
+
+#905 judges each reload once the page is still, and measures what the state removes (what the head script hides) in both the key search and the cross-check. With it, the nine phone states give the same keys 6 of 6 times. The full panel on a prerendered build converted with it is 416 of 419, and the 3 matched when rerun alone, the phone reload row included. Once #905 lands: reconvert in the scratch copy, copy the generated files, push.
