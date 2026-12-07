@@ -1,5 +1,6 @@
 import { markOthers } from './mark-others.ts';
 import { acquireScrollLock, closePopup, isOpen, openPopup, popupOf, setTrigger, top, type Popup } from './popup.ts';
+import { installDrawerSwipe } from './drawer-swipe.ts';
 import { enter, exit } from './transition.ts';
 import { announceOpen, followOpen, followsOpen } from '../open-state.ts';
 import { closestTrigger, layerKey, layersFor } from '../reveal.ts';
@@ -94,8 +95,12 @@ function open(trigger: HTMLElement, { shown, rendered, key = trigger.id || layer
 	};
 	document.addEventListener('keydown', onKey, true);
 	const timer = setTimeout(() => document.addEventListener('pointerdown', onPress, true), 0);
+	// A drawer's popup (data-swipe-direction) is swiped away from its Drawer.Viewport, the portal's child holding it.
+	const viewport = [...p.portal.children].find((el): el is HTMLElement => el instanceof HTMLElement && el.contains(p.popup)) ?? p.popup;
+	const unswipe = p.popup.hasAttribute('data-swipe-direction') ? installDrawerSwipe(p.popup, viewport, overlay, () => close(p)) : () => {};
 	undo.set(p, () => {
 		clearTimeout(timer);
+		unswipe();
 		document.removeEventListener('keydown', onKey, true);
 		document.removeEventListener('pointerdown', onPress, true);
 		others();
@@ -158,12 +163,17 @@ export function closeRendered(portal: HTMLElement): void {
 	if (p && undo.has(p)) close(p);
 }
 
-/** A dialog the page shows open when it loads (a welcome dialog its state opened on mount) is taken as open, so its Close, Escape and backdrop close it. */
+/**
+ * A dialog the page shows open when it loads (a welcome dialog its state opened on mount) is taken as open, so its Close,
+ * Escape and backdrop close it. One a state kept from an earlier visit hides before the page runs (data-mm-unless) is
+ * not; the marks markOthers left on the page for it are the page's, bound to that state.
+ */
 function adoptShown(): void {
 	for (const portal of document.querySelectorAll<HTMLElement>('[data-base-ui-portal]:not([hidden])')) {
 		if (popupOf(portal)) continue;
 		const popup = portal.querySelector<HTMLElement>('[role="dialog"][data-open], [role="alertdialog"][data-open]');
-		if (popup && !popup.closest('[hidden]')) open(document.createElement('button'), { shown: portal });
+		if (!popup || popup.closest('[hidden]')) continue;
+		if (popup.getClientRects().length) open(document.createElement('button'), { shown: portal });
 	}
 }
 

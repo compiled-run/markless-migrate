@@ -288,7 +288,8 @@ export function pointerover(target: Element, event: PointerEvent): boolean {
 	const item = target.closest<HTMLElement>(ITEM);
 	const layer = item && menuOf(item);
 	if (!item || !layer || event.pointerType !== 'mouse') return false;
-	enter(item, layer, event);
+	// MenuItem highlights on pointermove, never on pointerover: a menu opening under a pointer that stays still (reopened
+	// by Enter where an item was just chosen) keeps its first item focused. The move that brought the pointer here follows.
 	return true;
 }
 
