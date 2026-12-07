@@ -61,7 +61,7 @@ import { CheckProgress } from './progress.ts';
 import { measurePsi, psiKey } from './psi.ts';
 import { applyLoads, asRole, embedsOnly, finishReport, jsonReport, loadable, outOfPart, roleCompared, routeOutcome, templateGroups, withTemplate, type RunEvent, type RunHeader } from './report-judge.ts';
 import { checkResponsiveness, type ResponsivenessOptions } from './responsiveness.ts';
-import { busyOnly, deadlineResult, destructiveCoverage, drawingOnly, loadTimeout, partialResult, probesOnly, roleCheck, stopped, unreachableAlike, unreachableTried, type Deadline, type JourneysRow, type RouteContext, type RouteStages } from './route-judge.ts';
+import { deadlineResult, destructiveCoverage, drawingOnly, loadTimeout, partialResult, probesOnly, roleCheck, stopped, unreachableAlike, unreachableTried, type Deadline, type JourneysRow, type RouteContext, type RouteStages } from './route-judge.ts';
 import { selfUrlFailures } from './self-urls.ts';
 import { CHECK_AFTER_ANSWER_MS, CHECK_RUN_TIMEOUT_MS, measureRoutesNetwork } from './slow-network.ts';
 import { DEFAULT_NAV_LAYOUTS, measureNavTiming, navTimedRoutes } from './nav-timing.ts';
@@ -140,7 +140,7 @@ export interface CheckOptions {
 	/** Lighthouse's mobile page load (FCP, LCP, Speed Index, TBT, CLS and the score), a median of several runs per side, after every other check so nothing else competes for the machine. */
 	readonly load?: LoadOptions;
 	/** `load`: only page load is measured, after nothing else; `embeds`: only the embed step runs, on each page route; `probes`: only the widget probes and the moved clock; `drawing`: only the drawing journey; every other dimension is skipped. */
-	readonly only?: 'load' | 'embeds' | 'probes' | 'drawing' | 'busy';
+	readonly only?: 'load' | 'embeds' | 'probes' | 'drawing';
 	/** The widget probes (probes.ts) and the moved-clock look (clock-shift.ts) on each page route; left out when absent. */
 	readonly probes?: Omit<ProbeOptions, 'shared'>;
 	/** Control parity (control-parity.ts) with the widget probes: controls at each width and their boxes, hit points, pop-up places (in WebKit too with `webkit`), pop-up motion, keys and field input. */
@@ -1012,27 +1012,6 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 					routes.push(asRole(withTemplate(groupOf, { ...result, ok: result.failures.length === 0, only: 'drawing' as const }), role));
 				}
 				routes.push(...outOfPart([...endpoints], [...redirects], 'drawing', role));
-				continue;
-			}
-			if (options.only === 'busy') {
-				// The lane runs where the whole check runs it: on each template group's representative, not its lighter members.
-				for (const route of allPages) {
-					if (light(route)) {
-						routes.push(asRole(withTemplate(groupOf, { ...partialResult(route, [], []), ok: true, only: 'busy' as const }), role));
-						continue;
-					}
-					const log = new RouteLog(observed && ((row) => observed.row(row)));
-					// As liveRouteCheck runs a route, with busyOnly in place of the whole check.
-					const lane = (run: Run) => {
-						const walls = { old: [] as WallHit[], new: [] as WallHit[] };
-						const watched: Run = { ...run, old: { ...run.old, walls: walls.old }, new: { ...run.new, walls: walls.new } };
-						return busyOnly(recording(liveProducers(browser, run, watched, walls, route, options.viewports ?? VIEWPORTS, loginPaths), log), routeContext(run, route, role, options, false));
-					};
-					const result = await withDeadline(route, roleRun, routeTimeout(options), lane, log).catch(unreachable(route));
-					await observed?.route({ route, ...(role ? { role } : {}), kind: 'busy' }, log.rows);
-					routes.push(asRole(withTemplate(groupOf, { ...result, only: 'busy' as const }), role));
-				}
-				routes.push(...outOfPart([...endpoints], [...redirects], 'busy', role));
 				continue;
 			}
 			const oldLanding = (env: SideEnv) => (route: string) => landing(browser, env, route, (options.viewports ?? VIEWPORTS)[0]!);

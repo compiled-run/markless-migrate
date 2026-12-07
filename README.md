@@ -160,7 +160,6 @@ Before and after numbers for the ports that are deployed are at [markless.dev/st
 | --- | --- |
 | [Command reference](docs/commands.md) | Every command, what `plan`, `check`, `setup` and `run` write, and the PageSpeed Insights key |
 | [Checking a port](docs/check.md) | Each dimension in full, responsiveness, widget probes, sign-in, recorded data, writes, accepted differences, command-line tools |
-| [A whole-site check on machines you own](docs/check-hosts.md) | `scripts/check-hosts.ts`: check.yml's check spread over Macs reached by ssh, what each host needs, why there is no self-hosted runner |
 | [Converting pages](docs/convert.md) | The usage inventory and guards, `convert`, the `fix` loop, library decisions, certified ports, embeds, `upgrade` |
 | [Caching, switching and deploying](docs/deploy.md) | CDN caching rules, `switch`, the proxy, production routing, the demo |
 | [Development](docs/development.md) | Running the tests, the fixtures, CI and branch protection |

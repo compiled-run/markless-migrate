@@ -280,7 +280,7 @@ export interface RouteResult {
 	/** Not checked this run: the route ships the same HTML and code as when this result was made (`check --reuse`). */
 	readonly reused?: { readonly key: string; readonly checkedAt: string };
 	/** Only this was compared (`check --only load`: page load; `--only embeds`: the embed step; `--only probes`: the widget probes and the moved clock; `--only drawing`: the drawing journey); every other dimension is skipped, not passed. */
-	readonly only?: 'load' | 'embeds' | 'probes' | 'drawing' | 'busy';
+	readonly only?: 'load' | 'embeds' | 'probes' | 'drawing';
 	/** Each control the widget probes drove, alike controls they let one of their kind stand for, and why any was not driven; how long they took. */
 	readonly probes?: { readonly controls: readonly { readonly control: string; readonly cls: string; readonly state: string; readonly ms?: number }[]; readonly ms: number; readonly stateMs?: number; readonly stateSpread?: Readonly<Record<string, number>> };
 	/** How many uses, keys and typed values control parity tried, how many its budget left out, and how long it took. */

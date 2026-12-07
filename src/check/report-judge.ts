@@ -41,7 +41,7 @@ export interface RunHeader {
 	readonly unchecked?: Report['unchecked'];
 	readonly accepted: readonly Accept[];
 	readonly automaticOff: readonly AutomaticRule[];
-	readonly only?: 'load' | 'embeds' | 'probes' | 'drawing' | 'busy';
+	readonly only?: 'load' | 'embeds' | 'probes' | 'drawing';
 	readonly stages: RouteContext['stages'] & { readonly load: boolean; readonly navigation: boolean };
 	readonly responsiveness?: ResponsivenessOptions;
 	readonly coverage: boolean;
@@ -90,7 +90,7 @@ export function routeOutcome(groupOf: ReadonlyMap<string, TemplateGroup>, done: 
 }
 
 /** A run of one part leaves endpoints and redirects to the full check; they are listed as that part's, not as not checked. */
-export function outOfPart(endpoints: readonly string[], redirects: readonly string[], only: 'load' | 'embeds' | 'probes' | 'drawing' | 'busy', role: string | undefined): RouteResult[] {
+export function outOfPart(endpoints: readonly string[], redirects: readonly string[], only: 'load' | 'embeds' | 'probes' | 'drawing', role: string | undefined): RouteResult[] {
 	return [...endpoints, ...redirects].map((route) => asRole({ ...partialResult(route, [], []), ok: true, only }, role));
 }
 

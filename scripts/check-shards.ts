@@ -8,10 +8,9 @@
 // results the shards kept for reuse (check --reuse), dropping any checked more than 30 days ago; `times <.migrate dir>
 // <out.json>` writes a shard's route times, however it ended (a route stopped at its deadline as that deadline), for a later run's `split`; `survey-join <site targets.json>
 // <out.json> <slice survey.json>...` joins the layout surveys of the site's slices in the site's order. The merged summary also tells the
-// original served, the old-side store's counts and the runner time of each part of the check. `busy-join <shard dir> <report.json>`
-// adds a `check --only busy` run's busy-CPU lane to a shard checked without it (scripts/check-hosts.ts runs the lane apart).
+// original served, the old-side store's counts and the runner time of each part of the check.
 import { createReadStream, createWriteStream } from 'node:fs';
-import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { shareLayoutLater } from '../src/check/report-judge.ts';
@@ -457,87 +456,6 @@ export async function joinKept(from: string, to: string, now: Date, days = 30): 
 	return newest.size;
 }
 
-interface Joined extends ReportRoute {
-	readonly dimensions?: Readonly<Record<string, string>>;
-	readonly state?: string;
-	readonly only?: string;
-	readonly endpoint?: unknown;
-}
-
-const routeKeyOf = (r: { readonly route: string; readonly role?: string }) => `${r.role ?? 'anonymous'}\u0000${r.route}`;
-
-/**
- * A route's result with its busy-CPU lane (`check --only busy`) added, as the whole check would have reported it: the lane's
- * differences join the route's (an open one fails its dimension and the route), and a lane stopped by a failed load or a
- * wall leaves the route not checked to the end. A route its own run did not finish stays as it was.
- */
-export function withBusy<R extends Joined>(r: R, busy: Joined): R {
-	if (r.infrastructure || r.blocked) return r;
-	const added = busy.failures ?? [];
-	const stopped = busy.infrastructure || busy.blocked;
-	if (!added.length && !stopped) return r;
-	const open = added.filter((f) => !f.accepted);
-	const dimensions = r.dimensions ? { ...r.dimensions } : undefined;
-	if (dimensions) for (const f of open) if (f.dimension in dimensions) dimensions[f.dimension] = 'fail';
-	const out = {
-		...r,
-		failures: [...(r.failures ?? []), ...added],
-		...(dimensions ? { dimensions } : {}),
-		...(busy.infrastructure ? { infrastructure: busy.infrastructure } : {}),
-		...(busy.blocked ? { blocked: busy.blocked } : {}),
-		ok: r.ok && open.length === 0 && !stopped,
-	} as R;
-	return r.state === undefined ? out : ({ ...out, state: routeState(out as never) } as R);
-}
-
-/**
- * Joins a busy-CPU lane run's report into a shard's files: its report.json, its route-by-route progress, and the results it
- * kept for reuse (a kept result without its lane would be reused as a whole check, so it gets the lane too, and one whose
- * lane did not finish is dropped). Every page of the shard must be in the lane run's report.
- */
-export async function busyJoin(shard: string, busyReport: string): Promise<{ joined: number; routes: number }> {
-	const busy = new Map(((await readReport(busyReport)).routes ?? []).map((r) => [routeKeyOf(r), r as Joined]));
-	const dir = join(shard, '.migrate');
-	const reportPath = join(dir, 'report.json');
-	const progressDir = join(dir, 'check-progress');
-	const hasReport = await readFile(reportPath).then(() => true, () => false);
-	const report = hasReport ? await readReport(reportPath) : undefined;
-	const lane = (r: Joined): Joined => {
-		const b = busy.get(routeKeyOf(r));
-		if (!b && !r.endpoint) throw new Error(`busy-join: ${r.route}${r.role ? ` as ${r.role}` : ''} is in ${shard} but not in ${busyReport}`);
-		return b ?? r;
-	};
-	let joined = 0;
-	if (report) {
-		const routes = ((report.routes ?? []) as Joined[]).map((r) => {
-			const b = lane(r);
-			const out = b === r ? r : withBusy(r, b);
-			if (out !== r) joined++;
-			return out;
-		});
-		const allOk = routes.every((r) => r.ok);
-		await writeReport(reportPath, { ...report, routes, ...('ok' in report ? { ok: report.ok === true && allOk } : {}), ...('checkedOk' in report ? { checkedOk: report.checkedOk === true && allOk } : {}) });
-	}
-	const files = async (d: string) => (await readdir(d, { recursive: true, withFileTypes: true }).catch(() => [])).filter((e) => e.isFile() && e.name.endsWith('.json')).map((e) => join(e.parentPath, e.name));
-	for (const path of await files(progressDir)) {
-		const saved = JSON.parse(await readFile(path, 'utf8')) as { result?: Joined; judged?: Joined };
-		if (!saved.result) continue;
-		const b = lane(saved.result);
-		const result = b === saved.result ? saved.result : withBusy(saved.result, b);
-		if (!report && result !== saved.result) joined++;
-		await writeFile(path, JSON.stringify({ ...saved, result, ...(saved.judged ? { judged: b === saved.result ? saved.judged : withBusy(saved.judged, b) } : {}) }));
-	}
-	for (const path of await files(join(dir, 'reuse'))) {
-		const kept = JSON.parse(await readFile(path, 'utf8')) as { checkedAt: string; result: Joined };
-		const b = busy.get(routeKeyOf(kept.result));
-		if (!b) continue;
-		const result = withBusy(kept.result, b);
-		if (result.infrastructure || result.blocked) await rm(path);
-		else await writeFile(path, JSON.stringify({ ...kept, result }));
-	}
-	return { joined, routes: busy.size };
-}
-
 async function main(): Promise<void> {
 	const [command, a, b, c] = process.argv.slice(2);
 	if (command === 'split' && a && b && c) {
@@ -639,11 +557,6 @@ async function main(): Promise<void> {
 		if (left.length) process.exit(1);
 		return;
 	}
-	if (command === 'busy-join' && a && b) {
-		const { joined, routes } = await busyJoin(a, b);
-		console.log(`busy-CPU lane joined: ${joined} routes changed of ${routes}`);
-		return;
-	}
 	if (command === 'keep' && a && b) {
 		console.log(`${await joinKept(a, b, new Date())} kept results`);
 		return;
@@ -658,7 +571,7 @@ async function main(): Promise<void> {
 		console.log(`${chosen.size} representatives of ${targets.routes.length} pages`);
 		return;
 	}
-	console.error('usage: check-shards.ts split <targets.json> <n> <dir> [<earlier report.json>, newest run first...] [--slice-over <seconds>] | times <.migrate dir> <out.json> | merge <reports dir> <out dir> [<shard files dir>] [--original <originalId>] | representatives <targets.json> <old origin> <out.json> | combine <out dir> --part <targets.json> <reports dir>... [--part ...] | keep <shards dir> <out dir> | gate <merged dir> | join-old <dir> <out dir> | uploaded <shards dir> | survey-join <site targets.json> <out.json> <slice survey.json>... | busy-join <shard dir> <busy-CPU lane report.json>');
+	console.error('usage: check-shards.ts split <targets.json> <n> <dir> [<earlier report.json>, newest run first...] [--slice-over <seconds>] | times <.migrate dir> <out.json> | merge <reports dir> <out dir> [<shard files dir>] [--original <originalId>] | representatives <targets.json> <old origin> <out.json> | combine <out dir> --part <targets.json> <reports dir>... [--part ...] | keep <shards dir> <out dir> | gate <merged dir> | join-old <dir> <out dir> | uploaded <shards dir> | survey-join <site targets.json> <out.json> <slice survey.json>...');
 	process.exit(2);
 }
 
