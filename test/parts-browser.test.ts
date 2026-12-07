@@ -367,6 +367,53 @@ test("an outside press closes an open Radix sheet while the tooltip its opening 
 	await page.close();
 });
 
+test("a Radix dialog whose trigger says it is not modal (data-mm-modal=\"false\") leaves the page live: a press outside counts and closes it, the input pressed keeps focus, and it opens modal again once the attribute goes", async () => {
+	const page = await open(
+		`<main style="padding:40px"><button data-slot="dialog-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="dlg" data-state="closed" data-mm-modal="false">open</button>
+		<button id="count" type="button" onclick="this.textContent = String(Number(this.textContent) + 1)">0</button><input placeholder="name"></main>
+		<div data-mm-layer="dlg" hidden data-slot="dialog-overlay" data-state="closed" style="position:fixed;inset:0"></div>
+		<div data-mm-layer="dlg" hidden role="dialog" id="dlg" data-slot="dialog-content" data-state="closed" tabindex="-1" style="position:fixed;right:0;top:0;width:300px;height:200px;pointer-events: auto;"><h2>title</h2><button data-slot="dialog-close" type="button">close</button></div>`,
+		['radix/dialog'],
+	);
+	const state = () => page.locator('#dlg').getAttribute('data-state');
+	const closed = () => page.waitForFunction(() => document.querySelector('#dlg')?.getAttribute('data-state') === 'closed', undefined, { timeout: 2000 });
+	await page.getByText('open').click();
+	assert.equal(await state(), 'open');
+	assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'close');
+	assert.equal(await page.evaluate(() => document.body.style.pointerEvents), '', 'a non-modal dialog leaves the page its presses');
+	assert.equal(await page.locator('[data-slot="dialog-overlay"]').evaluate((el) => (el as HTMLElement).hidden), true, 'and renders no overlay');
+	assert.equal(await page.locator('main').getAttribute('aria-hidden'), null, 'nor hides the page from assistive technology');
+	await page.waitForTimeout(50);
+	await page.locator('#count').click();
+	await closed();
+	assert.equal(await page.locator('#count').textContent(), '1', 'the press outside reaches the button');
+	await page.getByText('open').click();
+	await page.waitForTimeout(50);
+	await page.getByPlaceholder('name').click();
+	await closed();
+	await page.waitForTimeout(50);
+	assert.equal(await page.evaluate(() => (document.activeElement as HTMLInputElement | null)?.placeholder), 'name', 'focus stays where the outside press put it');
+	await page.getByText('open').click();
+	await page.waitForTimeout(50);
+	await page.getByText('open').click();
+	await closed();
+	assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'open', 'the trigger toggles it closed');
+	await page.getByText('open').click();
+	await page.waitForTimeout(50);
+	await page.keyboard.press('Shift+Tab');
+	await page.keyboard.press('Shift+Tab');
+	assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'close', 'focus still loops inside it');
+	await page.keyboard.press('Escape');
+	await closed();
+	await page.locator('[data-slot="dialog-trigger"]').evaluate((el) => el.removeAttribute('data-mm-modal'));
+	await page.getByText('open').click();
+	assert.equal(await page.evaluate(() => document.body.style.pointerEvents), 'none', 'modal again: the page takes no presses');
+	assert.equal(await page.locator('[data-slot="dialog-overlay"]').getAttribute('data-state'), 'open');
+	await page.keyboard.press('Escape');
+	await closed();
+	await page.close();
+});
+
 // The site's Document as convert writes it for ui.shadcn.com: next-themes' options and the toggle controls.json names.
 const EARLY_THEME = `<script>${earlyThemeScript({ attribute: 'class', storageKey: 'theme', defaultTheme: 'system', themes: ['light', 'dark'], enableSystem: true, enableColorScheme: true, disableTransitionOnChange: true }, { name: 'Toggle theme', key: 'd' })}</script>`;
 const themeFlips = (page: Page) => page.evaluate(() => (window as unknown as { flips?: number }).flips ?? 0);
@@ -1246,6 +1293,16 @@ test('shadcn-ui site: a copy control whose label followed the copy on the old pa
 	assert.deepEqual(await look(), ['Copied', 'lucide lucide-check']);
 	await page.waitForTimeout(2100);
 	assert.deepEqual(await look(), ['Copy', 'lucide lucide-copy']);
+	await page.close();
+});
+
+test('shadcn-ui site: a copy button that copied the code it sits by on the old page copies the code shown there now, once a file tree has chosen another file', async () => {
+	const icon = '<svg width="24" height="24"><rect></rect><path d="M4 16"></path></svg>';
+	const page = await open(`<figure><figcaption><button data-slot="button" type="button">${icon}</button></figcaption><div><pre hidden><code>first file</code></pre><pre><code>second file</code></pre></div></figure><template data-mm-clipboard="button|button|#0" data-mm-text="first file" data-mm-from="2 code 0"></template>`, ['site']);
+	await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (t: string) => ((window as unknown as { copied: string }).copied = t, Promise.resolve()), write: () => Promise.reject(new Error('no')) } }));
+	await page.locator('button').click();
+	await page.waitForTimeout(100);
+	assert.equal(await page.evaluate(() => (window as unknown as { copied?: string }).copied), 'second file');
 	await page.close();
 });
 
@@ -3037,6 +3094,26 @@ test('shadcn-ui site: the drawer demo\'s goal steps by 10 between 200 and 400, i
 	await page.close();
 });
 
+test("shadcn-ui site: /create's welcome dialog, however it closes, sets the kept state create-welcome-dismissed on the page once its exit has played", async () => {
+	const welcome = `<div data-slot="layout" aria-hidden="true" data-base-ui-inert=""><button type="button">Behind</button></div><div data-base-ui-portal data-slot="dialog-portal"><div role="presentation" data-base-ui-inert="" aria-hidden="true"></div><div data-open role="dialog" tabindex="-1" data-slot="dialog-content"><h2 data-slot="dialog-title">Build your own shadcn/ui</h2><button type="button" data-mm-part="dialog-close">Get Started</button></div></div>`;
+	for (const how of ['button', 'escape'] as const) {
+		const page = await open(welcome, ['base-ui/dialog', 'site']);
+		await page.evaluate(() => document.querySelector('[data-slot="layout"]')!.addEventListener('mmstate', (e) => ((window as unknown as { states: unknown[] }).states ??= []).push((e as CustomEvent).detail)));
+		if (how === 'button') await page.getByText('Get Started').click();
+		else await page.keyboard.press('Escape');
+		await page.waitForFunction(() => (window as unknown as { states?: unknown[] }).states?.length, undefined, { timeout: 3000 });
+		assert.deepEqual(await page.evaluate(() => (window as unknown as { states: unknown[] }).states), [{ name: 'create-welcome-dismissed', on: true }], how);
+		await page.close();
+	}
+	// Another dialog closing sets nothing.
+	const other = await open(welcome.replace('Build your own shadcn/ui', 'Get Code'), ['base-ui/dialog', 'site']);
+	await other.evaluate(() => document.querySelector('[data-slot="layout"]')!.addEventListener('mmstate', () => ((window as unknown as { sent: boolean }).sent = true)));
+	await other.getByText('Get Started').click();
+	await other.waitForTimeout(300);
+	assert.equal(await other.evaluate(() => (window as unknown as { sent?: boolean }).sent ?? false), false);
+	await other.close();
+});
+
 test("Base UI RadioGroup: Home and End neither move focus nor choose, and are not prevented (the page scrolls); a group of another library's radios still goes to its ends", async () => {
 	const group = (prefix: string) => `<div role="radiogroup">${['a', 'b', 'c'].map((v, i) => `<span role="radio" tabindex="${i === 1 ? 0 : -1}" id="${prefix}${v}" aria-checked="${i === 1}">${v}</span>`).join('')}</div>`;
 	const page = await open(`${group('base-ui-')}${group('other-')}<div style="height:3000px"></div>`, ['toggle']);
@@ -3093,6 +3170,82 @@ test("shadcn-ui site: after each in-place page swap the docs sidebar keeps the p
 	// A swap that keeps the path (another ?page=) is no new pathname: nothing runs.
 	await page.evaluate(() => sessionStorage.setItem('docs-sidebar-scroll', JSON.stringify({ pathname: '/docs/item-1', scrollTop: 40 })));
 	assert.deepEqual(await swap('/docs/item-25?page=2', 1), [123, JSON.stringify({ pathname: '/docs/item-1', scrollTop: 40 })]);
+	await page.close();
+});
+
+// shadcn's sidebar as convert writes it: a listed switch at the desktop's width, and below 768 px the sheet its trigger
+// opens there, a layer captured at the phone's width under the trigger's key (the sheet's content is data-slot="sidebar").
+const phoneSheet = `<main><div data-slot="sidebar" data-state="expanded"></div><button data-slot="sidebar-trigger" data-mm-key="p:0.1" type="button">Toggle Sidebar</button></main>
+	<div data-mm-layer="p:0.1" data-mm-viewport="mobile" hidden data-slot="sheet-overlay" data-state="closed"></div>
+	<div data-mm-layer="p:0.1" data-mm-viewport="mobile" hidden role="dialog" data-slot="sidebar" data-mobile="true" data-state="closed" tabindex="-1" style="position:fixed;left:0;top:0;width:288px;height:100%"><div data-slot="sidebar-content"><a href="/a">Playground</a></div></div>`;
+
+test("a plain control whose layer at the phone's width is a Radix sheet opens it there, though its part (sidebar-trigger) names no dialog; at the desktop's width it opens nothing", async () => {
+	const page = await open(phoneSheet, ['radix/dialog']);
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.getByText('Toggle Sidebar').click();
+	assert.equal(await page.locator('[data-slot="sidebar"][data-mobile]').getAttribute('data-state'), 'open');
+	assert.equal(await page.locator('[data-slot="sidebar"][data-mobile]').isVisible(), true);
+	await page.keyboard.press('Escape');
+	await page.waitForFunction(() => document.querySelector('[data-mobile]')?.getAttribute('data-state') === 'closed', undefined, { timeout: 2000 });
+	await page.setViewportSize({ width: 1000, height: 800 });
+	await page.getByText('Toggle Sidebar').click();
+	assert.equal(await page.locator('[data-slot="sidebar"][data-mobile]').getAttribute('data-state'), 'closed', 'the desktop has no variant of the layer, so the switch is left to the page');
+	await page.close();
+});
+
+// As convert renders shadcn's Drawer (vaul 1.1.2): the overlay and the content, a bottom drawer 400px tall.
+const drawerLayer = (snap = 'false') => `<div data-mm-layer="drawer" hidden data-slot="drawer-overlay" data-vaul-overlay data-state="closed" style="position:fixed;inset:0;background:rgba(0,0,0,.5)"></div>
+	<div data-mm-layer="drawer" hidden role="dialog" id="drawer" data-slot="drawer-content" data-vaul-drawer data-vaul-drawer-direction="bottom" data-vaul-snap-points="${snap}" data-state="closed" tabindex="-1" style="position:fixed;left:0;right:0;bottom:0;height:400px;background:#fff"><p style="padding:40px">Move goal</p><button>Submit</button></div>`;
+const drawerPage = (snap?: string) => open(`<main style="padding:40px"><button data-slot="drawer-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="drawer" data-state="closed">Open Drawer</button></main>${drawerLayer(snap)}`, ['radix/dialog']);
+/** Drags from the drawer's top edge by `dy`, in `moves` moves `gap` ms apart; resolves with the drawer's top midway and after release. */
+async function dragDrawer(page: Page, dy: number, gap: number, moves = 10): Promise<{ mid: number; open: string | null }> {
+	const box = (await page.locator('#drawer').boundingBox())!;
+	const x = box.x + 100;
+	await page.mouse.move(x, box.y + 20);
+	await page.mouse.down();
+	let mid = 0;
+	for (let i = 1; i <= moves; i++) {
+		await page.mouse.move(x, box.y + 20 + (dy * i) / moves);
+		if (gap) await page.waitForTimeout(gap);
+		if (i === moves / 2) mid = Math.round((await page.locator('#drawer').boundingBox())!.y - box.y);
+	}
+	await page.mouse.up();
+	// vaul's spring back takes 0.5 s.
+	await page.waitForTimeout(600);
+	return { mid, open: await page.locator('#drawer').getAttribute('data-state') };
+}
+
+test("a vaul drawer follows a drag in its direction and closes past a quarter of its height; a short drag springs it back and an upward one does not move it, as vaul's onDrag and onRelease do", async () => {
+	const page = await drawerPage();
+	await page.getByText('Open Drawer').click();
+	// vaul lets a vertical drawer scroll instead of drag for 500 ms after it opens.
+	await page.waitForTimeout(550);
+	const short = await dragDrawer(page, 60, 30);
+	assert.equal(short.mid, 30, 'the drawer is under the pointer while it drags');
+	assert.equal(short.open, 'open', 'a slow drag of 60px, under a quarter of 400px, leaves it open');
+	assert.match(await page.locator('#drawer').evaluate((el) => el.style.transform), /translate3d\(0(px)?, 0(px)?, 0(px)?\)/, 'and springs it back');
+	const up = await dragDrawer(page, -60, 30);
+	assert.equal(up.mid, 0, 'an upward drag from rest is left to scrolling, as vaul\'s shouldDrag refuses it');
+	assert.equal(up.open, 'open');
+	const long = await dragDrawer(page, 160, 30);
+	assert.ok(long.mid > 70 && long.mid <= 80, `midway it is 80px down (${long.mid})`);
+	assert.equal(long.open, 'closed', 'released 160px down, past 100px, it closes');
+	assert.equal(await page.getByText('Open Drawer').getAttribute('aria-expanded'), 'false');
+	await page.getByText('Open Drawer').click();
+	assert.equal(await page.locator('#drawer').evaluate((el) => el.style.transform), '', 'opened again, it starts where it rests');
+	await page.waitForTimeout(550);
+	const flick = await dragDrawer(page, 90, 0, 3);
+	assert.equal(flick.open, 'closed', 'a fast flick (over 0.4 px/ms) closes it however short');
+	await page.close();
+});
+
+test('a vaul drawer with snap points is not dragged by the port, which leaves snapping to its own CSS', async () => {
+	const page = await drawerPage('true');
+	await page.getByText('Open Drawer').click();
+	await page.waitForTimeout(550);
+	const drag = await dragDrawer(page, 160, 30);
+	assert.equal(drag.mid, 0);
+	assert.equal(drag.open, 'open');
 	await page.close();
 });
 

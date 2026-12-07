@@ -6,7 +6,7 @@ const hiddenCount = new WeakMap<Element, number>();
 const markerCount = new WeakMap<Element, number>();
 const alreadyHidden = new WeakSet<Element>();
 
-function outside(body: HTMLElement, avoid: readonly Element[]): Element[] {
+function outside(body: HTMLElement, avoid: readonly Element[], skipHidden = false): Element[] {
 	const keep = new Set<Element>();
 	for (const el of avoid) for (let node: Element | null = el; node && !keep.has(node); node = node.parentElement) keep.add(node);
 	const stop = new Set(avoid);
@@ -15,6 +15,8 @@ function outside(body: HTMLElement, avoid: readonly Element[]): Element[] {
 		if (stop.has(parent)) return;
 		for (const node of parent.children) {
 			if (node.localName === 'script') continue;
+			// A layer the port keeps in the page while closed is one Base UI has not mounted.
+			if (skipHidden && node.hasAttribute('hidden') && !keep.has(node)) continue;
 			if (keep.has(node)) walk(node);
 			else out.push(node);
 		}
@@ -23,11 +25,16 @@ function outside(body: HTMLElement, avoid: readonly Element[]): Element[] {
 	return out;
 }
 
-export function markOthers(inside: readonly Element[]): () => void {
+/**
+ * `ariaHidden: false`: the marker alone, as FloatingFocusManager leaves a non-modal popup's outside (a menu, popover or
+ * select): every element outside it gets data-base-ui-inert and nothing is hidden from assistive technology.
+ */
+export function markOthers(inside: readonly Element[], options: { readonly ariaHidden?: boolean } = {}): () => void {
 	const body = document.body;
 	const avoid = inside.filter((el) => body.contains(el));
-	const hidden = outside(body, [...avoid, ...body.querySelectorAll('[aria-live]')]);
-	const marked = outside(body, avoid);
+	const markerOnly = options.ariaHidden === false;
+	const hidden = markerOnly ? [] : outside(body, [...avoid, ...body.querySelectorAll('[aria-live]')]);
+	const marked = outside(body, avoid, markerOnly);
 	for (const node of hidden) {
 		const attr = node.getAttribute('aria-hidden');
 		const was = attr !== null && attr !== 'false';

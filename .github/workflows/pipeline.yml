@@ -46,9 +46,9 @@ on:
         required: false
         default: '24'
       check-max-parallel:
-        description: Check shards run at once, at most 10, or 24 with priority deploy
+        description: Check shards run at once (default 24 for 50 routes or more, else 10), at most 30, or 50 with priority deploy
         required: false
-        default: '10'
+        default: ''
       check-flags:
         description: Extra check flags
         required: false
@@ -863,7 +863,7 @@ jobs:
       build-url: ${{ inputs.build-url }}
       only-artifact: pl-check-select
       reuse: ${{ inputs.fresh && 'false' || 'true' }}
-      max_parallel: ${{ inputs.check-max-parallel || '10' }}
+      max_parallel: ${{ inputs.check-max-parallel }}
       priority: ${{ inputs.priority }}
 
   deploy:

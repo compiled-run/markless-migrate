@@ -4,7 +4,8 @@ import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { ROOT } from '../code-closure.ts';
-import { declarationClosure, type DeclarationClosure } from '../declaration-closure.ts';
+import { declarationClosure, type DeclarationClosure, type ParsedFiles } from '../declaration-closure.ts';
+import { visitorHeaders, visitorKey, type Visitor } from './capture-env.ts';
 import { INDEX, recordingFacts, STORE, type RecordingFacts } from './record-facts.ts';
 import { ClosureProject, SpanIndex, type Span } from './record-reads.ts';
 
@@ -26,9 +27,12 @@ export function oldPageSource(status: number, html: string): string {
 	return `${status}\n${html.replace(inner, head)}`;
 }
 
-/** The key of a route's old page as its origin serves it (`<status>.<hash>`), which each kind of its recordings is kept under. */
-export function pageKey(origin: string, route: string, status: number, html: string): string {
-	return `${status}.${createHash('sha256').update(`record ${new URL(origin).origin} ${route}\n`).update(oldPageSource(status, html)).digest('base64url')}`;
+/**
+ * The key of a route's old page as its origin serves it (`<status>.<hash>`), which each kind of its recordings is kept
+ * under. `visitor` is who it was visited as (`visitorKey`): empty for an anonymous visit, whose key it leaves as it was.
+ */
+export function pageKey(origin: string, route: string, status: number, html: string, visitor = ''): string {
+	return `${status}.${createHash('sha256').update(`record ${new URL(origin).origin} ${route}\n`).update(visitor ? `visitor ${visitor}\n` : '').update(oldPageSource(status, html)).digest('base64url')}`;
 }
 
 /** The status the page answered the request its key was made from; none for a page that did not answer. */
@@ -37,11 +41,11 @@ export function pageStatus(page: string): number | undefined {
 	return page.indexOf('.') > 0 && Number.isInteger(status) ? status : undefined;
 }
 
-/** The key of a route's old page, from one plain request for it (no browser). An unreachable page's key matches nothing kept. */
-export async function fetchPageKey(origin: string, route: string, headers: Readonly<Record<string, string>> = {}): Promise<string> {
+/** The key of a route's old page, from one plain request for it (no browser) as `visitor`. An unreachable page's key matches nothing kept. */
+export async function fetchPageKey(origin: string, route: string, visitor?: Visitor): Promise<string> {
 	try {
-		const response = await fetch(new URL(route, origin), { headers: { ...headers }, redirect: 'manual' });
-		return pageKey(origin, route, response.status, await response.text());
+		const response = await fetch(new URL(route, origin), { headers: visitorHeaders(origin, visitor), redirect: 'manual' });
+		return pageKey(origin, route, response.status, await response.text(), visitorKey(visitor));
 	} catch (error) {
 		return `unreachable-${createHash('sha256').update(String(error) + randomUUID()).digest('hex').slice(0, 8)}`;
 	}
@@ -51,6 +55,7 @@ export async function fetchPageKey(origin: string, route: string, headers: Reado
 export const OPTIONS_READ: Readonly<Record<string, string>> = {
 	app: "the app's folder: each file the orchestration reads from it is keyed by its bytes",
 	old: "the old site's origin: in every page key",
+	visitor: "who the old site is visited as: in every page key (visitorKey: the role, not its session, and the headers, cookies and user agent given)",
 	only: "which routes are recorded, not what a route's recordings hold",
 	reveal: 'whether controls are used at all: a recording it turns off is not read',
 	concurrency: 'how many pages are recorded at once',
@@ -96,9 +101,12 @@ export async function recordingVersions(app?: string, facts: RecordingFacts = re
 	const inputParts: [string, string | Uint8Array][] = [];
 	for (const p of inputs) inputParts.push([`input ${p}`, app ? await readFile(join(app, p)).catch(() => '\0absent') : '\0no app']);
 	const kinds = [...facts.kinds].sort(([a], [b]) => (a < b ? -1 : 1));
-	// One at a time: each closure parses its whole graph, and twelve at once held 700 MB of syntax trees.
+	// One at a time, each file read once for all of them and kept only as what a closure needs of it (twelve closures at once,
+	// each parsing its whole graph and keeping the trees, held 700 MB of syntax trees; one after another they parsed 14.5 MB of source for 1.7 MB).
+	const parsed: ParsedFiles = new Map();
 	const closures: DeclarationClosure[] = [];
-	for (const [, k] of kinds) closures.push(await declarationClosure([...k.entries.map((e) => ({ file: e.file, names: [e.name] })), { file: INDEX, names: k.names }]));
+	for (const [, k] of kinds) closures.push(await declarationClosure([...k.entries.map((e) => ({ file: e.file, names: [e.name] })), { file: INDEX, names: k.names }], parsed));
+	parsed.clear();
 	const project = new ClosureProject(new Set([INDEX, ...closures.flatMap((c) => c.statements.map((st) => st.file))]));
 	const spansOf = kinds.map(([, k], i): Span[] => [...(closures[i]?.statements ?? []), ...k.statements.map((st) => ({ file: INDEX, ...st }))]);
 	const recording = new SpanIndex(spansOf.flat());

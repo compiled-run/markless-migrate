@@ -16,6 +16,8 @@ import type { Limit } from './limit.ts';
 import { writeRecording } from './recording-file.ts';
 import { documentWords, newWords } from './reached-words.ts';
 import { underPaths } from './viewport-copies.ts';
+import { parseFragment } from 'parse5';
+import { attr, walk, type ParentNode } from './dom.ts';
 
 // What the old page's React tree knows of the content a gesture added, written on it before it is read.
 async function markAdded(page: Page): Promise<void> {
@@ -47,6 +49,11 @@ export interface Revealed {
 	readonly html: string;
 	/** `clipboard`: the label (aria-label) the control took once it had copied, where it changed. */
 	readonly label?: string;
+	/**
+	 * `clipboard`: where what it copied was shown, when that is the text of an element the page showed: the `nth` shown
+	 * `tag` under the control's ancestor `up` levels above it (the code a file tree chose), read again on each copy.
+	 */
+	readonly from?: { readonly up: number; readonly tag: string; readonly nth: number };
 	/** The key of its own trigger, which another subtree the same use added holds (a tooltip a sheet's opening focus showed). */
 	readonly layer?: string;
 	/** `body` for content that mounted inside markup a state inserted: the elements it mounted under, from the body's child down, each as its empty tag. */
@@ -133,7 +140,32 @@ const SCROLL_HOVER: readonly (readonly [selector: string, action: RevealAction])
 export const WIDE: Viewport = { name: 'wide', width: 1920, height: 1080, isMobile: false };
 
 // reveal:3: older captures could hold another page's content for a control several pages share.
-const key = (route: string, extra: readonly (readonly [string, string])[] = []) => createHash('sha256').update(`reveal:3:${route}${extra.length ? `|${JSON.stringify(extra)}` : ''}`).digest('hex').slice(0, 16);
+/**
+ * The nearest shown element outside the control whose text is `text`, as `Revealed.from` finds it again: the first level
+ * up from the control holding one, the innermost such (the code, not the wrappers holding only it), by its tag and which shown one of that tag it is
+ * there (run in the page; parts/reveal.ts reads it the same way).
+ */
+function shownAt(control: Element, text: string): { up: number; tag: string; nth: number } | undefined {
+	if (!text.trim()) return undefined;
+	// A control behind a view not shown (a code view behind its preview) counts what that view would show with it.
+	const hider = (el: Element) => {
+		let out: Element | undefined;
+		for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) if (getComputedStyle(n).display === 'none') out = n;
+		return out;
+	};
+	const behind = control.getClientRects().length ? undefined : hider(control);
+	const shown = (el: Element) => !control.contains(el) && (el.getClientRects().length > 0 || (behind !== undefined && hider(el) === behind));
+	let scope = control.parentElement;
+	for (let up = 1; scope && scope !== document.documentElement; up++, scope = scope.parentElement) {
+		const match = [...scope.querySelectorAll('*')].findLast((el) => shown(el) && el.textContent === text);
+		if (!match) continue;
+		const tag = match.tagName.toLowerCase();
+		return { up, tag, nth: [...scope.getElementsByTagName(tag)].filter(shown).indexOf(match) };
+	}
+	return undefined;
+}
+
+const key = (route: string, extra: readonly (readonly [string, string])[] = []) => createHash('sha256').update(`reveal:4:${route}${extra.length ? `|${JSON.stringify(extra)}` : ''}`).digest('hex').slice(0, 16);
 
 export interface Candidate {
 	/** Listed by the site: only a control that takes itself away is recorded. */
@@ -172,7 +204,8 @@ async function candidates(page: Page, extra: readonly (readonly [string, RevealA
 				seen.add(el);
 				const rect = el.getBoundingClientRect();
 				const style = getComputedStyle(el);
-				const visible = rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.pointerEvents !== 'none';
+				// What a copy control writes needs no box: one behind a view not shown (a code view behind its preview) is used by a script click.
+				const visible = action === 'copy' || (rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.pointerEvents !== 'none');
 				const path = pathOf(el);
 				// A second control with an id the page already gave another (shadcn's React Aria date pickers) is keyed by the id the converter gives it.
 				let key = el.id || el.getAttribute('aria-controls') || `p:${path.join('.')}`;
@@ -292,11 +325,16 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 			Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: write, write: () => Promise.resolve(), readText: () => Promise.resolve('') } });
 		});
 		const before = await el.getAttribute('aria-label').catch(() => null);
-		await el.click({ timeout: 2000 }).catch(() => {});
+		// One behind a view not shown copies on a script click, as its press would once that view shows.
+		if (await el.evaluate((e) => e.getClientRects().length > 0).catch(() => false)) await el.click({ timeout: 2000 }).catch(() => {});
+		else await el.evaluate((e) => (e as HTMLElement).click()).catch(() => {});
 		await quiet(page, 300);
 		const written = await page.evaluate(() => (window as unknown as { __mmClipboard?: string[] }).__mmClipboard ?? []);
 		const after = await el.getAttribute('aria-label').catch(() => null);
-		return written.length ? [{ into: 'clipboard', before: -1, html: written[written.length - 1]!, ...(after !== null && after !== before ? { label: after } : {}) }] : [];
+		if (!written.length) return [];
+		const text = written[written.length - 1]!;
+		const from = await el.evaluate(shownAt, text).catch(() => undefined);
+		return [{ into: 'clipboard', before: -1, html: text, ...(after !== null && after !== before ? { label: after } : {}), ...(from ? { from } : {}) }];
 	}
 	const ready = async (el: ElementHandle<Element>) => {
 		await el.evaluate((e) => {
@@ -596,7 +634,7 @@ async function awaitMarks(page: Page, ids: readonly string[], selectors: readonl
 }
 
 /** Uses every control on a route that holds content back, on each viewport where it can be used, and records what each showed. */
-export async function captureReveals(browser: Browser, origin: string, route: string, dir: string, viewports: readonly Viewport[] = VIEWPORTS, extra: readonly (readonly [string, RevealAction])[] = [], pass: { readonly controls?: readonly (readonly [string, RevealAction])[]; readonly tag?: string; readonly dismiss?: boolean; readonly settled?: Readonly<Record<string, string>>; readonly phoneOwn?: readonly (readonly number[])[] } = {}, marks: readonly Mark[] = addedMarks(), taken: ReadonlySet<string> = new Set()): Promise<RevealCapture> {
+export async function captureReveals(browser: Browser, origin: string, route: string, dir: string, viewports: readonly Viewport[] = VIEWPORTS, extra: readonly (readonly [string, RevealAction])[] = [], pass: { readonly controls?: readonly (readonly [string, RevealAction])[]; readonly tag?: string; readonly dismiss?: boolean; readonly settled?: Readonly<Record<string, string>>; readonly phoneOwn?: readonly (readonly number[])[]; readonly only?: readonly string[] } = {}, marks: readonly Mark[] = addedMarks(), taken: ReadonlySet<string> = new Set()): Promise<RevealCapture> {
 	const controls = pass.controls ?? CONTROLS;
 	const phoneOwn = pass.phoneOwn ?? [];
 	const file = join(dir, `${key(`${pass.tag ?? ''}${phoneOwn.length ? `phone-own:${JSON.stringify(phoneOwn)}:` : ''}${route}`, extra)}.json`);
@@ -645,6 +683,8 @@ export async function captureReveals(browser: Browser, origin: string, route: st
 			for (const first of found) {
 				const ownHere = own && underPaths(phoneOwn, first.path);
 				if (!first.visible || !(all || ownHere)) continue;
+				// `only`: the controls a pass is for, by signature and order (found again by these on a load at another width).
+				if (pass.only && !pass.only.includes(`${first.sig}#${first.nth}`)) continue;
 				// A control of the phone's own markup where a desktop control was used (keyed by the same place: the source
 				// renders another component there at this width) opens its own layer, under a key of its own.
 				const rekey = done.has(first.key) && ownHere && !all && !taken.has(first.key) ? `${first.key}-${viewport.name}` : undefined;
@@ -785,6 +825,44 @@ export async function captureRouteReveals(browser: Browser, origin: string, rout
 	const oneViewport = passes.flatMap((c) => c?.oneViewport ?? []);
 	const reached = [...new Set(passes.flatMap((c) => c?.reached ?? []))].sort();
 	return { route: own.route, reveals: [...base, ...more.filter((r) => !keys.has(r.key))].flatMap(ownLayers), ...(lost.length ? { lost } : {}), ...(oneViewport.length ? { oneViewport } : {}), ...(reached.length ? { reached } : {}), skipped: [...own.skipped, ...(listed?.skipped ?? []), ...child.skipped, ...(opened?.skipped ?? []), ...wide.skipped, ...(dismissed?.skipped ?? []), ...(dismissedOpens?.skipped ?? [])] };
+}
+
+/**
+ * The layers the site's listed switches open at the phone's width, where the source does something else than switch
+ * attributes in place (shadcn's sidebar trigger opens the sidebar in a sheet below 768 px): each switch is pressed on a
+ * page loaded at the phone's size, and only a press that mounts a layer at the end of the body is kept, as a phone reveal
+ * of that control. Cached by route and selectors.
+ */
+export async function capturePhoneSwitchLayers(browser: Browser, origin: string, route: string, dir: string, selectors: readonly string[], settled?: Readonly<Record<string, string>>, taken: ReadonlySet<string> = new Set()): Promise<RevealCapture> {
+	const phone = VIEWPORTS.find((v) => v.isMobile)!;
+	const got = await captureReveals(browser, origin, route, dir, [phone], [], { controls: selectors.map((s) => [s, 'click'] as const), tag: 'phone-switch:', ...(settled ? { settled } : {}) }, addedMarks(), taken);
+	return { ...got, reveals: got.reveals.filter((r) => r.added.some((a) => a.into === 'body')).flatMap(ownLayers) };
+}
+
+const bodyLayers = (r: Reveal) => r.added.filter((a) => a.into === 'body');
+/** Whether a use mounted a Base UI drawer at the end of the body: a layer holding a popup with data-swipe-direction. */
+export const mountsBaseDrawer = (r: Reveal): boolean => bodyLayers(r).some((a) => [...walk(parseFragment(a.html) as unknown as ParentNode)].some((el) => attr(el, 'data-swipe-direction') !== undefined));
+
+/**
+ * The drawers a control opens at the phone's width when its desktop use mounted a Base UI drawer: a page can give the same
+ * trigger another drawer there (useIsMobile choosing its swipe direction and a swipe handle). Only those controls are
+ * pressed again, on a page loaded at the phone's size, so a page with no such control loads nothing more; a phone layer
+ * whose markup is the desktop one is dropped, and one that differs is kept under the desktop use's key, as its phone
+ * variant. Cached by route and the controls' signatures.
+ */
+export async function capturePhoneDrawerLayers(browser: Browser, origin: string, route: string, dir: string, desktop: readonly Reveal[], settled?: Readonly<Record<string, string>>): Promise<RevealCapture> {
+	const phone = VIEWPORTS.find((v) => v.isMobile)!;
+	const wanted = new Map(desktop.filter((r) => r.viewport !== phone.name && r.sig !== undefined && r.action === 'click' && !r.from && mountsBaseDrawer(r)).map((r) => [`${r.sig}#${r.nth ?? 0}`, r]));
+	if (!wanted.size) return { route, reveals: [], skipped: [] };
+	const only = [...wanted.keys()].sort();
+	const got = await captureReveals(browser, origin, route, dir, [phone], [], { controls: CONTROLS, tag: `phone-drawer:${JSON.stringify(only)}:`, only, ...(settled ? { settled } : {}) });
+	const markup = (r: Reveal) => bodyLayers(r).map((a) => a.html).join('\n');
+	const reveals = got.reveals.flatMap((r) => {
+		const own = wanted.get(`${r.sig}#${r.nth ?? 0}`);
+		if (!own || !bodyLayers(r).length || markup(r) === markup(own)) return [];
+		return ownLayers({ ...r, key: own.key, added: bodyLayers(r) });
+	});
+	return { ...got, reveals };
 }
 
 // React Aria's TooltipTrigger renders no element and marks nothing on its child, a PreviewTrigger's press opens nothing,

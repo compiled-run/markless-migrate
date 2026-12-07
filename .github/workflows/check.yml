@@ -47,9 +47,9 @@ on:
         required: false
         default: 'true'
       max_parallel:
-        description: Shards run at once, at most 10 (the org runs 60 jobs; leave room for every repository's CI), or 24 with priority deploy
+        description: Shards run at once (default 24 for a whole-site check of 50 routes or more, else 10), at most 30, or 50 with priority deploy; a sliced route's jobs get a quarter of it besides
         required: false
-        default: '10'
+        default: ''
       dataset:
         description: "'true' reads the old side's loads and journeys from the original's dataset (original.yml) instead of observing them"
         required: false
@@ -84,7 +84,7 @@ on:
         type: string
         required: false
         default: 'true'
-      max_parallel: { type: string, required: false, default: '10' }
+      max_parallel: { type: string, required: false, default: '' }
       priority: { type: string, required: false, default: '' }
       dataset: { type: string, required: false, default: 'false' }
       original:
@@ -160,6 +160,8 @@ jobs:
       sliced: ${{ steps.split.outputs.sliced }}
       replays: ${{ steps.split.outputs.replays }}
       build: ${{ steps.build.outputs.build }}
+      shard_parallel: ${{ steps.parallel.outputs.shards }}
+      slice_parallel: ${{ steps.parallel.outputs.slices }}
     steps:
       # A build named by its release key, never a fixed archive, so the default cannot fall behind what was deployed.
       - id: build
@@ -189,19 +191,27 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Cap the shards run at once
-        env:
-          MAX_PARALLEL: ${{ inputs.max_parallel || '10' }}
-          # A deploy run may hold every shard at once (docs/ci-process.md "Runners").
-          CAP: ${{ inputs.priority == 'deploy' && '24' || '10' }}
-        run: |
-          case "$MAX_PARALLEL" in ''|*[!0-9]*) echo "::error::max_parallel must be a whole number from 1 to $CAP, got '$MAX_PARALLEL'"; exit 1 ;; esac
-          if [ "$MAX_PARALLEL" -lt 1 ] || [ "$MAX_PARALLEL" -gt "$CAP" ]; then echo "::error::max_parallel must be from 1 to $CAP, got $MAX_PARALLEL"; exit 1; fi
       - if: inputs.only-artifact != ''
         uses: actions/download-artifact@v4
         with:
           name: ${{ inputs.only-artifact }}
           path: ${{ runner.temp }}/only
+      # The runners this check holds at once: its shards, and a quarter of that for the stage of sliced routes running beside them (docs/ci-process.md "Runners").
+      - name: Runners at once
+        id: parallel
+        env:
+          MAX_PARALLEL: ${{ inputs.max_parallel }}
+          CAP: ${{ inputs.priority == 'deploy' && '50' || '30' }}
+          TARGETS_FILE: ${{ inputs.only-artifact != '' && format('{0}/only/targets.json', runner.temp) || env.TARGETS }}
+        run: |
+          routes=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).routes.length)' "$TARGETS_FILE")
+          shards="${MAX_PARALLEL:-$([ "$routes" -ge 50 ] && echo 24 || echo 10)}"
+          case "$shards" in ''|*[!0-9]*) echo "::error::max_parallel must be a whole number from 1 to $CAP, got '$shards'"; exit 1 ;; esac
+          if [ "$shards" -lt 1 ] || [ "$shards" -gt "$CAP" ]; then echo "::error::max_parallel must be from 1 to $CAP, got $shards"; exit 1; fi
+          slices=$(( (shards + 3) / 4 ))
+          echo "shards=$shards" >> "$GITHUB_OUTPUT"
+          echo "slices=$slices" >> "$GITHUB_OUTPUT"
+          echo "Runners at once: $shards shards and $slices for sliced routes ($routes routes)" >> "$GITHUB_STEP_SUMMARY"
       # Each route's newest time in the last 10 checks that timed any route, however they ended (most full runs are cancelled or
       # stop at the step cap), packs the shards, longest first: each shard's route times, or the merged report of a run before them.
       - name: Earlier checks' route times
@@ -375,7 +385,7 @@ jobs:
     strategy:
       fail-fast: false
       # The org runs 60 jobs at once: a check leaves room for every other repository's CI.
-      max-parallel: ${{ fromJSON(inputs.max_parallel || '10') }}
+      max-parallel: ${{ fromJSON(needs.plan.outputs.shard_parallel) }}
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps: &shard-steps
@@ -569,6 +579,7 @@ jobs:
     timeout-minutes: 345
     strategy:
       fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.slice_parallel) }}
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.sliced) }}
     env:
@@ -585,7 +596,7 @@ jobs:
     timeout-minutes: 345
     strategy:
       fail-fast: false
-      max-parallel: ${{ fromJSON(inputs.max_parallel || '10') }}
+      max-parallel: ${{ fromJSON(needs.plan.outputs.slice_parallel) }}
       matrix: ${{ fromJSON(needs.plan.outputs.replays) }}
     env:
       PARTIAL: 'true'
@@ -602,6 +613,7 @@ jobs:
     timeout-minutes: 345
     strategy:
       fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.slice_parallel) }}
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.sliced) }}
     env:

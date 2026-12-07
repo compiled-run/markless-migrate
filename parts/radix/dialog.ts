@@ -1,4 +1,5 @@
 import { installDialog } from './dialog-engine.ts';
+import { installVaulDrag } from './vaul-drag.ts';
 import { announceOpen, followOpen, followsOpen } from '../open-state.ts';
 import { layersFor, closestTrigger, layerKey, layerSlot } from '../reveal.ts';
 
@@ -16,6 +17,10 @@ function triggerOf(target: Element): HTMLElement | null {
 	const trigger = target.closest<HTMLElement>(TRIGGER) ?? closestTrigger(target, '[aria-haspopup="dialog"][aria-controls], [data-mm-key]:not([aria-haspopup]):not([data-state])', isDialogSlot);
 	if (trigger) return trigger;
 	for (let el = target.closest<HTMLElement>('[aria-haspopup="dialog"][aria-controls]'); el; el = el.parentElement?.closest<HTMLElement>('[aria-haspopup="dialog"][aria-controls]') ?? null) if (isDialogSlot(layerSlot(el))) return el;
+	// A plain control whose layer at this width is a Radix dialog of its own (shadcn's sidebar trigger, whose sidebar is a
+	// sheet only on a phone): its part is named for what it is at other widths, its layer's content for what it holds.
+	const keyed = target.closest<HTMLElement>('[data-mm-key]:not([aria-haspopup]):not([data-state])');
+	if (keyed && layersFor(layerKey(keyed)).some((n) => n.getAttribute('role') === 'dialog' && n.hasAttribute('data-state') && !n.hasAttribute('data-base-ui-portal'))) return keyed;
 	return null;
 }
 // data-mm-part: a Close the source renders through its child (asChild), which gives the element its own data-slot.
@@ -30,10 +35,25 @@ interface Open {
 }
 
 const opened = new Map<string, Open>();
+// vaul's drag on an open drawer: removed when it closes, its inline styles kept for the exit animation to start from.
+const drags = new Map<string, () => void>();
+function startDrag(key: string, d: Open): void {
+	if (!d.content.hasAttribute('data-vaul-drawer') || drags.has(key)) return;
+	for (const el of [d.content, d.overlay]) for (const k of ['transform', 'transition', 'opacity']) el?.style.removeProperty(k);
+	const stop = installVaulDrag(d.content, d.overlay, () => close(key));
+	drags.set(key, () => stop(false));
+}
+function stopDrag(key: string): void {
+	drags.get(key)?.();
+	drags.delete(key);
+}
 const installed = new Set<string>();
 const announce = (d: Open, open: boolean) => announceOpen(d.trigger, open);
 // A Base UI dialog's layer is its portal: its own port follows it.
 const radixLayer = (key: string) => !layersFor(key).some((n) => n.hasAttribute('data-base-ui-portal'));
+
+// Dialog.Root's modal, as convert writes it on the trigger (data-mm-modal): Radix renders no overlay for a non-modal dialog.
+const modalOf = (trigger: HTMLElement) => trigger.getAttribute('data-mm-modal') !== 'false';
 
 function setTrigger(trigger: HTMLElement, open: boolean): void {
 	if (!trigger.hasAttribute('aria-haspopup')) return;
@@ -45,6 +65,7 @@ function close(key: string, own = true): void {
 	const d = opened.get(key);
 	if (!d) return;
 	opened.delete(key);
+	stopDrag(key);
 	if (own) announce(d, false);
 	setTrigger(d.trigger, false);
 	// dialog-engine.ts hides each part once its exit animation ends.
@@ -60,9 +81,10 @@ function open(trigger: HTMLElement, own = true): boolean {
 	const shown = adopted.get(key);
 	if (shown) {
 		opened.set(key, shown);
+		startDrag(key, shown);
 		if (own) announce(shown, true);
 		setTrigger(trigger, true);
-		for (const el of [shown.overlay, shown.content]) el?.setAttribute('data-state', 'open');
+		for (const el of modalOf(trigger) ? [shown.overlay, shown.content] : [shown.content]) el?.setAttribute('data-state', 'open');
 		return true;
 	}
 	const nodes = layersFor(key);
@@ -77,14 +99,15 @@ function open(trigger: HTMLElement, own = true): boolean {
 	if (!installed.has(key)) {
 		installed.add(key);
 		// Radix returns focus on close to its own Trigger only: a page's plain button that opened the dialog gets none.
-		installDialog(trigger.hasAttribute('aria-haspopup') ? [trigger] : [], overlay, content, cancel, alert);
+		installDialog(trigger.hasAttribute('aria-haspopup') ? [trigger] : [], overlay, content, cancel, alert, () => modalOf(trigger));
 		content.addEventListener('radixdismiss', () => close(key));
 	}
 	const d = { trigger, nodes, content, overlay };
 	opened.set(key, d);
+	startDrag(key, d);
 	if (own) announce(d, true);
 	setTrigger(trigger, true);
-	for (const el of [overlay, content]) el?.setAttribute('data-state', 'open');
+	for (const el of modalOf(trigger) ? [overlay, content] : [content]) el?.setAttribute('data-state', 'open');
 	return true;
 }
 
@@ -100,6 +123,11 @@ export function click(target: Element): boolean {
 	const trigger = triggerOf(target);
 	if (trigger && followsOpen(trigger) && radixLayer(layerKey(trigger))) {
 		followOpen(sync);
+		return true;
+	}
+	// Radix's Trigger toggles: a non-modal dialog leaves its trigger pressable while open.
+	if (trigger?.hasAttribute('aria-haspopup') && opened.has(layerKey(trigger))) {
+		close(layerKey(trigger));
 		return true;
 	}
 	if (trigger) return open(trigger);
@@ -147,7 +175,7 @@ function adoptShown(): void {
 		document.body.removeAttribute('data-scroll-locked');
 		const alert = content.getAttribute('role') === 'alertdialog';
 		installed.add(key);
-		installDialog([trigger], overlay, content, alert ? (content.querySelector<HTMLElement>(CANCEL) ?? undefined) : undefined, alert);
+		installDialog([trigger], overlay, content, alert ? (content.querySelector<HTMLElement>(CANCEL) ?? undefined) : undefined, alert, () => modalOf(trigger));
 		content.addEventListener('radixdismiss', () => close(key));
 		const d = { trigger, nodes: overlay ? [overlay, content] : [content], content, overlay };
 		adopted.set(key, d);
