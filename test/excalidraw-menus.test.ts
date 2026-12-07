@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
 import { actionForKey, fitForKey, menuClick, runAction, showMenus, syncActionResult, type Action } from '../parts/excalidraw/menus.ts';
+import { dialogClick } from '../parts/excalidraw/dialogs.ts';
 import type { Editor } from '../parts/excalidraw/state.ts';
 
 // The editor's menus as convert captured them: the items run the editor's actions and show its state. The engine does what the
 // vendored toggle actions, zoomToFitBounds and the zoom helpers do, reduced to the keys these menus read.
 const window = new Window({ url: 'http://localhost/' });
-Object.assign(globalThis, { window, document: window.document, localStorage: window.localStorage, CustomEvent: window.CustomEvent });
+Object.assign(globalThis, { window, document: window.document, localStorage: window.localStorage, CustomEvent: window.CustomEvent, PointerEvent: window.PointerEvent });
 
 const LABELS: Record<string, string> = { 'labels.preferences_toolLock': 'Tool lock', 'labels.toggleGrid': 'Toggle grid', 'buttons.objectsSnapMode': 'Snap to objects', 'labels.arrowBinding': 'Arrow binding', 'labels.midpointSnapping': 'Snap to midpoints', 'labels.showHints': 'Toolbar hints' };
 const toggle = (key: string, keyTest?: Action['keyTest']): Action => ({ name: key, perform: (_, appState) => ({ appState: { ...appState, [key]: !appState[key] }, captureUpdate: 'EVENTUALLY' }), checked: (appState) => appState[key] === true, keyTest });
@@ -155,4 +156,22 @@ test("an action's result as App's syncActionResult takes it: one that changes ne
 	assert.deepEqual([ed.scene.updates, ed.scene.replaced], [1, 1]);
 	syncActionResult(ed, { captureUpdate: 'IMMEDIATELY', appState: { ...ed.state, showHyperlinkPopup: 'editor' } });
 	assert.deepEqual([ed.scene.updates, ed.state.showHyperlinkPopup], [1, 'editor']);
+});
+
+test("MainMenu's Open on an empty scene: the menu closes on the click and opens again as the scene loads (actionLoadScene's result holds the openMenu of the click)", async () => {
+	document.body.innerHTML = `${MENUS}<div role="menu"><button role="menuitem" data-testid="load-button"><div class="dropdown-menu-item__text">Open</div></button></div>`;
+	const { ed } = editor();
+	let load: (scene: { elements: object[]; appState: object }) => void = () => {};
+	Object.assign(ed.e, { loadFromJSON: () => new Promise((done) => (load = done)) });
+	Object.assign(ed, { container: document.querySelector('.excalidraw') });
+	ed.scene.getNonDeletedElements = () => [];
+	ed.state.openMenu = 'canvas';
+	const trigger = $('[data-testid="main-menu-trigger"]');
+	let presses = 0;
+	trigger.addEventListener('pointerdown', (event) => void (presses += Number((event as PointerEvent).button === 0)));
+	assert.deepEqual(dialogClick(ed, $('[data-testid="load-button"]')), { close: true }, 'the menu closes behind the file picker');
+	assert.equal(presses, 0);
+	load({ elements: [], appState: {} });
+	await new Promise((done) => setTimeout(done));
+	assert.equal(presses, 1, 'the menu opens again with the loaded scene');
 });

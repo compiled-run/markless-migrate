@@ -338,18 +338,29 @@ export function dialogClick(ed: Editor, target: Element): { readonly close: bool
 		loadScene(ed);
 		return { close: true };
 	}
-	// MainMenu's LoadScene: with nothing drawn the scene loads at once, otherwise once the overwrite confirmation is confirmed; its
-	// onSelect is async, so the menu stays open behind the file picker and after it.
+	// MainMenu's LoadScene: with nothing drawn the scene loads at once, otherwise once the overwrite confirmation is confirmed. With
+	// nothing drawn the menu closes on the click (DropdownMenuItem's select) and opens again with the scene: actionLoadScene's result
+	// holds the app state of the click, its openMenu with it.
 	if (target.closest('[data-testid="load-button"]')) {
-		if (!ed.scene.getNonDeletedElements().length) loadScene(ed);
-		else openConfirm(ed);
-		return { close: false };
+		if (ed.scene.getNonDeletedElements().length) {
+			openConfirm(ed);
+			return { close: false };
+		}
+		loadScene(ed, () => reopenMainMenu(ed));
+		return { close: true };
 	}
 	const item = target.closest('[data-testid]');
 	const name = item && ITEMS[item.getAttribute('data-testid')!];
 	if (!name) return undefined;
 	openDialog(ed, name);
 	return { close: true };
+}
+
+/** The main menu opened again as its shown trigger opens it (the desktop and phone layouts each have one). */
+function reopenMainMenu(ed: Editor): void {
+	const trigger = [...ed.container.querySelectorAll<HTMLElement>('[data-testid="main-menu-trigger"]')].find((el) => el.checkVisibility?.() ?? true);
+	// The dropdown opens on the trigger's pointerdown, as Radix's does.
+	if (trigger && trigger.getAttribute('aria-expanded') !== 'true') trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, isPrimary: true, pointerType: 'mouse' }));
 }
 
 /** Modal's Escape, and App.onKeyDown's ? (help), Cmd/Ctrl+Shift+E (export image), Cmd/Ctrl+Delete (reset the canvas) and the command palette's keys. */

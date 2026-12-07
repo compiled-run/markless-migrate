@@ -171,14 +171,15 @@ export function saveToDisk(ed: Editor, toActiveFile = false): void {
 		});
 }
 
-/** actionLoadScene: the chosen file's scene and app state replace the editor's, as one undo step. */
-export function loadScene(ed: Editor): void {
+/** actionLoadScene: the chosen file's scene and app state replace the editor's, as one undo step; `loaded` runs with it. */
+export function loadScene(ed: Editor, loaded?: () => void): void {
 	const { e } = ed;
 	void e
 		.loadFromJSON(ed.state, ed.scene.getElementsIncludingDeleted())
 		.then(({ elements, appState }: { elements: readonly El[]; appState: Record<string, unknown> }) => {
 			runAction(ed, { name: 'loadScene', perform: () => ({ elements, appState, captureUpdate: e.CaptureUpdateAction.IMMEDIATELY }) });
-			ed.host.fonts?.loadSceneFonts?.().then(() => ed.repaint());
+			loaded?.();
+			ed.host?.fonts?.loadSceneFonts?.().then(() => ed.repaint());
 		})
 		.catch((error: Error) => {
 			if (error?.name === 'AbortError') return;
