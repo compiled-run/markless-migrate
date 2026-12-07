@@ -1324,6 +1324,7 @@ async function main(argv: string[]): Promise<number> {
 			const reuseDir = values.reuse ? resolve(values.reuse) : undefined;
 			const auditChecked: string[] = [];
 			const auditDiffering: AuditDifference[] = [];
+			const auditNoise: AuditDifference[] = [];
 			const stages = reuse && reuseDir ? await stageCode() : undefined;
 			if (stages?.unreadable) out(`--reuse: no stage row reused, the stages' code could not be read: ${stages.unreadable}.\n`);
 			const stageReuse = reuse && reuseDir && stages && !stages.unreadable ? { dir: join(reuseDir, 'stages'), code: stages.stages, served: reuse.served } : undefined;
@@ -1334,7 +1335,7 @@ async function main(argv: string[]): Promise<number> {
 				...(reuse && reuseDir ? { resumed: reuse.resumed, onRoute: (r: RouteResult) => keepFinishedRoute(reuseDir, r, reuse!.keys, keptAt, { newOrigin: values.new!, ...(bypass.headers ? { headers: bypass.headers } : {}) }) } : {}),
 				...(original ? { original, onDatasetMiss: (route: string) => void missed.add(route) } : {}),
 				...(stageReuse ? { stageReuse } : {}),
-				...(audit ? { audit: { ...audit, checked: (route: string, difference?: AuditDifference) => void (auditChecked.push(route), difference && auditDiffering.push(difference)) } } : {}),
+				...(audit ? { audit: { ...audit, checked: (route: string, confirmed?: AuditDifference, noise?: AuditDifference) => void (auditChecked.push(route), confirmed && auditDiffering.push(confirmed), noise && auditNoise.push(noise)) } } : {}),
 				oldOrigin: values.old,
 				newOrigin: values.new,
 				routes: routes ?? [],
@@ -1393,7 +1394,7 @@ async function main(argv: string[]): Promise<number> {
 				out(`--reuse: kept ${kept} result${kept === 1 ? '' : 's'} for later runs.\n`);
 				report = { ...report, ok: report.ok && reuse.reused.every((r) => r.ok), routes: [...report.routes, ...reuse.reused] };
 				if (audit) {
-					const audited: AuditReport = { seed: audit.seed, share: AUDIT_SHARE, checked: auditChecked.sort(), differing: auditDiffering };
+					const audited: AuditReport = { seed: audit.seed, share: AUDIT_SHARE, checked: auditChecked.sort(), differing: auditDiffering, noise: auditNoise };
 					report = { ...report, audit: audited, ok: report.ok && !auditDiffering.length };
 					out(auditLines(audited));
 				}
@@ -1416,7 +1417,7 @@ async function main(argv: string[]): Promise<number> {
 			}
 			if (report.ok) return 0;
 			if (report.audit?.differing.length) {
-				err(`markless-migrate: the reuse audit found ${report.audit.differing.length} route${report.audit.differing.length === 1 ? '' : 's'} whose full check differs from what was reused (${report.audit.differing.map((d) => d.route).join(', ')}); run again with --audit-seed ${report.audit.seed} to repeat it.\n`);
+				err(`markless-migrate: the reuse audit found ${report.audit.differing.length} route${report.audit.differing.length === 1 ? '' : 's'} whose two full checks agree with each other and differ from what was reused (${report.audit.differing.map((d) => d.route).join(', ')}); run again with --audit-seed ${report.audit.seed} to repeat it.\n`);
 				return 7;
 			}
 			const red = report.routes.some((r) => !r.ok && !r.infrastructure) || (report.logins ?? []).some((l) => !l.ok) || Boolean(report.coverage?.missing.length) || Boolean(report.coverage?.servedByOld?.length);

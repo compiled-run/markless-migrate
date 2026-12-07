@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { split } from '../scripts/check-shards.ts';
-import { AUDIT_SHARE, auditDiff, auditLines, auditPick } from '../src/check/reuse-audit.ts';
+import { AUDIT_SHARE, auditConfirm, auditDiff, auditLines, auditPick } from '../src/check/reuse-audit.ts';
 import type { RouteResult } from '../src/check/types.ts';
 
 const routes = Array.from({ length: 200 }, (_, i) => `/r${i}`);
@@ -35,13 +35,30 @@ test('a full check that finds what the reused one found passes; any finding only
 	assert.equal(auditDiff('/a', 'whole', reused, result([{ dimension: 'visual', check: 'desktop screenshot', actual: '3.4% differ' }, { dimension: 'behaviour', check: 'click button "Open"' }])), undefined, 'numbers in a message are not compared');
 	const missed = auditDiff('/a', 'stages', reused, result([{ dimension: 'visual', check: 'desktop screenshot' }, { dimension: 'behaviour', check: 'click button "Open"' }, { dimension: 'behaviour', check: 'press Escape' }]));
 	assert.deepEqual(missed, { route: '/a', level: 'stages', onlyReused: [], onlyFull: ['behaviour | press Escape'] });
-	assert.match(auditLines({ seed: 's1', share: AUDIT_SHARE, checked: ['/a', '/b'], differing: [missed!] }), /seed s1, 5%\): 2 routes checked again in full, 1 differ\.\n {2}\/a \(stage rows reused\):\n {4}only in full: behaviour \| press Escape/);
+	assert.match(auditLines({ seed: 's1', share: AUDIT_SHARE, checked: ['/a', '/b'], differing: [missed!] }), /seed s1, 5%\): 2 routes checked again in full, 1 differ, confirmed by a second full check\.\nConfirmed differences:\n {2}\/a \(stage rows reused\):\n {4}only in full: behaviour \| press Escape/);
 	assert.ok(auditDiff('/a', 'whole', reused, result([{ dimension: 'behaviour', check: 'click button "Open"' }, { dimension: 'visual', check: 'desktop screenshot', accepted: true } as never])), 'an accepted finding is another finding');
 });
 
-test('page-load timings, measured afresh by every run, and a check that could not run are not what the audit compares', () => {
+test('a difference fails the run only when a second full check agrees with the first; one they do not share is named as noise', () => {
+	const reused = result([{ dimension: 'behaviour', check: 'click tab "bun"' }, { dimension: 'behaviour', check: 'click button "Open"' }]);
+	const first = result([{ dimension: 'behaviour', check: 'press Escape' }, { dimension: 'motion', check: 'the dialog, closing' }]);
+	const second = result([{ dimension: 'behaviour', check: 'press Escape' }, { dimension: 'behaviour', check: 'click tab "bun"' }]);
+	const diff = auditDiff('/a', 'stages', reused, first)!;
+	const { confirmed, noise } = auditConfirm(diff, second);
+	// Both full checks lack "Open" and find "Escape": reuse got those wrong. They split on "bun" and on the motion: noise.
+	assert.deepEqual(confirmed, { route: '/a', level: 'stages', onlyReused: ['behaviour | click button "Open"'], onlyFull: ['behaviour | press Escape'] });
+	assert.deepEqual(noise, { route: '/a', level: 'stages', onlyReused: ['behaviour | click tab "bun"'], onlyFull: ['motion | the dialog, closing'] });
+	assert.deepEqual(auditConfirm(diff, result([], { infrastructure: { message: 'timeout' } as never })).confirmed, undefined, 'a second check that could not run confirms nothing');
+	const text = auditLines({ seed: 's', share: AUDIT_SHARE, checked: ['/a'], differing: [confirmed!], noise: [noise!] });
+	assert.match(text, /1 differ, confirmed by a second full check; 1 with differences the two full checks did not share/);
+	assert.match(text, /Confirmed differences:\n {2}\/a \(stage rows reused\):\n {4}only with reuse: behaviour \| click button "Open"/);
+	assert.match(text, /Checker noise:\n {2}\/a \(stage rows reused\):\n {4}only with reuse: behaviour \| click tab "bun"/);
+});
+
+test('page-load timings and navigation, measured at the run level, and a check that could not run are not what the audit compares', () => {
 	const reused = result([{ dimension: 'load', check: 'page load: slow network, webkit Regular 2G: First painted frame' }]);
 	assert.equal(auditDiff('/a', 'whole', reused, result([])), undefined);
+	assert.equal(auditDiff('/a', 'whole', result([{ dimension: 'navigation', check: 'back to /a: stylesheets' }]), result([])), undefined);
 	assert.equal(auditDiff('/a', 'whole', result([{ dimension: 'http', check: 'status' }]), result([], { infrastructure: { message: 'timeout' } as never })), undefined);
 });
 

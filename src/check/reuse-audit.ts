@@ -15,8 +15,8 @@ export interface AuditOptions {
 	readonly whole: ReadonlyMap<string, RouteResult>;
 	/** Routes to check twice when they take any stage row back: once as the run checks them, once with nothing reused. */
 	readonly stages: ReadonlySet<string>;
-	/** Told of each route checked again in full, with what differed if anything did. */
-	readonly checked: (route: string, difference?: AuditDifference) => void;
+	/** Told of each route checked again in full: what a second full check confirmed differs from what was reused, and what the two full checks did not agree on (the checker's own noise). */
+	readonly checked: (route: string, confirmed?: AuditDifference, noise?: AuditDifference) => void;
 }
 
 export interface AuditDifference {
@@ -33,7 +33,10 @@ export interface AuditReport {
 	readonly share: number;
 	/** Every route the audit checked in full. */
 	readonly checked: readonly string[];
+	/** Differences two full checks of the route agree on: what reuse got wrong. They fail the run. */
 	readonly differing: readonly AuditDifference[];
+	/** Differences only one of the two full checks gave: the checker's own run-to-run noise, named, not failing the run. */
+	readonly noise?: readonly AuditDifference[];
 }
 
 const rank = (seed: string, item: string) => createHash('sha256').update(`${seed}\0${item}`).digest('hex');
@@ -51,9 +54,10 @@ export function auditPick(items: readonly string[], share: number, seed: string,
 	return [...items].sort((a, b) => (rank(seed, a) < rank(seed, b) ? -1 : 1)).slice(0, count).sort();
 }
 
-// Page-load timings (Lighthouse, the slow network) are measured afresh by every run and never reused, so two runs of an
-// unchanged page differ there by measurement alone: they are judged by their own repeated runs, not by the audit.
-const MEASURED_AFRESH: ReadonlySet<string> = new Set(['load']);
+// The run-level stages (page-load timings, navigation) are measured afresh by every run or taken back by their own rule
+// (run-stage-reuse.ts), not by a route's reuse: the audit compares what a route's own stages found.
+const MEASURED_AFRESH: ReadonlySet<string> = new Set(['load', 'navigation']);
+const compared = (r: RouteResult) => new Set(r.failures.filter((f) => !MEASURED_AFRESH.has(f.dimension)).map(finding));
 
 /** A finding as the audit compares it: where it is (dimension and check) and whether a rule accepts it. Numbers inside its message are not compared. */
 const finding = (f: RouteResult['failures'][number]) => `${f.dimension} | ${f.check}${f.accepted || f.automatic ? ' (accepted)' : ''}`;
@@ -61,7 +65,6 @@ const finding = (f: RouteResult['failures'][number]) => `${f.dimension} | ${f.ch
 /** What two checks of one route found differently; undefined when they found the same. */
 export function auditDiff(route: string, level: AuditDifference['level'], reused: RouteResult, full: RouteResult): AuditDifference | undefined {
 	if (reused.infrastructure || full.infrastructure) return undefined;
-	const compared = (r: RouteResult) => new Set(r.failures.filter((f) => !MEASURED_AFRESH.has(f.dimension)).map(finding));
 	const a = compared(reused);
 	const b = compared(full);
 	const onlyReused = [...a].filter((x) => !b.has(x)).sort();
@@ -69,7 +72,26 @@ export function auditDiff(route: string, level: AuditDifference['level'], reused
 	return onlyReused.length || onlyFull.length ? { route, level, onlyReused, onlyFull } : undefined;
 }
 
+/**
+ * A difference the first full check found, held against a second full check of the route: what both full checks agree on
+ * and the reused result does not (confirmed: reuse got it wrong), and what the two full checks do not agree on (noise: the
+ * checker's own run-to-run variation, which reuse had no part in). A second check that could not run confirms nothing.
+ */
+export function auditConfirm(first: AuditDifference, second: RouteResult): { readonly confirmed?: AuditDifference; readonly noise?: AuditDifference } {
+	const again = second.infrastructure ? undefined : compared(second);
+	const split = (items: readonly string[], kept: (x: string) => boolean) => [items.filter(kept), items.filter((x) => !kept(x))] as const;
+	const [reusedOnly, reusedNoise] = split(first.onlyReused, (x) => Boolean(again) && !again!.has(x));
+	const [fullOnly, fullNoise] = split(first.onlyFull, (x) => Boolean(again?.has(x)));
+	const of = (onlyReused: readonly string[], onlyFull: readonly string[]) => (onlyReused.length || onlyFull.length ? { route: first.route, level: first.level, onlyReused, onlyFull } : undefined);
+	const confirmed = of(reusedOnly, fullOnly);
+	const noise = of(reusedNoise, fullNoise);
+	return { ...(confirmed ? { confirmed } : {}), ...(noise ? { noise } : {}) };
+}
+
+const lines = (list: readonly AuditDifference[]) => list.map((d) => `  ${d.route} (${d.level === 'whole' ? 'reused whole' : 'stage rows reused'}):${d.onlyReused.map((x) => `\n    only with reuse: ${x}`).join('')}${d.onlyFull.map((x) => `\n    only in full: ${x}`).join('')}\n`).join('');
+
 export function auditLines(audit: AuditReport): string {
-	const head = `Reuse audit (seed ${audit.seed}, ${Math.round(audit.share * 100)}%): ${audit.checked.length} route${audit.checked.length === 1 ? '' : 's'} checked again in full, ${audit.differing.length ? `${audit.differing.length} differ` : 'every one the same'}.\n`;
-	return head + audit.differing.map((d) => `  ${d.route} (${d.level === 'whole' ? 'reused whole' : 'stage rows reused'}):${d.onlyReused.map((x) => `\n    only with reuse: ${x}`).join('')}${d.onlyFull.map((x) => `\n    only in full: ${x}`).join('')}\n`).join('');
+	const noise = audit.noise ?? [];
+	const head = `Reuse audit (seed ${audit.seed}, ${Math.round(audit.share * 100)}%): ${audit.checked.length} route${audit.checked.length === 1 ? '' : 's'} checked again in full, ${audit.differing.length ? `${audit.differing.length} differ, confirmed by a second full check` : 'none differs that a second full check confirms'}${noise.length ? `; ${noise.length} with differences the two full checks did not share (the checker's own noise, listed below, not failing the run)` : ''}.\n`;
+	return head + (audit.differing.length ? `Confirmed differences:\n${lines(audit.differing)}` : '') + (noise.length ? `Checker noise:\n${lines(noise)}` : '');
 }
