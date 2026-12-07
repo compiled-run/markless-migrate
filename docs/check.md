@@ -220,8 +220,11 @@ presses is reported beside the times, with a note when it is over 1.5 times the 
 has a noise bound of its own.
 
 A run the machine stalled in (this process went a second without running a 100 ms timer) is taken again, twice at
-most; a cell still stalled is not checked. A cell stops once one side has shown no next page in two runs. The route
-stops at a 3 h deadline and reports what it has: cells it did not reach are not checked. With `--no-nav-timing` the
+most; a cell still stalled is not checked. A cell stops once one side has shown no next page in two runs. A row is not
+checked once one run of the original misses one of its presses, whatever the other runs show, so a cell stops as soon as
+every row of it is, and later runs leave out the presses after the last one a row still open reads (a press the original
+cannot make waits the full 20 s on both sides). On 20 recorded routes this gives the same row verdicts as running every
+run. The route stops at a 3 h deadline and reports what it has: cells it did not reach are not checked. With `--no-nav-timing` the
 summary says `navigation timing: not measured (--no-nav-timing)`.
 
 The summary leads with the resting mouse and touch rows, the instant press last, and counts per network the rows where

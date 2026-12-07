@@ -7,6 +7,7 @@ import { NETWORK_PROFILES, startThrottle, type NetworkProfile, type Throttle } f
 import { learnShapes, mayCarryPage, pageOf, targetOf, type PrefetchRequest } from '../prefetch/facts.ts';
 import { linkTo } from '../prefetch/record.ts';
 import { DESTRUCTIVE } from './destructive.ts';
+import { runValue } from './nav-timing-verdicts.ts';
 
 /** About one round trip to a nearby CDN on a fast line: both sides get the same link, so a local and a deployed app compare as apps. */
 const FAST: NetworkProfile = { name: 'fast', label: 'fast (50 Mbit/s, 40 ms RTT)', downBytesPerSecond: 50_000_000 / 8, upBytesPerSecond: 20_000_000 / 8, rttMs: 40, source: 'a nearby CDN on a fast line' };
@@ -607,16 +608,30 @@ export async function measureNavTiming(origins: { readonly old: string; readonly
 				const next: NavRun[] = [];
 				const nothing = (r: NavRun) => Boolean(r.error) || r.clicks.every((c) => c.error);
 				let stalled: string | undefined;
+				// A row is not checked once one original run misses one of its presses, whatever the other runs show
+				// (nav-timing-verdicts.ts): the cell stops when every row is, and later runs leave out the presses after the
+				// last one a row still open reads.
+				const kinds = [...new Set(steps.map((s) => s.kind))];
+				const closed = new Set<StepKind>();
+				let pressed = steps;
+				let settled = false;
 				for (let i = 0; i < runs && !late(); i++) {
-					old.push(await steady(origins.old, steps, spec));
-					next.push(await steady(origins.new, steps, spec));
+					const o = await steady(origins.old, pressed, spec);
+					old.push(o);
+					next.push(await steady(origins.new, pressed, spec));
+					for (const kind of kinds) if (runValue(o, kind, steps.filter((s) => s.kind === kind).length).missing) closed.add(kind);
+					if (kinds.every((kind) => closed.has(kind))) {
+						settled = true;
+						break;
+					}
+					pressed = steps.slice(0, steps.findLastIndex((s) => !closed.has(s.kind)) + 1);
 					if (next.length >= GIVE_UP_RUNS && (next.every(nothing) || old.every(nothing))) break;
 				}
 				const still = [...old, ...next].find((r) => (r.stalledMs ?? 0) >= STALL_LIMIT_MS);
 				if (still) stalled = `the machine stalled the measurement for ${still.stalledMs} ms in a run taken three times`;
 				// Stopped early because one side showed nothing: the port's row is red, the original's not checked, both by their runs.
 				const gaveUp = next.length < runs && (next.every(nothing) || old.every(nothing));
-				const cut = !gaveUp && next.length < runs;
+				const cut = !gaveUp && !settled && next.length < runs;
 				cells.push({ ...spec, steps, old, new: next, ...(cut ? { notChecked: `the route's navigation timing passed its deadline after ${next.length} of ${runs} runs` } : stalled ? { notChecked: stalled } : {}) });
 			}
 		} finally {
