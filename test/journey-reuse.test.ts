@@ -28,7 +28,7 @@ test('a journey is read control by control only when every step acts on a contro
 test("the scripts a journey ran are the packs the build says they hold, other files of the site, and the page's inline scripts", () => {
 	const closures = { packs: new Map([['p-a', 'ha'], ['p-b', 'hb'], ['p-c', '']]), packOfFile: new Map([['/build/a.js', 'p-a'], ['/build/b.js', 'p-b'], ['/build/c.js', 'p-c']]) };
 	assert.deepEqual(packsRan(['http://x.test/build/a.js', 'https://cdn.example/lib.js', '', 'node:internal'], 'http://x.test', closures), { packs: { 'p-a': 'ha' }, files: [], inline: false });
-	assert.deepEqual(packsRan(['http://x.test/build/a.js', 'http://x.test/docs/page', 'http://x.test/_markless/links/x1.js'], 'http://x.test', closures), { packs: { 'p-a': 'ha' }, files: ['/_markless/links/x1.js'], inline: true });
+	assert.deepEqual(packsRan(['http://x.test/build/a.js', 'http://x.test/docs/page', 'http://x.test/_markless/links/x1.js', 'http://x.test/vendor/x.js'], 'http://x.test', closures), { packs: { 'p-a': 'ha' }, files: ['/vendor/x.js'], inline: true }, "the router's link table is where links lead, not the page's code");
 	assert.equal(packsRan(['http://x.test/build/c.js'], 'http://x.test', closures), undefined, 'a pack with no code hash');
 });
 

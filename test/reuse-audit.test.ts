@@ -68,3 +68,14 @@ test("the routes the selection sends to be audited go to the shard that checks t
 	assert.equal(split({ routes: ['/a', '/b'] }, 2)[0]!.audit, undefined);
 	assert.deepEqual(split({ routes: ['/a', '/b'], audit: [] }, 2).map((s) => s.audit), [[], []], 'named empty: no shard picks its own');
 });
+
+test("what reuse keeps beside the verdicts (a route's server answers, the audit's routes) is not what check judge compares; ok is", async () => {
+	const { reportDifferences } = await import('../src/check/judge.ts');
+	const route = { route: '/a', ok: true, dimensions: {}, failures: [], weight: { old: {}, new: {} }, visualDiffs: [], shots: [] };
+	const judged = { version: 1, old: 'o', new: 'n', startedAt: 't', ok: true, routes: [route] } as never;
+	const { jsonReport } = await import('../src/check/report-judge.ts');
+	const plain = jsonReport(judged, {}) as unknown as { routes: Record<string, unknown>[] };
+	const written = { ...plain, audit: { seed: 's', share: 0.05, checked: ['/a'], differing: [] }, routes: plain.routes.map((r) => ({ ...r, answered: { '/api/x': '200 h' } })) };
+	assert.deepEqual(reportDifferences(written, judged), []);
+	assert.equal(reportDifferences({ ...written, ok: false }, judged).length, 1);
+});

@@ -7,7 +7,8 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { parse, type DefaultTreeAdapterMap } from 'parse5';
+import { parse, serialize, type DefaultTreeAdapterMap } from 'parse5';
+import { parse as parseScript } from 'yuku';
 import { engineKey } from './stage-code.ts';
 import type { RouteResult } from './types.ts';
 
@@ -73,6 +74,59 @@ function elements(html: string): Element[] {
 const attr = (el: Element, name: string) => el.attrs.find((a) => a.name === name && !a.prefix)?.value;
 const text = (el: Element) => el.childNodes.map((c) => ('value' in c && c.nodeName === '#text' ? c.value : '')).join('');
 
+// The router's link table: one file for the whole site, where each link leads (other routes' code), renamed whenever any route's
+// code changes. What a route does when a link is followed is the page it leads to, which the reuse audit covers.
+const LINK_TABLE = '/_markless/links/';
+export const isLinkTable = (raw: string) => {
+	try {
+		return new URL(raw, 'http://x.invalid').pathname.startsWith(LINK_TABLE);
+	} catch {
+		return false;
+	}
+};
+
+/** An inline module's text with every import of the link table named alike, read with the analyzer. */
+function linkTableAside(code: string): string {
+	const found = parseScript(code, { sourceType: 'module' } as Parameters<typeof parseScript>[1]) as unknown as { program?: { body?: { type: string; source?: { start: number; end: number; value: string } }[] } };
+	let out = code;
+	for (const stmt of [...(found.program?.body ?? [])].reverse()) {
+		if (stmt.type !== 'ImportDeclaration' || !stmt.source || !isLinkTable(stmt.source.value)) continue;
+		out = `${out.slice(0, stmt.source.start)}"${LINK_TABLE}#"${out.slice(stmt.source.end)}`;
+	}
+	return out;
+}
+
+/**
+ * The route's HTML as its key holds it, read from the parsed document and the build's facts: the import map keeps only what
+ * maps to the files the build says the route can load (its other entries are other routes' code, which the page never
+ * imports), and the router's link table is named alike wherever the page loads it. Everything else counts byte for byte.
+ */
+export function routeHtml(html: string, entry: ClosureRoute): string {
+	const doc = parse(html);
+	const files = entry.files ? new Set(entry.files) : undefined;
+	const walk = (node: ParentNode) => {
+		const children = node.nodeName === 'template' ? (node as DefaultTreeAdapterMap['template']).content.childNodes : node.childNodes;
+		for (const child of children) {
+			if (!('tagName' in child)) continue;
+			for (const a of child.attrs) if ((a.name === 'href' || a.name === 'src') && isLinkTable(a.value)) a.value = `${LINK_TABLE}#`;
+			const type = attr(child, 'type');
+			const textNode = child.childNodes.find((c) => c.nodeName === '#text') as DefaultTreeAdapterMap['textNode'] | undefined;
+			if (child.tagName === 'script' && textNode) {
+				if (type === 'importmap' && files) {
+					try {
+						const map = JSON.parse(textNode.value) as { imports?: Record<string, string> };
+						const imports = Object.fromEntries(Object.entries(map.imports ?? {}).filter(([, target]) => files.has(new URL(target, 'http://x.invalid').pathname)));
+						textNode.value = JSON.stringify({ ...map, imports });
+					} catch {}
+				} else if (type === 'module') textNode.value = linkTableAside(textNode.value);
+			}
+			walk(child);
+		}
+	};
+	walk(doc);
+	return serialize(doc);
+}
+
 /** The route page the HTML's Markless route script names, read from the parsed document. */
 export function routeFile(html: string): string | undefined {
 	const script = elements(html).find((el) => el.tagName === 'script' && attr(el, 'type') === '@markless/core/route');
@@ -95,7 +149,7 @@ export function shipKey(route: string, html: string, closures: Closures | undefi
 	const unhashed = [...entry.modules].find(([, hash]) => !hash);
 	if (unhashed) return { why: `${unhashed[0]} has no code hash in the build's closures` };
 	const modules = [...entry.modules].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, code]) => `module ${id} ${code}\n`);
-	return { key: reuseKey(versions, [`route ${route}\n`, ...modules, html]) };
+	return { key: reuseKey(versions, [`route ${route}\n`, ...modules, routeHtml(html, entry)]) };
 }
 
 /** The one key scheme of every reuse entry (check's routes, the probe's old side): the versions it depends on, then its parts. */
@@ -195,7 +249,7 @@ export function referencedFiles(html: string, origin: string): string[] {
 		} catch {
 			continue;
 		}
-		if (url.origin !== new URL(origin).origin || url.pathname.startsWith('/_vercel/')) continue;
+		if (url.origin !== new URL(origin).origin || url.pathname.startsWith('/_vercel/') || url.pathname.startsWith(LINK_TABLE)) continue;
 		out.add(url.href);
 	}
 	return [...out].sort();
@@ -208,10 +262,11 @@ export function routeFiles(html: string, origin: string, closures: Closures | un
 	return [...new Set([...referencedFiles(html, origin), ...listed.map((path) => new URL(path, origin).href)])].sort();
 }
 
+/** A file as the server answers it now: its status, type and bytes. A file the page names that is not there counts by that answer: it is what the page gets. Undefined only when the server does not answer. */
 async function fetchHash(url: string, headers: Record<string, string>): Promise<string | undefined> {
 	try {
 		const res = await fetch(url, { headers, redirect: 'manual' });
-		return res.status === 200 ? `${res.headers.get('content-type') ?? ''} ${sha(new Uint8Array(await res.arrayBuffer()))}` : undefined;
+		return `${res.status} ${res.headers.get('content-type') ?? ''} ${sha(new Uint8Array(await res.arrayBuffer()))}`;
 	} catch {
 		return undefined;
 	}
@@ -295,7 +350,14 @@ export async function selectReusable(input: { readonly routes: readonly string[]
 			fail(`${missing} did not load`);
 			continue;
 		}
-		const extra = { old: `${was.status} ${sha(was.text)}`, files: named.map((url, i) => `${url} ${hashes[i]}`).join('\n') };
+		// What NEW serves at each file OLD's page names (assets compares them: a file the old page loads must still be there).
+		const oldNamed = referencedFiles(was.text, input.oldOrigin).map((url) => new URL(new URL(url).pathname + new URL(url).search, input.newOrigin).href);
+		const atOld = await Promise.all(oldNamed.map(fileHash));
+		if (oldNamed.some((_, i) => !atOld[i])) {
+			fail('NEW did not answer for a file the old page names');
+			continue;
+		}
+		const extra = { old: `${was.status} ${sha(was.text)}`, files: named.map((url, i) => `${url} ${hashes[i]}`).join('\n'), atOld: oldNamed.map((url, i) => `${url} ${atOld[i]}`).join('\n') };
 		const { checker, options, ...rest } = input.versions;
 		const shipped = shipKey(route, now.text, input.closures, { ...rest, ...extra });
 		if (!shipped.key) {

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { keepChecked, keepFinishedRoute, readClosures, readReusable, referencedFiles, routeFile, routeFiles, selectReusable, shipKey, writeReusable } from '../src/check/ship-key.ts';
+import { keepChecked, keepFinishedRoute, readClosures, readReusable, referencedFiles, routeFile, routeFiles, routeHtml, selectReusable, shipKey, writeReusable } from '../src/check/ship-key.ts';
 import type { RouteResult } from '../src/check/types.ts';
 
 const page = (file: string, chunk: string, text = 'Hello') =>
@@ -38,6 +38,14 @@ test('the packs a route names are part of what it serves: a renamed pack is othe
 	const two = shipKey('/a', page('pages/a.tsrx', 'BBBBBBBB'), closures(base), versions);
 	assert.ok(one.key);
 	assert.notEqual(two.key, one.key);
+});
+
+test("a route's HTML counts byte for byte, but for the import map's entries for other routes' code and the name of the router's link table", () => {
+	const route = { modules: new Map(), files: ['/build/chunk-mine.js'] };
+	const html = (other: string, links: string, text = 'Hi') => `<!doctype html><html><head><script type="importmap">{"imports":{"@m/a":"/build/chunk-mine.js","@m/b":"/build/chunk-${other}.js"}}</script><link rel="modulepreload" href="/_markless/links/${links}.js"><script type="module">import b from"/_markless/links/${links}.js";b()</script></head><body><p>${text}</p></body></html>`;
+	assert.equal(routeHtml(html('o1', 'l1'), route), routeHtml(html('o2', 'l2'), route));
+	assert.notEqual(routeHtml(html('o1', 'l1'), route), routeHtml(html('o1', 'l1', 'Hello'), route));
+	assert.notEqual(routeHtml(html('o1', 'l1'), route), routeHtml(html('o1', 'l1').replace('chunk-mine', 'chunk-mine2'), route), "the route's own code");
 });
 
 test("the files a route can load are read from the parsed HTML and the build's manifest, never from the HTML's text", () => {

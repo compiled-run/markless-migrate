@@ -23,7 +23,7 @@ import { digest } from '../data/codec.ts';
 import type { SideEnv } from './browser.ts';
 import { CONCURRENCY, inSession, locate, openSession, pool, type Journey, type Step, type StepResult, type Target } from './journeys.ts';
 import type { Closures } from './ship-key.ts';
-import { touch } from './ship-key.ts';
+import { isLinkTable, touch } from './ship-key.ts';
 import type { Viewport } from './types.ts';
 
 /** What a journey used, as replayed: each control's print, by target, and each pack it ran, with its members' code hash. */
@@ -132,6 +132,8 @@ export function packsRan(urls: readonly string[], origin: string, closures: Jour
 		}
 		if (!url.protocol.startsWith('http') || url.origin !== new URL(origin).origin) continue;
 		const pack = closures.packOfFile?.get(url.pathname);
+		// The router's link table says where links lead, the other routes' code: a journey that follows a link reaches that page, which the audit covers.
+		if (pack === undefined && isLinkTable(url.pathname)) continue;
 		if (pack === undefined) {
 			// A script that is a page: one of its inline scripts ran. Any other file is kept by its bytes.
 			if (url.pathname.endsWith('.js') || url.pathname.endsWith('.mjs')) files.add(url.pathname);
