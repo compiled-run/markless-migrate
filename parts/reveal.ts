@@ -84,11 +84,14 @@ export const PHONE_LAYER_MEDIA = '(max-width: 767px)';
 
 /** The nodes a control portals, for this viewport when the page has a variant of its own for it. */
 export function layersFor(key: string): HTMLElement[] {
-	const served = document.querySelector<HTMLTemplateElement>(`${LAYER_SOURCE}[data-mm-layer-keys~="${CSS.escape(key)}"]`);
-	if (served) mountServed(served);
-	const all = [...document.querySelectorAll<HTMLElement>(`[data-mm-layer="${CSS.escape(key)}"]`)];
 	const mobile = matchMedia(PHONE_LAYER_MEDIA).matches;
-	const own = all.filter((n) => (n.dataset.mmViewport === 'mobile') === mobile);
+	const forWidth = (n: Element | null) => (n?.getAttribute('data-mm-viewport') === 'mobile') === mobile;
+	// A served layer of this width's own (a phone's drawer beside a desktop's) is mounted rather than the first one served.
+	const served = [...document.querySelectorAll<HTMLTemplateElement>(`${LAYER_SOURCE}[data-mm-layer-keys~="${CSS.escape(key)}"]`)];
+	const pick = served.find((t) => forWidth(t.content.firstElementChild)) ?? served.find((t) => !t.content.firstElementChild?.hasAttribute('data-mm-viewport')) ?? served[0];
+	if (pick) mountServed(pick);
+	const all = [...document.querySelectorAll<HTMLElement>(`[data-mm-layer="${CSS.escape(key)}"]`)];
+	const own = all.filter((n) => forWidth(n));
 	return own.length ? own : all.filter((n) => !n.dataset.mmViewport);
 }
 
