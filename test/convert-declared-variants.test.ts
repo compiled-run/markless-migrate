@@ -2,12 +2,14 @@
 // The site declares the shape menu once, with a variant per target; each variant's items are written in a state of its own,
 // and the part shows one by naming it in `mmstate`. The converted page is compiled and its own handler and branches run.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
+import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { readDeclaredStates, type DeclaredState } from '../src/convert/declared-states.ts';
 import { attr, body, parseDocument, textContent, walk } from '../src/convert/dom.ts';
 import { convert } from '../src/convert/index.ts';
@@ -66,7 +68,20 @@ before(async () => {
 	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
 	const compiled = await compileTsrxModule({ filename: 'pages/index.tsrx', source: page, symbols: [] });
 	assert.deepEqual(collectTsrxModuleDiagnostics(compiled).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), []);
-	const load = async (source: string) => (await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)) as Record<string, unknown>;
+	// Each module is written into the app, which links the runtime the compiler emits imports of, so the helpers a branch imports resolve.
+	let web = dirname(createRequire(import.meta.resolve('@markless/compiler')).resolve('@markless/web/fns/attribute-html'));
+	while (JSON.parse(await readFile(join(web, 'package.json'), 'utf8').catch(() => '{}')).name !== '@markless/web') {
+		assert.notEqual(dirname(web), web, 'the runtime the compiler imports has a package root');
+		web = dirname(web);
+	}
+	await mkdir(join(app, 'node_modules', '@markless'), { recursive: true });
+	await symlink(web, join(app, 'node_modules', '@markless', 'web'), 'dir');
+	let written = 0;
+	const load = async (source: string) => {
+		const file = join(app, `module-${written++}.mjs`);
+		await writeFile(file, source);
+		return (await import(pathToFileURL(file).href)) as Record<string, unknown>;
+	};
 	const { marklessRenderData } = (await load(compiled.publicRenderModule.renderDataModuleSource)) as { marklessRenderData: { interactions: { eventName: string; symbolIds: string[] }[] } };
 	const handler = marklessRenderData.interactions.find((i) => i.eventName === 'mmstate')!.symbolIds[0];
 	const symbol = async (m: { symbolId: string; exportName: string; source: string }) => (await load(m.source))[m.exportName] as Symbol;

@@ -72,6 +72,14 @@ it mounted too: a submenu inside the menu's content, a popover in its container.
 recorded content, not the page as it loaded, and the focus guards the menu put at the start of the body are taken off its
 recorded paths. A submenu also captured by hovering its trigger, as a layer at the end of the body, is then left out.
 
+An app that shows its pages only to a signed-in visitor is converted signed in: `convert --auth .migrate/auth.json
+--role <name>` (the auth file `plan` writes and `check` reads; `--role` may be left out when the file names one role)
+signs in once, from the role's storage state or login steps, and `captureEnv` gives every capture that session. The
+pages plan reached as that role are converted as well, even where a visitor who is not signed in is sent elsewhere.
+`--header`, `--cookie` and `--user-agent` go with every capture and with the sign-in, as for `plan` and `check`. Each
+page's recording key holds the role and those values (not the session, which is new on every sign-in), so a page
+recorded signed out is never read back signed in.
+
 The page is written from the desktop capture (1280 px wide). When the old page's script mounts other markup at the
 phone's width (390 px), not just other styles (a drawing app's bottom toolbar instead of its top one), the port holds
 both. Convert pairs the two documents' elements from the body down, child by child, by tag and then by the same
@@ -90,7 +98,10 @@ widths show (a root's phone class) is no copy either: the element keeps its desk
 class is written for both widths in its place and with its specificity, so each width has its look from the first paint:
 the desktop's class stops matching that element below the breakpoint (`:not(:where(...))`, with the rule following under
 the desktop's query), and the phone's class matches it through its mark under the phone's. Ids in the phone copy that the page holds too
-get a `-mobile` suffix, with the copy's own references (`for`, `aria-*`, `href="#..."`) following. The controls of a
+get a `-mobile` suffix, with the copy's own references (`for`, `aria-*`, `href="#..."`) following. Both copies are in the
+document, and radios of one name and form are one group however hidden, so a radio group the desktop side holds too gets
+a `-mobile` suffix on its name wherever phone markup holds it again: in a phone copy, in a layer a phone control opens,
+and in what a phone state or toggle inserts. A group inside a form of the phone markup's own keeps its name. The controls of a
 phone copy are used at the phone's width, as the desktop's are at its own: what each opens (a layer marked
 `data-mm-viewport="mobile"`) and each toggle's states are recorded there, and bound on the copy's own element. A copy's
 element never takes a binding the desktop capture made for another element, however alike the two look, so a phone
@@ -151,8 +162,30 @@ accessible name and occurrence, replayed by check's own code), or a `drag` in vi
 A context menu is reached with `rightclick`: on a control (`{ "action": "rightclick", "target": { ... } }`, check's
 step), or at a point in the same viewport pixels for a canvas (`{ "action": "rightclick", "at": { "x": 600, "y": 400 } }`).
 The menu it opens is captured like any other added markup: in place where it mounted, or after the page root when
-portaled to the body. Its position is captured as the old page set it for that click (an inline `top` and `left`);
-the port's part places it at the pointer of each right click.
+portaled to the body. Where such a menu shows usually comes from the pointer (an inline `top` and `left` the old
+page set from the click), so a state whose own steps right-click is captured twice: once as declared, and once more on
+a fresh load with each right click moved 24 px on both axes toward the viewport's centre (a right click on a control
+lands up to 24 px from its centre, at most a quarter of its size, so it stays on the control). Every inline style declaration of what the state changed whose value
+differs between the two captures (in markup it inserted in place, in what it added to the body, or on an element it
+restyled) is written as a `state()` of the page, starting at the first capture's value, and the element's `style`
+reads it (`style={"top: " + ds0v0 + "; left: " + ds0v1 + ";"}`). The part sets those values in the same `mmstate`
+event that turns the state on, so Markless inserts the menu where it belongs and its first frame paints there, with
+no observer moving it after:
+
+```js
+canvas.addEventListener('contextmenu', (event) => {
+	event.preventDefault();
+	event.target.dispatchEvent(new CustomEvent('mmstate', { bubbles: true, detail: { name: 'canvas-menu', on: true, values: { top: event.clientY, left: event.clientX } } }));
+});
+```
+
+A value is named by its CSS property (`top`, `left`; a property that varies on a second element of the state is
+`top-2`, and so on, in document order). A number is taken as pixels where the captured value was in pixels; any other
+value is a string of CSS (`'calc(100% - 12px)'`). A value the event leaves out keeps the one it had; an event with
+`values` and no `on` moves the state's markup without turning it on or off. A part that sends no values shows the
+markup where the old page put it for the declared click. When the second capture differs otherwise (other markup,
+other elements changed, other properties in a style) or a step of it fails, what the state changed is written with
+its values as captured, and convert logs why. The second capture costs one more page load per such state.
 `routes` is a pattern over the route; a state without it is declared on every route. Convert loads the route, replays
 the steps and compares the page with how it loaded, as it does for a control's states: an element whose attributes or
 text the state changed binds them to the state, and children the state added are written where they mounted, shown
@@ -162,6 +195,17 @@ capture, naming the state and the step; a state that changes nothing is logged. 
 page; a part sets it by dispatching `mmstate` from inside the page root:
 `el.dispatchEvent(new CustomEvent('mmstate', { bubbles: true, detail: { name: 'shape-selected', on: true } }))`. A
 change another state already binds on the same attribute (a tool group's) is left to that state and logged.
+
+A state the old page keeps in the browser across visits (a tip dismissed stays dismissed on a reload, read from local
+storage as the page loads) is written as a `storage()` cell under the key `mm-<name>` when the app's Markless has it
+(0.16 and later). Convert tells by reloading after the steps, once with the page's local storage and cookies and once
+without, and judges each element the state changed on its own: kept when more of the page shows what the state put there
+after the first reload than after the second. Only a state reached from the page as loaded is judged (no `after`, no
+`open`, nothing added at the end of the body, no `variants`). Markup a kept state removes carries `data-mm-unless="<name>"`,
+and a rule on the attribute Markless's seed sets on `<html>` before first paint hides it, so a reload never shows it for a
+frame. A state that keeps only part of what it changed (Dismiss hides a tip for good, and enables an Undo button that every
+load starts disabled) is two cells: the elements a reload restores answer to the `storage()` cell, the others to a
+`state(false)`, and `mmstate` sets both. The capture lists such elements in `savedDependents`; a state kept whole is `saved`.
 
 One popup can show other markup for what it opened on: a context menu lists Edit arrow when right-clicked on an arrow,
 Group on several shapes, and only Paste on the empty canvas. A capture holds what one target showed, so the site lists
@@ -328,7 +372,13 @@ rows (or groups) replaced by a keyed `@for` over a `state()` of the page:
 ```
 
 The row is the first row shown that holds an element for every field, and the group the first group, both with the
-old page's markup; what is not a field stays as captured. A list whose rows the old page shows at load (no `after`, no
+old page's markup; what is not a field stays as captured. A container the page itself fills with children of its own
+beside the rows (an editor root holding canvases and a layer of controls, the script adding one tag per item in view
+after them) keeps those children as the page writes them, each in its place, and only the rows become the `@for`,
+where the capture showed them: before, between or after the container's own children. Rows the page writes there
+itself are the `@for`'s. Which children are rows is the `row` selector (or the group's `element`) matched in the page's
+markup; the declaration is the same as for any list. A container whose own markup holds nothing but rows is written
+as captured. A list whose rows the old page shows at load (no `after`, no
 `steps`) starts with those rows as its items, keyed by the field `key` names (their order otherwise); any other list
 starts empty. A part supplies the items by dispatching `mmlist` from inside the page root, in the order to show:
 `el.dispatchEvent(new CustomEvent('mmlist', { bubbles: true, detail: { name: 'palette-results', items: [{ key: 'rect',
