@@ -1714,10 +1714,14 @@ export const ROUTES: Readonly<Record<string, { readonly tags: readonly number[];
  * the way `check` loads it), without the old framework's runtime, as `.tsrx`; the head per route; shared regions as
  * components; the old browser behaviour of known parts bound to Markless handlers; and every resource copied byte for byte.
  */
-/** Whether the app's installed Markless has `storage()` cells (0.16 and later). */
+/**
+ * Whether the app's Markless has `storage()` cells (0.16 and later): the installed one's version, else, with none installed
+ * yet (the pipeline converts before its build installs Markless), the Markless convert writes for, which has them.
+ */
 async function hasStorageCells(app: string): Promise<boolean> {
 	const text = await readFile(join(app, 'node_modules', '@markless', 'core', 'package.json'), 'utf8').catch(() => undefined);
-	const [major = 0, minor = 0] = ((text && (JSON.parse(text) as { version?: string }).version) || '0.0').split('.').map(Number);
+	if (text === undefined) return true;
+	const [major = 0, minor = 0] = ((JSON.parse(text) as { version?: string }).version || '0.0').split('.').map(Number);
 	return major > 0 || minor >= 16;
 }
 

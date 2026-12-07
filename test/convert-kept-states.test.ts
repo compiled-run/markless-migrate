@@ -122,9 +122,12 @@ before(async () => {
 		const read = (route: string) => readFile(join(app, report.routes.find((r) => r.route === route)!.page), 'utf8');
 		return [await read('/'), await read('/welcome'), await read('/intro'), await read('/layout')] as const;
 	};
-	[plain] = await pageOf();
+	// Markless 0.15, installed: no storage().
 	await mkdir(join(app, 'node_modules', '@markless', 'core'), { recursive: true });
-	await writeFile(join(app, 'node_modules', '@markless', 'core', 'package.json'), JSON.stringify({ name: '@markless/core', version: '0.16.0' }));
+	await writeFile(join(app, 'node_modules', '@markless', 'core', 'package.json'), JSON.stringify({ name: '@markless/core', version: '0.15.0' }));
+	[plain] = await pageOf();
+	// No Markless installed, as the pipeline converts before the build installs it: the Markless convert writes for (0.16 and later).
+	await rm(join(app, 'node_modules'), { recursive: true, force: true });
 	[kept, welcome, intro, layout] = await pageOf();
 	css = await cssOf(join(app, 'public'));
 });
@@ -135,7 +138,7 @@ after(async () => {
 
 const varOf = (page: string, name: string) => new RegExp(`if \\(name === "${name}"\\) (ds\\d+) = `).exec(page)?.[1];
 
-test('a state the old page keeps across a reload is a storage() cell under a pinned key, set from the mmstate event', () => {
+test('a state the old page keeps across a reload is a storage() cell under a pinned key, set from the mmstate event, in an app with no Markless installed yet', () => {
 	const v = varOf(kept, 'tips-dismissed')!;
 	assert.ok(v, kept);
 	assert.ok(kept.includes(`let ${v} = storage("mm-tips-dismissed", '');`), kept);
@@ -155,7 +158,7 @@ test('what a kept state removes is named on it, and hidden before the page runs 
 	assert.doesNotMatch(kept, /<section class="panel"[^>]*data-mm-unless/);
 });
 
-test('an app whose Markless has no storage() keeps every declared state a state()', () => {
+test('an app whose installed Markless has no storage() (0.15) keeps every declared state a state()', () => {
 	assert.doesNotMatch(plain, /storage\(|data-mm-unless/);
 	assert.ok(plain.includes(`let ${varOf(plain, 'tips-dismissed')} = state(false);`), plain);
 });
