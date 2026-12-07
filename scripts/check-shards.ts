@@ -339,8 +339,12 @@ export interface SlicedRoute {
 // A route whose estimate comes this close to its timeout is sliced too: one that took 7005 s of 7200 finishes on one runner and stops on a slower one.
 const SLICE_MARGIN = 0.75;
 
-export function sliceLong(targets: Targets, estimates: ReadonlyMap<string, number>, overMs: number): { kept: Targets; sliced: SlicedRoute[] } {
-	const long = targets.routes.filter((r) => (estimates.get(r) ?? 0) > overMs * SLICE_MARGIN);
+/**
+ * The routes an earlier run timed past three quarters of `overMs`, each checked in parts. A route the original's dataset holds
+ * (`held`) is not: a sliced check observes the original live, so slicing would spend on it the very work the dataset spares.
+ */
+export function sliceLong(targets: Targets, estimates: ReadonlyMap<string, number>, overMs: number, held: ReadonlySet<string> = new Set()): { kept: Targets; sliced: SlicedRoute[] } {
+	const long = targets.routes.filter((r) => !held.has(r) && (estimates.get(r) ?? 0) > overMs * SLICE_MARGIN);
 	const sliced = long.map((route, k) => ({ shard: SLICED_SHARD + k + 1, route, slices: Math.min(MAX_SLICES, Math.max(2, Math.ceil(estimates.get(route)! / overMs))) }));
 	return { kept: { ...targets, routes: targets.routes.filter((r) => !long.includes(r)) }, sliced };
 }
@@ -603,7 +607,9 @@ async function main(): Promise<void> {
 		const budget = waveAt > 0 ? Number(process.argv[waveAt + 1]) : undefined;
 		const firstShards = firstAt > 0 ? Number(process.argv[firstAt + 1]) : undefined;
 		if (groupsAt > 0 && !(budget! > 0 && Number.isInteger(firstShards) && firstShards! > 0)) throw new Error('split: --groups takes --first-wave <seconds a first-wave shard may take> and --first-shards <shards in the first wave>');
-		const flags = new Set([at, at + 1, fitAt, fitAt + 1, groupsAt, groupsAt + 1, waveAt, waveAt + 1, firstAt, firstAt + 1, onlyAt].filter((i) => i > 0));
+		const heldAt = process.argv.indexOf('--held');
+		const held = new Set(heldAt > 0 ? (JSON.parse(await readFile(process.argv[heldAt + 1]!, 'utf8')) as { routes: string[] }).routes : []);
+		const flags = new Set([at, at + 1, fitAt, fitAt + 1, groupsAt, groupsAt + 1, waveAt, waveAt + 1, firstAt, firstAt + 1, onlyAt, heldAt, heldAt + 1].filter((i) => i > 0));
 		const files = process.argv.slice(6).filter((_, i) => !flags.has(i + 6));
 		const earlier = (await Promise.all(files.map((f) => readReport(f).then((r) => r.routes ?? [], () => [] as ReportRoute[])))).filter((r) => r.length);
 		const costs = earlier.length ? costsOf(...earlier) : undefined;
@@ -611,7 +617,7 @@ async function main(): Promise<void> {
 		const seen = new Set<string>();
 		const newest = earlier.flat().filter((r) => !seen.has(r.route) && seen.add(r.route));
 		const targets = JSON.parse(await readFile(a, 'utf8')) as Targets;
-		const { kept, sliced } = over ? sliceLong(targets, estimatesOf(newest), over * 1000) : { kept: targets, sliced: [] };
+		const { kept, sliced } = over ? sliceLong(targets, estimatesOf(newest), over * 1000, held) : { kept: targets, sliced: [] };
 		const fitMs = fit ? fit * 1000 * FIT_SHARE : undefined;
 		let shards: Targets[];
 		let waves: Waves = { first: [], order: [...kept.routes], budgetSeconds: 0, groups: 0 };
@@ -751,7 +757,7 @@ async function main(): Promise<void> {
 		console.log(`${chosen.size} representatives of ${targets.routes.length} pages`);
 		return;
 	}
-	console.error('usage: check-shards.ts split <targets.json> <n> <dir> [<earlier report.json>, newest run first...] [--slice-over <seconds>] | times <.migrate dir> <out.json> | merge <reports dir> <out dir> [<shard files dir>] [--original <originalId>] | representatives <targets.json> <old origin> <out.json> | combine <out dir> --part <targets.json> <reports dir>... [--part ...] | keep <shards dir> <out dir> | gate <merged dir> | join-old <dir> <out dir> | uploaded <shards dir> | survey-join <site targets.json> <out.json> <slice survey.json>...');
+	console.error('usage: check-shards.ts split <targets.json> <n> <dir> [<earlier report.json>, newest run first...] [--slice-over <seconds>] [--held <routes.json>] | times <.migrate dir> <out.json> | merge <reports dir> <out dir> [<shard files dir>] [--original <originalId>] | representatives <targets.json> <old origin> <out.json> | combine <out dir> --part <targets.json> <reports dir>... [--part ...] | keep <shards dir> <out dir> | gate <merged dir> | join-old <dir> <out dir> | uploaded <shards dir> | survey-join <site targets.json> <out.json> <slice survey.json>...');
 	process.exit(2);
 }
 

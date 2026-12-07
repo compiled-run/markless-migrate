@@ -396,6 +396,13 @@ jobs:
       # journeys are replayed in slices by others, and a last job joins them by journey index and checks the rest.
       # The first wave: one route of each template group, biggest first, packed into at most as many shards as run at once,
       # each estimated within FIRST_WAVE_SECONDS (src/check/ci-settings.ts), so the wave ends within the hour.
+      # A route the original's dataset holds is not sliced: a sliced check observes the original live.
+      - name: The routes the original's dataset holds
+        if: inputs.dataset == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ needs.original.outputs.id }}
+        run: node scripts/original-dataset.ts held --tag "original-$SITE-${ID:0:12}" --out "$RUNNER_TEMP/held.json"
       - id: split
         env:
           TIMEOUT: ${{ inputs.timeout }}
@@ -417,7 +424,7 @@ jobs:
           fi
           # shellcheck disable=SC2046
           # --fit is the Check step's timeout-minutes (320) in seconds: more shards than asked when the routes' times would not fit.
-          matrix=$(node scripts/check-shards.ts split "$RUNNER_TEMP/only/targets.json" "$SHARDS" shards $(for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/report-$d.json" ] || echo "$RUNNER_TEMP/earlier/report-$d.json"; done) --slice-over "$over" --fit 19200 ${waves[@]+"${waves[@]}"})
+          matrix=$(node scripts/check-shards.ts split "$RUNNER_TEMP/only/targets.json" "$SHARDS" shards $(for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/report-$d.json" ] || echo "$RUNNER_TEMP/earlier/report-$d.json"; done) --slice-over "$over" --fit 19200 ${waves[@]+"${waves[@]}"} $([ ! -f "$RUNNER_TEMP/held.json" ] || echo --held "$RUNNER_TEMP/held.json"))
           {
             echo "matrix=$matrix"
             echo "sliced=$(node -p "JSON.stringify(require('./shards/sliced.json').map((r) => r.shard))")"
