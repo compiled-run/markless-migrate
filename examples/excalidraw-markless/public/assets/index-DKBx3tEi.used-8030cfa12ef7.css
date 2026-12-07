@@ -5,3 +5,29 @@
 @media not all and (max-width: 599.98px) { [data-mm-media="(max-width: 599.98px)"] { display: none !important; } }
 [data-mm-layer][hidden], [data-mm-shown-with][hidden] { display: none !important; }
 [data-mm-ancestor]:not(:has([data-mm-layer]:not([hidden]))) { display: none !important; }
+html[data-mm-rectangle-selected="1"] [data-mm-unless~="rectangle-selected"] { display: none !important; }
+html[data-mm-diamond-selected="1"] [data-mm-unless~="diamond-selected"] { display: none !important; }
+html[data-mm-ellipse-selected="1"] [data-mm-unless~="ellipse-selected"] { display: none !important; }
+html[data-mm-arrow-selected="1"] [data-mm-unless~="arrow-selected"] { display: none !important; }
+html[data-mm-line-selected="1"] [data-mm-unless~="line-selected"] { display: none !important; }
+html[data-mm-text-selected="1"] [data-mm-unless~="text-selected"] { display: none !important; }
+html[data-mm-shapes-selected="1"] [data-mm-unless~="shapes-selected"] { display: none !important; }
+html[data-mm-link-open="1"] [data-mm-unless~="link-open"] { display: none !important; }
+html[data-mm-scrolled-away="1"] [data-mm-unless~="scrolled-away"] { display: none !important; }
+html[data-mm-shapes-and-arrow-selected="1"] [data-mm-unless~="shapes-and-arrow-selected"] { display: none !important; }
+html[data-mm-shapes-and-text-selected="1"] [data-mm-unless~="shapes-and-text-selected"] { display: none !important; }
+html[data-mm-library-open="1"] [data-mm-unless~="library-open"] { display: none !important; }
+html[data-mm-stickynote-label-editing="1"] [data-mm-unless~="stickynote-label-editing"] { display: none !important; }
+html[data-mm-empty-stickynote-selected="1"] [data-mm-unless~="empty-stickynote-selected"] { display: none !important; }
+html[data-mm-stickynote-selected="1"] [data-mm-unless~="stickynote-selected"] { display: none !important; }
+html[data-mm-library-comments-open="1"] [data-mm-unless~="library-comments-open"] { display: none !important; }
+html[data-mm-library-presentation-open="1"] [data-mm-unless~="library-presentation-open"] { display: none !important; }
+html[data-mm-scene-drawn="1"] [data-mm-unless~="scene-drawn"] { display: none !important; }
+html[data-mm-phone-scene-drawn="1"] [data-mm-unless~="phone-scene-drawn"] { display: none !important; }
+html[data-mm-library-with-selection="1"] [data-mm-unless~="library-with-selection"] { display: none !important; }
+html[data-mm-stats-open="1"] [data-mm-unless~="stats-open"] { display: none !important; }
+html[data-mm-library-item-added="1"] [data-mm-unless~="library-item-added"] { display: none !important; }
+html[data-mm-phone-shapes-panel="1"] [data-mm-unless~="phone-shapes-panel"] { display: none !important; }
+html[data-mm-phone-linear-panel="1"] [data-mm-unless~="phone-linear-panel"] { display: none !important; }
+html[data-mm-phone-freedraw-panel="1"] [data-mm-unless~="phone-freedraw-panel"] { display: none !important; }
+html[data-mm-phone-shape-selected="1"] [data-mm-unless~="phone-shape-selected"] { display: none !important; }
