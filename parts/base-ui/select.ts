@@ -149,8 +149,8 @@ const typingOf = (trigger: HTMLElement) => typings.get(trigger) ?? typings.set(t
 // SelectIcon (aria-hidden, its default child ▼ kept beside a rendered svg) carries data-popup-open while the select is open.
 const iconOf = (trigger: HTMLElement) => [...trigger.children].find((c) => c.getAttribute('aria-hidden') === 'true' && (c.textContent ?? '').includes('▼'));
 
-function openSelect(trigger: HTMLElement, key?: string, press?: 'mouse' | 'other'): boolean {
-	const p = openPopup(trigger, { popupSelector: '[role="listbox"]', positionMethod: 'fixed', lockScroll: true, tabOut: true, fallbackAxisSide: 'none', onDismiss: (q) => dismiss(q) });
+function openSelect(trigger: HTMLElement, key?: string, press?: 'mouse' | 'touch' | 'other'): boolean {
+	const p = openPopup(trigger, { popupSelector: '[role="listbox"]', positionMethod: 'fixed', lockScroll: true, tabOut: true, fallbackAxisSide: 'none', marks: true, onDismiss: (q) => dismiss(q) });
 	if (!p) return false;
 	const icon = iconOf(trigger);
 	if (icon) {
@@ -165,12 +165,27 @@ function openSelect(trigger: HTMLElement, key?: string, press?: 'mouse' | 'other
 		if (on) o.setAttribute('data-selected', '');
 		else o.removeAttribute('data-selected');
 	}
-	if (!alignOver(trigger, p) && p.positioner) {
-		for (const prop of ['top', 'bottom', 'left', 'height', 'max-height', 'margin-top', 'margin-bottom']) p.positioner.style.removeProperty(prop);
+	// SelectPositioner turns alignItemWithTrigger off for a select opened by touch: the list is placed on its source's side
+	// (data-mm-side, data-mm-align) as an anchored popup is, and that side is rendered until it closes.
+	const positioner = p.positioner;
+	const byTouch = press === 'touch' && positioner?.getAttribute('data-side') === 'none';
+	if (byTouch && positioner) {
+		const box = popupBox(p);
+		const marked = [positioner, box].filter((el, i, all) => all.indexOf(el) === i && el.getAttribute('data-side') === 'none');
+		for (const prop of ['top', 'bottom', 'left', 'height', 'max-height', 'margin-top', 'margin-bottom']) positioner.style.removeProperty(prop);
+		box.style.removeProperty('height');
+		p.stop?.();
+		p.stop = place(trigger, positioner, box, { side: positioner.dataset.mmSide ?? 'bottom', align: positioner.dataset.mmAlign ?? 'center', sideOffset: Number(p.popup.dataset.mmSideOffset ?? p.portal.dataset.mmSideOffset ?? 0), alignOffset: Number(p.popup.dataset.mmAlignOffset ?? p.portal.dataset.mmAlignOffset ?? 0), positionMethod: 'fixed', fallbackAxisSide: 'none' });
+		// Opened again by mouse or keys it aligns over the trigger as before.
+		p.cleanup.push(() => {
+			for (const el of marked) el.setAttribute('data-side', 'none');
+		});
+	} else if (!alignOver(trigger, p) && positioner) {
+		for (const prop of ['top', 'bottom', 'left', 'height', 'max-height', 'margin-top', 'margin-bottom']) positioner.style.removeProperty(prop);
 		popupBox(p).style.removeProperty('height');
 		// openPopup placed it off the listbox's own data-align (none: center) and keeps it there until stopped.
 		p.stop?.();
-		p.stop = place(trigger, p.positioner, p.popup, { side: 'bottom', align: 'start', sideOffset: 0, alignOffset: 0, positionMethod: 'fixed', fallbackAxisSide: 'none' });
+		p.stop = place(trigger, positioner, p.popup, { side: 'bottom', align: 'start', sideOffset: 0, alignOffset: 0, positionMethod: 'fixed', fallbackAxisSide: 'none' });
 	}
 	// useListNavigation: the selected item, else from ArrowUp the last enabled one, else the first.
 	const list = options(p);
@@ -187,6 +202,7 @@ function openSelect(trigger: HTMLElement, key?: string, press?: 'mouse' | 'other
 // SelectRoot's useClick opens on mousedown; after a touch or pen press that comes once the tap has hit the trigger, so
 // opening on pointerdown would put the item-aligned list under the finger and the tap's click would choose an option.
 let tapped: HTMLElement | null = null;
+let tappedBy = '';
 export function pointerdown(target: Element, event: PointerEvent): boolean {
 	tapped = null;
 	const trigger = target.closest<HTMLElement>(TRIGGER);
@@ -194,6 +210,7 @@ export function pointerdown(target: Element, event: PointerEvent): boolean {
 	const p = popupFor(trigger);
 	if (!p && event.pointerType !== 'mouse') {
 		tapped = trigger;
+		tappedBy = event.pointerType;
 		return true;
 	}
 	// A mouse press is left its own focus of the trigger (SelectTrigger opens on mousedown without preventing it).
@@ -208,7 +225,7 @@ export function click(target: Element): boolean {
 	if (trigger) {
 		if (tapped === trigger && !popupFor(trigger)) {
 			trigger.focus(quietly);
-			openSelect(trigger, undefined, 'other');
+			openSelect(trigger, undefined, tappedBy === 'touch' ? 'touch' : 'other');
 		}
 		tapped = null;
 		return true;

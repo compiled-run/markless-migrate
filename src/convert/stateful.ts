@@ -7,6 +7,7 @@ import { markValues, valueState } from './pointer-values.ts';
 import { inPhoneCopy } from './viewport-copies.ts';
 import { SONNER_STATE } from '../../parts/sonner.ts';
 import { BASE_TOAST_STATE } from '../../parts/base-ui/toast.ts';
+import { PHONE_LAYER_MEDIA } from '../../parts/reveal.ts';
 
 /**
  * Radix Tabs on Markless state: each tab list becomes one state() in the component that renders it, holding the active
@@ -476,7 +477,7 @@ export class DeclaredStatePlan {
 	names(route: string, states: readonly CapturedState[]): ReadonlyMap<string, string> {
 		const known = this.named.get(route);
 		if (known) return known;
-		const names = new Map(states.filter((s) => s.dependents.length || s.layers.length).map((s) => [s.name, `ds${this.n++}`] as const));
+		const names = new Map(states.filter((s) => s.dependents.length || s.layers.length || s.removed?.length).map((s) => [s.name, `ds${this.n++}`] as const));
 		this.named.set(route, names);
 		return names;
 	}
@@ -496,7 +497,7 @@ export class DeclaredStatePlan {
 			this.routes.set(el, route);
 		};
 		for (const captured of states) {
-			if (!captured.dependents.length && !captured.layers.length) {
+			if (!captured.dependents.length && !captured.layers.length && !captured.removed?.length) {
 				this.notes.push(`${route}: declared state "${captured.name}" changed nothing on the old page`);
 				continue;
 			}
@@ -564,6 +565,13 @@ export class DeclaredStatePlan {
 				}
 			}
 			for (const html of state.layers) (this.layers.get(route) ?? this.layers.set(route, []).get(route)!).push({ when: v, html });
+			// What it removed from the end of the body (a dialog the page opens at load) is the page's parts' to close during the
+			// visit; on a later one a kept state hides it before the page runs.
+			for (const r of state.removed ?? []) {
+				const el = kept ? locate(r.sig, r.nth, state.viewport) : undefined;
+				if (el) (unless.get(el) ?? unless.set(el, []).get(el)!).push(state.name);
+				else this.notes.push(kept ? `${route}: "${state.name}" removed ${r.sig}#${r.nth}, which is not on the converted page` : `${route}: "${state.name}" removes ${r.sig}#${r.nth} from the end of the body, which only a state kept across visits hides`);
+			}
 		}
 		if (!named.length) return 0;
 		for (const [el, attrs] of attrArms) touch(el, { declare, omit: [...attrs.keys()], extra: [...attrs].map(([a, { base, arms }]) => `${a}={${arms.reduceRight((rest, [w, x]) => `${w} ? ${x} : ${rest}`, value(base))}}`) });
@@ -965,7 +973,8 @@ export class SwitchPlan {
 		return this.bindings.get(el);
 	}
 
-	add(switches: readonly Switch[], locate: (sig: string, nth: number) => Element | undefined): number {
+	/** `phoneLayer`: whether a control opens a layer at the phone's width alone, where its switch then leaves the attributes and cookies as they are. */
+	add(switches: readonly Switch[], locate: (sig: string, nth: number) => Element | undefined, phoneLayer: (control: Element) => boolean = () => false): number {
 		const groups = new Map<string, Switch[]>();
 		for (const s of switches) {
 			const key = s.changes.map((c) => `${c.sig}#${c.nth}:${c.attr}`).sort().join('|');
@@ -989,7 +998,8 @@ export class SwitchPlan {
 			const cookies = (list: Switch['cookiesOn']) => JSON.stringify(list);
 			controls.forEach((control) => {
 				const own = this.bindings.get(control!);
-				this.bindings.set(control!, { declare, omit: own?.omit ?? [], extra: [...(own?.extra ?? []), `onClick={() => { ${name} = !${name}; writeCookies(${name} ? ${cookies(first.cookiesOn)} : ${cookies(first.cookiesOff)}); }}`] });
+				const phone = phoneLayer(control!) ? `if (matchMedia(${lit(PHONE_LAYER_MEDIA)}).matches) return; ` : '';
+				this.bindings.set(control!, { declare, omit: own?.omit ?? [], extra: [...(own?.extra ?? []), `onClick={() => { ${phone}${name} = !${name}; writeCookies(${name} ? ${cookies(first.cookiesOn)} : ${cookies(first.cookiesOff)}); }}`] });
 			});
 			placed++;
 		}

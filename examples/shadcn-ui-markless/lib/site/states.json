@@ -1,0 +1,3 @@
+[
+	{ "name": "create-welcome-dismissed", "routes": "^/create$", "steps": [{ "action": "click", "target": { "role": "button", "name": "Get Started", "nth": 0 } }] }
+]
