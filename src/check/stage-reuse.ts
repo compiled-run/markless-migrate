@@ -14,7 +14,7 @@ import { decode, digest, encode, spill, type Json } from '../data/codec.ts';
 import type { Producers } from '../data/rows.ts';
 import { DirBlobs } from '../data/store.ts';
 import type { RouteStages, Stage } from './route-judge.ts';
-import { touch } from './ship-key.ts';
+import { touch, type Closures } from './ship-key.ts';
 import type { RouteResult } from './types.ts';
 
 /** Stages observed afresh every check: what the run itself met (bot walls) and where failures sit in the source, which reads the source folders. */
@@ -27,6 +27,8 @@ export interface StageReuseOptions {
 	readonly code: ReadonlyMap<string, string>;
 	/** Each route's served state, from both sides (ship-key.ts); a route with none is observed in full. */
 	readonly served: ReadonlyMap<string, string>;
+	/** The build's packs, for taking journeys back control by control (journey-reuse.ts). */
+	readonly closures?: Pick<Closures, 'packs' | 'packOfFile'>;
 }
 
 /** What one route's check took from kept rows and what it observed. */
@@ -85,6 +87,10 @@ export class RouteStageStore {
 			}
 			return now;
 		})());
+	}
+	/** Whether rows kept for this route may be read: every server answer they were observed with is answered the same now. */
+	async usable(): Promise<boolean> {
+		return Boolean(await this.#verified());
 	}
 	async read(key: string): Promise<{ readonly value: unknown } | undefined> {
 		if (!(await this.#verified())) return undefined;

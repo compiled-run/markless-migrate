@@ -20,6 +20,10 @@ export interface ClosureRoute {
 
 export interface Closures {
 	readonly routes: ReadonlyMap<string, ClosureRoute>;
+	/** Each pack the build made, by its id (stable from build to build), with a hash of its members' code: a pack whose members' code is unchanged runs the same. */
+	readonly packs?: ReadonlyMap<string, string>;
+	/** Each pack file, as a path from the site's root, to the pack it holds. */
+	readonly packOfFile?: ReadonlyMap<string, string>;
 }
 
 /** The Markless build's interaction-closures asset: per route page, each module any of its consumers can run, with its code hash ('' when the build had none), and the files it can load. */
@@ -30,6 +34,8 @@ export function readClosures(source: string): Closures {
 		readonly closures: readonly (readonly number[])[];
 		readonly routes: readonly { readonly route: string; readonly fallback?: string; readonly files?: Readonly<Record<string, readonly string[]>>; readonly consumers: readonly { readonly closure: number }[] }[];
 		readonly stylesheetRoutes?: Readonly<Record<string, readonly string[]>>;
+		readonly packs?: Readonly<Record<string, readonly string[]>>;
+		readonly packFiles?: Readonly<Record<string, readonly string[]>>;
 	};
 	const sheets = new Map<string, string[]>();
 	for (const [sheet, routes] of Object.entries(parsed.stylesheetRoutes ?? {})) for (const route of routes) (sheets.get(route) ?? sheets.set(route, []).get(route)!).push(sheet);
@@ -40,7 +46,10 @@ export function readClosures(source: string): Closures {
 		const files = [...new Set([...Object.values(route.files ?? {}).flat(), ...(sheets.get(route.route) ?? [])])].map((f) => (f.startsWith('/') ? f : `/${f}`)).sort();
 		routes.set(route.route, { ...(route.fallback ? { fallback: route.fallback } : {}), modules, ...(route.files || sheets.has(route.route) ? { files } : {}) });
 	}
-	return { routes };
+	const hashOf = new Map(parsed.modules.map((m, i) => [m, parsed.moduleHashes?.[i] ?? ''] as const));
+	const packs = new Map(Object.entries(parsed.packs ?? {}).map(([id, members]) => [id, members.some((m) => !hashOf.get(m)) ? '' : createHash('sha256').update([...members].sort().map((m) => `${m} ${hashOf.get(m)}\n`).join('')).digest('base64url').slice(0, 22)] as const));
+	const packOfFile = new Map(Object.entries(parsed.packFiles ?? {}).flatMap(([id, files]) => files.map((f) => [f.startsWith('/') ? f : `/${f}`, id] as const)));
+	return { routes, packs, packOfFile };
 }
 
 type Element = DefaultTreeAdapterMap['element'];

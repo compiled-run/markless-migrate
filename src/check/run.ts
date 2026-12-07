@@ -41,7 +41,7 @@ import { HINTS } from './hints.ts';
 import { renderHtmlParts } from './html.ts';
 import { classify, InfrastructureError, Scope } from './infrastructure.ts';
 import { themed } from './journeys-compare.ts';
-import { DEFAULT_JOURNEY_BUDGET_MS, doorPageErrors, explore, replay, replayAll, replayDestructive, survey, type Exploration, type ExploreOptions, type Run as RunResults } from './journeys.ts';
+import { DEFAULT_JOURNEY_BUDGET_MS, doorPageErrors, explore, replay, replayAll, replayDestructive, survey, type Exploration, type ExploreOptions, type Journey, type Run as RunResults } from './journeys.ts';
 import { learnLiveCounts, pinnedCounts } from './live-counts.ts';
 import { mergeRecordings, recordLive, restRecords } from './live-record.ts';
 import { measureLoad, type LoadOptions } from './load.ts';
@@ -66,6 +66,7 @@ import { applyLoads, asRole, embedsOnly, finishReport, jsonReport, loadable, out
 import { checkResponsiveness, type ResponsivenessOptions } from './responsiveness.ts';
 import { auditConfirm, auditDiff, type AuditOptions } from './reuse-audit.ts';
 import { measuredOnce, type RunStageReuseOptions } from './run-stage-reuse.ts';
+import { keepJourneys, replayReusing, type JourneyReuse } from './journey-reuse.ts';
 import { routeDir } from './ship-key.ts';
 import { fetchAnswer, reusing, routeBase, RouteStageStore, type StageReuseOptions, type StageTally } from './stage-reuse.ts';
 import { deadlineResult, destructiveCoverage, drawingOnly, loadTimeout, partialResult, probesOnly, roleCheck, stopped, unreachableAlike, unreachableTried, type Deadline, type JourneysRow, type RouteContext, type RouteStages } from './route-judge.ts';
@@ -228,6 +229,8 @@ interface Run {
 	readonly oldCache?: OldCache;
 	/** Which route exercises each shared layout control, as the journeys cache keys it. */
 	readonly owners?: readonly (readonly [string, string])[];
+	/** With reuse on, the new page's journeys taken back control by control (journey-reuse.ts). */
+	readonly journeyReuse?: JourneyReuse;
 	readonly original?: Dataset;
 	readonly new: SideEnv;
 	readonly frozen: boolean;
@@ -542,7 +545,7 @@ async function observeJourneys(browser: Browser, run: Run, route: string, viewpo
 	if (explored.incomplete) throw new InfrastructureError({ cause: 'incomplete', message: `${explored.incomplete}: the machine ran far slower than the journeys need, so ${route} is not checked rather than compared on fewer of them` });
 	const plain = explored.journeys;
 	const recorded = plain.map((j) => j.expected);
-	const [again, next] = await profiled(route, `replay ${plain.length} journeys old and new`, () => Promise.all([cached ? cached.runs[1]! : replayAll(browser, run.old, route, viewport, plain), replayAll(browser, front, route, viewport, plain)]));
+	const [again, next] = await profiled(route, `replay ${plain.length} journeys old and new`, () => Promise.all([cached ? cached.runs[1]! : replayAll(browser, run.old, route, viewport, plain), newReplays(browser, run, front, route, viewport, plain)]));
 	const runs = cached?.runs ?? [recorded, again];
 	// A third old run, for the journeys whose two old runs differed: the others agree, and their second run stands for the third.
 	const differing = plain.flatMap((_, j) => (JSON.stringify(recorded[j], unframed) !== JSON.stringify(again[j], unframed) ? [j] : []));
@@ -552,6 +555,9 @@ async function observeJourneys(browser: Browser, run: Run, route: string, viewpo
 	}
 	return journeysTail(browser, run, route, viewport, front, explored, runs, next, cached, (mine) => (!cached && loads.length && clientOnly(mine) ? run.oldCache?.write('journeys', run.old, key, loads, mine) : undefined));
 }
+
+/** The new page's replays of the route's journeys: those whose controls and code are as they were taken back when reuse is on (journey-reuse.ts). */
+const newReplays = (browser: Browser, run: Run, front: SideEnv, route: string, viewport: Viewport, journeys: readonly Journey[]) => (run.journeyReuse ? replayReusing(browser, front, route, viewport, journeys, run.journeyReuse, (rest) => replayAll(browser, front, route, viewport, rest)) : replayAll(browser, front, route, viewport, journeys));
 
 /** The journeys that end the session or delete, the unreachable controls, the pages the new journeys reached and the theme cycles in dark mode, after the replays. */
 async function journeysTail(browser: Browser, run: Run, route: string, viewport: Viewport, front: SideEnv, explored: Exploration, runs: RunResults[], next: RunResults, cached?: OldJourneys, keep?: (mine: OldJourneys) => Promise<void> | undefined): Promise<JourneysRow> {
@@ -607,7 +613,7 @@ async function storedJourneys(browser: Browser, run: Run, route: string, viewpor
 	const { explored, runs, oldRisky, oldRiskyAgain } = stored;
 	if (explored.incomplete) throw new InfrastructureError({ cause: 'incomplete', message: `${explored.incomplete}: the original's dataset holds an exploration the time cap ended, so ${route} is not checked` });
 	const plain = explored.journeys;
-	const next = await profiled(route, `replay ${plain.length} journeys new`, () => replayAll(browser, front, route, viewport, plain));
+	const next = await profiled(route, `replay ${plain.length} journeys new`, () => newReplays(browser, run, front, route, viewport, plain));
 	const risky = explored.deferred.map((d) => d.journey);
 	const newRisky = risky.length ? await profiled(route, 'session-ending replays', () => replayDestructive(browser, front, route, viewport, risky)) : [];
 	const elements = explored.elements.map((e) => destructiveCoverage(e, explored.deferred, oldRisky));
@@ -673,10 +679,11 @@ async function liveRouteCheck(browser: Browser, given: Run, route: string, role:
 	const walls = { old: [] as WallHit[], new: [] as WallHit[] };
 	// With reuse on, what the new app's server answers the page's own GETs from script is kept by URL, so a later check reuses nothing once an answer changed.
 	const answered = options.stageReuse ? new Map<string, string>() : undefined;
-	const watched: Run = { ...run, old: { ...run.old, walls: walls.old }, new: { ...run.new, walls: walls.new, ...(answered ? { answered } : {}) } };
+	const store = stageStore(run, route, role, options, light);
+	const journeyReuse = store && options.stageReuse?.closures ? journeysKept(store, options.stageReuse, route, stageFlags(options, run, role, light)) : undefined;
+	const watched: Run = { ...run, old: { ...run.old, walls: walls.old }, new: { ...run.new, walls: walls.new, ...(answered ? { answered } : {}) }, ...(journeyReuse ? { journeyReuse } : {}) };
 	let passed = false;
 	const seen: { loaded?: RouteStages['load']['value'] } = {};
-	const store = stageStore(run, route, role, options, light);
 	const produced = liveProducers(browser, run, watched, walls, route, options.viewports ?? VIEWPORTS, logins, seen);
 	// A kept page-load row stands for a load this check made: later stages read its captures, as after the dataset's loads.
 	const adopt = async (value: RouteStages['load']['value']) => {
@@ -690,10 +697,19 @@ async function liveRouteCheck(browser: Browser, given: Run, route: string, role:
 	if (passed && old) oldCaptures.set(result, old);
 	if (store && !given.old.scope?.closed) {
 		const kept = await store.commit(result, answered);
+		const journeys = journeyReuse && kept ? await keepJourneys(journeyReuse) : 0;
 		stageTallies.set(result, store.tally);
-		process.stderr.write(`${stageLine(route, store.tally)}${kept ? `; kept ${kept} row${kept === 1 ? '' : 's'}` : ''}\n`);
+		const controls = journeyReuse && journeyReuse.tally.taken + journeyReuse.tally.replayed ? `; journeys on the new page: ${journeyReuse.tally.taken} taken back, ${journeyReuse.tally.replayed} replayed` : '';
+		process.stderr.write(`${stageLine(route, store.tally)}${controls}${kept ? `; kept ${kept} row${kept === 1 ? '' : 's'}${journeys ? ` and ${journeys} journey${journeys === 1 ? '' : 's'}` : ''}` : ''}\n`);
 	}
 	return result;
+}
+
+/** The route's journeys kept control by control, beside its stage rows, under the journeys stage's code and the run's flags. */
+function journeysKept(store: RouteStageStore, reuse: StageReuseOptions, route: string, flags: unknown): JourneyReuse | undefined {
+	const code = reuse.code.get('journeys');
+	if (!code || !reuse.closures) return undefined;
+	return { dir: join(routeDir(reuse.dir, route), 'journeys'), base: `${code}\0${route}\0${digest(flags)}`, closures: reuse.closures, usable: () => store.usable(), tally: { taken: 0, replayed: 0 }, pending: [] };
 }
 
 /** What each route's check took from kept stage rows, for the audit. */

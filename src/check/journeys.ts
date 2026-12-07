@@ -185,13 +185,14 @@ const TIME_CAP_FACTOR = 4;
 const DEFAULT_MAX_DEPTH = 4;
 // A path that keeps revealing controls past DEFAULT_MAX_DEPTH goes this far (a reset that opens a confirmation that opens a picker).
 const REVEALING_MAX_DEPTH = 6;
-const CONCURRENCY = 8;
+export const CONCURRENCY = 8;
 // Journey sessions open at once in this process, across every pool (exploring, and the old and new replays side by side):
 // on a 4-core runner 16 sessions loaded a page of chart frames past its load timeout, and what a step shows varied with the load.
 const SESSIONS = Math.max(2, Number(process.env.MARKLESS_MIGRATE_JOURNEY_SESSIONS) || availableParallelism());
 let sessionsOpen = 0;
 const sessionWaiters: (() => void)[] = [];
-async function inSession<T>(task: () => Promise<T>): Promise<T> {
+/** Runs `task` once a browser session is free: at most SESSIONS open across the process. */
+export async function inSession<T>(task: () => Promise<T>): Promise<T> {
 	while (sessionsOpen >= SESSIONS) await new Promise<void>((wake) => sessionWaiters.push(wake));
 	sessionsOpen++;
 	try {
