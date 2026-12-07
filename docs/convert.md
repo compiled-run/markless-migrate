@@ -206,11 +206,15 @@ of a large element shows alike on both loads: an id the page makes anew on every
 starts disabled, does not hide that a note it holds was removed for good. Only a state reached from the page as loaded is
 judged (no `after`, no `open`, nothing added at the end of the body, no `variants`).
 
-The key is found by reloading with each key the state left a value in, alone: the first that restores everything the state
-keeps is its `storedIn`. A key that every visit fills (a page keeping all its settings in one key) is not one that decides
-the state, so each value other declared states left in the key is loaded alone too, and a load that does not restore the
-state drops it. The key is on when it holds a value that is not empty (absent, `""`, `null`, `[]`, `{}`, `false`, `0`) and
-not what a fresh load leaves there.
+Every reload judged here is judged once the page's scripts are still (at most 5 s): a page restores what it keeps at its own
+pace (a saved scene read once its fonts are in, a timer), and one read sooner looks like a first visit. The key is found by
+reloading with each key the state left a value in, alone: the first that takes away what the state removes, at least half as
+much as the whole storage does, is its `storedIn`. What it removes is what the head script hides, and it is what is measured:
+a small part of what the state added can differ with the stored contents (a toolbar icon a saved scene enables), and a state
+that removes nothing is measured on all it changed. A key that every visit fills (a page keeping all its settings in one key)
+is not one that decides the state, so each value other declared states left in the key is loaded alone too; one that takes
+away less than half as much as the key's own value did holds another setting, and the state loses the key. The key is on when
+it holds a value that is not empty (absent, `""`, `null`, `[]`, `{}`, `false`, `0`) and not what a fresh load leaves there.
 
 The state is a `state(false)` like any other. Markup a kept state removes carries `data-mm-unless="<name>"`; a script at the
 top of the route's head sets `data-mm-<name>="1"` on `<html>` from the key, and a rule on it hides that markup before first
