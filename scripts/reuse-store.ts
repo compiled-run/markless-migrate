@@ -34,18 +34,22 @@ async function token(): Promise<string> {
 	return (await run('gh', ['auth', 'token'])).trim();
 }
 
-function run(cmd: string, args: readonly string[], input?: { stdin?: NodeJS.ReadableStream; stdout?: NodeJS.WritableStream }): Promise<string> {
-	return new Promise((done, fail) => {
-		const child = spawn(cmd, args, { stdio: [input?.stdin ? 'pipe' : 'ignore', input?.stdout ? 'pipe' : 'pipe', 'pipe'] });
-		let out = '';
-		let err = '';
-		if (input?.stdin) input.stdin.pipe(child.stdin!);
-		if (input?.stdout) child.stdout!.pipe(input.stdout);
-		else child.stdout!.on('data', (d) => (out += d));
-		child.stderr!.on('data', (d) => (err += d));
+/** Runs `cmd`; with `stdout`, resolves once what it wrote there is all written (a file's last bytes flushed), not only once it exits. */
+async function run(cmd: string, args: readonly string[], input?: { stdin?: NodeJS.ReadableStream; stdout?: NodeJS.WritableStream }): Promise<string> {
+	const child = spawn(cmd, args, { stdio: [input?.stdin ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+	let out = '';
+	let err = '';
+	if (input?.stdin) input.stdin.pipe(child.stdin!);
+	const written = input?.stdout ? pipeline(child.stdout!, input.stdout) : undefined;
+	if (!input?.stdout) child.stdout!.on('data', (d) => (out += d));
+	child.stderr!.on('data', (d) => (err += d));
+	const code = await new Promise<number | null>((done, fail) => {
 		child.on('error', fail);
-		child.on('close', (code) => (code === 0 ? done(out) : fail(new Error(`${cmd} ${args.join(' ')}: exit ${code}: ${err.trim().slice(0, 400)}`))));
+		child.on('close', done);
 	});
+	await written;
+	if (code !== 0) throw new Error(`${cmd} ${args.join(' ')}: exit ${code}: ${err.trim().slice(0, 400)}`);
+	return out;
 }
 
 async function api(path: string, init: RequestInit = {}): Promise<Response> {
@@ -110,17 +114,26 @@ export async function pull(site: string, dir: string, routes: readonly string[],
 			const id = basename(routeDir(dir, route));
 			const asset = found.assets.get(assetOf(id, part));
 			if (!asset) return;
-			const res = await api(`/releases/assets/${asset.id}`, { headers: { accept: 'application/octet-stream' } });
-			if (!res.ok || !res.body) throw new Error(`fetching ${assetOf(id, part)}: ${res.status}`);
 			const at = join(dir, id);
-			await mkdir(at, { recursive: true });
 			const archive = join(dir, `.${id}.${part}.tar.zst`);
-			await pipeline(res.body as unknown as NodeJS.ReadableStream, createWriteStream(archive));
-			const unzst = spawn('zstd', ['-d', '--long=27', '-c', archive], { stdio: ['ignore', 'pipe', 'inherit'] });
-			await run('tar', ['-x', '-f', '-', '-C', at], { stdin: unzst.stdout! });
-			await rm(archive);
-			fetched++;
-			bytes += asset.size;
+			try {
+				const res = await api(`/releases/assets/${asset.id}`, { headers: { accept: 'application/octet-stream' } });
+				if (!res.ok || !res.body) throw new Error(`fetching ${assetOf(id, part)}: ${res.status}`);
+				await mkdir(at, { recursive: true });
+				await pipeline(res.body as unknown as NodeJS.ReadableStream, createWriteStream(archive));
+				const unzst = spawn('zstd', ['-d', '--long=27', '-c', archive], { stdio: ['ignore', 'pipe', 'pipe'] });
+				const unpacked = new Promise<number | null>((done) => unzst.on('close', done));
+				await run('tar', ['-x', '-f', '-', '-C', at], { stdin: unzst.stdout! });
+				if ((await unpacked) !== 0) throw new Error(`${archive} does not unpack`);
+				fetched++;
+				bytes += asset.size;
+			} catch (error) {
+				// A route the store cannot give back is checked as if it had never been kept: what part of it was unpacked goes.
+				console.error(`reuse store: ${assetOf(id, part)} not used: ${(error as Error).message.split('\n')[0]}`);
+				await rm(at, { recursive: true, force: true });
+			} finally {
+				await rm(archive, { force: true });
+			}
 		});
 	}
 	for (const route of routes) {
@@ -164,7 +177,9 @@ export async function push(site: string, dir: string, days = DAYS, now = Date.no
 		if (!files.length) return;
 		const archive = join(dir, `.${name}`);
 		const tar = spawn('tar', ['-c', '-f', '-', '-C', join(dir, id), ...files.sort()], { stdio: ['ignore', 'pipe', 'inherit'] });
+		const packed = new Promise<number | null>((done) => tar.on('close', done));
 		await run('zstd', ['-3', '--long=27', '-T0', '-q', '-c'], { stdin: tar.stdout!, stdout: createWriteStream(archive) });
+		if ((await packed) !== 0) throw new Error(`packing ${name} failed`);
 		const size = (await stat(archive)).size;
 		const res = await fetch(`https://uploads.github.com/repos/${repo()}/releases/${rel.id}/assets?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { authorization: `Bearer ${await token()}`, 'content-type': 'application/zstd', 'content-length': String(size) }, body: createReadStream(archive) as unknown as BodyInit, duplex: 'half' } as RequestInit);
 		if (!res.ok) throw new Error(`uploading ${name}: ${res.status} ${await res.text()}`);

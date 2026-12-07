@@ -97,3 +97,20 @@ test('what no check used in the last days is dropped when its route is sent', as
 	await assert.rejects(readFile(join(routeDir(back, '/p'), 'rows/stale.json')));
 	assert.equal(await readFile(join(routeDir(back, '/p'), 'rows/used.json'), 'utf8'), 'y');
 });
+
+test('a route folder of many megabytes goes and comes back byte for byte, and one the store cannot give back is checked as if never kept', async () => {
+	const { randomBytes } = await import('node:crypto');
+	const dir = await mkdtemp(join(tmpdir(), 'store-'));
+	const big = randomBytes(6_000_000).toString('base64');
+	await put(dir, '/big', 'rows/blobs/big', big);
+	await push('big', dir, 30, Date.now());
+	const back = await mkdtemp(join(tmpdir(), 'store-'));
+	assert.equal((await pull('big', back, ['/big'], ['rows'])).fetched, 1);
+	assert.equal(await readFile(join(routeDir(back, '/big'), 'rows/blobs/big'), 'utf8'), big);
+	// A broken asset: the route is left out, the run goes on.
+	const asset = [...releases.get('check-reuse-big-rows')!.assets.values()][0]!;
+	asset.bytes = asset.bytes.subarray(0, 1000);
+	const broken = await mkdtemp(join(tmpdir(), 'store-'));
+	assert.equal((await pull('big', broken, ['/big'], ['rows'])).fetched, 0);
+	await assert.rejects(stat(routeDir(broken, '/big')));
+});
