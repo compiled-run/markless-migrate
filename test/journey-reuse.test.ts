@@ -25,10 +25,11 @@ test('a journey is read control by control only when every step acts on a contro
 	assert.equal(journeyControls({ ...click('A'), start: '/other' }), undefined);
 });
 
-test('the scripts a journey ran are the packs the build says they hold; one the build does not list leaves it unreadable', () => {
-	const closures = { packs: new Map([['p-a', 'ha'], ['p-b', 'hb']]), packOfFile: new Map([['/build/a.js', 'p-a'], ['/build/b.js', 'p-b']]) };
-	assert.deepEqual(packsRan(['http://x.test/build/a.js', 'https://cdn.example/lib.js'], 'http://x.test', closures), { 'p-a': 'ha' });
-	assert.equal(packsRan(['http://x.test/build/a.js', 'http://x.test/'], 'http://x.test', closures), undefined, 'an inline script of the page');
+test("the scripts a journey ran are the packs the build says they hold, other files of the site, and the page's inline scripts", () => {
+	const closures = { packs: new Map([['p-a', 'ha'], ['p-b', 'hb'], ['p-c', '']]), packOfFile: new Map([['/build/a.js', 'p-a'], ['/build/b.js', 'p-b'], ['/build/c.js', 'p-c']]) };
+	assert.deepEqual(packsRan(['http://x.test/build/a.js', 'https://cdn.example/lib.js', '', 'node:internal'], 'http://x.test', closures), { packs: { 'p-a': 'ha' }, files: [], inline: false });
+	assert.deepEqual(packsRan(['http://x.test/build/a.js', 'http://x.test/docs/page', 'http://x.test/_markless/links/x1.js'], 'http://x.test', closures), { packs: { 'p-a': 'ha' }, files: ['/_markless/links/x1.js'], inline: true });
+	assert.equal(packsRan(['http://x.test/build/c.js'], 'http://x.test', closures), undefined, 'a pack with no code hash');
 });
 
 test("a journey is taken back while its control and the packs it ran are as they were, and replayed when either changed", async () => {
@@ -37,8 +38,9 @@ test("a journey is taken back while its control and the packs it ran are as they
 		'/build/b.js': "document.querySelector('#b').addEventListener('click', () => { document.querySelector('#out').textContent = 'B clicked'; });",
 	};
 	let bMarkup = '<button id="b">B</button>';
+	let inline = "<script>document.addEventListener('click', () => void 0);</script>";
 	const server = createServer((req, res) => {
-		if (req.url === '/') return void res.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><main><button id="a">A</button>${bMarkup}<p id="out"></p></main><script src="/build/a.js"></script><script src="/build/b.js"></script>`);
+		if (req.url === '/') return void res.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><main><button id="a">A</button>${bMarkup}<p id="out"></p></main>${inline}<script src="/build/a.js"></script><script src="/build/b.js"></script>`);
 		const body = files[req.url ?? ''];
 		if (body === undefined) return void res.writeHead(404).end();
 		res.writeHead(200, { 'content-type': 'text/javascript' }).end(body);
@@ -67,6 +69,10 @@ test("a journey is taken back while its control and the packs it ran are as they
 		assert.deepEqual((await check()).tally, { taken: 1, replayed: 1 }, "B's markup changed: B alone is replayed");
 		packs.set('p-a', 'a2');
 		assert.deepEqual((await check()).tally, { taken: 1, replayed: 1 }, "a module of the pack A's click ran changed: A alone is replayed");
+		packs.set('p-a', 'a1');
+		await check();
+		inline = "<script>document.addEventListener('click', () => {});</script>";
+		assert.deepEqual((await check()).tally, { taken: 0, replayed: 2 }, 'an inline script the clicks run changed: both are replayed');
 	} finally {
 		server.close();
 	}

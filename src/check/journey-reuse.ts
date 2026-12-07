@@ -5,10 +5,12 @@
 //   - the code that answered it: every script the browser ran a function of from the first step to the last (V8's precise
 //     coverage), each the pack the build's manifest says that file holds, with a hash of the pack's members' code
 //     (interaction-closures.json `packs`), so a changed module anywhere in a pack the journey ran reruns it.
-// It is taken back when every control prints the same now, every pack it ran has its members' code unchanged, and the route's
-// server answers are as they were (the stage store's check). Anything unreadable reruns: a step that acts on the whole page
-// (Tab, a click outside, a scroll, live updates, a cycle, a journey from another page, one that ends the session), a control
-// not found, a script that ran and is no pack of the build (an inline script, a file the manifest does not list).
+// Scripts that ran and are no pack count too: another same-origin file (the router's link table) by its bytes, and an inline
+// script of the page by the text of all of them. It is taken back when every control prints the same now, every pack it ran has
+// its members' code unchanged, those files and inline scripts are the same, and the route's server answers are as they were
+// (the stage store's check). Anything unreadable reruns: a step that acts on the whole page (Tab, a click outside, a scroll,
+// live updates, a cycle, a journey from another page, one that ends the session), a control not found, a pack with no code
+// hash, a file that does not answer.
 // What this cannot see: a change elsewhere on the page that moves, covers or reorders the control (layout, stacking, focus
 // order), a style that reaches the control only through a pseudo-element or a sibling, and a page-wide listener added by
 // code that did not run during the journey. The reuse audit (reuse-audit.ts) checks a seeded share of routes in full and
@@ -28,6 +30,10 @@ import type { Viewport } from './types.ts';
 export interface JourneyPrint {
 	readonly controls: Readonly<Record<string, string>>;
 	readonly packs: Readonly<Record<string, string>>;
+	/** Same-origin scripts that ran and are no pack (the router's link table), by path, with the sha256 of their bytes. */
+	readonly files?: Readonly<Record<string, string>>;
+	/** The page's own inline scripts ran: the hash of all of them as the page served them. */
+	readonly inline?: string;
 }
 
 export interface JourneyReuse {
@@ -107,9 +113,15 @@ export async function controlPrints(page: Page, targets: readonly Target[]): Pro
 	return out;
 }
 
-/** The packs the scripts that ran hold, with their members' code hash; undefined when a script that ran is no pack of the build. */
-export function packsRan(urls: readonly string[], origin: string, closures: JourneyReuse['closures']): Record<string, string> | undefined {
+/**
+ * The packs the scripts that ran hold, with their members' code hash, and the rest of the page's own scripts that ran: other
+ * same-origin files by path, and whether an inline script of a page did (its URL is the page's). Undefined when a pack file
+ * has no code hash.
+ */
+export function packsRan(urls: readonly string[], origin: string, closures: JourneyReuse['closures']): { packs: Record<string, string>; files: string[]; inline: boolean } | undefined {
 	const out: Record<string, string> = {};
+	const files = new Set<string>();
+	let inline = false;
 	for (const raw of urls) {
 		// The checker's own scripts (its init scripts, Playwright's evaluations) have no http address: not the page's code.
 		let url: URL;
@@ -120,11 +132,32 @@ export function packsRan(urls: readonly string[], origin: string, closures: Jour
 		}
 		if (!url.protocol.startsWith('http') || url.origin !== new URL(origin).origin) continue;
 		const pack = closures.packOfFile?.get(url.pathname);
-		const code = pack === undefined ? undefined : closures.packs?.get(pack);
-		if (!pack || !code) return undefined;
+		if (pack === undefined) {
+			// A script that is a page: one of its inline scripts ran. Any other file is kept by its bytes.
+			if (url.pathname.endsWith('.js') || url.pathname.endsWith('.mjs')) files.add(url.pathname);
+			else inline = true;
+			continue;
+		}
+		const code = closures.packs?.get(pack);
+		if (!code) return undefined;
 		out[pack] = code;
 	}
-	return out;
+	return { packs: out, files: [...files].sort(), inline };
+}
+
+/** Runs in the page: the text of every inline script, in order. */
+function inlineScripts(): string {
+	return [...document.querySelectorAll('script:not([src])')].map((s) => `${s.getAttribute('type') ?? ''}\n${s.textContent ?? ''}`).join('\n\u0000\n');
+}
+
+/** The sha256 of a file's bytes as `origin` serves it now; undefined when it does not answer 200. */
+async function fileHash(origin: string, path: string, headers: Readonly<Record<string, string>> = {}): Promise<string | undefined> {
+	try {
+		const res = await fetch(new URL(path, origin), { headers: { ...headers } });
+		return res.status === 200 ? createHash('sha256').update(new Uint8Array(await res.arrayBuffer())).digest('base64url') : undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 /** One journey replayed on `env` as replay() does, with what it used read alongside: the controls before the first step, the scripts that ran from it to the last. */
@@ -136,6 +169,7 @@ async function watchedOnce(browser: Browser, env: SideEnv, route: string, viewpo
 	const session = await openSession(browser, env, route, viewport);
 	try {
 		const prints = await controlPrints(session.page, controls);
+		const inlineNow = hash(await session.page.evaluate(inlineScripts).catch(() => ''));
 		const cdp = await session.context.newCDPSession(session.page).catch(() => undefined);
 		const started = cdp && (await cdp.send('Profiler.enable').then(() => cdp.send('Profiler.startPreciseCoverage', { callCount: false, detailed: false })).then(() => cdp.send('Profiler.takePreciseCoverage')).then(() => true, () => false));
 		const steps: StepResult[] = [];
@@ -147,9 +181,10 @@ async function watchedOnce(browser: Browser, env: SideEnv, route: string, viewpo
 		if (!cdp || !started) return { steps };
 		const taken = (await cdp.send('Profiler.takePreciseCoverage').catch(() => undefined)) as { result: { url: string; functions: { ranges: { count: number }[] }[] }[] } | undefined;
 		const ran = (taken?.result ?? []).filter((s) => s.functions.some((f) => f.ranges.some((r) => r.count > 0))).map((s) => s.url);
-		const packs = taken ? packsRan(ran, env.origin, closures) : undefined;
-		const found = controls.every((t) => prints.has(targetKey(t)));
-		return { steps, ...(packs && found ? { print: { controls: Object.fromEntries([...prints].sort(([a], [b]) => (a < b ? -1 : 1))), packs } } : {}) };
+		const got = taken ? packsRan(ran, env.origin, closures) : undefined;
+		const files = got ? await Promise.all(got.files.map(async (path) => [path, await fileHash(env.origin, path, env.headers)] as const)) : [];
+		const readable = got && files.every(([, sha]) => sha) && controls.every((t) => prints.has(targetKey(t)));
+		return { steps, ...(readable ? { print: { controls: Object.fromEntries([...prints].sort(([a], [b]) => (a < b ? -1 : 1))), packs: got.packs, ...(files.length ? { files: Object.fromEntries(files as [string, string][]) } : {}), ...(got.inline ? { inline: inlineNow } : {}) } } : {}) };
 	} finally {
 		await session.close();
 	}
@@ -180,8 +215,15 @@ export async function replayReusing(browser: Browser, env: SideEnv, route: strin
 		const session = await openSession(browser, env, route, viewport);
 		try {
 			const now = await controlPrints(session.page, [...kept.keys()].flatMap((i) => controls[i]!));
+			const inlineNow = hash(await session.page.evaluate(inlineScripts).catch(() => ''));
+			const files = new Map<string, string | undefined>();
+			for (const path of new Set([...kept.values()].flatMap((e) => Object.keys(e.print.files ?? {})))) files.set(path, await fileHash(env.origin, path, env.headers));
 			for (const [i, entry] of kept) {
-				const same = Object.entries(entry.print.controls).every(([k, v]) => now.get(k) === v) && Object.entries(entry.print.packs).every(([pack, code]) => reuse.closures.packs?.get(pack) === code);
+				const same =
+					Object.entries(entry.print.controls).every(([k, v]) => now.get(k) === v) &&
+					Object.entries(entry.print.packs).every(([pack, code]) => reuse.closures.packs?.get(pack) === code) &&
+					Object.entries(entry.print.files ?? {}).every(([path, sha]) => files.get(path) === sha) &&
+					(entry.print.inline === undefined || entry.print.inline === inlineNow);
 				if (same) taken.set(i, entry.steps);
 			}
 		} finally {
