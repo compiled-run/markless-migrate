@@ -141,6 +141,11 @@ test('a dataset is read only by a check of the same original, conditions and pro
 		await writeRoute(partial, '/', observation('/'));
 		await partial.close();
 		await assert.rejects(commitDataset(two), /1 route\(s\) were not produced, for example \/docs/);
+		const partly = await commitDataset(two, { partial: true });
+		assert.deepEqual(partly.routes, ['/'], 'a partial commit names the routes produced alone');
+		const held = await Dataset.open(two, { conditions, versions: v, tables: ['loads'] });
+		assert.equal(held.has('/'), true);
+		assert.equal(held.has('/docs'), false, 'a route not produced is not in the dataset, so a check observes it live');
 		await rm(two, { recursive: true, force: true });
 	} finally {
 		await rm(dir, { recursive: true, force: true });
@@ -269,6 +274,18 @@ test('past 64 shards each shard is a slice of one bucket, and the slices, put to
 		const twice = join(root, 'twice');
 		await mergeParts(twice, [...slices, dup]);
 		await assert.rejects(commitDataset(twice), new RegExp(`1 route\\(s\\) were produced by two shards, for example ${site[0]!.replaceAll('/', '\\/')}`));
+		// Moved, not copied: the same dataset, and the parts' files are no longer held twice.
+		const copies = join(root, 'copies');
+		await cp(join(root, 'slice-0'), join(copies, 'slice-0'), { recursive: true });
+		await cp(join(root, 'slice-1'), join(copies, 'slice-1'), { recursive: true });
+		await cp(join(root, 'slice-2'), join(copies, 'slice-2'), { recursive: true });
+		const moved = join(root, 'moved');
+		await mergeParts(moved, [0, 1, 2].map((i) => join(copies, `slice-${i}`)), { move: true });
+		await commitDataset(moved);
+		const c = await Dataset.open(moved, { originalId: ORIGINAL, conditions, versions: v, tables });
+		for (const route of site) assert.deepEqual(originalJourneys(c, route), originalJourneys(a, route));
+		const left = (await readdir(copies, { recursive: true, withFileTypes: true })).filter((e) => e.isFile());
+		assert.deepEqual(left.map((e) => e.name), [], 'a moved part leaves no file behind');
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}

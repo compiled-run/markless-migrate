@@ -23,6 +23,9 @@ on:
       only:
         description: Produce only these shard indices (comma separated); empty produces every shard
         default: ''
+      max-parallel:
+        description: Producer shards run at once (at most 30, the budget check.yml's shards hold; fewer leaves runners to the merge queue)
+        default: '30'
       parts-from:
         description: Runs of this workflow (comma separated ids) whose produced parts the commit takes too (the shards they finished, when this run fills the rest)
         default: ''
@@ -134,7 +137,7 @@ jobs:
     strategy:
       fail-fast: false
       # The org's 60 jobs minus what everything else needs, as check.yml's shards (docs/ci-process.md).
-      max-parallel: 30
+      max-parallel: ${{ fromJSON(inputs.max-parallel || '30') }}
       matrix:
         shard: ${{ fromJSON(needs.original.outputs.shards) }}
     steps:
@@ -209,5 +212,5 @@ jobs:
           ID: ${{ needs.original.outputs.id }}
         run: |
           set -euo pipefail
-          node src/cli.ts original commit "$RUNNER_TEMP/dataset" "$RUNNER_TEMP"/parts/*/original-part-* | tee -a "$GITHUB_STEP_SUMMARY"
+          node src/cli.ts original commit --move "$RUNNER_TEMP/dataset" "$RUNNER_TEMP"/parts/*/original-part-* | tee -a "$GITHUB_STEP_SUMMARY"
           node scripts/original-dataset.ts upload "$RUNNER_TEMP/dataset" --tag "original-$SITE-${ID:0:12}" | tee -a "$GITHUB_STEP_SUMMARY"
