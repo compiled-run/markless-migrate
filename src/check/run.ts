@@ -10,6 +10,7 @@ import { digest } from '../data/codec.ts';
 import { recording, RouteLog, type Producers } from '../data/rows.ts';
 import { conditionsId, type Conditions } from '../data/original/dataset.ts';
 import { originalAnswers, originalJourneys, originalLoads, originalRoute, originalShortcuts, originalStates, type OriginalJourneys } from '../data/original/read.ts';
+import { changingJourneys, type BuildFacts } from '../data/original/answers.ts';
 import { DatasetError, type Dataset } from '../data/original/store.ts';
 import { GuardedObservations, type Observations } from '../data/observations.ts';
 import { checkEmbeds, type EmbedCheckOptions } from '../embed/check.ts';
@@ -200,6 +201,8 @@ export interface CheckOptions {
 	readonly original?: Dataset;
 	/** A route the dataset lacks, observed live instead. */
 	readonly onDatasetMiss?: (route: string) => void;
+	/** The paths the original's build answers with a fixed output (`--original-build`): journeys the producer marked live are read from the dataset when every answer they read is one of them. */
+	readonly originalBuild?: BuildFacts;
 }
 
 
@@ -225,6 +228,7 @@ interface Run {
 	/** Which route exercises each shared layout control, as the journeys cache keys it. */
 	readonly owners?: readonly (readonly [string, string])[];
 	readonly original?: Dataset;
+	readonly originalBuild?: BuildFacts;
 	readonly new: SideEnv;
 	readonly frozen: boolean;
 	readonly source?: SourceFacts;
@@ -293,6 +297,19 @@ async function negotiate(env: SideEnv, route: string, locales: readonly string[]
 		out[locale] = http ? http.chain.at(-1)!.url : '(no response)';
 	}
 	return out;
+}
+
+/**
+ * The original's stored journeys of the route, or undefined when they are that moment's data and observed live. The
+ * producer marks a route's journeys live when any step made a request; with the original's build facts, only a write, a
+ * request not a GET, or a GET of a path the build computes per request keeps them live.
+ */
+function storedJourneysOf(run: Run, route: string): OriginalJourneys | undefined {
+	if (!run.original) return undefined;
+	const marked = originalRouteRow(run.original, route).live?.journeys;
+	if (marked && !run.originalBuild) return undefined;
+	const stored = fromDataset(route, () => originalJourneys(run.original!, route));
+	return marked && changingJourneys(stored, run.originalBuild!) ? undefined : stored;
 }
 
 /** A row the check reads from the original's dataset; one it lacks stops the route as not checked, never observed live instead. */
@@ -473,8 +490,9 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 				const [a, b, next] = await Promise.all([replayAll(on, sides.old, route, viewport, journeys), replayAll(on, sides.old, route, viewport, journeys), replayAll(on, sides.new, route, viewport, journeys)]);
 				return { a, b, next };
 			}
-			if (watched.original && !originalRouteRow(watched.original, route).live?.journeys) {
-				const stored = fromDataset(route, () => originalJourneys(watched.original!, route)).arrival;
+			const held = storedJourneysOf(watched, route);
+			if (held) {
+				const stored = held.arrival;
 				// Replays of other arrival journeys than this check builds are the original's too, observed live.
 				if (stored && digest(stored.journeys) === digest(journeys)) return { a: stored.runs[0]!, b: stored.runs[1]!, next: await replayAll(browser, sides.new, route, viewport, journeys) };
 			}
@@ -546,7 +564,8 @@ async function observeRouteStates(browser: Browser, run: Run, route: string, vie
 // Journeys that end the session or delete run last, each in a fresh session, so what they end or delete cannot change what the others saw.
 // In another engine (`engine`) the original's dataset, which holds Chromium's runs, is not read: that engine's original is explored once, and its runs kept in the old-side store under that engine.
 async function observeJourneys(browser: Browser, run: Run, route: string, viewport: Viewport, front: SideEnv, loads: readonly string[], engine?: Engine): Promise<JourneysRow> {
-	if (!engine && run.original && !originalRouteRow(run.original, route).live?.journeys) return storedJourneys(browser, run, route, viewport, front, fromDataset(route, () => originalJourneys(run.original!, route)));
+	const held = engine ? undefined : storedJourneysOf(run, route);
+	if (held) return storedJourneys(browser, run, route, viewport, front, held);
 	const key = { route, viewport, budgetMs: run.journeys?.budgetMs, maxJourneys: run.journeys?.maxJourneys, owners: run.owners, switched: run.switched, skipTimers: run.old.skipTimers ?? [], ...(engine ? { engine } : {}) };
 	const cached = loads.length ? await run.oldCache?.read<OldJourneys>('journeys', run.old, key) : undefined;
 	const explored = cached?.explored ?? (await profiled(route, 'explore old', () => explore(browser, run.old, route, viewport, { ...run.journeys, serves: (path) => isSwitched([route, ...(run.switched ?? [])], path) })));
@@ -972,7 +991,7 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 		if (!webkitBrowser) await laneBrowsers?.[1].close();
 		throw error;
 	}
-	const base: Run = { ...(options.slicing ? { slicing: options.slicing } : {}), ...(options.original ? { original: options.original } : {}), old: defaultEnv(options.oldOrigin, { ...shared, ...(options.oldRouting ? { routing: options.oldRouting } : {}) }), new: defaultEnv(options.newOrigin, { ...shared, liveCounts: new Map<string, string>() }), frozen: Boolean(freeze), ...(oldCache ? { oldCache } : {}), ...(options.responsiveness ? { responsiveness: options.responsiveness } : {}), ...(options.motion ? { motion: options.motion } : {}), ...(options.embeds ? { embeds: { ...options.embeds, claimed: new Map<string, string>() } } : {}), ...(options.probes ? { probes: options.probes } : {}), ...(options.controls ? { controls: { ...options.controls, webkit: webkitBrowser } } : {}), ...(options.touch ? { touch: { ...options.touch, ...(touchWebkit ? { webkit: touchWebkit } : {}) } } : {}), ...(engines ? { engines: engines.browsers } : {}), ...(options.busyCpu && laneBrowsers ? { busyCpu: { ...options.busyCpu, browsers: { chromium: browser, firefox: laneBrowsers[0], webkit: laneBrowsers[1] } } } : {}), ...(options.switched ? { switched: options.switched } : {}), ...(options.inventory ? { inventory: options.inventory } : {}), ...(options.behaviours ? { behaviours: true } : {}), ...(options.media ? { media: true } : {}), ...(options.shortcuts ? { shortcuts: true } : {}), ...(options.longPress ? { longPress: true } : {}), ...(options.reentry ? { reentry: true } : {}), ...(options.layerDrag ? { layerDrag: true } : {}), ...(options.source ? { source: options.source } : {}), ...(options.sourceDirs ? { sourceDirs: options.sourceDirs } : {}) };
+	const base: Run = { ...(options.slicing ? { slicing: options.slicing } : {}), ...(options.original ? { original: options.original, ...(options.originalBuild ? { originalBuild: options.originalBuild } : {}) } : {}), old: defaultEnv(options.oldOrigin, { ...shared, ...(options.oldRouting ? { routing: options.oldRouting } : {}) }), new: defaultEnv(options.newOrigin, { ...shared, liveCounts: new Map<string, string>() }), frozen: Boolean(freeze), ...(oldCache ? { oldCache } : {}), ...(options.responsiveness ? { responsiveness: options.responsiveness } : {}), ...(options.motion ? { motion: options.motion } : {}), ...(options.embeds ? { embeds: { ...options.embeds, claimed: new Map<string, string>() } } : {}), ...(options.probes ? { probes: options.probes } : {}), ...(options.controls ? { controls: { ...options.controls, webkit: webkitBrowser } } : {}), ...(options.touch ? { touch: { ...options.touch, ...(touchWebkit ? { webkit: touchWebkit } : {}) } } : {}), ...(engines ? { engines: engines.browsers } : {}), ...(options.busyCpu && laneBrowsers ? { busyCpu: { ...options.busyCpu, browsers: { chromium: browser, firefox: laneBrowsers[0], webkit: laneBrowsers[1] } } } : {}), ...(options.switched ? { switched: options.switched } : {}), ...(options.inventory ? { inventory: options.inventory } : {}), ...(options.behaviours ? { behaviours: true } : {}), ...(options.media ? { media: true } : {}), ...(options.shortcuts ? { shortcuts: true } : {}), ...(options.longPress ? { longPress: true } : {}), ...(options.reentry ? { reentry: true } : {}), ...(options.layerDrag ? { layerDrag: true } : {}), ...(options.source ? { source: options.source } : {}), ...(options.sourceDirs ? { sourceDirs: options.sourceDirs } : {}) };
 	const auth = options.auth;
 	const roles: (string | undefined)[] = auth ? [ANONYMOUS, ...Object.keys(auth.roles)] : [undefined];
 	const logins: LoginResult[] = [];
