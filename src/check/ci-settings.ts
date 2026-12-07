@@ -1,5 +1,5 @@
 /** What check.yml gives each shard's `check` besides its routes, origins and site targets: `dev --verdict` runs the same. */
-export const SHARD_CHECK = { concurrency: 1, timeoutSeconds: 3600, flags: ['--control-webkit', '--busy-cpu', '--server-clock'] } as const;
+export const SHARD_CHECK = { concurrency: 1, timeoutSeconds: 3600, flags: ['--control-webkit', '--busy-cpu', '--server-clock', '--behaviour-engine', 'firefox', '--behaviour-engine', 'webkit'] } as const;
 
 /**
  * The estimated seconds of routes a first-wave shard of check.yml may hold: an hour, less the 20 minutes a run spent before
