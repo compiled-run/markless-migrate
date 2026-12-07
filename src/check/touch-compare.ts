@@ -38,8 +38,19 @@ export interface TouchControl {
 	readonly news?: readonly (readonly Tap[])[];
 }
 
+/** Lines a freshly loaded page, left untouched, added or removed on its own while it was watched as long as its taps took. */
+export interface OwnChanges {
+	readonly added: readonly string[];
+	readonly removed: readonly string[];
+}
+
 export interface TouchRow {
-	readonly profiles: readonly { readonly profile: TouchProfileName; readonly controls: readonly TouchControl[] }[];
+	readonly profiles: readonly {
+		readonly profile: TouchProfileName;
+		readonly controls: readonly TouchControl[];
+		/** Each side's own changes, read on untouched pages in turn with the rounds: no tap's answer. */
+		readonly own?: { readonly old: OwnChanges; readonly new: OwnChanges };
+	}[];
 }
 
 const answeredOnDesktop = (r: StepResult | undefined) => Boolean(r && !r.failed && (r.navigated || r.added.length || r.removed.length || r.reaction?.regions.length || r.reaction?.changes.length));
@@ -69,20 +80,27 @@ function describe(t: Tap): string {
 	return `${parts.join(' | ')}${more > 0 ? ` (and ${more} more)` : ''}`;
 }
 
+/** A tap's answer without what the page changed on its own (an empty toaster region mounted when a slow load ends): a tap made just before that moment would hold it. */
+function notOwn<T extends Tap | undefined>(t: T, own: OwnChanges | undefined): T {
+	if (!t || !own || (!own.added.length && !own.removed.length)) return t;
+	return { ...t, added: t.added.filter((l) => !own.added.includes(l)), removed: t.removed.filter((l) => !own.removed.includes(l)) };
+}
+
 /**
  * Red when a tap answered on OLD and NEW answers it otherwise: with nothing, or with other content or another page. Lines
  * OLD's answering taps disagree on are its own and not compared. With rounds taken in turn, a tap stands only when NEW misses
  * it significantly more often than OLD under the same load (one-sided Fisher exact): a tap a busy machine made before the
- * page was ready, on either side, is the machine's.
+ * page was ready, on either side, is the machine's. A line either side's untouched page added or removed on its own is
+ * no tap's answer on that side.
  */
 export function judgeTouch(route: string, row: TouchRow): Failure[] {
 	const failures: Failure[] = [];
-	for (const { profile, controls } of row.profiles) {
+	for (const { profile, controls, own } of row.profiles) {
 		const p = TOUCH_PROFILES.find((x) => x.name === profile)!;
 		for (const c of controls) {
-			const news = [c.new, ...(c.news ?? [])];
+			const news = [c.new, ...(c.news ?? [])].map((run) => run.map((t) => notOwn(t, own?.new)));
 			for (const [k, target] of c.targets.entries()) {
-				const olds = c.old.map((run) => run[k]);
+				const olds = c.old.map((run) => notOwn(run[k], own?.old));
 				const answering = olds.filter((t): t is Tap => Boolean(t && answered(t)));
 				// A tap OLD itself could not make, or that changed nothing, holds the port to nothing; the taps after it are another state's.
 				if (!answering.length || (news.length === 1 ? answering.length < olds.length : answering.length * 2 <= olds.length)) break;
