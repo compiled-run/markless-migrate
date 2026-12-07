@@ -375,30 +375,40 @@ const opened = (page: Page) => page.locator('#sw').getAttribute('aria-expanded')
  * Moves from `from` by (dx, dy) in `moves` moves `gap` ms apart, pressed with the mouse or a touch; resolves with how far
  * the popup has moved and the swipe state at the middle move, and the strength it was left with after release. Base UI
  * starts the drag where the first move lands, so the first move's distance is not counted.
+ *
+ * The drawer reads its speeds from the events' own times, so each event carries the time it is meant to have (the
+ * press at 0, move i at i gaps, 1 ms apart for no gap, the release a gap after the last move): how long a loaded machine
+ * takes between them does not change what the drawer measures.
  */
 async function swipe(page: Page, from: { x: number; y: number }, dx: number, dy: number, { moves = 10, gap = 50, touch = false } = {}) {
 	const rest = await popupBox(page);
-	const cdp = touch ? await page.context().newCDPSession(page) : null;
+	const cdp = await page.context().newCDPSession(page);
 	const to = (i: number) => ({ x: from.x + (dx * i) / moves, y: from.y + (dy * i) / moves });
-	if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+	// Seconds since 1970, as the protocol takes event times; the page's own now, so the times are not before its load.
+	const start = (await page.evaluate(() => performance.timeOrigin + performance.now())) / 1000;
+	const step = Math.max(gap, 1);
+	const at = (ms: number) => start + ms / 1000;
+	const mouse = (type: 'mouseMoved' | 'mousePressed' | 'mouseReleased', p: { x: number; y: number }, ms: number, buttons: number) => cdp.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', buttons, clickCount: 1, timestamp: at(ms) });
+	if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from], timestamp: at(0) });
 	else {
-		await page.mouse.move(from.x, from.y);
-		await page.mouse.down();
+		await mouse('mouseMoved', from, 0, 0);
+		await mouse('mousePressed', from, 0, 1);
 	}
 	let mid = { dx: 0, dy: 0, state: await swipeState(page) };
 	for (let i = 1; i <= moves; i++) {
-		if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [to(i)] });
-		else await page.mouse.move(to(i).x, to(i).y);
+		if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [to(i)], timestamp: at(i * step) });
+		else await mouse('mouseMoved', to(i), i * step, 1);
 		if (gap) await page.waitForTimeout(gap);
 		if (i === Math.ceil(moves / 2)) {
 			const box = await popupBox(page);
 			mid = { dx: Math.round((box.x - rest.x) * 100) / 100, dy: Math.round((box.y - rest.y) * 100) / 100, state: await swipeState(page) };
 		}
 	}
-	if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-	else await page.mouse.up();
+	const release = moves * step + gap;
+	if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: at(release) });
+	else await mouse('mouseReleased', to(moves), release, 0);
 	const strength = await page.locator('#sw-popup').evaluate((el) => el.style.getPropertyValue('--drawer-swipe-strength'));
-	await cdp?.detach();
+	await cdp.detach();
 	return { mid, strength };
 }
 // The spring back and the exit take at most 450 ms.
