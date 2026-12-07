@@ -65,7 +65,7 @@ import { measurePsi, psiKey } from './psi.ts';
 import { applyLoads, asRole, embedsOnly, finishReport, jsonReport, loadable, outOfPart, roleCompared, routeOutcome, templateGroups, withTemplate, type RunEvent, type RunHeader } from './report-judge.ts';
 import { checkResponsiveness, type ResponsivenessOptions } from './responsiveness.ts';
 import { auditConfirm, auditDiff, type AuditOptions } from './reuse-audit.ts';
-import { reusing, routeBase, RouteStageStore, type StageReuseOptions, type StageTally } from './stage-reuse.ts';
+import { fetchAnswer, reusing, routeBase, RouteStageStore, type StageReuseOptions, type StageTally } from './stage-reuse.ts';
 import { deadlineResult, destructiveCoverage, drawingOnly, loadTimeout, partialResult, probesOnly, roleCheck, stopped, unreachableAlike, unreachableTried, type Deadline, type JourneysRow, type RouteContext, type RouteStages } from './route-judge.ts';
 import { selfUrlFailures } from './self-urls.ts';
 import { CHECK_AFTER_ANSWER_MS, CHECK_RUN_TIMEOUT_MS, measureRoutesNetwork } from './slow-network.ts';
@@ -667,7 +667,9 @@ const oldCaptures = new WeakMap<RouteResult, RouteCapture>();
 async function liveRouteCheck(browser: Browser, given: Run, route: string, role: string | undefined, logins: readonly string[], options: CheckOptions, light: boolean, log: RouteLog): Promise<RouteResult> {
 	const run = given.original && !storedRoute(given.original, route) ? liveRun(given, route, options) : given;
 	const walls = { old: [] as WallHit[], new: [] as WallHit[] };
-	const watched: Run = { ...run, old: { ...run.old, walls: walls.old }, new: { ...run.new, walls: walls.new } };
+	// With reuse on, what the new app's server answers the page's own GETs from script is kept by URL, so a later check reuses nothing once an answer changed.
+	const answered = options.stageReuse ? new Map<string, string>() : undefined;
+	const watched: Run = { ...run, old: { ...run.old, walls: walls.old }, new: { ...run.new, walls: walls.new, ...(answered ? { answered } : {}) } };
 	let passed = false;
 	const seen: { loaded?: RouteStages['load']['value'] } = {};
 	const store = stageStore(run, route, role, options, light);
@@ -678,11 +680,12 @@ async function liveRouteCheck(browser: Browser, given: Run, route: string, role:
 		for (const page of value.olds.flatMap((o) => Object.values(o.pages))) shareAnswers(page.network?.records ?? [], watched.old.origin);
 		if (watched.new.liveCounts) await learnLiveCounts(value.olds, watched.new.liveCounts);
 	};
-	const result = await roleCheck(recording(store ? reusing(produced, store, adopt) : produced, log), { ...routeContext(run, route, role, options, light), passed: () => void (passed = true) });
+	const judged = await roleCheck(recording(store ? reusing(produced, store, adopt) : produced, log), { ...routeContext(run, route, role, options, light), passed: () => void (passed = true) });
+	const result = answered?.size ? { ...judged, answered: Object.fromEntries([...answered].sort(([a], [b]) => (a < b ? -1 : 1))) } : judged;
 	const old = seen.loaded?.olds[0];
 	if (passed && old) oldCaptures.set(result, old);
 	if (store && !given.old.scope?.closed) {
-		const kept = await store.commit(result);
+		const kept = await store.commit(result, answered);
 		stageTallies.set(result, store.tally);
 		process.stderr.write(`${stageLine(route, store.tally)}${kept ? `; kept ${kept} row${kept === 1 ? '' : 's'}` : ''}\n`);
 	}
@@ -724,7 +727,7 @@ function stageStore(run: Run, route: string, role: string | undefined, options: 
 	// A route the audit checks again because it was reused whole is checked in full, nothing reused.
 	if (!reuse || options.slicing || options.data || (role && role !== ANONYMOUS) || options.audit?.whole.has(route)) return undefined;
 	const base = routeBase(reuse, route, stageFlags(options, run, role, light));
-	return base ? new RouteStageStore(reuse, base) : undefined;
+	return base ? new RouteStageStore(reuse, base, undefined, fetchAnswer(run.new.origin, run.new.headers ?? {})) : undefined;
 }
 
 /** The parts of each route's check that have finished, the ones running and how many it was going to run: what a timed-out route reports. */

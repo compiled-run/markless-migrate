@@ -213,6 +213,23 @@ export async function loadHashes(network: readonly string[] | undefined, newOrig
 }
 
 /**
+ * What the new app's server answers now to each GET the checked page sent it from script (RouteResult `answered`), in the
+ * form the browser recorded it (browser.ts): undefined when any cannot be fetched, so a result with one is never reused.
+ */
+export async function answerHashes(paths: readonly string[] | undefined, newOrigin: string, headers: Record<string, string>): Promise<Record<string, string> | undefined> {
+	const out: Record<string, string> = {};
+	for (const path of paths ?? []) {
+		try {
+			const res = await fetch(new URL(path, newOrigin), { headers, redirect: 'manual' });
+			out[path] = `${res.status} ${createHash('sha256').update(new Uint8Array(await res.arrayBuffer())).digest('base64url')}`;
+		} catch {
+			return undefined;
+		}
+	}
+	return out;
+}
+
+/**
  * Each route's key from what NEW and OLD serve now: NEW's HTML and closures, every file NEW's HTML names outside the packs,
  * and OLD's HTML. A route whose key has a kept result, and whose load-time responses fetch as they did, is not checked again.
  */
@@ -265,7 +282,8 @@ export async function selectReusable(input: { readonly routes: readonly string[]
 		keys.set(route, key);
 		const kept = await readReusable(input.dir, key);
 		const loads = kept ? await loadHashes(kept.network?.new, input.newOrigin, headers) : undefined;
-		const same = kept && kept.route === route && !kept.role && loads && kept.loads && JSON.stringify(loads) === JSON.stringify(kept.loads);
+		const answers = kept ? await answerHashes(Object.keys(kept.answered ?? {}), input.newOrigin, headers) : undefined;
+		const same = kept && kept.route === route && !kept.role && loads && kept.loads && JSON.stringify(loads) === JSON.stringify(kept.loads) && answers && JSON.stringify(answers) === JSON.stringify(kept.answered ?? {});
 		if (same && kept.reused.unfinished) {
 			const { reused: _, loads: __, ...result } = kept;
 			resumed.set(route, result);

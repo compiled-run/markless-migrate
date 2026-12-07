@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -183,6 +184,13 @@ test('a stylesheet, a script outside the packs, the old page or a response the p
 		assert.equal((await select()).reused.length, 0, 'a response the page loaded changed');
 		await keep(['2x browser GET {self}/api/item/{id}']);
 		assert.equal((await select()).reused.length, 0, 'a request that cannot be fetched again as it was is never taken as unchanged');
+		// What the server answered a GET the page sent after it loaded (a search a click asks for), as the browser read it.
+		const answer = (body: string) => `200 ${createHash('sha256').update(body).digest('base64url')}`;
+		files['/api/search?q=a'] = '["a1"]';
+		await keepChecked(dir, [result({ network: { old: [], new: [], server: { old: false, new: false } }, answered: { '/api/search?q=a': answer('["a1"]') } })], (await select()).keys, '2026-10-28T00:00:00.000Z', { newOrigin });
+		assert.equal((await select()).reused.length, 1);
+		files['/api/search?q=a'] = '["a1","a2"]';
+		assert.equal((await select()).reused.length, 0, 'a server answer the page read after it loaded changed');
 	} finally {
 		for (const s of servers) s.close();
 	}
