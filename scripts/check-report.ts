@@ -99,7 +99,9 @@ export function soFar(up: Uploaded): SoFar {
 			continue;
 		}
 		const latest = new Map<string, Route>();
-		for (const r of up.streamed.get(n) ?? []) latest.set(key(r), r);
+		// A streamed route is marked as the check marks it after its last route when it reads a layout survey, as check.yml's
+		// shards do: one with shared layout controls takes their rows from the routes that own them (roleCompared).
+		for (const r of up.streamed.get(n) ?? []) latest.set(key(r), r.coverage?.elements?.some((e) => e.shared) ? { ...r, sharedLater: true } : r);
 		routes.push(...latest.values());
 		const got = new Set([...latest.values()].map((r) => r.route));
 		const left = targetsOf(targets).filter((r) => !got.has(r));
@@ -305,10 +307,12 @@ async function main(): Promise<void> {
 		const at = args.indexOf(name);
 		return at >= 0 ? args.splice(at, 2)[1] : undefined;
 	};
-	const repo = flag('--repo') ?? process.env.GITHUB_REPOSITORY ?? (await gh(['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner'])).trim();
+	const repoFlag = flag('--repo');
 	const dirFlag = flag('--dir');
 	const since = Number(flag('--since') ?? 30);
 	const [command, a, b] = args;
+	// Only the commands that read a run ask which repository; compare reads a folder.
+	const repository = async () => repoFlag ?? process.env.GITHUB_REPOSITORY ?? (await gh(['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner'])).trim();
 	if (command === 'compare' && a && b) {
 		const prefix = (await readdir(a)).find((n) => n.endsWith('check-shards'))?.slice(0, -'check-shards'.length) ?? '';
 		const so = soFar(await readUploaded(a, prefix, new Map(), true));
@@ -318,6 +322,7 @@ async function main(): Promise<void> {
 		process.exit(diff.length ? 1 : 0);
 	}
 	if (command === 'active') {
+		const repo = await repository();
 		const after = Date.now() - since * 60_000;
 		const ids: string[] = [];
 		for (const wf of ['check.yml', 'pipeline.yml']) {
@@ -329,6 +334,7 @@ async function main(): Promise<void> {
 		return;
 	}
 	if (command && /^\d+$/.test(command)) {
+		const repo = await repository();
 		console.log(await report(repo, command, dirFlag ?? join(tmpdir(), `check-report-${command}`)));
 		return;
 	}

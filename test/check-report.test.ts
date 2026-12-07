@@ -122,6 +122,10 @@ test("a route sharing its layout waits for the owner's verdict, then takes the o
 	const both = soFar({ shards, finals: new Map(), streamed: new Map([[1, [owner('/docs/a')]], [2, [sharer('/docs/b', '/docs/a')]]]), jobs: new Map([[2, { state: 'running' }], [1, { state: 'running' }]]), ended: false });
 	assert.equal(both.awaitingOwner, 0);
 	assert.deepEqual(causeGroups(both.routes).map((g) => [g.cause, g.routes]), [['behaviour: open menu "…"', ['/docs/a']], ['behaviour: open menu "…", in the layout shared with /docs/a', ['/docs/b']]]);
+	// A streamed verdict is written before the check marks it as sharing (that comes after the shard's last route): its shared controls say so.
+	const { sharedLater: _, ...unmarked } = sharer('/docs/b', '/docs/a');
+	const streamed = soFar({ shards, finals: new Map(), streamed: new Map([[1, [owner('/docs/a')]], [2, [unmarked as Route]]]), jobs: new Map([[2, { state: 'running' }], [1, { state: 'running' }]]), ended: false });
+	assert.deepEqual(compareGroups(streamed.routes, both.routes), []);
 });
 
 test('seeded defect: a red row put into one streamed route shows in the report so far, and at the end the report groups exactly as the merge of the same shards', () => {
