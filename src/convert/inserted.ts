@@ -22,10 +22,22 @@ import type { Dependent, ToggleGroup } from './toggles.ts';
 
 const PHONE = VIEWPORTS.find((v) => v.isMobile)!;
 
-/** A state to turn on, and the children it inserts that a control inside may sit in. */
+/** Where an owner holds a piece of inserted markup: the dependent at load it went into and which of its children it is. */
+export interface InsertedRoot {
+	readonly holder: { readonly sig: string; readonly nth: number };
+	readonly child: number;
+}
+
+/** Another owner that inserts the same markup, and where it holds it. */
+export type AlsoInserted = InsertedRoot & { readonly owner: StateOwner };
+
+/**
+ * A state to turn on, and the children it inserts that a control inside may sit in; each with the later owners that insert
+ * the same markup (`also`), where a control that could not be used with this state on is used instead.
+ */
 export interface InsertedOwner {
 	readonly owner: StateOwner;
-	readonly roots: readonly { readonly holder: { readonly sig: string; readonly nth: number }; readonly child: number }[];
+	readonly roots: readonly (InsertedRoot & { readonly also?: readonly AlsoInserted[] })[];
 }
 
 export interface InsertedCapture {
@@ -67,26 +79,37 @@ export function insertedMarkup(owner: StateOwner, holder: { readonly sig: string
 	return typeof held === 'string' ? held : undefined;
 }
 
-/** The states to turn on so each distinct inserted child is looked in once: toggle choices, declared states, then the phone copies' toggle choices. */
+/**
+ * The states to turn on so each distinct inserted child is looked in once: toggle choices, declared states, then the phone
+ * copies' toggle choices. A child is looked in with the first owner that inserts it; the later owners inserting the same
+ * markup are kept beside it, in that order.
+ */
 export function insertedOwners(groups: readonly ToggleGroup[], states: readonly CapturedState[], phone: readonly ToggleGroup[] = []): InsertedOwner[] {
-	const seen = new Set<string>();
-	const out: InsertedOwner[] = [];
+	const seen = new Map<string, AlsoInserted[]>();
+	const out: { owner: StateOwner; roots: (InsertedRoot & { also: AlsoInserted[] })[] }[] = [];
 	// The radio chosen at load inserts nothing when clicked, unless its tap opens something beside the choice.
 	const choices = (list: readonly ToggleGroup[], viewport?: string): StateOwner[] => list.flatMap((g) => g.controls.flatMap((c, k) => (g.kind === 'radio' && c.initial && !g.opens?.includes(k) ? [] : [{ control: { sig: c.sig, nth: c.nth }, ...(viewport ? { viewport } : {}) }])));
 	const owners: StateOwner[] = [...choices(groups), ...states.filter((s) => !s.after).map((s) => ({ state: s.name })), ...choices(phone, PHONE.name)];
 	for (const owner of owners) {
-		const roots: InsertedOwner['roots'][number][] = [];
+		const roots: (InsertedRoot & { also: AlsoInserted[] })[] = [];
 		for (const { dependent, key } of dependentsIn(owner, groups, states, phone)) {
 			if (dependent.inside) continue;
 			for (const [child, held] of (dependent.states[key]?.held ?? []).entries()) {
-				if (typeof held !== 'string' || seen.has(held)) continue;
-				seen.add(held);
-				roots.push({ holder: { sig: dependent.sig, nth: dependent.nth }, child });
+				if (typeof held !== 'string') continue;
+				const holder = { sig: dependent.sig, nth: dependent.nth };
+				const also = seen.get(held);
+				if (also) {
+					also.push({ owner, holder, child });
+					continue;
+				}
+				const root = { holder, child, also: [] as AlsoInserted[] };
+				seen.set(held, root.also);
+				roots.push(root);
 			}
 		}
 		if (roots.length) out.push({ owner, roots });
 	}
-	return out;
+	return out.map(({ owner, roots }) => ({ owner, roots: roots.map(({ also, ...root }) => (also.length ? { ...root, also } : root)) }));
 }
 
 async function choose(page: Page, control: { readonly sig: string; readonly nth: number }): Promise<void> {
@@ -111,8 +134,10 @@ const INSERTED_MAX = 60;
 export async function captureInserted(browser: Browser, origin: string, route: string, dir: string, groups: readonly ToggleGroup[], states: readonly CapturedState[], declared: readonly DeclaredState[], limit: Limit = (task) => task(), phone: readonly ToggleGroup[] = []): Promise<InsertedCapture> {
 	const planned = insertedOwners(groups, states, phone);
 	if (!planned.length) return { route, reveals: [], skipped: [] };
-	const steps = planned.flatMap(({ owner }) => ('state' in owner ? [[owner.state, declared.find((s) => s.name === owner.state)?.steps ?? []] as const] : []));
-	const without = planned.flatMap(({ owner }) => ('state' in owner ? [[owner.state, declared.find((s) => s.name === owner.state)?.without ?? []] as const] : [])).filter(([, w]) => w.length);
+	// The declared states turned on: the planned owners, then those holding the same markup, each once.
+	const turned = [...new Set([...planned.map(({ owner }) => owner), ...planned.flatMap(({ roots }) => roots.flatMap((r) => (r.also ?? []).map((a) => a.owner)))].flatMap((owner) => ('state' in owner ? [owner.state] : [])))];
+	const steps = turned.map((name) => [name, declared.find((s) => s.name === name)?.steps ?? []] as const);
+	const without = turned.map((name) => [name, declared.find((s) => s.name === name)?.without ?? []] as const).filter(([, w]) => w.length);
 	const file = join(dir, `${key(route, planned, steps, without)}.json`);
 	const cached = await readFile(file, 'utf8').then((text) => JSON.parse(text) as InsertedCapture, () => undefined);
 	if (cached?.route === route) return cached;
@@ -176,6 +201,41 @@ export async function captureInserted(browser: Browser, origin: string, route: s
 		const at = await insideOf(page, () => (window as unknown as { __mmFound: Element[] }).__mmFound, undefined);
 		return found.map((f, i) => ({ ...f, at: at[i] })).filter((f): f is typeof f & { at: InsideAt } => f.visible && f.at !== null && roots.some((r) => r.holder.sig === f.at!.holder.sig && r.holder.nth === f.at!.holder.nth && r.child === f.at!.child));
 	};
+	type Found = Awaited<ReturnType<typeof find>>[number];
+	type Opened = NonNullable<Awaited<ReturnType<typeof open>>>;
+	/** Uses one control with its owner's state on: its reveal, or why it could not be used; undefined when it added nothing. */
+	const use = async (opened: Opened, owner: StateOwner, c: Found, reached: Set<string>): Promise<Reveal | string | undefined> => {
+		const id = `mm-in-${createHash('sha256').update(`${ownerId(owner)}|${JSON.stringify(c.at)}`).digest('hex').slice(0, 10)}`;
+		await opened.page.evaluate(() => void ((window as unknown as { __mmBeforeUse: Set<Element> }).__mmBeforeUse = new Set(document.body.querySelectorAll('*'))));
+		const used = await reveal(opened.page, { path: c.path, key: id, sig: '', nth: 0, action: c.action as 'click' | 'hover', visible: true });
+		const added = c.listener && typeof used !== 'string' ? used.filter((a) => a.into === 'body') : used;
+		if (typeof added === 'string') return `${ownerId(owner)} ${id}: ${added}`;
+		if (!added.length) return undefined;
+		const found: Reveal = { key: id, path: [-1], action: c.action as 'click' | 'hover', viewport: viewportFor(owner).name, added: await asLoaded(opened.page, added), within: { owner, at: c.at } };
+		for (const w of newWords(opened.atLoad, await documentWords(opened.page))) reached.add(w);
+		return found;
+	};
+	/**
+	 * A control its owner could not use, used with each later owner that inserts the same markup in turn, until one can:
+	 * what another state left over it (a hint covering it) is not what the control does. The first use that is not refused.
+	 */
+	const useElsewhere = async (at: InsideAt, also: readonly AlsoInserted[], reached: Set<string>): Promise<Reveal | undefined | false> => {
+		for (const other of also) {
+			const opened = await open(other.owner).catch(() => undefined);
+			if (!opened) continue;
+			try {
+				const root = { holder: other.holder, child: other.child };
+				const c = (await find(opened.page, [root])).find((f) => f.at.holder.sig === root.holder.sig && f.at.holder.nth === root.holder.nth && f.at.child === root.child && f.at.tag === at.tag && f.at.path.join() === at.path.join());
+				if (!c) continue;
+				const got = await use(opened, other.owner, c, reached);
+				if (typeof got !== 'string') return got;
+			} finally {
+				await opened.context.close().catch(() => {});
+			}
+		}
+		return false;
+	};
+	const alsoAt = (roots: InsertedOwner['roots'], at: InsideAt) => roots.find((r) => r.holder.sig === at.holder.sig && r.holder.nth === at.holder.nth && r.child === at.child)?.also ?? [];
 	// Each state on a page of its own, in a slot of `limit`, joined in the owners' order.
 	const used = await Promise.all(
 		owners.map(({ owner, roots }) =>
@@ -183,6 +243,12 @@ export async function captureInserted(browser: Browser, origin: string, route: s
 				const reveals: Reveal[] = [];
 				const skipped: string[] = [];
 				const reached = new Set<string>();
+				// Why a control could not be used, unless a later owner inserting the same markup can use it; its reveal kept in this one's place.
+				const refused = async (at: InsideAt, why: string) => {
+					const elsewhere = await useElsewhere(at, alsoAt(roots, at), reached);
+					if (elsewhere === false) skipped.push(why);
+					else if (elsewhere) reveals.push(elsewhere);
+				};
 				let opened = await open(owner).catch((error: Error) => void skipped.push(`${ownerId(owner)}: ${error.message.split('\n')[0]}`));
 				if (!opened) return { reveals, skipped, reached };
 				try {
@@ -192,18 +258,12 @@ export async function captureInserted(browser: Browser, origin: string, route: s
 						if (!opened) break;
 						const c = n === 0 ? first : (await find(opened.page, roots)).find((f) => JSON.stringify(f.at) === JSON.stringify(first.at));
 						if (!c) {
-							skipped.push(`${ownerId(owner)}: a control inside what it inserted was not found again`);
+							await refused(first.at, `${ownerId(owner)}: a control inside what it inserted was not found again`);
 							continue;
 						}
-						const id = `mm-in-${createHash('sha256').update(`${ownerId(owner)}|${JSON.stringify(c.at)}`).digest('hex').slice(0, 10)}`;
-						await opened.page.evaluate(() => void ((window as unknown as { __mmBeforeUse: Set<Element> }).__mmBeforeUse = new Set(document.body.querySelectorAll('*'))));
-						const used = await reveal(opened.page, { path: c.path, key: id, sig: '', nth: 0, action: c.action as 'click' | 'hover', visible: true });
-						const added = c.listener && typeof used !== 'string' ? used.filter((a) => a.into === 'body') : used;
-						if (typeof added === 'string') skipped.push(`${ownerId(owner)} ${id}: ${added}`);
-						else if (added.length) {
-							reveals.push({ key: id, path: [-1], action: c.action as 'click' | 'hover', viewport: viewportFor(owner).name, added: await asLoaded(opened.page, added), within: { owner, at: c.at } });
-							for (const w of newWords(opened.atLoad, await documentWords(opened.page))) reached.add(w);
-						}
+						const got = await use(opened, owner, c, reached);
+						if (typeof got === 'string') await refused(c.at, got);
+						else if (got) reveals.push(got);
 						if (!(await undo(opened.page, undefined, opened.baseline))) {
 							await opened.context.close().catch(() => {});
 							opened = undefined;
