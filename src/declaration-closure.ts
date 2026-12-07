@@ -41,7 +41,7 @@ const TYPE_NODE = /^TS(?!Enum|Module|As|Satisfies|NonNull|Instantiation|TypeAsse
 const EFFECT = new Set(['CallExpression', 'NewExpression', 'TaggedTemplateExpression', 'AwaitExpression', 'AssignmentExpression', 'UpdateExpression', 'YieldExpression', 'ImportExpression', 'UnaryExpression']);
 const DEFERRED = new Set(['FunctionExpression', 'ArrowFunctionExpression', 'FunctionDeclaration']);
 
-function visit(node: N, enter: (node: N, parent: N | undefined, key: string | undefined) => boolean | void, parent?: N, key?: string): void {
+export function visit(node: N, enter: (node: N, parent: N | undefined, key: string | undefined) => boolean | void, parent?: N, key?: string): void {
 	if (enter(node, parent, key) === false) return;
 	for (const k of CHILD_KEYS[node.type] ?? []) {
 		const child = node[k];
@@ -51,7 +51,7 @@ function visit(node: N, enter: (node: N, parent: N | undefined, key: string | un
 }
 
 /** Names a node reads, its type annotations aside. A name a local binding shadows is kept: one binding too many is safe. */
-function references(node: N): Set<string> {
+export function references(node: N): Set<string> {
 	const names = new Set<string>();
 	visit(node, (n, parent, key) => {
 		if (TYPE_NODE.test(n.type)) return false;
@@ -225,7 +225,15 @@ export interface DeclarationClosure {
 
 const PARSED = /\.[cm]?[jt]sx?$/;
 // The key's own machinery: a cache that keys itself by its code reaches these, and they record nothing.
-const OPAQUE = new Set([fileURLToPath(import.meta.url), fileURLToPath(new URL('./code-closure.ts', import.meta.url))]);
+// Matched by their place in a checkout, so a copy of the repository (a test editing one) leaves its own machinery out too.
+const OPAQUE = [fileURLToPath(import.meta.url), fileURLToPath(new URL('./code-closure.ts', import.meta.url))].map((f) => relative(ROOT, f));
+const opaque = (file: string) => OPAQUE.some((rel) => file === join(ROOT, rel) || file.endsWith(`/${rel}`));
+
+/** A folder the code reads as data, keyed by what it reads of it (`read`) in place of every file under it. */
+export interface DataDir {
+	readonly dir: string;
+	readonly read: () => Promise<string>;
+}
 
 /** Files read for closures, each once: closures handed the same map share them. Hold it only while the files cannot change. */
 export type ParsedFiles = Map<string, Promise<Parsed>>;
@@ -234,7 +242,8 @@ export type ParsedFiles = Map<string, Promise<Parsed>>;
  * The declarations `entries` (a file and top-level names in it) can run, and the code every module they load runs at load.
  * `parsed`: files already read by closures over the same tree, which this one reads from and adds to.
  */
-export async function declarationClosure(entries: readonly { readonly file: string; readonly names: readonly string[] }[], parsed: ParsedFiles = new Map()): Promise<DeclarationClosure> {
+export async function declarationClosure(entries: readonly { readonly file: string; readonly names: readonly string[] }[], parsed: ParsedFiles = new Map(), options: { readonly dirs?: readonly DataDir[] } = {}): Promise<DeclarationClosure> {
+	const dataDirs = new Map<string, DataDir>();
 	const reached = new Map<string, Map<number, { node: Statement; name: string }>>();
 	const loaded = new Set<string>();
 	const whole = new Set<string>();
@@ -255,12 +264,13 @@ export async function declarationClosure(entries: readonly { readonly file: stri
 		else if (t.kind === 'unresolved') unresolved.add(`${why}: ${t.why}`);
 		else if (t.kind === 'file' && read) raw.add(t.path);
 		else if (t.kind === 'file') queue.push(() => wholeFile(t.path));
+		else if (t.kind === 'dir' && options.dirs?.some((d) => resolve(d.dir) === resolve(t.path))) dataDirs.set(resolve(t.path), options.dirs.find((d) => resolve(d.dir) === resolve(t.path))!);
 		else if (t.kind === 'dir') queue.push(async () => {
 			for (const f of await filesIn(t.path)) await wholeFile(f);
 		});
 	};
 	const loadModule = async (file: string): Promise<Parsed | undefined> => {
-		if (OPAQUE.has(file)) return undefined;
+		if (opaque(file)) return undefined;
 		if (!PARSED.test(file)) {
 			raw.add(file);
 			return undefined;
@@ -359,6 +369,7 @@ export async function declarationClosure(entries: readonly { readonly file: stri
 	}
 	const files = [...raw].sort();
 	for (const file of files) parts.push([`file ${relative(ROOT, file)}`, await readFile(file)]);
+	for (const [dir, data] of [...dataDirs].sort(([a], [b]) => (a < b ? -1 : 1))) parts.push([`dir ${relative(ROOT, dir)}`, await data.read()]);
 	for (const [name, version] of Object.entries(packages).sort(([a], [b]) => (a < b ? -1 : 1))) parts.push([`package ${name}`, version]);
 	return { units, statements, files, packages, unresolved: [...unresolved].sort(), parts };
 }
