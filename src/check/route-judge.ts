@@ -416,9 +416,20 @@ export async function retime(o: Observe, set: 'main' | 'arrival', journeys: read
 		if (!sameSteps.has(key)) sameSteps.set(key, journey);
 		return sameSteps.get(key)!;
 	};
+	// Steps that are one experiment (the same steps from the same start, timed the same way) are one test: counted once each,
+	// copies of one step would fill the batches and close the gate on every other step, by where they happen to sort.
+	const tests: Failure[] = [];
+	const testOf = new Map<Failure, number>();
+	const keyed = new Map<string, number>();
+	for (const f of candidates) {
+		const { journey, step, views, cadence } = timedOnly.get(f)!;
+		const key = JSON.stringify([replayedFor(journey, step), step, Boolean(views), Boolean(cadence)]);
+		if (!keyed.has(key)) keyed.set(key, tests.push(f) - 1);
+		testOf.set(f, keyed.get(key)!);
+	}
 	const unconfirmed = new Set<Failure>();
 	const sample = async (i: number): Promise<Samples> => {
-		const failure = candidates[i]!;
+		const failure = tests[i]!;
 		const { journey, step, views, cadence } = timedOnly.get(failure)!;
 		const first = olds.map((x) => x[journey]?.[step]).filter((r): r is StepResult => Boolean(r));
 		const source = replayedFor(journey, step);
@@ -435,12 +446,14 @@ export async function retime(o: Observe, set: 'main' | 'arrival', journeys: read
 		if ([...ox, ...nx].some((x) => x === undefined)) unconfirmed.add(failure);
 		return { kind: 'answer', old: ox.map((x) => x ?? 0), next: nx.map((x) => x ?? 0) };
 	};
-	const verdicts = await judgeInTurn(candidates.length, RETIMED, sample, (batch) => judgeTiming(batch, judgedFloor()));
+	const verdicts = await judgeInTurn(tests.length, RETIMED, sample, (batch) => judgeTiming(batch, judgedFloor()));
 	const stands = new Map<Failure, string>();
-	for (const [i, { samples: s, judged: v, among }] of verdicts.entries()) {
-		const failure = candidates[i]!;
+	for (const failure of candidates) {
+		const i = testOf.get(failure)!;
+		if (!verdicts[i]) continue;
+		const { samples: s, judged: v, among } = verdicts[i]!;
 		// A step that could not be timed again keeps its failure, unconfirmed, as before.
-		if (unconfirmed.has(failure)) stands.set(failure, '; it could not be timed again one side at a time');
+		if (unconfirmed.has(tests[i]!)) stands.set(failure, '; it could not be timed again one side at a time');
 		else if (v.stands) stands.set(failure, s.kind === 'answer' ? `; timed again one side at a time: old ${s.old.join(', ')} ms, new ${s.next.join(', ')} ms (p = ${v.p.toFixed(3)}, under the ${v.alpha.toFixed(4)} its rank among the ${among} judged with it needs; old runs differ by up to ${judgedFloor()} ms here)` : `; timed again one side at a time: the new page showed it in ${s.next.filter(Boolean).length} of ${s.next.length} runs, the old in ${s.old.filter(Boolean).length} of ${s.old.length} (p = ${v.p.toFixed(3)})`);
 	}
 	return failures.filter((f) => !timedOnly.has(f) || stands.has(f)).map((f) => (stands.has(f) ? { ...f, actual: `${f.actual}${stands.get(f)}` } : f));
