@@ -5,6 +5,7 @@ import { BUILT_IN_MESSAGES, DEFAULT_INVALID_MESSAGE, initialView } from '../../p
 import { parseModule, walk as walkJs, type Module, type N } from '../source/js.ts';
 import { attr, elementChildren, walk, type Element } from './dom.ts';
 import { copiedModule } from './form-schemas.ts';
+import { givenTo } from './parts.ts';
 import { lit, mergeBindings, type Binding } from './tsrx.ts';
 
 // Radix Form's messages render only while their match holds, so the old page at load has none of them: what each
@@ -13,10 +14,10 @@ import { lit, mergeBindings, type Binding } from './tsrx.ts';
 /** A child of a Form.Field as the source writes it, in order. */
 export type FieldChild =
 	| { readonly kind: 'label' | 'control' | 'element' }
-	/** Rendered from page state (a `{cond ? <Form.Message/> : null}`): nothing at load, and nothing the port shows. */
+	/** Rendered from page state some other way: nothing at load, and nothing the port shows. */
 	| { readonly kind: 'dynamic' }
-	/** A Form.Message rendered on a built-in match (its ValidityState key) or a custom matcher (its index among the form's). */
-	| { readonly kind: 'message'; readonly field: string; readonly match: string | number; readonly id?: string; readonly attrs: string; readonly text: string };
+	/** A Form.Message rendered on a built-in match (its ValidityState key), a custom matcher (its index among the form's), or a condition; `when` and `force` index what the page's state gives the field (parts.ts givenTo). */
+	| { readonly kind: 'message'; readonly field: string; readonly match?: string | number; readonly when?: number; readonly force?: number; readonly id?: string; readonly attrs: string; readonly text: string };
 
 export interface SourceField {
 	readonly name: string;
@@ -147,9 +148,12 @@ export function radixForms(file: string, text: string): SourceRadixForm[] {
 				return false;
 			}
 			const children: FieldChild[] = [];
-			for (const c of n.children as N[]) {
-				if (isBlank(c) || isEmptyExpression(c)) continue;
-				if (c.type === 'JSXText') continue;
+			const given = new Map(givenTo(n.children as N[], (el) => partOf(mod, el.openingElement.name) === 'Message', ['forceMatch']).items.map((i) => [i.child, i]));
+			for (const child of n.children as N[]) {
+				if (isBlank(child) || isEmptyExpression(child)) continue;
+				if (child.type === 'JSXText') continue;
+				const item = given.get(child);
+				const c = item?.el ?? child;
 				if (c.type !== 'JSXElement') {
 					children.push({ kind: 'dynamic' });
 					continue;
@@ -166,19 +170,21 @@ export function radixForms(file: string, text: string): SourceRadixForm[] {
 						children.push({ kind: 'dynamic' });
 						continue;
 					}
-					if (m.force === 'state') notes.push(`${file}:${mod.line(c.start)} the Form.Message of ${name} has a forceMatch the page's own state gives; the port keeps its value at load`);
-					// A message with no match, or forced, renders at load: it is in the page already.
-					if (!m.match || m.force === true) {
+					const when = item?.when;
+					const force = item?.props.forceMatch;
+					// A message with no match, or forced, renders at load unless under a condition: it is in the page already.
+					if (when === undefined && (!m.match || m.force === true)) {
 						children.push({ kind: 'element' });
 						continue;
 					}
-					let match: string | number;
-					if (m.match.kind === 'built-in') match = m.match.name;
+					let match: string | number | undefined;
+					if (m.force === true || !m.match) match = undefined;
+					else if (m.match.kind === 'built-in') match = m.match.name;
 					else {
 						match = matchers.length;
 						matchers.push(m.match.fn);
 					}
-					children.push({ kind: 'message', field: m.field ?? name, match, ...(m.id !== undefined ? { id: m.id } : {}), attrs: m.attrs, text: m.text });
+					children.push({ kind: 'message', field: m.field ?? name, ...(match !== undefined ? { match } : {}), ...(when !== undefined ? { when } : {}), ...(force !== undefined && m.force !== true ? { force } : {}), ...(m.id !== undefined ? { id: m.id } : {}), attrs: m.attrs, text: m.text });
 				}
 			}
 			fields.push({ name, children });
@@ -268,7 +274,7 @@ export class RadixFormPlan {
 		const name = `rf${this.n}`;
 		const staged = new Map<Element, Binding>();
 		const stage = (el: Element, b: Binding) => staged.set(el, mergeBindings(staged.get(el), b)!);
-		const messages: { field: string; id: string; match?: string; matcher?: number }[] = [];
+		const messages: { field: string; id: string; match?: string; matcher?: number; when?: number; force?: number }[] = [];
 		const fields: string[] = [];
 		const described: Record<string, string> = {};
 		for (const field of source.fields) {
@@ -294,7 +300,7 @@ export class RadixFormPlan {
 			const own = attr(controls[0]!, 'aria-describedby');
 			if (own) described[field.name] = own;
 			for (const el of flagged) stage(el, { extra: [`data-valid={${name}.v[${f}]}`, `data-invalid={${name}.i[${f}]}`] });
-			stage(controls[0]!, { omit: ['aria-describedby'], extra: [`aria-describedby={${name}.d[${f}]}`, 'data-mm-rf-control=""'] });
+			stage(controls[0]!, { omit: ['aria-describedby', 'aria-invalid'], extra: [`aria-describedby={${name}.d[${f}]}`, `aria-invalid={${name}.a[${f}]}`, 'data-mm-rf-control=""'] });
 			let k = 0;
 			field.children.forEach((c, i) => {
 				if (c.kind === 'label' || c.kind === 'control' || c.kind === 'element') {
@@ -306,7 +312,7 @@ export class RadixFormPlan {
 				const before = next < 0 ? null : (kids[k] ?? null);
 				const index = messages.length;
 				const id = c.id ?? `radix-${name}m${index}`;
-				messages.push({ field: c.field, id, ...(typeof c.match === 'number' ? { matcher: c.match } : { match: c.match }) });
+				messages.push({ field: c.field, id, ...(typeof c.match === 'number' ? { matcher: c.match } : c.match !== undefined ? { match: c.match } : {}), ...(c.when !== undefined ? { when: c.when } : {}), ...(c.force !== undefined ? { force: c.force } : {}) });
 				stage(div, { inserts: [{ before, markup: `@if (${name}.s[${index}]) { ${emit(`<span id="${escapeAttr(id)}"${c.attrs}>${c.text}</span>`)} }` }] });
 			});
 		}

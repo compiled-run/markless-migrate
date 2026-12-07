@@ -2,15 +2,22 @@
 // validated on its invalid event and native change and reset on input and form reset. What that shows is the form's
 // Markless state (convert's RadixFormPlan): each message while its match holds, the fields' flags, the descriptions.
 
+/** A Form.Field's serverInvalid, on its element. */
+export const SERVER_INVALID_ATTRIBUTE = 'data-mm-server-invalid';
+/** What the app's state gives a Form.Field's messages, on its element: a "1" or "0" for each, in source order. */
+export const GIVEN_ATTRIBUTE = 'data-mm-rf-given';
+
 type Validity = Readonly<Record<string, boolean>>;
 type Matcher = (value: string, formData: FormData) => boolean | Promise<boolean>;
 
-/** A Form.Message that renders on a match: a built-in ValidityState key, or the index of a custom matcher. */
+/** A Form.Message that renders on a match: a built-in ValidityState key, or the index of a custom matcher; `when` and `force` index its field's given values. */
 export interface RadixFormMessage {
 	readonly field: string;
 	readonly id: string;
 	readonly match?: string;
 	readonly matcher?: number;
+	readonly when?: number;
+	readonly force?: number;
 }
 
 export interface RadixFormEntry {
@@ -21,15 +28,16 @@ export interface RadixFormEntry {
 	readonly matchers?: () => Promise<readonly Matcher[]>;
 }
 
-/** What the form shows: the messages shown by index, and by field its control's description and its valid/invalid flags. */
+/** What the form shows: the messages shown by index, and by field its control's description, its valid/invalid flags and its control's aria-invalid. */
 export interface RadixFormView {
 	readonly s: Readonly<Record<number, true>>;
 	readonly d: Readonly<Record<string, string>>;
 	readonly v: Readonly<Record<string, 'true'>>;
 	readonly i: Readonly<Record<string, 'true'>>;
+	readonly a: Readonly<Record<string, 'true'>>;
 }
 
-export const initialView = (described: Readonly<Record<string, string>>): RadixFormView => ({ s: {}, d: { ...described }, v: {}, i: {} });
+export const initialView = (described: Readonly<Record<string, string>>): RadixFormView => ({ s: {}, d: { ...described }, v: {}, i: {}, a: {} });
 
 export const DEFAULT_INVALID_MESSAGE = 'This value is not valid';
 /** What a Form.Message with no children shows for each built-in match (DEFAULT_BUILT_IN_MESSAGES). */
@@ -55,6 +63,8 @@ interface Live {
 	readonly order: Record<string, string[]>;
 	shown: ReadonlySet<number>;
 	matchers?: readonly Matcher[];
+	server: Readonly<Record<string, boolean>>;
+	given: Readonly<Record<string, string>>;
 }
 
 const FORM = 'data-mm-rf';
@@ -73,6 +83,9 @@ function validityObject(validity: ValidityState): Validity {
 const isInvalid = (el: Element) => 'validity' in el && ((el as HTMLInputElement).validity.valid === false || el.getAttribute('aria-invalid') === 'true');
 
 function matches(live: Live, m: RadixFormMessage): boolean {
+	const given = (k: number | undefined) => k !== undefined && live.given[m.field]?.[k] === '1';
+	if (m.when !== undefined && !given(m.when)) return false;
+	if (given(m.force) || (m.match === undefined && m.matcher === undefined)) return true;
 	const validity = live.validity[m.field];
 	if (m.match !== undefined) return validity?.[m.match] === true;
 	return !!validity && !hasBuiltInError(validity) && live.custom[m.field]?.[m.matcher ?? -1] === true;
@@ -94,14 +107,17 @@ function render(form: HTMLFormElement, live: Live): void {
 	const d: Record<string, string> = {};
 	const v: Record<string, 'true'> = {};
 	const i: Record<string, 'true'> = {};
+	const a: Record<string, 'true'> = {};
 	for (const field of live.entry.fields) {
 		const ids = live.order[field] ?? [];
 		if (ids.length) d[field] = ids.join(' ');
 		const validity = live.validity[field];
-		if (validity?.valid === true) v[field] = 'true';
-		if (validity?.valid === false) i[field] = 'true';
+		const server = live.server[field] === true;
+		if (validity?.valid === true && !server) v[field] = 'true';
+		if (validity?.valid === false || server) i[field] = 'true';
+		if (server) a[field] = 'true';
 	}
-	form.dispatchEvent(new CustomEvent<RadixFormView>('mmradixform', { detail: { s, d, v, i } }));
+	form.dispatchEvent(new CustomEvent<RadixFormView>('mmradixform', { detail: { s, d, v, i, a } }));
 }
 
 /** FormControl's updateControlValidity: the built-in validity, else the sync matchers, else the async ones once they settle. */
@@ -142,6 +158,31 @@ function reset(form: HTMLFormElement, live: Live, control: HTMLInputElement): vo
 	render(form, live);
 }
 
+/** What the app's state gives each field now, read off the fields' elements. */
+function given(form: HTMLFormElement, live: Live): HTMLInputElement[] {
+	const server: Record<string, boolean> = {};
+	const values: Record<string, string> = {};
+	const controls = [...form.querySelectorAll<HTMLInputElement>('[data-mm-rf-control]')].filter((c) => live.entry.fields.includes(c.name));
+	for (const control of controls) {
+		const field = control.parentElement;
+		const on = field?.getAttribute(SERVER_INVALID_ATTRIBUTE);
+		server[control.name] = on !== null && on !== undefined && on !== 'false';
+		values[control.name] = field?.getAttribute(GIVEN_ATTRIBUTE) ?? '';
+	}
+	const turned = controls.filter((c) => server[c.name] && !live.server[c.name]);
+	live.server = server;
+	live.given = values;
+	return turned;
+}
+
+/** Applies what the app's state gives the fields; a control just set invalid by the server is focused if it is the form's first invalid one. */
+function sync(form: HTMLFormElement, live: Live): void {
+	const turned = given(form, live);
+	render(form, live);
+	const first = [...form.elements].filter((e): e is HTMLElement => e instanceof HTMLElement).find((e) => isInvalid(e) || live.server[(e as HTMLInputElement).name] === true);
+	if (first && turned.includes(first as HTMLInputElement)) first.focus();
+}
+
 const controlOf = (form: HTMLFormElement, target: EventTarget | null): HTMLInputElement | undefined => (target instanceof HTMLElement && target.hasAttribute('data-mm-rf-control') && (target as HTMLInputElement).form === form ? (target as HTMLInputElement) : undefined);
 
 const started = new WeakSet<Element>();
@@ -156,11 +197,14 @@ export function mount(el: Element): void {
 		if (!entry) return undefined;
 		const order: Record<string, string[]> = {};
 		for (const [field, ids] of Object.entries(entry.described)) order[field] = ids.split(/\s+/).filter(Boolean);
-		const live: Live = { entry, validity: {}, custom: {}, order, shown: new Set() };
+		const live: Live = { entry, validity: {}, custom: {}, order, shown: new Set(), server: {}, given: {} };
 		void entry.matchers?.().then((m) => (live.matchers = m));
+		given(form, live);
+		if (Object.values(live.server).some(Boolean) || Object.values(live.given).some((g) => g.includes('1'))) render(form, live);
 		return live;
 	});
 	const when = (run: (live: Live) => void) => void ready.then((live) => live && run(live));
+	new MutationObserver(() => when((live) => sync(form, live))).observe(form, { subtree: true, attributes: true, attributeFilter: [SERVER_INVALID_ATTRIBUTE, GIVEN_ATTRIBUTE] });
 	// Form's onInvalid runs after the control's, for every control of the form: it focuses the first invalid one.
 	form.addEventListener(
 		'invalid',

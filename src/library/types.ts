@@ -185,9 +185,13 @@ export type StateCode = readonly (string | number)[];
 /** One value a component keeps: a useState/useReducer state, or a value derived from them (a `const`, a useMemo). */
 export interface StateSlot {
 	readonly name: string;
-	readonly kind: 'state' | 'computed';
+	/** `class`: a CSS module's class (`styles.open`), its built name the old site's: its value at load here is its `name`. */
+	readonly kind: 'state' | 'computed' | 'class';
 	/** A state's initial value as a literal, a computed's expression. */
 	readonly init: StateCode;
+	/** A class's CSS module, from the source root, and its name there. */
+	readonly module?: string;
+	readonly local?: string;
 }
 
 /** An attribute that reads state: its expression and the value the page shows at load (null for absent). */
@@ -223,6 +227,8 @@ export type StateNode =
 	| { readonly kind: 'text'; readonly value: string; readonly bound?: BoundAttribute }
 	/** Markup the page has and the state does not decide (the component's children, a library component). */
 	| { readonly kind: 'opaque' }
+	/** What a Root's Portal renders: found in the layer an element of the same render opens, not among the page's elements. */
+	| { readonly kind: 'layer'; readonly nodes: readonly StateNode[] }
 	| {
 			readonly kind: 'if';
 			readonly test: StateCode;
@@ -243,8 +249,17 @@ export type StateNode =
 			/** The tag of each row's element. */
 			readonly tag: string;
 			/** One row as tsrx written from the source, reading `item`. */
-			readonly markup: StateCode;
+			readonly markup?: StateCode;
+			/** What of a row the source decides, where the row is written from the old page's own (a library part's markup). */
+			readonly row?: RowShape;
 	  };
+
+/** A row's element as the source renders it: the attributes and text that read the row or state, and its child elements in order. */
+export interface RowShape {
+	readonly attrs: Readonly<Record<string, StateCode>>;
+	readonly text?: StateCode;
+	readonly children: readonly RowShape[];
+}
 
 /** A component of the app that keeps React state, converted to Markless state, or refused with why. */
 export interface StateComponent {

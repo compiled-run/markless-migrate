@@ -1,8 +1,10 @@
+import { posix } from 'node:path';
 import { isFunction, patternNames, staticValue, known, unwrap, walk, type Module, type N } from '../source/js.ts';
-import { announcedChange, configAttribute, followedProp, followsAny } from '../convert/parts.ts';
+import { announcedChange, callbackEvents, conditionalElement, configAttribute, followedProp, followsAny, givenTo, passedEvent, renderedChildren, rendersChildren, wrappedPart } from '../convert/parts.ts';
 import type { Compositions, PartRef } from './composition.ts';
+import { hookPort, MESSAGE_BUILDERS, type HookPort } from './hook-ports.ts';
 import { cancelOf, freeNames, GLOBALS, HOOK, Refused, TS_EXPRESSIONS, WRAPPERS, type Handlers } from './handlers.ts';
-import type { BoundAttribute, StateCode, StateComponent, StateNode, StateSlot } from './types.ts';
+import type { BoundAttribute, RowShape, StateCode, StateComponent, StateNode, StateSlot } from './types.ts';
 
 // React's hooks a component's own state converts from; any other hook leaves the component in React.
 const STATE = new Set(['useState', 'useReducer']);
@@ -90,6 +92,8 @@ interface Local {
 	readonly value?: unknown;
 	/** A function the component declares (a handler, a useCallback). */
 	readonly fn?: N;
+	/** What a library hook it calls gives, as the port writes it (hook-ports.ts): a translation function, a message resolver. */
+	readonly port?: HookPort;
 }
 
 /** A state given as it is to a library part's controlled prop beside the callback that sets it to the part's next value. */
@@ -125,6 +129,8 @@ interface Scope {
 	readonly controlled: Map<number, ControlledPair[]>;
 	/** Each element found with DOM event handlers, and the handlers' expressions. */
 	readonly sites: { readonly node: ElementNode; readonly exprs: readonly N[] }[];
+	/** While a row is written: the consts its function declares before it returns the row, as the code each stands for. */
+	row?: ReadonlyMap<string, StateCode>;
 }
 
 const isReference = (n: N, parent: N | undefined) =>
@@ -145,27 +151,55 @@ function declaredInside(node: N): Set<string> {
 	return out;
 }
 
+const scopes = new WeakMap<N, ReadonlySet<string>>();
+/** The names a scope declares for the code inside it: a function's parameters and its var and function names, a block's let, const and class, a loop's head, a catch's parameter. */
+function scopeNames(n: N): ReadonlySet<string> {
+	let out = scopes.get(n) as Set<string> | undefined;
+	if (out) return out;
+	out = new Set<string>();
+	const lexical = (list: readonly N[]) => {
+		for (const st of list) {
+			if (st.type === 'VariableDeclaration' && st.kind !== 'var') for (const d of st.declarations as N[]) for (const name of patternNames(d.id)) out!.add(name);
+			if ((st.type === 'FunctionDeclaration' || st.type === 'ClassDeclaration') && st.id) out!.add(st.id.name);
+		}
+	};
+	if (isFunction(n)) {
+		for (const p of n.params as N[]) for (const name of patternNames(p)) out.add(name);
+		if (n.type === 'FunctionExpression' && n.id) out.add(n.id.name);
+		walk(n.body, (x) => {
+			if (isFunction(x)) return false;
+			if (x.type === 'VariableDeclaration' && x.kind === 'var') for (const d of x.declarations as N[]) for (const name of patternNames(d.id)) out!.add(name);
+		});
+		if (n.body.type === 'BlockStatement') lexical(n.body.body as N[]);
+	} else if (n.type === 'BlockStatement' || n.type === 'StaticBlock') lexical(n.body as N[]);
+	else if (n.type === 'SwitchStatement') lexical((n.cases as N[]).flatMap((c) => c.consequent as N[]));
+	else if (n.type === 'ForStatement' || n.type === 'ForInStatement' || n.type === 'ForOfStatement') lexical([n.type === 'ForStatement' ? n.init : n.left].filter(Boolean));
+	else if (n.type === 'CatchClause' && n.param) for (const name of patternNames(n.param)) out.add(name);
+	scopes.set(n, out);
+	return out;
+}
+
 /**
  * A node's source as code: each state or computed read is its slot, each setter call an assignment to its slot
  * (`setOpen(!open)` is `open = !open`, an updater `setN((n) => n + 1)` is applied to the slot), each dispatch an
  * assignment of its reducer's answer, a component's static value its literal, TypeScript taken out.
  */
-function rewrite(scope: Scope, node: N, outer: ReadonlySet<string> = new Set()): StateCode {
+function rewrite(scope: Scope, node: N, outer: ReadonlySet<string> = new Set(), swap: ReadonlyMap<N, string> = new Map()): StateCode {
 	const shadow = declaredInside(node);
 	const isOwn = (name: string) => scope.index.has(name) || scope.setters.has(name) || scope.dispatchers.has(name);
-	// A parameter may take a state's name (`(value) => setValue(value)`): inside its function the name is the parameter.
-	const params = new Set<string>();
+	// A parameter or a local may take a state's name (`(value) => setValue(value)`): inside its scope the name is its own.
+	const scoped = new Set<string>();
 	walk(node, (n) => {
-		if (isFunction(n)) for (const p of n.params as N[]) for (const name of patternNames(p)) params.add(name);
+		for (const name of scopeNames(n)) scoped.add(name);
 	});
-	for (const name of shadow) if (isOwn(name) && !params.has(name)) throw new Refused(`declares ${name} again inside its code, the name of its state`);
+	for (const name of shadow) if (isOwn(name) && !scoped.has(name)) throw new Refused(`declares ${name} again inside its code, the name of its state`);
 	const edits: { start: number; end: number; out: StateCode }[] = [];
 	const hidden = (ancestors: readonly N[]): Set<string> => {
 		const out = new Set(outer);
-		for (const a of ancestors) if (isFunction(a)) for (const p of a.params as N[]) for (const name of patternNames(p)) out.add(name);
+		for (const a of ancestors) for (const name of scopeNames(a)) out.add(name);
 		return out;
 	};
-	const inner = (n: N, ancestors: readonly N[]) => rewrite(scope, n, hidden(ancestors));
+	const inner = (n: N, ancestors: readonly N[]) => rewrite(scope, n, hidden(ancestors), swap);
 	// A component's or module's value fixed by literals, written in where the code reads it.
 	const literal = (name: string): string | undefined => {
 		if (shadow.has(name) || outer.has(name) || scope.index.has(name)) return undefined;
@@ -174,12 +208,22 @@ function rewrite(scope: Scope, node: N, outer: ReadonlySet<string> = new Set()):
 		return scope.props.has(name) ? undefined : moduleLiteral(scope.mod, name);
 	};
 	walk(node, (n, ancestors) => {
+		const swapped = swap.get(n);
+		if (swapped !== undefined) {
+			edits.push({ start: n.start, end: n.end, out: [swapped] });
+			return false;
+		}
 		if (n.type === 'TSTypeAnnotation' || n.type === 'TSTypeParameterInstantiation' || n.type === 'TSTypeParameterDeclaration') {
 			edits.push({ start: n.start, end: n.end, out: [] });
 			return false;
 		}
 		if (TS_EXPRESSIONS.has(n.type)) edits.push({ start: n.expression.end, end: n.end, out: [] });
 		const off = hidden(ancestors);
+		// A translated message is the text it shows in the default locale, unless a function around it names its translator again.
+		if (isTranslation(scope, n) && ![...freeNames(n)].some((name) => off.has(name) && scope.locals.get(name)?.port)) {
+			edits.push({ start: n.start, end: n.end, out: [JSON.stringify(messageText(scope, scope.mod, n))] });
+			return false;
+		}
 		if (isFunction(n) && n !== node) {
 			// A function's parameters are its own names, not the state's; its body is rewritten with them hidden.
 			for (const p of n.params as N[]) for (const name of patternNames(p)) off.add(name);
@@ -198,17 +242,31 @@ function rewrite(scope: Scope, node: N, outer: ReadonlySet<string> = new Set()):
 				return false;
 			}
 		}
+		const css = n.type === 'MemberExpression' && !n.computed && n.object.type === 'Identifier' && n.property.type === 'Identifier' && !off.has(n.object.name) && !shadow.has(n.object.name) ? cssModule(scope.mod, n.object.name) : undefined;
+		if (css) {
+			edits.push({ start: n.start, end: n.end, out: [classSlot(scope, css, n.object.name, n.property.name)] });
+			return false;
+		}
 		const parent = ancestors.at(-1);
 		if (n.type === 'Property' && n.shorthand && n.value.type === 'Identifier') {
 			const name = n.value.name;
 			if (off.has(name)) return false;
 			const slot = scope.index.get(name);
 			const value = literal(name);
-			if (slot !== undefined) edits.push({ start: n.start, end: n.end, out: [`${name}: `, slot] });
+			const own = shadow.has(name) ? undefined : scope.row?.get(name);
+			if (own) edits.push({ start: n.start, end: n.end, out: [`${name}: `, ...own] });
+			else if (slot !== undefined) edits.push({ start: n.start, end: n.end, out: [`${name}: `, slot] });
 			else if (value !== undefined) edits.push({ start: n.start, end: n.end, out: [`${name}: ${value}`] });
 			return false;
 		}
 		if (n.type !== 'Identifier' || !isReference(n, parent) || off.has(n.name)) return;
+		const own = shadow.has(n.name) ? undefined : scope.row?.get(n.name);
+		if (own) {
+			edits.push({ start: n.start, end: n.end, out: [...own] });
+			return;
+		}
+		const ported = scope.locals.get(n.name)?.port;
+		if (ported) throw new Refused(`hands on ${n.name}, the ${ported === 'translate' ? 'translation function' : 'message resolver'} its hook gives, which convert does not port yet`);
 		const slot = scope.index.get(n.name);
 		const setter = scope.setters.get(n.name);
 		const d = scope.dispatchers.get(n.name);
@@ -227,6 +285,23 @@ function rewrite(scope: Scope, node: N, outer: ReadonlySet<string> = new Set()):
 	}
 	out.push(scope.mod.text.slice(at, node.end));
 	return tidy(out);
+}
+
+/** The source file of a CSS module a name imports whole (`import styles from './x.module.css'`), from the source root. */
+function cssModule(mod: Module, name: string): string | undefined {
+	const imp = mod.imports.get(name);
+	if (!imp || (imp.imported !== 'default' && imp.imported !== '*') || !imp.source.startsWith('.') || !imp.source.endsWith('.module.css')) return undefined;
+	return posix.normalize(posix.join(posix.dirname(mod.file), imp.source));
+}
+
+/** The slot of a CSS module's class: its built name is the old site's, which convert finds; its value here stands in for it. */
+function classSlot(scope: Scope, module: string, name: string, local: string): number {
+	const key = `${name}.${local}`;
+	const at = scope.index.get(key);
+	if (at !== undefined) return at;
+	scope.index.set(key, scope.slots.length);
+	scope.slots.push({ name: key, kind: 'class', init: [], module, local, value: key });
+	return scope.slots.length - 1;
 }
 
 /** A module-level const fixed by literals (plain data), as a literal; undefined for anything else. */
@@ -256,10 +331,106 @@ function writesThrough(scope: Scope, name: string, seen: Set<string>): boolean {
 	return [...freeNames(local.fn)].some((n) => scope.index.has(n) || scope.setters.has(n) || scope.dispatchers.has(n) || writesThrough(scope, n, seen));
 }
 
+/** The local a name is when a ported hook gave it, unless the code around it declares the name again. */
+function portedLocal(scope: Scope, n: N | undefined, port?: HookPort): Local | undefined {
+	if (n?.type !== 'Identifier') return undefined;
+	const local = scope.locals.get(n.name);
+	return local?.port && (!port || local.port === port) ? local : undefined;
+}
+
+/** The value a module's top-level `const name = …` declares (exported or not); none for another binding. */
+function topConst(mod: Module, name: string): N | undefined {
+	for (const st of mod.program.body as N[]) {
+		const decl = st.type === 'ExportNamedDeclaration' ? st.declaration : st;
+		if (decl?.type !== 'VariableDeclaration' || decl.kind !== 'const') continue;
+		for (const d of decl.declarations as N[]) if (d.id.type === 'Identifier' && d.id.name === name) return d.init ?? undefined;
+	}
+	return undefined;
+}
+
+/** Whether a name is a message builder imported from a package whose hooks are ported (gt-react's `msg`). */
+function messageBuilder(mod: Module, n: N | undefined): boolean {
+	if (n?.type !== 'Identifier') return false;
+	const imp = mod.imports.get(n.name);
+	return !!imp && !!MESSAGE_BUILDERS[imp.source]?.has(imp.imported);
+}
+
+/** A translation's tag: the translation function or a message builder, alone or given its options (`gt({ context })`). */
+function translationTag(scope: Scope, mod: Module, tag: N): { options?: N } | undefined {
+	const t = unwrap(tag);
+	if (!t) return undefined;
+	if ((mod === scope.mod && portedLocal(scope, t, 'translate')) || messageBuilder(mod, t)) return {};
+	if (t.type === 'CallExpression' && (t.arguments as N[]).length === 1 && ((mod === scope.mod && portedLocal(scope, unwrap(t.callee), 'translate')) || messageBuilder(mod, unwrap(t.callee)))) return { options: (t.arguments as N[])[0] };
+	return undefined;
+}
+
+/** Whether a node is a use of a ported translation: a translated template, or a call of the translation function or the message resolver. */
+function isTranslation(scope: Scope, n: N): boolean {
+	if (n.type === 'TaggedTemplateExpression') return !!translationTag(scope, scope.mod, n.tag);
+	return n.type === 'CallExpression' && (!!portedLocal(scope, unwrap(n.callee)) || messageBuilder(scope.mod, unwrap(n.callee)));
+}
+
+/**
+ * The text a message shows in the app's default locale: its source text, each value written as it is given (gt-i18n's
+ * fallback, which renders no locale's formats and parses no braces). Its values must be fixed in the source; a value
+ * from state, a prop or a formatter (`num()`, `plural()`) is refused, as is `maxChars`, which cuts the text.
+ */
+function messageText(scope: Scope, mod: Module, node: N, seen: Set<N> = new Set()): string {
+	const n = unwrap(node);
+	const why = (what: string): never => {
+		throw new Refused(`translates a message ${what} (line ${mod.line(node.start)}), which convert does not port yet`);
+	};
+	if (!n || seen.has(n)) return why('it cannot read');
+	seen.add(n);
+	if (n.type === 'Literal' && typeof n.value === 'string') return n.value;
+	if (n.type === 'TemplateLiteral' && n.expressions.length === 0) return n.quasis[0]?.value.cooked ?? why('with an escape it cannot read');
+	if (n.type === 'TaggedTemplateExpression') {
+		const tag = translationTag(scope, mod, n.tag);
+		if (!tag) return why('built by a function it does not know');
+		if (tag.options) {
+			const o = unwrap(tag.options);
+			if (o?.type !== 'ObjectExpression') return why('whose options are not written in place');
+			for (const p of o.properties as N[]) {
+				if (p.type !== 'Property' || p.computed || p.key.type !== 'Identifier') return why('whose options are not written in place');
+				if (p.key.name === 'maxChars') return why('cut to maxChars');
+			}
+		}
+		const quasis = n.quasi.quasis as N[];
+		let text = '';
+		for (const [i, q] of quasis.entries()) {
+			if (q.value.cooked == null) return why('with an escape it cannot read');
+			text += q.value.cooked;
+			const hole = unwrap((n.quasi.expressions as N[])[i]);
+			if (!hole) continue;
+			const props = hole.type === 'ObjectExpression' ? (hole.properties as N[]) : [];
+			const only = props.length === 1 ? props[0] : undefined;
+			const value = only?.type === 'Property' ? staticValue(only.value, mod) : undefined;
+			if (!known(value) || !(typeof value === 'string' || (typeof value === 'number' && Number.isInteger(value)))) return why('with a value that is not fixed in its source');
+			text += String(value);
+		}
+		return text;
+	}
+	if (n.type === 'CallExpression') {
+		const [arg, ...rest] = n.arguments as N[];
+		if (!arg || rest.length || arg.type === 'SpreadElement') return why('with values given beside it');
+		return messageText(scope, mod, arg, seen);
+	}
+	if (n.type === 'Identifier') {
+		// A message the module builds ahead: `const TITLE = msg\`Feedback\``, read where the component resolves it.
+		const imp = mod.imports.get(n.name);
+		if (imp || scope.locals.has(n.name) || scope.props.has(n.name) || scope.index.has(n.name)) return why(`held in ${n.name}`);
+		const bound = topConst(mod, n.name);
+		if (!bound) return why(`held in ${n.name}`);
+		return messageText(scope, mod, bound, seen);
+	}
+	return why('it cannot read');
+}
+
 /** Refuses an expression that reads what the page would not have: a prop, a kept value, a hook, a name it cannot place. */
 function checkNames(scope: Scope, node: N, allowed: ReadonlySet<string> = new Set()): void {
-	for (const name of freeNames(node)) {
+	for (const name of freeNames(node, (n) => isTranslation(scope, n))) {
 		if (scope.index.has(name) || scope.setters.has(name) || scope.dispatchers.has(name) || allowed.has(name) || PURE.has(name)) continue;
+		if (cssModule(scope.mod, name) && onlyMembers(node, name)) continue;
 		const local = scope.locals.get(name);
 		if (local && 'value' in local && !local.fn) continue;
 		if (!local && !scope.props.has(name) && moduleLiteral(scope.mod, name) !== undefined) continue;
@@ -270,6 +441,16 @@ function checkNames(scope: Scope, node: N, allowed: ReadonlySet<string> = new Se
 	}
 }
 
+/** Whether every read of a name in a node takes a property of it by name (`styles.open`). */
+function onlyMembers(node: N, name: string): boolean {
+	let ok = true;
+	walk(node, (n, ancestors) => {
+		const parent = ancestors.at(-1);
+		if (n.type === 'Identifier' && n.name === name && isReference(n, parent) && !(parent?.type === 'MemberExpression' && parent.object === n && !parent.computed)) ok = false;
+	});
+	return ok;
+}
+
 /** Runs a code at load: the value the page shows for it. */
 function evaluate(scope: Scope, code: StateCode): unknown {
 	const params = scope.slots.map((_, i) => `mmSlot${i}`);
@@ -278,6 +459,22 @@ function evaluate(scope: Scope, code: StateCode): unknown {
 	} catch (error) {
 		throw new Refused(`its markup's value at load could not be worked out (${(error as Error).message.slice(0, 60)})`);
 	}
+}
+
+// What Markless cannot keep current in markup: a value it builds anew (a list, an object, a function) has no graph node.
+const UNROUTED = new Set(['ArrayExpression', 'ObjectExpression', 'ArrowFunctionExpression', 'FunctionExpression', 'NewExpression']);
+
+/** A markup expression's code, or a computed() of it where Markless could not keep the expression itself current. */
+function routed(scope: Scope, expr: N, hint: string, code: StateCode): StateCode {
+	let unrouted = false;
+	walk(expr, (n) => {
+		// A ported translation is written as its fixed text, so its options object is not in the markup.
+		if (isTranslation(scope, n)) return false;
+		if (UNROUTED.has(n.type)) unrouted = true;
+	});
+	if (!unrouted) return code;
+	scope.slots.push({ name: `${hint}${scope.slots.length}`, kind: 'computed', init: code, value: evaluate(scope, code) });
+	return [scope.slots.length - 1];
 }
 
 const isJsx = (n: N | undefined) => n?.type === 'JSXElement' || n?.type === 'JSXFragment';
@@ -384,14 +581,15 @@ export class StateComponents {
 			const first = announced.list && !Array.isArray(value) ? '[0]' : '';
 			pair.node.events = { ...pair.node.events, [`on${announced.event[0]!.toUpperCase()}${announced.event.slice(1)}`]: tidy(['(mmEvent) => (', ...rewrite(scope, pair.change), `)((mmEvent as CustomEvent).detail${first})`]) };
 		}
-		if (!partState.length) return { slots: scope.slots.map(({ name, kind, init }) => ({ name, kind, init })), nodes };
+		const slotOf = ({ name, kind, init, module, local }: StateSlot) => ({ name, kind, init, ...(module !== undefined ? { module, local } : {}) });
+		if (!partState.length) return { slots: scope.slots.map(slotOf), nodes };
 		// The part keeps a mirrored state itself; the others are renumbered past it (nothing but the part's props named it).
 		const renumber = new Map<number, number>();
 		scope.slots.forEach((_, i) => {
 			if (!mirrored.has(i)) renumber.set(i, renumber.size);
 		});
 		const code = (c: StateCode): StateCode => c.map((x) => (typeof x === 'number' ? renumber.get(x)! : x));
-		const slots = scope.slots.filter((_, i) => renumber.has(i)).map(({ name, kind, init }) => ({ name, kind, init: code(init) }));
+		const slots = scope.slots.filter((_, i) => renumber.has(i)).map((s) => ({ ...slotOf(s), init: code(s.init) }));
 		return { slots, nodes: nodes.map((n) => renumbered(n, code)), partState };
 	}
 
@@ -446,8 +644,16 @@ export class StateComponents {
 			if (!expr) throw new Refused('computes a useMemo in statements');
 			return this.derive(scope, d.id.name, expr, add);
 		}
+		const imported = hook ? (mod.imports.get(hook.split('.')[0]!) ?? mod.imports.get(hook)) : undefined;
+		const port = imported && hook && !hook.includes('.') ? hookPort(imported.source, imported.imported) : undefined;
+		if (port) {
+			if (d.id.type !== 'Identifier') throw new Refused(`destructures what ${hook} from ${imported!.source} gives`);
+			if (args.length) throw new Refused(`gives ${hook} from ${imported!.source} arguments, which convert does not port yet`);
+			scope.locals.set(d.id.name, { node: d, statement: st, port });
+			return;
+		}
 		if (hook) {
-			const imp = mod.imports.get(hook.split('.')[0]!) ?? mod.imports.get(hook);
+			const imp = imported;
 			const fromPackage = imp && !imp.source.startsWith('.') && !imp.source.startsWith('@/') && imp.source !== 'react';
 			throw new Refused(fromPackage ? `calls ${hook} from ${imp!.source}, a library hook convert does not port yet` : hook === 'useRef' ? 'keeps a useRef, which convert does not port yet' : `calls ${hook}, a hook convert does not port yet`);
 		}
@@ -500,6 +706,7 @@ export class StateComponents {
 	/** A `{…}` child: markup the page shows as it is when it reads no state, else an @if, a @for or text. */
 	private async expression(scope: Scope, e: N): Promise<StateNode[]> {
 		if (!reads(scope, e)) {
+			if (isTranslation(scope, e)) return [{ kind: 'text', value: messageText(scope, scope.mod, e) }];
 			const v = staticValue(e, scope.mod);
 			if (known(v) && (typeof v === 'string' || typeof v === 'number')) return [{ kind: 'text', value: String(v) }];
 			if (isJsx(e)) return this.nodes(scope, [e]);
@@ -510,7 +717,7 @@ export class StateComponents {
 		const map = mapOf(e);
 		if (map) return [await this.list(scope, map.list, map.fn)];
 		checkNames(scope, e);
-		const code = rewrite(scope, e);
+		const code = routed(scope, e, 'text', rewrite(scope, e));
 		const value = evaluate(scope, code);
 		// React renders nothing for null, undefined and booleans; strings and numbers as they are.
 		return [{ kind: 'text', value: '', bound: { code: typeof value === 'string' || typeof value === 'number' ? code : ['(', ...code, ') || ""'], initial: childText(value) } }];
@@ -535,26 +742,86 @@ export class StateComponents {
 		if (!Array.isArray(value)) throw new Refused('maps over a state that is not an array at load');
 		const [itemParam, indexParam] = fn.params as N[];
 		if (itemParam?.type !== 'Identifier' || (indexParam && indexParam.type !== 'Identifier')) throw new Refused('maps with a destructured row');
-		const body = fn.body.type === 'BlockStatement' ? (fn.body.body.length === 1 && fn.body.body[0].type === 'ReturnStatement' ? unwrap(fn.body.body[0].argument) : undefined) : unwrap(fn.body);
-		if (body?.type !== 'JSXElement') throw new Refused('maps each row to something other than one element');
+		const row = rowOf(fn);
+		if (!row) throw new Refused('maps each row to something other than one element');
+		const { body, consts } = row;
 		const opening = body.openingElement;
 		const name = tagName(opening.name);
-		if (!/^[a-z]/.test(name)) throw new Refused(`maps each row to <${name}>, which convert cannot render from the source`);
 		const allowed = new Set([itemParam.name, ...(indexParam ? [indexParam.name] : [])]);
-		const keyAttr = (opening.attributes as N[]).find((a) => a.type === 'JSXAttribute' && a.name.name === 'key');
-		const keyExpr = keyAttr?.value?.type === 'JSXExpressionContainer' ? unwrap(keyAttr.value.expression) : undefined;
-		if (keyExpr) checkNames(scope, keyExpr, allowed);
-		const index = indexParam?.name ?? (keyExpr ? undefined : 'mmIndex');
-		return {
-			kind: 'for',
-			list: code,
-			item: itemParam.name,
-			...(index ? { index } : {}),
-			key: keyExpr ? rewrite(scope, keyExpr) : [index!],
-			initial: value.length,
-			tag: name,
-			markup: await this.markup(scope, body, allowed),
-		};
+		const own = new Map<string, StateCode>();
+		scope.row = own;
+		try {
+			for (const d of consts) {
+				checkNames(scope, d.init, allowed);
+				own.set(d.id.name, tidy(['(', ...rewrite(scope, d.init), ')']));
+				allowed.add(d.id.name);
+			}
+			const keyAttr = (opening.attributes as N[]).find((a) => a.type === 'JSXAttribute' && a.name.name === 'key');
+			const keyExpr = keyAttr?.value?.type === 'JSXExpressionContainer' ? unwrap(keyAttr.value.expression) : undefined;
+			if (keyExpr) checkNames(scope, keyExpr, allowed);
+			const index = indexParam?.name ?? (keyExpr ? undefined : 'mmIndex');
+			return {
+				kind: 'for',
+				list: code,
+				item: itemParam.name,
+				...(index ? { index } : {}),
+				key: keyExpr ? rewrite(scope, keyExpr) : [index!],
+				initial: value.length,
+				tag: /^[a-z]/.test(name) ? name : '',
+				// A library part's row is the old page's own markup, the source deciding what reads the row.
+				...(/^[a-z]/.test(name) ? { markup: await this.markup(scope, body, allowed) } : { row: await this.shape(scope, body, allowed) }),
+			};
+		} finally {
+			scope.row = undefined;
+		}
+	}
+
+	/** A row's element that is a library part, and the host elements and parts inside it: what of each reads the row or state. */
+	private async shape(scope: Scope, el: N, allowed: ReadonlySet<string>): Promise<RowShape> {
+		const opening = el.openingElement;
+		const name = tagName(opening.name);
+		const { host, part, component } = await this.composer.tag(scope.mod, opening.name);
+		if (!host && (!part || component)) throw new Refused(`maps each row to <${name}>, which convert cannot render from the source`);
+		const varies = (e: N) => reads(scope, e) || [...freeNames(e)].some((x) => allowed.has(x));
+		const attrs: Record<string, StateCode> = {};
+		for (const a of opening.attributes as N[]) {
+			if (a.type === 'JSXSpreadAttribute') {
+				if (varies(a.argument)) throw new Refused(`spreads its row onto <${name}>`);
+				continue;
+			}
+			const prop: string = a.name.type === 'JSXIdentifier' ? a.name.name : '';
+			const expr = a.value?.type === 'JSXExpressionContainer' ? unwrap(a.value.expression) : undefined;
+			if (!prop || prop === 'key' || prop === 'ref' || !expr) continue;
+			if (/^on[A-Z]/.test(prop)) throw new Refused(`gives a row's <${name}> a handler, which the old page's row does not carry`);
+			if (!varies(expr)) continue;
+			if (prop === 'className' || prop === 'style' || !(host || PART_DOM_PROPS.test(prop))) throw new Refused(`passes its row to <${name}>'s ${prop}, a prop convert does not port yet`);
+			checkNames(scope, expr, allowed);
+			attrs[domName(prop)] = rewrite(scope, expr);
+		}
+		const children: RowShape[] = [];
+		const texts: StateCode[] = [];
+		let text = false;
+		for (const c of el.children as N[]) {
+			if (c.type === 'JSXElement') children.push(await this.shape(scope, c, allowed));
+			else if (c.type === 'JSXText') {
+				const value = jsxTextValue(c.value);
+				if (value) texts.push([JSON.stringify(value)]);
+			} else if (c.type === 'JSXExpressionContainer') {
+				const e = unwrap(c.expression);
+				if (!e || e.type === 'JSXEmptyExpression') continue;
+				if (isJsx(e) || !varies(e)) {
+					const v = isJsx(e) ? undefined : staticValue(e, scope.mod);
+					if (known(v) && (typeof v === 'string' || typeof v === 'number')) texts.push([JSON.stringify(String(v))]);
+					else if (isJsx(e) || text) throw new Refused(`renders what convert cannot read in a row's <${name}>`);
+					continue;
+				}
+				checkNames(scope, e, allowed);
+				texts.push(['(', ...rewrite(scope, e), ')']);
+				text = true;
+			} else throw new Refused(`renders a ${c.type} in a row's <${name}>`);
+		}
+		if (text && children.length) throw new Refused(`mixes text that reads its row with elements in <${name}>`);
+		return { attrs, ...(text ? { text: tidy(texts.flatMap((t, i) => [...(i ? [' + '] : []), ...t])) } : {}), children };
 	}
 
 	private async element(scope: Scope, el: N, given: Readonly<Record<string, BoundAttribute>> = {}): Promise<StateNode> {
@@ -566,12 +833,15 @@ export class StateComponents {
 		const slots = host ? [] : await this.composer.slotsOf(mod, el);
 		const spreads = await this.composer.spreadsProps(mod, el);
 		const wraps = host ?? (tag.part ? undefined : await this.composer.rootHost(mod, el));
-		const passesProp = (prop: string) => Boolean(host) || (spreads && (wraps ? DOM_PROPS : PART_DOM_PROPS).test(prop));
-		const passesEvent = (prop: string) => (wraps ? DOM_EVENTS.test(prop) : spreads && PART_EVENTS.test(prop) && !CALLBACK_LIBRARIES.has(tag.part?.library ?? ''));
+		// A library part the page shows as its own element writes the className it is given on it.
+		const partClass = Boolean(tag.part && !tag.component && slots.length);
+		const passesProp = (prop: string) => Boolean(host) || (prop === 'className' && partClass) || (spreads && (wraps ? DOM_PROPS : PART_DOM_PROPS).test(prop));
+		const passesEvent = (prop: string) => (wraps ? DOM_EVENTS.test(prop) : (spreads && PART_EVENTS.test(prop) && !CALLBACK_LIBRARIES.has(tag.part?.library ?? '')) || (!!tag.part && passedEvent(tag.part.library, tag.part.export, prop)));
 		const attrs: Record<string, string> = {};
 		const bound: Record<string, BoundAttribute> = { ...given };
 		const events: Record<string, StateCode> = {};
 		const handlers: N[] = [];
+		const callbacks: { expr: N; after: Readonly<Record<string, 'always' | 'unless cancelled'>> }[] = [];
 		const controlled = host ? { attrs: new Set<N>(), pairs: [] } : await this.controlledPairs(scope, opening, name, tag.part);
 		for (const a of opening.attributes as N[]) {
 			if (controlled.attrs.has(a)) continue;
@@ -586,10 +856,15 @@ export class StateComponents {
 			if (prop === 'key' || prop === 'ref' || prop === 'children') continue;
 			if (/^on[A-Z]/.test(prop)) {
 				if (!expr || !reads(scope, expr)) continue;
+				const after = tag.part && callbackEvents(tag.part.library, tag.part.export, prop);
+				if (after) {
+					callbacks.push({ expr, after });
+					continue;
+				}
 				if (!DOM_EVENTS.test(prop)) throw new Refused(`sets its state from <${name}>'s ${prop}, a callback no DOM event fires`);
 				if (!passesEvent(prop)) throw new Refused(`sets its state from <${name}>'s ${prop}, which <${name}> answers itself, not as the DOM event`);
 				const event = prop === 'onChange' && wraps && TEXT_INPUT.test(wraps) ? 'onInput' : prop === 'onDoubleClick' ? 'onDblClick' : prop;
-				events[event] = await this.handler(scope, expr);
+				events[event] = await this.handler(scope, expr, event);
 				handlers.push(expr);
 				continue;
 			}
@@ -603,9 +878,9 @@ export class StateComponents {
 			}
 			if (prop === 'className' || prop === 'style') {
 				if (expr && reads(scope, expr)) {
-					if (!host || prop === 'style') throw new Refused(`its ${prop} on <${name}> reads state`);
+					if ((!host && !partClass) || prop === 'style') throw new Refused(`its ${prop} on <${name}> reads state`);
 					checkNames(scope, expr);
-					const code = rewrite(scope, expr);
+					const code = routed(scope, expr, 'className', rewrite(scope, expr));
 					bound[dom] = { code, initial: attributeText(dom, evaluate(scope, code)) };
 				}
 				continue;
@@ -614,7 +889,7 @@ export class StateComponents {
 			else if (a.value.type === 'Literal') attrs[dom] = String(a.value.value);
 			else if (expr && reads(scope, expr)) {
 				checkNames(scope, expr);
-				const code = rewrite(scope, expr);
+				const code = routed(scope, expr, 'value', rewrite(scope, expr));
 				const value = evaluate(scope, code);
 				// React writes a boolean aria-/data- value as its word, where Markless leaves false out.
 				bound[dom] = { code: /^(aria|data)-/.test(dom) && typeof value === 'boolean' ? ['(', ...code, ') ? "true" : "false"'] : code, initial: attributeText(dom, value) };
@@ -624,8 +899,44 @@ export class StateComponents {
 				if (text !== null) attrs[dom] = text;
 			}
 		}
+		// The library runs the callback after the app's handler of each event it follows, as composeEventHandlers does.
+		const afterEvent = new Map<string, StateCode[]>();
+		for (const { expr, after } of callbacks) {
+			const code = await this.handler(scope, expr);
+			handlers.push(expr);
+			for (const [event, when] of Object.entries(after)) afterEvent.set(event, [...(afterEvent.get(event) ?? []), tidy([when === 'always' ? '' : 'if (!mmEvent.defaultPrevented) ', '(', ...code, ')(mmEvent);'])]);
+		}
+		for (const [event, after] of afterEvent) {
+			const own = (opening.attributes as N[]).find((x) => x.type === 'JSXAttribute' && x.name.type === 'JSXIdentifier' && x.name.name === event);
+			const expr = own?.value?.type === 'JSXExpressionContainer' ? unwrap(own.value.expression) : undefined;
+			if (expr && !passesEvent(event)) throw new Refused(`runs a library callback after <${name}>'s ${event}, which <${name}> answers itself, not as the DOM event`);
+			if (expr && !events[event]) handlers.push(expr);
+			events[event] = expr ? await this.handler(scope, expr, event, after) : tidy(['(mmEvent) => { ', ...after.flatMap((c, i) => (i ? [' ', ...c] : c)), ' }']);
+		}
+		// Children the part's port renders are none of the page's at load; what the state gives them is the part's attribute.
+		const portRendered = new Set<N>();
+		const rendered = tag.part && !host ? renderedChildren(tag.part.library, tag.part.export) : undefined;
+		if (rendered) {
+			const own = new Set<N>();
+			for (const c of el.children as N[]) {
+				const found = conditionalElement(c);
+				const part = found && (await this.composer.tag(mod, found.el.openingElement.name)).part;
+				if (part?.library === rendered.library && part.export === rendered.child) own.add(found!.el);
+			}
+			const { items, values } = givenTo(el.children as N[], (x) => own.has(x), rendered.props);
+			for (const item of items) portRendered.add(item.child);
+			if (values.some((v) => reads(scope, v))) {
+				for (const v of values) checkNames(scope, v);
+				const code = tidy(['""', ...values.flatMap((v) => [' + ((', ...rewrite(scope, v), ') ? "1" : "0")'])]);
+				bound[rendered.attribute] = { code, initial: String(evaluate(scope, code)), added: true };
+			}
+		}
 		const kids = (el.children as N[]).filter((c) => !(c.type === 'JSXText' && !jsxTextValue(c.value)));
 		const stateInside = kids.some((c) => (c.type === 'JSXExpressionContainer' ? reads(scope, c.expression) : c.type !== 'JSXText' && jsxReads(scope, c)));
+		if (tag.part && !host && wrappedPart(tag.part.library, tag.part.export)) {
+			if (stateInside || Object.keys(bound).length || Object.keys(events).length) throw new Refused(`its state reaches <${name}>, whose element is inside markup its library renders around it`);
+			return { kind: 'opaque' };
+		}
 		if (tag.part && !host && followsAny(tag.part.library, tag.part.export)) {
 			// A Root that renders no element: its content is a layer, what the page shows of it the wrapper's own.
 			if (stateInside) throw new Refused(`its state reaches inside <${name}>, whose content is a layer convert does not search yet`);
@@ -645,7 +956,8 @@ export class StateComponents {
 		for (const pair of controlled.pairs) pair.node = node;
 		const passes = host ? true : await this.composer.passesChildren(mod, el);
 		if (!passes && !stateInside) return node;
-		const children = await this.nodes(scope, el.children as N[]);
+		const children: StateNode[] = [];
+		for (const c of el.children as N[]) children.push(...(portRendered.has(c) ? [{ kind: 'opaque' as const }] : await this.nodes(scope, [c])));
 		const texts = children.filter((c): c is Extract<StateNode, { kind: 'text' }> => c.kind === 'text');
 		if (texts.length === children.length && texts.some((c) => c.bound)) {
 			node.text = { code: tidy(texts.flatMap((c, i) => [...(i ? [' + '] : texts.length > 1 ? ['"" + '] : []), ...(c.bound ? (texts.length > 1 ? ['(', ...c.bound.code, ')'] : c.bound.code) : [JSON.stringify(c.value)])])), initial: texts.map((c) => c.bound?.initial ?? c.value).join('') };
@@ -682,17 +994,34 @@ export class StateComponents {
 		const { part, component } = await this.composer.tag(scope.mod, opening.name);
 		if (!part || component) return undefined;
 		const name = tagName(opening.name);
+		if (rendersChildren(part.library, part.export)) {
+			const values = (opening.attributes as N[]).map((a) => (a.type === 'JSXSpreadAttribute' ? a.argument : a.value?.type === 'JSXExpressionContainer' ? a.value.expression : undefined));
+			if (values.some((v) => v && reads(scope, v))) throw new Refused(`passes its state to <${name}>, which renders no element of its own`);
+			return this.nodes(scope, el.children as N[]);
+		}
 		const given = new Map<string, { props: string[]; bound: Record<string, BoundAttribute> }>();
+		let other = false;
 		for (const a of opening.attributes as N[]) {
-			if (a.type !== 'JSXAttribute' || a.name.type !== 'JSXIdentifier') continue;
+			if (a.type !== 'JSXAttribute' || a.name.type !== 'JSXIdentifier') {
+				other ||= a.type === 'JSXSpreadAttribute' && reads(scope, a.argument);
+				continue;
+			}
 			const expr = a.value?.type === 'JSXExpressionContainer' ? unwrap(a.value.expression) : undefined;
 			const config = configAttribute(part.library, part.export, a.name.name);
-			if (!config?.on || !expr || !reads(scope, expr)) continue;
+			if (!config?.on || !expr || !reads(scope, expr)) {
+				other ||= Boolean(expr && reads(scope, expr));
+				continue;
+			}
 			const at = given.get(config.on) ?? given.set(config.on, { props: [], bound: {} }).get(config.on)!;
 			at.props.push(a.name.name);
 			at.bound[config.attribute] = configBound(scope, config.attribute, expr);
 		}
-		if (!given.size) return undefined;
+		const readsState = (c: N) => (c.type === 'JSXExpressionContainer' ? reads(scope, c.expression) : c.type === 'JSXElement' && jsxReads(scope, c));
+		// A Root a port follows, whose state reaches its Portal: what the Portal holds is the layer its trigger opens.
+		const portals = new Set<N>();
+		for (const c of el.children as N[]) if (c.type === 'JSXElement' && readsState(c) && (await this.composer.tag(scope.mod, c.openingElement.name)).part?.export === `${part.export.split('.')[0]}.Portal`) portals.add(c);
+		const layered = !other && followsAny(part.library, part.export) && portals.size > 0;
+		if (!given.size && !layered) return undefined;
 		const out: StateNode[] = [];
 		for (const c of el.children as N[]) {
 			if (c.type === 'JSXText' && !jsxTextValue(c.value)) continue;
@@ -701,7 +1030,9 @@ export class StateComponents {
 			if (placed) {
 				out.push(await this.element(scope, c, placed.bound));
 				given.delete(child!.export);
-			} else if (c.type === 'JSXExpressionContainer' ? reads(scope, c.expression) : jsxReads(scope, c)) throw new Refused(`its state reaches <${name}>'s children, which convert cannot find on the page`);
+			} else if (layered && child?.library === part.library && child.export === `${part.export.split('.')[0]}.Trigger`) out.push(await this.element(scope, c));
+			else if (layered && portals.has(c)) out.push({ kind: 'layer', nodes: await this.nodes(scope, c.children as N[]) });
+			else if (readsState(c)) throw new Refused(`its state reaches <${name}>'s children, which convert cannot find on the page`);
 			else out.push({ kind: 'opaque' });
 		}
 		const [unplaced] = given;
@@ -741,9 +1072,11 @@ export class StateComponents {
 	}
 
 	/** A handler that reads or sets state: its setter calls as assignments, the component functions it calls inside it. */
-	private async handler(scope: Scope, expr: N): Promise<StateCode> {
+	private async handler(scope: Scope, expr: N, event?: string, after: readonly StateCode[] = []): Promise<StateCode> {
 		const fn = expr.type === 'Identifier' ? scope.locals.get(expr.name)?.fn : isFunction(expr) ? expr : undefined;
 		if (!fn && expr.type !== 'Identifier') throw new Refused('gives a handler that is computed');
+		// A submit or reset fires at the form itself: its target is the element a deferred handler finds no currentTarget for.
+		const swap = fn && (event === 'onSubmit' || event === 'onReset') ? currentTargetReads(fn) : new Map<N, string>();
 		if (!fn && !scope.setters.has(expr.name) && !scope.dispatchers.has(expr.name)) throw new Refused(`gives the handler ${expr.name}, which it does not declare`);
 		const declarations: StateCode[] = [];
 		const module = new Set<string>();
@@ -759,7 +1092,7 @@ export class StateComponents {
 				if (scope.kept.has(name)) throw new Refused(`its handler reads ${name}, a value its hook gives`);
 				if (local?.fn) {
 					need(local.fn);
-					declarations.push(local.fn.type === 'FunctionDeclaration' ? rewrite(scope, local.fn) : tidy([`const ${name} = `, ...rewrite(scope, local.fn), ';']));
+					declarations.push(local.fn.type === 'FunctionDeclaration' ? rewrite(scope, local.fn, undefined, swap) : tidy([`const ${name} = `, ...rewrite(scope, local.fn, undefined, swap), ';']));
 				} else if (local && 'value' in local) continue;
 				else if (local) {
 					if (reads(scope, local.node.init)) continue;
@@ -773,9 +1106,11 @@ export class StateComponents {
 		const calls = Object.entries(carried.calls);
 		if (calls.length) throw new Refused(`its handler calls ${calls.map(([, c]) => `${c.from}'s ${c.imported}`).join(', ')}, which a state handler does not port yet`);
 		const cancels = fn && fn.params.length ? cancelOf(fn) : undefined;
-		const own = expr.type === 'Identifier' && scope.locals.get(expr.name)?.fn ? [expr.name] : rewrite(scope, expr);
-		if (!declarations.length && !carried.declarations.length && !cancels) return own;
-		return tidy(['(mmEvent) => {', ...(cancels ? [' mmEvent.preventDefault();'] : []), '\n', ...carried.declarations.map((d) => `${d}\n`), ...declarations.flatMap((d) => [...d, '\n']), 'return (', ...own, ')(mmEvent);\n}']);
+		const own = expr.type === 'Identifier' && scope.locals.get(expr.name)?.fn ? [expr.name] : rewrite(scope, expr, undefined, swap);
+		if (!declarations.length && !carried.declarations.length && !cancels && !after.length) return own;
+		// What runs after the handler (a library callback) follows its call, whatever the handler gives back.
+		const call = after.length ? ['const mmOwn = (', ...own, ')(mmEvent);\n', ...after.flatMap((c) => [...c, '\n']), 'return mmOwn;\n'] : ['return (', ...own, ')(mmEvent);\n'];
+		return tidy(['(mmEvent) => {', ...(cancels ? [' mmEvent.preventDefault();'] : []), '\n', ...carried.declarations.map((d) => `${d}\n`), ...declarations.flatMap((d) => [...d, '\n']), ...call, '}']);
 	}
 
 	/** An arm or a row the page does not show at load, as tsrx written from the source: host elements, text and state. */
@@ -828,7 +1163,7 @@ export class StateComponents {
 				if (/^on[A-Z]/.test(prop)) {
 					if (!expr) continue;
 					if (allowed.size && [...freeNames(expr)].some((x) => allowed.has(x))) throw new Refused(`a row's handler reads the row, which convert does not port yet`);
-					out.push(` ${prop === 'onChange' && TEXT_INPUT.test(name) ? 'onInput' : prop === 'onDoubleClick' ? 'onDblClick' : prop}={`, ...(await this.handler(scope, expr)), '}');
+					out.push(` ${prop === 'onChange' && TEXT_INPUT.test(name) ? 'onInput' : prop === 'onDoubleClick' ? 'onDblClick' : prop}={`, ...(await this.handler(scope, expr, prop)), '}');
 					continue;
 				}
 				if (prop === 'style' && expr) throw new Refused(`gives a <${name}> the page shows nothing of at load a style object`);
@@ -852,6 +1187,19 @@ export class StateComponents {
 		await emit(node);
 		return tidy(out);
 	}
+}
+
+/** The `currentTarget` names of a handler's reads of its event's currentTarget, each to be read as `target`. */
+function currentTargetReads(fn: N): Map<N, string> {
+	const out = new Map<N, string>();
+	const param = (fn.params as N[])[0];
+	if (param?.type !== 'Identifier') return out;
+	walk(fn.body, (n, ancestors) => {
+		if (n.type !== 'MemberExpression' || n.computed || n.object.type !== 'Identifier' || n.object.name !== param.name || n.property.name !== 'currentTarget') return;
+		if (ancestors.some((a) => a !== fn && isFunction(a) && (a.params as N[]).some((p) => patternNames(p).includes(param.name)))) return;
+		out.set(n.property, 'target');
+	});
+	return out;
 }
 
 /** `on ? Menu.Portal : React.Fragment`: a tag state picks between a library's Portal and React's Fragment. */
@@ -922,11 +1270,17 @@ function renumbered(node: StateNode, code: (c: StateCode) => StateCode): StateNo
 			return node.bound ? { ...node, bound: bound(node.bound) } : node;
 		case 'opaque':
 			return node;
+		case 'layer':
+			return { ...node, nodes: each(node.nodes) };
 		case 'if':
 			return { ...node, test: code(node.test), then: each(node.then), else: each(node.else), ...(node.markup ? { markup: code(node.markup) } : {}) };
 		case 'for':
-			return { ...node, list: code(node.list), key: code(node.key), markup: code(node.markup) };
+			return { ...node, list: code(node.list), key: code(node.key), ...(node.markup ? { markup: code(node.markup) } : {}), ...(node.row ? { row: renumberedRow(node.row, code) } : {}) };
 	}
+}
+
+function renumberedRow(row: RowShape, code: (c: StateCode) => StateCode): RowShape {
+	return { attrs: Object.fromEntries(Object.entries(row.attrs).map(([k, c]) => [k, code(c)])), ...(row.text ? { text: code(row.text) } : {}), children: row.children.map((c) => renumberedRow(c, code)) };
 }
 
 function jsxReads(scope: Scope, n: N): boolean {
@@ -936,6 +1290,27 @@ function jsxReads(scope: Scope, n: N): boolean {
 		if (x.type === 'JSXExpressionContainer' && x.expression.type !== 'JSXEmptyExpression' && reads(scope, x.expression)) hit = true;
 	});
 	return hit;
+}
+
+/** A row function's element and the consts it declares before returning it (`(_, i) => { const n = i + 1; return <li … /> }`). */
+function rowOf(fn: N): { body: N; consts: N[] } | undefined {
+	if (fn.body.type !== 'BlockStatement') {
+		const body = unwrap(fn.body);
+		return body?.type === 'JSXElement' ? { body, consts: [] } : undefined;
+	}
+	const statements = fn.body.body as N[];
+	const last = statements.at(-1);
+	const body = last?.type === 'ReturnStatement' ? unwrap(last.argument) : undefined;
+	if (body?.type !== 'JSXElement') return undefined;
+	const consts: N[] = [];
+	for (const st of statements.slice(0, -1)) {
+		if (st.type !== 'VariableDeclaration' || st.kind !== 'const') return undefined;
+		for (const d of st.declarations as N[]) {
+			if (d.id.type !== 'Identifier' || !d.init || isFunction(unwrap(d.init))) return undefined;
+			consts.push(d);
+		}
+	}
+	return { body, consts };
 }
 
 /** `list.map((item) => <li … />)`: the list and the row function. */

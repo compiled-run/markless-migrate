@@ -422,7 +422,8 @@ export class CheckablePlan {
 }
 
 /**
- * States the site declares (declared-states.ts) on Markless state: a state() per declared state, set by the `mmstate`
+ * States the site declares (declared-states.ts) on Markless state: a state() per declared state (a storage() cell for one the
+ * old page keeps in the browser, and both for one it keeps in part, each element on the one that matches it), set by the `mmstate`
  * event a part dispatches inside the page root (`detail: { name, on }`). What the state changed on an element is bound
  * to it as a toggle's dependent is, and what it added at the end of the body is written after the page root, shown in it.
  */
@@ -481,8 +482,8 @@ export class DeclaredStatePlan {
 	}
 	private readonly named = new Map<string, Map<string, string>>();
 
-	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number, viewport?: string) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined, inserted: (html: string) => string = emit, holders: readonly { readonly sig: string; readonly nth: number; readonly viewport?: string | undefined }[] = [], shared: (el: Element, before: Node | null, html: string, when: string) => boolean = () => false): number {
-		const named: { name: string; v: string; sets: string[]; kept: boolean }[] = [];
+	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number, viewport?: string) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined, inserted: (html: string, viewport?: string) => string = emit, holders: readonly { readonly sig: string; readonly nth: number; readonly viewport?: string | undefined }[] = [], shared: (el: Element, before: Node | null, html: string, when: string) => boolean = () => false): number {
+		const named: { name: string; v: string; sets: string[]; kept: boolean; stored?: string }[] = [];
 		const value = (x: string | undefined) => (x === undefined ? 'undefined' : lit(x));
 		const declare: string[] = [];
 		const vars = this.names(route, states);
@@ -501,8 +502,12 @@ export class DeclaredStatePlan {
 			}
 			const v = vars.get(captured.name)!;
 			const kept = captured.saved === true && this.canStore;
-			if (kept) (this.stored.get(route) ?? this.stored.set(route, []).get(route)!).push(captured.name);
+			// Kept in part: what a reload restores answers to a storage() cell (`stored`), the rest to the plain state(false) `v`.
+			const partly = !kept && this.canStore && captured.savedDependents?.length ? new Set(captured.savedDependents) : undefined;
+			const stored = partly ? `${v}k` : undefined;
+			if (kept || stored) (this.stored.get(route) ?? this.stored.set(route, []).get(route)!).push(captured.name);
 			declare.push(kept ? `let ${v} = storage(${lit(storedKey(captured.name))}, '');` : `let ${v} = state(false);`);
+			if (stored) declare.push(`let ${stored} = storage(${lit(storedKey(captured.name))}, '');`);
 			for (const line of captured.valueNotes ?? []) this.notes.push(`${route}: ${line}`);
 			// Values the pointer placed are state of their own, set by the event that turns the state on, before it renders.
 			const values = captured.values ?? [];
@@ -513,11 +518,14 @@ export class DeclaredStatePlan {
 				return set;
 			});
 			if (values.length) this.notes.push(`${route}: declared state "${captured.name}" takes ${values.map((x) => `${x.name} (${x.value} as captured)`).join(', ')} from the part's mmstate values`);
-			named.push({ name: captured.name, v, sets, kept });
+			named.push({ name: captured.name, v, sets, kept, ...(stored ? { stored } : {}) });
 			const { state, ownStyle } = values.length ? markValues(captured, values, valueVars) : { state: captured, ownStyle: new Map<number, string>() };
-			const when = (s: string) => (s === 'on' ? v : `!${v}`);
 			for (const [k, d] of state.dependents.entries()) {
 				if (d.inside || d.inLayer) continue;
+				const own = stored && partly!.has(k);
+				const dv = own ? stored : v;
+				const dKept = kept || !!own;
+				const when = (s: string) => (s === 'on' ? dv : `!${dv}`);
 				const el = locate(d.sig, d.nth, state.viewport);
 				if (!el) {
 					this.notes.push(`${route}: "${state.name}" changed ${d.sig}#${d.nth}, which is not on the converted page`);
@@ -532,17 +540,17 @@ export class DeclaredStatePlan {
 						this.notes.push(`${route}: "${state.name}" sets ${a} on ${d.sig}#${d.nth}, which another state already binds`);
 						continue;
 					}
-					const own = attrArms.get(el) ?? attrArms.set(el, new Map()).get(el)!;
-					const arm = own.get(a) ?? own.set(a, { base: off.attrs[a], arms: [] }).get(a)!;
-					arm.arms.push([v, (a === 'style' ? ownStyle.get(k) : undefined) ?? value(on.attrs[a])]);
+					const arms = attrArms.get(el) ?? attrArms.set(el, new Map()).get(el)!;
+					const arm = arms.get(a) ?? arms.set(a, { base: off.attrs[a], arms: [] }).get(a)!;
+					arm.arms.push([dv, (a === 'style' ? ownStyle.get(k) : undefined) ?? value(on.attrs[a])]);
 				}
 				const held = d.loaded ? heldContent(el, d.loaded, entries, when) : undefined;
 				if (held && held !== 'text') {
 					for (const [kid, test] of held.kids) {
 						touch(kid, { declare, when: test });
-						if (kept && test === when('off')) (unless.get(kid) ?? unless.set(kid, []).get(kid)!).push(state.name);
+						if (dKept && test === when('off')) (unless.get(kid) ?? unless.set(kid, []).get(kid)!).push(state.name);
 					}
-					for (const r of held.runs) if (!shared(el, r.before, r.html, r.when)) this.runs.add(el, r.before, r.html, r.when, inserted);
+					for (const r of held.runs) if (!shared(el, r.before, r.html, r.when)) this.runs.add(el, r.before, r.html, r.when, (html) => inserted(html, state.viewport));
 					touch(el, { declare });
 				} else if (d.loaded && held === undefined) {
 					this.notes.push(`${route}: "${state.name}" changes the children of ${d.sig}#${d.nth}, which the converted page holds otherwise`);
@@ -552,7 +560,7 @@ export class DeclaredStatePlan {
 						continue;
 					}
 					const arm = innerArms.get(el) ?? innerArms.set(el, { base: off.inner, arms: [] }).get(el)!;
-					arm.arms.push([v, on.inner]);
+					arm.arms.push([dv, on.inner]);
 				}
 			}
 			for (const html of state.layers) (this.layers.get(route) ?? this.layers.set(route, []).get(route)!).push({ when: v, html });
@@ -571,11 +579,13 @@ export class DeclaredStatePlan {
 		// Names are unique across declarations and variants, so a declaration's name keys its variants as a plain state's keys it.
 		// A state with pointer values sets them first, then turns on (or stays as it is when the event gives no `on`).
 		const sets = new Map<string, { variants: boolean; arms: string[] }>();
-		for (const { name, v, sets: values, kept } of named) {
+		for (const { name, v, sets: values, kept, stored } of named) {
 			const of = variantOf.get(name);
 			const at = of?.of ?? name;
 			const turn = of ? `on && variant === ${of.key === undefined ? 'undefined' : lit(of.key)}` : kept ? "on ? '1' : ''" : 'on';
-			const arm = values.length ? `if (values) { ${values.join(' ')} } ${v} = on === undefined ? ${v} : ${turn};` : `${v} = ${turn};`;
+			// Kept in part: the storage() cell and the plain state turn on and off together.
+			const assign = stored ? `{ ${stored} = on ? '1' : ''; ${v} = on; }` : `${v} = ${turn};`;
+			const arm = values.length ? (stored ? `if (values) { ${values.join(' ')} } if (on !== undefined) ${assign}` : `if (values) { ${values.join(' ')} } ${v} = on === undefined ? ${v} : ${turn};`) : assign;
 			(sets.get(at) ?? sets.set(at, { variants: of !== undefined, arms: [] }).get(at)!).arms.push(arm);
 		}
 		const set = ([name, { variants, arms }]: [string, { variants: boolean; arms: string[] }]) => (variants || arms[0]!.startsWith('if ') ? `if (name === ${lit(name)}) { ${arms.join(' ')} }` : `if (name === ${lit(name)}) ${arms[0]}`);
