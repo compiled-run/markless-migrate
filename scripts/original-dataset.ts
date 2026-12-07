@@ -8,7 +8,7 @@
 //   node scripts/original-dataset.ts name <dir>
 //       the dataset's asset prefix: dataset-<producer versions>-<conditions>
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -68,6 +68,22 @@ if (command === 'name') {
 	gh('release', 'upload', values.tag, join(stage, `${name}-manifest.json`));
 	rmSync(stage, { recursive: true, force: true });
 	process.stdout.write(`published ${name} to ${values.tag}: ${assets.length} assets and its manifest\n`);
+} else if (command === 'held') {
+	// Every route a dataset of this checker's producer versions holds, from the manifests alone: what a check reads, not observes.
+	if (!values.tag || !values.out) throw new Error('held --tag <the original release> --out <routes.json>');
+	const lock = await readLock();
+	const wanted = digest(TABLES.map((t) => lock.producers[t].version)).slice(0, 8);
+	const stage = join(tmpdir(), `original-held-${process.pid}`);
+	mkdirSync(stage, { recursive: true });
+	const names = gh('release', 'view', values.tag, '--json', 'assets', '--jq', '.assets[].name').split('\n').filter((n) => n.startsWith(`dataset-${wanted}-`) && n.endsWith('-manifest.json'));
+	const routes = new Set<string>();
+	for (const n of names) {
+		gh('release', 'download', values.tag, '-p', n, '-D', stage, '--clobber');
+		for (const r of (JSON.parse(readFileSync(join(stage, n), 'utf8')) as Manifest).routes) routes.add(r);
+	}
+	rmSync(stage, { recursive: true, force: true });
+	writeFileSync(resolve(values.out), `${JSON.stringify({ routes: [...routes] })}\n`);
+	process.stdout.write(`${routes.size} routes held by ${names.length} dataset(s) of producer versions ${wanted} in ${values.tag}\n`);
 } else if (command === 'download') {
 	if (!values.tag || !values.targets || !values.out) throw new Error('download --tag <the original release> --targets <file> --out <dir> [--name <dataset>]');
 	const lock = await readLock();
@@ -125,6 +141,6 @@ if (command === 'name') {
 	rmSync(stage, { recursive: true, force: true });
 	process.stdout.write(`downloaded ${chosen.map((c) => c.name).join(' + ')}: ${got.length} of the ${routes.length} routes asked for\n`);
 } else {
-	process.stderr.write('usage: original-dataset.ts upload <dir> --tag <tag> | download --tag <tag> --targets <file> --out <dir> [--name <dataset>] | name <dir>\n');
+	process.stderr.write('usage: original-dataset.ts upload <dir> --tag <tag> | held --tag <tag> --out <routes.json> | download --tag <tag> --targets <file> --out <dir> [--name <dataset>] | name <dir>\n');
 	process.exit(2);
 }

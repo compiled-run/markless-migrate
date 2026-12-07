@@ -151,8 +151,8 @@ jobs:
         run: node scripts/full-site-gate.ts wait
 
   plan:
-    needs: gate
-    if: ${{ !cancelled() && (needs.gate.result == 'success' || needs.gate.result == 'skipped') }}
+    needs: [gate, original]
+    if: ${{ !cancelled() && (needs.gate.result == 'success' || needs.gate.result == 'skipped') && needs.original.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -222,6 +222,13 @@ jobs:
           done
       # A route the last check says takes longer than a route may (--timeout) is checked in parts: one job explores it, its
       # journeys are replayed in slices by others, and a last job joins them by journey index and checks the rest.
+      # A route the original's dataset holds is not sliced: a sliced check observes the original live.
+      - name: The routes the original's dataset holds
+        if: inputs.dataset == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ needs.original.outputs.id }}
+        run: node scripts/original-dataset.ts held --tag "original-$SITE-${ID:0:12}" --out "$RUNNER_TEMP/held.json"
       - id: split
         env:
           TIMEOUT: ${{ inputs.timeout }}
@@ -230,7 +237,7 @@ jobs:
           over="${TIMEOUT:-$(node --input-type=module -e "import('./src/check/ci-settings.ts').then((m) => console.log(m.SHARD_CHECK.timeoutSeconds))")}"
           # shellcheck disable=SC2046
           # --fit is the Check step's timeout-minutes (320) in seconds: more shards than asked when the routes' times would not fit.
-          matrix=$(node scripts/check-shards.ts split "${{ inputs.only-artifact != '' && format('{0}/only/targets.json', runner.temp) || env.TARGETS }}" "$SHARDS" shards $(for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/$d/report.json" ] || echo "$RUNNER_TEMP/earlier/$d/report.json"; done) --slice-over "$over" --fit 19200)
+          matrix=$(node scripts/check-shards.ts split "${{ inputs.only-artifact != '' && format('{0}/only/targets.json', runner.temp) || env.TARGETS }}" "$SHARDS" shards $(for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/$d/report.json" ] || echo "$RUNNER_TEMP/earlier/$d/report.json"; done) --slice-over "$over" --fit 19200 $([ ! -f "$RUNNER_TEMP/held.json" ] || echo --held "$RUNNER_TEMP/held.json"))
           {
             echo "matrix=$matrix"
             echo "sliced=$(node -p "JSON.stringify(require('./shards/sliced.json').map((r) => r.shard))")"

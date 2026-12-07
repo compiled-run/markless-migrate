@@ -279,6 +279,8 @@ test('a route the earlier run says takes longer than its timeout, or that stoppe
 	assert.deepEqual([near.kept.routes, near.sliced.map((r) => [r.route, r.slices])], [['/far'], [['/near', 2]]], 'a route that finished just under its timeout is sliced: on a slower runner it would stop');
 	assert.deepEqual(kept.endpoints, ['/x']);
 	assert.deepEqual(sliced, [{ shard: SLICED_SHARD + 1, route: '/b', slices: 2 }, { shard: SLICED_SHARD + 2, route: '/c', slices: 3 }, { shard: SLICED_SHARD + 3, route: '/d', slices: MAX_SLICES }]);
+	const held = sliceLong({ routes: ['/a', '/b', '/c', '/d', '/e'] }, estimates, 7_200_000, new Set(['/c']));
+	assert.deepEqual([held.kept.routes, held.sliced.map((r) => r.route)], [['/a', '/c', '/e'], ['/b', '/d']], "a long route the original's dataset holds is checked whole, reading the dataset, not sliced to observe the original live");
 });
 
 test('a written report reads back as it was, and a report.json written whole still reads', async () => {
