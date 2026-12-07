@@ -94,8 +94,13 @@ test("a check reading the original's dataset finds what a check observing the or
 		const found = normalized(bug.failures);
 		assert.ok(found.some((f) => f.includes('computed style in :hover on .save') && f.includes('background-color')), found.join('\n'));
 		assert.ok(found.some((f) => f.includes('in viewport width 700px')), found.join('\n'));
-		const missing = await runCheck({ ...options, routes: ['/nowhere-in-the-dataset'], browser, original });
-		assert.equal(missing.routes[0]!.infrastructure?.cause, 'not in the original dataset', 'a route the dataset lacks is not checked, never observed live instead');
+		// A route the dataset lacks is observed live on the old side, and listed so a later production records it.
+		const missed: string[] = [];
+		const beforeMissing = opened.get(oldOrigin)!.length;
+		const missing = await runCheck({ ...options, routes: ['/nowhere-in-the-dataset'], browser, original, onDatasetMiss: (route) => void missed.push(route) });
+		assert.deepEqual(missed, ['/nowhere-in-the-dataset'], 'a route the dataset lacks is listed for a later production');
+		assert.notEqual(missing.routes[0]!.infrastructure?.cause, 'not in the original dataset', 'a route the dataset lacks is checked, not refused');
+		assert.ok(opened.get(oldOrigin)!.slice(beforeMissing).includes('/nowhere-in-the-dataset'), 'a route the dataset lacks is observed live on the old side');
 	} finally {
 		await browser.close();
 		await rm(dir, { recursive: true, force: true });

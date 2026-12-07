@@ -41,13 +41,24 @@ async function serve(html: string): Promise<string> {
 
 test('a busy CPU slows a page down: a loop takes longer in it than on an idle machine', async (t) => {
 	const p = await browsers.chromium!.newPage();
-	// Long enough that a scheduler's time slice is a small part of it.
-	const loop = () => p.evaluate(() => { const t = performance.now(); let x = 0; for (let i = 0; i < 2e8; i++) x += i; return performance.now() - t; });
-	const idle = Math.min(await loop(), await loop());
-	const busy = await busyCpu(() => loop());
+	// Long enough that a scheduler's time slice, and its moving of the spinners between CPUs, is a small part of it.
+	const loop = () => p.evaluate(() => { const t = performance.now(); let x = 0; for (let i = 0; i < 4e8; i++) x += i; return performance.now() - t; });
+	// Compiled at its fastest tier before anything is timed.
+	await loop();
+	// Idle and busy taken in turns, three of each, and their medians compared: a shared runner's speed drifts over seconds (CPU
+	// steal), and one short sample can land where the spinners left a CPU lighter for a moment. CI runs 47624894462 (idle
+	// 237.6 ms, busy 303.6 ms) and 47668976995 (idle 132.1 ms, busy 185.2 ms) had one busy sample after two idle ones.
+	const idles: number[] = [];
+	const busies: number[] = [];
+	for (let round = 0; round < 3; round++) {
+		idles.push(await loop());
+		busies.push(await busyCpu(() => loop()));
+	}
 	await p.close();
+	const median = (xs: readonly number[]) => [...xs].sort((a, b) => a - b)[1]!;
+	const [idle, busy] = [median(idles), median(busies)];
 	const autogroup = await readFile('/proc/sys/kernel/sched_autogroup_enabled', 'utf8').catch(() => 'n/a');
-	t.diagnostic(`idle ${idle} ms, busy ${busy} ms (${(busy / idle).toFixed(2)}x); sched_autogroup_enabled ${autogroup.trim()}`);
+	t.diagnostic(`idle ${idles.join(', ')} ms, busy ${busies.join(', ')} ms; medians ${idle} and ${busy} ms (${(busy / idle).toFixed(2)}x); sched_autogroup_enabled ${autogroup.trim()}`);
 	assert.ok(busy > idle * 1.5, `idle ${idle} ms, busy ${busy} ms`);
 });
 

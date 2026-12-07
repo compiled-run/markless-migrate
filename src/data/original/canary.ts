@@ -102,6 +102,19 @@ export function families(value: unknown): Map<string, string> {
 	return new Map([...hashes].map(([f, h]) => [f, h.digest('base64')]));
 }
 
+/**
+ * The canary's productions: two of each side, so what differs between a side's own runs is named as nondeterministic. Each is
+ * a job of its own on CI (datasets.yml's matrix is this list): one production of the canary's routes takes 25 to 28 minutes on
+ * a runner, so two or more in one job do not fit its 60 minutes. `dir` is where a production is kept under a root.
+ */
+export const CANARY_RUNS: readonly { readonly side: 'base' | 'head'; readonly run: 1 | 2 }[] = [
+	{ side: 'base', run: 1 },
+	{ side: 'base', run: 2 },
+	{ side: 'head', run: 1 },
+	{ side: 'head', run: 2 },
+];
+export const canaryDir = (r: (typeof CANARY_RUNS)[number]): string => `canary-${r.side}-${r.run}`;
+
 export interface CanaryResult {
 	/** Field families that differ between two runs of the same code: the producer is not deterministic there, so no change in them can be told from noise. */
 	readonly nondeterministic: readonly { readonly table: string; readonly family: string; readonly side: 'base' | 'head'; readonly rows: number }[];

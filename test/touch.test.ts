@@ -25,7 +25,8 @@ test('a control that answers a mouse click but not a finger tap is red on the ph
 	try {
 		const route = (await runCheck({ oldOrigin: old.origin, newOrigin: next.origin, routes: ['/'], viewports: [{ name: 'desktop', width: 1280, height: 800, isMobile: false }], browser, touch: { profiles: ['android'] } })).routes[0]!;
 		const taps = route.failures.filter((f) => f.check.startsWith('tap '));
-		assert.deepEqual(taps.map((f) => `${f.check} (${f.viewport}): ${f.actual}`), ['tap button "Show details" on an Android phone (Chromium) (android): nothing changes: button "Show details" answers a mouse click but not a tap']);
+		assert.deepEqual(taps.map((f) => `${f.check} (${f.viewport}): ${f.actual.split('; in turn')[0]}`), ['tap button "Show details" on an Android phone (Chromium) (android): nothing changes: button "Show details" answers a mouse click but not a tap']);
+		assert.match(taps[0]!.actual, /in turn under the same load, the old page answered 5 of 5 taps, the new page 0 of 5 \(p = 0\.004\)/);
 		assert.equal(route.failures.filter((f) => f.dimension === 'behaviour' && !f.check.startsWith('tap ')).length, 0, 'the desktop click answers alike on both sides');
 	} finally {
 		await browser.close();
@@ -51,4 +52,21 @@ test('tappedControls: a journey of clicks the old page answered on the desktop i
 	const result = (added: string[]): StepResult => ({ url: '/', added, removed: [], requests: [], errors: [], announcements: [], focus: 'body', navigated: false });
 	const journey = (name: string, added: string[]): RecordedJourney => ({ name, steps: [{ action: 'click', target: { role: 'button', name, nth: 0 } }], expected: [result(added)] });
 	assert.deepEqual(tappedControls([journey('Open', ['- dialog "Hi"']), journey('Idle', [])]).map((t) => t[0]!.name), ['Open']);
+});
+
+test('a tap the port missed once on a busy machine, answering it in the rounds taken in turn, is no row; one it misses in every round is', () => {
+	const tap = (added: string[]): Tap => ({ url: '/', navigated: false, added, removed: [] });
+	const target = { role: 'button', name: 'Menu', nth: 0 };
+	const shown = tap(['- dialog: Menu']);
+	const control = (news: Tap[]) => ({ targets: [target], old: news.map(() => [shown]), new: [news[0]!], news: news.slice(1).map((n) => [n]) });
+	const once = { profiles: [{ profile: 'iphone' as const, controls: [control([tap([]), shown, shown, shown, shown])] }] };
+	assert.deepEqual(judgeTouch('/', once), []);
+	const twice = { profiles: [{ profile: 'iphone' as const, controls: [control([tap([]), tap([]), shown, shown, shown])] }] };
+	assert.deepEqual(judgeTouch('/', twice), [], 'two of five is within what chance gives');
+	const always = { profiles: [{ profile: 'iphone' as const, controls: [control([tap([]), tap([]), tap([]), tap([]), tap([])])] }] };
+	const [row] = judgeTouch('/', always);
+	assert.match(row!.actual, /^nothing changes: .*the old page answered 5 of 5 taps, the new page 0 of 5 \(p = 0\.004\)$/);
+	// The old page's own miss under the same load counts on its side.
+	const both = { profiles: [{ profile: 'iphone' as const, controls: [{ ...control([tap([]), tap([]), tap([]), shown, shown]), old: [[tap([])], [shown], [tap([])], [shown], [shown]] }] }] };
+	assert.deepEqual(judgeTouch('/', both), []);
 });

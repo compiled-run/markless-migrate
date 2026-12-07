@@ -34,6 +34,29 @@ must come back 304 or with the same status and content hash; the checker's own c
 that shape a capture must be the same too. Journeys are reused only when they made no request to an app
 and wrote nothing. `--no-cache` loads every old page again.
 
+### Reusing earlier checks (`--reuse <dir>`)
+
+With `--reuse <dir>`, a check keeps what it found in `<dir>` and the next check takes back what nothing has changed under, at two levels.
+
+A route's whole result is reused when its key is unchanged (`src/check/ship-key.ts`). The key is made of:
+- what NEW serves for the route: its HTML byte for byte; every file the build's manifest says it can load (its packs, first use and render, and its stylesheets, from `interaction-closures.json`); every other same-origin file its parsed HTML loads, by its bytes; the code hash of every module it can run; and the responses it fetched at load, fetched again;
+- OLD's HTML for the route;
+- the Markless packages the port names;
+- the check engine's code: the declaration closure of `runCheck` (`src/declaration-closure.ts`), read from the files, so a converter, parts or other command's change leaves it alone, and no git or clean checkout is needed.
+
+A route whose result is not reused is checked, and each stage of it (a row: the page load, the forced states, the journeys, the widget probes, the menus...) is answered from the row an earlier check observed while all of these are unchanged (`src/check/stage-reuse.ts`):
+- the route's served state, both sides, as above but without the checker's code;
+- the run's flags for the route: every check option except the run's own bookkeeping (`NOT_FLAGS` in `run.ts`: the route list, concurrency, report folders...), the original's dataset by its ids, the route's role, whether it is a template group's lighter member, and the layout owners the run worked out;
+- the code of that stage: its producer in `liveProducers` (`run.ts`), the local helpers it reaches, and the declaration closure of everything those reach, plus the harness every stage runs under (the browsers and side settings `runCheck` builds, the watched run `liveRouteCheck` hands the producers, `record-server.cjs`), read with the analyzer (`src/check/stage-code.ts`). A change to the menus producer changes the menus stage's key and no other;
+- the request the judge made of the stage, which the judge works out from earlier rows;
+- the page-load row: every stage after the load reads its captures, so a load observed again gives every later stage a new key.
+
+The judge always runs again from the rows, so a change to judging (any `*-compare.ts`, `route-judge.ts`) observes nothing again. The bot-wall stages and `locate` (which reads the source folders) are observed every check. A stage whose producer threw keeps no row, and a route's rows are kept only when its check ran to its end: not cut short by its deadline, the network or a bot wall, and not `--only`. Stage rows are not kept for a signed-in role, a sliced route or a check on recorded data (`--data`). The rows go to `<dir>/stages/`, their screenshots and bodies to `<dir>/stages/blobs/` by content hash. Each route checked prints `--reuse: <route>: n stage rows reused, m observed (stages)`.
+
+Known widenings, each a rerun and never a wrong reuse: the widget probes read the parts' selectors from `parts/`, so any change under `parts/` changes the probes stage's key; a pack shared by many routes changes every one of them when any member does (the page weighs it). Known gap: the route-level key does not hold the run's flags, so a route kept by a check with `--busy-cpu` is reused by one without it (the stage-level key does hold them).
+
+Why reuse rarely hit before (measured 2026-12-06): the checker's part of the key was the git trees of all of `src/` and `scripts/`, and 41 of the 44 commits on `main` from 2026-11-22 to 2026-12-06 changed them (8 changed `src/check`); every reuse cache was saved from a pull request or a branch, which no other ref's run can read (none of the last 200 pipeline runs ran on `main`); and the first whole-site run kept nothing because every shard hit its time limit (fixed by keeping each route as it finishes). The old side's cache (`src/check/cache.ts`) is keyed by every file of `src/check`, so it too starts afresh after any checker change.
+
 A live embed (an iframe or plugin from another origin, or a video) is compared by what the page
 controls of it: the element, its address (origin and path), its attributes (size, `loading`, `allow`,
 `sandbox`, `title`, `autoplay`, `controls`...), its size and its place; what plays inside it is masked
@@ -147,7 +170,11 @@ times the same ones), a fresh visitor loads the page and follows two links of ea
 nav, the header; at phone width a nav, the header and the content), each to a page not seen yet, then comes back to
 the first of them by its link: first visits and a revisit. The links are chosen by walking them on the old app first,
 as the cell's device presses: a link A on the page, a link B in the same region on A's page, and a link back to A on
-B's page, the next region starting from A. So every step is one the old app can make. Among candidates the order is a
+B's page, the next region starting from A. The walk presses each link when a measured run would: once the page is loaded,
+its network quiet and settled, and only where a press at the link's point reaches the link, not a layer over it (a dialog
+a page opens on its own a moment after loading). So every step is one the old app can make when it is timed, and the
+same links are kept on every run: walking at once, before such a layer opened, kept links the timed press could not
+reach, which then waited 20 s on both sides in every run, and which links survived that race changed from run to run. Among candidates the order is a
 hash of their address, and links are found by their resolved address, the same on every run. Each press is timed from the browser's own
 `pointerdown` (or `touchstart`) to the frame after the address has changed and the page's own content differs from
 the page pressed on: its main landmark, else the body without its header, navigation, sidebar and footer. The heading
@@ -220,8 +247,11 @@ presses is reported beside the times, with a note when it is over 1.5 times the 
 has a noise bound of its own.
 
 A run the machine stalled in (this process went a second without running a 100 ms timer) is taken again, twice at
-most; a cell still stalled is not checked. A cell stops once one side has shown no next page in two runs. The route
-stops at a 3 h deadline and reports what it has: cells it did not reach are not checked. With `--no-nav-timing` the
+most; a cell still stalled is not checked. A cell stops once one side has shown no next page in two runs. A row is not
+checked once one run of the original misses one of its presses, whatever the other runs show, so a cell stops as soon as
+every row of it is, and later runs leave out the presses after the last one a row still open reads (a press the original
+cannot make waits the full 20 s on both sides). On 20 recorded routes this gives the same row verdicts as running every
+run. The route stops at a 3 h deadline and reports what it has: cells it did not reach are not checked. With `--no-nav-timing` the
 summary says `navigation timing: not measured (--no-nav-timing)`.
 
 The summary leads with the resting mouse and touch rows, the instant press last, and counts per network the rows where
@@ -270,7 +300,7 @@ The journeys, probes and control parity run at the first viewport; a phone often
 
 ### Shortcuts the page declares
 
-Testing by hand finds a sample of what an app does. Where the original lists its own interactions in its page, check reads that list from the original's rendered page (`src/check/shortcuts.ts`) and presses each shortcut on both sides, at the first viewport. It is on by default from the command line (`--no-shortcuts` leaves it out); like probes and taps it is observed live, so a library run turns it on with `shortcuts: true`. It reads:
+Testing by hand finds a sample of what an app does. Where the original lists its own interactions in its page, check reads that list from the original's rendered page (`src/check/shortcuts.ts`) and presses each shortcut on both sides, at the first viewport. It is on by default from the command line (`--no-shortcuts` leaves it out); a library run turns it on with `shortcuts: true`. With the original's dataset (`--original`), the old half (what the old page declares, and its two presses of each shortcut) is read from the dataset's `shortcuts` table and only the new page is pressed; a dataset produced without that table, or a route whose loads are live, has the stage observed live as without a dataset. It reads:
 
 - each `aria-keyshortcuts` value (its first alternative);
 - the text of each `kbd`, with `kbd` elements next to each other joined into one shortcut (`<kbd>⌘</kbd><kbd>K</kbd>`, `Ctrl+Z`, `⇧ T`, a sequence such as `g h`).
@@ -278,6 +308,28 @@ Testing by hand finds a sample of what an app does. Where the original lists its
 It reads them from the page at load, from what each control that opens a menu or popover opens (as the menus stage finds them, up to 4), and from what each shortcut declared at load opens (up to 8): a command list or a shortcuts dialog. `⌘`, `Ctrl` and `Control` are pressed as Control or Meta, whichever the platform uses. A declaration whose text is not a key is listed as unread. Shortcuts next to a destructive control are left out.
 
 Each shortcut, at most 16, is pressed on a fresh load with nothing focused, on two old pages and one new page. Check compares what the page shows before and after, as journeys do, and where it goes. A shortcut the old page does nothing with at load, or answers differently on its two runs, is not compared and is listed with why. The row is `press ControlOrMeta+d (aria-keyshortcuts="Control+D" on menuitem "Duplicate", in what clicking button "Edit" opens)`. It is red when the new page does nothing, goes elsewhere, or shows something else. `report.json` counts the declared, unread, pressed, compared and differing shortcuts under the route's `shortcuts`.
+
+### A finger held where the original opens a context menu
+
+A right-click menu on a desktop is a held finger on a phone, and iOS fires no `contextmenu` for a held touch: a library that opens its context menu for a finger times the pointerdown itself (Radix 700 ms, Base UI 500 ms). A port that answers only `contextmenu` opens nothing for a finger, and the menus and touch stages, which tap, never see it. So, on by default from the command line (`--no-long-press` leaves it out; a library run turns it on with `longPress: true`), check (`src/check/long-press.ts`) loads the old page once at a desktop width and dispatches a right-click event on its shown elements, outermost first; each element that cancels it (as a context menu's trigger does), at most 6, is right-clicked on a fresh page, and each that then opens something (a menu, listbox, dialog or popover newly shown, read as the menus stage reads it), at most 4, is a candidate, found again by its text and place. At a phone width with touch input in Chromium (a Pixel 7's viewport and user agent), on a fresh page of each side, a finger is held still on each candidate's middle for 800 ms through the DevTools protocol and lifted, with no `contextmenu` fired for it, and what opened is read. Where the old and new holds differ, the old page is held once more. A candidate the old page opens nothing for when held, or opens something for on one of its two holds only, is not compared and is listed with why. It is red when the old page opens something and the new page opens nothing (`hold a finger on clickable "Open actions" at android`, `new: nothing opens`), or opens it without an item the old one shows. Pressing the items is left to the menus stage. Its cost: a route whose original takes no right click costs one desktop page load; each candidate adds a right click on a fresh page and two or three phone page loads with an 800 ms hold, so at most about 6 + 12 page loads a route. `report.json` counts the elements found, held, compared and differing under the route's `longPress`, with what was not compared.
+
+### Tab re-entry: leaving a widget and coming back
+
+A key that moves inside a widget or changes its view (another month, another page of rows) can leave its tab stop behind: Shift+Tab and Tab then lead somewhere else than on the original, while every journey and probe still matches. So check (`src/check/reentry.ts`, judged in `src/check/reentry-compare.ts`) drives each roving-tabindex widget the original renders, at the first viewport. It is on by default from the command line (`--no-reentry` leaves it out); like shortcuts it is observed live, so a library run turns it on with `reentry: true`.
+
+A widget is an outermost element of a composite role (grid, listbox, menu, menubar, tablist, radiogroup, toolbar, tree, treegrid), shown at load, whose own items have one `tabindex="0"` and others `tabindex="-1"`, or that holds `aria-activedescendant` on a focusable element; at most 4 a route, in page order. On a fresh page check focuses its tab stop, presses a key, then Shift+Tab, then Tab, settling after each press as the probes do, and reads where focus is after each: the focused element's role and accessible name as the journeys read it (the first line of its ARIA snapshot, with the active descendant's role and name where there is one) and the widget or landmark it sits in. The keys are the arrow of its orientation, then PageUp, or End when the old page does not answer PageUp. A key is answered when it moves focus or changes the text around the widget.
+
+Each key runs on one old page first. A key that page does not answer, a widget it cannot be driven in, or a key whose second old run ends differently is not compared and is listed with why under the route's `reentry.notCompared`. Otherwise the new page runs it too, and it is red (a11y) when focus after the Shift+Tab or after the Tab differs: `focus leaving and re-entering grid "June 2025" after PageUp`, old `after Shift+Tab, focus on button "Go to the Previous Month" (in main); after Tab, on button "Sunday, June 1st, 2025" (in grid "May 2025")`, new `... after Tab, on button "Next" (in main)`. The widget is found on the new page by its role and name, else by its place among the widgets of its role. `report.json` counts the widgets, runs, compared and differing keys under the route's `reentry`.
+
+What it costs: nothing on a route whose old accessibility tree has no composite role (the page captures already hold it). Otherwise one old load to find the widgets, and per widget three fresh loads for each key the old page answers (two old, one new) plus one for each it does not: six to seven loads for a widget that answers its arrow and one view key, at most 28 a route, two widgets at a time.
+
+### Dragging a dialog, drawer or sheet
+
+A drawer or a sheet on a phone follows the finger that drags it and closes when it is pulled toward its edge; no click or tap sees that. With this stage on (the default from the command line; `--no-layer-drag` leaves it out; a library run turns it on with `layerDrag: true`), check finds the controls of the old page that open something, as the menus stage finds them (at most 4; those that say they open a menu, listbox, tree or grid are left out), at a phone width (the route's phone viewport, or `mobile`) with touch input, motion allowed and the clock ticking (`src/check/layer-drag.ts`). Each is tapped on a fresh old page. A dialog it opens (`role=dialog`, `role=alertdialog` or `<dialog>`, at most 3 a route) is read once its animations end: its box, the edge of the view it is attached to, and a point inside it to drag from, on no control and in nothing that scrolls. It is then dragged from that point down and up, and toward its edge when that is a side (at most 3 drags), each on a fresh page: 16 finger moves a frame apart over 40% of the layer along the drag (between 60 and 240 px). Check reads where the layer's box is after the first 8 moves, as an offset from where it started, and whether it is still shown once the finger lifts and its animations end.
+
+A drag is compared only when the old layer moves more than 6 px midway. A layer the old page keeps still (a centred modal) is listed as not compared, with why, and costs nothing more. A drag that moves is run again on a fresh old page and a fresh new page, three drags at a time; when the two old runs disagree (one moves and one does not, or one closes and one stays open) it is not compared. The row is `drag dialog "Settings" down 128 px with a finger at mobile (opened by tapping button "Open drawer", attached to the bottom edge)`. It is red when the new layer does not move midway; when its offset differs from the old one's on either axis by more than 12 px, a quarter of the old offset, or 1.5 times the two old runs' spread, whichever is most; or when it closes where the old one stays open, or the other way round. `report.json` counts, under the route's `layerDrag`, the layers found, the drags made, how many were compared and differ, and why each other drag was not compared.
+
+Cost per route, at one phone width: one old load to find the openers, one old load per opener tried (at most 4), one more old load per further drag of each dialog found (at most 6), and two loads (old and new) per drag the old layer follows (at most 18). A route whose original opens no dialog pays only the first five loads; a route whose dialogs do not move pays no new load.
 
 ### Widget probes: what a library's widgets do between the clicks
 
@@ -305,7 +357,7 @@ whose content is rendered twice shows twice as many).
 | `context menu` | an element with no role that answers a right click (a React or Vue `onContextMenu`, or its own `oncontextmenu`), counted among the innermost role-less elements of its text on both pages, so a port that answers it from a delegated handler still has it | right-click it, point at an item and away, Escape, right-click again, a click outside, right-click again, choose an item, right-click again and type the first letters of its items |
 | `toggle` | a checkbox, a switch, a button with `aria-pressed` | Tab to it, Enter, Space, a click, Enter again, Tab; a click on its label (by `for`, by wrapping it, or by `aria-labelledby`), Space, Tab |
 
-What a step paints on its way to the result is compared too, on every journey step (key presses and the keyboard paths included) and every probe step (right clicks included): from just before the input until the step has settled, every element the step inserts or changes (down to the first parts with a box of their own, at least half a percent of the view, inside the view and what clips them) is read once a frame, after that frame painted, and an element already shown before the input is left out. The step is red (`painted on the way`) when the new page shows, in between, an element that is gone at the result where no old run showed one (`region "Welcome" shown at (0, 0) 1280x720 and gone at the result`: a panel shown for a few frames, under the text check's 100 ms), or an element that sits elsewhere before it settles where the old element at its place went straight there (`menu "Copy Paste" painted at (0, 0) 180x120 before it settles at (412, 318) 180x120`). An old page that paints the same on the way (an opening slide, a fade, a panel it shows for a moment too) is no difference, and the old side counts too what each element showed the moment it was put in or changed, so a frame the old run missed on a busy machine never makes the new page's own frame a difference; a view in between that the text check already judges (100 ms or more, timed again one side at a time) is left to it; a part put in again where it was, showing the same, never left the screen; a step that scrolled the window is compared for what shows and goes only. Declared states (`lib/site/states.json`) are replayed by convert only, not by check.
+What a step paints on its way to the result is compared too, on every journey step (key presses and the keyboard paths included) and every probe step (right clicks included): from just before the input until the step has settled, every element the step inserts or changes (down to the first parts with a box of their own, at least half a percent of the view, inside the view and what clips them) is read once a frame, after that frame painted, and an element already shown before the input is left out. The step is red (`painted on the way`) when the new page shows, in between, an element that is gone at the result where no old run showed one (`region "Welcome" shown at (0, 0) 1280x720 and gone at the result`: a panel shown for a few frames, under the text check's 100 ms), or an element that sits elsewhere before it settles where the old element at its place went straight there (`menu "Copy Paste" painted at (0, 0) 180x120 before it settles at (412, 318) 180x120`). An element its own animation is moving (a menu sliding and zooming in) is read where it is laid out, without that transform: how it moves is the motion check's, where it is placed is this one's. An old page that paints the same on the way (a fade, a panel it shows for a moment too) is no difference, and the old side counts too what each element showed the moment it was put in or changed, so a frame the old run missed on a busy machine never makes the new page's own frame a difference; a view in between that the text check already judges (100 ms or more, timed again one side at a time) is left to it; a part put in again where it was, showing the same, never left the screen; a step that scrolled the window is compared for what shows and goes only. Declared states (`lib/site/states.json`) are replayed by convert only, not by check.
 
 Every journey step is held to the same attributes: when each old run changes one of `data-state`,
 `data-highlighted`, `data-pressed`, `data-hovered`, `data-selected`, `data-checked`, `data-open`,
@@ -572,6 +624,44 @@ the judged report.json and report.html.
 The check workflow uploads each shard's observations as `check-observations-<shard>`: one
 `observations.tar.zst`, kept for 3 days. Unpack it into a folder and judge that folder:
 `mkdir obs && zstd -d --long=27 -c observations.tar.zst | tar -xf - -C obs`.
+
+## A whole-site check in waves, and its report so far
+
+A check of every route takes hours on the hosted runners: a route took 2000 to 3300 s on one (measured 2026-12-06), and
+612 routes on about 30 runners is many hours of wall time. Defects repeat across the routes one template builds, so
+check.yml takes a site's routes in waves, and every finished route can be read at once.
+
+**The first wave.** The layout survey's slices group every page of the site by template as each shard does (URL pattern,
+the old page's layout and the kinds of control it renders, `src/check/templates.ts`); `scripts/check-shards.ts groups`
+joins the groups from the slices' reports. `dealWaves` then orders the routes: one route of each template group, biggest
+group first (its representative, or in a run of some routes its first member among them), then every other route, the
+bigger groups' routes first. The first wave is those leading routes packed into at most as many shards as run at once
+(24 for a whole site), each shard's routes estimated within `FIRST_WAVE_SECONDS` (2400 s, an hour less the 20 minutes a
+run spends before its first Check step begins), from each route's newest time in earlier runs (a route stopped at its
+deadline scaled up to the steps it had left, a route nobody timed counted as the median). A lead estimated past that on
+its own goes first among the later shards. The later shards are dealt as before (`split`, to fit the Check step), each
+holding its routes in wave order, and the matrix lists the first wave first, so it starts first. Every route is still
+checked; only the order changes. The waves are `waves.json` in the run's `check-shards` artifact. ui.shadcn.com has 242
+template groups over its 612 pages, 55 of them of more than one page (the largest 66 and 59 pages) and 187 of one page
+(pipeline run 47436495221). Its first wave is estimated at 24 shards holding 26 routes, whose groups hold 300 of the 612
+pages. `waves`: empty takes a first wave for a check of 50 routes or more, `on` for any check, `first` checks the first
+wave alone, `off` deals the routes as they come.
+
+**Each verdict as it finishes.** Beside each shard's Check step, `.github/actions/route-stream` runs
+`scripts/route-stream.ts`, which uploads each route's result as its own artifact, `check-route-<shard>-<n>`, the moment
+the check writes it to `.migrate/check-progress` (as the report would mark it, when the check keeps that). When the shard
+ends, however it ends, `check-verdicts-<shard>` holds its routes as the merge reads them (its report, or its progress
+files when it stopped before one), and each route without a result with the stages its check finished (its profile lines).
+A route's own verdict comes before its shard's page load, navigation and shared-layout rows, which come with the shard's
+final verdicts.
+
+**The report so far.** `node scripts/check-report.ts <run id>` reads those artifacts and the jobs' states while the run
+runs, and after it ends, was cancelled or timed out, with no merge: routes done, red rows grouped by cause across routes,
+the groups holding most routes first, routes not finished (a route stopped at its time limit is listed with the stages it
+finished, never as passed), shards still running and shards waiting for a runner. `check-report.yml` prints it every 15
+minutes for every check or pipeline run in progress, and once more for a run that ended in the last 30 minutes. A route
+sharing its layout waits for its owner's verdict before taking the owner's rows, as the merge does. At the end it groups
+exactly as the merged report: the merge job checks that (`check-report.ts compare`) on every run.
 
 ## Command-line tools
 

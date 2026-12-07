@@ -1,49 +1,84 @@
-// A route's check is reused only while what it ships is unchanged: its served HTML (pack file names aside), the code hash
-// of every module it can run (the build's interaction closures, before packing), the bytes of every other file its HTML
-// names, the responses it fetched at load, OLD's HTML, and the checker's and Markless's versions. Pack hashes are left out
-// on purpose: a shared pack changes whenever any member does.
+// A route's check is reused only while what it ships is unchanged: its served HTML as served, the code hash of every module
+// it can run (the build's interaction closures), the bytes of every file the build's manifest says it can load (its packs,
+// first use and render, and its stylesheets), the bytes of every other same-origin file its HTML names, the responses it
+// fetched at load, OLD's HTML, and the check engine's and Markless's versions. Files are read from the build's facts and
+// the HTML's parsed elements, never by scanning text. A pack's bytes count: a page's weight is part of what is checked,
+// and a shared pack that grows by another route's module weighs more here too.
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { parse, type DefaultTreeAdapterMap } from 'parse5';
+import { engineKey } from './stage-code.ts';
 import type { RouteResult } from './types.ts';
 
-export interface Closures {
-	readonly routes: ReadonlyMap<string, { readonly fallback?: string; readonly modules: ReadonlyMap<string, string> }>;
+export interface ClosureRoute {
+	readonly fallback?: string;
+	readonly modules: ReadonlyMap<string, string>;
+	/** Every file the build says the route can load: its packs (first use and render) and its stylesheets, as paths from the site's root. */
+	readonly files?: readonly string[];
 }
 
-/** The Markless build's interaction-closures asset: per route page, each module any of its consumers can run, with its code hash ('' when the build had none). */
+export interface Closures {
+	readonly routes: ReadonlyMap<string, ClosureRoute>;
+}
+
+/** The Markless build's interaction-closures asset: per route page, each module any of its consumers can run, with its code hash ('' when the build had none), and the files it can load. */
 export function readClosures(source: string): Closures {
 	const parsed = JSON.parse(source) as {
 		readonly modules: readonly string[];
 		readonly moduleHashes?: readonly string[];
 		readonly closures: readonly (readonly number[])[];
-		readonly routes: readonly { readonly route: string; readonly fallback?: string; readonly consumers: readonly { readonly closure: number }[] }[];
+		readonly routes: readonly { readonly route: string; readonly fallback?: string; readonly files?: Readonly<Record<string, readonly string[]>>; readonly consumers: readonly { readonly closure: number }[] }[];
+		readonly stylesheetRoutes?: Readonly<Record<string, readonly string[]>>;
 	};
-	const routes = new Map<string, { fallback?: string; modules: Map<string, string> }>();
+	const sheets = new Map<string, string[]>();
+	for (const [sheet, routes] of Object.entries(parsed.stylesheetRoutes ?? {})) for (const route of routes) (sheets.get(route) ?? sheets.set(route, []).get(route)!).push(sheet);
+	const routes = new Map<string, ClosureRoute>();
 	for (const route of parsed.routes) {
 		const modules = new Map<string, string>();
 		for (const consumer of route.consumers) for (const index of parsed.closures[consumer.closure] ?? []) modules.set(parsed.modules[index]!, parsed.moduleHashes?.[index] ?? '');
-		routes.set(route.route, { ...(route.fallback ? { fallback: route.fallback } : {}), modules });
+		const files = [...new Set([...Object.values(route.files ?? {}).flat(), ...(sheets.get(route.route) ?? [])])].map((f) => (f.startsWith('/') ? f : `/${f}`)).sort();
+		routes.set(route.route, { ...(route.fallback ? { fallback: route.fallback } : {}), modules, ...(route.files || sheets.has(route.route) ? { files } : {}) });
 	}
 	return { routes };
 }
 
-const ROUTE_SCRIPT = /<script type="@markless\/core\/route">([^<]*)<\/script>/;
-// Content-hashed file names of packs and of the router's link table: what they hold is keyed by module instead.
-const PACK_NAMES = /(\/build\/chunk-)[\w-]+(\.js)|(\/_markless\/links\/)[\w-]+(\.js)/g;
+type Element = DefaultTreeAdapterMap['element'];
+type ParentNode = DefaultTreeAdapterMap['parentNode'];
 
-/** The served HTML with pack file names taken out. */
-export function shippedHtml(html: string): string {
-	return html.replace(PACK_NAMES, (_, a, b, c, d) => (a ? `${a}#${b}` : `${c}#${d}`));
+function elements(html: string): Element[] {
+	const out: Element[] = [];
+	const walk = (node: ParentNode) => {
+		const children = node.nodeName === 'template' ? (node as DefaultTreeAdapterMap['template']).content.childNodes : node.childNodes;
+		for (const child of children) {
+			if ('tagName' in child) {
+				out.push(child);
+				walk(child);
+			}
+		}
+	};
+	walk(parse(html));
+	return out;
+}
+
+const attr = (el: Element, name: string) => el.attrs.find((a) => a.name === name && !a.prefix)?.value;
+const text = (el: Element) => el.childNodes.map((c) => ('value' in c && c.nodeName === '#text' ? c.value : '')).join('');
+
+/** The route page the HTML's Markless route script names, read from the parsed document. */
+export function routeFile(html: string): string | undefined {
+	const script = elements(html).find((el) => el.tagName === 'script' && attr(el, 'type') === '@markless/core/route');
+	if (!script) return undefined;
+	try {
+		const file = (JSON.parse(text(script)) as { file?: unknown }).file;
+		return typeof file === 'string' ? file : undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 export function shipKey(route: string, html: string, closures: Closures | undefined, versions: Readonly<Record<string, string>>): { readonly key?: string; readonly why?: string } {
 	if (!closures) return { why: 'the build has no closures file' };
-	const script = ROUTE_SCRIPT.exec(html)?.[1];
-	let file: string | undefined;
-	try {
-		file = script ? (JSON.parse(script) as { file?: string }).file : undefined;
-	} catch {}
+	const file = routeFile(html);
 	if (!file) return { why: `${route} names no Markless route in its HTML` };
 	const entry = closures.routes.get(file);
 	if (!entry) return { why: `${file} is not in the build's closures` };
@@ -51,7 +86,7 @@ export function shipKey(route: string, html: string, closures: Closures | undefi
 	const unhashed = [...entry.modules].find(([, hash]) => !hash);
 	if (unhashed) return { why: `${unhashed[0]} has no code hash in the build's closures` };
 	const modules = [...entry.modules].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, code]) => `module ${id} ${code}\n`);
-	return { key: reuseKey(versions, [`route ${route}\n`, ...modules, shippedHtml(html)]) };
+	return { key: reuseKey(versions, [`route ${route}\n`, ...modules, html]) };
 }
 
 /** The one key scheme of every reuse entry (check's routes, the probe's old side): the versions it depends on, then its parts. */
@@ -62,34 +97,33 @@ export function reuseKey(versions: Readonly<Record<string, string>>, parts: read
 	return hash.digest('base64url');
 }
 
-export type Reused = RouteResult & { readonly reused: { readonly key: string; readonly checkedAt: string }; readonly loads?: Record<string, string> };
+export type Reused = RouteResult & { readonly reused: { readonly key: string; readonly checkedAt: string; readonly unfinished?: true }; readonly loads?: Record<string, string> };
 
 /** A kept result only when it compared the whole route: never one cut short by the network, a bot wall or `--only`. */
-export async function writeReusable(dir: string, key: string, result: RouteResult & { readonly loads?: Record<string, string> }, checkedAt: string): Promise<void> {
+export async function writeReusable(dir: string, key: string, result: RouteResult & { readonly loads?: Record<string, string> }, checkedAt: string, unfinished = false): Promise<void> {
 	if (result.infrastructure || result.blocked || result.only || result.reused) return;
 	await mkdir(dir, { recursive: true });
 	const path = join(dir, `${key}.json`);
-	await writeFile(`${path}.tmp`, JSON.stringify({ checkedAt, result }));
+	await writeFile(`${path}.tmp`, JSON.stringify({ checkedAt, result, ...(unfinished ? { unfinished } : {}) }));
 	await rename(`${path}.tmp`, path);
 }
 
 export async function readReusable(dir: string, key: string): Promise<Reused | undefined> {
 	try {
-		const { checkedAt, result } = JSON.parse(await readFile(join(dir, `${key}.json`), 'utf8')) as { checkedAt: string; result: RouteResult & { loads?: Record<string, string> } };
-		return { ...result, reused: { key, checkedAt } };
+		const { checkedAt, result, unfinished } = JSON.parse(await readFile(join(dir, `${key}.json`), 'utf8')) as { checkedAt: string; result: RouteResult & { loads?: Record<string, string> }; unfinished?: true };
+		return { ...result, reused: { key, checkedAt, ...(unfinished ? { unfinished } : {}) } };
 	} catch {
 		return undefined;
 	}
 }
 
 /**
- * What decides a key besides the route itself: this checkout's checker and converter (git tree of src/ and scripts/), and
- * the Markless packages the port names. Undefined when either is unknown, so nothing is reused.
+ * What decides a key besides the route itself: the check engine's code (the declaration closure of `runCheck`, the code
+ * every route's check and its run-level stages run, read from the files as they are, so no git and no clean checkout is
+ * needed; it used to be the git trees of all of src/ and scripts/, which every converter, parts or other command's commit
+ * changed) and the Markless packages the port names. Undefined when the packages are unknown, so nothing is reused.
  */
-export async function shipVersions(appDir: string, git: (args: string[]) => Promise<string | undefined>): Promise<Record<string, string> | undefined> {
-	const [src, scripts] = await Promise.all([git(['rev-parse', 'HEAD:src']), git(['rev-parse', 'HEAD:scripts'])]);
-	const dirty = await git(['status', '--porcelain', '--', 'src', 'scripts']);
-	if (!src?.trim() || !scripts?.trim() || dirty === undefined || dirty.trim()) return undefined;
+export async function shipVersions(appDir: string): Promise<Record<string, string> | undefined> {
 	let pkg: { dependencies?: Record<string, string>; devDependencies?: Record<string, string>; pnpm?: { overrides?: Record<string, string> } };
 	try {
 		pkg = JSON.parse(await readFile(join(appDir, 'package.json'), 'utf8'));
@@ -102,38 +136,51 @@ export async function shipVersions(appDir: string, git: (args: string[]) => Prom
 		.map(([name, spec]) => `${name}@${spec}`)
 		.join(' ');
 	if (!markless) return undefined;
-	return { checker: `${src.trim()} ${scripts.trim()}`, markless };
+	return { checker: await engineKey(), markless };
 }
 
 export interface ReuseSelection {
 	readonly check: string[];
 	readonly reused: Reused[];
+	/** Routes in `check` an earlier run checked but stopped before its run-level stages: their results, to resume. */
+	readonly resumed: ReadonlyMap<string, RouteResult>;
 	/** Per route checked this run: its key and the extra inputs it was made from. */
 	readonly keys: ReadonlyMap<string, string>;
+	/** Per keyed route: what both sides serve for it, without the checker's code (the base of its stage rows' keys, stage-reuse.ts). */
+	readonly served: ReadonlyMap<string, string>;
 	/** Routes with no key, and why. */
 	readonly unkeyed: ReadonlyMap<string, string>;
 }
 
 const sha = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('base64url');
 
-// Files the HTML loads itself, outside the packs the closures stand for: stylesheets, other scripts, preloads.
-const REFERENCED = /<(?:link\b[^>]*\bhref|script\b[^>]*\bsrc)="([^"]+)"/g;
+// Elements whose address the page loads by itself: stylesheets, preloads, scripts, pictures.
+const LOADS: Readonly<Record<string, string>> = { link: 'href', script: 'src', img: 'src', source: 'src' };
 
-/** Every same-origin file the HTML names that is not a pack, by URL. */
+/** Every same-origin file the parsed HTML's elements load, by URL, besides what the platform serves (/_vercel/: Web Analytics, Speed Insights, never the build's). */
 export function referencedFiles(html: string, origin: string): string[] {
 	const out = new Set<string>();
-	for (const [, raw] of html.matchAll(REFERENCED)) {
+	for (const el of elements(html)) {
+		const name = LOADS[el.tagName];
+		const raw = name ? attr(el, name) : undefined;
+		if (!raw) continue;
 		let url: URL;
 		try {
-			url = new URL(raw!.replace(/&amp;/g, '&'), origin);
+			url = new URL(raw, origin);
 		} catch {
 			continue;
 		}
-		// /_vercel/ (Web Analytics, Speed Insights) is served by the platform, never by the build: off Vercel it is not there at all.
-		if (url.origin !== new URL(origin).origin || /^\/build\/chunk-[\w-]+\.js$|^\/_markless\/links\/|^\/_vercel\//.test(url.pathname)) continue;
+		if (url.origin !== new URL(origin).origin || url.pathname.startsWith('/_vercel/')) continue;
 		out.add(url.href);
 	}
 	return [...out].sort();
+}
+
+/** Every file the route can load: what its HTML names, and what the build's manifest says it can load later. */
+export function routeFiles(html: string, origin: string, closures: Closures | undefined): string[] {
+	const file = routeFile(html);
+	const listed = (file && closures?.routes.get(file)?.files) || [];
+	return [...new Set([...referencedFiles(html, origin), ...listed.map((path) => new URL(path, origin).href)])].sort();
 }
 
 async function fetchHash(url: string, headers: Record<string, string>): Promise<string | undefined> {
@@ -173,7 +220,9 @@ export async function selectReusable(input: { readonly routes: readonly string[]
 	const headers = input.headers ?? {};
 	const check: string[] = [];
 	const reused: Reused[] = [];
+	const resumed = new Map<string, RouteResult>();
 	const keys = new Map<string, string>();
+	const served = new Map<string, string>();
 	const unkeyed = new Map<string, string>();
 	const files = new Map<string, Promise<string | undefined>>();
 	const fileHash = (url: string) => files.get(url) ?? files.set(url, fetchHash(url, headers)).get(url)!;
@@ -197,7 +246,7 @@ export async function selectReusable(input: { readonly routes: readonly string[]
 			fail(`NEW answered ${now.status} ${now.type}`.trim());
 			continue;
 		}
-		const named = referencedFiles(now.text, input.newOrigin);
+		const named = routeFiles(now.text, input.newOrigin, input.closures);
 		const hashes = await Promise.all(named.map(fileHash));
 		const missing = named.find((_, i) => !hashes[i]);
 		if (missing) {
@@ -205,18 +254,34 @@ export async function selectReusable(input: { readonly routes: readonly string[]
 			continue;
 		}
 		const extra = { old: `${was.status} ${sha(was.text)}`, files: named.map((url, i) => `${url} ${hashes[i]}`).join('\n') };
-		const { key, why } = shipKey(route, now.text, input.closures, { ...input.versions, ...extra });
-		if (!key) {
-			fail(why!);
+		const { checker, ...rest } = input.versions;
+		const shipped = shipKey(route, now.text, input.closures, { ...rest, ...extra });
+		if (!shipped.key) {
+			fail(shipped.why!);
 			continue;
 		}
+		served.set(route, shipped.key);
+		const key = reuseKey({ checker: checker ?? '' }, [shipped.key]);
 		keys.set(route, key);
 		const kept = await readReusable(input.dir, key);
 		const loads = kept ? await loadHashes(kept.network?.new, input.newOrigin, headers) : undefined;
-		if (kept && kept.route === route && !kept.role && loads && kept.loads && JSON.stringify(loads) === JSON.stringify(kept.loads)) reused.push(kept);
+		const same = kept && kept.route === route && !kept.role && loads && kept.loads && JSON.stringify(loads) === JSON.stringify(kept.loads);
+		if (same && kept.reused.unfinished) {
+			const { reused: _, loads: __, ...result } = kept;
+			resumed.set(route, result);
+			check.push(route);
+		} else if (same) reused.push(kept);
 		else check.push(route);
 	}
-	return { check, reused, keys, unkeyed };
+	return { check, reused, resumed, keys, served, unkeyed };
+}
+
+/** Keeps one route as soon as it is checked, before the run's own stages (page load, navigation, shared layout) add to it: the next run resumes it and adds those. */
+export async function keepFinishedRoute(dir: string, result: RouteResult, keys: ReadonlyMap<string, string>, checkedAt: string, input: { readonly newOrigin: string; readonly headers?: Record<string, string> }): Promise<void> {
+	const key = !result.role || result.role === 'anonymous' ? keys.get(result.route) : undefined;
+	if (!key || result.reused) return;
+	const loads = await loadHashes(result.network?.new, input.newOrigin, input.headers ?? {}).catch(() => undefined);
+	if (loads) await writeReusable(dir, key, { ...result, loads }, checkedAt, true);
 }
 
 /** Keeps every route this run checked under its key, for the next run, with the responses it fetched at load as they are now. */

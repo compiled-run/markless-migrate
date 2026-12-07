@@ -18,14 +18,54 @@ function tree(portal: HTMLElement): HTMLElement[] {
 
 const keyOf = (t: HTMLElement) => t.dataset.mmKey || t.id;
 
+// ContextMenuTrigger's long press: one finger held 500 ms opens the menu at it (iOS fires no contextmenu event), unless it
+// moved more than 10 px first; a lift or cancel clears it. The menu is placed against a 10 px box at the finger.
+const LONG_PRESS_DELAY = 500;
+const MOVE_THRESHOLD = 10;
+let pressTimer: number | undefined;
+let stopWatching: (() => void) | undefined;
+function clearPress(): void {
+	window.clearTimeout(pressTimer);
+	pressTimer = undefined;
+	stopWatching?.();
+	stopWatching = undefined;
+}
+
+export function pointerdown(target: Element, event: PointerEvent): boolean {
+	if (event.pointerType !== 'touch' || !event.isPrimary) return false;
+	const trigger = target.closest<HTMLElement>(TRIGGER);
+	if (!trigger) return false;
+	clearPress();
+	const { clientX: x, clientY: y } = event;
+	const onMove = (e: PointerEvent) => {
+		if (Math.abs(e.clientX - x) > MOVE_THRESHOLD || Math.abs(e.clientY - y) > MOVE_THRESHOLD) clearPress();
+	};
+	document.addEventListener('pointermove', onMove, true);
+	document.addEventListener('pointerup', clearPress, true);
+	document.addEventListener('pointercancel', clearPress, true);
+	stopWatching = () => {
+		document.removeEventListener('pointermove', onMove, true);
+		document.removeEventListener('pointerup', clearPress, true);
+		document.removeEventListener('pointercancel', clearPress, true);
+	};
+	pressTimer = window.setTimeout(() => {
+		clearPress();
+		openAt(trigger, x, y, MOVE_THRESHOLD);
+	}, LONG_PRESS_DELAY);
+	return false;
+}
+
 export function contextmenu(target: Element, event: MouseEvent): boolean {
 	const trigger = target.closest<HTMLElement>(TRIGGER);
 	if (!trigger) return false;
+	clearPress();
 	event.preventDefault();
+	return openAt(trigger, event.clientX, event.clientY, 0);
+}
+
+function openAt(trigger: HTMLElement, x: number, y: number, size: number): boolean {
 	if (current) close(current);
-	const x = event.clientX;
-	const y = event.clientY;
-	const anchor = { getBoundingClientRect: () => DOMRect.fromRect({ x, y, width: 0, height: 0 }) };
+	const anchor = { getBoundingClientRect: () => DOMRect.fromRect({ x, y, width: size, height: size }) };
 	current = openPopup(trigger, { key: keyOf(trigger), anchor, popupSelector: '[role="menu"]', fallbackAxisSide: 'none', triggerOutside: true, onDismiss: (p) => close(p) });
 	// Base UI's trigger area stays data-pressed and data-popup-open while the menu it opened is open.
 	if (current) {
