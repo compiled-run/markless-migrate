@@ -2888,3 +2888,5 @@ Everything the panel ran for these matched already, so the gaps were behaviours 
 So none of the four is left unported as far as these journeys reach. The crop part's header still said moving the image inside its crop was not ported; it is (bf5d49c9).
 
 The inventory table counted "palette: Export image..." as differing (its pattern did not allow the export preview field repeated); fixed in deploy/excalidraw/inventory-table.ts.
+
+Counts (Chromium, scratch build of 1e1f4545 on 4564, PARALLEL=3): 412 of 419 journeys the same (10 new). The 7 left: 6 reload welcome frames (#810) and the phone Stroke picker (#836). Inventory: 247 covered, 246 same, 1 differs (open a saved scene, the reload welcome frame).
