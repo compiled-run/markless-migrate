@@ -548,10 +548,10 @@ test("a config prop no port reads, a Root whose trigger is not its child, and a 
 	const list = await scan({
 		'package.json': RADIX,
 		'app/page.tsx': `import * as React from "react"
-import { Dialog, DropdownMenu, Menubar } from "radix-ui"
+import { DropdownMenu, Menubar, Popover } from "radix-ui"
 export function Modal() {
   const [modal, setModal] = React.useState(true)
-  return <div data-modal=""><input type="checkbox" checked={modal} onChange={(e) => setModal(e.currentTarget.checked)} /><Dialog.Root modal={modal}><Dialog.Trigger data-slot="dialog-trigger">open</Dialog.Trigger></Dialog.Root></div>
+  return <div data-modal=""><input type="checkbox" checked={modal} onChange={(e) => setModal(e.currentTarget.checked)} /><Popover.Root modal={modal}><Popover.Trigger data-slot="popover-trigger">open</Popover.Trigger></Popover.Root></div>
 }
 export function Nested() {
   const [rtl, setRtl] = React.useState(false)
@@ -564,7 +564,7 @@ export default function Chosen() {
 }
 `,
 	});
-	assert.equal(only(list, 'Modal').refused, "passes its state to <Dialog.Root>'s modal, a prop convert does not port yet");
+	assert.equal(only(list, 'Modal').refused, "passes its state to <Popover.Root>'s modal, a prop convert does not port yet");
 	assert.equal(only(list, 'Nested').refused, "passes its state to <DropdownMenu.Root>'s dir, which its port reads on <DropdownMenu.Trigger>, not a child of it here");
 	assert.equal(only(list, 'Chosen').refused, "its state's markup reads Menubar, which the page has no value for");
 });
@@ -641,4 +641,60 @@ export default function Inside() {
 	assert.deepEqual(trigger?.kind === 'element' && [trigger.slots, trigger.bound!['data-count']!.initial], [['dialog-trigger'], '0']);
 	// Set from inside the dialog, a layer: what reads or sets state there is not on the page.
 	assert.equal(only(list, 'Inside').refused, 'its state reaches inside <CommandDialog>, whose content is a layer convert does not search yet');
+});
+
+// gt-react's translation hooks (src/library/hook-ports.ts): each message is its source text, which is what the app's
+// default locale shows, so the state's markup is written with that text.
+const GT = `"use client"
+import * as React from "react"
+import { msg, useGT, useMessages, useLocale } from "gt-react"
+
+const OPEN = msg\`Open the panel\`
+export const CLOSE = msg({ context: "panel" })\`Close the panel\`
+
+export function Panel() {
+  const gt = useGT()
+  const m = useMessages()
+  const [open, setOpen] = React.useState(false)
+  return (
+    <section aria-label={gt\`Panel\`}>
+      <button type="button" aria-label={open ? m(CLOSE) : m(OPEN)} onClick={() => setOpen(!open)}>
+        {open ? gt({ context: "panel toggle" })\`Hide\` : gt\`Show\`}
+      </button>
+      {open && <p>{gt\`\${{ label: "Box" }} (Local)\`}</p>}
+    </section>
+  )
+}
+
+export function Counted() {
+  const gt = useGT()
+  const [count, setCount] = React.useState(1)
+  return <button type="button" onClick={() => setCount(count + 1)}>{gt\`\${{ count }} files\`}</button>
+}
+
+export function Located() {
+  const locale = useLocale()
+  const [open, setOpen] = React.useState(false)
+  return <button type="button" lang={locale} onClick={() => setOpen(!open)}>{open ? "a" : "b"}</button>
+}
+`;
+
+test("gt-react's useGT and useMessages are ported: a message in the state's markup is its default-locale text; a value from state or another gt-react hook is refused", async () => {
+	const list = await scan({ 'package.json': JSON.stringify({ name: 'state', dependencies: { next: '16.0.0', react: '19.0.0', 'gt-react': '12.0.0' } }), 'components/panel.tsx': GT, 'app/page.tsx': 'import { Panel, Counted, Located } from "../components/panel"\nexport default function Page() {\n\treturn <><Panel /><Counted /><Located /></>\n}\n' });
+	const panel = only(list, 'Panel');
+	assert.equal(panel.refused, undefined);
+	const [section] = panel.nodes!;
+	if (section?.kind !== 'element') throw new Error('shape');
+	assert.equal(section.bound, undefined, 'a message that reads no state is the page as captured');
+	const [button, shown] = section.children!;
+	if (button?.kind !== 'element' || shown?.kind !== 'if') throw new Error('shape');
+	assert.equal(code(button.bound!['aria-label']!.code), 's0 ? "Close the panel" : "Open the panel"', 'messages built ahead with msg, resolved by m, context left out of the text');
+	assert.equal(button.bound!['aria-label']!.initial, 'Open the panel');
+	assert.equal(code(button.text!.code), 's0 ? "Hide" : "Show"');
+	assert.equal(button.text!.initial, 'Show');
+	const p = shown.then[0]!;
+	if (p.kind !== 'element') throw new Error('arm');
+	assert.deepEqual(p.children, [{ kind: 'text', value: 'Box (Local)' }], 'a value fixed in the source is written as it is given, in a branch the page did not show');
+	assert.match(only(list, 'Counted').refused ?? '', /^translates a message with a value that is not fixed in its source \(line 25\), which convert does not port yet$/);
+	assert.equal(only(list, 'Located').refused, 'calls useLocale from gt-react, a library hook convert does not port yet');
 });
