@@ -140,6 +140,40 @@ test('a layer the page renders itself is filled from its file when it opens, not
 	}
 });
 
+// shadcn's Base UI drawer page: one trigger opens a side panel on a desktop and a bottom sheet with a swipe handle on a phone,
+// and both layers were large enough to be served. Only the first template under the trigger's key was mounted, so a phone
+// opened the desktop panel.
+test("a control with a served layer of the phone's own mounts the one for the page's width", async () => {
+	const reveal = await readFile(join(ROOT, 'parts', 'reveal.ts'), 'utf8').then((text) => ts.transpileModule(text, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText);
+	const browser = await chromium.launch();
+	try {
+		const opened = async (width: number) => {
+			const page = await browser.newPage({ viewport: { width, height: 800 } });
+			await page.route('http://app.test/**', async (route) => {
+				const path = new URL(route.request().url()).pathname;
+				if (path === '/side.html') return route.fulfill({ contentType: 'text/html', body: '<p>side</p>' });
+				if (path === '/sheet.html') return route.fulfill({ contentType: 'text/html', body: '<p>sheet</p>' });
+				if (path === '/reveal.js') return route.fulfill({ contentType: 'text/javascript', body: reveal });
+				return route.fulfill({
+					contentType: 'text/html',
+					body: '<!doctype html><body><main>page</main><!--markless:page-end--><template data-mm-layer-src="/side.html" data-mm-layer-keys="drawer"><div role="dialog" hidden data-mm-layer="drawer" data-swipe-direction="right"><div data-mm-layer-fill="/side.html"></div></div></template><template data-mm-layer-src="/sheet.html" data-mm-layer-keys="drawer"><div role="dialog" hidden data-mm-layer="drawer" data-mm-viewport="mobile" data-swipe-direction="down"><div data-mm-layer-fill="/sheet.html"></div></div></template></body>',
+				});
+			});
+			await page.goto('http://app.test/');
+			const got = await page.evaluate(async () => {
+				const parts = (await import('/reveal.js' as string)) as typeof import('../parts/reveal.ts');
+				return parts.layersFor('drawer').map((n) => n.getAttribute('data-swipe-direction'));
+			});
+			await page.close();
+			return got;
+		};
+		assert.deepEqual(await opened(1280), ['right']);
+		assert.deepEqual(await opened(390), ['down']);
+	} finally {
+		await browser.close();
+	}
+});
+
 test('a layer captured open loses the interaction state the server never renders, and keeps the state it does', () => {
 	const doc = parseDocument(`<body><div role="dialog" data-state="open" data-mm-layer="k">
 	<div role="option" data-state="checked" aria-selected="true" data-highlighted="">Apple</div><div role="menuitem" data-highlighted="" data-disabled="">Cut</div>

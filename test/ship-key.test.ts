@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { keepChecked, keepFinishedRoute, readClosures, readReusable, referencedFiles, selectReusable, shipKey, writeReusable } from '../src/check/ship-key.ts';
+import { keepChecked, keepFinishedRoute, readClosures, readReusable, referencedFiles, routeFile, routeFiles, selectReusable, shipKey, writeReusable } from '../src/check/ship-key.ts';
 import type { RouteResult } from '../src/check/types.ts';
 
 const page = (file: string, chunk: string, text = 'Hello') =>
@@ -32,11 +32,18 @@ const closures = (hashes: Record<string, string>, extra: Record<string, unknown>
 const base = { 'pages/a.tsrx?markless-resume': 'a1', 'symbol:a:0': 'a2', 'pages/b.tsrx?markless-resume': 'b1', 'symbol:b:0': 'b2' };
 const versions = { migrate: 'tree1', markless: '0.9.0' };
 
-test('a route keeps its key when only pack file names change: the code it can run is compared by module, not by pack', () => {
+test('the packs a route names are part of what it serves: a renamed pack is other bytes, which the page weighs', () => {
 	const one = shipKey('/a', page('pages/a.tsrx', 'AAAAAAAA'), closures(base), versions);
 	const two = shipKey('/a', page('pages/a.tsrx', 'BBBBBBBB'), closures(base), versions);
 	assert.ok(one.key);
-	assert.equal(two.key, one.key);
+	assert.notEqual(two.key, one.key);
+});
+
+test("the files a route can load are read from the parsed HTML and the build's manifest, never from the HTML's text", () => {
+	const listed = readClosures(JSON.stringify({ version: 2, modules: ['m'], moduleHashes: ['h'], closures: [[0]], routes: [{ route: 'pages/a.tsrx', files: { firstUse: ['build/chunk-late.js'], render: ['build/chunk-render.js'] }, consumers: [{ key: 'boot', kind: 'boot', closure: 0 }] }], stylesheetRoutes: { 'assets/a.css': ['pages/a.tsrx'], 'assets/b.css': ['pages/b.tsrx'] } }));
+	const html = '<!doctype html><html><head><script type="@markless/core/route">{"file":"pages/a.tsrx"}</script><link rel="stylesheet" href="/s.css"><script src="https://cdn.example/x.js"></script><script src="/_vercel/insights/script.js"></script></head><body><img src="/p.png"><p>&lt;link href="/not-a-file.css"&gt;</p><template><img src="/t.png"></template></body></html>';
+	assert.deepEqual(routeFiles(html, 'http://x.test', listed), ['http://x.test/assets/a.css', 'http://x.test/build/chunk-late.js', 'http://x.test/build/chunk-render.js', 'http://x.test/p.png', 'http://x.test/s.css', 'http://x.test/t.png']);
+	assert.equal(routeFile(html), 'pages/a.tsrx');
 });
 
 test('a change to a module the route can run gives it a new key; a change only another route runs does not', () => {
@@ -83,9 +90,9 @@ test('a result that compared nothing (unreachable, a bot wall, one dimension onl
 });
 
 test('a run reuses the routes whose served HTML and code are as they were, and checks the rest', async () => {
-	let chunk = 'AAAAAAAA';
+	let chunk = 'BBBBBBBB';
 	const server = createServer((req, res) => {
-		if (req.url === '/a') return void res.writeHead(200, { 'content-type': 'text/html' }).end(page('pages/a.tsrx', chunk));
+		if (req.url === '/a') return void res.writeHead(200, { 'content-type': 'text/html' }).end(page('pages/a.tsrx', 'AAAAAAAA'));
 		if (req.url === '/b') return void res.writeHead(200, { 'content-type': 'text/html' }).end(page('pages/b.tsrx', chunk));
 		res.writeHead(404, { 'content-type': 'text/html' }).end('gone');
 	});
@@ -100,7 +107,7 @@ test('a run reuses the routes whose served HTML and code are as they were, and c
 		assert.deepEqual(first.check, ['/a', '/b', '/missing']);
 		assert.match(first.unkeyed.get('/missing') ?? '', /404/);
 		await keepChecked(dir, [result({ route: '/a' }), result({ route: '/b', ok: false })], first.keys, '2026-10-28T00:00:00.000Z', { newOrigin });
-		// A new build: every pack renamed, and one module only /b runs changed.
+		// A new build: one module only /b runs changed, and with it the pack only /b loads.
 		chunk = 'CCCCCCCC';
 		const second = await selectReusable({ routes: ['/a', '/b', '/missing'], newOrigin, oldOrigin, closures: closures({ ...base, 'symbol:b:0': 'b9' }), versions, dir });
 		assert.deepEqual(second.check, ['/b', '/missing']);

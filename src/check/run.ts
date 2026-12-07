@@ -64,6 +64,7 @@ import { CheckProgress } from './progress.ts';
 import { measurePsi, psiKey } from './psi.ts';
 import { applyLoads, asRole, embedsOnly, finishReport, jsonReport, loadable, outOfPart, roleCompared, routeOutcome, templateGroups, withTemplate, type RunEvent, type RunHeader } from './report-judge.ts';
 import { checkResponsiveness, type ResponsivenessOptions } from './responsiveness.ts';
+import { reusing, routeBase, RouteStageStore, type StageReuseOptions, type StageTally } from './stage-reuse.ts';
 import { deadlineResult, destructiveCoverage, drawingOnly, loadTimeout, partialResult, probesOnly, roleCheck, stopped, unreachableAlike, unreachableTried, type Deadline, type JourneysRow, type RouteContext, type RouteStages } from './route-judge.ts';
 import { selfUrlFailures } from './self-urls.ts';
 import { CHECK_AFTER_ANSWER_MS, CHECK_RUN_TIMEOUT_MS, measureRoutesNetwork } from './slow-network.ts';
@@ -187,6 +188,8 @@ export interface CheckOptions {
 	readonly onRoute?: (result: RouteResult) => void | Promise<void>;
 	/** Results of routes an earlier run checked whose run-level stages it never reached: each is taken as checked, as `progress.resume` takes its own. */
 	readonly resumed?: ReadonlyMap<string, RouteResult>;
+	/** Stage rows kept between checks (stage-reuse.ts): a route's stage is answered from its row while what the row depends on is unchanged. */
+	readonly stageReuse?: StageReuseOptions;
 	readonly oldRouting?: OldRouting;
 	/** Where every observation the check makes is written as it is made, for `check judge` to judge again with no browser. */
 	readonly observations?: Observations;
@@ -395,7 +398,6 @@ const RETIMES = 5;
 /** What each stage of one route's check observes, with the browser and both apps. */
 function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readonly old: readonly WallHit[]; readonly new: readonly WallHit[] }, route: string, viewports: readonly Viewport[], logins: readonly string[], seen: { loaded?: RouteStages['load']['value'] } = {}): Producers {
 	const viewport = viewports[0]!;
-	let loaded: RouteStages['load']['value'] | undefined;
 	let loadReq = '';
 	let slicedRow: Promise<JourneysRow> | undefined;
 	const sliced = () => {
@@ -403,8 +405,8 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 		return (slicedRow ??= slicedJourneys(browser, { ...watched, old: sides.old, new: sides.new }, route, viewport, frontOf(sides.new), watched.slicing!, { req: loadReq, value: load() }));
 	};
 	const load = () => {
-		if (!loaded) throw new Error(`${route} was not loaded before a stage that reads its page loads`);
-		return loaded;
+		if (!seen.loaded) throw new Error(`${route} was not loaded before a stage that reads its page loads`);
+		return seen.loaded;
 	};
 	const door = { old: watched.old.origin, serves: (path: string) => isSwitched([route, ...(watched.switched ?? [])], path), ...(watched.old.storageState ? { storageState: watched.old.storageState } : {}), ...(watched.old.signIn ? { signIn: watched.old.signIn } : {}) };
 	// A hash-routed old server only ever serves its shell, so no request of its pages can be handed to the new app.
@@ -417,7 +419,7 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 		return { old: held(watched.old, timersOf(olds)), new: held(watched.new, timersOf([next])) };
 	};
 	// A stage a run takes without the page load (--only probes) has no capture to hold loops from.
-	const later = () => (loaded ? steady() : { old: watched.old, new: watched.new });
+	const later = () => (seen.loaded ? steady() : { old: watched.old, new: watched.new });
 	return {
 		wall: async () => {
 			const [old, next] = await Promise.all([probeWall(run.old, route, 'old'), probeWall(run.new, route, 'new')]);
@@ -435,9 +437,9 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 				const given = plannedLoad(await readPlan(watched.slicing.dir), request);
 				for (const page of given.olds.flatMap((o) => Object.values(o.pages))) shareAnswers(page.network?.records ?? [], watched.old.origin);
 				if (watched.new.liveCounts) await learnLiveCounts(given.olds, watched.new.liveCounts);
-				return (seen.loaded = loaded = given);
+				return (seen.loaded = given);
 			}
-			return (seen.loaded = loaded = await loadBoth(browser, watched, route, request.light ? viewports.slice(0, 1) : viewports));
+			return (seen.loaded = await loadBoth(browser, watched, route, request.light ? viewports.slice(0, 1) : viewports));
 		},
 		assets: async ({ urls }) => {
 			const found = await pool(urls, 8, (url) => probe(watched.new, url));
@@ -665,10 +667,56 @@ async function liveRouteCheck(browser: Browser, given: Run, route: string, role:
 	const watched: Run = { ...run, old: { ...run.old, walls: walls.old }, new: { ...run.new, walls: walls.new } };
 	let passed = false;
 	const seen: { loaded?: RouteStages['load']['value'] } = {};
-	const result = await roleCheck(recording(liveProducers(browser, run, watched, walls, route, options.viewports ?? VIEWPORTS, logins, seen), log), { ...routeContext(run, route, role, options, light), passed: () => void (passed = true) });
+	const store = stageStore(run, route, role, options, light);
+	const produced = liveProducers(browser, run, watched, walls, route, options.viewports ?? VIEWPORTS, logins, seen);
+	// A kept page-load row stands for a load this check made: later stages read its captures, as after the dataset's loads.
+	const adopt = async (value: RouteStages['load']['value']) => {
+		seen.loaded = value;
+		for (const page of value.olds.flatMap((o) => Object.values(o.pages))) shareAnswers(page.network?.records ?? [], watched.old.origin);
+		if (watched.new.liveCounts) await learnLiveCounts(value.olds, watched.new.liveCounts);
+	};
+	const result = await roleCheck(recording(store ? reusing(produced, store, adopt) : produced, log), { ...routeContext(run, route, role, options, light), passed: () => void (passed = true) });
 	const old = seen.loaded?.olds[0];
 	if (passed && old) oldCaptures.set(result, old);
+	if (store && !given.old.scope?.closed) {
+		const kept = await store.commit(result);
+		process.stderr.write(`${stageLine(route, store.tally)}${kept ? `; kept ${kept} row${kept === 1 ? '' : 's'}` : ''}\n`);
+	}
 	return result;
+}
+
+export const stageLine = (route: string, tally: StageTally) => `--reuse: ${route}: ${tally.reused.length} stage row${tally.reused.length === 1 ? '' : 's'} reused, ${tally.observed.length} observed${tally.observed.length ? ` (${[...new Set(tally.observed)].join(', ')})` : ''}`;
+
+// Options that are not what a route's rows are observed with: the run's own bookkeeping, what only the judge or the run-level
+// stages read, and the route list, which a route's own rows do not depend on.
+const NOT_FLAGS: ReadonlySet<string> = new Set(['routes', 'browser', 'endpoints', 'redirects', 'unchecked', 'accepted', 'automaticOff', 'concurrency', 'progress', 'navigation', 'load', 'timeoutMs', 'coverage', 'partial', 'templates', 'layoutSurvey', 'writeLayoutSurvey', 'cacheDir', 'artifactsDir', 'onRoute', 'resumed', 'observations', 'onDatasetMiss', 'authStateDir', 'stageReuse']);
+
+/**
+ * What a route's stage rows are observed with, besides its served state and each stage's code: every option not in NOT_FLAGS
+ * (an option added later counts until it is listed there), the original's dataset by its ids, how the route is checked
+ * (its role, a template group's lighter member or not) and what the run worked out for every route (layout owners).
+ */
+export function stageFlags(options: CheckOptions, run: Pick<Run, 'owners'>, role: string | undefined, light: boolean): unknown {
+	const plain = (value: unknown): unknown => {
+		if (typeof value === 'function') return '(function)';
+		if (value === null || typeof value !== 'object' || Buffer.isBuffer(value)) return value;
+		if (Array.isArray(value)) return value.map(plain);
+		if (value instanceof Map) return [...value].map(([k, v]) => [plain(k), plain(v)]);
+		if (value instanceof Set) return [...value].map(plain);
+		const proto = Object.getPrototypeOf(value);
+		if (proto !== Object.prototype && proto !== null) return `(${proto?.constructor?.name ?? 'object'})`;
+		return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, plain(v)]));
+	};
+	const given = Object.fromEntries(Object.entries(options).filter(([k]) => !NOT_FLAGS.has(k) && k !== 'original').map(([k, v]) => [k, plain(v)]));
+	return { given, original: options.original ? { originalId: options.original.manifest.originalId, conditionsId: options.original.manifest.conditionsId } : null, role: role ?? null, light, owners: run.owners ?? [] };
+}
+
+/** The route's kept stage rows, when this check keeps them: an anonymous check of a route with a served state, not sliced and not on recorded data. */
+function stageStore(run: Run, route: string, role: string | undefined, options: CheckOptions, light: boolean): RouteStageStore | undefined {
+	const reuse = options.stageReuse;
+	if (!reuse || options.slicing || options.data || (role && role !== ANONYMOUS)) return undefined;
+	const base = routeBase(reuse, route, stageFlags(options, run, role, light));
+	return base ? new RouteStageStore(reuse, base) : undefined;
 }
 
 /** The parts of each route's check that have finished, the ones running and how many it was going to run: what a timed-out route reports. */

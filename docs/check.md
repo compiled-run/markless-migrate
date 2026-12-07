@@ -34,6 +34,29 @@ must come back 304 or with the same status and content hash; the checker's own c
 that shape a capture must be the same too. Journeys are reused only when they made no request to an app
 and wrote nothing. `--no-cache` loads every old page again.
 
+### Reusing earlier checks (`--reuse <dir>`)
+
+With `--reuse <dir>`, a check keeps what it found in `<dir>` and the next check takes back what nothing has changed under, at two levels.
+
+A route's whole result is reused when its key is unchanged (`src/check/ship-key.ts`). The key is made of:
+- what NEW serves for the route: its HTML byte for byte; every file the build's manifest says it can load (its packs, first use and render, and its stylesheets, from `interaction-closures.json`); every other same-origin file its parsed HTML loads, by its bytes; the code hash of every module it can run; and the responses it fetched at load, fetched again;
+- OLD's HTML for the route;
+- the Markless packages the port names;
+- the check engine's code: the declaration closure of `runCheck` (`src/declaration-closure.ts`), read from the files, so a converter, parts or other command's change leaves it alone, and no git or clean checkout is needed.
+
+A route whose result is not reused is checked, and each stage of it (a row: the page load, the forced states, the journeys, the widget probes, the menus...) is answered from the row an earlier check observed while all of these are unchanged (`src/check/stage-reuse.ts`):
+- the route's served state, both sides, as above but without the checker's code;
+- the run's flags for the route: every check option except the run's own bookkeeping (`NOT_FLAGS` in `run.ts`: the route list, concurrency, report folders...), the original's dataset by its ids, the route's role, whether it is a template group's lighter member, and the layout owners the run worked out;
+- the code of that stage: its producer in `liveProducers` (`run.ts`), the local helpers it reaches, and the declaration closure of everything those reach, plus the harness every stage runs under (the browsers and side settings `runCheck` builds, the watched run `liveRouteCheck` hands the producers, `record-server.cjs`), read with the analyzer (`src/check/stage-code.ts`). A change to the menus producer changes the menus stage's key and no other;
+- the request the judge made of the stage, which the judge works out from earlier rows;
+- the page-load row: every stage after the load reads its captures, so a load observed again gives every later stage a new key.
+
+The judge always runs again from the rows, so a change to judging (any `*-compare.ts`, `route-judge.ts`) observes nothing again. The bot-wall stages and `locate` (which reads the source folders) are observed every check. A stage whose producer threw keeps no row, and a route's rows are kept only when its check ran to its end: not cut short by its deadline, the network or a bot wall, and not `--only`. Stage rows are not kept for a signed-in role, a sliced route or a check on recorded data (`--data`). The rows go to `<dir>/stages/`, their screenshots and bodies to `<dir>/stages/blobs/` by content hash. Each route checked prints `--reuse: <route>: n stage rows reused, m observed (stages)`.
+
+Known widenings, each a rerun and never a wrong reuse: the widget probes read the parts' selectors from `parts/`, so any change under `parts/` changes the probes stage's key; a pack shared by many routes changes every one of them when any member does (the page weighs it). Known gap: the route-level key does not hold the run's flags, so a route kept by a check with `--busy-cpu` is reused by one without it (the stage-level key does hold them).
+
+Why reuse rarely hit before (measured 2026-12-06): the checker's part of the key was the git trees of all of `src/` and `scripts/`, and 41 of the 44 commits on `main` from 2026-11-22 to 2026-12-06 changed them (8 changed `src/check`); every reuse cache was saved from a pull request or a branch, which no other ref's run can read (none of the last 200 pipeline runs ran on `main`); and the first whole-site run kept nothing because every shard hit its time limit (fixed by keeping each route as it finishes). The old side's cache (`src/check/cache.ts`) is keyed by every file of `src/check`, so it too starts afresh after any checker change.
+
 A live embed (an iframe or plugin from another origin, or a video) is compared by what the page
 controls of it: the element, its address (origin and path), its attributes (size, `loading`, `allow`,
 `sandbox`, `title`, `autoplay`, `controls`...), its size and its place; what plays inside it is masked
