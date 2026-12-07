@@ -33,7 +33,7 @@ import { jsonReportParts, originalConditions, runCheck, writePieces, writeReport
 import { judgeObserved, reportDifferences } from './check/judge.ts';
 import { openOriginal } from './data/original/read.ts';
 import { produceOriginal } from './data/original/run-produce.ts';
-import { commitDataset } from './data/original/store.ts';
+import { commitDataset, mergeParts } from './data/original/store.ts';
 import { parseLayoutSurvey, surveyRows, type LayoutSurvey } from './check/layout-survey.ts';
 import { DirObservations, readObservations } from './data/store.ts';
 import { loadSourceFacts } from './check/source-facts.ts';
@@ -42,7 +42,7 @@ import { TEMPLATE_THRESHOLD } from './check/templates.ts';
 import { chromium } from 'playwright';
 import { defaultEnv } from './check/browser.ts';
 import { DEFAULT_FREEZE } from './check/freeze.ts';
-import { VIEWPORTS } from './check/types.ts';
+import { VIEWPORTS, type RouteResult } from './check/types.ts';
 import { discoverEndpoints, redirectTargets, UNKNOWN_PATH } from './check/endpoints.ts';
 import { readSamples, routeTargets } from './plan/routes.ts';
 import { plannedRoutes } from './plan/inventory.ts';
@@ -57,7 +57,7 @@ import { runRoutes, summarizeRun } from './run/loop.ts';
 import { acceptedLabel } from './check/automatic.ts';
 import { readCoverage, readInventory, readResults, recordResults, STATE_DIR, status, summarizeStatus } from './status.ts';
 import { changedSince, git, gitHead, selectChanged } from './check/changed.ts';
-import { keepChecked, readClosures, selectReusable, shipVersions, type ReuseSelection } from './check/ship-key.ts';
+import { keepChecked, keepFinishedRoute, readClosures, selectReusable, shipVersions, type ReuseSelection } from './check/ship-key.ts';
 import { VERSION } from './version.ts';
 import { buildAssets, nitroSnippet, notServedBy, pageAssets, vercelConfig } from './switch/deploy.ts';
 import { startProxy } from './switch/proxy.ts';
@@ -72,6 +72,9 @@ import { acceptUpgrade, findUi, summarizeUpgrade, upgrade, writeUpgrade } from '
 import { profileLine, record, RECORD_DIR } from './upgrade/record.ts';
 import { scanLibraries } from './library/index.ts';
 import { buildLedger, summarizeLedger, writeLedger } from './ledger/index.ts';
+
+/** The routes a check with --original found missing from the dataset and observed live: the ones a later production records. */
+const DATASET_MISSED = 'dataset-missed.json';
 
 const USAGE = `markless-migrate ${VERSION}
 
@@ -383,11 +386,15 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           the Markless packages the port names. A route whose key has a kept result, and whose load-time
           responses fetch the same again, is not checked: its result is reported marked reused. A route
           with no key (no Markless route script, a module without a hash) is always checked.
+          Each route is kept as soon as it is checked, so a run that is stopped keeps what it finished;
+          the next run takes such a route as checked and adds only the run's own stages (page load,
+          navigation, shared layout) to it.
           Writes .migrate/report.json and .migrate/report.html; --open opens the HTML report. Every
           observation the check makes (each page load, replay, probe and parity reading, as rows, their
           screenshots kept once by content) goes to .migrate/observations/, or --observations <dir>.
           --original <dir> reads the old side's loads and journeys from the original's dataset (original
-          produce) instead of observing them; timing is still measured live on both sides, in pairs.
+          produce) instead of observing them; timing is still measured live on both sides, in pairs. A
+          route the dataset lacks is observed live and listed in .migrate/dataset-missed.json.
           Pages load with a fixed clock, seeded randomness, a fixed timezone and locale, and trackers
           blocked. --source scans the old app's code for what varies and which handlers write.
           --data record saves what OLD fetched per route in .migrate/data/; --data replay serves it to
@@ -405,9 +412,11 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           [--shard <i>/<n>] [--journey-budget <seconds>] [--max-journeys <n>] [--journey-depth <steps>] [--concurrency <n>]
           Record the frozen original once as data: each route's loads (3), exploration and replays, as rows
           by route bucket, for check --original to read instead of observing the original. A shard writes
-          the buckets it owns; the layout survey (check --write-layout-survey) deals shared controls.
-  original commit <dir>
-          Write the dataset's manifest over every shard's part: from then on it can be read.
+          the buckets it owns (past 64 shards, a slice of one bucket); the layout survey (check
+          --write-layout-survey) deals shared controls.
+  original commit <dir> [<part folder>...]
+          Write the dataset's manifest over every shard's part: from then on it can be read. Part folders,
+          each one shard's output, are first put together into <dir> (slices of one bucket share files).
   parity  <library> [--route <path>]... [--new-source <path>]
           Write a port skeleton for one library into lib/parity/<library>/ of the new app: exactly the
           components, props, hooks, options and fields the old app uses (narrowed to --route), plus
@@ -1057,8 +1066,9 @@ async function run(args: string[], cwd: string): Promise<number> {
 async function originalCommand(args: readonly string[], cwd: string): Promise<number> {
 	const [sub, ...rest] = args;
 	if (sub === 'commit') {
-		const [dir] = rest;
+		const [dir, ...parts] = rest;
 		if (!dir) fail('original commit needs the dataset folder');
+		if (parts.length) await mergeParts(resolve(dir), parts.map((p) => resolve(p))).catch((error: Error) => fail(`original commit: ${error.message}`));
 		const manifest = await commitDataset(resolve(dir)).catch((error: Error) => fail(`original commit: ${error.message}`));
 		out(`Committed the original ${manifest.originalId.slice(0, 12)}'s dataset: ${manifest.routes.length} routes, ${Object.entries(manifest.tables).filter(([, t]) => t.rows).map(([name, t]) => `${t.rows} ${name}`).join(', ')}.\n`);
 		return 0;
@@ -1273,7 +1283,7 @@ async function main(argv: string[]): Promise<number> {
 					routes = reuse.check;
 					const why = new Map<string, number>();
 					for (const reason of reuse.unkeyed.values()) why.set(reason.replace(/^\S+ /, ''), (why.get(reason.replace(/^\S+ /, '')) ?? 0) + 1);
-					out(`--reuse: ${reuse.reused.length} route${reuse.reused.length === 1 ? '' : 's'} ship what they shipped when last checked and reuse that result; ${reuse.check.length} to check${reuse.unkeyed.size ? ` (${reuse.unkeyed.size} with no key: ${[...why].map(([w, n]) => `${n} ${w}`).join('; ')})` : ''}.\n`);
+					out(`--reuse: ${reuse.reused.length} route${reuse.reused.length === 1 ? '' : 's'} ship what they shipped when last checked and reuse that result; ${reuse.check.length} to check${reuse.resumed.size ? `, ${reuse.resumed.size} of them finished by a run that stopped before its run-level stages, which are resumed` : ''}${reuse.unkeyed.size ? ` (${reuse.unkeyed.size} with no key: ${[...why].map(([w, n]) => `${n} ${w}`).join('; ')})` : ''}.\n`);
 				}
 			}
 			// A layout survey only loads the original's pages: no page load, slow network or navigation is measured.
@@ -1307,9 +1317,13 @@ async function main(argv: string[]): Promise<number> {
 			const freeze = values['no-freeze'] ? false : { ...(time !== undefined ? { time } : {}), ...(seed !== undefined ? { seed } : {}), ...(values.timezone ? { timezone: values.timezone } : {}), ...(values.locale ? { locale: values.locale } : {}) };
 			const observations = new DirObservations(resolve(values.observations ?? join(cwd, STATE_DIR, 'observations')));
 			const original = values.original ? await openOriginal(resolve(values.original)).catch((error: Error) => fail(error.message)) : undefined;
+			const reuseDir = values.reuse ? resolve(values.reuse) : undefined;
+			const keptAt = new Date().toISOString();
+			const missed = new Set<string>();
 			let report = await runCheck({
 				observations,
-				...(original ? { original } : {}),
+				...(reuse && reuseDir ? { resumed: reuse.resumed, onRoute: (r: RouteResult) => keepFinishedRoute(reuseDir, r, reuse!.keys, keptAt, { newOrigin: values.new!, ...(bypass.headers ? { headers: bypass.headers } : {}) }) } : {}),
+				...(original ? { original, onDatasetMiss: (route: string) => void missed.add(route) } : {}),
 				oldOrigin: values.old,
 				newOrigin: values.new,
 				routes: routes ?? [],
@@ -1371,6 +1385,10 @@ async function main(argv: string[]): Promise<number> {
 				await observations.event({ kind: 'reused', routes: reuse.reused });
 			}
 			await recordResults(cwd, report, commit ? { commit } : {});
+			if (original) {
+				await writeFile(join(cwd, STATE_DIR, DATASET_MISSED), `${JSON.stringify({ routes: [...missed] }, null, '\t')}\n`);
+				if (missed.size) out(`--original: the dataset lacked ${missed.size} route${missed.size === 1 ? '' : 's'}, observed live (${DATASET_MISSED}).\n`);
+			}
 			const path = await writeReport(report, join(cwd, STATE_DIR), await status(cwd));
 			const html = join(dirname(path), 'report.html');
 			if (values.json) await writePieces(process.stdout, jsonReportParts(report));

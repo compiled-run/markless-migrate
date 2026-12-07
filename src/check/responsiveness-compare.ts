@@ -31,7 +31,7 @@ export interface Verdict {
 	readonly allowedMs?: number;
 }
 
-/** NEW fails when every one of its runs exceeds the slower OLD run by max(16 ms, 10%, how much OLD's own runs varied) or the budget, or when most of them exceed the budget; one run over asks for another. */
+/** NEW fails when every one of its runs exceeds the slower OLD run by max(16 ms, 10%, how much OLD's own runs varied) or the budget, or when in most pairs (old then new, under the same load) NEW exceeds the budget and OLD does not; one run over asks for another. */
 export function judge(old: readonly (number | undefined)[], next: readonly (number | undefined)[], budgetMs?: number): Verdict {
 	const olds = old.filter((n): n is number => n !== undefined);
 	const news = next.filter((n): n is number => n !== undefined);
@@ -41,11 +41,14 @@ export function judge(old: readonly (number | undefined)[], next: readonly (numb
 	const allowedMs = oldMs !== undefined ? oldMs + Math.max(SLACK_MS, oldMs * SLACK_RATIO, oldSpread) : undefined;
 	const slow = (n: number) => allowedMs !== undefined && n > allowedMs;
 	const over = (n: number) => budgetMs !== undefined && n > budgetMs;
-	const exceeds = (n: number) => slow(n) || over(n);
-	const all = news.every(exceeds);
-	if (all && news.length < 2) return { ok: false, rerun: true, newMs: news[0]!, slower: slow(news[0]!), overBudget: over(news[0]!), ...(oldMs !== undefined ? { oldMs, allowedMs: allowedMs! } : {}) };
-	const overBudget = most(news, over);
-	const newMs = all ? Math.max(...news) : overBudget ? middle(news) : Math.min(...news.filter((n) => !exceeds(n)));
+	// Over the budget where the old run of the same pair, under the same load, kept within it (or gave no time): a machine that holds neither side to it is the machine's.
+	const pairs = next.flatMap((n, i) => (n === undefined ? [] : [{ n, o: old[i] }]));
+	const overPair = (p: { n: number; o?: number }) => over(p.n) && (p.o === undefined || !over(p.o));
+	const exceeds = (p: { n: number; o?: number }) => slow(p.n) || overPair(p);
+	const all = pairs.every(exceeds);
+	if (all && pairs.length < 2) return { ok: false, rerun: true, newMs: news[0]!, slower: slow(news[0]!), overBudget: overPair(pairs[0]!), ...(oldMs !== undefined ? { oldMs, allowedMs: allowedMs! } : {}) };
+	const overBudget = pairs.filter(overPair).length * 2 > pairs.length;
+	const newMs = all ? Math.max(...news) : overBudget ? middle(news) : Math.min(...pairs.filter((p) => !exceeds(p)).map((p) => p.n));
 	return { ok: !all && !overBudget, rerun: false, newMs, slower: all && news.every(slow), overBudget, ...(oldMs !== undefined ? { oldMs, allowedMs: allowedMs! } : {}) };
 }
 

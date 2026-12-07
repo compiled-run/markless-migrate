@@ -10,10 +10,11 @@ import { explore, replayAll, replayDestructive, type Exploration, type ExploreOp
 import { arrivalJourneys } from '../../check/route-judge.ts';
 import { stateNoise, type ForcedStatesRow } from '../../check/states-compare.ts';
 import { observeOldStates } from '../../check/states.ts';
+import { observeOldShortcuts, type OldShortcuts } from '../../check/shortcuts.ts';
 import { discoverStates, parseRules } from '../../check/stylesheet.ts';
 import type { HttpCapture, RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, SAMPLES, statesKey, type ReplayMode } from './dataset.ts';
+import { keys, SAMPLES, shortcutsKey, statesKey, type ReplayMode } from './dataset.ts';
 import type { DatasetWriter } from './store.ts';
 
 export interface RouteRow {
@@ -71,6 +72,10 @@ export async function writeForcedStates(writer: DatasetWriter, path: string, row
 	await writer.add('forced_states', statesKey(path, row.viewport), path, row);
 }
 
+export async function writeShortcuts(writer: DatasetWriter, path: string, row: OldShortcuts): Promise<void> {
+	await writer.add('shortcuts', shortcutsKey(path, row.viewport), path, row);
+}
+
 export interface JourneysOriginal {
 	readonly explored: Exploration;
 	/** Every replay of the original, by mode: `plain[0]` is what exploring recorded. */
@@ -126,6 +131,7 @@ export interface RouteObservation {
 	readonly loads: LoadsRow;
 	readonly states?: ForcedStatesRow;
 	readonly journeys: JourneysOriginal;
+	readonly shortcuts?: OldShortcuts;
 }
 
 /** Observes every table of one route; an endpoint or a redirect has its routes row alone. */
@@ -137,13 +143,17 @@ export async function observeOriginal(browser: Browser, env: SideEnv, route: str
 	const states = await observeForcedStates(browser, env, route, options.viewports[0]!, loads.samples);
 	// What the original's loads held as loops (an autoplaying carousel) stays held in every page its journeys open, as a check holds it.
 	const timers = [...new Set(loads.samples.flatMap((c) => Object.values(c.pages).flatMap((p) => p.timers ?? [])))].sort();
-	const journeys = await observeJourneys(browser, timers.length ? { ...env, skipTimers: timers } : env, route, options.viewports[0]!, options.explore);
-	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, states, journeys };
+	const held = timers.length ? { ...env, skipTimers: timers } : env;
+	const journeys = await observeJourneys(browser, held, route, options.viewports[0]!, options.explore);
+	// After the journeys, as a check presses shortcuts after journeys that send writes; with the loads' loops held, as a check holds them.
+	const shortcuts = await observeOldShortcuts(browser, held, route, options.viewports[0]!);
+	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, states, journeys, shortcuts };
 }
 
 /** Every row of one route's observations, its routes row last, so a route with a routes row is whole. */
 export async function writeObserved(writer: DatasetWriter, path: string, seen: RouteObservation | Omit<RouteRow, 'live'>): Promise<RouteRow> {
 	if ('served' in seen && seen.states) await writeForcedStates(writer, path, seen.states);
+	if ('served' in seen && seen.shortcuts) await writeShortcuts(writer, path, seen.shortcuts);
 	return writeRoute(writer, path, seen);
 }
 

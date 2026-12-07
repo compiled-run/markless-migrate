@@ -29,15 +29,16 @@ shape.onclick = () => {
 </script>`);
 
 // A right-click menu over a canvas; `jump` paints it at the top left corner first and puts it at the pointer four frames later, `slide` slides it in from 40 px above on both sides.
-const canvasMenu = (how: 'place' | 'jump' | 'slide') => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Board</title><style>body{margin:0;font:16px sans-serif}#cm{position:fixed;width:180px;background:#fff;border:1px solid #888}#cm div{padding:8px}@keyframes in{from{transform:translateY(-40px);opacity:.2}to{transform:none;opacity:1}}.slide{animation:in .25s ease-out}</style></head><body><main><div id="area" style="margin:200px 0 0 300px;width:500px;height:300px;border:1px dashed">Right click here</div></main>
+// `busy` slides it in faded from nothing while the page's main thread is held for half a second, as on a loaded machine: no frame of the slide is read there.
+const canvasMenu = (how: 'place' | 'jump' | 'slide' | 'busy' | 'jump slide') => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Board</title><style>body{margin:0;font:16px sans-serif}#cm{position:fixed;width:180px;background:#fff;border:1px solid #888}#cm div{padding:8px}@keyframes in{from{transform:translateY(-40px);opacity:.2}to{transform:none;opacity:1}}.slide{animation:in .25s ease-out}@keyframes faded{from{transform:translateY(-40px);opacity:0}to{transform:none;opacity:1}}.faded{animation:faded .25s ease-out}</style></head><body><main><div id="area" style="margin:200px 0 0 300px;width:500px;height:300px;border:1px dashed">Right click here</div></main>
 <div id="cm" role="menu" hidden><div role="menuitem">Copy</div><div role="menuitem">Paste</div><div role="menuitem">Bring to front</div></div>
 <script>
-const close = () => { cm.hidden = true; cm.classList.remove('slide'); };
+const close = () => { cm.hidden = true; cm.classList.remove('slide', 'faded'); };
 area.oncontextmenu = (e) => {
 	e.preventDefault();
 	cm.hidden = false;
 	const place = () => { cm.style.left = e.clientX + 'px'; cm.style.top = e.clientY + 'px'; };
-	${how === 'jump' ? "cm.style.left = '0px'; cm.style.top = '0px'; let frames = 4; const later = () => (--frames ? requestAnimationFrame(later) : place()); requestAnimationFrame(later);" : how === 'slide' ? "place(); cm.classList.add('slide');" : 'place();'}
+	${how === 'jump' || how === 'jump slide' ? `cm.style.left = '0px'; cm.style.top = '0px'; ${how === 'jump slide' ? "cm.classList.add('slide');" : ''} let frames = 4; const later = () => (--frames ? requestAnimationFrame(later) : place()); requestAnimationFrame(later);` : how === 'slide' ? "place(); cm.classList.add('slide');" : how === 'busy' ? "place(); cm.classList.add('faded'); requestAnimationFrame(() => { const t = performance.now(); while (performance.now() - t < 500); });" : 'place();'}
 };
 addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
 addEventListener('click', (e) => { if (!cm.contains(e.target)) close(); });
@@ -123,6 +124,20 @@ test('a right-click menu the port paints at the top left corner before it moves 
 	const opened = red.find((f) => /^context menu probe of area "Right click here": .*\(step 1 of \d+: right-click it\)$/.test(f.check));
 	assert.ok(opened, JSON.stringify(red.map((f) => f.check)));
 	assert.match(opened.actual, /menu "Copy Paste Bring to front" painted at \(0, 0\) 18\dx\d+ before it settles at \(\d+, \d+\) 18\dx\d+/);
+});
+
+test('a menu the port places at the top left corner first is red though it slides in on both sides, its slide read where it is laid out', async () => {
+	const red = painted(await probes(canvasMenu('slide'), canvasMenu('jump slide')));
+	const opened = red.find((f) => /\(step 1 of \d+: right-click it\)$/.test(f.check));
+	assert.ok(opened, JSON.stringify(red.map((f) => f.check)));
+	assert.match(opened.actual, /painted at \(0, 0\) 18\dx\d+ before it settles/);
+});
+
+test('a menu both pages slide in is no difference when the old page drew no frame of its slide, as on a busy machine', async () => {
+	const [busy, extra] = await Promise.all([probes(canvasMenu('busy'), canvasMenu('slide')), probes(canvasMenu('place'), canvasMenu('slide'))]);
+	assert.deepEqual(painted(busy).map((f) => `${f.check}: ${f.actual}`), []);
+	// A slide only the port has is the motion check's, where it is compared frame by frame.
+	assert.deepEqual(painted(extra).map((f) => `${f.check}: ${f.actual}`), []);
 });
 
 const reloaded = (failures: readonly Failure[]) => failures.filter((f) => !f.accepted && /Welcome/.test(`${f.expected} ${f.actual}`));
