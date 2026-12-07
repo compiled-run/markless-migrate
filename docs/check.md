@@ -595,6 +595,44 @@ The check workflow uploads each shard's observations as `check-observations-<sha
 `observations.tar.zst`, kept for 3 days. Unpack it into a folder and judge that folder:
 `mkdir obs && zstd -d --long=27 -c observations.tar.zst | tar -xf - -C obs`.
 
+## A whole-site check in waves, and its report so far
+
+A check of every route takes hours on the hosted runners: a route took 2000 to 3300 s on one (measured 2026-12-06), and
+612 routes on about 30 runners is many hours of wall time. Defects repeat across the routes one template builds, so
+check.yml takes a site's routes in waves, and every finished route can be read at once.
+
+**The first wave.** The layout survey's slices group every page of the site by template as each shard does (URL pattern,
+the old page's layout and the kinds of control it renders, `src/check/templates.ts`); `scripts/check-shards.ts groups`
+joins the groups from the slices' reports. `dealWaves` then orders the routes: one route of each template group, biggest
+group first (its representative, or in a run of some routes its first member among them), then every other route, the
+bigger groups' routes first. The first wave is those leading routes packed into at most as many shards as run at once
+(24 for a whole site), each shard's routes estimated within `FIRST_WAVE_SECONDS` (2400 s, an hour less the 20 minutes a
+run spends before its first Check step begins), from each route's newest time in earlier runs (a route stopped at its
+deadline scaled up to the steps it had left, a route nobody timed counted as the median). A lead estimated past that on
+its own goes first among the later shards. The later shards are dealt as before (`split`, to fit the Check step), each
+holding its routes in wave order, and the matrix lists the first wave first, so it starts first. Every route is still
+checked; only the order changes. The waves are `waves.json` in the run's `check-shards` artifact. ui.shadcn.com has 242
+template groups over its 612 pages, 55 of them of more than one page (the largest 66 and 59 pages) and 187 of one page
+(pipeline run 47436495221). Its first wave is estimated at 24 shards holding 26 routes, whose groups hold 300 of the 612
+pages. `waves`: empty takes a first wave for a check of 50 routes or more, `on` for any check, `first` checks the first
+wave alone, `off` deals the routes as they come.
+
+**Each verdict as it finishes.** Beside each shard's Check step, `.github/actions/route-stream` runs
+`scripts/route-stream.ts`, which uploads each route's result as its own artifact, `check-route-<shard>-<n>`, the moment
+the check writes it to `.migrate/check-progress` (as the report would mark it, when the check keeps that). When the shard
+ends, however it ends, `check-verdicts-<shard>` holds its routes as the merge reads them (its report, or its progress
+files when it stopped before one), and each route without a result with the stages its check finished (its profile lines).
+A route's own verdict comes before its shard's page load, navigation and shared-layout rows, which come with the shard's
+final verdicts.
+
+**The report so far.** `node scripts/check-report.ts <run id>` reads those artifacts and the jobs' states while the run
+runs, and after it ends, was cancelled or timed out, with no merge: routes done, red rows grouped by cause across routes,
+the groups holding most routes first, routes not finished (a route stopped at its time limit is listed with the stages it
+finished, never as passed), shards still running and shards waiting for a runner. `check-report.yml` prints it every 15
+minutes for every check or pipeline run in progress, and once more for a run that ended in the last 30 minutes. A route
+sharing its layout waits for its owner's verdict before taking the owner's rows, as the merge does. At the end it groups
+exactly as the merged report: the merge job checks that (`check-report.ts compare`) on every run.
+
 ## Command-line tools
 
 When the product includes a command-line tool (a scaffolder, a code generator, shadcn's `shadcn add`),

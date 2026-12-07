@@ -1,0 +1,68 @@
+name: Check report
+
+# The report so far of every check run in progress (check.yml, or a pipeline's check stage), every 15 minutes, in this job's
+# summary: routes done, red rows grouped by cause across routes (biggest groups first), routes not finished and shards still
+# running. A run that ended in the last 30 minutes (finished, cancelled or timed out) gets its last report too. It reads the
+# verdicts each shard uploads as its routes finish (scripts/check-report.ts), so it needs no merge and holds a runner for a
+# minute or two, never for the length of a check. Any run, however long ago it ended: dispatch with its id, or locally
+# `node scripts/check-report.ts <run id>`.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      run:
+        description: A check or pipeline run's id; empty reports every one in progress or ended in the last 30 minutes
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: check-report-${{ inputs.run || 'active' }}
+  cancel-in-progress: true
+
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Runs to report
+        id: runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run }}
+        run: |
+          if [ -n "$RUN" ]; then echo "any=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          since=$(date -u -d '30 minutes ago' +%Y-%m-%dT%H:%M:%SZ)
+          n=0
+          for wf in check.yml pipeline.yml; do
+            n=$(( n + $(gh run list -R "$GITHUB_REPOSITORY" --workflow "$wf" -L 30 --json status,updatedAt --jq "[.[] | select(.status != \"completed\" or .updatedAt >= \"$since\")] | length") ))
+          done
+          echo "$n runs to report"
+          if [ "$n" -gt 0 ]; then echo "any=true" >> "$GITHUB_OUTPUT"; else echo "No check or pipeline run in progress, or ended in the last 30 minutes." >> "$GITHUB_STEP_SUMMARY"; fi
+      - if: steps.runs.outputs.any == 'true'
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: steps.runs.outputs.any == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.14.0
+      - if: steps.runs.outputs.any == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - if: steps.runs.outputs.any == 'true'
+        run: pnpm install --frozen-lockfile
+      - name: Report so far
+        if: steps.runs.outputs.any == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run }}
+        run: |
+          set -o pipefail
+          { echo '```'; node scripts/check-report.ts "${RUN:-active}" --dir "$RUNNER_TEMP/report" | tee /dev/stderr; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
