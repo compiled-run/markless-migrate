@@ -4,7 +4,7 @@
 //   <table>-<bb>.ndjson    one JSON line per row of the bucket's routes; <table>.ndjson for a site-wide table
 //   blobs-<bb>/<sha256>    the bucket's screenshots, HTML and bodies, once each; blobs-site/ for site-wide tables
 import { existsSync, readFileSync } from 'node:fs';
-import { appendFile, constants, copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, constants, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { decode, encode, spill, type Json } from '../codec.ts';
 import { DirBlobs } from '../store.ts';
@@ -99,18 +99,32 @@ export class DatasetWriter {
  * folders' order, every blob once (a blob is named by its content). Slices of one bucket write the same table files, so their
  * folders cannot simply be laid over one another.
  */
-export async function mergeParts(dir: string, from: readonly string[]): Promise<void> {
+export async function mergeParts(dir: string, from: readonly string[], options: { readonly move?: boolean } = {}): Promise<void> {
 	await mkdir(dir, { recursive: true });
+	// Moved, a part's files are not held twice on disk: a site's parts can be most of a runner's disk.
+	const place = async (path: string, to: string): Promise<void> => {
+		if (!options.move) return copyFile(path, to, constants.COPYFILE_EXCL);
+		if (await stat(to).then(() => true, () => false)) throw Object.assign(new Error(`${to} exists`), { code: 'EEXIST' });
+		await rename(path, to).catch(async (error: NodeJS.ErrnoException) => {
+			if (error.code !== 'EXDEV') throw error;
+			await copyFile(path, to, constants.COPYFILE_EXCL);
+			await rm(path);
+		});
+	};
 	for (const source of [...from].sort()) {
 		for (const entry of (await readdir(source, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
 			const path = join(source, entry.name);
 			if (entry.isDirectory()) {
 				await mkdir(join(dir, entry.name), { recursive: true });
-				for (const blob of await readdir(path)) await copyFile(join(path, blob), join(dir, entry.name, blob), constants.COPYFILE_EXCL).catch((error: NodeJS.ErrnoException) => {
+				// A blob is named by its content: one already there is the same, and a moved part drops its copy.
+				for (const blob of await readdir(path)) await place(join(path, blob), join(dir, entry.name, blob)).catch(async (error: NodeJS.ErrnoException) => {
 					if (error.code !== 'EEXIST') throw error;
+					if (options.move) await rm(join(path, blob));
 				});
-			} else if (entry.name.endsWith('.ndjson')) await appendFile(join(dir, entry.name), await readFile(path));
-			else if (entry.name.startsWith('part-')) await copyFile(path, join(dir, entry.name), constants.COPYFILE_EXCL).catch((error: NodeJS.ErrnoException) => {
+			} else if (entry.name.endsWith('.ndjson')) {
+				await appendFile(join(dir, entry.name), await readFile(path));
+				if (options.move) await rm(path);
+			} else if (entry.name.startsWith('part-')) await place(path, join(dir, entry.name)).catch((error: NodeJS.ErrnoException) => {
 				throw error.code === 'EEXIST' ? new Error(`${entry.name} is in two of the folders put together`) : error;
 			});
 			else throw new Error(`${path} is not a producer's file`);

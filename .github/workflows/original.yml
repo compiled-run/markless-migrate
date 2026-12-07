@@ -191,5 +191,5 @@ jobs:
           ID: ${{ needs.original.outputs.id }}
         run: |
           set -euo pipefail
-          node src/cli.ts original commit "$RUNNER_TEMP/dataset" "$RUNNER_TEMP"/parts/*/original-part-* | tee -a "$GITHUB_STEP_SUMMARY"
+          node src/cli.ts original commit --move "$RUNNER_TEMP/dataset" "$RUNNER_TEMP"/parts/*/original-part-* | tee -a "$GITHUB_STEP_SUMMARY"
           node scripts/original-dataset.ts upload "$RUNNER_TEMP/dataset" --tag "original-$SITE-${ID:0:12}" | tee -a "$GITHUB_STEP_SUMMARY"
