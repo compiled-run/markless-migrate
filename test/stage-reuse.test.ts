@@ -108,7 +108,7 @@ test('a stage whose producer threw keeps no row', async () => {
 test('the flags of a route leave out the run bookkeeping and the route list, and keep every other option', () => {
 	const base = { oldOrigin: 'http://o', newOrigin: 'http://n', routes: ['/a'] };
 	const flags = (extra: Record<string, unknown>) => JSON.stringify(stageFlags({ ...base, ...extra } as never, { owners: [] }, undefined, false));
-	assert.equal(flags({ routes: ['/a', '/b'], concurrency: 4, onRoute: () => {} }), flags({}));
+	assert.equal(flags({ routes: ['/a', '/b'], concurrency: 4, onRoute: () => {}, audit: { seed: 'x', whole: new Map(), stages: new Set(), checked: () => {} } }), flags({}), 'the audit picks other routes each run');
 	assert.notEqual(flags({ viewports: [{ name: 'phone', width: 390, height: 844 }] }), flags({}));
 	assert.notEqual(flags({ someLaterOption: true }), flags({}), 'an option nobody listed counts');
 	assert.notEqual(JSON.stringify(stageFlags(base as never, { owners: [['nav', '/']] }, undefined, false)), flags({}), "the run's layout owners count");

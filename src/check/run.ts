@@ -696,7 +696,7 @@ export const stageLine = (route: string, tally: StageTally) => `--reuse: ${route
 
 // Options that are not what a route's rows are observed with: the run's own bookkeeping, what only the judge or the run-level
 // stages read, and the route list, which a route's own rows do not depend on.
-const NOT_FLAGS: ReadonlySet<string> = new Set(['routes', 'browser', 'endpoints', 'redirects', 'unchecked', 'accepted', 'automaticOff', 'concurrency', 'progress', 'navigation', 'load', 'timeoutMs', 'coverage', 'partial', 'templates', 'layoutSurvey', 'writeLayoutSurvey', 'cacheDir', 'artifactsDir', 'onRoute', 'resumed', 'observations', 'onDatasetMiss', 'authStateDir', 'stageReuse']);
+const NOT_FLAGS: ReadonlySet<string> = new Set(['routes', 'browser', 'endpoints', 'redirects', 'unchecked', 'accepted', 'automaticOff', 'concurrency', 'progress', 'navigation', 'load', 'timeoutMs', 'coverage', 'partial', 'templates', 'layoutSurvey', 'writeLayoutSurvey', 'cacheDir', 'artifactsDir', 'onRoute', 'resumed', 'observations', 'onDatasetMiss', 'authStateDir', 'stageReuse', 'audit']);
 
 /**
  * What a route's stage rows are observed with, besides its served state and each stage's code: every option not in NOT_FLAGS
