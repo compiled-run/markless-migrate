@@ -5,7 +5,10 @@ How `check` compares an old route with its port, in full. Back to the [overview]
 ## What check compares
 
 Every page loads frozen: `Date` and `Date.now` start at a fixed instant and move only when a timer
-fires (to the time it was due), `performance.timeOrigin` is that instant, `Math.random`,
+fires (to the time it was due), and timers run in the order they fall due on that clock, so a busy main thread does not
+change what a page reads: when a timeout or interval fires, every timer then waiting that is due before it on the page's
+clock runs first, in that order (a debounced save set after a longer timeout reads its own due time, not the longer one's,
+however late the browser reaches it), `performance.timeOrigin` is that instant, `Math.random`,
 `crypto.getRandomValues` and `crypto.randomUUID` are seeded (all but the names Playwright gives the sockets it routes,
 which would otherwise be the same in two pages open at once and cross their traffic), the timezone and locale are fixed
 (UTC and en-US unless `--timezone`/`--locale`), a capture first waits (at most 3 s) for what the page
@@ -16,7 +19,8 @@ timeout or animation frame that schedules itself again: a fading demo box, a tic
 carousel) are held at their start for screenshots and styles on both sides, with what each loop
 changed undone and infinite animations paused at time 0, and requests to known ad, analytics,
 tag-manager, session-replay and client-side experiment hosts are blocked (`src/check/trackers.ts`;
-`--block` adds a host, `--allow` lets one load). `--no-freeze` turns freezing off. With `--server-clock`, a
+`--block` adds a host, `--allow` lets one load). A blocked host gets no socket either: a WebSocket to it is closed before it
+connects, as a request route never sees one. `--no-freeze` turns freezing off. With `--server-clock`, a
 server started with the request recorder (below) renders each page load check makes at that same instant
 (`Date` and `Date.now` read the frozen time while it handles that load; its other requests, and every write
 the load sends such as a POST, keep the real clock, so a session or cache entry a write stores does not expire at once), so a server-rendered "posted 3 hours ago" reads the clock the page reads. It is off by default:

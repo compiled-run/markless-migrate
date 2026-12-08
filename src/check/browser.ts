@@ -147,6 +147,8 @@ export interface PageLog {
 	readonly records: NetworkRecord[];
 	readonly writes: WriteRecord[];
 	readonly blocked: Map<string, number>;
+	/** The sockets a blocked host was asked for, in order: closed before they connected. */
+	readonly blockedSockets: string[];
 	/** The page's realtime database sockets, frame by frame. */
 	readonly sockets: SocketLog[];
 	/** While set, with writes held back, every page load and fetch to the app is held back too: a control that ends the session or deletes may do it with a GET. */
@@ -431,6 +433,7 @@ export async function openPage(browser: Browser, env: SideEnv, viewport: Viewpor
 		records: [],
 		writes: [],
 		blocked: new Map(),
+		blockedSockets: [],
 		sockets: [],
 		settled: async () => {
 			while (pending.size) await Promise.all([...pending]);
@@ -585,6 +588,13 @@ export async function openPage(browser: Browser, env: SideEnv, viewport: Viewpor
 	});
 	context.on('requestfinished', guarded(env, finish));
 	context.on('requestfailed', guarded(env, finish));
+	// A request route never sees a socket: one to a blocked host is closed here before it connects.
+	await context.routeWebSocket((url) => env.block(url.hostname), (socket) => {
+		const host = new URL(socket.url()).hostname;
+		log.blocked.set(host, (log.blocked.get(host) ?? 0) + 1);
+		log.blockedSockets.push(socket.url());
+		void socket.close({ code: 1008, reason: 'blocked' }).catch(() => {});
+	});
 	const page = await context.newPage();
 	page.on('websocket', (socket) => {
 		if (!FIREBASE_SOCKET.test(socket.url())) return;
