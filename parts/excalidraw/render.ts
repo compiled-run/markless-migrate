@@ -103,9 +103,7 @@ export function paint(ed: Editor): void {
 		context.restore();
 	}
 	if (!interactiveChanged(ed, { selectionNonce: state.selectionElement?.versionNonce, canvasNonce, scale, elementsMap, visibleElements, selectedElements, appState: state })) return;
-	// InteractiveCanvas renders t("labels.drawingCanvas") as its fallback text, in the language it renders in.
-	const label = ed.interactive.firstChild;
-	if (label instanceof Text && label.data !== e.t('labels.drawingCanvas')) label.data = e.t('labels.drawingCanvas');
+	writeCanvasLabel(ed);
 	e.renderInteractiveScene({
 		app: ed.host,
 		canvas: ed.interactive,
@@ -130,4 +128,11 @@ export function paint(ed: Editor): void {
 		animationState: { bindingHighlight: undefined },
 		deltaTime: 0,
 	});
+}
+
+/** InteractiveCanvas's fallback text: t("labels.drawingCanvas"), in the language it renders in. */
+export function writeCanvasLabel(ed: Editor): void {
+	const label = ed.interactive.firstChild;
+	const text = ed.e.t('labels.drawingCanvas');
+	if (label instanceof Text && label.data !== text) label.data = text;
 }

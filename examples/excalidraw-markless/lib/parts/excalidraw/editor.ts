@@ -11,7 +11,7 @@ import { dropFile, exportClick, exportInput, fileKey, showExport } from './files
 import type { Part } from '../index.ts';
 import { arrangeActions, arrangeForButton, showArrange } from './arrange.ts';
 import { contextMenuClick, contextMenuPointerDown, followContextMenu, openContextMenu, pointerRemovedForMenu, resetMenuTimer, showContextMenu, touchDownForMenu, touchMovedForMenu } from './context-menu.ts';
-import { dialogClick, dialogKey, searchAction, showSidebar, showSidebarDock, sidebarPointerDown } from './dialogs.ts';
+import { dialogClick, dialogKey, searchAction, showBrowseLink, showSidebar, showSidebarDock, sidebarPointerDown } from './dialogs.ts';
 import { eraserDown } from './eraser.ts';
 import { applyForTool, keepCursor, setCursor } from './cursor.ts';
 import { finalize } from './finalize.ts';
@@ -537,6 +537,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		lastViewportPosition: { x: 0, y: 0 },
 	};
 	const ed: Editor = {
+		id: e.randomId(),
 		container,
 		canvas,
 		interactive,
@@ -574,6 +575,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 				showFormFactor(ed);
 				showSidebarDock(ed);
 				showSidebar(ed);
+				showBrowseLink(ed);
 				showMinimap(ed);
 				showScrolledOutside(ed);
 				// An @if arm Markless rendered again holds its captured attributes: the tool's look is written again.

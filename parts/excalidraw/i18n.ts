@@ -2,6 +2,7 @@
 // loaded on demand), and the captured English text and labels set from the chosen locale by the key en.json gives each string.
 import { setState, type Editor } from './state.ts';
 import { TOOLS } from './toolbar.ts';
+import { writeCanvasLabel } from './render.ts';
 
 const SELECT = 'select.dropdown-select__language';
 const ATTRIBUTES = ['aria-label', 'title', 'placeholder', 'aria-keyshortcuts'] as const;
@@ -74,10 +75,26 @@ function translate(ed: Editor, english: string, element: Element | null): string
 	return value ? english.replace(trimmed, value) : undefined;
 }
 
+// Texts the original composes from a key: ShareDialog's headings are labels.liveCollaboration without its dots.
+const COMPOSED_TEXT: readonly (readonly [selector: string, key: string, compose: (text: string) => string])[] = [
+	['.ShareDialog__picker__header, .ShareDialog__active__header', 'labels.liveCollaboration', (text) => text.replace(/\./g, '')],
+];
+
+/** A text the original composes from a key, in the current language, when it reads as that key composes it in English. */
+function composedText(ed: Editor, node: Text, english: string): string | undefined {
+	const trimmed = english.trim();
+	for (const [selector, key, compose] of COMPOSED_TEXT) {
+		if (!node.parentElement?.matches(selector)) continue;
+		const en = key.split('.').reduce<unknown>((at, part) => (at as Record<string, unknown> | undefined)?.[part], ed.e.enLangData);
+		if (typeof en === 'string' && compose(en) === trimmed) return english.replace(trimmed, compose(ed.e.t(key)));
+	}
+	return undefined;
+}
+
 function setText(ed: Editor, node: Text): void {
 	const seen = texts.get(node);
 	const english = seen && seen.written === node.data ? seen.english : node.data;
-	const next = translate(ed, english, node.parentElement) ?? english;
+	const next = composedText(ed, node, english) ?? translate(ed, english, node.parentElement) ?? english;
 	texts.set(node, { english, written: next });
 	if (node.data !== next) node.data = next;
 }
@@ -203,6 +220,8 @@ export async function startLanguage(ed: Editor): Promise<void> {
 		}
 	}
 	await applyLanguage(ed, code);
+	// InitializeApp renders the app once the detected language is set: the canvas is first rendered in it.
+	writeCanvasLabel(ed);
 }
 
 /** LanguageList's onChange: the chosen code becomes the app's language and is cached. */

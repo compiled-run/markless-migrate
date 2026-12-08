@@ -75,6 +75,8 @@ export interface Session {
 }
 
 export interface Editor {
+	/** App's id (nanoid() in its constructor): the token the library site's link carries back. */
+	readonly id: string;
 	readonly container: HTMLElement;
 	readonly canvas: HTMLCanvasElement;
 	readonly interactive: HTMLCanvasElement;

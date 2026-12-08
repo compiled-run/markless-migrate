@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
-import { applyLanguage, languageInput } from '../parts/excalidraw/i18n.ts';
+import { applyLanguage, languageInput, startLanguage } from '../parts/excalidraw/i18n.ts';
 import type { Editor } from '../parts/excalidraw/state.ts';
 
 // The interface's language: each captured English string is set from the chosen locale by the key en.json gives it, a string two keys
@@ -9,8 +9,8 @@ import type { Editor } from '../parts/excalidraw/state.ts';
 const window = new Window({ url: 'http://localhost/' });
 Object.assign(globalThis, { window, document: window.document, localStorage: window.localStorage, MutationObserver: window.MutationObserver, NodeFilter: window.NodeFilter, Text: window.Text, Element: window.Element, HTMLSelectElement: window.HTMLSelectElement });
 
-const EN = { buttons: { close: 'Close', lightMode: 'Light mode', darkMode: 'Dark mode', systemMode: 'System mode' }, toolBar: { rectangle: 'Rectangle', lock: 'Keep selected tool active after drawing' }, element: { rectangle: 'Rectangle' }, helpDialog: { or: 'or' }, labels: { theme: 'Theme' }, colors: { black: 'Black', red: 'Red', transparent: 'Transparent' } };
-const ID = { buttons: { close: 'Tutup', lightMode: 'Mode terang', darkMode: 'Mode gelap', systemMode: 'Mode sistem' }, toolBar: { rectangle: 'Persegi', lock: 'Biarkan alat aktif' }, element: { rectangle: 'Persegi panjang' }, helpDialog: { or: 'atau' }, labels: { theme: 'Tema' }, colors: { black: 'Hitam', red: 'Merah', transparent: 'Transparan' } };
+const EN = { buttons: { close: 'Close', lightMode: 'Light mode', darkMode: 'Dark mode', systemMode: 'System mode' }, toolBar: { rectangle: 'Rectangle', lock: 'Keep selected tool active after drawing' }, element: { rectangle: 'Rectangle' }, helpDialog: { or: 'or' }, labels: { theme: 'Theme', liveCollaboration: 'Live collaboration...', drawingCanvas: 'Drawing canvas' }, colors: { black: 'Black', red: 'Red', transparent: 'Transparent' } };
+const ID = { buttons: { close: 'Tutup', lightMode: 'Mode terang', darkMode: 'Mode gelap', systemMode: 'Mode sistem' }, toolBar: { rectangle: 'Persegi', lock: 'Biarkan alat aktif' }, element: { rectangle: 'Persegi panjang' }, helpDialog: { or: 'atau' }, labels: { theme: 'Tema', liveCollaboration: 'Kolaborasi langsung...', drawingCanvas: 'Kanvas' }, colors: { black: 'Hitam', red: 'Merah', transparent: 'Transparan' } };
 const LOCALES: Record<string, object> = { en: EN, 'id-ID': ID };
 
 function editor() {
@@ -30,7 +30,7 @@ function editor() {
 		t: (key: string) => lookup(LOCALES[current.code] ?? EN, key) ?? lookup(EN, key) ?? key,
 		getShortcutFromShortcutName: () => 'Shift+Option+D',
 		languageKeys: { regions: { 'Modal Dialog command-palette-dialog': { keys: { Rectangle: 'toolBar.rectangle' }, untranslated: ['Close'], fixedAtLoad: [] } } },
-		languageDetector: { cacheUserLanguage: (code: string) => void cached.push(code) },
+		languageDetector: { cacheUserLanguage: (code: string) => void cached.push(code), detect: () => cached.at(-1) ?? 'en' },
 	};
 	return { ed: { e: engine, toolChanged() {}, repaint() {} } as unknown as Editor, cached };
 }
@@ -103,4 +103,22 @@ test("a palette swatch's label is the colour's name in the language, then the he
 	languageInput(ed, select as unknown as Element);
 	await new Promise((resolve) => setTimeout(resolve, 0));
 	assert.deepEqual([$('[data-testid="color-black"]').getAttribute('title'), $('[data-testid="color-black"]').getAttribute('aria-label'), $('[data-testid="color-transparent"]').getAttribute('aria-label')], ['Hitam #1e1e1e — r', 'Hitam — r', 'Transparan — q']);
+});
+
+test("ShareDialog's headings are labels.liveCollaboration without its dots, as ShareDialog composes them", async () => {
+	document.body.innerHTML = `${PAGE}<div class="Modal Dialog"><div class="ShareDialog"><div class="ShareDialog__picker__header">Live collaboration</div><h3 class="ShareDialog__active__header">Live collaboration</h3></div></div>`;
+	const { ed } = editor();
+	await applyLanguage(ed, 'id-ID');
+	assert.deepEqual([...document.querySelectorAll('.ShareDialog [class$="__header"]')].map((el) => el.textContent), ['Kolaborasi langsung', 'Kolaborasi langsung']);
+	await applyLanguage(ed, 'en');
+	assert.equal($('.ShareDialog__picker__header').textContent, 'Live collaboration');
+});
+
+test("a language detected at load is the one the canvas is first rendered in: its fallback text is in it, though nothing has been drawn", async () => {
+	document.body.innerHTML = `${PAGE}<canvas class="excalidraw__canvas interactive">Drawing canvas</canvas>`;
+	const { ed, cached } = editor();
+	cached.push('id-ID');
+	Object.assign(ed, { interactive: $('canvas.interactive') });
+	await startLanguage(ed);
+	assert.equal($('canvas.interactive').textContent, 'Kanvas');
 });
