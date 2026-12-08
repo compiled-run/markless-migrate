@@ -1,0 +1,47 @@
+name: Recording refresh
+
+# Keeps the original's recording of each recorded site at the checker's producer versions. When a change to main moves a
+# table's version in datasets.lock, the recording would otherwise hold that table at its old version, and every check would
+# observe it live. original.yml produces, against the recording, only what it lacks (the moved table, with what is produced
+# from it, for the routes that have it) and publishes it beside the rest, so the next check reads every table again.
+on:
+  push:
+    branches: [main]
+    paths: [datasets.lock]
+  workflow_dispatch:
+    inputs:
+      max-parallel:
+        description: Producer shards run at once
+        default: '10'
+
+# One production at a time: a refresh queued behind another waits, and the newest waiting one replaces an older waiting one
+# (it produces whatever the recording lacks when it starts, which covers both).
+concurrency:
+  group: recording-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        # Every site with a recording (an original.yml dataset in its original's release), and the port whose switched routes
+        # are part of the conditions it was recorded under.
+        include:
+          - site: shadcn-ui
+            app: examples/shadcn-ui-markless
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/original.yml
+    with:
+      site: ${{ matrix.site }}
+      original: ''
+      app: ${{ matrix.app }}
+      targets: check-targets.json
+      shards: '64'
+      max-parallel: ${{ inputs.max-parallel || '10' }}
