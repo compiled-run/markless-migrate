@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { routerOptions, routerPrefetchSupport } from '../src/convert/prefetch-config.ts';
+import { PREFETCH_MODULE } from '../src/convert/prefetch-config.ts';
+import { prefetchOptions } from '../src/convert/prefetch-options.ts';
 import { prefetchRecorder, storedFacts } from '../src/prefetch/convert.ts';
 import { decidePrefetch, declaredTriggers, MAX_CONCURRENCY } from '../src/prefetch/decide.ts';
 import type { ConditionResult, PrefetchFacts, Trigger, TriggerEvidence } from '../src/prefetch/facts.ts';
@@ -74,20 +75,25 @@ test('a page whose recording failed is left out and named', () => {
 	assert.equal(d.pages, 1);
 });
 
-test('the router options carry the setting only when the app\'s router takes it, built as data, and say why not otherwise', () => {
+test('the router options carry the setting as far as the app\'s router takes it, read from the router module itself, and say why not otherwise', () => {
 	const setting = { intent: 'all', viewport: 'all', idle: 'none', concurrency: 5 } as const;
 	const networks = ['none', 'fast', 'all'];
-	assert.deepEqual(routerOptions(setting, { triggers: ['intent', 'viewport', 'idle'], networks }), { args: '{"prefetch":{"intent":"all","viewport":"all","idle":"none","concurrency":5}}', missing: [] });
-	assert.deepEqual(routerOptions(setting, { triggers: ['intent'], networks }), { args: '{"prefetch":{"intent":"all","concurrency":5}}', missing: ['viewport'] });
-	assert.deepEqual(routerOptions(setting, { triggers: ['intent'], networks: ['on', 'off'] }), { notApplied: "the app's router takes on, off for intent, not all" }, 'a value the router does not take leaves the setting out and says why');
-	assert.deepEqual(routerOptions(setting, { refused: 'too old', says: 'old' }), { notApplied: 'old' });
-	assert.ok(!('budget' in JSON.parse((routerOptions(setting, { triggers: ['intent', 'viewport', 'idle'], networks }) as { args: string }).args).prefetch), "the port's budget is the router's own: never derived from the original's bytes");
+	assert.deepEqual(prefetchOptions(setting, { PREFETCH_TRIGGERS: ['intent', 'viewport', 'idle'], PREFETCH_NETWORKS: networks }), { options: { prefetch: { intent: 'all', viewport: 'all', idle: 'none', concurrency: 5 } } });
+	assert.deepEqual(prefetchOptions(setting, { PREFETCH_TRIGGERS: ['intent'], PREFETCH_NETWORKS: networks }), { options: { prefetch: { intent: 'all', concurrency: 5 } }, says: "the app's router does not take viewport: the port is less eager there than the original" });
+	assert.deepEqual(prefetchOptions(setting, { PREFETCH_TRIGGERS: ['intent'], PREFETCH_NETWORKS: ['on', 'off'] }), { options: {}, says: "the app's router takes on, off for intent, not all, so its defaults stand" }, 'a value the router does not take leaves the setting out and says why');
+	assert.deepEqual(prefetchOptions(setting, { router: () => ({}) }).options, {}, 'a router older than the setting keeps its defaults');
+	assert.match(prefetchOptions(setting, { router: () => ({}) }).says ?? '', /exports no PREFETCH_TRIGGERS/);
+	assert.match(prefetchOptions(setting, { PREFETCH_TRIGGERS: 'intent' }).says ?? '', /in a shape this file does not read/);
+	assert.ok(!('budget' in (prefetchOptions(setting, { PREFETCH_TRIGGERS: ['intent', 'viewport', 'idle'], PREFETCH_NETWORKS: networks }).options.prefetch ?? {})), "the port's budget is the router's own: never derived from the original's bytes");
 });
 
-test('vite.config.ts hands the router those options, and nothing when there are none', async () => {
+test('vite.config.ts hands the router the setting through the module convert copies beside it, and nothing when there is none', async () => {
 	const { viteConfig } = await import('../src/convert/index.ts');
-	assert.ok(viteConfig([], { vercel: [] }, '{"prefetch":{"intent":"all","concurrency":2}}').includes('router({"prefetch":{"intent":"all","concurrency":2}})]'));
+	const config = viteConfig([], { vercel: [] }, { intent: 'all', viewport: 'none', idle: 'none', concurrency: 2 });
+	assert.ok(config.includes(`import * as routerModule from '@markless/router/vite';\nimport { routerPrefetch } from './${PREFETCH_MODULE}';\n`), config);
+	assert.ok(config.includes('router(routerPrefetch({"intent":"all","viewport":"none","idle":"none","concurrency":2}, routerModule))]'), config);
 	assert.match(viteConfig([]), /router\(\)\]/);
+	assert.ok(!viteConfig([]).includes(PREFETCH_MODULE));
 });
 
 test('declared hints the recording could not see fetched stand for what the page does, when they name its link targets', () => {
@@ -134,32 +140,6 @@ test('repeated condition runs that disagreed are said as the recorder decided th
 	const d = decidePrefetch([page('/a', { viewport: e(4, 8) }, { conditions: { '3g': { viewport: true, runs: 3, disagreed: ['viewport'] } } })]);
 	assert.equal(d.setting.viewport, 'all');
 	assert.ok(d.reasons.some((r) => r.says === 'Repeated runs disagreed on viewport on 3g; the recording kept the majority of three runs (a tie counts as fired).'));
-});
-
-test('the router support says why it cannot take the setting: not installed, or too old', async () => {
-	const apps: string[] = [];
-	const app = async (vite?: string) => {
-		const dir = await mkdtemp(join(tmpdir(), 'mm-router-'));
-		apps.push(dir);
-		await writeFile(join(dir, 'package.json'), '{"name":"app","type":"module"}');
-		if (vite !== undefined) {
-			const pkg = join(dir, 'node_modules', '@markless', 'router');
-			await mkdir(pkg, { recursive: true });
-			await writeFile(join(pkg, 'package.json'), '{"name":"@markless/router","type":"module","exports":{"./vite":"./vite.js"}}');
-			await writeFile(join(pkg, 'vite.js'), vite);
-		}
-		return dir;
-	};
-	try {
-		assert.equal(((await routerPrefetchSupport(await app())) as { refused?: string }).refused, 'not installed');
-		assert.equal(((await routerPrefetchSupport(await app('export const router = () => ({});'))) as { refused?: string }).refused, 'too old');
-		assert.equal(((await routerPrefetchSupport(await app('throw new Error("dist is broken");'))) as { refused?: string }).refused, 'unloadable', 'a router that fails to load leaves the setting out, never stops the convert');
-		assert.equal(((await routerPrefetchSupport(await app('export const PREFETCH_TRIGGERS = "intent";'))) as { refused?: string }).refused, 'unreadable');
-		const current = await app("export const router = () => ({}); export const PREFETCH_TRIGGERS = ['intent', 'viewport', 'idle']; export const PREFETCH_NETWORKS = ['none', 'fast', 'all'];");
-		assert.deepEqual(await routerPrefetchSupport(current), { triggers: ['intent', 'viewport', 'idle'], networks: ['none', 'fast', 'all'] });
-	} finally {
-		for (const dir of apps) await rm(dir, { recursive: true, force: true });
-	}
 });
 
 test('a partial convert decides from the last convert\'s pages and its own, and keeps the others in prefetch.json, each read back only at the page it was recorded from', async () => {

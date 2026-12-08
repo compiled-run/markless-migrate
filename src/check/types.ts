@@ -239,6 +239,8 @@ export interface Shot {
 }
 
 export interface RouteResult {
+	/** With reuse on: every GET the new page sent its own server from script during the check (path and query), with its status and the sha256 of its answer as the browser read it; a kept result is reused only while each answers the same (ship-key.ts). */
+	readonly answered?: Readonly<Record<string, string>>;
 	readonly route: string;
 	/** The role the route was checked as, when check ran with --auth. */
 	readonly role?: string;
@@ -416,6 +418,8 @@ export interface PinnedSource extends NondeterminismFact {
 
 export interface Report {
 	readonly version: 1;
+	/** The reuse audit's routes checked again in full, and any that differed (reuse-audit.ts). */
+	readonly audit?: import('./reuse-audit.ts').AuditReport;
 	readonly old: string;
 	readonly new: string;
 	readonly startedAt: string;

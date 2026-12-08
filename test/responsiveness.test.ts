@@ -45,7 +45,8 @@ test('a phone-speed first interaction with a run over the budget on either side 
 	await confirmBudget(controls, steps, all, async (speed, step) => (timed.push(`${speed.name} ${step.target.name}`), { o: sample({ ms: 150 }), n: sample({ ms: 260 }) }), 200);
 	assert.deepEqual(timed, ['throttled Subscription', 'throttled Subscription', 'throttled Subscription']);
 	const t = controls[0]!.speeds[1]!;
-	assert.deepEqual([t.old.length, t.new.length, t.ok, t.problems], [5, 5, false, ['over the 200 ms budget']]);
+	// Old 654, 106, 150, 150, 150 ms read by its middle run (150 ms), not its stalled one: every new run is past it, a slower candidate too.
+	assert.deepEqual([t.old.length, t.new.length, t.ok, t.problems], [5, 5, false, ["slower than the old 150 ms by more than max(16 ms, 10%, the old runs' spread)", 'over the 200 ms budget']]);
 	assert.equal(controls[1]!.speeds[1]!.new.length, 2);
 });
 

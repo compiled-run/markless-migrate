@@ -97,6 +97,26 @@ export async function engineKey(file = RUN_FILE): Promise<string> {
 	return keyOf(closure.parts, closure.unresolved);
 }
 
+/** The code each run-level stage runs, by the names in run.ts it calls (run-stage-reuse.ts). */
+export const RUN_STAGES: Readonly<Record<string, readonly string[]>> = {
+	lighthouse: ['measureLoad', 'loadable'],
+	psi: ['measurePsi', 'psiKey'],
+	network: ['measureRoutesNetwork'],
+	navTiming: ['measureNavTiming', 'navTimedRoutes'],
+	waste: ['measureWaste'],
+};
+
+/** Each run-level stage's code key: the declaration closure of the names it calls, with parts/ read as the probes read it. */
+export async function runStageCode(file = RUN_FILE): Promise<Map<string, string>> {
+	const parsed: ParsedFiles = new Map();
+	const out = new Map<string, string>();
+	for (const [stage, names] of Object.entries(RUN_STAGES)) {
+		const closure = await declarationClosure([{ file, names: [...names] }], parsed, { dirs: dataDirs(file) });
+		out.set(stage, keyOf([['run stage', stage], ...closure.parts], closure.unresolved));
+	}
+	return out;
+}
+
 /** Each stage's code key, read from `file` (run.ts). */
 export async function stageCode(file = RUN_FILE): Promise<StageCode> {
 	const text = await readFile(file, 'utf8');
