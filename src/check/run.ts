@@ -172,6 +172,8 @@ export interface CheckOptions {
 	readonly touch?: TouchOptions;
 	/** The behaviour stages (journeys, the drawing gesture, menus, shortcuts) again in these engines, each engine's port against the same engine's original. */
 	readonly behaviourEngines?: readonly Engine[];
+	/** This run is one engine's own pass (`check --engine-pass`): each route's behaviour stages in that engine alone, as a unit of work with its own time limit, its rows folded into Chromium's result by the merge (`foldEngine`). Nothing run-level runs: no coverage, navigation, page-load measurement, endpoints or redirects. */
+	readonly enginePass?: Engine;
 	/** Every route the plan lists and the source's route patterns: a page the original serves that a checked page links to, or its journeys reach, and that this does not list, is red. */
 	readonly inventory?: InventoryRoutes;
 	/** How long one route's check (as one role) may take before it is stopped and reported as an infrastructure failure. */
@@ -233,6 +235,10 @@ interface Run {
 	readonly old: SideEnv;
 	/** OLD's captures and journeys from earlier runs, reused while nothing the old page loads has changed. */
 	readonly oldCache?: OldCache;
+	/** Where each other engine's original journeys are kept between runs: explored once, read again while nothing the old page loads has changed, also when Chromium's old side comes from the original's dataset (which holds Chromium's runs alone). */
+	readonly engineCache?: OldCache;
+	/** The engine whose own pass this run is (`check --engine-pass`). */
+	readonly enginePass?: Engine;
 	/** Which route exercises each shared layout control, as the journeys cache keys it. */
 	readonly owners?: readonly (readonly [string, string])[];
 	/** With reuse on, the new page's journeys taken back control by control (journey-reuse.ts). */
@@ -560,7 +566,8 @@ async function observeJourneys(browser: Browser, run: Run, route: string, viewpo
 	const held = engine ? undefined : storedJourneysOf(run, route);
 	if (held) return storedJourneys(browser, run, route, viewport, front, held);
 	const key = { route, viewport, budgetMs: run.journeys?.budgetMs, maxJourneys: run.journeys?.maxJourneys, owners: run.owners, switched: run.switched, skipTimers: run.old.skipTimers ?? [], ...(engine ? { engine } : {}) };
-	const cached = loads.length ? await run.oldCache?.read<OldJourneys>('journeys', run.old, key) : undefined;
+	const store = engine ? (run.engineCache ?? run.oldCache) : run.oldCache;
+	const cached = loads.length ? await store?.read<OldJourneys>('journeys', run.old, key) : undefined;
 	const explored = cached?.explored ?? (await profiled(route, 'explore old', () => explore(browser, run.old, route, viewport, { ...run.journeys, serves: (path) => isSwitched([route, ...(run.switched ?? [])], path) })));
 	if (explored.incomplete) throw new InfrastructureError({ cause: 'incomplete', message: `${explored.incomplete}: the machine ran far slower than the journeys need, so ${route} is not checked rather than compared on fewer of them` });
 	const plain = explored.journeys;
@@ -573,7 +580,7 @@ async function observeJourneys(browser: Browser, run: Run, route: string, viewpo
 		const third = await profiled(route, `third old replay of ${differing.length} journeys`, () => replayAll(browser, run.old, route, viewport, differing.map((j) => plain[j]!)));
 		runs.push(plain.map((_, j) => (differing.includes(j) ? third[differing.indexOf(j)]! : again[j]!)));
 	}
-	return journeysTail(browser, run, route, viewport, front, explored, runs, next, cached, (mine) => (!cached && loads.length && clientOnly(mine) ? run.oldCache?.write('journeys', run.old, key, loads, mine) : undefined));
+	return journeysTail(browser, run, route, viewport, front, explored, runs, next, cached, (mine) => (!cached && loads.length && clientOnly(mine) ? store?.write('journeys', run.old, key, loads, mine) : undefined));
 }
 
 /** The new page's replays of the route's journeys: those whose controls and code are as they were taken back when reuse is on (journey-reuse.ts). */
@@ -672,7 +679,7 @@ function routeContext(run: Run, route: string, role: string | undefined, options
 /** A sliced route's journeys are explored and replayed across jobs in Chromium alone, so its other engines have no journeys to judge. */
 export const SLICED_ENGINES = "this route's journeys are checked in slices across jobs, and the slices run in Chromium only";
 
-const routeStages = (run: Run): RouteContext['stages'] => ({ ...(run.engines ? { engines: { names: ENGINES.filter((e) => run.engines![e]), ...(run.slicing ? { notRun: SLICED_ENGINES } : {}) } } : {}), ...(run.original ? { original: { originalId: run.original.manifest.originalId, conditionsId: run.original.manifest.conditionsId } } : {}), probes: Boolean(run.probes), ...(run.controls ? { controls: { webkit: Boolean(run.controls.webkit) } } : {}), busyCpu: Boolean(run.busyCpu), ...(run.motion ? { motion: run.motion } : {}), responsiveness: Boolean(run.responsiveness), embeds: Boolean(run.embeds), ...(run.inventory ? { inventory: run.inventory } : {}), ...(run.behaviours ? { behaviours: true } : {}), ...(run.media ? { media: true } : {}), ...(run.shortcuts ? { shortcuts: true } : {}), ...(run.longPress ? { longPress: true } : {}), ...(run.reentry ? { reentry: true } : {}), ...(run.layerDrag ? { layerDrag: true } : {}), ...(run.touch ? { touch: true } : {}) });
+const routeStages = (run: Run): RouteContext['stages'] => ({ ...(run.engines ? { engines: { names: ENGINES.filter((e) => run.engines![e]), ...(run.slicing ? { notRun: SLICED_ENGINES } : {}) } } : {}), ...(run.enginePass ? { enginePass: run.enginePass } : {}), ...(run.original ? { original: { originalId: run.original.manifest.originalId, conditionsId: run.original.manifest.conditionsId } } : {}), probes: Boolean(run.probes), ...(run.controls ? { controls: { webkit: Boolean(run.controls.webkit) } } : {}), busyCpu: Boolean(run.busyCpu), ...(run.motion ? { motion: run.motion } : {}), responsiveness: Boolean(run.responsiveness), embeds: Boolean(run.embeds), ...(run.inventory ? { inventory: run.inventory } : {}), ...(run.behaviours ? { behaviours: true } : {}), ...(run.media ? { media: true } : {}), ...(run.shortcuts ? { shortcuts: true } : {}), ...(run.longPress ? { longPress: true } : {}), ...(run.reentry ? { reentry: true } : {}), ...(run.layerDrag ? { layerDrag: true } : {}), ...(run.touch ? { touch: true } : {}) });
 
 /** The dataset holds the route, observed: a route it lacks, or could not observe when it was produced, is observed live. */
 function storedRoute(dataset: Dataset, route: string): boolean {
@@ -985,6 +992,7 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 		offerAnswers(originalAnswers(options.original, options.routes));
 	}
 	if (options.slicing && (options.routes.length !== 1 || options.original || options.auth || options.data)) throw new Error('a sliced check checks one route, anonymous, with no --original or --data');
+	if (options.enginePass && (options.only || options.slicing || options.behaviourEngines?.length || options.writeLayoutSurvey)) throw new Error('--engine-pass is a run of its own: leave out --only, --slices, --behaviour-engine and --write-layout-survey');
 	// A browser of the check's own is launched again if it dies, and the route it died under checked once more; a given one is the caller's.
 	const relaunched = options.browser ? undefined : await new Relauncher<Browser>(() => chromium.launch({ ...LAUNCH, ignoreDefaultArgs: [...LAUNCH.ignoreDefaultArgs] }).then(closedOnExit), (line) => void process.stderr.write(`${line}\n`)).start();
 	const browser = options.browser ?? relaunched!.shared;
@@ -994,22 +1002,27 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 	const shared = { freeze, block: blocker(options.block), sendWrites: writesAllowed(options), writeFacts: options.source?.writes ?? [], ...(options.data ? { renderFresh: true } : {}), ...(dataHosts.size ? { dataHosts } : {}), ...(options.serverClock && freeze ? { serverClock: true } : {}), ...bypass };
 	const artifacts = options.artifactsDir ? new RouteArtifacts(options.artifactsDir, options.oldOrigin) : undefined;
 	const oldCache = options.cacheDir && !options.original && !options.slicing ? new OldCache(join(options.cacheDir, 'old'), { block: options.block ?? null }) : undefined;
+	// Another engine's original is not in the dataset: its journeys are kept in the old-side store whether or not Chromium's come from the dataset.
+	const engineCache = oldCache ?? (options.cacheDir && !options.slicing && (options.enginePass || options.behaviourEngines?.length) ? new OldCache(join(options.cacheDir, 'old'), { block: options.block ?? null }) : undefined);
 	// A browser that did not start closes the ones that did, or they keep the process alive after the error.
 	let webkitBrowser: Browser | undefined;
 	let laneBrowsers: [Browser, Browser] | undefined;
 	let touchWebkit: Browser | undefined;
 	let engines: { readonly browsers: Partial<Record<Engine, Browser>>; readonly own: readonly Browser[] } | undefined;
+	// An engine's own pass runs none of Chromium's stages, so it starts only that engine's browser.
+	const pass = options.enginePass;
 	try {
-		webkitBrowser = options.controls?.webkit && !options.writeLayoutSurvey ? await webkit.launch().then(closedOnExit, (error: Error) => {
+		webkitBrowser = options.controls?.webkit && !options.writeLayoutSurvey && !pass ? await webkit.launch().then(closedOnExit, (error: Error) => {
 			throw new Error(`control parity compares pop-up places in WebKit, which did not start (${error.message.split('\n')[0]}): install it with \`npx playwright install webkit\`, or leave out --control-webkit`);
 		}) : undefined;
-		touchWebkit = options.touch && (options.touch.profiles ?? ['iphone']).includes('iphone') && !options.writeLayoutSurvey ? (webkitBrowser ?? (await webkit.launch().then(closedOnExit, (error: Error) => {
+		touchWebkit = options.touch && (options.touch.profiles ?? ['iphone']).includes('iphone') && !options.writeLayoutSurvey && !pass ? (webkitBrowser ?? (await webkit.launch().then(closedOnExit, (error: Error) => {
 			throw new Error(`taps are checked on an iPhone in WebKit, which did not start (${error.message.split('\n')[0]}): install it with \`npx playwright install webkit\`, or leave out the iPhone with --touch android`);
 		}))) : undefined;
-		laneBrowsers = options.busyCpu && !options.writeLayoutSurvey ? await launchedTogether([firefox.launch().then(closedOnExit), webkitBrowser ? Promise.resolve(webkitBrowser) : webkit.launch().then(closedOnExit)], webkitBrowser).catch((error: Error) => {
+		laneBrowsers = options.busyCpu && !options.writeLayoutSurvey && !pass ? await launchedTogether([firefox.launch().then(closedOnExit), webkitBrowser ? Promise.resolve(webkitBrowser) : webkit.launch().then(closedOnExit)], webkitBrowser).catch((error: Error) => {
 			throw new Error(`the busy-CPU lane uses Firefox and WebKit, which did not start (${error.message.split('\n')[0]}): install them with \`npx playwright install firefox webkit\`, or leave out --busy-cpu`);
 		}) : undefined;
-		engines = options.behaviourEngines?.length && !options.writeLayoutSurvey && !options.only ? await launchEngines(options.behaviourEngines, { firefox: laneBrowsers?.[0], webkit: webkitBrowser ?? laneBrowsers?.[1] ?? touchWebkit }) : undefined;
+		const asked = pass ? [pass] : options.behaviourEngines;
+		engines = asked?.length && !options.writeLayoutSurvey && !options.only ? await launchEngines(asked, { firefox: laneBrowsers?.[0], webkit: webkitBrowser ?? laneBrowsers?.[1] ?? touchWebkit }) : undefined;
 	} catch (error) {
 		await relaunched?.close();
 		await webkitBrowser?.close();
@@ -1018,14 +1031,14 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 		if (!webkitBrowser) await laneBrowsers?.[1].close();
 		throw error;
 	}
-	const base: Run = { ...(options.slicing ? { slicing: options.slicing } : {}), ...(options.original ? { original: options.original, ...(options.originalBuild ? { originalBuild: options.originalBuild } : {}) } : {}), old: defaultEnv(options.oldOrigin, { ...shared, ...(options.oldRouting ? { routing: options.oldRouting } : {}) }), new: defaultEnv(options.newOrigin, { ...shared, liveCounts: new Map<string, string>() }), frozen: Boolean(freeze), ...(oldCache ? { oldCache } : {}), ...(options.responsiveness ? { responsiveness: options.responsiveness } : {}), ...(options.motion ? { motion: options.motion } : {}), ...(options.embeds ? { embeds: { ...options.embeds, claimed: new Map<string, string>() } } : {}), ...(options.probes ? { probes: options.probes } : {}), ...(options.controls ? { controls: { ...options.controls, webkit: webkitBrowser } } : {}), ...(options.touch ? { touch: { ...options.touch, ...(touchWebkit ? { webkit: touchWebkit } : {}) } } : {}), ...(engines ? { engines: engines.browsers } : {}), ...(options.busyCpu && laneBrowsers ? { busyCpu: { ...options.busyCpu, browsers: { chromium: browser, firefox: laneBrowsers[0], webkit: laneBrowsers[1] } } } : {}), ...(options.switched ? { switched: options.switched } : {}), ...(options.inventory ? { inventory: options.inventory } : {}), ...(options.behaviours ? { behaviours: true } : {}), ...(options.media ? { media: true } : {}), ...(options.shortcuts ? { shortcuts: true } : {}), ...(options.longPress ? { longPress: true } : {}), ...(options.reentry ? { reentry: true } : {}), ...(options.layerDrag ? { layerDrag: true } : {}), ...(options.source ? { source: options.source } : {}), ...(options.sourceDirs ? { sourceDirs: options.sourceDirs } : {}) };
+	const base: Run = { ...(options.slicing ? { slicing: options.slicing } : {}), ...(options.original ? { original: options.original, ...(options.originalBuild ? { originalBuild: options.originalBuild } : {}) } : {}), old: defaultEnv(options.oldOrigin, { ...shared, ...(options.oldRouting ? { routing: options.oldRouting } : {}) }), new: defaultEnv(options.newOrigin, { ...shared, liveCounts: new Map<string, string>() }), frozen: Boolean(freeze), ...(oldCache ? { oldCache } : {}), ...(engineCache ? { engineCache } : {}), ...(options.enginePass ? { enginePass: options.enginePass } : {}), ...(options.responsiveness ? { responsiveness: options.responsiveness } : {}), ...(options.motion ? { motion: options.motion } : {}), ...(options.embeds ? { embeds: { ...options.embeds, claimed: new Map<string, string>() } } : {}), ...(options.probes ? { probes: options.probes } : {}), ...(options.controls ? { controls: { ...options.controls, webkit: webkitBrowser } } : {}), ...(options.touch ? { touch: { ...options.touch, ...(touchWebkit ? { webkit: touchWebkit } : {}) } } : {}), ...(engines ? { engines: engines.browsers } : {}), ...(options.busyCpu && laneBrowsers ? { busyCpu: { ...options.busyCpu, browsers: { chromium: browser, firefox: laneBrowsers[0], webkit: laneBrowsers[1] } } } : {}), ...(options.switched ? { switched: options.switched } : {}), ...(options.inventory ? { inventory: options.inventory } : {}), ...(options.behaviours ? { behaviours: true } : {}), ...(options.media ? { media: true } : {}), ...(options.shortcuts ? { shortcuts: true } : {}), ...(options.longPress ? { longPress: true } : {}), ...(options.reentry ? { reentry: true } : {}), ...(options.layerDrag ? { layerDrag: true } : {}), ...(options.source ? { source: options.source } : {}), ...(options.sourceDirs ? { sourceDirs: options.sourceDirs } : {}) };
 	const auth = options.auth;
 	const roles: (string | undefined)[] = auth ? [ANONYMOUS, ...Object.keys(auth.roles)] : [undefined];
 	const logins: LoginResult[] = [];
 	const loginPaths = auth ? loginRoutes(auth) : [];
 	// Only the joining part of a sliced route measures its page load and navigation: the other parts end at the journeys.
 	const partial = Boolean(options.slicing && options.slicing.mode !== 'finish');
-	const loadPhase = !partial && (Boolean(options.load && options.only !== 'embeds') || options.only === 'load');
+	const loadPhase = !partial && !options.enginePass && (Boolean(options.load && options.only !== 'embeds') || options.only === 'load');
 	const header: RunHeader = {
 		old: options.oldOrigin,
 		new: options.newOrigin,
@@ -1045,9 +1058,9 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 		accepted: options.accepted ?? [],
 		automaticOff: options.automaticOff ?? [],
 		...(options.only ? { only: options.only } : {}),
-		stages: { ...routeStages(base), load: loadPhase, navigation: Boolean(options.navigation) },
+		stages: { ...routeStages(base), load: loadPhase, navigation: Boolean(options.navigation) && !options.enginePass },
 		...(options.responsiveness ? { responsiveness: options.responsiveness } : {}),
-		coverage: Boolean(options.coverage),
+		coverage: Boolean(options.coverage) && !options.enginePass,
 		...(options.partial ? { partial: options.partial } : {}),
 		cache: Boolean(oldCache),
 		auth: Boolean(auth),
@@ -1149,7 +1162,7 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 				continue;
 			}
 			const oldLanding = (env: SideEnv) => (route: string) => landing(browser, env, route, (options.viewports ?? VIEWPORTS)[0]!);
-			if (options.coverage) {
+			if (options.coverage && !options.enginePass) {
 				const coverage = await checkCoverage(roleRun.old, roleRun.new, options.coverage, role, oldLanding(roleRun.old));
 				coverages.push(coverage);
 				await event({ kind: 'coverage', coverage });
@@ -1215,7 +1228,7 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 				await options.onRoute?.(kept);
 				return kept;
 			});
-			const navRun = options.navigation && !partial ? await navigationRun(roleRun, data, pages) : undefined;
+			const navRun = options.navigation && !partial && !options.enginePass ? await navigationRun(roleRun, data, pages) : undefined;
 			const navigated = navRun ? await checkNavigation(browser, navRun.new, pages, { concurrency: options.concurrency ?? DEFAULT_CONCURRENCY, old: navRun.old, ...options.navigation }) : undefined;
 			if (navigated) {
 				navigation.push(navigated);
@@ -1231,6 +1244,11 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 				options.audit.checked(result.route, settled.confirmed, settled.noise);
 			}
 			routes.push(...(artifacts ? await Promise.all(compared.map((r) => artifacts.keep(r))) : compared));
+			// An engine's own pass has no behaviour stages to run on an endpoint or a redirect: each is listed as done, with no rows.
+			if (options.enginePass) {
+				routes.push(...[...endpoints, ...redirects].map((route) => asRole({ ...partialResult(route, [], []), ok: true }, role)));
+				continue;
+			}
 			for (const route of endpoints) {
 				const result = await checkEndpoint(roleRun, route).catch(unreachable(route));
 				await event({ kind: 'endpoint', ...(role ? { role } : {}), route, result });
@@ -1307,7 +1325,7 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 			await event({ kind: 'loads', loads: [...loads] });
 			routes = applyLoads(routes, loads);
 		}
-		const footer = { kind: 'footer' as const, pinned: pinnedCounts(base.new.liveCounts ?? new Map()), ...(oldCache ? { cache: { ...oldCache.counts } } : {}), wasteReferences };
+		const footer = { kind: 'footer' as const, pinned: pinnedCounts(base.new.liveCounts ?? new Map()), ...(oldCache ? { cache: { ...oldCache.counts } } : engineCache ? { cache: { ...engineCache.counts } } : {}), wasteReferences };
 		await event(footer);
 		return finishReport(header, routes, logins, coverages, navigation, groups, allPages, footer);
 	} finally {
