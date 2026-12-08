@@ -164,8 +164,8 @@ jobs:
         run: node scripts/full-site-gate.ts wait
 
   plan:
-    needs: [gate, original]
-    if: ${{ !cancelled() && (needs.gate.result == 'success' || needs.gate.result == 'skipped') && needs.original.result == 'success' }}
+    needs: gate
+    if: ${{ !cancelled() && (needs.gate.result == 'success' || needs.gate.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
