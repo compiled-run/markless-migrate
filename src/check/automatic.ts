@@ -31,7 +31,7 @@ export function frameworkRuntime(code: string): string | undefined {
 }
 
 /** The elements a framework adds to every page for itself (route announcers), as one selector. */
-export const FRAMEWORK_MARKUP_SELECTOR = 'next-route-announcer, #gatsby-announcer, #svelte-announcer, .nuxt-route-announcer';
+export const FRAMEWORK_MARKUP_SELECTOR = 'next-route-announcer, #gatsby-announcer, #svelte-announcer, .nuxt-route-announcer, markless-route-announcer';
 
 /** Markup a framework adds to every page for itself. Run in the page, so it carries its own list. */
 export function frameworkMarkup(): { framework: string; what: string; selector: string; roles: string[]; text: string }[] {
@@ -40,6 +40,7 @@ export function frameworkMarkup(): { framework: string; what: string; selector: 
 		{ framework: 'Gatsby', what: 'route announcer', selector: '#gatsby-announcer' },
 		{ framework: 'SvelteKit', what: 'route announcer', selector: '#svelte-announcer' },
 		{ framework: 'Nuxt', what: 'route announcer', selector: '.nuxt-route-announcer' },
+		{ framework: 'Markless', what: 'route announcer', selector: 'markless-route-announcer' },
 	];
 	const out: { framework: string; what: string; selector: string; roles: string[]; text: string }[] = [];
 	for (const k of known) {

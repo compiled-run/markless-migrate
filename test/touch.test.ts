@@ -19,8 +19,9 @@ function serve(html: string): Promise<{ server: Server; origin: string }> {
 	});
 }
 
-// The unit job has Chromium alone; the iPhone's evidence, read in WebKit, is asserted in test/e2e/touch.test.ts.
-for (const [profile, label] of [['android', 'an Android phone (Chromium)']] as const) test(`a control that answers a mouse click but not a finger tap is red on the phone, and one that answers both is not (${profile})`, { timeout: 300_000 }, async () => {
+// The iPhone (WebKit) half of this test is in test/e2e/touch.test.ts: the unit job installs Chromium alone.
+const [profile, label] = ['android', 'an Android phone (Chromium)'] as const;
+test('a control that answers a mouse click but not a finger tap is red on the phone, and one that answers both is not', { timeout: 300_000 }, async () => {
 	const [old, next] = await Promise.all([serve(OLD), serve(NEW)]);
 	const browser = await chromium.launch();
 	try {

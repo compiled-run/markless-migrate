@@ -140,3 +140,30 @@ test('a race is decided by the steps, not by how fast the server answers: a page
 	assert.ok(names(report).some((n) => /then go back before its page has arrived/.test(n)), JSON.stringify(names(report)));
 	assert.deepEqual(failures(report).filter((f) => /before (its|the first one's) page has arrived/.test(f.check)).map((f) => [f.check, f.expected, f.actual]), []);
 });
+
+// A router that tells screen readers the page it swapped in, in a live region inside its own element, as Next.js's and Markless's routers do.
+const announced = (tag: string, abort: boolean) => (path: string) =>
+	people(abort)(path)
+		?.replace("document.querySelector('main').innerHTML = new DOMParser().parseFromString(html, 'text/html').querySelector('main').innerHTML;", "$&\n\t\tannounce(document.querySelector('h1').textContent);")
+		.replace('<script>', `<script>
+const announce = (name) => {
+	let host = document.querySelector('${tag}');
+	if (!host) {
+		host = document.createElement('${tag}');
+		host.attachShadow({ mode: 'open' }).innerHTML = '<div aria-live="assertive" role="alert" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"></div>';
+		document.body.append(host);
+	}
+	host.shadowRoot.firstChild.textContent = name;
+};`);
+
+test("a router's route announcer, Next.js's or Markless's, is not page content a fresh load lacks: only an answer that came late and won is red", async () => {
+	const same = await check(announced('next-route-announcer', true), announced('markless-route-announcer', true));
+	assert.deepEqual(failures(same).filter((f) => /before (its|the first one's) page has arrived/.test(f.check)).map((f) => [f.check, f.expected, f.actual]), []);
+	assert.ok(names(same).some((n) => /then link "Grace" before/.test(n)), JSON.stringify(names(same)));
+	// The seeded defect: the port's router lets the first click's late answer win, announcer or not.
+	const late = failures(await check(announced('next-route-announcer', true), announced('markless-route-announcer', false)));
+	const raced = late.find((f) => /then link "Grace" before the first one's page has arrived/.test(f.check));
+	assert.ok(raced, JSON.stringify(late.map((f) => f.check)));
+	assert.match(raced.actual, /shows \+ .*Ada Lovelace/);
+	assert.doesNotMatch(raced.actual, /alert/);
+});
