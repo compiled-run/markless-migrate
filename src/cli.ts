@@ -43,6 +43,7 @@ import { partialLine, summarize } from './check/summary.ts';
 import { TEMPLATE_THRESHOLD } from './check/templates.ts';
 import { chromium } from 'playwright';
 import { defaultEnv } from './check/browser.ts';
+import { blocker } from './check/trackers.ts';
 import { DEFAULT_FREEZE } from './check/freeze.ts';
 import { VIEWPORTS, type RouteResult } from './check/types.ts';
 import { discoverEndpoints, redirectTargets, UNKNOWN_PATH } from './check/endpoints.ts';
@@ -111,7 +112,7 @@ const USAGE = `markless-migrate ${VERSION}
           checks each must pass in .migrate/obligations.json. Another framework's runtime is never
           kept: what the pages use of it is implemented in Markless. Only static assets (CSS, fonts,
           images, SVG, media) are copied byte for byte.
-  convert --old <origin> [--source <path>] [--only <file of routes>] [--fallthrough <old deployment>] [--page-order-from <deployment>] [--no-reveal] [--concurrency <n>] [--capture-only] [--reuse] [--ledger fail|report|off] [--record-keys <file>]
+  convert --old <origin> [--block <host>]... [--source <path>] [--only <file of routes>] [--fallthrough <old deployment>] [--page-order-from <deployment>] [--no-reveal] [--concurrency <n>] [--capture-only] [--reuse] [--ledger fail|report|off] [--record-keys <file>]
           [--auth <file> [--role <name>]] [--header <name:value>]... [--cookie <name=value>]... [--user-agent <ua>]
           Turn every planned HTML route into a Markless page in the current app: each page as a visitor's
           browser holds it once settled (loaded as check loads it), without the old framework's runtime;
@@ -828,7 +829,7 @@ async function setup(args: string[]): Promise<number> {
  * Who convert visits the old site as: the auth file's role (`--role`, or its only role), signed in once from its storage
  * state or login steps, and the --header, --cookie and --user-agent values, which also reach the sign-in.
  */
-async function convertVisitor(old: string, values: { auth?: string; role?: string; header?: string[]; cookie?: string[]; 'user-agent'?: string }): Promise<Visitor | undefined> {
+async function convertVisitor(old: string, values: { auth?: string; role?: string; header?: string[]; cookie?: string[]; 'user-agent'?: string; block?: string[] }): Promise<Visitor | undefined> {
 	if (values.role && !values.auth) fail('--role names a role of the --auth file: pass --auth <file> too');
 	let bypass: ReturnType<typeof bypassOptions> = {};
 	try {
@@ -838,15 +839,16 @@ async function convertVisitor(old: string, values: { auth?: string; role?: strin
 	}
 	const userAgent = values['user-agent'];
 	const plain = { ...bypass, ...(userAgent ? { userAgent } : {}) };
-	if (!values.auth) return Object.keys(plain).length ? plain : undefined;
+	const blocked = values.block?.length ? { block: values.block } : {};
+	if (!values.auth) return Object.keys(plain).length || values.block?.length ? { ...plain, ...blocked } : undefined;
 	const auth = await readAuthFile(values.auth).catch((error: Error) => fail(error.message));
 	const roles = Object.keys(auth.roles);
 	const role = values.role ?? (roles.length === 1 ? roles[0]! : fail(`--auth ${values.auth} names ${roles.length} roles (${roles.join(', ')}): pass --role <name>, the one convert visits the old site as`));
 	const spec = auth.roles[role] ?? fail(`--auth ${values.auth} has no role "${role}" (it has ${roles.join(', ')})`);
 	const browser = await chromium.launch();
 	try {
-		const storageState = await signIn(browser, defaultEnv(old, plain), 'old', role, spec, auth.dir).catch((error: Error) => fail(`signing in as ${role} on ${old}: ${error.message.split('\n')[0]}`));
-		return { role, storageState, ...plain };
+		const storageState = await signIn(browser, defaultEnv(old, { ...plain, ...(values.block?.length ? { block: blocker({ add: values.block }) } : {}) }), 'old', role, spec, auth.dir).catch((error: Error) => fail(`signing in as ${role} on ${old}: ${error.message.split('\n')[0]}`));
+		return { role, storageState, ...plain, ...blocked };
 	} finally {
 		await browser.close();
 	}
@@ -1424,7 +1426,7 @@ async function main(argv: string[]): Promise<number> {
 			return ledger.failures.length ? 1 : 0;
 		}
 		case 'convert': {
-			const { values } = parseArgs({ args: rest, options: { old: { type: 'string' }, source: { type: 'string' }, only: { type: 'string' }, fallthrough: { type: 'string' }, 'page-order-from': { type: 'string' }, 'no-reveal': { type: 'boolean' }, concurrency: { type: 'string' }, 'capture-only': { type: 'boolean' }, reuse: { type: 'boolean' }, ledger: { type: 'string' }, 'record-keys': { type: 'string' }, auth: { type: 'string' }, role: { type: 'string' }, header: { type: 'string', multiple: true }, cookie: { type: 'string', multiple: true }, 'user-agent': { type: 'string' } } });
+			const { values } = parseArgs({ args: rest, options: { old: { type: 'string' }, source: { type: 'string' }, only: { type: 'string' }, fallthrough: { type: 'string' }, 'page-order-from': { type: 'string' }, 'no-reveal': { type: 'boolean' }, concurrency: { type: 'string' }, 'capture-only': { type: 'boolean' }, reuse: { type: 'boolean' }, ledger: { type: 'string' }, 'record-keys': { type: 'string' }, auth: { type: 'string' }, role: { type: 'string' }, header: { type: 'string', multiple: true }, cookie: { type: 'string', multiple: true }, 'user-agent': { type: 'string' }, block: { type: 'string', multiple: true } } });
 			if (values.ledger && !['fail', 'report', 'off'].includes(values.ledger)) fail('--ledger is fail, report or off');
 			if (!values.old) fail('convert needs --old <origin>');
 			const visitor = await convertVisitor(values.old, values);
