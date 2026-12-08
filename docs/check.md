@@ -145,7 +145,9 @@ task and one idle callback (at most about a second) and then for the network to 
 
 A first interaction is red when it is slower than the old app's slower run by more than max(16 ms, 10%,
 how much the old runs differed) at either
-speed, over `--interaction-budget` (200 ms) at 4x, or fetches code (an interaction never fetches code in
+speed (with four old runs or more, than their middle run by more than max(16 ms, 10%, twice the runs' median
+distance from it), which stalled runs do not move: on a shared runner one run in about thirty-five stalls for 2
+to 7 times its length, and the slower run and the full range then held a page three times slower to green), over `--interaction-budget` (200 ms) at 4x, or fetches code (an interaction never fetches code in
 Markless), unless the old app fetches code on the same interaction in every run and the new one fetches
 no more (VitePress loads its search box and index when search opens). A control any run of which is
 over the budget at 4x, on either side, is timed until it has five runs a side, and most runs decide:
@@ -159,7 +161,16 @@ the document when the pointer went down was started by something else (a router 
 in view while the page is idle) and is not counted, even when its download lands inside the timing;
 if the handler then waits on it, that wait is in the time. A link is red when the next page shows later than on the old app by the same margin at 4x;
 its desktop figure is reported. A control that exceeds once is measured again, old and new,
-and is red only when both runs exceed (the slower is then kept); the slowest control at each speed is
+and is red only when both runs exceed (the slower is then kept). Being slower then stands only on five
+fresh runs a side taken in turn, never the runs that picked the control (on identical pages those lean
+slower by chance): the medians must lie apart by more than max(16 ms, 10%, the route's floor at that speed,
+the 95th percentile of the old spreads read as above over its controls with four runs or more) and a one-sided
+Mann-Whitney test must put the sides apart, the route's candidates sharing one significance (Holm). Five
+runs a side whose medians lie apart but whose test does not reach 0.05 are taken to ten a side: one
+stalled old run above every new run holds five a side at p = 0.075. In a seeded simulation with the
+noise measured on hosted runs (`test/responsiveness-verdicts.test.ts`), identical routes of 10 controls
+are red in 0 to 0.3% of routes and a control twice as slow in 99 to 100% (0.3 to 0.7% and 84 to 87%
+before). The slowest control at each speed is
 always measured twice so the report states how much runs vary. Up to `--interaction-controls` (16)
 controls per route are timed, in-page ones first and at most 6 links; what was left out, and controls
 reached only by keyboard or by choosing an option, are listed, and so is a control the phone layout
