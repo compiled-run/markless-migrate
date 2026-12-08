@@ -210,7 +210,7 @@ export function finishReport(header: RunHeader, routes: readonly RouteResult[], 
 	const checkedCount = new Set([...header.routes, ...header.redirects, ...header.endpoints]).size;
 	const grouped = groups.filter((g) => g.members.length > 1 && g.members.some((m) => allPages.includes(m)));
 	// A run of some routes cannot tell a source behaviour no checked page showed from one on a page it left out.
-	const inventory = header.source?.behaviours?.length && header.stages.behaviours && !header.partial ? accountSource(header.source.behaviours, routes) : undefined;
+	const inventory = header.source?.behaviours?.length && header.stages.behaviours && !header.partial && !header.stages.enginePass ? accountSource(header.source.behaviours, routes) : undefined;
 	return applyAccepted(
 		{
 			version: 1,

@@ -7,7 +7,7 @@ import { applyAccepted, failureId } from '../src/check/accepted.ts';
 import { withFailures } from '../src/check/compare.ts';
 import type { RecordedJourney, StepResult } from '../src/check/journeys.ts';
 import { confirmBudget, controlsToMeasure, fetchKind, type ControlTiming, type Responsiveness, type Sample } from '../src/check/responsiveness.ts';
-import { judge, likelyCause, speeds, speedTiming, timeOf, worstOf } from '../src/check/responsiveness-compare.ts';
+import { calibratedRate, judge, likelyCause, REFERENCE_INDEX, speeds, speedTiming, timeOf, worstOf } from '../src/check/responsiveness-compare.ts';
 import { headlines, summarizeResponsiveness, worstLine } from '../src/check/responsiveness-summary.ts';
 import { DIMENSIONS, type Failure, type RouteResult } from '../src/check/types.ts';
 import { recordResults, status, summarizeStatus } from '../src/status.ts';
@@ -30,7 +30,7 @@ test('NEW fails only when every run exceeds the slower OLD run by max(16 ms, 10%
 	assert.equal(judge([30], [undefined]).ok, true, 'no visible result is not a time');
 });
 
-test('a phone-speed first interaction with a run over the budget on either side is timed until five runs a side; one with none is not', async () => {
+test('a phone-speed first interaction with a run near or over the budget on either side is timed in turn until the budget is decided at 95%; one well under it is not', async () => {
 	const all = speeds(4);
 	const [desktop, throttled] = all;
 	const control = (name: string, olds: number[], news: number[]): ControlTiming => ({
@@ -43,11 +43,47 @@ test('a phone-speed first interaction with a run over the budget on either side 
 	const steps = controls.map((_, k) => ({ step: click('button', k ? 'Fast' : 'Subscription') }));
 	const timed: string[] = [];
 	await confirmBudget(controls, steps, all, async (speed, step) => (timed.push(`${speed.name} ${step.target.name}`), { o: sample({ ms: 150 }), n: sample({ ms: 260 }) }), 200);
-	assert.deepEqual(timed, ['throttled Subscription', 'throttled Subscription', 'throttled Subscription']);
+	// Five runs a side; the new page's middle run (260 ms) is past a quarter over the budget, far enough that five decide it: no more.
+	assert.deepEqual(timed, Array(3).fill('throttled Subscription'));
 	const t = controls[0]!.speeds[1]!;
-	// Old 654, 106, 150, 150, 150 ms read by its middle run (150 ms), not its stalled one: every new run is past it, a slower candidate too.
+	// The old runs read by their middle run (150 ms), not the stalled one: every new run is past it, a slower candidate too.
 	assert.deepEqual([t.old.length, t.new.length, t.ok, t.problems], [5, 5, false, ["slower than the old 150 ms by more than max(16 ms, 10%, the old runs' spread)", 'over the 200 ms budget']]);
-	assert.equal(controls[1]!.speeds[1]!.new.length, 2);
+	assert.equal(controls[1]!.speeds[1]!.new.length, 2, 'new 140 and 150 ms, under three quarters of the budget: not timed again');
+});
+
+test('4x means the same machine speed on every runner: the slowdown is set from the runner\'s benchmarkIndex, never below 1', () => {
+	assert.equal(calibratedRate(4, REFERENCE_INDEX), 4);
+	// The slowest and fastest hosted runners of 2026-12-07 and 08.
+	assert.equal(calibratedRate(4, 2541), 2.95);
+	assert.equal(calibratedRate(4, 4155), 4.82);
+	assert.equal(calibratedRate(4, 500), 1);
+	// Rows keep the nominal name whatever is applied.
+	assert.deepEqual(speeds(4, 2.95).map((s) => [s.label, s.cpu]), [['desktop', 1], ['4x CPU, mobile', 2.95]]);
+});
+
+test('the budget near its line: a port over it in about half its pairs is timed to fifteen and is not over it; one over it in most is, whatever five runs said', async () => {
+	const all = speeds(4);
+	const [desktop, throttled] = all;
+	const control = (olds: number[], news: number[]): ControlTiming => ({
+		control: 'combobox "Month"',
+		step: 'click combobox "Month"',
+		kind: 'in-page',
+		speeds: [speedTiming(desktop!, 'in-page', [sample({ ms: 30 })], [sample({ ms: 30 })], 200), speedTiming(throttled!, 'in-page', olds.map((ms) => sample({ ms })), news.map((ms) => sample({ ms })), 200)],
+	});
+	const steps = [{ step: click('combobox', 'Month') }];
+	// The label page's Month: old about 200 ms, so about half its runs keep within the budget; new about 230 ms. The first
+	// five pairs happen to count four against the port (red on five), the pairs after alternate.
+	const first = [[192, 256], [216, 277], [180, 216], [200, 206], [178, 212]] as const;
+	const near = [control(first.map(([o]) => o), first.map(([, n]) => n))];
+	let k = 0;
+	await confirmBudget(near, steps, all, async () => (k++, { o: sample({ ms: k % 2 ? 196 : 208 }), n: sample({ ms: 230 }) }), 200);
+	const t = near[0]!.speeds[1]!;
+	assert.deepEqual([t.new.length, t.problems.includes('over the 200 ms budget')], [15, false], 'nine of fifteen against it: neither most nor few at 95%, so not over');
+	// A port over the budget in every pair where the old page keeps within it is decided at six pairs.
+	const clear = [control([150], [260])];
+	let n = 0;
+	await confirmBudget(clear, steps, all, async () => (n++, { o: sample({ ms: 150 }), n: sample({ ms: 250 }) }), 200);
+	assert.deepEqual([n, clear[0]!.speeds[1]!.problems.includes('over the 200 ms budget')], [5, true], 'six of six against it (P = 0.016): red, after five more pairs');
 });
 
 const journey = (name: string, steps: RecordedJourney['steps'], expected: StepResult[] = [step()]): RecordedJourney => ({ name, steps, expected });

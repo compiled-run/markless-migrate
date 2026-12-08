@@ -8,12 +8,43 @@ import { median, spread as medianDistance } from './stats.ts';
 export const SLACK_MS = 16;
 export const SLACK_RATIO = 0.1;
 
-/** A mid-range phone: Lighthouse's mobile viewport, touch input, the CPU slowed by `cpu`. */
-export function speeds(cpu: number): Speed[] {
+/**
+ * A mid-range phone: Lighthouse's mobile viewport, touch input, the CPU slowed by `cpu`. Its rows are named by that nominal
+ * slowdown; `rate` is the slowdown applied on this runner (calibratedRate), so a row keeps its name on every runner.
+ */
+export function speeds(cpu: number, rate = cpu): Speed[] {
 	return [
 		{ name: 'desktop', label: 'desktop', cpu: 1, viewport: { name: 'desktop', width: 1280, height: 800, isMobile: false } },
-		{ name: 'throttled', label: `${cpu}x CPU, mobile`, cpu, viewport: { name: 'mobile', width: 412, height: 823, isMobile: true } },
+		{ name: 'throttled', label: `${cpu}x CPU, mobile`, cpu: rate, viewport: { name: 'mobile', width: 412, height: 823, isMobile: true } },
 	];
+}
+
+/**
+ * The benchmarkIndex (Lighthouse's) the nominal slowdown is set at: the middle of nine hosted check runners on 2026-12-07 and
+ * 08 (2541, 2550, 2555, 2979, 3450, 3529, 3553, 4128, 4155). Those runners differ 1.6 times in speed, and one 4x slowdown on
+ * all of them is not one phone: on the slowest (runs 47995099751 and 47965588674) the label page's port, slower than the
+ * original by half on the others (button "View Code" 97 then 147 ms), timed alike.
+ */
+export const REFERENCE_INDEX = 3450;
+
+/** The slowdown that makes this runner, at its benchmarkIndex, as fast as the reference runner slowed by `cpu`; never below 1. */
+export function calibratedRate(cpu: number, benchmarkIndex: number): number {
+	return Math.max(1, Math.round(((cpu * benchmarkIndex) / REFERENCE_INDEX) * 100) / 100);
+}
+
+/**
+ * How far an old page's own runs may scatter about their middle run (twice their median distance from it, over it) for a
+ * runner to tell a slower port apart. On the nine hosted runs of 2026-12-07 and 08, the controls whose verdict held in every
+ * run scattered at most 0.11 where they were green; every green that hid a port slower in the other runs scattered 0.15 to
+ * 0.43 (label's "View Code" 0.24, 0.42, 0.43; "Same as shipping address" 0.18, 0.24, 0.31; chain-of-thought's "View Code" 0.15,
+ * 0.16, 0.21). Past it a green is not given: the control is not measured on this runner.
+ */
+export const NOISE_BOUND = 0.14;
+
+/** The old runs' scatter about their middle run, from ROBUST_RUNS runs on; undefined with fewer. */
+export function oldScatter(olds: readonly number[]): number | undefined {
+	const reference = olds.length >= ROBUST_RUNS ? oldReference(olds) : undefined;
+	return reference && reference.ms > 0 ? reference.spread / reference.ms : undefined;
 }
 
 /** A run's time, when it can be compared: a link whose next page did not show inside the window was not timed, whatever its event took. */
@@ -49,6 +80,43 @@ export function oldReference(olds: readonly number[]): { readonly ms: number; re
 	return { ms: median(olds), spread: 2 * medianDistance(olds) };
 }
 
+/**
+ * The budget at phone speed is decided pair by pair (old then new, under the same load): a pair counts against the port when
+ * its new run is over the budget and its old run is not. With few pairs most of them decide. From BUDGET_DECIDED_FROM pairs
+ * on, the port is over the budget only when most pairs count against it at 95% (a one-sided sign test, p < 0.025 each way),
+ * and the check keeps timing pairs in turn until that holds either way or BUDGET_MAX_RUNS pairs are taken: a port over the
+ * budget in about half its pairs, whose share 15 pairs cannot put on one side of a half, is not over it, as a slower-than
+ * verdict that does not reach significance is not slower. On the 2026-12-07 runs of the shadcn label page, the same port's
+ * combobox "Month" read new 256, 277, 216, 206, 212 ms against old 192, 216, 180, 200, 178 ms in one run (four of five
+ * pairs against it: red) and stayed under the budget in another: five pairs left that to chance.
+ */
+export const BUDGET_DECIDED_FROM = 6;
+export const BUDGET_MAX_RUNS = 15;
+
+/** How many of n pairs count against the port, and whether that is most of them at 95%, few of them, or not yet either. */
+export function budgetPairs(old: readonly (number | undefined)[], next: readonly (number | undefined)[], budgetMs: number): { readonly against: number; readonly pairs: number; readonly decided: 'most' | 'few' | 'unsure' } {
+	const pairs = next.flatMap((n, i) => (n === undefined ? [] : [{ n, o: old[i] }]));
+	const against = pairs.filter((p) => p.n > budgetMs && (p.o === undefined || p.o <= budgetMs)).length;
+	return { against, pairs: pairs.length, decided: signDecided(against, pairs.length) };
+}
+
+/** Whether k of n is most of them (P(X >= k) < 0.025 for X ~ Binomial(n, 1/2)), few of them (P(X <= k) < 0.025), or neither. */
+export function signDecided(k: number, n: number): 'most' | 'few' | 'unsure' {
+	const choose = (m: number, r: number) => {
+		let c = 1;
+		for (let i = 1; i <= r; i++) c = (c * (m - r + i)) / i;
+		return c;
+	};
+	const tail = (from: number, to: number) => {
+		let sum = 0;
+		for (let i = from; i <= to; i++) sum += choose(n, i);
+		return sum / 2 ** n;
+	};
+	if (n > 0 && tail(k, n) < 0.025) return 'most';
+	if (n > 0 && tail(0, k) < 0.025) return 'few';
+	return 'unsure';
+}
+
 /** NEW fails when every one of its runs exceeds the old time (see oldReference) by max(16 ms, 10%, how much OLD's own runs varied) or the budget, or when in most pairs (old then new, under the same load) NEW exceeds the budget and OLD does not; one run over asks for another. */
 export function judge(old: readonly (number | undefined)[], next: readonly (number | undefined)[], budgetMs?: number): Verdict {
 	const olds = old.filter((n): n is number => n !== undefined);
@@ -64,11 +132,15 @@ export function judge(old: readonly (number | undefined)[], next: readonly (numb
 	const pairs = next.flatMap((n, i) => (n === undefined ? [] : [{ n, o: old[i] }]));
 	const overPair = (p: { n: number; o?: number }) => over(p.n) && (p.o === undefined || !over(p.o));
 	const exceeds = (p: { n: number; o?: number }) => slow(p.n) || overPair(p);
-	const all = pairs.every(exceeds);
+	// Timed to six pairs or more for the budget, a control is read by most of its pairs, not every one: with fifteen pairs one
+	// fast pair would otherwise hide a page slower in the other fourteen.
+	const many = budgetMs !== undefined && pairs.length >= BUDGET_DECIDED_FROM;
+	const all = many ? pairs.filter(exceeds).length * 2 > pairs.length : pairs.every(exceeds);
 	if (all && pairs.length < 2) return { ok: false, rerun: true, newMs: news[0]!, slower: slow(news[0]!), overBudget: overPair(pairs[0]!), ...(oldMs !== undefined ? { oldMs, allowedMs: allowedMs! } : {}) };
-	const overBudget = pairs.filter(overPair).length * 2 > pairs.length;
-	const newMs = all ? Math.max(...news) : overBudget ? middle(news) : Math.min(...pairs.filter((p) => !exceeds(p)).map((p) => p.n));
-	return { ok: !all && !overBudget, rerun: false, newMs, slower: all && news.every(slow), overBudget, ...(oldMs !== undefined ? { oldMs, allowedMs: allowedMs! } : {}) };
+	const overBudget = budgetMs !== undefined && pairs.length >= BUDGET_DECIDED_FROM ? budgetPairs(old, next, budgetMs).decided === 'most' : pairs.filter(overPair).length * 2 > pairs.length;
+	const newMs = many ? middle(news) : all ? Math.max(...news) : overBudget ? middle(news) : Math.min(...pairs.filter((p) => !exceeds(p)).map((p) => p.n));
+	const slower = many ? news.filter(slow).length * 2 > news.length : all && news.every(slow);
+	return { ok: !(many ? slower : all) && !overBudget, rerun: false, newMs, slower, overBudget, ...(oldMs !== undefined ? { oldMs, allowedMs: allowedMs! } : {}) };
 }
 
 /** More than half the runs: both of two, three of five. */
@@ -145,6 +217,7 @@ function timing(speed: Speed, kind: ControlTiming['kind'], olds: readonly Sample
 	const fetched = codeProblem(kind, olds, news);
 	if (fetched) problems.push(fetched);
 	const spread = olds.length > 1 && news.length > 1 ? { old: range(olds), new: range(news) } : undefined;
+	const noisy = problems.length ? undefined : noise(kind, olds);
 	return {
 		speed: speed.name,
 		old: olds,
@@ -152,10 +225,19 @@ function timing(speed: Speed, kind: ControlTiming['kind'], olds: readonly Sample
 		...(oldMs !== undefined ? { oldMs } : {}),
 		...(newMs !== undefined ? { newMs } : {}),
 		...(spread ? { spread } : {}),
-		ok: problems.length === 0,
+		ok: problems.length === 0 && !noisy,
 		problems,
 		...(problems.length ? { cause: likelyCause(news, kind, olds) } : {}),
+		...(noisy ? { noisy } : {}),
 	};
+}
+
+/** Why a first interaction that would be green was not measured on this runner: its old runs scatter past NOISE_BOUND. */
+function noise(kind: ControlTiming['kind'], olds: readonly Sample[]): string | undefined {
+	const ms = olds.flatMap((s) => (timeOf(kind, s) !== undefined ? [timeOf(kind, s)!] : []));
+	const scatter = kind === 'in-page' ? oldScatter(ms) : undefined;
+	if (scatter === undefined || scatter <= NOISE_BOUND) return undefined;
+	return `not measured on this runner: the old page's own ${ms.length} runs scatter ${Math.round(scatter * 100)}% about their middle run (${msText(median(ms))}), past the ${Math.round(NOISE_BOUND * 100)}% a slower port can be told apart within`;
 }
 
 const FETCHED = 'fetched code on the first interaction: ';
@@ -193,6 +275,10 @@ export function failuresOf(route: string, controls: readonly ControlTiming[], al
 			const speed = all.find((s) => s.name === t.speed)!;
 			const what = c.kind === 'navigation' ? 'navigation from' : 'first interaction with';
 			const runs = (samples: readonly Sample[]) => samples.map((s) => msText(s.ms)).join(', ');
+			if (!t.problems.length && t.noisy) {
+				failures.push({ route, dimension: 'responsiveness', check: `${what} ${c.control} (${speed.label})`, viewport: speed.viewport.name, expected: `old and new timed apart on this runner (old runs within ${Math.round(NOISE_BOUND * 100)}% of their middle run)`, actual: `${t.noisy}; old runs ${runs(t.old)}, new runs ${runs(t.new)}`, hint: HINTS.runnerNoise });
+				continue;
+			}
 			failures.push({
 				route,
 				dimension: 'responsiveness',
@@ -229,9 +315,11 @@ function held(kind: ControlTiming['kind'], t: SpeedTiming, budgetMs: number): Sp
 		const code = codeProblem(kind, t.old, t.new);
 		problems = problems.flatMap((p) => (p.startsWith(FETCHED) ? (code ? [code] : []) : [p]));
 	}
-	if (!note && problems.length === t.problems.length && problems.every((p, i) => p === t.problems[i])) return t;
-	const { cause: _, note: __, newMs: ___, ...rest } = t;
-	return { ...rest, ...(newMs !== undefined ? { newMs } : {}), ok: problems.length === 0, problems, ...(problems.length ? { cause: likelyCause(t.new, kind, t.old) } : {}), ...(note ? { note } : {}) };
+	// Judged again from the rows, so a row recorded before the bound was read holds to it too.
+	const noisy = problems.length ? undefined : noise(kind, t.old);
+	if (!note && noisy === t.noisy && problems.length === t.problems.length && problems.every((p, i) => p === t.problems[i])) return t;
+	const { cause: _, note: __, newMs: ___, noisy: ____, ...rest } = t;
+	return { ...rest, ...(newMs !== undefined ? { newMs } : {}), ok: problems.length === 0 && !noisy, problems, ...(problems.length ? { cause: likelyCause(t.new, kind, t.old) } : {}), ...(note ? { note } : {}), ...(noisy ? { noisy } : {}) };
 }
 
 /** A route's recorded timings held to the rules above; its failures are written again only when a verdict changed. */
@@ -239,5 +327,5 @@ export function judgeResponsiveness(route: string, recorded: { readonly responsi
 	const r = recorded.responsiveness;
 	const controls = r.controls.map((c) => ({ ...c, speeds: c.speeds.map((t) => held(c.kind, t, r.budgetMs)) }));
 	if (controls.every((c, i) => c.speeds.every((t, k) => t === r.controls[i]!.speeds[k]))) return { responsiveness: r, failures: [...recorded.failures] };
-	return { responsiveness: { ...r, controls, worst: worstOf(controls) }, failures: failuresOf(route, controls, speeds(r.cpu), r.budgetMs) };
+	return { responsiveness: { ...r, controls, worst: worstOf(controls) }, failures: failuresOf(route, controls, speeds(r.cpu, r.rate), r.budgetMs) };
 }

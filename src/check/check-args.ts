@@ -83,6 +83,7 @@ export const CHECK_OPTIONS = {
 	'allow-unchecked': { type: 'boolean' },
 	changed: { type: 'boolean' },
 	reuse: { type: 'string' },
+	'engine-pass': { type: 'string' },
 	closures: { type: 'string' },
 	'audit-seed': { type: 'string' },
 	concurrency: { type: 'string' },

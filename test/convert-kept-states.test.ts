@@ -5,6 +5,8 @@
 //   on every load; the key ("notes") holds a JSON list a fresh load writes empty;
 // - Compact and Wide each remove a line for good, but both keep their setting in one key ("prefs"), so the key alone does not
 //   say which: neither is read from it.
+// - a banner closed stays closed, though the page restores it only 700 ms after each load ("banner", on /late);
+// - a draft saved once or twice removes "No drafts yet" for good, the key ("draft") holding a count that differs (on /drafts).
 // All are declared in lib/site/states.json.
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -110,6 +112,41 @@ document.querySelector('.begin').addEventListener('click', () => {
 });
 </script></body></html>`;
 
+// A page that restores what it keeps well after it loads (as an app reading its saved scene once its fonts and data are in): a
+// banner closed stays closed, but only 700 ms after each load. A reload judged at a fixed moment sooner reads it as a first visit.
+const LATE = `<!doctype html><html lang="en"><head><title>Late</title></head><body><main class="late"><p class="banner">New: layers</p><button type="button" class="close-banner">Close banner</button></main><script>
+setTimeout(() => {
+	if (localStorage.getItem('banner') === 'closed') document.querySelector('.banner')?.remove();
+}, 700);
+document.querySelector('.close-banner').addEventListener('click', () => {
+	localStorage.setItem('banner', 'closed');
+	document.querySelector('.banner')?.remove();
+});
+</script></body></html>`;
+
+// Saving a draft removes "No drafts yet" for good, and a first save shows a "First draft" badge, both read back from one key
+// ("draft") as the page loads. Two states save once and twice: the key holds other contents for each (only one save shows the
+// badge), but says the same about the line. Saving also writes "last", which alone brings back a "Saved before" line: the state's
+// key is the one that takes away what it removes, not one that must bring back all it added.
+const DRAFTS = `<!doctype html><html lang="en"><head><title>Drafts</title></head><body><main class="drafts"><p class="empty">No drafts yet</p><p class="badges"></p><button type="button" class="save">Save draft</button></main><aside class="history"><p class="last"></p></aside><script>
+const draft = JSON.parse(localStorage.getItem('draft') || 'null');
+const badge = (n) => (document.querySelector('.badges').innerHTML = n === 1 ? '<span class="first">First draft</span>' : '');
+if (draft) {
+	document.querySelector('.empty').remove();
+	badge(draft.n);
+}
+if (localStorage.getItem('last')) document.querySelector('.last').textContent = 'Saved before';
+let n = draft ? draft.n : 0;
+document.querySelector('.save').addEventListener('click', () => {
+	n++;
+	localStorage.setItem('draft', JSON.stringify({ n }));
+	localStorage.setItem('last', 'yes');
+	document.querySelector('.last').textContent = 'Saved before';
+	document.querySelector('.empty')?.remove();
+	badge(n);
+});
+</script></body></html>`;
+
 const STATES: DeclaredState[] = [
 	{ name: 'tips-dismissed', routes: '^/$', steps: [{ action: 'click', target: { role: 'button', name: 'Got it', nth: 0 } }] },
 	{ name: 'details-open', routes: '^/$', steps: [{ action: 'click', target: { role: 'button', name: 'Details', nth: 0 } }] },
@@ -120,6 +157,9 @@ const STATES: DeclaredState[] = [
 	{ name: 'welcome-done', routes: '^/welcome$', steps: [{ action: 'click', target: { role: 'button', name: 'Get Started', nth: 0 } }] },
 	{ name: 'intro-done', routes: '^/intro$', steps: [{ action: 'click', target: { role: 'button', name: 'Close intro', nth: 0 } }] },
 	{ name: 'greet-done', routes: '^/layout$', steps: [{ action: 'click', target: { role: 'button', name: 'Begin', nth: 0 } }] },
+	{ name: 'banner-closed', routes: '^/late$', steps: [{ action: 'click', target: { role: 'button', name: 'Close banner', nth: 0 } }] },
+	{ name: 'draft-saved', routes: '^/drafts$', steps: [{ action: 'click', target: { role: 'button', name: 'Save draft', nth: 0 } }] },
+	{ name: 'draft-saved-twice', routes: '^/drafts$', steps: [{ action: 'click', target: { role: 'button', name: 'Save draft', nth: 0 } }, { action: 'click', target: { role: 'button', name: 'Save draft', nth: 0 } }] },
 ];
 
 let server: Server;
@@ -129,6 +169,8 @@ let page: string;
 let welcome: string;
 let intro: string;
 let layout: string;
+let late: string;
+let drafts: string;
 let css: string;
 let script: string;
 type Heads = { TAGS: readonly { tag: string; text?: string }[]; ROUTES: Record<string, { tags: readonly number[] }> };
@@ -142,7 +184,7 @@ async function cssOf(dir: string): Promise<string> {
 before(async () => {
 	server = createServer((req, res) => {
 		const path = new URL(req.url ?? '/', 'http://x').pathname;
-		const html = path === '/' ? PAGE : path === '/welcome' ? WELCOME : path === '/intro' ? INTRO : path === '/layout' ? LAYOUT : undefined;
+		const html = path === '/' ? PAGE : path === '/welcome' ? WELCOME : path === '/intro' ? INTRO : path === '/layout' ? LAYOUT : path === '/late' ? LATE : path === '/drafts' ? DRAFTS : undefined;
 		res.writeHead(html ? 200 : 404, { 'content-type': 'text/html' }).end(html ?? '<!doctype html><title>Not found</title><body><main><h1>Not found</h1></main></body>');
 	});
 	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -151,16 +193,16 @@ before(async () => {
 	await mkdir(join(app, '.migrate'), { recursive: true });
 	await mkdir(join(app, 'lib', 'site'), { recursive: true });
 	await mkdir(join(app, 'node_modules', '@markless', 'core'), { recursive: true });
-	await writeFile(join(app, '.migrate', 'inventory.json'), JSON.stringify({ origin, routes: [{ route: '/', status: 200 }, { route: '/welcome', status: 200 }, { route: '/intro', status: 200 }, { route: '/layout', status: 200 }] }));
+	await writeFile(join(app, '.migrate', 'inventory.json'), JSON.stringify({ origin, routes: [{ route: '/', status: 200 }, { route: '/welcome', status: 200 }, { route: '/intro', status: 200 }, { route: '/layout', status: 200 }, { route: '/late', status: 200 }, { route: '/drafts', status: 200 }] }));
 	await writeFile(join(app, 'package.json'), JSON.stringify({ name: 'kept-states', private: true, type: 'module', dependencies: {} }));
 	await writeFile(join(app, 'node_modules', '@markless', 'core', 'package.json'), JSON.stringify({ name: '@markless/core', version: '0.16.0' }));
 	await writeFile(join(app, '.migrate', 'libraries.json'), JSON.stringify({ libraries: [] }));
 	await writeFile(join(app, 'lib', 'site', 'states.json'), JSON.stringify(STATES));
-	const report = await convert({ old: origin, app, only: ['/', '/welcome', '/intro', '/layout'] });
+	const report = await convert({ old: origin, app, only: ['/', '/welcome', '/intro', '/layout', '/late', '/drafts'] });
 	const read = (route: string) => readFile(join(app, report.routes.find((r) => r.route === route)!.page), 'utf8');
 	pageFile = report.routes.find((r) => r.route === '/')!.page;
 	page = await read('/');
-	[welcome, intro, layout] = [await read('/welcome'), await read('/intro'), await read('/layout')];
+	[welcome, intro, layout, late, drafts] = [await read('/welcome'), await read('/intro'), await read('/layout'), await read('/late'), await read('/drafts')];
 	heads = (await import(join(app, 'heads.ts'))) as Heads;
 	css = await cssOf(join(app, 'public'));
 	const own = heads.ROUTES['/']!.tags.map((i) => heads.TAGS[i]!).filter((t) => t.tag === 'script' && t.text?.includes('localStorage.getItem(k)'));
@@ -174,7 +216,7 @@ after(async () => {
 });
 
 const varOf = (name: string, of = page) => new RegExp(`if \\(name === "${name}"\\) \\{? ?(ds\\d+) = on`).exec(of)?.[1];
-const setsAttribute = (name: string, of = page) => of.includes(`if (name === "${name}") { ${varOf(name, of)} = on; document.documentElement.setAttribute("data-mm-${name}", on ? '1' : ''); }`);
+const setsAttribute = (name: string, of = page) => of.includes(`if (name === "${name}") { ${varOf(name, of)} = on; document.documentElement.toggleAttribute("data-mm-${name}", on); }`);
 /** The route's head script that reads the old page's own keys before first paint. */
 const headScript = (route: string) => heads.ROUTES[route]?.tags.map((i) => heads.TAGS[i]!).find((t) => t.tag === 'script' && t.text?.includes('localStorage.getItem(k)'))?.text;
 
@@ -192,14 +234,14 @@ test('a state the old page keeps in a local storage key of its own is a state(fa
 	assert.ok(page.includes(`let ${v} = state(false);`), page);
 	assert.ok(setsAttribute('tips-dismissed'), page);
 	assert.match(page, /<p class="tip"[^>]*data-mm-unless="tips-dismissed"/, page);
-	assert.ok(css.includes('html[data-mm-tips-dismissed="1"] [data-mm-unless~="tips-dismissed"] { display: none !important; }'), css);
+	assert.ok(css.includes('html[data-mm-tips-dismissed] [data-mm-unless~="tips-dismissed"] { display: none !important; }'), css);
 });
 
 test("the head script reads the old page's own keys: a visitor whose browser holds what the old site saved is shown it from the first frame", () => {
-	assert.deepEqual(attributesWith({}), { 'tips-dismissed': '', 'hint-dismissed': '', 'note-dismissed': '', compact: null, wide: null, 'details-open': null });
-	assert.deepEqual(attributesWith({ tips: 'dismissed', hint: 'dismissed', notes: '["note"]' }), { 'tips-dismissed': '1', 'hint-dismissed': '1', 'note-dismissed': '1', compact: null, wide: null, 'details-open': null });
-	assert.equal(attributesWith({ notes: '[]' })['note-dismissed'], '', 'what a fresh load leaves in the key is off');
-	assert.equal(attributesWith({ tips: '' })['tips-dismissed'], '', 'an empty value is off');
+	assert.deepEqual(attributesWith({}), { 'tips-dismissed': null, 'hint-dismissed': null, 'note-dismissed': null, compact: null, wide: null, 'details-open': null }, 'a fresh load leaves <html> as the old page has it: no attribute');
+	assert.deepEqual(attributesWith({ tips: 'dismissed', hint: 'dismissed', notes: '["note"]' }), { 'tips-dismissed': '', 'hint-dismissed': '', 'note-dismissed': '', compact: null, wide: null, 'details-open': null });
+	assert.equal(attributesWith({ notes: '[]' })['note-dismissed'], null, 'what a fresh load leaves in the key is off');
+	assert.equal(attributesWith({ tips: '' })['tips-dismissed'], null, 'an empty value is off');
 });
 
 test('a state the old page does not keep stays a plain state(false), with nothing before paint', () => {
@@ -251,7 +293,7 @@ test("a kept state that changes only attributes is told kept by them alone, thou
 
 test('what a kept state removed from the end of the body as loaded (a dialog open at load) is named on it, and hidden before first paint while its key says so', () => {
 	assert.match(welcome, /<div class="welcome"[^>]*data-mm-unless="welcome-done"/, welcome);
-	assert.ok(css.includes('html[data-mm-welcome-done="1"] [data-mm-unless~="welcome-done"] { display: none !important; }'), css);
+	assert.ok(css.includes('html[data-mm-welcome-done] [data-mm-unless~="welcome-done"] { display: none !important; }'), css);
 });
 
 test('a state whose only change is removing what the page opened at the end of the body is told kept by that alone', () => {
@@ -267,6 +309,18 @@ test("an element's own attribute a state changes is bound though the state also 
 	assert.ok(v, layout);
 	assert.match(layout, new RegExp(`<main class="layout"[^>]*aria-hidden=\\{${v} \\? undefined : "true"\\}`), layout);
 	assert.match(layout, /<p class="status"[^>]*>\s*@if \(ds\d+\)/, layout);
+});
+
+test('a page that restores what it keeps late after each load is judged once it is still, not at a fixed moment: the banner is kept and read from its key', () => {
+	assert.ok(setsAttribute('banner-closed', late), late);
+	assert.match(late, /<p class="banner"[^>]*data-mm-unless="banner-closed"/, late);
+	assert.ok(headScript('/late')?.includes('"banner"'), headScript('/late'));
+});
+
+test("a key holding other contents for another state still decides one whose kept change comes back with it: each draft state reads \"draft\", though only one shows the badge", () => {
+	for (const name of ['draft-saved', 'draft-saved-twice']) assert.ok(setsAttribute(name, drafts), `${name}\n${drafts}`);
+	assert.match(drafts, /<p class="empty"[^>]*data-mm-unless="draft-saved[^"]*"/, drafts);
+	assert.ok(headScript('/drafts')?.includes('"draft"'), headScript('/drafts'));
 });
 
 test('the page compiles under the installed Markless compiler', async () => {

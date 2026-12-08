@@ -72,6 +72,13 @@ it mounted too: a submenu inside the menu's content, a popover in its container.
 recorded content, not the page as it loaded, and the focus guards the menu put at the start of the body are taken off its
 recorded paths. A submenu also captured by hovering its trigger, as a layer at the end of the body, is then left out.
 
+`convert --block <host>` (repeatable) keeps every capture off that host, as check's `--block` does: a request or a WebSocket
+to it is stopped before it leaves, so a control that writes to a third party's service (a collaboration room, a database) can
+be captured without writing there. The hosts are part of what a recording is keyed by, so a capture made without them is never
+reused. What a declared state's steps sent to such a host is recorded in its capture (`blocked`: the step, `websocket` or the
+request's resource type, the method and the URL) and printed by convert, for the port to send the same request at the same
+step.
+
 An app that shows its pages only to a signed-in visitor is converted signed in: `convert --auth .migrate/auth.json
 --role <name>` (the auth file `plan` writes and `check` reads; `--role` may be left out when the file names one role)
 signs in once, from the role's storage state or login steps, and `captureEnv` gives every capture that session. The
@@ -206,15 +213,20 @@ of a large element shows alike on both loads: an id the page makes anew on every
 starts disabled, does not hide that a note it holds was removed for good. Only a state reached from the page as loaded is
 judged (no `after`, no `open`, nothing added at the end of the body, no `variants`).
 
-The key is found by reloading with each key the state left a value in, alone: the first that restores everything the state
-keeps is its `storedIn`. A key that every visit fills (a page keeping all its settings in one key) is not one that decides
-the state, so each value other declared states left in the key is loaded alone too, and a load that does not restore the
-state drops it. The key is on when it holds a value that is not empty (absent, `""`, `null`, `[]`, `{}`, `false`, `0`) and
-not what a fresh load leaves there.
+Every reload judged here is judged once the page's scripts are still (at most 5 s): a page restores what it keeps at its own
+pace (a saved scene read once its fonts are in, a timer), and one read sooner looks like a first visit. The key is found by
+reloading with each key the state left a value in, alone: the first that takes away what the state removes, at least half as
+much as the whole storage does, is its `storedIn`. What it removes is what the head script hides, and it is what is measured:
+a small part of what the state added can differ with the stored contents (a toolbar icon a saved scene enables), and a state
+that removes nothing is measured on all it changed. A key that every visit fills (a page keeping all its settings in one key)
+is not one that decides the state, so each value other declared states left in the key is loaded alone too; one that takes
+away less than half as much as the key's own value did holds another setting, and the state loses the key. The key is on when
+it holds a value that is not empty (absent, `""`, `null`, `[]`, `{}`, `false`, `0`) and not what a fresh load leaves there.
 
 The state is a `state(false)` like any other. Markup a kept state removes carries `data-mm-unless="<name>"`; a script at the
-top of the route's head sets `data-mm-<name>="1"` on `<html>` from the key, and a rule on it hides that markup before first
-paint. Once a part sends the state, `mmstate` sets the attribute with it. Nothing is read from a cookie or on the server, so
+top of the route's head sets `data-mm-<name>` on `<html>` from the key, and a rule on it hides that markup before first
+paint. Once a part sends the state, `mmstate` adds or removes the attribute with it; an off state leaves none, so `<html>` on a
+fresh load is as the old page has it. Nothing is read from a cookie or on the server, so
 the page is the same for every visitor and `cache apply` may build it ahead. A state the old page keeps only in part (Dismiss
 hides a tip for good, and enables an Undo button that every load starts disabled) hides only what a reload restores; the
 capture lists those elements in `savedDependents`, and a state kept whole is `saved`. A kept state with no key that decides
@@ -254,8 +266,12 @@ on once, whether or not that markup holds a marked control. A control whose
 centre lies under another element (a phone's fixed toolbar over a panel's last row) is pressed at the first point of its
 box the page hits it at, as a tap on what shows of it would. A library's trigger in inserted markup that no capture
 reached is written without the part (`data-mm-part`), never as a trigger that opens nothing. A popover portaled
-into a container the page loaded with goes into that container; one that went into the inserted markup itself (a picker
-Radix renders where its trigger is, with no portal) is written at the end of the body, inside copies of the elements it
+into a container the page loaded with goes into that container. One that went into the inserted markup that holds its
+trigger (a picker Radix renders where its trigger is, with no portal) is written there, in place: the capture records where
+it mounted in that markup, convert marks that element (`data-mm-layer-at`, left out of the page) and writes the layer into
+it wherever the markup is written, so it sits in the panel's own region, rules scoped to the panel match, and a state that
+continues inside it is bound like one inside the page. One that went into inserted markup its trigger is not in is written
+at the end of the body, inside copies of the elements it
 mounted under, from the body's child down, so rules scoped to them (`.editor .panel .picker button`) still match. Each copy
 keeps its tag and attributes but its id, `tabindex` and the `aria-*` that are not its name, gets `display: contents` (it
 makes no box; the popover places itself) and is marked `data-mm-ancestor`. Its `role` and name (`aria-label`,
@@ -263,9 +279,11 @@ makes no box; the popover places itself) and is marked `data-mm-ancestor`. Its `
 old page; a copy with no open layer inside is `display: none`, out of the accessibility tree, so the page's landmarks at
 rest are its own. A class the page's script changes on the original (a theme class)
 is not followed by the copies: the part that changes it changes the copies too. A page with layers gets one rule,
-`[data-mm-layer][hidden], [data-mm-shown-with][hidden] { display: none !important; }`, appended to its stylesheet: the old
-page's own rules (`.editor .picker-pop { display: flex }`, matching now through the copies) would otherwise outrank the
-browser's `[hidden]` and show a closed layer, fetching its background images. A page without layers gets no rule. Inserted markup alike in several states (two tools showing one panel) is used once, and every copy
+`[data-mm-layer][hidden], [data-mm-shown-with][hidden], [data-mm-shown-in][hidden] { display: none !important; }`, appended to
+its stylesheet: the old page's own rules (`.editor .picker-pop { display: flex }`, matching now through the copies) would
+otherwise outrank the browser's `[hidden]` and show a closed layer, fetching its background images. What a continuing
+state shows or hides by attribute inside a layer is marked `data-mm-shown-in`, as the element's own style (a "No shades"
+line with `display: flex`) would otherwise outrank `[hidden]` too. A page without layers gets no rule. Inserted markup alike in several states (two tools showing one panel) is used once, and every copy
 is marked. Markup that several states insert at one place (a phone toolbar's own toggle and a declared state that presses
 it) is written there once, shown while any of those states is on. The parts of the library the source renders are bound in inserted markup too (`data-mm-part`). Toggles inside
 inserted markup are not captured yet: a change a control there makes is declared as a state that continues from another,
@@ -520,8 +538,8 @@ decision and never fails the page. A first recording takes about 10 s a page, ab
 four pages with clicks and about 100 s on the two the conditions are tried on (measured on ui.shadcn.com's docs pages).
 
 From those facts convert chooses the port's prefetch setting (`src/prefetch/decide.ts`) and writes it as the Markless
-router's options in `vite.config.ts` (`router({"prefetch":{"intent":...,"viewport":...,"idle":...,"concurrency":...}})`,
-through `src/convert/prefetch-config.ts`, the one file that knows the router's shape):
+router's options in `vite.config.ts` (`router(routerPrefetch({"intent":...,"viewport":...,"idle":...,"concurrency":...},
+routerModule))`, through `src/convert/prefetch-config.ts`, the one file that knows the router's shape):
 
 - A trigger counts for the site when it fetched on most of the pages that could tell: at least half the links it could
   tell about at load, any link for the others.
@@ -555,15 +573,20 @@ through `src/convert/prefetch-config.ts`, the one file that knows the router's s
 `.migrate/convert/report.json` carries the decision as `prefetch`: the setting, each reason in plain words ("The
 original fetches a link's page when the link comes into view, on every network we tried, slow ones too (2 of 2
 pages)"), the links the original fetched at load by name, whether its revisits were answered from memory, and the next
-more eager setting, which convert never applies (the navigation timing check prices it). It is written into
-`vite.config.ts` only when the app's router says it takes it (`PREFETCH_TRIGGERS` and `PREFETCH_NETWORKS` from
-`@markless/router/vite`, read from the installed package); a trigger the router does not list is left out and named in
-`missing`. Otherwise the report says `applied: false` with the reason in `notApplied`, and the router's defaults
-stand: the router is not installed (install the app's dependencies and convert again), cannot be loaded, is older than
-the setting, exports the lists in another shape, or does not take a value the decision chose; `vite.config.ts` was
-kept from before (a partial convert: it holds what the last full convert wrote, which may be older); or convert ran
-without `--source` and does not write `vite.config.ts`. None of these stops the convert: the setting is an
-improvement the app can do without, and the report and log say it was not applied.
+more eager setting, which convert never applies (the navigation timing check prices it).
+
+Convert reads nothing installed to write it, so the app it writes is the same whether or not its packages were installed
+when it ran (the pipeline converts before it installs the converted app; `test/convert-after-install.test.ts` converts
+both ways and compares every file). `vite.config.ts` carries the setting itself, and convert copies
+`src/convert/prefetch-options.ts` beside it as `migrate-prefetch.ts`. When the config loads, which is only ever after
+the install (a build, `dev`, a deploy), `routerPrefetch` reads `PREFETCH_TRIGGERS` and `PREFETCH_NETWORKS` from the
+installed `@markless/router/vite` and hands the router what it takes. A trigger the router does not list is left out;
+a router with no such lists (older than the setting), lists in another shape, or a value the router does not take
+leaves the router's defaults. Each of those is said on the console as the config loads (`markless-migrate prefetch:
+...`), not at convert. The report says `applied: false` with the reason in `notApplied` only when convert did not write
+`vite.config.ts`: it was kept from before (a partial convert: it holds what the last full convert wrote, which may be
+older), or convert ran without `--source`. None of these stops the convert or the build: the setting is an improvement
+the app can do without.
 
 ### How to iterate on a port
 

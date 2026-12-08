@@ -275,3 +275,103 @@ test("a lead nobody timed counts as the median of the run's own timed routes, an
 	const { shards, waves } = dealWaves({ routes }, groups, { wanted: 1, costs: timed, budgetMs: 2_400_000, firstShards: 5 });
 	assert.deepEqual(waves.first.map((n) => shards[n - 1]!.routes), [['/about']]);
 });
+
+// Each engine's own passes (`check --engine-pass`), jobs of their own beside Chromium's shards.
+const inFirefox = (route: string, check: string, accepted?: unknown): Route => ({ route, ok: false, failures: [{ dimension: 'behaviour', check: `in Firefox: ${check}`, engine: 'Firefox', ...(accepted ? { accepted } : {}) }], engines: [{ engine: 'Firefox', stage: 'journeys', viewport: 'desktop' }] }) as never;
+const passed = (route: string, engine: 'Firefox' | 'WebKit'): Route => ({ route, ok: true, failures: [], engines: [{ engine, stage: 'journeys', viewport: 'desktop' }] }) as never;
+
+test("each engine's own passes are reported apart (done, red, not finished), a finished pass's rows go into its route, and Chromium's verdicts never wait for them", () => {
+	const s = soFar({
+		shards,
+		finals: new Map([[1, { routes: [green('/docs/a'), green('/blog/x')], stopped: [] }], [2, { routes: [green('/docs/b'), green('/docs/c')], stopped: [] }]]),
+		streamed: new Map(),
+		jobs: new Map([[1, { state: 'ended', conclusion: 'success' }], [2, { state: 'ended', conclusion: 'success' }], [3, { state: 'running' }]]),
+		ended: false,
+		engines: new Map([
+			['firefox', { shards: new Map([[1, { routes: ['/docs/a', '/blog/x', '/docs/b'] }], [2, { routes: ['/docs/c', '/docs/d'] }]]), finals: new Map([[1, { routes: [inFirefox('/docs/a', 'click button "Show"'), passed('/blog/x', 'Firefox')], stopped: [{ route: '/docs/b', stages: ['load both sides'] }] }]]), streamed: new Map([[2, [passed('/docs/c', 'Firefox')]]]), jobs: new Map([[1, { state: 'ended', conclusion: 'success' }], [2, { state: 'running' }]]) }],
+			['webkit', { shards: new Map([[1, { routes: ['/docs/a', '/blog/x', '/docs/b', '/docs/c', '/docs/d'] }]]), finals: new Map(), streamed: new Map(), jobs: new Map() }],
+		]),
+	});
+	// Chromium's four routes are done whatever the engines' state; the Firefox row turns /docs/a red, as the merge folds it.
+	assert.deepEqual(counts(s.routes), { red: 1, green: 3 });
+	assert.deepEqual(s.notFinished, [], "an engine's pass not finished is not Chromium's route not finished");
+	const [firefox, webkit] = s.engines;
+	assert.deepEqual({ done: firefox!.done, red: firefox!.red, notFinished: firefox!.notFinished.map((n) => n.route), running: firefox!.running }, { done: 3, red: 1, notFinished: ['/docs/b'], running: [{ shard: 2, left: ['/docs/d'] }] });
+	assert.deepEqual({ done: webkit!.done, waiting: webkit!.waiting.map((w) => w.left.length) }, { done: 0, waiting: [5] });
+	const text = render('run', s);
+	assert.match(text, /^Firefox, its own jobs .*: 3 of 5 routes done, 1 red in Firefox, 1 not finished; 1 routes in 1 shards running, 0 in 0 shards waiting for a runner\.$/m);
+	assert.match(text, /^ {2}\/docs\/b: not finished in Firefox: Firefox shard 1 stopped before this route had a result \(success\); stages done: load both sides$/m);
+	assert.match(text, /^WebKit, its own jobs .*: 0 of 5 routes done, 0 red in WebKit, 0 not finished; 0 routes in 0 shards running, 5 in 1 shards waiting for a runner\.$/m);
+	assert.ok(causeGroups(s.routes).some((g) => g.cause.startsWith('behaviour: in Firefox: click button') && g.routes.includes('/docs/a')));
+});
+
+test("an engine's pass jobs are told apart from Chromium's shard of the same number by the engine their matrix names", () => {
+	const jobs = [
+		{ name: 'check (3)', status: 'in_progress', conclusion: null },
+		{ name: 'check (3, firefox)', status: 'completed', conclusion: 'success' },
+		{ name: 'check / check (1, webkit)', status: 'queued', conclusion: null },
+		{ name: 'slice-replay (1001, 1, 2)', status: 'in_progress', conclusion: null },
+	];
+	assert.deepEqual(Object.fromEntries(shardJobs(jobs)), { 3: { state: 'running' }, 1001: { state: 'running' } });
+	assert.deepEqual(Object.fromEntries(shardJobs(jobs, 'firefox')), { 3: { state: 'ended', conclusion: 'success' } });
+	assert.deepEqual(Object.fromEntries(shardJobs(jobs, 'webkit')), { 1: { state: 'waiting' } });
+});
+
+test("seeded defect: a row only Firefox's own pass finds reaches the merged report and the report so far alike, a row Chromium reports word for word is reported once, and a pass that did not finish fails the gate", async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'engine-merge-'));
+	try {
+		const put = async (path: string, value: unknown) => {
+			await mkdir(join(dir, path, '..'), { recursive: true });
+			await writeFile(join(dir, path), JSON.stringify(value));
+		};
+		const both = { dimension: 'behaviour', check: 'click button "Menu"', viewport: 'desktop', expected: 'opens menu', actual: 'nothing' };
+		await put('shards/check-shards/shard-1.json', { routes: ['/a', '/b'] });
+		await put('shards/check-shards/firefox/shard-1.json', { routes: ['/a'] });
+		await put('shards/check-shards/firefox/shard-2.json', { routes: ['/b'] });
+		await put('shards/check-1/report.json', { routes: [{ route: '/a', ok: false, dimensions: { behaviour: 'fail' }, failures: [both] }, { route: '/b', ok: true, dimensions: { behaviour: 'pass' }, failures: [] }] });
+		const seeded = { dimension: 'behaviour', check: 'in Firefox: click button "Show"', viewport: 'desktop', expected: 'shows note', actual: 'nothing', engine: 'Firefox' };
+		await put('engines/firefox/check-firefox-1/report.json', { routes: [{ route: '/a', ok: false, failures: [{ ...both, check: `in Firefox: ${both.check}`, engine: 'Firefox' }, seeded], engines: [{ engine: 'Firefox', stage: 'journeys', viewport: 'desktop' }] }] });
+		// Firefox shard 2 wrote no report: /b's Firefox pass did not finish.
+		const out = execFileSync(process.execPath, ['scripts/check-shards.ts', 'merge', join(dir, 'shards'), join(dir, 'merged'), join(dir, 'shards/check-shards'), '--engines', join(dir, 'engines')]).toString();
+		assert.match(out, /Firefox: 1 routes passed over, 1 without a result/);
+		const merged = (JSON.parse(await readFile(join(dir, 'merged/report.json'), 'utf8')) as { routes: (Route & { enginePasses?: { engine: string; finished: boolean; why?: string }[]; engines?: unknown[] })[] }).routes;
+		const a = merged.find((r) => r.route === '/a')!;
+		assert.deepEqual(a.failures!.map((f) => f.check), ['click button "Menu"', 'in Firefox: click button "Show"']);
+		assert.deepEqual(a.enginePasses, [{ engine: 'Firefox', finished: true }]);
+		const b = merged.find((r) => r.route === '/b')!;
+		assert.equal(b.ok, true, "Chromium's verdict of /b stands");
+		assert.equal(b.enginePasses?.[0]?.finished, false);
+		assert.match(b.enginePasses![0]!.why!, /Firefox shard 2 wrote no report/);
+		assert.throws(() => execFileSync(process.execPath, ['scripts/check-shards.ts', 'gate', join(dir, 'merged')], { stdio: 'pipe' }), "the gate counts /b's Firefox pass as not finished");
+		// The report so far, from the verdicts the same shards uploaded, groups as the merge does.
+		const so = soFar({ shards: new Map([[1, { routes: ['/a', '/b'] }]]), finals: new Map([[1, { routes: JSON.parse(await readFile(join(dir, 'shards/check-1/report.json'), 'utf8')).routes, stopped: [] }]]), streamed: new Map(), jobs: new Map(), ended: true, engines: new Map([['firefox', { shards: new Map([[1, { routes: ['/a'] }], [2, { routes: ['/b'] }]]), finals: new Map([[1, { routes: JSON.parse(await readFile(join(dir, 'engines/firefox/check-firefox-1/report.json'), 'utf8')).routes, stopped: [] }]]), streamed: new Map(), jobs: new Map() }]]) });
+		assert.deepEqual(compareGroups(so.routes, merged), []);
+		assert.deepEqual(so.engines[0]!.notFinished.map((n) => n.route), ['/b']);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test("the report reads each engine's artifacts beside Chromium's: its shard files under check-shards/<engine>, its final and streamed verdicts", async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'check-report-engines-'));
+	try {
+		const put = async (path: string, value: unknown) => {
+			await mkdir(join(dir, path, '..'), { recursive: true });
+			await writeFile(join(dir, path), JSON.stringify(value));
+		};
+		await put('check-shards/shard-1.json', { routes: ['/a', '/b'] });
+		await put('check-shards/firefox/shard-1.json', { routes: ['/a'] });
+		await put('check-shards/firefox/shard-2.json', { routes: ['/b'] });
+		await put('check-verdicts-1/verdicts.json', { routes: [green('/a'), green('/b')], stopped: [] });
+		await put('check-firefox-verdicts-1/verdicts.json', { routes: [passed('/a', 'Firefox')], stopped: [] });
+		await put('check-firefox-route-2-1/verdict.json', { route: '/b', result: inFirefox('/b', 'press Escape') });
+		const up = await readUploaded(dir, '', new Map([[1, { state: 'ended' }]]), false, new Map([['firefox', new Map([[2, { state: 'running' as const }]])]]));
+		assert.deepEqual([...up.shards.keys()], [1], "an engine's shard files are not Chromium's");
+		assert.deepEqual([...up.engines!.get('firefox')!.shards.keys()].sort(), [1, 2]);
+		const s = soFar(up);
+		assert.deepEqual(counts(s.routes), { green: 1, red: 1 });
+		assert.deepEqual({ done: s.engines[0]!.done, red: s.engines[0]!.red }, { done: 2, red: 1 });
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});

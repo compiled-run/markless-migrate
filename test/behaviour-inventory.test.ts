@@ -9,7 +9,7 @@ import { PNG } from 'pngjs';
 import { chromium } from 'playwright';
 import { accountSource, type Accounted, type SourceBehaviour } from '../src/check/inventory-compare.ts';
 import { runCheck } from '../src/check/run.ts';
-import { stateless } from '../src/check/inventory-page.ts';
+import { readBehaviours, stateless, watchBehaviours } from '../src/check/inventory-page.ts';
 import { scanBehaviours } from '../src/source/behaviours.ts';
 
 test('stateless: a rule\'s selector without its :hover and :focus states and pseudo-elements, read from its syntax tree', () => {
@@ -87,5 +87,34 @@ test('scanBehaviours reads handlers, framer-motion components, scroll hooks, :ho
 		for (const want of ['animation animation|h1|ship faster app/hero.tsx:5', 'scroll - app/hero.tsx:3', 'handler handler|say hi app/hero.tsx:6', 'media media|img|/hero.png app/hero.tsx:7', 'hover-rule css|.cta:hover app/site.css:1', 'focus-rule css|.field:focus-visible app/site.css:2']) assert.ok(keys.includes(want), keys.join('\n'));
 	} finally {
 		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+// Every type of event a UI library's root routes to its components, registered on the root (and each portal's container) in one go.
+const ROUTED = ['click', 'keydown', 'keyup', 'input', 'change', 'focusin', 'focusout', 'pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove', 'touchstart', 'touchend', 'dragstart', 'drop', 'submit', 'reset', 'copy', 'paste', 'cut', 'compositionstart', 'compositionend', 'beforeinput', 'contextmenu', 'dblclick', 'auxclick', 'select', 'selectionchange', 'load', 'error', 'cancel', 'close', 'toggle', 'invalid', 'scroll', 'scrollend', 'wheel'];
+
+test('a container that listens for every event its library routes (a root, a portal) is no scroll behaviour; a scroll listener of its own, even on such a container, is', { timeout: 120_000 }, async () => {
+	const html = `<!doctype html><html lang="en"><head><title>Roots</title></head><body><div id="root">App</div><div id="portal"></div><div id="scroller" style="height:50px;overflow:auto"><div style="height:400px">Long list</div></div><div id="both">Both</div>
+<script>
+const route = (el) => { for (const type of ${JSON.stringify(ROUTED)}) { el.addEventListener(type, () => {}, true); el.addEventListener(type, () => {}); } };
+route(document.getElementById('root')); route(document.getElementById('portal')); route(document.getElementById('both'));
+setTimeout(() => {
+	document.getElementById('scroller').addEventListener('scroll', () => {});
+	document.getElementById('both').addEventListener('scroll', () => {});
+});
+</script></body></html>`;
+	const { server, origin } = await serve(html);
+	const browser = await chromium.launch();
+	try {
+		const page = await browser.newPage();
+		await page.addInitScript(watchBehaviours);
+		await page.goto(origin);
+		await page.waitForFunction(() => true, undefined, { timeout: 1000 });
+		await page.waitForTimeout(100);
+		const scroll = (await page.evaluate(readBehaviours)).filter((b) => b.kind === 'scroll').map((b) => b.what);
+		assert.deepEqual(scroll.sort(), ['a scroll listener on <div> both', 'a scroll listener on <div> long list'], scroll.join('\n'));
+	} finally {
+		await browser.close();
+		server.close();
 	}
 });

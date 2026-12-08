@@ -4,7 +4,9 @@ name: Check
 # deployment: the old site built from its source and the port from a build archive, through the site's
 # deploy/<site>/ci-serve.sh (`old`, and `new <archive URL>`). A --write-targets file is dealt into shards, each runner
 # checks one, and a last job joins their reports. The first shards are the first wave: one route of each of the site's
-# biggest template groups, cut to end within the hour. Each route's verdict is uploaded the moment it finishes, so
+# biggest template groups, cut to end within the hour. The behaviour stages in Firefox and WebKit run after them as shards
+# of their own (`check --engine-pass`, ENGINE_PASSES in src/check/ci-settings.ts), dealt by their own earlier times, each
+# route's pass with its own time limit: a route's Chromium verdict never waits for them, and the merge folds them in. Each route's verdict is uploaded the moment it finishes, so
 # `node scripts/check-report.ts <run id>` (and the Check report workflow, on a timer) prints the report so far at any moment.
 on:
   workflow_dispatch:
@@ -245,16 +247,26 @@ jobs:
           runs=$( { for wf in check.yml pipeline.yml corpus.yml; do gh run list -R "$GITHUB_REPOSITORY" --workflow "$wf" -L 30 --json databaseId,createdAt,status --jq '.[] | select(.status == "completed") | "\(.createdAt) \(.databaseId)"'; done; } | sort -r | cut -d' ' -f2)
           for run in $runs; do
             dir="$RUNNER_TEMP/earlier/$i"
-            if gh run download "$run" -R "$GITHUB_REPOSITORY" -p '*check-times-*' -D "$dir" 2>/dev/null && [ -n "$(find "$dir" -name route-times.json)" ]; then
+            # Chromium's shards upload check-times-<n>, each engine's own passes check-<engine>-times-<n>: each is dealt by its own times.
+            if gh run download "$run" -R "$GITHUB_REPOSITORY" -p '*check-times-*' -p '*check-firefox-times-*' -p '*check-webkit-times-*' -D "$dir" 2>/dev/null && [ -n "$(find "$dir" -path '*check-times-*' -name route-times.json)" ]; then
               # shellcheck disable=SC2046
-              node -e 'const fs=require("fs");const [out,...files]=process.argv.slice(1);fs.writeFileSync(out,JSON.stringify({routes:files.flatMap(f=>JSON.parse(fs.readFileSync(f,"utf8")).routes)}))' "$dir/report.json" $(find "$dir" -name route-times.json)
+              node -e 'const fs=require("fs");const [out,...files]=process.argv.slice(1);fs.writeFileSync(out,JSON.stringify({routes:files.flatMap(f=>JSON.parse(fs.readFileSync(f,"utf8")).routes)}))' "$dir/report.json" $(find "$dir" -path '*check-times-*' -name route-times.json)
+              for engine in firefox webkit; do
+                files=$(find "$dir" -path "*check-$engine-times-*" -name route-times.json)
+                # shellcheck disable=SC2086
+                [ -z "$files" ] || node -e 'const fs=require("fs");const [out,...files]=process.argv.slice(1);fs.writeFileSync(out,JSON.stringify({routes:files.flatMap(f=>JSON.parse(fs.readFileSync(f,"utf8")).routes)}))' "$dir/report-$engine.json" $files
+              done
             elif ! gh run download "$run" -R "$GITHUB_REPOSITORY" -n check-merged -D "$dir" 2>/dev/null; then rm -rf "$dir"; continue; fi
             echo "route times from run $run"
             i=$((i + 1))
             [ "$i" -lt 10 ] || break
           done
           mkdir -p "$RUNNER_TEMP/times"
-          for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/$d/report.json" ] || cp "$RUNNER_TEMP/earlier/$d/report.json" "$RUNNER_TEMP/times/report-$d.json"; done
+          mkdir -p "$RUNNER_TEMP/times/firefox" "$RUNNER_TEMP/times/webkit"
+          for d in $(seq 0 9); do
+            [ ! -f "$RUNNER_TEMP/earlier/$d/report.json" ] || cp "$RUNNER_TEMP/earlier/$d/report.json" "$RUNNER_TEMP/times/report-$d.json"
+            for engine in firefox webkit; do [ ! -f "$RUNNER_TEMP/earlier/$d/report-$engine.json" ] || cp "$RUNNER_TEMP/earlier/$d/report-$engine.json" "$RUNNER_TEMP/times/$engine/report-$d.json"; done
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.artifacts }}check-earlier-times
@@ -366,6 +378,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       matrix: ${{ steps.split.outputs.matrix }}
+      count: ${{ steps.split.outputs.count }}
       sliced: ${{ steps.split.outputs.sliced }}
       replays: ${{ steps.split.outputs.replays }}
     steps:
@@ -438,9 +451,23 @@ jobs:
           fi
           # shellcheck disable=SC2046
           # --fit is the Check step's timeout-minutes (320) in seconds: more shards than asked when the routes' times would not fit.
-          matrix=$(node scripts/check-shards.ts split "$RUNNER_TEMP/only/targets.json" "$SHARDS" shards $(for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/report-$d.json" ] || echo "$RUNNER_TEMP/earlier/report-$d.json"; done) ${slice[@]+"${slice[@]}"} --fit 19200 ${waves[@]+"${waves[@]}"} $([ ! -f "$RUNNER_TEMP/held.json" ] || echo --held "$RUNNER_TEMP/held.json"))
+          chromium=$(node scripts/check-shards.ts split "$RUNNER_TEMP/only/targets.json" "$SHARDS" shards $(for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/report-$d.json" ] || echo "$RUNNER_TEMP/earlier/report-$d.json"; done) ${slice[@]+"${slice[@]}"} --fit 19200 ${waves[@]+"${waves[@]}"} $([ ! -f "$RUNNER_TEMP/held.json" ] || echo --held "$RUNNER_TEMP/held.json"))
+          # Each engine's own passes over the same pages (every route, a sliced one too: its pass is a unit of its own), dealt by
+          # that engine's earlier times, or Chromium's while it has none, into shards whose estimates fit the Check step too.
+          # They are listed after Chromium's shards, so the first wave and every Chromium shard start first within the same runner budget.
+          node -e 'const fs=require("fs");const t=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));fs.writeFileSync(process.argv[2],JSON.stringify({routes:t.routes,endpoints:[],redirects:[],unchecked:[]}))' "$RUNNER_TEMP/only/targets.json" "$RUNNER_TEMP/pages.json"
+          include=$(node -p 'JSON.stringify(JSON.parse(process.argv[1]).map((shard) => ({ shard })))' "$chromium")
+          for engine in $(settings "m.ENGINE_PASSES.join(' ')"); do
+            times=$(for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/$engine/report-$d.json" ] || echo "$RUNNER_TEMP/earlier/$engine/report-$d.json"; done)
+            [ -n "$times" ] || times=$(for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/report-$d.json" ] || echo "$RUNNER_TEMP/earlier/report-$d.json"; done)
+            # shellcheck disable=SC2086
+            dealt=$(node scripts/check-shards.ts split "$RUNNER_TEMP/pages.json" "$SHARDS" "shards/$engine" $times --fit 19200)
+            include=$(node -p 'JSON.stringify([...JSON.parse(process.argv[1]), ...JSON.parse(process.argv[2]).map((shard) => ({ shard, engine: process.argv[3] }))])' "$include" "$dealt" "$engine")
+            echo "$engine: $(node -p 'JSON.parse(process.argv[1]).length' "$dealt") shards of its own" >> "$GITHUB_STEP_SUMMARY"
+          done
           {
-            echo "matrix=$matrix"
+            echo "matrix={\"include\":$include}"
+            echo "count=$(node -p 'JSON.parse(process.argv[1]).length' "$include")"
             echo "sliced=$(node -p "JSON.stringify(require('./shards/sliced.json').map((r) => r.shard))")"
             echo "replays=$(node -p "JSON.stringify({ include: require('./shards/sliced.json').flatMap((r) => Array.from({ length: r.slices }, (_, i) => ({ shard: r.shard, at: i + 1, of: r.slices }))) })")"
           } >> "$GITHUB_OUTPUT"
@@ -460,15 +487,20 @@ jobs:
   check:
     needs: [plan, original, survey]
     # The gate is skipped when the pipeline calls this workflow, and a skipped job upstream skips this one unless it says otherwise.
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.original.result == 'success' && needs.survey.result == 'success' && needs.survey.outputs.matrix != '[]' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.original.result == 'success' && needs.survey.result == 'success' && needs.survey.outputs.count != '0' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     strategy:
       fail-fast: false
-      # The org runs 60 jobs at once: a check leaves room for every other repository's CI.
+      # The org runs 60 jobs at once: a check leaves room for every other repository's CI. Chromium's shards and each engine's
+      # own passes share this budget; Chromium's are listed first, so they start first.
       max-parallel: ${{ fromJSON(needs.plan.outputs.shard_parallel) }}
-      matrix:
-        shard: ${{ fromJSON(needs.survey.outputs.matrix) }}
+      # { shard } is Chromium's check of a shard; { shard, engine } is that engine's own pass over its shard (`check --engine-pass`).
+      matrix: ${{ fromJSON(needs.survey.outputs.matrix) }}
+    env:
+      ENGINE: ${{ matrix.engine }}
+      # What an engine's own pass puts after `check-` in its artifacts' names: check-firefox-route-<shard>-<n>, check-firefox-<shard>.
+      ENGINE_INFIX: ${{ matrix.engine && format('{0}-', matrix.engine) || '' }}
     steps: &shard-steps
       - uses: actions/checkout@v4
         with:
@@ -563,7 +595,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ID: ${{ needs.original.outputs.id }}
           SHARD: ${{ matrix.shard }}
-        run: node scripts/original-dataset.ts download --tag "original-$SITE-${ID:0:12}" --targets "$RUNNER_TEMP/shards/shard-$SHARD.json" --out "$RUNNER_TEMP/dataset"
+        run: node scripts/original-dataset.ts download --tag "original-$SITE-${ID:0:12}" --targets "$RUNNER_TEMP/shards/${ENGINE:+$ENGINE/}shard-$SHARD.json" --out "$RUNNER_TEMP/dataset"
       # Each route's verdict is uploaded as its own artifact the moment the check writes it (scripts/route-stream.ts), so the
       # report so far reads it while the shard runs, and a shard stopped at its limit or cancelled has handed over every route it finished.
       - name: Upload each route's verdict as it finishes
@@ -571,7 +603,7 @@ jobs:
         uses: ./.github/actions/route-stream
         with:
           dir: ${{ env.APP }}/.migrate
-          name: ${{ inputs.artifacts }}check-route-${{ matrix.shard }}
+          name: ${{ inputs.artifacts }}check-${{ env.ENGINE_INFIX }}route-${{ matrix.shard }}
           stop: ${{ runner.temp }}/route-stream-stop
       # Stopped before the job's own limit, so the steps after it still upload each route the shard finished.
       - name: Check
@@ -593,6 +625,8 @@ jobs:
           [ -z "$REUSE" ] || REUSE="$REUSE --closures ${closures:-$RUNNER_TEMP/new/.vercel/output/.markless/static/interaction-closures.json}"
           # A part of a sliced route holds that route alone, so the job's own limit, not a route's --timeout, bounds it.
           if [ -n "${SLICES:-}" ]; then REUSE=""; TIMEOUT="$SLICE_TIMEOUT"; SLICES="$SLICES --slice-dir $RUNNER_TEMP/slice"; fi
+          # A kept result is Chromium's check of its route: an engine's own pass checks every route it is dealt.
+          if [ -n "${ENGINE:-}" ]; then REUSE=""; fi
           # No dataset holding any of the shard's routes leaves none to read: every route is observed live.
           DATASET=""
           if [ -f "$RUNNER_TEMP/dataset/manifest.json" ]; then DATASET="--original $RUNNER_TEMP/dataset"; fi
@@ -601,7 +635,8 @@ jobs:
           # Each route's finished work is kept as it finishes (--continue-dir, src/check/continuation.ts): a route stopped at its
           # limit is reported as continuing, and a later shard of this run (the continue job) does what it left, under the same limit.
           CONTINUE=""
-          [ -n "${SLICES:-}" ] || CONTINUE="--continue-dir $RUNNER_TEMP/continue"
+          # An engine's own pass is folded into its route by its own rules (foldEngine): its routes are not continued.
+          [ -n "${SLICES:-}" ] || [ -n "${ENGINE:-}" ] || CONTINUE="--continue-dir $RUNNER_TEMP/continue"
           limit="${TIMEOUT:-$(node --input-type=module -e "import('$GITHUB_WORKSPACE/src/check/ci-settings.ts').then((m) => console.log(m.SHARD_CHECK.timeoutSeconds))")}"
           began=$(date +%s)
           part=0
@@ -612,7 +647,8 @@ jobs:
             # Template groups and layout owners are made over the whole site, so page load, visual, responsiveness and motion run on one page per group of the site, and each shared control on one route of it.
             # --busy-cpu: each representative's controls are also used with the runner's CPUs kept busy, in all three engines.
             # shellcheck disable=SC2086
-            node "$GITHUB_WORKSPACE/src/cli.ts" check --old "$OLD" --new "$NEW" --targets "$RUNNER_TEMP/shards/shard-$SHARD.json" --site-targets "$GITHUB_WORKSPACE/$TARGETS" --layout-survey "$RUNNER_TEMP/survey/layout-survey.json" $(node "$GITHUB_WORKSPACE/scripts/ci-flags.ts" check "$CONCURRENCY" "$TIMEOUT") $REUSE $DATASET ${SLICES:-} $CONTINUE $FLAGS >> "$RUNNER_TEMP/check.txt" 2>&1 || status=$?
+            # With an engine, the shard is that engine's own pass over its routes: its behaviour stages alone, each route within its own --timeout.
+            node "$GITHUB_WORKSPACE/src/cli.ts" check --old "$OLD" --new "$NEW" --targets "$RUNNER_TEMP/shards/${ENGINE:+$ENGINE/}shard-$SHARD.json" --site-targets "$GITHUB_WORKSPACE/$TARGETS" --layout-survey "$RUNNER_TEMP/survey/layout-survey.json" $(node "$GITHUB_WORKSPACE/scripts/ci-flags.ts" check "$CONCURRENCY" "$TIMEOUT" "${ENGINE:-}") $REUSE $DATASET ${SLICES:-} $CONTINUE $FLAGS >> "$RUNNER_TEMP/check.txt" 2>&1 || status=$?
             # A later shard of a continued route checks it part after part, each part under the same limit, until it has a verdict.
             [ -n "${CONTINUE_FROM:-}" ] || break
             left=$(node "$GITHUB_WORKSPACE/scripts/check-shards.ts" continuing .migrate)
@@ -636,16 +672,16 @@ jobs:
           tail -n 5 "$RUNNER_TEMP/route-stream-stop.log" 2>/dev/null || true
           [ -f "$RUNNER_TEMP/route-stream-stop.done" ] || echo "::warning::the route stream did not stop within 3 minutes; the final verdicts below still hold every route"
           mkdir -p "$RUNNER_TEMP/verdicts"
-          node scripts/check-shards.ts verdicts "$APP/.migrate" "$RUNNER_TEMP/shards/shard-$SHARD.json" "$RUNNER_TEMP/verdicts/verdicts.json" "$RUNNER_TEMP/check.txt"
+          node scripts/check-shards.ts verdicts "$APP/.migrate" "$RUNNER_TEMP/shards/${ENGINE:+$ENGINE/}shard-$SHARD.json" "$RUNNER_TEMP/verdicts/verdicts.json" "$RUNNER_TEMP/check.txt"
       # The work each route stopped at its limit kept, for the later shard that continues it; a route that got its verdict keeps none.
       - name: What the routes stopped at their limit kept
-        if: always() && env.SLICES == ''
+        if: always() && env.SLICES == '' && env.ENGINE == ''
         run: |
           [ -d "$RUNNER_TEMP/continue" ] || exit 0
           for d in "$RUNNER_TEMP"/continue/*/; do [ -f "$d/meta.json" ] || rm -rf "$d"; done
           echo "$(find "$RUNNER_TEMP/continue" -mindepth 1 -maxdepth 1 -type d | wc -l) route(s) with work kept for a later part"
       - uses: actions/upload-artifact@v4
-        if: always() && env.SLICES == ''
+        if: always() && env.SLICES == '' && env.ENGINE == ''
         with:
           name: ${{ inputs.artifacts }}check-continue-${{ matrix.shard }}
           path: ${{ runner.temp }}/continue
@@ -655,7 +691,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && env.PARTIAL != 'true'
         with:
-          name: ${{ inputs.artifacts }}check-verdicts-${{ matrix.shard }}
+          name: ${{ inputs.artifacts }}check-${{ env.ENGINE_INFIX }}verdicts-${{ matrix.shard }}
           path: ${{ runner.temp }}/verdicts
           if-no-files-found: ignore
           retention-days: 14
@@ -683,7 +719,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && env.PARTIAL != 'true'
         with:
-          name: ${{ inputs.artifacts }}check-observations-${{ matrix.shard }}
+          name: ${{ inputs.artifacts }}check-${{ env.ENGINE_INFIX }}observations-${{ matrix.shard }}
           path: ${{ runner.temp }}/observations
           if-no-files-found: ignore
           compression-level: 0
@@ -697,7 +733,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && env.PARTIAL != 'true'
         with:
-          name: ${{ inputs.artifacts }}check-times-${{ matrix.shard }}
+          name: ${{ inputs.artifacts }}check-${{ env.ENGINE_INFIX }}times-${{ matrix.shard }}
           path: ${{ runner.temp }}/times
           if-no-files-found: ignore
           retention-days: 30
@@ -709,7 +745,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && env.PARTIAL != 'true'
         with:
-          name: ${{ inputs.artifacts }}check-${{ matrix.shard }}
+          name: ${{ inputs.artifacts }}check-${{ env.ENGINE_INFIX }}${{ matrix.shard }}
           path: |
             ${{ env.APP }}/.migrate/report.json
             ${{ env.APP }}/.migrate/dataset-missed.json
@@ -918,6 +954,15 @@ jobs:
         with:
           name: ${{ inputs.artifacts }}check-shards
           path: shards/check-shards
+      # Each engine's own passes, folded into the routes by the merge (foldEngine): their reports, kept apart from Chromium's.
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ inputs.artifacts }}check-firefox-[0-9]*
+          path: engines/firefox
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ inputs.artifacts }}check-webkit-[0-9]*
+          path: engines/webkit
       - name: Merge
         env:
           BUILD: ${{ needs.plan.outputs.build || format('artifact {0}', inputs.build-artifact) }}
@@ -925,7 +970,7 @@ jobs:
         run: |
           set -euo pipefail
           # A shard that wrote no report has each of its routes listed as not checked.
-          node scripts/check-shards.ts merge shards merged shards/check-shards --original "$ORIGINAL"
+          node scripts/check-shards.ts merge shards merged shards/check-shards --original "$ORIGINAL" --engines engines
           reported=$(find shards -name report.json | wc -l)
           { echo "### $SITE: $BUILD"; echo; echo "$reported of $(find shards/check-shards -name 'shard-*.json' | wc -l) shards reported."; echo; cat merged/summary.md; } >> "$GITHUB_STEP_SUMMARY"
       # The routes the original's dataset lacked, observed live by the shards: the record job produces them for later runs.
@@ -958,6 +1003,8 @@ jobs:
           mkdir -p old-earlier && if [ -d old-joined ]; then mv old-joined old-earlier/; fi
           node scripts/check-shards.ts join-old old-earlier old-joined >> "$GITHUB_STEP_SUMMARY"
           node scripts/check-shards.ts join-old shards old-joined >> "$GITHUB_STEP_SUMMARY"
+          # Each engine's original journeys, explored once and kept under that engine (check's old-side store), for the next run.
+          mkdir -p engines && node scripts/check-shards.ts join-old engines old-joined >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/cache/save@v4
         with:
           path: old-joined
@@ -980,7 +1027,7 @@ jobs:
       - uses: actions/download-artifact@v4
         if: always()
         with:
-          pattern: ${{ inputs.artifacts }}check-verdicts-*
+          pattern: ${{ inputs.artifacts }}check-*verdicts-*
           path: so-far
       - uses: actions/download-artifact@v4
         if: always()
@@ -1001,7 +1048,9 @@ jobs:
       # A shard that kept results or recorded old pages, but whose artifact holds none, lost them on upload: a silent cold start.
       - name: Every shard uploaded what it kept
         if: always()
-        run: node scripts/check-shards.ts uploaded shards
+        run: |
+          node scripts/check-shards.ts uploaded shards
+          for engine in firefox webkit; do [ ! -d "engines/$engine" ] || node scripts/check-shards.ts uploaded "engines/$engine"; done
 
   # The routes the dataset lacked are produced and published beside it, so the next check reads them too.
   record:
