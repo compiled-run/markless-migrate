@@ -2,7 +2,7 @@
 import { devices, type Browser } from 'playwright';
 import { openPage, type SideEnv } from './browser.ts';
 import { loadPage } from './infrastructure.ts';
-import { domQuiet, localUrl, locate, pool, snapshot, stepDiff, type Target } from './journeys.ts';
+import { domQuiet, localUrl, locate, pool, quiet, snapshot, stepDiff, type Target } from './journeys.ts';
 import { alike, TOUCH_PROFILES, type Tap, type TouchOptions, type TouchRow } from './touch-compare.ts';
 import type { Viewport } from './types.ts';
 
@@ -20,8 +20,18 @@ export const touchViewport = (name: string): Viewport => {
 async function tapJourney(browser: Browser, env: SideEnv, route: string, viewport: Viewport, targets: readonly Target[]): Promise<Tap[]> {
 	const { context, page } = await openPage(browser, env, viewport, { sameOriginOnly: true });
 	const origins = [new URL(env.origin).origin];
+	const pending = new Set<unknown>();
+	page.on('request', (r) => pending.add(r));
+	page.on('requestfinished', (r) => pending.delete(r));
+	page.on('requestfailed', (r) => pending.delete(r));
+	const inflight = () => pending.size;
+	// Read as a journey's step is: no request in flight and no timer or animation of up to a second still due (quiet), then
+	// the DOM still. Network idle and a still DOM alone let a tap be read before an answer the page set on a timer: the
+	// shadcn inline-citation port shows its card a few hundred ms after the tap, read as no answer in 4 of 5 taps on one runner
+	// (read 101 to 443 ms after the tap) and answered on the others (read 321 to 1,727 ms after).
 	const settled = async () => {
 		await page.waitForLoadState('networkidle', { timeout: SETTLE_MS }).catch(() => {});
+		await quiet(page, inflight);
 		await domQuiet(page);
 	};
 	const taps: Tap[] = [];
