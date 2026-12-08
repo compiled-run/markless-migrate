@@ -165,5 +165,9 @@ export function showFontPicks(ed: Editor): void {
 	const elementsMap = ed.scene.getNonDeletedElementsMap();
 	const current = getFormValue(ed, (el) => (e.isTextElement(el) ? el.fontFamily : (e.getBoundTextElement(el, elementsMap)?.fontFamily ?? null)), (el) => e.isTextElement(el) || e.getBoundTextElement(el, elementsMap) !== null, (hasSelection) => (hasSelection ? null : ed.state.currentItemFontFamily || e.DEFAULT_FONT_FAMILY));
 	const picks = TOP_PICKS(e);
-	for (const pick of ed.container.querySelectorAll(PICK)) pick.classList.toggle('active', picks[pick.getAttribute('data-testid')!] === current);
+	// The canvas background's and the colour pickers' top picks share the class: only the families' are this panel's.
+	for (const pick of ed.container.querySelectorAll(PICK)) {
+		const id = pick.getAttribute('data-testid')!;
+		if (id in picks) pick.classList.toggle('active', picks[id] === current);
+	}
 }
