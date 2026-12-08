@@ -58,6 +58,8 @@ export interface Revealed {
 	readonly layer?: string;
 	/** `body` for content that mounted inside markup a state inserted: the elements it mounted under, from the body's child down, each as its empty tag. */
 	readonly ancestors?: readonly string[];
+	/** `body` for content that mounted inside the markup a state inserted that also holds its control: where it mounted in that markup. */
+	readonly mounted?: InsideAt;
 }
 
 export interface Reveal {
