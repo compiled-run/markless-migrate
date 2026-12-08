@@ -30,7 +30,7 @@ import { closedOnExit } from './close-on-exit.ts';
 import { OldCache } from './cache.ts';
 import { captureRoute, captureRouteHttp, landing, mime, pageLoads, thirdPartyLoads } from './capture.ts';
 import { checkClock } from './clock-shift.ts';
-import { forgetFailures, httpFailures, weightAllowed, type Probe } from './compare.ts';
+import { forgetFailures, httpFailures, type Probe } from './compare.ts';
 import { observeControlParity, type ControlParityOptions } from './control-parity.ts';
 import { checkCoverage } from './coverage-check.ts';
 import { everyRecording, readRecording, recordable, slug, writeRecording } from './data.ts';
@@ -360,7 +360,7 @@ async function loadBoth(browser: Browser, run: Run, route: string, viewports: re
 		for (const page of stored.olds.flatMap((o) => Object.values(o.pages))) shareAnswers(page.network?.records ?? [], run.old.origin);
 		if (run.new.liveCounts) await learnLiveCounts(stored.olds, run.new.liveCounts);
 		const olds = [...stored.olds];
-		return { olds, loads: stored.loads, next: await steadyWeight(browser, run, route, viewports, olds, await captureRoute(browser, run.new.origin, route, viewports, run.new)) };
+		return { olds, loads: stored.loads, next: await captureRoute(browser, run.new.origin, route, viewports, run.new) };
 	}
 	const key = { route, viewports };
 	const cached = await run.oldCache?.read<{ olds: RouteCapture[]; loads: string[]; answers?: StoredAnswer[] }>('captures', run.old, key);
@@ -368,7 +368,7 @@ async function loadBoth(browser: Browser, run: Run, route: string, viewports: re
 	if (cached && (await adoptAnswers(cached.answers ?? []))) {
 		for (const page of cached.olds.flatMap((o) => Object.values(o.pages))) shareAnswers(page.network?.records ?? [], run.old.origin);
 		if (run.new.liveCounts) await learnLiveCounts(cached.olds, run.new.liveCounts);
-		return { olds: cached.olds, loads: cached.loads, next: await steadyWeight(browser, run, route, viewports, cached.olds, await captureRoute(browser, run.new.origin, route, viewports, run.new)) };
+		return { olds: cached.olds, loads: cached.loads, next: await captureRoute(browser, run.new.origin, route, viewports, run.new) };
 	}
 	if (cached) run.oldCache?.demote();
 	// The OLD loads must not overlap, or time-based noise (clocks, counters) looks stable; the third comes after NEW so it brackets it in time.
@@ -381,24 +381,7 @@ async function loadBoth(browser: Browser, run: Run, route: string, viewports: re
 	const answers = await storedAnswers([...new Set(olds.flatMap((o) => Object.values(o.pages).flatMap((p) => thirdPartyLoads.get(p) ?? [])))]);
 	// A page that heard a live database is that moment's data: it is loaded afresh each run unless the data is replayed.
 	if (!olds.some((o) => Object.values(o.pages).some((p) => p.sockets?.length))) await run.oldCache?.write('captures', run.old, key, loads, { olds, loads, answers });
-	return { olds, next: await steadyWeight(browser, run, route, viewports, olds, next), loads };
-}
-
-/**
- * A page's own start-up can take a longer path on some loads: React hydrating before the streamed data it waits on has
- * arrived suspends and retries, about 2 to 4 kB more code run on one load in five or so of a Next.js page, on either side.
- * The old side's spread comes from two or three loads; the new side's one load over the allowance is loaded once more,
- * and the load that ran less stands, so only code every new load runs is counted against the old page.
- */
-async function steadyWeight(browser: Browser, run: Run, route: string, viewports: readonly Viewport[], olds: readonly RouteCapture[], next: RouteCapture): Promise<RouteCapture> {
-	const desktop = Object.keys(olds[0]!.pages)[0]!;
-	const first = next.pages[desktop];
-	if (!first || first.weight.executed <= weightAllowed(olds, 'executed')) return next;
-	const again = (await captureRoute(browser, run.new.origin, route, viewports.slice(0, 1), run.new)).pages[desktop];
-	if (!again || again.weight.executed >= first.weight.executed) return next;
-	const kept: PageCapture = { ...first, weight: again.weight };
-	for (const map of [pageLoads, thirdPartyLoads]) if (map.has(first)) map.set(kept, map.get(first)!);
-	return { ...next, pages: { ...next.pages, [desktop]: kept } };
+	return { olds, next, loads };
 }
 
 // Which pixels a step changed varies a little from run to run; a third run is for steps whose other results differ.
