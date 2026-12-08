@@ -85,6 +85,8 @@ async function recorded(): Promise<{ half: NonNullable<ReturnType<typeof origina
 	const writer = new DatasetWriter(dir, { site: 'fixture', originalId: '0'.repeat(64), conditions, versions: (await readLock()).producers, routes: [ROUTE], runner: 'test' });
 	await writeParity(writer, ROUTE, viewport.name, await observeOldParity(browser, defaultEnv(oldOrigin), ROUTE, viewport, options()));
 	await writer.add('routes', ROUTE, ROUTE, { kind: 'page', status: 200, contentType: 'text/html', chain: [] });
+	// The route is whole for the tables written: a recording reads a route's table only once it is finished with it.
+	writer.finish(ROUTE, ['control_parity', 'routes']);
 	await writer.close();
 	await commitDataset(dir);
 	const half = originalParity(await openOriginal(dir), ROUTE, paritySettings(viewport, options()), []);

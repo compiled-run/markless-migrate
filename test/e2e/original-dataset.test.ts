@@ -125,7 +125,7 @@ test("with one table's version moved, a check reads the others from the dataset 
 		// A seeded bump: the journeys' producer version moves, as a checker change to exploring moves it.
 		const bumped: ProducerVersions = { ...lock, journeys: { ...lock.journeys, version: lock.journeys.version + 1 } };
 		const produce = async (out: string, versions: ProducerVersions, from?: Dataset) => {
-			await produceOriginal({ oldOrigin, site: 'corpus', originalId: '0'.repeat(64), routes, conditions, survey: [], out, versions, concurrency: 1, ...(from ? { from } : {}) });
+			await produceOriginal({ oldOrigin, site: 'corpus', originalId: '0'.repeat(64), routes, conditions, survey: [], out, versions, concurrency: 1, webkit: false, ...(from ? { from } : {}) });
 			return commitDataset(out, { partial: true });
 		};
 		const recording = join(root, 'recording');
@@ -133,7 +133,7 @@ test("with one table's version moved, a check reads the others from the dataset 
 		const stale = await Dataset.open(recording, { versions: bumped, tables: [] });
 		const tables = join(root, 'tables');
 		const manifest = await produce(tables, bumped, stale);
-		assert.deepEqual(Object.keys(manifest.tables).sort(), ['controls', 'journeys', 'replays', 'routes'], 'the bumped table is produced again with its group and the routes row, nothing else');
+		assert.deepEqual(Object.keys(manifest.tables).sort(), ['controls', 'journeys', 'probes', 'replays', 'routes', 'touch'], 'the bumped table is produced again with its group, the routes row, and the probes and taps chosen from it, nothing else');
 		const merged = join(root, 'merged');
 		assert.deepEqual(await mergeDatasets([tables, recording], merged, routes, bumped), routes);
 		const current = await Dataset.open(merged, { versions: bumped, tables: [] });
