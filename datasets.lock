@@ -48,6 +48,14 @@
 		"probes": {
 			"version": 1,
 			"closure": "VnpdYGVebzhoHrXiHjRxOr"
+		},
+		"touch": {
+			"version": 1,
+			"closure": "29mwwR-webncl56DgFK5Tg"
+		},
+		"menus": {
+			"version": 1,
+			"closure": "7ktLrLVJLUYzHQrevq7Kcd"
 		}
 	}
 }

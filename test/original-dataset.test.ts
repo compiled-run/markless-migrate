@@ -509,17 +509,17 @@ test('a table whose version moved is produced again alone, with what reads it, a
 			for (const t of ['controls', 'journeys', 'replays'] as const) assert.equal(kept.holds(t, route), false, `${t} is produced with the journeys, so it is observed live`);
 			assert.throws(() => originalJourneys(kept, route), DatasetError, 'a table of another version is never read');
 			assert.deepEqual(originalLoads(kept, route, conditions.viewports).olds, observation(route).loads.samples);
-			assert.deepEqual([...staleTables(kept, route, ownersDigest([]))].sort(), ['controls', 'journeys', 'probes', 'replays', 'routes'], 'the journeys group, the routes row that marks it live and the probes asked from it are produced again, nothing else');
-			assert.deepEqual([...staleTables(kept, route, ownersDigest([['main|nav|Docs|0', '/']]))].sort(), ['controls', 'journeys', 'probes', 'replays', 'routes'], 'journeys explored under other layout owners are produced again too');
+			assert.deepEqual([...staleTables(kept, route, ownersDigest([]))].sort(), ['controls', 'journeys', 'probes', 'replays', 'routes', 'touch'], 'the journeys group, the routes row that marks it live, and the probes and taps chosen from it are produced again, nothing else');
+			assert.deepEqual([...staleTables(kept, route, ownersDigest([['main|nav|Docs|0', '/']]))].sort(), ['controls', 'journeys', 'probes', 'replays', 'routes', 'touch'], 'journeys explored under other layout owners are produced again too');
 		}
-		assert.deepEqual([...producedWith(['loads'])].sort(), ['control_parity', 'controls', 'forced_states', 'journeys', 'loads', 'probes', 'replays', 'responses', 'routes', 'shortcuts'], 'what reads the loads moves with them');
+		assert.deepEqual([...producedWith(['loads'])].sort(), ['control_parity', 'controls', 'forced_states', 'journeys', 'loads', 'menus', 'probes', 'replays', 'responses', 'routes', 'shortcuts', 'touch'], 'what reads the loads moves with them');
 		assert.deepEqual([...producedWith(['forced_states'])], ['forced_states'], 'nothing reads the forced states');
 		assert.throws(() => upstreamOf(kept, '/', new Set(['served']), conditions).loads(), /loads is no declared input of served/, 'a producer reads only its declared inputs from the recording');
 
 		const tables = await producedAgainst(kept, routes, bumped, explored2);
 		later = tables.dir;
 		const manifest = JSON.parse(await file(later, 'manifest.json')) as Manifest;
-		assert.deepEqual(Object.keys(manifest.tables).sort(), ['controls', 'journeys', 'probes', 'replays', 'routes'], 'the table production holds the tables it produced alone');
+		assert.deepEqual(Object.keys(manifest.tables).sort(), ['controls', 'journeys', 'probes', 'replays', 'routes', 'touch'], 'the table production holds the tables it produced alone');
 		assert.equal(manifest.tables.journeys!.producerVersion, bumped.journeys.version);
 		const alone = await Dataset.open(later, { conditions, versions: bumped, tables: [] });
 		assert.equal(alone.has('/'), false, 'without the loads it was produced from, the table production is read for nothing');

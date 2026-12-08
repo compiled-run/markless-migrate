@@ -60,7 +60,7 @@ test('the keys are the same each time they are read: nothing in the stages or th
 
 test('a change to the code of one stage changes that stage key only', async () => {
 	assert.deepEqual(await changedBy('src/check/menus.ts', inBody('export async function observeMenus(', 'void 0;')), ['menus']);
-	assert.deepEqual(await changedBy('src/check/run.ts', (t) => t.replace('names ? viewports.filter((v) => names.includes(v.name)) : viewports),', 'names ? viewports.filter((v) => names.includes(v.name)) : viewports.slice()),')), ['menus']);
+	assert.deepEqual(await changedBy('src/check/run.ts', (t) => t.replace('names ? viewports.filter((v) => names.includes(v.name)) : viewports, engine ?', 'names ? viewports.filter((v) => names.includes(v.name)) : viewports.slice(), engine ?')), ['menus']);
 });
 
 test('the exploration is part of the journeys stages, and of no stage that does not explore', async () => {

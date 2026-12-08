@@ -9,7 +9,7 @@ import { Relauncher } from '../convert/relaunch.ts';
 import { digest } from '../data/codec.ts';
 import { recording, RouteLog, type Producers } from '../data/rows.ts';
 import { conditionsId, ownersDigest, type Conditions } from '../data/original/dataset.ts';
-import { datasetGaps, originalAnswers, originalJourneys, originalLoads, originalParity, originalProbes, originalRoute, originalShortcuts, originalStates, type OriginalJourneys } from '../data/original/read.ts';
+import { datasetGaps, originalAnswers, originalJourneys, originalLoads, originalMenus, originalParity, originalProbes, originalRoute, originalShortcuts, originalStates, originalTouch, type OriginalJourneys } from '../data/original/read.ts';
 import { changingJourneys, type BuildFacts } from '../data/original/answers.ts';
 import { DatasetError, type Dataset } from '../data/original/store.ts';
 import { GuardedObservations, type Observations } from '../data/observations.ts';
@@ -344,6 +344,13 @@ function fromDataset<T>(route: string, read: () => T): T {
 
 const originalRouteRow = (dataset: Dataset, route: string) => fromDataset(route, () => originalRoute(dataset, route));
 
+/** OLD's half of the touch or menus stage, read when the route's loads are read from the recording and its loads and journeys are not that moment's data; undefined (and the stage observed live) otherwise, or when the dataset lacks the table. */
+const heldHalf = <T>(run: Run, route: string, read: (dataset: Dataset) => T | undefined): T | undefined => {
+	if (!run.original) return undefined;
+	const live = originalRouteRow(run.original, route).live;
+	return live?.loads || live?.journeys || !run.original.holds('loads', route) ? undefined : read(run.original);
+};
+
 /** The old half of the shortcuts stage, read when the dataset holds the table and the route's loads are not that moment's data. */
 const storedShortcuts = (run: Run, route: string, viewport: Viewport) => (run.original && !originalRouteRow(run.original, route).live?.loads && run.original.holds('loads', route) ? fromDataset(route, () => originalShortcuts(run.original!, route, viewport.name)) : undefined);
 
@@ -520,12 +527,12 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 		},
 		parity: ({ film, webkit }) => observeRouteParity(browser, watched, later(), route, viewport, { ...watched.controls, webkit: webkit ? watched.controls?.webkit : undefined, film }),
 		drawing: ({ engine }) => observeDrawing(engineOf(engine), later(), route, viewport),
-		menus: ({ engine, viewports: names }) => observeMenus(engineOf(engine), later(), route, names ? viewports.filter((v) => names.includes(v.name)) : viewports),
+		menus: ({ engine, viewports: names }) => observeMenus(engineOf(engine), later(), route, names ? viewports.filter((v) => names.includes(v.name)) : viewports, engine ? undefined : heldHalf(watched, route, (dataset) => originalMenus(dataset, route))),
 		shortcuts: ({ engine }) => observeShortcuts(engineOf(engine), later(), route, viewport, engine ? undefined : storedShortcuts(watched, route, viewport)),
 		longPress: () => observeLongPress(browser, later(), route, viewports),
 		reentry: () => observeReentry(browser, later(), route, viewport),
 		layerDrag: () => observeLayerDrag(browser, later(), route, viewports.find((v) => v.isMobile) ?? VIEWPORTS.find((v) => v.isMobile)!),
-		touch: ({ controls }) => observeTouch({ chromium: browser, ...(watched.touch?.webkit ? { webkit: watched.touch.webkit } : {}) }, later(), route, controls, watched.touch),
+		touch: ({ controls }) => observeTouch({ chromium: browser, ...(watched.touch?.webkit ? { webkit: watched.touch.webkit } : {}) }, later(), route, controls, watched.touch, heldHalf(watched, route, (dataset) => originalTouch(dataset, route))),
 		busy: () => checkBusyCpu(watched.busyCpu!.browsers, later(), route, viewport, watched.busyCpu),
 		motion: ({ journeys }) => observeMotion(browser, later(), route, viewport, journeys, { ...watched.motion, rules: motionRules(parseRules(load().olds[0]!.pages[viewport.name]?.stylesheets ?? [])) }),
 		scroll: () => observeScroll(browser, later(), route, viewports),

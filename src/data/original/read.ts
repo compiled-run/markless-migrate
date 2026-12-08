@@ -5,11 +5,13 @@ import type { OldHalf, ParityOriginal, ParitySettings } from '../../check/contro
 import type { Motion, Use } from '../../check/control-parity-compare.ts';
 import type { ElementCoverage, Exploration, Journey, RecordedJourney, Run } from '../../check/journeys.ts';
 import type { ForcedStatesRow } from '../../check/states-compare.ts';
+import type { MenusOld, StoredMenus } from '../../check/menus.ts';
 import type { OldShortcuts } from '../../check/shortcuts.ts';
+import type { OldTaps, StoredTaps } from '../../check/touch.ts';
 import type { StyleSource } from '../../check/stylesheet.ts';
 import type { RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, parityKey, probesKey, SAMPLES, shortcutsKey, statesKey, type ReplayMode } from './dataset.ts';
+import { keys, menusKey, parityKey, probesKey, SAMPLES, shortcutsKey, statesKey, touchKey, type ReplayMode } from './dataset.ts';
 import type { ParityStored, RouteRow } from './produce.ts';
 import { readLock } from './lock-file.ts';
 import { Dataset, DatasetError, MissingRow } from './store.ts';
@@ -120,6 +122,20 @@ export function originalProbes(dataset: Dataset, route: string, viewport: string
 	};
 }
 
+/** OLD's first taps of each control a phone tapped on the route; a control or phone the dataset lacks is tapped live, and every one where the route's table is not held. */
+export function originalTouch(dataset: Dataset, route: string): StoredTaps | undefined {
+	if (!dataset.holds('touch', route)) return undefined;
+	const rows = new Map(dataset.rows<OldTaps>('touch', route).map((r) => [r.key, r.value]));
+	return (profile, targets) => rows.get(touchKey(route, profile, targets));
+}
+
+/** OLD's half of the route's menus at each viewport; a viewport the dataset lacks is observed live, and every one where the route's table is not held. */
+export function originalMenus(dataset: Dataset, route: string): StoredMenus | undefined {
+	if (!dataset.holds('menus', route)) return undefined;
+	const rows = new Map(dataset.rows<MenusOld>('menus', route).map((r) => [r.key, r.value]));
+	return (viewport) => rows.get(menusKey(route, viewport));
+}
+
 /** The old half of the route's shortcuts on `viewport`; none when the dataset was produced without them (they are observed live). */
 export function originalShortcuts(dataset: Dataset, route: string, viewport: string): OldShortcuts | undefined {
 	return dataset.holds('shortcuts', route) ? dataset.row<OldShortcuts>('shortcuts', route, shortcutsKey(route, viewport)) : undefined;
@@ -161,7 +177,7 @@ function recordedHalf(route: string, row: ParityOriginal): OldHalf {
 	};
 }
 
-/** The tables a check reads of the original besides the probes, control parity and shortcuts; a route's table the dataset does not hold is observed live. */
+/** The tables a check reads of the original besides the probes, control parity, touch, menus and shortcuts; a route's table the dataset does not hold is observed live. */
 export const CHECK_READS = ['routes', 'responses', 'loads', 'controls', 'journeys', 'replays', 'forced_states'] as const;
 
 /**
@@ -169,7 +185,7 @@ export const CHECK_READS = ['routes', 'responses', 'loads', 'controls', 'journey
  * `owners` when its journeys were explored under other layout owners than the check's: what a later production records.
  */
 export function datasetGaps(dataset: Dataset, route: string, owners: string): string[] {
-	const gaps: string[] = [...CHECK_READS, 'probes' as const, 'control_parity' as const, 'shortcuts' as const].filter((t) => !dataset.holds(t, route));
+	const gaps: string[] = [...CHECK_READS, 'probes' as const, 'control_parity' as const, 'touch' as const, 'menus' as const, 'shortcuts' as const].filter((t) => !dataset.holds(t, route));
 	const recorded = dataset.holds('journeys', route) ? dataset.owners(route) : undefined;
 	if (recorded !== undefined && recorded !== owners) gaps.push('owners');
 	return gaps;

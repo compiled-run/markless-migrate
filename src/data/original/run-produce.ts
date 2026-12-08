@@ -35,8 +35,8 @@ export interface ProduceOptions {
 	/** The producer versions written; datasets.lock's when left out. */
 	readonly versions?: ProducerVersions;
 	/**
-	 * False: control parity's pop-up places are not recorded in WebKit, and a check that compares them there observes those
-	 * old uses live. `original produce` always records them; a caller with Chromium alone (a unit test) leaves WebKit out.
+	 * False: control parity's pop-up places are not recorded in WebKit, nor the iPhone's taps, and a check observes those old
+	 * uses and taps live. `original produce` always records them; a caller with Chromium alone (a unit test) leaves WebKit out.
 	 */
 	readonly webkit?: boolean;
 }
@@ -133,12 +133,12 @@ export async function produceOriginal(options: ProduceOptions): Promise<Part> {
 	// The site-wide survey is written once, by the first shard, unless the recording holds it at this version.
 	if (!options.shard?.index && !options.from?.holds('layout_survey')) for (const row of options.survey) await writer.add('layout_survey', keys.route(row.route), undefined, row);
 	const relaunched = await new Relauncher<Browser>(() => chromium.launch({ ...LAUNCH, ignoreDefaultArgs: [...LAUNCH.ignoreDefaultArgs] }), log).start();
-	// WebKit, for control parity's pop-up places there: every check that compares them reads them from the dataset.
+	// WebKit, for control parity's pop-up places there and the iPhone's taps: every check that compares them reads them from the dataset.
 	let webkitBrowser: Browser | undefined;
 	const webkitOf = async (): Promise<Browser> => {
 		if (webkitBrowser?.isConnected()) return webkitBrowser;
 		webkitBrowser = await webkit.launch().catch((error: Error) => {
-			throw new Error(`control parity's pop-up places are recorded in WebKit, which did not start (${error.message.split('\n')[0]}): install it with \`npx playwright install webkit\``);
+			throw new Error(`control parity's pop-up places and the iPhone's taps are recorded in WebKit, which did not start (${error.message.split('\n')[0]}): install it with \`npx playwright install webkit\``);
 		});
 		return webkitBrowser;
 	};
@@ -150,7 +150,7 @@ export async function produceOriginal(options: ProduceOptions): Promise<Part> {
 		if (tables && !tables.size) return log(`${route} held whole by the recording`);
 		const upstream = tables && options.from ? upstreamOf(options.from, route, tables, c) : undefined;
 		const explore = { ...c.journeys, owner: (signature: string) => owners.get(signature.split(' > ')[0]!), serves: (path: string) => isSwitched([route, ...c.switched], path) };
-		const got = await relaunched.retried(route, async (browser) => observeOriginal(browser, env, route, { viewports: c.viewports, explore, ...(tables ? { tables } : {}), ...(upstream ? { upstream } : {}), ...(options.webkit !== false && (!tables || tables.has('control_parity')) ? { webkit: await webkitOf() } : {}) }), async () => {}).catch((error: Error) => ({ failed: failure(error) }));
+		const got = await relaunched.retried(route, async (browser) => observeOriginal(browser, env, route, { viewports: c.viewports, explore, ...(tables ? { tables } : {}), ...(upstream ? { upstream } : {}), ...(options.webkit !== false && (!tables || tables.has('control_parity') || tables.has('touch')) ? { webkit: await webkitOf() } : {}) }), async () => {}).catch((error: Error) => ({ failed: failure(error) }));
 		let row: RouteRow | FailedRoute | undefined;
 		if ('value' in got) row = await writeObserved(writer, route, got.value, { owners: ownersAt, ...(tables ? { tables } : {}), ...(upstream ? { upstream } : {}) });
 		else {
