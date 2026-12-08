@@ -1,10 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { trackEmbedSlots } from '../embed/page.ts';
 import { trackCanvasDraws } from './embeds.ts';
 import { SLOTS } from '../embed/providers.ts';
 import { pinLiveCounts } from './live-counts.ts';
-import { request as playwrightRequest, type APIRequestContext, type Browser, type BrowserContext, type BrowserContextOptions, type Frame, type Page, type Request, type Route } from 'playwright';
+import { request as playwrightRequest, type APIRequestContext, type Browser, type BrowserContext, type BrowserContextOptions, type Frame, type Page, type Request, type Response as PageResponse, type Route } from 'playwright';
 import { DEFAULT_FREEZE, freezePage, type FreezeOptions } from './freeze.ts';
+import { keepCheckerTimer } from './settle.ts';
 import { bodyShape, MAX_BODY, sameApp, type NetworkRecord } from './network.ts';
 import { at, writeHandler, type WriteFact } from './source-facts.ts';
 import { blockedResult, detectChallenge } from './blocked.ts';
@@ -39,6 +40,8 @@ export interface SideEnv {
 	readonly userAgent?: string;
 	/** Bot walls that answered any of this app's own requests during one route's check: pages, assets, journeys and states. */
 	readonly walls?: WallHit[];
+	/** Every GET this app's pages sent to their own server from script (fetch, XMLHttpRequest) during one route's check, by URL, with the sha256 of its answer: what reuse keys a server answer by (ship-key.ts, stage-reuse.ts). */
+	readonly answered?: Map<string, string>;
 	/** As the front door routes it: a page this app does not serve yet loads from the old app's own origin, exactly as there, with the old side's sign-in. */
 	readonly frontDoor?: { readonly old: string; readonly serves: (path: string) => boolean; readonly storageState?: StorageState; readonly signIn?: () => Promise<StorageState> };
 	/** The route check this load belongs to, closed when the check passes its deadline. */
@@ -312,6 +315,23 @@ function topLevelLoad(request: Request): boolean {
 	}
 }
 
+/** An error answering one of a page's requests: the route check it belongs to stops with it (`Scope.fault`); a load with no route check behind it (a survey) logs it and goes on. */
+export function routeFault(env: Pick<SideEnv, 'scope'>, error: Error): void {
+	if (env.scope) env.scope.fault(error);
+	else console.error(`a request of the page could not be answered: ${error.message.split('\n')[0]}`);
+}
+
+/** A page event's listener whose error stops the route check it belongs to (`routeFault`) instead of the process: nothing awaits a listener. */
+export function guarded<A extends unknown[]>(env: Pick<SideEnv, 'scope'>, listener: (...args: A) => void): (...args: A) => void {
+	return (...args: A) => {
+		try {
+			listener(...args);
+		} catch (error) {
+			routeFault(env, error instanceof Error ? error : new Error(String(error)));
+		}
+	};
+}
+
 /** Where the front door sends a page load: a path the new app does not serve yet to the old app's own origin, a switched one back to the new app. */
 export function frontDoorTarget(url: URL, origin: string, door: NonNullable<SideEnv['frontDoor']>): string | undefined {
 	if (sameApp(url, origin) && !door.serves(url.pathname)) return new URL(url.pathname + url.search + url.hash, door.old).href;
@@ -394,6 +414,7 @@ export async function openPage(browser: Browser, env: SideEnv, viewport: Viewpor
 	env.scope?.track(context);
 	if (env.cookies?.length) await context.addCookies(env.cookies.map((c) => ({ ...c, url: env.origin })));
 	const extra = env.headers ?? {};
+	await context.addInitScript(keepCheckerTimer);
 	if (env.freeze) await context.addInitScript(freezePage, { time: env.freeze.time, seed: env.freeze.seed, ...(env.freeze.clock ? { clock: env.freeze.clock } : {}) });
 	if (options.loops) await context.addInitScript(trackLoops, options.loops === true ? [] : [...options.loops.known]);
 	else if (env.skipTimers?.length) await context.addInitScript(skipHeldTimers, [...env.skipTimers]);
@@ -420,16 +441,32 @@ export async function openPage(browser: Browser, env: SideEnv, viewport: Viewpor
 	};
 	if (env.walls) {
 		const walls = env.walls;
+		context.on(
+			'response',
+			guarded(env, (response: PageResponse) => {
+				if (!sameApp(new URL(response.url()), env.origin)) return;
+				const status = response.status();
+				const document = response.request().resourceType() === 'document';
+				const look = (body: string) => {
+					const found = detectChallenge({ status, headers: response.headers(), body });
+					if (found && (document || DEFINITE.test(found.evidence))) walls.push({ status, ...found });
+				};
+				if (status >= 400 && document) response.text().then(look, () => look('')).catch((error: Error) => routeFault(env, error));
+				else look('');
+			}),
+		);
+	}
+	if (env.answered) {
+		const answered = env.answered;
 		context.on('response', (response) => {
-			if (!sameApp(new URL(response.url()), env.origin)) return;
-			const status = response.status();
-			const document = response.request().resourceType() === 'document';
-			const look = (body: string) => {
-				const found = detectChallenge({ status, headers: response.headers(), body });
-				if (found && (document || DEFINITE.test(found.evidence))) walls.push({ status, ...found });
-			};
-			if (status >= 400 && document) response.text().then(look, () => look(''));
-			else look('');
+			const request = response.request();
+			// A redirect's own answer has no body; the request it leads to is answered on its own. An answer whose body cannot be read is not keyed: the reuse audit covers it.
+			if (request.method() !== 'GET' || !['fetch', 'xhr'].includes(request.resourceType()) || response.status() >= 300 && response.status() < 400 || !sameApp(new URL(response.url()), env.origin)) return;
+			const url = new URL(response.url());
+			response.body().then(
+				(body) => void answered.set(`${url.pathname}${url.search}`, `${response.status()} ${createHash('sha256').update(body).digest('base64url')}`),
+				() => {},
+			);
 		});
 	}
 	const recorded = [...(env.replay?.responses ?? []), ...(env.replay?.shared?.responses ?? [])].filter((r) => r.side === 'browser');
@@ -438,11 +475,22 @@ export async function openPage(browser: Browser, env: SideEnv, viewport: Viewpor
 	const door = env.frontDoor;
 	const ownOrigin = (url: URL) => sameApp(url, env.origin) || (door !== undefined && sameApp(url, door.old));
 	await context.route(routedRequests(env, options), (route: Route) =>
-		// A request a race step held may be cancelled before it is let go (Back left the page, the router aborted it): nothing is left to answer.
 		routeRequest(route).catch((error: Error) => {
-			if (!/Route is already handled/.test(error.message)) throw error;
+			// A request a race step held may be cancelled before it is let go (Back left the page, the router aborted it): nothing is left to answer.
+			if (/Route is already handled/.test(error.message)) return;
+			// Answering it broke: the request fails, and the route's check stops with why. Thrown from here, nothing awaits it,
+			// and the whole process (every other route of the shard) would end with it.
+			route.abort('failed').catch(() => {});
+			routeFault(env, error);
 		}),
 	);
+	const webkit = browser.browserType().name() === 'webkit';
+	/** A redirect as the engine can be given one: WebKit refuses a fulfilled 3xx, so its page load gets a page that moves on with `location.replace`, routed again and leaving history as a redirect leaves it. */
+	const redirect = (route: Route, location: string): Promise<void> => {
+		if (!webkit || !route.request().isNavigationRequest()) return route.fulfill({ status: 302, headers: { location } });
+		const to = JSON.stringify(new URL(location, route.request().url()).href).replace(/</g, '\\u003c');
+		return route.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><script>location.replace(${to})</script>` });
+	};
 	async function routeRequest(route: Route): Promise<void> {
 		const request = route.request();
 		const url = new URL(request.url());
@@ -474,9 +522,9 @@ export async function openPage(browser: Browser, env: SideEnv, viewport: Viewpor
 			}
 		}
 		// The document must load at `/`, or the preload scanner fetches the shell's relative files under the route's path.
-		if (same && topLevelLoad(request) && shellRoute(url.pathname, env.routing)) return route.fulfill({ status: 302, headers: { location: `/#${url.pathname}${url.search}` } });
+		if (same && topLevelLoad(request) && shellRoute(url.pathname, env.routing)) return redirect(route, `/#${url.pathname}${url.search}`);
 		const door302 = door && !log.ownPages && topLevelLoad(request) ? frontDoorTarget(url, env.origin, door) : undefined;
-		if (door302) return route.fulfill({ status: 302, headers: { location: door302 } });
+		if (door302) return redirect(route, door302);
 		const timed = options.timed;
 		if (!same) {
 			const rest = request.method() === 'GET' ? restAnswer(databases, url.href) : undefined;
@@ -535,8 +583,8 @@ export async function openPage(browser: Browser, env: SideEnv, viewport: Viewpor
 	context.on('request', (request) => {
 		if (stopped) handled.add(request);
 	});
-	context.on('requestfinished', finish);
-	context.on('requestfailed', finish);
+	context.on('requestfinished', guarded(env, finish));
+	context.on('requestfailed', guarded(env, finish));
 	const page = await context.newPage();
 	page.on('websocket', (socket) => {
 		if (!FIREBASE_SOCKET.test(socket.url())) return;

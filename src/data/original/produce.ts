@@ -14,10 +14,11 @@ import type { Sequence } from '../../check/probes-compare.ts';
 import { arrivalJourneys, recordedJourneys } from '../../check/route-judge.ts';
 import { stateNoise, type ForcedStatesRow } from '../../check/states-compare.ts';
 import { observeOldStates } from '../../check/states.ts';
+import { observeOldShortcuts, type OldShortcuts } from '../../check/shortcuts.ts';
 import { discoverStates, parseRules } from '../../check/stylesheet.ts';
 import type { HttpCapture, RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, probesKey, SAMPLES, statesKey, type ReplayMode } from './dataset.ts';
+import { keys, probesKey, SAMPLES, shortcutsKey, statesKey, type ReplayMode } from './dataset.ts';
 import type { DatasetWriter } from './store.ts';
 
 export interface RouteRow {
@@ -73,6 +74,10 @@ export async function observeForcedStates(browser: Browser, env: SideEnv, route:
 
 export async function writeForcedStates(writer: DatasetWriter, path: string, row: ForcedStatesRow): Promise<void> {
 	await writer.add('forced_states', statesKey(path, row.viewport), path, row);
+}
+
+export async function writeShortcuts(writer: DatasetWriter, path: string, row: OldShortcuts): Promise<void> {
+	await writer.add('shortcuts', shortcutsKey(path, row.viewport), path, row);
 }
 
 export interface JourneysOriginal {
@@ -150,6 +155,7 @@ export interface RouteObservation {
 	readonly loads: LoadsRow;
 	readonly states?: ForcedStatesRow;
 	readonly journeys: JourneysOriginal;
+	readonly shortcuts?: OldShortcuts;
 }
 
 /** A route's observations with the old half of its probes, which writeObserved writes beside the rest. */
@@ -170,13 +176,16 @@ export async function observeOriginal(browser: Browser, env: SideEnv, route: str
 	const journeys = await observeJourneys(browser, held, route, options.viewports[0]!, options.explore);
 	// After the journeys, as a check probes after them: the probes are asked what the journeys gave them.
 	const probes = await observeOriginalProbes(browser, held, route, options.viewports[0]!, journeys);
-	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, states, journeys, probes };
+	// After the journeys, as a check presses shortcuts after journeys that send writes; with the loads' loops held, as a check holds them.
+	const shortcuts = await observeOldShortcuts(browser, held, route, options.viewports[0]!);
+	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, states, journeys, probes, shortcuts };
 }
 
 /** Every row of one route's observations, its routes row last, so a route with a routes row is whole. */
 export async function writeObserved(writer: DatasetWriter, path: string, seen: ObservedRoute | Omit<RouteRow, 'live'>): Promise<RouteRow> {
 	if ('served' in seen && seen.states) await writeForcedStates(writer, path, seen.states);
 	if ('served' in seen && seen.probes) await writeProbes(writer, path, seen.probes);
+	if ('served' in seen && seen.shortcuts) await writeShortcuts(writer, path, seen.shortcuts);
 	return writeRoute(writer, path, seen);
 }
 

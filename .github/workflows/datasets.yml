@@ -17,6 +17,9 @@ jobs:
   lock:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    outputs:
+      canary: ${{ steps.lint.outputs.canary }}
+      runs: ${{ steps.lint.outputs.runs }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,33 +32,83 @@ jobs:
         run: |
           set -uo pipefail
           git show "$BASE:datasets.lock" > "$RUNNER_TEMP/base.lock" 2>/dev/null || cp datasets.lock "$RUNNER_TEMP/base.lock"
-          touched=$(git diff --name-only "$BASE"...HEAD -- datasets.lock src/data/original | head -n 1)
           status=0
           node scripts/datasets-lint.ts > "$RUNNER_TEMP/lint.txt" 2>&1 || status=$?
           cat "$RUNNER_TEMP/lint.txt"
-          if [ "$status" -ne 0 ]; then
-            # No check reads a dataset by default yet: a producer change elsewhere is reported, and the lock is settled when one is produced.
-            if [ -z "$touched" ]; then echo "::warning::$(tail -n 1 "$RUNNER_TEMP/lint.txt")"; exit 0; fi
-            exit "$status"
-          fi
+          # The pipeline's check reads the original's dataset: a producer whose code moved without the lock settled would stop the
+          # next production, and with it the recording of every route a check finds missing.
+          if [ "$status" -ne 0 ]; then exit "$status"; fi
           status=0
           node scripts/datasets-lint.ts --base "$RUNNER_TEMP/base.lock" > "$RUNNER_TEMP/base.txt" 2>&1 || status=$?
           cat "$RUNNER_TEMP/base.txt"
-          if [ "$status" -eq 2 ]; then echo "canary=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$status" -eq 2 ]; then
+            echo "canary=true" >> "$GITHUB_OUTPUT"
+            echo "runs=$(node scripts/datasets-canary.ts runs)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           exit "$status"
+
+  # One production a job: a production of the canary's routes takes 25 to 28 minutes on a runner (runs 47727362100 and
+  # 47815768283), so the four never fit one job's 60 minutes one after another. Two runs a side: what differs between a
+  # side's own runs is named as nondeterministic, never taken for a change.
+  canary:
+    needs: lock
+    if: needs.lock.outputs.canary == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.lock.outputs.runs) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Produce at ${{ matrix.side }}, run ${{ matrix.run }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          SIDE: ${{ matrix.side }}
+          RUN: ${{ matrix.run }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/canary-$SIDE-$RUN"
+          if [ "$SIDE" = base ]; then
+            git worktree add "$RUNNER_TEMP/base" "$BASE"
+            (cd "$RUNNER_TEMP/base" && pnpm install --frozen-lockfile)
+            cp scripts/datasets-canary.ts "$RUNNER_TEMP/base/scripts/"
+            (cd "$RUNNER_TEMP/base" && node scripts/datasets-canary.ts produce "$out")
+          else
+            node scripts/datasets-canary.ts produce "$out"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: canary-${{ matrix.side }}-${{ matrix.run }}
+          path: ${{ runner.temp }}/canary-${{ matrix.side }}-${{ matrix.run }}
+          include-hidden-files: true
+          retention-days: 7
+
+  verdict:
+    needs: [lock, canary]
+    if: needs.lock.outputs.canary == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: canary-*
+          path: ${{ runner.temp }}
       - name: Canary at base and at head
-        if: steps.lint.outputs.canary == 'true'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          git worktree add "$RUNNER_TEMP/base" "$BASE"
-          (cd "$RUNNER_TEMP/base" && pnpm install --frozen-lockfile)
-          cp scripts/datasets-canary.ts "$RUNNER_TEMP/base/scripts/"
-          # Two runs a side: what differs between a side's own runs is named as nondeterministic, never taken for a change.
-          for run in 1 2; do
-            (cd "$RUNNER_TEMP/base" && node scripts/datasets-canary.ts produce "$RUNNER_TEMP/canary-base-$run")
-            node scripts/datasets-canary.ts produce "$RUNNER_TEMP/canary-head-$run"
-          done
-          node scripts/datasets-canary.ts diff "$RUNNER_TEMP"/canary-base-{1,2} "$RUNNER_TEMP"/canary-head-{1,2} --out "$RUNNER_TEMP/canary.json" || true
+          git show "$BASE:datasets.lock" > "$RUNNER_TEMP/base.lock" 2>/dev/null || cp datasets.lock "$RUNNER_TEMP/base.lock"
+          node scripts/datasets-canary.ts diff --root "$RUNNER_TEMP" --out "$RUNNER_TEMP/canary.json" || true
           node scripts/datasets-lint.ts --base "$RUNNER_TEMP/base.lock" --canary "$RUNNER_TEMP/canary.json"

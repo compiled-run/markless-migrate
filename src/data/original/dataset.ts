@@ -10,6 +10,7 @@ export const DATASET_VERSION = 1;
 /** The tables of the original (design §1.2) this version produces. */
 export const TABLES = [
 	'routes', 'served', 'responses', 'loads', 'layout_survey', 'controls', 'journeys', 'replays', 'forced_states',
+	'shortcuts',
 	'probes',
 ] as const;
 export type Table = (typeof TABLES)[number];
@@ -20,6 +21,7 @@ export type Table = (typeof TABLES)[number];
  * leaves them out, so a dataset produced before them is still found.
  */
 export const OPTIONAL_TABLES: ReadonlySet<Table> = new Set<Table>([
+	'shortcuts',
 	'probes',
 ]);
 
@@ -110,6 +112,8 @@ export type ReplayMode = 'plain' | 'risky' | 'dark' | 'arrival';
 /** A forced_states row's key: its own binding, so the other tables' producers do not read it. */
 export const statesKey = (route: string, viewport: string) => `${route}\u0000states\u0000${viewport}`;
 
+/** A shortcuts row's key: its own binding, as forced_states' is, so the other tables' producers do not read it. */
+export const shortcutsKey = (route: string, viewport: string) => `${route}\u0000shortcuts\u0000${viewport}`;
 /**
  * A probes row's key, its own binding as statesKey is: the old scan (no `item`) or one sequence's old runs, under what a check
  * asks of the probes (`asked`: the journeys' notifiers and prefixes, the loops held).

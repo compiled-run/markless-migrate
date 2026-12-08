@@ -19,14 +19,47 @@ function close(trigger: HTMLElement, layer: Layer): void {
 	closeLayer(layer, true);
 }
 
+// ContextMenuTrigger's long press: a touch or pen held 700 ms opens the menu where it was pressed (iOS fires no
+// contextmenu event); any move, lift or cancel of the pointer before then clears the timer.
+const LONG_PRESS = 700;
+let pressTimer: number | undefined;
+let stopWatching: (() => void) | undefined;
+function clearPress(): void {
+	window.clearTimeout(pressTimer);
+	pressTimer = undefined;
+	stopWatching?.();
+	stopWatching = undefined;
+}
+
+export function pointerdown(target: Element, event: PointerEvent): boolean {
+	if (event.pointerType === 'mouse') return false;
+	const trigger = triggerOf(target);
+	if (!trigger) return false;
+	clearPress();
+	const { clientX, clientY } = event;
+	const types = ['pointermove', 'pointerup', 'pointercancel'] as const;
+	for (const type of types) document.addEventListener(type, clearPress, true);
+	stopWatching = () => {
+		for (const type of types) document.removeEventListener(type, clearPress, true);
+	};
+	pressTimer = window.setTimeout(() => {
+		clearPress();
+		openAt(trigger, clientX, clientY);
+	}, LONG_PRESS);
+	return false;
+}
+
 export function contextmenu(target: Element, event: MouseEvent): boolean {
 	const trigger = triggerOf(target);
 	if (!trigger) return false;
+	clearPress();
 	event.preventDefault();
+	return openAt(trigger, event.clientX, event.clientY);
+}
+
+function openAt(trigger: HTMLElement, x: number, y: number): boolean {
 	const was = open.get(trigger);
 	if (was) close(trigger, was);
-	const x = event.clientX;
-	const y = event.clientY;
 	const anchor = { getBoundingClientRect: () => DOMRect.fromRect({ x, y, width: 0, height: 0 }) };
 	const key = keyOf(trigger);
 	// ContextMenu's content sits 2 px off the pointer (Radix passes sideOffset 2 itself).

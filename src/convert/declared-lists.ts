@@ -44,6 +44,12 @@ export interface DeclaredList {
 	/** The field whose value keys the rows shown at load; their order when absent. */
 	readonly key?: string;
 	readonly fields?: Readonly<Record<string, ListField>>;
+	/**
+	 * `false` when the site's part answers presses on the rows itself: the container gets no handler that dispatches
+	 * `mmpick`. A container that holds the page's own children beside the rows (an editor root) would otherwise route
+	 * every click and key inside it through that handler.
+	 */
+	readonly pick?: false;
 }
 
 type Value = string | readonly string[] | null;
@@ -69,6 +75,8 @@ export interface CapturedList {
 	readonly key?: string;
 	/** Each markup field's `by` field, as declared. */
 	readonly by?: Readonly<Record<string, string>>;
+	/** As declared (`DeclaredList['pick']`): no `mmpick` handler on the container. */
+	readonly pick?: false;
 }
 
 export interface ListsCapture {
@@ -94,6 +102,7 @@ export async function readDeclaredLists(app: string, states: readonly DeclaredSt
 		names.add(l.name);
 		if (typeof l.container !== 'string' || !l.container || typeof l.row !== 'string' || !l.row) throw new Error(`${FILE}: "${l.name}" needs a container and a row selector`);
 		if (l.group && (typeof l.group.element !== 'string' || typeof l.group.heading !== 'string')) throw new Error(`${FILE}: "${l.name}" has a group without an element and a heading selector`);
+		if (l.pick !== undefined && l.pick !== false) throw new Error(`${FILE}: "${l.name}" has a pick that is not false (leave it out for rows that dispatch mmpick)`);
 		if (l.steps !== undefined && (!Array.isArray(l.steps) || l.steps.some((s) => typeof s?.action !== 'string'))) throw new Error(`${FILE}: "${l.name}" has steps that are not a list of steps`);
 		if (typeof l.after === 'string' && !states.some((s) => s.name === l.after)) throw new Error(`${FILE}: "${l.name}" continues from "${l.after}", which is not a declared state`);
 		if (typeof l.after === 'string' && states.some((s) => s.name === l.after && s.viewport !== undefined && s.viewport !== VIEWPORTS[0]!.name)) throw new Error(`${FILE}: "${l.name}" continues from "${l.after}", which is replayed at another viewport than the desktop the list is read at`);
@@ -135,7 +144,7 @@ export async function captureDeclaredLists(browser: Browser, origin: string, rou
 			const got = await page.evaluate(readList, { list, mark: MARK, heading: HEADING, rows: ROWS });
 			if ('error' in got) throw new Error(`declared list "${list.name}": ${got.error}`);
 			const by = Object.fromEntries(Object.entries(list.fields ?? {}).flatMap(([name, f]) => ('markup' in f ? [[name, f.by]] : [])));
-			lists.push({ name: list.name, ...got, atLoad: !steps.length, ...(list.key !== undefined ? { key: list.key } : {}), ...(Object.keys(by).length ? { by } : {}) });
+			lists.push({ name: list.name, ...got, atLoad: !steps.length, ...(list.key !== undefined ? { key: list.key } : {}), ...(Object.keys(by).length ? { by } : {}), ...(list.pick === false ? { pick: false as const } : {}) });
 		} finally {
 			await context.close().catch(() => {});
 		}
@@ -153,7 +162,7 @@ function reach(after: string | Target, states: readonly DeclaredState[]): Declar
 	return [...(state.after !== undefined ? stepsOf(state.after, states) : []), ...(state.open ? [{ action: 'click' as const, target: state.open }] : []), ...state.steps];
 }
 
-type Read = Omit<CapturedList, 'name' | 'atLoad' | 'key' | 'by'> | { error: string };
+type Read = Omit<CapturedList, 'name' | 'atLoad' | 'key' | 'by' | 'pick'> | { error: string };
 
 // Runs in the old page: everything it uses is defined inside.
 function readList({ list, mark, heading, rows: marker }: { list: DeclaredList; mark: string; heading: string; rows: string }): Read {
@@ -235,7 +244,9 @@ interface Planned {
 }
 
 // On the container, not each row: Markless builds no row that arrives later when a row holds handlers beside a branch.
-const picks = (name: string): string[] => {
+const picks = (list: Pick<CapturedList, 'name' | 'pick'>): string[] => {
+	if (list.pick === false) return [];
+	const { name } = list;
 	const pick = `const row = (event.target as Element).closest(${lit(`[data-mm-of=${JSON.stringify(name)}]`)}); if (row) row.dispatchEvent(new CustomEvent("mmpick", { bubbles: true, detail: { name: ${lit(name)}, key: row.getAttribute("data-mm-item") } }));`;
 	return [`onClick={(event) => { ${pick} }}`, `onKeyDown={(event) => { if (event.key === "Enter") { ${pick} } }}`];
 };
@@ -298,9 +309,9 @@ export class ListPlan {
 			// A container holding children of its own beside the rows keeps them as the page writes them (with whatever
 			// else binds them), the @for where the rows were; one whose children are all rows is written as captured.
 			const kept = keptChildren(el, found.list);
-			if (!kept) return { children: found.children, extra: picks(found.list.name) };
+			if (!kept) return { children: found.children, extra: picks(found.list) };
 			for (const row of kept.rows) this.dropped.add(row);
-			return { inserts: [{ before: kept.before, markup: found.each }], extra: picks(found.list.name) };
+			return { inserts: [{ before: kept.before, markup: found.each }], extra: picks(found.list) };
 		};
 	}
 

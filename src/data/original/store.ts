@@ -4,7 +4,7 @@
 //   <table>-<bb>.ndjson    one JSON line per row of the bucket's routes; <table>.ndjson for a site-wide table
 //   blobs-<bb>/<sha256>    the bucket's screenshots, HTML and bodies, once each; blobs-site/ for site-wide tables
 import { existsSync, readFileSync } from 'node:fs';
-import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, constants, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { decode, encode, spill, type Json } from '../codec.ts';
 import { DirBlobs } from '../store.ts';
@@ -94,21 +94,65 @@ export class DatasetWriter {
 	}
 }
 
-/** Writes the manifest over every shard's part in `dir`: the dataset is readable from here on. */
-export async function commitDataset(dir: string): Promise<Manifest> {
+/**
+ * Puts producer parts, each in a folder of its own, into `dir`: every part file once, every table file's rows appended in the
+ * folders' order, every blob once (a blob is named by its content). Slices of one bucket write the same table files, so their
+ * folders cannot simply be laid over one another.
+ */
+export async function mergeParts(dir: string, from: readonly string[], options: { readonly move?: boolean } = {}): Promise<void> {
+	await mkdir(dir, { recursive: true });
+	// Moved, a part's files are not held twice on disk: a site's parts can be most of a runner's disk.
+	const place = async (path: string, to: string): Promise<void> => {
+		if (!options.move) return copyFile(path, to, constants.COPYFILE_EXCL);
+		if (await stat(to).then(() => true, () => false)) throw Object.assign(new Error(`${to} exists`), { code: 'EEXIST' });
+		await rename(path, to).catch(async (error: NodeJS.ErrnoException) => {
+			if (error.code !== 'EXDEV') throw error;
+			await copyFile(path, to, constants.COPYFILE_EXCL);
+			await rm(path);
+		});
+	};
+	for (const source of [...from].sort()) {
+		for (const entry of (await readdir(source, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
+			const path = join(source, entry.name);
+			if (entry.isDirectory()) {
+				await mkdir(join(dir, entry.name), { recursive: true });
+				// A blob is named by its content: one already there is the same, and a moved part drops its copy.
+				for (const blob of await readdir(path)) await place(join(path, blob), join(dir, entry.name, blob)).catch(async (error: NodeJS.ErrnoException) => {
+					if (error.code !== 'EEXIST') throw error;
+					if (options.move) await rm(join(path, blob));
+				});
+			} else if (entry.name.endsWith('.ndjson')) {
+				await appendFile(join(dir, entry.name), await readFile(path));
+				if (options.move) await rm(path);
+			} else if (entry.name.startsWith('part-')) await place(path, join(dir, entry.name)).catch((error: NodeJS.ErrnoException) => {
+				throw error.code === 'EEXIST' ? new Error(`${entry.name} is in two of the folders put together`) : error;
+			});
+			else throw new Error(`${path} is not a producer's file`);
+		}
+	}
+}
+
+/**
+ * Writes the manifest over every shard's part in `dir`: the dataset is readable from here on. With `partial`, the manifest names
+ * only the routes the parts hold, and a check observes the others live and lists them for a later production (a dataset of those
+ * routes, read with this one); without it, a route not produced refuses the commit.
+ */
+export async function commitDataset(dir: string, options: { readonly partial?: boolean } = {}): Promise<Manifest> {
 	const parts: Part[] = [];
 	for (const f of (await readdir(dir)).filter((f) => /^part-.+\.json$/.test(f)).sort()) parts.push(JSON.parse(await readFile(join(dir, f), 'utf8')) as Part);
 	if (!parts.length) throw new Error(`${dir} holds no producer part: nothing was produced`);
 	const meta = parts[0]!.meta;
 	const other = parts.find((p) => JSON.stringify(p.meta) !== JSON.stringify(meta));
 	if (other) throw new Error(`shard ${other.shard} produced for another dataset than shard ${parts[0]!.shard} (another original, conditions, producer versions or route list)`);
+	const twice = parts.flatMap((p, i) => p.routes.filter((r) => parts.some((q, j) => j < i && q.routes.includes(r))));
+	if (twice.length) throw new Error(`${twice.length} route(s) were produced by two shards, for example ${twice.slice(0, 3).join(', ')}: the dataset is not committed`);
 	const produced = new Set(parts.flatMap((p) => p.routes));
 	const missing = meta.routes.filter((r) => !produced.has(r));
-	if (missing.length) throw new Error(`${missing.length} route(s) were not produced, for example ${missing.slice(0, 3).join(', ')}: the dataset is not committed`);
+	if (missing.length && !options.partial) throw new Error(`${missing.length} route(s) were not produced, for example ${missing.slice(0, 3).join(', ')}: the dataset is not committed`);
 	const tables = Object.fromEntries(
 		TABLES.map((t): [Table, TableManifest] => [t, { producerVersion: meta.versions[t].version, closure: meta.versions[t].closure, rows: parts.reduce((n, p) => n + (p.rows[t] ?? 0), 0), buckets: [...new Set(parts.flatMap((p) => p.buckets[t] ?? []))].sort((a, b) => a - b) }]),
 	) as Record<Table, TableManifest>;
-	const manifest: Manifest = { v: DATASET_VERSION, site: meta.site, originalId: meta.originalId, conditionsId: conditionsId(meta.conditions), conditions: meta.conditions, tables, routes: meta.routes, producedAt: new Date().toISOString() };
+	const manifest: Manifest = { v: DATASET_VERSION, site: meta.site, originalId: meta.originalId, conditionsId: conditionsId(meta.conditions), conditions: meta.conditions, tables, routes: meta.routes.filter((r) => produced.has(r)), producedAt: new Date().toISOString() };
 	await writeFile(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, '\t')}\n`);
 	return manifest;
 }

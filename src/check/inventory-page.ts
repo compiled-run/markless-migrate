@@ -42,8 +42,11 @@ export function watchBehaviours(): void {
 	else addEventListener('DOMContentLoaded', watch, { once: true });
 }
 
+/** A rule's whole selector rides along to test where it applies; `what` is cut for the report. */
+type Read = LiveBehaviour & { readonly selector?: string };
+
 /** Runs in the page once it has loaded and been scrolled through: each behaviour it showed, keyed the way the source scan keys them. */
-export async function readBehaviours(): Promise<LiveBehaviour[]> {
+export async function readBehaviours(): Promise<Read[]> {
 	const seen = (window as unknown as { __mmBehaviours?: Seen }).__mmBehaviours;
 	const frame = () => new Promise<void>((done) => requestAnimationFrame(() => setTimeout(done, 50)));
 	for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight) {
@@ -54,8 +57,8 @@ export async function readBehaviours(): Promise<LiveBehaviour[]> {
 	await frame();
 	const text = (el: Element) => (el.getAttribute('aria-label') || (el.textContent ?? '')).replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 60);
 	const named = (el: Element) => text(el) || `<${el.localName}>`;
-	const out: LiveBehaviour[] = [];
-	const add = (b: LiveBehaviour) => void (out.length < 2000 && out.push(b));
+	const out: Read[] = [];
+	const add = (b: Read) => void (out.length < 2000 && out.push(b));
 	const animated = new Set([...(seen?.animated ?? []), ...[...(seen?.written ?? [])].filter(([, n]) => n >= 3).map(([el]) => el)]);
 	for (const el of animated) if (el.isConnected) add({ kind: 'animation', key: `animation|${el.localName}|${named(el)}`, what: `<${el.localName}> ${named(el).slice(0, 40)}` });
 	const scrolled = [...(seen?.scrolled ?? [])];
@@ -73,7 +76,7 @@ export async function readBehaviours(): Promise<LiveBehaviour[]> {
 		for (const rule of rules(list)) {
 			for (const selector of splitSelectors(rule.selectorText)) {
 				const kind = /:hover\b/.test(selector) ? 'hover-rule' : /:focus(-visible|-within)?\b/.test(selector) ? 'focus-rule' : undefined;
-				if (kind) add({ kind, key: `css|${normalSelector(selector)}`, what: selector.slice(0, 120) });
+				if (kind) add({ kind, key: `css|${normalSelector(selector)}`, what: selector.slice(0, 120), selector });
 			}
 		}
 	}
@@ -115,13 +118,30 @@ export async function readBehaviours(): Promise<LiveBehaviour[]> {
 const STATES = new Set(['hover', 'focus', 'focus-visible', 'focus-within']);
 type CssNode = { type: string; name?: string; children?: CssNode[]; prelude?: CssNode };
 
+const ANY: CssNode = { type: 'TypeSelector', name: '*' };
+const bare = (parts: readonly CssNode[]) => parts.every((p) => p.type === 'Combinator');
+
+/** A compound's parts without the states, at any depth: `:has(> x:focus-visible)` keeps `:has(> x)`, and a `:not()` left with nothing to exclude goes. */
+function withoutStates(parts: readonly CssNode[], top: boolean): CssNode[] {
+	return parts.flatMap((part): CssNode[] => {
+		if (part.type === 'PseudoClassSelector' && STATES.has(part.name ?? '')) return [];
+		if (top && part.type === 'PseudoElementSelector') return [];
+		const list = part.type === 'PseudoClassSelector' ? part.children?.find((c) => c.type === 'SelectorList') : undefined;
+		if (!list) return [part];
+		const selectors = (list.children ?? []).map((sel) => ({ ...sel, children: withoutStates(sel.children ?? [], false) }));
+		const kept = part.name === 'not' ? selectors.filter((sel) => !bare(sel.children)) : selectors.map((sel) => (bare(sel.children) ? { ...sel, children: [...sel.children, ANY] } : sel));
+		if (!kept.length) return [];
+		return [{ ...part, children: (part.children ?? []).map((c) => (c === list ? { ...list, children: kept } : c)) }];
+	});
+}
+
 /** The selector without its :hover and :focus states and pseudo-elements, from its syntax tree: what the rule styles when the state holds. */
 export function stateless(selector: string): string | undefined {
 	const { ast } = parse(`${selector}{}`);
 	const rule = (ast.children as CssNode[])[0];
 	const first = rule?.type === 'Rule' && rule.prelude?.type === 'SelectorList' ? rule.prelude.children?.[0] : undefined;
 	if (!first?.children) return undefined;
-	const kept = first.children.filter((part) => !(part.type === 'PseudoClassSelector' && STATES.has(part.name ?? '')) && part.type !== 'PseudoElementSelector');
+	const kept = withoutStates(first.children, true);
 	const text = kept.length ? generate({ ...first, children: kept } as Parameters<typeof generate>[0]) : '*';
 	return /(^|[\s>+~])$/.test(text) ? `${text}*` : text;
 }
@@ -132,10 +152,10 @@ async function read(browser: Browser, env: SideEnv, route: string, viewport: Vie
 		const found = await session.page.evaluate(readBehaviours);
 		// A rule counts where it styles an element of this page: a site-wide stylesheet's rule for another page's element is that page's.
 		const rules = found.filter((b) => b.kind === 'hover-rule' || b.kind === 'focus-rule');
-		const bases = rules.map((b) => stateless(b.what) ?? '*');
+		const bases = rules.map((b) => stateless(b.selector ?? b.what) ?? '*');
 		const applies = await session.page.evaluate((list) => list.map((b) => { try { return document.querySelector(b) !== null; } catch { return true; } }), bases);
 		const off = new Set(rules.filter((_, i) => !applies[i]));
-		return found.filter((b) => !off.has(b));
+		return found.filter((b) => !off.has(b)).map(({ selector: _, ...b }) => b);
 	} finally {
 		await session.close();
 	}

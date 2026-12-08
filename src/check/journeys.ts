@@ -19,7 +19,8 @@ import { closedBy, describeStep, describeTarget, near, SECTION } from './journey
 import { compositeWidgets, controlPattern, focusEntry, MAX_PATTERN_WIDGETS, outsidePoint, PATTERN_BUDGET_MS, PATTERN_SAMPLES, patternJourneys, TOOLTIP_PROBES, TOOLTIP_WAIT_MS, typeaheadLetter, unsafeChoice, widgetState, type PatternKey, type PatternWidget } from './patterns.ts';
 import { DESTRUCTIVE } from './destructive.ts';
 import { armFlashes, readFlashes, type Flashes } from './flashes.ts';
-import { countWrites, writesSoFar } from './writes.ts';
+import { countWrites, writesInPage, writesSoFar } from './writes.ts';
+import { together } from './together.ts';
 
 export interface Target {
 	readonly role: string;
@@ -184,13 +185,14 @@ const TIME_CAP_FACTOR = 4;
 const DEFAULT_MAX_DEPTH = 4;
 // A path that keeps revealing controls past DEFAULT_MAX_DEPTH goes this far (a reset that opens a confirmation that opens a picker).
 const REVEALING_MAX_DEPTH = 6;
-const CONCURRENCY = 8;
+export const CONCURRENCY = 8;
 // Journey sessions open at once in this process, across every pool (exploring, and the old and new replays side by side):
 // on a 4-core runner 16 sessions loaded a page of chart frames past its load timeout, and what a step shows varied with the load.
 const SESSIONS = Math.max(2, Number(process.env.MARKLESS_MIGRATE_JOURNEY_SESSIONS) || availableParallelism());
 let sessionsOpen = 0;
 const sessionWaiters: (() => void)[] = [];
-async function inSession<T>(task: () => Promise<T>): Promise<T> {
+/** Runs `task` once a browser session is free: at most SESSIONS open across the process. */
+export async function inSession<T>(task: () => Promise<T>): Promise<T> {
 	while (sessionsOpen >= SESSIONS) await new Promise<void>((wake) => sessionWaiters.push(wake));
 	sessionsOpen++;
 	try {
@@ -682,51 +684,72 @@ function storageChange(before: readonly string[], after: readonly string[]): str
 	return [...added.map((k) => `+ ${k}`), ...removed.map((k) => `- ${k}`)];
 }
 
-// Runs in the page: whether a colour transition on <html> or <body> is still running.
+// Runs in the page: whether a colour transition on <html> or <body> is still running (stateInPage has its own copy).
 function colourMoving(): boolean {
 	return [document.documentElement, document.body].flatMap((el) => el?.getAnimations() ?? []).some((a) => a instanceof CSSTransition && /^(background|color|color-scheme|all)/.test(a.transitionProperty) && a.playState === 'running');
 }
 
-// Runs in the page: what a theme, a mode or a preference is kept as, `subject\tvalue`.
-function pageState(): string[] {
-	const root = document.documentElement;
-	const body = document.body as HTMLElement | null;
-	const own = [root, body].filter((el): el is HTMLElement => Boolean(el));
-	const out: string[] = [];
-	const clip = (v: string) => (v.length > 120 ? `${v.slice(0, 120)}…` : v);
-	for (const el of own) {
-		const tag = el.localName;
-		for (const a of el.attributes) {
-			if (a.name.startsWith('data-markless-migrate')) continue;
-			if (a.name === 'class') for (const c of el.classList) out.push(`${tag} class +${c}\t`);
-			else out.push(`${tag} ${a.name}\t${clip(a.value)}`);
+// Runs in the page: what a theme, a mode or a preference is kept as, `subject\tvalue`. With `wait`, read once a colour has
+// stopped moving: after two frames (at most 100 ms), so a transition that starts a frame late (`transition: all` on <html>
+// after a theme class) has started, until no colour transition on <html> or <body> runs, at most `capMs`, polling with the
+// checker's own timer (undefined in a page without it), which a capture holding the page's loops does not hold.
+function stateInPage(wait: { capMs: number } | null): string[] | Promise<string[] | undefined> {
+	const colourMoving = () => [document.documentElement, document.body].flatMap((el) => el?.getAnimations() ?? []).some((a) => a instanceof CSSTransition && /^(background|color|color-scheme|all)/.test(a.transitionProperty) && a.playState === 'running');
+	const pageState = (): string[] => {
+		const root = document.documentElement;
+		const body = document.body as HTMLElement | null;
+		const own = [root, body].filter((el): el is HTMLElement => Boolean(el));
+		const out: string[] = [];
+		const clip = (v: string) => (v.length > 120 ? `${v.slice(0, 120)}…` : v);
+		for (const el of own) {
+			const tag = el.localName;
+			for (const a of el.attributes) {
+				if (a.name.startsWith('data-markless-migrate')) continue;
+				if (a.name === 'class') for (const c of el.classList) out.push(`${tag} class +${c}\t`);
+				else out.push(`${tag} ${a.name}\t${clip(a.value)}`);
+			}
 		}
-	}
-	const opaque = (c: string) => c !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(c);
-	const bodyBg = body ? getComputedStyle(body).backgroundColor : '';
-	out.push(`page background\t${opaque(bodyBg) ? bodyBg : getComputedStyle(root).backgroundColor}`);
-	out.push(`page text colour\t${getComputedStyle(body ?? root).color}`);
-	out.push(`page color-scheme\t${getComputedStyle(root).colorScheme}`);
-	out.push(`page overflow\t${getComputedStyle(root).overflow} / ${body ? getComputedStyle(body).overflow : ''}`);
-	out.push(`page pointer-events\t${getComputedStyle(body ?? root).pointerEvents}`);
-	for (const [label, store] of [['localStorage', () => localStorage], ['sessionStorage', () => sessionStorage]] as const) {
-		try {
-			const s = store();
-			for (let i = 0; i < s.length; i++) out.push(`${label} ${s.key(i)}\t${clip(JSON.stringify(s.getItem(s.key(i)!)))}`);
-		} catch {}
-	}
-	return out;
+		const opaque = (c: string) => c !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(c);
+		const bodyBg = body ? getComputedStyle(body).backgroundColor : '';
+		out.push(`page background\t${opaque(bodyBg) ? bodyBg : getComputedStyle(root).backgroundColor}`);
+		out.push(`page text colour\t${getComputedStyle(body ?? root).color}`);
+		out.push(`page color-scheme\t${getComputedStyle(root).colorScheme}`);
+		out.push(`page overflow\t${getComputedStyle(root).overflow} / ${body ? getComputedStyle(body).overflow : ''}`);
+		out.push(`page pointer-events\t${getComputedStyle(body ?? root).pointerEvents}`);
+		for (const [label, store] of [['localStorage', () => localStorage], ['sessionStorage', () => sessionStorage]] as const) {
+			try {
+				const s = store();
+				for (let i = 0; i < s.length; i++) out.push(`${label} ${s.key(i)}\t${clip(JSON.stringify(s.getItem(s.key(i)!)))}`);
+			} catch {}
+		}
+		return out;
+	};
+	if (!wait) return pageState();
+	const later = (globalThis as { __markless_migrate_timer__?: typeof setTimeout }).__markless_migrate_timer__;
+	if (!later) return Promise.resolve(undefined);
+	const until = performance.now() + wait.capMs;
+	return new Promise<void>((done) => {
+		later(done, 100);
+		requestAnimationFrame(() => requestAnimationFrame(() => done()));
+	})
+		.then(async () => {
+			while (performance.now() < until && colourMoving()) await new Promise((done) => later(done, 50));
+		})
+		.then(pageState);
 }
 
-// Waiting is done from here, never by a loop in the page: a capture that holds the page's own loops would hold that loop too, and the read would never end.
 async function readState(page: Page, signedIn: ReadonlySet<string>): Promise<string[]> {
-	// A colour is read once its transition has ended, one that starts a frame late (`transition: all` on <html> after a theme class) too, at most 2 s.
-	const until = Date.now() + 2_000;
-	await sleep(50);
-	while (Date.now() < until && (await page.evaluate(colourMoving).catch(() => false))) await sleep(50);
-	const inPage = await page.evaluate(pageState).catch(() => [] as string[]);
+	// A colour is read once its transition has ended, one that starts a frame late too, at most 2 s: waited for in the page, in one round trip.
+	// A page without the checker's timer is waited for from here.
+	let inPage = await page.evaluate(stateInPage, { capMs: 2_000 }).catch(() => [] as string[]);
+	if (!inPage) {
+		const until = Date.now() + 2_000;
+		await sleep(50);
+		while (Date.now() < until && (await page.evaluate(colourMoving).catch(() => false))) await sleep(50);
+		inPage = (await page.evaluate(stateInPage, null).catch(() => undefined)) ?? [];
+	}
 	const cookies = (await page.context().cookies(page.url()).catch(() => [])).filter((c) => !signedIn.has(c.name)).map((c) => `cookie ${c.name}\t${c.value.length > 120 ? `${c.value.slice(0, 120)}…` : c.value}`);
-	return [...inPage, ...cookies];
+	return [...(inPage ?? []), ...cookies];
 }
 
 /** What changed between two readings of the page state, one line per subject: `html data-theme: light → dark`, `html class +dark`. */
@@ -814,6 +837,23 @@ function liveRegions() {
 }
 
 // Runs in the page before a step: records which attributes change, and where every scrolling container and the window stand.
+
+/**
+ * The viewport's scrollbar strips, in the page: where the root's box ends short of the window. What the browser paints there
+ * (the thumb's length and place) follows the page's height and scroll position, so a step that makes the page a few pixels
+ * longer moves it on one side and not the other; it is no part of what the step showed. Chromium keeps the root's vertical
+ * scrollbar on the right whatever the page's direction.
+ */
+function scrollbarGutters(): { x: number; y: number; width: number; height: number }[] {
+	const root = document.documentElement;
+	const width = root.clientWidth;
+	const height = root.clientHeight;
+	const out: { x: number; y: number; width: number; height: number }[] = [];
+	if (innerWidth > width) out.push({ x: width, y: 0, width: innerWidth - width, height: innerHeight });
+	if (innerHeight > height) out.push({ x: 0, y: height, width: innerWidth, height: innerHeight - height });
+	return out;
+}
+
 export function watchReaction(): void {
 	type Watch = { observer: MutationObserver; changed: Map<Element, Map<string, string | null>>; lists: MutationRecord[]; detached: Set<Node>; edited: Set<Node>; spilled: Set<Node>; scrolls: Map<Element, string>; window: string; started: number; first?: number; shifts?: PerformanceObserver; shift: { score: number; x: number; y: number }; runs: { el: Element; what: string; unpainted?: true }[]; views: { at: number; text: string }[]; tweens: Map<Element, { attrs: Set<string>; frames: Set<number>; first: number; last: number }>; stop: () => void; own: (write: () => void) => void };
 	const g = globalThis as { __markless_migrate_reaction__?: Watch };
@@ -1094,8 +1134,9 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 }
 
 type TimerWindow = { __markless_migrate_timer_mark__?: () => number; __markless_migrate_timers_after__?: (mark: number) => number; __markless_migrate_hold_timers__?: (on: boolean) => void };
-const holdTimers = (page: Page, on: boolean) => page.evaluate((o) => (globalThis as TimerWindow).__markless_migrate_hold_timers__?.(o), on).catch(() => {});
-const timerMark = (page: Page) => page.evaluate(() => (globalThis as TimerWindow).__markless_migrate_timer_mark__?.() ?? 0).catch(() => 0);
+const holdTimersInPage = (on: boolean) => (globalThis as TimerWindow).__markless_migrate_hold_timers__?.(on);
+const timerMarkInPage = () => (globalThis as TimerWindow).__markless_migrate_timer_mark__?.() ?? 0;
+const holdTimers = (page: Page, on: boolean) => page.evaluate(holdTimersInPage, on).catch(() => {});
 
 /** Waits (at most `cap`) until the timeouts of up to 3 s set since `mark` have fired. */
 async function timersOut(page: Page, mark: number, cap = 3_500): Promise<void> {
@@ -1279,15 +1320,88 @@ function scheduledRefresh(): { delay: number } | null {
 	return { delay: seconds };
 }
 
+// Runs in the page: true once no timeout of up to a second is pending and no animation with up to a second left runs (what
+// pendingWork counts), at every sample for `idleMs`, sampled every `pollMs`; a sample that comes late (the page was held up)
+// starts the window again. With `resume`, the window the last call ended with goes on (the gap since its last sample is
+// held to the same rule), and the call lasts at least `atLeastMs`: the rest of the time the checker still needs the network
+// quiet. False at `timeoutMs`; undefined in a page without the checker's own timer (keepCheckerTimer).
+function idleInPage({ idleMs, pollMs, timeoutMs, resume, atLeastMs }: { idleMs: number; pollMs: number; timeoutMs: number; resume: boolean; atLeastMs: number }): Promise<boolean | undefined> {
+	type Window = { since: number; last: number };
+	const g = globalThis as { __markless_migrate_timer__?: typeof setTimeout; __markless_migrate_idle__?: Window };
+	const later = g.__markless_migrate_timer__;
+	if (!later) return Promise.resolve(undefined);
+	const busy = () => {
+		const timers = (globalThis as { __markless_migrate_pending_timers__?: () => number }).__markless_migrate_pending_timers__?.() ?? 0;
+		const left = (a: Animation) => Number(a.effect?.getComputedTiming().endTime ?? Infinity) - Number(a.currentTime ?? 0);
+		return timers + document.getAnimations().filter((a) => a.playState === 'running' && a.timeline === document.timeline && left(a) <= 1000).length > 0;
+	};
+	if (!g.__markless_migrate_idle__) Object.defineProperty(g, '__markless_migrate_idle__', { value: { since: 0, last: 0 } });
+	const w = g.__markless_migrate_idle__!;
+	return new Promise((done) => {
+		const t0 = performance.now();
+		if (!resume) w.since = w.last = t0;
+		const tick = () => {
+			const now = performance.now();
+			if (busy() || now - w.last > idleMs / 2) w.since = now;
+			w.last = now;
+			if (now - w.since >= idleMs && now - t0 >= atLeastMs) return done(true);
+			if (now - t0 >= timeoutMs) return done(false);
+			later(tick, pollMs);
+		};
+		tick();
+	});
+}
+
 // No request in flight, no timeout or animation of up to a second due for 150 ms (at most 3 s); a poll that came back late means the checker itself was held up, and what began meanwhile may not have been seen yet.
+// The page's own work is watched in the page, in one round trip; the requests, which only the checker sees, are sampled here meanwhile.
+// A request seen during the page's quiet window does not throw that window away: the next call carries it on for as long as the network still needs.
 async function idle(page: Page, inflight: () => number): Promise<void> {
 	const deadline = Date.now() + IDLE_LIMIT_MS;
+	let last = Date.now();
+	let busy = inflight() > 0;
+	let busyAt = busy ? last : -Infinity;
+	// A request seen at the last sample ended somewhere before this one: the first sample that finds it gone still counts it.
+	const sample = () => {
+		const now = Date.now();
+		const was = busy;
+		busy = inflight() > 0;
+		if (busy || was || now - last > IDLE_MS / 2) busyAt = now;
+		last = now;
+	};
+	let watching = true;
+	void (async () => {
+		while (watching) {
+			await sleep(25);
+			sample();
+		}
+	})();
+	try {
+		for (let resume = false; ; resume = true) {
+			const left = deadline - Date.now();
+			if (left <= 0) return;
+			const atLeastMs = resume ? Math.max(0, IDLE_MS - (Date.now() - busyAt)) : 0;
+			const quietPage = await page.evaluate(idleInPage, { idleMs: IDLE_MS, pollMs: 25, timeoutMs: left, resume, atLeastMs }).catch(() => undefined);
+			sample();
+			// A page without the checker's timer, or one that navigated meanwhile, is polled from here.
+			if (typeof quietPage !== 'boolean') return await idlePolled(page, inflight, deadline);
+			if (!quietPage || Date.now() - busyAt >= IDLE_MS) return;
+		}
+	} finally {
+		watching = false;
+	}
+}
+
+async function idlePolled(page: Page, inflight: () => number, deadline: number): Promise<void> {
 	let idleSince = Date.now();
 	let last = idleSince;
+	let was = false;
 	while (Date.now() < deadline) {
 		const busy = inflight() > 0 || (await pendingWork(page)) > 0;
 		const now = Date.now();
-		if (busy || now - last > IDLE_MS / 2) idleSince = now;
+		// What was busy at the last sample ended somewhere before this one, so the window starts here.
+		const held = busy || was;
+		was = busy;
+		if (held || now - last > IDLE_MS / 2) idleSince = now;
 		else if (now - idleSince >= IDLE_MS) break;
 		last = now;
 		await sleep(25);
@@ -1307,8 +1421,15 @@ export async function quiet(page: Page, inflight: () => number, navigations: () 
 		}
 		if (navigations() === before) break;
 	}
-	await page.evaluate(() => document.fonts?.ready).catch(() => {});
-	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))).catch(() => {});
+	const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+	// One round trip for both; a page that navigated while its fonts loaded still gets its two frames.
+	await page
+		.evaluate(async () => {
+			await document.fonts?.ready;
+			await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+		})
+		.catch(() => page.evaluate(frames))
+		.catch(() => {});
 }
 
 export type Unreachability = 'occluded' | 'hidden' | 'offscreen' | 'disabled' | 'missing' | 'timeout';
@@ -1482,6 +1603,15 @@ async function showsTooltip(page: Page, control: Locator): Promise<boolean> {
 }
 
 /** Where a step acts: a keyboard pattern step's marked widget, else its target by role and name. */
+/**
+ * Where a control is now, or null: a control no longer in the page (one the step removed) is not waited for, since the frame
+ * its box masks is taken already; one still there gets the 500 ms a box can take to settle.
+ */
+export async function boxNow(control: Pick<Locator, 'count' | 'boundingBox'>): Promise<Box | null> {
+	if (!(await control.count().catch(() => 0))) return null;
+	return control.boundingBox({ timeout: 500 }).catch(() => null);
+}
+
 async function stepTarget(page: Page, step: Step): Promise<Locator> {
 	const marked = page.locator(`[${WIDGET}]`).first();
 	return (step.action === 'key' || step.action === 'outside') && (await marked.count().catch(() => 0)) ? marked : locate(page, step.target);
@@ -1604,10 +1734,13 @@ async function patiently(page: Page, step: Step, patience = QUICK): Promise<void
 export interface Session {
 	readonly context: BrowserContext;
 	readonly page: Page;
-	/** `destructive`: the step uses a control that ends the session or deletes, so its dialogs are accepted and, when writes are held back, every request it makes to the app is held back too. */
-	run(step: Step, destructive?: boolean, patience?: number): Promise<StepResult>;
-	/** One act of a journey's cycle after its `steps`. */
-	cycle(steps: readonly Step[], act: CycleAct): Promise<StepResult>;
+	/**
+	 * `destructive`: the step uses a control that ends the session or deletes, so its dialogs are accepted and, when writes are held back, every request it makes to the app is held back too.
+	 * `last`: nothing reads the page after this step (the session closes next), so the 1 to 3 s timeouts it set are not waited out.
+	 */
+	run(step: Step, destructive?: boolean, patience?: number, last?: boolean): Promise<StepResult>;
+	/** One act of a journey's cycle after its `steps`; `last` as for `run`. */
+	cycle(steps: readonly Step[], act: CycleAct, last?: boolean): Promise<StepResult>;
 	/** Console errors the page logged while it loaded, before any step. */
 	readonly loadErrors: readonly string[];
 	close(): Promise<void>;
@@ -1669,7 +1802,7 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 	// Where a redirect landed is the http and auth checks' business; a step that stays there compares alike.
 	const landing = here(page.url());
 	const redirected = landing !== localUrl(new URL(route, origin).href, origin);
-	const observe = async (act: () => Promise<void>, what: string, step: Step | undefined, destructive: boolean, reload: boolean): Promise<StepResult> => {
+	const observe = async (act: () => Promise<void>, what: string, step: Step | undefined, destructive: boolean, reload: boolean, last = false): Promise<StepResult> => {
 		const startPath = new URL(shownUrl(page)).pathname;
 		const href = step?.target.role === 'link' ? await locate(page, step.target).getAttribute('href', { timeout: STEP_TIMEOUT }).catch(() => null) : null;
 		const used = step && !reload && step.action !== 'scroll' && step.action !== 'live' ? await stepTarget(page, step) : undefined;
@@ -1683,8 +1816,10 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		if (inflight() > 0) await quiet(page, inflight, navigations);
 		documentLoaded = false;
 		const before = await snapshot(page, hosts);
-		const framesBefore = await page.evaluate(frameSources).catch(() => [] as string[]);
-		const liveBefore = await page.evaluate(liveRegions).catch(() => [] as string[]);
+		const [framesBefore, liveBefore] = (await together(page, [
+			[frameSources, undefined, []],
+			[liveRegions, undefined, []],
+		])) as [string[], string[]];
 		const stateBefore = await readState(page, signedIn);
 		requests = [];
 		errors = [];
@@ -1697,15 +1832,19 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		accepting = destructive;
 		log.holdAll = destructive && !env.sendWrites;
 		// What a surface shows where it is pointed at (a chart's tooltip) is inside its own box, so that box is not left out for a hover.
-		const ownBox = async () => (used && step?.action !== 'hover' ? await used.boundingBox({ timeout: 500 }).catch(() => null) : null);
+		const ownBox = async () => (used && step?.action !== 'hover' ? await boxNow(used) : null);
 		const boxBefore = await ownBox();
 		const frameBefore = reload ? undefined : await page.screenshot({ timeout: 10_000 }).catch(() => undefined);
 		// However long reading the result takes on a slow machine, what the step set going for later has not happened yet on either side.
-		const mark = await timerMark(page);
-		const storedBefore = await writesSoFar(page);
-		if (ownTimers) await holdTimers(page, true);
-		if (frameBefore) await page.evaluate(watchReaction).catch(() => {});
-		if (frameBefore) await page.evaluate(armFlashes).catch(() => {});
+		const marked = await together(page, [
+			[timerMarkInPage, undefined, 0],
+			[writesInPage, undefined, 0],
+			...(ownTimers ? [[holdTimersInPage, true, undefined] as const] : []),
+			...(frameBefore ? [[watchReaction, undefined, undefined] as const, [armFlashes, undefined, undefined] as const] : []),
+			[scrollbarGutters, undefined, []],
+		]);
+		const [mark, storedBefore] = marked as [number, number];
+		const guttersBefore = marked.at(-1) as Box[];
 		try {
 			await act();
 		} catch (error) {
@@ -1724,8 +1863,11 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		const saved = (await Promise.all(downloads)).sort();
 		const after = await snapshot(page, hosts);
 		const pageOrigin = new URL(page.url()).origin;
-		const frames = documentLoaded ? [] : [...new Set((await page.evaluate(frameSources).catch(() => [] as string[])).filter((src) => !framesBefore.includes(src) && URL.parse(src)?.origin === pageOrigin))].map((src) => new URL(src).pathname);
-		const liveAfter = await page.evaluate(liveRegions).catch(() => [] as string[]);
+		const [liveAfter, framesAfter = []] = (await together(page, [
+			[liveRegions, undefined, []],
+			...(documentLoaded ? [] : [[frameSources, undefined, []] as const]),
+		])) as [string[], string[]?];
+		const frames = [...new Set(framesAfter.filter((src) => !framesBefore.includes(src) && URL.parse(src)?.origin === pageOrigin))].map((src) => new URL(src).pathname);
 		// Lines the page changes on its own while nothing is used (a demo toggling a class on a timer) are no step's doing.
 		const own = (lines: string[]) => (documentLoaded || !ambient.lines.length ? lines : lines.filter((l) => !ambient.lines.includes(l)));
 		const diff = stepDiff(before, after);
@@ -1737,20 +1879,25 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		const state = stateChange(stateBefore, await readState(page, signedIn));
 		const stayed = !documentLoaded && new URL(shownUrl(page)).pathname === startPath;
 		let reaction: Reaction | undefined;
-		const flashes = frameBefore ? await page.evaluate(readFlashes).catch(() => undefined) : undefined;
+		// What painted on the way and, when the step stayed or a router swapped the page in place, what the reaction watcher saw.
+		const watched = stayed || !documentLoaded;
+		const reads = frameBefore ? await together(page, [[readFlashes, undefined, undefined], ...(watched ? [[readReaction, undefined, undefined] as const] : []), [scrollbarGutters, undefined, []]]) : [];
+		const flashes = reads[0] as Flashes | undefined;
+		const reacted = (watched ? reads[1] : undefined) as ReturnType<typeof readReaction> | undefined;
+		const guttersAfter = (reads.at(-1) ?? []) as Box[];
 		if (frameBefore && !documentLoaded && !stayed) {
 			// A router that swapped the page in place: what morphed on the way is compared, the rest is the new page's own.
-			const read = await page.evaluate(readReaction).catch(() => undefined);
+			const read = reacted;
 			if (read) reaction = { regions: [], changes: [], ...(read.transitions.length ? { transitions: read.transitions } : {}), ...(read.views ? { views: read.views } : {}), ...(read.tweened.length ? { tweened: read.tweened } : {}) };
 		}
 		if (frameBefore && stayed) {
-			const read = await page.evaluate(readReaction).catch(() => undefined);
+			const read = reacted;
 			const frameAfter = await page.screenshot({ timeout: 10_000 }).catch(() => undefined);
 			const boxAfter = await ownBox();
 			// What the page changes on its own (an autoplaying carousel, a ticking counter) is no step's answer.
 			// Where those widgets sit now is left out too: what moves on its own changes different pixels every second.
 			const own = read ? read.changes.filter((c) => ambient.changes.includes(c)).flatMap((c) => (read.boxes[c] ? [read.boxes[c]!] : [])) : [];
-			if (read && frameAfter) reaction = { regions: read.scrolled ? [] : changedRegions(frameBefore, frameAfter, [boxBefore, boxAfter, ...ambient.regions, ...own].filter((b): b is Box => Boolean(b))), changes: read.changes.filter((c) => !ambient.changes.includes(c)), affected: read.affected.filter((a) => !ambient.affected.includes(a)), ...(read.scrolled ? { scrolled: true } : {}), ...(read.answeredMs !== undefined ? { answeredMs: read.answeredMs } : {}), ...(read.shift.score || read.shift.x || read.shift.y ? { shift: read.shift } : {}), ...(read.transitions.length ? { transitions: read.transitions } : {}), ...(read.views ? { views: read.views } : {}), ...(read.tweened.length ? { tweened: read.tweened } : {}), ...(flashes ? { flashes } : {}) };
+			if (read && frameAfter) reaction = { regions: read.scrolled ? [] : changedRegions(frameBefore, frameAfter, [boxBefore, boxAfter, ...ambient.regions, ...own].filter((b): b is Box => Boolean(b)), [...guttersBefore, ...guttersAfter]), changes: read.changes.filter((c) => !ambient.changes.includes(c)), affected: read.affected.filter((a) => !ambient.affected.includes(a)), ...(read.scrolled ? { scrolled: true } : {}), ...(read.answeredMs !== undefined ? { answeredMs: read.answeredMs } : {}), ...(read.shift.score || read.shift.x || read.shift.y ? { shift: read.shift } : {}), ...(read.transitions.length ? { transitions: read.transitions } : {}), ...(read.views ? { views: read.views } : {}), ...(read.tweened.length ? { tweened: read.tweened } : {}), ...(flashes ? { flashes } : {}) };
 		}
 		const done: StepResult = {
 			url: redirected && here(page.url()) === landing ? 'the page the route redirected to' : here(page.url()),
@@ -1782,7 +1929,8 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 			...(wrote ? { wrote } : {}),
 		};
 		// The 1 to 3 s timeouts the step set (a "Copied" label's reset) run once its result is read, and are waited out before the next step.
-		if (ownTimers) {
+		// After a journey's last step nothing reads the page again, so they are not; a race's fresh load below still comes after them.
+		if (ownTimers && (!last || step?.action === 'race')) {
 			await holdTimers(page, false);
 			await timersOut(page, mark);
 		}
@@ -1807,16 +1955,16 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		context,
 		page,
 		loadErrors,
-		run: (step, destructive = false, patience = QUICK) => observe(() => patiently(page, step, patience), describeTarget(step.target), step, destructive, false),
-		cycle(steps, act) {
-			const use = (step: Step) => observe(() => patiently(page, step), describeTarget(step.target), step, false, false);
+		run: (step, destructive = false, patience = QUICK, last = false) => observe(() => patiently(page, step, patience), describeTarget(step.target), step, destructive, false, last),
+		cycle(steps, act, last = false) {
+			const use = (step: Step) => observe(() => patiently(page, step), describeTarget(step.target), step, false, false, last);
 			if (act === 'again') return use(steps.at(-1)!);
 			if (typeof act === 'object' && 'use' in act) return use({ ...steps.at(-1)!, target: act.use } as Step);
 			if (act === 'reopen') return use(steps.at(-2) ?? steps.at(-1)!);
-			if (act === 'escape') return observe(() => page.keyboard.press('Escape'), 'Escape', undefined, false, false);
-			if (act === 'reload') return observe(async () => void (await page.reload({ waitUntil: 'load', timeout: 30_000 })), 'reloading the page', undefined, false, true);
-			if (act === 'back') return observe(async () => void (await page.goBack({ waitUntil: 'load', timeout: 10_000 })), 'going back', undefined, false, false);
-			if ('outside' in act) return observe(() => page.mouse.click(act.outside.x, act.outside.y), `a click at (${act.outside.x}, ${act.outside.y})`, undefined, false, false);
+			if (act === 'escape') return observe(() => page.keyboard.press('Escape'), 'Escape', undefined, false, false, last);
+			if (act === 'reload') return observe(async () => void (await page.reload({ waitUntil: 'load', timeout: 30_000 })), 'reloading the page', undefined, false, true, last);
+			if (act === 'back') return observe(async () => void (await page.goBack({ waitUntil: 'load', timeout: 10_000 })), 'going back', undefined, false, false, last);
+			if ('outside' in act) return observe(() => page.mouse.click(act.outside.x, act.outside.y), `a click at (${act.outside.x}, ${act.outside.y})`, undefined, false, false, last);
 			return use({ action: 'click', target: act.navigate });
 		},
 		close: () => context.close(),
@@ -1831,13 +1979,14 @@ async function replayOnce(browser: Browser, env: SideEnv, route: string, viewpor
 	const session = await openSession(browser, env, journey.start ?? route, viewport);
 	try {
 		const results: StepResult[] = [];
+		const acts = journey.steps.length + (journey.cycle?.length ?? 0);
 		for (const [i, step] of journey.steps.entries()) {
-			const result = await session.run(step, Boolean(journey.destructive) && i === journey.steps.length - 1, journey.patience);
+			const result = await session.run(step, Boolean(journey.destructive) && i === journey.steps.length - 1, journey.patience, i === acts - 1);
 			results.push(result);
 			if (result.failed) return results;
 		}
-		for (const act of journey.cycle ?? []) {
-			const result = await session.cycle(journey.steps, act);
+		for (const [k, act] of (journey.cycle ?? []).entries()) {
+			const result = await session.cycle(journey.steps, act, journey.steps.length + k === acts - 1);
 			results.push(result);
 			if (result.failed) break;
 		}

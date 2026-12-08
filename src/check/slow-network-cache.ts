@@ -3,10 +3,12 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { NetworkBrowser, NetworkRun } from './slow-network.ts';
 
-// The measuring code's own source: runs another version took are not reused.
+// The measuring code's own source: runs another version took are not reused. Named one by one, so a code closure that
+// reaches this (stage-code.ts) reads these two files, not every file beside them.
+const SOURCES = [new URL('./throttle.ts', import.meta.url), new URL('./slow-network.ts', import.meta.url)];
 let version: Promise<string> | undefined;
 function measureVersion(): Promise<string> {
-	version ??= Promise.all(['throttle.ts', 'slow-network.ts'].map((f) => readFile(join(import.meta.dirname, f), 'utf8'))).then((sources) => createHash('sha256').update(sources.join('\0')).digest('hex').slice(0, 16));
+	version ??= Promise.all(SOURCES.map((f) => readFile(f, 'utf8'))).then((sources) => createHash('sha256').update(sources.join('\0')).digest('hex').slice(0, 16));
 	return version;
 }
 

@@ -3,6 +3,7 @@ import { HINTS } from './hints.ts';
 import type { ControlTiming, Fetch, Responsiveness, Sample, Speed, SpeedName, SpeedTiming, Worst } from './responsiveness.ts';
 import { DEFAULT_BUDGET_MS, msText } from './responsiveness-summary.ts';
 import type { Failure } from './types.ts';
+import { median, spread as medianDistance } from './stats.ts';
 
 export const SLACK_MS = 16;
 export const SLACK_RATIO = 0.1;
@@ -31,21 +32,42 @@ export interface Verdict {
 	readonly allowedMs?: number;
 }
 
-/** NEW fails when every one of its runs exceeds the slower OLD run by max(16 ms, 10%, how much OLD's own runs varied) or the budget, or when most of them exceed the budget; one run over asks for another. */
+/** From this many old runs on, the old side is read by its middle run and how far its runs lie from it, which stalled runs cannot move. */
+export const ROBUST_RUNS = 4;
+
+/**
+ * What the new runs are held to: the old page's time and how much its runs vary. With one to three runs, the slower run and
+ * the gap between the runs, the safe reading of so few. With four or more, the middle run and twice the median distance of
+ * the runs from it (on runs that scatter evenly, the same as the range of the middle half): on a shared runner one run in
+ * about thirty-five stalls for 2 to 7 times its length (old 78, 72, 61, 360, 62 ms), and the slower run and the full range
+ * would then hold the new page to 659 ms, hiding a new page three times slower in every run. Two stalled runs of five move
+ * neither the middle run nor the median distance.
+ */
+export function oldReference(olds: readonly number[]): { readonly ms: number; readonly spread: number } | undefined {
+	if (!olds.length) return undefined;
+	if (olds.length < ROBUST_RUNS) return { ms: Math.max(...olds), spread: Math.max(...olds) - Math.min(...olds) };
+	return { ms: median(olds), spread: 2 * medianDistance(olds) };
+}
+
+/** NEW fails when every one of its runs exceeds the old time (see oldReference) by max(16 ms, 10%, how much OLD's own runs varied) or the budget, or when in most pairs (old then new, under the same load) NEW exceeds the budget and OLD does not; one run over asks for another. */
 export function judge(old: readonly (number | undefined)[], next: readonly (number | undefined)[], budgetMs?: number): Verdict {
 	const olds = old.filter((n): n is number => n !== undefined);
 	const news = next.filter((n): n is number => n !== undefined);
-	if (!news.length) return { ok: true, rerun: false, slower: false, overBudget: false, ...(olds.length ? { oldMs: Math.max(...olds) } : {}) };
-	const oldMs = olds.length ? Math.max(...olds) : undefined;
-	const oldSpread = olds.length > 1 ? oldMs! - Math.min(...olds) : 0;
+	const reference = oldReference(olds);
+	if (!news.length) return { ok: true, rerun: false, slower: false, overBudget: false, ...(reference ? { oldMs: reference.ms } : {}) };
+	const oldMs = reference?.ms;
+	const oldSpread = reference?.spread ?? 0;
 	const allowedMs = oldMs !== undefined ? oldMs + Math.max(SLACK_MS, oldMs * SLACK_RATIO, oldSpread) : undefined;
 	const slow = (n: number) => allowedMs !== undefined && n > allowedMs;
 	const over = (n: number) => budgetMs !== undefined && n > budgetMs;
-	const exceeds = (n: number) => slow(n) || over(n);
-	const all = news.every(exceeds);
-	if (all && news.length < 2) return { ok: false, rerun: true, newMs: news[0]!, slower: slow(news[0]!), overBudget: over(news[0]!), ...(oldMs !== undefined ? { oldMs, allowedMs: allowedMs! } : {}) };
-	const overBudget = most(news, over);
-	const newMs = all ? Math.max(...news) : overBudget ? middle(news) : Math.min(...news.filter((n) => !exceeds(n)));
+	// Over the budget where the old run of the same pair, under the same load, kept within it (or gave no time): a machine that holds neither side to it is the machine's.
+	const pairs = next.flatMap((n, i) => (n === undefined ? [] : [{ n, o: old[i] }]));
+	const overPair = (p: { n: number; o?: number }) => over(p.n) && (p.o === undefined || !over(p.o));
+	const exceeds = (p: { n: number; o?: number }) => slow(p.n) || overPair(p);
+	const all = pairs.every(exceeds);
+	if (all && pairs.length < 2) return { ok: false, rerun: true, newMs: news[0]!, slower: slow(news[0]!), overBudget: overPair(pairs[0]!), ...(oldMs !== undefined ? { oldMs, allowedMs: allowedMs! } : {}) };
+	const overBudget = pairs.filter(overPair).length * 2 > pairs.length;
+	const newMs = all ? Math.max(...news) : overBudget ? middle(news) : Math.min(...pairs.filter((p) => !exceeds(p)).map((p) => p.n));
 	return { ok: !all && !overBudget, rerun: false, newMs, slower: all && news.every(slow), overBudget, ...(oldMs !== undefined ? { oldMs, allowedMs: allowedMs! } : {}) };
 }
 

@@ -197,15 +197,28 @@ page; a part sets it by dispatching `mmstate` from inside the page root:
 change another state already binds on the same attribute (a tool group's) is left to that state and logged.
 
 A state the old page keeps in the browser across visits (a tip dismissed stays dismissed on a reload, read from local
-storage as the page loads) is written as a `storage()` cell under the key `mm-<name>` when the app's Markless has it
-(0.16 and later). Convert tells by reloading after the steps, once with the page's local storage and cookies and once
-without, and judges each element the state changed on its own: kept when more of the page shows what the state put there
-after the first reload than after the second. Only a state reached from the page as loaded is judged (no `after`, no
-`open`, nothing added at the end of the body, no `variants`). Markup a kept state removes carries `data-mm-unless="<name>"`,
-and a rule on the attribute Markless's seed sets on `<html>` before first paint hides it, so a reload never shows it for a
-frame. A state that keeps only part of what it changed (Dismiss hides a tip for good, and enables an Undo button that every
-load starts disabled) is two cells: the elements a reload restores answer to the `storage()` cell, the others to a
-`state(false)`, and `mmstate` sets both. The capture lists such elements in `savedDependents`; a state kept whole is `saved`.
+storage as the page loads) is read before first paint from the old page's own local storage key, so a visitor whose browser
+holds what the old site saved sees it from the first frame of the port too. Convert tells a kept state by reloading after the
+steps, once with the page's local storage and cookies and once without, and judges each element the state changed on its own:
+kept when, after the first reload, the page shows more of the elements the state put there and fewer of those it took away
+than after the second. Only what the state changed is compared, each element by its tag, attributes and own text, so the rest
+of a large element shows alike on both loads: an id the page makes anew on every load, or an Undo inside it that every load
+starts disabled, does not hide that a note it holds was removed for good. Only a state reached from the page as loaded is
+judged (no `after`, no `open`, nothing added at the end of the body, no `variants`).
+
+The key is found by reloading with each key the state left a value in, alone: the first that restores everything the state
+keeps is its `storedIn`. A key that every visit fills (a page keeping all its settings in one key) is not one that decides
+the state, so each value other declared states left in the key is loaded alone too, and a load that does not restore the
+state drops it. The key is on when it holds a value that is not empty (absent, `""`, `null`, `[]`, `{}`, `false`, `0`) and
+not what a fresh load leaves there.
+
+The state is a `state(false)` like any other. Markup a kept state removes carries `data-mm-unless="<name>"`; a script at the
+top of the route's head sets `data-mm-<name>="1"` on `<html>` from the key, and a rule on it hides that markup before first
+paint. Once a part sends the state, `mmstate` sets the attribute with it. Nothing is read from a cookie or on the server, so
+the page is the same for every visitor and `cache apply` may build it ahead. A state the old page keeps only in part (Dismiss
+hides a tip for good, and enables an Undo button that every load starts disabled) hides only what a reload restores; the
+capture lists those elements in `savedDependents`, and a state kept whole is `saved`. A kept state with no key that decides
+it is written as a state each visit reaches, and the log says so.
 
 One popup can show other markup for what it opened on: a context menu lists Edit arrow when right-clicked on an arrow,
 Group on several shapes, and only Paste on the empty canvas. A capture holds what one target showed, so the site lists
@@ -389,7 +402,10 @@ Markless cannot rebuild: a field an item leaves out is empty text, no markup, or
 rows had, and `null` removes the attribute. A markup field shows the markup of the captured row whose `by` field had
 the value given, and nothing for any other value. Each row carries `data-mm-item` with its key; one handler on the
 container answers a click or Enter on a row by dispatching `mmpick` with `detail: { name, key }` from the row, bubbling
-to the part (a handler on each row would keep Markless from building rows that arrive later). Markless renders, keys
+to the part (a handler on each row would keep Markless from building rows that arrive later). A list whose rows the
+site's part answers itself declares `"pick": false` and gets no such handler: without it, a container that holds the
+page's own children beside the rows (an editor root) routes every click and key inside it through the list's handler,
+and Markless holds the first of them back while it loads that handler. Markless renders, keys
 and orders the rows; the part never touches them. The container is found in the converted page by its tag and class
 and those of its ancestors, wherever it was written (the page as loaded, a declared state's inserted markup or the
 dialog it added at the end of the body); a list whose container is in none of those is logged and not written. Only a

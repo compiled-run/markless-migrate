@@ -74,7 +74,7 @@ const last = (list: readonly HTMLElement[], skip = (_: HTMLElement) => false) =>
 
 // `pressed`: a mouse press opened it, whose own mousedown focuses the trigger; FloatingFocusManager's focus comes after.
 function openMenu(trigger: HTMLElement, focus: 'first' | 'last' | 'popup', pressed = false): boolean {
-	const p = openPopup(trigger, { popupSelector: '[role="menu"]', tabOut: true, fallbackAxisSide: 'none', onDismiss: (x) => close(x) });
+	const p = openPopup(trigger, { popupSelector: '[role="menu"]', tabOut: true, fallbackAxisSide: 'none', marks: true, onDismiss: (x) => close(x) });
 	if (!p) return false;
 	typing.set(p, newTyping());
 	highlight(p, undefined);

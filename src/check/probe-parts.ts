@@ -1,8 +1,10 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+// Named as the folder it reads, so the code closure of a stage that reads it (stage-code.ts) holds parts/, not the whole repository.
+export const PARTS = fileURLToPath(new URL('../../parts/', import.meta.url));
+const ROOT = dirname(PARTS);
 // Attributes every library uses alike say nothing about which part drives an element.
 const GENERIC = /^(role|aria-[\w-]+|tabindex|hidden|type|disabled|href|id|open|class|style|name|value|for|inert|popover|contenteditable)$/;
 
