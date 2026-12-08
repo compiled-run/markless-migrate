@@ -217,8 +217,9 @@ away less than half as much as the key's own value did holds another setting, an
 it holds a value that is not empty (absent, `""`, `null`, `[]`, `{}`, `false`, `0`) and not what a fresh load leaves there.
 
 The state is a `state(false)` like any other. Markup a kept state removes carries `data-mm-unless="<name>"`; a script at the
-top of the route's head sets `data-mm-<name>="1"` on `<html>` from the key, and a rule on it hides that markup before first
-paint. Once a part sends the state, `mmstate` sets the attribute with it. Nothing is read from a cookie or on the server, so
+top of the route's head sets `data-mm-<name>` on `<html>` from the key, and a rule on it hides that markup before first
+paint. Once a part sends the state, `mmstate` adds or removes the attribute with it; an off state leaves none, so `<html>` on a
+fresh load is as the old page has it. Nothing is read from a cookie or on the server, so
 the page is the same for every visitor and `cache apply` may build it ahead. A state the old page keeps only in part (Dismiss
 hides a tip for good, and enables an Undo button that every load starts disabled) hides only what a reload restores; the
 capture lists those elements in `savedDependents`, and a state kept whole is `saved`. A kept state with no key that decides
@@ -258,8 +259,12 @@ on once, whether or not that markup holds a marked control. A control whose
 centre lies under another element (a phone's fixed toolbar over a panel's last row) is pressed at the first point of its
 box the page hits it at, as a tap on what shows of it would. A library's trigger in inserted markup that no capture
 reached is written without the part (`data-mm-part`), never as a trigger that opens nothing. A popover portaled
-into a container the page loaded with goes into that container; one that went into the inserted markup itself (a picker
-Radix renders where its trigger is, with no portal) is written at the end of the body, inside copies of the elements it
+into a container the page loaded with goes into that container. One that went into the inserted markup that holds its
+trigger (a picker Radix renders where its trigger is, with no portal) is written there, in place: the capture records where
+it mounted in that markup, convert marks that element (`data-mm-layer-at`, left out of the page) and writes the layer into
+it wherever the markup is written, so it sits in the panel's own region, rules scoped to the panel match, and a state that
+continues inside it is bound like one inside the page. One that went into inserted markup its trigger is not in is written
+at the end of the body, inside copies of the elements it
 mounted under, from the body's child down, so rules scoped to them (`.editor .panel .picker button`) still match. Each copy
 keeps its tag and attributes but its id, `tabindex` and the `aria-*` that are not its name, gets `display: contents` (it
 makes no box; the popover places itself) and is marked `data-mm-ancestor`. Its `role` and name (`aria-label`,
@@ -267,9 +272,11 @@ makes no box; the popover places itself) and is marked `data-mm-ancestor`. Its `
 old page; a copy with no open layer inside is `display: none`, out of the accessibility tree, so the page's landmarks at
 rest are its own. A class the page's script changes on the original (a theme class)
 is not followed by the copies: the part that changes it changes the copies too. A page with layers gets one rule,
-`[data-mm-layer][hidden], [data-mm-shown-with][hidden] { display: none !important; }`, appended to its stylesheet: the old
-page's own rules (`.editor .picker-pop { display: flex }`, matching now through the copies) would otherwise outrank the
-browser's `[hidden]` and show a closed layer, fetching its background images. A page without layers gets no rule. Inserted markup alike in several states (two tools showing one panel) is used once, and every copy
+`[data-mm-layer][hidden], [data-mm-shown-with][hidden], [data-mm-shown-in][hidden] { display: none !important; }`, appended to
+its stylesheet: the old page's own rules (`.editor .picker-pop { display: flex }`, matching now through the copies) would
+otherwise outrank the browser's `[hidden]` and show a closed layer, fetching its background images. What a continuing
+state shows or hides by attribute inside a layer is marked `data-mm-shown-in`, as the element's own style (a "No shades"
+line with `display: flex`) would otherwise outrank `[hidden]` too. A page without layers gets no rule. Inserted markup alike in several states (two tools showing one panel) is used once, and every copy
 is marked. Markup that several states insert at one place (a phone toolbar's own toggle and a declared state that presses
 it) is written there once, shown while any of those states is on. The parts of the library the source renders are bound in inserted markup too (`data-mm-part`). Toggles inside
 inserted markup are not captured yet: a change a control there makes is declared as a state that continues from another,

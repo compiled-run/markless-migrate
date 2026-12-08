@@ -2,7 +2,7 @@
 // portaled into the editor, and a swatch whose choice adds a Fill row to the panel. Neither the picker nor the swatch is
 // on the page as it loads; the site declares the swatch's state as continuing from the tool's choice.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -32,7 +32,7 @@ for (const t of tools) t.addEventListener('click', () => {
 	for (const o of tools) o.setAttribute('aria-pressed', String(o === t));
 	props.innerHTML = panels[t.textContent];
 	props.querySelector('.swatch')?.addEventListener('click', () => {
-		if (!props.querySelector('.fill-row')) props.querySelector('.panel').insertAdjacentHTML('beforeend', '<fieldset class="fill-row"><legend>Fill</legend><button type="button">Hatch</button></fieldset>');
+		if (!props.querySelector('.fill-row')) props.querySelector('.panel').insertAdjacentHTML('beforeend', '<fieldset class="fill-row" style="display: flex"><legend>Fill</legend><button type="button">Hatch</button></fieldset>');
 	});
 	props.querySelector('.picker')?.addEventListener('click', (event) => {
 		const picker = event.currentTarget;
@@ -88,7 +88,7 @@ test('the row a swatch inside the panel adds is written inside that panel, hidde
 	const v = /if \(name === "box-red"\) (ds\d+) = on;/.exec(page)?.[1];
 	assert.ok(v, page);
 	// The panel is an arm Markless rebuilds when the tool changes, which holds no branch of its own: the row is hidden by an attribute.
-	assert.match(page, new RegExp(`<section class="panel">(?:(?!</section>).)*<button [^>]*class="picker"[^>]*>Colour</button>\\s*<fieldset class="fill-row" hidden=\\{!${v}\\}><legend>Fill</legend><button type="button">Hatch</button></fieldset></section>`, 's'));
+	assert.match(page, new RegExp(`<section class="panel">(?:(?!</section>).)*<button [^>]*class="picker"[^>]*>Colour</button>\\s*<fieldset class="fill-row" style="display: flex;" hidden=\\{!${v}\\} data-mm-shown-in=""><legend>Fill</legend><button type="button">Hatch</button></fieldset></section>`, 's'));
 	assert.doesNotMatch(page, /data-mm-inside/, "the mark convert puts on inserted markup is not the page's");
 	assert.equal(page.split('class="fill-row"').length, 2, 'the row is written once');
 });
@@ -115,4 +115,10 @@ test('a declared state continues only from another declared state or a control',
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
+});
+
+test("a row a state hides by attribute stays hidden though the old page's own style gives it a display", async () => {
+	const files = await readdir(join(app, 'public'), { recursive: true }).catch(() => [] as string[]);
+	const css = (await Promise.all(files.filter((f) => f.endsWith('.css')).map((f) => readFile(join(app, 'public', f), 'utf8')))).join('\n');
+	assert.match(css, /\[data-mm-shown-in\]\[hidden\][^{]*\{ display: none !important; \}/, css);
 });
