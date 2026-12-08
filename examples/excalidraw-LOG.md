@@ -2939,3 +2939,42 @@ On 36eec0d7 (deployed), "phone: a rectangle by touch, then a reload" paints the 
 Main merged in (89bebcfa), converted in the scratch copy and copied over (the worktree's .migrate kept). 19 states read the original's own `excalidraw` key before paint, phone-scene-drawn and phone-shape-selected among them; none read `excalidraw-state`. Two shared parts in lib (radix/dropdown-menu.ts, reveal.ts) brought in line with main's parts.
 
 Counts (Chromium, prerendered scratch build on 4564, PARALLEL=4): cache apply gives prerender 1, revalidated 0, never cached 0. 418 of 419 journeys the same. The one left (help: Draw (p), a welcome frame) matched when rerun alone. The phone reload row and the other reload rows all match.
+
+## 2026-12-08: the full check on '/' (the goal's gate), on df94d2c6
+
+**Run.** The migrator's check, every stage, the `--block` list above, through heavy: original on 4560, this commit's app built
+as the deploy builds it (cache apply, prerendered '/') on 4561. '/' red with 391 findings (behaviour 301, a11y 73, responsiveness
+7, css 4, assets 2, rendered 2, visual 1, motion 1); /manifest.webmanifest and /robots.txt green; /sitemap.xml red on its
+Content-Type (the original serves application/octet-stream). PageSpeed-equivalent lab: 53 -> 96.
+
+**Red rows by cause, and what was done.**
+- Off kept states left `data-mm-<name>=""` on `<html>` (rendered, 1): migrator #930.
+- A state-hidden child inside a layer shown by its own `display` (the "No shades available" line, 28; the phone swatch taps, 26,
+  are the same): migrator #931.
+- A popover rendered beside its trigger inside the shape panel written at the end of the body in ancestor copies, so a second
+  "Selected shape actions" region and a group appear while it is open (38), and More options could not be declared inside it
+  (16): migrator #932; More options declared (arrowhead-start-more, arrowhead-end-more) and toggled by the part as IconPicker's
+  shared atom (b059976f).
+- id-ID: ShareDialog's headings (labels.liveCollaboration without its dots) and the canvas label after a reload (59): 603f6635.
+- Focus (23): a panel popover's close gives it to the container, the lock keeps it, a dropdown closing from inside leaves it on
+  the page; Enter, Space and ArrowDown on the main menu and More tools triggers open nothing (82f33e00).
+- The canvas background's chosen swatch lost its outline to the font panel's top picks (13): 3cec4da7.
+- The phone Text tool's panel popovers were never captured (font picker taps): phone-text-open declared (82f33e00).
+- Export to Link on an empty canvas: ErrorDialog (3), declared export-link-error; the minimap announcement key (2): a0619ff4.
+- The library link carried the captured token and referrer: it now carries App's id (randomId at start), this page and the
+  theme (603f6635). Its value still differs (29 + 10 Library taps): see decisions.
+
+**Left for the owner's decision.**
+- Random draws: the original's token is its fourth random draw (Sentry's two session ids, the TTD chat's id, then App's), with the
+  analytics script's draws landing between by network timing, so the seeded original itself gives other values run to run.
+- Live collaboration's session (17): capturing Start session writes to excalidraw.com's room server and Firebase store.
+- The save's clock readings (`version-dataState`, `version-files`; about 67): the still clock jumps to the latest due time of
+  any timer that fires, so a save callback a busy thread runs late reads a later time; both pages do it under 6x CPU, the port more
+  often under the check's load. Not a difference in what either page saves.
+- The phone's first press (6 responsiveness rows): Markless's own first render of the shape panel's arm (about 80 ms of its
+  runtime at 4x CPU; 32 ms the second time).
+
+**Not yet looked into:** More tools closed by Escape (4; the port hides the layer and check's visibility filter leaves that change
+out), the Zoom menu's item tabindex (3), the hex box's "Not a valid color" alert (2), the eye dropper hidden (2), Dark mode
+(2), 6 controls not exercisable on the original, the Share button at 1440 px, the trial link's box, Excalifont's file, a
+visual row at 450 px, a motion row, Help's 13.6 kB fetched on first use, and /sitemap.xml's Content-Type.
