@@ -2978,3 +2978,20 @@ Content-Type (the original serves application/octet-stream). PageSpeed-equivalen
 out), the Zoom menu's item tabindex (3), the hex box's "Not a valid color" alert (2), the eye dropper hidden (2), Dark mode
 (2), 6 controls not exercisable on the original, the Share button at 1440 px, the trial link's box, Excalifont's file, a
 visual row at 450 px, a motion row, Help's 13.6 kB fetched on first use, and /sitemap.xml's Content-Type.
+
+### Totals for the full check on df94d2c6 (before this round), and what each fix should clear (estimated)
+
+Red before this round: '/' 391 rows, /sitemap.xml 1. On '/', by stage: behaviour 301 (desktop 247, iPhone 28, Android 26), a11y 73,
+responsiveness 7, css 4, assets 2, rendered 2, visual 1, motion 1.
+
+Each fix, with the rows it should clear (estimated, not measured; a row can need more than one fix):
+- #930 (no attribute for an off kept state): 1 (rendered).
+- #931 (state-hidden children inside a layer): about 54 (28 shades rows, 26 phone swatch taps).
+- #932 (popovers written in place in the panel) with the More options states: about 54 (38 region rows, 16 More options).
+- 603f6635 (Indonesian heading, canvas label after reload): about 59.
+- 82f33e00 (focus, menu trigger keys, phone Text panel): about 25, plus 5 font picker taps after a reconvert.
+- 3cec4da7 (canvas background swatch outline): about 13.
+- a0619ff4 (export error, minimap announcement key): about 5.
+- Owner's decisions now being worked: random draws (about 39), Live collaboration up to its blocked request (about 17), the
+  frozen clock's readings (about 67), the phone first press (6, measurement first).
+Left without a fix yet: about 30 (listed above under "Not yet looked into").
