@@ -11,6 +11,7 @@ export const DATASET_VERSION = 1;
 export const TABLES = [
 	'routes', 'served', 'responses', 'loads', 'layout_survey', 'controls', 'journeys', 'replays', 'forced_states',
 	'shortcuts',
+	'control_parity',
 ] as const;
 export type Table = (typeof TABLES)[number];
 
@@ -18,14 +19,14 @@ export type Table = (typeof TABLES)[number];
  * Tables one observation produces together (produce.ts): a route's rows of a group are read from one production, never mixed,
  * and a group is produced again as a whole. A group is named by its first table.
  */
-export const GROUPS: readonly (readonly Table[])[] = [['routes'], ['served'], ['responses', 'loads'], ['layout_survey'], ['controls', 'journeys', 'replays'], ['forced_states'], ['shortcuts']];
+export const GROUPS: readonly (readonly Table[])[] = [['routes'], ['served'], ['responses', 'loads'], ['layout_survey'], ['controls', 'journeys', 'replays'], ['forced_states'], ['shortcuts'], ['control_parity']];
 
 export const groupOf = (table: Table): readonly Table[] => GROUPS.find((g) => g.includes(table))!;
 
 /**
  * The tables each table's producer reads of the same route, declared: a producer of a table production is handed these and no
  * other table (run-produce.ts Upstream), and a row is read only beside the very input rows it was produced from (its inputs'
- * digests, RouteEntry.inputs). The loads' timers hold the journeys' and shortcuts' loops, the loads' stylesheets and noise are
+ * digests, RouteEntry.inputs). The loads' timers hold the journeys', shortcuts' and control parity's loops, the loads' stylesheets and noise are
  * the forced states', and the routes row marks a route live from the loads' sockets and the replays' requests. The routes row's
  * replays input is read with the journeys alone: a check reads the row's `live.journeys` only when it reads the journeys too.
  */
@@ -40,6 +41,7 @@ export const INPUTS: Readonly<Record<Table, readonly Table[]>> = {
 	replays: ['loads'],
 	forced_states: ['loads'],
 	shortcuts: ['loads'],
+	control_parity: ['loads'],
 };
 
 /** The tables a group's producer reads: its tables' inputs outside the group. */
@@ -165,6 +167,9 @@ export const statesKey = (route: string, viewport: string) => `${route}\u0000sta
 
 /** A shortcuts row's key: its own binding, as forced_states' is, so the other tables' producers do not read it. */
 export const shortcutsKey = (route: string, viewport: string) => `${route}\u0000shortcuts\u0000${viewport}`;
+
+/** A control_parity row's key: its own binding, as forced_states' is, so the other tables' producers do not read it. */
+export const parityKey = (route: string, viewport: string) => `${route}\u0000parity\u0000${viewport}`;
 
 /** Samples of the original each kind of observation keeps. */
 export const SAMPLES = { loads: 3, plain: 3, risky: 2, dark: 2, arrival: 2 } as const;

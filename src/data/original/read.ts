@@ -1,13 +1,16 @@
 // The original's rows put back into the shapes a check's old half has, so the judges read a stored original as a live one.
+import { PNG } from 'pngjs';
 import type { StoredAnswer } from '../../check/browser.ts';
+import type { OldHalf, ParityOriginal, ParitySettings } from '../../check/control-parity.ts';
+import type { Motion, Use } from '../../check/control-parity-compare.ts';
 import type { ElementCoverage, Exploration, Journey, RecordedJourney, Run } from '../../check/journeys.ts';
 import type { ForcedStatesRow } from '../../check/states-compare.ts';
 import type { OldShortcuts } from '../../check/shortcuts.ts';
 import type { StyleSource } from '../../check/stylesheet.ts';
 import type { RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, SAMPLES, shortcutsKey, statesKey, type ReplayMode } from './dataset.ts';
-import type { RouteRow } from './produce.ts';
+import { keys, parityKey, SAMPLES, shortcutsKey, statesKey, type ReplayMode } from './dataset.ts';
+import type { ParityStored, RouteRow } from './produce.ts';
 import { readLock } from './lock-file.ts';
 import { Dataset, DatasetError } from './store.ts';
 
@@ -100,7 +103,43 @@ export function originalShortcuts(dataset: Dataset, route: string, viewport: str
 	return dataset.holds('shortcuts', route) ? dataset.row<OldShortcuts>('shortcuts', route, shortcutsKey(route, viewport)) : undefined;
 }
 
-/** The tables a check reads of the original besides the shortcuts; a route's table the dataset does not hold is observed live. */
+// Settings as compared: the same fields and values, whichever order a producer or a check wrote their keys in.
+const canonical = (value: unknown): string => JSON.stringify(value, (_key, v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v));
+
+const unpackMotion = (m: Motion) => ({ ...m, frames: (m.frames as unknown as Buffer[]).map((f) => PNG.sync.read(f)) });
+const unpackUse = (u: Use): Use => ({ ...u, ...(u.motion ? { motion: unpackMotion(u.motion) } : {}), ...(u.close?.motion ? { close: { ...u.close, motion: unpackMotion(u.close.motion) } } : {}) });
+
+/**
+ * The original's half of control parity on a route, for a check whose stage runs with `settings` on old pages holding
+ * `skipTimers`. None, so the stage is observed live as without a dataset, where the dataset does not hold the table for the
+ * route (a recording made before it, or of another version), could not observe the stage on the route, or observed it under
+ * other settings or loops. A use of an engine the producer did not run (WebKit, when it was produced without it) is observed
+ * live; any other use the row lacks is an error.
+ */
+export function originalParity(dataset: Dataset, route: string, settings: ParitySettings, skipTimers: readonly string[]): OldHalf | undefined {
+	if (!dataset.holds('control_parity', route)) return undefined;
+	const row = dataset.row<ParityStored>('control_parity', route, parityKey(route, settings.viewport.name));
+	if ('failed' in row || canonical(row.settings) !== canonical(settings) || canonical(row.skipTimers) !== canonical([...skipTimers].sort())) return undefined;
+	return recordedHalf(route, row);
+}
+
+function recordedHalf(route: string, row: ParityOriginal): OldHalf {
+	return {
+		read: async (width, sample) => {
+			const read = row.reads.find((r) => r.width === width);
+			if (!read) throw new DatasetError(`the original's control parity on ${route} holds no read at ${width} px`);
+			return sample ? read.b : read.a;
+		},
+		use: async (key, engine, observe) => {
+			if (!row.engines.includes(engine)) return observe();
+			const use = row.uses[key];
+			if (!use) throw new DatasetError(`the original's control parity on ${route} holds no use ${JSON.stringify(key.split('\u0000').join(' | '))}`);
+			return unpackUse(use);
+		},
+	};
+}
+
+/** The tables a check reads of the original besides the shortcuts and control parity; a route's table the dataset does not hold is observed live. */
 export const CHECK_READS = ['routes', 'responses', 'loads', 'controls', 'journeys', 'replays', 'forced_states'] as const;
 
 /**
@@ -108,7 +147,7 @@ export const CHECK_READS = ['routes', 'responses', 'loads', 'controls', 'journey
  * `owners` when its journeys were explored under other layout owners than the check's: what a later production records.
  */
 export function datasetGaps(dataset: Dataset, route: string, owners: string): string[] {
-	const gaps: string[] = [...CHECK_READS, 'shortcuts' as const].filter((t) => !dataset.holds(t, route));
+	const gaps: string[] = [...CHECK_READS, 'shortcuts' as const, 'control_parity' as const].filter((t) => !dataset.holds(t, route));
 	const recorded = dataset.holds('journeys', route) ? dataset.owners(route) : undefined;
 	if (recorded !== undefined && recorded !== owners) gaps.push('owners');
 	return gaps;

@@ -24,6 +24,7 @@ export const PRODUCERS: Readonly<Record<Table, readonly { readonly file: string;
 	replays: [{ file: here('produce.ts'), names: ['observeJourneys', 'writeRoute'] }],
 	forced_states: [{ file: here('produce.ts'), names: ['observeForcedStates', 'writeForcedStates'] }],
 	shortcuts: [{ file: check('shortcuts.ts'), names: ['observeOldShortcuts'] }, { file: here('produce.ts'), names: ['writeShortcuts'] }],
+	control_parity: [{ file: here('produce.ts'), names: ['observeParity', 'writeParity'] }],
 };
 
 // The old server runs the request recorder when its start command preloads it; what it records is part of every row.

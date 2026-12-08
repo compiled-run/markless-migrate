@@ -200,7 +200,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # Control parity's pop-up places are recorded in WebKit too, as every CI check compares them there (--control-webkit).
       - uses: ./.github/actions/setup
+        with:
+          browsers: chromium webkit
       - uses: oven-sh/setup-bun@v2
       - uses: ./.github/actions/old-site
         with:

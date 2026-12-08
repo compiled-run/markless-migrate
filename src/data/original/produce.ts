@@ -1,8 +1,11 @@
 // The producers of the original's tables: each observes the frozen old site alone, with nothing of a port in the room, and
 // returns rows. What a row holds is what the check's old half held, so the judges read either the same way.
 import type { Browser } from 'playwright';
+import { PNG } from 'pngjs';
 import { storedAnswers, tagHeaders, type SideEnv, type StoredAnswer } from '../../check/browser.ts';
 import { captureRoute, captureRouteHttp, pageLoads, thirdPartyLoads } from '../../check/capture.ts';
+import { observeOldParity, type ParityOriginal } from '../../check/control-parity.ts';
+import type { Motion, Use } from '../../check/control-parity-compare.ts';
 import { isPage } from '../../check/endpoints.ts';
 import { request } from '../../check/http.ts';
 import { themed } from '../../check/journeys-compare.ts';
@@ -14,7 +17,7 @@ import { observeOldShortcuts, type OldShortcuts } from '../../check/shortcuts.ts
 import { discoverStates, parseRules } from '../../check/stylesheet.ts';
 import type { HttpCapture, RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, SAMPLES, shortcutsKey, SITE_TABLES, statesKey, TABLES, type ReplayMode, type Table } from './dataset.ts';
+import { keys, parityKey, SAMPLES, shortcutsKey, SITE_TABLES, statesKey, TABLES, type ReplayMode, type Table } from './dataset.ts';
 import type { DatasetWriter } from './store.ts';
 
 export interface RouteRow {
@@ -72,6 +75,29 @@ export async function writeForcedStates(writer: DatasetWriter, path: string, row
 	await writer.add('forced_states', statesKey(path, row.viewport), path, row);
 }
 
+/** A route's control_parity row: the original's half, or why it could not be observed (a check then observes the stage live, as it would). */
+export type ParityStored = ParityOriginal | { readonly failed: string };
+
+/**
+ * The original's half of control parity on the first viewport, as a check's stage asks it with its default settings; its
+ * pop-up places in WebKit too when `webkit` is given, whether or not a check asks for them (a check without WebKit reads the rest).
+ */
+export async function observeParity(browser: Browser, env: SideEnv, route: string, viewport: Viewport, webkit?: Browser): Promise<ParityStored> {
+	try {
+		return await observeOldParity(browser, env, route, viewport, webkit ? { webkit } : {});
+	} catch (error) {
+		return { failed: (error as Error).message.split('\n')[0]!.slice(0, 300) };
+	}
+}
+
+// A filmed use's frames as PNG files: the codec keeps no class instance.
+const packMotion = (m: Motion) => ({ ...m, frames: m.frames.map((f) => PNG.sync.write(f)) });
+const packUse = (u: Use) => ({ ...u, ...(u.motion ? { motion: packMotion(u.motion) } : {}), ...(u.close?.motion ? { close: { ...u.close, motion: packMotion(u.close.motion) } } : {}) });
+
+export async function writeParity(writer: DatasetWriter, path: string, viewport: string, row: ParityStored): Promise<void> {
+	await writer.add('control_parity', parityKey(path, viewport), path, 'failed' in row ? row : { ...row, uses: Object.fromEntries(Object.entries(row.uses).map(([k, u]) => [k, packUse(u)])) });
+}
+
 export async function writeShortcuts(writer: DatasetWriter, path: string, row: OldShortcuts): Promise<void> {
 	await writer.add('shortcuts', shortcutsKey(path, row.viewport), path, row);
 }
@@ -125,6 +151,8 @@ export interface ProduceRouteOptions {
 	readonly tables?: ReadonlySet<Table>;
 	/** The recording a table production reads the inputs it does not produce from. */
 	readonly upstream?: UpstreamRoute;
+	/** WebKit, for control parity's pop-up places there; without it a check asking for them observes those uses live. */
+	readonly webkit?: Browser;
 }
 
 /** A route's rows of the recording a table production reads, only of the tables its producers declare (dataset.ts INPUTS). */
@@ -143,6 +171,7 @@ export interface RouteObservation {
 	readonly loads: LoadsRow;
 	readonly states?: ForcedStatesRow;
 	readonly journeys?: JourneysOriginal;
+	readonly parity?: ParityStored;
 	readonly shortcuts?: OldShortcuts;
 	/** Whether the journeys the routes row is written beside made no request and wrote nothing (clientOnly). */
 	readonly clientOnly?: boolean;
@@ -168,10 +197,12 @@ export async function observeOriginal(browser: Browser, env: SideEnv, route: str
 	const timers = [...new Set(loads.samples.flatMap((c) => Object.values(c.pages).flatMap((p) => p.timers ?? [])))].sort();
 	const held = timers.length ? { ...env, skipTimers: timers } : env;
 	const journeys = want('journeys') ? await observeJourneys(browser, held, route, options.viewports[0]!, options.explore) : undefined;
-	// After the journeys, as a check presses shortcuts after journeys that send writes; with the loads' loops held, as a check holds them.
+	// After the journeys, as a check uses controls after its journeys, on pages holding the same loops.
+	const parity = want('control_parity') ? await observeParity(browser, held, route, options.viewports[0]!, options.webkit) : undefined;
+	// After control parity, as a check presses shortcuts after its journeys (that send writes) and its control uses; with the loads' loops held, as a check holds them.
 	const shortcuts = want('shortcuts') ? await observeOldShortcuts(browser, held, route, options.viewports[0]!) : undefined;
 	const marked = want('routes') ? clientOnly(journeys ?? { replays: upstream().replays() }) : undefined;
-	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, ...(states ? { states } : {}), ...(journeys ? { journeys } : {}), ...(shortcuts ? { shortcuts } : {}), ...(marked !== undefined ? { clientOnly: marked } : {}), ...(options.tables ? { tables: options.tables } : {}) };
+	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, ...(states ? { states } : {}), ...(journeys ? { journeys } : {}), ...(parity ? { parity } : {}), ...(shortcuts ? { shortcuts } : {}), ...(marked !== undefined ? { clientOnly: marked } : {}), ...(options.tables ? { tables: options.tables } : {}) };
 }
 
 /** What finishing a route names: the layout owners its journeys were explored under, and the recording's rows it read. */
@@ -186,13 +217,14 @@ export interface WriteOptions {
 export async function writeObserved(writer: DatasetWriter, path: string, seen: RouteObservation | Omit<RouteRow, 'live'>, options: WriteOptions = {}): Promise<RouteRow | undefined> {
 	const tables = options.tables ?? ('served' in seen ? seen.tables : undefined);
 	if ('served' in seen && seen.states && producing(tables, 'forced_states')) await writeForcedStates(writer, path, seen.states);
+	if ('served' in seen && seen.parity && producing(tables, 'control_parity')) await writeParity(writer, path, seen.viewports[0]!, seen.parity);
 	if ('served' in seen && seen.shortcuts && producing(tables, 'shortcuts')) await writeShortcuts(writer, path, seen.shortcuts);
 	const row = await writeRoute(writer, path, seen, tables);
 	writer.finish(path, tables ?? TABLES.filter((t) => !SITE_TABLES.has(t)), { ...(options.owners !== undefined ? { owners: options.owners } : {}), ...(options.upstream ? { upstream: (t) => options.upstream!.digest(t) } : {}) });
 	return row;
 }
 
-/** The rows of one route's observations but its forced states and shortcuts, of the tables produced, its routes row last. */
+/** The rows of one route's observations but its forced states, control parity and shortcuts, of the tables produced, its routes row last. */
 export async function writeRoute(writer: DatasetWriter, path: string, seen: RouteObservation | Omit<RouteRow, 'live'>, tables?: ReadonlySet<Table>): Promise<RouteRow | undefined> {
 	const want = (t: Table) => producing(tables ?? ('served' in seen ? seen.tables : undefined), t);
 	if (!('served' in seen)) {

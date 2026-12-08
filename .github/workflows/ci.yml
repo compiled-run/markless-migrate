@@ -102,7 +102,7 @@ jobs:
           - { suite: pages-2, files: original-dataset original-shortcuts motion embeds }
           - { suite: networks, files: slow-network late-fonts busy-cpu state-engines behaviour-engines, browsers: chromium firefox webkit }
           - { suite: shadcn, files: shadcn-typeset shadcn-create judge-offline, browsers: chromium webkit }
-          - { suite: parity, files: control-parity touch redirect-engines, browsers: chromium webkit }
+          - { suite: parity, files: control-parity touch redirect-engines original-parity, browsers: chromium webkit }
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup

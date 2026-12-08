@@ -9,7 +9,7 @@ import { Relauncher } from '../convert/relaunch.ts';
 import { digest } from '../data/codec.ts';
 import { recording, RouteLog, type Producers } from '../data/rows.ts';
 import { conditionsId, ownersDigest, type Conditions } from '../data/original/dataset.ts';
-import { datasetGaps, originalAnswers, originalJourneys, originalLoads, originalRoute, originalShortcuts, originalStates, type OriginalJourneys } from '../data/original/read.ts';
+import { datasetGaps, originalAnswers, originalJourneys, originalLoads, originalParity, originalRoute, originalShortcuts, originalStates, type OriginalJourneys } from '../data/original/read.ts';
 import { changingJourneys, type BuildFacts } from '../data/original/answers.ts';
 import { DatasetError, type Dataset } from '../data/original/store.ts';
 import { GuardedObservations, type Observations } from '../data/observations.ts';
@@ -31,7 +31,8 @@ import { OldCache } from './cache.ts';
 import { captureRoute, captureRouteHttp, landing, mime, pageLoads, thirdPartyLoads } from './capture.ts';
 import { checkClock } from './clock-shift.ts';
 import { forgetFailures, httpFailures, type Probe } from './compare.ts';
-import { observeControlParity, type ControlParityOptions } from './control-parity.ts';
+import { observeControlParity, paritySettings, type ControlParityOptions } from './control-parity.ts';
+import type { ParityRow } from './control-parity-compare.ts';
 import { checkCoverage } from './coverage-check.ts';
 import { everyRecording, readRecording, recordable, slug, writeRecording } from './data.ts';
 import { checkEndpoint, checkRedirect, isPage } from './endpoints.ts';
@@ -514,7 +515,7 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 		}),
 		clock: () => checkClock(browser, later(), route, viewport),
 		probes: ({ notify, prefixes }) => observeProbes(browser, later(), route, viewport, notify, watched.probes, prefixes),
-		parity: ({ film, webkit }) => observeControlParity(browser, later(), route, viewport, { ...watched.controls, webkit: webkit ? watched.controls?.webkit : undefined, film }),
+		parity: ({ film, webkit }) => observeRouteParity(browser, watched, later(), route, viewport, { ...watched.controls, webkit: webkit ? watched.controls?.webkit : undefined, film }),
 		drawing: ({ engine }) => observeDrawing(engineOf(engine), later(), route, viewport),
 		menus: ({ engine, viewports: names }) => observeMenus(engineOf(engine), later(), route, names ? viewports.filter((v) => names.includes(v.name)) : viewports),
 		shortcuts: ({ engine }) => observeShortcuts(engineOf(engine), later(), route, viewport, engine ? undefined : storedShortcuts(watched, route, viewport)),
@@ -560,6 +561,13 @@ async function observeRouteStates(browser: Browser, run: Run, route: string, vie
 		else out.push({ viewport: name, explained: await explainDefaults(browser, run.old, route, viewport, rules, explain), base1: [], baseN: [], states: [] });
 	}
 	return { viewports: out };
+}
+
+// Control parity, its old half read from the original's dataset where it holds it for this stage's settings and loops, as the
+// forced states' is; observed live where it does not (a recording without the table, a route whose loads are live or not recorded).
+async function observeRouteParity(browser: Browser, run: Run, sides: { readonly old: SideEnv; readonly new: SideEnv }, route: string, viewport: Viewport, options: ControlParityOptions): Promise<ParityRow> {
+	const stored = run.original && !options.during && !originalRouteRow(run.original, route).live?.loads && run.original.holds('loads', route) ? fromDataset(route, () => originalParity(run.original!, route, paritySettings(viewport, options), sides.old.skipTimers ?? [])) : undefined;
+	return observeControlParity(browser, sides, route, viewport, options, stored).catch((error: unknown) => fromDataset(route, () => { throw error; }));
 }
 
 // Explores OLD, then replays every journey on OLD again and on NEW; a third OLD replay confirms noise when the first two differ.

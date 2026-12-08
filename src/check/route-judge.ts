@@ -487,6 +487,8 @@ export async function probeCheck(o: Observe, ctx: RouteContext, result: RouteRes
 	const parity = ctx.stages.controls
 		? await span(ctx, 'control parity', () => o('parity', { film: film && Boolean(ctx.stages.motion), webkit }).then((row) => judgeControlParity(route, row))).catch((error: Error): ControlParityResult => {
 				if (error instanceof Unobserved) throw error;
+				// The original's dataset lacks what it should hold: the route is not checked, as for any stage reading it.
+				if (error instanceof InfrastructureError && error.infrastructure.cause === 'not in the original dataset') throw error;
 				return { failures: [{ route, dimension: 'behaviour' as const, check: 'control parity', expected: 'control parity runs', actual: error.message.split('\n')[0]!, hint: 'Control parity could not load the route on one side.' }], shots: [], tried: 0, leftOut: 0, ms: 0 };
 			})
 		: undefined;

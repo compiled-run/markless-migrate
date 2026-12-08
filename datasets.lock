@@ -40,6 +40,10 @@
 		"shortcuts": {
 			"version": 1,
 			"closure": "i7_EhbPnu6yOAmrEBGg1eM"
+		},
+		"control_parity": {
+			"version": 1,
+			"closure": "hUn0Ar38Y1T5zVa81tow2a"
 		}
 	}
 }
