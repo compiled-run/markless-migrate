@@ -77,13 +77,13 @@ after(async () => {
 test('a phone state that continues from another and opens a popover writes the row the popover shows then, bound to the state', () => {
 	const v = /if \(name === "phone-blue"\) (ds\d+) = on;/.exec(page)?.[1];
 	assert.ok(v, `${page}\n${lines.join('\n')}`);
-	assert.match(page, new RegExp(`<div class="shades"><span class="no-shades" hidden=\\{${v}\\}>No shades</span><button class="shade" type="button" hidden=\\{!${v}\\}>Blue 1</button><button class="shade" type="button" hidden=\\{!${v}\\}>Blue 2</button></div>`), `${page}\n${lines.join('\n')}`);
+	assert.match(page, new RegExp(`<div class="shades"><span class="no-shades" hidden=\\{${v}\\} data-mm-shown-in="">No shades</span><button class="shade" type="button" hidden=\\{!${v}\\} data-mm-shown-in="">Blue 1</button><button class="shade" type="button" hidden=\\{!${v}\\} data-mm-shown-in="">Blue 2</button></div>`), `${page}\n${lines.join('\n')}`);
 });
 
 test('a phone state that continues from a phone control writes the row it adds inside the panel that control inserted', () => {
 	const v = /if \(name === "phone-red"\) (ds\d+) = on;/.exec(page)?.[1];
 	assert.ok(v, `${page}\n${lines.join('\n')}`);
-	assert.match(page, new RegExp(`<fieldset class="fill-row" hidden=\\{!${v}\\}><legend>Fill</legend></fieldset>`), `${page}\n${lines.join('\n')}`);
+	assert.match(page, new RegExp(`<fieldset class="fill-row" hidden=\\{!${v}\\} data-mm-shown-in=""><legend>Fill</legend></fieldset>`), `${page}\n${lines.join('\n')}`);
 });
 
 test('a phone state continues only from a state replayed at its own viewport', async () => {

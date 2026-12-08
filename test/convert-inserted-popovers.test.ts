@@ -163,11 +163,11 @@ test("a closed layer written in place stays hidden though the page's rules set i
 test("a declared state that opens the Colour popover from the tool's panel writes the shade row the palette colour shows inside that popover, bound to the state", () => {
 	const v = /if \(name === "box-blue"\) (ds\d+) = on;/.exec(page)?.[1];
 	assert.ok(v, page);
-	assert.match(page, new RegExp(`<div class="shades"><span class="no-shades" hidden=\\{${v}\\}>No shades</span><button class="shade" type="button" hidden=\\{!${v}\\}>Blue 1</button><button class="shade" type="button" hidden=\\{!${v}\\}>Blue 2</button></div>`), page);
+	assert.match(page, new RegExp(`<div class="shades"><span class="no-shades" hidden=\\{${v}\\} data-mm-shown-in="">No shades</span><button class="shade" type="button" hidden=\\{!${v}\\} data-mm-shown-in="">Blue 1</button><button class="shade" type="button" hidden=\\{!${v}\\} data-mm-shown-in="">Blue 2</button></div>`), page);
 	assert.doesNotMatch(page, /data-mm-inside/, "the mark convert puts on the popover is not the page's");
 	assert.equal(page.split('>Blue 1<').length, 2, 'the shades are written once');
 	const red = /if \(name === "box-red"\) (ds\d+) = on;/.exec(page)?.[1];
-	assert.match(page, new RegExp(`<fieldset class="fill-row" hidden=\\{!${red}\\}>`), 'the Fill row both states add is written for the one declared first');
+	assert.match(page, new RegExp(`<fieldset class="fill-row" hidden=\\{!${red}\\} data-mm-shown-in="">`), 'the Fill row both states add is written for the one declared first');
 	assert.equal(page.split('class="fill-row"').length, 2, 'the Fill row is written once');
 	assert.ok(lines.some((l) => l.includes('changed by "box-red" and "box-blue"; it is written for the first')), lines.join('\n'));
 	assert.ok(seconds < 120, `convert took ${seconds.toFixed(1)} s`);

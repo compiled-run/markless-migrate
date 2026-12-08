@@ -797,8 +797,8 @@ function panelOf(kept: readonly Element[], controls: string | undefined): { pane
 
 const layerElements = (added: Reveal['added'][number]) => childrenOf(parseFragment(added.html) as unknown as Element).filter((n): n is Element => isElement(n) && !n.attrs.some((a) => FOCUS_GUARD.test(a.name)));
 
-// A page rule that sets a closed layer's display (through its ancestors' copies or not) outranks the browser's [hidden]; an ancestor copy with no open layer in it is out of the accessibility tree.
-const HIDDEN_LAYER_CSS = '[data-mm-layer][hidden], [data-mm-shown-with][hidden] { display: none !important; }\n[data-mm-ancestor]:not(:has([data-mm-layer]:not([hidden]))) { display: none !important; }';
+// A page rule or the element's own style that sets a closed layer's display (through its ancestors' copies or not), or the display of what a state hides inside a layer, outranks the browser's [hidden]; an ancestor copy with no open layer in it is out of the accessibility tree.
+const HIDDEN_LAYER_CSS = '[data-mm-layer][hidden], [data-mm-shown-with][hidden], [data-mm-shown-in][hidden] { display: none !important; }\n[data-mm-ancestor]:not(:has([data-mm-layer]:not([hidden]))) { display: none !important; }';
 
 // Copies keep what a selector matches and the role and name that place the open layer in its region, but no id or focus of their own, and make no box: the layer places itself.
 const ANCESTOR_ARIA = new Set(['aria-label', 'aria-labelledby', 'aria-roledescription']);
