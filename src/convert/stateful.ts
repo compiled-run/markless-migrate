@@ -619,6 +619,9 @@ function pick(arms: readonly (readonly [string | undefined, string | undefined])
 	return arms.reduceRight<string>((rest, [when, v], k) => (k === arms.length - 1 || when === undefined ? value(v) : `${when} ? ${value(v)} : ${rest}`), '');
 }
 
+/** The mark on what a continuing state shows or hides by attribute inside inserted markup. */
+export const SHOWN_IN = 'data-mm-shown-in';
+
 /** A continuing state's change inside inserted markup; children are hidden by attribute, as that markup is an arm and holds no branch. */
 export function insideBinding(el: Element, d: Dependent, v: string, emit: (html: string, top?: Binding) => string): { binding: Binding; kids: Map<Element, Binding>; refused?: string } {
 	const { on, off } = d.states as { on: DependentState; off: DependentState };
@@ -626,7 +629,8 @@ export function insideBinding(el: Element, d: Dependent, v: string, emit: (html:
 	const names = [...new Set([...Object.keys(on.attrs), ...Object.keys(off.attrs)])].filter((a) => on.attrs[a] !== off.attrs[a] && /^[A-Za-z_][\w.-]*$/.test(a));
 	const base: Binding = { omit: [...names, 'data-mm-inside'], extra: names.map((a) => `${a}={${v} ? ${value(on.attrs[a])} : ${value(off.attrs[a])}}`) };
 	const kids = new Map<Element, Binding>();
-	const shownIn = (states: readonly string[]): Binding | undefined => (states.length === 2 ? undefined : { omit: ['hidden'], extra: [`hidden={${states.length ? (states[0] === 'on' ? `!${v}` : v) : 'true'}}`] });
+	// Marked, so a display the old page's own style gives it does not outrank the attribute (HIDDEN_LAYER_CSS).
+	const shownIn = (states: readonly string[]): Binding | undefined => (states.length === 2 ? undefined : { omit: ['hidden', SHOWN_IN], extra: [`hidden={${states.length ? (states[0] === 'on' ? `!${v}` : v) : 'true'}}`, `${SHOWN_IN}=""`] });
 	const ownText = (html: string) => childrenOf(parseFragment(html) as unknown as Element).filter(isText).map((t) => t.value.trim()).join('');
 	const page = childrenOf(el).filter((n): n is Element => isElement(n) && n.tagName !== 'template');
 	if (!d.loaded || !on.held || !off.held) return on.inner === off.inner ? { binding: base, kids } : { binding: base, kids, refused: 'its content' };
