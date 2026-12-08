@@ -7,7 +7,8 @@
 //     page-load row it reads, as stage-reuse.ts keys rows: the judge works its requests out from earlier rows, so a part that
 //     takes the same rows back asks for the same stages, and the first stage it has no row for is where the last part stopped;
 //   - inside a stage too long for one limit, its own units of work as each finishes (units/): the journeys stage's exploration
-//     control by control, its replays batch by batch, then each of its later parts;
+//     one journey tried at a time (each control's journey), each replay of a journey on each side as it finishes, then each of
+//     its later parts whole;
 //   - the server answers the new app gave the route's pages (answers.json), so rows kept for later runs carry every answer they read;
 //   - each part's seconds and what it kept (parts.json).
 // Every write happens while the route's check is still running: what a stage returns after its deadline closed the pages is
@@ -39,12 +40,7 @@ export function latestParts<T extends { readonly route: string; readonly role?: 
 /** `--continue-dir`: where each route's finished work is kept for the next part. */
 export interface ContinueOptions {
 	readonly dir: string;
-	/** Journeys a replay unit replays (default REPLAY_BATCH). */
-	readonly batch?: number;
 }
-
-/** Journeys one unit of the journeys stage replays: about 2 to 6 minutes of a heavy page's replays on a hosted runner (estimated from run 47991461902: 504 journeys in more than 1313 s). */
-export const REPLAY_BATCH = 25;
 
 /** One part of a continued route: how long it ran and what it kept that no part before it had. */
 export interface ContinuePart {
@@ -58,7 +54,7 @@ export interface ContinuePart {
 /** What a route's result says of the parts it was checked in, when there was more than one. */
 export interface Continued {
 	readonly parts: readonly ContinuePart[];
-	/** The stages split by their own units of work, and the units: "journeys: exploration by control, replays in batches of 25". */
+	/** The stages split by their own units of work, and the units: "journeys: each replay kept as its journey finishes". */
 	readonly split: readonly string[];
 }
 
@@ -76,7 +72,6 @@ async function writeJson(path: string, value: unknown): Promise<void> {
 /** One route's kept work in the continue dir. */
 export class Continuation {
 	readonly route: string;
-	readonly batch: number;
 	readonly #dir: string;
 	readonly #base: string;
 	readonly #open: () => boolean;
@@ -92,7 +87,6 @@ export class Continuation {
 	 */
 	constructor(options: ContinueOptions, route: string, base: unknown, open: () => boolean) {
 		this.route = route;
-		this.batch = options.batch ?? REPLAY_BATCH;
 		this.#dir = routeDir(options.dir, route);
 		this.#base = hash('continuation 1', route, digest(base));
 		this.#open = open;

@@ -99,7 +99,8 @@ jobs:
           - { suite: quick, files: convert-compiles dev-builds markless-site proxy waste responsiveness nav-parity layout-owners reuse-seeded }
           # Two halves of about 15 min each (run 47607824532: page load 688 s, the dataset 390 s, motion 308 s, embeds 228 s).
           - { suite: pages, files: page-load radix-dialog-port scroll-and-dialogs }
-          - { suite: pages-2, files: original-dataset original-shortcuts motion embeds }
+          # route-continue: about 6 min on a Mac (2026-12-08), a corpus route checked with no limit and then in parts.
+          - { suite: pages-2, files: original-dataset original-shortcuts motion embeds route-continue }
           - { suite: networks, files: slow-network late-fonts busy-cpu state-engines behaviour-engines, browsers: chromium firefox webkit }
           - { suite: shadcn, files: shadcn-typeset shadcn-create judge-offline, browsers: chromium webkit }
           - { suite: parity, files: control-parity touch redirect-engines, browsers: chromium webkit }
