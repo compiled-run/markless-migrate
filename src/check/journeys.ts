@@ -1089,9 +1089,15 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 	const affected = new Set<string>();
 	// An attribute counts only when it ends the step with another value: a framework setting it again (or a screenshot's empty style) is no change.
 	const retouched = [...watch.changed].filter(([el, attrs]) => [...attrs].some(([name, was]) => (name === 'style' ? (el.getAttribute(name) ?? '') !== (was ?? '') : el.getAttribute(name) !== was)));
+	// Content put in during the step changed the region it went into; what it did to itself as it mounted (tabs choosing their
+	// first tab) is part of it appearing, not a change of a region inside it a visitor saw before.
+	const within = (node: Node) => {
+		for (let at = node.parentNode; at; at = at.parentNode) if (inserted.has(at)) return true;
+		return false;
+	};
 	for (const node of [...touched, ...retouched.map(([el]) => el)]) {
 		const el = node instanceof Element ? node : node.parentElement;
-		if (!el?.isConnected || used?.contains(el)) continue;
+		if (!el?.isConnected || used?.contains(el) || within(node)) continue;
 		if (!el.checkVisibility() && !el.parentElement?.checkVisibility()) continue;
 		affected.add(regionOf(el));
 	}
