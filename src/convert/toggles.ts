@@ -264,6 +264,20 @@ export async function snapshot(page: Page): Promise<string[]> {
 	}, HOLDS);
 }
 
+/**
+ * Lists the page's elements afresh at the next `snapshot`. After a press mounted new elements in place of those listed
+ * (a folder closed and opened again), a choice compared with the old list sees what holds the new ones as holding other
+ * children in every state their marks differ, and takes it, the choice's own controls inside, as a dependent.
+ */
+export async function forgetIndex(page: Page): Promise<void> {
+	await page.evaluate(() => {
+		const w = window as unknown as { __mmAll?: Element[]; __mmIndex?: Map<Element, number>; __mmKids?: Map<Element, Element[]> };
+		delete w.__mmAll;
+		delete w.__mmIndex;
+		delete w.__mmKids;
+	});
+}
+
 const heldOf = (entry: string) => entry.slice(entry.indexOf(HOLDS) + 1);
 const ownOf = (entry: string) => entry.slice(0, entry.indexOf(HOLDS));
 
@@ -667,6 +681,7 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 				if (scripted.has(was.id)) scripted.add(is.id);
 			}
 			ids = next;
+			await forgetIndex(page);
 		};
 		const current = (m: Found) => ids.get(m.id) ?? m;
 		for (const group of markedGroups.values()) {
