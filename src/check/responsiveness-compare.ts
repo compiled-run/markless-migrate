@@ -49,6 +49,43 @@ export function oldReference(olds: readonly number[]): { readonly ms: number; re
 	return { ms: median(olds), spread: 2 * medianDistance(olds) };
 }
 
+/**
+ * The budget at phone speed is decided pair by pair (old then new, under the same load): a pair counts against the port when
+ * its new run is over the budget and its old run is not. With few pairs most of them decide. From BUDGET_DECIDED_FROM pairs
+ * on, the port is over the budget only when most pairs count against it at 95% (a one-sided sign test, p < 0.025 each way),
+ * and the check keeps timing pairs in turn until that holds either way or BUDGET_MAX_RUNS pairs are taken: a port over the
+ * budget in about half its pairs, whose share 15 pairs cannot put on one side of a half, is not over it, as a slower-than
+ * verdict that does not reach significance is not slower. On the 2026-12-07 runs of the shadcn label page, the same port's
+ * combobox "Month" read new 256, 277, 216, 206, 212 ms against old 192, 216, 180, 200, 178 ms in one run (four of five
+ * pairs against it: red) and stayed under the budget in another: five pairs left that to chance.
+ */
+export const BUDGET_DECIDED_FROM = 6;
+export const BUDGET_MAX_RUNS = 15;
+
+/** How many of n pairs count against the port, and whether that is most of them at 95%, few of them, or not yet either. */
+export function budgetPairs(old: readonly (number | undefined)[], next: readonly (number | undefined)[], budgetMs: number): { readonly against: number; readonly pairs: number; readonly decided: 'most' | 'few' | 'unsure' } {
+	const pairs = next.flatMap((n, i) => (n === undefined ? [] : [{ n, o: old[i] }]));
+	const against = pairs.filter((p) => p.n > budgetMs && (p.o === undefined || p.o <= budgetMs)).length;
+	return { against, pairs: pairs.length, decided: signDecided(against, pairs.length) };
+}
+
+/** Whether k of n is most of them (P(X >= k) < 0.025 for X ~ Binomial(n, 1/2)), few of them (P(X <= k) < 0.025), or neither. */
+export function signDecided(k: number, n: number): 'most' | 'few' | 'unsure' {
+	const choose = (m: number, r: number) => {
+		let c = 1;
+		for (let i = 1; i <= r; i++) c = (c * (m - r + i)) / i;
+		return c;
+	};
+	const tail = (from: number, to: number) => {
+		let sum = 0;
+		for (let i = from; i <= to; i++) sum += choose(n, i);
+		return sum / 2 ** n;
+	};
+	if (n > 0 && tail(k, n) < 0.025) return 'most';
+	if (n > 0 && tail(0, k) < 0.025) return 'few';
+	return 'unsure';
+}
+
 /** NEW fails when every one of its runs exceeds the old time (see oldReference) by max(16 ms, 10%, how much OLD's own runs varied) or the budget, or when in most pairs (old then new, under the same load) NEW exceeds the budget and OLD does not; one run over asks for another. */
 export function judge(old: readonly (number | undefined)[], next: readonly (number | undefined)[], budgetMs?: number): Verdict {
 	const olds = old.filter((n): n is number => n !== undefined);
@@ -64,11 +101,15 @@ export function judge(old: readonly (number | undefined)[], next: readonly (numb
 	const pairs = next.flatMap((n, i) => (n === undefined ? [] : [{ n, o: old[i] }]));
 	const overPair = (p: { n: number; o?: number }) => over(p.n) && (p.o === undefined || !over(p.o));
 	const exceeds = (p: { n: number; o?: number }) => slow(p.n) || overPair(p);
-	const all = pairs.every(exceeds);
+	// Timed to six pairs or more for the budget, a control is read by most of its pairs, not every one: with fifteen pairs one
+	// fast pair would otherwise hide a page slower in the other fourteen.
+	const many = budgetMs !== undefined && pairs.length >= BUDGET_DECIDED_FROM;
+	const all = many ? pairs.filter(exceeds).length * 2 > pairs.length : pairs.every(exceeds);
 	if (all && pairs.length < 2) return { ok: false, rerun: true, newMs: news[0]!, slower: slow(news[0]!), overBudget: overPair(pairs[0]!), ...(oldMs !== undefined ? { oldMs, allowedMs: allowedMs! } : {}) };
-	const overBudget = pairs.filter(overPair).length * 2 > pairs.length;
-	const newMs = all ? Math.max(...news) : overBudget ? middle(news) : Math.min(...pairs.filter((p) => !exceeds(p)).map((p) => p.n));
-	return { ok: !all && !overBudget, rerun: false, newMs, slower: all && news.every(slow), overBudget, ...(oldMs !== undefined ? { oldMs, allowedMs: allowedMs! } : {}) };
+	const overBudget = budgetMs !== undefined && pairs.length >= BUDGET_DECIDED_FROM ? budgetPairs(old, next, budgetMs).decided === 'most' : pairs.filter(overPair).length * 2 > pairs.length;
+	const newMs = many ? middle(news) : all ? Math.max(...news) : overBudget ? middle(news) : Math.min(...pairs.filter((p) => !exceeds(p)).map((p) => p.n));
+	const slower = many ? news.filter(slow).length * 2 > news.length : all && news.every(slow);
+	return { ok: !(many ? slower : all) && !overBudget, rerun: false, newMs, slower, overBudget, ...(oldMs !== undefined ? { oldMs, allowedMs: allowedMs! } : {}) };
 }
 
 /** More than half the runs: both of two, three of five. */

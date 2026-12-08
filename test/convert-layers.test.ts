@@ -297,7 +297,7 @@ test('a layer every page portals goes in the Document only when it is plain mark
 	const calendar = { key: 'cal', markup: '<div data-mm-layer="cal" hidden>{String(month)}</div>', shell: '', fill: '', declare: ['let month = state(0);'] };
 	const tip = { key: 'tip', markup: plain, shell: plain, fill: '' };
 	const table = layerTable(new Map([['/a', [search, calendar, tip]], ['/b', [search, calendar, tip]]]));
-	const name = (markup: string) => table.files.find((f) => f.source.includes(markup))!.file.replace(/^layers\/layer-(\d+)\.tsrx$/, 'Layer$1');
+	const name = (markup: string) => table.files.find((f) => f.source.includes(markup))!.file.replace(/^layers\/layer-([0-9a-f]+)\.tsrx$/, 'Layer$1');
 	assert.deepEqual(table.everywhere, [name(plain)]);
 	for (const route of ['/a', '/b']) assert.deepEqual([...table.own(route)].sort(), [name('CommandMenu'), name('String(month)')].sort());
 });
@@ -313,4 +313,13 @@ test("a Base UI combobox list captured with nothing selected gets the indicator 
 	const marks = [...walkOf(plain)].filter((el) => attrOf(el, 'data-mm-indicator') !== undefined);
 	assert.equal(marks.length, 2, 'every item has one');
 	assert.ok(marks.every((el) => attrOf(el, 'hidden') === '' && attrOf(el, 'data-selected') === undefined && attrOf(el, 'class') === 'check'));
+});
+
+test("a layer is named from its markup: another layer added before it on the site leaves its name and file as they were", () => {
+	const layer = (key: string, text: string) => ({ key, markup: `<div data-mm-layer="${key}" hidden>${text}</div>`, shell: '', fill: '' });
+	const tip = layer('tip', 'tip');
+	const one = layerTable(new Map([['/a', [tip]], ['/b', [tip]]]));
+	const two = layerTable(new Map([['/a', [layer('new', 'a layer a fix added'), tip]], ['/b', [tip]]]));
+	const fileOf = (table: typeof one) => table.files.find((f) => f.source.includes('>tip<'))!;
+	assert.deepEqual(fileOf(two), fileOf(one));
 });
