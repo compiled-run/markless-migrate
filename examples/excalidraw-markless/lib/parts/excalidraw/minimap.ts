@@ -46,9 +46,20 @@ function startController(ed: Editor, box: HTMLElement): void {
 	}
 }
 
+// MinimapAnnouncementDot: shown through 2026-11-19 (UTC), dismissed for good (EditorLocalStorage) once the minimap is on, whichever way.
+const ANNOUNCEMENT_END = Date.UTC(2026, 10, 20);
+const ANNOUNCEMENT_DISMISSED = 'excalidraw-minimap-announcement-dismissed';
+
+/** MinimapAnnouncementDot's effect: with the minimap on and the announcement not yet over nor dismissed, it is dismissed. */
+function dismissAnnouncement(): void {
+	if (Date.now() >= ANNOUNCEMENT_END || localStorage.getItem(ANNOUNCEMENT_DISMISSED) !== null) return;
+	localStorage.setItem(ANNOUNCEMENT_DISMISSED, JSON.stringify(true));
+}
+
 /** The page's toggle follows minimapEnabled (a change from the context menu or the palette), and each shown box has its controller. */
 export function showMinimap(ed: Editor): void {
 	const on = ed.state.minimapEnabled === true;
+	if (on) dismissAnnouncement();
 	for (const button of ed.container.querySelectorAll(BUTTON)) {
 		if (button.getAttribute('aria-pressed') === String(on)) continue;
 		button.dispatchEvent(new CustomEvent('mmset', { detail: on }));

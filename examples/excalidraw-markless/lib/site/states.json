@@ -1390,6 +1390,28 @@
 		]
 	},
 	{
+		"name": "export-link-error",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Live collaboration...",
+					"nth": 1
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Export to Link",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
 		"name": "library-open",
 		"routes": "^/$",
 		"steps": [

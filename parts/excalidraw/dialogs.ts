@@ -73,6 +73,33 @@ function closeShare(ed: Editor): boolean {
 	return true;
 }
 
+// excalidraw-app's ErrorDialog (its errorMessage state, not appState): what Export to Link shows on an empty canvas, as onExportToBackend
+// throws alerts.cannotExportEmptyCanvas. With a drawing it uploads to json.excalidraw.com, which this port does not do.
+const EXPORT_ERROR = 'export-link-error';
+const erroring = new WeakSet<Editor>();
+
+/** ErrorDialog's handleClose: the message cleared and the container focused. */
+function closeError(ed: Editor): boolean {
+	if (!erroring.has(ed)) return false;
+	erroring.delete(ed);
+	showDeclared(ed, EXPORT_ERROR, false);
+	ed.container.focus();
+	ed.repaint();
+	return true;
+}
+
+/** ShareDialog's Export to Link on an empty canvas: the share dialog goes and the error shows. Undefined for any other press. */
+function exportLinkClick(ed: Editor, target: Element): { readonly close: boolean } | undefined {
+	const button = shareOpen.get(ed) === 'share' ? target.closest('.ShareDialog__picker__button button') : null;
+	if (!button || button.textContent?.trim() !== ed.e.t('exportDialog.link_button') || ed.scene.getNonDeletedElements().length) return undefined;
+	shareOpen.delete(ed);
+	showDeclared(ed, SHARE.share!, false);
+	erroring.add(ed);
+	showDeclared(ed, EXPORT_ERROR, true);
+	ed.repaint();
+	return { close: true };
+}
+
 /** openConfirmModal: the confirmation shows, its answer awaited (the menu's LoadScene asks it before loading over a drawing). */
 function openConfirm(ed: Editor): void {
 	confirming.add(ed);
@@ -312,6 +339,12 @@ export function dialogClick(ed: Editor, target: Element): { readonly close: bool
 	if (sidebar) return sidebar;
 	const confirm = confirmClick(ed, target);
 	if (confirm) return confirm;
+	if (erroring.has(ed) && (target.closest('.Modal__background') || target.closest('.Dialog__close, .Modal__close'))) {
+		closeError(ed);
+		return { close: true };
+	}
+	const exported = exportLinkClick(ed, target);
+	if (exported) return exported;
 	if (target.closest('.Modal__background')) {
 		if (!closeShare(ed)) closeDialog(ed);
 		return { close: true };
@@ -381,6 +414,8 @@ export function dialogKey(ed: Editor, event: KeyboardEvent): boolean {
 	const { KEYS } = ed.e;
 	const cmd = event[KEYS.CTRL_OR_CMD as 'metaKey'];
 	if (paletteKey(ed, event)) return true;
+	// Modal's own keydown: Escape closes the error only from inside it.
+	if (event.key === 'Escape' && (event.target as Element | null)?.closest?.('.Modal') && closeError(ed)) return true;
 	if (event.key === 'Escape' && closeShare(ed)) return true;
 	if (ed.state.openDialog?.name && event.key === 'Escape') {
 		closeDialog(ed);
