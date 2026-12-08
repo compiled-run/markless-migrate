@@ -72,6 +72,13 @@ it mounted too: a submenu inside the menu's content, a popover in its container.
 recorded content, not the page as it loaded, and the focus guards the menu put at the start of the body are taken off its
 recorded paths. A submenu also captured by hovering its trigger, as a layer at the end of the body, is then left out.
 
+`convert --block <host>` (repeatable) keeps every capture off that host, as check's `--block` does: a request or a WebSocket
+to it is stopped before it leaves, so a control that writes to a third party's service (a collaboration room, a database) can
+be captured without writing there. The hosts are part of what a recording is keyed by, so a capture made without them is never
+reused. What a declared state's steps sent to such a host is recorded in its capture (`blocked`: the step, `websocket` or the
+request's resource type, the method and the URL) and printed by convert, for the port to send the same request at the same
+step.
+
 An app that shows its pages only to a signed-in visitor is converted signed in: `convert --auth .migrate/auth.json
 --role <name>` (the auth file `plan` writes and `check` reads; `--role` may be left out when the file names one role)
 signs in once, from the role's storage state or login steps, and `captureEnv` gives every capture that session. The

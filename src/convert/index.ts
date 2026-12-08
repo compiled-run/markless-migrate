@@ -2273,6 +2273,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			if (f.toggles) toggled.set(route, f.toggles);
 			if (f.phoneToggles?.length) phoneToggled.set(route, f.phoneToggles);
 			if (f.states) declaredRead.set(route, f.states);
+			// What a state's steps sent to a host convert was told to block: the port is to send it at the same step.
+			for (const st of f.states ?? []) for (const b of st.blocked ?? []) log(`  ${route}: declared state "${st.name}", step ${b.step}, sent ${b.kind} ${b.method} ${b.url} to a blocked host (stopped; the port sends it there)`);
 			if (f.lists) listsRead.set(route, f.lists);
 			if (f.rows) rowsRead.set(route, f.rows);
 			if (f.switches) switched.set(route, f.switches);
