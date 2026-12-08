@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { trackEmbedSlots } from '../embed/page.ts';
 import { trackCanvasDraws } from './embeds.ts';
 import { SLOTS } from '../embed/providers.ts';
@@ -40,6 +40,8 @@ export interface SideEnv {
 	readonly userAgent?: string;
 	/** Bot walls that answered any of this app's own requests during one route's check: pages, assets, journeys and states. */
 	readonly walls?: WallHit[];
+	/** Every GET this app's pages sent to their own server from script (fetch, XMLHttpRequest) during one route's check, by URL, with the sha256 of its answer: what reuse keys a server answer by (ship-key.ts, stage-reuse.ts). */
+	readonly answered?: Map<string, string>;
 	/** As the front door routes it: a page this app does not serve yet loads from the old app's own origin, exactly as there, with the old side's sign-in. */
 	readonly frontDoor?: { readonly old: string; readonly serves: (path: string) => boolean; readonly storageState?: StorageState; readonly signIn?: () => Promise<StorageState> };
 	/** The route check this load belongs to, closed when the check passes its deadline. */
@@ -432,6 +434,19 @@ export async function openPage(browser: Browser, env: SideEnv, viewport: Viewpor
 			};
 			if (status >= 400 && document) response.text().then(look, () => look(''));
 			else look('');
+		});
+	}
+	if (env.answered) {
+		const answered = env.answered;
+		context.on('response', (response) => {
+			const request = response.request();
+			// A redirect's own answer has no body; the request it leads to is answered on its own. An answer whose body cannot be read is not keyed: the reuse audit covers it.
+			if (request.method() !== 'GET' || !['fetch', 'xhr'].includes(request.resourceType()) || response.status() >= 300 && response.status() < 400 || !sameApp(new URL(response.url()), env.origin)) return;
+			const url = new URL(response.url());
+			response.body().then(
+				(body) => void answered.set(`${url.pathname}${url.search}`, `${response.status()} ${createHash('sha256').update(body).digest('base64url')}`),
+				() => {},
+			);
 		});
 	}
 	const recorded = [...(env.replay?.responses ?? []), ...(env.replay?.shared?.responses ?? [])].filter((r) => r.side === 'browser');
