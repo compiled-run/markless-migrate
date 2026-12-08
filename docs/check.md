@@ -5,7 +5,10 @@ How `check` compares an old route with its port, in full. Back to the [overview]
 ## What check compares
 
 Every page loads frozen: `Date` and `Date.now` start at a fixed instant and move only when a timer
-fires (to the time it was due), `performance.timeOrigin` is that instant, `Math.random`,
+fires (to the time it was due), and timers run in the order they fall due on that clock, so a busy main thread does not
+change what a page reads: when a timeout or interval fires, every timer then waiting that is due before it on the page's
+clock runs first, in that order (a debounced save set after a longer timeout reads its own due time, not the longer one's,
+however late the browser reaches it), `performance.timeOrigin` is that instant, `Math.random`,
 `crypto.getRandomValues` and `crypto.randomUUID` are seeded (all but the names Playwright gives the sockets it routes,
 which would otherwise be the same in two pages open at once and cross their traffic), the timezone and locale are fixed
 (UTC and en-US unless `--timezone`/`--locale`), a capture first waits (at most 3 s) for what the page
