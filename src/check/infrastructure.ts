@@ -132,6 +132,16 @@ export class Scope {
 	/** When each frame last committed a navigation. */
 	private readonly navigated = new WeakMap<Frame, number>();
 	failed = 0;
+	/** The first error the checker hit answering one of the route's requests, outside the check's own steps (nothing awaits a route handler). */
+	error: Error | undefined;
+	private faulted?: (error: Error) => void;
+	/** Settles with the first `fault`: the route check stops there, and the shard goes on with its other routes. */
+	readonly broken = new Promise<Error>((done) => (this.faulted = done));
+	fault(error: Error): void {
+		if (this.error) return;
+		this.error = error;
+		this.faulted!(error);
+	}
 	track(context: BrowserContext): void {
 		if (this.closed) {
 			void context.close().catch(() => {});
