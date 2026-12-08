@@ -144,7 +144,7 @@ export interface RouteContext {
 	/** Writes are sent on a side: forced states and journeys run one after the other. */
 	readonly writes: { readonly old: { readonly sendWrites?: boolean }; readonly new: { readonly sendWrites?: boolean } };
 	readonly oldRouting?: OldRouting;
-	readonly stages: { readonly probes: boolean; readonly controls?: { readonly webkit: boolean }; readonly busyCpu: boolean; readonly motion?: MotionOptions; readonly responsiveness: boolean; readonly embeds: boolean; readonly behaviours?: boolean; readonly media?: boolean; readonly touch?: boolean; readonly shortcuts?: boolean; readonly longPress?: boolean; readonly reentry?: boolean; readonly layerDrag?: boolean; /** The behaviour stages again in these engines; `notRun` says why none can run on this route. */ readonly engines?: { readonly names: readonly Engine[]; readonly notRun?: string }; /** The plan's routes: a page the original serves that it does not list is red. */ readonly inventory?: InventoryRoutes; /** The old side's loads and journeys come from this original's dataset: timing is judged from fresh paired rounds alone. */ readonly original?: { readonly originalId: string; readonly conditionsId: string } };
+	readonly stages: { readonly probes: boolean; readonly controls?: { readonly webkit: boolean }; readonly busyCpu: boolean; readonly motion?: MotionOptions; readonly responsiveness: boolean; readonly embeds: boolean; readonly behaviours?: boolean; readonly media?: boolean; readonly touch?: boolean; readonly shortcuts?: boolean; readonly longPress?: boolean; readonly reentry?: boolean; readonly layerDrag?: boolean; /** The behaviour stages again in these engines; `notRun` says why none can run on this route. */ readonly engines?: { readonly names: readonly Engine[]; readonly notRun?: string }; /** This run is that engine's own pass (`check --engine-pass`): each route's behaviour stages in it alone, nothing of Chromium's. */ readonly enginePass?: Engine; /** The plan's routes: a page the original serves that it does not list is red. */ readonly inventory?: InventoryRoutes; /** The old side's loads and journeys come from this original's dataset: timing is judged from fresh paired rounds alone. */ readonly original?: { readonly originalId: string; readonly conditionsId: string } };
 	/** Live: names the part of the check running, for the report's step times and a stopped route's message. */
 	readonly span?: <T>(part: string, work: () => Promise<T>) => Promise<T>;
 	/** The result as far as the check has got: what a route stopped at its deadline still reports. */
@@ -233,8 +233,9 @@ export async function roleCheck(o: Observe, ctx: RouteContext): Promise<RouteRes
 		gate.push(...decided.failures);
 	}
 	try {
-		const checked = ctx.light ? await lightCheck(o, ctx) : await routeCheck(o, ctx);
-		const links = shellRoute(route, ctx.oldRouting) ? await o('hashLinks', {}) : [];
+		const checked = ctx.stages.enginePass ? await enginePassCheck(o, ctx) : ctx.light ? await lightCheck(o, ctx) : await routeCheck(o, ctx);
+		// The old app's hash links are Chromium's to compare: an engine's own pass checks its behaviour stages alone.
+		const links = shellRoute(route, ctx.oldRouting) && !ctx.stages.enginePass ? await o('hashLinks', {}) : [];
 		const result = links.length ? withFailures(checked, [...checked.failures, ...links]) : checked;
 		// A wall that started part way through (an asset, a journey's post, a forced state) stops the route like one at the door.
 		const hits = await o('walls', {});
@@ -283,6 +284,24 @@ export async function routeCheck(o: Observe, ctx: RouteContext): Promise<RouteRe
 	const checked = ctx.stages.embeds && embedded ? await span(ctx, 'embeds', () => embedsCheck(o, timed)) : timed;
 	const located = await locateCheck(o, await unlistedCheck(o, ctx, olds, await behavioursCheck(o, ctx, await mediaCheck(o, ctx, olds, checked, viewports))));
 	return oldA.http.status < 400 && (next.http.status === 404 || next.http.status === 410) ? { ...located, notPorted: true } : located;
+}
+
+/**
+ * One engine's own pass over a route (`check --engine-pass <engine>`), a unit of work with its own time limit beside Chromium's
+ * check of it: the page loaded as Chromium's check loads it (every width for a template group's representative, the first for
+ * its lighter members), then the behaviour stages that check would run in that engine, and nothing else. Its rows name the
+ * engine; the merge folds them into the route's result (`foldEngine`), leaving out a row Chromium reports word for word.
+ */
+export async function enginePassCheck(o: Observe, ctx: RouteContext): Promise<RouteResult> {
+	const { route, viewports } = ctx;
+	ctx.total?.(2);
+	const { olds, next } = await span(ctx, ctx.light ? 'load one viewport' : 'load both sides', () => o('load', { light: ctx.light }));
+	const broken = brokenOld(route, olds);
+	if (broken) return broken;
+	const owner = storageOwner(olds.flatMap((x) => Object.values(x.pages)), Object.values(next.pages));
+	const empty = reach(ctx, partialResult(route, [], []));
+	const engined = await enginesCheck(o, ctx, empty, { drawing: drawsOn(olds[0]!, viewports[0]!), full: !ctx.light }, owner);
+	return locateCheck(o, engined);
 }
 
 /** One viewport's http, rendered, seo, assets, css, a11y, i18n, network, weight and behaviour checks: what a page gets when its template group's representative carries visual, responsiveness and motion. Every page's own controls are used and compared, whatever its template: two pages alike in layout can hold different widgets. */

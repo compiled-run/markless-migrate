@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Browser, BrowserContext, Page } from 'playwright';
+import type { Browser, BrowserContext, Page, Request } from 'playwright';
 import { openPage } from '../check/browser.ts';
 import { finishAnimations } from '../check/capture.ts';
 import type { DrawingJourney, Point } from '../check/drawing-compare.ts';
@@ -11,7 +11,7 @@ import { loadPage } from '../check/infrastructure.ts';
 import { describeStep } from '../check/journeys-compare.ts';
 import { locate, perform, type Step, type Target } from '../check/journeys.ts';
 import { VIEWPORTS, type Viewport } from '../check/types.ts';
-import { captureEnv } from './capture-env.ts';
+import { captureEnv, namedBlocks } from './capture-env.ts';
 import { insideOf, markLoaded } from './inside.ts';
 import { movedSteps, pointerValues, rightClicks, type MovedRightClick, type PointerValue } from './pointer-values.ts';
 import { documentWords, newWords } from './reached-words.ts';
@@ -65,8 +65,20 @@ export interface DeclaredVariant {
 }
 
 /** One declared state as the old page showed it after its steps, against the page as it loaded (or the state it continues from). */
+/** A request a declared state's step sent to a host `convert --block` named: stopped before it left, recorded for the port to make. */
+export interface BlockedRequest {
+	/** Which of the state's own steps sent it, from 1. */
+	readonly step: number;
+	/** `websocket`, or the request's resource type (`fetch`, `xhr`, `script`...). */
+	readonly kind: string;
+	readonly method: string;
+	readonly url: string;
+}
+
 export interface CapturedState {
 	readonly name: string;
+	/** What its steps sent to hosts `convert --block` named, in the order sent. */
+	readonly blocked?: readonly BlockedRequest[];
 	/** Elements whose attributes, text or children differ: `off` as loaded, `on` in the state. */
 	readonly dependents: readonly Dependent[];
 	/** What the state added at the end of the body (a dialog portaled there), in order. */
@@ -212,8 +224,9 @@ export const statesOn = (states: readonly DeclaredState[], route: string): Decla
 const describe = (step: DeclaredStep | MovedRightClick) => ('by' in step ? `${describeStep({ action: 'rightclick', target: step.target })}, ${step.by.x}, ${step.by.y} from its centre` : step.action === 'drag' ? `drag from (${step.from.x}, ${step.from.y}) to (${step.to.x}, ${step.to.y})` : atPoint(step) ? `right-click at (${step.at.x}, ${step.at.y})` : describeStep(step));
 
 /** Replays steps in order; a step that fails throws, naming what they reach (`label`) and the step. */
-export async function replaySteps(page: Page, label: string, steps: readonly (DeclaredStep | MovedRightClick)[]): Promise<void> {
+export async function replaySteps(page: Page, label: string, steps: readonly (DeclaredStep | MovedRightClick)[], onStep?: (step: number) => void): Promise<void> {
 	for (const [i, step] of steps.entries()) {
+		onStep?.(i + 1);
 		const failed = await replay(page, step).then(() => undefined, (error: Error) => error.message.split('\n')[0]!);
 		if (failed) throw new Error(`${label}: step ${i + 1} (${describe(step)}) failed: ${failed}`);
 	}
@@ -470,7 +483,7 @@ async function keptInBrowser(page: Page, url: string, dependents: readonly Depen
 }
 
 // The declarations are part of the key: a state declared anew is captured anew.
-const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:12:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
+const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:13:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
 
 /** The viewport a declared state is replayed at. */
 export const viewportOf = (state: Pick<DeclaredState, 'viewport'>): Viewport => VIEWPORTS.find((v) => v.name === state.viewport) ?? VIEWPORTS.find((v) => !v.isMobile)!;
@@ -554,7 +567,7 @@ async function checkStoredIn(browser: Browser, origin: string, route: string, st
 /** One declared state replayed with the given steps on a fresh load of the route, against the page as loaded (or the state it continues from); the class and id words it reached go into `reached`. */
 async function captureState(browser: Browser, origin: string, route: string, state: DeclaredState, declared: readonly DeclaredState[], steps: readonly (DeclaredStep | MovedRightClick)[], reached: Set<string>, refining = false, probes?: Map<string, Probe>): Promise<CapturedState> {
 	const viewport = viewportOf(state);
-	const { context, page } = await openPage(browser, captureEnv(origin), viewport);
+	const { context, page, log } = await openPage(browser, captureEnv(origin), viewport);
 	try {
 		await loadWithout(context, state);
 		await loadPage(page, new URL(route, origin).href);
@@ -578,7 +591,28 @@ async function captureState(browser: Browser, origin: string, route: string, sta
 		const base = await snapshot(page);
 		await keepLoaded(page);
 		await page.evaluate(() => void ((window as unknown as { __mmBodyKids: Element[] }).__mmBodyKids = [...document.body.children]));
-		await replaySteps(page, `declared state "${state.name}"`, steps);
+		// What its steps sent to a host convert was told to block: stopped, and recorded with the step that sent it, for the port to send.
+		const blocked: BlockedRequest[] = [];
+		const named = namedBlocks();
+		let step = 0;
+		const sent = (kind: string, method: string, url: string) => {
+			if (step && named(new URL(url).hostname)) blocked.push({ step, kind, method, url });
+		};
+		const onRequest = (request: Request) => sent(request.resourceType(), request.method(), request.url());
+		context.on('request', onRequest);
+		// A socket never reaches the request route: the page's log lists those to blocked hosts, read as each step starts.
+		let socketsSeen = log.blockedSockets.length;
+		const socketsUpTo = () => {
+			for (const url of log.blockedSockets.slice(socketsSeen)) sent('websocket', 'GET', url);
+			socketsSeen = log.blockedSockets.length;
+		};
+		await replaySteps(page, `declared state "${state.name}"`, steps, (i) => {
+			socketsUpTo();
+			step = i;
+		});
+		await page.waitForTimeout(150);
+		socketsUpTo();
+		context.off('request', onRequest);
 		const now = await snapshot(page);
 		const found = await dependentsOf(page, [], base, [now], base);
 		const [on, off, sigs, inside] = await Promise.all([dependentMarkup(page, found), dependentMarkup(page, found, true), loadedSigs(page, found.map((f) => f.index)), after ? insideOf(page, (indexes) => indexes.map((i) => (window as unknown as { __mmAll: Element[] }).__mmAll[i]!), found.map((f) => f.index)) : []]);
@@ -596,7 +630,7 @@ async function captureState(browser: Browser, origin: string, route: string, sta
 		if (probes) probes.set(state.name, { viewport: viewport.name, store: kept.stored ?? (await storedAfterReload(page, url)), ...(kept.changed && kept.fresh ? { changed: kept.changed, fresh: kept.fresh } : {}), ...(kept.back !== undefined ? { back: kept.back } : {}), restored });
 		const saved = restored.length === dependents.length && (removed.length ? Boolean(removedKept) : restored.length > 0);
 		const partly = restored.length > 0 && !saved;
-		return { name: state.name, dependents, layers, ...(removed.length ? { removed } : {}), ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}), ...(state.variant ? { variant: state.variant } : {}), ...(saved ? { saved: true as const } : {}), ...(partly ? { savedDependents: restored } : {}), ...(storedIn ? { storedIn } : {}) };
+		return { name: state.name, dependents, layers, ...(removed.length ? { removed } : {}), ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}), ...(state.variant ? { variant: state.variant } : {}), ...(saved ? { saved: true as const } : {}), ...(partly ? { savedDependents: restored } : {}), ...(storedIn ? { storedIn } : {}), ...(blocked.length ? { blocked } : {}) };
 	} finally {
 		await context.close().catch(() => {});
 	}

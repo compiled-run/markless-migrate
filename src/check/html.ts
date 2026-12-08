@@ -69,7 +69,7 @@ function timings(r: RouteResult): string {
 	const failing = t.controls.filter((c) => c.speeds.some((x) => !x.ok)).length;
 	const rows = t.controls
 		.flatMap((c) =>
-			c.speeds.map((x) => `<tr${x.ok ? '' : ' class="differs"'}><td>${esc(c.control)} <small>${esc(c.kind)}</small></td><td>${x.speed === 'throttled' ? `${t.cpu}x CPU, mobile` : 'desktop'}</td><td>${x.old.map(sample).join('<br>')}</td><td>${x.new.map(sample).join('<br>')}</td><td>${x.spread ? `old ±${x.spread.old} ms, new ±${x.spread.new} ms` : 'one run'}</td><td>${esc([...x.problems, ...(x.note ? [x.note] : []), ...(x.cause ? [`likely cause: ${x.cause}`] : [])].join('; '))}</td></tr>`),
+			c.speeds.map((x) => `<tr${x.ok ? '' : ' class="differs"'}><td>${esc(c.control)} <small>${esc(c.kind)}</small></td><td>${x.speed === 'throttled' ? `${t.cpu}x CPU, mobile${t.rate ? ` (${t.rate}x applied for benchmarkIndex ${t.benchmarkIndex})` : ''}` : 'desktop'}</td><td>${x.old.map(sample).join('<br>')}</td><td>${x.new.map(sample).join('<br>')}</td><td>${x.spread ? `old ±${x.spread.old} ms, new ±${x.spread.new} ms` : 'one run'}</td><td>${esc([...x.problems, ...(x.note ? [x.note] : []), ...(x.noisy ? [x.noisy] : []), ...(x.cause ? [`likely cause: ${x.cause}`] : [])].join('; '))}</td></tr>`),
 		)
 		.join('');
 	const left = t.notMeasured.length ? `<p>Not timed:</p>${list(t.notMeasured.map((n) => `${n.control}: ${n.reason}`), 'skipped')}` : '';

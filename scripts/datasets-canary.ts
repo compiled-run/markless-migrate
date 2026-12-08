@@ -75,7 +75,7 @@ if (command === 'produce') {
 	const routes = b0!.manifest.routes;
 	if ([b1, h0, h1].some((d) => JSON.stringify(d!.manifest.routes) !== JSON.stringify(routes))) throw new Error('the four canaries hold other routes');
 	const datasets = { base: [b0!, b1!], head: [h0!, h1!] };
-	const result = canaryModule.canary(TABLES.filter((t) => t !== 'layout_survey'), (side, run, table) => new Map(routes.flatMap((r) => datasets[side][run]!.rows(table as Table, r).map((row) => [row.key, row.value] as const))));
+	const result = canaryModule.canary(TABLES.filter((t) => t !== 'layout_survey'), (side, run, table) => new Map(routes.flatMap((r) => (datasets[side][run]!.holds(table as Table, r) ? datasets[side][run]!.rows(table as Table, r) : []).map((row) => [row.key, row.value] as const))));
 	const text = `${JSON.stringify(result, null, '\t')}\n`;
 	if (values.out) await writeFile(resolve(values.out), text);
 	process.stdout.write(text);

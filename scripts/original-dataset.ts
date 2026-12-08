@@ -2,33 +2,72 @@
 // The original's dataset as release assets of the original's own release (original-<site>-<originalId12>):
 //   node scripts/original-dataset.ts upload <dir> --tag <tag>
 //       one asset per route bucket (its tables and blobs), one for the site-wide tables, then the manifest last: the commit point
-//   node scripts/original-dataset.ts download --tag <tag> --targets <file> --out <dir> [--name <dataset>]
-//       the manifest, the site-wide tables and the buckets of the targets' routes only, from the dataset holding most of them
-//       and each later one holding routes it lacks, read as one; none written when no dataset holds any
+//   node scripts/original-dataset.ts download --tag <tag> --targets <file> --out <dir> [--name <dataset>] [--shard <i>/<n>]
+//       the recording of the targets' routes (or of a producer shard's routes among them) at this checker's producer versions:
+//       of every dataset of one set of conditions that holds a table of them at its version, newest first, the manifest, the
+//       site-wide tables and those routes' buckets, read as one (merge.ts: each route's table from the dataset compose.ts
+//       chooses); none written when no dataset holds any
+//   node scripts/original-dataset.ts held --tag <tag> --out <routes.json>
+//       the routes whose journeys a check reads from the recording, from the manifests alone
+//   node scripts/original-dataset.ts stale --tag <tag> --targets <file> --out <routes.json>
+//       the targets' routes a production against the recording has work on, and how many (recording-refresh.yml)
 //   node scripts/original-dataset.ts name <dir>
-//       the dataset's asset prefix: dataset-<producer versions>-<conditions>
+//       the dataset's asset prefix: dataset-<tables and their versions>-<conditions>-<routes>
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { digest } from '../src/data/codec.ts';
-import { bucketOf, OPTIONAL_TABLES, SITE_TABLES, TABLES, type Manifest } from '../src/data/original/dataset.ts';
+import { choose, entryOf } from '../src/data/original/compose.ts';
+import { bucketOf, SITE_TABLES, TABLES, type Manifest } from '../src/data/original/dataset.ts';
 import { readLock } from '../src/data/original/lock.ts';
 import { mergeDatasets } from '../src/data/original/merge.ts';
-import { blobsDir, tableFile } from '../src/data/original/store.ts';
+import { shardRoutes } from '../src/data/original/run-produce.ts';
+import { blobsDir, tableFile, type ProducerVersions } from '../src/data/original/store.ts';
 
 const [command, ...args] = process.argv.slice(2);
-const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { tag: { type: 'string' }, targets: { type: 'string' }, out: { type: 'string' }, name: { type: 'string' }, repo: { type: 'string' } } });
+const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { tag: { type: 'string' }, targets: { type: 'string' }, out: { type: 'string' }, name: { type: 'string' }, repo: { type: 'string' }, shard: { type: 'string' } } });
 const repo = values.repo ?? process.env.GITHUB_REPOSITORY;
 const gh = (...a: string[]) => execFileSync('gh', [...a, ...(repo ? ['-R', repo] : [])], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 
-/** The producer versions a dataset's name starts with: those of every table a dataset must hold. */
-const required = (version: (t: (typeof TABLES)[number]) => number | undefined) => digest(TABLES.filter((t) => !OPTIONAL_TABLES.has(t)).map(version)).slice(0, 8);
-/** The optional tables a dataset holds, with their versions, as a last part of its name (none for a dataset holding none). */
-const optional = (manifest: Manifest) => TABLES.filter((t) => OPTIONAL_TABLES.has(t) && manifest.tables[t]).map((t) => [t, manifest.tables[t].producerVersion]);
-/** A dataset's assets are named by the producer versions it holds, the conditions it was produced under and its routes. */
-export const datasetName = (manifest: Manifest): string => `dataset-${required((t) => manifest.tables[t].producerVersion)}-${manifest.conditionsId.slice(0, 12)}-${digest([...manifest.routes].sort()).slice(0, 8)}${optional(manifest).length ? `-${digest(optional(manifest)).slice(0, 8)}` : ''}`;
+/** A dataset's assets are named by the tables it holds at their producer versions, the conditions it was produced under and its routes. */
+export const datasetName = (manifest: Manifest): string => `dataset-${digest(TABLES.filter((t) => manifest.tables[t]).map((t) => [t, manifest.tables[t]!.producerVersion])).slice(0, 8)}-${manifest.conditionsId.slice(0, 12)}-${digest([...manifest.routes].sort()).slice(0, 8)}`;
+
+/** Every dataset's manifest in the release, by asset prefix. */
+function manifestsIn(tag: string, stage: string): { readonly name: string; readonly manifest: Manifest }[] {
+	mkdirSync(stage, { recursive: true });
+	const names = gh('release', 'view', tag, '--json', 'assets', '--jq', '.assets[].name').split('\n').filter((n) => /^dataset-.+-manifest\.json$/.test(n)).map((n) => n.replace(/-manifest\.json$/, ''));
+	return names.map((name) => {
+		gh('release', 'download', tag, '-p', `${name}-manifest.json`, '-D', stage, '--clobber');
+		return { name, manifest: JSON.parse(readFileSync(join(stage, `${name}-manifest.json`), 'utf8')) as Manifest };
+	});
+}
+
+/**
+ * The datasets a recording of `routes` reads, newest first: those of the conditions held by the dataset holding a current table of
+ * most of the routes, each holding a table of some route at this checker's version.
+ */
+function recordingOf(all: readonly { readonly name: string; readonly manifest: Manifest }[], routes: readonly string[], versions: ProducerVersions) {
+	const current = (m: Manifest, route: string) => {
+		const entry = entryOf(m, route);
+		return Boolean(entry && TABLES.some((t) => entry.rows[t] !== undefined && m.tables[t]?.producerVersion === versions[t].version));
+	};
+	const holding = all.map((c) => ({ ...c, holds: routes.filter((r) => current(c.manifest, r)).length })).filter((c) => c.holds > 0);
+	const best = [...holding].sort((a, b) => b.holds - a.holds)[0];
+	if (!best) return [];
+	const newest = holding.filter((c) => c.manifest.conditionsId === best.manifest.conditionsId).sort((a, b) => (a.manifest.producedAt < b.manifest.producedAt ? 1 : a.manifest.producedAt > b.manifest.producedAt ? -1 : 0));
+	// A dataset holding no route's table at this version that a newer one does not hold already is not downloaded.
+	const covered = new Set<string>();
+	return newest.filter((c) => {
+		const adds = routes.flatMap((r) => {
+			const entry = entryOf(c.manifest, r);
+			return TABLES.filter((t) => entry?.rows[t] !== undefined && c.manifest.tables[t]?.producerVersion === versions[t].version).map((t) => `${t}\u0000${r}`);
+		}).filter((k) => !covered.has(k));
+		for (const k of adds) covered.add(k);
+		return adds.length > 0;
+	});
+}
 const pad = (b: number) => String(b).padStart(2, '0');
 
 function pack(dir: string, files: readonly string[], to: string): void {
@@ -73,55 +112,55 @@ if (command === 'name') {
 	rmSync(stage, { recursive: true, force: true });
 	process.stdout.write(`published ${name} to ${values.tag}: ${assets.length} assets and its manifest\n`);
 } else if (command === 'held') {
-	// Every route a dataset of this checker's producer versions holds, from the manifests alone: what a check reads, not observes.
+	// The routes whose journeys a check reads from the recording, from the manifests alone: what a check reads, not observes.
+	// Without the rows at hand a digest is taken as named, so a route counted here can still be observed live, never the reverse.
 	if (!values.tag || !values.out) throw new Error('held --tag <the original release> --out <routes.json>');
 	const lock = await readLock();
-	// Named as download picks them: by the required tables' versions, an optional table older or missing.
-	const wanted = required((t) => lock.producers[t].version);
 	const stage = join(tmpdir(), `original-held-${process.pid}`);
-	mkdirSync(stage, { recursive: true });
-	const names = gh('release', 'view', values.tag, '--json', 'assets', '--jq', '.assets[].name').split('\n').filter((n) => n.startsWith(`dataset-${wanted}-`) && n.endsWith('-manifest.json'));
-	const routes = new Set<string>();
-	for (const n of names) {
-		gh('release', 'download', values.tag, '-p', n, '-D', stage, '--clobber');
-		for (const r of (JSON.parse(readFileSync(join(stage, n), 'utf8')) as Manifest).routes) routes.add(r);
-	}
+	const all = manifestsIn(values.tag, stage);
+	const every = [...new Set(all.flatMap((c) => c.manifest.routes))];
+	const chosen = recordingOf(all, every, lock.producers);
+	const routes = every.filter((r) => choose(chosen.map((c) => c.manifest), r, lock.producers).has('journeys'));
 	rmSync(stage, { recursive: true, force: true });
-	writeFileSync(resolve(values.out), `${JSON.stringify({ routes: [...routes] })}\n`);
-	process.stdout.write(`${routes.size} routes held by ${names.length} dataset(s) of producer versions ${wanted} in ${values.tag}\n`);
+	writeFileSync(resolve(values.out), `${JSON.stringify({ routes })}\n`);
+	process.stdout.write(`${routes.length} routes' journeys held at this checker's producer versions by ${chosen.map((c) => c.name).join(' + ') || 'no dataset'} in ${values.tag}\n`);
+} else if (command === 'stale') {
+	// The routes of the targets a production against the recording has work on, from the manifests alone: those missing a table
+	// at this checker's producer versions, and every route when the layout survey moved (the producer then compares each route's
+	// layout owners and explores again only where they changed). Writes them as a targets file; prints how many.
+	if (!values.tag || !values.targets || !values.out) throw new Error('stale --tag <the original release> --targets <file> --out <routes.json>');
+	const lock = await readLock();
+	const stage = join(tmpdir(), `original-stale-${process.pid}`);
+	const routes = (JSON.parse(readFileSync(resolve(values.targets), 'utf8')) as { routes: string[] }).routes;
+	const chosen = recordingOf(manifestsIn(values.tag, stage), routes, lock.producers).map((c) => c.manifest);
+	rmSync(stage, { recursive: true, force: true });
+	const surveyed = chosen.some((m) => m.tables.layout_survey?.producerVersion === lock.producers.layout_survey.version);
+	const tables = TABLES.filter((t) => !SITE_TABLES.has(t));
+	const lacking = new Map<string, readonly string[]>(routes.map((r) => {
+		const held = choose(chosen, r, lock.producers);
+		return [r, tables.filter((t) => !held.has(t))];
+	}));
+	const stale = routes.filter((r) => !surveyed || lacking.get(r)!.length);
+	writeFileSync(resolve(values.out), `${JSON.stringify({ routes: stale })}\n`);
+	const per = tables.map((t) => `${t} ${routes.filter((r) => lacking.get(r)!.includes(t)).length}`);
+	process.stderr.write(`${stale.length} of ${routes.length} routes have work${surveyed ? '' : ' (the layout survey moved: each route compares its layout owners)'}; routes lacking each table: ${per.join(', ')}\n`);
+	process.stdout.write(`${stale.length}\n`);
 } else if (command === 'download') {
-	if (!values.tag || !values.targets || !values.out) throw new Error('download --tag <the original release> --targets <file> --out <dir> [--name <dataset>]');
+	if (!values.tag || !values.targets || !values.out) throw new Error('download --tag <the original release> --targets <file> --out <dir> [--name <dataset>] [--shard <i>/<n>]');
 	const lock = await readLock();
 	const out = resolve(values.out);
 	mkdirSync(out, { recursive: true });
-	const names = gh('release', 'view', values.tag, '--json', 'assets', '--jq', '.assets[].name').split('\n').filter((n) => /^dataset-.+-manifest\.json$/.test(n)).map((n) => n.replace(/-manifest\.json$/, ''));
-	const wanted = required((t) => lock.producers[t].version);
-	const candidates = values.name ? names.filter((n) => n === values.name) : names.filter((n) => n.startsWith(`dataset-${wanted}-`));
-	const routes = (JSON.parse(readFileSync(resolve(values.targets), 'utf8')) as { routes: string[] }).routes;
+	const shard = values.shard ? /^(\d+)\/(\d+)$/.exec(values.shard) : undefined;
+	if (values.shard && !shard) throw new Error('--shard is <index>/<count>, from 0');
+	const targets = (JSON.parse(readFileSync(resolve(values.targets), 'utf8')) as { routes: string[] }).routes;
+	const routes = shard ? shardRoutes(targets, { index: Number(shard[1]), count: Number(shard[2]) }) : targets;
 	const manifests = join(out, '.manifests');
-	mkdirSync(manifests, { recursive: true });
-	// The datasets of this checker's producer versions and one set of conditions that hold the routes asked for: the one holding
-	// most first, then each that holds routes the ones before lack (a later production of the routes a check found missing).
-	const all = candidates.map((name) => {
-		gh('release', 'download', values.tag!, '-p', `${name}-manifest.json`, '-D', manifests, '--clobber');
-		return { name, manifest: JSON.parse(readFileSync(join(manifests, `${name}-manifest.json`), 'utf8')) as Manifest };
-	});
-	const holds = (m: Manifest, among: ReadonlySet<string>) => m.routes.filter((r) => among.has(r)).length;
-	// Of datasets holding as many routes, the one holding more optional tables at this checker's versions: fewer stages observed live.
-	const current = (m: Manifest) => TABLES.filter((t) => OPTIONAL_TABLES.has(t) && m.tables[t]?.producerVersion === lock.producers[t].version).length;
-	const asked = new Set(routes);
-	const best = all.filter((c) => holds(c.manifest, asked) > 0).sort((a, b) => holds(b.manifest, asked) - holds(a.manifest, asked) || current(b.manifest) - current(a.manifest) || a.manifest.routes.length - b.manifest.routes.length)[0];
-	if (!best) {
+	const all = manifestsIn(values.tag, manifests).filter((c) => !values.name || c.name === values.name);
+	const chosen = recordingOf(all, routes, lock.producers);
+	if (!chosen.length) {
 		rmSync(manifests, { recursive: true, force: true });
-		process.stdout.write(`${values.tag} holds no dataset of this checker's producer versions (${wanted}) with any of the ${routes.length} routes asked for; it holds ${names.join(', ') || 'none'}\n`);
+		process.stdout.write(`${values.tag} holds no table of any of the ${routes.length} routes asked for at this checker's producer versions; it holds ${all.map((c) => c.name).join(', ') || 'none'}\n`);
 		process.exit(0);
-	}
-	const chosen = [best];
-	const left = new Set(routes.filter((r) => !best.manifest.routes.includes(r)));
-	for (const c of all.filter((c) => c !== best && c.manifest.conditionsId === best.manifest.conditionsId).sort((a, b) => holds(b.manifest, left) - holds(a.manifest, left))) {
-		if (!holds(c.manifest, left)) continue;
-		chosen.push(c);
-		for (const r of c.manifest.routes) left.delete(r);
 	}
 	const stage = join(out, '.download');
 	const dirs: string[] = [];
@@ -131,7 +170,7 @@ if (command === 'name') {
 		mkdirSync(parts, { recursive: true });
 		execFileSync('cp', [join(manifests, `${name}-manifest.json`), join(dir, 'manifest.json')]);
 		const held = new Set(TABLES.flatMap((t) => manifest.tables[t]?.buckets ?? []));
-		const buckets = [...new Set(routes.filter((r) => manifest.routes.includes(r)).map(bucketOf))].filter((b) => held.has(b));
+		const buckets = [...new Set(routes.filter((r) => entryOf(manifest, r)).map(bucketOf))].filter((b) => held.has(b));
 		for (const p of [...buckets.map((b) => `${name}-bucket-${pad(b)}.tar.zst`), `${name}-site.tar.zst`]) {
 			try {
 				gh('release', 'download', values.tag, '-p', p, '-D', parts, '--clobber');
@@ -144,10 +183,12 @@ if (command === 'name') {
 		dirs.push(dir);
 	}
 	rmSync(manifests, { recursive: true, force: true });
-	const got = await mergeDatasets(dirs, out, routes);
+	const got = await mergeDatasets(dirs, out, routes, lock.producers);
+	const merged = JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8')) as Manifest;
 	rmSync(stage, { recursive: true, force: true });
-	process.stdout.write(`downloaded ${chosen.map((c) => c.name).join(' + ')}: ${got.length} of the ${routes.length} routes asked for\n`);
+	const per = TABLES.filter((t) => !SITE_TABLES.has(t)).map((t) => `${t} ${got.filter((r) => merged.produced?.[r]?.rows[t] !== undefined).length}`);
+	process.stdout.write(`downloaded ${chosen.map((c) => c.name).join(' + ')}: ${got.length} of the ${routes.length} routes asked for (routes held per table: ${per.join(', ')})\n`);
 } else {
-	process.stderr.write('usage: original-dataset.ts upload <dir> --tag <tag> | held --tag <tag> --out <routes.json> | download --tag <tag> --targets <file> --out <dir> [--name <dataset>] | name <dir>\n');
+	process.stderr.write('usage: original-dataset.ts upload <dir> --tag <tag> | held --tag <tag> --out <routes.json> | stale --tag <tag> --targets <file> --out <routes.json> | download --tag <tag> --targets <file> --out <dir> [--name <dataset>] [--shard <i>/<n>] | name <dir>\n');
 	process.exit(2);
 }
