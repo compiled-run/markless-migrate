@@ -38,7 +38,7 @@ case "${1:-}" in
 		cp -R "$from/." "$store/"
 		for list in "$store"/empty-dirs-*; do
 			[ -f "$list" ] || continue
-			(cd "$store" && xargs -0 -r mkdir -p < "$list")
+			(cd "$store" && xargs -0 -r mkdir -p) < "$list"
 			rm "$list"
 		done
 		;;

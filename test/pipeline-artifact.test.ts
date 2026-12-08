@@ -38,7 +38,8 @@ test('take copies capture shards into a store and makes the empty folders each s
 		writeFileSync(join(captured, 'empty-dirs-1'), './reveals/nothing-1\0./choices/nothing-2\0');
 		writeFileSync(join(captured, 'empty-dirs-2'), '');
 		mkdirSync(join(store, 'reveals', 'older'), { recursive: true });
-		execFileSync('bash', [join(ROOT, 'scripts/pipeline-artifact.sh'), 'take', captured, store]);
+		// Given as paths relative to where it runs, as the workflow gives them.
+		execFileSync('bash', [join(ROOT, 'scripts/pipeline-artifact.sh'), 'take', 'captured', 'store'], { cwd: dir });
 		assert.ok(existsSync(join(store, 'reveals', 'found', 'a.json')));
 		assert.ok(existsSync(join(store, 'reveals', 'older')));
 		assert.deepEqual(readdirSync(join(store, 'reveals', 'nothing-1')), []);
