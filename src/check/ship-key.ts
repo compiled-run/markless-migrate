@@ -254,14 +254,14 @@ export async function selectReusable(input: { readonly routes: readonly string[]
 			continue;
 		}
 		const extra = { old: `${was.status} ${sha(was.text)}`, files: named.map((url, i) => `${url} ${hashes[i]}`).join('\n') };
-		const { checker, ...rest } = input.versions;
+		const { checker, options, ...rest } = input.versions;
 		const shipped = shipKey(route, now.text, input.closures, { ...rest, ...extra });
 		if (!shipped.key) {
 			fail(shipped.why!);
 			continue;
 		}
 		served.set(route, shipped.key);
-		const key = reuseKey({ checker: checker ?? '' }, [shipped.key]);
+		const key = reuseKey({ checker: checker ?? '', ...(options ? { options } : {}) }, [shipped.key]);
 		keys.set(route, key);
 		const kept = await readReusable(input.dir, key);
 		const loads = kept ? await loadHashes(kept.network?.new, input.newOrigin, headers) : undefined;
