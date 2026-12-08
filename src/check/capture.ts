@@ -1,6 +1,6 @@
 import { frameworkBuilds } from '../client/builds.ts';
 import { frameworkMarkup, frameworkRuntime, scriptLibraries, sealedBy, thirdPartyEmbeds } from './automatic.ts';
-import type { Browser, Page, Response } from 'playwright';
+import type { Browser, Page, Response, Route } from 'playwright';
 import { decodeImages, readPage } from './collect.ts';
 import { createHash } from 'node:crypto';
 import { captureA11y } from './a11y.ts';
@@ -94,6 +94,47 @@ export function executedBytes(source: string, functions: readonly { ranges: read
 	let total = 0;
 	for (const byte of used) total += byte;
 	return total;
+}
+
+/** In the page: settles once its document is parsed, or once the parser waits on a script from `url` itself. Must stay self-contained. */
+function parsedOrWaitedOn(url: string): Promise<void> {
+	return new Promise((done) => {
+		const waitedOn = () => [...document.scripts].some((s) => s.src === url && !s.async && !s.defer && s.type !== 'module');
+		const observer = new MutationObserver(() => check());
+		const check = () => {
+			if (document.readyState === 'loading' && !waitedOn()) return;
+			observer.disconnect();
+			document.removeEventListener('readystatechange', check);
+			done();
+		};
+		observer.observe(document, { childList: true, subtree: true });
+		document.addEventListener('readystatechange', check);
+		check();
+	});
+}
+
+/**
+ * Holds every script the page's document asks for while that document is still being parsed, until it is parsed; a
+ * script the parser itself waits on goes as soon as the parser reaches it, and a deferred or module script runs after
+ * parsing anyway. An async script otherwise runs wherever the parser happens to be when it arrives: a Next.js page whose
+ * React starts before the parser has run the inline data streamed after it suspends and retries, 2 to 4 kB more code
+ * on some loads and not others, on either side. Held, every load starts its scripts from one state, the document parsed.
+ * Returns the release, for once the page has loaded.
+ */
+export async function holdScriptsWhileParsing(page: Page): Promise<() => Promise<void>> {
+	const ofDocument = (route: Route) => {
+		try {
+			return route.request().resourceType() === 'script' && route.request().frame() === page.mainFrame();
+		} catch {
+			return false; // a worker's request has no frame
+		}
+	};
+	const hold = async (route: Route) => {
+		if (ofDocument(route)) await page.mainFrame().evaluate(parsedOrWaitedOn, route.request().url()).catch(() => {});
+		await route.fallback().catch(() => {});
+	};
+	await page.route('**/*', hold);
+	return () => page.unroute('**/*', hold).catch(() => {});
 }
 
 // After a scroll, until no request has been in flight for a moment: a script lazy loader (IntersectionObserver, a
@@ -259,7 +300,8 @@ export async function capturePage(browser: Browser, env: SideEnv, route: string,
 			if (request.resourceType() === 'stylesheet' && !insideEmbed(request, own)) pending.push(Promise.resolve({ url: toLocal(request.url(), origin), type: 'stylesheet', status: 0, contentType: '', bytes: 0 }));
 		});
 		await page.coverage.startJSCoverage({ resetOnNavigation: false });
-		const navigation = await loadPage(page, new URL(route, origin).href);
+		const release = await holdScriptsWhileParsing(page);
+		const navigation = await loadPage(page, new URL(route, origin).href).finally(release);
 		const html = await servedHtml(page, navigation).catch(() => '');
 		const wall = navigation && detectChallenge({ status: navigation.status(), headers: await navigation.allHeaders(), body: html });
 		if (wall) throw new BlockedError({ status: navigation!.status(), ...wall }, origin);
