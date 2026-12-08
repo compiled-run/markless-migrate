@@ -1,13 +1,12 @@
 name: Recording refresh
 
-# Keeps the original's recording of each recorded site at the checker's producer versions. When a change to main moves a
-# table's version in datasets.lock, the recording would otherwise hold that table at its old version, and every check would
-# observe it live. original.yml produces, against the recording, only what it lacks (the moved table, with what is produced
-# from it, for the routes that have it) and publishes it beside the rest, so the next check reads every table again.
+# Brings the original's recording of each recorded site up to the checker's producer versions. When a change to main moves a
+# table's version in datasets.lock, the recording holds that table at its old version, and every check observes it live until
+# this runs. original.yml produces, against the recording, only what it lacks (the moved table, with what is produced from it,
+# for the routes that have it) and publishes it beside the rest, so the next check reads every table again.
+# It runs only when dispatched by hand, never on a push: a journeys bump costs about 210 runner-hours on shadcn-ui (612 routes),
+# so one refresh is dispatched after several bumps have landed, not one per bump.
 on:
-  push:
-    branches: [main]
-    paths: [datasets.lock]
   workflow_dispatch:
     inputs:
       max-parallel:
