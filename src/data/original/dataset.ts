@@ -10,6 +10,7 @@ export const DATASET_VERSION = 1;
 /** The tables of the original (design §1.2) this version produces. */
 export const TABLES = [
 	'routes', 'served', 'responses', 'loads', 'layout_survey', 'controls', 'journeys', 'replays', 'forced_states',
+	'shortcuts',
 	'control_parity',
 ] as const;
 export type Table = (typeof TABLES)[number];
@@ -20,6 +21,7 @@ export type Table = (typeof TABLES)[number];
  * leaves them out, so a dataset produced before them is still found.
  */
 export const OPTIONAL_TABLES: ReadonlySet<Table> = new Set<Table>([
+	'shortcuts',
 	'control_parity',
 ]);
 
@@ -109,6 +111,9 @@ export type ReplayMode = 'plain' | 'risky' | 'dark' | 'arrival';
 
 /** A forced_states row's key: its own binding, so the other tables' producers do not read it. */
 export const statesKey = (route: string, viewport: string) => `${route}\u0000states\u0000${viewport}`;
+
+/** A shortcuts row's key: its own binding, as forced_states' is, so the other tables' producers do not read it. */
+export const shortcutsKey = (route: string, viewport: string) => `${route}\u0000shortcuts\u0000${viewport}`;
 
 /** A control_parity row's key: its own binding, as forced_states' is, so the other tables' producers do not read it. */
 export const parityKey = (route: string, viewport: string) => `${route}\u0000parity\u0000${viewport}`;

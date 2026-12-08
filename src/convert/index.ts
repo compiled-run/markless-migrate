@@ -17,7 +17,7 @@ import { recordPrefetch } from '../prefetch/record.ts';
 import { decidePrefetch, type PrefetchDecision } from '../prefetch/decide.ts';
 import { routerOptions, routerPrefetchSupport } from './prefetch-config.ts';
 import { atRest } from './at-rest.ts';
-import { captureRouteReveals, incompleteCapture, openDialogAtLoad, captureBaseSubmenus, captureNestedReveals, captureRacComboInputs, captureRacHovers, captureRacSubmenus, captureRadixSubmenus, type Reveal } from './reveal.ts';
+import { capturePhoneDrawerLayers, capturePhoneSwitchLayers, mountsBaseDrawer, captureRouteReveals, incompleteCapture, openDialogAtLoad, captureBaseSubmenus, captureNestedReveals, captureRacComboInputs, captureRacHovers, captureRacSubmenus, captureRadixSubmenus, type Reveal } from './reveal.ts';
 import { captureChoices, copyBinding, markChosenHref, optionsShown, scrollBinding, type Choice } from './choices.ts';
 import { parseFragment, serialize } from 'parse5';
 import { captureDeclaredStates, readDeclaredStates, statesOn, type CapturedState } from './declared-states.ts';
@@ -335,6 +335,8 @@ export interface Prepared {
 	readonly clipboard: Readonly<Record<string, string>>;
 	/** The label a copy control took once it had copied, by the same key. */
 	readonly copyLabels: Readonly<Record<string, string>>;
+	/** Where the text a copy control wrote was shown (`Revealed.from` as `up tag nth`), by the same key: read again on each copy. */
+	readonly copyFrom: Readonly<Record<string, string>>;
 	/** The file each listed download control saved on the old page, by its signature#nth, as JSON ({ name, type, text }). */
 	readonly downloads: Readonly<Record<string, string>>;
 	/** The styles the old page's scripts injected after load, linked after the page so they never block its first paint. */
@@ -550,6 +552,8 @@ let layerChoices: Record<string, Record<string, Choice>> = {};
 let currentClipboard: Record<string, string> = {};
 // The label each copy control took once it had copied, where it changed (a message's Copy reads Copied).
 let currentCopyLabels: Record<string, string> = {};
+// Where the text each copy control wrote was shown, where it was an element's text.
+let currentCopyFrom: Record<string, string> = {};
 let currentDownloads: Record<string, string> = {};
 // Routes with a block that waits for the load event to render (its web font is fetched after the load).
 const lateFontPages = new Set<string>();
@@ -1226,6 +1230,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 			} else if (added.into === 'clipboard') {
 				if (reveal.sig !== undefined) currentClipboard[`${reveal.sig}#${reveal.nth ?? 0}`] = added.html;
 				if (reveal.sig !== undefined && added.label !== undefined) currentCopyLabels[`${reveal.sig}#${reveal.nth ?? 0}`] = added.label;
+				if (reveal.sig !== undefined && added.from) currentCopyFrom[`${reveal.sig}#${reveal.nth ?? 0}`] = `${added.from.up} ${added.from.tag} ${added.from.nth}`;
 			} else if (added.into === 'download') {
 				if (reveal.sig !== undefined) currentDownloads[`${reveal.sig}#${reveal.nth ?? 0}`] = added.html;
 			} else if (added.into === 'replace') {
@@ -1540,6 +1545,7 @@ function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: stri
 	currentLayers = [];
 	currentClipboard = {};
 	currentCopyLabels = {};
+	currentCopyFrom = {};
 	currentDownloads = {};
 	comboboxChips(doc, reveals);
 	const { appends, hides } = resolveReveals(doc, reveals, (what) => dropped.set(`${what}: not writable as an attribute`, (dropped.get(`${what}: not writable as an attribute`) ?? 0) + 1), copies);
@@ -1549,6 +1555,7 @@ function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: stri
 	const layers = currentLayers;
 	const clipboard = currentClipboard;
 	const copyLabels = currentCopyLabels;
+	const copyFrom = currentCopyFrom;
 	const downloads = currentDownloads;
 	cleanDocument(doc, ctx, dropped);
 	// Only the served <html> element's attributes are read: what precedes <head> is parsed, not the whole document.
@@ -1612,7 +1619,7 @@ function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: stri
 	const kids = bodyChildren(doc);
 	const root = pageRoot(kids);
 	const at = kids.indexOf(root);
-	return { resources: resourcePaths(doc, origin), htmlAttrs: attrsOf(html(served)), bodyAttrs: attrsOf(body(doc)), head: tags, root, before: kids.slice(0, at), after: kids.slice(at + 1), appends, layers, siteLayers: [...new Set([...walk(body(doc))].map((el) => pageComponentOf(el, siteComponents)).filter((c) => c?.layers))] as SiteComponent[], clipboard, copyLabels, downloads, late, lateFontPaths, bodyCss, ...(copies ? { phone: copies } : {}) };
+	return { resources: resourcePaths(doc, origin), htmlAttrs: attrsOf(html(served)), bodyAttrs: attrsOf(body(doc)), head: tags, root, before: kids.slice(0, at), after: kids.slice(at + 1), appends, layers, siteLayers: [...new Set([...walk(body(doc))].map((el) => pageComponentOf(el, siteComponents)).filter((c) => c?.layers))] as SiteComponent[], clipboard, copyLabels, copyFrom, downloads, late, lateFontPaths, bodyCss, ...(copies ? { phone: copies } : {}) };
 }
 
 const markupOf = (p: Prepared): string[] => [...p.appends.values(), ...p.layers.flatMap((l) => [l.markup, l.shell, l.fill])];
@@ -1707,13 +1714,6 @@ export const ROUTES: Readonly<Record<string, { readonly tags: readonly number[];
  * the way `check` loads it), without the old framework's runtime, as `.tsrx`; the head per route; shared regions as
  * components; the old browser behaviour of known parts bound to Markless handlers; and every resource copied byte for byte.
  */
-/** Whether the app's installed Markless has `storage()` cells (0.16 and later). */
-async function hasStorageCells(app: string): Promise<boolean> {
-	const text = await readFile(join(app, 'node_modules', '@markless', 'core', 'package.json'), 'utf8').catch(() => undefined);
-	const [major = 0, minor = 0] = ((text && (JSON.parse(text) as { version?: string }).version) || '0.0').split('.').map(Number);
-	return major > 0 || minor >= 16;
-}
-
 export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const log = options.log ?? (() => {});
 	const width = Math.max(1, options.concurrency ?? 4);
@@ -1789,6 +1789,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const listsRead = new Map<string, readonly CapturedList[]>();
 	const rowsRead = new Map<string, readonly CapturedRow[]>();
 	const switched = new Map<string, readonly Switch[]>();
+	const phoneLayerControls = new Map<string, ReadonlySet<Element>>();
 	const submitted = new Map<string, FormCapture['forms']>();
 	const notified = new Map<string, readonly Notify[]>();
 	const accordionModes = new Map<string, readonly AccordionMode[]>();
@@ -2086,6 +2087,25 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 				for (const why of own.skipped.filter((s) => s.startsWith('the route: '))) log(`  controls on ${route} not used: ${why.slice('the route: '.length)}`);
 				await scenesRead;
 				reveals = own.reveals.filter((r) => !r.sig || !played(route).has(r.sig));
+				// What the site's switches open at the phone's width instead of switching in place (a sidebar's sheet).
+				await side.catch(() => {});
+				if (facts.switches?.length) {
+					const keys = new Set(reveals.map((r) => r.key));
+					const settledDocs = (await page()).settled;
+					const phone = await limit(() => record('reveals', capturePhoneSwitchLayers, browser, route, switchSelectors, settledDocs, keys));
+					if (phone.reveals.length) log(`switch layers at the phone's width ${route} (${phone.reveals.length})`);
+					reveals = [...reveals, ...phone.reveals.filter((r) => !keys.has(r.key))];
+				}
+				// The drawers the controls that opened a Base UI drawer open at the phone's width, where a page can give them another
+				// (its swipe direction and handle chosen by width): pressed again there only on a page with such a control.
+				if (reveals.some(mountsBaseDrawer)) {
+					const desktop = reveals;
+					const settledDocs = (await page()).settled;
+					const phone = await limit(() => record('reveals', capturePhoneDrawerLayers, browser, route, desktop.filter(mountsBaseDrawer), settledDocs));
+					if (phone.reveals.length) log(`drawers of their own at the phone's width ${route} (${phone.reveals.length})`);
+					const had = new Set(desktop.filter((r) => r.viewport === PHONE.name).map((r) => r.key));
+					reveals = [...desktop, ...phone.reveals.filter((r) => !had.has(r.key))];
+				}
 			}
 			// React Aria tooltips and previews, on the pages whose server HTML has React Aria controls.
 			if (reveal && (await page()).server.includes('data-react-aria-pressable')) {
@@ -2350,7 +2370,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	useMounts([...(await readFile(join(app, 'lib', 'site', 'mounts.json'), 'utf8').then((t) => JSON.parse(t) as string[], () => [])), ...([...carouselFacts.values()].some((f) => f.some((c) => c.autoplay)) ? ['data-mm-autoplay'] : []), ...([...clockMarks.values()].some((m) => m.length) ? ['data-mm-clock'] : [])]);
 	const runtimes = new RuntimeScripts(options.old);
 	// A declared state's change inside a popover it opened is bound in that popover's layer, so its variable is named here.
-	const declaredStates = new DeclaredStatePlan(await hasStorageCells(app));
+	const declaredStates = new DeclaredStatePlan();
 	const editsOf = (route: string): typeof popoverEdits => {
 		const notes: string[] = [];
 		const { marks, changes } = popoverChanges(toggled.get(route) ?? [], declaredRead.get(route) ?? [], revealed.get(route) ?? [], notes, phoneToggled.get(route));
@@ -2406,6 +2426,11 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			if (collection) appendEmptyState(collection, e.html);
 		}
 		for (const r of revealed.get(ref.route) ?? []) if (r.sig) racChips(prepared.get(ref.route)!.root.parentNode as Element, r);
+		// The controls whose layer exists only at the phone's width: a switch among them does nothing there (the source branches on the width).
+		const reveals = revealed.get(ref.route) ?? [];
+		const locate = locator(prepared.get(ref.route)!.root.parentNode as Element);
+		const phoneOnly = reveals.filter((r) => r.viewport === PHONE.name && r.sig && !reveals.some((d) => d.key === r.key && d.viewport !== PHONE.name)).map((r) => locate(r.sig!, r.nth ?? 0));
+		if (phoneOnly.length) phoneLayerControls.set(ref.route, new Set(phoneOnly.filter((el): el is Element => el !== undefined)));
 	}
 	revealed.clear();
 	templatePorts.routes = undefined;
@@ -2594,7 +2619,11 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	for (const [route, extras] of bodyParts.extras) if (extras.some((el) => [...walk(el)].some((x) => notifyPlan.hosts(x)))) ownExtras.set(route, extras);
 	const switchPlan = new SwitchPlan();
 	let switchGroups = 0;
-	for (const [route, p] of prepared) switchGroups += switchPlan.add(switched.get(route) ?? [], locator(p.root.parentNode as Element));
+	for (const [route, p] of prepared) {
+		// A switch whose control opens a layer only at the phone's width does nothing there itself (the source branches on the width).
+		const phoneOnly = phoneLayerControls.get(route);
+		switchGroups += switchPlan.add(switched.get(route) ?? [], locator(p.root.parentNode as Element), (el) => phoneOnly?.has(el) ?? false);
+	}
 	if (switchGroups) {
 		log(`site switches on Markless state: ${switchGroups}`);
 		templatePorts.plan('switch');
@@ -2682,6 +2711,9 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	for (const [route, p] of prepared) {
 		const css = declaredStates.storedCss(route);
 		if (css) p.bodyCss.push(css);
+		// Ahead of every other head script, so the attribute is on <html> before anything paints.
+		const script = declaredStates.storedScript(route);
+		if (script) p.head.unshift({ tag: 'script', attrs: {}, text: script });
 	}
 	if (declaredCount) log(`declared states on Markless state: ${declaredCount}`);
 	const charts = new ChartPlan();
@@ -2959,7 +2991,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		for (const el of ownedExtras.filter((x) => !p.before.includes(x) || notifyPlan.rendersToasts(x))) after.push({ markup: emitOwn(el), toaster: notifyPlan.rendersToasts(el) });
 		if (!ownExtras.has(route)) for (const el of trailingExtras(bodyParts, route)) after.push({ markup: emitElement(el, { declarations, bind: (x) => bindParts(x, usedPorts), dropped: noteDropped }) });
 		// A copy control's text rides in the page's HTML as the old page's props did (an attribute: template content must be literal).
-		const copied = Object.entries(p.clipboard).map(([key, text]) => `<template data-mm-clipboard=${lit(key)} data-mm-text={${lit(text)}}${p.copyLabels[key] !== undefined ? ` data-mm-label=${lit(p.copyLabels[key]!)}` : ''}></template>`).join('') + Object.entries(p.downloads).map(([key, file]) => { const { name, type, text } = JSON.parse(file) as { name: string; type: string; text: string }; return `<template data-mm-download=${lit(key)} data-mm-name=${lit(name)} data-mm-type=${lit(type)} data-mm-text={${lit(text)}}></template>`; }).join('');
+		const copied = Object.entries(p.clipboard).map(([key, text]) => `<template data-mm-clipboard=${lit(key)} data-mm-text={${lit(text)}}${p.copyLabels[key] !== undefined ? ` data-mm-label=${lit(p.copyLabels[key]!)}` : ''}${p.copyFrom[key] !== undefined ? ` data-mm-from=${lit(p.copyFrom[key]!)}` : ''}></template>`).join('') + Object.entries(p.downloads).map(([key, file]) => { const { name, type, text } = JSON.parse(file) as { name: string; type: string; text: string }; return `<template data-mm-download=${lit(key)} data-mm-name=${lit(name)} data-mm-type=${lit(type)} data-mm-text={${lit(text)}}></template>`; }).join('');
 		// What a declared state added at the end of the old body, shown while the state holds.
 		for (const l of declaredStates.layersOf(route)) after.push({ markup: `@if (${l.when}) { <>${emitChildren(parseFragment(l.html) as unknown as Element, { declarations, bind: (x) => mergeBindings(mergeBindings(bindParts(x, usedPorts), lists.within(route)(x)), valueBinding(x)), dropped: noteDropped })}</> }` });
 		after.push(...pageLayers.map((n) => ({ markup: `<${n} />`, layer: n })), ...(stateLayers.get(route) ?? []).map((l) => ({ markup: l.again!(declarations, (x) => reactState.bind(x)) })), ...p.siteLayers.map((c) => ({ markup: `<${layersName(c)} />` })), { markup: copied });
@@ -2998,8 +3030,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		if (markup.includes(`(${PAGE_SHOWN})`)) imports.add(`const ${PAGE_SHOWN} = true;`);
 		const usesPath = markup.includes('path={path}') || markup.includes('path ===');
 		const declared = [...new Set(variants.flatMap((v) => v.declarations)), ...(static_?.differs ? VARIANT_DECLARATIONS : [])];
-		const stores = variants.some((v) => declaredStates.stores(v.route));
-		if (declared.length) imports.add(`import { ${[...(static_?.differs || declared.some((d) => reactState.declaresComputed(d)) ? ['computed'] : []), 'state', ...(stores ? ['storage'] : [])].join(', ')} } from '@markless/core';`);
+		if (declared.length) imports.add(`import { ${[...(static_?.differs || declared.some((d) => reactState.declaresComputed(d)) ? ['computed'] : []), 'state'].join(', ')} } from '@markless/core';`);
 		if (static_?.differs) imports.add(`const ${VARIANT_TABLE}: Readonly<Record<string, Readonly<Record<string, string>>>> = ${JSON.stringify(static_.table)};`);
 		const source = `${GENERATED} (${variants.map((v) => v.route).join(', ')})\n${[...imports].join('\n')}\n\nexport default function Page(${perQuery ? '{ url }: PageProps' : '_props: PageProps'}) @{\n${usesPath ? `\tconst path = ${pathExpr};\n` : ''}${perQuery ? '\tconst search = url.search;\n' : ''}${declared.map((d) => `\t${d}\n`).join('')}\n${markup}}\n`;
 		written.set(file, source);

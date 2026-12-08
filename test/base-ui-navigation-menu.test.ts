@@ -113,35 +113,82 @@ test('Base UI NavigationMenu: Tab past the last link of the last trigger\'s cont
 test('Base UI NavigationMenu: moving the pointer to another trigger morphs one popup from the open one\'s size to the new content\'s, the old content leaving over it and the new one entering', async () => {
 	const css = '<style>nav[id$=-popup]{display:block;background:white;box-shadow:0 0 0 1px #ccc;width:var(--popup-width);height:var(--popup-height);transition:width .35s,height .35s,opacity .35s,scale .35s}nav[id$=-popup][data-starting-style]{opacity:0;scale:.9}[data-slot=navigation-menu-content]{transition:opacity .35s}[data-slot=navigation-menu-content][data-ending-style],[data-slot=navigation-menu-content][data-starting-style]{opacity:0}#t1-popup ul{width:300px;height:120px;margin:0}#t2-popup ul{width:500px;height:200px;margin:0}</style>';
 	const page = await open(css + MENU.replaceAll('style="position:absolute;left:0;top:300px"', 'style="position:absolute;left:0;top:300px"').replaceAll('<nav id="', '<nav style="--popup-width:auto;--popup-height:auto" id="'), ['base-ui/navigation-menu']);
+	// Each shown layer as it is now: its popup's size, frame and opacity, and its content's opacity.
 	const frame = () =>
 		page.evaluate(() =>
-			new Promise<string[]>((done) =>
-				requestAnimationFrame(() =>
-					done(
-						[...document.querySelectorAll<HTMLElement>('[data-mm-layer]')]
-							.filter((l) => !l.hidden)
-							.map((l) => {
-								const nav = l.querySelector<HTMLElement>('nav')!;
-								const content = l.querySelector<HTMLElement>('[data-slot=navigation-menu-content]')!;
-								return `${l.dataset.mmLayer} ${nav.offsetWidth}x${nav.offsetHeight} ${getComputedStyle(nav).backgroundColor === 'rgba(0, 0, 0, 0)' ? 'clear' : 'framed'} ${Number(getComputedStyle(nav).opacity).toFixed(1)} content ${Number(getComputedStyle(content).opacity).toFixed(1)}`;
-							}),
-					),
-				),
-			),
+			[...document.querySelectorAll<HTMLElement>('[data-mm-layer]')]
+				.filter((l) => !l.hidden)
+				.map((l) => {
+					const nav = l.querySelector<HTMLElement>('nav')!;
+					const content = l.querySelector<HTMLElement>('[data-slot=navigation-menu-content]')!;
+					return `${l.dataset.mmLayer} ${nav.offsetWidth}x${nav.offsetHeight} ${getComputedStyle(nav).backgroundColor === 'rgba(0, 0, 0, 0)' ? 'clear' : 'framed'} ${Number(getComputedStyle(nav).opacity).toFixed(1)} content ${Number(getComputedStyle(content).opacity).toFixed(1)}`;
+				}),
 		);
+	// Nothing animating: every transition the last change started has run to its end.
+	const still = () => page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
 	const second = (await page.getByText('Components').boundingBox())!;
 	await page.getByText('Getting started').hover();
-	await page.waitForTimeout(500);
+	await page.waitForFunction(() => document.querySelector<HTMLElement>('[data-mm-layer="t1"]')?.hidden === false);
+	await still();
 	assert.deepEqual(await frame(), ['t1 300x120 framed 1.0 content 1.0']);
 	await page.evaluate(() => document.querySelectorAll<HTMLElement>('[data-mm-layer] [role=presentation]').forEach((p) => (p.style.pointerEvents = 'none')));
+	// The switch is read part way through at a set point, however loaded the machine: every transition it starts is held
+	// where it starts (each frame holds those that started), to be set to one moment of its 0.35 s, and its end (the old
+	// layer taken away 0.35 s on) waits until the test lets it go. A timer of 0.3 s or more set meanwhile is kept, not run.
+	await page.evaluate(() => {
+		const w = window as unknown as { held: CSSTransition[]; holding: boolean; kept: (() => void)[] };
+		w.held = [];
+		w.kept = [];
+		w.holding = true;
+		const hold = () => {
+			if (!w.holding) return;
+			for (const a of document.getAnimations()) {
+				if (!(a instanceof CSSTransition) || a.playState !== 'running' || w.held.includes(a)) continue;
+				a.pause();
+				w.held.push(a);
+			}
+			requestAnimationFrame(hold);
+		};
+		requestAnimationFrame(hold);
+		const timer = window.setTimeout.bind(window);
+		window.setTimeout = ((run: () => void, ms?: number, ...args: unknown[]) => {
+			if (!w.holding || (ms ?? 0) < 300) return timer(run, ms, ...args);
+			w.kept.push(() => run(...(args as [])));
+			return 0;
+		}) as typeof window.setTimeout;
+	});
 	await page.mouse.move(second.x + 5, second.y + 5);
-	await page.waitForTimeout(70);
+	// Under way: both layers shown, the old content leaving, and the old content's fade, the new content's and the new
+	// popup's growth started (one frame after the switch, when the new content leaves its starting style).
+	const underWay = () =>
+		page.evaluate(() => {
+			const held = (window as unknown as { held: CSSTransition[] }).held;
+			const has = (selector: string, property: string) => held.some((a) => a.transitionProperty === property && (a.effect as KeyframeEffect).target?.matches(selector));
+			const t1 = document.querySelector<HTMLElement>('[data-mm-layer="t1"]');
+			const t2 = document.querySelector<HTMLElement>('[data-mm-layer="t2"]');
+			return t1?.hidden === false && t2?.hidden === false && Boolean(t1.querySelector('[data-slot=navigation-menu-content][data-ending-style]')) && has('[data-mm-layer="t1"] [data-slot=navigation-menu-content]', 'opacity') && has('[data-mm-layer="t2"] [data-slot=navigation-menu-content]', 'opacity') && has('#t2-popup', 'width');
+		});
+	for (let frames = 0; !(await underWay()); frames++) {
+		assert.ok(frames < 100, 'the switch starts within a second of the pointer reaching the other trigger');
+		await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+	}
+	await page.evaluate(() => {
+		for (const a of (window as unknown as { held: CSSTransition[] }).held) a.currentTime = 120;
+	});
 	const [old, next] = await frame();
 	assert.match(old ?? '', /^t1 \d+x\d+ clear 1\.0 content 0\.\d$/, 'the old popup stays, its frame cleared, its content leaving');
 	const m = /^t2 (\d+)x(\d+) framed 1\.0 content 0\.\d$/.exec(next ?? '');
 	assert.ok(m, `the new popup does not fade or zoom in: ${next}`);
 	assert.ok(Number(m![1]) > 300 && Number(m![1]) < 500, `it grows from the old size: ${next}`);
-	await page.waitForTimeout(500);
+	// Let go: the held transitions run to their end, and the morph's end takes the old layer away.
+	await page.evaluate(() => {
+		const w = window as unknown as { held: CSSTransition[]; holding: boolean; kept: (() => void)[] };
+		w.holding = false;
+		for (const a of w.held) a.play();
+		for (const run of w.kept.splice(0)) run();
+	});
+	await page.waitForFunction(() => document.querySelector<HTMLElement>('[data-mm-layer="t1"]')?.hidden === true);
+	await still();
 	assert.deepEqual(await frame(), ['t2 500x200 framed 1.0 content 1.0']);
 	await page.close();
 });

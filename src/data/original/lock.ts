@@ -5,9 +5,9 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { declarationKey } from '../../declaration-closure.ts';
 import { TABLES, type Table } from './dataset.ts';
-import type { ProducerVersions } from './store.ts';
 
-export const LOCK_FILE = join(import.meta.dirname, '../../../datasets.lock');
+export { LOCK_FILE, readLock, type Lock } from './lock-file.ts';
+import { LOCK_FILE, type Lock } from './lock-file.ts';
 
 const here = (file: string) => join(import.meta.dirname, file);
 const check = (file: string) => join(import.meta.dirname, '../../check', file);
@@ -23,6 +23,7 @@ export const PRODUCERS: Readonly<Record<Table, readonly { readonly file: string;
 	journeys: [{ file: here('produce.ts'), names: ['observeJourneys', 'writeRoute'] }],
 	replays: [{ file: here('produce.ts'), names: ['observeJourneys', 'writeRoute'] }],
 	forced_states: [{ file: here('produce.ts'), names: ['observeForcedStates', 'writeForcedStates'] }],
+	shortcuts: [{ file: check('shortcuts.ts'), names: ['observeOldShortcuts'] }, { file: here('produce.ts'), names: ['writeShortcuts'] }],
 	control_parity: [{ file: here('produce.ts'), names: ['observeParity', 'writeParity'] }],
 };
 
@@ -34,18 +35,6 @@ export async function producerClosures(): Promise<Record<Table, string>> {
 	const out = {} as Record<Table, string>;
 	for (const t of TABLES) out[t] = PRODUCERS[t].length ? await declarationKey(PRODUCERS[t], { 'record-server.cjs': recorder }) : 'none';
 	return out;
-}
-
-export interface Lock {
-	readonly v: 1;
-	readonly producers: ProducerVersions;
-}
-
-export async function readLock(file = LOCK_FILE): Promise<Lock> {
-	const lock = JSON.parse(await readFile(file, 'utf8')) as Lock;
-	if (lock.v !== 1) throw new Error(`${file} is of version ${lock.v}; this checker reads version 1`);
-	for (const t of TABLES) if (!lock.producers[t] || !Number.isInteger(lock.producers[t].version)) throw new Error(`${file} names no producer version for ${t}`);
-	return lock;
 }
 
 export async function writeLock(lock: Lock, file = LOCK_FILE): Promise<void> {

@@ -44,3 +44,20 @@ test('a step after steps that differ is timed again in its own journey', async (
 	assert.deepEqual(asked.map((j) => j.name), journeys.map((j) => j.name));
 	assert.equal(out.length, 3);
 });
+
+test("copies of one shared step that does not stand do not keep another step from being timed again: each experiment is one test", async () => {
+	// Seven arrival journeys share the arriving step; the fresh rounds show its view in between on 3 of 5 old runs too, so it does not stand.
+	// The eighth journey's own second step is a view only the new page shows. Before, the shared step's copies filled the first batch of
+	// five, none stood, and the gate closed before the eighth journey's step was ever timed again: green, or red when it sorted earlier.
+	const journeys = [...['Today', 'Next month', 'Previous month', 'Pick', 'Range', 'Clear', 'Close'].map(arrival), arrival('Search')];
+	const { failures, asked, olds, next } = setup(journeys, (j) => (j < 7 ? 0 : 1));
+	const o = (async (stage: string, request: { journey: Journey }) => {
+		if (stage !== 'retime') throw new Error(`unexpected ${stage}`);
+		asked.push(request.journey);
+		return Array.from({ length: 5 }, (_, r): RetimeRound => ({ old: [shown(r < 3), shown(false)], next: [shown(true), shown(true)] }));
+	}) as Observe;
+	const out = await retime(o, 'arrival', journeys, failures, olds, next);
+	assert.equal(asked.length, 2, 'the shared step and the eighth journey, each replayed once');
+	assert.deepEqual(out.map((f) => f.check), ['Search, after arriving: in between']);
+	assert.match(out[0]!.actual, /showed it in 5 of 5 runs, the old in 0 of 5 \(p = 0\.004\)/);
+});

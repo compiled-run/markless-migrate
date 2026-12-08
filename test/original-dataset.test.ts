@@ -1,19 +1,21 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { PNG } from 'pngjs';
 import { paritySettings, useKey, type ParityOriginal } from '../src/check/control-parity.ts';
 import type { ParityControl } from '../src/check/control-parity-compare.ts';
-import { canary, differences, diffTable, families, same } from '../src/data/original/canary.ts';
-import { bucketOf, conditionsId, keys, parityKey, SAMPLES, type Conditions, type Manifest } from '../src/data/original/dataset.ts';
+import { CANARY_RUNS, canary, canaryDir, differences, diffTable, families, same } from '../src/data/original/canary.ts';
+import { BUCKETS, bucketOf, conditionsId, keys, parityKey, SAMPLES, type Conditions, type Manifest } from '../src/data/original/dataset.ts';
 import { readLock } from '../src/data/original/lock.ts';
 import { writeObserved, writeRoute, type RouteObservation } from '../src/data/original/produce.ts';
 import { digest } from '../src/data/codec.ts';
-import { CHECK_READS, originalAnswers, originalJourneys, originalLoads, originalParity, originalRoute, originalStates } from '../src/data/original/read.ts';
+import { CHECK_READS, originalAnswers, originalJourneys, originalLoads, originalParity, originalRoute, originalShortcuts, originalStates } from '../src/data/original/read.ts';
 import { mergeDatasets } from '../src/data/original/merge.ts';
-import { commitDataset, Dataset, DatasetError, DatasetWriter, filesFor, MissingRow, type ProducerVersions } from '../src/data/original/store.ts';
+import { commitDataset, Dataset, DatasetError, DatasetWriter, filesFor, mergeParts, MissingRow, type ProducerVersions } from '../src/data/original/store.ts';
+import { shardProblem, shardRoutes } from '../src/data/original/run-produce.ts';
 
 const conditions: Conditions = {
 	viewports: [
@@ -57,6 +59,12 @@ function observation(route: string): RouteObservation {
 				{ label: ':hover on button', kind: 'pseudo', state: { kind: 'pseudo', pseudo: 'hover', target: 'button', label: ':hover on button' }, targets: [0], containers: [], s1: [hovered], s2: [hovered], answers: new Map([[1, { color: { rule: 0, value: 'green' } }]]), images: [[], []], shots: [Buffer.from(`hover ${route} 1`), Buffer.from(`hover ${route} 2`)] },
 				{ label: ':checked on input', kind: 'property', skipped: ':checked on input: no visible element on the page matches it on both sides' },
 			],
+		},
+		shortcuts: {
+			viewport: 'desktop',
+			declared: [{ text: 'Control+K', keys: ['ControlOrMeta+k'], where: 'button "Search"', how: 'aria-keyshortcuts' }],
+			unread: ['"Fn" on the page'],
+			pressed: [{ shortcut: { text: 'Control+K', keys: ['ControlOrMeta+k'], where: 'button "Search"', how: 'aria-keyshortcuts' }, olds: [1, 2].map((n) => ({ from: `http://old${route}`, url: `http://old${route}`, added: [`dialog "Search" ${n}`], removed: [] })) }],
 		},
 		loads: { samples: [capture(1), capture(2), capture(3)], loads: [`http://old${route}`], answers: [{ url: 'https://api.github.com/repos/x', status: 200, headers: { 'content-type': 'application/json' }, body: Buffer.from('{"stars":1}') }] },
 		journeys: {
@@ -108,6 +116,8 @@ test("a route's observations of the original read back as the old half a live ch
 			assert.ok(states.noise[0]!.props instanceof Set, 'the noise reads back as a set of properties');
 			assert.ok(Buffer.isBuffer(states.states[0] && 'shots' in states.states[0] ? states.states[0].shots![0] : undefined), "a state's shot is bytes again");
 			assert.throws(() => originalStates(dataset, route, 'desktop', [{ url: '/other.css', text: 'a {}' }]), DatasetError, 'states found in other stylesheets than the stored loads hold are not read');
+			assert.deepEqual(originalShortcuts(dataset, route, 'desktop'), seen.shortcuts);
+			assert.throws(() => originalShortcuts(dataset, route, 'mobile'), MissingRow, 'a dataset holding the table answers for every route it holds, or says it lacks the row');
 		}
 		assert.ok(CHECK_READS.includes('forced_states'), "a check refuses a dataset whose forced states are another producer version's");
 		assert.equal(originalAnswers(dataset, routes).length, 1, 'one third-party answer, however many routes read it');
@@ -134,6 +144,11 @@ test('a dataset is read only by a check of the same original, conditions and pro
 		await writeRoute(partial, '/', observation('/'));
 		await partial.close();
 		await assert.rejects(commitDataset(two), /1 route\(s\) were not produced, for example \/docs/);
+		const partly = await commitDataset(two, { partial: true });
+		assert.deepEqual(partly.routes, ['/'], 'a partial commit names the routes produced alone');
+		const held = await Dataset.open(two, { conditions, versions: v, tables: ['loads'] });
+		assert.equal(held.has('/'), true);
+		assert.equal(held.has('/docs'), false, 'a route not produced is not in the dataset, so a check observes it live');
 		await rm(two, { recursive: true, force: true });
 	} finally {
 		await rm(dir, { recursive: true, force: true });
@@ -274,5 +289,135 @@ test("control parity's old half reads back where the dataset holds it, and a dat
 		assert.ok(dataset.rows('control_parity', '/').every((r) => r.key === parityKey('/', 'desktop')));
 	} finally {
 		await Promise.all([dir, before, merged].map((d) => rm(d, { recursive: true, force: true })));
+	}
+});
+
+test('past 64 shards each shard is a slice of one bucket, and the slices, put together, read back as one shard of the bucket would', async () => {
+	const routes = Array.from({ length: 400 }, (_, i) => `/r/${i}`);
+	const count = BUCKETS * 3;
+	const owned = Array.from({ length: count }, (_, index) => shardRoutes(routes, { index, count }));
+	assert.deepEqual(owned.flat().sort(), [...routes].sort(), 'every route is in exactly one slice');
+	for (const [index, mine] of owned.entries()) assert.ok(mine.every((r) => bucketOf(r) === index % BUCKETS), 'a slice holds routes of its bucket alone');
+	assert.ok(owned.slice(0, BUCKETS).every((mine, b) => mine.length >= owned[b + BUCKETS]!.length && owned[b + BUCKETS]!.length >= owned[b + 2 * BUCKETS]!.length), "a bucket's routes are dealt in turn");
+	assert.equal(shardProblem({ index: 0, count: BUCKETS + 1 }), `past ${BUCKETS} shards the count is a multiple of ${BUCKETS}, each shard a slice of one bucket`);
+	assert.equal(shardProblem({ index: count, count }), 'a shard is 0 to count-1');
+	assert.equal(shardProblem({ index: count - 1, count }), undefined);
+
+	// One bucket, produced whole in one folder and in three slices in three folders.
+	const bucket = bucketOf(routes[0]!);
+	const site = routes.filter((r) => bucketOf(r) === bucket);
+	assert.ok(site.length >= 3, 'the bucket has a route for every slice');
+	const v = await versions();
+	const root = await mkdtemp(join(tmpdir(), 'mm-original-'));
+	try {
+		const whole = join(root, 'whole');
+		const writer = new DatasetWriter(whole, { site: 'test', originalId: ORIGINAL, conditions, versions: v, routes: site, runner: 'test', shard: 'whole' });
+		for (const route of shardRoutes(site, { index: bucket, count: BUCKETS })) await writeObserved(writer, route, observation(route));
+		await writer.close();
+		await commitDataset(whole);
+		const slices: string[] = [];
+		for (let slice = 0; slice < 3; slice++) {
+			const index = bucket + slice * BUCKETS;
+			const out = join(root, `slice-${slice}`);
+			const part = new DatasetWriter(out, { site: 'test', originalId: ORIGINAL, conditions, versions: v, routes: site, runner: 'test', shard: `${index}-of-${count}` });
+			for (const route of shardRoutes(site, { index, count })) await writeObserved(part, route, observation(route));
+			await part.close();
+			slices.push(out);
+		}
+		const merged = join(root, 'merged');
+		await mergeParts(merged, slices);
+		await commitDataset(merged);
+		const tables = ['loads', 'journeys', 'replays', 'forced_states'] as const;
+		const [a, b] = [await Dataset.open(whole, { originalId: ORIGINAL, conditions, versions: v, tables }), await Dataset.open(merged, { originalId: ORIGINAL, conditions, versions: v, tables })];
+		for (const route of site) {
+			assert.deepEqual(originalLoads(b, route, conditions.viewports), originalLoads(a, route, conditions.viewports));
+			assert.deepEqual(originalJourneys(b, route), originalJourneys(a, route));
+			assert.deepEqual(originalStates(b, route, 'desktop', []), originalStates(a, route, 'desktop', []));
+		}
+		assert.deepEqual((await readdir(merged)).filter((f) => f.startsWith('blobs-')), (await readdir(whole)).filter((f) => f.startsWith('blobs-')));
+		await assert.rejects(mergeParts(join(root, 'again'), [slices[0]!, slices[0]!]), /is in two of the folders put together/);
+		// The same slice produced twice under two names: its routes would be read twice.
+		const dup = join(root, 'dup');
+		const part = new DatasetWriter(dup, { site: 'test', originalId: ORIGINAL, conditions, versions: v, routes: site, runner: 'test', shard: 'dup' });
+		await writeObserved(part, site[0]!, observation(site[0]!));
+		await part.close();
+		const twice = join(root, 'twice');
+		await mergeParts(twice, [...slices, dup]);
+		await assert.rejects(commitDataset(twice), new RegExp(`1 route\\(s\\) were produced by two shards, for example ${site[0]!.replaceAll('/', '\\/')}`));
+		// Moved, not copied: the same dataset, and the parts' files are no longer held twice.
+		const copies = join(root, 'copies');
+		await cp(join(root, 'slice-0'), join(copies, 'slice-0'), { recursive: true });
+		await cp(join(root, 'slice-1'), join(copies, 'slice-1'), { recursive: true });
+		await cp(join(root, 'slice-2'), join(copies, 'slice-2'), { recursive: true });
+		const moved = join(root, 'moved');
+		await mergeParts(moved, [0, 1, 2].map((i) => join(copies, `slice-${i}`)), { move: true });
+		await commitDataset(moved);
+		const c = await Dataset.open(moved, { originalId: ORIGINAL, conditions, versions: v, tables });
+		for (const route of site) assert.deepEqual(originalJourneys(c, route), originalJourneys(a, route));
+		const left = (await readdir(copies, { recursive: true, withFileTypes: true })).filter((e) => e.isFile());
+		assert.deepEqual(left.map((e) => e.name), [], 'a moved part leaves no file behind');
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
+/** Takes `table` out of a committed dataset's manifest, as a dataset produced before the table was has it. */
+async function without(dir: string, table: string): Promise<void> {
+	const manifest = JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8')) as { tables: Record<string, unknown> };
+	delete manifest.tables[table];
+	await writeFile(join(dir, 'manifest.json'), JSON.stringify(manifest));
+}
+
+test('a dataset produced without the shortcuts table is read, its shortcuts observed live, and merged with one holding them without them', async () => {
+	const base = await produced(['/', '/docs']);
+	const later = await produced(['/blog']);
+	const out = await mkdtemp(join(tmpdir(), 'mm-merged-'));
+	try {
+		await without(base, 'shortcuts');
+		const v = await versions();
+		const older = await Dataset.open(base, { conditions, versions: v, tables: CHECK_READS });
+		assert.equal(older.holds('shortcuts'), false);
+		assert.equal(originalShortcuts(older, '/', 'desktop'), undefined, 'no old half to read: the stage is observed live');
+		assert.ok(filesFor(older.manifest, ['/docs']).every((f) => !f.startsWith('shortcuts')), 'a shard downloads no file of a table the dataset lacks');
+		const current = await Dataset.open(later, { conditions, versions: v, tables: CHECK_READS });
+		assert.equal(current.holds('shortcuts'), true);
+		const stale = await Dataset.open(later, { conditions, versions: { ...v, shortcuts: { ...v.shortcuts, version: v.shortcuts.version + 1 } }, tables: CHECK_READS });
+		assert.equal(originalShortcuts(stale, '/blog', 'desktop'), undefined, "a table of another producer version than the checker's is observed live, never misread");
+		assert.deepEqual(await mergeDatasets([base, later], out, ['/', '/docs', '/blog']), ['/', '/docs', '/blog']);
+		const merged = await Dataset.open(out, { conditions, versions: v, tables: CHECK_READS });
+		assert.equal(merged.holds('shortcuts'), false, 'a table some of the merged datasets lack is left out');
+		assert.equal(merged.rows('shortcuts', '/blog').length, 0);
+		assert.equal(originalJourneys(merged, '/blog').explored.journeys.length, 2, 'every other table is merged as before');
+	} finally {
+		await Promise.all([base, later, out].map((d) => rm(d, { recursive: true, force: true })));
+	}
+});
+
+test('the canary is four productions, one a job, and its diff reads each from the folder its job kept it in', async () => {
+	const script = new URL('../scripts/datasets-canary.ts', import.meta.url).pathname;
+	const node = (...args: string[]) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+	// One production of the canary's routes took 25 to 28 minutes on a runner, so the job matrix datasets.yml reads from here
+	// has one production in each entry and two runs a side, never several productions queued in one job's 60 minutes.
+	const runs = JSON.parse(node('runs').stdout) as typeof CANARY_RUNS;
+	assert.deepEqual(runs, CANARY_RUNS);
+	for (const side of ['base', 'head'] as const) assert.deepEqual(runs.filter((r) => r.side === side).map((r) => r.run), [1, 2], `two runs of ${side}`);
+	assert.equal(new Set(runs.map(canaryDir)).size, runs.length, 'each production has a folder of its own');
+	const root = await mkdtemp(join(tmpdir(), 'mm-canary-'));
+	const one = await produced(['/', '/docs']);
+	const other = await produced(['/', '/blog']);
+	try {
+		for (const r of runs) await cp(one, join(root, canaryDir(r)), { recursive: true });
+		const alike = node('diff', '--root', root);
+		assert.equal(alike.status, 0, alike.stderr);
+		assert.ok(Object.values((JSON.parse(alike.stdout) as ReturnType<typeof canary>).tables).every((t) => t.same));
+		// Seeded: the last job's production holds other routes; a diff that did not read that job's folder would pass.
+		const last = join(root, canaryDir(runs.at(-1)!));
+		await rm(last, { recursive: true });
+		await cp(other, last, { recursive: true });
+		const seeded = node('diff', '--root', root);
+		assert.notEqual(seeded.status, 0);
+		assert.match(seeded.stderr, /the four canaries hold other routes/);
+	} finally {
+		for (const dir of [root, one, other]) await rm(dir, { recursive: true, force: true });
 	}
 });

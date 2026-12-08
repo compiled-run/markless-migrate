@@ -13,10 +13,11 @@ import { explore, replayAll, replayDestructive, type Exploration, type ExploreOp
 import { arrivalJourneys } from '../../check/route-judge.ts';
 import { stateNoise, type ForcedStatesRow } from '../../check/states-compare.ts';
 import { observeOldStates } from '../../check/states.ts';
+import { observeOldShortcuts, type OldShortcuts } from '../../check/shortcuts.ts';
 import { discoverStates, parseRules } from '../../check/stylesheet.ts';
 import type { HttpCapture, RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, parityKey, SAMPLES, statesKey, type ReplayMode } from './dataset.ts';
+import { keys, parityKey, SAMPLES, shortcutsKey, statesKey, type ReplayMode } from './dataset.ts';
 import type { DatasetWriter } from './store.ts';
 
 export interface RouteRow {
@@ -97,6 +98,10 @@ export async function writeParity(writer: DatasetWriter, path: string, viewport:
 	await writer.add('control_parity', parityKey(path, viewport), path, 'failed' in row ? row : { ...row, uses: Object.fromEntries(Object.entries(row.uses).map(([k, u]) => [k, packUse(u)])) });
 }
 
+export async function writeShortcuts(writer: DatasetWriter, path: string, row: OldShortcuts): Promise<void> {
+	await writer.add('shortcuts', shortcutsKey(path, row.viewport), path, row);
+}
+
 export interface JourneysOriginal {
 	readonly explored: Exploration;
 	/** Every replay of the original, by mode: `plain[0]` is what exploring recorded. */
@@ -155,6 +160,7 @@ export interface RouteObservation {
 	readonly states?: ForcedStatesRow;
 	readonly journeys: JourneysOriginal;
 	readonly parity?: ParityStored;
+	readonly shortcuts?: OldShortcuts;
 }
 
 /** Observes every table of one route; an endpoint or a redirect has its routes row alone. */
@@ -170,13 +176,16 @@ export async function observeOriginal(browser: Browser, env: SideEnv, route: str
 	const journeys = await observeJourneys(browser, held, route, options.viewports[0]!, options.explore);
 	// After the journeys, as a check uses controls after its journeys, on pages holding the same loops.
 	const parity = await observeParity(browser, held, route, options.viewports[0]!, options.webkit);
-	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, states, journeys, parity };
+	// After control parity, as a check presses shortcuts after its journeys (that send writes) and its control uses; with the loads' loops held, as a check holds them.
+	const shortcuts = await observeOldShortcuts(browser, held, route, options.viewports[0]!);
+	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, states, journeys, parity, shortcuts };
 }
 
 /** Every row of one route's observations, its routes row last, so a route with a routes row is whole. */
 export async function writeObserved(writer: DatasetWriter, path: string, seen: RouteObservation | Omit<RouteRow, 'live'>): Promise<RouteRow> {
 	if ('served' in seen && seen.states) await writeForcedStates(writer, path, seen.states);
 	if ('served' in seen && seen.parity) await writeParity(writer, path, seen.viewports[0]!, seen.parity);
+	if ('served' in seen && seen.shortcuts) await writeShortcuts(writer, path, seen.shortcuts);
 	return writeRoute(writer, path, seen);
 }
 

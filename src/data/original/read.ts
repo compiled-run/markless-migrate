@@ -5,12 +5,13 @@ import type { OldHalf, ParityOriginal, ParitySettings } from '../../check/contro
 import type { Motion, Use } from '../../check/control-parity-compare.ts';
 import type { ElementCoverage, Exploration, Journey, RecordedJourney, Run } from '../../check/journeys.ts';
 import type { ForcedStatesRow } from '../../check/states-compare.ts';
+import type { OldShortcuts } from '../../check/shortcuts.ts';
 import type { StyleSource } from '../../check/stylesheet.ts';
 import type { RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, parityKey, SAMPLES, statesKey, type ReplayMode } from './dataset.ts';
+import { keys, parityKey, SAMPLES, shortcutsKey, statesKey, type ReplayMode } from './dataset.ts';
 import type { ParityStored, RouteRow } from './produce.ts';
-import { readLock } from './lock.ts';
+import { readLock } from './lock-file.ts';
 import { Dataset, DatasetError } from './store.ts';
 
 export interface OriginalLoads {
@@ -95,6 +96,11 @@ export function originalStates(dataset: Dataset, route: string, viewport: string
 	const row = dataset.row<ForcedStatesRow>('forced_states', route, statesKey(route, viewport));
 	if (row.sources !== digest(sources)) throw new DatasetError(`the original's forced states of ${route} were found in other stylesheets than its stored loads hold`);
 	return row;
+}
+
+/** The old half of the route's shortcuts on `viewport`; none when the dataset was produced without them (they are observed live). */
+export function originalShortcuts(dataset: Dataset, route: string, viewport: string): OldShortcuts | undefined {
+	return dataset.holds('shortcuts') ? dataset.row<OldShortcuts>('shortcuts', route, shortcutsKey(route, viewport)) : undefined;
 }
 
 // Settings as compared: the same fields and values, whichever order a producer or a check wrote their keys in.

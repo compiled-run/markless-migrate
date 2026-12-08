@@ -137,21 +137,27 @@ async function awaitSettled(page: Page, settled: string, selector: string): Prom
 // React Aria's Checkbox, Switch and Radio are a label around a visually hidden input: the label is the control.
 const SELECTOR = '[role="checkbox"], [role="switch"], [role="radio"], button[aria-pressed], label[data-rac]:has(input[type="checkbox"]), label[data-rac]:has(input[type="radio"])';
 
-// The selector is part of the key: controls it did not find before are captured again.
-const key = (route: string) => createHash('sha256').update(`toggles:${route}|${SELECTOR}|dependents|choice|opens`).digest('hex').slice(0, 16);
+// Buttons a site marks as the chosen one of their kind by an attribute alone, no ARIA (a file tree's active file:
+// SidebarMenuButton's isActive): one carries data-active="true", the others data-active="false". A group is the buttons
+// so marked under the highest ancestor of a chosen one that holds no other chosen one; a member is one whose press moves
+// the mark to it (captureToggles tries each), so a list whose mark never moves (a fixed current item) is no choice.
+const MARKED = 'button[data-active]';
+
+// The selectors are part of the key: controls they did not find before are captured again.
+const key = (route: string) => createHash('sha256').update(`toggles:${route}|${SELECTOR}|${MARKED}|dependents|choice|opens|own`).digest('hex').slice(0, 16);
 
 interface Found {
 	readonly id: number;
 	readonly sig: string;
 	readonly nth: number;
 	readonly role: string;
-	/** The radio group's id, for radios, or the group a pressed toggle sits in. */
+	/** The radio group's id, for radios, or the group a pressed toggle or a marked button sits in. */
 	readonly group?: number;
 	readonly visible: boolean;
 }
 
 async function find(page: Page): Promise<Found[]> {
-	return page.evaluate((selector) => {
+	return page.evaluate(([selector, marker]) => {
 		const sigOf = (el: Element) => `${el.tagName.toLowerCase()}|${el.getAttribute('data-slot') ?? ''}|${(el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 60)}`;
 		const counts = new Map<string, number>();
 		const order = new Map<Element, number>();
@@ -185,19 +191,33 @@ async function find(page: Page): Promise<Found[]> {
 			out.push({ id: w.__mmToggles.length, sig: sigOf(el), nth: order.get(el) ?? 0, role, ...(group !== undefined ? { group } : {}), visible });
 			w.__mmToggles.push(el);
 		}
+		const marked = [...document.body.querySelectorAll(marker)].filter((el) => !el.matches(selector) && !el.closest('template, [role="menu"], [role="listbox"], [cmdk-root], [data-mm-layer]') && !el.hasAttribute('disabled'));
+		const chosen = marked.filter((el) => el.getAttribute('data-active') === 'true');
+		for (const one of chosen) {
+			let holder: Element = one;
+			for (let up = one.parentElement; up && up !== document.body && !chosen.some((o) => o !== one && up!.contains(o)); up = up.parentElement) holder = up;
+			if (holder === one) continue;
+			const group = groups.size;
+			groups.set(holder, group);
+			for (const el of marked.filter((m) => holder.contains(m))) {
+				const rect = el.getBoundingClientRect();
+				out.push({ id: w.__mmToggles.length, sig: sigOf(el), nth: order.get(el) ?? 0, role: 'marked', group, visible: rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== 'hidden' });
+				w.__mmToggles.push(el);
+			}
+		}
 		return out;
-	}, SELECTOR);
+	}, [SELECTOR, MARKED] as const);
 }
 
 async function stateOf(page: Page, id: number): Promise<ToggleState & { on: boolean; mixed: boolean }> {
-	return page.evaluate((id) => {
+	return page.evaluate(([id, marker]) => {
 		const el = (window as unknown as { __mmToggles: Element[] }).__mmToggles[id]!;
 		// A style attribute as the CSSOM writes it: React's server markup and its later writes spell it differently.
 		const value = (n: Element, a: Attr) => (a.name === 'style' && n instanceof HTMLElement ? n.style.cssText : a.value);
 		// React Aria's hover, press and focus states follow the pointer and focus, not the control's state (its port writes them).
 		const kept = (n: Element, a: Attr) => !(/^data-(hovered|pressed|focused|focus-visible|focus-visible-within)$/.test(a.name) && (n.hasAttribute('data-rac') || n.hasAttribute('data-react-aria-pressable')));
 		const attrs = Object.fromEntries([...el.attributes].filter((a) => kept(el, a)).map((a) => [a.name, value(el, a)]));
-		const on = el.getAttribute('aria-checked') === 'true' || el.getAttribute('aria-pressed') === 'true' || (el.matches('label[data-rac]') && el.hasAttribute('data-selected'));
+		const on = el.getAttribute('aria-checked') === 'true' || el.getAttribute('aria-pressed') === 'true' || (el.matches('label[data-rac]') && el.hasAttribute('data-selected')) || (el.matches(marker) && el.getAttribute('data-active') === 'true');
 		// Children with their attributes in name order: a library that re-sets an attribute moves it to the end.
 		const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 		const canon = (n: Node): string => {
@@ -209,7 +229,7 @@ async function stateOf(page: Page, id: number): Promise<ToggleState & { on: bool
 		};
 		const mixed = el.getAttribute('aria-checked') === 'mixed' || (el.matches('label[data-rac]') && el.hasAttribute('data-indeterminate'));
 		return { attrs, inner: [...el.childNodes].map(canon).join(''), on, mixed };
-	}, id);
+	}, [id, MARKED] as const);
 }
 
 /** How many elements the body holds now. */
@@ -244,22 +264,38 @@ export async function snapshot(page: Page): Promise<string[]> {
 	}, HOLDS);
 }
 
+/**
+ * Lists the page's elements afresh at the next `snapshot`. After a press mounted new elements in place of those listed
+ * (a folder closed and opened again), a choice compared with the old list sees what holds the new ones as holding other
+ * children in every state their marks differ, and takes it, the choice's own controls inside, as a dependent.
+ */
+export async function forgetIndex(page: Page): Promise<void> {
+	await page.evaluate(() => {
+		const w = window as unknown as { __mmAll?: Element[]; __mmIndex?: Map<Element, number>; __mmKids?: Map<Element, Element[]> };
+		delete w.__mmAll;
+		delete w.__mmIndex;
+		delete w.__mmKids;
+	});
+}
+
 const heldOf = (entry: string) => entry.slice(entry.indexOf(HOLDS) + 1);
 const ownOf = (entry: string) => entry.slice(0, entry.indexOf(HOLDS));
 
 /**
  * The elements outside the controls that differ from `base` in some state and are as they were once the group is back
  * in its first state (a clock or a carousel changing on its own is not), by signature at load: the innermost, and
- * each whose children a state added, removed or replaced (a panel a tool shows), with the tags of those it held.
+ * each whose children a state added, removed or replaced (a panel a tool shows), with the tags of those it held; and
+ * `attrs`, each other whose own attributes changed (a layout a dialog marks hidden), for those alone.
  */
-export async function dependentsOf(page: Page, controls: readonly number[], base: readonly string[], states: readonly (readonly string[])[], restored: readonly string[]): Promise<{ index: number; sig: string; nth: number; loaded?: string[] }[]> {
+export async function dependentsOf(page: Page, controls: readonly number[], base: readonly string[], states: readonly (readonly string[])[], restored: readonly string[]): Promise<{ index: number; sig: string; nth: number; loaded?: string[]; attrs?: true }[]> {
 	const changed = [...base.keys()].filter((i) => base[i] !== '∅' && restored[i] === base[i] && states.some((s) => s[i] !== base[i] && s[i] !== '∅'));
 	if (!changed.length) return [];
 	const holding = changed.filter((i) => states.some((s) => s[i] !== '∅' && heldOf(s[i]!) !== heldOf(base[i]!)));
 	// Only what it holds changed: its children around the controls stay the page's, so it may hold them.
 	const around = holding.filter((i) => states.every((s) => s[i] === '∅' || ownOf(s[i]!) === ownOf(base[i]!)));
+	const selfChanged = changed.filter((i) => states.some((s) => s[i] !== '∅' && ownOf(s[i]!) !== ownOf(base[i]!)));
 	return page.evaluate(
-		({ changed, holding, around, controls }) => {
+		({ changed, holding, around, selfChanged, controls }) => {
 			const w = window as unknown as { __mmAll: Element[]; __mmToggles: Element[]; __mmKids: Map<Element, Element[]> };
 			const own = controls.map((id) => w.__mmToggles[id]!);
 			const sigOf = (el: Element) => `${el.tagName.toLowerCase()}|${el.getAttribute('data-slot') ?? ''}|${(el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 60)}`;
@@ -273,17 +309,20 @@ export async function dependentsOf(page: Page, controls: readonly number[], base
 			}
 			const holders = new Set(holding.map((i) => w.__mmAll[i]!));
 			const mayHold = new Set(around.map((i) => w.__mmAll[i]!));
-			const els = changed.map((i) => w.__mmAll[i]!).filter((el) => !own.some((c) => c.contains(el) || (el.contains(c) && !mayHold.has(el))));
-			return els
-				.filter((el) => holders.has(el) || !els.some((o) => o !== el && el.contains(o)))
-				.map((el) => ({ index: w.__mmAll.indexOf(el), sig: sigOf(el), nth: order.get(el) ?? 0, ...(holders.has(el) ? { loaded: (w.__mmKids.get(el) ?? []).map((c) => c.tagName.toLowerCase()) } : {}) }));
+			const self = new Set(selfChanged.map((i) => w.__mmAll[i]!));
+			const outside = changed.map((i) => w.__mmAll[i]!).filter((el) => !own.some((c) => c.contains(el)));
+			const els = outside.filter((el) => !own.some((c) => el.contains(c) && !mayHold.has(el)));
+			const whole = new Set(els.filter((el) => holders.has(el) || !els.some((o) => o !== el && el.contains(o))));
+			return outside
+				.filter((el) => whole.has(el) || self.has(el))
+				.map((el) => ({ index: w.__mmAll.indexOf(el), sig: sigOf(el), nth: order.get(el) ?? 0, ...(!whole.has(el) ? { attrs: true as const } : holders.has(el) ? { loaded: (w.__mmKids.get(el) ?? []).map((c) => c.tagName.toLowerCase()) } : {}) }));
 		},
-		{ changed, holding, around, controls },
+		{ changed, holding, around, selfChanged, controls },
 	);
 }
 
-/** The dependents' markup as the page shows them now, with which children each holder holds; `atLoad`: as `keepLoaded` kept them. */
-export async function dependentMarkup(page: Page, found: readonly { readonly index: number; readonly loaded?: readonly string[] }[], atLoad = false): Promise<DependentState[]> {
+/** The dependents' markup as the page shows them now, with which children each holder holds (none for one taken by its attributes alone); `atLoad`: as `keepLoaded` kept them. */
+export async function dependentMarkup(page: Page, found: readonly { readonly index: number; readonly loaded?: readonly string[]; readonly attrs?: boolean }[], atLoad = false): Promise<DependentState[]> {
 	return page.evaluate(({ found, atLoad }) => {
 		const w = window as unknown as { __mmAll: Element[]; __mmKids: Map<Element, Element[]>; __mmLoaded?: Map<Element, Element> };
 		const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -295,12 +334,13 @@ export async function dependentMarkup(page: Page, found: readonly { readonly ind
 			const list = [...n.attributes].sort((a, b) => (a.name < b.name ? -1 : 1)).map((a) => ` ${a.name}="${value(n, a).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).join('');
 			return /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/.test(tag) ? `<${tag}${list}>` : `<${tag}${list}>${[...n.childNodes].map(canon).join('')}</${tag}>`;
 		};
-		return found.map(({ index, loaded }) => {
+		return found.map(({ index, loaded, attrs }) => {
 			const el = atLoad ? w.__mmLoaded!.get(w.__mmAll[index]!)! : w.__mmAll[index]!;
 			const kids = atLoad ? [...el.children].filter((c) => !c.closest('template, [data-mm-layer]')) : (w.__mmKids.get(el) ?? []);
 			const at = (c: Element) => (kids.includes(c) ? kids.indexOf(c) : kids.findIndex((k) => !k.isConnected && k.outerHTML === c.outerHTML));
 			const held = loaded ? [...el.children].filter((c) => !c.closest('template, [data-mm-layer]')).map((c) => (at(c) >= 0 ? at(c) : canon(c))) : undefined;
-			return { attrs: Object.fromEntries([...el.attributes].map((a) => [a.name, value(el, a)])), inner: [...el.childNodes].map(canon).join(''), ...(held ? { held } : {}) };
+			// Taken by its attributes alone: what it holds is other dependents', so it is the same in every state.
+			return { attrs: Object.fromEntries([...el.attributes].map((a) => [a.name, value(el, a)])), inner: attrs ? '' : [...el.childNodes].map(canon).join(''), ...(held ? { held } : {}) };
 		});
 	}, { found, atLoad });
 }
@@ -351,10 +391,17 @@ async function labelOf(page: Page, id: number) {
 // Per page, the controls used through their label once a click could not reach them.
 const throughLabel = new WeakMap<Page, Set<number>>();
 
-async function use(page: Page, id: number): Promise<string | undefined> {
+/** `scripted`: the marked buttons of a group the page hides as loaded (a code view behind its preview), pressed by their own click(), as nothing else reaches them, so what each shows is still recorded. */
+async function use(page: Page, id: number, scripted?: ReadonlySet<number>): Promise<string | undefined> {
 	const handle = await page.evaluateHandle((id) => (window as unknown as { __mmToggles: Element[] }).__mmToggles[id]!, id);
 	const el = handle.asElement();
 	if (!el) return 'not found';
+	if (scripted?.has(id)) {
+		await el.evaluate((e) => (e as HTMLElement).click());
+		await page.waitForTimeout(150);
+		await finishAnimations(page).catch(() => {});
+		return undefined;
+	}
 	let labelled = throughLabel.get(page);
 	if (!labelled) throughLabel.set(page, (labelled = new Set()));
 	const target = (labelled.has(id) ? await labelOf(page, id) : undefined) ?? el;
@@ -403,8 +450,9 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 	const unrecorded: string[] = [];
 	let atLoad: string[] = [];
 	const seen = new Set<string>();
+	const scripted = new Set<number>();
 	const useSeen = async (page: Page, id: number) => {
-		const failed = await use(page, id);
+		const failed = await use(page, id, scripted);
 		for (const w of await documentWords(page).catch(() => [])) seen.add(w);
 		return failed;
 	};
@@ -433,7 +481,7 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 		const found = await find(page);
 		// One choice among buttons: a radio group, or a single-choice toggle group whose pressed buttons unpress each other.
 		const chooseOne = async (members: Found[]): Promise<void> => {
-			if (members.some((m) => !m.visible)) {
+			if (members.some((m) => !m.visible) && !members.every((m) => scripted.has(m.id))) {
 				skipped.push(`${members[0]!.sig}#${members[0]!.nth}: a radio of its group is not visible`);
 				return;
 			}
@@ -550,7 +598,7 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 		// By the control chosen at load: the controls whose use unchose it and stayed chosen, which choosing it again undid.
 		const selections = new Map<number, Found[]>();
 		const controls = found;
-		for (const c of found.filter((f) => f.role !== 'radio' && !exclusive.has(f.id))) {
+		for (const c of found.filter((f) => f.role !== 'radio' && f.role !== 'marked' && !exclusive.has(f.id))) {
 			if (!c.visible) {
 				skipped.push(`${c.sig}#${c.nth}: not visible`);
 				continue;
@@ -613,6 +661,62 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 		const radios = new Map<number, Found[]>();
 		for (const r of found.filter((f) => f.role === 'radio')) (radios.get(r.group!) ?? radios.set(r.group!, []).get(r.group!)!).push(r);
 		for (const members of radios.values()) await chooseOne(members);
+		// Marked buttons: a member is one a press marks chosen; another (a folder of the tree) is pressed again if it changed.
+		const markedGroups = new Map<number, Found[]>();
+		for (const m of found.filter((f) => f.role === 'marked')) (markedGroups.get(m.group!) ?? markedGroups.set(m.group!, []).get(m.group!)!).push(m);
+		// A press that unmounted and mounted again the buttons it holds (a tree's folder closed and opened again, as Radix
+		// Collapsible does) leaves those found before out of the page: every marked button is found again, by what it is and
+		// its place, and the groups take the new ones (finding again numbers every control afresh).
+		let ids = new Map<number, Found>();
+		const again = async (): Promise<void> => {
+			const held = [...markedGroups.values()].flat().map((m) => ids.get(m.id) ?? m);
+			if (!(await page.evaluate((list) => list.some((id) => !(window as unknown as { __mmToggles: Element[] }).__mmToggles[id]?.isConnected), held.map((m) => m.id)))) return;
+			const now = (await find(page)).filter((f) => f.role === 'marked');
+			const next = new Map<number, Found>();
+			for (const m of [...markedGroups.values()].flat()) {
+				const was = ids.get(m.id) ?? m;
+				const is = now.find((f) => f.sig === was.sig && f.nth === was.nth);
+				if (!is) continue;
+				next.set(m.id, is);
+				if (scripted.has(was.id)) scripted.add(is.id);
+			}
+			ids = next;
+			await forgetIndex(page);
+		};
+		const current = (m: Found) => ids.get(m.id) ?? m;
+		for (const group of markedGroups.values()) {
+			await again();
+			const all = group.map(current);
+			if (all.every((m) => !m.visible)) for (const m of all) scripted.add(m.id);
+			else if (all.some((m) => !m.visible)) {
+				skipped.push(`${all[0]!.sig}#${all[0]!.nth}: a marked button of its group is not visible`);
+				continue;
+			}
+			const before = await Promise.all(all.map((m) => stateOf(page, m.id)));
+			const k0 = before.findIndex((st) => st.on);
+			if (k0 < 0) continue;
+			const members = [group[k0]!];
+			for (const [k, m] of group.entries()) {
+				if (k === k0) continue;
+				await again();
+				if (await useSeen(page, current(m).id)) continue;
+				const now = await stateOf(page, current(m).id);
+				if (now.on && !(await stateOf(page, current(group[k0]!).id)).on) {
+					members.push(m);
+					await useSeen(page, current(group[k0]!).id);
+				} else if (!same(now, before[k]!)) {
+					await useSeen(page, current(m).id);
+					await again();
+				}
+			}
+			await again();
+			const chosen = current(group[k0]!);
+			if (members.length < 2) {
+				skipped.push(`${chosen.sig}#${chosen.nth}: no other marked button of its group takes the mark when pressed`);
+				continue;
+			}
+			await chooseOne(members.map(current).sort((a, b) => a.id - b.id));
+		}
 	} finally {
 		await context.close().catch(() => {});
 	}

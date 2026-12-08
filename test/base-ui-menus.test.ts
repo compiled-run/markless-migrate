@@ -438,9 +438,15 @@ test("a closed Base UI select's backdrop goes inert at once and away once the li
 	await page.close();
 });
 
+// A tapped select is placed on its side (SelectPositioner turns alignItemWithTrigger off for touch), so the stub places
+// it below its anchor as Floating UI would, rather than at the page's corner over the trigger.
+const BELOW_STUB = `export const computePosition = async (anchor, floating, o) => { const r = anchor.getBoundingClientRect(); return { x: r.left, y: r.bottom, placement: o.placement, middlewareData: {} }; };
+export const autoUpdate = () => () => {};
+export const arrow = () => ({}), flip = () => ({}), hide = () => ({}), limitShift = () => ({}), offset = () => ({}), shift = () => ({}), size = () => ({});`;
+
 test('a tap opens an item-aligned Base UI select and leaves it open on the chosen value, as SelectRoot opens on the mousedown that follows the touch, after the tap has hit the trigger', async () => {
 	const chosen = select.replace('<span data-slot="select-value">Select a fruit', '<span data-slot="select-value">Banana').replace('aria-selected="false" tabindex="-1" data-slot="select-item"><div>Banana', 'aria-selected="true" tabindex="-1" data-slot="select-item"><div>Banana');
-	const page = await open(chosen, ['base-ui/select'], {}, FLOATING_STUB, true);
+	const page = await open(chosen, ['base-ui/select'], {}, BELOW_STUB, true);
 	await withValue(page);
 	await page.locator('#base').tap();
 	await settled(page);
@@ -886,5 +892,70 @@ test('choosing a Base UI select option drops data-placeholder from its trigger a
 	await page.getByRole('option', { name: 'Apple', exact: true }).click();
 	await settled(page);
 	assert.equal(await marks(), 'true,true');
+	await page.close();
+});
+
+test("a Base UI context menu opens on one finger held 500 ms, as ContextMenuTrigger's long press does where no contextmenu event comes (iOS); a tap, or a finger that moves over 10 px first, opens nothing", async () => {
+	const page = await open(
+		`<main style="padding:20px"><div data-slot="context-menu-trigger" data-mm-key="ctx" style="width:600px;height:300px;border:1px dashed">Long press here</div></main>
+		<div data-base-ui-portal hidden data-mm-layer="ctx"><div role="presentation" style="position:absolute;left:0;top:0" data-closed><div tabindex="-1" role="menu" data-slot="context-menu-content" data-closed style="width:200px">${['Back', 'Forward', 'Reload'].map((t) => `<div role="menuitem" tabindex="-1" data-slot="context-menu-item">${t}</div>`).join('')}</div></div></div>`,
+		['base-ui/context-menu'],
+	);
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+	// The page's own long press is what is under test: the emulated touch fires no contextmenu event of its own.
+	await page.evaluate(() => document.addEventListener('contextmenu', (e) => e.stopImmediatePropagation(), true));
+	const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 60, y = 60) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+	const shown = () => page.evaluate(() => !document.querySelector<HTMLElement>('[data-mm-layer="ctx"]')!.hidden);
+	await touch('touchStart');
+	await page.waitForTimeout(150);
+	await touch('touchEnd');
+	await page.waitForTimeout(500);
+	assert.equal(await shown(), false, 'a tap is no long press');
+	await touch('touchStart');
+	await touch('touchMove', 80, 60);
+	await page.waitForTimeout(600);
+	await touch('touchEnd');
+	assert.equal(await shown(), false, 'a finger that moved 20 px is scrolling');
+	await touch('touchStart');
+	await touch('touchMove', 65, 64);
+	await page.waitForTimeout(600);
+	assert.equal(await shown(), true, 'held 500 ms with a few pixels of drift, the menu opens');
+	assert.equal(await page.locator('[data-slot="context-menu-trigger"]').getAttribute('data-popup-open'), '');
+	await touch('touchEnd');
+	await page.close();
+});
+
+test("an open Base UI menu or select marks what lies outside it with data-base-ui-inert and hides nothing, as FloatingFocusManager does around a non-modal popup; closed layers are left alone, and closing clears the marks", async () => {
+	const region = '<section aria-label="Notifications alt+T" tabindex="-1" aria-live="polite"></section><div data-mm-layer="other" hidden><div role="dialog">Other</div></div>';
+	for (const [body, trigger] of [[menu(FRUITS), '#dd'], [select, '#base']] as const) {
+		const page = await open(`${body}${region}`, ['base-ui/menu', 'base-ui/select']);
+		const marks = () => page.evaluate(() => [...document.body.children].filter((e) => e.localName !== 'script').map((e) => `${e.localName}${e.hasAttribute('data-base-ui-inert') ? ' inert' : ''}${e.hasAttribute('aria-hidden') ? ' hidden-from-at' : ''}`).join(', '));
+		const before = await marks();
+		await page.click(trigger);
+		await settled(page);
+		assert.equal(await marks(), 'main inert, div, section inert, div', `${trigger}: the page and the live region are marked, the open portal and the closed layer are not`);
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(300);
+		assert.equal(await marks(), before, `${trigger}: closing clears the marks`);
+		await page.close();
+	}
+});
+
+test("a Base UI select opened by a tap is placed on its positioner's side, not over the trigger, as SelectPositioner turns alignItemWithTrigger off for touch; opened by mouse afterwards it aligns over the trigger again", async () => {
+	const page = await open(select.replace('data-side="none" data-align="center" role="presentation"', 'data-side="none" data-align="center" data-mm-side="bottom" data-mm-align="center" role="presentation"'), ['base-ui/select'], {}, FLOATING_STUB, true);
+	const sides = () => page.evaluate(() => [...document.querySelectorAll('[data-mm-layer="base"] [data-side]')].map((e) => e.getAttribute('data-side')).join(','));
+	await page.tap('#base');
+	await settled(page);
+	assert.equal(await page.locator('#base').getAttribute('aria-expanded'), 'true');
+	assert.equal(await page.evaluate(() => (window as unknown as { asked?: string }).asked), 'bottom', 'placed below its trigger');
+	assert.equal(await sides(), 'bottom,bottom', 'the side it is placed on is rendered');
+	await page.keyboard.press('Escape');
+	await page.waitForTimeout(300);
+	assert.equal(await sides(), 'none,none', 'closed, it is set to align over the trigger again');
+	await page.click('#base');
+	await settled(page);
+	assert.equal(await page.locator('#base').getAttribute('aria-expanded'), 'true');
+	assert.equal(await sides(), 'none,none', 'opened by mouse, it aligns over the trigger');
 	await page.close();
 });
