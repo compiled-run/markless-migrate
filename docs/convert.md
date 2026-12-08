@@ -259,8 +259,12 @@ on once, whether or not that markup holds a marked control. A control whose
 centre lies under another element (a phone's fixed toolbar over a panel's last row) is pressed at the first point of its
 box the page hits it at, as a tap on what shows of it would. A library's trigger in inserted markup that no capture
 reached is written without the part (`data-mm-part`), never as a trigger that opens nothing. A popover portaled
-into a container the page loaded with goes into that container; one that went into the inserted markup itself (a picker
-Radix renders where its trigger is, with no portal) is written at the end of the body, inside copies of the elements it
+into a container the page loaded with goes into that container. One that went into the inserted markup that holds its
+trigger (a picker Radix renders where its trigger is, with no portal) is written there, in place: the capture records where
+it mounted in that markup, convert marks that element (`data-mm-layer-at`, left out of the page) and writes the layer into
+it wherever the markup is written, so it sits in the panel's own region, rules scoped to the panel match, and a state that
+continues inside it is bound like one inside the page. One that went into inserted markup its trigger is not in is written
+at the end of the body, inside copies of the elements it
 mounted under, from the body's child down, so rules scoped to them (`.editor .panel .picker button`) still match. Each copy
 keeps its tag and attributes but its id, `tabindex` and the `aria-*` that are not its name, gets `display: contents` (it
 makes no box; the popover places itself) and is marked `data-mm-ancestor`. Its `role` and name (`aria-label`,
