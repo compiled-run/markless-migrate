@@ -154,7 +154,9 @@ jobs:
         name: Count the routes
         env:
           SPEC: ${{ inputs.priority == 'deploy' && 'priority:deploy' || env.TARGETS }}
-        run: node scripts/full-site-gate.ts size "$SPEC" >> "$GITHUB_OUTPUT"
+          # A run of some routes (the routes input) checks those, not the whole targets file: it is no full-site run.
+          ROUTES: ${{ inputs.priority != 'deploy' && inputs.routes || '' }}
+        run: node scripts/full-site-gate.ts size "$SPEC" "$ROUTES" >> "$GITHUB_OUTPUT"
       - name: Wait for a full-site slot
         if: steps.size.outputs.full == 'true'
         env:
