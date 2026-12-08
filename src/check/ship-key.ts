@@ -5,7 +5,7 @@
 // the HTML's parsed elements, never by scanning text. A pack's bytes count: a page's weight is part of what is checked,
 // and a shared pack that grows by another route's module weighs more here too.
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import { engineKey } from './stage-code.ts';
@@ -99,18 +99,34 @@ export function reuseKey(versions: Readonly<Record<string, string>>, parts: read
 
 export type Reused = RouteResult & { readonly reused: { readonly key: string; readonly checkedAt: string; readonly unfinished?: true }; readonly loads?: Record<string, string> };
 
+/**
+ * Each route's folder in a reuse store: its kept results (`result-<key>.json`), its stage rows (`rows/`) and its run-level
+ * measurements (`run-stages/`), so a store keeps, fetches and prunes one route at a time (scripts/reuse-store.ts).
+ */
+export function routeDir(dir: string, route: string): string {
+	const slug = route.replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'root';
+	return join(dir, `${slug}-${createHash('sha256').update(route).digest('hex').slice(0, 10)}`);
+}
+
+/** Marks a kept file used now: a store prunes what no check used for a while. */
+export const touch = (path: string) => utimes(path, new Date(), new Date()).catch(() => {});
+
 /** A kept result only when it compared the whole route: never one cut short by the network, a bot wall or `--only`. */
 export async function writeReusable(dir: string, key: string, result: RouteResult & { readonly loads?: Record<string, string> }, checkedAt: string, unfinished = false): Promise<void> {
 	if (result.infrastructure || result.blocked || result.only || result.reused) return;
-	await mkdir(dir, { recursive: true });
-	const path = join(dir, `${key}.json`);
+	const at = routeDir(dir, result.route);
+	await mkdir(at, { recursive: true });
+	const path = join(at, `result-${key}.json`);
 	await writeFile(`${path}.tmp`, JSON.stringify({ checkedAt, result, ...(unfinished ? { unfinished } : {}) }));
 	await rename(`${path}.tmp`, path);
 }
 
-export async function readReusable(dir: string, key: string): Promise<Reused | undefined> {
+export async function readReusable(dir: string, route: string, key: string): Promise<Reused | undefined> {
 	try {
-		const { checkedAt, result, unfinished } = JSON.parse(await readFile(join(dir, `${key}.json`), 'utf8')) as { checkedAt: string; result: RouteResult & { loads?: Record<string, string> }; unfinished?: true };
+		const path = join(routeDir(dir, route), `result-${key}.json`);
+		const text = await readFile(path, 'utf8');
+		await touch(path);
+		const { checkedAt, result, unfinished } = JSON.parse(text) as { checkedAt: string; result: RouteResult & { loads?: Record<string, string> }; unfinished?: true };
 		return { ...result, reused: { key, checkedAt, ...(unfinished ? { unfinished } : {}) } };
 	} catch {
 		return undefined;
@@ -280,7 +296,7 @@ export async function selectReusable(input: { readonly routes: readonly string[]
 		served.set(route, shipped.key);
 		const key = reuseKey({ checker: checker ?? '', ...(options ? { options } : {}) }, [shipped.key]);
 		keys.set(route, key);
-		const kept = await readReusable(input.dir, key);
+		const kept = await readReusable(input.dir, route, key);
 		const loads = kept ? await loadHashes(kept.network?.new, input.newOrigin, headers) : undefined;
 		const answers = kept ? await answerHashes(Object.keys(kept.answered ?? {}), input.newOrigin, headers) : undefined;
 		const same = kept && kept.route === route && !kept.role && loads && kept.loads && JSON.stringify(loads) === JSON.stringify(kept.loads) && answers && JSON.stringify(answers) === JSON.stringify(kept.answered ?? {});

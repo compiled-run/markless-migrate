@@ -514,14 +514,13 @@ jobs:
           rm -rf old-joined
           # Entries written after this are what the shard recorded; the merge joins them with the restored ones.
           touch "$RUNNER_TEMP/old-placed" && sleep 1
-      # Results of earlier runs, by what each route ships: its served HTML and the code hash of every module it can run.
-      - name: Restore results from earlier runs
+      # This shard's routes' kept results, stage rows and run-level measurements from the reuse store, whichever ref wrote them (scripts/reuse-store.ts).
+      - name: Results of earlier runs, from the reuse store
         if: inputs.reuse != 'false'
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.APP }}/.migrate/reuse
-          key: check-reuse-${{ env.SITE }}-${{ github.run_id }}
-          restore-keys: check-reuse-${{ env.SITE }}-
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHARD: ${{ matrix.shard }}
+        run: node scripts/reuse-store.ts pull "$SITE" "$APP/.migrate/reuse" "$RUNNER_TEMP/shards/shard-$SHARD.json"
       # The original's dataset, by its id: the buckets of this shard's routes only.
       # A part of a sliced route reads what the parts before it wrote: the exploration, and for the joining part every slice.
       - name: The sliced route's earlier parts
@@ -722,6 +721,10 @@ jobs:
     needs: [plan, original, survey, check, slice-finish]
     if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-24.04
+    # Writes the reuse store's release assets (scripts/reuse-store.ts).
+    permissions:
+      contents: write
+      actions: read
     outputs:
       missed: ${{ steps.missed.outputs.count }}
       record_shards: ${{ steps.missed.outputs.shards }}
@@ -795,12 +798,12 @@ jobs:
       - name: Join kept results
         if: inputs.reuse != 'false'
         run: node scripts/check-shards.ts keep shards reuse >> "$GITHUB_STEP_SUMMARY"
+      # Each route folder a shard changed goes back to the reuse store, what no check used in 30 days dropped from it first.
       - name: Keep results for later runs
         if: inputs.reuse != 'false'
-        uses: actions/cache/save@v4
-        with:
-          path: reuse
-          key: check-reuse-${{ env.SITE }}-${{ github.run_id }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/reuse-store.ts push "$SITE" reuse >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.artifacts }}check-merged

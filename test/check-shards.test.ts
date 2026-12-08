@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { constants } from 'node:buffer';
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { accounts, combine, profiled, costsOf, datasets, joinKept, joinOld, lostUploads, phases, readReport, reports, routeTimes, split, summary, unfinished, unreported, estimatesOf, MAX_SLICES, SLICED_SHARD, sliceLong, writeReport } from '../scripts/check-shards.ts';
 
 test('targets are dealt across shards in turn, with nothing lost or repeated', () => {
@@ -68,29 +68,26 @@ test('the merged summary says how many results were reused, and marks each reuse
 	assert.match(text, /\| `\/b` \| green \|/);
 });
 
-test('the results the shards kept are joined into one folder, without those checked over 30 days ago', async () => {
+test("the shards' reuse folders are joined route folder by route folder, each file as the shard that wrote it last left it, with its time", async () => {
 	const from = await mkdtemp(join(tmpdir(), 'kept-'));
-	for (const [shard, name, checkedAt] of [['check-1', 'a.json', '2026-10-27T00:00:00.000Z'], ['check-2', 'b.json', '2026-09-01T00:00:00.000Z'], ['check-2', 'c.json', '2026-10-28T00:00:00.000Z']]) {
-		const dir = join(from, shard!, 'app', '.migrate', 'reuse');
-		await mkdir(dir, { recursive: true });
-		await writeFile(join(dir, name!), JSON.stringify({ checkedAt, result: {} }));
-	}
+	const put = async (shard: string, rel: string, value: string, at: string) => {
+		const path = join(from, shard, 'app', '.migrate', 'reuse', rel);
+		await mkdir(dirname(path), { recursive: true });
+		await writeFile(path, value);
+		await utimes(path, new Date(at), new Date(at));
+	};
+	await put('check-1', 'docs-a-1111111111/result-k1.json', 'a', '2026-10-27T00:00:00.000Z');
+	await put('check-1', 'docs-a-1111111111/rows/r1.json', 'older', '2026-10-20T00:00:00.000Z');
+	await put('check-2', 'docs-a-1111111111/rows/r1.json', 'newer', '2026-10-28T00:00:00.000Z');
+	await put('check-2', 'docs-b-2222222222/rows/blobs/abc', 'blob', '2026-10-28T00:00:00.000Z');
+	await put('check-1', '.pulled.json', JSON.stringify({ 'docs-a-1111111111': { 'result-k1.json': 1 } }), '2026-10-28T00:00:00.000Z');
+	await put('check-2', '.pulled.json', JSON.stringify({ 'docs-b-2222222222': { 'rows/blobs/abc': 4 } }), '2026-10-28T00:00:00.000Z');
 	await writeFile(join(from, 'check-1', 'app', '.migrate', 'report.json'), '{}');
 	const to = join(from, 'out');
-	assert.equal(await joinKept(from, to, new Date('2026-10-29T00:00:00.000Z')), 2);
-	assert.deepEqual((await readdir(to)).sort(), ['a.json', 'c.json']);
-});
-
-test('an entry two folders both keep is joined as the one recorded last, whichever folder is read first', async () => {
-	const from = await mkdtemp(join(tmpdir(), 'kept-'));
-	for (const [shard, checkedAt, value] of [['a', '2026-10-28T00:00:00.000Z', 'newer'], ['b', '2026-10-20T00:00:00.000Z', 'older'], ['c', '2026-10-21T00:00:00.000Z', 'middle']]) {
-		const dir = join(from, shard!, '.migrate', 'reuse');
-		await mkdir(dir, { recursive: true });
-		await writeFile(join(dir, 'k.json'), JSON.stringify({ checkedAt, value }));
-	}
-	const to = join(from, 'out');
-	assert.equal(await joinKept(from, to, new Date('2026-10-29T00:00:00.000Z')), 1);
-	assert.equal(JSON.parse(await readFile(join(to, 'k.json'), 'utf8')).value, 'newer');
+	assert.equal(await joinKept(from, to), 2);
+	assert.equal(await readFile(join(to, 'docs-a-1111111111/rows/r1.json'), 'utf8'), 'newer');
+	assert.equal((await stat(join(to, 'docs-a-1111111111/rows/r1.json'))).mtime.toISOString(), '2026-10-28T00:00:00.000Z');
+	assert.deepEqual(JSON.parse(await readFile(join(to, '.pulled.json'), 'utf8')), { 'docs-a-1111111111': { 'result-k1.json': 1 }, 'docs-b-2222222222': { 'rows/blobs/abc': 4 } });
 });
 
 test('a route not checked, or stopped part way at --timeout, is counted at the top of the summary and makes the run red', () => {

@@ -800,13 +800,12 @@ jobs:
           token: ${{ github.token }}
       - run: bash "deploy/$SITE/ci-serve.sh" old
       - run: bash "deploy/$SITE/ci-serve.sh" new "file://$RUNNER_TEMP/build/output.tar.gz"
-      - name: Restore results from earlier runs
+      # Every route's kept results from the reuse store, whichever ref wrote them (scripts/reuse-store.ts); not its stage rows, which only shards read.
+      - name: Results of earlier runs, from the reuse store
         if: env.FRESH != 'true'
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.APP }}/.migrate/reuse
-          key: check-reuse-${{ env.SITE }}-${{ github.run_id }}
-          restore-keys: check-reuse-${{ env.SITE }}-
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/reuse-store.ts pull "$SITE" "$APP/.migrate/reuse" "$TARGETS" --results-only
       - name: Select
         id: select
         env:

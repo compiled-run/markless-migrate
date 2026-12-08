@@ -14,6 +14,7 @@ import { decode, digest, encode, spill, type Json } from '../data/codec.ts';
 import type { Producers } from '../data/rows.ts';
 import { DirBlobs } from '../data/store.ts';
 import type { RouteStages, Stage } from './route-judge.ts';
+import { touch } from './ship-key.ts';
 import type { RouteResult } from './types.ts';
 
 /** Stages observed afresh every check: what the run itself met (bot walls) and where failures sit in the source, which reads the source folders. */
@@ -94,7 +95,11 @@ export class RouteStageStore {
 			return undefined;
 		}
 		const kept = JSON.parse(text) as { value: Json };
-		return { value: decode(kept.value, this.#blobs) };
+		// The blobs the row reads are marked used with it, so a store prunes neither while checks use the row.
+		const used = new Set<string>();
+		const value = decode(kept.value, { put: (bytes) => this.#blobs.put(bytes), get: (sha) => (used.add(sha), this.#blobs.get(sha)) });
+		await Promise.all([touch(join(this.#dir, `${key}.json`)), ...[...used].map((sha) => touch(join(this.#dir, 'blobs', sha)))]);
+		return { value };
 	}
 	hold(key: string, stage: string, value: unknown): void {
 		this.#pending.push({ key, stage, value });

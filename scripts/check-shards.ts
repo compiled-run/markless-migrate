@@ -13,8 +13,8 @@
 // file> <out.json> [<check.txt>]` writes a shard's routes as the merge reads them, for the report so far (check-report.ts). The merged summary also tells the
 // original served, the old-side store's counts and the runner time of each part of the check.
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
-import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { copyFile, mkdir, readdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
+import { dirname, join, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { shareLayoutLater } from '../src/check/report-judge.ts';
 import { routeState } from '../src/check/route-state.ts';
@@ -575,22 +575,35 @@ export function summary(routes: readonly ReportRoute[], data?: Datasets, profile
 	].join('\n');
 }
 
-/** Copies every kept result under `from` (in a `.migrate/reuse` folder) into `to`, except those checked over `days` days before `now`. */
-export async function joinKept(from: string, to: string, now: Date, days = 30): Promise<number> {
+/**
+ * Joins every shard's `check --reuse` folder under `from` (each a `.migrate/reuse`) into `to`: each route's folder file by
+ * file, the newest copy of a file where shards kept it twice, with its time kept (scripts/reuse-store.ts prunes by it), and
+ * what each shard fetched from the store, so the store is sent only what the run changed.
+ */
+export async function joinKept(from: string, to: string): Promise<number> {
 	await mkdir(to, { recursive: true });
-	// An entry several folders keep (a shard recorded it again) is the one recorded last.
 	const newest = new Map<string, { path: string; at: number }>();
+	const pulled: Record<string, Record<string, number>> = {};
 	for (const entry of await readdir(from, { recursive: true, withFileTypes: true })) {
-		const dir = entry.parentPath;
-		if (!entry.isFile() || !entry.name.endsWith('.json') || !/(^|\/)\.migrate\/reuse$/.test(dir)) continue;
-		const path = join(dir, entry.name);
-		const { checkedAt } = JSON.parse(await readFile(path, 'utf8')) as { checkedAt?: string };
-		const at = checkedAt ? Date.parse(checkedAt) : NaN;
-		if (!(now.getTime() - at <= days * 86_400_000)) continue;
-		if ((newest.get(entry.name)?.at ?? -Infinity) < at) newest.set(entry.name, { path, at });
+		if (!entry.isFile()) continue;
+		const path = join(entry.parentPath, entry.name);
+		const at = path.split(`${sep}.migrate${sep}reuse${sep}`);
+		if (at.length !== 2) continue;
+		if (at[1] === '.pulled.json') {
+			for (const [id, files] of Object.entries(JSON.parse(await readFile(path, 'utf8')) as Record<string, Record<string, number>>)) pulled[id] ??= files;
+			continue;
+		}
+		const mtime = (await stat(path)).mtimeMs;
+		if ((newest.get(at[1]!)?.at ?? -Infinity) < mtime) newest.set(at[1]!, { path, at: mtime });
 	}
-	for (const [name, { path }] of newest) await copyFile(path, join(to, name));
-	return newest.size;
+	for (const [rel, { path, at }] of newest) {
+		const dest = join(to, rel);
+		await mkdir(dirname(dest), { recursive: true });
+		await copyFile(path, dest);
+		await utimes(dest, new Date(at), new Date(at));
+	}
+	await writeFile(join(to, '.pulled.json'), JSON.stringify(pulled));
+	return new Set([...newest.keys()].map((rel) => rel.split(sep)[0])).size;
 }
 
 async function main(): Promise<void> {
@@ -747,7 +760,7 @@ async function main(): Promise<void> {
 		return;
 	}
 	if (command === 'keep' && a && b) {
-		console.log(`${await joinKept(a, b, new Date())} kept results`);
+		console.log(`${await joinKept(a, b)} routes kept`);
 		return;
 	}
 	if (command === 'representatives' && a && b && c) {
