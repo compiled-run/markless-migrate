@@ -6,9 +6,9 @@ import type { OldShortcuts } from '../../check/shortcuts.ts';
 import type { StyleSource } from '../../check/stylesheet.ts';
 import type { RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, SAMPLES, shortcutsKey, statesKey, type ReplayMode } from './dataset.ts';
+import { keys, OPTIONAL_TABLES, SAMPLES, shortcutsKey, statesKey, type ReplayMode, type Table } from './dataset.ts';
 import type { RouteRow } from './produce.ts';
-import { readLock } from './lock-file.ts';
+import { readLock, type Lock } from './lock-file.ts';
 import { Dataset, DatasetError } from './store.ts';
 
 export interface OriginalLoads {
@@ -103,7 +103,10 @@ export function originalShortcuts(dataset: Dataset, route: string, viewport: str
 /** The tables a check reads of the original and refuses a dataset without; it reads OPTIONAL_TABLES too, when the dataset holds them. */
 export const CHECK_READS = ['routes', 'responses', 'loads', 'controls', 'journeys', 'replays', 'forced_states'] as const;
 
-/** Opens the dataset a check names, refusing one of producer versions other than datasets.lock's. */
-export async function openOriginal(dir: string): Promise<Dataset> {
-	return Dataset.open(dir, { versions: (await readLock()).producers, tables: CHECK_READS });
+/** The tables a check reads of the original, held or not: CHECK_READS and the optional ones. */
+export const CHECK_READS_ANY: readonly Table[] = [...CHECK_READS, ...OPTIONAL_TABLES];
+
+/** Opens the dataset a check names, refusing one of producer versions other than `lock`'s (datasets.lock when none is given). */
+export async function openOriginal(dir: string, lock?: Lock): Promise<Dataset> {
+	return Dataset.open(dir, { versions: (lock ?? (await readLock())).producers, tables: CHECK_READS });
 }
