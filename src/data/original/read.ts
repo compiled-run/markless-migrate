@@ -49,7 +49,7 @@ export function originalLoads(dataset: Dataset, route: string, viewports: readon
 /** Every third-party answer the original's pages read, for the run to give both sides before any route is checked. */
 export function originalAnswers(dataset: Dataset, routes: readonly string[]): StoredAnswer[] {
 	const byUrl = new Map<string, StoredAnswer>();
-	for (const route of routes) for (const r of dataset.rows<StoredAnswer>('responses', route)) if (!byUrl.has(r.value.url)) byUrl.set(r.value.url, r.value);
+	for (const route of routes) for (const r of dataset.holds('responses', route) ? dataset.rows<StoredAnswer>('responses', route) : []) if (!byUrl.has(r.value.url)) byUrl.set(r.value.url, r.value);
 	return [...byUrl.values()];
 }
 
@@ -97,13 +97,24 @@ export function originalStates(dataset: Dataset, route: string, viewport: string
 
 /** The old half of the route's shortcuts on `viewport`; none when the dataset was produced without them (they are observed live). */
 export function originalShortcuts(dataset: Dataset, route: string, viewport: string): OldShortcuts | undefined {
-	return dataset.holds('shortcuts') ? dataset.row<OldShortcuts>('shortcuts', route, shortcutsKey(route, viewport)) : undefined;
+	return dataset.holds('shortcuts', route) ? dataset.row<OldShortcuts>('shortcuts', route, shortcutsKey(route, viewport)) : undefined;
 }
 
-/** The tables a check reads of the original and refuses a dataset without; it reads OPTIONAL_TABLES too, when the dataset holds them. */
+/** The tables a check reads of the original besides the shortcuts; a route's table the dataset does not hold is observed live. */
 export const CHECK_READS = ['routes', 'responses', 'loads', 'controls', 'journeys', 'replays', 'forced_states'] as const;
 
-/** Opens the dataset a check names, refusing one of producer versions other than datasets.lock's. */
+/**
+ * The tables a check reads of a route that the dataset does not hold for it at datasets.lock's versions (each observed live), and
+ * `owners` when its journeys were explored under other layout owners than the check's: what a later production records.
+ */
+export function datasetGaps(dataset: Dataset, route: string, owners: string): string[] {
+	const gaps: string[] = [...CHECK_READS, 'shortcuts' as const].filter((t) => !dataset.holds(t, route));
+	const recorded = dataset.holds('journeys', route) ? dataset.owners(route) : undefined;
+	if (recorded !== undefined && recorded !== owners) gaps.push('owners');
+	return gaps;
+}
+
+/** Opens the dataset a check names at datasets.lock's versions: a table it holds of another version is never read, and observed live. */
 export async function openOriginal(dir: string): Promise<Dataset> {
-	return Dataset.open(dir, { versions: (await readLock()).producers, tables: CHECK_READS });
+	return Dataset.open(dir, { versions: (await readLock()).producers, tables: [] });
 }

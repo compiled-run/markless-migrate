@@ -1,52 +1,81 @@
-// Several datasets of one original, conditions and producer versions read as one: the base production and the ones that
-// recorded the routes a check found missing later. Each route's rows come from the first dataset given that holds it.
+// Several datasets of one original and conditions read as one: the first production, the ones that recorded the routes a check
+// found missing later, and the table productions that brought a table whose version moved up to date. Each route's table is
+// taken from the dataset compose.ts chooses: at the reader's producer version, as a whole group, beside the inputs it was
+// produced from. A table no dataset holds so for a route is left out, and a check observes it live.
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { bucketOf, OPTIONAL_TABLES, SITE_TABLES, TABLES, type Manifest, type RowLine, type Table, type TableManifest } from './dataset.ts';
-import { blobsDir, tableFile } from './store.ts';
+import { choose, chooseSite, entryOf } from './compose.ts';
+import { bucketOf, GROUPS, groupInputs, SITE_TABLES, TABLES, type Manifest, type RouteEntry, type RowLine, type Table, type TableManifest } from './dataset.ts';
+import { blobsDir, rowsDigest, tableFile, type ProducerVersions } from './store.ts';
 
-const same = (a: Manifest, b: Manifest) => a.v === b.v && a.originalId === b.originalId && a.conditionsId === b.conditionsId && TABLES.every((t) => OPTIONAL_TABLES.has(t) || a.tables[t].producerVersion === b.tables[t].producerVersion);
-// A table some of the datasets were produced without, or of another version, is left out of the merge: its stage is observed live.
-const heldByAll = (manifests: readonly Manifest[], t: Table) => manifests.every((m) => m.tables[t] && m.tables[t].producerVersion === manifests[0]!.tables[t]?.producerVersion);
-
-/** Writes into `out` one dataset of `routes`, each read from the first of `dirs` that holds it; the first's site-wide tables. Returns the routes held. */
-export async function mergeDatasets(dirs: readonly string[], out: string, routes: readonly string[]): Promise<readonly string[]> {
+/** Writes into `out` one dataset of `routes` at `versions`, each route's tables from the dataset holding them. Returns the routes held. */
+export async function mergeDatasets(dirs: readonly string[], out: string, routes: readonly string[], versions: ProducerVersions): Promise<readonly string[]> {
 	const manifests = await Promise.all(dirs.map(async (d) => JSON.parse(await readFile(join(d, 'manifest.json'), 'utf8')) as Manifest));
 	const first = manifests[0];
 	if (!first) throw new Error('mergeDatasets: no dataset given');
-	const other = manifests.findIndex((m) => !same(first, m));
-	if (other >= 0) throw new Error(`${dirs[other]} is a dataset of another original, conditions or producer versions than ${dirs[0]}`);
-	const owner = new Map<string, number>();
+	const other = manifests.findIndex((m) => m.v !== first.v || m.originalId !== first.originalId || m.conditionsId !== first.conditionsId);
+	if (other >= 0) throw new Error(`${dirs[other]} is a dataset of another original or conditions than ${dirs[0]}`);
+	// Each dataset's lines by file and route, read once.
+	const files = new Map<string, Map<string, string[]>>();
+	const linesOf = async (i: number, name: string): Promise<Map<string, string[]>> => {
+		const at = `${i}\u0000${name}`;
+		let byRoute = files.get(at);
+		if (byRoute) return byRoute;
+		byRoute = new Map();
+		files.set(at, byRoute);
+		const path = join(dirs[i]!, name);
+		if (existsSync(path))
+			for (const text of (await readFile(path, 'utf8')).split('\n')) {
+				if (!text) continue;
+				const route = (JSON.parse(text) as RowLine).route ?? '';
+				(byRoute.get(route) ?? byRoute.set(route, []).get(route)!).push(text);
+			}
+		return byRoute;
+	};
+	const lines = async (i: number, table: Table, route: string) => (await linesOf(i, tableFile(table, bucketOf(route)))).get(route) ?? [];
+	const known = new Map<string, string>();
+	for (const route of routes) for (const t of TABLES) if (!SITE_TABLES.has(t)) for (const i of dirs.keys()) if (entryOf(manifests[i]!, route)?.rows[t] !== undefined) known.set(`${i}\u0000${t}\u0000${route}`, rowsDigest(await lines(i, t, route)));
+	const digestOf = (i: number, t: Table, route: string) => known.get(`${i}\u0000${t}\u0000${route}`);
+
+	const written = new Map<string, string[]>();
+	const produced: Record<string, RouteEntry> = {};
+	const counts = new Map<Table, { rows: number; buckets: Set<number>; from: number }>();
 	for (const route of routes) {
-		const at = manifests.findIndex((m) => m.routes.includes(route));
-		if (at >= 0) owner.set(route, at);
+		const chosen = choose(manifests, route, versions, digestOf);
+		if (!chosen.size) continue;
+		const rows: Partial<Record<Table, string>> = {};
+		for (const [t, i] of chosen) {
+			const got = await lines(i, t, route);
+			const d = rowsDigest(got);
+			const recorded = manifests[i]!.produced?.[route]?.rows[t];
+			if (recorded !== undefined && recorded !== d) throw new Error(`${dirs[i]}: its ${t} rows of ${route} are not the rows its manifest names`);
+			rows[t] = d;
+			const name = tableFile(t, bucketOf(route));
+			(written.get(name) ?? written.set(name, []).get(name)!).push(...got);
+			const c = counts.get(t) ?? counts.set(t, { rows: 0, buckets: new Set(), from: i }).get(t)!;
+			c.rows += got.length;
+			if (got.length) c.buckets.add(bucketOf(route));
+		}
+		// Each group's inputs as its production named them; a dataset produced before recorded none, its inputs its own rows.
+		const inputs: Partial<Record<Table, Record<string, string>>> = {};
+		for (const group of GROUPS) {
+			const i = chosen.get(group[0]!);
+			if (i === undefined) continue;
+			const named = manifests[i]!.produced ? manifests[i]!.produced![route]!.inputs[group[0]!] : Object.fromEntries(groupInputs(group).filter((t) => chosen.get(t) === i).map((t) => [t, rows[t]!]));
+			if (named && Object.keys(named).length) inputs[group[0]!] = { ...named };
+		}
+		produced[route] = { rows, inputs };
 	}
 	await mkdir(out, { recursive: true });
-	const counts = Object.fromEntries(TABLES.map((t) => [t, { rows: 0, buckets: new Set<number>() }])) as Record<Table, { rows: number; buckets: Set<number> }>;
-	const buckets = [...new Set([...owner.keys()].map(bucketOf))];
-	const merged = TABLES.filter((t) => heldByAll(manifests, t));
-	for (const table of merged) {
-		const files = SITE_TABLES.has(table) ? [undefined] : buckets;
-		for (const bucket of files) {
-			const name = tableFile(table, bucket);
-			const kept: string[] = [];
-			for (const [i, dir] of dirs.entries()) {
-				if (!existsSync(join(dir, name))) continue;
-				for (const text of (await readFile(join(dir, name), 'utf8')).split('\n')) {
-					if (!text) continue;
-					const route = (JSON.parse(text) as RowLine).route;
-					if (route === undefined ? i === 0 : owner.get(route) === i) kept.push(text);
-				}
-			}
-			if (!kept.length) continue;
-			await writeFile(join(out, name), `${kept.join('\n')}\n`);
-			counts[table].rows += kept.length;
-			if (bucket !== undefined) counts[table].buckets.add(bucket);
-		}
+	for (const [name, got] of written) if (got.length) await writeFile(join(out, name), `${got.join('\n')}\n`);
+	for (const [t, i] of chooseSite(manifests, versions)) {
+		if (existsSync(join(dirs[i]!, tableFile(t)))) await copyFile(join(dirs[i]!, tableFile(t)), join(out, tableFile(t)));
+		counts.set(t, { rows: manifests[i]!.tables[t]!.rows, buckets: new Set(), from: i });
 	}
 	// Blobs are named by their content: every dataset's copy of one is the same file.
-	for (const bucket of [undefined, ...buckets]) {
+	const held = routes.filter((r) => produced[r]);
+	for (const bucket of [undefined, ...new Set(held.map(bucketOf))]) {
 		for (const dir of dirs) {
 			const from = join(dir, blobsDir(bucket));
 			if (!existsSync(from)) continue;
@@ -54,9 +83,13 @@ export async function mergeDatasets(dirs: readonly string[], out: string, routes
 			for (const f of await readdir(from)) if (!existsSync(join(out, blobsDir(bucket), f))) await copyFile(join(from, f), join(out, blobsDir(bucket), f));
 		}
 	}
-	const held = routes.filter((r) => owner.has(r));
-	const tables = Object.fromEntries(merged.map((t): [Table, TableManifest] => [t, { ...first.tables[t], rows: counts[t].rows, buckets: [...counts[t].buckets].sort((a, b) => a - b) }])) as Record<Table, TableManifest>;
-	const manifest: Manifest = { ...first, tables, routes: held };
+	const tables = Object.fromEntries(
+		TABLES.filter((t) => counts.has(t)).map((t): [Table, TableManifest] => {
+			const c = counts.get(t)!;
+			return [t, { producerVersion: versions[t].version, closure: manifests[c.from]!.tables[t]!.closure, rows: c.rows, buckets: [...c.buckets].sort((a, b) => a - b) }];
+		}),
+	) as Partial<Record<Table, TableManifest>>;
+	const manifest: Manifest = { ...first, tables, routes: held, produced: Object.fromEntries(held.map((r) => [r, produced[r]!])) };
 	await writeFile(join(out, 'manifest.json'), `${JSON.stringify(manifest, null, '\t')}\n`);
 	return held;
 }

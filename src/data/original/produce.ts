@@ -14,7 +14,7 @@ import { observeOldShortcuts, type OldShortcuts } from '../../check/shortcuts.ts
 import { discoverStates, parseRules } from '../../check/stylesheet.ts';
 import type { HttpCapture, RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, SAMPLES, shortcutsKey, statesKey, type ReplayMode } from './dataset.ts';
+import { keys, SAMPLES, shortcutsKey, SITE_TABLES, statesKey, TABLES, type ReplayMode, type Table } from './dataset.ts';
 import type { DatasetWriter } from './store.ts';
 
 export interface RouteRow {
@@ -108,7 +108,7 @@ export async function observeJourneys(browser: Browser, env: SideEnv, route: str
 }
 
 /** Whether the original's journeys made no request to an app and wrote nothing: what they did is the page's own code, the same every run. */
-export function clientOnly(journeys: JourneysOriginal): boolean {
+export function clientOnly(journeys: Pick<JourneysOriginal, 'replays'>): boolean {
 	return Object.values(journeys.replays).every((runs) => runs.every((run) => run.every((steps) => steps.every((step) => !step.requests.length && !step.writes?.length && !step.door))));
 }
 
@@ -121,60 +121,102 @@ const journeyRow = (j: Exploration['journeys'][number]) => {
 export interface ProduceRouteOptions {
 	readonly viewports: readonly Viewport[];
 	readonly explore: ExploreOptions;
+	/** The tables to produce (whole groups, dataset.ts producedWith); every table when left out. */
+	readonly tables?: ReadonlySet<Table>;
+	/** The recording a table production reads the inputs it does not produce from. */
+	readonly upstream?: UpstreamRoute;
 }
 
-/** One page route's observations of the original, before they are rows. */
+/** A route's rows of the recording a table production reads, only of the tables its producers declare (dataset.ts INPUTS). */
+export interface UpstreamRoute {
+	readonly loads: () => LoadsRow;
+	readonly replays: () => JourneysOriginal['replays'];
+	/** The digest of the route's rows of an input table in the recording, which the produced group names as what it read. */
+	readonly digest: (table: Table) => string | undefined;
+}
+
+/** One page route's observations of the original, before they are rows: those of the tables produced, and what they read. */
 export interface RouteObservation {
 	readonly route: Omit<RouteRow, 'live'>;
 	readonly served: ServedRow;
 	readonly viewports: readonly string[];
 	readonly loads: LoadsRow;
 	readonly states?: ForcedStatesRow;
-	readonly journeys: JourneysOriginal;
+	readonly journeys?: JourneysOriginal;
 	readonly shortcuts?: OldShortcuts;
+	/** Whether the journeys the routes row is written beside made no request and wrote nothing (clientOnly). */
+	readonly clientOnly?: boolean;
+	/** The tables produced; every table when left out. */
+	readonly tables?: ReadonlySet<Table>;
 }
 
-/** Observes every table of one route; an endpoint or a redirect has its routes row alone. */
+const producing = (tables: ReadonlySet<Table> | undefined, t: Table) => !tables || tables.has(t);
+
+/** Observes the tables of one route asked for, reading the loads and replays they need from the recording when they are not produced; an endpoint or a redirect has its routes row alone. */
 export async function observeOriginal(browser: Browser, env: SideEnv, route: string, options: ProduceRouteOptions): Promise<RouteObservation | Omit<RouteRow, 'live'>> {
+	const want = (t: Table) => producing(options.tables, t);
+	const upstream = () => {
+		if (!options.upstream) throw new Error(`${route}: a table production reads the tables it does not produce from a recording, and none was given`);
+		return options.upstream;
+	};
 	const seen = await observeRoute(env, route);
 	if (!seen.served) return seen.route;
-	const loads = await observeLoads(browser, env, route, options.viewports);
+	const loads = want('loads') ? await observeLoads(browser, env, route, options.viewports) : upstream().loads();
 	// Before the journeys, as a check forces states before journeys that send writes: what a journey writes could show in a state.
-	const states = await observeForcedStates(browser, env, route, options.viewports[0]!, loads.samples);
+	const states = want('forced_states') ? await observeForcedStates(browser, env, route, options.viewports[0]!, loads.samples) : undefined;
 	// What the original's loads held as loops (an autoplaying carousel) stays held in every page its journeys open, as a check holds it.
 	const timers = [...new Set(loads.samples.flatMap((c) => Object.values(c.pages).flatMap((p) => p.timers ?? [])))].sort();
 	const held = timers.length ? { ...env, skipTimers: timers } : env;
-	const journeys = await observeJourneys(browser, held, route, options.viewports[0]!, options.explore);
+	const journeys = want('journeys') ? await observeJourneys(browser, held, route, options.viewports[0]!, options.explore) : undefined;
 	// After the journeys, as a check presses shortcuts after journeys that send writes; with the loads' loops held, as a check holds them.
-	const shortcuts = await observeOldShortcuts(browser, held, route, options.viewports[0]!);
-	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, states, journeys, shortcuts };
+	const shortcuts = want('shortcuts') ? await observeOldShortcuts(browser, held, route, options.viewports[0]!) : undefined;
+	const marked = want('routes') ? clientOnly(journeys ?? { replays: upstream().replays() }) : undefined;
+	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, ...(states ? { states } : {}), ...(journeys ? { journeys } : {}), ...(shortcuts ? { shortcuts } : {}), ...(marked !== undefined ? { clientOnly: marked } : {}), ...(options.tables ? { tables: options.tables } : {}) };
 }
 
-/** Every row of one route's observations, its routes row last, so a route with a routes row is whole. */
-export async function writeObserved(writer: DatasetWriter, path: string, seen: RouteObservation | Omit<RouteRow, 'live'>): Promise<RouteRow> {
-	if ('served' in seen && seen.states) await writeForcedStates(writer, path, seen.states);
-	if ('served' in seen && seen.shortcuts) await writeShortcuts(writer, path, seen.shortcuts);
-	return writeRoute(writer, path, seen);
+/** What finishing a route names: the layout owners its journeys were explored under, and the recording's rows it read. */
+export interface WriteOptions {
+	/** The tables produced; the observation's, or every table when left out. */
+	readonly tables?: ReadonlySet<Table>;
+	readonly owners?: string;
+	readonly upstream?: UpstreamRoute;
 }
 
-/** The rows of one route's observations but its forced states, its routes row last. */
-export async function writeRoute(writer: DatasetWriter, path: string, seen: RouteObservation | Omit<RouteRow, 'live'>): Promise<RouteRow> {
+/** Every row of one route's observations, then the route finished with the tables produced, so a finished route is whole. */
+export async function writeObserved(writer: DatasetWriter, path: string, seen: RouteObservation | Omit<RouteRow, 'live'>, options: WriteOptions = {}): Promise<RouteRow | undefined> {
+	const tables = options.tables ?? ('served' in seen ? seen.tables : undefined);
+	if ('served' in seen && seen.states && producing(tables, 'forced_states')) await writeForcedStates(writer, path, seen.states);
+	if ('served' in seen && seen.shortcuts && producing(tables, 'shortcuts')) await writeShortcuts(writer, path, seen.shortcuts);
+	const row = await writeRoute(writer, path, seen, tables);
+	writer.finish(path, tables ?? TABLES.filter((t) => !SITE_TABLES.has(t)), { ...(options.owners !== undefined ? { owners: options.owners } : {}), ...(options.upstream ? { upstream: (t) => options.upstream!.digest(t) } : {}) });
+	return row;
+}
+
+/** The rows of one route's observations but its forced states and shortcuts, of the tables produced, its routes row last. */
+export async function writeRoute(writer: DatasetWriter, path: string, seen: RouteObservation | Omit<RouteRow, 'live'>, tables?: ReadonlySet<Table>): Promise<RouteRow | undefined> {
+	const want = (t: Table) => producing(tables ?? ('served' in seen ? seen.tables : undefined), t);
 	if (!('served' in seen)) {
+		if (!want('routes')) return undefined;
 		await writer.add('routes', keys.route(path), path, seen);
 		return seen;
 	}
-	await writer.add('served', keys.served(path, null), path, seen.served);
-	for (const [i, sample] of seen.loads.samples.entries()) await writer.add('loads', keys.load(path, seen.viewports, i), path, sample);
-	await writer.add('loads', keys.load(path, seen.viewports, -1), path, { loads: seen.loads.loads });
-	for (const answer of seen.loads.answers) await writer.add('responses', keys.response(answer.url, 'GET', 'browser'), path, answer);
-	const { journeys: plain, elements, ...exploration } = seen.journeys.explored;
-	await writer.add('journeys', keys.exploration(path), path, { ...exploration, journeys: plain.length, elements: elements.length, arrivalJourneys: seen.journeys.arrival });
-	for (const [i, j] of plain.entries()) await writer.add('journeys', keys.journey(path, i), path, journeyRow(j));
-	for (const [i, e] of elements.entries()) await writer.add('controls', keys.control(path, e.signature, i), path, e);
-	for (const [mode, runs] of Object.entries(seen.journeys.replays) as [ReplayMode, readonly Run[]][])
-		for (const [sample, run] of runs.entries()) for (const [j, steps] of run.entries()) await writer.add('replays', keys.replay(path, mode, j, sample), path, steps);
+	if (want('served')) await writer.add('served', keys.served(path, null), path, seen.served);
+	if (want('loads')) {
+		for (const [i, sample] of seen.loads.samples.entries()) await writer.add('loads', keys.load(path, seen.viewports, i), path, sample);
+		await writer.add('loads', keys.load(path, seen.viewports, -1), path, { loads: seen.loads.loads });
+		for (const answer of seen.loads.answers) await writer.add('responses', keys.response(answer.url, 'GET', 'browser'), path, answer);
+	}
+	if (seen.journeys && want('journeys')) {
+		const { journeys: plain, elements, ...exploration } = seen.journeys.explored;
+		await writer.add('journeys', keys.exploration(path), path, { ...exploration, journeys: plain.length, elements: elements.length, arrivalJourneys: seen.journeys.arrival });
+		for (const [i, j] of plain.entries()) await writer.add('journeys', keys.journey(path, i), path, journeyRow(j));
+		for (const [i, e] of elements.entries()) await writer.add('controls', keys.control(path, e.signature, i), path, e);
+		for (const [mode, runs] of Object.entries(seen.journeys.replays) as [ReplayMode, readonly Run[]][])
+			for (const [sample, run] of runs.entries()) for (const [j, steps] of run.entries()) await writer.add('replays', keys.replay(path, mode, j, sample), path, steps);
+	}
+	if (!want('routes')) return undefined;
 	const sockets = seen.loads.samples.some((s) => Object.values(s.pages).some((p) => p.sockets?.length));
-	const live = { ...(sockets ? { loads: true as const } : {}), ...(clientOnly(seen.journeys) ? {} : { journeys: true as const }) };
+	const live = { ...(sockets ? { loads: true as const } : {}), ...((seen.clientOnly ?? clientOnly(seen.journeys!)) ? {} : { journeys: true as const }) };
 	const row: RouteRow = { ...seen.route, ...(Object.keys(live).length ? { live } : {}) };
 	await writer.add('routes', keys.route(path), path, row);
 	return row;

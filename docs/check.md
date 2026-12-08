@@ -658,6 +658,21 @@ The check workflow uploads each shard's observations as `check-observations-<sha
 `observations.tar.zst`, kept for 3 days. Unpack it into a folder and judge that folder:
 `mkdir obs && zstd -d --long=27 -c observations.tar.zst | tar -xf - -C obs`.
 
+## The original's recording, table by table
+
+`check --original <dir>` (check.yml with `dataset=true`) reads the old side of a route from the original's recording instead of observing it: tables of rows produced once by `original.yml` (`src/data/original/`), published as release assets beside the original's build. Each table has a producer version in `datasets.lock`; a checker change that changes a table's rows moves its version.
+
+The recording is read table by table, never as one block:
+
+- A table is read only at the version `datasets.lock` names. A table of another version is not read, and its stage is observed live; the other tables of the route are still read.
+- Tables one observation produces together are a group (`GROUPS` in `dataset.ts`): the loads and their third-party answers; the controls, journeys and replays of one exploration; each other table alone. A route's group is read from one production, never mixed.
+- Each table declares the tables its producer reads of the same route (`INPUTS`): the journeys, forced states and shortcuts read the loads (their timers and stylesheets), and the routes row reads the loads (sockets) and the replays (whether a journey made a request). A production records, per route, the digest of every table's rows it wrote and of every input it read, and the layout owners the journeys were explored under. A group is read only beside input rows with those digests, and the journeys only when the check's own layout owners are the recorded ones (`compose.ts`). So a row is never read beside other inputs than the ones it was produced from.
+- A route's table the recording lacks, or holds only beside other inputs, is observed live, and the route is listed in `.migrate/dataset-missed.json` for a later production.
+
+A production runs against the recording so far (`original produce --from`): for each route it produces only the tables the recording lacks at today's versions, with every table produced from them (`producedWith`), reading the other inputs from the recording, and only the producer's declared inputs (`upstreamOf`). The result is a dataset of those tables alone, published beside the others; `scripts/original-dataset.ts download` reads all of them as one, each route's table from the newest dataset that holds it as above. A dataset published before table productions records no digests: its groups are read only beside its own rows, and its journeys only while the layout survey's version is the one it was produced at.
+
+When a change moves a version in `datasets.lock`, a dispatched `recording-refresh.yml` brings the recording up to it (it never runs on a push: a journeys bump costs about 210 runner-hours on shadcn-ui, so one refresh follows several bumps): `original.yml` finds the routes the recording lacks a table of (`original-dataset.ts stale`) and produces just that, so a bump of the forced states costs a production of the forced states, not of the whole site. Every table the producers read moves the tables read from it: a bump of the loads produces everything but the served pages again. `original.yml` with `whole=true` produces everything again.
+
 ## A whole-site check in waves, and its report so far
 
 A check of every route takes hours on the hosted runners: a route took 2000 to 3300 s on one (measured 2026-12-06), and

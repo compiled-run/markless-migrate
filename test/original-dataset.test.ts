@@ -5,14 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { CANARY_RUNS, canary, canaryDir, differences, diffTable, families, same } from '../src/data/original/canary.ts';
-import { BUCKETS, bucketOf, conditionsId, keys, SAMPLES, type Conditions } from '../src/data/original/dataset.ts';
+import { BUCKETS, bucketOf, conditionsId, keys, ownersDigest, producedWith, SAMPLES, type Conditions, type Manifest, type Table } from '../src/data/original/dataset.ts';
 import { readLock } from '../src/data/original/lock.ts';
-import { writeObserved, writeRoute, type RouteObservation } from '../src/data/original/produce.ts';
+import { writeObserved, type RouteObservation } from '../src/data/original/produce.ts';
 import { digest } from '../src/data/codec.ts';
 import { CHECK_READS, originalAnswers, originalJourneys, originalLoads, originalRoute, originalShortcuts, originalStates } from '../src/data/original/read.ts';
 import { mergeDatasets } from '../src/data/original/merge.ts';
 import { commitDataset, Dataset, DatasetError, DatasetWriter, filesFor, mergeParts, MissingRow, type ProducerVersions } from '../src/data/original/store.ts';
-import { shardProblem, shardRoutes } from '../src/data/original/run-produce.ts';
+import { shardProblem, shardRoutes, staleTables, upstreamOf } from '../src/data/original/run-produce.ts';
 
 const conditions: Conditions = {
 	viewports: [
@@ -101,13 +101,13 @@ test("a route's observations of the original read back as the old half a live ch
 			const light = originalLoads(dataset, route, conditions.viewports.slice(0, 1));
 			assert.deepEqual(Object.keys(light.olds[0]!.pages), ['desktop'], 'a light page has its first viewport alone');
 			const journeys = originalJourneys(dataset, route);
-			assert.deepEqual(journeys.explored, seen.journeys.explored);
+			assert.deepEqual(journeys.explored, seen.journeys!.explored);
 			assert.equal(journeys.explored.journeys[0]!.expected, journeys.runs[0]![0], "the recorded run is the exploration's own, as live");
-			assert.deepEqual(journeys.runs, seen.journeys.replays.plain);
+			assert.deepEqual(journeys.runs, seen.journeys!.replays.plain);
 			assert.equal(journeys.runs.length, SAMPLES.plain);
-			assert.deepEqual([journeys.oldRisky, journeys.oldRiskyAgain], seen.journeys.replays.risky);
-			assert.deepEqual(journeys.dark, seen.journeys.replays.dark);
-			assert.deepEqual(journeys.arrival, { journeys: seen.journeys.arrival, runs: seen.journeys.replays.arrival });
+			assert.deepEqual([journeys.oldRisky, journeys.oldRiskyAgain], seen.journeys!.replays.risky);
+			assert.deepEqual(journeys.dark, seen.journeys!.replays.dark);
+			assert.deepEqual(journeys.arrival, { journeys: seen.journeys!.arrival, runs: seen.journeys!.replays.arrival });
 			const states = originalStates(dataset, route, 'desktop', []);
 			assert.deepEqual(states, seen.states);
 			assert.ok(states.noise[0]!.props instanceof Set, 'the noise reads back as a set of properties');
@@ -118,7 +118,7 @@ test("a route's observations of the original read back as the old half a live ch
 		}
 		assert.ok(CHECK_READS.includes('forced_states'), "a check refuses a dataset whose forced states are another producer version's");
 		assert.equal(originalAnswers(dataset, routes).length, 1, 'one third-party answer, however many routes read it');
-		assert.throws(() => dataset.row('loads', '/nowhere', keys.load('/nowhere', ['desktop', 'mobile'], 0)), MissingRow);
+		assert.throws(() => dataset.row('loads', '/nowhere', keys.load('/nowhere', ['desktop', 'mobile'], 0)), DatasetError, 'a route the dataset does not hold is never read');
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
@@ -138,7 +138,7 @@ test('a dataset is read only by a check of the same original, conditions and pro
 		await assert.rejects(commitDataset(dir), /shard late produced for another dataset/);
 		const two = await mkdtemp(join(tmpdir(), 'mm-original-'));
 		const partial = new DatasetWriter(two, { site: 'test', originalId: ORIGINAL, conditions, versions: v, routes: ['/', '/docs'], runner: 'test' });
-		await writeRoute(partial, '/', observation('/'));
+		await writeObserved(partial, '/', observation('/'));
 		await partial.close();
 		await assert.rejects(commitDataset(two), /1 route\(s\) were not produced, for example \/docs/);
 		const partly = await commitDataset(two, { partial: true });
@@ -164,7 +164,7 @@ test("a shard downloads its routes' buckets and the site-wide tables, nothing el
 		const written = await readdir(dir);
 		for (const f of files) if (f !== 'blobs-site') assert.ok(written.includes(f), `${f} was written`);
 		assert.equal(dataset.manifest.conditionsId, conditionsId(conditions));
-		assert.equal(dataset.manifest.tables.loads.rows, routes.length * (SAMPLES.loads + 1));
+		assert.equal(dataset.manifest.tables.loads!.rows, routes.length * (SAMPLES.loads + 1));
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
@@ -205,7 +205,7 @@ test('a later dataset of the routes the first lacked is read with it as one, eac
 	const later = await produced(['/docs', '/blog']);
 	const out = await mkdtemp(join(tmpdir(), 'mm-merged-'));
 	try {
-		const held = await mergeDatasets([base, later], out, ['/', '/docs', '/blog', '/gone']);
+		const held = await mergeDatasets([base, later], out, ['/', '/docs', '/blog', '/gone'], await versions());
 		assert.deepEqual(held, ['/', '/docs', '/blog']);
 		const merged = await Dataset.open(out, { conditions, versions: await versions(), tables: CHECK_READS });
 		assert.deepEqual(merged.manifest.routes, ['/', '/docs', '/blog']);
@@ -313,10 +313,12 @@ test('a dataset produced without the shortcuts table is read, its shortcuts obse
 		assert.equal(current.holds('shortcuts'), true);
 		const stale = await Dataset.open(later, { conditions, versions: { ...v, shortcuts: { ...v.shortcuts, version: v.shortcuts.version + 1 } }, tables: CHECK_READS });
 		assert.equal(originalShortcuts(stale, '/blog', 'desktop'), undefined, "a table of another producer version than the checker's is observed live, never misread");
-		assert.deepEqual(await mergeDatasets([base, later], out, ['/', '/docs', '/blog']), ['/', '/docs', '/blog']);
+		assert.deepEqual(await mergeDatasets([base, later], out, ['/', '/docs', '/blog'], v), ['/', '/docs', '/blog']);
 		const merged = await Dataset.open(out, { conditions, versions: v, tables: CHECK_READS });
-		assert.equal(merged.holds('shortcuts'), false, 'a table some of the merged datasets lack is left out');
-		assert.equal(merged.rows('shortcuts', '/blog').length, 0);
+		assert.equal(merged.holds('shortcuts', '/'), false, 'the routes of a dataset produced without the table hold none');
+		assert.equal(merged.holds('shortcuts', '/blog'), true, "a route of the dataset holding it reads it: each route's table from where it is held");
+		assert.deepEqual(originalShortcuts(merged, '/blog', 'desktop'), observation('/blog').shortcuts);
+		assert.equal(originalShortcuts(merged, '/', 'desktop'), undefined);
 		assert.equal(originalJourneys(merged, '/blog').explored.journeys.length, 2, 'every other table is merged as before');
 	} finally {
 		await Promise.all([base, later, out].map((d) => rm(d, { recursive: true, force: true })));
@@ -349,5 +351,131 @@ test('the canary is four productions, one a job, and its diff reads each from th
 		assert.match(seeded.stderr, /the four canaries hold other routes/);
 	} finally {
 		for (const dir of [root, one, other]) await rm(dir, { recursive: true, force: true });
+	}
+});
+
+/** The route's observation with other journeys than `observation`'s: what a producer of a later journeys version explores. */
+function explored2(route: string): RouteObservation {
+	const seen = observation(route);
+	const plain = [{ name: 'click B', steps: [{ action: 'click', target: { role: 'button', name: 'B' } }], expected: [step('b', 11)] }];
+	const run = (k: number) => [[step(`v2 r${k}`, 30 + k)]];
+	return { ...seen, journeys: { explored: { journeys: plain, elements: [{ element: 'button "B"', signature: 'main|button|B|0', layout: false, by: 'click B' }], skipped: 0, deferred: [] }, replays: { plain: [plain.map((j) => j.expected), run(1), run(2)], risky: [], dark: [], arrival: [] }, arrival: [] } } as unknown as RouteObservation;
+}
+
+/** What `run-produce.ts` does per route against a recording, with observations given: only the tables the recording lacks are written. */
+async function producedAgainst(from: Dataset, routes: readonly string[], v: ProducerVersions, observe: (route: string) => RouteObservation): Promise<{ dir: string; produced: Map<string, Set<Table>> }> {
+	const dir = await mkdtemp(join(tmpdir(), 'mm-tables-'));
+	const writer = new DatasetWriter(dir, { site: 'test', originalId: ORIGINAL, conditions, versions: v, routes, runner: 'test' });
+	const produced = new Map<string, Set<Table>>();
+	for (const route of routes) {
+		const tables = staleTables(from, route, ownersDigest([]));
+		if (!tables.size) continue;
+		produced.set(route, tables);
+		const upstream = upstreamOf(from, route, tables, conditions);
+		await writeObserved(writer, route, { ...observe(route), tables }, { tables, upstream, owners: ownersDigest([]) });
+	}
+	await writer.close();
+	await commitDataset(dir, { partial: true });
+	return { dir, produced };
+}
+
+const file = (dir: string, name: string) => readFile(join(dir, name), 'utf8').catch(() => '');
+
+test('a table whose version moved is produced again alone, with what reads it, and read beside the rows the recording kept', async () => {
+	const routes = ['/', '/docs', '/blocks'];
+	const v = await versions();
+	const recording = await produced(routes);
+	const out = await mkdtemp(join(tmpdir(), 'mm-merged-'));
+	// A seeded bump of one table: the journeys' producer version moves.
+	const bumped: ProducerVersions = { ...v, journeys: { ...v.journeys, version: v.journeys.version + 1 } };
+	let later: string | undefined;
+	try {
+		const kept = await Dataset.open(recording, { conditions, versions: bumped, tables: [] });
+		for (const route of routes) {
+			assert.equal(kept.has(route), true, 'the route is still read');
+			for (const t of ['served', 'responses', 'loads', 'forced_states', 'shortcuts', 'routes'] as const) assert.equal(kept.holds(t, route), true, `${t} did not move, so it is read`);
+			for (const t of ['controls', 'journeys', 'replays'] as const) assert.equal(kept.holds(t, route), false, `${t} is produced with the journeys, so it is observed live`);
+			assert.throws(() => originalJourneys(kept, route), DatasetError, 'a table of another version is never read');
+			assert.deepEqual(originalLoads(kept, route, conditions.viewports).olds, observation(route).loads.samples);
+			assert.deepEqual([...staleTables(kept, route, ownersDigest([]))].sort(), ['controls', 'journeys', 'replays', 'routes'], 'the journeys group and the routes row that marks it live are produced again, nothing else');
+			assert.deepEqual([...staleTables(kept, route, ownersDigest([['main|nav|Docs|0', '/']]))].sort(), ['controls', 'journeys', 'replays', 'routes'], 'journeys explored under other layout owners are produced again too');
+		}
+		assert.deepEqual([...producedWith(['loads'])].sort(), ['controls', 'forced_states', 'journeys', 'loads', 'replays', 'responses', 'routes', 'shortcuts'], 'what reads the loads moves with them');
+		assert.deepEqual([...producedWith(['forced_states'])], ['forced_states'], 'nothing reads the forced states');
+		assert.throws(() => upstreamOf(kept, '/', new Set(['served']), conditions).loads(), /loads is no declared input of served/, 'a producer reads only its declared inputs from the recording');
+
+		const tables = await producedAgainst(kept, routes, bumped, explored2);
+		later = tables.dir;
+		const manifest = JSON.parse(await file(later, 'manifest.json')) as Manifest;
+		assert.deepEqual(Object.keys(manifest.tables).sort(), ['controls', 'journeys', 'replays', 'routes'], 'the table production holds the tables it produced alone');
+		assert.equal(manifest.tables.journeys!.producerVersion, bumped.journeys.version);
+		const alone = await Dataset.open(later, { conditions, versions: bumped, tables: [] });
+		assert.equal(alone.has('/'), false, 'without the loads it was produced from, the table production is read for nothing');
+
+		assert.deepEqual(await mergeDatasets([later, recording], out, routes, bumped), routes);
+		const merged = await Dataset.open(out, { conditions, versions: bumped, tables: CHECK_READS });
+		for (const route of routes) {
+			for (const t of ['routes', 'served', 'responses', 'loads', 'controls', 'journeys', 'replays', 'forced_states', 'shortcuts'] as const) assert.equal(merged.holds(t, route), true, `${t} of ${route} is read`);
+			assert.deepEqual(originalJourneys(merged, route).explored.journeys.map((j) => j.name), ['click B'], 'the journeys are the new version');
+			assert.deepEqual(originalLoads(merged, route, conditions.viewports), originalLoads(kept, route, conditions.viewports), 'the loads are the recording kept');
+			assert.deepEqual(originalStates(merged, route, 'desktop', []), originalStates(kept, route, 'desktop', []));
+		}
+		// The kept tables' rows are the recording's own lines, untouched.
+		for (const route of routes) for (const t of ['loads', 'responses', 'forced_states', 'shortcuts', 'served'] as const) assert.equal(merged.rowsDigest(t, route), kept.rowsDigest(t, route), `${t} of ${route}`);
+		const again = await Dataset.open(out, { conditions, versions: bumped, tables: [] });
+		for (const route of routes) assert.equal(staleTables(again, route, ownersDigest([])).size, 0, 'brought up to date, nothing is left to produce');
+	} finally {
+		await Promise.all([recording, out, ...(later ? [later] : [])].map((d) => rm(d, { recursive: true, force: true })));
+	}
+});
+
+test('a table produced from other input rows than the ones at hand is not read, and a dataset from before table productions is read whole or not at all', async () => {
+	const routes = ['/', '/docs'];
+	const v = await versions();
+	const bumped: ProducerVersions = { ...v, journeys: { ...v.journeys, version: v.journeys.version + 1 } };
+	const recording = await produced(routes);
+	const other = await produced(routes);
+	const out = await mkdtemp(join(tmpdir(), 'mm-merged-'));
+	let later: string | undefined;
+	try {
+		later = (await producedAgainst(await Dataset.open(recording, { conditions, versions: bumped, tables: [] }), routes, bumped, explored2)).dir;
+		// The other production's loads differ from those the journeys were produced from.
+		const loadsOf = async (dir: string) => (await readdir(dir)).filter((f) => f.startsWith('loads-'));
+		for (const f of await loadsOf(other)) await writeFile(join(other, f), (await file(other, f)).replaceAll('text 1', 'text one'));
+		const m = JSON.parse(await file(other, 'manifest.json')) as Manifest & { produced?: unknown };
+		// As one was committed then: every table named, the site-wide survey too.
+		delete m.produced;
+		(m.tables as Record<string, unknown>).layout_survey = { producerVersion: v.layout_survey.version, closure: v.layout_survey.closure, rows: 0, buckets: [] };
+		await writeFile(join(other, 'manifest.json'), JSON.stringify(m));
+		await mergeDatasets([later, other], out, routes, bumped);
+		const merged = await Dataset.open(out, { conditions, versions: bumped, tables: [] });
+		for (const route of routes) {
+			assert.equal(merged.holds('loads', route), true);
+			assert.equal(merged.holds('journeys', route), false, 'journeys produced from other loads than the ones read are observed live');
+			assert.equal(merged.holds('routes', route), true, "the other dataset's routes row, beside its own loads");
+		}
+		// A dataset from before table productions: every table read beside its own rows alone.
+		const legacy = await Dataset.open(other, { conditions, versions: v, tables: [] });
+		for (const route of routes) for (const t of ['loads', 'journeys', 'forced_states', 'routes'] as const) assert.equal(legacy.holds(t, route), true);
+		const surveyed = await Dataset.open(other, { conditions, versions: { ...v, layout_survey: { ...v.layout_survey, version: v.layout_survey.version + 1 } }, tables: [] });
+		assert.equal(surveyed.holds('journeys', '/'), false, 'with the layout survey moved, its journeys were explored under owners nobody recorded');
+		assert.equal(surveyed.holds('loads', '/'), true);
+	} finally {
+		await Promise.all([recording, other, out, ...(later ? [later] : [])].map((d) => rm(d, { recursive: true, force: true })));
+	}
+});
+
+test('a producer finishes a route with whole groups, naming every table it wrote rows of', async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'mm-original-'));
+	try {
+		const writer = new DatasetWriter(dir, { site: 'test', originalId: ORIGINAL, conditions, versions: await versions(), routes: ['/'], runner: 'test' });
+		await writer.add('loads', 'k', '/', { a: 1 });
+		assert.throws(() => writer.finish('/', ['routes']), /rows of loads were added but the route is not finished with them/);
+		assert.throws(() => writer.finish('/', ['loads']), /responses, loads are produced together/);
+		writer.finish('/', ['loads', 'responses']);
+		assert.throws(() => void writer.add('loads', 'k2', '/', { a: 2 }), /added after the route was finished/);
+		await writer.close();
+	} finally {
+		await rm(dir, { recursive: true, force: true });
 	}
 });
