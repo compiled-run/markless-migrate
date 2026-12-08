@@ -25,6 +25,11 @@ test('a menu that opens for a mouse pointer alone is red when a finger taps it o
 		const iphone = taps.find((f) => f.viewport === 'iphone')!;
 		assert.equal(iphone.check, 'tap button "Categories" on an iPhone (WebKit)');
 		assert.match(iphone.expected, /listitem: Hats/);
+		// What happened inside each page, read in WebKit: the finger lands on the button on both sides; the port's only
+		// listener is for pointerenter, not a tap's events, so none is attached and none runs; the original's click runs.
+		const [, port, original] = iphone.actual.split(/; inside the (?:new|old) page: /);
+		assert.match(port!, /^hit button "Categories" \(complete\); listening none; events [^;]*click[^;]*; ran none$/, port);
+		assert.match(original!, /^hit button "Categories" \(complete\); listening click 1; events [^;]*click[^;]*; ran click on button#menu x1$/, original);
 	} finally {
 		await browser.close();
 		old.server.close();
