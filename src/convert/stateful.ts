@@ -445,19 +445,20 @@ export class DeclaredStatePlan {
 	 */
 	storedCss(route: string): string | undefined {
 		const kept = this.stored.get(route);
-		return kept?.length ? kept.map(({ name }) => `html[${storedAttribute(name)}="1"] [${UNLESS}~=${JSON.stringify(name)}] { display: none !important; }`).join('\n') : undefined;
+		return kept?.length ? kept.map(({ name }) => `html[${storedAttribute(name)}] [${UNLESS}~=${JSON.stringify(name)}] { display: none !important; }`).join('\n') : undefined;
 	}
 
 	/**
 	 * The route's head script, run before first paint: each kept state's attribute on <html> from the old page's own local storage
 	 * key, so a visitor whose browser holds what the old page saved is shown it from the first frame. On when the key holds a value
 	 * that is not empty and not what a fresh load leaves; nothing the page writes is read, so it never disagrees with the old page.
+	 * An off state leaves no attribute, so <html> on a fresh load is as the old page has it.
 	 */
 	storedScript(route: string): string | undefined {
 		const kept = this.stored.get(route);
 		if (!kept?.length) return undefined;
 		const table = JSON.stringify(kept.map(({ name, storedIn }) => [storedIn.key, storedAttribute(name), storedIn.off]));
-		return `(()=>{try{const h=document.documentElement,e=${JSON.stringify(EMPTY_STORED)};for(const[k,a,o]of ${table}){const v=localStorage.getItem(k);h.setAttribute(a,v!==null&&!e.includes(v.trim())&&!o.includes(v)?"1":"")}}catch{}})()`;
+		return `(()=>{try{const h=document.documentElement,e=${JSON.stringify(EMPTY_STORED)};for(const[k,a,o]of ${table}){const v=localStorage.getItem(k);if(v!==null&&!e.includes(v.trim())&&!o.includes(v))h.setAttribute(a,"")}}catch{}})()`;
 	}
 
 	bind(el: Element): Binding | undefined {
@@ -593,7 +594,7 @@ export class DeclaredStatePlan {
 			const at = of?.of ?? name;
 			const turn = of ? `on && variant === ${of.key === undefined ? 'undefined' : lit(of.key)}` : 'on';
 			// A kept state's attribute on <html> follows it once the part tells it, so the head script's guess stops hiding anything.
-			const assign = kept ? `{ ${v} = on; document.documentElement.setAttribute(${lit(storedAttribute(name))}, on ? '1' : ''); }` : `${v} = ${turn};`;
+			const assign = kept ? `{ ${v} = on; document.documentElement.toggleAttribute(${lit(storedAttribute(name))}, on); }` : `${v} = ${turn};`;
 			const arm = values.length ? (kept ? `if (values) { ${values.join(' ')} } if (on !== undefined) ${assign}` : `if (values) { ${values.join(' ')} } ${v} = on === undefined ? ${v} : ${turn};`) : assign;
 			(sets.get(at) ?? sets.set(at, { variants: of !== undefined, arms: [] }).get(at)!).arms.push(arm);
 		}

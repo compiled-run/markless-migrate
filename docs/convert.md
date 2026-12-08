@@ -217,8 +217,9 @@ away less than half as much as the key's own value did holds another setting, an
 it holds a value that is not empty (absent, `""`, `null`, `[]`, `{}`, `false`, `0`) and not what a fresh load leaves there.
 
 The state is a `state(false)` like any other. Markup a kept state removes carries `data-mm-unless="<name>"`; a script at the
-top of the route's head sets `data-mm-<name>="1"` on `<html>` from the key, and a rule on it hides that markup before first
-paint. Once a part sends the state, `mmstate` sets the attribute with it. Nothing is read from a cookie or on the server, so
+top of the route's head sets `data-mm-<name>` on `<html>` from the key, and a rule on it hides that markup before first
+paint. Once a part sends the state, `mmstate` adds or removes the attribute with it; an off state leaves none, so `<html>` on a
+fresh load is as the old page has it. Nothing is read from a cookie or on the server, so
 the page is the same for every visitor and `cache apply` may build it ahead. A state the old page keeps only in part (Dismiss
 hides a tip for good, and enables an Undo button that every load starts disabled) hides only what a reload restores; the
 capture lists those elements in `savedDependents`, and a state kept whole is `saved`. A kept state with no key that decides
