@@ -17,6 +17,7 @@ export const TIMING_FLAGS = {
 	'control-webkit': { type: 'boolean' },
 	'busy-cpu': { type: 'boolean' },
 	'behaviour-engine': { type: 'string', multiple: true },
+	'no-behaviour-engines': { type: 'boolean' },
 	'no-behaviours': { type: 'boolean' },
 	'no-media': { type: 'boolean' },
 	'no-shortcuts': { type: 'boolean' },
