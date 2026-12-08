@@ -24,6 +24,8 @@ interface Targets {
 	readonly endpoints?: string[];
 	readonly redirects?: string[];
 	readonly unchecked?: unknown[];
+	/** Routes the reuse audit checks in full and compares with their kept result (check-select.ts). */
+	readonly audit?: string[];
 }
 
 interface ReportRoute {
@@ -67,7 +69,8 @@ export function split(targets: Targets, wanted: number, costs?: ReadonlyMap<stri
 	(targets.endpoints ?? []).forEach((r, i) => shards[i % n]!.endpoints.push(r));
 	(targets.redirects ?? []).forEach((r, i) => shards[i % n]!.redirects.push(r));
 	shards[0]!.unchecked.push(...(targets.unchecked ?? []));
-	return shards;
+	const audit = targets.audit ? new Set(targets.audit) : undefined;
+	return audit ? shards.map((s) => ({ ...s, audit: s.routes.filter((r) => audit.has(r)) })) : shards;
 }
 
 /** A template group of the site, as check groups pages (src/check/templates.ts): its representative and every member. */

@@ -4,6 +4,8 @@
 // does this over plain requests, so check's shards start only for routes whose shipped HTML or code changed.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { AUDIT_SHARE, auditPick } from '../src/check/reuse-audit.ts';
 import { readClosures, selectReusable, shipVersions } from '../src/check/ship-key.ts';
 
 interface Targets {
@@ -24,13 +26,18 @@ const targets: Targets = converted ? { ...all, routes: all.routes.filter((r) => 
 const versions = await shipVersions(process.cwd());
 const closures = closuresFile ? await readFile(closuresFile, 'utf8').then(readClosures, () => undefined) : undefined;
 const selection = versions && closures ? await selectReusable({ routes: targets.routes, newOrigin, oldOrigin, closures, versions, dir: resolve(reuseDir) }) : undefined;
-const check = selection?.check ?? targets.routes;
-const reused = selection?.reused ?? [];
+// The reuse audit's share of the reused routes goes to check's shards, named in the targets, so each is checked in full
+// there and compared with its kept result (src/check/reuse-audit.ts); the seed is this run's, printed.
+const seed = process.env.GITHUB_RUN_ID ?? randomUUID().slice(0, 8);
+const audit = auditPick((selection?.reused ?? []).map((r) => r.route), AUDIT_SHARE, seed);
+const check = [...(selection?.check ?? targets.routes), ...audit];
+const reused = (selection?.reused ?? []).filter((r) => !audit.includes(r.route));
 await mkdir(join(out, 'check-reused'), { recursive: true });
-await writeFile(join(out, 'targets.json'), `${JSON.stringify({ ...targets, routes: check })}\n`);
+// Named even when empty: the shards then pick no whole route of their own, the selection having picked the run's.
+await writeFile(join(out, 'targets.json'), `${JSON.stringify({ ...targets, routes: check, ...(selection ? { audit } : {}) })}\n`);
 await writeFile(join(out, 'check-reused', 'report.json'), `${JSON.stringify({ ok: reused.every((r) => r.ok), routes: reused })}\n`);
 const why = !versions ? 'the port names no Markless packages' : !closures ? `no closures at ${closuresFile || '(none found)'}` : '';
 const reasons = new Map<string, number>();
 for (const reason of selection?.unkeyed.values() ?? []) reasons.set(reason.replace(/^\S+ /, ''), (reasons.get(reason.replace(/^\S+ /, '')) ?? 0) + 1);
 console.error([...reasons].map(([why, n]) => `no reuse key: ${n} ${why}`).join('\n'));
-console.log(JSON.stringify({ routes: targets.routes.length, reused: reused.length, check: check.length, resumed: selection?.resumed.size ?? 0, other: (targets.endpoints?.length ?? 0) + (targets.redirects?.length ?? 0), unkeyed: selection?.unkeyed.size ?? targets.routes.length, ...(why ? { why } : {}) }));
+console.log(JSON.stringify({ routes: targets.routes.length, reused: reused.length, check: check.length, audit: audit.length, auditSeed: seed, resumed: selection?.resumed.size ?? 0, other: (targets.endpoints?.length ?? 0) + (targets.redirects?.length ?? 0), unkeyed: selection?.unkeyed.size ?? targets.routes.length, ...(why ? { why } : {}) }));
