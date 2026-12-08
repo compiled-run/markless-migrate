@@ -150,9 +150,13 @@ distance from it), which stalled runs do not move: on a shared runner one run in
 to 7 times its length, and the slower run and the full range then held a page three times slower to green), over `--interaction-budget` (200 ms) at 4x, or fetches code (an interaction never fetches code in
 Markless), unless the old app fetches code on the same interaction in every run and the new one fetches
 no more (VitePress loads its search box and index when search opens). A control any run of which is
-over the budget at 4x, on either side, is timed until it has five runs a side, and most runs decide:
-the new app is over the budget when more than half its runs are, so two runs on either side of 200 ms
-no longer decide it. The budget holds wherever the old app meets it. Where most old runs of a control
+over three quarters of the budget at 4x, on either side, is timed in turn, old then new, until the
+budget is decided at 95% either way, at least six and at most fifteen pairs: a pair counts against the
+new app when its new run is over the budget and its old run is not, and the new app is over the budget
+when most pairs count against it by a one-sided sign test (p < 0.025), so six of six, ten of twelve or
+twelve of fifteen. One that fifteen pairs cannot put on either side of a half (the label page's "Month",
+old about 200 ms, new about 230 ms) is not over it, as a slower-than difference that does not reach
+significance is not slower; five runs left that verdict to chance from one check to the next. The budget holds wherever the old app meets it. Where most old runs of a control
 are over the budget too, the new app is held to the old app alone: it passes when it is not slower than the old by the same margin and the same confirming runs,
 and the report still shows both times (`/cli`'s "npm" tab: old 1,253 ms, new 1,248 ms, green). Code
 counts when the interaction caused it or waited on it: what its handler imported, and the route's own

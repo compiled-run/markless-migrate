@@ -64,7 +64,9 @@ test('on identical pages with stalled runs a route of 10 controls is red at most
 	}
 	// Seeded, so exact. The rule before (the old side's slower run and full range, the route's floor over every control and
 	// both speeds, the runs that picked a candidate judged again) gave 1, 252 and 158 of 300 with this seed: a stalled old run
-	// hid one control twice as slow in six.
-	assert.deepEqual([falseRed, caught, caught15], [1, 297, 245]);
+	// hid one control twice as slow in six. Timing controls near the budget until it is decided (confirmBudget) draws more runs
+	// from the seed and moved 1, 297, 245 to 0, 298, 241; over seeds 1 to 6 (1,800 routes each) the two rules gave 4 and 2 false
+	// reds, 1,795 and 1,788 of the twice-as-slow controls caught, and 1,471 and 1,508 of the 1.5 times slower.
+	assert.deepEqual([falseRed, caught, caught15], [0, 298, 241]);
 	assert.ok(falseRed / routes <= 0.05 && caught / routes >= 0.99);
 });
