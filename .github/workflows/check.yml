@@ -68,6 +68,10 @@ on:
         description: "Empty: a check of 50 routes or more takes a first wave (one route of each of the biggest template groups) before the rest; 'on' does so for any check, 'first' checks the first wave alone, 'off' deals the routes as they come"
         required: false
         default: ''
+      slicing:
+        description: "Empty: a route earlier runs timed past three quarters of its limit is checked in slices across jobs; 'off' checks every route whole, and one stopped at its limit continues in a later shard (docs/check.md)"
+        required: false
+        default: ''
   # The pipeline workflow's check stage: its build artifact, and the routes its selection left to check.
   workflow_call:
     inputs:
@@ -111,6 +115,7 @@ on:
         required: false
         default: ''
       waves: { type: string, required: false, default: '' }
+      slicing: { type: string, required: false, default: '' }
   # Never on pull requests: a change to this workflow is tried with `gh workflow run check.yml --ref <branch>`.
 
 permissions:
@@ -411,10 +416,16 @@ jobs:
           TIMEOUT: ${{ inputs.timeout }}
           FIRST_SHARDS: ${{ needs.plan.outputs.shard_parallel }}
           WAVES: ${{ inputs.waves }}
+          SLICING: ${{ inputs.slicing }}
         run: |
           set -euo pipefail
           settings() { node --input-type=module -e "import('./src/check/ci-settings.ts').then((m) => console.log($1))"; }
           over="${TIMEOUT:-$(settings m.SHARD_CHECK.timeoutSeconds)}"
+          case "$SLICING" in
+            '') slice=(--slice-over "$over") ;;
+            off) slice=() ;;
+            *) echo "::error::slicing is empty or off, got '$SLICING'"; exit 1 ;;
+          esac
           routes=$(node -p 'require(process.argv[1]).routes.length' "$RUNNER_TEMP/only/targets.json")
           case "$WAVES" in
             ''|on|first|off) ;;
@@ -427,7 +438,7 @@ jobs:
           fi
           # shellcheck disable=SC2046
           # --fit is the Check step's timeout-minutes (320) in seconds: more shards than asked when the routes' times would not fit.
-          matrix=$(node scripts/check-shards.ts split "$RUNNER_TEMP/only/targets.json" "$SHARDS" shards $(for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/report-$d.json" ] || echo "$RUNNER_TEMP/earlier/report-$d.json"; done) --slice-over "$over" --fit 19200 ${waves[@]+"${waves[@]}"} $([ ! -f "$RUNNER_TEMP/held.json" ] || echo --held "$RUNNER_TEMP/held.json"))
+          matrix=$(node scripts/check-shards.ts split "$RUNNER_TEMP/only/targets.json" "$SHARDS" shards $(for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/report-$d.json" ] || echo "$RUNNER_TEMP/earlier/report-$d.json"; done) ${slice[@]+"${slice[@]}"} --fit 19200 ${waves[@]+"${waves[@]}"} $([ ! -f "$RUNNER_TEMP/held.json" ] || echo --held "$RUNNER_TEMP/held.json"))
           {
             echo "matrix=$matrix"
             echo "sliced=$(node -p "JSON.stringify(require('./shards/sliced.json').map((r) => r.shard))")"

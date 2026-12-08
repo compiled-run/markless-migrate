@@ -690,7 +690,8 @@ It runs part after part, each under the same limit, until the route has a verdic
 does not fit the limit even alone, and the route stays not finished with that said), or the job has no room for another
 part. The verdict says how many parts it took and each one's seconds (`continued`), and the merge and the report so far take
 it in place of the part that stopped. The kept work belongs to one run: its key holds the route, its role and the run's flags,
-and it travels only in this run's artifacts.
+and it travels only in this run's artifacts. A route earlier runs timed past three quarters of its limit is still checked in slices across jobs as
+before; check.yml's `slicing: off` checks every route whole instead, so a long route continues rather than being sliced.
 
 **The report so far.** `node scripts/check-report.ts <run id>` reads those artifacts and the jobs' states while the run
 runs, and after it ends, was cancelled or timed out, with no merge: routes done, red rows grouped by cause across routes,
