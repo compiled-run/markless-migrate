@@ -119,9 +119,12 @@ function parsedOrWaitedOn(url: string): Promise<void> {
  * parsing anyway. An async script otherwise runs wherever the parser happens to be when it arrives: a Next.js page whose
  * React starts before the parser has run the inline data streamed after it suspends and retries, 2 to 4 kB more code
  * on some loads and not others, on either side. Held, every load starts its scripts from one state, the document parsed.
- * Returns the release, for once the page has loaded.
+ * Returns the release, for once the page has loaded. The route stays: taking a page's last route away while a request it
+ * passed on is still being answered by the context's route lets that request through unanswered (a widget's API, shared
+ * between loads, was asked again).
  */
-export async function holdScriptsWhileParsing(page: Page): Promise<() => Promise<void>> {
+export async function holdScriptsWhileParsing(page: Page): Promise<() => void> {
+	let holding = true;
 	const ofDocument = (route: Route) => {
 		try {
 			return route.request().resourceType() === 'script' && route.request().frame() === page.mainFrame();
@@ -130,11 +133,13 @@ export async function holdScriptsWhileParsing(page: Page): Promise<() => Promise
 		}
 	};
 	const hold = async (route: Route) => {
-		if (ofDocument(route)) await page.mainFrame().evaluate(parsedOrWaitedOn, route.request().url()).catch(() => {});
+		if (holding && ofDocument(route)) await page.mainFrame().evaluate(parsedOrWaitedOn, route.request().url()).catch(() => {});
 		await route.fallback().catch(() => {});
 	};
 	await page.route('**/*', hold);
-	return () => page.unroute('**/*', hold).catch(() => {});
+	return () => {
+		holding = false;
+	};
 }
 
 // After a scroll, until no request has been in flight for a moment: a script lazy loader (IntersectionObserver, a

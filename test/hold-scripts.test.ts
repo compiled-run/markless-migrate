@@ -60,7 +60,7 @@ test('held, an async script runs only once the document is parsed; a parser-bloc
 	const page = await browser.newPage();
 	const release = await holdScriptsWhileParsing(page);
 	await page.goto(`${origin}/`);
-	await release();
+	release();
 	const { async: [state, end], blocking, defer } = await seen(page);
 	assert.notEqual(state, 'loading');
 	assert.equal(end, true);
