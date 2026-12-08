@@ -2995,3 +2995,23 @@ Each fix, with the rows it should clear (estimated, not measured; a row can need
 - Owner's decisions now being worked: random draws (about 39), Live collaboration up to its blocked request (about 17), the
   frozen clock's readings (about 67), the phone first press (6, measurement first).
 Left without a fix yet: about 30 (listed above under "Not yet looked into").
+
+### The phone's first press on Markless 0.16, main and main plus #1422
+
+The same port sources built three ways (0.16 from npm; Markless main a4f191474 with #1420 and #1421; main with #1422 merged in, its
+one test conflict taken from #1422), served side by side, with the original. First press of each toolbar button the check flagged,
+event duration at 4x CPU on a 390x844 touch phone, median of 5 runs, the builds taken in turn each run:
+
+- Rectangle: original 56 ms, 0.16 120, main 64, main+1422 56
+- Text: original 40, 0.16 120, main 56, main+1422 56
+- Arrow: original 56, 0.16 120, main 48, main+1422 48
+- Eraser: original 32, 0.16 120, main 48, main+1422 56
+- Draw: original 56, 0.16 136, main 64, main+1422 56
+- Hand: original 32, 0.16 120, main 48, main+1422 56
+
+Main takes away most of the gap (the first render of an @if arm in the browser). What is left, 16 to 24 ms on Text, Eraser and
+Hand, is not mostly Markless: on Hand nothing is inserted on either page, Markless's own runtime is about 6 ms of the press, and
+the rest is the port's code and a frame that produces a canvas resource. Two port differences add to it: on the phone, Eraser
+inserts a HintViewer the original does not show there, and Text renders the whole shape-actions section as a new arm (149
+nodes) where the original only adds its items. No Markless reproduction is written yet: none of the remaining time isolates to
+Markless.
