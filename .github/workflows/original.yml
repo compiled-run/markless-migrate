@@ -1,7 +1,10 @@
 name: Original dataset
 
 # Records the frozen original once as data (design §1.2): each route's loads, exploration and replays, as rows by route
-# bucket, published beside the original's build in its release, for check --original to read by originalId.
+# bucket, published beside the original's build in its release, for check --original to read by originalId. By default only
+# what the recording lacks at this checker's producer versions is produced (a table whose version moved, with what is produced
+# from it, and routes it does not hold), each shard reading the rest of its routes' recording as input; with no recording,
+# that is everything.
 on:
   workflow_dispatch:
     inputs:
@@ -32,6 +35,12 @@ on:
       flags:
         description: Journey flags, as check takes them (--journey-budget, --max-journeys, --journey-depth)
         default: ''
+      whole:
+        description: "'true' produces every table of every route again, whatever the recording holds"
+        default: 'false'
+      routes:
+        description: Only these of the targets' routes (comma separated); empty takes every route the recording lacks a table of
+        default: ''
   # check.yml's record job: the routes a check found missing from the dataset, produced and published beside it.
   workflow_call:
     inputs:
@@ -46,6 +55,8 @@ on:
         type: string
         required: false
         default: ''
+      whole: { type: string, required: false, default: 'false' }
+      max-parallel: { type: string, required: false, default: '30' }
 
 permissions:
   contents: read
@@ -59,10 +70,14 @@ env:
 jobs:
   original:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
     outputs:
       id: ${{ inputs.original || steps.resolve.outputs.id }}
       shards: ${{ steps.shards.outputs.matrix }}
+      count: ${{ steps.shards.outputs.count }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -74,19 +89,57 @@ jobs:
           site: ${{ env.SITE }}
           step: resolve
           token: ${{ github.token }}
+      - if: inputs.whole != 'true'
+        uses: ./.github/actions/setup
+      - uses: actions/download-artifact@v4
+        if: inputs.routes-artifact != ''
+        with:
+          name: ${{ inputs.routes-artifact }}
+          path: ${{ runner.temp }}/routes
+      # The routes the recording lacks a table of at this checker's producer versions: the only ones produced, so a run
+      # after a version bump costs what the moved tables cost, and a run with nothing to do stops here.
+      - id: stale
+        if: inputs.whole != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ inputs.original || steps.resolve.outputs.id }}
+          ROUTES: ${{ inputs.routes-artifact != '' && format('{0}/routes/targets.json', runner.temp) || '' }}
+          ONLY_ROUTES: ${{ inputs.routes }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/stale"
+          if [ -n "$ONLY_ROUTES" ]; then
+            mkdir -p "$RUNNER_TEMP/routes"
+            node -e 'const fs = require("fs"); const all = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).routes; const only = process.env.ONLY_ROUTES.split(",").map((r) => r.trim()).filter(Boolean); const out = only.filter((r) => all.includes(r)); if (out.length !== only.length) throw new Error("routes names routes the targets lack: " + only.filter((r) => !all.includes(r)).join(", ")); fs.writeFileSync(process.argv[2], JSON.stringify({ routes: out }))' "${ROUTES:-$TARGETS}" "$RUNNER_TEMP/routes/only.json"
+            ROUTES="$RUNNER_TEMP/routes/only.json"
+          fi
+          count=$(node scripts/original-dataset.ts stale --tag "original-$SITE-${ID:0:12}" --targets "${ROUTES:-$TARGETS}" --out "$RUNNER_TEMP/stale/targets.json" 2> >(tee -a "$GITHUB_STEP_SUMMARY" >&2))
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: inputs.whole != 'true'
+        with:
+          name: original-stale
+          path: ${{ runner.temp }}/stale/targets.json
+          retention-days: 7
       - id: shards
         env:
           ID: ${{ inputs.original || steps.resolve.outputs.id }}
           SHARDS: ${{ inputs.shards }}
+          STALE: ${{ steps.stale.outputs.count }}
           ONLY: ${{ inputs.only }}
           PARTS_FROM: ${{ inputs.parts-from }}
         run: |
           [[ "$ID" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::no original is published for this recipe: run the check workflow once to publish it"; exit 1; }
           [[ -z "$PARTS_FROM" || "$PARTS_FROM" =~ ^[0-9]+(,[0-9]+)*$ ]] || { echo "::error::parts-from is a comma separated list of run ids"; exit 1; }
-          echo "matrix=$(node -e "
-            const n = Number(process.env.SHARDS);
+          # As many shards as asked, but no more than the routes there are to produce.
+          # Past 64 a shard count is a multiple of 64 (a slice of one bucket each), so fewer routes than that take 64.
+          count=$(node -e 'const s = Number(process.env.SHARDS), n = process.env.STALE; const c = n === "" ? s : Math.min(s, Number(n)); console.log(c > 64 && c % 64 ? 64 : c)')
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(COUNT="$count" node -e "
+            const n = Number(process.env.COUNT);
             const only = process.env.ONLY.split(',').map((s) => s.trim()).filter(Boolean).map(Number);
             if (only.some((i) => !Number.isInteger(i) || i < 0 || i >= n)) throw new Error('only names shards 0 to ' + (n - 1));
+            if (!n) { console.log('[]'); return; }
             console.log(JSON.stringify(only.length ? only : [...Array(n).keys()]));
           ")" >> "$GITHUB_OUTPUT"
 
@@ -94,6 +147,7 @@ jobs:
   # fills an earlier run's shards takes that run's survey, so every shard of the dataset dealt the controls the same way.
   survey:
     needs: original
+    if: needs.original.outputs.count != '0'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -132,6 +186,7 @@ jobs:
 
   produce:
     needs: [original, survey]
+    if: needs.original.outputs.count != '0'
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     strategy:
@@ -158,22 +213,39 @@ jobs:
           name: original-survey
           path: ${{ runner.temp }}
       - uses: actions/download-artifact@v4
-        if: inputs.routes-artifact != ''
+        if: inputs.routes-artifact != '' && inputs.whole == 'true'
         with:
           name: ${{ inputs.routes-artifact }}
           path: ${{ runner.temp }}/routes
+      - uses: actions/download-artifact@v4
+        if: inputs.whole != 'true'
+        with:
+          name: original-stale
+          path: ${{ runner.temp }}/routes
+      # The recording of this shard's routes at this checker's producer versions: what is held is read, not produced again.
+      - name: The recording so far
+        if: inputs.whole != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ needs.original.outputs.id }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ needs.original.outputs.count }}
+          ROUTES: ${{ format('{0}/routes/targets.json', runner.temp) }}
+        run: node scripts/original-dataset.ts download --tag "original-$SITE-${ID:0:12}" --targets "${ROUTES:-$TARGETS}" --shard "$SHARD/$SHARDS" --out "$RUNNER_TEMP/recording"
       - name: Produce
         timeout-minutes: 330
         env:
           ID: ${{ needs.original.outputs.id }}
           SHARD: ${{ matrix.shard }}
-          SHARDS: ${{ inputs.shards }}
+          SHARDS: ${{ needs.original.outputs.count }}
           FLAGS: ${{ inputs.flags }}
-          ROUTES: ${{ inputs.routes-artifact != '' && format('{0}/routes/targets.json', runner.temp) || '' }}
+          ROUTES: ${{ (inputs.routes-artifact != '' || inputs.whole != 'true') && format('{0}/routes/targets.json', runner.temp) || '' }}
         run: |
           cd "${{ inputs.app }}"
+          FROM=()
+          if [ -f "$RUNNER_TEMP/recording/manifest.json" ]; then FROM=(--from "$RUNNER_TEMP/recording"); fi
           # shellcheck disable=SC2086
-          node "$GITHUB_WORKSPACE/src/cli.ts" original produce --old "$OLD" --site "$SITE" --original-id "$ID" --targets "${ROUTES:-$GITHUB_WORKSPACE/$TARGETS}" --layout-survey "$RUNNER_TEMP/layout-survey.json" --out "$RUNNER_TEMP/dataset" --shard "$SHARD/$SHARDS" $(node "$GITHUB_WORKSPACE/scripts/ci-flags.ts" produce) $FLAGS
+          node "$GITHUB_WORKSPACE/src/cli.ts" original produce --old "$OLD" --site "$SITE" --original-id "$ID" --targets "${ROUTES:-$GITHUB_WORKSPACE/$TARGETS}" --layout-survey "$RUNNER_TEMP/layout-survey.json" --out "$RUNNER_TEMP/dataset" --shard "$SHARD/$SHARDS" ${FROM[@]+"${FROM[@]}"} $(node "$GITHUB_WORKSPACE/scripts/ci-flags.ts" produce) $FLAGS
       - uses: actions/upload-artifact@v4
         with:
           name: original-part-${{ matrix.shard }}
@@ -185,6 +257,7 @@ jobs:
   # Each part is downloaded into a folder of its own: slices of one bucket write the same file names.
   commit:
     needs: [original, produce]
+    if: needs.original.outputs.count != '0'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -210,7 +283,15 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           ID: ${{ needs.original.outputs.id }}
+          WHOLE: ${{ inputs.whole }}
         run: |
           set -euo pipefail
-          node src/cli.ts original commit --move "$RUNNER_TEMP/dataset" "$RUNNER_TEMP"/parts/*/original-part-* | tee -a "$GITHUB_STEP_SUMMARY"
+          # Produced against the recording, the dataset holds what the recording lacked: the routes it finished, beside the recording's.
+          PARTIAL=()
+          if [ "$WHOLE" != true ]; then PARTIAL=(--partial); fi
+          node src/cli.ts original commit --move ${PARTIAL[@]+"${PARTIAL[@]}"} "$RUNNER_TEMP/dataset" "$RUNNER_TEMP"/parts/*/original-part-* | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$(node -e 'const m=require(process.argv[1]);console.log(m.routes.length+Object.values(m.tables).filter((t)=>!t.buckets.length&&t.rows).length)' "$RUNNER_TEMP/dataset/manifest.json")" = 0 ]; then
+            echo "The recording held every table of every route at this checker's producer versions: nothing to publish." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           node scripts/original-dataset.ts upload "$RUNNER_TEMP/dataset" --tag "original-$SITE-${ID:0:12}" | tee -a "$GITHUB_STEP_SUMMARY"

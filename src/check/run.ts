@@ -8,8 +8,8 @@ import { chromium, firefox, webkit, type Browser } from 'playwright';
 import { Relauncher } from '../convert/relaunch.ts';
 import { digest } from '../data/codec.ts';
 import { recording, RouteLog, type Producers } from '../data/rows.ts';
-import { conditionsId, type Conditions } from '../data/original/dataset.ts';
-import { originalAnswers, originalJourneys, originalLoads, originalRoute, originalShortcuts, originalStates, type OriginalJourneys } from '../data/original/read.ts';
+import { conditionsId, ownersDigest, type Conditions } from '../data/original/dataset.ts';
+import { datasetGaps, originalAnswers, originalJourneys, originalLoads, originalRoute, originalShortcuts, originalStates, type OriginalJourneys } from '../data/original/read.ts';
 import { changingJourneys, type BuildFacts } from '../data/original/answers.ts';
 import { DatasetError, type Dataset } from '../data/original/store.ts';
 import { GuardedObservations, type Observations } from '../data/observations.ts';
@@ -315,7 +315,10 @@ async function negotiate(env: SideEnv, route: string, locales: readonly string[]
  * request not a GET, or a GET of a path the build computes per request keeps them live.
  */
 function storedJourneysOf(run: Run, route: string): OriginalJourneys | undefined {
-	if (!run.original) return undefined;
+	if (!run.original || !run.original.holds('journeys', route)) return undefined;
+	// Explored under other layout owners than this run deals, they are not the journeys this run would explore.
+	const owners = run.original.owners(route);
+	if (owners !== undefined && owners !== ownersDigest(run.owners ?? [])) return undefined;
 	const marked = originalRouteRow(run.original, route).live?.journeys;
 	if (marked && !run.originalBuild) return undefined;
 	const stored = fromDataset(route, () => originalJourneys(run.original!, route));
@@ -335,7 +338,7 @@ function fromDataset<T>(route: string, read: () => T): T {
 const originalRouteRow = (dataset: Dataset, route: string) => fromDataset(route, () => originalRoute(dataset, route));
 
 /** The old half of the shortcuts stage, read when the dataset holds the table and the route's loads are not that moment's data. */
-const storedShortcuts = (run: Run, route: string, viewport: Viewport) => (run.original && !originalRouteRow(run.original, route).live?.loads ? fromDataset(route, () => originalShortcuts(run.original!, route, viewport.name)) : undefined);
+const storedShortcuts = (run: Run, route: string, viewport: Viewport) => (run.original && !originalRouteRow(run.original, route).live?.loads && run.original.holds('loads', route) ? fromDataset(route, () => originalShortcuts(run.original!, route, viewport.name)) : undefined);
 
 /** What the run's conditions are, as an original's dataset names those it was produced under. */
 export function originalConditions(options: Pick<CheckOptions, 'viewports' | 'freeze' | 'block' | 'journeys' | 'switched' | 'oldRouting' | 'serverClock' | 'oldOrigin' | 'newOrigin' | 'staging'>, role: string | null = null): Conditions {
@@ -355,7 +358,7 @@ export function originalConditions(options: Pick<CheckOptions, 'viewports' | 'fr
 
 /** Two loads of OLD and one of NEW, and a third of OLD after NEW when the first two differ; OLD's from the cache when nothing it loaded changed since. */
 async function loadBoth(browser: Browser, run: Run, route: string, viewports: readonly Viewport[]): Promise<{ olds: RouteCapture[]; next: RouteCapture; loads: readonly string[] }> {
-	const stored = run.original && !originalRouteRow(run.original, route).live?.loads ? fromDataset(route, () => originalLoads(run.original!, route, viewports)) : undefined;
+	const stored = run.original && !originalRouteRow(run.original, route).live?.loads && run.original.holds('loads', route) ? fromDataset(route, () => originalLoads(run.original!, route, viewports)) : undefined;
 	if (stored) {
 		for (const page of stored.olds.flatMap((o) => Object.values(o.pages))) shareAnswers(page.network?.records ?? [], run.old.origin);
 		if (run.new.liveCounts) await learnLiveCounts(stored.olds, run.new.liveCounts);
@@ -542,7 +545,7 @@ async function observeRouteStates(browser: Browser, run: Run, route: string, vie
 	const rules = asked.viewports.length ? await mapRules(parseRules(sources), sources, run.old.origin, run.sourceDirs?.old) : [];
 	const out: StatesViewportRow[] = [];
 	// With the old loads stored, the old half of every state is too: its shots, styles and noise come from one producer run.
-	const stored = run.original && !originalRouteRow(run.original, route).live?.loads;
+	const stored = run.original && !originalRouteRow(run.original, route).live?.loads && run.original.holds('loads', route) && run.original.holds('forced_states', route);
 	for (const { name, forced, explain } of asked.viewports) {
 		const viewport = viewports.find((v) => v.name === name)!;
 		const envs = { old: run.old, new: run.new };
@@ -699,6 +702,8 @@ const oldCaptures = new WeakMap<RouteResult, RouteCapture>();
 /** Checks one route as one role, its rows in `log`: a bot wall stops it, a different access decision is reported without comparing two different pages. */
 async function liveRouteCheck(browser: Browser, given: Run, route: string, role: string | undefined, logins: readonly string[], options: CheckOptions, light: boolean, log: RouteLog): Promise<RouteResult> {
 	const run = given.original && !storedRoute(given.original, route) ? liveRun(given, route, options) : given;
+	// A table the dataset lacks for the route, or journeys explored under other owners, is observed live and listed for a later production.
+	if (run.original && datasetGaps(run.original, route, ownersDigest(run.owners ?? [])).length) options.onDatasetMiss?.(route);
 	const walls = { old: [] as WallHit[], new: [] as WallHit[] };
 	// With reuse on, what the new app's server answers the page's own GETs from script is kept by URL, so a later check reuses nothing once an answer changed.
 	const answered = options.stageReuse ? new Map<string, string>() : undefined;

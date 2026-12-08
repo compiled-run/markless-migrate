@@ -7,6 +7,7 @@ import { ADAPTERS, installAdapter, staleAdapter } from './embed/adapters/index.t
 import { describeActivation } from './embed/check.ts';
 import { embedBrief, embedsByRoute } from './embed/detect.ts';
 import { studyEmbed } from './embed/study.ts';
+import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -424,10 +425,13 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           wrote, route by route, and exits 6 when any differs; --out writes report.json and report.html.
   original produce --old <origin> --site <name> --original-id <id> --targets <site targets> --layout-survey <file> --out <dir>
           [--shard <i>/<n>] [--journey-budget <seconds>] [--max-journeys <n>] [--journey-depth <steps>] [--concurrency <n>]
+          [--from <recording>]
           Record the frozen original once as data: each route's loads (3), exploration and replays, as rows
           by route bucket, for check --original to read instead of observing the original. A shard writes
           the buckets it owns (past 64 shards, a slice of one bucket); the layout survey (check
-          --write-layout-survey) deals shared controls.
+          --write-layout-survey) deals shared controls. --from names the recording so far (a dataset
+          folder): only the tables it lacks of each route at today's producer versions are produced, with
+          everything produced from them, each reading its other inputs from the recording.
   original commit <dir> [<part folder>...] [--partial] [--move]
           Write the dataset's manifest over every shard's part: from then on it can be read. Part folders,
           each one shard's output, are first put together into <dir> (slices of one bucket share files);
@@ -1063,6 +1067,7 @@ async function originalCommand(args: readonly string[], cwd: string): Promise<nu
 			'journey-depth': { type: 'string' },
 			'server-clock': { type: 'boolean' },
 			concurrency: { type: 'string' },
+			from: { type: 'string' },
 		},
 	});
 	if (!values.old || !values.site || !values.targets || !values['layout-survey'] || !values.out) fail('original produce needs --old <origin> --site <name> --targets <site targets> --layout-survey <file> --out <dir>');
@@ -1072,6 +1077,9 @@ async function originalCommand(args: readonly string[], cwd: string): Promise<nu
 	if (values.shard && !shard) fail('--shard is <index>/<count>, from 0');
 	const routes = (JSON.parse(await readFile(resolve(values.targets), 'utf8')) as { routes: string[] }).routes;
 	const survey = surveyRows(parseLayoutSurvey(await readFile(resolve(values['layout-survey']), 'utf8'), values['layout-survey']), undefined, []);
+	// The recording so far (original-dataset.ts download): only what it lacks at today's producer versions is produced.
+	const from = values.from && existsSync(join(resolve(values.from), 'manifest.json')) ? await openOriginal(resolve(values.from)).catch((error: Error) => fail(`--from: ${error.message}`)) : undefined;
+	if (from && from.manifest.originalId !== id) fail(`--from is a recording of the original ${from.manifest.originalId.slice(0, 12)}, not ${id.slice(0, 12)}`);
 	// The routes the port serves change where exploring follows a stored mode: read from .migrate/switched.json, as check does.
 	const options = { oldOrigin: values.old, newOrigin: values.old, switched: (await readSwitched(cwd)).routes.map((r) => r.route), block: { add: values.block ?? [], allow: values.allow ?? [] }, journeys: journeyOptions(values['journey-budget'], values['max-journeys'], values['journey-depth']), ...(values['server-clock'] ? { serverClock: true } : {}) };
 	const part = await produceOriginal({
@@ -1084,6 +1092,7 @@ async function originalCommand(args: readonly string[], cwd: string): Promise<nu
 		out: resolve(values.out),
 		...(shard ? { shard: { index: Number(shard[1]), count: Number(shard[2]) } } : {}),
 		...(values.concurrency ? { concurrency: Number(values.concurrency) } : {}),
+		...(from ? { from } : {}),
 		log: (line) => out(`${line}\n`),
 	}).catch((error: Error) => fail(`original produce: ${error.message}`));
 	out(`Produced ${part.routes.length} routes into ${values.out} (shard ${part.shard}).\n`);
