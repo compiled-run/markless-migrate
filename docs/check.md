@@ -413,7 +413,18 @@ divided by the pairs probed at once, 2), at most 10 minutes, counted from the en
 find again on the old page, is red as `not exercised`; the controls an alike one stood for are listed in the report (`widget probes: 13
 controls driven (205 alike stood for by one of their kind)`). On 20 routes of ui.shadcn.com's docs the
 probes add 37 s a route on average (6 to 148 s; 85 s before a widget was probed once a run), with the
-default two pairs at once.
+default two pairs at once. Each sequence starts on a fresh page of each side (its own browser context), so what one
+sequence left in a page's storage is never what the next starts from.
+
+With the original's dataset (`--original`), the probes' old half is read from its `probes` table and only the new page
+is driven: the old scan (the controls found, what clicking each unlabelled button opened, each widget's print), and for
+the first control of each kind every sequence of its class run twice on one fresh old page. The producer records every
+such sequence whatever a check's budget, cap on controls or another route's widgets would leave out, and the second run
+always; a check uses the second run exactly where it would have run the old side again. The rows are keyed by what the
+journeys gave the probes (the buttons that announced something, the steps that reach a hidden control) and the loops
+held on the old side; a check asked otherwise (`--only probes`, journeys observed live), a route whose loads or journeys
+are live, a route the old site could not be probed on when the dataset was produced, and a dataset produced without the
+table have the stage observed live, as without a dataset.
 
 The route is also loaded with the frozen clock moved 40 days and 7 hours on, in `Pacific/Auckland`:
 text the old page changes with the clock (a date, a relative time, a chart axis) must change on the new

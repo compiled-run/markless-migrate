@@ -379,6 +379,12 @@ export function prefixFor(prefixes: ReadonlyMap<string, readonly Step[]>, contro
 	return undefined;
 }
 
+/** What the probes stage is asked from the journeys: the buttons whose one click announced something, and the steps that reach a control a fresh page hides. */
+export function probesRequest(journeys: readonly RecordedJourney[] | undefined, elements?: readonly { readonly signature: string }[]): { readonly notify: readonly string[]; readonly prefixes?: readonly (readonly [string, readonly Step[]])[] } {
+	const prefixes = journeyPrefixes(journeys, elements);
+	return { notify: notifiers(journeys), ...(prefixes.length ? { prefixes } : {}) };
+}
+
 export function notifiers(journeys: readonly RecordedJourney[] | undefined): string[] {
 	const out = new Set<string>();
 	for (const j of journeys ?? []) {

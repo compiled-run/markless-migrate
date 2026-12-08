@@ -75,6 +75,13 @@ function readLayer(mark: string): { x: number; y: number; open: boolean } | null
 
 const touch = (s: Session, type: 'touchStart' | 'touchMove' | 'touchEnd', p?: { x: number; y: number }) => s.cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p.x, y: p.y, id: 0, radiusX: 1, radiusY: 1, force: 1 }] : [] });
 
+// The page's record of the last touch point it was given: Chromium hands a touch move to the page with the next frame, after
+// Input.dispatchTouchEvent has returned, so a read waits for the move it follows to have reached the page.
+const TOUCHED = '__marklessMigrateTouched';
+const recordTouches = (s: Session) => s.page.evaluate((key) => addEventListener('touchmove', (e) => { const t = e.touches[0]; if (t) (window as unknown as Record<string, unknown>)[key] = { x: t.clientX, y: t.clientY }; }, { capture: true, passive: true }), TOUCHED);
+// The page has handled the finger's move to `p`, or the wait gives up (a page that took the touch's target away is told no more moves).
+const touched = (s: Session, p: { x: number; y: number }) => s.page.waitForFunction(({ key, p }) => { const t = (window as unknown as Record<string, { x: number; y: number } | undefined>)[key]; return Boolean(t && Math.abs(t.x - p.x) < 1 && Math.abs(t.y - p.y) < 1); }, { key: TOUCHED, p }, { timeout: SETTLE_MS }).then(() => true, () => false);
+
 const VECTOR: Record<Direction, { x: number; y: number }> = { down: { x: 0, y: 1 }, up: { x: 0, y: -1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
 
 /** How far a drag goes: 40% of the layer along the drag, between 60 and 240 px. */
@@ -100,11 +107,14 @@ async function dragOpen(s: Session, layer: NonNullable<ReturnType<typeof markLay
 	const at = (k: number) => ({ x: Math.min(w - 1, Math.max(1, layer.from!.x + (v.x * distance * k) / (2 * STEPS))), y: Math.min(h - 1, Math.max(1, layer.from!.y + (v.y * distance * k) / (2 * STEPS))) });
 	const start = await s.page.evaluate(readLayer, MARK);
 	if (!start?.open) return { failed: 'the layer is not shown once opened' };
+	await recordTouches(s);
 	await touch(s, 'touchStart', at(0));
 	for (let k = 1; k <= STEPS; k++) {
 		await touch(s, 'touchMove', at(k));
 		await s.page.waitForTimeout(FRAME_MS);
 	}
+	// Midway is where the page has followed the finger to: its last move handled, not the frame the read happens to land on.
+	await touched(s, at(STEPS));
 	const mid = await s.page.evaluate(readLayer, MARK).catch(() => null);
 	for (let k = STEPS + 1; k <= 2 * STEPS; k++) {
 		await touch(s, 'touchMove', at(k));

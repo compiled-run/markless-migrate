@@ -44,6 +44,10 @@
 		"control_parity": {
 			"version": 1,
 			"closure": "hUn0Ar38Y1T5zVa81tow2a"
+		},
+		"probes": {
+			"version": 1,
+			"closure": "VnpdYGVebzhoHrXiHjRxOr"
 		}
 	}
 }

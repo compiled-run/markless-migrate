@@ -10,7 +10,7 @@ import { isSwitched } from '../../switch/state.ts';
 import { bucketOf, BUCKETS, conditionsId, groupOf, INPUTS, keys, ownersDigest, producedWith, SITE_TABLES, TABLES, type Conditions, type Table } from './dataset.ts';
 import { drift, readLock } from './lock.ts';
 import { observeOriginal, writeObserved, type JourneysOriginal, type RouteRow, type UpstreamRoute } from './produce.ts';
-import { originalJourneys, originalLoads } from './read.ts';
+import { originalJourneys, originalLoads, type OriginalJourneys } from './read.ts';
 import { DatasetWriter, type Dataset, type Part, type ProducerVersions } from './store.ts';
 
 export interface ProduceOptions {
@@ -55,6 +55,9 @@ export function staleTables(from: Dataset, route: string, owners: string): Set<T
 	return producedWith(missing);
 }
 
+/** A recorded route's replays in the shape a producer observes them. */
+const replaysOf = (j: OriginalJourneys): JourneysOriginal['replays'] => ({ plain: j.runs, risky: [j.oldRisky, j.oldRiskyAgain].filter((r) => r.length), dark: j.dark ?? [], arrival: j.arrival?.runs ?? [] });
+
 /** The recording's rows of a route that a production of `tables` reads: only the inputs those tables' producers declare. */
 export function upstreamOf(from: Dataset, route: string, tables: ReadonlySet<Table>, conditions: Conditions): UpstreamRoute {
 	const declared = (input: Table) => {
@@ -68,8 +71,13 @@ export function upstreamOf(from: Dataset, route: string, tables: ReadonlySet<Tab
 		},
 		replays: (): JourneysOriginal['replays'] => {
 			declared('replays');
+			return replaysOf(originalJourneys(from, route));
+		},
+		journeys: () => {
+			declared('journeys');
+			declared('controls');
 			const j = originalJourneys(from, route);
-			return { plain: j.runs, risky: [j.oldRisky, j.oldRiskyAgain].filter((r) => r.length), dark: j.dark ?? [], arrival: j.arrival?.runs ?? [] };
+			return { explored: j.explored, replays: replaysOf(j) };
 		},
 		digest: (table) => (from.holds(table, route) ? from.rowsDigest(table, route) : undefined),
 	};

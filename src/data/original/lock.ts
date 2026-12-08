@@ -23,6 +23,7 @@ export const PRODUCERS: Readonly<Record<Table, readonly { readonly file: string;
 	journeys: [{ file: here('produce.ts'), names: ['observeJourneys', 'writeRoute'] }],
 	replays: [{ file: here('produce.ts'), names: ['observeJourneys', 'writeRoute'] }],
 	forced_states: [{ file: here('produce.ts'), names: ['observeForcedStates', 'writeForcedStates'] }],
+	probes: [{ file: here('produce.ts'), names: ['observeOriginalProbes', 'writeProbes'] }],
 	shortcuts: [{ file: check('shortcuts.ts'), names: ['observeOldShortcuts'] }, { file: here('produce.ts'), names: ['writeShortcuts'] }],
 	control_parity: [{ file: here('produce.ts'), names: ['observeParity', 'writeParity'] }],
 };

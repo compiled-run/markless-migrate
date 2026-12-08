@@ -9,10 +9,11 @@ import type { OldShortcuts } from '../../check/shortcuts.ts';
 import type { StyleSource } from '../../check/stylesheet.ts';
 import type { RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, parityKey, SAMPLES, shortcutsKey, statesKey, type ReplayMode } from './dataset.ts';
+import { keys, parityKey, probesKey, SAMPLES, shortcutsKey, statesKey, type ReplayMode } from './dataset.ts';
 import type { ParityStored, RouteRow } from './produce.ts';
 import { readLock } from './lock-file.ts';
-import { Dataset, DatasetError } from './store.ts';
+import { Dataset, DatasetError, MissingRow } from './store.ts';
+import { sequenceId, type OldScan, type OldSequence, type StoredProbes } from '../../check/probes.ts';
 
 export interface OriginalLoads {
 	readonly olds: readonly RouteCapture[];
@@ -98,6 +99,27 @@ export function originalStates(dataset: Dataset, route: string, viewport: string
 	return row;
 }
 
+/**
+ * The old half of the route's probes on `viewport`, asked what this check asks of them (probes.ts probesAsked). None when the
+ * dataset does not hold the route's probes (a recording made before them, or of another version), holds none asked that, or
+ * the old site could not be probed then: the check probes it live.
+ */
+export function originalProbes(dataset: Dataset, route: string, viewport: string, asked: unknown): StoredProbes | undefined {
+	if (!dataset.holds('probes', route)) return undefined;
+	const rows = new Map(dataset.rows<OldScan | OldSequence | { readonly failed: string }>('probes', route).map((r) => [r.key, r.value]));
+	const scan = rows.get(probesKey(route, viewport, asked));
+	if (!scan || 'failed' in scan || !('found' in scan)) return undefined;
+	return {
+		scan,
+		sequence: (control, sequence) => {
+			const key = probesKey(route, viewport, asked, sequenceId(control, sequence));
+			const runs = rows.get(key);
+			if (!runs || !('old' in runs)) throw new MissingRow(dataset.manifest.originalId, 'probes', route, key);
+			return runs;
+		},
+	};
+}
+
 /** The old half of the route's shortcuts on `viewport`; none when the dataset was produced without them (they are observed live). */
 export function originalShortcuts(dataset: Dataset, route: string, viewport: string): OldShortcuts | undefined {
 	return dataset.holds('shortcuts', route) ? dataset.row<OldShortcuts>('shortcuts', route, shortcutsKey(route, viewport)) : undefined;
@@ -139,7 +161,7 @@ function recordedHalf(route: string, row: ParityOriginal): OldHalf {
 	};
 }
 
-/** The tables a check reads of the original besides the shortcuts and control parity; a route's table the dataset does not hold is observed live. */
+/** The tables a check reads of the original besides the probes, control parity and shortcuts; a route's table the dataset does not hold is observed live. */
 export const CHECK_READS = ['routes', 'responses', 'loads', 'controls', 'journeys', 'replays', 'forced_states'] as const;
 
 /**
@@ -147,7 +169,7 @@ export const CHECK_READS = ['routes', 'responses', 'loads', 'controls', 'journey
  * `owners` when its journeys were explored under other layout owners than the check's: what a later production records.
  */
 export function datasetGaps(dataset: Dataset, route: string, owners: string): string[] {
-	const gaps: string[] = [...CHECK_READS, 'shortcuts' as const, 'control_parity' as const].filter((t) => !dataset.holds(t, route));
+	const gaps: string[] = [...CHECK_READS, 'probes' as const, 'control_parity' as const, 'shortcuts' as const].filter((t) => !dataset.holds(t, route));
 	const recorded = dataset.holds('journeys', route) ? dataset.owners(route) : undefined;
 	if (recorded !== undefined && recorded !== owners) gaps.push('owners');
 	return gaps;
