@@ -134,3 +134,48 @@ test('a folder whose press unmounts and mounts again the buttons it holds leaves
 		await rm(dir, { recursive: true, force: true });
 	}
 });
+
+// shadcn's block viewer has its Preview and Code tabs, a choice captured before the tree's, so the page's elements were
+// listed before the folder's press mounted new buttons.
+const WITH_TABS = REMOUNT.replace(
+	'<section class="viewer">',
+	'<div role="radiogroup"><button role="radio" aria-checked="true" class="tab">Preview</button><button role="radio" aria-checked="false" class="tab">Code</button></div><p class="view">preview</p><section class="viewer">',
+).replace(
+	'</script>',
+	"for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => { for (const o of document.querySelectorAll('.tab')) o.setAttribute('aria-checked', String(o === t)); document.querySelector('.view').textContent = t.textContent.toLowerCase(); });\n</script>",
+);
+
+// The same tree in the port: once the folder's press mounted new buttons, choosing a file changed only the buttons' own
+// mark inside the folder's list. That list is no dependent of the choice: taken as one, the port wrote a copy of it for
+// each file with the mark fixed and no handler, and the page's buttons chose nothing.
+test('after a folder mounted its buttons again, the list holding them is no dependent of their choice, and the port writes each button once with its handler', async () => {
+	const s = createServer((_, res) => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(WITH_TABS));
+	await new Promise<void>((done) => s.listen(0, '127.0.0.1', done));
+	const dir = await mkdtemp(join(tmpdir(), 'marked-remount-'));
+	try {
+		const got = await captureToggles(browser, `http://127.0.0.1:${(s.address() as AddressInfo).port}`, '/', dir);
+		assert.equal(got.groups.length, 2, JSON.stringify(got));
+		const group = got.groups.find((g) => g.controls.some((c) => c.role === 'marked'))!;
+		assert.deepEqual(group.dependents?.map((d) => d.sig.split('|')[0]), ['pre'], JSON.stringify(group.dependents?.map((d) => d.sig)));
+		// The port, from the page as served (its list mounted by the script at load).
+		const page = await browser.newPage();
+		await page.goto(`http://127.0.0.1:${(s.address() as AddressInfo).port}/`);
+		const served = await page.evaluate(() => document.querySelector('main')!.outerHTML);
+		await page.close();
+		const doc = parseDocument(`<body>${served}</body>`);
+		const locate = (sig: string) => {
+			const [tag, , text] = sig.split('|') as [string, string, string];
+			return find(body(doc), (el) => el.tagName === tag && (tag === 'pre' || (el.childNodes[0] as { value?: string } | undefined)?.value === text))!;
+		};
+		const plan = new CheckablePlan();
+		plan.add(body(doc), [group], (sig) => locate(sig), (h) => h);
+		const out = emitElement(body(doc), { bind: (el) => plan.bind(el) });
+		for (const [k, name] of ['page.tsx', 'data.json', 'nav.tsx'].entries()) {
+			assert.equal(out.split(`>${name}</button>`).length - 1, 1, `${name} is written once\n${out}`);
+			assert.ok(out.includes(`data-active={rg0 === ${k} ? "true" : "false"} onClick={() => { rg0 = ${k}; }}`), out);
+		}
+	} finally {
+		s.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+});
