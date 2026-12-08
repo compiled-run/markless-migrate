@@ -352,7 +352,8 @@ jobs:
   # Joins the slices' surveys and template groups, then deals the routes into shards: the first wave first (dealWaves in
   # scripts/check-shards.ts), which needs the site's template groups the survey makes.
   survey:
-    needs: [plan, survey-slice]
+    # original: the dataset step below reads its id.
+    needs: [plan, original, survey-slice]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.survey-slice.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
