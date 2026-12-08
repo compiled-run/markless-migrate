@@ -492,7 +492,7 @@ jobs:
         if: env.CONTINUE_FROM != ''
         uses: actions/download-artifact@v4
         with:
-          name: ${{ inputs.artifacts }}check-continued
+          name: ${{ inputs.artifacts }}${{ env.CONTINUE_PLAN }}
           path: ${{ runner.temp }}/shards
       - if: env.CONTINUE_FROM != ''
         uses: actions/download-artifact@v4
@@ -828,10 +828,64 @@ jobs:
         include: ${{ fromJSON(needs.continue-plan.outputs.matrix) }}
     env:
       CONTINUE_FROM: ${{ matrix.from }}
+      CONTINUE_PLAN: check-continued
+    steps: *shard-steps
+
+  # A second round for a route still continuing when the first round's job had no room left for another part.
+  continue-plan-2:
+    needs: [plan, survey, continue]
+    if: ${{ !cancelled() && needs.continue.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.14.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ inputs.artifacts }}check-verdicts-*
+          path: verdicts
+      - id: plan
+        name: The routes to continue
+        run: |
+          set -euo pipefail
+          mkdir -p verdicts
+          matrix=$(node scripts/check-shards.ts continue-plan verdicts continued --round 2)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "Routes continued in a second round: $(node -p 'require("./continued/continued.json").length')" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifacts }}check-continued-2
+          path: continued
+          retention-days: 14
+
+  continue-2:
+    needs: [plan, original, survey, continue-plan-2]
+    if: ${{ !cancelled() && needs.continue-plan-2.result == 'success' && needs.continue-plan-2.outputs.matrix != '[]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.slice_parallel) }}
+      matrix:
+        include: ${{ fromJSON(needs.continue-plan-2.outputs.matrix) }}
+    env:
+      CONTINUE_FROM: ${{ matrix.from }}
+      CONTINUE_PLAN: check-continued-2
     steps: *shard-steps
 
   merge:
-    needs: [plan, original, survey, check, slice-finish, continue]
+    needs: [plan, original, survey, check, slice-finish, continue, continue-2]
     if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-24.04
     # Writes the reuse store's release assets (scripts/reuse-store.ts).
@@ -937,8 +991,8 @@ jobs:
         if: always() && needs.continue.result != 'skipped'
         continue-on-error: true
         with:
-          name: ${{ inputs.artifacts }}check-continued
-          path: so-far/${{ inputs.artifacts }}check-continued
+          pattern: ${{ inputs.artifacts }}check-continued*
+          path: so-far
       - name: The report so far groups as the merged report
         if: always()
         run: node scripts/check-report.ts compare so-far merged/report.json

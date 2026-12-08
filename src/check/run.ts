@@ -534,7 +534,12 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 		longPress: () => observeLongPress(browser, later(), route, viewports),
 		reentry: () => observeReentry(browser, later(), route, viewport),
 		layerDrag: () => observeLayerDrag(browser, later(), route, viewports.find((v) => v.isMobile) ?? VIEWPORTS.find((v) => v.isMobile)!),
-		touch: ({ controls }) => observeTouch({ chromium: browser, ...(watched.touch?.webkit ? { webkit: watched.touch.webkit } : {}) }, later(), route, controls, watched.touch),
+		touch: ({ controls }) => {
+			const cont = watched.continuation;
+			// A route with many controls can take longer to tap than its limit: with a continuation, each control's taps are kept as they finish.
+			const keep = cont ? <T>(name: string, inputs: unknown, work: () => Promise<T>) => cont.unit('touch: each control tapped on each phone, kept as it finishes', name, inputs, work) : undefined;
+			return observeTouch({ chromium: browser, ...(watched.touch?.webkit ? { webkit: watched.touch.webkit } : {}) }, later(), route, controls, watched.touch, keep);
+		},
 		busy: () => checkBusyCpu(watched.busyCpu!.browsers, later(), route, viewport, watched.busyCpu),
 		motion: ({ journeys }) => observeMotion(browser, later(), route, viewport, journeys, { ...watched.motion, rules: motionRules(parseRules(load().olds[0]!.pages[viewport.name]?.stylesheets ?? [])) }),
 		scroll: () => observeScroll(browser, later(), route, viewports),

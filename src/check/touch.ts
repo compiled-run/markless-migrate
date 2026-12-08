@@ -57,7 +57,10 @@ const tapsOf = (run: readonly Tap[] | undefined, n: number): Tap[] => Array.from
 const ROUNDS = 4;
 
 /** Each control tapped once on a freshly loaded page per side and phone; where OLD and NEW differ, rounds of both in turn. */
-export async function observeTouch(browsers: { readonly chromium: Browser; readonly webkit?: Browser }, sides: { readonly old: SideEnv; readonly new: SideEnv }, route: string, controls: readonly (readonly Target[])[], options: TouchOptions = {}): Promise<TouchRow> {
+/** Takes one unit of a stage's work back from an earlier part of a check, or does it and keeps it (continuation.ts). */
+export type KeepUnit = <T>(name: string, inputs: unknown, work: () => Promise<T>) => Promise<T>;
+
+export async function observeTouch(browsers: { readonly chromium: Browser; readonly webkit?: Browser }, sides: { readonly old: SideEnv; readonly new: SideEnv }, route: string, controls: readonly (readonly Target[])[], options: TouchOptions = {}, keep?: KeepUnit): Promise<TouchRow> {
 	const wanted = TOUCH_PROFILES.filter((p) => (options.profiles ?? TOUCH_PROFILES.map((x) => x.name)).includes(p.name));
 	// The two phones are different browsers: each taps on its own, at the same time.
 	const profiles = await Promise.all(wanted.map(async (profile): Promise<TouchRow['profiles'][number]> => {
@@ -66,18 +69,20 @@ export async function observeTouch(browsers: { readonly chromium: Browser; reado
 		const userAgent = devices[profile.device]!.userAgent;
 		const viewport = touchViewport(profile.name);
 		const env = (side: SideEnv): SideEnv => (side.userAgent ? side : { ...side, userAgent });
-		const tapAll = (side: SideEnv, list: readonly (readonly Target[])[]) => pool(list, CONCURRENCY, (targets) => tapJourney(browser, env(side), route, viewport, targets));
-		const [olds, news] = await Promise.all([tapAll(sides.old, controls), tapAll(sides.new, controls)]);
+		// With `keep` (a route that continues across parts), each control's taps are kept as they finish, inside the same pool.
+		const kept = <T>(name: string, targets: readonly Target[], work: () => Promise<T>) => (keep ? keep(`${profile.name}: ${name}`, targets, work) : work());
+		const tapAll = (side: SideEnv, name: string, list: readonly (readonly Target[])[]) => pool(list, CONCURRENCY, (targets) => kept(name, targets, () => tapJourney(browser, env(side), route, viewport, targets)));
+		const [olds, news] = await Promise.all([tapAll(sides.old, 'old taps', controls), tapAll(sides.new, 'new taps', controls)]);
 		const differing = controls.filter((targets, i) => !tapsOf(olds[i], targets.length).every((t, k) => alike(t, tapsOf(news[i], targets.length)[k]!)));
 		// Each round taps OLD then NEW straight after it, so both sides meet the same load.
-		const rounds = await pool(differing, CONCURRENCY, async (targets) => {
+		const rounds = await pool(differing, CONCURRENCY, (targets) => kept('rounds', targets, async () => {
 			const out: { old: Tap[]; new: Tap[] }[] = [];
 			for (let r = 0; r < ROUNDS; r++) {
 				const old = tapsOf(await tapJourney(browser, env(sides.old), route, viewport, targets), targets.length);
 				out.push({ old, new: tapsOf(await tapJourney(browser, env(sides.new), route, viewport, targets), targets.length) });
 			}
 			return out;
-		});
+		}));
 		return {
 			profile: profile.name,
 			controls: controls.map((targets, i) => {

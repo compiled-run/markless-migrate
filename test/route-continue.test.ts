@@ -8,8 +8,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Producers } from '../src/data/rows.ts';
 import { CONTINUES, continuing, Continuation, hasContinuation, latestParts } from '../src/check/continuation.ts';
-import { counts, render, soFar, type Route } from '../scripts/check-report.ts';
-import { CONTINUED_SHARD, continuedRoutes, joinKept } from '../scripts/check-shards.ts';
+import { counts, render, shardJobs, soFar, type Route } from '../scripts/check-report.ts';
+import { CONTINUE_ROUND, CONTINUED_SHARD, continuedRoutes, joinKept } from '../scripts/check-shards.ts';
 
 const withDir = async (work: (dir: string) => Promise<void>) => {
 	const dir = await mkdtemp(join(tmpdir(), 'route-continue-'));
@@ -96,6 +96,12 @@ test('the routes the shards stopped at their limit with work kept are each plann
 		await verdicts(3, [continuingRoute('/create'), { route: '/ok', ok: true }]);
 		await verdicts(1, [continuingRoute('/docs/b'), { route: '/stuck', ok: false, infrastructure: { cause: 'check timeout', message: 'incomplete: timed out after 3600 s' } }]);
 		assert.deepEqual(await continuedRoutes(dir), [{ shard: CONTINUED_SHARD + 1, route: '/docs/b', from: 1 }, { shard: CONTINUED_SHARD + 2, route: '/create', from: 3 }]);
+		// The first round's shard for /create ran out of room with the route still continuing: the second round takes it, and only it.
+		await verdicts(CONTINUED_SHARD + 2, [continuingRoute('/create', 5)]);
+		await verdicts(CONTINUED_SHARD + 1, [{ route: '/docs/b', ok: true }]);
+		assert.deepEqual(await continuedRoutes(dir), [{ shard: CONTINUED_SHARD + 1, route: '/docs/b', from: 1 }, { shard: CONTINUED_SHARD + 2, route: '/create', from: 3 }], 'round 1 reads the check\'s own shards only');
+		assert.deepEqual(await continuedRoutes(dir, 2), [{ shard: CONTINUED_SHARD + CONTINUE_ROUND + 1, route: '/create', from: CONTINUED_SHARD + 2 }]);
+		assert.deepEqual([...shardJobs([{ name: 'continue (2001, 1)', status: 'completed', conclusion: 'success' }, { name: 'continue-2 (2101, 2002)', status: 'in_progress' }])], [[2001, { state: 'ended', conclusion: 'success' }], [2101, { state: 'running' }]]);
 	});
 });
 

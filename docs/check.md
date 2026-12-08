@@ -681,14 +681,15 @@ kept as it finishes, each stage's row (keyed by the stage, the request the judge
 keys them), and inside the journeys stage, which alone can take longer than the limit, its own units: the exploration of the
 original one journey at a time (each control's journey with what it revealed), and every replay of a journey on each side and
 pass (second old, new, third old) as it finishes, inside the same pool, so nothing runs fewer at once; the later parts
-(session-ending, unreachable, dark-mode replays) each whole. A route stopped at its limit that kept anything is reported with
+(session-ending, unreachable, dark-mode replays) each whole; and the touch stage, which on a page of 500 journeys alone took
+longer than the limit (/colors and /create?base=aria, run 48099220291, measured), each control's taps on each phone as they finish. A route stopped at its limit that kept anything is reported with
 cause `check continues` and the steps it finished, and is not passed. The stages it finished also go to the reuse store as any
 finished stage does. When the shards end, `continue-plan` gives each such route a later shard of its own (2001, 2002, ...,
 `check-continued`), and the `continue` job takes the kept work back (`check-continue-<shard>`) and checks only what is left:
 the judge asks for the same stages with the same requests, and the first one with no kept row is where the last part stopped.
 It runs part after part, each under the same limit, until the route has a verdict, a part keeps nothing (what it was running
 does not fit the limit even alone, and the route stays not finished with that said), or the job has no room for another
-part. The verdict says how many parts it took and each one's seconds (`continued`), and the merge and the report so far take
+part; a route still continuing then goes on in a second round (`continue-plan-2`, `continue-2`, shards 2101 and up). The verdict says how many parts it took and each one's seconds (`continued`), and the merge and the report so far take
 it in place of the part that stopped. The kept work belongs to one run: its key holds the route, its role and the run's flags,
 and it travels only in this run's artifacts. A route earlier runs timed past three quarters of its limit is still checked in slices across jobs as
 before; check.yml's `slicing: off` checks every route whole instead, so a long route continues rather than being sliced.

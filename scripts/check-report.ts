@@ -135,10 +135,11 @@ export function soFar(up: Uploaded): SoFar {
 	routes.splice(0, routes.length, ...latestParts(routes));
 	const continuing: NotFinished[] = [];
 	const onward = (route: string): string | undefined => {
-		const planned = [...(up.continued ?? [])].find(([, c]) => c.route === route);
-		if (!planned) return up.ended ? undefined : 'waiting for a later shard to continue it';
-		const job = up.jobs.get(planned[0]);
-		if (up.ended || job?.state === 'ended') return undefined;
+		if (up.ended) return undefined;
+		// The newest round's shard for the route: once it ended with the route still continuing, the next round takes it.
+		const planned = [...(up.continued ?? [])].filter(([, c]) => c.route === route).sort((x, y) => y[0] - x[0])[0];
+		const job = planned && up.jobs.get(planned[0]);
+		if (!planned || job?.state === 'ended') return 'waiting for a later shard to continue it';
 		return job?.state === 'running' ? `continuing in shard ${planned[0]}` : `waiting for a runner to continue it in shard ${planned[0]}`;
 	};
 	// A route sharing a layout takes the rows of its shared controls from the route that owns them, as the merge does; while
@@ -254,8 +255,9 @@ export async function readUploaded(dir: string, prefix: string, jobs: Uploaded['
 	}
 	const wavesFile = join(shardsDir, 'waves.json');
 	const waves = existsSync(wavesFile) ? (JSON.parse(await readFile(wavesFile, 'utf8')) as Waves) : undefined;
-	const continuedFile = join(dir, `${prefix}check-continued`, 'continued.json');
-	const continued = existsSync(continuedFile) ? new Map((JSON.parse(await readFile(continuedFile, 'utf8')) as { shard: number; route: string; from: number }[]).map((c) => [c.shard, { route: c.route, from: c.from }] as const)) : undefined;
+	// check-continued, check-continued-2...: each continue round's routes and the shards that continue them.
+	const plans = (await readdir(dir)).filter((n) => n === `${prefix}check-continued` || /^check-continued-\d+$/.test(n.slice(prefix.length))).map((n) => join(dir, n, 'continued.json')).filter((f) => existsSync(f));
+	const continued = plans.length ? new Map((await Promise.all(plans.map(async (f) => JSON.parse(await readFile(f, 'utf8')) as { shard: number; route: string; from: number }[]))).flat().map((c) => [c.shard, { route: c.route, from: c.from }] as const)) : undefined;
 	const finals = new Map<number, { routes: Route[]; stopped: { route: string; stages: string[] }[] }>();
 	const streamed = new Map<number, { n: number; route: Route }[]>();
 	for (const name of await readdir(dir)) {
@@ -287,10 +289,10 @@ export async function readUploaded(dir: string, prefix: string, jobs: Uploaded['
 export function shardJobs(jobs: readonly { readonly name: string; readonly status: string; readonly conclusion?: string | null }[]): Map<number, { state: ShardState; conclusion?: string }> {
 	const by = new Map<number, { state: ShardState; conclusion?: string }>();
 	for (const job of jobs) {
-		const m = /(?:^|\/ )(check|slice-explore|slice-replay|slice-finish|continue) \((\d+)(?:, [^)]*)?\)$/.exec(job.name);
+		const m = /(?:^|\/ )(check|slice-explore|slice-replay|slice-finish|continue(?:-\d+)?) \((\d+)(?:, [^)]*)?\)$/.exec(job.name);
 		if (!m) continue;
 		const n = Number(m[2]);
-		const ends = m[1] === 'check' || m[1] === 'slice-finish' || m[1] === 'continue';
+		const ends = m[1] === 'check' || m[1] === 'slice-finish' || m[1]!.startsWith('continue');
 		const was = by.get(n);
 		if (job.status === 'completed' && ends) by.set(n, { state: 'ended', ...(job.conclusion ? { conclusion: job.conclusion } : {}) });
 		else if (job.status === 'in_progress' && was?.state !== 'ended') by.set(n, { state: 'running' });
@@ -309,7 +311,7 @@ async function download(repo: string, id: string, dir: string): Promise<string[]
 		const one = /^(.*)check-route-(\d+)-\d+$/.exec(n);
 		// A shard's final verdicts replace what it streamed.
 		if (one) return !names.includes(`${one[1]}check-verdicts-${one[2]}`);
-		return n.endsWith('check-shards') || n.endsWith('check-continued') || /check-verdicts-\d+$/.test(n);
+		return n.endsWith('check-shards') || /check-continued(-\d+)?$/.test(n) || /check-verdicts-\d+$/.test(n);
 	});
 	await mkdir(dir, { recursive: true });
 	// An artifact folder a failed download left empty is downloaded again.

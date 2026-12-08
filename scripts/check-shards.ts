@@ -311,8 +311,14 @@ function tookMs(r: Timed): number | undefined {
 	return s ? Number(s) * 1000 : undefined;
 }
 
-/** The first of a continued route's own shard numbers: the later parts of the k-th route a shard stopped at its limit run as shard CONTINUED_SHARD + k. */
+/**
+ * The first of a continued route's own shard numbers: in continue round r (from 1), the k-th route still continuing runs as
+ * shard CONTINUED_SHARD + (r - 1) * CONTINUE_ROUND + k, so a round reads only the verdicts of the round before it.
+ */
 export const CONTINUED_SHARD = 2000;
+export const CONTINUE_ROUND = 100;
+/** The shards whose verdicts continue round `round` reads: the check's own shards for round 1, else the round before's. */
+export const roundReads = (round: number, shard: number): boolean => (round === 1 ? shard < CONTINUED_SHARD : shard > CONTINUED_SHARD + (round - 2) * CONTINUE_ROUND && shard <= CONTINUED_SHARD + (round - 1) * CONTINUE_ROUND);
 
 /** A route a shard stopped at its limit, continued in a later shard of the same run: that shard's number, and the shard it came from. */
 export interface ContinuedRoute {
@@ -322,16 +328,16 @@ export interface ContinuedRoute {
 }
 
 /** The routes the shards' verdicts (check-verdicts-<n>/verdicts.json under `dir`) report as continuing, each given a later shard of its own. */
-export async function continuedRoutes(dir: string): Promise<ContinuedRoute[]> {
+export async function continuedRoutes(dir: string, round = 1): Promise<ContinuedRoute[]> {
 	const found: { route: string; from: number }[] = [];
 	for (const name of (await readdir(dir)).sort()) {
 		const from = /check-verdicts-(\d+)$/.exec(name)?.[1];
 		const file = join(dir, name, 'verdicts.json');
-		if (!from || !existsSync(file)) continue;
+		if (!from || !existsSync(file) || !roundReads(round, Number(from))) continue;
 		const { routes } = JSON.parse(await readFile(file, 'utf8')) as { routes: ReportRoute[] };
 		for (const r of routes) if (r.infrastructure?.cause === CONTINUES && !found.some((f) => f.route === r.route)) found.push({ route: r.route, from: Number(from) });
 	}
-	return found.sort((a, b) => a.from - b.from || (a.route < b.route ? -1 : 1)).map((f, k) => ({ shard: CONTINUED_SHARD + k + 1, ...f }));
+	return found.sort((a, b) => a.from - b.from || (a.route < b.route ? -1 : 1)).map((f, k) => ({ shard: CONTINUED_SHARD + (round - 1) * CONTINUE_ROUND + k + 1, ...f }));
 }
 
 /** The first of a sliced route's own shard numbers: the joining part of the k-th sliced route reports as shard SLICED_SHARD + k. */
@@ -729,9 +735,13 @@ async function main(): Promise<void> {
 		return;
 	}
 	if (command === 'continue-plan' && a && b) {
-		// continue-plan <dir of check-verdicts-<n> artifacts> <out dir>: each route a shard stopped at its limit with work kept, as
-		// a shard file of its own (shard-<n>.json), the list (continued.json), and the matrix of later shards that continue them.
-		const continued = await continuedRoutes(a);
+		// continue-plan <dir of check-verdicts-<n> artifacts> <out dir> [--round <r>]: each route a shard stopped at its limit with
+		// work kept (round 1: the check's shards; round r: round r - 1's), as a shard file of its own (shard-<n>.json), the list
+		// (continued.json), and the matrix of later shards that continue them.
+		const at = process.argv.indexOf('--round');
+		const round = at > 0 ? Number(process.argv[at + 1]) : 1;
+		if (!(Number.isInteger(round) && round >= 1)) throw new Error(`continue-plan: --round takes a round from 1, got ${process.argv[at + 1]}`);
+		const continued = await continuedRoutes(a, round);
 		await mkdir(b, { recursive: true });
 		for (const r of continued) await writeFile(join(b, `shard-${r.shard}.json`), `${JSON.stringify({ routes: [r.route], endpoints: [], redirects: [], unchecked: [] })}\n`);
 		await writeFile(join(b, 'continued.json'), `${JSON.stringify(continued)}\n`);
