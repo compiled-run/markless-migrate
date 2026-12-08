@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ahead, routeCount, SLOTS, SUBSET } from '../scripts/full-site-gate.ts';
+import { execFileSync } from 'node:child_process';
+import { ahead, routeCount, runSize, SLOTS, SUBSET } from '../scripts/full-site-gate.ts';
 
 test('a run is full-site at 50 routes or more, or with no route list at all', () => {
 	const files: Record<string, string> = { 'all.json': JSON.stringify({ routes: Array(534).fill('/'), endpoints: [] }), 'few.json': JSON.stringify({ routes: Array(25).fill('/') }), 'few.txt': '/a\n\n# note\n/b\n' };
@@ -27,4 +28,18 @@ test('admitted runs and older waiting runs are ahead; a newer waiting run and a 
 	assert.equal(ahead(me, runs), 2);
 	assert.equal(ahead({ id: 3, created: '2026-10-31T04:00:00Z', step: 'waiting' }, runs), 1);
 	assert.equal(ahead(me, runs.filter((r) => r.id !== 9)), 1);
+});
+
+// Check runs 47990471608 and 47990516778 checked 3 routes and 1 of shadcn's 612 (the routes input) and were sized by the
+// whole targets file: each held one of the two full-site slots for hours, and a whole-site run waited behind them.
+test("a run of some routes of a targets file is sized by its own route list, not the file's", () => {
+	const files: Record<string, string> = { 'all.json': JSON.stringify({ routes: Array(612).fill('/') }) };
+	const read = (p: string) => files[p]!;
+	assert.equal(runSize('all.json', '/docs/a /docs/b /docs/c', read), 3);
+	assert.equal(runSize('all.json', '  ', read), 612, 'no route list: the whole file');
+	assert.equal(runSize('all.json', undefined, read), 612);
+	const size = (...args: string[]) => execFileSync(process.execPath, [new URL('../scripts/full-site-gate.ts', import.meta.url).pathname, 'size', ...args], { cwd: new URL('..', import.meta.url).pathname, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+	assert.equal(size('deploy/shadcn-ui/check-targets.json', '/docs/components/radix/input-otp /docs/installation /docs/components/base/kbd'), 'full=false');
+	assert.equal(size('deploy/shadcn-ui/check-targets.json', ''), 'full=true');
+	assert.equal(size('deploy/shadcn-ui/check-targets.json'), 'full=true');
 });
