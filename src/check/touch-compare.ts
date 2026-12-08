@@ -4,6 +4,7 @@ import { describeTarget } from './journeys-compare.ts';
 import type { RecordedJourney, StepResult, Target } from './journeys.ts';
 import { SIGNIFICANCE } from './stats.ts';
 import { fisherGreater } from './timing-verdicts.ts';
+import type { TapEvidence } from './touch-evidence-page.ts';
 import type { Failure } from './types.ts';
 
 export type TouchProfileName = 'iphone' | 'android';
@@ -26,6 +27,8 @@ export interface Tap {
 	readonly added: readonly string[];
 	readonly removed: readonly string[];
 	readonly failed?: string;
+	/** What happened inside the page around the tap (touch-evidence-page.ts); kept with the row, never compared. */
+	readonly evidence?: TapEvidence;
 }
 
 /** The controls of one desktop journey of clicks, tapped in turn on a freshly loaded page. */
@@ -61,6 +64,18 @@ const answered = (t: Tap) => !t.failed && (t.navigated || t.added.length > 0 || 
 export const alike = (a: Tap, b: Tap) => a.url === b.url && a.navigated === b.navigated && same(a.added, b.added) && same(a.removed, b.removed) && Boolean(a.failed) === Boolean(b.failed);
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+/**
+ * What a tap's evidence says happened inside the page, for the report, without its times so the same tap reads the same in
+ * every run (the times stay in the stored row): `hit button "Menu" (complete); listening click 1; events touchstart, click
+ * prevented; ran click on div#root x1`.
+ */
+export function inside(t: Tap | undefined): string {
+	const e = t?.evidence;
+	if (!e) return 'not read';
+	const events = e.events.map((x) => x.split(' ').filter((w) => !w.startsWith('+')).join(' '));
+	return `hit ${e.hit}${e.onTarget ? '' : ' (not the control)'} (${e.ready}); listening ${e.listening || 'none'}; events ${events.join(', ') || 'none'}; ran ${e.ran.join(', ') || 'none'}`;
+}
+
 function describe(t: Tap): string {
 	if (t.failed) return t.failed;
 	if (!answered(t)) return 'nothing changes';
@@ -95,7 +110,8 @@ export function judgeTouch(route: string, row: TouchRow): Failure[] {
 				const p0 = news.length > 1 ? fisherGreater(olds.length - answering.length, olds.length, missed, taps.length) : 0;
 				if (p0 >= SIGNIFICANCE) continue;
 				const rounds = news.length > 1 ? `; in turn under the same load, the old page answered ${answering.length} of ${olds.length} taps, the new page ${taps.length - missed} of ${taps.length} (p = ${p0.toFixed(3)})` : '';
-				failures.push({ route, dimension: 'behaviour', check: `${tapping(c.targets.slice(0, k + 1))} on ${p.label}`, viewport: p.name, expected: describe(answering[0]!), actual: `${first.failed ? `it could not be tapped: ${first.failed}` : !answered(first) ? `nothing changes: ${describeTarget(target)} answers a mouse click but not a tap` : describe(first)}${rounds}`, hint: HINTS.touch });
+				const why = first.evidence || answering[0]!.evidence ? `; inside the new page: ${inside(first)}; inside the old page: ${inside(answering[0])}` : '';
+				failures.push({ route, dimension: 'behaviour', check: `${tapping(c.targets.slice(0, k + 1))} on ${p.label}`, viewport: p.name, expected: describe(answering[0]!), actual: `${first.failed ? `it could not be tapped: ${first.failed}` : !answered(first) ? `nothing changes: ${describeTarget(target)} answers a mouse click but not a tap` : describe(first)}${rounds}${why}`, hint: HINTS.touch });
 				break;
 			}
 		}

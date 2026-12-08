@@ -22,9 +22,23 @@ export function watchBehaviours(): void {
 		return animate.apply(this, args);
 	};
 	for (const type of ['animationstart', 'transitionrun']) addEventListener(type, (e) => void (e.target instanceof Element && seen.animated.add(e.target)), true);
+	// A UI library's root, and each container it portals into, registers every type of event it routes to its components in one
+	// go (React 17 to 19: 80 and more, scroll and wheel among them). Those listeners hand a scroll to a component's own onScroll,
+	// which the library then listens for on that component's element; the container itself does nothing on scroll. So a scroll
+	// or wheel listener counts unless the same task gave its target listeners of at least ROUTED_TYPES types.
+	const ROUTED_TYPES = 30;
+	const burst = new Map<EventTarget, { types: Set<string>; scroll: boolean }>();
+	const settle = () => {
+		for (const [target, b] of burst) if (b.scroll && b.types.size < ROUTED_TYPES) seen.scrolled.add(target);
+		burst.clear();
+	};
 	const add = EventTarget.prototype.addEventListener;
 	EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, ...rest: unknown[]) {
-		if (type === 'scroll' || type === 'wheel') seen.scrolled.add(this);
+		if (!burst.size) queueMicrotask(settle);
+		const b = burst.get(this) ?? { types: new Set<string>(), scroll: false };
+		burst.set(this, b);
+		b.types.add(type);
+		if (type === 'scroll' || type === 'wheel') b.scroll = true;
 		return (add as (...a: unknown[]) => void).call(this, type, ...rest);
 	};
 	if (typeof IntersectionObserver !== 'undefined') {

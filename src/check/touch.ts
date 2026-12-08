@@ -4,6 +4,7 @@ import { openPage, type SideEnv } from './browser.ts';
 import { loadPage } from './infrastructure.ts';
 import { domQuiet, localUrl, locate, pool, snapshot, stepDiff, type Target } from './journeys.ts';
 import { alike, TOUCH_PROFILES, type Tap, type TouchOptions, type TouchRow } from './touch-compare.ts';
+import { armTap, readTap, watchTaps, type TapEvidence } from './touch-evidence-page.ts';
 import type { Viewport } from './types.ts';
 
 const TAP_MS = 3_000;
@@ -26,22 +27,32 @@ async function tapJourney(browser: Browser, env: SideEnv, route: string, viewpor
 	};
 	const taps: Tap[] = [];
 	try {
+		await page.addInitScript(watchTaps);
 		await loadPage(page, new URL(route, env.origin).href);
 		await settled();
 		const start = new URL(page.url()).pathname;
 		for (const target of targets) {
 			const before = await snapshot(page, origins);
+			let armed: Omit<TapEvidence, 'read' | 'events' | 'ran'> | undefined;
+			const evidence = async (): Promise<{ evidence?: TapEvidence }> => {
+				if (!armed) return {};
+				const read = await page.evaluate(readTap).catch(() => undefined);
+				return { evidence: { ...armed, read: read?.read ?? -1, events: read?.events ?? [], ran: read?.ran ?? [] } };
+			};
 			try {
 				const control = locate(page, target);
 				await control.scrollIntoViewIfNeeded({ timeout: TAP_MS }).catch(() => {});
+				// The point Playwright's tap lands on: the middle of the control's box.
+				const box = await control.boundingBox({ timeout: TAP_MS }).catch(() => null);
+				if (box) armed = await control.evaluate(armTap, [box.x + box.width / 2, box.y + box.height / 2] as const, { timeout: TAP_MS }).catch(() => undefined);
 				await control.tap({ timeout: TAP_MS });
 			} catch (error) {
-				taps.push({ url: localUrl(page.url(), env.origin), navigated: false, added: [], removed: [], failed: (error as Error).message.split('\n')[0]! });
+				taps.push({ url: localUrl(page.url(), env.origin), navigated: false, added: [], removed: [], failed: (error as Error).message.split('\n')[0]!, ...(await evidence()) });
 				break;
 			}
 			await settled();
 			const { added, removed } = stepDiff(before, await snapshot(page, origins));
-			taps.push({ url: localUrl(page.url(), env.origin), navigated: new URL(page.url()).pathname !== start, added: added.sort(), removed: removed.sort() });
+			taps.push({ url: localUrl(page.url(), env.origin), navigated: new URL(page.url()).pathname !== start, added: added.sort(), removed: removed.sort(), ...(await evidence()) });
 		}
 		return taps;
 	} catch (error) {

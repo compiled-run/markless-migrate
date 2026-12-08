@@ -184,14 +184,18 @@ export function sharedRegions(roots: ReadonlyMap<string, Element>, options: Regi
 		select(page.root);
 	}
 	const regions: SharedRegion[] = [];
-	const names = new Map<string, number>();
+	const names = new Set<string>();
 	for (const cluster of [...clusters.values()].filter((c) => c.members.length >= 2)) {
 		const first = cluster.members[0]!.el;
 		const named = options.name?.(first);
 		const kind = named ? slug(named) : regionName(first);
-		const n = (names.get(kind) ?? 0) + 1;
-		names.set(kind, n);
-		const base = `${kind}${n > 1 ? `-${n}` : ''}`;
+		// Named from what the region is (its markup's hash), never from how many regions of its kind came before it on the
+		// site: a fix elsewhere then leaves this component's file, and every page that imports it, byte for byte the same.
+		const id = createHash('sha256').update(cluster.hash).digest('hex');
+		let length = 8;
+		while (names.has(`${kind}-${id.slice(0, length)}`)) length += 4;
+		const base = `${kind}-${id.slice(0, length)}`;
+		names.add(base);
 		const lists = cluster.members.map((m) => elementsOf(m.el));
 		const reference = lists[0]!;
 		const expressions = new Map<Element, Record<string, string>>();
