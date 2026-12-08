@@ -19,14 +19,20 @@ function serve(html: string): Promise<{ server: Server; origin: string }> {
 	});
 }
 
+// The iPhone (WebKit) half of this test is in test/e2e/touch.test.ts: the unit job installs Chromium alone.
+const [profile, label] = ['android', 'an Android phone (Chromium)'] as const;
 test('a control that answers a mouse click but not a finger tap is red on the phone, and one that answers both is not', { timeout: 300_000 }, async () => {
 	const [old, next] = await Promise.all([serve(OLD), serve(NEW)]);
 	const browser = await chromium.launch();
 	try {
-		const route = (await runCheck({ oldOrigin: old.origin, newOrigin: next.origin, routes: ['/'], viewports: [{ name: 'desktop', width: 1280, height: 800, isMobile: false }], browser, touch: { profiles: ['android'] } })).routes[0]!;
+		const route = (await runCheck({ oldOrigin: old.origin, newOrigin: next.origin, routes: ['/'], viewports: [{ name: 'desktop', width: 1280, height: 800, isMobile: false }], browser, touch: { profiles: [profile] } })).routes[0]!;
 		const taps = route.failures.filter((f) => f.check.startsWith('tap '));
-		assert.deepEqual(taps.map((f) => `${f.check} (${f.viewport}): ${f.actual.split('; in turn')[0]}`), ['tap button "Show details" on an Android phone (Chromium) (android): nothing changes: button "Show details" answers a mouse click but not a tap']);
+		assert.deepEqual(taps.map((f) => `${f.check} (${f.viewport}): ${f.actual.split('; in turn')[0]}`), [`tap button "Show details" on ${label} (${profile}): nothing changes: button "Show details" answers a mouse click but not a tap`]);
 		assert.match(taps[0]!.actual, /in turn under the same load, the old page answered 5 of 5 taps, the new page 0 of 5 \(p = 0\.004\)/);
+		// Each tap keeps what happened inside the page: the finger landed on the control, the port's one listener there ran and did nothing for a touch.
+		const [, newSide, oldSide] = taps[0]!.actual.split(/; inside the (?:new|old) page: /);
+		assert.match(newSide!, /^hit button "Show details" \(complete\); listening pointerdown 1; events [^;]*click[^;]*; ran pointerdown on button#details x1$/, newSide);
+		assert.match(oldSide!, /^hit button "Show details" \(complete\); listening click 1; events [^;]*click[^;]*; ran click on button#details x1$/, oldSide);
 		assert.equal(route.failures.filter((f) => f.dimension === 'behaviour' && !f.check.startsWith('tap ')).length, 0, 'the desktop click answers alike on both sides');
 	} finally {
 		await browser.close();

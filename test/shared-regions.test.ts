@@ -106,8 +106,20 @@ test('a section link marked on every page under it, and a group marked on the pa
 
 test('a region takes the name the options give it', () => {
 	const pages = roots({ '/a': `<div><div class="Promo strip">${filler(2100)}</div><p>a</p></div>`, '/b': `<div><div class="Promo strip">${filler(2100)}</div><p>b</p></div>` });
-	assert.deepEqual(sharedRegions(pages, { name: (el) => attr(el, 'class')?.split(' ')[0] }).map((r) => [r.name, r.base]), [['Promo', 'promo']]);
-	assert.deepEqual(sharedRegions(pages).map((r) => r.name), ['Div']);
+	const [named] = sharedRegions(pages, { name: (el) => attr(el, 'class')?.split(' ')[0] });
+	assert.match(named!.base, /^promo-[0-9a-f]{8}$/);
+	assert.match(named!.name, /^Promo[0-9A-Fa-f]{8}$/);
+	assert.match(sharedRegions(pages)[0]!.name, /^Div[0-9A-Fa-f]{8}$/);
+});
+
+test('a region is named from its markup, not from how many regions of its kind come before it: one added elsewhere leaves it named as it was', () => {
+	const strip = `<div class="strip">${filler(2100)}</div>`;
+	const before = roots({ '/a': `<div>${strip}<p>a</p></div>`, '/b': `<div>${strip}<p>b</p></div>` });
+	const other = `<div class="other">${filler(2300)}</div>`;
+	const after = roots({ '/a': `<div>${other}${strip}<p>a</p></div>`, '/b': `<div>${other}${strip}<p>b</p></div>` });
+	const name = (regions: ReturnType<typeof sharedRegions>) => regions.find((r) => attr(r.element, 'class') === 'strip')!.base;
+	assert.equal(sharedRegions(after).length, 2);
+	assert.equal(name(sharedRegions(after)), name(sharedRegions(before)));
 });
 
 test("a link to the page itself is the path, also when only two pages share it", () => {

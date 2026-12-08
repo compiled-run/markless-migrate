@@ -4,7 +4,7 @@ import { request as fetchApp } from './http.ts';
 import { locate, quiet, type RecordedJourney, type Step } from './journeys.ts';
 import { describeStep, describeTarget } from './journeys-compare.ts';
 import type { Failure, Viewport } from './types.ts';
-import { failuresOf, oldReference, ROBUST_RUNS, SLACK_MS, SLACK_RATIO, speeds, speedTiming, timeOf, verdictFor, worstOf } from './responsiveness-compare.ts';
+import { BUDGET_DECIDED_FROM, BUDGET_MAX_RUNS, budgetPairs, failuresOf, oldReference, ROBUST_RUNS, SLACK_MS, SLACK_RATIO, speeds, speedTiming, timeOf, verdictFor, worstOf } from './responsiveness-compare.ts';
 import { holdIdleWork } from './idle.ts';
 import { loadPage } from './infrastructure.ts';
 import { mannWhitneyGreater, median, SIGNIFICANCE } from './stats.ts';
@@ -590,17 +590,28 @@ async function addVariance(controls: ControlTiming[], steps: readonly { step: St
 	}
 }
 
-/** A phone-speed first interaction any run of which is over the budget, on either side, is timed until five runs a side, so most runs decide the budget, not two. */
+// A first reading within a quarter under the budget is timed as one over it: on the 2026-12-07 runs one phone-speed run lay
+// from 13% under to 38% over the middle of ten runs of the same control (checkbox "Same as shipping address": 144 to 227 ms,
+// middle 165 ms), so a control whose runs sit at 210 ms can show 180 ms in the one or two runs that pick it.
+const BUDGET_NEAR = 0.75;
+
+/**
+ * A phone-speed first interaction any run of which is over three quarters of the budget, on either side, is timed in turn
+ * until the budget is decided at 95% either way (budgetPairs), at least BUDGET_DECIDED_FROM and at most BUDGET_MAX_RUNS
+ * pairs, so the verdict does not rest on two runs or on five.
+ */
 export async function confirmBudget(controls: ControlTiming[], steps: readonly { step: Step }[], all: readonly Speed[], pair: Pair, budgetMs: number): Promise<void> {
 	const speed = all.find((x) => x.name === 'throttled');
 	if (!speed) return;
 	const times = (samples: readonly Sample[]) => samples.flatMap((x) => (x.ms !== undefined ? [x.ms] : []));
+	const ms = (samples: readonly Sample[]) => samples.map((x) => x.ms);
 	for (const [i, c] of controls.entries()) {
 		const at = c.speeds.findIndex((x) => x.speed === speed.name);
 		const t = c.speeds[at];
-		if (c.kind !== 'in-page' || !t || [...t.old, ...t.new].some((x) => x.heldBack) || ![...times(t.old), ...times(t.new)].some((ms) => ms > budgetMs)) continue;
+		if (c.kind !== 'in-page' || !t || [...t.old, ...t.new].some((x) => x.heldBack) || ![...times(t.old), ...times(t.new)].some((n) => n > budgetMs * BUDGET_NEAR)) continue;
 		const olds = [...t.old], news = [...t.new];
-		for (let tries = 0; (times(olds).length < CONFIRM_RUNS || times(news).length < CONFIRM_RUNS) && tries < CONFIRM_RUNS * 2; tries++) {
+		const open = () => times(olds).length < BUDGET_DECIDED_FROM || times(news).length < BUDGET_DECIDED_FROM || budgetPairs(ms(olds), ms(news), budgetMs).decided === 'unsure';
+		for (let tries = 0; open() && times(olds).length < BUDGET_MAX_RUNS && times(news).length < BUDGET_MAX_RUNS && tries < BUDGET_MAX_RUNS * 2; tries++) {
 			const again = await pair(speed, steps[i]!.step);
 			olds.push(again.o);
 			news.push(again.n);

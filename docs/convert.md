@@ -206,11 +206,15 @@ of a large element shows alike on both loads: an id the page makes anew on every
 starts disabled, does not hide that a note it holds was removed for good. Only a state reached from the page as loaded is
 judged (no `after`, no `open`, nothing added at the end of the body, no `variants`).
 
-The key is found by reloading with each key the state left a value in, alone: the first that restores everything the state
-keeps is its `storedIn`. A key that every visit fills (a page keeping all its settings in one key) is not one that decides
-the state, so each value other declared states left in the key is loaded alone too, and a load that does not restore the
-state drops it. The key is on when it holds a value that is not empty (absent, `""`, `null`, `[]`, `{}`, `false`, `0`) and
-not what a fresh load leaves there.
+Every reload judged here is judged once the page's scripts are still (at most 5 s): a page restores what it keeps at its own
+pace (a saved scene read once its fonts are in, a timer), and one read sooner looks like a first visit. The key is found by
+reloading with each key the state left a value in, alone: the first that takes away what the state removes, at least half as
+much as the whole storage does, is its `storedIn`. What it removes is what the head script hides, and it is what is measured:
+a small part of what the state added can differ with the stored contents (a toolbar icon a saved scene enables), and a state
+that removes nothing is measured on all it changed. A key that every visit fills (a page keeping all its settings in one key)
+is not one that decides the state, so each value other declared states left in the key is loaded alone too; one that takes
+away less than half as much as the key's own value did holds another setting, and the state loses the key. The key is on when
+it holds a value that is not empty (absent, `""`, `null`, `[]`, `{}`, `false`, `0`) and not what a fresh load leaves there.
 
 The state is a `state(false)` like any other. Markup a kept state removes carries `data-mm-unless="<name>"`; a script at the
 top of the route's head sets `data-mm-<name>="1"` on `<html>` from the key, and a rule on it hides that markup before first
@@ -520,8 +524,8 @@ decision and never fails the page. A first recording takes about 10 s a page, ab
 four pages with clicks and about 100 s on the two the conditions are tried on (measured on ui.shadcn.com's docs pages).
 
 From those facts convert chooses the port's prefetch setting (`src/prefetch/decide.ts`) and writes it as the Markless
-router's options in `vite.config.ts` (`router({"prefetch":{"intent":...,"viewport":...,"idle":...,"concurrency":...}})`,
-through `src/convert/prefetch-config.ts`, the one file that knows the router's shape):
+router's options in `vite.config.ts` (`router(routerPrefetch({"intent":...,"viewport":...,"idle":...,"concurrency":...},
+routerModule))`, through `src/convert/prefetch-config.ts`, the one file that knows the router's shape):
 
 - A trigger counts for the site when it fetched on most of the pages that could tell: at least half the links it could
   tell about at load, any link for the others.
@@ -555,15 +559,20 @@ through `src/convert/prefetch-config.ts`, the one file that knows the router's s
 `.migrate/convert/report.json` carries the decision as `prefetch`: the setting, each reason in plain words ("The
 original fetches a link's page when the link comes into view, on every network we tried, slow ones too (2 of 2
 pages)"), the links the original fetched at load by name, whether its revisits were answered from memory, and the next
-more eager setting, which convert never applies (the navigation timing check prices it). It is written into
-`vite.config.ts` only when the app's router says it takes it (`PREFETCH_TRIGGERS` and `PREFETCH_NETWORKS` from
-`@markless/router/vite`, read from the installed package); a trigger the router does not list is left out and named in
-`missing`. Otherwise the report says `applied: false` with the reason in `notApplied`, and the router's defaults
-stand: the router is not installed (install the app's dependencies and convert again), cannot be loaded, is older than
-the setting, exports the lists in another shape, or does not take a value the decision chose; `vite.config.ts` was
-kept from before (a partial convert: it holds what the last full convert wrote, which may be older); or convert ran
-without `--source` and does not write `vite.config.ts`. None of these stops the convert: the setting is an
-improvement the app can do without, and the report and log say it was not applied.
+more eager setting, which convert never applies (the navigation timing check prices it).
+
+Convert reads nothing installed to write it, so the app it writes is the same whether or not its packages were installed
+when it ran (the pipeline converts before it installs the converted app; `test/convert-after-install.test.ts` converts
+both ways and compares every file). `vite.config.ts` carries the setting itself, and convert copies
+`src/convert/prefetch-options.ts` beside it as `migrate-prefetch.ts`. When the config loads, which is only ever after
+the install (a build, `dev`, a deploy), `routerPrefetch` reads `PREFETCH_TRIGGERS` and `PREFETCH_NETWORKS` from the
+installed `@markless/router/vite` and hands the router what it takes. A trigger the router does not list is left out;
+a router with no such lists (older than the setting), lists in another shape, or a value the router does not take
+leaves the router's defaults. Each of those is said on the console as the config loads (`markless-migrate prefetch:
+...`), not at convert. The report says `applied: false` with the reason in `notApplied` only when convert did not write
+`vite.config.ts`: it was kept from before (a partial convert: it holds what the last full convert wrote, which may be
+older), or convert ran without `--source`. None of these stops the convert or the build: the setting is an improvement
+the app can do without.
 
 ### How to iterate on a port
 

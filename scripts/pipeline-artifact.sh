@@ -4,6 +4,8 @@
 #   pipeline-artifact.sh in-run <name> <run id>                     prints the id of that run's unexpired artifact so named, if it has one
 #   pipeline-artifact.sh build <artifact> <url> <dest dir>          puts a build's output.tar.gz in <dest dir>: from <url> when
 #                                                                   given, else from the newest artifact so named
+#   pipeline-artifact.sh take <captures dir> <store>                copies capture shards' recordings into a recording store, with
+#                                                                   the empty folders each shard listed (an artifact drops them)
 # Needs GH_TOKEN (actions: read) and GITHUB_REPOSITORY.
 set -euo pipefail
 newest() { gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$1&per_page=20" --jq "[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | reverse | .[0] | $2 // empty"; }
@@ -27,5 +29,18 @@ case "${1:-}" in
 		fi
 		[ -f "$dest/output.tar.gz" ] || { echo "no output.tar.gz in the build" >&2; exit 1; }
 		;;
-	*) echo "usage: $0 find <name> | in-run <name> <run id> | build <artifact> <url> <dest dir>" >&2; exit 2 ;;
+	take)
+		# A recording that found nothing is an empty folder its page's visit names, and an artifact keeps files only: without the
+		# folder the page reads as never recorded and is recorded again. Each shard lists its empty folders (empty-dirs-<shard>).
+		from="${2:?captures dir}" store="${3:?store}"
+		[ -d "$from" ] || exit 0
+		mkdir -p "$store"
+		cp -R "$from/." "$store/"
+		for list in "$store"/empty-dirs-*; do
+			[ -f "$list" ] || continue
+			(cd "$store" && xargs -0 -r mkdir -p) < "$list"
+			rm "$list"
+		done
+		;;
+	*) echo "usage: $0 find <name> | in-run <name> <run id> | build <artifact> <url> <dest dir> | take <captures dir> <store>" >&2; exit 2 ;;
 esac
