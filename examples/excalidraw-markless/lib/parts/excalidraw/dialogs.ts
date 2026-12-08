@@ -320,15 +320,13 @@ export function showSidebar(ed: Editor): void {
 	}
 }
 
-/** LibraryMenuBrowseButton's link: the library site's address and version as captured, with this window's target, the page as referrer, App's id as the token and the theme. */
+/** LibraryMenuBrowseButton's link: the library site's address as captured, VERSIONS.excalidrawLibrary, with this window's target, the page as referrer, App's id as the token and the theme. */
 export function showBrowseLink(ed: Editor): void {
 	for (const link of document.querySelectorAll<HTMLAnchorElement>('a.library-menu-browse-button')) {
 		const href = link.getAttribute('href');
 		if (!href) continue;
 		const url = new URL(href);
-		url.search = '';
-		const version = new URL(href).searchParams.get('version');
-		const next = `${url.origin}${url.pathname === '/' ? '' : url.pathname}?target=${window.name || '_blank'}&referrer=${window.location.origin + window.location.pathname}&useHash=true&token=${ed.id}&theme=${ed.state.theme}&version=${version}`;
+		const next = `${url.origin}${url.pathname === '/' ? '' : url.pathname}?target=${window.name || '_blank'}&referrer=${window.location.origin + window.location.pathname}&useHash=true&token=${ed.id}&theme=${ed.state.theme}&version=${ed.e.VERSIONS.excalidrawLibrary}`;
 		if (href !== next) link.setAttribute('href', next);
 	}
 }

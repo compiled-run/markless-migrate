@@ -107,5 +107,7 @@ export { clamp } from '@excalidraw/math';
 // Image elements: insertion (App.insertImages, initializeImage), the files and the image cache the renderer reads, and the crop editor.
 export { updateImageCache, positionElementsOnGrid, newImageElement, normalizeSVG, getInitializedImageElements, isImageElement, getFrameChildrenInsertionIndex, cropElement, uncropElementSides } from '@excalidraw/element';
 export { IMAGE_MIME_TYPES, cloneJSON } from '@excalidraw/common';
+// LibraryMenuBrowseButton's link carries the library format's version.
+export { VERSIONS } from '@excalidraw/common';
 export { generateIdFromFile, resizeImageFile, getDataURL, getDataURL_sync, SVGStringToFile, isSupportedImageFile, dataURLToString } from '../../vendor/excalidraw/packages/excalidraw/data/blob.ts';
 export { fileOpen } from '../../vendor/excalidraw/packages/excalidraw/data/filesystem.ts';

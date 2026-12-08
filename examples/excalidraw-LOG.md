@@ -3015,3 +3015,22 @@ the rest is the port's code and a frame that produces a canvas resource. Two por
 inserts a HintViewer the original does not show there, and Text renders the whole shape-actions section as a new arm (149
 nodes) where the original only adds its items. No Markless reproduction is written yet: none of the remaining time isolates to
 Markless.
+
+## 2026-12-08: the full check on '/' after #930 to #935 (batches #933, #937), measured
+
+Reconverted on main (93bf6946 merged) in the scratch copy with `convert --block` for the room and Firestore hosts (no request
+reached them), copied over, cache apply prerender 1 (after taking the library link's version from VERSIONS: reading it with
+`searchParams.get` made cache apply take the page for one that reads the query), built, original on 4560, this build on 4561.
+
+'/' red with 275 rows (391 before): behaviour 201 (desktop 142, iPhone 28, Android 31), a11y 58, responsiveness 7, css 4,
+assets 2, rendered 1, visual 1, motion 1. By viewport: desktop 206, iPhone 28, Android 31, mobile 7, 1440 px 3.
+/manifest.webmanifest and /robots.txt green; /sitemap.xml red on its Content-Type. PageSpeed-equivalent lab: 53 -> 97.
+
+#936 (values drawn at random, by shape): 41 rows hold the library link's token; 25 differ only by it (behaviour 24, a11y 1) and
+should clear with it.
+
+Groups by text (a row is filed under the first text it names, so a row whose cause moved stays filed by its text): phone taps 59,
+"Selected shape actions" 46 (no ancestor copies are left; these differ now in which region a change is counted in and where
+focus goes when the arrowhead picker opens), other 40, library token 31, id-ID canvas label after reload 18, save stamps 16 (#935
+is in this build), Live collaboration 15 (Start session not yet ported), focus 13, id-ID collaboration heading 9, canvas background
+swatch 7, shades 5. The id-ID, tap and focus groups did not clear as estimated: to be looked into row by row.
