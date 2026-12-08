@@ -1,10 +1,11 @@
 import type { Browser, Page, Request, Response } from 'playwright';
+import { pageFunctions } from 'lighthouse/core/lib/page-functions.js';
 import { appHeaders, openPage, type SideEnv } from './browser.ts';
 import { request as fetchApp } from './http.ts';
 import { locate, quiet, type RecordedJourney, type Step } from './journeys.ts';
 import { describeStep, describeTarget } from './journeys-compare.ts';
 import type { Failure, Viewport } from './types.ts';
-import { BUDGET_DECIDED_FROM, BUDGET_MAX_RUNS, budgetPairs, failuresOf, oldReference, ROBUST_RUNS, SLACK_MS, SLACK_RATIO, speeds, speedTiming, timeOf, verdictFor, worstOf } from './responsiveness-compare.ts';
+import { BUDGET_DECIDED_FROM, BUDGET_MAX_RUNS, budgetPairs, calibratedRate, failuresOf, oldReference, ROBUST_RUNS, SLACK_MS, SLACK_RATIO, speeds, speedTiming, timeOf, verdictFor, worstOf } from './responsiveness-compare.ts';
 import { holdIdleWork } from './idle.ts';
 import { loadPage } from './infrastructure.ts';
 import { mannWhitneyGreater, median, SIGNIFICANCE } from './stats.ts';
@@ -32,6 +33,8 @@ export interface ResponsivenessOptions {
 	readonly maxLinks?: number;
 	/** Every response reaches the page this long after it was asked for, on both sides, from a copy fetched once; default 40 ms. */
 	readonly latencyMs?: number;
+	/** Set the slowdown from this runner's benchmarkIndex so `cpu` is the same machine speed on every runner (calibratedRate); default true. */
+	readonly calibrate?: boolean;
 }
 
 const DEFAULT_MAX_CONTROLS = 16;
@@ -100,6 +103,8 @@ export interface SpeedTiming {
 	readonly cause?: string;
 	/** How the verdict was reached when it is not the usual one: the old app over the budget too, so the new one is held to the old. */
 	readonly note?: string;
+	/** Why this runner could not time the control: the old page's own runs scattered past NOISE_BOUND. Never green. */
+	readonly noisy?: string;
 }
 
 export interface ControlTiming {
@@ -119,7 +124,11 @@ export interface Worst {
 
 export interface Responsiveness {
 	readonly budgetMs: number;
+	/** The nominal slowdown the rows are named by (`4x CPU`). */
 	readonly cpu: number;
+	/** The slowdown applied on this runner so `cpu` means the same machine speed on every runner, and the benchmarkIndex it was set from (calibratedRate). */
+	readonly rate?: number;
+	readonly benchmarkIndex?: number;
 	/** The fixed latency every response had on both sides. */
 	readonly latencyMs?: number;
 	readonly controls: readonly ControlTiming[];
@@ -518,13 +527,33 @@ export async function checkResponsiveness(browser: Browser, envs: { readonly old
 	const budgetMs = options.budgetMs ?? DEFAULT_BUDGET_MS;
 	const cpu = options.cpu ?? DEFAULT_CPU;
 	const picked = controlsToMeasure(journeys, options);
-	const all = speeds(cpu);
+	const index = options.calibrate === false || !picked.steps.length ? undefined : await benchmarkIndex(browser);
+	const rate = index ? calibratedRate(cpu, index) : cpu;
+	const all = speeds(cpu, rate);
 	const notMeasured = [...picked.notMeasured];
 	const latencyMs = options.latencyMs ?? DEFAULT_LATENCY_MS;
 	const pair = pairFor(browser, envs, route, { old: new TimedNetwork(latencyMs), new: new TimedNetwork(latencyMs) });
 	const measured = await timeControls(picked.steps, all, pair, budgetMs);
-	const responsiveness: Responsiveness = { budgetMs, cpu, latencyMs, controls: measured, notMeasured, worst: worstOf(measured) };
+	const responsiveness: Responsiveness = { budgetMs, cpu, ...(index ? { rate, benchmarkIndex: index } : {}), latencyMs, controls: measured, notMeasured, worst: worstOf(measured) };
 	return { responsiveness, failures: failuresOf(route, measured, all, budgetMs) };
+}
+
+/**
+ * This runner's benchmarkIndex as Lighthouse computes it, the middle of three readings on a blank page of its own (the
+ * check's pages run a frozen clock, which the benchmark times by), about three seconds; undefined when it cannot be read.
+ */
+export async function benchmarkIndex(browser: Browser): Promise<number | undefined> {
+	const context = await browser.newContext();
+	try {
+		const page = await context.newPage();
+		const readings: number[] = [];
+		for (let k = 0; k < 3; k++) readings.push(await page.evaluate(pageFunctions.computeBenchmarkIndex));
+		return Math.round(median(readings));
+	} catch {
+		return undefined;
+	} finally {
+		await context.close().catch(() => {});
+	}
 }
 
 /** One old run then one new run of a control at a speed, each on a fresh page. */
@@ -596,9 +625,21 @@ async function addVariance(controls: ControlTiming[], steps: readonly { step: St
 const BUDGET_NEAR = 0.75;
 
 /**
+ * Whether a budget verdict sits near the line, where five pairs leave it to chance: the new page's middle run within a
+ * quarter of the budget (150 to 250 ms at 200) and the old page's at most the budget (past it the port is held to the old
+ * page, not to the budget). The label page's combobox "Month", new about 230 ms against old about 200 ms, gave four of five
+ * pairs against the port in one check and none in another; chain-of-thought's controls, new 300 to 465 ms, are decided by
+ * five, and timing them to fifteen took that route's responsiveness from 763 to 1,105 s to 1,165 to 1,557 s and past its
+ * 3,600 s limit once (run 47995107601).
+ */
+export function nearBudget(olds: readonly number[], news: readonly number[], budgetMs: number): boolean {
+	return olds.length > 0 && news.length > 0 && Math.abs(median(news) - budgetMs) <= budgetMs / 4 && median(olds) <= budgetMs;
+}
+
+/**
  * A phone-speed first interaction any run of which is over three quarters of the budget, on either side, is timed in turn
- * until the budget is decided at 95% either way (budgetPairs), at least BUDGET_DECIDED_FROM and at most BUDGET_MAX_RUNS
- * pairs, so the verdict does not rest on two runs or on five.
+ * to five pairs, and while the verdict sits near the budget (nearBudget) on until it is decided at 95% either way
+ * (budgetPairs), at least BUDGET_DECIDED_FROM and at most BUDGET_MAX_RUNS pairs.
  */
 export async function confirmBudget(controls: ControlTiming[], steps: readonly { step: Step }[], all: readonly Speed[], pair: Pair, budgetMs: number): Promise<void> {
 	const speed = all.find((x) => x.name === 'throttled');
@@ -610,7 +651,9 @@ export async function confirmBudget(controls: ControlTiming[], steps: readonly {
 		const t = c.speeds[at];
 		if (c.kind !== 'in-page' || !t || [...t.old, ...t.new].some((x) => x.heldBack) || ![...times(t.old), ...times(t.new)].some((n) => n > budgetMs * BUDGET_NEAR)) continue;
 		const olds = [...t.old], news = [...t.new];
-		const open = () => times(olds).length < BUDGET_DECIDED_FROM || times(news).length < BUDGET_DECIDED_FROM || budgetPairs(ms(olds), ms(news), budgetMs).decided === 'unsure';
+		// Five runs a side, as before; more only while the verdict sits near the budget and is not yet decided at 95%.
+		const near = () => nearBudget(times(olds), times(news), budgetMs);
+		const open = () => times(olds).length < CONFIRM_RUNS || times(news).length < CONFIRM_RUNS || (near() && (times(olds).length < BUDGET_DECIDED_FROM || times(news).length < BUDGET_DECIDED_FROM || budgetPairs(ms(olds), ms(news), budgetMs).decided === 'unsure'));
 		for (let tries = 0; open() && times(olds).length < BUDGET_MAX_RUNS && times(news).length < BUDGET_MAX_RUNS && tries < BUDGET_MAX_RUNS * 2; tries++) {
 			const again = await pair(speed, steps[i]!.step);
 			olds.push(again.o);

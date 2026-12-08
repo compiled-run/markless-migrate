@@ -66,7 +66,7 @@ export function worstLine(r: Responsiveness): string {
 	const n = r.worst.navigation?.throttled;
 	if (i) parts.push(`slowest first interaction ${i.control}: old ${msText(i.old)} → new ${msText(i.new)}`);
 	if (n) parts.push(`slowest navigation ${n.control}: old ${msText(n.old)} → new ${msText(n.new)}`);
-	return `${parts.join('; ') || 'nothing timed'} (${r.cpu}x CPU)${r.notMeasured.length ? `; ${r.notMeasured.length} not timed` : ''}`;
+	return `${parts.join('; ') || 'nothing timed'} (${r.cpu}x CPU${r.rate ? `, ${r.rate}x applied for benchmarkIndex ${r.benchmarkIndex}` : ''})${r.notMeasured.length ? `; ${r.notMeasured.length} not timed` : ''}`;
 }
 
 export type RouteTiming = Responsiveness['worst'] & { readonly cpu: number };
