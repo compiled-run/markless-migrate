@@ -1,6 +1,17 @@
-export type Matcher = { readonly source: string; readonly test: (value: string) => boolean; readonly noisy: boolean };
+/**
+ * `drawn` is set on a matcher whose OLD loads held a value the page drew at random (see `drawnPlaces`): from a value the
+ * matcher accepts, it reads what stands at each such place that is long enough to tell a draw from a constant.
+ */
+export type Matcher = { readonly source: string; readonly test: (value: string) => boolean; readonly noisy: boolean; readonly drawn?: (value: string) => readonly string[] | undefined };
 
 const TOKEN = /\d+|\p{L}+|\s+|./gu;
+// A word as a value drawn at random is written (a nanoid, a UUID, a hex id): letters, digits, `_` and `-`; anything else stands alone.
+const WORD = /[\p{L}\p{N}_-]+|[^\p{L}\p{N}_-]/gu;
+const isWord = (token: string) => /^[\p{L}\p{N}_-]+$/u.test(token);
+/** A drawn value shorter than this can come out the same under two seeds by chance: it is held to its shape alone, not to differing. */
+export const DRAWN_MIN_VARIES = 4;
+// The token a drawn value's place takes in every load's token list, followed by its number: TOKEN never yields it, so no page text matches it.
+const SLOT = '\u0000';
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export function exact(value: string): Matcher {
@@ -20,10 +31,86 @@ function charClass(char: string): string {
 
 // Characters a varying stretch may hold: only the classes the OLD loads showed there, so digits stay digits.
 function gapPattern(gaps: readonly string[]): string {
+	const classes = classesOf(gaps);
+	if (!classes) return '';
+	return `[${classes}]${gaps.some((gap) => gap === '') ? '*' : '+'}`;
+}
+
+function classesOf(values: readonly string[]): string {
 	const classes = new Set<string>();
-	for (const gap of gaps) for (const char of gap) classes.add(charClass(char));
-	if (!classes.size) return '';
-	return `[${[...classes].sort().join('')}]${gaps.some((gap) => gap === '') ? '*' : '+'}`;
+	for (const value of values) for (const char of value) classes.add(charClass(char));
+	return [...classes].sort().join('');
+}
+
+/**
+ * The characters a drawn value may hold: the classes its draws showed. Draws mixing letters and digits are an id's alphabet,
+ * which also holds `_` and `-` (a nanoid, URL-safe base64, a UUID): two or three draws often happen to miss those two, and the
+ * port's own draw holding one would be no difference.
+ */
+function drawnClasses(values: readonly string[]): string {
+	const chars = values.flatMap((value) => [...value]);
+	const id = chars.some((c) => /\d/.test(c)) && chars.some((c) => /\p{L}/u.test(c)) && chars.every((c) => /^[\d\p{L}_-]$/u.test(c));
+	return classesOf(id ? [...values, '_-'] : values);
+}
+
+interface Drawn {
+	/** Each load's tokens, a drawn value's place one SLOT token. */
+	readonly tokens: readonly (readonly string[])[];
+	/** Each load's value at each place, by the place's number. */
+	readonly values: readonly (readonly string[])[];
+}
+
+/**
+ * Values the page drew at random. The second OLD load runs with another seed than the others (freeze.ts `drawnSeed`): a word
+ * that differs between the first two loads, alone between words they share, and that every other load holds exactly as the
+ * first did, came from the seed, not from the server or the clock. Without a third load the two cannot be told apart.
+ */
+function drawnPlaces(a: string, others: readonly string[]): Drawn | undefined {
+	if (others.length < 2) return undefined;
+	const words = (value: string): string[] => value.match(WORD) ?? [];
+	const ca = words(a);
+	const cb = words(others[0]!);
+	const cs = others.slice(1).map(words);
+	const places: { i: number; j: number }[] = [];
+	let prevA = -1;
+	let prevB = -1;
+	const ends: [number, number][] = [...align(ca, cb, (x, y) => (x === y ? 1 : 0)), [ca.length, cb.length]];
+	for (const [i, j] of ends) {
+		if (i - prevA === 2 && j - prevB === 2 && isWord(ca[i - 1]!) && isWord(cb[j - 1]!) && ca[i - 1] !== cb[j - 1]) places.push({ i: i - 1, j: j - 1 });
+		prevA = i;
+		prevB = j;
+	}
+	const maps = cs.map((c) => tokenMap(ca, c));
+	const kept = places.filter(({ i }) => maps.every((map) => map[i] !== undefined));
+	if (!kept.length) return undefined;
+	const coarse = [ca, cb, ...cs];
+	const at = [new Map(kept.map((p, n) => [p.i, n])), new Map(kept.map((p, n) => [p.j, n])), ...maps.map((map) => new Map(kept.map((p, n) => [map[p.i]!, n])))];
+	const tokens = coarse.map((c, k) => c.flatMap((t, idx) => (at[k]!.has(idx) ? [`${SLOT}${at[k]!.get(idx)}`] : (t.match(TOKEN) ?? []))));
+	const values = coarse.map((c, k) => {
+		const out: string[] = [];
+		for (const [idx, n] of at[k]!) out[n] = c[idx]!;
+		return out;
+	});
+	return { tokens, values };
+}
+
+/** The port wrote the same value with both seeds where the original draws a new one: a constant standing in for a draw. */
+export function sameDraw(matcher: Matcher, first: string, second: string): boolean {
+	const a = matcher.drawn?.(first);
+	const b = matcher.drawn?.(second);
+	return Boolean(a && b && a.some((value, i) => value === b[i]));
+}
+
+/** OLD loads (the second one with the drawn seed) that hold a value drawn at random long enough to tell from a constant: the port is then loaded with the drawn seed too. */
+export const drawsAtRandom = (a: readonly string[], ...others: readonly (readonly string[])[]) => others.length >= 2 && lineTemplates(a, ...others).some((m) => m.drawn);
+
+/**
+ * The OLD loads after the first whose pixels and styles count as noise. The second load draws its randomness from another
+ * seed: where a third load (with the shared seed) exists, it stands for the second, so a canvas or a colour the page draws at
+ * random is not masked; with two loads the second is kept (a second load is only alone when it matched the first).
+ */
+export function pixelNoiseLoads<T>(olds: readonly T[]): readonly T[] {
+	return olds.length > 2 ? olds.slice(2) : olds.slice(1);
 }
 
 // Index in b that each token of a pairs with, by longest common subsequence.
@@ -35,30 +122,47 @@ function tokenMap(a: readonly string[], b: readonly string[]): (number | undefin
 }
 
 // A line that differed between OLD loads may vary only where they differed, and only within the character classes seen there.
+// A value the page drew at random (drawnPlaces) is held to its shape: the same place in the line, the character classes and
+// the lengths the OLD loads drew there.
 export function template(a: string, ...others: string[]): Matcher {
 	if (others.every((other) => other === a)) return exact(a);
-	const ta = a.match(TOKEN) ?? [];
-	const tos = others.map((other) => other.match(TOKEN) ?? []);
-	const maps = tos.map((to) => tokenMap(ta, to));
+	const drawn = drawnPlaces(a, others);
+	const [ta, ...tos] = drawn?.tokens ?? [a.match(TOKEN) ?? [], ...others.map((other) => other.match(TOKEN) ?? [])];
+	const slot = (t: string) => (t.length > 1 && t[0] === SLOT ? Number(t.slice(1)) : undefined);
+	const text = (k: number, tokens: readonly string[]) => tokens.map((t) => (slot(t) === undefined ? t : drawn!.values[k]![slot(t)!]!)).join('');
+	const maps = tos.map((to) => tokenMap(ta!, to));
 	let pattern = '';
+	const groups: number[] = [];
 	let prevA = -1;
 	let prevO = tos.map(() => -1);
 	const flush = (endA: number, endO: readonly number[]) => {
-		const gaps = [ta.slice(prevA + 1, endA).join(''), ...tos.map((to, k) => to.slice(prevO[k]! + 1, endO[k]).join(''))];
+		const gaps = [text(0, ta!.slice(prevA + 1, endA)), ...tos.map((to, k) => text(k + 1, to.slice(prevO[k]! + 1, endO[k])))];
 		if (gaps.every((gap) => gap === gaps[0]) && gaps[0] === '') return;
 		pattern += gapPattern(gaps);
 	};
-	for (let i = 0; i < ta.length; i++) {
+	for (let i = 0; i < ta!.length; i++) {
 		const at = maps.map((map) => map[i]);
 		if (at.some((j, k) => j === undefined || j <= prevO[k]!)) continue;
 		flush(i, at as number[]);
-		pattern += escape(ta[i]!);
+		const n = slot(ta![i]!);
+		if (n === undefined) pattern += escape(ta![i]!);
+		else {
+			const seen = drawn!.values.map((v) => v[n]!);
+			const lengths = seen.map((v) => [...v].length);
+			pattern += `([${drawnClasses(seen)}]{${Math.min(...lengths)},${Math.max(...lengths)}})`;
+			groups.push(Math.min(...lengths));
+		}
 		prevA = i;
 		prevO = at as number[];
 	}
-	flush(ta.length, tos.map((to) => to.length));
+	flush(ta!.length, tos.map((to) => to.length));
 	const regex = new RegExp(`^${pattern}$`, 'su');
-	return { source: a, test: (other) => regex.test(other), noisy: true };
+	const long = groups.flatMap((shortest, g) => (shortest >= DRAWN_MIN_VARIES ? [g + 1] : []));
+	const read = (value: string) => {
+		const m = regex.exec(value);
+		return m ? long.map((g) => m[g]!) : undefined;
+	};
+	return { source: a, test: (other) => regex.test(other), noisy: true, ...(long.length ? { drawn: read } : {}) };
 }
 
 // Highest-scoring alignment: score(x, y) is 0 for no match, higher for a match worth more.
@@ -130,8 +234,16 @@ export interface LineDiff {
 	readonly at?: { readonly missing: readonly number[]; readonly unexpected: readonly number[]; readonly changed: readonly { expected: number; actual: number }[] };
 }
 
-export function diffLines(expected: readonly LineMatcher[], actual: readonly string[]): LineDiff {
-	const pairs = align(expected, actual, (m, line) => (!m.test(line) ? 0 : m.optional ? 1 : 2));
+/**
+ * `again`: the port's lines with the drawn seed. A line holding a value the original draws anew with each seed, that the
+ * port writes the same with both, is changed: a constant standing in for a draw.
+ */
+export function diffLines(expected: readonly LineMatcher[], actual: readonly string[], again?: readonly string[]): LineDiff {
+	const score = (m: LineMatcher, line: string) => (!m.test(line) ? 0 : m.optional ? 1 : 2);
+	const matched = align(expected, actual, score);
+	const second = again && expected.some((m) => m.drawn) ? new Map(align(expected, again, score)) : undefined;
+	const fixed = second ? matched.filter(([pi, pj]) => second.has(pi) && sameDraw(expected[pi]!, actual[pj]!, again![second.get(pi)!]!)) : [];
+	const pairs = fixed.length ? matched.filter((pair) => !fixed.includes(pair)) : matched;
 	const missing: string[] = [];
 	const unexpected: string[] = [];
 	const changed: { expected: string; actual: string }[] = [];
@@ -177,13 +289,15 @@ export interface FieldDiff {
 	readonly actual: string | undefined;
 }
 
-export function diffFields(expected: Map<string, LineMatcher>, actual: Readonly<Record<string, string>>): FieldDiff[] {
+/** `again`: the port's fields with the drawn seed; a value the original draws anew that the port writes the same with both seeds differs (see diffLines). */
+export function diffFields(expected: Map<string, LineMatcher>, actual: Readonly<Record<string, string>>, again?: Readonly<Record<string, string>>): FieldDiff[] {
 	const diffs: FieldDiff[] = [];
 	for (const [key, matcher] of expected) {
 		const value = actual[key];
+		const second = again?.[key];
 		if (value === undefined) {
 			if (!matcher.optional) diffs.push({ key, expected: matcher.source, actual: undefined });
-		} else if (!matcher.test(value)) diffs.push({ key, expected: matcher.source, actual: value });
+		} else if (!matcher.test(value) || (second !== undefined && sameDraw(matcher, value, second))) diffs.push({ key, expected: matcher.source, actual: value });
 	}
 	for (const [key, value] of Object.entries(actual)) if (!expected.has(key)) diffs.push({ key, expected: undefined, actual: value });
 	return diffs;

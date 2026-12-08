@@ -13,7 +13,7 @@ import { describe, matchElements } from './match.ts';
 import { compareNetwork, contractLines } from './network.ts';
 import type { ClientFact, NondeterminismFact } from './source-facts.ts';
 import { at as sourceAt } from './source-facts.ts';
-import { diffFields, diffLines, fieldTemplates, lineTemplates, type LineDiff } from './noise.ts';
+import { diffFields, diffLines, drawsAtRandom, fieldTemplates, lineTemplates, pixelNoiseLoads, type LineDiff } from './noise.ts';
 import type { AssetRecord, Box, Dimension, ElementSnapshot, Failure, HttpCapture, NoiseReport, PageCapture, RouteCapture, RouteResult, ScriptWeight, Shot } from './types.ts';
 import { DIMENSIONS } from './types.ts';
 import { compareWithNoise, identicalShots, visuallyDifferent } from './visual.ts';
@@ -205,14 +205,17 @@ export function noiseReport(olds: readonly RouteCapture[], frozen: boolean, sour
 	const why = frozen
 		? `changed between OLD loads although the browser clock, randomness, timezone and locale were frozen and trackers blocked, so it comes from the server (time, data, an experiment) or from a timer${suspects}; the noise baseline allows it to vary only where the OLD loads differed`
 		: 'changed between OLD loads with freezing off; the noise baseline allows it to vary only where the OLD loads differed';
+	// The second load, with the drawn seed, is read last: what only it changed the page drew at random.
+	const drawnLoad = others.length > 1 ? others[0] : undefined;
+	const drawn = 'drew it at random: it changed only with another seed for Math.random and crypto, so it is compared by its shape (where it is written, its character classes and length), and the port must draw it anew too';
 	for (const [viewport, a] of Object.entries(oldA?.pages ?? {})) {
-		for (const other of others) {
+		for (const other of drawnLoad ? [...others.slice(1), drawnLoad] : others) {
 			const b = other.pages[viewport];
 			if (!b) continue;
 			for (const [i, j] of matchElements(a.elements, b.elements)) {
 				if (a.elements[i]!.text === b.elements[j]!.text && a.elements[i]!.name === b.elements[j]!.name) continue;
 				const element = describe(a.elements[i]!);
-				const entry = found.get(element) ?? { viewports: [], why };
+				const entry = found.get(element) ?? { viewports: [], why: other === drawnLoad ? drawn : why };
 				if (!entry.viewports.includes(viewport)) entry.viewports.push(viewport);
 				found.set(element, entry);
 			}
@@ -289,9 +292,23 @@ export function weightFailures(route: string, olds: readonly RouteCapture[], nex
 	return failures;
 }
 
-export function compareRoute(route: string, olds: readonly RouteCapture[], next: RouteCapture, probes: ReadonlyMap<string, Probe>, clients: readonly ClientFact[] = []): RouteResult {
+/** Some viewport's accessibility tree, visible text or head holds a value the OLD loads drew at random (noise.ts drawsAtRandom): the port is then loaded with the drawn seed too. */
+export function drawsAtRandomOn(olds: readonly RouteCapture[]): boolean {
+	const [oldA, ...others] = olds;
+	const seo = (page: PageCapture) => Object.entries(page.seo).map(([key, value]) => `${key} ${value}`);
+	return Object.entries(oldA?.pages ?? {}).some(([viewport, a]) => {
+		const bs = others.map((o) => o.pages[viewport]);
+		if (bs.some((b) => !b)) return false;
+		return [(p: PageCapture) => maskClocks(p.aria), (p: PageCapture) => maskClocks(p.text), seo].some((read) => drawsAtRandom(read(a), ...bs.map((b) => read(b!))));
+	});
+}
+
+/** `drawn`: the port loaded again with the drawn seed, when the old loads drew values at random; such a value the port writes the same both times is red. */
+export function compareRoute(route: string, olds: readonly RouteCapture[], next: RouteCapture, probes: ReadonlyMap<string, Probe>, clients: readonly ClientFact[] = [], drawn?: RouteCapture): RouteResult {
 	const oldA = olds[0]!;
 	const others = olds.length > 1 ? olds.slice(1) : [oldA];
+	// Pixels and styles vary as noise only where loads with the shared seed differ: a canvas drawn at random stays compared.
+	const steady = pixelNoiseLoads(olds).length ? pixelNoiseLoads(olds) : [oldA];
 	const failures: Failure[] = [];
 	const visualDiffs: { viewport: string; png: Buffer }[] = [];
 	const shots: Shot[] = [];
@@ -301,14 +318,16 @@ export function compareRoute(route: string, olds: readonly RouteCapture[], next:
 
 	for (const [viewport, a] of Object.entries(oldA.pages)) {
 		const bs = others.map((o) => o.pages[viewport]!);
+		const still = steady.map((o) => o.pages[viewport]!);
 		const n = next.pages[viewport];
+		const d = drawn?.pages[viewport];
 		if (!n) continue;
 		// A clock is compared by being there, not by its reading.
 		const [aria, text] = [maskClocks(a.aria), maskClocks(a.text)];
-		failures.push(...lineFailures(route, 'rendered', 'accessibility tree', viewport, diffLines(lineTemplates(aria, ...bs.map((b) => maskClocks(b.aria))), maskClocks(n.aria)), HINTS.aria, { old: aria, new: maskClocks(n.aria) }, (line, actual) => markupCandidate(line, actual, a, n)).slice(0, LIMIT));
-		failures.push(...lineFailures(route, 'rendered', 'visible text', viewport, diffLines(lineTemplates(text, ...bs.map((b) => maskClocks(b.text))), maskClocks(n.text)), HINTS.text, { old: text, new: maskClocks(n.text) }).slice(0, LIMIT));
+		failures.push(...lineFailures(route, 'rendered', 'accessibility tree', viewport, diffLines(lineTemplates(aria, ...bs.map((b) => maskClocks(b.aria))), maskClocks(n.aria), d && maskClocks(d.aria)), HINTS.aria, { old: aria, new: maskClocks(n.aria) }, (line, actual) => markupCandidate(line, actual, a, n)).slice(0, LIMIT));
+		failures.push(...lineFailures(route, 'rendered', 'visible text', viewport, diffLines(lineTemplates(text, ...bs.map((b) => maskClocks(b.text))), maskClocks(n.text), d && maskClocks(d.text)), HINTS.text, { old: text, new: maskClocks(n.text) }).slice(0, LIMIT));
 
-		const diff = identicalShots(a.screenshot, n.screenshot) ?? compareWithNoise(a.screenshot, n.screenshot, bs.map((b) => b.screenshot), [...noisyTextBoxes(a.elements, bs.map((b) => b.elements)), ...clockBoxes(a.elements, n.elements)]);
+		const diff = identicalShots(a.screenshot, n.screenshot) ?? compareWithNoise(a.screenshot, n.screenshot, still.map((b) => b.screenshot), [...noisyTextBoxes(a.elements, bs.map((b) => b.elements)), ...clockBoxes(a.elements, n.elements)]);
 		shots.push({ label: viewport, viewport, old: a.screenshot, new: n.screenshot, diff: diff.png, regions: visuallyDifferent(diff) ? diff.regions : [], ok: !visuallyDifferent(diff) });
 		if (visuallyDifferent(diff)) {
 			const r = diff.region;
@@ -329,7 +348,7 @@ export function compareRoute(route: string, olds: readonly RouteCapture[], next:
 
 		failures.push(...embedFailures(route, viewport, a, bs, n));
 		failures.push(...loopFailures(route, viewport, a, bs, n));
-		failures.push(...cssFailures(route, viewport, a, bs, n));
+		failures.push(...cssFailures(route, viewport, a, still, n));
 		if (a.a11y && n.a11y) failures.push(...compareA11y(route, viewport, a.a11y, bs.flatMap((b) => (b.a11y ? [b.a11y] : [])), n.a11y));
 
 		a.images.forEach((img, i) => {
@@ -353,7 +372,7 @@ export function compareRoute(route: string, olds: readonly RouteCapture[], next:
 		const own = ownOrigins(seo);
 		return Object.fromEntries(Object.entries(seo).filter(([key]) => !LOCALE_KEYS.has(key)).map(([key, value]) => [key, isSelfUrl(key) && own.has(originIn(value) ?? '') ? selfPath(value) : value]));
 	};
-	const seo = diffFields(fieldTemplates(withoutLocale(oldA.pages[desktop]!.seo), ...others.map((o) => withoutLocale(o.pages[desktop]!.seo))), withoutLocale(next.pages[desktop]?.seo ?? {}));
+	const seo = diffFields(fieldTemplates(withoutLocale(oldA.pages[desktop]!.seo), ...others.map((o) => withoutLocale(o.pages[desktop]!.seo))), withoutLocale(next.pages[desktop]?.seo ?? {}), drawn?.pages[desktop] && withoutLocale(drawn.pages[desktop]!.seo));
 	if (next.pages[desktop]) failures.push(...compareI18n(route, desktop, oldA.pages[desktop]!, others.map((o) => o.pages[desktop]!), next.pages[desktop]!));
 	// Reported as each side wrote it: the path is what was compared, the address is what a visitor's tools read.
 	const shown = (seo: Readonly<Record<string, string>> | undefined, key: string, compared: string | undefined) => (compared !== undefined && isSelfUrl(key) && seo?.[key] !== undefined ? seo[key] : compared);
