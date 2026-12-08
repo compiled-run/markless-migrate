@@ -79,13 +79,19 @@ export function loadLayers(): Promise<void> {
 /** Whether the page names a served layer whose file is not in yet. */
 export const layersPending = (): boolean => [...document.querySelectorAll<HTMLTemplateElement>(LAYER_SOURCE)].some((t) => !markup.has(t.dataset.mmLayerSrc!));
 
+/** Where a layer captured at the phone's width is the one shown (`data-mm-viewport="mobile"`). */
+export const PHONE_LAYER_MEDIA = '(max-width: 767px)';
+
 /** The nodes a control portals, for this viewport when the page has a variant of its own for it. */
 export function layersFor(key: string): HTMLElement[] {
-	const served = document.querySelector<HTMLTemplateElement>(`${LAYER_SOURCE}[data-mm-layer-keys~="${CSS.escape(key)}"]`);
-	if (served) mountServed(served);
+	const mobile = matchMedia(PHONE_LAYER_MEDIA).matches;
+	const forWidth = (n: Element | null) => (n?.getAttribute('data-mm-viewport') === 'mobile') === mobile;
+	// A served layer of this width's own (a phone's drawer beside a desktop's) is mounted rather than the first one served.
+	const served = [...document.querySelectorAll<HTMLTemplateElement>(`${LAYER_SOURCE}[data-mm-layer-keys~="${CSS.escape(key)}"]`)];
+	const pick = served.find((t) => forWidth(t.content.firstElementChild)) ?? served.find((t) => !t.content.firstElementChild?.hasAttribute('data-mm-viewport')) ?? served[0];
+	if (pick) mountServed(pick);
 	const all = [...document.querySelectorAll<HTMLElement>(`[data-mm-layer="${CSS.escape(key)}"]`)];
-	const mobile = matchMedia('(max-width: 767px)').matches;
-	const own = all.filter((n) => (n.dataset.mmViewport === 'mobile') === mobile);
+	const own = all.filter((n) => forWidth(n));
 	return own.length ? own : all.filter((n) => !n.dataset.mmViewport);
 }
 
@@ -194,7 +200,21 @@ export function clipboardFor(control: Element): Promise<string> | undefined {
 		if (signature(el) === sig) nth++;
 	}
 	const copied = document.querySelector<HTMLTemplateElement>(`template[data-mm-clipboard="${CSS.escape(`${sig}#${nth}`)}"]`);
-	return copied ? Promise.resolve(copied.getAttribute('data-mm-text') ?? '') : undefined;
+	return copied ? Promise.resolve(shownText(control, copied.getAttribute('data-mm-from')) ?? copied.getAttribute('data-mm-text') ?? '') : undefined;
+}
+
+/**
+ * The text a copy control copies now, where the old page copied the text it showed (`up tag nth`, as convert found it):
+ * the `nth` shown `tag` under the control's ancestor `up` levels above it, so a state that changed what is shown there
+ * (a file tree's choice) changes what is copied, as it did on the old page.
+ */
+function shownText(control: Element, from: string | null): string | undefined {
+	const [up, tag, nth] = from?.split(' ') ?? [];
+	if (!up || !tag || nth === undefined) return undefined;
+	let scope: Element | null = control;
+	for (let i = 0; i < Number(up) && scope; i++) scope = scope.parentElement;
+	const shown = scope ? [...scope.getElementsByTagName(tag)].filter((el) => el.getClientRects().length > 0 && !control.contains(el)) : [];
+	return shown[Number(nth)]?.textContent ?? undefined;
 }
 
 /** The label a copy control took on the old page once it had copied ("Copied"), from the same template; undefined if it kept its own. */

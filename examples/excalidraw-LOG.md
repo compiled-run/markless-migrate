@@ -2933,3 +2933,9 @@ On 36eec0d7 (deployed), "phone: a rectangle by touch, then a reload" paints the 
 - Loosening that let `excalidraw-state` through on a 1-count blip.
 
 #905 judges each reload once the page is still, and measures what the state removes (what the head script hides) in both the key search and the cross-check. With it, the nine phone states give the same keys 6 of 6 times. The full panel on a prerendered build converted with it is 416 of 419, and the 3 matched when rerun alone, the phone reload row included. Once #905 lands: reconvert in the scratch copy, copy the generated files, push.
+
+### Reconverted on #920 (#905 merged): 418 of 419, the one left matched on rerun
+
+Main merged in (89bebcfa), converted in the scratch copy and copied over (the worktree's .migrate kept). 19 states read the original's own `excalidraw` key before paint, phone-scene-drawn and phone-shape-selected among them; none read `excalidraw-state`. Two shared parts in lib (radix/dropdown-menu.ts, reveal.ts) brought in line with main's parts.
+
+Counts (Chromium, prerendered scratch build on 4564, PARALLEL=4): cache apply gives prerender 1, revalidated 0, never cached 0. 418 of 419 journeys the same. The one left (help: Draw (p), a welcome frame) matched when rerun alone. The phone reload row and the other reload rows all match.
