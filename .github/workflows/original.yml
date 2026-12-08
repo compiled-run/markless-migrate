@@ -135,13 +135,14 @@ jobs:
           # Past 64 a shard count is a multiple of 64 (a slice of one bucket each), so fewer routes than that take 64.
           count=$(node -e 'const s = Number(process.env.SHARDS), n = process.env.STALE; const c = n === "" ? s : Math.min(s, Number(n)); console.log(c > 64 && c % 64 ? 64 : c)')
           echo "count=$count" >> "$GITHUB_OUTPUT"
-          echo "matrix=$(COUNT="$count" node -e "
+          # No shard when nothing is stale: the jobs after this one are skipped.
+          matrix=$(COUNT="$count" node -e "
             const n = Number(process.env.COUNT);
             const only = process.env.ONLY.split(',').map((s) => s.trim()).filter(Boolean).map(Number);
             if (only.some((i) => !Number.isInteger(i) || i < 0 || i >= n)) throw new Error('only names shards 0 to ' + (n - 1));
-            if (!n) { console.log('[]'); return; }
             console.log(JSON.stringify(only.length ? only : [...Array(n).keys()]));
-          ")" >> "$GITHUB_OUTPUT"
+          ")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   # Which route exercises each shared layout control, decided once over the whole site, as every check deals them. A run that
   # fills an earlier run's shards takes that run's survey, so every shard of the dataset dealt the controls the same way.
