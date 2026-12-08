@@ -568,7 +568,9 @@ clicks or keys, or a hover-only part): one a journey used is ported unless that 
 is already red as not exercised. The rest are read live, on two old loads and the new one, after the page has
 loaded and been scrolled through with motion allowed: each element the page animates (a Web Animation, a CSS
 animation or transition, a style a script writes frame after frame), each scroll or wheel listener and each
-IntersectionObserver, each `:hover` and `:focus` rule of its same-origin stylesheets, and each picture, video
+IntersectionObserver (not the listeners a UI library's root, or a container it portals into, registers for every type of
+event it routes, 30 types or more in one task: React's 80 and more include scroll and wheel, and a component's own `onScroll`
+is a listener on its own element), each `:hover` and `:focus` rule of its same-origin stylesheets, and each picture, video
 and audio by its file. One both old loads show that the new page lacks is red (`behaviour inventory: :hover
 rule .card:hover`); each route's report lists every behaviour with `ported` or `missing`.
 
