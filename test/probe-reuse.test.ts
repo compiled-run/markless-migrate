@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { agreed, oldKey, readOld, writeOld } from '../scripts/probe/reuse.ts';
-import { reuseKey, shipKey } from '../src/check/ship-key.ts';
+import { reuseKey, routeHtml, shipKey } from '../src/check/ship-key.ts';
 
 const versions = { probe: 'tree1', old: 'build1' };
 
@@ -18,7 +18,7 @@ test('an old-side key changes with the probe, the old build, the engine, the rou
 test('check\'s reuse key and the probe\'s are one scheme: the same versions and lines give the same key', () => {
 	const closures = { routes: new Map([['app/a.tsrx', { modules: new Map([['m1', 'h1']]) }]]) };
 	const html = '<script type="@markless/core/route">{"file":"app/a.tsrx"}</script><p>x</p>';
-	assert.equal(shipKey('/a', html, closures, versions).key, reuseKey(versions, ['route /a\n', 'module m1 h1\n', html]));
+	assert.equal(shipKey('/a', html, closures, versions).key, reuseKey(versions, ['route /a\n', 'module m1 h1\n', routeHtml(html, closures.routes.get('app/a.tsrx')!)]));
 });
 
 test('an entry keeps every recording of the old side, with when it was made, in the directory check keeps its reuse entries in', async () => {

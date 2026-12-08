@@ -63,12 +63,16 @@ export interface NotFinished {
 export interface SoFar {
 	/** Every route with a verdict, and every route that will never get one, as the merge would list it. */
 	readonly routes: Route[];
+	/** The run's pages; its endpoints and redirects (a few HTTP requests each, no browser) are counted apart in `others`. */
 	readonly total: number;
+	/** The run's endpoints and redirects: how many, how many have a result, and their paths. */
+	readonly others: { readonly total: number; readonly done: number; readonly paths: ReadonlySet<string> };
 	/** Routes whose verdict came from the stream while their shard runs: page load, navigation and shared-layout rows are added when the shard ends. */
 	readonly early: number;
 	readonly notFinished: NotFinished[];
-	readonly running: { readonly shard: number; readonly left: string[] }[];
-	readonly waiting: { readonly shard: number; readonly left: string[] }[];
+	/** Each unfinished shard's pages left, and how many of its endpoints and redirects are left when it has any. */
+	readonly running: { readonly shard: number; readonly left: string[]; readonly others?: number }[];
+	readonly waiting: { readonly shard: number; readonly left: string[]; readonly others?: number }[];
 	readonly first?: { readonly done: number; readonly routes: number; readonly shards: readonly number[] };
 	/** Routes sharing a layout whose owner has no verdict yet: their shared controls' rows come with the owner's. */
 	readonly awaitingOwner: number;
@@ -86,8 +90,9 @@ export function soFar(up: Uploaded): SoFar {
 	const waiting: SoFar['waiting'][number][] = [];
 	let early = 0;
 	let total = 0;
+	const paths = new Set([...up.shards.values()].flatMap((t) => [...(t.endpoints ?? []), ...(t.redirects ?? [])]));
 	for (const [n, targets] of [...up.shards].sort((a, b) => a[0] - b[0])) {
-		total += targetsOf(targets).length;
+		total += targets.routes.length;
 		const final = up.finals.get(n);
 		const job = up.jobs.get(n) ?? { state: 'waiting' as const };
 		if (final) {
@@ -112,7 +117,9 @@ export function soFar(up: Uploaded): SoFar {
 			continue;
 		}
 		early += latest.size;
-		if (left.length) (job.state === 'running' ? running : waiting).push({ shard: n, left });
+		const pagesLeft = left.filter((r) => !paths.has(r));
+		const othersLeft = left.length - pagesLeft.length;
+		if (left.length) (job.state === 'running' ? running : waiting).push({ shard: n, left: pagesLeft, ...(othersLeft ? { others: othersLeft } : {}) });
 	}
 	// A route sharing a layout takes the rows of its shared controls from the route that owns them, as the merge does; while
 	// the owner has no verdict yet, the route is left as it is rather than called red for an owner that is still running.
@@ -133,6 +140,7 @@ export function soFar(up: Uploaded): SoFar {
 	return {
 		routes: joined,
 		total,
+		others: { total: paths.size, done: [...paths].filter((r) => doneKeys.has(r)).length, paths },
 		early,
 		notFinished,
 		running,
@@ -164,14 +172,16 @@ export function counts(routes: readonly Route[]): Record<string, number> {
 
 /** The report so far in plain lines. */
 export function render(title: string, s: SoFar, limit = 25): string {
-	const done = s.routes.filter((r) => !r.infrastructure || r.blocked).length;
-	const c = counts(s.routes);
+	const pages = s.routes.filter((r) => !s.others.paths.has(r.route));
+	const done = pages.filter((r) => !r.infrastructure || r.blocked).length;
+	const c = counts(pages);
 	const order = ['green', 'red', 'incomplete', 'not ported', 'blocked', 'not checked'];
 	const left = s.running.reduce((n, x) => n + x.left.length, 0) + s.waiting.reduce((n, x) => n + x.left.length, 0);
 	const groups = causeGroups(s.routes);
 	const lines = [
 		title,
 		`${done} of ${s.total} routes done (${order.filter((k) => c[k]).map((k) => `${c[k]} ${k}`).join(', ') || 'none yet'}); ${s.notFinished.length} not finished; ${left} still to come.`,
+		...(s.others.total ? [`Endpoints and redirects (a few HTTP requests each, no browser): ${s.others.done} of ${s.others.total} done.`] : []),
 		...(s.first ? [`First wave (one route of each of the biggest template groups, shards ${s.first.shards[0]} to ${s.first.shards.at(-1)}): ${s.first.done} of ${s.first.routes} routes done.`] : []),
 		...(s.early ? [`${s.early} of the done routes come from a shard still running: page load, navigation and shared-layout rows are added to them when their shard ends.`] : []),
 		...(s.awaitingOwner ? [`${s.awaitingOwner} routes share layout controls whose owning route has no verdict yet; those rows come with it.`] : []),
@@ -185,7 +195,7 @@ export function render(title: string, s: SoFar, limit = 25): string {
 		...(s.notFinished.length > limit ? [`  and ${s.notFinished.length - limit} more`] : []),
 		'',
 		`Still running (${s.running.length} shards):`,
-		...s.running.map((x) => `  shard ${x.shard}: ${x.left.length} routes left (${x.left.slice(0, 3).join(', ')}${x.left.length > 3 ? ', ...' : ''})`),
+		...s.running.map((x) => `  shard ${x.shard}: ${x.left.length} routes left (${x.left.slice(0, 3).join(', ')}${x.left.length > 3 ? ', ...' : ''})${x.others ? `, then ${x.others} endpoints and redirects` : ''}`),
 		`Waiting for a runner: ${s.waiting.length} shards, ${s.waiting.reduce((n, x) => n + x.left.length, 0)} routes.`,
 	];
 	return `${lines.join('\n')}\n`;

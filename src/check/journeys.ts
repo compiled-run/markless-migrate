@@ -185,13 +185,14 @@ const TIME_CAP_FACTOR = 4;
 const DEFAULT_MAX_DEPTH = 4;
 // A path that keeps revealing controls past DEFAULT_MAX_DEPTH goes this far (a reset that opens a confirmation that opens a picker).
 const REVEALING_MAX_DEPTH = 6;
-const CONCURRENCY = 8;
+export const CONCURRENCY = 8;
 // Journey sessions open at once in this process, across every pool (exploring, and the old and new replays side by side):
 // on a 4-core runner 16 sessions loaded a page of chart frames past its load timeout, and what a step shows varied with the load.
 const SESSIONS = Math.max(2, Number(process.env.MARKLESS_MIGRATE_JOURNEY_SESSIONS) || availableParallelism());
 let sessionsOpen = 0;
 const sessionWaiters: (() => void)[] = [];
-async function inSession<T>(task: () => Promise<T>): Promise<T> {
+/** Runs `task` once a browser session is free: at most SESSIONS open across the process. */
+export async function inSession<T>(task: () => Promise<T>): Promise<T> {
 	while (sessionsOpen >= SESSIONS) await new Promise<void>((wake) => sessionWaiters.push(wake));
 	sessionsOpen++;
 	try {
@@ -836,6 +837,23 @@ function liveRegions() {
 }
 
 // Runs in the page before a step: records which attributes change, and where every scrolling container and the window stand.
+
+/**
+ * The viewport's scrollbar strips, in the page: where the root's box ends short of the window. What the browser paints there
+ * (the thumb's length and place) follows the page's height and scroll position, so a step that makes the page a few pixels
+ * longer moves it on one side and not the other; it is no part of what the step showed. Chromium keeps the root's vertical
+ * scrollbar on the right whatever the page's direction.
+ */
+function scrollbarGutters(): { x: number; y: number; width: number; height: number }[] {
+	const root = document.documentElement;
+	const width = root.clientWidth;
+	const height = root.clientHeight;
+	const out: { x: number; y: number; width: number; height: number }[] = [];
+	if (innerWidth > width) out.push({ x: width, y: 0, width: innerWidth - width, height: innerHeight });
+	if (innerHeight > height) out.push({ x: 0, y: height, width: innerWidth, height: innerHeight - height });
+	return out;
+}
+
 export function watchReaction(): void {
 	type Watch = { observer: MutationObserver; changed: Map<Element, Map<string, string | null>>; lists: MutationRecord[]; detached: Set<Node>; edited: Set<Node>; spilled: Set<Node>; scrolls: Map<Element, string>; window: string; started: number; first?: number; shifts?: PerformanceObserver; shift: { score: number; x: number; y: number }; runs: { el: Element; what: string; unpainted?: true }[]; views: { at: number; text: string }[]; tweens: Map<Element, { attrs: Set<string>; frames: Set<number>; first: number; last: number }>; stop: () => void; own: (write: () => void) => void };
 	const g = globalThis as { __markless_migrate_reaction__?: Watch };
@@ -1087,11 +1105,29 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 	};
 	const used = document.querySelector('[data-markless-migrate-used]');
 	const affected = new Set<string>();
+	// An animation's timing (Radix holding a panel's mount animation at 0s, then clearing it on the next render) shows only while
+	// the element runs an animation: on one with none, a style that changed nothing else changed nothing a visitor sees.
+	const timingOnly = (el: Element, was: string | null) => {
+		const declared = (style: string | null) => {
+			const probe = document.createElement('div');
+			probe.setAttribute('style', style ?? '');
+			return new Map([...probe.style].map((name) => [name, probe.style.getPropertyValue(name)]));
+		};
+		const [before, after] = [declared(was), declared(el.getAttribute('style'))];
+		const differ = [...new Set([...before.keys(), ...after.keys()])].filter((name) => before.get(name) !== after.get(name));
+		return differ.length > 0 && differ.every((name) => name.startsWith('animation-') && name !== 'animation-name') && getComputedStyle(el).animationName.split(',').every((n) => n.trim() === 'none');
+	};
 	// An attribute counts only when it ends the step with another value: a framework setting it again (or a screenshot's empty style) is no change.
-	const retouched = [...watch.changed].filter(([el, attrs]) => [...attrs].some(([name, was]) => (name === 'style' ? (el.getAttribute(name) ?? '') !== (was ?? '') : el.getAttribute(name) !== was)));
+	const retouched = [...watch.changed].filter(([el, attrs]) => [...attrs].some(([name, was]) => (name === 'style' ? (el.getAttribute(name) ?? '') !== (was ?? '') && !timingOnly(el, was) : el.getAttribute(name) !== was)));
+	// Content put in during the step changed the region it went into; what it did to itself as it mounted (tabs choosing their
+	// first tab) is part of it appearing, not a change of a region inside it a visitor saw before.
+	const within = (node: Node) => {
+		for (let at = node.parentNode; at; at = at.parentNode) if (inserted.has(at)) return true;
+		return false;
+	};
 	for (const node of [...touched, ...retouched.map(([el]) => el)]) {
 		const el = node instanceof Element ? node : node.parentElement;
-		if (!el?.isConnected || used?.contains(el)) continue;
+		if (!el?.isConnected || used?.contains(el) || within(node)) continue;
 		if (!el.checkVisibility() && !el.parentElement?.checkVisibility()) continue;
 		affected.add(regionOf(el));
 	}
@@ -1818,12 +1854,15 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		const boxBefore = await ownBox();
 		const frameBefore = reload ? undefined : await page.screenshot({ timeout: 10_000 }).catch(() => undefined);
 		// However long reading the result takes on a slow machine, what the step set going for later has not happened yet on either side.
-		const [mark, storedBefore] = (await together(page, [
+		const marked = await together(page, [
 			[timerMarkInPage, undefined, 0],
 			[writesInPage, undefined, 0],
 			...(ownTimers ? [[holdTimersInPage, true, undefined] as const] : []),
 			...(frameBefore ? [[watchReaction, undefined, undefined] as const, [armFlashes, undefined, undefined] as const] : []),
-		])) as [number, number];
+			[scrollbarGutters, undefined, []],
+		]);
+		const [mark, storedBefore] = marked as [number, number];
+		const guttersBefore = marked.at(-1) as Box[];
 		try {
 			await act();
 		} catch (error) {
@@ -1859,7 +1898,11 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		const stayed = !documentLoaded && new URL(shownUrl(page)).pathname === startPath;
 		let reaction: Reaction | undefined;
 		// What painted on the way and, when the step stayed or a router swapped the page in place, what the reaction watcher saw.
-		const [flashes, reacted] = (frameBefore ? await together(page, [[readFlashes, undefined, undefined], ...(stayed || !documentLoaded ? [[readReaction, undefined, undefined] as const] : [])]) : []) as [Flashes?, ReturnType<typeof readReaction>?];
+		const watched = stayed || !documentLoaded;
+		const reads = frameBefore ? await together(page, [[readFlashes, undefined, undefined], ...(watched ? [[readReaction, undefined, undefined] as const] : []), [scrollbarGutters, undefined, []]]) : [];
+		const flashes = reads[0] as Flashes | undefined;
+		const reacted = (watched ? reads[1] : undefined) as ReturnType<typeof readReaction> | undefined;
+		const guttersAfter = (reads.at(-1) ?? []) as Box[];
 		if (frameBefore && !documentLoaded && !stayed) {
 			// A router that swapped the page in place: what morphed on the way is compared, the rest is the new page's own.
 			const read = reacted;
@@ -1872,7 +1915,7 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 			// What the page changes on its own (an autoplaying carousel, a ticking counter) is no step's answer.
 			// Where those widgets sit now is left out too: what moves on its own changes different pixels every second.
 			const own = read ? read.changes.filter((c) => ambient.changes.includes(c)).flatMap((c) => (read.boxes[c] ? [read.boxes[c]!] : [])) : [];
-			if (read && frameAfter) reaction = { regions: read.scrolled ? [] : changedRegions(frameBefore, frameAfter, [boxBefore, boxAfter, ...ambient.regions, ...own].filter((b): b is Box => Boolean(b))), changes: read.changes.filter((c) => !ambient.changes.includes(c)), affected: read.affected.filter((a) => !ambient.affected.includes(a)), ...(read.scrolled ? { scrolled: true } : {}), ...(read.answeredMs !== undefined ? { answeredMs: read.answeredMs } : {}), ...(read.shift.score || read.shift.x || read.shift.y ? { shift: read.shift } : {}), ...(read.transitions.length ? { transitions: read.transitions } : {}), ...(read.views ? { views: read.views } : {}), ...(read.tweened.length ? { tweened: read.tweened } : {}), ...(flashes ? { flashes } : {}) };
+			if (read && frameAfter) reaction = { regions: read.scrolled ? [] : changedRegions(frameBefore, frameAfter, [boxBefore, boxAfter, ...ambient.regions, ...own].filter((b): b is Box => Boolean(b)), [...guttersBefore, ...guttersAfter]), changes: read.changes.filter((c) => !ambient.changes.includes(c)), affected: read.affected.filter((a) => !ambient.affected.includes(a)), ...(read.scrolled ? { scrolled: true } : {}), ...(read.answeredMs !== undefined ? { answeredMs: read.answeredMs } : {}), ...(read.shift.score || read.shift.x || read.shift.y ? { shift: read.shift } : {}), ...(read.transitions.length ? { transitions: read.transitions } : {}), ...(read.views ? { views: read.views } : {}), ...(read.tweened.length ? { tweened: read.tweened } : {}), ...(flashes ? { flashes } : {}) };
 		}
 		const done: StepResult = {
 			url: redirected && here(page.url()) === landing ? 'the page the route redirected to' : here(page.url()),

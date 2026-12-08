@@ -4,9 +4,10 @@ import { request as fetchApp } from './http.ts';
 import { locate, quiet, type RecordedJourney, type Step } from './journeys.ts';
 import { describeStep, describeTarget } from './journeys-compare.ts';
 import type { Failure, Viewport } from './types.ts';
-import { failuresOf, SLACK_MS, SLACK_RATIO, speeds, speedTiming, timeOf, verdictFor, worstOf } from './responsiveness-compare.ts';
+import { BUDGET_DECIDED_FROM, BUDGET_MAX_RUNS, budgetPairs, failuresOf, oldReference, ROBUST_RUNS, SLACK_MS, SLACK_RATIO, speeds, speedTiming, timeOf, verdictFor, worstOf } from './responsiveness-compare.ts';
 import { holdIdleWork } from './idle.ts';
 import { loadPage } from './infrastructure.ts';
+import { mannWhitneyGreater, median, SIGNIFICANCE } from './stats.ts';
 import { judgeInTurn, judgeTiming, type Samples } from './timing-verdicts.ts';
 import { DEFAULT_LATENCY_MS, TimedNetwork } from './timing-network.ts';
 import { DEFAULT_BUDGET_MS, DEFAULT_CPU, msText } from './responsiveness-summary.ts';
@@ -518,16 +519,26 @@ export async function checkResponsiveness(browser: Browser, envs: { readonly old
 	const cpu = options.cpu ?? DEFAULT_CPU;
 	const picked = controlsToMeasure(journeys, options);
 	const all = speeds(cpu);
-	const controls: ControlTiming[] = new Array(picked.steps.length);
 	const notMeasured = [...picked.notMeasured];
 	const latencyMs = options.latencyMs ?? DEFAULT_LATENCY_MS;
 	const pair = pairFor(browser, envs, route, { old: new TimedNetwork(latencyMs), new: new TimedNetwork(latencyMs) });
+	const measured = await timeControls(picked.steps, all, pair, budgetMs);
+	const responsiveness: Responsiveness = { budgetMs, cpu, latencyMs, controls: measured, notMeasured, worst: worstOf(measured) };
+	return { responsiveness, failures: failuresOf(route, measured, all, budgetMs) };
+}
+
+/** One old run then one new run of a control at a speed, each on a fresh page. */
+export type Pair = (speed: Speed, step: Step) => Promise<{ o: Sample; n: Sample }>;
+
+/** Every control timed and judged at every speed: its first runs, then the runs each verdict asks for before it holds. */
+export async function timeControls(steps: readonly { readonly step: Step; readonly navigates: boolean }[], all: readonly Speed[], pair: Pair, budgetMs: number): Promise<ControlTiming[]> {
+	const controls: ControlTiming[] = new Array(steps.length);
 	let next = 0;
 	await Promise.all(
-		Array.from({ length: Math.min(CONCURRENCY, picked.steps.length) }, async () => {
-			while (next < picked.steps.length) {
+		Array.from({ length: Math.min(CONCURRENCY, steps.length) }, async () => {
+			while (next < steps.length) {
 				const i = next++;
-				const { step, navigates } = picked.steps[i]!;
+				const { step, navigates } = steps[i]!;
 				const kind = navigates ? 'navigation' : 'in-page';
 				const timings: SpeedTiming[] = [];
 				for (const speed of all) {
@@ -547,11 +558,10 @@ export async function checkResponsiveness(browser: Browser, envs: { readonly old
 		}),
 	);
 	const measured = controls.filter(Boolean);
-	await addVariance(measured, picked.steps, all, pair, budgetMs);
-	await confirmBudget(measured, picked.steps, all, pair, budgetMs);
-	await confirmSlower(measured, picked.steps, all, pair);
-	const responsiveness: Responsiveness = { budgetMs, cpu, latencyMs, controls: measured, notMeasured, worst: worstOf(measured) };
-	return { responsiveness, failures: failuresOf(route, measured, all, budgetMs) };
+	await addVariance(measured, steps, all, pair, budgetMs);
+	await confirmBudget(measured, steps, all, pair, budgetMs);
+	await confirmSlower(measured, steps, all, pair);
+	return measured;
 }
 
 function pairFor(browser: Browser, envs: { readonly old: SideEnv; readonly new: SideEnv }, route: string, networks: { readonly old: TimedNetwork; readonly new: TimedNetwork }) {
@@ -559,7 +569,7 @@ function pairFor(browser: Browser, envs: { readonly old: SideEnv; readonly new: 
 }
 
 // The slowest control at each speed is measured twice even when it passed, so the report states how much runs vary.
-async function addVariance(controls: ControlTiming[], steps: readonly { step: Step }[], all: readonly Speed[], pair: (speed: Speed, step: Step) => Promise<{ o: Sample; n: Sample }>, budgetMs: number): Promise<void> {
+async function addVariance(controls: ControlTiming[], steps: readonly { step: Step }[], all: readonly Speed[], pair: Pair, budgetMs: number): Promise<void> {
 	for (const speed of all) {
 		let worst = -1;
 		controls.forEach((c, i) => {
@@ -580,17 +590,28 @@ async function addVariance(controls: ControlTiming[], steps: readonly { step: St
 	}
 }
 
-/** A phone-speed first interaction any run of which is over the budget, on either side, is timed until five runs a side, so most runs decide the budget, not two. */
-export async function confirmBudget(controls: ControlTiming[], steps: readonly { step: Step }[], all: readonly Speed[], pair: (speed: Speed, step: Step) => Promise<{ o: Sample; n: Sample }>, budgetMs: number): Promise<void> {
+// A first reading within a quarter under the budget is timed as one over it: on the 2026-12-07 runs one phone-speed run lay
+// from 13% under to 38% over the middle of ten runs of the same control (checkbox "Same as shipping address": 144 to 227 ms,
+// middle 165 ms), so a control whose runs sit at 210 ms can show 180 ms in the one or two runs that pick it.
+const BUDGET_NEAR = 0.75;
+
+/**
+ * A phone-speed first interaction any run of which is over three quarters of the budget, on either side, is timed in turn
+ * until the budget is decided at 95% either way (budgetPairs), at least BUDGET_DECIDED_FROM and at most BUDGET_MAX_RUNS
+ * pairs, so the verdict does not rest on two runs or on five.
+ */
+export async function confirmBudget(controls: ControlTiming[], steps: readonly { step: Step }[], all: readonly Speed[], pair: Pair, budgetMs: number): Promise<void> {
 	const speed = all.find((x) => x.name === 'throttled');
 	if (!speed) return;
 	const times = (samples: readonly Sample[]) => samples.flatMap((x) => (x.ms !== undefined ? [x.ms] : []));
+	const ms = (samples: readonly Sample[]) => samples.map((x) => x.ms);
 	for (const [i, c] of controls.entries()) {
 		const at = c.speeds.findIndex((x) => x.speed === speed.name);
 		const t = c.speeds[at];
-		if (c.kind !== 'in-page' || !t || [...t.old, ...t.new].some((x) => x.heldBack) || ![...times(t.old), ...times(t.new)].some((ms) => ms > budgetMs)) continue;
+		if (c.kind !== 'in-page' || !t || [...t.old, ...t.new].some((x) => x.heldBack) || ![...times(t.old), ...times(t.new)].some((n) => n > budgetMs * BUDGET_NEAR)) continue;
 		const olds = [...t.old], news = [...t.new];
-		for (let tries = 0; (times(olds).length < CONFIRM_RUNS || times(news).length < CONFIRM_RUNS) && tries < CONFIRM_RUNS * 2; tries++) {
+		const open = () => times(olds).length < BUDGET_DECIDED_FROM || times(news).length < BUDGET_DECIDED_FROM || budgetPairs(ms(olds), ms(news), budgetMs).decided === 'unsure';
+		for (let tries = 0; open() && times(olds).length < BUDGET_MAX_RUNS && times(news).length < BUDGET_MAX_RUNS && tries < BUDGET_MAX_RUNS * 2; tries++) {
 			const again = await pair(speed, steps[i]!.step);
 			olds.push(again.o);
 			news.push(again.n);
@@ -605,45 +626,67 @@ export async function confirmBudget(controls: ControlTiming[], steps: readonly {
 // this many: five a side let a one-sided test reach the share of 0.05 that five candidates leave the first.
 const CONFIRMED = 5;
 const CONFIRM_RUNS = 5;
+// A candidate whose middle runs lie apart by more than the floor but whose five runs a side do not reach 0.05 on their own is
+// timed until it has this many a side. One stalled old run above every new run holds five a side at p = 0.075 however slow
+// the new page is, and one set of five old runs in seven holds one (2.9% of runs stall on a shared runner).
+const CONFIRM_MORE_RUNS = 10;
 const SLOWER = 'slower than the old';
 
 /**
  * A control slower on the new page stands only when its runs say so beyond chance, the route's candidates sharing one
  * significance (Holm), and only by more than the route's own old runs differ: a busy machine slows whichever run it happens to.
  */
-async function confirmSlower(controls: ControlTiming[], steps: readonly { step: Step }[], all: readonly Speed[], pair: (speed: Speed, step: Step) => Promise<{ o: Sample; n: Sample }>): Promise<void> {
+async function confirmSlower(controls: ControlTiming[], steps: readonly { step: Step }[], all: readonly Speed[], pair: Pair): Promise<void> {
 	const ms = (samples: readonly Sample[], kind: ControlTiming['kind']) => samples.flatMap((x) => (timeOf(kind, x) !== undefined ? [timeOf(kind, x)!] : []));
-	const spreads = controls.flatMap((c) => c.speeds.flatMap((t) => (ms(t.old, c.kind).length > 1 ? [Math.max(...ms(t.old, c.kind)) - Math.min(...ms(t.old, c.kind))] : []))).sort((a, b) => a - b);
-	const floor = spreads.length ? spreads[Math.min(spreads.length - 1, Math.floor(0.95 * spreads.length))]! : 0;
-	const candidates = controls.flatMap((c, i) => c.speeds.flatMap((t, at) => (t.problems.some((x) => x.startsWith(SLOWER)) ? [{ i, at, effect: (t.newMs ?? 0) - (t.oldMs ?? 0), oldMs: t.oldMs ?? 0 }] : [])));
-	const tested = candidates.filter((c) => c.effect > Math.max(SLACK_MS, c.oldMs * SLACK_RATIO, floor)).sort((a, b) => b.effect - a.effect);
+	// How far the old runs of each control lie apart at each speed, from the controls with enough runs to read it past a
+	// stalled one (oldReference): two runs, one of which a stall slowed, would otherwise set the floor for the whole route,
+	// and a spread at 4x CPU would hide a slowdown at desktop speed.
+	const floors = new Map(
+		all.map((speed) => {
+			const spreads = controls.flatMap((c) => c.speeds.flatMap((t) => (t.speed === speed.name && ms(t.old, c.kind).length >= ROBUST_RUNS ? [oldReference(ms(t.old, c.kind))!.spread] : []))).sort((a, b) => a - b);
+			return [speed.name, spreads.length ? spreads[Math.min(spreads.length - 1, Math.floor(0.95 * spreads.length))]! : 0];
+		}),
+	);
+	const floorAt = (speed: SpeedName) => floors.get(speed) ?? 0;
+	const candidates = controls.flatMap((c, i) => c.speeds.flatMap((t, at) => (t.problems.some((x) => x.startsWith(SLOWER)) ? [{ i, at, effect: (t.newMs ?? 0) - (t.oldMs ?? 0), oldMs: t.oldMs ?? 0, floor: floorAt(t.speed) }] : [])));
+	const tested = candidates.filter((c) => c.effect > Math.max(SLACK_MS, c.oldMs * SLACK_RATIO, c.floor)).sort((a, b) => b.effect - a.effect);
 	const runs: { olds: Sample[]; news: Sample[] }[] = [];
+	const floorOf = new Map<Samples, number>();
 	const sample = async (k: number): Promise<Samples> => {
 		const c = tested[k]!;
 		const t = controls[c.i]!.speeds[c.at]!;
 		const speed = all.find((x) => x.name === t.speed)!;
 		const kind = controls[c.i]!.kind;
-		const olds = [...t.old], news = [...t.new];
-		// A run with no visible result has no time, so runs go on until each side has five times (directory's "1" in run 41553969320 had two).
-		for (let tries = 0; (ms(olds, kind).length < CONFIRM_RUNS || ms(news, kind).length < CONFIRM_RUNS) && tries < CONFIRM_RUNS * 2; tries++) {
-			const again = await pair(speed, steps[c.i]!.step);
-			olds.push(again.o);
-			news.push(again.n);
-		}
+		// Judged on runs taken after it was picked, none of the runs that picked it: on identical pages the runs that made a
+		// control look slower lean that way, and testing them again counts the same chance twice.
+		const olds: Sample[] = [], news: Sample[] = [];
+		// A run with no visible result has no time, so runs go on until each side has enough times (directory's "1" in run 41553969320 had two).
+		const until = async (count: number) => {
+			for (let tries = 0; (ms(olds, kind).length < count || ms(news, kind).length < count) && tries < count * 2; tries++) {
+				const again = await pair(speed, steps[c.i]!.step);
+				olds.push(again.o);
+				news.push(again.n);
+			}
+		};
+		await until(CONFIRM_RUNS);
+		const apart = (o: readonly number[], n: readonly number[]) => o.length > 0 && n.length > 0 && median(n) - median(o) > Math.max(SLACK_MS, median(o) * SLACK_RATIO, c.floor);
+		if (apart(ms(olds, kind), ms(news, kind)) && mannWhitneyGreater(ms(olds, kind), ms(news, kind)) >= SIGNIFICANCE) await until(CONFIRM_MORE_RUNS);
 		runs[k] = { olds, news };
-		return { kind: 'answer', old: ms(olds, kind), next: ms(news, kind) };
+		const samples: Samples = { kind: 'answer', old: ms(olds, kind), next: ms(news, kind) };
+		floorOf.set(samples, c.floor);
+		return samples;
 	};
-	const verdicts = await judgeInTurn(tested.length, CONFIRMED, sample, (batch) => judgeTiming(batch, floor, (o, n) => n - o > Math.max(SLACK_MS, o * SLACK_RATIO, floor)));
+	const verdicts = await judgeInTurn(tested.length, CONFIRMED, sample, (batch) => judgeTiming(batch, 0, (o, n, samples) => n - o > Math.max(SLACK_MS, o * SLACK_RATIO, floorOf.get(samples) ?? 0)));
 	const stands = new Map<string, string>();
 	for (const [k, { judged: v, among }] of verdicts.entries()) {
-		if (v.stands) stands.set(`${tested[k]!.i}|${tested[k]!.at}`, `; runs again in turn: old ${ms(runs[k]!.olds, controls[tested[k]!.i]!.kind).map(msText).join(', ')}, new ${ms(runs[k]!.news, controls[tested[k]!.i]!.kind).map(msText).join(', ')} (p = ${v.p.toFixed(3)}, under the ${v.alpha.toFixed(4)} its rank among the ${among} judged with it needs; old runs differ by up to ${msText(floor)} here)`);
+		if (v.stands) stands.set(`${tested[k]!.i}|${tested[k]!.at}`, `; runs again in turn: old ${ms(runs[k]!.olds, controls[tested[k]!.i]!.kind).map(msText).join(', ')}, new ${ms(runs[k]!.news, controls[tested[k]!.i]!.kind).map(msText).join(', ')} (p = ${v.p.toFixed(3)}, under the ${v.alpha.toFixed(4)} its rank among the ${among} judged with it needs; old runs differ by up to ${msText(tested[k]!.floor)} here at this speed)`);
 	}
 	for (const c of candidates) {
 		const t = controls[c.i]!.speeds[c.at]!;
 		const k = tested.indexOf(c);
 		const note = stands.get(`${c.i}|${c.at}`);
 		const problems = note ? t.problems.map((x) => (x.startsWith(SLOWER) ? `${x}${note}` : x)) : t.problems.filter((x) => !x.startsWith(SLOWER));
-		const again = runs[k] ? { old: runs[k]!.olds, new: runs[k]!.news } : {};
+		const again = runs[k] ? { old: [...t.old, ...runs[k]!.olds], new: [...t.new, ...runs[k]!.news] } : {};
 		const speeds = [...controls[c.i]!.speeds];
 		speeds[c.at] = { ...t, ...again, problems, ok: problems.length === 0 };
 		controls[c.i] = { ...controls[c.i]!, speeds };

@@ -55,6 +55,11 @@ export function engineFailures(engine: Engine, found: readonly Failure[], chromi
 	return found.filter((f) => !chromium.some((c) => sameFinding(c, f))).map((f) => ({ ...f, engine: name, check: `in ${name}: ${f.check}` }));
 }
 
+/** The engines the behaviour stages run in besides Chromium: those `--behaviour-engine` names, or none with `--no-behaviour-engines` (which outranks the shard's settings that name them). */
+export function wantedEngines(values: readonly string[] | undefined, off: boolean | undefined): Engine[] {
+	return off ? [] : parseEngines(values ?? []);
+}
+
 /** The engines `--behaviour-engine` names, each once, in a fixed order; an unknown name is an error naming the choices. */
 export function parseEngines(values: readonly string[]): Engine[] {
 	for (const value of values) if (!ENGINES.includes(value as Engine)) throw new Error(`--behaviour-engine ${value}: the engine is ${ENGINES.join(' or ')} (Chromium always runs)`);

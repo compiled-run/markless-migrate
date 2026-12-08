@@ -154,7 +154,9 @@ jobs:
         name: Count the routes
         env:
           SPEC: ${{ inputs.priority == 'deploy' && 'priority:deploy' || env.TARGETS }}
-        run: node scripts/full-site-gate.ts size "$SPEC" >> "$GITHUB_OUTPUT"
+          # A run of some routes (the routes input) checks those, not the whole targets file: it is no full-site run.
+          ROUTES: ${{ inputs.priority != 'deploy' && inputs.routes || '' }}
+        run: node scripts/full-site-gate.ts size "$SPEC" "$ROUTES" >> "$GITHUB_OUTPUT"
       - name: Wait for a full-site slot
         if: steps.size.outputs.full == 'true'
         env:
@@ -352,7 +354,8 @@ jobs:
   # Joins the slices' surveys and template groups, then deals the routes into shards: the first wave first (dealWaves in
   # scripts/check-shards.ts), which needs the site's template groups the survey makes.
   survey:
-    needs: [plan, survey-slice]
+    # original: the dataset step below reads its id.
+    needs: [plan, original, survey-slice]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.survey-slice.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -396,6 +399,13 @@ jobs:
       # journeys are replayed in slices by others, and a last job joins them by journey index and checks the rest.
       # The first wave: one route of each template group, biggest first, packed into at most as many shards as run at once,
       # each estimated within FIRST_WAVE_SECONDS (src/check/ci-settings.ts), so the wave ends within the hour.
+      # A route the original's dataset holds is not sliced: a sliced check observes the original live.
+      - name: The routes the original's dataset holds
+        if: inputs.dataset == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ needs.original.outputs.id }}
+        run: node scripts/original-dataset.ts held --tag "original-$SITE-${ID:0:12}" --out "$RUNNER_TEMP/held.json"
       - id: split
         env:
           TIMEOUT: ${{ inputs.timeout }}
@@ -417,7 +427,7 @@ jobs:
           fi
           # shellcheck disable=SC2046
           # --fit is the Check step's timeout-minutes (320) in seconds: more shards than asked when the routes' times would not fit.
-          matrix=$(node scripts/check-shards.ts split "$RUNNER_TEMP/only/targets.json" "$SHARDS" shards $(for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/report-$d.json" ] || echo "$RUNNER_TEMP/earlier/report-$d.json"; done) --slice-over "$over" --fit 19200 ${waves[@]+"${waves[@]}"})
+          matrix=$(node scripts/check-shards.ts split "$RUNNER_TEMP/only/targets.json" "$SHARDS" shards $(for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/report-$d.json" ] || echo "$RUNNER_TEMP/earlier/report-$d.json"; done) --slice-over "$over" --fit 19200 ${waves[@]+"${waves[@]}"} $([ ! -f "$RUNNER_TEMP/held.json" ] || echo --held "$RUNNER_TEMP/held.json"))
           {
             echo "matrix=$matrix"
             echo "sliced=$(node -p "JSON.stringify(require('./shards/sliced.json').map((r) => r.shard))")"
@@ -476,7 +486,8 @@ jobs:
           id: ${{ needs.original.outputs.id }}
           token: ${{ github.token }}
       - name: Serve the old site
-        run: bash "deploy/$SITE/ci-serve.sh" old
+        # The old server writes the paths its build answers with a fixed output (build-facts.cjs), for --original-build.
+        run: MARKLESS_MIGRATE_BUILD_FACTS="$RUNNER_TEMP/original-build.json" NODE_OPTIONS="--require=$GITHUB_WORKSPACE/src/check/build-facts.cjs${NODE_OPTIONS:+ $NODE_OPTIONS}" bash "deploy/$SITE/ci-serve.sh" old
       - name: Serve the port
         env:
           GH_TOKEN: ${{ github.token }}
@@ -506,14 +517,13 @@ jobs:
           rm -rf old-joined
           # Entries written after this are what the shard recorded; the merge joins them with the restored ones.
           touch "$RUNNER_TEMP/old-placed" && sleep 1
-      # Results of earlier runs, by what each route ships: its served HTML and the code hash of every module it can run.
-      - name: Restore results from earlier runs
+      # This shard's routes' kept results, stage rows and run-level measurements from the reuse store, whichever ref wrote them (scripts/reuse-store.ts).
+      - name: Results of earlier runs, from the reuse store
         if: inputs.reuse != 'false'
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.APP }}/.migrate/reuse
-          key: check-reuse-${{ env.SITE }}-${{ github.run_id }}
-          restore-keys: check-reuse-${{ env.SITE }}-
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHARD: ${{ matrix.shard }}
+        run: node scripts/reuse-store.ts pull "$SITE" "$APP/.migrate/reuse" "$RUNNER_TEMP/shards/shard-$SHARD.json"
       # The original's dataset, by its id: the buckets of this shard's routes only.
       # A part of a sliced route reads what the parts before it wrote: the exploration, and for the joining part every slice.
       - name: The sliced route's earlier parts
@@ -563,6 +573,8 @@ jobs:
           # No dataset holding any of the shard's routes leaves none to read: every route is observed live.
           DATASET=""
           if [ -f "$RUNNER_TEMP/dataset/manifest.json" ]; then DATASET="--original $RUNNER_TEMP/dataset"; fi
+          # A journey that asked only for the build's fixed outputs is read from the dataset; with no facts, any request keeps it live.
+          if [ -n "$DATASET" ] && [ -f "$RUNNER_TEMP/original-build.json" ]; then DATASET="$DATASET --original-build $RUNNER_TEMP/original-build.json"; fi
           status=0
           # Template groups and layout owners are made over the whole site, so page load, visual, responsiveness and motion run on one page per group of the site, and each shared control on one route of it.
           # --busy-cpu: each representative's controls are also used with the runner's CPUs kept busy, in all three engines.
@@ -712,6 +724,10 @@ jobs:
     needs: [plan, original, survey, check, slice-finish]
     if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-24.04
+    # Writes the reuse store's release assets (scripts/reuse-store.ts).
+    permissions:
+      contents: write
+      actions: read
     outputs:
       missed: ${{ steps.missed.outputs.count }}
       record_shards: ${{ steps.missed.outputs.shards }}
@@ -785,12 +801,12 @@ jobs:
       - name: Join kept results
         if: inputs.reuse != 'false'
         run: node scripts/check-shards.ts keep shards reuse >> "$GITHUB_STEP_SUMMARY"
+      # Each route folder a shard changed goes back to the reuse store, what no check used in 30 days dropped from it first.
       - name: Keep results for later runs
         if: inputs.reuse != 'false'
-        uses: actions/cache/save@v4
-        with:
-          path: reuse
-          key: check-reuse-${{ env.SITE }}-${{ github.run_id }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/reuse-store.ts push "$SITE" reuse >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.artifacts }}check-merged

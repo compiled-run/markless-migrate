@@ -179,7 +179,10 @@ export const SERVED_LAYER_BYTES = 16_384;
 export const LAYER_FILL = '@@MM_LAYER_FILL@@';
 
 export function layerTable(layers: ReadonlyMap<string, readonly { readonly key: string; readonly markup: string; readonly shell: string; readonly fill: string; readonly declare?: readonly string[]; readonly imports?: readonly string[] }[]>): LayerTable {
-	const ids = new Map<string, number>();
+	// Each layer is named from its markup's hash, not from how many layers came before it on the site: a fix elsewhere then
+	// leaves this layer's file, and every page that imports it, byte for byte the same.
+	const ids = new Map<string, string>();
+	const taken = new Set<string>();
 	const files: { file: string; source: string }[] = [];
 	const served: { path: string; html: string }[] = [];
 	const layerOf = new Map([...layers.values()].flat().map((l) => [l.markup, l]));
@@ -187,7 +190,11 @@ export function layerTable(layers: ReadonlyMap<string, readonly { readonly key: 
 	const info = new Map<string, { key: string; bytes: number }>();
 	const nameOf = (markup: string) => {
 		if (!ids.has(markup)) {
-			const n = ids.size;
+			const full = createHash('sha256').update(markup).digest('hex');
+			let length = 10;
+			while (taken.has(full.slice(0, length))) length += 4;
+			const n = full.slice(0, length);
+			taken.add(n);
 			ids.set(markup, n);
 			const layer = layerOf.get(markup);
 			if (layer) info.set(`Layer${n}`, { key: layer.key, bytes: markup.length });

@@ -13,8 +13,8 @@
 // file> <out.json> [<check.txt>]` writes a shard's routes as the merge reads them, for the report so far (check-report.ts). The merged summary also tells the
 // original served, the old-side store's counts and the runner time of each part of the check.
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
-import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { copyFile, mkdir, readdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
+import { dirname, join, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { shareLayoutLater } from '../src/check/report-judge.ts';
 import { routeState } from '../src/check/route-state.ts';
@@ -24,6 +24,8 @@ interface Targets {
 	readonly endpoints?: string[];
 	readonly redirects?: string[];
 	readonly unchecked?: unknown[];
+	/** Routes the reuse audit checks in full and compares with their kept result (check-select.ts). */
+	readonly audit?: string[];
 }
 
 interface ReportRoute {
@@ -67,7 +69,8 @@ export function split(targets: Targets, wanted: number, costs?: ReadonlyMap<stri
 	(targets.endpoints ?? []).forEach((r, i) => shards[i % n]!.endpoints.push(r));
 	(targets.redirects ?? []).forEach((r, i) => shards[i % n]!.redirects.push(r));
 	shards[0]!.unchecked.push(...(targets.unchecked ?? []));
-	return shards;
+	const audit = targets.audit ? new Set(targets.audit) : undefined;
+	return audit ? shards.map((s) => ({ ...s, audit: s.routes.filter((r) => audit.has(r)) })) : shards;
 }
 
 /** A template group of the site, as check groups pages (src/check/templates.ts): its representative and every member. */
@@ -339,8 +342,12 @@ export interface SlicedRoute {
 // A route whose estimate comes this close to its timeout is sliced too: one that took 7005 s of 7200 finishes on one runner and stops on a slower one.
 const SLICE_MARGIN = 0.75;
 
-export function sliceLong(targets: Targets, estimates: ReadonlyMap<string, number>, overMs: number): { kept: Targets; sliced: SlicedRoute[] } {
-	const long = targets.routes.filter((r) => (estimates.get(r) ?? 0) > overMs * SLICE_MARGIN);
+/**
+ * The routes an earlier run timed past three quarters of `overMs`, each checked in parts. A route the original's dataset holds
+ * (`held`) is not: a sliced check observes the original live, so slicing would spend on it the very work the dataset spares.
+ */
+export function sliceLong(targets: Targets, estimates: ReadonlyMap<string, number>, overMs: number, held: ReadonlySet<string> = new Set()): { kept: Targets; sliced: SlicedRoute[] } {
+	const long = targets.routes.filter((r) => !held.has(r) && (estimates.get(r) ?? 0) > overMs * SLICE_MARGIN);
 	const sliced = long.map((route, k) => ({ shard: SLICED_SHARD + k + 1, route, slices: Math.min(MAX_SLICES, Math.max(2, Math.ceil(estimates.get(route)! / overMs))) }));
 	return { kept: { ...targets, routes: targets.routes.filter((r) => !long.includes(r)) }, sliced };
 }
@@ -568,22 +575,35 @@ export function summary(routes: readonly ReportRoute[], data?: Datasets, profile
 	].join('\n');
 }
 
-/** Copies every kept result under `from` (in a `.migrate/reuse` folder) into `to`, except those checked over `days` days before `now`. */
-export async function joinKept(from: string, to: string, now: Date, days = 30): Promise<number> {
+/**
+ * Joins every shard's `check --reuse` folder under `from` (each a `.migrate/reuse`) into `to`: each route's folder file by
+ * file, the newest copy of a file where shards kept it twice, with its time kept (scripts/reuse-store.ts prunes by it), and
+ * what each shard fetched from the store, so the store is sent only what the run changed.
+ */
+export async function joinKept(from: string, to: string): Promise<number> {
 	await mkdir(to, { recursive: true });
-	// An entry several folders keep (a shard recorded it again) is the one recorded last.
 	const newest = new Map<string, { path: string; at: number }>();
+	const pulled: Record<string, Record<string, number>> = {};
 	for (const entry of await readdir(from, { recursive: true, withFileTypes: true })) {
-		const dir = entry.parentPath;
-		if (!entry.isFile() || !entry.name.endsWith('.json') || !/(^|\/)\.migrate\/reuse$/.test(dir)) continue;
-		const path = join(dir, entry.name);
-		const { checkedAt } = JSON.parse(await readFile(path, 'utf8')) as { checkedAt?: string };
-		const at = checkedAt ? Date.parse(checkedAt) : NaN;
-		if (!(now.getTime() - at <= days * 86_400_000)) continue;
-		if ((newest.get(entry.name)?.at ?? -Infinity) < at) newest.set(entry.name, { path, at });
+		if (!entry.isFile()) continue;
+		const path = join(entry.parentPath, entry.name);
+		const at = path.split(`${sep}.migrate${sep}reuse${sep}`);
+		if (at.length !== 2) continue;
+		if (at[1] === '.pulled.json') {
+			for (const [id, files] of Object.entries(JSON.parse(await readFile(path, 'utf8')) as Record<string, Record<string, number>>)) pulled[id] ??= files;
+			continue;
+		}
+		const mtime = (await stat(path)).mtimeMs;
+		if ((newest.get(at[1]!)?.at ?? -Infinity) < mtime) newest.set(at[1]!, { path, at: mtime });
 	}
-	for (const [name, { path }] of newest) await copyFile(path, join(to, name));
-	return newest.size;
+	for (const [rel, { path, at }] of newest) {
+		const dest = join(to, rel);
+		await mkdir(dirname(dest), { recursive: true });
+		await copyFile(path, dest);
+		await utimes(dest, new Date(at), new Date(at));
+	}
+	await writeFile(join(to, '.pulled.json'), JSON.stringify(pulled));
+	return new Set([...newest.keys()].map((rel) => rel.split(sep)[0])).size;
 }
 
 async function main(): Promise<void> {
@@ -603,7 +623,9 @@ async function main(): Promise<void> {
 		const budget = waveAt > 0 ? Number(process.argv[waveAt + 1]) : undefined;
 		const firstShards = firstAt > 0 ? Number(process.argv[firstAt + 1]) : undefined;
 		if (groupsAt > 0 && !(budget! > 0 && Number.isInteger(firstShards) && firstShards! > 0)) throw new Error('split: --groups takes --first-wave <seconds a first-wave shard may take> and --first-shards <shards in the first wave>');
-		const flags = new Set([at, at + 1, fitAt, fitAt + 1, groupsAt, groupsAt + 1, waveAt, waveAt + 1, firstAt, firstAt + 1, onlyAt].filter((i) => i > 0));
+		const heldAt = process.argv.indexOf('--held');
+		const held = new Set(heldAt > 0 ? (JSON.parse(await readFile(process.argv[heldAt + 1]!, 'utf8')) as { routes: string[] }).routes : []);
+		const flags = new Set([at, at + 1, fitAt, fitAt + 1, groupsAt, groupsAt + 1, waveAt, waveAt + 1, firstAt, firstAt + 1, onlyAt, heldAt, heldAt + 1].filter((i) => i > 0));
 		const files = process.argv.slice(6).filter((_, i) => !flags.has(i + 6));
 		const earlier = (await Promise.all(files.map((f) => readReport(f).then((r) => r.routes ?? [], () => [] as ReportRoute[])))).filter((r) => r.length);
 		const costs = earlier.length ? costsOf(...earlier) : undefined;
@@ -611,7 +633,7 @@ async function main(): Promise<void> {
 		const seen = new Set<string>();
 		const newest = earlier.flat().filter((r) => !seen.has(r.route) && seen.add(r.route));
 		const targets = JSON.parse(await readFile(a, 'utf8')) as Targets;
-		const { kept, sliced } = over ? sliceLong(targets, estimatesOf(newest), over * 1000) : { kept: targets, sliced: [] };
+		const { kept, sliced } = over ? sliceLong(targets, estimatesOf(newest), over * 1000, held) : { kept: targets, sliced: [] };
 		const fitMs = fit ? fit * 1000 * FIT_SHARE : undefined;
 		let shards: Targets[];
 		let waves: Waves = { first: [], order: [...kept.routes], budgetSeconds: 0, groups: 0 };
@@ -738,7 +760,7 @@ async function main(): Promise<void> {
 		return;
 	}
 	if (command === 'keep' && a && b) {
-		console.log(`${await joinKept(a, b, new Date())} kept results`);
+		console.log(`${await joinKept(a, b)} routes kept`);
 		return;
 	}
 	if (command === 'representatives' && a && b && c) {
@@ -751,7 +773,7 @@ async function main(): Promise<void> {
 		console.log(`${chosen.size} representatives of ${targets.routes.length} pages`);
 		return;
 	}
-	console.error('usage: check-shards.ts split <targets.json> <n> <dir> [<earlier report.json>, newest run first...] [--slice-over <seconds>] | times <.migrate dir> <out.json> | merge <reports dir> <out dir> [<shard files dir>] [--original <originalId>] | representatives <targets.json> <old origin> <out.json> | combine <out dir> --part <targets.json> <reports dir>... [--part ...] | keep <shards dir> <out dir> | gate <merged dir> | join-old <dir> <out dir> | uploaded <shards dir> | survey-join <site targets.json> <out.json> <slice survey.json>...');
+	console.error('usage: check-shards.ts split <targets.json> <n> <dir> [<earlier report.json>, newest run first...] [--slice-over <seconds>] [--held <routes.json>] | times <.migrate dir> <out.json> | merge <reports dir> <out dir> [<shard files dir>] [--original <originalId>] | representatives <targets.json> <old origin> <out.json> | combine <out dir> --part <targets.json> <reports dir>... [--part ...] | keep <shards dir> <out dir> | gate <merged dir> | join-old <dir> <out dir> | uploaded <shards dir> | survey-join <site targets.json> <out.json> <slice survey.json>...');
 	process.exit(2);
 }
 
