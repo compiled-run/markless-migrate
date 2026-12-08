@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { randomUUID } from 'node:crypto';
 import { convert, convertFailed, summarizeConvert } from './convert/index.ts';
 import { readOverrides, rulesOff } from './overrides.ts';
 import { EMBEDS_DIR, EMBEDS_FILE, readEmbeds } from './embed/file.ts';
@@ -58,8 +59,10 @@ import { runRoutes, summarizeRun } from './run/loop.ts';
 import { acceptedLabel } from './check/automatic.ts';
 import { readCoverage, readInventory, readResults, recordResults, STATE_DIR, status, summarizeStatus } from './status.ts';
 import { changedSince, git, gitHead, selectChanged } from './check/changed.ts';
-import { stageCode } from './check/stage-code.ts';
-import { keepChecked, keepFinishedRoute, readClosures, selectReusable, shipVersions, type ReuseSelection } from './check/ship-key.ts';
+import { CHECK_OPTIONS, optionsKey, TIMING_FLAGS } from './check/check-args.ts';
+import { runStageCode, stageCode } from './check/stage-code.ts';
+import { AUDIT_SHARE, auditLines, auditPick, type AuditDifference, type AuditReport } from './check/reuse-audit.ts';
+import { keepChecked, keepFinishedRoute, readClosures, type Closures, selectReusable, shipVersions, type ReuseSelection } from './check/ship-key.ts';
 import { VERSION } from './version.ts';
 import { buildAssets, nitroSnippet, notServedBy, pageAssets, vercelConfig } from './switch/deploy.ts';
 import { startProxy } from './switch/proxy.ts';
@@ -620,55 +623,6 @@ function behaviourEngines(values: readonly string[] | undefined, off: boolean | 
 	}
 }
 
-const TIMING_FLAGS = {
-	'no-responsiveness': { type: 'boolean' },
-	'interaction-budget': { type: 'string' },
-	'cpu-throttle': { type: 'string' },
-	'network-latency': { type: 'string' },
-	'interaction-controls': { type: 'string' },
-	'no-motion': { type: 'boolean' },
-	'no-embeds': { type: 'boolean' },
-	'no-probes': { type: 'boolean' },
-	'no-control-parity': { type: 'boolean' },
-	'control-webkit': { type: 'boolean' },
-	'busy-cpu': { type: 'boolean' },
-	'behaviour-engine': { type: 'string', multiple: true },
-	'no-behaviour-engines': { type: 'boolean' },
-	'no-behaviours': { type: 'boolean' },
-	'no-media': { type: 'boolean' },
-	'no-shortcuts': { type: 'boolean' },
-	'no-long-press': { type: 'boolean' },
-	'no-reentry': { type: 'boolean' },
-	'no-layer-drag': { type: 'boolean' },
-	'no-touch': { type: 'boolean' },
-	touch: { type: 'string' },
-	'no-navigation': { type: 'boolean' },
-	'no-load': { type: 'boolean' },
-	'load-runs': { type: 'string' },
-	'load-cpu': { type: 'string' },
-	'psi-key': { type: 'string' },
-	'psi-runs': { type: 'string' },
-	'no-psi': { type: 'boolean' },
-	'slow-network': { type: 'string', multiple: true },
-	'slow-network-browser': { type: 'string', multiple: true },
-	'slow-network-runs': { type: 'string' },
-	'slow-network-control': { type: 'string' },
-	'slow-network-concurrency': { type: 'string' },
-	'no-slow-network': { type: 'boolean' },
-	'no-nav-timing': { type: 'boolean' },
-	'nav-timing-runs': { type: 'string' },
-	'nav-timing-layouts': { type: 'string' },
-	'nav-timing-cell': { type: 'string', multiple: true },
-	'nav-timing-cells': { type: 'string' },
-	'no-waste': { type: 'boolean' },
-	'waste-profile': { type: 'string' },
-	'js-budget': { type: 'string' },
-	'waste-maps': { type: 'string' },
-	reference: { type: 'string', multiple: true },
-	'nav-entries': { type: 'string' },
-	'nav-destinations': { type: 'string' },
-} as const;
-
 function navigationOptions(values: { 'no-navigation'?: boolean; 'nav-entries'?: string; 'nav-destinations'?: string }, routes: readonly string[] | undefined): CheckOptions['navigation'] {
 	if (values['no-navigation']) return undefined;
 	const count = (flag: 'nav-entries' | 'nav-destinations') => {
@@ -1182,60 +1136,7 @@ async function main(argv: string[]): Promise<number> {
 			return planCommand(rest, cwd, out, fail);
 		case 'check': {
 			if (rest[0] === 'judge') return judgeCheck(rest.slice(1), cwd);
-			const { values } = parseArgs({
-				args: rest,
-				options: {
-					observations: { type: 'string' },
-					original: { type: 'string' },
-					'original-build': { type: 'string' },
-					old: { type: 'string' },
-					new: { type: 'string' },
-					route: { type: 'string', multiple: true },
-					json: { type: 'boolean' },
-					open: { type: 'boolean' },
-					source: { type: 'string' },
-					'old-hash-routes': { type: 'boolean' },
-					data: { type: 'string' },
-					'live-window': { type: 'string' },
-					staging: { type: 'boolean' },
-					block: { type: 'string', multiple: true },
-					allow: { type: 'string', multiple: true },
-					'no-freeze': { type: 'boolean' },
-					'server-clock': { type: 'boolean' },
-					time: { type: 'string' },
-					seed: { type: 'string' },
-					timezone: { type: 'string' },
-					locale: { type: 'string' },
-					auth: { type: 'string' },
-					header: { type: 'string', multiple: true },
-					cookie: { type: 'string', multiple: true },
-					'user-agent': { type: 'string' },
-					all: { type: 'boolean' },
-					'allow-unchecked': { type: 'boolean' },
-					changed: { type: 'boolean' },
-					reuse: { type: 'string' },
-					closures: { type: 'string' },
-					concurrency: { type: 'string' },
-					'new-source': { type: 'string' },
-					'journey-budget': { type: 'string' },
-					'max-journeys': { type: 'string' },
-					'journey-depth': { type: 'string' },
-					timeout: { type: 'string' },
-					only: { type: 'string' },
-					'every-dimension': { type: 'boolean' },
-					'no-cache': { type: 'boolean' },
-					resume: { type: 'boolean' },
-					targets: { type: 'string' },
-					'write-targets': { type: 'string' },
-					'site-targets': { type: 'string' },
-					'layout-survey': { type: 'string' },
-					'write-layout-survey': { type: 'string' },
-					slices: { type: 'string' },
-					'slice-dir': { type: 'string' },
-					slice: { type: 'string' },
-					...TIMING_FLAGS,
-				},
-			});
+			const { values } = parseArgs({ args: rest, options: CHECK_OPTIONS });
 			const deadline = timeoutOption(values.timeout);
 			if (!values.old || !values.new) fail('check needs --old <origin> and --new <origin>');
 			const slicing = sliceOptions(values.slices, values['slice-dir'], values.slice, cwd);
@@ -1265,6 +1166,7 @@ async function main(argv: string[]): Promise<number> {
 			const planned = inventory ? plannedRoutes(inventory) : undefined;
 			if (coverageOnly && !planned?.length) fail('check --only coverage needs .migrate/inventory.json with the old site\'s routes: run plan first');
 			let routes = coverageOnly ? [] : values.route?.length ? values.route : planned;
+			let auditNamed: string[] | undefined;
 			let targets: { endpoints: string[]; unchecked: CheckOptions['unchecked']; redirects: string[] } | undefined;
 			if (values.all && !coverageOnly) {
 				if (!inventory) fail('check --all needs .migrate/inventory.json: run plan first');
@@ -1280,22 +1182,38 @@ async function main(argv: string[]): Promise<number> {
 			}
 			if (values.targets) {
 				if (values.all || values.route?.length) fail('--targets names the routes itself: leave out --all and --route');
-				const file = JSON.parse(await readFile(resolve(values.targets), 'utf8')) as { routes: string[]; endpoints?: string[]; redirects?: string[]; unchecked?: CheckOptions['unchecked'] };
+				const file = JSON.parse(await readFile(resolve(values.targets), 'utf8')) as { routes: string[]; endpoints?: string[]; redirects?: string[]; unchecked?: CheckOptions['unchecked']; audit?: string[] };
 				routes = file.routes;
+				auditNamed = file.audit;
 				targets = { endpoints: file.endpoints ?? [], redirects: file.redirects ?? [], unchecked: file.unchecked ?? [] };
 			}
 			if (!coverageOnly && !routes?.length && !targets?.endpoints.length) fail('no routes: pass --route <path> or run plan first');
 			const partial = !coverageOnly && Boolean(values.route?.length || values.targets || values.changed || loadOnly || embedsOnly);
 			let reuse: ReuseSelection | undefined;
+			let reuseClosures: Closures | undefined;
+			let audit: { seed: string; whole: Map<string, RouteResult>; stages: Set<string> } | undefined;
 			if (values.reuse) {
 				if (auth || loadOnly || embedsOnly || probesOnly || drawingOnly || coverageOnly) fail('--reuse keeps whole anonymous checks: leave out --auth and --only');
-				const versions = await shipVersions(cwd);
+				// What the route is checked with counts too: a result checked without --busy-cpu is not one checked with it.
+				const shipped = await shipVersions(cwd);
+				const versions = shipped && { ...shipped, options: optionsKey(rest) };
 				const closuresFile = resolve(values.closures ?? join(cwd, '.vercel/output/.markless/static/interaction-closures.json'));
 				const closures = await readFile(closuresFile, 'utf8').then(readClosures, () => undefined);
+				reuseClosures = closures;
 				if (!versions) out('--reuse: nothing reused, the port names no Markless packages.\n');
 				else if (!closures) out(`--reuse: nothing reused, no closures at ${closuresFile}.\n`);
 				else {
-					reuse = await selectReusable({ routes: routes ?? [], newOrigin: values.new, oldOrigin: values.old, ...(bypass.headers ? { headers: bypass.headers } : {}), closures, versions, dir: resolve(values.reuse) });
+					const selected = await selectReusable({ routes: routes ?? [], newOrigin: values.new, oldOrigin: values.old, ...(bypass.headers ? { headers: bypass.headers } : {}), closures, versions, dir: resolve(values.reuse) });
+					// The audit: a seeded share of the routes reused whole (and every one the selection that sent them here named) is
+					// checked in full and compared with its kept result; a seeded share of the rest is checked again with no stage row.
+					// A shard (--targets) is one part of a run: it picks with the run's seed, route by route, so the run audits its share
+					// in all and not one route in every shard; and the routes the pipeline's selection named are the run's whole-route picks.
+					const part = Boolean(values.targets);
+					const seed = values['audit-seed'] ?? (part ? process.env.GITHUB_RUN_ID : undefined) ?? randomUUID().slice(0, 8);
+					const named = new Set(auditNamed ?? []);
+					const whole = new Set(auditNamed ? selected.reused.map((r) => r.route).filter((r) => named.has(r)) : auditPick(selected.reused.map((r) => r.route), AUDIT_SHARE, seed, part));
+					reuse = { ...selected, reused: selected.reused.filter((r) => !whole.has(r.route)), check: [...selected.check, ...[...whole].filter((r) => !selected.check.includes(r))] };
+					audit = { seed, whole: new Map(selected.reused.filter((r) => whole.has(r.route)).map((r) => [r.route, r])), stages: new Set(auditPick(selected.check.filter((r) => selected.served.has(r)), AUDIT_SHARE, seed, part)) };
 					routes = reuse.check;
 					const why = new Map<string, number>();
 					for (const reason of reuse.unkeyed.values()) why.set(reason.replace(/^\S+ /, ''), (why.get(reason.replace(/^\S+ /, '')) ?? 0) + 1);
@@ -1336,9 +1254,12 @@ async function main(argv: string[]): Promise<number> {
 			if (values['original-build'] && !original) fail('--original-build reads with --original');
 			const originalBuild = values['original-build'] ? await readFile(resolve(values['original-build']), 'utf8').then((text) => buildFacts(JSON.parse(text)), (error: Error) => fail(`--original-build: ${error.message}`)) : undefined;
 			const reuseDir = values.reuse ? resolve(values.reuse) : undefined;
+			const auditChecked: string[] = [];
+			const auditDiffering: AuditDifference[] = [];
+			const auditNoise: AuditDifference[] = [];
 			const stages = reuse && reuseDir ? await stageCode() : undefined;
 			if (stages?.unreadable) out(`--reuse: no stage row reused, the stages' code could not be read: ${stages.unreadable}.\n`);
-			const stageReuse = reuse && reuseDir && stages && !stages.unreadable ? { dir: join(reuseDir, 'stages'), code: stages.stages, served: reuse.served } : undefined;
+			const stageReuse = reuse && reuseDir && stages && !stages.unreadable ? { dir: reuseDir, code: stages.stages, served: reuse.served, modules: reuse.modules, ...(reuseClosures ? { closures: reuseClosures } : {}) } : undefined;
 			const keptAt = new Date().toISOString();
 			const missed = new Set<string>();
 			let report = await runCheck({
@@ -1346,6 +1267,8 @@ async function main(argv: string[]): Promise<number> {
 				...(reuse && reuseDir ? { resumed: reuse.resumed, onRoute: (r: RouteResult) => keepFinishedRoute(reuseDir, r, reuse!.keys, keptAt, { newOrigin: values.new!, ...(bypass.headers ? { headers: bypass.headers } : {}) }) } : {}),
 				...(original ? { original, ...(originalBuild ? { originalBuild } : {}), onDatasetMiss: (route: string) => void missed.add(route) } : {}),
 				...(stageReuse ? { stageReuse } : {}),
+				...(stageReuse ? { runStageReuse: { dir: reuseDir!, code: await runStageCode(), served: stageReuse.served } } : {}),
+				...(audit ? { audit: { ...audit, checked: (route: string, confirmed?: AuditDifference, noise?: AuditDifference) => void (auditChecked.push(route), confirmed && auditDiffering.push(confirmed), noise && auditNoise.push(noise)) } } : {}),
 				oldOrigin: values.old,
 				newOrigin: values.new,
 				routes: routes ?? [],
@@ -1404,6 +1327,11 @@ async function main(argv: string[]): Promise<number> {
 				const kept = await keepChecked(resolve(values.reuse!), report.routes, reuse.keys, report.startedAt, { newOrigin: values.new, ...(bypass.headers ? { headers: bypass.headers } : {}) });
 				out(`--reuse: kept ${kept} result${kept === 1 ? '' : 's'} for later runs.\n`);
 				report = { ...report, ok: report.ok && reuse.reused.every((r) => r.ok), routes: [...report.routes, ...reuse.reused] };
+				if (audit) {
+					const audited: AuditReport = { seed: audit.seed, share: AUDIT_SHARE, checked: auditChecked.sort(), differing: auditDiffering, noise: auditNoise };
+					report = { ...report, audit: audited, ok: report.ok && !auditDiffering.length };
+					out(auditLines(audited));
+				}
 				await observations.event({ kind: 'reused', routes: reuse.reused });
 			}
 			await recordResults(cwd, report, commit ? { commit } : {});
@@ -1422,6 +1350,10 @@ async function main(argv: string[]): Promise<number> {
 				return 1;
 			}
 			if (report.ok) return 0;
+			if (report.audit?.differing.length) {
+				err(`markless-migrate: the reuse audit found ${report.audit.differing.length} route${report.audit.differing.length === 1 ? '' : 's'} whose two full checks agree with each other and differ from what was reused (${report.audit.differing.map((d) => d.route).join(', ')}); run again with --audit-seed ${report.audit.seed} to repeat it.\n`);
+				return 7;
+			}
 			const red = report.routes.some((r) => !r.ok && !r.infrastructure) || (report.logins ?? []).some((l) => !l.ok) || Boolean(report.coverage?.missing.length) || Boolean(report.coverage?.servedByOld?.length);
 			if (report.partial && !red && report.routes.every((r) => r.ok)) {
 				err(`markless-migrate: every route this run checked is green, but it was a partial run (${report.partial.total === null ? `${report.partial.checked} routes, no plan` : `${report.partial.checked} of ${report.partial.total} routes`}): not an overall green. Run check without --route to check every route.\n`);

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { keepChecked, keepFinishedRoute, readClosures, readReusable, referencedFiles, routeFile, routeFiles, selectReusable, shipKey, writeReusable } from '../src/check/ship-key.ts';
+import { keepChecked, keepFinishedRoute, readClosures, readReusable, referencedFiles, routeFile, routeFiles, routeHtml, selectReusable, shipKey, writeReusable } from '../src/check/ship-key.ts';
 import type { RouteResult } from '../src/check/types.ts';
 
 const page = (file: string, chunk: string, text = 'Hello') =>
@@ -37,6 +38,14 @@ test('the packs a route names are part of what it serves: a renamed pack is othe
 	const two = shipKey('/a', page('pages/a.tsrx', 'BBBBBBBB'), closures(base), versions);
 	assert.ok(one.key);
 	assert.notEqual(two.key, one.key);
+});
+
+test("a route's HTML counts byte for byte, but for the import map's entries for other routes' code and the name of the router's link table", () => {
+	const route = { modules: new Map(), files: ['/build/chunk-mine.js'] };
+	const html = (other: string, links: string, text = 'Hi') => `<!doctype html><html><head><script type="importmap">{"imports":{"@m/a":"/build/chunk-mine.js","@m/b":"/build/chunk-${other}.js"}}</script><link rel="modulepreload" href="/_markless/links/${links}.js"><script type="module">import b from"/_markless/links/${links}.js";b()</script></head><body><p>${text}</p></body></html>`;
+	assert.equal(routeHtml(html('o1', 'l1'), route), routeHtml(html('o2', 'l2'), route));
+	assert.notEqual(routeHtml(html('o1', 'l1'), route), routeHtml(html('o1', 'l1', 'Hello'), route));
+	assert.notEqual(routeHtml(html('o1', 'l1'), route), routeHtml(html('o1', 'l1').replace('chunk-mine', 'chunk-mine2'), route), "the route's own code");
 });
 
 test("the files a route can load are read from the parsed HTML and the build's manifest, never from the HTML's text", () => {
@@ -75,10 +84,10 @@ const result = (extra: Partial<RouteResult> = {}): RouteResult => ({ route: '/a'
 test('a kept result is read back marked reused, with the key and when it was checked', async () => {
 	const dir = await mkdtemp(join(tmpdir(), 'ship-'));
 	await writeReusable(dir, 'k1', result(), '2026-10-28T00:00:00.000Z');
-	const back = await readReusable(dir, 'k1');
+	const back = await readReusable(dir, '/a', 'k1');
 	assert.equal(back?.route, '/a');
 	assert.deepEqual(back?.reused, { key: 'k1', checkedAt: '2026-10-28T00:00:00.000Z' });
-	assert.equal(await readReusable(dir, 'k2'), undefined);
+	assert.equal(await readReusable(dir, '/a', 'k2'), undefined);
 });
 
 test('a result that compared nothing (unreachable, a bot wall, one dimension only) is never kept', async () => {
@@ -183,6 +192,13 @@ test('a stylesheet, a script outside the packs, the old page or a response the p
 		assert.equal((await select()).reused.length, 0, 'a response the page loaded changed');
 		await keep(['2x browser GET {self}/api/item/{id}']);
 		assert.equal((await select()).reused.length, 0, 'a request that cannot be fetched again as it was is never taken as unchanged');
+		// What the server answered a GET the page sent after it loaded (a search a click asks for), as the browser read it.
+		const answer = (body: string) => `200 ${createHash('sha256').update(body).digest('base64url')}`;
+		files['/api/search?q=a'] = '["a1"]';
+		await keepChecked(dir, [result({ network: { old: [], new: [], server: { old: false, new: false } }, answered: { '/api/search?q=a': answer('["a1"]') } })], (await select()).keys, '2026-10-28T00:00:00.000Z', { newOrigin });
+		assert.equal((await select()).reused.length, 1);
+		files['/api/search?q=a'] = '["a1","a2"]';
+		assert.equal((await select()).reused.length, 0, 'a server answer the page read after it loaded changed');
 	} finally {
 		for (const s of servers) s.close();
 	}
