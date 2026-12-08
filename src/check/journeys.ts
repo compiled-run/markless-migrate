@@ -2040,6 +2040,11 @@ export interface ExploreOptions {
 	readonly owner?: (signature: string) => string | undefined;
 	/** Paths the new app serves in this run (the rest the front door sends to the old app): a stored mode is followed to one of them. */
 	readonly serves?: (path: string) => boolean;
+	/**
+	 * Each journey exploring tries, taken back from an earlier part of the check when it finished there, else tried and kept
+	 * (continuation.ts): a route stopped at its time limit part way through exploring goes on from the journeys it had tried.
+	 */
+	readonly remember?: <T>(name: string, inputs: unknown, work: () => Promise<T>) => Promise<T>;
 }
 
 /** One interactive element of the OLD page and how check used it. */
@@ -2224,7 +2229,7 @@ const stores = (r: StepResult) => Boolean(r.wrote || r.storage?.length || r.stat
 export async function explore(browser: Browser, env: SideEnv, route: string, viewport: Viewport, options: ExploreOptions = {}): Promise<Exploration> {
 	const origin = env.origin;
 	const host = new URL(origin).origin;
-	const started = Date.now();
+	let started = Date.now();
 	let budget = options.budgetMs ?? DEFAULT_JOURNEY_BUDGET_MS * TIME_CAP_FACTOR;
 	let cap = options.maxJourneys ?? Math.round(DEFAULT_JOURNEY_BUDGET_MS / NOMINAL_JOURNEY_MS);
 	let timedOut = false;
@@ -2499,7 +2504,20 @@ export async function explore(browser: Browser, env: SideEnv, route: string, vie
 		}
 	}
 
-	const runItem = (item: Item) => inSession(() => runItemOnce(item));
+	// A journey tried in an earlier part of the check is taken back as it ran there, with what it tells exploring next: the
+	// controls it revealed, the widgets it opened and the sequences it calls for (those refer to this item's control again).
+	// Exploring's clock is put back to at least where it stood when that journey finished, so its time cap counts that time.
+	const runItem = async (item: Item): Promise<Ran> => {
+		if (!options.remember) return inSession(() => runItemOnce(item));
+		const inputs = { journey: item.journey, depth: item.depth, expand: item.expand, discover: item.discover ?? false, batch: item.batch?.length ?? 0 };
+		const kept = await options.remember('exploring the original: one journey', inputs, async () => {
+			const r = await inSession(() => runItemOnce(item));
+			return { ...r, item: { journey: r.item.journey }, sequences: r.sequences.map(({ of: _, ...s }) => s), at: Date.now() - started };
+		});
+		started = Math.min(started, Date.now() - kept.at);
+		const { at: _, ...ran } = kept;
+		return { ...ran, item: { ...item, journey: kept.item.journey }, sequences: kept.sequences.map((s) => ({ ...s, of: item.element })) };
+	};
 	const runItemOnce = async (item: Item) => {
 		const session = await openSession(browser, env, route, viewport);
 		try {
@@ -2592,7 +2610,7 @@ export async function explore(browser: Browser, env: SideEnv, route: string, vie
 		}
 	};
 
-	type Ran = Awaited<ReturnType<typeof runItem>>;
+	type Ran = Awaited<ReturnType<typeof runItemOnce>>;
 	let sequencesSkipped = 0;
 	const applySequence = (item: Item, r: Ran | undefined): void => {
 		if (!r) {
@@ -2770,9 +2788,16 @@ const SURVEY_READS = 4;
 /** Step results of every journey in one run, in journey order. */
 export type Run = readonly (readonly StepResult[])[];
 
-export async function replayAll(browser: Browser, env: SideEnv, route: string, viewport: Viewport, journeys: readonly Journey[]): Promise<Run> {
-	return pool(journeys, CONCURRENCY, (journey) => replay(browser, env, route, viewport, journey));
+/**
+ * Every journey replayed, CONCURRENCY at once. `keep` takes each journey's replay back from an earlier part of the check, or
+ * keeps it as it finishes (continuation.ts), inside the same pool, so a route that continues replays as many at once.
+ */
+export async function replayAll(browser: Browser, env: SideEnv, route: string, viewport: Viewport, journeys: readonly Journey[], keep?: KeepReplay): Promise<Run> {
+	return pool(journeys, CONCURRENCY, (journey) => (keep ? keep(journey, () => replay(browser, env, route, viewport, journey)) : replay(browser, env, route, viewport, journey)));
 }
+
+/** Takes one journey's replay back from an earlier part of a check, or replays it and keeps it. */
+export type KeepReplay = (journey: Journey, replayed: () => Promise<StepResult[]>) => Promise<StepResult[]>;
 
 /** What each unswitched page a NEW journey reached logs to the console on a plain load from the old app: those errors are that page's own, not the port's. */
 export async function doorPageErrors(browser: Browser, old: SideEnv, viewport: Viewport, next: Run): Promise<Map<string, readonly string[]>> {

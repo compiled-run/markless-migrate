@@ -15,6 +15,7 @@ import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { CONTINUES, latestParts } from '../src/check/continuation.ts';
 import { shareLayoutLater } from '../src/check/report-judge.ts';
 import { cause, readReport, state, unfinished, type Waves } from './check-shards.ts';
 
@@ -36,6 +37,7 @@ export interface Route {
 	readonly failures?: readonly { readonly dimension: string; readonly check: string; readonly actual?: string; readonly accepted?: unknown }[];
 	readonly sharedLater?: unknown;
 	readonly coverage?: { readonly elements?: readonly { readonly shared?: string }[] };
+	readonly continued?: { readonly parts: readonly { readonly seconds: number }[] };
 }
 
 export type ShardState = 'waiting' | 'running' | 'ended';
@@ -52,6 +54,8 @@ export interface Uploaded {
 	readonly jobs: ReadonlyMap<number, { readonly state: ShardState; readonly conclusion?: string }>;
 	/** The run ended (finished, cancelled or timed out): a route with no verdict now never gets one. */
 	readonly ended: boolean;
+	/** check-continued: each route a shard stopped at its limit, continued in a later shard of its own (check-shards.ts continue-plan). */
+	readonly continued?: ReadonlyMap<number, { readonly route: string; readonly from: number }>;
 }
 
 export interface NotFinished {
@@ -70,6 +74,8 @@ export interface SoFar {
 	/** Routes whose verdict came from the stream while their shard runs: page load, navigation and shared-layout rows are added when the shard ends. */
 	readonly early: number;
 	readonly notFinished: NotFinished[];
+	/** Routes a shard stopped at its limit that a later part of the run is continuing: no verdict yet, never counted as passed. */
+	readonly continuing: NotFinished[];
 	/** Each unfinished shard's pages left, and how many of its endpoints and redirects are left when it has any. */
 	readonly running: { readonly shard: number; readonly left: string[]; readonly others?: number }[];
 	readonly waiting: { readonly shard: number; readonly left: string[]; readonly others?: number }[];
@@ -121,6 +127,20 @@ export function soFar(up: Uploaded): SoFar {
 		const othersLeft = left.length - pagesLeft.length;
 		if (left.length) (job.state === 'running' ? running : waiting).push({ shard: n, left: pagesLeft, ...(othersLeft ? { others: othersLeft } : {}) });
 	}
+	// A route a shard stopped at its limit continues in a later shard of its own: that shard's result stands for it once it has one.
+	for (const [n, c] of up.continued ?? []) {
+		const got = up.finals.get(n)?.routes ?? up.streamed.get(n) ?? [];
+		routes.push(...got.filter((r) => r.route === c.route));
+	}
+	routes.splice(0, routes.length, ...latestParts(routes));
+	const continuing: NotFinished[] = [];
+	const onward = (route: string): string | undefined => {
+		const planned = [...(up.continued ?? [])].find(([, c]) => c.route === route);
+		if (!planned) return up.ended ? undefined : 'waiting for a later shard to continue it';
+		const job = up.jobs.get(planned[0]);
+		if (up.ended || job?.state === 'ended') return undefined;
+		return job?.state === 'running' ? `continuing in shard ${planned[0]}` : `waiting for a runner to continue it in shard ${planned[0]}`;
+	};
 	// A route sharing a layout takes the rows of its shared controls from the route that owns them, as the merge does; while
 	// the owner has no verdict yet, the route is left as it is rather than called red for an owner that is still running.
 	const have = new Set(routes.map(key));
@@ -133,7 +153,11 @@ export function soFar(up: Uploaded): SoFar {
 		awaitingOwner++;
 		return r;
 	});
-	for (const r of unfinished(joined as never) as unknown as Route[]) notFinished.push({ route: r.route, ...(r.role ? { role: r.role } : {}), why: r.infrastructure?.message ?? r.failures?.find((f) => f.check === 'the check of this route')?.actual ?? 'not checked to the end' });
+	for (const r of unfinished(joined as never) as unknown as Route[]) {
+		const next = r.infrastructure?.cause === CONTINUES ? onward(r.route) : undefined;
+		if (next) continuing.push({ route: r.route, ...(r.role ? { role: r.role } : {}), why: `${next}; so far: ${r.infrastructure?.message ?? ''}` });
+		else notFinished.push({ route: r.route, ...(r.role ? { role: r.role } : {}), why: r.infrastructure?.message ?? r.failures?.find((f) => f.check === 'the check of this route')?.actual ?? 'not checked to the end' });
+	}
 	const firstShards = up.waves?.first ?? [];
 	const firstRoutes = firstShards.flatMap((n) => up.shards.get(n)?.routes ?? []);
 	const doneKeys = new Set(joined.filter((r) => !r.infrastructure || r.blocked).map((r) => r.route));
@@ -143,6 +167,7 @@ export function soFar(up: Uploaded): SoFar {
 		others: { total: paths.size, done: [...paths].filter((r) => doneKeys.has(r)).length, paths },
 		early,
 		notFinished,
+		continuing,
 		running,
 		waiting,
 		...(firstShards.length ? { first: { done: firstRoutes.filter((r) => doneKeys.has(r)).length, routes: firstRoutes.length, shards: firstShards } } : {}),
@@ -172,7 +197,8 @@ export function counts(routes: readonly Route[]): Record<string, number> {
 
 /** The report so far in plain lines. */
 export function render(title: string, s: SoFar, limit = 25): string {
-	const pages = s.routes.filter((r) => !s.others.paths.has(r.route));
+	const later = new Set(s.continuing.map(key));
+	const pages = s.routes.filter((r) => !s.others.paths.has(r.route) && !later.has(key(r)));
 	const done = pages.filter((r) => !r.infrastructure || r.blocked).length;
 	const c = counts(pages);
 	const order = ['green', 'red', 'incomplete', 'not ported', 'blocked', 'not checked'];
@@ -180,7 +206,7 @@ export function render(title: string, s: SoFar, limit = 25): string {
 	const groups = causeGroups(s.routes);
 	const lines = [
 		title,
-		`${done} of ${s.total} routes done (${order.filter((k) => c[k]).map((k) => `${c[k]} ${k}`).join(', ') || 'none yet'}); ${s.notFinished.length} not finished; ${left} still to come.`,
+		`${done} of ${s.total} routes done (${order.filter((k) => c[k]).map((k) => `${c[k]} ${k}`).join(', ') || 'none yet'}); ${s.continuing.length ? `${s.continuing.length} continuing; ` : ''}${s.notFinished.length} not finished; ${left} still to come.`,
 		...(s.others.total ? [`Endpoints and redirects (a few HTTP requests each, no browser): ${s.others.done} of ${s.others.total} done.`] : []),
 		...(s.first ? [`First wave (one route of each of the biggest template groups, shards ${s.first.shards[0]} to ${s.first.shards.at(-1)}): ${s.first.done} of ${s.first.routes} routes done.`] : []),
 		...(s.early ? [`${s.early} of the done routes come from a shard still running: page load, navigation and shared-layout rows are added to them when their shard ends.`] : []),
@@ -190,6 +216,7 @@ export function render(title: string, s: SoFar, limit = 25): string {
 		...(groups.length ? groups.slice(0, limit).map((g) => `  ${g.routes.length} routes, ${g.rows} rows: ${g.cause}  (${g.routes.slice(0, 4).join(', ')}${g.routes.length > 4 ? ', ...' : ''})`) : ['  none yet']),
 		...(groups.length > limit ? [`  and ${groups.length - limit} more causes`] : []),
 		'',
+		...(s.continuing.length ? [`Continuing (${s.continuing.length}): stopped at the time limit with their finished stages kept; a later part checks what is left. Not passed until it ends.`, ...s.continuing.slice(0, limit).map((n) => `  ${label(n)}: ${n.why}`), ...(s.continuing.length > limit ? [`  and ${s.continuing.length - limit} more`] : []), ''] : []),
 		`Not finished (${s.notFinished.length}): never counted as passed.`,
 		...s.notFinished.slice(0, limit).map((n) => `  ${label(n)}: ${n.why}`),
 		...(s.notFinished.length > limit ? [`  and ${s.notFinished.length - limit} more`] : []),
@@ -227,6 +254,8 @@ export async function readUploaded(dir: string, prefix: string, jobs: Uploaded['
 	}
 	const wavesFile = join(shardsDir, 'waves.json');
 	const waves = existsSync(wavesFile) ? (JSON.parse(await readFile(wavesFile, 'utf8')) as Waves) : undefined;
+	const continuedFile = join(dir, `${prefix}check-continued`, 'continued.json');
+	const continued = existsSync(continuedFile) ? new Map((JSON.parse(await readFile(continuedFile, 'utf8')) as { shard: number; route: string; from: number }[]).map((c) => [c.shard, { route: c.route, from: c.from }] as const)) : undefined;
 	const finals = new Map<number, { routes: Route[]; stopped: { route: string; stages: string[] }[] }>();
 	const streamed = new Map<number, { n: number; route: Route }[]>();
 	for (const name of await readdir(dir)) {
@@ -247,6 +276,7 @@ export async function readUploaded(dir: string, prefix: string, jobs: Uploaded['
 		streamed: new Map([...streamed].map(([n, list]) => [n, list.sort((a, b) => a.n - b.n).map((x) => x.route)])),
 		jobs,
 		ended,
+		...(continued ? { continued } : {}),
 	};
 }
 
@@ -257,10 +287,10 @@ export async function readUploaded(dir: string, prefix: string, jobs: Uploaded['
 export function shardJobs(jobs: readonly { readonly name: string; readonly status: string; readonly conclusion?: string | null }[]): Map<number, { state: ShardState; conclusion?: string }> {
 	const by = new Map<number, { state: ShardState; conclusion?: string }>();
 	for (const job of jobs) {
-		const m = /(?:^|\/ )(check|slice-explore|slice-replay|slice-finish) \((\d+)(?:, [^)]*)?\)$/.exec(job.name);
+		const m = /(?:^|\/ )(check|slice-explore|slice-replay|slice-finish|continue) \((\d+)(?:, [^)]*)?\)$/.exec(job.name);
 		if (!m) continue;
 		const n = Number(m[2]);
-		const ends = m[1] === 'check' || m[1] === 'slice-finish';
+		const ends = m[1] === 'check' || m[1] === 'slice-finish' || m[1] === 'continue';
 		const was = by.get(n);
 		if (job.status === 'completed' && ends) by.set(n, { state: 'ended', ...(job.conclusion ? { conclusion: job.conclusion } : {}) });
 		else if (job.status === 'in_progress' && was?.state !== 'ended') by.set(n, { state: 'running' });
@@ -279,7 +309,7 @@ async function download(repo: string, id: string, dir: string): Promise<string[]
 		const one = /^(.*)check-route-(\d+)-\d+$/.exec(n);
 		// A shard's final verdicts replace what it streamed.
 		if (one) return !names.includes(`${one[1]}check-verdicts-${one[2]}`);
-		return n.endsWith('check-shards') || /check-verdicts-\d+$/.test(n);
+		return n.endsWith('check-shards') || n.endsWith('check-continued') || /check-verdicts-\d+$/.test(n);
 	});
 	await mkdir(dir, { recursive: true });
 	// An artifact folder a failed download left empty is downloaded again.

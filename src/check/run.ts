@@ -18,6 +18,7 @@ import { matchRoute } from '../source/pattern.ts';
 import { isSwitched } from '../switch/state.ts';
 import type { Status } from '../status.ts';
 import { acceptedRoute, type Accept } from './accepted.ts';
+import { CONTINUES, continuedText, continuing, Continuation, type Continued, type ContinueOptions } from './continuation.ts';
 import { joinRounds, plannedLoad, readParts, readPlan, sliceJourneys, SliceDone, writePart, writePlan, type Slicing } from './journey-slices.ts';
 import { journeysFile, journeysJson, RouteArtifacts, SHOTS_DIR, shotName, type Png } from './artifacts.ts';
 import type { AutomaticRule } from './automatic.ts';
@@ -43,7 +44,7 @@ import { HINTS } from './hints.ts';
 import { renderHtmlParts } from './html.ts';
 import { classify, InfrastructureError, Scope } from './infrastructure.ts';
 import { themed } from './journeys-compare.ts';
-import { DEFAULT_JOURNEY_BUDGET_MS, doorPageErrors, explore, replay, replayAll, replayDestructive, survey, type Exploration, type ExploreOptions, type Journey, type Run as RunResults } from './journeys.ts';
+import { DEFAULT_JOURNEY_BUDGET_MS, doorPageErrors, explore, replay, replayAll, replayDestructive, survey, type Exploration, type ExploreOptions, type Journey, type KeepReplay, type Run as RunResults } from './journeys.ts';
 import { learnLiveCounts, pinnedCounts } from './live-counts.ts';
 import { mergeRecordings, recordLive, restRecords } from './live-record.ts';
 import { measureLoad, type LoadOptions } from './load.ts';
@@ -178,6 +179,8 @@ export interface CheckOptions {
 	readonly timeoutMs?: number;
 	/** One part of a route checked across jobs (journey-slices.ts): exploring it, replaying a slice of its journeys, or joining the slices and checking the rest. */
 	readonly slicing?: Slicing;
+	/** `--continue-dir`: each route's finished work is kept as it finishes, and a route stopped at its time limit continues from it in the next check given the same dir (continuation.ts). */
+	readonly continueDir?: ContinueOptions;
 	/** Every route of the old site, each checked for existence on the new app (the coverage dimension). */
 	readonly coverage?: readonly string[];
 	/** The run checks fewer routes than the plan lists (`total`, null without a plan): the report says so and is never overall green. */
@@ -262,6 +265,8 @@ interface Run {
 	readonly engines?: Readonly<Partial<Record<Engine, Browser>>>;
 	readonly inventory?: InventoryRoutes;
 	readonly slicing?: Slicing;
+	/** The route's kept work from earlier parts, and where this part keeps its own (continuation.ts). */
+	readonly continuation?: Continuation;
 }
 
 /** The hosts the old app's API clients name in absolute URLs. */
@@ -570,6 +575,21 @@ async function observeRouteStates(browser: Browser, run: Run, route: string, vie
 	return { viewports: out };
 }
 
+/** How the journeys stage is split when a route continues: the units each part keeps as they finish. */
+const EXPLORE_SPLIT = 'journeys: the exploration of the original control by control';
+
+/** How the replays are kept when a route continues: each journey's replay as it finishes, by the side and pass it belongs to. */
+const REPLAY_SPLIT = 'journeys: each replay kept as its journey finishes';
+
+/** Each journey's replay on one side, kept as it finishes when the route continues (`what` names the side and the pass). */
+const keptReplays = (run: Run, what: string): KeepReplay | undefined => {
+	const cont = run.continuation;
+	return cont ? (journey, replayed) => cont.unit(REPLAY_SPLIT, what, journey, replayed) : undefined;
+};
+
+/** A later part of the journeys stage as one kept unit when the route continues, keyed by the journeys it works on. */
+const tailUnit = (run: Run, on: string, inputs: unknown) => <T>(name: string, work: () => Promise<T>): Promise<T> => (run.continuation ? run.continuation.unit('journeys: each later part (session-ending, unreachable, dark-mode replays) whole', `${name}${on}`, inputs, work) : work());
+
 // Explores OLD, then replays every journey on OLD again and on NEW; a third OLD replay confirms noise when the first two differ.
 // Journeys that end the session or delete run last, each in a fresh session, so what they end or delete cannot change what the others saw.
 // In another engine (`engine`) the original's dataset, which holds Chromium's runs, is not read: that engine's original is explored once, and its runs kept in the old-side store under that engine.
@@ -578,40 +598,47 @@ async function observeJourneys(browser: Browser, run: Run, route: string, viewpo
 	if (held) return storedJourneys(browser, run, route, viewport, front, held);
 	const key = { route, viewport, budgetMs: run.journeys?.budgetMs, maxJourneys: run.journeys?.maxJourneys, owners: run.owners, switched: run.switched, skipTimers: run.old.skipTimers ?? [], ...(engine ? { engine } : {}) };
 	const cached = loads.length ? await run.oldCache?.read<OldJourneys>('journeys', run.old, key) : undefined;
-	const explored = cached?.explored ?? (await profiled(route, 'explore old', () => explore(browser, run.old, route, viewport, { ...run.journeys, serves: (path) => isSwitched([route, ...(run.switched ?? [])], path) })));
+	const cont = run.continuation;
+	const on = engine ? ` in ${ENGINE_NAMES[engine]}` : '';
+	const exploreOld = () => profiled(route, 'explore old', () => explore(browser, run.old, route, viewport, { ...run.journeys, serves: (path) => isSwitched([route, ...(run.switched ?? [])], path), ...(cont ? { remember: <T>(name: string, inputs: unknown, work: () => Promise<T>) => cont.unit(EXPLORE_SPLIT, `${name}${on}`, inputs, work) } : {}) }));
+	const explored = cached?.explored ?? (await (cont ? cont.unit(EXPLORE_SPLIT, `exploration${on}`, key, exploreOld) : exploreOld()));
 	if (explored.incomplete) throw new InfrastructureError({ cause: 'incomplete', message: `${explored.incomplete}: the machine ran far slower than the journeys need, so ${route} is not checked rather than compared on fewer of them` });
 	const plain = explored.journeys;
 	const recorded = plain.map((j) => j.expected);
-	const [again, next] = await profiled(route, `replay ${plain.length} journeys old and new`, () => Promise.all([cached ? cached.runs[1]! : replayAll(browser, run.old, route, viewport, plain), newReplays(browser, run, front, route, viewport, plain)]));
+	const [again, next] = await profiled(route, `replay ${plain.length} journeys old and new`, () => Promise.all([cached ? cached.runs[1]! : replayAll(browser, run.old, route, viewport, plain, keptReplays(run, `second old replay${on}`)), newReplays(browser, run, front, route, viewport, plain, `new replay${on}`)]));
 	const runs = cached?.runs ?? [recorded, again];
 	// A third old run, for the journeys whose two old runs differed: the others agree, and their second run stands for the third.
 	const differing = plain.flatMap((_, j) => (JSON.stringify(recorded[j], unframed) !== JSON.stringify(again[j], unframed) ? [j] : []));
 	if (!cached && differing.length) {
-		const third = await profiled(route, `third old replay of ${differing.length} journeys`, () => replayAll(browser, run.old, route, viewport, differing.map((j) => plain[j]!)));
+		const third = await profiled(route, `third old replay of ${differing.length} journeys`, () => replayAll(browser, run.old, route, viewport, differing.map((j) => plain[j]!), keptReplays(run, `third old replay${on}`)));
 		runs.push(plain.map((_, j) => (differing.includes(j) ? third[differing.indexOf(j)]! : again[j]!)));
 	}
-	return journeysTail(browser, run, route, viewport, front, explored, runs, next, cached, (mine) => (!cached && loads.length && clientOnly(mine) ? run.oldCache?.write('journeys', run.old, key, loads, mine) : undefined));
+	return journeysTail(browser, run, route, viewport, front, explored, runs, next, cached, (mine) => (!cached && loads.length && clientOnly(mine) ? run.oldCache?.write('journeys', run.old, key, loads, mine) : undefined), on);
 }
 
 /** The new page's replays of the route's journeys: those whose controls and code are as they were taken back when reuse is on (journey-reuse.ts). */
-const newReplays = (browser: Browser, run: Run, front: SideEnv, route: string, viewport: Viewport, journeys: readonly Journey[]) => (run.journeyReuse ? replayReusing(browser, front, route, viewport, journeys, run.journeyReuse, (rest) => replayAll(browser, front, route, viewport, rest)) : replayAll(browser, front, route, viewport, journeys));
+const newReplays = (browser: Browser, run: Run, front: SideEnv, route: string, viewport: Viewport, journeys: readonly Journey[], what: string) => {
+	const keep = keptReplays(run, what);
+	return run.journeyReuse ? replayReusing(browser, front, route, viewport, journeys, run.journeyReuse, (rest) => replayAll(browser, front, route, viewport, rest, keep)) : replayAll(browser, front, route, viewport, journeys, keep);
+};
 
 /** The journeys that end the session or delete, the unreachable controls, the pages the new journeys reached and the theme cycles in dark mode, after the replays. */
-async function journeysTail(browser: Browser, run: Run, route: string, viewport: Viewport, front: SideEnv, explored: Exploration, runs: RunResults[], next: RunResults, cached?: OldJourneys, keep?: (mine: OldJourneys) => Promise<void> | undefined): Promise<JourneysRow> {
+async function journeysTail(browser: Browser, run: Run, route: string, viewport: Viewport, front: SideEnv, explored: Exploration, runs: RunResults[], next: RunResults, cached?: OldJourneys, keep?: (mine: OldJourneys) => Promise<void> | undefined, on = ''): Promise<JourneysRow> {
 	const plain = explored.journeys;
 	const risky = explored.deferred.map((d) => d.journey);
-	const [oldRisky, newRisky] = risky.length ? await profiled(route, 'session-ending replays', () => Promise.all([cached ? cached.oldRisky : replayDestructive(browser, run.old, route, viewport, risky), replayDestructive(browser, front, route, viewport, risky)])) : [[], []];
+	const unit = tailUnit(run, on, { plain, risky });
+	const [oldRisky, newRisky] = risky.length ? await unit('session-ending replays', () => profiled(route, 'session-ending replays', () => Promise.all([cached ? cached.oldRisky : replayDestructive(browser, run.old, route, viewport, risky), replayDestructive(browser, front, route, viewport, risky)]))) : [[], []];
 	// Sent, a delete cannot be done twice; held back, it can, and a second run shows what varies.
-	const oldRiskyAgain = cached ? cached.oldRiskyAgain : risky.length && !run.old.sendWrites ? await profiled(route, 'session-ending replays', () => replayDestructive(browser, run.old, route, viewport, risky)) : oldRisky;
+	const oldRiskyAgain = cached ? cached.oldRiskyAgain : risky.length && !run.old.sendWrites ? await unit('second old session-ending replays', () => profiled(route, 'session-ending replays', () => replayDestructive(browser, run.old, route, viewport, risky))) : oldRisky;
 	await keep?.({ explored, runs, oldRisky, oldRiskyAgain });
 	const elements = explored.elements.map((e) => destructiveCoverage(e, explored.deferred, oldRisky));
 	const tried = unreachableTried(elements);
-	const reachable = await profiled(route, 'unreachable on new', async () => (tried.length ? unreachableAlike(elements, await replayAll(browser, front, route, viewport, tried.map((e) => e.unreachable!.journey))) : []));
+	const reachable = await unit('unreachable on new', () => profiled(route, 'unreachable on new', async () => (tried.length ? unreachableAlike(elements, await replayAll(browser, front, route, viewport, tried.map((e) => e.unreachable!.journey))) : [])));
 	const doorErrors = [...(await doorPageErrors(browser, run.old, viewport, [...next, ...newRisky]))];
 	// A theme toggle starts from the OS colour scheme: its cycles run again with the OS in dark mode, twice on old (what varies there may vary) and once on new.
 	const dark = themed(plain);
 	const darkOld: SideEnv = { ...run.old, colorScheme: 'dark' };
-	const darkRuns = dark.length ? await profiled(route, 'dark-mode replays', () => Promise.all([Promise.all([replayAll(browser, darkOld, route, viewport, dark), replayAll(browser, darkOld, route, viewport, dark)]), replayAll(browser, { ...front, colorScheme: 'dark' }, route, viewport, dark)])) : undefined;
+	const darkRuns = dark.length ? await unit('dark-mode replays', () => profiled(route, 'dark-mode replays', () => Promise.all([Promise.all([replayAll(browser, darkOld, route, viewport, dark), replayAll(browser, darkOld, route, viewport, dark)]), replayAll(browser, { ...front, colorScheme: 'dark' }, route, viewport, dark)]))) : undefined;
 	return { explored, runs, next, oldRisky, oldRiskyAgain, newRisky, reachable, doorErrors, ...(darkRuns ? { dark: { olds: darkRuns[0], next: darkRuns[1] } } : {}) };
 }
 
@@ -650,18 +677,19 @@ async function storedJourneys(browser: Browser, run: Run, route: string, viewpor
 	const { explored, runs, oldRisky, oldRiskyAgain } = stored;
 	if (explored.incomplete) throw new InfrastructureError({ cause: 'incomplete', message: `${explored.incomplete}: the original's dataset holds an exploration the time cap ended, so ${route} is not checked` });
 	const plain = explored.journeys;
-	const next = await profiled(route, `replay ${plain.length} journeys new`, () => newReplays(browser, run, front, route, viewport, plain));
+	const next = await profiled(route, `replay ${plain.length} journeys new`, () => newReplays(browser, run, front, route, viewport, plain, 'new replay'));
 	const risky = explored.deferred.map((d) => d.journey);
-	const newRisky = risky.length ? await profiled(route, 'session-ending replays', () => replayDestructive(browser, front, route, viewport, risky)) : [];
+	const unit = tailUnit(run, '', { plain, risky });
+	const newRisky = risky.length ? await unit('new session-ending replays', () => profiled(route, 'session-ending replays', () => replayDestructive(browser, front, route, viewport, risky))) : [];
 	const elements = explored.elements.map((e) => destructiveCoverage(e, explored.deferred, oldRisky));
 	const tried = unreachableTried(elements);
-	const reachable = await profiled(route, 'unreachable on new', async () => (tried.length ? unreachableAlike(elements, await replayAll(browser, front, route, viewport, tried.map((e) => e.unreachable!.journey))) : []));
+	const reachable = await unit('unreachable on new', () => profiled(route, 'unreachable on new', async () => (tried.length ? unreachableAlike(elements, await replayAll(browser, front, route, viewport, tried.map((e) => e.unreachable!.journey))) : [])));
 	const doorErrors = [...(await doorPageErrors(browser, run.old, viewport, [...next, ...newRisky]))];
 	const dark = themed(plain);
 	const darkOld: SideEnv = { ...run.old, colorScheme: 'dark' };
 	// Dark-mode replays the dataset lacks are observed live, twice, as without it.
-	const darkOlds = dark.length ? (stored.dark ? [...stored.dark] : await profiled(route, 'dark-mode replays', () => Promise.all([replayAll(browser, darkOld, route, viewport, dark), replayAll(browser, darkOld, route, viewport, dark)]))) : undefined;
-	const darkNext = dark.length ? await profiled(route, 'dark-mode replays', () => replayAll(browser, { ...front, colorScheme: 'dark' }, route, viewport, dark)) : undefined;
+	const darkOlds = dark.length ? (stored.dark ? [...stored.dark] : await unit('old dark-mode replays', () => profiled(route, 'dark-mode replays', () => Promise.all([replayAll(browser, darkOld, route, viewport, dark), replayAll(browser, darkOld, route, viewport, dark)])))) : undefined;
+	const darkNext = dark.length ? await unit('new dark-mode replays', () => profiled(route, 'dark-mode replays', () => replayAll(browser, { ...front, colorScheme: 'dark' }, route, viewport, dark))) : undefined;
 	return { explored, runs: [...runs], next, oldRisky, oldRiskyAgain, newRisky, reachable, doorErrors, ...(darkNext && darkOlds ? { dark: { olds: darkOlds, next: darkNext } } : {}) };
 }
 
@@ -718,10 +746,13 @@ async function liveRouteCheck(browser: Browser, given: Run, route: string, role:
 	const run = given.original && !storedRoute(given.original, route) ? liveRun(given, route, options) : given;
 	const walls = { old: [] as WallHit[], new: [] as WallHit[] };
 	// With reuse on, what the new app's server answers the page's own GETs from script is kept by URL, so a later check reuses nothing once an answer changed.
-	const answered = options.stageReuse ? new Map<string, string>() : undefined;
+	const scope = given.old.scope;
+	const open = () => !scope?.closed;
+	const cont = options.continueDir && !options.slicing && !options.data ? new Continuation(options.continueDir, route, { role: role ?? null, flags: stageFlags(options, run, role, light) }, open) : undefined;
+	const answered = options.stageReuse || cont ? new Map<string, string>(cont ? await cont.answers() : []) : undefined;
 	const store = stageStore(run, route, role, options, light);
 	const journeyReuse = store && options.stageReuse?.closures ? journeysKept(store, options.stageReuse, route, stageFlags(options, run, role, light)) : undefined;
-	const watched: Run = { ...run, old: { ...run.old, walls: walls.old }, new: { ...run.new, walls: walls.new, ...(answered ? { answered } : {}) }, ...(journeyReuse ? { journeyReuse } : {}) };
+	const watched: Run = { ...run, old: { ...run.old, walls: walls.old }, new: { ...run.new, walls: walls.new, ...(answered ? { answered } : {}) }, ...(journeyReuse ? { journeyReuse } : {}), ...(cont ? { continuation: cont } : {}) };
 	let passed = false;
 	const seen: { loaded?: RouteStages['load']['value'] } = {};
 	const produced = liveProducers(browser, run, watched, walls, route, options.viewports ?? VIEWPORTS, logins, seen);
@@ -731,7 +762,15 @@ async function liveRouteCheck(browser: Browser, given: Run, route: string, role:
 		for (const page of value.olds.flatMap((o) => Object.values(o.pages))) shareAnswers(page.network?.records ?? [], watched.old.origin);
 		if (watched.new.liveCounts) await learnLiveCounts(value.olds, watched.new.liveCounts);
 	};
-	const judged = await roleCheck(recording(store ? reusing(produced, store, adopt) : produced, log), { ...routeContext(run, route, role, options, light), passed: () => void (passed = true) });
+	// At the route's time limit, the stages that finished are kept for later runs, and with a continue dir its next part takes them back.
+	if (scope && (store || cont))
+		cuts.set(scope, async () => {
+			if (answered) await cont?.keepAnswers(answered);
+			if (store) await store.commitFinished(answered);
+			return cont?.end('limit');
+		});
+	const continued = cont ? continuing(produced, cont, adopt) : produced;
+	const judged = await roleCheck(recording(store ? reusing(continued, store, adopt, open) : continued, log), { ...routeContext(run, route, role, options, light), passed: () => void (passed = true) });
 	const result = answered?.size ? { ...judged, answered: Object.fromEntries([...answered].sort(([a], [b]) => (a < b ? -1 : 1))) } : judged;
 	const old = seen.loaded?.olds[0];
 	if (passed && old) oldCaptures.set(result, old);
@@ -742,8 +781,20 @@ async function liveRouteCheck(browser: Browser, given: Run, route: string, role:
 		const controls = journeyReuse && journeyReuse.tally.taken + journeyReuse.tally.replayed ? `; journeys on the new page: ${journeyReuse.tally.taken} taken back, ${journeyReuse.tally.replayed} replayed` : '';
 		process.stderr.write(`${stageLine(route, store.tally)}${controls}${kept ? `; kept ${kept} row${kept === 1 ? '' : 's'}${journeys ? ` and ${journeys} journey${journeys === 1 ? '' : 's'}` : ''}` : ''}\n`);
 	}
+	if (cont && open()) {
+		const earlier = cont.earlier.length;
+		const parts = await cont.end('verdict');
+		if (earlier) {
+			process.stderr.write(`--continue: ${route}: ${continuedText(parts)}\n`);
+			log.record({ stage: 'continued', req: '', value: parts });
+			return { ...result, continued: parts };
+		}
+	}
 	return result;
 }
+
+/** What to keep when a route's check is stopped at its time limit, by the route's scope: its finished stages, and its next part's start. */
+const cuts = new WeakMap<Scope, () => Promise<Continued | undefined>>();
 
 /** The route's journeys kept control by control, beside its stage rows, under the journeys stage's code and the run's flags. */
 function journeysKept(store: RouteStageStore, reuse: StageReuseOptions, route: string, flags: unknown): JourneyReuse | undefined {
@@ -760,7 +811,7 @@ export const stageLine = (route: string, tally: StageTally) => `--reuse: ${route
 
 // Options that are not what a route's rows are observed with: the run's own bookkeeping, what only the judge or the run-level
 // stages read, and the route list, which a route's own rows do not depend on.
-const NOT_FLAGS: ReadonlySet<string> = new Set(['routes', 'browser', 'endpoints', 'redirects', 'unchecked', 'accepted', 'automaticOff', 'concurrency', 'progress', 'navigation', 'load', 'timeoutMs', 'coverage', 'partial', 'templates', 'layoutSurvey', 'writeLayoutSurvey', 'cacheDir', 'artifactsDir', 'onRoute', 'resumed', 'observations', 'onDatasetMiss', 'authStateDir', 'stageReuse', 'runStageReuse', 'audit']);
+const NOT_FLAGS: ReadonlySet<string> = new Set(['routes', 'browser', 'endpoints', 'redirects', 'unchecked', 'accepted', 'automaticOff', 'concurrency', 'progress', 'navigation', 'load', 'timeoutMs', 'coverage', 'partial', 'templates', 'layoutSurvey', 'writeLayoutSurvey', 'cacheDir', 'artifactsDir', 'onRoute', 'resumed', 'observations', 'onDatasetMiss', 'authStateDir', 'stageReuse', 'runStageReuse', 'audit', 'continueDir']);
 
 /**
  * What a route's stage rows are observed with, besides its served state and each stage's code: every option not in NOT_FLAGS
@@ -933,15 +984,32 @@ export async function withDeadline(route: string, run: Run, ms: number, work: (r
 	routeSteps.delete(route);
 	await scope.close();
 	await Promise.race([task.catch(() => {}), new Promise((done) => setTimeout(done, 10_000))]);
+	const continued = await cuts.get(scope)?.();
+	cuts.delete(scope);
+	const part = continued?.parts.at(-1);
+	// A part that kept a stage or a unit of work moved the route on: the next part takes it from there. One that kept nothing
+	// stopped inside a stage that alone takes longer than the limit, which a later part would only stop in again.
+	if (continued && part && part.rows + part.units > 0) {
+		const result = deadlineResult(route, { infrastructure: { cause: CONTINUES, message: `continues in a later part: part ${continued.parts.length} stopped at its ${Math.round(ms / 1000)} s limit, ${steps}; it kept ${part.rows} stage row${part.rows === 1 ? '' : 's'} and ${part.units} unit${part.units === 1 ? '' : 's'} of work${continued.split.length ? ` (split by its own units of work: ${continued.split.join('; ')})` : ''}` } }, found);
+		log?.record({ stage: 'deadline', req: '', value: { infrastructure: result.infrastructure } }, true);
+		log?.record({ stage: 'continued', req: '', value: continued }, true);
+		return { ...result, continued };
+	}
+	const stuck = part ? `; continuing cannot finish it: part ${continued!.parts.length} kept no stage and no unit of work within the limit, so what it was running does not fit the limit even alone` : '';
 	// A request left waiting, one failing, or an app that never answered is the servers' doing; a long part that sends no request (journeys deciding, a busy-CPU lane) is the check's own time.
 	const answering = lastAnswer !== undefined && lastAnswer < window ? `both apps were still answering (each answered within ${(lastAnswer / 1000).toFixed(1)} s of it stopping)` : `both apps had answered and no request was waiting or had failed (the last answer ${Math.round((lastAnswer ?? 0) / 1000)} s before it stopped)`;
 	const deadline: Deadline =
 		stalled || failedLately || lastAnswer === undefined
-			? { infrastructure: { cause: 'check timeout', message: `incomplete: timed out after ${Math.round(ms / 1000)} s, ${steps}: ${stalled ? `${stalled.url} had waited ${Math.round((Date.now() - stalled.at) / 1000)} s for an answer` : failedLately ? 'a request failed just before it stopped' : 'an app never answered its pages'}` } }
-			: { failure: { route, dimension: 'http', check: 'the check of this route', expected: 'the check runs to the end', actual: `incomplete: timed out after ${Math.round(ms / 1000)} s, ${steps}; ${answering}`, hint: HINTS.checkOutOfTime } };
+			? { infrastructure: { cause: 'check timeout', message: `incomplete: timed out after ${Math.round(ms / 1000)} s, ${steps}${stuck}: ${stalled ? `${stalled.url} had waited ${Math.round((Date.now() - stalled.at) / 1000)} s for an answer` : failedLately ? 'a request failed just before it stopped' : 'an app never answered its pages'}` } }
+			: { failure: { route, dimension: 'http', check: 'the check of this route', expected: 'the check runs to the end', actual: `incomplete: timed out after ${Math.round(ms / 1000)} s, ${steps}${stuck}; ${answering}`, hint: HINTS.checkOutOfTime } };
 	log?.record({ stage: 'deadline', req: '', value: deadline }, true);
-	return deadlineResult(route, deadline, found);
+	const result = deadlineResult(route, deadline, found);
+	if (!continued) return result;
+	log?.record({ stage: 'continued', req: '', value: continued }, true);
+	return { ...result, continued };
 }
+
+export { CONTINUES };
 
 async function deniedPage(env: SideEnv, http: HttpCapture): Promise<boolean> {
 	if (http.status !== 200) return false;
@@ -1179,14 +1247,16 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 			const progress = options.progress && artifacts ? new CheckProgress(options.progress.dir, { old: options.oldOrigin, new: options.newOrigin, routes: [...options.routes].sort(), role, freeze, block: options.block ?? null, motion: options.motion ?? null, responsiveness: options.responsiveness ?? null, journeys: options.journeys ?? null, only: options.only ?? null, templates: options.templates ?? null, data: options.data?.mode ?? null }, options.progress.resume) : undefined;
 			// The reuse audit's full check of a route: nothing reused, its rows kept nowhere, what the run reports untouched.
 			const fullAgain = async (run: Run, route: string) => {
-				const full = await withDeadline(route, run, routeTimeout(options), (scoped) => liveRouteCheck(browser, scoped, route, role, loginPaths, { ...options, stageReuse: undefined }, light(route), new RouteLog())).catch(unreachable(route));
+				const full = await withDeadline(route, run, routeTimeout(options), (scoped) => liveRouteCheck(browser, scoped, route, role, loginPaths, { ...options, stageReuse: undefined, continueDir: undefined }, light(route), new RouteLog())).catch(unreachable(route));
 				oldCaptures.delete(full);
 				forgetFailures(full.failures);
 				return full;
 			};
 			const checked = await pool(pages, options.concurrency ?? DEFAULT_CONCURRENCY, async (route) => {
 				const key = { route, ...(role ? { role } : {}), kind: 'page' as const };
-				const earlier = (await progress?.done(route, role)) ?? (!role || role === ANONYMOUS ? options.resumed?.get(route) : undefined);
+				const written = (await progress?.done(route, role)) ?? (!role || role === ANONYMOUS ? options.resumed?.get(route) : undefined);
+				// A route an earlier run stopped at its limit with work kept is no result to resume: it is continued.
+				const earlier = written?.infrastructure?.cause === CONTINUES && options.continueDir ? undefined : written;
 				if (earlier) {
 					if (observed) await observed.route(key, [observed.row({ stage: 'resumed', req: '', value: earlier })]);
 					await options.onRoute?.(earlier);

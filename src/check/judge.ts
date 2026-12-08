@@ -34,6 +34,9 @@ export async function judgeRouteRows(header: RunHeader, route: string, role: str
 	if (resumed) return resumed.value as RouteResult;
 	const origins = [header.old, header.new] as const;
 	const outcome = special('outcome');
+	// A route checked in parts (`--continue-dir`) says so, as the live check said it.
+	const parts = special('continued');
+	const continued = parts ? { continued: parts.value as NonNullable<RouteResult['continued']> } : {};
 	let done: RouteResult;
 	if (outcome) done = stopped(route, new Error(`${String(outcome.value)}, on both tries`), origins);
 	else {
@@ -41,10 +44,10 @@ export async function judgeRouteRows(header: RunHeader, route: string, role: str
 		try {
 			const first = await roleCheck(replaying(rows), { ...headerContext(header, route, role, light), reached: (result) => void (latest = result) });
 			const timing = special('timing');
-			done = timing ? { ...first, timing: timing.value as NonNullable<RouteResult['timing']> } : first;
+			done = { ...first, ...continued, ...(timing ? { timing: timing.value as NonNullable<RouteResult['timing']> } : {}) };
 		} catch (error) {
 			const deadline = special('deadline');
-			if (error instanceof Unobserved && deadline) done = deadlineResult(route, deadline.value as Deadline, latest?.failures ?? []);
+			if (error instanceof Unobserved && deadline) done = { ...deadlineResult(route, deadline.value as Deadline, latest?.failures ?? []), ...continued };
 			else if (error instanceof Unobserved) throw new Error(`${route}${role ? ` as ${role}` : ''}: its rows end before its check did (no ${error.stage} observation), and no deadline stopped it`);
 			else done = loadTimeout(route, error, origins) ?? stopped(route, error, origins);
 		}

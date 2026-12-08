@@ -5,8 +5,9 @@
 //   - the code of that stage (stage-code.ts), not the whole checker's;
 //   - the request the judge made of it (the judge works the request out from earlier rows);
 //   - the page-load row it reads from (every stage after the load reads that row's captures).
-// The judge always runs again, from the rows, so a change to judging reruns no browser. A row is kept only once its route's
-// check ran to its end (not cut short by a deadline, the network or a bot wall), and a producer that threw is never kept.
+// The judge always runs again, from the rows, so a change to judging reruns no browser. A route cut short by the network or a
+// bot wall keeps no row; one stopped at its time limit keeps the rows of the stages that finished before it (`commitFinished`);
+// a producer that threw, or returned after the deadline closed the route's pages, is never kept.
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -114,9 +115,19 @@ export class RouteStageStore {
 	}
 	/** Writes the rows this route observed, when its result may be kept, with every server answer its pages read (`answered`) beside them. */
 	async commit(result: RouteResult, answered?: ReadonlyMap<string, string>): Promise<number> {
+		if (result.infrastructure || result.blocked || result.only) {
+			this.#pending = [];
+			return 0;
+		}
+		return this.commitFinished(answered);
+	}
+	/**
+	 * Writes the rows of the stages that finished, for a route stopped at its time limit: each was observed in full before the
+	 * deadline closed the route's pages (`reusing` holds nothing after), so it is kept as any finished stage is.
+	 */
+	async commitFinished(answered?: ReadonlyMap<string, string>): Promise<number> {
 		const pending = this.#pending;
 		this.#pending = [];
-		if (result.infrastructure || result.blocked || result.only) return 0;
 		await mkdir(this.#dir, { recursive: true });
 		// What the rows read back took from the server, and what this check's own observations did.
 		const answers = new Map([...((this.#answers && (await this.#answers)) ?? []), ...(answered ?? [])]);
@@ -155,7 +166,7 @@ export function routeBase(options: StageReuseOptions, route: string, flags: unkn
  * The producers, each stage answered from a kept row when there is one. `adopt` is told of a kept page-load row, so what the
  * producers derive from a load they made (the captures later stages read) is set from it.
  */
-export function reusing(produce: Producers, store: RouteStageStore, adopt: (value: RouteStages['load']['value']) => Promise<void>): Producers {
+export function reusing(produce: Producers, store: RouteStageStore, adopt: (value: RouteStages['load']['value']) => Promise<void>, open: () => boolean = () => true): Producers {
 	let upstream = '';
 	const out = {} as Record<Stage, (request: unknown) => Promise<unknown>>;
 	for (const stage of Object.keys(produce) as Stage[]) {
@@ -169,7 +180,8 @@ export function reusing(produce: Producers, store: RouteStageStore, adopt: (valu
 				if (stage === 'load') await adopt(value as RouteStages['load']['value']);
 			} else {
 				value = await (produce[stage] as (r: unknown) => Promise<unknown>)(request);
-				if (key) store.hold(key, stage, value);
+				// What a stage returns once the route's deadline closed its pages is not what it observes: it is never kept.
+				if (key && open()) store.hold(key, stage, value);
 				if (!LIVE_STAGES.has(stage)) store.tally.observed.push(stage);
 			}
 			if (stage === 'load') upstream = digest(value);
