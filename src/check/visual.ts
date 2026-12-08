@@ -172,13 +172,15 @@ export function visuallyDifferent(diff: VisualDiff): boolean {
 const MIN_REACTION_PIXELS = 24;
 
 /** Where a step changed what the viewport shows: regions of differing pixels between the frames before and after it, outside `exclude` (the used control's own box, whose hover and press look are its own). */
-export function changedRegions(before: Buffer, after: Buffer, exclude: readonly Box[]): Box[] {
+export function changedRegions(before: Buffer, after: Buffer, exclude: readonly Box[], exact: readonly Box[] = []): Box[] {
 	if (before.equals(after)) return [];
 	const a = PNG.sync.read(before);
 	const b = PNG.sync.read(after);
 	if (a.width !== b.width || a.height !== b.height) return [{ x: 0, y: 0, width: Math.max(a.width, b.width), height: Math.max(a.height, b.height) }];
 	const mask = new Uint8Array(a.width * a.height);
 	for (const box of exclude) markBox(mask, a.width, a.height, { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) }, NOISE_PADDING);
+	// Boxes known to the pixel (the scrollbars' strips) are left out without the padding a box read from the page's layout gets.
+	for (const box of exact) markBox(mask, a.width, a.height, { x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height) }, 0);
 	const diff = rawDiff(a, b);
 	const hot = new Uint8Array(a.width * a.height);
 	let count = 0;
