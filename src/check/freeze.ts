@@ -78,15 +78,65 @@ export function freezePage({ time, seed, clock = 'still' }: { time: number; seed
 			return last ? Math.max(0, last - realNow()) : 0;
 		},
 	});
+	// The still clock reads the due time of the last timer that ran, so timers must run in the order they fall due on it, not
+	// in the order a busy main thread reaches them: a debounce set after a longer timeout, due earlier on the page's clock but
+	// later in real time, would otherwise run after it and read its later time. Each timer keeps its real timer; when one fires,
+	// every timer waiting then that is due before it on the page's clock is overdue there and runs first, in due order, each in a
+	// task of its own. Those set after it fired are left to their own real timers, so a timeout that sets itself again with no
+	// delay cannot hold the rest up. On the ticking clock timers run as their real timers fire.
+	type Timer = { due: number; order: number; run: () => void; queued: boolean; ticked: boolean; ahead: number; real: unknown; every: number | undefined };
+	const waiting = new Set<Timer>();
+	const timers = new Map<unknown, Timer>();
+	let queue: Timer[] = [];
+	let orders = 0;
+	const sooner = (a: Timer, b: Timer) => a.due - b.due || a.order - b.order;
+	const drain = () => {
+		queue.sort(sooner);
+		const next = queue.shift();
+		if (queue.length) realTimeout(drain, 0);
+		if (!next) return;
+		next.queued = false;
+		next.run();
+	};
+	const enqueue = (t: Timer) => {
+		t.queued = true;
+		queue.push(t);
+	};
+	// An interval's tick that ran ahead of its real one (`ahead`) skips that real tick, so it ticks no more often than it would.
+	const fire = (t: Timer) => {
+		if (t.every !== undefined && t.ahead > 0) return void t.ahead--;
+		t.ticked = true;
+		if (t.queued) return;
+		if (clock !== 'ticking') {
+			for (const w of waiting) {
+				if (w === t || w.queued || sooner(w, t) >= 0) continue;
+				if (w.every === undefined) realClear(w.real as Parameters<typeof clearTimeout>[0]);
+				enqueue(w);
+			}
+		}
+		enqueue(t);
+		drain();
+	};
+	const forget = (id: unknown) => {
+		const t = timers.get(id);
+		if (!t) return;
+		timers.delete(id);
+		waiting.delete(t);
+		queue = queue.filter((q) => q !== t);
+	};
 	const schedule = (handler: (...a: unknown[]) => unknown, ms: number | undefined, rest: unknown[], n: number): unknown => {
 		const wait = Math.max(0, Number(ms) || 0);
-		const due = elapsed + wait;
-		const id = realTimeout(function (this: unknown) {
+		const t: Timer = { due: elapsed + wait, order: ++orders, queued: false, ticked: false, ahead: 0, real: undefined, every: undefined, run: () => {
+			forget(id);
 			pending.delete(id);
 			short.delete(id);
-			advance(due);
-			return handler.apply(this, rest);
-		}, ms);
+			advance(t.due);
+			handler.apply(globalThis, rest);
+		} };
+		const id = realTimeout(() => fire(t), ms);
+		t.real = id;
+		timers.set(id, t);
+		waiting.add(t);
 		if (wait > 0 && wait <= 1000) pending.add(id);
 		if (wait > 0 && wait <= 3000) short.set(id, { n, due: realNow() + wait });
 		return id;
@@ -112,17 +162,27 @@ export function freezePage({ time, seed, clock = 'still' }: { time: number; seed
 		}
 		pending.delete(id);
 		short.delete(id);
+		forget(id);
 		return realClear(id);
 	} as typeof clearTimeout;
+	// A timeout's id and an interval's share one list, so either clear function stops either.
+	globalThis.clearInterval = globalThis.clearTimeout as typeof clearInterval;
 	globalThis.setInterval = function (handler: TimerHandler, ms?: number, ...rest: unknown[]) {
 		if (typeof handler !== 'function') return realInterval(handler, ms, ...rest);
 		const step = Math.max(0, Number(ms) || 0);
-		let due = elapsed;
-		return realInterval(function (this: unknown) {
-			due += step;
+		const t: Timer = { due: elapsed + step, order: ++orders, queued: false, ticked: false, ahead: 0, real: undefined, every: step, run: () => {
+			if (!t.ticked) t.ahead++;
+			t.ticked = false;
+			const due = t.due;
+			t.due += step;
 			advance(due);
-			return (handler as (...a: unknown[]) => unknown).apply(this, rest);
-		}, ms);
+			(handler as (...a: unknown[]) => unknown).apply(globalThis, rest);
+		} };
+		const id = realInterval(() => fire(t), ms);
+		t.real = id;
+		timers.set(id, t);
+		waiting.add(t);
+		return id;
 	} as typeof setInterval;
 
 	// mulberry32: a small seeded generator; each stream starts from its own seed so one does not shift another.
