@@ -1299,6 +1299,21 @@
 		]
 	},
 	{
+		"name": "phone-text-open",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Text",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
 		"name": "collab-open",
 		"routes": "^/$",
 		"steps": [

@@ -217,6 +217,27 @@ export function followMainMenu(ed: Editor): void {
 	for (const trigger of ed.container.querySelectorAll('[data-testid="main-menu-trigger"]')) observer.observe(trigger, { attributes: true, attributeFilter: ['aria-expanded'] });
 }
 
+/**
+ * DropdownMenuContent's onCloseAutoFocus prevents Radix's return of focus to the trigger: a menu that closes with the focus inside it
+ * leaves the focus on the page, as its item goes. The dropdown part returns it; focus that came back to the trigger from the menu goes.
+ */
+export function followDropdownFocus(ed: Editor): void {
+	let before: Element | null = null;
+	let now: Element | null = document.activeElement;
+	document.addEventListener('focusin', (event) => {
+		before = now;
+		now = event.target as Element;
+	}, true);
+	const observer = new MutationObserver((changes) => {
+		for (const change of changes) {
+			const trigger = change.target as HTMLElement;
+			if (trigger.getAttribute('aria-expanded') !== 'false' || document.activeElement !== trigger) continue;
+			if (before?.closest('[role="menu"]') && !trigger.contains(before)) trigger.blur();
+		}
+	});
+	for (const trigger of ed.container.querySelectorAll('.dropdown-menu-button[aria-haspopup="menu"], .App-toolbar__extra-tools-trigger[aria-haspopup="menu"]')) observer.observe(trigger, { attributes: true, attributeFilter: ['aria-expanded'] });
+}
+
 /** ColorPicker's and FontPickerTrigger's onToggle and onClose: the app's openPopup follows the panel popover the popover port opens and closes. */
 export function followPopups(ed: Editor): void {
 	const observer = new MutationObserver((changes) => {
@@ -232,6 +253,10 @@ export function followPopups(ed: Editor): void {
 			toggle?.classList.toggle('ToolIcon--checked', open);
 			if (type === 'fontFamily' && open && ed.state.openPopup !== type) openFontPicker(ed, trigger);
 			else if (type === 'fontFamily' && !open && ed.state.openPopup === type) closeFontPicker(ed);
+			// PropertiesPopover's onFocusOutside keeps the focus in the popover while it is open, and its onCloseAutoFocus gives it to
+			// the container: focus the layer returned to the trigger goes there.
+			const active = document.activeElement;
+			if (!open && active && (active === trigger || trigger.contains(active))) ed.container.focus();
 			// The picker focuses its chosen colour once it has rendered.
 			if (open) requestAnimationFrame(() => requestAnimationFrame(() => focusPicker(ed, trigger)));
 			if (open && ed.state.openPopup !== type) setState(ed, { openPopup: type });

@@ -508,7 +508,8 @@ export function closePopover(ed: Editor, trigger: Element): boolean {
 	trigger.setAttribute('aria-expanded', 'false');
 	trigger.setAttribute('data-state', 'closed');
 	const active = document.activeElement;
-	const gone = !active || layer.nodes.some((node) => node.contains(active));
+	// The trigger's own press is no focus the user moved elsewhere: the original's container takes it then too.
+	const gone = !active || active === trigger || trigger.contains(active) || layer.nodes.some((node) => node.contains(active));
 	closeLayer(layer, true);
 	if (gone || !ed.e.isInteractive(active)) ed.container.focus();
 	return true;

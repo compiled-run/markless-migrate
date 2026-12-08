@@ -27,7 +27,7 @@ import { cut, cutForKey, pasteShortcut, startClipboard } from './clipboard.ts';
 import { isLinkButton, linkForKey, linkKey, openLink, showLink } from './hyperlink.ts';
 import { consumesContextMenuEvent, panStart, startsPan } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
-import { actionForKey, extraToolsClick, fitForKey, followMainMenu, followPopups, menuClick, menuInput, runAction, showMenus, syncActionResult, zoomToFit, type ActionResult } from './menus.ts';
+import { actionForKey, extraToolsClick, fitForKey, followDropdownFocus, followMainMenu, followPopups, menuClick, menuInput, runAction, showMenus, syncActionResult, zoomToFit, type ActionResult } from './menus.ts';
 import { paletteEarlyKey, paletteHover, paletteInput, palettePick, paletteKey } from './palette.ts';
 import { panelClick, panelInput, popoverClick, popoverToggleClick, popoverInput, pickerKey, escapeStaysInHex, hexInputKeeps, propertyActions, selectionState, showProperties, showsFill } from './properties.ts';
 import { phoneCanvasDown, phoneExtraToolsClick, phoneToolClick, showPhone } from './phone.ts';
@@ -665,6 +665,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	startTabSync(ed);
 	startClipboard(ed);
 	followMainMenu(ed);
+	followDropdownFocus(ed);
 	followPopups(ed);
 	followContextMenu(ed);
 	if (localStorage.getItem(e.STORAGE_KEYS.LOCAL_STORAGE_THEME) === 'system') followSystem(ed);
@@ -782,6 +783,10 @@ function waiting(target: Element): HTMLElement | undefined {
 	return container && holding(container) ? container : undefined;
 }
 
+// Excalidraw's DropdownMenu triggers (the main menu, More tools) and the keys Radix's trigger takes.
+const DROPDOWN_TRIGGER = '.dropdown-menu-button[aria-haspopup="menu"], .App-toolbar__extra-tools-trigger[aria-haspopup="menu"]';
+const OPEN_KEYS = new Set(['Enter', ' ', 'ArrowDown']);
+
 /** The editor's part: `load` imports the engine module, so the engine is fetched only when a page shows the canvas. */
 export function editor(load: () => Promise<Engine>): Part {
 	const part: Part = {
@@ -861,8 +866,8 @@ export function editor(load: () => Promise<Engine>): Part {
 			else return false;
 			// A tool chosen from a dropdown (More tools): DropdownMenu's item onSelect closes it.
 			closeDropdownOf(button);
-			// setActiveTool's focusContainer when the pressed tool icon has the focus.
-			ed.container.focus();
+			// setActiveTool's focusContainer when the pressed tool icon has the focus; LockButton's toggleLock focuses nothing.
+			if (name !== 'lock') ed.container.focus();
 			return true;
 		},
 		shortcut(target, event) {
@@ -887,6 +892,12 @@ export function editor(load: () => Promise<Engine>): Part {
 			return ed ? exportInput(ed, target) || fontSearchInput(ed, target) || languageInput(ed, target) || paletteInput(ed, target) || searchInput(ed, target) || popoverInput(ed, target) || panelInput(ed, target) || menuInput(ed, target) : false;
 		},
 		keydown(target, event) {
+			// DropdownMenuTrigger: Radix's trigger takes Enter, Space and ArrowDown (preventDefault) to toggle a menu whose open state
+			// the app owns and whose change it does not take, so the keys open nothing; the app's own keydown still sees them.
+			if (OPEN_KEYS.has(event.key) && target.matches(DROPDOWN_TRIGGER) && editorOf(target)) {
+				event.preventDefault();
+				return true;
+			}
 			const linkEditor = editorOf(target);
 			if (linkEditor && linkKey(linkEditor, target, event)) return true;
 			if (linkEditor && searchKey(linkEditor, target, event)) return true;
