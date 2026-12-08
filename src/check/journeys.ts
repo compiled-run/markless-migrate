@@ -1105,11 +1105,29 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 	};
 	const used = document.querySelector('[data-markless-migrate-used]');
 	const affected = new Set<string>();
+	// An animation's timing (Radix holding a panel's mount animation at 0s, then clearing it on the next render) shows only while
+	// the element runs an animation: on one with none, a style that changed nothing else changed nothing a visitor sees.
+	const timingOnly = (el: Element, was: string | null) => {
+		const declared = (style: string | null) => {
+			const probe = document.createElement('div');
+			probe.setAttribute('style', style ?? '');
+			return new Map([...probe.style].map((name) => [name, probe.style.getPropertyValue(name)]));
+		};
+		const [before, after] = [declared(was), declared(el.getAttribute('style'))];
+		const differ = [...new Set([...before.keys(), ...after.keys()])].filter((name) => before.get(name) !== after.get(name));
+		return differ.length > 0 && differ.every((name) => name.startsWith('animation-') && name !== 'animation-name') && getComputedStyle(el).animationName.split(',').every((n) => n.trim() === 'none');
+	};
 	// An attribute counts only when it ends the step with another value: a framework setting it again (or a screenshot's empty style) is no change.
-	const retouched = [...watch.changed].filter(([el, attrs]) => [...attrs].some(([name, was]) => (name === 'style' ? (el.getAttribute(name) ?? '') !== (was ?? '') : el.getAttribute(name) !== was)));
+	const retouched = [...watch.changed].filter(([el, attrs]) => [...attrs].some(([name, was]) => (name === 'style' ? (el.getAttribute(name) ?? '') !== (was ?? '') && !timingOnly(el, was) : el.getAttribute(name) !== was)));
+	// Content put in during the step changed the region it went into; what it did to itself as it mounted (tabs choosing their
+	// first tab) is part of it appearing, not a change of a region inside it a visitor saw before.
+	const within = (node: Node) => {
+		for (let at = node.parentNode; at; at = at.parentNode) if (inserted.has(at)) return true;
+		return false;
+	};
 	for (const node of [...touched, ...retouched.map(([el]) => el)]) {
 		const el = node instanceof Element ? node : node.parentElement;
-		if (!el?.isConnected || used?.contains(el)) continue;
+		if (!el?.isConnected || used?.contains(el) || within(node)) continue;
 		if (!el.checkVisibility() && !el.parentElement?.checkVisibility()) continue;
 		affected.add(regionOf(el));
 	}
