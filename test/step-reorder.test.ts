@@ -67,3 +67,26 @@ test('a group taken out, reordered while out of the page and put back where it s
 	});
 	assert.ok(affected.some((r) => /Pages|Commands/.test(r)), JSON.stringify(affected));
 });
+
+// A tab panel as Radix Tabs draws it: mounted with its animation held at 0s, which the next render clears.
+const PANEL = (animated: boolean) => `<!doctype html><html lang="en"><head><style>@keyframes fade { from { opacity: 0 } to { opacity: 1 } } .fade { animation-name: fade }</style></head><body><main><h1>Install</h1>
+<div role="tabpanel" aria-label="pnpm" id="panel" class="${animated ? 'fade' : ''}" style="animation-duration:0s"><code>pnpm dlx shadcn init</code></div></main></body></html>`;
+
+async function panelAffectedBy(html: string, step: () => void): Promise<string[]> {
+	await page.setContent(html);
+	await page.evaluate(watchReaction);
+	await page.evaluate(step);
+	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0))));
+	return (await page.evaluate(readReaction)).affected;
+}
+
+test("a style change of an animation's timing on an element with no animation changes nothing a visitor sees", async () => {
+	assert.deepEqual(await panelAffectedBy(PANEL(false), () => document.getElementById('panel')!.setAttribute('style', '')), []);
+});
+
+test('the same timing change on an element that runs an animation, or a style change that shows, changes its region', async () => {
+	const animated = await panelAffectedBy(PANEL(true), () => document.getElementById('panel')!.setAttribute('style', ''));
+	assert.ok(animated.some((r) => /tabpanel "pnpm"/.test(r)), JSON.stringify(animated));
+	const shown = await panelAffectedBy(PANEL(false), () => document.getElementById('panel')!.setAttribute('style', 'opacity:0.5'));
+	assert.ok(shown.some((r) => /tabpanel "pnpm"/.test(r)), JSON.stringify(shown));
+});
