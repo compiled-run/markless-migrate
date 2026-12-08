@@ -1314,6 +1314,54 @@
 		]
 	},
 	{
+		"name": "arrowhead-start-more",
+		"routes": "^/$",
+		"after": {
+			"role": "button",
+			"name": "Arrow",
+			"nth": 0
+		},
+		"open": {
+			"role": "button",
+			"name": "arrowhead_start",
+			"nth": 0
+		},
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "clickable",
+					"name": "More options",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "arrowhead-end-more",
+		"routes": "^/$",
+		"after": {
+			"role": "button",
+			"name": "Arrow",
+			"nth": 0
+		},
+		"open": {
+			"role": "button",
+			"name": "arrowhead_end",
+			"nth": 0
+		},
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "clickable",
+					"name": "More options",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
 		"name": "collab-open",
 		"routes": "^/$",
 		"steps": [

@@ -446,6 +446,19 @@ function currentColor(ed: Editor, property: 'strokeColor' | 'backgroundColor'): 
 }
 
 /** A press in a captured popover: a palette colour (PickerColorList's onClick) or an arrowhead (IconPicker's onClick). */
+// IconPicker's moreOptionsAtom: one jotai atom, so More options opened in one arrowhead picker is open in the other too, until reload.
+const MORE_OPTIONS = ['arrowhead-start-more', 'arrowhead-end-more'] as const;
+const moreOptions = new WeakMap<Editor, boolean>();
+
+/** IconPicker's Collapsible "More options": its press toggles the shared atom, and both arrowhead pickers show it (declared states). */
+export function moreOptionsClick(ed: Editor, target: Element): boolean {
+	if (!target.closest('.picker-collapsible')?.closest('[role="dialog"].picker')) return false;
+	const on = !moreOptions.get(ed);
+	moreOptions.set(ed, on);
+	for (const name of MORE_OPTIONS) showDeclared(ed, name, on);
+	return true;
+}
+
 export function popoverClick(ed: Editor, target: Element): boolean {
 	const trigger = popoverTrigger(target);
 	if (!trigger) return false;

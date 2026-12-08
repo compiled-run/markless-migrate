@@ -29,7 +29,7 @@ import { consumesContextMenuEvent, panStart, startsPan } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
 import { actionForKey, extraToolsClick, fitForKey, followDropdownFocus, followMainMenu, followPopups, menuClick, menuInput, runAction, showMenus, syncActionResult, zoomToFit, type ActionResult } from './menus.ts';
 import { paletteEarlyKey, paletteHover, paletteInput, palettePick, paletteKey } from './palette.ts';
-import { panelClick, panelInput, popoverClick, popoverToggleClick, popoverInput, pickerKey, escapeStaysInHex, hexInputKeeps, propertyActions, selectionState, showProperties, showsFill } from './properties.ts';
+import { panelClick, panelInput, moreOptionsClick, popoverClick, popoverToggleClick, popoverInput, pickerKey, escapeStaysInHex, hexInputKeeps, propertyActions, selectionState, showProperties, showsFill } from './properties.ts';
 import { phoneCanvasDown, phoneExtraToolsClick, phoneToolClick, showPhone } from './phone.ts';
 import { layout, paint } from './render.ts';
 import { showHint } from './hints.ts';
@@ -813,6 +813,7 @@ export function editor(load: () => Promise<Engine>): Part {
 			if (popoverEditor && popoverToggleClick(popoverEditor, target)) return true;
 			if (popoverEditor && fontRowClick(popoverEditor, target)) return true;
 			if (popoverEditor && minimapClick(popoverEditor, target)) return true;
+			if (popoverEditor && moreOptionsClick(popoverEditor, target)) return true;
 			if (popoverEditor && popoverClick(popoverEditor, target)) return true;
 			const panelEditor = editorOf(target);
 			if (panelEditor && fontPickClick(panelEditor, target)) return true;
