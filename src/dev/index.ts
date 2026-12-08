@@ -9,7 +9,9 @@ import { chromium } from 'playwright';
 import { convertInputArgs, missingDependencies, prepareDevApp, SITE_DIR } from './app.ts';
 import { diffRuns, formatDiffs, parseProbeLines, type RouteProbe } from './findings.ts';
 import { inventoryPages, moduleOf, readPortMap, routesUsing, selectRoutes, writePortMap, type PortMap } from './routes.ts';
-import { PROBE_ENGINES, shardCheckArgs, type ProbeEngine } from '../check/ci-settings.ts';
+import { ENGINE_PASSES, PROBE_ENGINES, shardCheckArgs, type ProbeEngine } from '../check/ci-settings.ts';
+import { foldEngine, type Engine } from '../check/engines.ts';
+import type { RouteResult } from '../check/types.ts';
 import { CONVERT_INPUTS, type ConvertInputs } from '../convert/inputs.ts';
 import { formatVerdicts, routeVerdict, type CheckedRoute, type RouteVerdict } from './verdict.ts';
 import { recordingProxy } from './proxy.ts';
@@ -306,15 +308,29 @@ export async function dev(options: DevOptions): Promise<number> {
 			log(`check --only probes in ${seconds(since)}:\n${done.output.trim().split('\n').slice(-8).join('\n')}`);
 		};
 		const verdictProbe = probe ?? (await probeScript(options.probe));
+		// Chromium's check, then each engine's own pass over the same routes, as check.yml runs them, folded as its merge folds them.
 		const checkOn = async (which: readonly string[]): Promise<CheckedRoute[] | undefined> => {
-			const since = Date.now();
 			const report = join(devApp, '.migrate', 'report.json');
-			await rm(report, { force: true });
-			const args = [CLI, 'check', '--old', old, '--new', origin, ...which.flatMap((r) => ['--route', r]), '--site-targets', siteTargets, ...shardCheckArgs()];
-			const done = await run(process.execPath, args, { cwd: devApp, env: { MARKLESS_MIGRATE_PROFILE: '1' }, logFile: join(work, 'verdict-check.log') });
-			log(`check in ${seconds(since)} (exit ${done.code}, ${join(work, 'verdict-check.log')})`);
-			const parsed = await readFile(report, 'utf8').then((t) => JSON.parse(t) as { routes?: CheckedRoute[] }, () => undefined);
-			return parsed?.routes ?? [];
+			const pass = async (engine?: Engine): Promise<RouteResult[]> => {
+				const since = Date.now();
+				await rm(report, { force: true });
+				const logFile = join(work, `verdict-check${engine ? `-${engine}` : ''}.log`);
+				const args = [CLI, 'check', '--old', old, '--new', origin, ...which.flatMap((r) => ['--route', r]), '--site-targets', siteTargets, ...shardCheckArgs(undefined, undefined, engine)];
+				const done = await run(process.execPath, args, { cwd: devApp, env: { MARKLESS_MIGRATE_PROFILE: '1' }, logFile });
+				log(`check${engine ? ` --engine-pass ${engine}` : ''} in ${seconds(since)} (exit ${done.code}, ${logFile})`);
+				const parsed = await readFile(report, 'utf8').then((t) => JSON.parse(t) as { routes?: RouteResult[] }, () => undefined);
+				return parsed?.routes ?? [];
+			};
+			let routes = await pass();
+			for (const engine of ENGINE_PASSES) {
+				const theirs = new Map((await pass(engine)).map((r) => [r.route, r]));
+				routes = routes.map((r) => foldEngine(r, engine, theirs.get(r.route), theirs.has(r.route) ? undefined : `the ${engine} pass has no result for this route`));
+			}
+			// A route an engine's pass did not finish is not checked yet (taken once more, as an infrastructure failure is), never green.
+			return routes.map((r) => {
+				const left = r.enginePasses?.find((p) => !p.finished);
+				return left && !r.infrastructure ? { ...r, ok: false, infrastructure: { cause: 'engine pass not finished', message: `not finished in ${left.engine}: ${left.why ?? 'no result'}` } } : r;
+			}) as unknown as CheckedRoute[];
 		};
 		const probeOn = async (engine: ProbeEngine, which: readonly string[]): Promise<RouteProbe[]> => {
 			const since = Date.now();
