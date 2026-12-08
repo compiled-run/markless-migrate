@@ -76,7 +76,9 @@ test("seeded defect: each engine's own pass (a run of its own), folded into Chro
 		assert.ok(pass.failures.every((f) => f.engine), `the ${engine} pass makes only rows of its engine: ${JSON.stringify(pass.failures.map((f) => f.check))}`);
 		folded = foldEngine(folded, engine, pass);
 	}
-	const rows = (r: typeof inline) => r.failures.filter((f) => f.engine).map((f) => `${f.engine} | ${f.dimension} | ${f.check} | ${f.viewport ?? ''} | ${f.expected} | ${f.actual}`).sort();
+	// A row is its engine, dimension, check and width. Its evidence text can differ between two runs of the same stage: under a
+	// loaded machine one Firefox run lacked the view-change reading ("answers with: the view changes at ...") the other had.
+	const rows = (r: typeof inline) => r.failures.filter((f) => f.engine).map((f) => `${f.engine} | ${f.dimension} | ${f.check} | ${f.viewport ?? ''}`).sort();
 	assert.ok(rows(folded).some((line) => line.startsWith('Firefox') && line.includes('Show details')), JSON.stringify(rows(folded)));
 	assert.ok(rows(folded).some((line) => line.startsWith('WebKit') && line.includes('Show details')), JSON.stringify(rows(folded)));
 	assert.deepEqual(rows(folded), rows(inline));
