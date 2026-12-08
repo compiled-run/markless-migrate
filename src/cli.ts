@@ -276,7 +276,12 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           views), the drawing gesture, the menus and the shortcuts, each engine's port against the
           same engine's original, every row naming its engine; a stage the engine's automation cannot
           run (Firefox emulates no phone) is listed as not run there, with why. --no-behaviour-engines
-          runs them in Chromium alone, whatever --behaviour-engine names (as the CI shard settings do). --busy-cpu adds the busy-CPU lane on one page per template
+          runs them in Chromium alone, whatever --behaviour-engine names. --engine-pass firefox|webkit
+          makes the run that engine's own pass instead: for each route, the page loaded as the full
+          check loads it, then only the behaviour stages that check would run, in that engine, each
+          route within its own --timeout; nothing of Chromium's and nothing run-level. check.yml runs
+          each engine's passes as jobs of their own and its merge folds their rows into each route (a
+          row Chromium reports word for word is reported once). --busy-cpu adds the busy-CPU lane on one page per template
           group: a few of its controls and keys used while every CPU of the machine is kept busy, in
           Chromium, Firefox and WebKit; a control the port answers on an idle machine but not on a busy
           one, where the original still does, is red.
@@ -1148,6 +1153,10 @@ async function main(argv: string[]): Promise<number> {
 			const probesOnly = values.only === 'probes';
 			const drawingOnly = values.only === 'drawing';
 			if (loadOnly && values['no-load']) fail('--only load and --no-load leave nothing to check');
+			const enginePass = values['engine-pass'] === undefined ? undefined : behaviourEngines([values['engine-pass']], false)[0];
+			if (enginePass && (values.only !== undefined || values['behaviour-engine']?.length || values.slices || values['write-layout-survey'] || values.auth)) fail('--engine-pass is a run of its own: leave out --only, --behaviour-engine, --slices, --write-layout-survey and --auth');
+			// A kept result is Chromium's check of the route: an engine's own pass checks every route it is given.
+			if (enginePass && values.reuse) fail('--engine-pass checks every route it is given: leave out --reuse');
 			const journeys = journeyOptions(values['journey-budget'], values['max-journeys'], values['journey-depth']);
 			const timing = timingOptions(values);
 			let bypass: ReturnType<typeof bypassOptions> = {};
@@ -1264,6 +1273,7 @@ async function main(argv: string[]): Promise<number> {
 			const missed = new Set<string>();
 			let report = await runCheck({
 				observations,
+				...(enginePass ? { enginePass } : {}),
 				...(reuse && reuseDir ? { resumed: reuse.resumed, onRoute: (r: RouteResult) => keepFinishedRoute(reuseDir, r, reuse!.keys, keptAt, { newOrigin: values.new!, ...(bypass.headers ? { headers: bypass.headers } : {}) }) } : {}),
 				...(original ? { original, ...(originalBuild ? { originalBuild } : {}), onDatasetMiss: (route: string) => void missed.add(route) } : {}),
 				...(stageReuse ? { stageReuse } : {}),
@@ -1334,7 +1344,8 @@ async function main(argv: string[]): Promise<number> {
 				}
 				await observations.event({ kind: 'reused', routes: reuse.reused });
 			}
-			await recordResults(cwd, report, commit ? { commit } : {});
+			// An engine's own pass is a part of each route's verdict, not the verdict: the route's state stays Chromium's check's.
+			if (!enginePass) await recordResults(cwd, report, commit ? { commit } : {});
 			if (original) {
 				await writeFile(join(cwd, STATE_DIR, DATASET_MISSED), `${JSON.stringify({ routes: [...missed] }, null, '\t')}\n`);
 				if (missed.size) out(`--original: the dataset lacked ${missed.size} route${missed.size === 1 ? '' : 's'}, observed live (${DATASET_MISSED}).\n`);

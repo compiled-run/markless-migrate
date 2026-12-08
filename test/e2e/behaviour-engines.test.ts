@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 import { LAUNCH } from '../../src/check/browser.ts';
-import { engineRows } from '../../src/check/engines.ts';
+import { engineRows, foldEngine, type Engine } from '../../src/check/engines.ts';
 import { runCheck } from '../../src/check/run.ts';
 import { VIEWPORTS, type Failure } from '../../src/check/types.ts';
 
@@ -63,6 +63,26 @@ test('a click the port answers only in Chromium is red in Firefox and in WebKit,
 	const notRun = rows.find((r) => r.engine === 'Firefox' && r.stage === 'menus' && r.viewport === 'mobile');
 	assert.ok(notRun?.notRun, JSON.stringify(rows));
 	assert.match(notRun.notRun, /Firefox/);
+});
+
+test("seeded defect: each engine's own pass (a run of its own), folded into Chromium's result, gives the rows the inline engines give", async () => {
+	const [a, b] = await Promise.all([serve(page(false)), serve(page(true))]);
+	const base = { oldOrigin: a, newOrigin: b, routes: ['/'], viewports: VIEWPORTS, browser, concurrency: 1, touch: { profiles: ['android' as const] } };
+	const inline = (await runCheck({ ...base, behaviourEngines: ['firefox', 'webkit'] })).routes[0]!;
+	let folded = (await runCheck(base)).routes[0]!;
+	assert.deepEqual(folded.engines, undefined, "Chromium's own check runs no other engine");
+	for (const engine of ['firefox', 'webkit'] as Engine[]) {
+		const pass = (await runCheck({ ...base, enginePass: engine })).routes[0]!;
+		assert.ok(pass.failures.every((f) => f.engine), `the ${engine} pass makes only rows of its engine: ${JSON.stringify(pass.failures.map((f) => f.check))}`);
+		folded = foldEngine(folded, engine, pass);
+	}
+	const rows = (r: typeof inline) => r.failures.filter((f) => f.engine).map((f) => `${f.engine} | ${f.dimension} | ${f.check} | ${f.viewport ?? ''} | ${f.expected} | ${f.actual}`).sort();
+	assert.ok(rows(folded).some((line) => line.startsWith('Firefox') && line.includes('Show details')), JSON.stringify(rows(folded)));
+	assert.ok(rows(folded).some((line) => line.startsWith('WebKit') && line.includes('Show details')), JSON.stringify(rows(folded)));
+	assert.deepEqual(rows(folded), rows(inline));
+	assert.deepEqual(folded.engines, inline.engines);
+	assert.deepEqual(folded.enginePasses?.map((p) => `${p.engine} ${p.finished}`), ['Firefox true', 'WebKit true']);
+	assert.equal(folded.ok, inline.ok);
 });
 
 test('an identical port is green in every engine', async () => {

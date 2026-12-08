@@ -18,11 +18,11 @@ const SERVER_RECORDER = join(import.meta.dirname, 'record-server.cjs');
 
 /**
  * Where the harness starts: in each function, the local declarations whose code every stage runs under. `opaque`: locals
- * not followed. The old side's cache (cache.ts) is one: it hands a producer what that producer observed before, validated by
+ * not followed. The old side's cache (cache.ts) is one, and the same store kept for other engines' journeys: it hands a producer what that producer observed before, validated by
  * every response the old page loaded and keyed by every file of src/check, so its code decides when to observe, not what.
  */
 export const HARNESS: readonly { readonly fn: string; readonly from: readonly string[]; readonly opaque?: readonly string[] }[] = [
-	{ fn: 'runCheck', from: ['relaunched', 'base'], opaque: ['oldCache'] },
+	{ fn: 'runCheck', from: ['relaunched', 'base'], opaque: ['oldCache', 'engineCache'] },
 	{ fn: 'liveRouteCheck', from: ['run', 'watched', 'walls', 'adopt'] },
 ];
 const PRODUCERS = 'liveProducers';

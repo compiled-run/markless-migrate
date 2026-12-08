@@ -684,10 +684,19 @@ files when it stopped before one), and each route without a result with the stag
 A route's own verdict comes before its shard's page load, navigation and shared-layout rows, which come with the shard's
 final verdicts.
 
+**Each engine's own passes.** The behaviour stages in Firefox and WebKit (journeys, the drawing gesture, menus, shortcuts,
+each engine's port against the same engine's original) run as shards of their own after Chromium's, one engine per shard
+(`check --engine-pass <engine>`): the page is loaded as the route's full check loads it, then only those stages run in that
+engine, each route within its own `--timeout`. A route's Chromium verdict never waits for them. Their verdicts stream as
+`check-<engine>-route-<shard>-<n>`, and the merge folds each finished pass into its route (`foldEngine`): every row names its
+engine, and a row Chromium's own check reports word for word is reported once, by Chromium. A pass that did not finish adds
+no rows and is listed under the route's `enginePasses` with why; it fails the run's gate as a route not checked to the end does.
+
 **The report so far.** `node scripts/check-report.ts <run id>` reads those artifacts and the jobs' states while the run
 runs, and after it ends, was cancelled or timed out, with no merge: routes done, red rows grouped by cause across routes,
 the groups holding most routes first, routes not finished (a route stopped at its time limit is listed with the stages it
-finished, never as passed), shards still running and shards waiting for a runner. `check-report.yml` prints it every 15
+finished, never as passed), shards still running and shards waiting for a runner, then each engine's own passes apart:
+routes done, red in that engine and not finished, and its shards running and waiting. `check-report.yml` prints it every 15
 minutes for every check or pipeline run in progress, and once more for a run that ended in the last 30 minutes. A route
 sharing its layout waits for its owner's verdict before taking the owner's rows, as the merge does. At the end it groups
 exactly as the merged report: the merge job checks that (`check-report.ts compare`) on every run.

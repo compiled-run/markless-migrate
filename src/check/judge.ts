@@ -117,6 +117,10 @@ export async function judgeObserved(observed: Observed): Promise<Report> {
 		const navigated = header.stages.navigation ? next('navigation').result : undefined;
 		if (navigated) navigation.push(navigated);
 		routes.push(...roleCompared(checked, navigated, Boolean(header.sharedLater)));
+		if (header.stages.enginePass) {
+			routes.push(...[...plan.endpoints, ...plan.redirects].map((route) => asRole({ ...partialResult(route, [], []), ok: true }, role)));
+			continue;
+		}
 		for (const _ of plan.endpoints) routes.push(asRole(next('endpoint').result, role));
 		for (const _ of plan.redirects) routes.push(asRole(next('redirect').result, role));
 	}
