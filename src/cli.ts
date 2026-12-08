@@ -62,7 +62,7 @@ import { changedSince, git, gitHead, selectChanged } from './check/changed.ts';
 import { CHECK_OPTIONS, optionsKey, TIMING_FLAGS } from './check/check-args.ts';
 import { runStageCode, stageCode } from './check/stage-code.ts';
 import { AUDIT_SHARE, auditLines, auditPick, type AuditDifference, type AuditReport } from './check/reuse-audit.ts';
-import { keepChecked, keepFinishedRoute, readClosures, selectReusable, shipVersions, type ReuseSelection } from './check/ship-key.ts';
+import { keepChecked, keepFinishedRoute, readClosures, type Closures, selectReusable, shipVersions, type ReuseSelection } from './check/ship-key.ts';
 import { VERSION } from './version.ts';
 import { buildAssets, nitroSnippet, notServedBy, pageAssets, vercelConfig } from './switch/deploy.ts';
 import { startProxy } from './switch/proxy.ts';
@@ -1189,6 +1189,7 @@ async function main(argv: string[]): Promise<number> {
 			if (!coverageOnly && !routes?.length && !targets?.endpoints.length) fail('no routes: pass --route <path> or run plan first');
 			const partial = !coverageOnly && Boolean(values.route?.length || values.targets || values.changed || loadOnly || embedsOnly);
 			let reuse: ReuseSelection | undefined;
+			let reuseClosures: Closures | undefined;
 			let audit: { seed: string; whole: Map<string, RouteResult>; stages: Set<string> } | undefined;
 			if (values.reuse) {
 				if (auth || loadOnly || embedsOnly || probesOnly || drawingOnly || coverageOnly) fail('--reuse keeps whole anonymous checks: leave out --auth and --only');
@@ -1197,6 +1198,7 @@ async function main(argv: string[]): Promise<number> {
 				const versions = shipped && { ...shipped, options: optionsKey(rest) };
 				const closuresFile = resolve(values.closures ?? join(cwd, '.vercel/output/.markless/static/interaction-closures.json'));
 				const closures = await readFile(closuresFile, 'utf8').then(readClosures, () => undefined);
+				reuseClosures = closures;
 				if (!versions) out('--reuse: nothing reused, the port names no Markless packages.\n');
 				else if (!closures) out(`--reuse: nothing reused, no closures at ${closuresFile}.\n`);
 				else {
@@ -1256,7 +1258,7 @@ async function main(argv: string[]): Promise<number> {
 			const auditNoise: AuditDifference[] = [];
 			const stages = reuse && reuseDir ? await stageCode() : undefined;
 			if (stages?.unreadable) out(`--reuse: no stage row reused, the stages' code could not be read: ${stages.unreadable}.\n`);
-			const stageReuse = reuse && reuseDir && stages && !stages.unreadable ? { dir: reuseDir, code: stages.stages, served: reuse.served } : undefined;
+			const stageReuse = reuse && reuseDir && stages && !stages.unreadable ? { dir: reuseDir, code: stages.stages, served: reuse.served, modules: reuse.modules, ...(reuseClosures ? { closures: reuseClosures } : {}) } : undefined;
 			const keptAt = new Date().toISOString();
 			const missed = new Set<string>();
 			let report = await runCheck({
