@@ -80,6 +80,31 @@ async function panelAffectedBy(html: string, step: () => void): Promise<string[]
 	return (await page.evaluate(readReaction)).affected;
 }
 
+// Tabs whose inactive panel is empty until chosen (Radix unmounts it), holding another set of tabs that sets its own state as it mounts.
+const TABS = (mount: boolean) => `<!doctype html><html lang="en"><body><main><h1>Install</h1>
+<div role="tablist" aria-label="Way"><button role="tab" aria-selected="true" id="cmd">Command</button><button role="tab" aria-selected="false" id="manual">Manual</button></div>
+<div role="tabpanel" aria-label="Command" id="p1"><p>pnpm dlx shadcn add input-otp</p></div>
+<div role="tabpanel" aria-label="Manual" id="p2" hidden>${mount ? '' : '<div><div role="tablist" aria-label="Manager"><button role="tab" aria-selected="true">pnpm</button><button role="tab" aria-selected="false">npm</button></div><p>pnpm add input-otp</p></div>'}</div>
+</main></body></html>`;
+
+async function chooseManual(mount: boolean): Promise<string[]> {
+	await page.setContent(TABS(mount));
+	await page.evaluate(watchReaction);
+	await page.evaluate((mount) => {
+		document.getElementById('cmd')!.setAttribute('aria-selected', 'false');
+		document.getElementById('manual')!.setAttribute('aria-selected', 'true');
+		document.getElementById('p1')!.hidden = true;
+		const panel = document.getElementById('p2')!;
+		panel.hidden = false;
+		if (!mount) return;
+		panel.innerHTML = '<div><div role="tablist" aria-label="Manager"><button role="tab" aria-selected="false">pnpm</button><button role="tab" aria-selected="false">npm</button></div><p>pnpm add input-otp</p></div>';
+		// The nested tabs choose their first tab as they mount.
+		panel.querySelector('[role="tab"]')!.setAttribute('aria-selected', 'true');
+	}, mount);
+	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0))));
+	return (await page.evaluate(readReaction)).affected;
+}
+
 test("a style change of an animation's timing on an element with no animation changes nothing a visitor sees", async () => {
 	assert.deepEqual(await panelAffectedBy(PANEL(false), () => document.getElementById('panel')!.setAttribute('style', '')), []);
 });
@@ -89,4 +114,20 @@ test('the same timing change on an element that runs an animation, or a style ch
 	assert.ok(animated.some((r) => /tabpanel "pnpm"/.test(r)), JSON.stringify(animated));
 	const shown = await panelAffectedBy(PANEL(false), () => document.getElementById('panel')!.setAttribute('style', 'opacity:0.5'));
 	assert.ok(shown.some((r) => /tabpanel "pnpm"/.test(r)), JSON.stringify(shown));
+});
+
+test('content put into a region is a change of that region: what the new content does to itself as it mounts names no region of its own', async () => {
+	const mounted = await chooseManual(true);
+	const shown = await chooseManual(false);
+	assert.ok(shown.some((r) => /tabpanel "Manual"/.test(r)), JSON.stringify(shown));
+	assert.deepEqual(mounted, shown);
+});
+
+test('a change inside content that was already there still names the region it is in', async () => {
+	await page.setContent(TABS(false).replace(' hidden>', '>'));
+	await page.evaluate(watchReaction);
+	await page.evaluate(() => document.querySelector('[aria-label="Manager"] [role="tab"]:last-child')!.setAttribute('aria-selected', 'true'));
+	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0))));
+	const affected = (await page.evaluate(readReaction)).affected;
+	assert.ok(affected.some((r) => /tablist "Manager"/.test(r)), JSON.stringify(affected));
 });
