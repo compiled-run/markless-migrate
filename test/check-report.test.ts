@@ -88,6 +88,27 @@ test('mid-run, the report so far has the ended shards, each finished route of a 
 	assert.match(text, /^ {2}shard 2: 1 routes left \(\/docs\/c\)$/m);
 });
 
+test("a run's endpoints and redirects are counted apart from its pages, so a shard holding all of them reads as its pages plus a few requests", () => {
+	// As dealWaves deals them: every endpoint and redirect with the first later shard (here 2 pages, 1 endpoint and 40 redirects).
+	const redirects = Array.from({ length: 40 }, (_, i) => `/old-${i}/`);
+	const dealt = new Map([
+		[1, { routes: ['/docs/a', '/blog/x'] }],
+		[2, { routes: ['/docs/b', '/docs/c'], endpoints: ['/robots.txt'], redirects }],
+	]);
+	const s = soFar({ shards: dealt, waves: { first: [1], order: [], budgetSeconds: 2400, groups: 2 }, finals: new Map(), streamed: new Map([[1, [green('/docs/a')]], [2, [green('/docs/b'), green('/robots.txt'), green('/old-0/')]]]), jobs: new Map([[1, { state: 'running' }], [2, { state: 'running' }]]), ended: false });
+	assert.equal(s.total, 4, 'the pages only');
+	assert.deepEqual({ total: s.others.total, done: s.others.done }, { total: 41, done: 2 });
+	assert.deepEqual(s.running, [{ shard: 1, left: ['/blog/x'] }, { shard: 2, left: ['/docs/c'], others: 39 }]);
+	const text = render('run', s);
+	assert.match(text, /^2 of 4 routes done \(2 green\); 0 not finished; 2 still to come\.$/m);
+	assert.match(text, /^Endpoints and redirects \(a few HTTP requests each, no browser\): 2 of 41 done\.$/m);
+	assert.match(text, /^ {2}shard 2: 1 routes left \(\/docs\/c\), then 39 endpoints and redirects$/m);
+	// At the end, every endpoint and redirect with a result: none left, and the pages' count is still the pages'.
+	const end = soFar({ shards: dealt, finals: new Map([[1, { routes: ['/docs/a', '/blog/x'].map(green), stopped: [] }], [2, { routes: ['/docs/b', '/docs/c', '/robots.txt', ...redirects].map(green), stopped: [] }]]), streamed: new Map(), jobs: new Map(), ended: true });
+	assert.match(render('run', end), /^4 of 4 routes done \(4 green\); 0 not finished; 0 still to come\.$/m);
+	assert.equal(end.others.done, 41);
+});
+
 test('a route stopped at its time limit is listed as not finished with the stages it finished, and never counted green', () => {
 	const timedOut: Route = { route: '/docs/c', ok: false, infrastructure: { cause: 'check timeout', message: 'incomplete: timed out after 3600 s, steps done 8 of 9 (load both sides, journeys; running: responsiveness): a request failed just before it stopped' } };
 	const outOfTime: Route = { route: '/docs/d', ok: false, failures: [{ dimension: 'http', check: 'the check of this route', actual: 'incomplete: timed out after 3600 s, steps done 2 of 6 (load both sides, forced states; running: journeys); both apps were still answering' }] };
