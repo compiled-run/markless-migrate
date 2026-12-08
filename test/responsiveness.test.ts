@@ -7,7 +7,7 @@ import { applyAccepted, failureId } from '../src/check/accepted.ts';
 import { withFailures } from '../src/check/compare.ts';
 import type { RecordedJourney, StepResult } from '../src/check/journeys.ts';
 import { confirmBudget, controlsToMeasure, fetchKind, type ControlTiming, type Responsiveness, type Sample } from '../src/check/responsiveness.ts';
-import { judge, likelyCause, speeds, speedTiming, timeOf, worstOf } from '../src/check/responsiveness-compare.ts';
+import { calibratedRate, judge, likelyCause, REFERENCE_INDEX, speeds, speedTiming, timeOf, worstOf } from '../src/check/responsiveness-compare.ts';
 import { headlines, summarizeResponsiveness, worstLine } from '../src/check/responsiveness-summary.ts';
 import { DIMENSIONS, type Failure, type RouteResult } from '../src/check/types.ts';
 import { recordResults, status, summarizeStatus } from '../src/status.ts';
@@ -43,13 +43,22 @@ test('a phone-speed first interaction with a run near or over the budget on eith
 	const steps = controls.map((_, k) => ({ step: click('button', k ? 'Fast' : 'Subscription') }));
 	const timed: string[] = [];
 	await confirmBudget(controls, steps, all, async (speed, step) => (timed.push(`${speed.name} ${step.target.name}`), { o: sample({ ms: 150 }), n: sample({ ms: 260 }) }), 200);
-	// The first two pairs count nothing against the port (old 654 ms over the budget too; new 182 ms within it); every pair
-	// after counts against it. Ten of twelve is the first count past a half at 95% (P = 0.019).
-	assert.deepEqual(timed, Array(10).fill('throttled Subscription'));
+	// Five runs a side; the new page's middle run (260 ms) is past a quarter over the budget, far enough that five decide it: no more.
+	assert.deepEqual(timed, Array(3).fill('throttled Subscription'));
 	const t = controls[0]!.speeds[1]!;
 	// The old runs read by their middle run (150 ms), not the stalled one: every new run is past it, a slower candidate too.
-	assert.deepEqual([t.old.length, t.new.length, t.ok, t.problems], [12, 12, false, ["slower than the old 150 ms by more than max(16 ms, 10%, the old runs' spread)", 'over the 200 ms budget']]);
+	assert.deepEqual([t.old.length, t.new.length, t.ok, t.problems], [5, 5, false, ["slower than the old 150 ms by more than max(16 ms, 10%, the old runs' spread)", 'over the 200 ms budget']]);
 	assert.equal(controls[1]!.speeds[1]!.new.length, 2, 'new 140 and 150 ms, under three quarters of the budget: not timed again');
+});
+
+test('4x means the same machine speed on every runner: the slowdown is set from the runner\'s benchmarkIndex, never below 1', () => {
+	assert.equal(calibratedRate(4, REFERENCE_INDEX), 4);
+	// The slowest and fastest hosted runners of 2026-12-07 and 08.
+	assert.equal(calibratedRate(4, 2541), 2.95);
+	assert.equal(calibratedRate(4, 4155), 4.82);
+	assert.equal(calibratedRate(4, 500), 1);
+	// Rows keep the nominal name whatever is applied.
+	assert.deepEqual(speeds(4, 2.95).map((s) => [s.label, s.cpu]), [['desktop', 1], ['4x CPU, mobile', 2.95]]);
 });
 
 test('the budget near its line: a port over it in about half its pairs is timed to fifteen and is not over it; one over it in most is, whatever five runs said', async () => {
