@@ -121,62 +121,130 @@ export function motionOf(frames: readonly { t: number; data: string }[]): Motion
 	return { distinct: changes.length, durationMs: changes.length ? Math.round(distinct.at(-1)!.t - changes[0]!.t) : 0, maxGapMs: gaps.length ? Math.round(gaps.at(-1)!) : 0, medianGapMs: gaps.length ? Math.round(gaps[gaps.length >> 1]!) : 0, frames: distinct.map((f) => f.png) };
 }
 
-/**
- * Old against new, for the controls of one route: which controls each width shows and the boxes of them and their
- * containers, what a click reaches over each control and each region, where each pop-up opens against its trigger at
- * each width (and in WebKit), how it opens and closes frame by frame, what a standard set of keys does from each kind of
- * control, and how each field takes realistic values; judged by control-parity-compare.ts.
- */
-export async function checkControlParity(browser: Browser, sides: Sides, route: string, viewport: Viewport, options: ControlParityOptions = {}): Promise<ControlParityResult> {
-	return judgeControlParity(route, await observeControlParity(browser, sides, route, viewport, options));
+
+/** What one width showed one side: its controls, and what a click at each point of its grid reaches. */
+export interface WidthHalf {
+	readonly list: readonly ParityControl[];
+	readonly grid: readonly GridPoint[];
 }
 
-/** Reads each width's controls and uses the original's controls on both sides, once more where the first pair differs. */
-export async function observeControlParity(browser: Browser, sides: Sides, route: string, viewport: Viewport, options: ControlParityOptions = {}): Promise<ParityRow> {
-	const started = Date.now();
-	const widths = options.widths ?? [viewport.width, 1440, 390];
-	const anchorWidths = options.anchorWidths ?? [viewport.width, 1440];
-	const tolerance = options.boxTolerance ?? 2;
-	const settleMs = options.settleMs ?? 600;
-	const usesOnly = Boolean(options.usesOnly);
-	const at = (width: number) => viewportAt(viewport, width);
-	const reads: WidthRead[] = [];
+/** What the old half of control parity depends on besides the old site: a half recorded under other settings is not read. */
+export interface ParitySettings {
+	readonly viewport: Viewport;
+	readonly widths: readonly number[];
+	readonly anchorWidths: readonly number[];
+	readonly tolerance: number;
+	readonly settleMs: number;
+	readonly maxUses: number;
+	readonly maxKeys: number;
+	readonly maxInputs: number;
+	readonly usesOnly: boolean;
+}
 
-	// What each width shows, read twice on the original so only what holds still there is compared.
-	for (const width of widths) {
-		const read = async (side: Name) => {
-			const o = await open(browser, sides[side], at(width), route, settleMs);
-			try {
-				// Where a page leaves its inner scrollers (a sidebar centred on its link while the page streams) varies by load.
-				await o.page.evaluate(() => {
-					for (const e of document.querySelectorAll('*')) if (e !== document.scrollingElement && e.scrollTop && e.scrollHeight > e.clientHeight + 1) e.scrollTop = 0;
-				});
-				const list = await parity<ParityControl[]>(o.page, 'controls');
-				const grid = await parity<GridPoint[]>(o.page, 'grid', null);
-				return { list, grid, page: o };
-			} catch (error) {
-				await o.close();
-				throw error;
-			}
-		};
-		const a = await read('old');
-		await a.page.close();
-		if (usesOnly) {
-			reads.push({ width, a: { list: a.list, grid: a.grid } });
-			break;
-		}
-		const b = await read('old');
-		await b.page.close();
-		const n = await read('new');
-		const portGrid = await parity<GridPoint[]>(n.page.page, 'grid', steadyPoints(a.grid, b.grid)).catch(() => [] as GridPoint[]);
-		await n.page.close();
-		reads.push({ width, a: { list: a.list, grid: a.grid }, b: { list: b.list, grid: b.grid }, n: { list: n.list }, portGrid });
+export function paritySettings(viewport: Viewport, options: ControlParityOptions): ParitySettings {
+	return { viewport, widths: options.widths ?? [viewport.width, 1440, 390], anchorWidths: options.anchorWidths ?? [viewport.width, 1440], tolerance: options.boxTolerance ?? 2, settleMs: options.settleMs ?? 600, maxUses: options.maxUses ?? 6, maxKeys: options.maxKeys ?? 8, maxInputs: options.maxInputs ?? 6, usesOnly: Boolean(options.usesOnly) };
+}
+
+/**
+ * The original's half of control parity, observed on the old site alone: each width read twice, and every use of an
+ * original control the check can ask for, its second use too (a check takes one only where its first pair differs).
+ */
+export interface ParityOriginal {
+	readonly settings: ParitySettings;
+	/** The loops held on every old page it opened. */
+	readonly skipTimers: readonly string[];
+	/** The engines whose pop-up places it holds. */
+	readonly engines: readonly string[];
+	readonly reads: readonly { readonly width: number; readonly a: WidthHalf; readonly b: WidthHalf }[];
+	/** Each use by its useKey. */
+	readonly uses: Readonly<Record<string, Use>>;
+}
+
+/** Where control parity's old half comes from: the original observed now, or its half recorded once. */
+export interface OldHalf {
+	read(width: number, sample: 0 | 1, observe: () => Promise<WidthHalf>): Promise<WidthHalf>;
+	use(key: string, engine: string, observe: () => Promise<Use>): Promise<Use>;
+}
+
+const LIVE: OldHalf = { read: (_width, _sample, observe) => observe(), use: (_key, _engine, observe) => observe() };
+
+/** A use's identity: its trial (the `occurrence`-th alike in the order trials run), the first or second pair, and whether it waited for calm. */
+export function useKey(trial: TrialHead, occurrence: number, n: 0 | 1, calm: boolean): string {
+	const what = trial.phase === 'use' ? (trial.film ? 'filmed' : 'plain') : trial.phase === 'anchor' ? `${trial.engine} ${trial.width}` : trial.phase === 'key' ? trial.keys.join(' ') : trial.value;
+	return [trial.phase, trial.control.key, what, occurrence, n, calm ? 'calm' : ''].join('\u0000');
+}
+
+export const engineOf = (trial: TrialHead): string => (trial.phase === 'anchor' ? trial.engine : 'Chromium');
+
+/** Each alike trial's place among those before it: two trials of one control read the same use only if they are one trial. */
+function occurrences(): (trial: TrialHead) => number {
+	const seen = new Map<string, number>();
+	return (trial) => {
+		const base = useKey(trial, 0, 0, false);
+		const n = seen.get(base) ?? 0;
+		seen.set(base, n + 1);
+		return n;
+	};
+}
+
+/** The controls clicked, pop-up triggers first: their place, their motion and what a click on them reaches. */
+const usesPlan = (controls: readonly ParityControl[], maxUses: number): ParityControl[] => [...controls.filter((c) => c.popup && !c.layout), ...controls.filter((c) => !c.popup && !c.layout && !isField(c)), ...controls.filter((c) => c.popup && c.layout)].slice(0, maxUses);
+
+/** Keys: one control of each kind, given each key of its set, in the order they are tried. */
+function* keysPlan(controls: readonly ParityControl[]): Generator<{ control: ParityControl; keys: readonly string[] }> {
+	const kinds = new Set<string>();
+	const rank = (c: ParityControl) => (c.layout ? 2 : c.role === 'link' ? 1 : 0);
+	for (const control of [...controls].sort((a, b) => rank(a) - rank(b))) {
+		if (kinds.has(control.template)) continue;
+		kinds.add(control.template);
+		for (const keys of keySet(control).slice(0, 4)) yield { control, keys };
 	}
-	const controls = usedControls(reads[0]!, usesOnly);
+}
+
+/** Fields: realistic values for each kind of field, in the order they are typed. */
+function* inputsPlan(controls: readonly ParityControl[]): Generator<{ control: ParityControl; value: string }> {
+	const fieldKinds = new Map<string, number>();
+	for (const control of controls.filter((c) => !c.layout && isField(c))) {
+		const kind = inputKind(control);
+		const seen = (fieldKinds.get(`${control.template}|${kind}`) ?? 0) + 1;
+		fieldKinds.set(`${control.template}|${kind}`, seen);
+		if (seen > (kind === 'text' ? 1 : 3)) continue;
+		for (const value of INPUT_VALUES[kind]) yield { control, value };
+	}
+}
+
+/** Where each pop-up's place is compared: the other widths in Chromium, and every width in WebKit. */
+const enginesPlan = (browser: Browser, settings: ParitySettings, webkit?: Browser) => [{ name: 'Chromium', browser, widths: settings.anchorWidths.filter((w) => w !== settings.widths[0]) }, ...(webkit ? [{ name: 'WebKit', browser: webkit, widths: settings.anchorWidths }] : [])];
+
+/** The page work of control parity on one route: a width's controls read on one side, and one use of a control on one side. */
+function parityPages(browser: Browser, route: string, settings: ParitySettings, options: ControlParityOptions) {
+	const { settleMs } = settings;
+	const at = (width: number) => viewportAt(settings.viewport, width);
+	// What one width shows one side; the page stays open for a grid read against it.
+	const read = async (env: SideEnv, width: number): Promise<WidthHalf & { page: Open }> => {
+		const o = await open(browser, env, at(width), route, settleMs);
+		try {
+			// Where a page leaves its inner scrollers (a sidebar centred on its link while the page streams) varies by load.
+			await o.page.evaluate(() => {
+				for (const e of document.querySelectorAll('*')) if (e !== document.scrollingElement && e.scrollTop && e.scrollHeight > e.clientHeight + 1) e.scrollTop = 0;
+			});
+			const list = await parity<ParityControl[]>(o.page, 'controls');
+			const grid = await parity<GridPoint[]>(o.page, 'grid', null);
+			return { list, grid, page: o };
+		} catch (error) {
+			await o.close();
+			throw error;
+		}
+	};
+	const readClosed = async (env: SideEnv, width: number): Promise<WidthHalf> => {
+		const r = await read(env, width);
+		await r.page.close();
+		return { list: r.list, grid: r.grid };
+	};
 
 	// One use of a control on one side, from a fresh load; `calm` waits for the page to stop changing first.
-	const use = async (side: Name, control: ParityControl, act: (page: Page) => Promise<void>, width = widths[0]!, how: { browser?: Browser; film?: boolean; field?: string; calm?: boolean } = {}): Promise<Use> => {
-		const env = how.film ? motionEnv(sides[side], false) : sides[side];
+	const use = async (side: SideEnv, control: ParityControl, act: (page: Page) => Promise<void>, width: number, how: { browser?: Browser; film?: boolean; field?: string; calm?: boolean } = {}): Promise<Use> => {
+		const env = how.film ? motionEnv(side, false) : side;
 		const o = await open(how.browser ?? browser, env, at(width), route, settleMs, Boolean(how.film));
 		try {
 			if (how.calm) await settleCalm(o.page);
@@ -227,113 +295,191 @@ export async function observeControlParity(browser: Browser, sides: Sides, route
 			await o.close();
 		}
 	};
+
 	const click = (page: Page) => page.locator('[data-markless-migrate-parity]').first().click({ timeout: 3000 });
-	const trials: ParityTrial[] = [];
-	// The old side first, then the port unless the original lacks the control; a second pair when the first differs.
-	const tryPair = async (trial: TrialHead, pairOf: (calm: boolean) => Promise<ParityPair>): Promise<ParityPair> => {
-		const first = await pairOf(false);
-		const { again, calm } = needsAgain(trial, first, route);
-		trials.push({ ...trial, first, ...(again ? { second: await pairOf(calm) } : {}) } as ParityTrial);
-		return first;
+	const press = (keys: readonly string[]) => async (page: Page) => {
+		await page.locator('[data-markless-migrate-parity]').first().focus({ timeout: 3000 });
+		for (const k of keys) {
+			await markUse(page, 150);
+			await page.keyboard.press(k);
+			await settle(page, undefined, 150);
+		}
 	};
-	const pairWith = (control: ParityControl, act: (page: Page) => Promise<void>, width: number, how: { browser?: Browser; film?: boolean; field?: string }) => async (calm: boolean): Promise<ParityPair> => {
-		const old = await use('old', control, act, width, { ...how, calm });
-		return { old, port: old.missing ? old : await use('new', control, act, width, { ...how, calm }) };
+	const type = (control: ParityControl, value: string) => async (page: Page) => {
+		const field = page.locator('[data-markless-migrate-parity]').first();
+		await field.click({ timeout: 3000 });
+		if (control.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(value)) await field.fill(value, { timeout: 3000 });
+		else {
+			await page.keyboard.press('ControlOrMeta+A');
+			await page.keyboard.press('Backspace');
+			await page.keyboard.type(value, { delay: 15 });
+		}
+		await page.keyboard.press('Enter');
+		await settle(page, undefined, 200);
+		await markUse(page, settleMs);
+		await parity(page, 'blur').catch(() => {});
+	};
+	/** One side's use of a trial's control: a click, keys or a typed value, at its width, in its engine, filmed or not. */
+	const trialUse = (side: SideEnv, trial: TrialHead, engine: Browser, calm: boolean): Promise<Use> => {
+		if (trial.phase === 'use') return use(side, trial.control, click, settings.widths[0]!, { film: trial.film, calm });
+		if (trial.phase === 'anchor') return use(side, trial.control, click, trial.width, { browser: engine, calm });
+		if (trial.phase === 'key') return use(side, trial.control, press(trial.keys), settings.widths[0]!, { calm });
+		return use(side, trial.control, type(trial.control, trial.value), settings.widths[0]!, { field: trial.value, calm });
+	};
+	return { read, readClosed, trialUse };
+}
+
+/**
+ * Old against new, for the controls of one route: which controls each width shows and the boxes of them and their
+ * containers, what a click reaches over each control and each region, where each pop-up opens against its trigger at
+ * each width (and in WebKit), how it opens and closes frame by frame, what a standard set of keys does from each kind of
+ * control, and how each field takes realistic values; judged by control-parity-compare.ts.
+ */
+export async function checkControlParity(browser: Browser, sides: Sides, route: string, viewport: Viewport, options: ControlParityOptions = {}): Promise<ControlParityResult> {
+	return judgeControlParity(route, await observeControlParity(browser, sides, route, viewport, options));
+}
+
+/**
+ * Reads each width's controls and uses the original's controls on both sides, once more where the first pair differs.
+ * The old half is observed now, or read from `old` (the original's recorded half) where it holds it.
+ */
+export async function observeControlParity(browser: Browser, sides: Sides, route: string, viewport: Viewport, options: ControlParityOptions = {}, old: OldHalf = LIVE): Promise<ParityRow> {
+	const started = Date.now();
+	const settings = paritySettings(viewport, options);
+	const { widths, tolerance, usesOnly } = settings;
+	const pages = parityPages(browser, route, settings, options);
+	const reads: WidthRead[] = [];
+
+	// What each width shows, read twice on the original so only what holds still there is compared.
+	for (const width of widths) {
+		const a = await old.read(width, 0, () => pages.readClosed(sides.old, width));
+		if (usesOnly) {
+			reads.push({ width, a: { list: a.list, grid: a.grid } });
+			break;
+		}
+		const b = await old.read(width, 1, () => pages.readClosed(sides.old, width));
+		const n = await pages.read(sides.new, width);
+		const portGrid = await parity<GridPoint[]>(n.page.page, 'grid', steadyPoints(a.grid, b.grid)).catch(() => [] as GridPoint[]);
+		await n.page.close();
+		reads.push({ width, a: { list: a.list, grid: a.grid }, b: { list: b.list, grid: b.grid }, n: { list: n.list }, portGrid });
+	}
+	const controls = usedControls(reads[0]!, usesOnly);
+
+	const trials: ParityTrial[] = [];
+	const occurrence = occurrences();
+	// The old side first, then the port unless the original lacks the control; a second pair when the first differs.
+	const tryPair = async (trial: TrialHead, engine: Browser = browser): Promise<ParityPair> => {
+		const k = occurrence(trial);
+		const pairOf = async (n: 0 | 1, calm: boolean): Promise<ParityPair> => {
+			const o = await old.use(useKey(trial, k, n, calm), engineOf(trial), () => pages.trialUse(sides.old, trial, engine, calm));
+			return { old: o, port: o.missing ? o : await pages.trialUse(sides.new, trial, engine, calm) };
+		};
+		const first = await pairOf(0, false);
+		const { again, calm } = needsAgain(trial, first, route);
+		trials.push({ ...trial, first, ...(again ? { second: await pairOf(1, calm) } : {}) } as ParityTrial);
+		return first;
 	};
 
 	const budget = started + (options.budgetMs ?? 150_000);
 	const spent = () => Date.now() > budget;
-	const maxUses = options.maxUses ?? 6;
 	const popups: ParityControl[] = [];
 	const filmedTemplates = new Set<string>();
-	// Pop-up triggers first: their place, their motion and what a click on them reaches.
-	const used = [...controls.filter((c) => c.popup && !c.layout), ...controls.filter((c) => !c.popup && !c.layout && !isField(c)), ...controls.filter((c) => c.popup && c.layout)].slice(0, maxUses);
-	for (const control of used) {
+	for (const control of usesPlan(controls, settings.maxUses)) {
 		const film = Boolean(options.film) && !filmedTemplates.has(control.template) && control.popup;
 		if (spent()) {
 			trials.push({ phase: 'use', control, film, leftOut: true });
 			continue;
 		}
-		const first = await tryPair({ phase: 'use', control, film }, pairWith(control, click, widths[0]!, { film }));
+		const first = await tryPair({ phase: 'use', control, film });
 		if (first.old.missing || first.port.missing) continue;
 		if (first.old.popupRole) popups.push(control);
 		if (film) filmedTemplates.add(control.template);
 	}
 
 	// Where each pop-up opens at the other widths, and in WebKit at every width.
-	const engines: { name: string; browser: Browser; widths: readonly number[] }[] = [{ name: 'Chromium', browser, widths: anchorWidths.filter((w) => w !== widths[0]) }, ...(options.webkit ? [{ name: 'WebKit', browser: options.webkit, widths: anchorWidths }] : [])];
-	for (const engine of engines) {
+	for (const engine of enginesPlan(browser, settings, options.webkit)) {
 		for (const width of engine.widths) {
 			for (const control of popups.slice(0, 3)) {
 				if (spent()) {
 					trials.push({ phase: 'anchor', engine: engine.name, width, control, leftOut: true });
 					continue;
 				}
-				await tryPair({ phase: 'anchor', engine: engine.name, width, control }, pairWith(control, click, width, { browser: engine.browser }));
+				await tryPair({ phase: 'anchor', engine: engine.name, width, control }, engine.browser);
 			}
 		}
 	}
 
 	// Keys: one control of each kind, focused on a fresh load, given each key of its set.
 	let keyTrials = 0;
-	const maxKeys = options.maxKeys ?? 8;
-	const kinds = new Set<string>();
-	const rank = (c: ParityControl) => (c.layout ? 2 : c.role === 'link' ? 1 : 0);
-	for (const control of [...controls].sort((a, b) => rank(a) - rank(b))) {
-		if (keyTrials >= maxKeys) break;
-		if (kinds.has(control.template)) continue;
-		kinds.add(control.template);
-		for (const keys of keySet(control).slice(0, 4)) {
-			if (keyTrials >= maxKeys) break;
-			if (spent()) {
-				trials.push({ phase: 'key', control, keys, leftOut: true });
-				continue;
-			}
-			keyTrials++;
-			const press = async (page: Page) => {
-				await page.locator('[data-markless-migrate-parity]').first().focus({ timeout: 3000 });
-				for (const k of keys) {
-					await markUse(page, 150);
-					await page.keyboard.press(k);
-					await settle(page, undefined, 150);
-				}
-			};
-			await tryPair({ phase: 'key', control, keys }, pairWith(control, press, widths[0]!, {}));
+	for (const { control, keys } of keysPlan(controls)) {
+		if (keyTrials >= settings.maxKeys) break;
+		if (spent()) {
+			trials.push({ phase: 'key', control, keys, leftOut: true });
+			continue;
 		}
+		keyTrials++;
+		await tryPair({ phase: 'key', control, keys });
 	}
 
 	// Fields: realistic values typed, then Enter and a blur.
 	let inputTrials = 0;
-	const maxInputs = options.maxInputs ?? 6;
-	const fieldKinds = new Map<string, number>();
-	for (const control of controls.filter((c) => !c.layout && isField(c))) {
-		const kind = inputKind(control);
-		const seen = (fieldKinds.get(`${control.template}|${kind}`) ?? 0) + 1;
-		fieldKinds.set(`${control.template}|${kind}`, seen);
-		if (seen > (kind === 'text' ? 1 : 3)) continue;
-		for (const value of INPUT_VALUES[kind]) {
-			if (inputTrials >= maxInputs) break;
-			if (spent()) {
-				trials.push({ phase: 'input', control, value, leftOut: true });
-				continue;
-			}
-			inputTrials++;
-			const type = async (page: Page) => {
-				const field = page.locator('[data-markless-migrate-parity]').first();
-				await field.click({ timeout: 3000 });
-				if (control.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(value)) await field.fill(value, { timeout: 3000 });
-				else {
-					await page.keyboard.press('ControlOrMeta+A');
-					await page.keyboard.press('Backspace');
-					await page.keyboard.type(value, { delay: 15 });
-				}
-				await page.keyboard.press('Enter');
-				await settle(page, undefined, 200);
-				await markUse(page, settleMs);
-				await parity(page, 'blur').catch(() => {});
-			};
-			await tryPair({ phase: 'input', control, value }, pairWith(control, type, widths[0]!, { field: value }));
+	for (const { control, value } of inputsPlan(controls)) {
+		if (inputTrials >= settings.maxInputs) break;
+		if (spent()) {
+			trials.push({ phase: 'input', control, value, leftOut: true });
+			continue;
 		}
+		inputTrials++;
+		await tryPair({ phase: 'input', control, value });
 	}
 	return { widths, tolerance, usesOnly, reads, trials, ms: Date.now() - started };
+}
+
+/**
+ * The original's half of control parity, on the old site alone: each width read twice, every control a check can click
+ * (a pop-up trigger filmed and not, as a check films it or not), every pop-up's place at the other widths, and every key and
+ * typed value, each with its second use. A check asks a second use only where its first pair differs, which turns on the
+ * port, so it is always taken here; a pop-up's place is taken for every trigger whose use opened one, a superset of the
+ * three a check compares. No budget: what a check's budget leaves out turns on its own time, so every use it could reach is
+ * here.
+ */
+export async function observeOldParity(browser: Browser, env: SideEnv, route: string, viewport: Viewport, options: ControlParityOptions = {}): Promise<ParityOriginal> {
+	const settings = paritySettings(viewport, { ...options, usesOnly: false });
+	const pages = parityPages(browser, route, settings, options);
+	const reads: { width: number; a: WidthHalf; b: WidthHalf }[] = [];
+	for (const width of settings.widths) reads.push({ width, a: await pages.readClosed(env, width), b: await pages.readClosed(env, width) });
+	const controls = usedControls(reads[0]!, false);
+	const uses: Record<string, Use> = {};
+	const occurrence = occurrences();
+	// Every use a check can ask of this trial: its first, and its second, calm or (for a filmed difference in motion alone) not.
+	const recorded = async (trial: TrialHead, engine: Browser = browser): Promise<Use> => {
+		const k = occurrence(trial);
+		const take = async (n: 0 | 1, calm: boolean) => (uses[useKey(trial, k, n, calm)] = await pages.trialUse(env, trial, engine, calm));
+		const first = await take(0, false);
+		const leaves = trial.phase === 'key' && first.url && first.url.split('?')[0] !== route.split('?')[0];
+		if (trial.phase === 'anchor' ? first.anchor : !first.missing && !leaves) await take(1, true);
+		if (trial.phase === 'use' && trial.film && (first.motion || first.close?.motion)) await take(1, false);
+		return first;
+	};
+	const popups: ParityControl[] = [];
+	for (const control of usesPlan(controls, settings.maxUses)) {
+		let opens = false;
+		for (const film of control.popup ? [false, true] : [false]) {
+			const first = await recorded({ phase: 'use', control, film });
+			if (!first.missing && first.popupRole) opens = true;
+		}
+		if (opens) popups.push(control);
+	}
+	for (const engine of enginesPlan(browser, settings, options.webkit)) for (const width of engine.widths) for (const control of popups) await recorded({ phase: 'anchor', engine: engine.name, width, control }, engine.browser);
+	let keyTrials = 0;
+	for (const { control, keys } of keysPlan(controls)) {
+		if (keyTrials++ >= settings.maxKeys) break;
+		await recorded({ phase: 'key', control, keys });
+	}
+	let inputTrials = 0;
+	for (const { control, value } of inputsPlan(controls)) {
+		if (inputTrials++ >= settings.maxInputs) break;
+		await recorded({ phase: 'input', control, value });
+	}
+	return { settings, skipTimers: [...(env.skipTimers ?? [])].sort(), engines: enginesPlan(browser, settings, options.webkit).map((e) => e.name), reads, uses };
 }

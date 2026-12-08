@@ -40,6 +40,22 @@
 		"shortcuts": {
 			"version": 1,
 			"closure": "i7_EhbPnu6yOAmrEBGg1eM"
+		},
+		"control_parity": {
+			"version": 1,
+			"closure": "hUn0Ar38Y1T5zVa81tow2a"
+		},
+		"probes": {
+			"version": 1,
+			"closure": "VnpdYGVebzhoHrXiHjRxOr"
+		},
+		"touch": {
+			"version": 1,
+			"closure": "29mwwR-webncl56DgFK5Tg"
+		},
+		"menus": {
+			"version": 1,
+			"closure": "7ktLrLVJLUYzHQrevq7Kcd"
 		}
 	}
 }

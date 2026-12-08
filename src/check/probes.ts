@@ -9,7 +9,7 @@ import { matchParts, partSelectors, type PartSelectors } from './probe-parts.ts'
 import type { Failure, Viewport } from './types.ts';
 import { clickOnce } from './click.ts';
 import { armStateReader, compareStates, readState, type StateReading } from './state-probe.ts';
-import { compareRuns, controlKey, describeControl, describeOp, handedOver, itemId, journeyPrefixes, judgeProbes, lines, notifiers, prefixFor, type BorrowedProbe, type Op, type ProbeClass, type ProbeItem, type ProbeResult, type ProbesRow, type Reading, type Sequence } from './probes-compare.ts';
+import { compareRuns, controlKey, describeControl, describeOp, handedOver, itemId, journeyPrefixes, judgeProbes, lines, notifiers, prefixFor, type BorrowedProbe, type Op, type ProbeClass, type ProbeItem, type ProbeResult, type ProbesRow, type Reading, type Run, type Sequence } from './probes-compare.ts';
 import { DESTRUCTIVE } from './destructive.ts';
 import { armFlashes, PAINTED, readFlashes } from './flashes.ts';
 
@@ -313,8 +313,109 @@ export async function checkProbes(browser: Browser, sides: { readonly old: SideE
 	return judgeProbes(route, await observeProbes(browser, sides, route, viewport, notifiers(journeys), options, journeyPrefixes(journeys)));
 }
 
-/** Drives the route's controls, class by class, on the old and the new page and reads each step; the old side runs twice where the first runs differ. */
-export async function observeProbes(browser: Browser, sides: { readonly old: SideEnv; readonly new: SideEnv }, route: string, viewport: Viewport, notify: readonly string[], options: ProbeOptions = {}, prefixes: readonly (readonly [string, readonly Step[]])[] = []): Promise<ProbesRow> {
+/** What the old half of a route's probes depends on besides the old site: what the journeys gave the stage, and the loops held on the old side. */
+export const probesAsked = (notify: readonly string[], prefixes: readonly (readonly [string, readonly Step[]])[], env: SideEnv) => ({ notify: [...notify], prefixes: prefixes.map(([k, steps]) => [k, [...steps]] as const), timers: [...(env.skipTimers ?? [])] });
+
+/** One sequence of one control's class: its old runs' identity within a route's probes. */
+export const sequenceId = (control: ProbeControl, sequence: Sequence): string => `${itemId(control, sequence.cls)}|${sequence.name}`;
+
+/** What the old page's scan found: the controls to probe, in page order, and the print of each one's widget by its key. */
+export interface OldScan {
+	readonly found: readonly ProbeControl[];
+	readonly prints: Readonly<Record<string, string>>;
+}
+
+/** One sequence on the old side from a fresh page: its first run, and once more on the same page after it. */
+export interface OldSequence {
+	readonly old: Run;
+	readonly oldStates: readonly StateReading[];
+	readonly again: Run;
+	readonly againStates: readonly StateReading[];
+}
+
+/** The old half of a route's probes, read from where it was stored: the scan and every sequence a check could drive. */
+export interface StoredProbes {
+	readonly scan: OldScan;
+	sequence(control: ProbeControl, sequence: Sequence): OldSequence;
+}
+
+/** Each class of each control found, in order, and whether it is the first of its kind: only the first of a kind is driven. */
+export function kindsOf(found: readonly ProbeControl[]): { readonly control: ProbeControl; readonly cls: ProbeClass; readonly kind: string; readonly first: boolean }[] {
+	const kinds = new Map<string, number>();
+	return found.flatMap((control) =>
+		(control.classes as ProbeClass[]).map((cls) => {
+			const kind = `${cls}|${control.kind}`;
+			const seen = kinds.get(kind) ?? 0;
+			kinds.set(kind, seen + 1);
+			return { control, cls, kind, first: seen < SAMPLES };
+		}),
+	);
+}
+
+/** The old page's controls: those the scan sees, with what clicking each unlabelled button showed it opens, and each one's widget print. */
+async function scanOld(browser: Browser, env: SideEnv, route: string, viewport: Viewport, notify: readonly string[]): Promise<OldScan> {
+	const scan = await openSide(browser, env, viewport);
+	try {
+		await loadPage(scan.page, new URL(route, env.origin).href);
+		await settle(scan);
+		await markHandlers(scan.page);
+		const opened = await discover(scan, env.origin, route, await scan.page.evaluate(probeControls, { notify: [...notify] }));
+		await loadPage(scan.page, new URL(route, env.origin).href);
+		await settle(scan);
+		await markHandlers(scan.page);
+		const found = await scan.page.evaluate(probeControls, { notify: [...notify], found: opened });
+		await scan.page.evaluate(installProbe);
+		const prints: Record<string, string> = {};
+		for (const c of await scan.page.evaluate(probeControls, { notify: [...notify], prints: found.map(controlKey) })) if (c.print !== undefined) prints[controlKey(c)] = c.print;
+		return { found, prints };
+	} finally {
+		await scan.close();
+	}
+}
+
+/** Whether a sequence's old side runs once more: the first runs differ, unless the control is on the old page and not on the new. */
+function runsAgain(old: Run, next: Run, oldStates: readonly StateReading[], newStates: readonly StateReading[]): boolean {
+	const leftNew = old[0]?.control !== 'not on the page' && next[0]?.control === 'not on the page';
+	return !leftNew && (compareRuns(old, next).some((d) => d.length) || compareStates(oldStates, newStates).some((d) => d.length));
+}
+
+/**
+ * The old half of a route's probes, observed on the old site alone: the scan, then every sequence of the first control of each
+ * kind, each run twice on one fresh page. What a check drives is among them, however its budget, its cap on controls or another
+ * route's widgets leave its queue; the second run is the one a check runs when old and new first differ.
+ */
+export async function observeOldProbes(browser: Browser, env: SideEnv, route: string, viewport: Viewport, notify: readonly string[], prefixes: readonly (readonly [string, readonly Step[]])[] = [], concurrency = 2): Promise<{ readonly scan: OldScan; readonly sequences: readonly { readonly control: ProbeControl; readonly sequence: Sequence; readonly runs: OldSequence }[] }> {
+	const reached = new Map(prefixes);
+	const scan = await scanOld(browser, env, route, viewport, notify);
+	const queue = kindsOf(scan.found)
+		.filter((k) => k.first)
+		.flatMap(({ control, cls }) => sequencesFor(cls, control).map((sequence) => ({ control, sequence })));
+	const sequences: { control: ProbeControl; sequence: Sequence; runs: OldSequence }[] = [];
+	const worker = async () => {
+		for (let item = queue.shift(); item; item = queue.shift()) {
+			const { control, sequence } = item;
+			const side = await openSide(browser, env, viewport);
+			try {
+				const oldStates: StateReading[] = [];
+				const old = await runSequence(side, env.origin, route, control, sequence, [], new Set(), oldStates, prefixFor(reached, control));
+				const againStates: StateReading[] = [];
+				const again = await runSequence(side, env.origin, route, control, sequence, [], new Set(), againStates, prefixFor(reached, control));
+				sequences.push({ control, sequence, runs: { old, oldStates, again, againStates } });
+			} finally {
+				await side.close();
+			}
+		}
+	};
+	await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, queue.length)) }, worker));
+	return { scan, sequences };
+}
+
+/**
+ * Drives the route's controls, class by class, on the old and the new page and reads each step; the old side runs twice where the
+ * first runs differ. Each sequence starts on a fresh page of each side, so what one sequence left in a page's storage is never what
+ * another starts from. With `stored`, the old half is read from it and the new side alone is driven.
+ */
+export async function observeProbes(browser: Browser, sides: { readonly old: SideEnv; readonly new: SideEnv }, route: string, viewport: Viewport, notify: readonly string[], options: ProbeOptions = {}, prefixes: readonly (readonly [string, readonly Step[]])[] = [], stored?: StoredProbes): Promise<ProbesRow> {
 	const reached = new Map(prefixes);
 	const prefixOf = (control: ProbeControl) => prefixFor(reached, control);
 	const started = Date.now();
@@ -325,100 +426,98 @@ export async function observeProbes(browser: Browser, sides: { readonly old: Sid
 		await side.page.evaluate(installProbe);
 		return side;
 	}) : undefined;
-	let found: ProbeControl[];
+	let found: readonly ProbeControl[];
 	const prints = new Map<string, { old?: string; new?: string }>();
-	const scan = await openSide(browser, sides.old, viewport);
 	try {
-		await loadPage(scan.page, new URL(route, sides.old.origin).href);
-		await settle(scan);
-		await markHandlers(scan.page);
-		const opened = await discover(scan, sides.old.origin, route, await scan.page.evaluate(probeControls, { notify: [...notify] }));
-		await loadPage(scan.page, new URL(route, sides.old.origin).href);
-		await settle(scan);
-		await markHandlers(scan.page);
-		found = await scan.page.evaluate(probeControls, { notify: [...notify], found: opened });
+		const scanned = stored ? stored.scan : await scanOld(browser, sides.old, route, viewport, notify);
+		found = scanned.found;
 		if (scanNew) {
 			const keys = found.map(controlKey);
-			await scan.page.evaluate(installProbe);
-			for (const c of await scan.page.evaluate(probeControls, { notify: [...notify], prints: keys })) prints.set(controlKey(c), { old: c.print });
+			for (const [k, print] of Object.entries(scanned.prints)) prints.set(k, { old: print });
 			const side = await scanNew.catch(() => undefined);
 			for (const c of side ? await side.page.evaluate(probeControls, { notify: [...notify], prints: keys }).catch(() => [] as ProbeControl[]) : []) prints.set(controlKey(c), { ...prints.get(controlKey(c)), new: c.print });
 		}
 	} finally {
-		await Promise.all([scan.close(), scanNew?.then((side) => side.close(), () => {})]);
+		await scanNew?.then((side) => side.close(), () => {});
 	}
 	const listed: ProbesRow['listed'][number][] = [];
 	const work: { control: ProbeControl; sequence: Sequence }[] = [];
-	const kinds = new Map<string, number>();
 	const max = options.maxControls ?? DEFAULT_MAX;
 	const probed = new Set<string>();
 	const owned = new Map<string, (result: { state: string; failures: readonly Failure[] }) => void>();
 	const borrowing: { control: ProbeControl; cls: ProbeClass; from: SharedProbe }[] = [];
-	for (const control of found) {
-		for (const cls of control.classes as ProbeClass[]) {
-			const kind = `${cls}|${control.kind}`;
-			const seen = kinds.get(kind) ?? 0;
-			kinds.set(kind, seen + 1);
-			const named = describeControl(control);
-			const print = prints.get(controlKey(control));
-			const widget = print?.old && print.new ? `${kind}|${control.role}|${control.name}|${print.old}|${print.new}` : undefined;
-			const owner = widget ? options.shared?.get(widget) : undefined;
-			if (seen >= SAMPLES) {
-				listed.push({ control: named, cls, state: 'alike: the first of its kind was probed' });
-				continue;
-			}
-			if (owner && owner.route !== route) {
-				borrowing.push({ control, cls, from: owner });
-				continue;
-			}
-			if (!probed.has(controlKey(control)) && probed.size >= max) {
-				listed.push({ control: named, cls, state: `left out: over ${max} controls` });
-				continue;
-			}
-			probed.add(controlKey(control));
-			if (widget && options.shared && !owner) {
-				let resolve!: (result: { state: string; failures: readonly Failure[] }) => void;
-				options.shared.set(widget, { route, result: new Promise((done) => (resolve = done)) });
-				owned.set(itemId(control, cls), resolve);
-			}
-			for (const sequence of sequencesFor(cls, control)) work.push({ control, sequence });
+	for (const { control, cls, kind, first } of kindsOf(found)) {
+		const named = describeControl(control);
+		const print = prints.get(controlKey(control));
+		const widget = print?.old && print.new ? `${kind}|${control.role}|${control.name}|${print.old}|${print.new}` : undefined;
+		const owner = widget ? options.shared?.get(widget) : undefined;
+		if (!first) {
+			listed.push({ control: named, cls, state: 'alike: the first of its kind was probed' });
+			continue;
 		}
+		if (owner && owner.route !== route) {
+			borrowing.push({ control, cls, from: owner });
+			continue;
+		}
+		if (!probed.has(controlKey(control)) && probed.size >= max) {
+			listed.push({ control: named, cls, state: `left out: over ${max} controls` });
+			continue;
+		}
+		probed.add(controlKey(control));
+		if (widget && options.shared && !owner) {
+			let resolve!: (result: { state: string; failures: readonly Failure[] }) => void;
+			options.shared.set(widget, { route, result: new Promise((done) => (resolve = done)) });
+			owned.set(itemId(control, cls), resolve);
+		}
+		for (const sequence of sequencesFor(cls, control)) work.push({ control, sequence });
 	}
 	const pairs = Math.max(1, options.concurrency ?? 2);
 	const allowance = options.maxSteps ?? probeSteps(probed.size, pairs);
 	let spent = 0;
 	const items: ProbeItem[] = [];
+	/** One sequence on both sides from fresh pages, the old side once more where they differ; with `stored`, its old half from there. */
+	const both = async (control: ProbeControl, sequence: Sequence): Promise<Omit<Extract<ProbeItem['read'], { old: Run }>, 'ms'>> => {
+		const was = stored?.sequence(control, sequence);
+		const files = new Set<string>();
+		const newStates: StateReading[] = [];
+		const next = await openSide(browser, sides.new, viewport);
+		const old = stored ? undefined : await openSide(browser, sides.old, viewport).catch(async (error: unknown) => {
+			await next.close();
+			throw error;
+		});
+		try {
+			const oldStates: StateReading[] = [];
+			const [first, read] = await Promise.all([old ? runSequence(old, sides.old.origin, route, control, sequence, [], new Set(), oldStates, prefixOf(control)) : undefined, runSequence(next, sides.new.origin, route, control, sequence, parts, files, newStates, prefixOf(control))]);
+			const before = was ? { old: was.old, oldStates: was.oldStates } : { old: first!, oldStates };
+			options.onStates?.(before.oldStates, newStates);
+			let again: { again: Run; againStates: readonly StateReading[] } | undefined;
+			if (runsAgain(before.old, read, before.oldStates, newStates)) {
+				if (was) again = { again: was.again, againStates: was.againStates };
+				else {
+					const againStates: StateReading[] = [];
+					again = { again: await runSequence(old!, sides.old.origin, route, control, sequence, [], new Set(), againStates, prefixOf(control)), againStates };
+				}
+			}
+			return { ...before, next: read, newStates, ...(again ?? {}), files: [...files] };
+		} finally {
+			await Promise.all([next.close(), old?.close()]);
+		}
+	};
 	const drive = async (phase: ProbeItem['phase'], queued: readonly { control: ProbeControl; sequence: Sequence }[]) => {
 		if (!queued.length) return;
 		const admitted = admitSteps(queued.map((q) => q.sequence), allowance, spent);
 		spent = admitted.spent;
 		const queue = queued.map((item, at) => ({ ...item, at, admitted: admitted.admitted[at]! }));
 		const worker = async () => {
-			const sides2 = { old: await openSide(browser, sides.old, viewport), new: await openSide(browser, sides.new, viewport) };
-			try {
-				for (let item = queue.shift(); item; item = queue.shift()) {
-					const { control, sequence, at } = item;
-					if (!item.admitted) {
-						items.push({ phase, queue: at, control, sequence, read: { leftOut: `left out: the probes' ${allowance}-step budget ran out` } });
-						continue;
-					}
-					const files = new Set<string>();
-					const began = Date.now();
-					const oldStates: StateReading[] = [];
-					const newStates: StateReading[] = [];
-					const [old, next] = await Promise.all([runSequence(sides2.old, sides.old.origin, route, control, sequence, [], new Set(), oldStates, prefixOf(control)), runSequence(sides2.new, sides.new.origin, route, control, sequence, parts, files, newStates, prefixOf(control))]);
-					options.onStates?.(oldStates, newStates);
-					let again: Reading[] | undefined;
-					let againStates: StateReading[] | undefined;
-					const leftNew = old[0]?.control !== 'not on the page' && next[0]?.control === 'not on the page';
-					if (!leftNew && (compareRuns(old, next).some((d) => d.length) || compareStates(oldStates, newStates).some((d) => d.length))) {
-						againStates = [];
-						again = await runSequence(sides2.old, sides.old.origin, route, control, sequence, [], new Set(), againStates, prefixOf(control));
-					}
-					items.push({ phase, queue: at, control, sequence, read: { old, next, oldStates, newStates, ...(again ? { again, againStates } : {}), files: [...files], ms: Date.now() - began } });
+			for (let item = queue.shift(); item; item = queue.shift()) {
+				const { control, sequence, at } = item;
+				if (!item.admitted) {
+					items.push({ phase, queue: at, control, sequence, read: { leftOut: `left out: the probes' ${allowance}-step budget ran out` } });
+					continue;
 				}
-			} finally {
-				await Promise.all([sides2.old.close(), sides2.new.close()]);
+				const began = Date.now();
+				const read = await both(control, sequence);
+				items.push({ phase, queue: at, control, sequence, read: { ...read, ms: Date.now() - began } });
 			}
 		};
 		await Promise.all(Array.from({ length: Math.max(1, Math.min(pairs, queued.length)) }, worker));
