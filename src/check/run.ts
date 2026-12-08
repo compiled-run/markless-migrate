@@ -896,7 +896,19 @@ export async function withDeadline(route: string, run: Run, ms: number, work: (r
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const late = new Promise<'late'>((done) => (timer = setTimeout(() => done('late'), ms)));
 	try {
-		const first = await Promise.race([task, late]);
+		const first = await Promise.race([task, late, scope.broken]);
+		if (first instanceof Error) {
+			// The checker broke answering one of the route's requests: this route stops with why, its finished steps' findings
+			// kept, and the shard goes on to its next route.
+			const found = stepsOf(route).latest?.failures ?? [];
+			const steps = stepsDone(route);
+			routeSteps.delete(route);
+			log?.seal();
+			await scope.close();
+			await Promise.race([task.catch(() => {}), new Promise((done) => setTimeout(done, 10_000))]);
+			const result = stopped(route, new Error(`the checker could not answer a request of the page (${steps}): ${first.message.split('\n')[0]}`), [run.old.origin, run.new.origin]);
+			return { ...result, failures: [...found, ...result.failures], ok: false };
+		}
 		if (first !== 'late') {
 			const timing = { ms: Date.now() - began, steps: [...stepsOf(route).done] };
 			log?.record({ stage: 'timing', req: '', value: timing });
