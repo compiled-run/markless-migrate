@@ -35,15 +35,26 @@ test('an original within the budget holds the port to the budget: over it is red
 	assert.match(failures[0]!.expected, /and under the budget, fetching no code$/);
 });
 
-test('an original that meets the budget in one of its runs holds the port to the budget', () => {
-	const { timing } = judged([sample(190), sample(260)], [sample(262), sample(270)]);
-	assert.deepEqual([timing.ok, timing.problems], [false, ['over the 200 ms budget']]);
+test('an original that meets the budget in most of its runs holds the port to the budget, pair by pair', () => {
+	const runs = (...ms: number[]) => ms.map((n) => sample(n));
+	const { timing } = judged(runs(190, 180, 260, 185, 170), runs(262, 270, 270, 250, 240));
+	// Every new run is also past the old middle run (185 ms) by more than the old runs vary, so it is a slower candidate too; the
+	// check then times it again on fresh runs before that stands (confirmSlower).
+	assert.deepEqual([timing.ok, timing.problems], [false, ["slower than the old 185 ms by more than max(16 ms, 10%, the old runs' spread)", 'over the 200 ms budget']], 'in four of five pairs the old run kept within it and the new did not');
+});
+
+test('runs over the budget only where the machine slowed both sides of a pair are the machine, not the port', () => {
+	const runs = (...ms: number[]) => ms.map((n) => sample(n));
+	// Pairs 2 and 3 ran under load: both sides over. Only pair 4 has the port over where the original kept within it.
+	const { timing } = judged(runs(150, 250, 260, 160, 170), runs(190, 270, 280, 230, 180));
+	assert.deepEqual([timing.ok, timing.problems], [true, []]);
 });
 
 test('with five runs a side the budget is decided by most runs, both for the port and for an original over it too', () => {
 	const runs = (...ms: number[]) => ms.map((n) => sample(n));
 	const over = judged(runs(654, 106, 150, 170, 160), runs(308, 314, 190, 320, 330)).timing;
-	assert.deepEqual([over.ok, over.problems, over.newMs], [false, ['over the 200 ms budget'], 314], 'four of five runs over the budget: red, its middle run kept');
+	// The old 654 ms run no longer sets what the new runs are held to: the old middle run is 160 ms, and every new run is past it.
+	assert.deepEqual([over.ok, over.problems, over.newMs], [false, ["slower than the old 160 ms by more than max(16 ms, 10%, the old runs' spread)", 'over the 200 ms budget'], 330], 'four of five runs over the budget: red');
 	const under = judged(runs(150, 160, 170, 180, 190), runs(249, 182, 190, 195, 186)).timing;
 	assert.deepEqual([under.ok, under.problems], [true, []], 'one run of five over: noise');
 	const held = judged(runs(272, 227, 106, 240, 260), runs(249, 182, 260, 250, 255)).timing;

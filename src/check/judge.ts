@@ -127,8 +127,13 @@ export async function judgeObserved(observed: Observed): Promise<Report> {
 	return { ...report, ok: report.ok && reused.every((r) => r.ok), routes: [...report.routes, ...reused] };
 }
 
+// What `check --reuse` keeps beside the verdicts, not judged from rows: the server answers a route's pages read (its reuse
+// key's, ship-key.ts) and the reuse audit's routes (reuse-audit.ts). The audit's verdict reaches `ok`, which is compared.
+const ROUTE_BOOKKEEPING: ReadonlySet<string> = new Set(['answered']);
+const RUN_BOOKKEEPING: ReadonlySet<string> = new Set(['routes', 'audit']);
+
 /** A route of report.json with its visual diffs counted, not named by file: what a report judged elsewhere can be compared by. */
-const comparable = (route: Readonly<Record<string, unknown>>) => JSON.stringify({ ...route, visualDiffs: Array.isArray(route.visualDiffs) ? route.visualDiffs.length : route.visualDiffs });
+const comparable = (route: Readonly<Record<string, unknown>>) => JSON.stringify({ ...Object.fromEntries(Object.entries(route).filter(([k]) => !ROUTE_BOOKKEEPING.has(k))), visualDiffs: Array.isArray(route.visualDiffs) ? route.visualDiffs.length : route.visualDiffs });
 
 /** Where a judged report differs from the report.json a check wrote: its run-wide fields, then route by route. Empty when every verdict is the same. */
 export function reportDifferences(written: Readonly<Record<string, unknown>>, judged: Report): string[] {
@@ -137,7 +142,7 @@ export function reportDifferences(written: Readonly<Record<string, unknown>>, ju
 	for (const r of judged.routes) for (const _ of r.visualDiffs) (diffs[r.route] ??= []).push('');
 	const mine = jsonReport(judged, diffs) as unknown as Readonly<Record<string, unknown>>;
 	const out: string[] = [];
-	const top = (o: Readonly<Record<string, unknown>>) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'routes'));
+	const top = (o: Readonly<Record<string, unknown>>) => Object.fromEntries(Object.entries(o).filter(([k]) => !RUN_BOOKKEEPING.has(k)));
 	const [a, b] = [top(written), top(mine)];
 	for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) if (JSON.stringify(a[key]) !== JSON.stringify(b[key])) out.push(`${key}: written ${JSON.stringify(a[key])?.slice(0, 200)}, judged ${JSON.stringify(b[key])?.slice(0, 200)}`);
 	const ra = (written.routes ?? []) as readonly Readonly<Record<string, unknown>>[];
@@ -145,7 +150,7 @@ export function reportDifferences(written: Readonly<Record<string, unknown>>, ju
 	if (ra.length !== rb.length) out.push(`routes: ${ra.length} written, ${rb.length} judged`);
 	for (let i = 0; i < Math.min(ra.length, rb.length); i++) {
 		if (comparable(ra[i]!) === comparable(rb[i]!)) continue;
-		const fields = [...new Set([...Object.keys(ra[i]!), ...Object.keys(rb[i]!)])].filter((k) => k !== 'visualDiffs' && JSON.stringify(ra[i]![k]) !== JSON.stringify(rb[i]![k]));
+		const fields = [...new Set([...Object.keys(ra[i]!), ...Object.keys(rb[i]!)])].filter((k) => k !== 'visualDiffs' && !ROUTE_BOOKKEEPING.has(k) && JSON.stringify(ra[i]![k]) !== JSON.stringify(rb[i]![k]));
 		out.push(`${String(ra[i]!.route)}${ra[i]!.role ? ` as ${String(ra[i]!.role)}` : ''}: ${fields.length ? fields.join(', ') : 'visual diffs'} differ`);
 	}
 	return out;

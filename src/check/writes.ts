@@ -22,4 +22,7 @@ export function countWrites(): void {
 	Object.defineProperty(g, '__markless_migrate_writes__', { value: () => writes });
 }
 
-export const writesSoFar = (page: Page): Promise<number> => page.evaluate(() => (globalThis as WritesWindow).__markless_migrate_writes__?.() ?? 0).catch(() => 0);
+/** In the page: how many storage and cookie writes it has made so far. */
+export const writesInPage = (): number => (globalThis as WritesWindow).__markless_migrate_writes__?.() ?? 0;
+
+export const writesSoFar = (page: Page): Promise<number> => page.evaluate(writesInPage).catch(() => 0);

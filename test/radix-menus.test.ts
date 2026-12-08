@@ -532,3 +532,55 @@ test("Radix Menubar takes its dir from the bar's data-mm-dir, the app's state, o
 	assert.equal(await active(page), 'View');
 	await page.close();
 });
+
+test('Radix ContextMenu: a touch held 700 ms in the trigger area opens the menu, as ContextMenuTrigger\'s long press does where no contextmenu event comes (iOS); a short tap or a held touch that moves does not', async () => {
+	const page = await open(
+		`<main><div data-slot="context-menu-trigger" data-state="closed" data-mm-key="ctx" style="position:fixed;left:0;top:0;width:600px;height:300px">Long press here</div></main>
+<div data-mm-layer="ctx" hidden data-radix-popper-content-wrapper style="position:fixed;left:40px;top:100px"><div data-slot="context-menu-content" role="menu" id="ctx-content" data-state="closed" tabindex="-1" data-radix-menu-content=""><div role="menuitem" tabindex="-1">Back</div><div role="menuitem" tabindex="-1">Reload</div></div></div>`,
+		['radix/context-menu'],
+	);
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+	// The page's own long press is what is under test: the emulated touch fires no contextmenu event of its own.
+	await page.evaluate(() => document.addEventListener('contextmenu', (e) => e.stopImmediatePropagation(), true));
+	const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 20, y = 20) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+	const shown = () => page.evaluate(() => !document.querySelector<HTMLElement>('[data-mm-layer="ctx"]')!.hidden);
+	await touch('touchStart');
+	await page.waitForTimeout(200);
+	await touch('touchEnd');
+	await page.waitForTimeout(700);
+	assert.equal(await shown(), false, 'a tap is no long press');
+	await touch('touchStart');
+	await page.waitForTimeout(100);
+	await touch('touchMove', 40, 60);
+	await page.waitForTimeout(800);
+	await touch('touchEnd');
+	assert.equal(await shown(), false, 'a touch that moves is a scroll, not a long press');
+	await touch('touchStart');
+	await page.waitForTimeout(800);
+	assert.equal(await shown(), true, 'held 700 ms, the menu opens while the finger is still down');
+	assert.equal(await page.locator('[data-slot="context-menu-trigger"]').getAttribute('data-state'), 'open');
+	await touch('touchEnd');
+	await page.close();
+});
+
+test('Radix DropdownMenu: reopened with Enter under a pointer that has not moved since it chose an item, the first item is focused, as MenuItem highlights on pointermove only; moving the pointer then highlights the item under it', async () => {
+	const page = await open(dropdown, ['radix/dropdown-menu']);
+	await page.click('#menu');
+	await settled(page);
+	await hoverItem(page, 'Settings');
+	await page.mouse.down();
+	await page.mouse.up();
+	await settled(page);
+	assert.equal(await page.locator('#menu').getAttribute('aria-expanded'), 'false', 'choosing Settings closed the menu');
+	// The pointer stays where Settings was; Enter reopens the menu with Settings under it again.
+	await page.focus('#menu');
+	await press(page, 'Enter');
+	assert.deepEqual(await highlighted(page), ['Profile']);
+	assert.equal(await active(page), 'Profile');
+	const box = (await page.getByText('Settings').boundingBox())!;
+	await page.mouse.move(box.x + 10, box.y + box.height / 2 + 2);
+	await settled(page);
+	assert.deepEqual(await highlighted(page), ['Settings'], 'a move over an item highlights it');
+	await page.close();
+});

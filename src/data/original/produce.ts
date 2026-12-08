@@ -11,12 +11,13 @@ import { arrivalJourneys } from '../../check/route-judge.ts';
 import { stateNoise, type ForcedStatesRow } from '../../check/states-compare.ts';
 import { observeOldStates } from '../../check/states.ts';
 import { observeOldMenus, type MenusOld } from '../../check/menus.ts';
+import { observeOldShortcuts, type OldShortcuts } from '../../check/shortcuts.ts';
 import { observeOldTouch, type OldTaps } from '../../check/touch.ts';
 import { tappedControls, TOUCH_PROFILES, type TouchProfileName } from '../../check/touch-compare.ts';
 import { discoverStates, parseRules } from '../../check/stylesheet.ts';
 import type { HttpCapture, RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, menusKey, SAMPLES, statesKey, touchKey, type ReplayMode } from './dataset.ts';
+import { keys, menusKey, SAMPLES, shortcutsKey, statesKey, touchKey, type ReplayMode } from './dataset.ts';
 import type { DatasetWriter } from './store.ts';
 
 export interface RouteRow {
@@ -74,6 +75,10 @@ export async function writeForcedStates(writer: DatasetWriter, path: string, row
 	await writer.add('forced_states', statesKey(path, row.viewport), path, row);
 }
 
+export async function writeShortcuts(writer: DatasetWriter, path: string, row: OldShortcuts): Promise<void> {
+	await writer.add('shortcuts', shortcutsKey(path, row.viewport), path, row);
+}
+
 export interface JourneysOriginal {
 	readonly explored: Exploration;
 	/** Every replay of the original, by mode: `plain[0]` is what exploring recorded. */
@@ -122,8 +127,8 @@ export interface TouchOriginal {
 }
 
 /**
- * The controls a check taps, chosen from the produced journeys as the judge chooses them, each tapped on OLD twice per phone:
- * the second run is the one a check takes again where OLD and NEW differ. A phone whose browser is not given is not recorded.
+ * The controls a check taps, chosen from the produced journeys as the judge chooses them, each tapped on OLD once per phone:
+ * a check's first pass on OLD, which decides whether rounds of both sides in turn are needed (those are always live). A phone whose browser is not given is not recorded.
  */
 export async function observeTouchOriginal(browsers: { readonly chromium: Browser; readonly webkit?: Browser }, env: SideEnv, route: string, journeys: JourneysOriginal): Promise<TouchOriginal[]> {
 	const oldRisky = journeys.replays.risky[0] ?? [];
@@ -157,6 +162,7 @@ export interface RouteObservation {
 	readonly journeys: JourneysOriginal;
 	readonly touch?: readonly TouchOriginal[];
 	readonly menus?: readonly MenusOld[];
+	readonly shortcuts?: OldShortcuts;
 }
 
 /** Observes every table of one route; an endpoint or a redirect has its routes row alone. */
@@ -170,10 +176,11 @@ export async function observeOriginal(browser: Browser, env: SideEnv, route: str
 	const timers = [...new Set(loads.samples.flatMap((c) => Object.values(c.pages).flatMap((p) => p.timers ?? [])))].sort();
 	const held = timers.length ? { ...env, skipTimers: timers } : env;
 	const journeys = await observeJourneys(browser, held, route, options.viewports[0]!, options.explore);
-	// After the journeys, as a check taps and opens menus after them.
+	// After the journeys, as a check taps, opens menus and presses shortcuts after them, in that order; with the loads' loops held, as a check holds them.
 	const touch = await observeTouchOriginal({ chromium: browser, ...(options.webkit ? { webkit: options.webkit } : {}) }, held, route, journeys);
 	const menus = await observeOldMenus(browser, held, route, options.viewports);
-	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, states, journeys, touch, menus };
+	const shortcuts = await observeOldShortcuts(browser, held, route, options.viewports[0]!);
+	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, states, journeys, touch, menus, shortcuts };
 }
 
 /** Every row of one route's observations, its routes row last, so a route with a routes row is whole. */
@@ -181,6 +188,7 @@ export async function writeObserved(writer: DatasetWriter, path: string, seen: R
 	if ('served' in seen && seen.states) await writeForcedStates(writer, path, seen.states);
 	if ('served' in seen && seen.touch) await writeTouch(writer, path, seen.touch);
 	if ('served' in seen && seen.menus) await writeMenus(writer, path, seen.menus);
+	if ('served' in seen && seen.shortcuts) await writeShortcuts(writer, path, seen.shortcuts);
 	return writeRoute(writer, path, seen);
 }
 

@@ -76,7 +76,8 @@ if (command === 'name') {
 	// Every route a dataset of this checker's producer versions holds, from the manifests alone: what a check reads, not observes.
 	if (!values.tag || !values.out) throw new Error('held --tag <the original release> --out <routes.json>');
 	const lock = await readLock();
-	const wanted = digest(TABLES.map((t) => lock.producers[t].version)).slice(0, 8);
+	// Named as download picks them: by the required tables' versions, an optional table older or missing.
+	const wanted = required((t) => lock.producers[t].version);
 	const stage = join(tmpdir(), `original-held-${process.pid}`);
 	mkdirSync(stage, { recursive: true });
 	const names = gh('release', 'view', values.tag, '--json', 'assets', '--jq', '.assets[].name').split('\n').filter((n) => n.startsWith(`dataset-${wanted}-`) && n.endsWith('-manifest.json'));

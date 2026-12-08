@@ -49,10 +49,14 @@ export class CheckProgress {
 		}
 	}
 
-	async write(route: string, role: string | undefined, result: RouteResult): Promise<void> {
+	/**
+	 * `result` is what a resumed run takes back; `judged` is the same result with the run's accepted differences and automatic
+	 * rules applied, as the report would show it, which the merge of a shard stopped before its report reads.
+	 */
+	async write(route: string, role: string | undefined, result: RouteResult, judged?: RouteResult): Promise<void> {
 		await this.#prepare();
 		const file = this.#file(route, role);
-		await writeFile(`${file}.tmp`, JSON.stringify({ route, ...(role ? { role } : {}), result }));
+		await writeFile(`${file}.tmp`, JSON.stringify({ route, ...(role ? { role } : {}), result, ...(judged ? { judged } : {}) }));
 		await rename(`${file}.tmp`, file);
 	}
 }

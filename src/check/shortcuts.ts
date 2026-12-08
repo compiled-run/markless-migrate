@@ -137,18 +137,43 @@ async function pressOnce(browser: Browser, env: SideEnv, route: string, viewport
 	}
 }
 
-export async function observeShortcuts(browser: Browser, sides: { readonly old: SideEnv; readonly new: SideEnv }, route: string, viewport: Viewport): Promise<ShortcutsRow> {
+/** The old half of a shortcuts row: what the old page declares, and each shortcut chosen from it pressed twice on the old page. */
+export interface OldShortcuts {
+	readonly viewport: string;
+	readonly declared: ShortcutsRow['declared'];
+	readonly unread: ShortcutsRow['unread'];
+	readonly pressed: readonly { readonly shortcut: Declared; readonly olds: readonly Pressed[] }[];
+}
+
+const chosenOf = (declared: readonly Declared[]) => declared.filter((d) => !DESTRUCTIVE.test(d.where)).slice(0, MAX_SHORTCUTS);
+
+/** `work` over `items`, AT_ONCE items at a time, in order. */
+async function batched<T, R>(items: readonly T[], work: (item: T) => Promise<R>): Promise<R[]> {
+	const out: R[] = [];
+	for (let i = 0; i < items.length; i += AT_ONCE) out.push(...(await Promise.all(items.slice(i, i + AT_ONCE).map(work))));
+	return out;
+}
+
+/** The old page alone: its declared shortcuts found, and each chosen one pressed on two fresh old pages at once, as a check presses them. */
+export async function observeOldShortcuts(browser: Browser, env: SideEnv, route: string, viewport: Viewport): Promise<OldShortcuts> {
+	const { declared, unread } = await discover(browser, env, route, viewport);
+	const pressed = await batched(chosenOf(declared), async (shortcut) => ({ shortcut, olds: await Promise.all([env, env].map((e) => pressOnce(browser, e, route, viewport, shortcut.keys))) }));
+	return { viewport: viewport.name, declared, unread, pressed };
+}
+
+/** The new side's half against a stored old half: each shortcut the old half pressed, pressed once on the new page. */
+async function observeShortcutsAgainst(browser: Browser, env: SideEnv, route: string, viewport: Viewport, stored: OldShortcuts): Promise<ShortcutsRow> {
+	const nexts = await batched(stored.pressed, (p) => pressOnce(browser, env, route, viewport, p.shortcut.keys));
+	return { declared: stored.declared, unread: stored.unread, pressed: stored.pressed.map((p, i) => ({ shortcut: p.shortcut, olds: p.olds, next: nexts[i]! })) };
+}
+
+/** Discovers the old page's shortcuts, then presses each twice on old and once on new; with `stored`, the old half is that and only the new side is pressed. */
+export async function observeShortcuts(browser: Browser, sides: { readonly old: SideEnv; readonly new: SideEnv }, route: string, viewport: Viewport, stored?: OldShortcuts): Promise<ShortcutsRow> {
+	if (stored) return observeShortcutsAgainst(browser, sides.new, route, viewport, stored);
 	const { declared, unread } = await discover(browser, sides.old, route, viewport);
-	const chosen = declared.filter((d) => !DESTRUCTIVE.test(d.where)).slice(0, MAX_SHORTCUTS);
-	const pressed: ShortcutsRow['pressed'][number][] = [];
-	for (let i = 0; i < chosen.length; i += AT_ONCE)
-		pressed.push(
-			...(await Promise.all(
-				chosen.slice(i, i + AT_ONCE).map(async (shortcut) => {
-					const [a, b, next] = await Promise.all([sides.old, sides.old, sides.new].map((env) => pressOnce(browser, env, route, viewport, shortcut.keys)));
-					return { shortcut, olds: [a!, b!], next: next! };
-				}),
-			)),
-		);
+	const pressed = await batched(chosenOf(declared), async (shortcut) => {
+		const [a, b, next] = await Promise.all([sides.old, sides.old, sides.new].map((env) => pressOnce(browser, env, route, viewport, shortcut.keys)));
+		return { shortcut, olds: [a!, b!], next: next! };
+	});
 	return { declared, unread, pressed };
 }

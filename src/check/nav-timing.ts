@@ -7,6 +7,7 @@ import { NETWORK_PROFILES, startThrottle, type NetworkProfile, type Throttle } f
 import { learnShapes, mayCarryPage, pageOf, targetOf, type PrefetchRequest } from '../prefetch/facts.ts';
 import { linkTo } from '../prefetch/record.ts';
 import { DESTRUCTIVE } from './destructive.ts';
+import { runValue } from './nav-timing-verdicts.ts';
 
 /** About one round trip to a nearby CDN on a fast line: both sides get the same link, so a local and a deployed app compare as apps. */
 const FAST: NetworkProfile = { name: 'fast', label: 'fast (50 Mbit/s, 40 ms RTT)', downBytesPerSecond: 50_000_000 / 8, upBytesPerSecond: 20_000_000 / 8, rttMs: 40, source: 'a nearby CDN on a fast line' };
@@ -349,24 +350,47 @@ async function regionLinks(page: Page, region: string): Promise<string[]> {
 	return [...new Set(links.filter((l) => l.region === region && !DESTRUCTIVE.test(`${l.target} ${l.text}`)).map((l) => targetOf(l.target)))];
 }
 
-/** Presses the link as the cell's device does and waits for the address to become its target. */
-async function walkTo(page: Page, spec: NavCellSpec, target: string): Promise<boolean> {
+/** Whether a press at `at` reaches the link to `target`: not a layer over it (an overlay, a dialog's backdrop). */
+async function pressReaches(page: Page, target: string, at: { x: number; y: number }): Promise<boolean> {
+	const link = await linkTo(page, target, true);
+	if (!link) return false;
+	return link
+		.evaluate((a, p) => {
+			const hit = document.elementFromPoint(p.x, p.y);
+			return Boolean(hit) && (a.contains(hit) || hit!.closest('a')?.href === (a as HTMLAnchorElement).href);
+		}, at)
+		.catch(() => false);
+}
+
+/**
+ * Presses the link as the cell's device does, the moment a measured run would (a link in view rests 300 ms first), and
+ * waits for the address to become its target, then for the page to settle as a measured run does before its next press.
+ */
+async function walkTo(page: Page, spec: NavCellSpec, target: string, log: ReturnType<typeof logRequests>): Promise<boolean> {
 	const at = await linkPoint(page, target);
 	if (!at) return false;
+	await page.waitForTimeout(300);
+	if (!(await pressReaches(page, target, at))) return false;
 	if (phone(spec)) await page.touchscreen.tap(at.x, at.y);
 	else await page.mouse.click(at.x, at.y);
 	const bare = targetOf(target.split('?', 1)[0]!);
-	return page
+	const arrived = await page
 		.waitForURL((u) => targetOf(u.pathname) === bare, { timeout: 15_000 })
 		.then(() => page.waitForLoadState('load').catch(() => {}))
 		.then(() => true, () => false);
+	if (arrived) {
+		await quiet(page, log, 500, SETTLE_MS * 4);
+		await page.waitForTimeout(SETTLE_MS);
+	}
+	return arrived;
 }
 
 /**
  * The links a sequence follows, found by walking them on the old app as the cell's device would: for each shared
  * navigation (sidebar, nav, header; at phone width a nav, the header and the content), a link A on the page the walk is
  * on, a link B on A's page in the same region, and a link back to A on B's page. Only a walk the old app completes is
- * kept, so every step can be pressed there; the next region starts from A.
+ * kept, each link pressed when a measured run presses it and only where nothing covers it, so every step can be pressed
+ * there; the next region starts from A.
  */
 export async function chooseSteps(browser: Browser, origin: string, route: string, spec: NavCellSpec): Promise<NavStep[]> {
 	const regions = phone(spec) ? ['nav', 'header', 'main'] : ['aside', 'nav', 'header'];
@@ -374,8 +398,14 @@ export async function chooseSteps(browser: Browser, origin: string, route: strin
 	const steps: NavStep[] = [];
 	try {
 		const page = await context.newPage();
+		const log = logRequests(page, origin);
 		let here = route;
-		const goHere = () => page.goto(new URL(here, origin).href, { waitUntil: 'load', timeout: 120_000 });
+		// Each page is pressed on in the state a measured run finds it: loaded and quiet, so a layer it opens on its own is there.
+		const goTo = async (path: string) => {
+			await page.goto(new URL(path, origin).href, { waitUntil: 'load', timeout: 120_000 });
+			await quiet(page, log, 1500, 20_000);
+		};
+		const goHere = () => goTo(here);
 		await goHere();
 		const order = (list: string[], salt: string) => list.sort((a, b) => (hash(salt + a) < hash(salt + b) ? -1 : 1));
 		for (const region of regions) {
@@ -383,19 +413,19 @@ export async function chooseSteps(browser: Browser, origin: string, route: strin
 			const used = new Set([targetOf(here), ...steps.map((s) => s.target)]);
 			let found = false;
 			for (const a of order((await regionLinks(page, region)).filter((t) => !used.has(t)), route + region).slice(0, 4)) {
-				if (!(await walkTo(page, spec, a))) {
+				if (!(await walkTo(page, spec, a, log))) {
 					await goHere();
 					continue;
 				}
 				for (const b of order((await regionLinks(page, region)).filter((t) => !used.has(t) && t !== a), route + a).slice(0, 4)) {
-					if (!(await walkTo(page, spec, b))) break;
-					if (await walkTo(page, spec, a)) {
+					if (!(await walkTo(page, spec, b, log))) break;
+					if (await walkTo(page, spec, a, log)) {
 						steps.push({ target: a, region, kind: 'first' }, { target: b, region, kind: 'first' }, { target: a, region, kind: 'revisit' });
 						here = a;
 						found = true;
 						break;
 					}
-					await page.goto(new URL(a, origin).href, { waitUntil: 'load', timeout: 120_000 });
+					await goTo(a);
 				}
 				if (found) break;
 				await goHere();
@@ -607,16 +637,30 @@ export async function measureNavTiming(origins: { readonly old: string; readonly
 				const next: NavRun[] = [];
 				const nothing = (r: NavRun) => Boolean(r.error) || r.clicks.every((c) => c.error);
 				let stalled: string | undefined;
+				// A row is not checked once one original run misses one of its presses, whatever the other runs show
+				// (nav-timing-verdicts.ts): the cell stops when every row is, and later runs leave out the presses after the
+				// last one a row still open reads.
+				const kinds = [...new Set(steps.map((s) => s.kind))];
+				const closed = new Set<StepKind>();
+				let pressed = steps;
+				let settled = false;
 				for (let i = 0; i < runs && !late(); i++) {
-					old.push(await steady(origins.old, steps, spec));
-					next.push(await steady(origins.new, steps, spec));
+					const o = await steady(origins.old, pressed, spec);
+					old.push(o);
+					next.push(await steady(origins.new, pressed, spec));
+					for (const kind of kinds) if (runValue(o, kind, steps.filter((s) => s.kind === kind).length).missing) closed.add(kind);
+					if (kinds.every((kind) => closed.has(kind))) {
+						settled = true;
+						break;
+					}
+					pressed = steps.slice(0, steps.findLastIndex((s) => !closed.has(s.kind)) + 1);
 					if (next.length >= GIVE_UP_RUNS && (next.every(nothing) || old.every(nothing))) break;
 				}
 				const still = [...old, ...next].find((r) => (r.stalledMs ?? 0) >= STALL_LIMIT_MS);
 				if (still) stalled = `the machine stalled the measurement for ${still.stalledMs} ms in a run taken three times`;
 				// Stopped early because one side showed nothing: the port's row is red, the original's not checked, both by their runs.
 				const gaveUp = next.length < runs && (next.every(nothing) || old.every(nothing));
-				const cut = !gaveUp && next.length < runs;
+				const cut = !gaveUp && !settled && next.length < runs;
 				cells.push({ ...spec, steps, old, new: next, ...(cut ? { notChecked: `the route's navigation timing passed its deadline after ${next.length} of ${runs} runs` } : stalled ? { notChecked: stalled } : {}) });
 			}
 		} finally {

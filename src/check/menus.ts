@@ -164,14 +164,21 @@ export async function listOpeners(page: Page): Promise<Target[]> {
 	return openers;
 }
 
-export async function openedBy(page: Page, act: () => Promise<void>, inflight: () => number): Promise<number> {
+/** What `act` opens: how many layers (a menu, listbox, dialog, popover, or what `aria-controls` names) are newly shown, and the named items in them. */
+export async function readOpened(page: Page, act: () => Promise<void>, inflight: () => number): Promise<{ layers: number; items: { role: string; name: string }[] }> {
 	await run(page, 'arm');
 	await act();
 	await quiet(page, inflight);
-	return ((await run<unknown[]>(page, 'open')) ?? []).length + ((await page.locator(LAYER).count().catch(() => 0)) ? 1 : 0);
+	const items = (await run<{ role: string; name: string }[]>(page, 'open')) ?? [];
+	return { layers: await page.locator(LAYER).count().catch(() => 0), items };
 }
 
-export const pressOpener = (page: Page, opener: Target) => press(page, locate(page, opener), false);
+export async function openedBy(page: Page, act: () => Promise<void>, inflight: () => number): Promise<number> {
+	const { layers, items } = await readOpened(page, act, inflight);
+	return items.length + (layers ? 1 : 0);
+}
+
+export const pressOpener = (page: Page, opener: Target, touch = false) => press(page, locate(page, opener), touch);
 
 /** OLD's half of one viewport: the openers its page lists, which both sides use, and what each opened and its items did on OLD. */
 export interface MenusOld {

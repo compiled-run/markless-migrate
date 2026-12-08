@@ -800,19 +800,22 @@ jobs:
           token: ${{ github.token }}
       - run: bash "deploy/$SITE/ci-serve.sh" old
       - run: bash "deploy/$SITE/ci-serve.sh" new "file://$RUNNER_TEMP/build/output.tar.gz"
-      - name: Restore results from earlier runs
+      # Every route's kept results from the reuse store, whichever ref wrote them (scripts/reuse-store.ts); not its stage rows, which only shards read.
+      - name: Results of earlier runs, from the reuse store
         if: env.FRESH != 'true'
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.APP }}/.migrate/reuse
-          key: check-reuse-${{ env.SITE }}-${{ github.run_id }}
-          restore-keys: check-reuse-${{ env.SITE }}-
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/reuse-store.ts pull "$SITE" "$APP/.migrate/reuse" "$TARGETS" --results-only
       - name: Select
         id: select
         env:
           SHARDS: ${{ inputs.check-shards || '2' }}
+          FLAGS: ${{ inputs.check-flags }}
         run: |
           set -euo pipefail
+          # The flags check.yml's shards run check with (concurrency and timeout aside, which no key holds): a route kept from a check with other options is checked again.
+          CHECK_ARGS="$(node scripts/ci-flags.ts check 1 1) --site-targets $GITHUB_WORKSPACE/$TARGETS ${FLAGS}"
+          export CHECK_ARGS
           mkdir -p "$RUNNER_TEMP/select/check-reused"
           closures=$({ find "$RUNNER_TEMP/new" "$GITHUB_WORKSPACE/$APP/.vercel/output" "$GITHUB_WORKSPACE/$APP/.output" -path '*/.markless/*/interaction-closures.json' 2>/dev/null || true; } | head -n 1)
           t=$(date +%s)

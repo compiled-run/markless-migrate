@@ -20,7 +20,7 @@ const ORIGINAL = 'c'.repeat(64);
 
 const tap = (line: string): Tap => ({ url: '/', navigated: false, added: [line], removed: [] });
 const details: Target[] = [{ role: 'button', name: 'Details', nth: 0 }];
-const touch: TouchOriginal[] = [{ profile: 'android', controls: [{ targets: details, first: [tap('Shown')], again: [tap('Shown again')] }] }];
+const touch: TouchOriginal[] = [{ profile: 'android', controls: [{ targets: details, first: [tap('Shown')] }] }];
 const menus: MenusOld[] = [{ viewport: 'desktop', found: 1, openers: [{ role: 'button', name: 'Actions', nth: 0 }], old: { atLoad: {}, opened: [{ opener: { role: 'button', name: 'Actions', nth: 0 }, copies: {}, items: [{ role: 'menuitem', name: 'Archive', nth: 0 }], presses: [{ item: { role: 'menuitem', name: 'Archive', nth: 0 }, answered: true, effect: '+ Archived' }] }] } }];
 
 async function produced(routes: readonly string[], versions: ProducerVersions, withTables = true): Promise<string> {
@@ -45,7 +45,7 @@ async function dropTables(dir: string): Promise<void> {
 	await writeFile(join(dir, 'manifest.json'), JSON.stringify({ ...manifest, tables }));
 }
 
-test("the touch and menus rows read back as OLD's half: each phone's two runs of a control, and each viewport's openers and old side", async () => {
+test("the touch and menus rows read back as OLD's half: each phone's first taps of a control, and each viewport's openers and old side", async () => {
 	const versions = (await readLock()).producers;
 	const dir = await produced(['/'], versions);
 	try {

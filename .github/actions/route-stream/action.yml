@@ -1,0 +1,15 @@
+name: Route stream
+description: Starts scripts/route-stream.ts in the background, which uploads each route's verdict as its own artifact as the check writes it
+inputs:
+  dir:
+    description: The check's .migrate folder (its check-progress folder is watched)
+    required: true
+  name:
+    description: Each verdict is uploaded as <name>-<n>
+    required: true
+  stop:
+    description: A file whose creation tells the stream to upload what is left and stop; it writes <stop>.done when it has
+    required: true
+runs:
+  using: node24
+  main: start.cjs

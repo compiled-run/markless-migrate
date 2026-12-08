@@ -3,13 +3,14 @@ import type { StoredAnswer } from '../../check/browser.ts';
 import type { ElementCoverage, Exploration, Journey, RecordedJourney, Run } from '../../check/journeys.ts';
 import type { ForcedStatesRow } from '../../check/states-compare.ts';
 import type { MenusOld, StoredMenus } from '../../check/menus.ts';
+import type { OldShortcuts } from '../../check/shortcuts.ts';
 import type { OldTaps, StoredTaps } from '../../check/touch.ts';
 import type { StyleSource } from '../../check/stylesheet.ts';
 import type { RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, menusKey, SAMPLES, statesKey, touchKey, type ReplayMode } from './dataset.ts';
+import { keys, menusKey, SAMPLES, shortcutsKey, statesKey, touchKey, type ReplayMode } from './dataset.ts';
 import type { RouteRow } from './produce.ts';
-import { readLock } from './lock.ts';
+import { readLock } from './lock-file.ts';
 import { Dataset, DatasetError } from './store.ts';
 
 export interface OriginalLoads {
@@ -108,6 +109,11 @@ export function originalMenus(dataset: Dataset, route: string): StoredMenus | un
 	if (!dataset.holds('menus')) return undefined;
 	const rows = new Map(dataset.rows<MenusOld>('menus', route).map((r) => [r.key, r.value]));
 	return (viewport) => rows.get(menusKey(route, viewport));
+}
+
+/** The old half of the route's shortcuts on `viewport`; none when the dataset was produced without them (they are observed live). */
+export function originalShortcuts(dataset: Dataset, route: string, viewport: string): OldShortcuts | undefined {
+	return dataset.holds('shortcuts') ? dataset.row<OldShortcuts>('shortcuts', route, shortcutsKey(route, viewport)) : undefined;
 }
 
 /** The tables a check reads of the original and refuses a dataset without; it reads OPTIONAL_TABLES too, when the dataset holds them. */

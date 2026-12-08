@@ -25,7 +25,8 @@ test('NEW fails only when every run exceeds the slower OLD run by max(16 ms, 10%
 	assert.deepEqual(judge([40, 44], [90, 120]), { ok: false, rerun: false, newMs: 120, slower: true, overBudget: false, oldMs: 44, allowedMs: 60 }, 'both runs over: the slower is kept');
 	assert.deepEqual(judge([73, 120], [128, 159]), { ok: true, rerun: false, newMs: 128, slower: false, overBudget: false, oldMs: 120, allowedMs: 167 }, 'the old runs varied by 47 ms, so that is the noise floor');
 	assert.deepEqual(judge([40, 44], [90, 50]), { ok: true, rerun: false, newMs: 50, slower: false, overBudget: false, oldMs: 44, allowedMs: 60 }, 'one run over: noise, the run within is kept');
-	assert.deepEqual(judge([250, 260], [262, 270], 200), { ok: false, rerun: false, newMs: 270, slower: false, overBudget: true, oldMs: 260, allowedMs: 286 }, 'the budget is flagged even when the old app was as slow: judgeResponsiveness then holds the new app to the old');
+	assert.deepEqual(judge([250, 260], [262, 270], 200), { ok: true, rerun: false, newMs: 262, slower: false, overBudget: false, oldMs: 260, allowedMs: 286 }, 'over the budget only where the old run of the same pair was too: the new app is held to the old');
+	assert.deepEqual(judge([150, 160], [262, 270], 200), { ok: false, rerun: false, newMs: 270, slower: true, overBudget: true, oldMs: 160, allowedMs: 176 }, 'over the budget in pairs whose old run kept within it');
 	assert.equal(judge([30], [undefined]).ok, true, 'no visible result is not a time');
 });
 
@@ -44,7 +45,8 @@ test('a phone-speed first interaction with a run over the budget on either side 
 	await confirmBudget(controls, steps, all, async (speed, step) => (timed.push(`${speed.name} ${step.target.name}`), { o: sample({ ms: 150 }), n: sample({ ms: 260 }) }), 200);
 	assert.deepEqual(timed, ['throttled Subscription', 'throttled Subscription', 'throttled Subscription']);
 	const t = controls[0]!.speeds[1]!;
-	assert.deepEqual([t.old.length, t.new.length, t.ok, t.problems], [5, 5, false, ['over the 200 ms budget']]);
+	// Old 654, 106, 150, 150, 150 ms read by its middle run (150 ms), not its stalled one: every new run is past it, a slower candidate too.
+	assert.deepEqual([t.old.length, t.new.length, t.ok, t.problems], [5, 5, false, ["slower than the old 150 ms by more than max(16 ms, 10%, the old runs' spread)", 'over the 200 ms budget']]);
 	assert.equal(controls[1]!.speeds[1]!.new.length, 2);
 });
 

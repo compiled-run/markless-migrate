@@ -9,20 +9,21 @@ import { Relauncher } from '../convert/relaunch.ts';
 import { digest } from '../data/codec.ts';
 import { recording, RouteLog, type Producers } from '../data/rows.ts';
 import { conditionsId, type Conditions } from '../data/original/dataset.ts';
-import { originalAnswers, originalJourneys, originalLoads, originalRoute, originalStates, type OriginalJourneys } from '../data/original/read.ts';
-import { originalMenus, originalTouch } from '../data/original/read.ts';
+import { originalAnswers, originalJourneys, originalLoads, originalMenus, originalRoute, originalShortcuts, originalStates, originalTouch, type OriginalJourneys } from '../data/original/read.ts';
+import { changingJourneys, type BuildFacts } from '../data/original/answers.ts';
 import { DatasetError, type Dataset } from '../data/original/store.ts';
 import { GuardedObservations, type Observations } from '../data/observations.ts';
 import { checkEmbeds, type EmbedCheckOptions } from '../embed/check.ts';
 import { matchRoute } from '../source/pattern.ts';
 import { isSwitched } from '../switch/state.ts';
 import type { Status } from '../status.ts';
-import type { Accept } from './accepted.ts';
+import { acceptedRoute, type Accept } from './accepted.ts';
 import { joinRounds, plannedLoad, readParts, readPlan, sliceJourneys, SliceDone, writePart, writePlan, type Slicing } from './journey-slices.ts';
 import { journeysFile, journeysJson, RouteArtifacts, SHOTS_DIR, shotName, type Png } from './artifacts.ts';
 import type { AutomaticRule } from './automatic.ts';
 import { accessFailures, compareLogin, loginRoutes, saveState, saysDenied, signIn, type AuthConfig, type RoleSpec } from './auth.ts';
 import { detectChallenge } from './blocked.ts';
+import { ENGINE_NAMES, ENGINES, type Engine } from './engines.ts';
 import { adoptAnswers, DEFINITE, defaultEnv, isLoopback, LAUNCH, offerAnswers, probeWall, pushRecording, resetSharedAnswers, shareAnswers, storedAnswers, tagHeaders, type SideEnv, type StorageState, type StoredAnswer, type WallHit } from './browser.ts';
 import { checkBusyCpu, type BusyCpuOptions } from './busy-cpu.ts';
 import { closedOnExit } from './close-on-exit.ts';
@@ -42,7 +43,7 @@ import { HINTS } from './hints.ts';
 import { renderHtmlParts } from './html.ts';
 import { classify, InfrastructureError, Scope } from './infrastructure.ts';
 import { themed } from './journeys-compare.ts';
-import { DEFAULT_JOURNEY_BUDGET_MS, doorPageErrors, explore, replay, replayAll, replayDestructive, survey, type Exploration, type ExploreOptions, type Run as RunResults } from './journeys.ts';
+import { DEFAULT_JOURNEY_BUDGET_MS, doorPageErrors, explore, replay, replayAll, replayDestructive, survey, type Exploration, type ExploreOptions, type Journey, type Run as RunResults } from './journeys.ts';
 import { learnLiveCounts, pinnedCounts } from './live-counts.ts';
 import { mergeRecordings, recordLive, restRecords } from './live-record.ts';
 import { measureLoad, type LoadOptions } from './load.ts';
@@ -56,12 +57,20 @@ import { contractLines, type NetworkRecord } from './network.ts';
 import { observeProbes, type ProbeOptions, type SharedProbe } from './probes.ts';
 import { observeDrawing } from './drawing.ts';
 import { observeMenus } from './menus.ts';
+import { observeReentry } from './reentry.ts';
 import { observeShortcuts } from './shortcuts.ts';
+import { observeLongPress } from './long-press.ts';
+import { observeLayerDrag } from './layer-drag.ts';
 import type { DrawingRow } from './drawing-compare.ts';
 import { CheckProgress } from './progress.ts';
 import { measurePsi, psiKey } from './psi.ts';
 import { applyLoads, asRole, embedsOnly, finishReport, jsonReport, loadable, outOfPart, roleCompared, routeOutcome, templateGroups, withTemplate, type RunEvent, type RunHeader } from './report-judge.ts';
 import { checkResponsiveness, type ResponsivenessOptions } from './responsiveness.ts';
+import { auditConfirm, auditDiff, type AuditOptions } from './reuse-audit.ts';
+import { measuredOnce, type RunStageReuseOptions } from './run-stage-reuse.ts';
+import { keepJourneys, replayReusing, type JourneyReuse } from './journey-reuse.ts';
+import { routeDir } from './ship-key.ts';
+import { fetchAnswer, reusing, routeBase, RouteStageStore, type StageReuseOptions, type StageTally } from './stage-reuse.ts';
 import { deadlineResult, destructiveCoverage, drawingOnly, loadTimeout, partialResult, probesOnly, roleCheck, stopped, unreachableAlike, unreachableTried, type Deadline, type JourneysRow, type RouteContext, type RouteStages } from './route-judge.ts';
 import { selfUrlFailures } from './self-urls.ts';
 import { CHECK_AFTER_ANSWER_MS, CHECK_RUN_TIMEOUT_MS, measureRoutesNetwork } from './slow-network.ts';
@@ -153,8 +162,16 @@ export interface CheckOptions {
 	/** Every picture of each page compared again at every width once the page was scrolled through and they loaded. */
 	readonly media?: boolean;
 	readonly shortcuts?: boolean;
+	/** Hold a finger, on a phone in Chromium, on each element the original opens something on with a right click, old and new. */
+	readonly longPress?: boolean;
+	/** Each roving-tabindex widget the original renders (up to 4 a route): a key inside it, then Shift+Tab and Tab, on both sides; focus landing elsewhere than on the original is red. */
+	readonly reentry?: boolean;
+	/** Each dialog, drawer or sheet the original opens, dragged with a finger at a phone width on both sides; one the original's follows and the port's does not is red. */
+	readonly layerDrag?: boolean;
 	/** Tap every control a desktop journey clicked with a finger, on an iPhone in WebKit and an Android phone in Chromium, old and new. */
 	readonly touch?: TouchOptions;
+	/** The behaviour stages (journeys, the drawing gesture, menus, shortcuts) again in these engines, each engine's port against the same engine's original. */
+	readonly behaviourEngines?: readonly Engine[];
 	/** Every route the plan lists and the source's route patterns: a page the original serves that a checked page links to, or its journeys reach, and that this does not list, is red. */
 	readonly inventory?: InventoryRoutes;
 	/** How long one route's check (as one role) may take before it is stopped and reported as an infrastructure failure. */
@@ -176,7 +193,15 @@ export interface CheckOptions {
 	/** The report directory: each route's screenshots, diffs and motion frames are written under its `shots` as soon as the route is checked, and the report keeps only their paths. */
 	readonly artifactsDir?: string;
 	/** Told as each page route's check finishes, with its result as the report will keep it. */
-	readonly onRoute?: (result: RouteResult) => void;
+	readonly onRoute?: (result: RouteResult) => void | Promise<void>;
+	/** Results of routes an earlier run checked whose run-level stages it never reached: each is taken as checked, as `progress.resume` takes its own. */
+	readonly resumed?: ReadonlyMap<string, RouteResult>;
+	/** Stage rows kept between checks (stage-reuse.ts): a route's stage is answered from its row while what the row depends on is unchanged. */
+	readonly stageReuse?: StageReuseOptions;
+	/** The run-level stages' measurements kept between checks (run-stage-reuse.ts). */
+	readonly runStageReuse?: RunStageReuseOptions;
+	/** The reuse audit (reuse-audit.ts): routes checked again in full and compared. */
+	readonly audit?: AuditOptions;
 	readonly oldRouting?: OldRouting;
 	/** Where every observation the check makes is written as it is made, for `check judge` to judge again with no browser. */
 	readonly observations?: Observations;
@@ -184,6 +209,8 @@ export interface CheckOptions {
 	readonly original?: Dataset;
 	/** A route the dataset lacks, observed live instead. */
 	readonly onDatasetMiss?: (route: string) => void;
+	/** The paths the original's build answers with a fixed output (`--original-build`): journeys the producer marked live are read from the dataset when every answer they read is one of them. */
+	readonly originalBuild?: BuildFacts;
 }
 
 
@@ -208,7 +235,10 @@ interface Run {
 	readonly oldCache?: OldCache;
 	/** Which route exercises each shared layout control, as the journeys cache keys it. */
 	readonly owners?: readonly (readonly [string, string])[];
+	/** With reuse on, the new page's journeys taken back control by control (journey-reuse.ts). */
+	readonly journeyReuse?: JourneyReuse;
 	readonly original?: Dataset;
+	readonly originalBuild?: BuildFacts;
 	readonly new: SideEnv;
 	readonly frozen: boolean;
 	readonly source?: SourceFacts;
@@ -224,7 +254,12 @@ interface Run {
 	readonly behaviours?: boolean;
 	readonly media?: boolean;
 	readonly shortcuts?: boolean;
+	readonly longPress?: boolean;
+	readonly reentry?: boolean;
+	readonly layerDrag?: boolean;
 	readonly touch?: TouchOptions & { readonly webkit?: Browser };
+	/** The browser of each engine the behaviour stages run in besides Chromium. */
+	readonly engines?: Readonly<Partial<Record<Engine, Browser>>>;
 	readonly inventory?: InventoryRoutes;
 	readonly slicing?: Slicing;
 }
@@ -274,6 +309,19 @@ async function negotiate(env: SideEnv, route: string, locales: readonly string[]
 	return out;
 }
 
+/**
+ * The original's stored journeys of the route, or undefined when they are that moment's data and observed live. The
+ * producer marks a route's journeys live when any step made a request; with the original's build facts, only a write, a
+ * request not a GET, or a GET of a path the build computes per request keeps them live.
+ */
+function storedJourneysOf(run: Run, route: string): OriginalJourneys | undefined {
+	if (!run.original) return undefined;
+	const marked = originalRouteRow(run.original, route).live?.journeys;
+	if (marked && !run.originalBuild) return undefined;
+	const stored = fromDataset(route, () => originalJourneys(run.original!, route));
+	return marked && changingJourneys(stored, run.originalBuild!) ? undefined : stored;
+}
+
 /** A row the check reads from the original's dataset; one it lacks stops the route as not checked, never observed live instead. */
 function fromDataset<T>(route: string, read: () => T): T {
 	try {
@@ -292,6 +340,8 @@ const heldHalf = <T>(run: Run, route: string, read: (dataset: Dataset) => T | un
 	const live = originalRouteRow(run.original, route).live;
 	return live?.loads || live?.journeys ? undefined : read(run.original);
 };
+/** The old half of the shortcuts stage, read when the dataset holds the table and the route's loads are not that moment's data. */
+const storedShortcuts = (run: Run, route: string, viewport: Viewport) => (run.original && !originalRouteRow(run.original, route).live?.loads ? fromDataset(route, () => originalShortcuts(run.original!, route, viewport.name)) : undefined);
 
 /** What the run's conditions are, as an original's dataset names those it was produced under. */
 export function originalConditions(options: Pick<CheckOptions, 'viewports' | 'freeze' | 'block' | 'journeys' | 'switched' | 'oldRouting' | 'serverClock' | 'oldOrigin' | 'newOrigin' | 'staging'>, role: string | null = null): Conditions {
@@ -386,7 +436,6 @@ const RETIMES = 5;
 /** What each stage of one route's check observes, with the browser and both apps. */
 function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readonly old: readonly WallHit[]; readonly new: readonly WallHit[] }, route: string, viewports: readonly Viewport[], logins: readonly string[], seen: { loaded?: RouteStages['load']['value'] } = {}): Producers {
 	const viewport = viewports[0]!;
-	let loaded: RouteStages['load']['value'] | undefined;
 	let loadReq = '';
 	let slicedRow: Promise<JourneysRow> | undefined;
 	const sliced = () => {
@@ -394,8 +443,8 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 		return (slicedRow ??= slicedJourneys(browser, { ...watched, old: sides.old, new: sides.new }, route, viewport, frontOf(sides.new), watched.slicing!, { req: loadReq, value: load() }));
 	};
 	const load = () => {
-		if (!loaded) throw new Error(`${route} was not loaded before a stage that reads its page loads`);
-		return loaded;
+		if (!seen.loaded) throw new Error(`${route} was not loaded before a stage that reads its page loads`);
+		return seen.loaded;
 	};
 	const door = { old: watched.old.origin, serves: (path: string) => isSwitched([route, ...(watched.switched ?? [])], path), ...(watched.old.storageState ? { storageState: watched.old.storageState } : {}), ...(watched.old.signIn ? { signIn: watched.old.signIn } : {}) };
 	// A hash-routed old server only ever serves its shell, so no request of its pages can be handed to the new app.
@@ -408,7 +457,13 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 		return { old: held(watched.old, timersOf(olds)), new: held(watched.new, timersOf([next])) };
 	};
 	// A stage a run takes without the page load (--only probes) has no capture to hold loops from.
-	const later = () => (loaded ? steady() : { old: watched.old, new: watched.new });
+	const later = () => (seen.loaded ? steady() : { old: watched.old, new: watched.new });
+	const engineOf = (engine: Engine | undefined): Browser => {
+		if (!engine) return browser;
+		const found = watched.engines?.[engine];
+		if (!found) throw new Error(`${route}: the check asked for ${ENGINE_NAMES[engine]}, which this run did not start`);
+		return found;
+	};
 	return {
 		wall: async () => {
 			const [old, next] = await Promise.all([probeWall(run.old, route, 'old'), probeWall(run.new, route, 'new')]);
@@ -426,9 +481,9 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 				const given = plannedLoad(await readPlan(watched.slicing.dir), request);
 				for (const page of given.olds.flatMap((o) => Object.values(o.pages))) shareAnswers(page.network?.records ?? [], watched.old.origin);
 				if (watched.new.liveCounts) await learnLiveCounts(given.olds, watched.new.liveCounts);
-				return (seen.loaded = loaded = given);
+				return (seen.loaded = given);
 			}
-			return (seen.loaded = loaded = await loadBoth(browser, watched, route, request.light ? viewports.slice(0, 1) : viewports));
+			return (seen.loaded = await loadBoth(browser, watched, route, request.light ? viewports.slice(0, 1) : viewports));
 		},
 		assets: async ({ urls }) => {
 			const found = await pool(urls, 8, (url) => probe(watched.new, url));
@@ -438,38 +493,48 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 		selfUrls: () => selfUrlFailures(route, Object.values(load().next.pages)[0]?.seo ?? {}, watched.new),
 		// Forced states are the joining part's: the exploring and replaying parts end with their journeys part, whichever stage asks first.
 		states: (asked) => (watched.slicing && watched.slicing.mode !== 'finish' ? sliced().then((): never => { throw new SliceDone(watched.slicing!.mode, route); }) : observeRouteStates(browser, { ...watched, ...later() }, route, viewports, load().olds, asked)),
-		journeys: () => {
-			if (watched.slicing) return sliced();
+		journeys: ({ engine }) => {
+			if (watched.slicing && !engine) return sliced();
 			const sides = steady();
-			return observeJourneys(browser, { ...watched, old: sides.old, new: sides.new }, route, viewport, frontOf(sides.new), load().loads);
+			return observeJourneys(engineOf(engine), { ...watched, old: sides.old, new: sides.new }, route, viewport, frontOf(sides.new), load().loads, engine);
 		},
-		arrival: async ({ entry, journeys }) => {
+		arrival: async ({ entry, journeys, engine }) => {
 			if (!(await servesPage(watched.new, entry))) return null;
 			const sides = steady();
-			if (watched.original && !originalRouteRow(watched.original, route).live?.journeys) {
-				const stored = fromDataset(route, () => originalJourneys(watched.original!, route)).arrival;
+			if (engine) {
+				const on = engineOf(engine);
+				const [a, b, next] = await Promise.all([replayAll(on, sides.old, route, viewport, journeys), replayAll(on, sides.old, route, viewport, journeys), replayAll(on, sides.new, route, viewport, journeys)]);
+				return { a, b, next };
+			}
+			const held = storedJourneysOf(watched, route);
+			if (held) {
+				const stored = held.arrival;
 				// Replays of other arrival journeys than this check builds are the original's too, observed live.
 				if (stored && digest(stored.journeys) === digest(journeys)) return { a: stored.runs[0]!, b: stored.runs[1]!, next: await replayAll(browser, sides.new, route, viewport, journeys) };
 			}
 			const [a, b, next] = await Promise.all([replayAll(browser, sides.old, route, viewport, journeys), replayAll(browser, sides.old, route, viewport, journeys), replayAll(browser, sides.new, route, viewport, journeys)]);
 			return { a, b, next };
 		},
-		retime: ({ set, journey }) => profiled(route, `retime ${set}`, async () => {
+		retime: ({ set, journey, engine }) => profiled(route, `retime ${set}${engine ? ` in ${ENGINE_NAMES[engine]}` : ''}`, async () => {
 			const sides = steady();
 			const other = set === 'main' ? frontOf(sides.new) : sides.new;
+			const on = engineOf(engine);
 			const rounds: { old: RunResults[number]; next: RunResults[number] }[] = [];
 			for (let i = 0; i < RETIMES; i++) {
-				const old = await replay(browser, sides.old, route, viewport, journey).catch(() => []);
-				rounds.push({ old, next: await replay(browser, other, route, viewport, journey).catch(() => []) });
+				const old = await replay(on, sides.old, route, viewport, journey).catch(() => []);
+				rounds.push({ old, next: await replay(on, other, route, viewport, journey).catch(() => []) });
 			}
 			return rounds.map((r) => ({ old: [...r.old], next: [...r.next] }));
 		}),
 		clock: () => checkClock(browser, later(), route, viewport),
 		probes: ({ notify, prefixes }) => observeProbes(browser, later(), route, viewport, notify, watched.probes, prefixes),
 		parity: ({ film, webkit }) => observeControlParity(browser, later(), route, viewport, { ...watched.controls, webkit: webkit ? watched.controls?.webkit : undefined, film }),
-		drawing: () => observeDrawing(browser, later(), route, viewport),
-		menus: () => observeMenus(browser, later(), route, viewports, heldHalf(watched, route, (dataset) => originalMenus(dataset, route))),
-		shortcuts: () => observeShortcuts(browser, later(), route, viewport),
+		drawing: ({ engine }) => observeDrawing(engineOf(engine), later(), route, viewport),
+		menus: ({ engine, viewports: names }) => observeMenus(engineOf(engine), later(), route, names ? viewports.filter((v) => names.includes(v.name)) : viewports, engine ? undefined : heldHalf(watched, route, (dataset) => originalMenus(dataset, route))),
+		shortcuts: ({ engine }) => observeShortcuts(engineOf(engine), later(), route, viewport, engine ? undefined : storedShortcuts(watched, route, viewport)),
+		longPress: () => observeLongPress(browser, later(), route, viewports),
+		reentry: () => observeReentry(browser, later(), route, viewport),
+		layerDrag: () => observeLayerDrag(browser, later(), route, viewports.find((v) => v.isMobile) ?? VIEWPORTS.find((v) => v.isMobile)!),
 		touch: ({ controls }) => observeTouch({ chromium: browser, ...(watched.touch?.webkit ? { webkit: watched.touch.webkit } : {}) }, later(), route, controls, watched.touch, heldHalf(watched, route, (dataset) => originalTouch(dataset, route))),
 		busy: () => checkBusyCpu(watched.busyCpu!.browsers, later(), route, viewport, watched.busyCpu),
 		motion: ({ journeys }) => observeMotion(browser, later(), route, viewport, journeys, { ...watched.motion, rules: motionRules(parseRules(load().olds[0]!.pages[viewport.name]?.stylesheets ?? [])) }),
@@ -513,15 +578,17 @@ async function observeRouteStates(browser: Browser, run: Run, route: string, vie
 
 // Explores OLD, then replays every journey on OLD again and on NEW; a third OLD replay confirms noise when the first two differ.
 // Journeys that end the session or delete run last, each in a fresh session, so what they end or delete cannot change what the others saw.
-async function observeJourneys(browser: Browser, run: Run, route: string, viewport: Viewport, front: SideEnv, loads: readonly string[]): Promise<JourneysRow> {
-	if (run.original && !originalRouteRow(run.original, route).live?.journeys) return storedJourneys(browser, run, route, viewport, front, fromDataset(route, () => originalJourneys(run.original!, route)));
-	const key = { route, viewport, budgetMs: run.journeys?.budgetMs, maxJourneys: run.journeys?.maxJourneys, owners: run.owners, switched: run.switched, skipTimers: run.old.skipTimers ?? [] };
+// In another engine (`engine`) the original's dataset, which holds Chromium's runs, is not read: that engine's original is explored once, and its runs kept in the old-side store under that engine.
+async function observeJourneys(browser: Browser, run: Run, route: string, viewport: Viewport, front: SideEnv, loads: readonly string[], engine?: Engine): Promise<JourneysRow> {
+	const held = engine ? undefined : storedJourneysOf(run, route);
+	if (held) return storedJourneys(browser, run, route, viewport, front, held);
+	const key = { route, viewport, budgetMs: run.journeys?.budgetMs, maxJourneys: run.journeys?.maxJourneys, owners: run.owners, switched: run.switched, skipTimers: run.old.skipTimers ?? [], ...(engine ? { engine } : {}) };
 	const cached = loads.length ? await run.oldCache?.read<OldJourneys>('journeys', run.old, key) : undefined;
 	const explored = cached?.explored ?? (await profiled(route, 'explore old', () => explore(browser, run.old, route, viewport, { ...run.journeys, serves: (path) => isSwitched([route, ...(run.switched ?? [])], path) })));
 	if (explored.incomplete) throw new InfrastructureError({ cause: 'incomplete', message: `${explored.incomplete}: the machine ran far slower than the journeys need, so ${route} is not checked rather than compared on fewer of them` });
 	const plain = explored.journeys;
 	const recorded = plain.map((j) => j.expected);
-	const [again, next] = await profiled(route, `replay ${plain.length} journeys old and new`, () => Promise.all([cached ? cached.runs[1]! : replayAll(browser, run.old, route, viewport, plain), replayAll(browser, front, route, viewport, plain)]));
+	const [again, next] = await profiled(route, `replay ${plain.length} journeys old and new`, () => Promise.all([cached ? cached.runs[1]! : replayAll(browser, run.old, route, viewport, plain), newReplays(browser, run, front, route, viewport, plain)]));
 	const runs = cached?.runs ?? [recorded, again];
 	// A third old run, for the journeys whose two old runs differed: the others agree, and their second run stands for the third.
 	const differing = plain.flatMap((_, j) => (JSON.stringify(recorded[j], unframed) !== JSON.stringify(again[j], unframed) ? [j] : []));
@@ -531,6 +598,9 @@ async function observeJourneys(browser: Browser, run: Run, route: string, viewpo
 	}
 	return journeysTail(browser, run, route, viewport, front, explored, runs, next, cached, (mine) => (!cached && loads.length && clientOnly(mine) ? run.oldCache?.write('journeys', run.old, key, loads, mine) : undefined));
 }
+
+/** The new page's replays of the route's journeys: those whose controls and code are as they were taken back when reuse is on (journey-reuse.ts). */
+const newReplays = (browser: Browser, run: Run, front: SideEnv, route: string, viewport: Viewport, journeys: readonly Journey[]) => (run.journeyReuse ? replayReusing(browser, front, route, viewport, journeys, run.journeyReuse, (rest) => replayAll(browser, front, route, viewport, rest)) : replayAll(browser, front, route, viewport, journeys));
 
 /** The journeys that end the session or delete, the unreachable controls, the pages the new journeys reached and the theme cycles in dark mode, after the replays. */
 async function journeysTail(browser: Browser, run: Run, route: string, viewport: Viewport, front: SideEnv, explored: Exploration, runs: RunResults[], next: RunResults, cached?: OldJourneys, keep?: (mine: OldJourneys) => Promise<void> | undefined): Promise<JourneysRow> {
@@ -586,7 +656,7 @@ async function storedJourneys(browser: Browser, run: Run, route: string, viewpor
 	const { explored, runs, oldRisky, oldRiskyAgain } = stored;
 	if (explored.incomplete) throw new InfrastructureError({ cause: 'incomplete', message: `${explored.incomplete}: the original's dataset holds an exploration the time cap ended, so ${route} is not checked` });
 	const plain = explored.journeys;
-	const next = await profiled(route, `replay ${plain.length} journeys new`, () => replayAll(browser, front, route, viewport, plain));
+	const next = await profiled(route, `replay ${plain.length} journeys new`, () => newReplays(browser, run, front, route, viewport, plain));
 	const risky = explored.deferred.map((d) => d.journey);
 	const newRisky = risky.length ? await profiled(route, 'session-ending replays', () => replayDestructive(browser, front, route, viewport, risky)) : [];
 	const elements = explored.elements.map((e) => destructiveCoverage(e, explored.deferred, oldRisky));
@@ -622,7 +692,10 @@ function routeContext(run: Run, route: string, role: string | undefined, options
 	};
 }
 
-const routeStages = (run: Run): RouteContext['stages'] => ({ ...(run.original ? { original: { originalId: run.original.manifest.originalId, conditionsId: run.original.manifest.conditionsId } } : {}), probes: Boolean(run.probes), ...(run.controls ? { controls: { webkit: Boolean(run.controls.webkit) } } : {}), busyCpu: Boolean(run.busyCpu), ...(run.motion ? { motion: run.motion } : {}), responsiveness: Boolean(run.responsiveness), embeds: Boolean(run.embeds), ...(run.inventory ? { inventory: run.inventory } : {}), ...(run.behaviours ? { behaviours: true } : {}), ...(run.media ? { media: true } : {}), ...(run.shortcuts ? { shortcuts: true } : {}), ...(run.touch ? { touch: true } : {}) });
+/** A sliced route's journeys are explored and replayed across jobs in Chromium alone, so its other engines have no journeys to judge. */
+export const SLICED_ENGINES = "this route's journeys are checked in slices across jobs, and the slices run in Chromium only";
+
+const routeStages = (run: Run): RouteContext['stages'] => ({ ...(run.engines ? { engines: { names: ENGINES.filter((e) => run.engines![e]), ...(run.slicing ? { notRun: SLICED_ENGINES } : {}) } } : {}), ...(run.original ? { original: { originalId: run.original.manifest.originalId, conditionsId: run.original.manifest.conditionsId } } : {}), probes: Boolean(run.probes), ...(run.controls ? { controls: { webkit: Boolean(run.controls.webkit) } } : {}), busyCpu: Boolean(run.busyCpu), ...(run.motion ? { motion: run.motion } : {}), responsiveness: Boolean(run.responsiveness), embeds: Boolean(run.embeds), ...(run.inventory ? { inventory: run.inventory } : {}), ...(run.behaviours ? { behaviours: true } : {}), ...(run.media ? { media: true } : {}), ...(run.shortcuts ? { shortcuts: true } : {}), ...(run.longPress ? { longPress: true } : {}), ...(run.reentry ? { reentry: true } : {}), ...(run.layerDrag ? { layerDrag: true } : {}), ...(run.touch ? { touch: true } : {}) });
 
 /** The dataset holds the route, observed: a route it lacks, or could not observe when it was produced, is observed live. */
 function storedRoute(dataset: Dataset, route: string): boolean {
@@ -650,13 +723,78 @@ const oldCaptures = new WeakMap<RouteResult, RouteCapture>();
 async function liveRouteCheck(browser: Browser, given: Run, route: string, role: string | undefined, logins: readonly string[], options: CheckOptions, light: boolean, log: RouteLog): Promise<RouteResult> {
 	const run = given.original && !storedRoute(given.original, route) ? liveRun(given, route, options) : given;
 	const walls = { old: [] as WallHit[], new: [] as WallHit[] };
-	const watched: Run = { ...run, old: { ...run.old, walls: walls.old }, new: { ...run.new, walls: walls.new } };
+	// With reuse on, what the new app's server answers the page's own GETs from script is kept by URL, so a later check reuses nothing once an answer changed.
+	const answered = options.stageReuse ? new Map<string, string>() : undefined;
+	const store = stageStore(run, route, role, options, light);
+	const journeyReuse = store && options.stageReuse?.closures ? journeysKept(store, options.stageReuse, route, stageFlags(options, run, role, light)) : undefined;
+	const watched: Run = { ...run, old: { ...run.old, walls: walls.old }, new: { ...run.new, walls: walls.new, ...(answered ? { answered } : {}) }, ...(journeyReuse ? { journeyReuse } : {}) };
 	let passed = false;
 	const seen: { loaded?: RouteStages['load']['value'] } = {};
-	const result = await roleCheck(recording(liveProducers(browser, run, watched, walls, route, options.viewports ?? VIEWPORTS, logins, seen), log), { ...routeContext(run, route, role, options, light), passed: () => void (passed = true) });
+	const produced = liveProducers(browser, run, watched, walls, route, options.viewports ?? VIEWPORTS, logins, seen);
+	// A kept page-load row stands for a load this check made: later stages read its captures, as after the dataset's loads.
+	const adopt = async (value: RouteStages['load']['value']) => {
+		seen.loaded = value;
+		for (const page of value.olds.flatMap((o) => Object.values(o.pages))) shareAnswers(page.network?.records ?? [], watched.old.origin);
+		if (watched.new.liveCounts) await learnLiveCounts(value.olds, watched.new.liveCounts);
+	};
+	const judged = await roleCheck(recording(store ? reusing(produced, store, adopt) : produced, log), { ...routeContext(run, route, role, options, light), passed: () => void (passed = true) });
+	const result = answered?.size ? { ...judged, answered: Object.fromEntries([...answered].sort(([a], [b]) => (a < b ? -1 : 1))) } : judged;
 	const old = seen.loaded?.olds[0];
 	if (passed && old) oldCaptures.set(result, old);
+	if (store && !given.old.scope?.closed) {
+		const kept = await store.commit(result, answered);
+		const journeys = journeyReuse && kept ? await keepJourneys(journeyReuse) : 0;
+		stageTallies.set(result, store.tally);
+		const controls = journeyReuse && journeyReuse.tally.taken + journeyReuse.tally.replayed ? `; journeys on the new page: ${journeyReuse.tally.taken} taken back, ${journeyReuse.tally.replayed} replayed` : '';
+		process.stderr.write(`${stageLine(route, store.tally)}${controls}${kept ? `; kept ${kept} row${kept === 1 ? '' : 's'}${journeys ? ` and ${journeys} journey${journeys === 1 ? '' : 's'}` : ''}` : ''}\n`);
+	}
 	return result;
+}
+
+/** The route's journeys kept control by control, beside its stage rows, under the journeys stage's code and the run's flags. */
+function journeysKept(store: RouteStageStore, reuse: StageReuseOptions, route: string, flags: unknown): JourneyReuse | undefined {
+	const code = reuse.code.get('journeys');
+	if (!code || !reuse.closures) return undefined;
+	const runs = reuse.modules?.get(route);
+	return { dir: join(routeDir(reuse.dir, route), 'journeys'), base: `${code}\0${route}\0${digest(flags)}`, closures: reuse.closures, ...(runs ? { runs } : {}), usable: () => store.usable(), tally: { taken: 0, replayed: 0 }, pending: [] };
+}
+
+/** What each route's check took from kept stage rows, for the audit. */
+const stageTallies = new WeakMap<RouteResult, StageTally>();
+
+export const stageLine = (route: string, tally: StageTally) => `--reuse: ${route}: ${tally.reused.length} stage row${tally.reused.length === 1 ? '' : 's'} reused, ${tally.observed.length} observed${tally.observed.length ? ` (${[...new Set(tally.observed)].join(', ')})` : ''}`;
+
+// Options that are not what a route's rows are observed with: the run's own bookkeeping, what only the judge or the run-level
+// stages read, and the route list, which a route's own rows do not depend on.
+const NOT_FLAGS: ReadonlySet<string> = new Set(['routes', 'browser', 'endpoints', 'redirects', 'unchecked', 'accepted', 'automaticOff', 'concurrency', 'progress', 'navigation', 'load', 'timeoutMs', 'coverage', 'partial', 'templates', 'layoutSurvey', 'writeLayoutSurvey', 'cacheDir', 'artifactsDir', 'onRoute', 'resumed', 'observations', 'onDatasetMiss', 'authStateDir', 'stageReuse', 'runStageReuse', 'audit']);
+
+/**
+ * What a route's stage rows are observed with, besides its served state and each stage's code: every option not in NOT_FLAGS
+ * (an option added later counts until it is listed there), the original's dataset by its ids, how the route is checked
+ * (its role, a template group's lighter member or not) and what the run worked out for every route (layout owners).
+ */
+export function stageFlags(options: CheckOptions, run: Pick<Run, 'owners'>, role: string | undefined, light: boolean): unknown {
+	const plain = (value: unknown): unknown => {
+		if (typeof value === 'function') return '(function)';
+		if (value === null || typeof value !== 'object' || Buffer.isBuffer(value)) return value;
+		if (Array.isArray(value)) return value.map(plain);
+		if (value instanceof Map) return [...value].map(([k, v]) => [plain(k), plain(v)]);
+		if (value instanceof Set) return [...value].map(plain);
+		const proto = Object.getPrototypeOf(value);
+		if (proto !== Object.prototype && proto !== null) return `(${proto?.constructor?.name ?? 'object'})`;
+		return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, plain(v)]));
+	};
+	const given = Object.fromEntries(Object.entries(options).filter(([k]) => !NOT_FLAGS.has(k) && k !== 'original').map(([k, v]) => [k, plain(v)]));
+	return { given, original: options.original ? { originalId: options.original.manifest.originalId, conditionsId: options.original.manifest.conditionsId } : null, role: role ?? null, light, owners: run.owners ?? [] };
+}
+
+/** The route's kept stage rows, when this check keeps them: an anonymous check of a route with a served state, not sliced and not on recorded data. */
+function stageStore(run: Run, route: string, role: string | undefined, options: CheckOptions, light: boolean): RouteStageStore | undefined {
+	const reuse = options.stageReuse;
+	// A route the audit checks again because it was reused whole is checked in full, nothing reused.
+	if (!reuse || options.slicing || options.data || (role && role !== ANONYMOUS) || options.audit?.whole.has(route)) return undefined;
+	const base = routeBase(reuse, route, stageFlags(options, run, role, light));
+	return base ? new RouteStageStore({ ...reuse, dir: join(routeDir(reuse.dir, route), 'rows') }, base, undefined, fetchAnswer(run.new.origin, run.new.headers ?? {})) : undefined;
 }
 
 /** The parts of each route's check that have finished, the ones running and how many it was going to run: what a timed-out route reports. */
@@ -764,7 +902,19 @@ export async function withDeadline(route: string, run: Run, ms: number, work: (r
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const late = new Promise<'late'>((done) => (timer = setTimeout(() => done('late'), ms)));
 	try {
-		const first = await Promise.race([task, late]);
+		const first = await Promise.race([task, late, scope.broken]);
+		if (first instanceof Error) {
+			// The checker broke answering one of the route's requests: this route stops with why, its finished steps' findings
+			// kept, and the shard goes on to its next route.
+			const found = stepsOf(route).latest?.failures ?? [];
+			const steps = stepsDone(route);
+			routeSteps.delete(route);
+			log?.seal();
+			await scope.close();
+			await Promise.race([task.catch(() => {}), new Promise((done) => setTimeout(done, 10_000))]);
+			const result = stopped(route, new Error(`the checker could not answer a request of the page (${steps}): ${first.message.split('\n')[0]}`), [run.old.origin, run.new.origin]);
+			return { ...result, failures: [...found, ...result.failures], ok: false };
+		}
 		if (first !== 'late') {
 			const timing = { ms: Date.now() - began, steps: [...stepsOf(route).done] };
 			log?.record({ stage: 'timing', req: '', value: timing });
@@ -871,6 +1021,7 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 	let webkitBrowser: Browser | undefined;
 	let laneBrowsers: [Browser, Browser] | undefined;
 	let touchWebkit: Browser | undefined;
+	let engines: { readonly browsers: Partial<Record<Engine, Browser>>; readonly own: readonly Browser[] } | undefined;
 	try {
 		webkitBrowser = options.controls?.webkit && !options.writeLayoutSurvey ? await webkit.launch().then(closedOnExit, (error: Error) => {
 			throw new Error(`control parity compares pop-up places in WebKit, which did not start (${error.message.split('\n')[0]}): install it with \`npx playwright install webkit\`, or leave out --control-webkit`);
@@ -881,13 +1032,16 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 		laneBrowsers = options.busyCpu && !options.writeLayoutSurvey ? await launchedTogether([firefox.launch().then(closedOnExit), webkitBrowser ? Promise.resolve(webkitBrowser) : webkit.launch().then(closedOnExit)], webkitBrowser).catch((error: Error) => {
 			throw new Error(`the busy-CPU lane uses Firefox and WebKit, which did not start (${error.message.split('\n')[0]}): install them with \`npx playwright install firefox webkit\`, or leave out --busy-cpu`);
 		}) : undefined;
+		engines = options.behaviourEngines?.length && !options.writeLayoutSurvey && !options.only ? await launchEngines(options.behaviourEngines, { firefox: laneBrowsers?.[0], webkit: webkitBrowser ?? laneBrowsers?.[1] ?? touchWebkit }) : undefined;
 	} catch (error) {
 		await relaunched?.close();
 		await webkitBrowser?.close();
 		if (touchWebkit !== webkitBrowser) await touchWebkit?.close();
+		await laneBrowsers?.[0].close();
+		if (!webkitBrowser) await laneBrowsers?.[1].close();
 		throw error;
 	}
-	const base: Run = { ...(options.slicing ? { slicing: options.slicing } : {}), ...(options.original ? { original: options.original } : {}), old: defaultEnv(options.oldOrigin, { ...shared, ...(options.oldRouting ? { routing: options.oldRouting } : {}) }), new: defaultEnv(options.newOrigin, { ...shared, liveCounts: new Map<string, string>() }), frozen: Boolean(freeze), ...(oldCache ? { oldCache } : {}), ...(options.responsiveness ? { responsiveness: options.responsiveness } : {}), ...(options.motion ? { motion: options.motion } : {}), ...(options.embeds ? { embeds: { ...options.embeds, claimed: new Map<string, string>() } } : {}), ...(options.probes ? { probes: options.probes } : {}), ...(options.controls ? { controls: { ...options.controls, webkit: webkitBrowser } } : {}), ...(options.touch ? { touch: { ...options.touch, ...(touchWebkit ? { webkit: touchWebkit } : {}) } } : {}), ...(options.busyCpu && laneBrowsers ? { busyCpu: { ...options.busyCpu, browsers: { chromium: browser, firefox: laneBrowsers[0], webkit: laneBrowsers[1] } } } : {}), ...(options.switched ? { switched: options.switched } : {}), ...(options.inventory ? { inventory: options.inventory } : {}), ...(options.behaviours ? { behaviours: true } : {}), ...(options.media ? { media: true } : {}), ...(options.shortcuts ? { shortcuts: true } : {}), ...(options.source ? { source: options.source } : {}), ...(options.sourceDirs ? { sourceDirs: options.sourceDirs } : {}) };
+	const base: Run = { ...(options.slicing ? { slicing: options.slicing } : {}), ...(options.original ? { original: options.original, ...(options.originalBuild ? { originalBuild: options.originalBuild } : {}) } : {}), old: defaultEnv(options.oldOrigin, { ...shared, ...(options.oldRouting ? { routing: options.oldRouting } : {}) }), new: defaultEnv(options.newOrigin, { ...shared, liveCounts: new Map<string, string>() }), frozen: Boolean(freeze), ...(oldCache ? { oldCache } : {}), ...(options.responsiveness ? { responsiveness: options.responsiveness } : {}), ...(options.motion ? { motion: options.motion } : {}), ...(options.embeds ? { embeds: { ...options.embeds, claimed: new Map<string, string>() } } : {}), ...(options.probes ? { probes: options.probes } : {}), ...(options.controls ? { controls: { ...options.controls, webkit: webkitBrowser } } : {}), ...(options.touch ? { touch: { ...options.touch, ...(touchWebkit ? { webkit: touchWebkit } : {}) } } : {}), ...(engines ? { engines: engines.browsers } : {}), ...(options.busyCpu && laneBrowsers ? { busyCpu: { ...options.busyCpu, browsers: { chromium: browser, firefox: laneBrowsers[0], webkit: laneBrowsers[1] } } } : {}), ...(options.switched ? { switched: options.switched } : {}), ...(options.inventory ? { inventory: options.inventory } : {}), ...(options.behaviours ? { behaviours: true } : {}), ...(options.media ? { media: true } : {}), ...(options.shortcuts ? { shortcuts: true } : {}), ...(options.longPress ? { longPress: true } : {}), ...(options.reentry ? { reentry: true } : {}), ...(options.layerDrag ? { layerDrag: true } : {}), ...(options.source ? { source: options.source } : {}), ...(options.sourceDirs ? { sourceDirs: options.sourceDirs } : {}) };
 	const auth = options.auth;
 	const roles: (string | undefined)[] = auth ? [ANONYMOUS, ...Object.keys(auth.roles)] : [undefined];
 	const logins: LoginResult[] = [];
@@ -1029,12 +1183,19 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 			const owners = layoutOwners(await layoutOf(roleRun, role));
 			roleRun = { ...roleRun, owners: [...owners].sort(), journeys: { ...options.journeys, owner: (signature) => owners.get(signature.split(' > ')[0]!) } };
 			const progress = options.progress && artifacts ? new CheckProgress(options.progress.dir, { old: options.oldOrigin, new: options.newOrigin, routes: [...options.routes].sort(), role, freeze, block: options.block ?? null, motion: options.motion ?? null, responsiveness: options.responsiveness ?? null, journeys: options.journeys ?? null, only: options.only ?? null, templates: options.templates ?? null, data: options.data?.mode ?? null }, options.progress.resume) : undefined;
+			// The reuse audit's full check of a route: nothing reused, its rows kept nowhere, what the run reports untouched.
+			const fullAgain = async (run: Run, route: string) => {
+				const full = await withDeadline(route, run, routeTimeout(options), (scoped) => liveRouteCheck(browser, scoped, route, role, loginPaths, { ...options, stageReuse: undefined }, light(route), new RouteLog())).catch(unreachable(route));
+				oldCaptures.delete(full);
+				forgetFailures(full.failures);
+				return full;
+			};
 			const checked = await pool(pages, options.concurrency ?? DEFAULT_CONCURRENCY, async (route) => {
 				const key = { route, ...(role ? { role } : {}), kind: 'page' as const };
-				const earlier = await progress?.done(route, role);
+				const earlier = (await progress?.done(route, role)) ?? (!role || role === ANONYMOUS ? options.resumed?.get(route) : undefined);
 				if (earlier) {
 					if (observed) await observed.route(key, [observed.row({ stage: 'resumed', req: '', value: earlier })]);
-					options.onRoute?.(earlier);
+					await options.onRoute?.(earlier);
 					return earlier;
 				}
 				const { run, failures } = data?.mode === 'replay' ? await replayRoute(roleRun, data.dir, route, sharedData!) : { run: roleRun, failures: [] };
@@ -1053,6 +1214,14 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 						})
 					: checkOn(browser)
 				).catch(unreachable(route));
+				const audit = options.audit && (!role || role === ANONYMOUS) ? options.audit : undefined;
+				if (audit?.stages.has(route) && !audit.whole.has(route) && stageTallies.get(done)?.reused.length) {
+					// Checked again with nothing reused, its rows kept nowhere: what the run reports stays the reusing check's.
+					const full = await fullAgain(run, route);
+					const first = auditDiff(route, 'stages', done, full);
+					const settled = first ? auditConfirm(first, await fullAgain(run, route)) : {};
+					audit.checked(route, settled.confirmed, settled.noise);
+				}
 				const old = oldCaptures.get(done);
 				oldCaptures.delete(done);
 				forgetFailures(done.failures);
@@ -1065,8 +1234,8 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 				if (observed) await observed.route(key, [...(failures.length ? [observed.row({ stage: 'data', req: '', value: failures })] : []), ...log.rows]);
 				const checkedAs = routeOutcome(groupOf, done, role, failures);
 				const kept = artifacts ? await artifacts.keep(checkedAs) : checkedAs;
-				await progress?.write(route, role, kept);
-				options.onRoute?.(kept);
+				await progress?.write(route, role, kept, acceptedRoute(kept, { old: options.oldOrigin, new: options.newOrigin }, startedAt, header.accepted, header.automaticOff));
+				await options.onRoute?.(kept);
 				return kept;
 			});
 			const navRun = options.navigation && !partial ? await navigationRun(roleRun, data, pages) : undefined;
@@ -1076,6 +1245,14 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 				await event({ kind: 'navigation', result: navigated });
 			}
 			const compared = roleCompared(checked, navigated, Boolean(options.layoutSurvey));
+			// A route reused whole is compared once its run-level stages are added, as its kept result had them.
+			if (options.audit && (!role || role === ANONYMOUS)) for (const result of compared) {
+				const whole = options.audit.whole.get(result.route);
+				if (!whole) continue;
+				const first = auditDiff(result.route, 'whole', whole, result);
+				const settled = first ? auditConfirm(first, await fullAgain(roleRun, result.route)) : {};
+				options.audit.checked(result.route, settled.confirmed, settled.noise);
+			}
 			routes.push(...(artifacts ? await Promise.all(compared.map((r) => artifacts.keep(r))) : compared));
 			for (const route of endpoints) {
 				const result = await checkEndpoint(roleRun, route).catch(unreachable(route));
@@ -1097,19 +1274,31 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 			const bypassed = Boolean(options.headers && Object.keys(options.headers).length) || Boolean(options.cookies?.length);
 			// The bypass token goes to the two apps' origins alone; PageSpeed Insights, which cannot carry it, is left out.
 			const bypass = bypassed ? { origins: [options.oldOrigin, options.newOrigin], ...(options.headers ? { headers: options.headers } : {}), ...(options.cookies?.length ? { cookies: options.cookies } : {}) } : undefined;
-			const loads = await measureLoad({ old: options.oldOrigin, new: options.newOrigin }, routesToLoad, { ...(options.block ? { block: options.block } : {}), ...options.load, ...(bypass ? { bypass } : {}) });
-			for (const [route, load] of loads) if (load.ms !== undefined) profileLine(route, 'Lighthouse', load.ms);
+			// With --reuse, each measurement is taken back while what both sides serve for its route is as it was (run-stage-reuse.ts).
+			const kept = options.runStageReuse;
+			const say = (line: string) => void process.stderr.write(line);
+			// Routes whose Lighthouse and slow-network measurements were taken back: their times are not this run's.
+			const taken = new Set<string>();
+			const networkTaken = new Set<string>();
+			const lighthouse = { ...(options.block ? { block: options.block } : {}), ...options.load, ...(bypass ? { bypass } : {}) };
+			const { psi: _psi, ...measuredWith } = lighthouse;
+			const loads = bypassed ? await measureLoad({ old: options.oldOrigin, new: options.newOrigin }, routesToLoad, lighthouse) : await measuredOnce(kept, 'lighthouse', routesToLoad, { origins: [options.oldOrigin, options.newOrigin], measuredWith }, (rs) => measureLoad({ old: options.oldOrigin, new: options.newOrigin }, rs, lighthouse), { log: say, taken });
+			for (const [route, load] of loads) if (load.ms !== undefined && !taken.has(route)) profileLine(route, 'Lighthouse', load.ms);
 			const psiOptions = options.load?.psi;
 			if (psiOptions !== false && !bypassed) {
 				const key = psiOptions?.key ?? psiKey();
-				for (const [route, load] of loads) loads.set(route, { ...load, psi: await measurePsi({ old: options.oldOrigin, new: options.newOrigin }, route, { ...psiOptions, ...(key ? { key } : {}) }) });
+				const { key: _key, ...psiWith } = psiOptions ?? {};
+				const psi = await measuredOnce(kept, 'psi', [...loads.keys()], { origins: [options.oldOrigin, options.newOrigin], psiWith, keyed: Boolean(key) }, async (rs) => new Map(await Promise.all(rs.map(async (route) => [route, await measurePsi({ old: options.oldOrigin, new: options.newOrigin }, route, { ...psiOptions, ...(key ? { key } : {}) })] as const))), { log: say });
+				for (const [route, load] of loads) loads.set(route, { ...load, psi: psi.get(route)! });
 			}
 			const networkOptions = options.load?.network;
 			if (networkOptions) {
 				// The proxy cannot add a bypass token to https requests it only tunnels.
-				const measured = bypassed ? undefined : await measureRoutesNetwork({ old: options.oldOrigin, new: options.newOrigin }, [...loads.keys()], { afterAnswerMs: CHECK_AFTER_ANSWER_MS, timeoutMs: CHECK_RUN_TIMEOUT_MS, ...networkOptions });
+				const networkWith = { afterAnswerMs: CHECK_AFTER_ANSWER_MS, timeoutMs: CHECK_RUN_TIMEOUT_MS, ...networkOptions };
+				const { concurrency: _concurrency, cacheDir: _cacheDir, ...networkKeyed } = networkWith as typeof networkWith & { concurrency?: number; cacheDir?: string };
+				const measured = bypassed ? undefined : await measuredOnce(kept, 'network', [...loads.keys()], { origins: [options.oldOrigin, options.newOrigin], networkKeyed }, (rs) => measureRoutesNetwork({ old: options.oldOrigin, new: options.newOrigin }, rs, networkWith), { log: say, taken: networkTaken });
 				for (const [route, load] of loads) loads.set(route, { ...load, network: measured?.get(route) ?? { unavailable: 'not measured: --header and --cookie cannot be sent through the throttling proxy' } });
-				for (const [route, network] of measured ?? []) if (network.ms) profileLine(route, 'slow network', network.ms);
+				for (const [route, network] of measured ?? []) if (network.ms && !networkTaken.has(route)) profileLine(route, 'slow network', network.ms);
 			}
 			const navOptions = options.load?.navTiming;
 			if (navOptions) {
@@ -1121,7 +1310,8 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 					else if (timed.includes(route)) {
 						// Every route the site times shares the check's significance: as many as the largest groups give, at most the cap.
 						const share = Math.min(navOptions.layouts ?? DEFAULT_NAV_LAYOUTS, groups.length || loads.size);
-						const navTiming = await measureNavTiming({ old: options.oldOrigin, new: options.newOrigin }, route, { ...navOptions, layouts: share }).catch((error: Error) => ({ unavailable: `not measured: ${error.message.split('\n')[0]}`, failed: true as const }));
+						// It moves between pages of the site: every route the run measures counts, as served now.
+						const navTiming = (await measuredOnce(kept, 'navTiming', [route], { origins: [options.oldOrigin, options.newOrigin], navOptions, share }, async () => new Map([[route, await measureNavTiming({ old: options.oldOrigin, new: options.newOrigin }, route, { ...navOptions, layouts: share }).catch((error: Error) => ({ unavailable: `not measured: ${error.message.split('\n')[0]}`, failed: true as const }))]]), { extra: () => [...loads.keys()].sort().map((r) => [r, kept?.served.get(r) ?? null]), log: say })).get(route)!;
 						loads.set(route, { ...load, navTiming });
 						if ('ms' in navTiming) profileLine(route, 'navigation timing', navTiming.ms);
 					}
@@ -1130,8 +1320,9 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 			const wasteOptions = options.load?.waste;
 			if (wasteOptions) {
 				const control = networkOptions?.control ? { control: networkOptions.control } : {};
+				const wasted = bypassed ? undefined : await measuredOnce(kept, 'waste', [...loads.keys()], { origin: options.newOrigin, wasteOptions, control }, async (rs) => new Map(await Promise.all(rs.map(async (route) => [route, await measureWaste(new URL(route, options.newOrigin).href, { ...wasteOptions, ...control }).catch((error: Error) => ({ unavailable: error.message.split('\n')[0]! }))] as const))), { log: say });
 				for (const [route, load] of loads) {
-					const waste = bypassed ? { unavailable: 'not measured: --header and --cookie cannot be sent through the throttling proxy' } : await measureWaste(new URL(route, options.newOrigin).href, { ...wasteOptions, ...control }).catch((error: Error) => ({ unavailable: error.message.split('\n')[0]! }));
+					const waste = bypassed ? { unavailable: 'not measured: --header and --cookie cannot be sent through the throttling proxy' } : wasted!.get(route)!;
 					loads.set(route, { ...load, waste });
 				}
 				for (const url of wasteOptions.references ?? []) wasteReferences.push(await measureWaste(url, wasteOptions));
@@ -1148,7 +1339,26 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 		await laneBrowsers?.[0].close();
 		if (!webkitBrowser) await laneBrowsers?.[1].close();
 		if (touchWebkit !== webkitBrowser) await touchWebkit?.close();
+		await Promise.all((engines?.own ?? []).map((b) => b.close()));
 	}
+}
+
+/** The browsers of the engines the behaviour stages run in: one another stage of the check already started is shared; the rest are started here, and closed by the caller (`own`). */
+async function launchEngines(names: readonly Engine[], started: Partial<Record<Engine, Browser>>): Promise<{ browsers: Partial<Record<Engine, Browser>>; own: Browser[] }> {
+	const types = { firefox, webkit } as const;
+	const own: Browser[] = [];
+	const settled = await Promise.allSettled(names.map(async (name) => {
+		if (started[name]) return [name, started[name]] as const;
+		const launched = await types[name].launch().then(closedOnExit);
+		own.push(launched);
+		return [name, launched] as const;
+	}));
+	const failed = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+	if (failed) {
+		await Promise.all(own.map((b) => b.close()));
+		throw new Error(`the behaviour stages run in ${names.map((n) => ENGINE_NAMES[n]).join(' and ')} too, which did not start (${(failed.reason as Error).message.split('\n')[0]}): install ${names.length > 1 ? 'them' : 'it'} with \`npx playwright install ${names.join(' ')}\`, or leave out --behaviour-engine`);
+	}
+	return { browsers: Object.fromEntries(settled.map((r) => (r as PromiseFulfilledResult<readonly [Engine, Browser]>).value)), own };
 }
 
 export async function writeReport(report: Report, dir: string, status?: Status): Promise<string> {

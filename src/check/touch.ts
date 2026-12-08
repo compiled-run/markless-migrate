@@ -54,55 +54,69 @@ async function tapJourney(browser: Browser, env: SideEnv, route: string, viewpor
 const tapsOf = (run: readonly Tap[] | undefined, n: number): Tap[] => Array.from({ length: n }, (_, k) => run?.[k] ?? { url: '', navigated: false, added: [], removed: [], failed: k > 0 && run?.[k - 1]?.failed ? 'an earlier tap could not be made' : 'the page did not open' });
 
 type Browsers = { readonly chromium: Browser; readonly webkit?: Browser };
-type Taps = (side: SideEnv, list: readonly (readonly Target[])[]) => Promise<Tap[][]>;
 
-/** One phone's taps: its browser, viewport and user agent, each control's journey run with up to four pages at once. */
-function phone(browsers: Browsers, profile: (typeof TOUCH_PROFILES)[number], route: string): Taps {
+/** One phone's taps: its browser, viewport and user agent; `all` runs each control's journey with up to four pages at once. */
+function phone(browsers: Browsers, profile: (typeof TOUCH_PROFILES)[number], route: string) {
 	const browser = profile.engine === 'webkit' ? browsers.webkit : browsers.chromium;
 	if (!browser) throw new Error(`taps on ${profile.label} need WebKit, which this check did not start`);
 	const userAgent = devices[profile.device]!.userAgent;
 	const viewport = touchViewport(profile.name);
 	const env = (side: SideEnv): SideEnv => (side.userAgent ? side : { ...side, userAgent });
-	return async (side, list) => (await pool(list, CONCURRENCY, (targets) => tapJourney(browser, env(side), route, viewport, targets))).map((run, i) => tapsOf(run, list[i]!.length));
+	const one = async (side: SideEnv, targets: readonly Target[]): Promise<Tap[]> => tapsOf(await tapJourney(browser, env(side), route, viewport, targets), targets.length);
+	return { one, all: (side: SideEnv, list: readonly (readonly Target[])[]) => pool(list, CONCURRENCY, (targets) => one(side, targets)) };
 }
 
 const wantedProfiles = (options: TouchOptions) => TOUCH_PROFILES.filter((p) => (options.profiles ?? TOUCH_PROFILES.map((x) => x.name)).includes(p.name));
 
-/** OLD's two runs of one control's taps on one phone: the second is the run a check takes again where OLD's first and NEW's differ. */
+// Rounds of OLD then NEW taken in turn where the first taps differ: five runs a side let a one-sided exact test reach 0.05.
+const ROUNDS = 4;
+
+/** OLD's first taps of one control on one phone: what a check's first pass takes on OLD, and what decides whether rounds are needed. */
 export interface OldTaps {
 	readonly targets: readonly Target[];
 	readonly first: readonly Tap[];
-	readonly again: readonly Tap[];
 }
 
-/** OLD's runs of a control a phone tapped, stored; undefined where none are, and OLD is tapped live. */
-export type StoredTaps = (profile: TouchProfileName, targets: readonly Target[]) => Pick<OldTaps, 'first' | 'again'> | undefined;
+/** OLD's first taps of a control a phone tapped, stored; undefined where none are, and OLD's first pass is tapped live. */
+export type StoredTaps = (profile: TouchProfileName, targets: readonly Target[]) => Pick<OldTaps, 'first'> | undefined;
 
-/** OLD's half alone: each control tapped on a freshly loaded page per phone, every control, then every control again, as a check taps OLD again. */
+/** OLD's first pass alone: each control tapped on a freshly loaded page per phone, as a check's first pass taps OLD. */
 export async function observeOldTouch(browsers: Browsers, old: SideEnv, route: string, controls: readonly (readonly Target[])[], options: TouchOptions = {}): Promise<{ readonly profile: TouchProfileName; readonly controls: readonly OldTaps[] }[]> {
 	return Promise.all(wantedProfiles(options).map(async (profile) => {
-		const tapAll = phone(browsers, profile, route);
-		const first = await tapAll(old, controls);
-		const again = await tapAll(old, controls);
-		return { profile: profile.name, controls: controls.map((targets, i) => ({ targets, first: first[i]!, again: again[i]! })) };
+		const first = await phone(browsers, profile, route).all(old, controls);
+		return { profile: profile.name, controls: controls.map((targets, i) => ({ targets, first: first[i]! })) };
 	}));
 }
 
-/** Each control tapped once on a freshly loaded page per side and phone; OLD again where it and NEW differ. OLD's runs come from `stored` where it holds them. */
+/**
+ * Each control tapped once on a freshly loaded page per side and phone; where OLD and NEW differ, rounds of both in turn.
+ * OLD's first pass comes from `stored` where it holds it; the rounds are always taken live on both sides, since they compare
+ * OLD and NEW under the same load, which a stored run was not taken under.
+ */
 export async function observeTouch(browsers: Browsers, sides: { readonly old: SideEnv; readonly new: SideEnv }, route: string, controls: readonly (readonly Target[])[], options: TouchOptions = {}, stored?: StoredTaps): Promise<TouchRow> {
 	// The two phones are different browsers: each taps on its own, at the same time.
 	const profiles = await Promise.all(wantedProfiles(options).map(async (profile): Promise<TouchRow['profiles'][number]> => {
-		const tapAll = phone(browsers, profile, route);
+		const tap = phone(browsers, profile, route);
 		const kept = controls.map((targets) => stored?.(profile.name, targets));
 		const live = controls.flatMap((_, i) => (kept[i] ? [] : [i]));
-		const [observed, news] = await Promise.all([tapAll(sides.old, live.map((i) => controls[i]!)), tapAll(sides.new, controls)]);
+		const [observed, news] = await Promise.all([tap.all(sides.old, live.map((i) => controls[i]!)), tap.all(sides.new, controls)]);
 		const olds = controls.map((_, i) => kept[i]?.first ?? observed[live.indexOf(i)]!);
 		const differing = controls.flatMap((_, i) => (olds[i]!.every((t, k) => alike(t, news[i]![k]!)) ? [] : [i]));
-		const againLive = differing.filter((i) => !kept[i]);
-		const tapped = await tapAll(sides.old, againLive.map((i) => controls[i]!));
+		// Each round taps OLD then NEW straight after it, so both sides meet the same load.
+		const rounds = await pool(differing, CONCURRENCY, async (i) => {
+			const out: { old: Tap[]; new: Tap[] }[] = [];
+			for (let r = 0; r < ROUNDS; r++) {
+				const old = await tap.one(sides.old, controls[i]!);
+				out.push({ old, new: await tap.one(sides.new, controls[i]!) });
+			}
+			return out;
+		});
 		return {
 			profile: profile.name,
-			controls: controls.map((targets, i) => ({ targets, old: differing.includes(i) ? [olds[i]!, kept[i]?.again ?? tapped[againLive.indexOf(i)]!] : [olds[i]!], new: news[i]! })),
+			controls: controls.map((targets, i) => {
+				const at = differing.indexOf(i);
+				return at < 0 ? { targets, old: [olds[i]!], new: news[i]! } : { targets, old: [olds[i]!, ...rounds[at]!.map((r) => r.old)], new: news[i]!, news: rounds[at]!.map((r) => r.new) };
+			}),
 		};
 	}));
 	return { profiles };

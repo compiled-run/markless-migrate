@@ -6,8 +6,12 @@ import { BlockedError, blockedResult } from './blocked.ts';
 import { assetsToProbe, compareRoute, noiseReport, withFailures, type Probe } from './compare.ts';
 import { judgeControlParity, type ControlParityResult, type ParityRow } from './control-parity-compare.ts';
 import { judgeDrawing, MIN_CANVAS_SHARE, type DrawingRow } from './drawing-compare.ts';
+import { ENGINE_NAMES, engineFailures, engineRows, type Engine, type EngineStage } from './engines.ts';
 import { judgeMenus, type MenusRow } from './menus-compare.ts';
+import { judgeReentry, type ReentryRow } from './reentry-compare.ts';
 import { judgeShortcuts, type ShortcutsRow } from './shortcuts-compare.ts';
+import { judgeLongPress, type LongPressRow } from './long-press-compare.ts';
+import { judgeLayerDrag, type LayerDragRow } from './layer-drag-compare.ts';
 import { shellRoute, type OldRouting } from './hash-routes.ts';
 import { HINTS } from './hints.ts';
 import { negotiationFailures } from './i18n.ts';
@@ -74,10 +78,11 @@ export interface RouteStages {
 	readonly negotiate: { readonly request: { readonly languages: readonly string[] }; readonly value: readonly [Record<string, string>, Record<string, string>, Record<string, string>] };
 	readonly selfUrls: { readonly request: Record<string, never>; readonly value: readonly Failure[] };
 	readonly states: { readonly request: StatesRequest; readonly value: StatesRow };
-	readonly journeys: { readonly request: Record<string, never>; readonly value: JourneysRow };
+	/** The journeys in Chromium, or in `engine`: explored on that engine's original and replayed on its port. */
+	readonly journeys: { readonly request: { readonly engine?: Engine }; readonly value: JourneysRow };
 	/** The route's journeys after arriving from another page: undefined when the new app does not serve that page. */
-	readonly arrival: { readonly request: { readonly entry: string; readonly journeys: readonly Journey[] }; readonly value: { readonly a: Runs; readonly b: Runs; readonly next: Runs } | null };
-	readonly retime: { readonly request: { readonly set: 'main' | 'arrival'; readonly journey: Journey }; readonly value: readonly RetimeRound[] };
+	readonly arrival: { readonly request: { readonly entry: string; readonly journeys: readonly Journey[]; readonly engine?: Engine }; readonly value: { readonly a: Runs; readonly b: Runs; readonly next: Runs } | null };
+	readonly retime: { readonly request: { readonly set: 'main' | 'arrival'; readonly journey: Journey; readonly engine?: Engine }; readonly value: readonly RetimeRound[] };
 	readonly clock: { readonly request: Record<string, never>; readonly value: readonly Failure[] };
 	readonly probes: { readonly request: { readonly notify: readonly string[]; readonly prefixes?: readonly (readonly [string, readonly Step[]])[] }; readonly value: ProbesRow };
 	readonly parity: { readonly request: { readonly film: boolean; readonly webkit: boolean }; readonly value: ParityRow };
@@ -88,11 +93,18 @@ export interface RouteStages {
 	/** Each dialog the journeys opened, at each width: its box once open, its opening and its closing, old and new. */
 	readonly dialogs: { readonly request: { readonly journeys: readonly RecordedJourney[] }; readonly value: DialogsRow };
 	/** The drawing journey: the drag on the page's main canvas the old page draws with, its tool, and the canvases after it on two old runs and the new one. */
-	readonly drawing: { readonly request: Record<string, never>; readonly value: DrawingRow };
+	readonly drawing: { readonly request: { readonly engine?: Engine }; readonly value: DrawingRow };
 	/** Each control a desktop journey clicked, tapped with a finger on each phone, old and new. */
 	readonly touch: { readonly request: { readonly controls: readonly (readonly Target[])[] }; readonly value: TouchRow };
-	readonly menus: { readonly request: Record<string, never>; readonly value: MenusRow };
-	readonly shortcuts: { readonly request: Record<string, never>; readonly value: ShortcutsRow };
+	/** The menus at every width in Chromium, or in `engine` at the named widths. */
+	readonly menus: { readonly request: { readonly engine?: Engine; readonly viewports?: readonly string[] }; readonly value: MenusRow };
+	readonly shortcuts: { readonly request: { readonly engine?: Engine }; readonly value: ShortcutsRow };
+	/** Each element the original opens something on with a right click, held with a finger on a phone, old and new. */
+	readonly longPress: { readonly request: Record<string, never>; readonly value: LongPressRow };
+	/** Each roving-tabindex widget the original renders: a key inside it, then Shift+Tab and Tab, focus read after each, on two old pages and the new one. */
+	readonly reentry: { readonly request: Record<string, never>; readonly value: ReentryRow };
+	/** Each dialog, drawer or sheet the old page opens, dragged with a finger at a phone width, old and new. */
+	readonly layerDrag: { readonly request: Record<string, never>; readonly value: LayerDragRow };
 	readonly responsiveness: { readonly request: { readonly journeys: readonly RecordedJourney[] }; readonly value: { readonly responsiveness: Responsiveness; readonly failures: readonly Failure[] } };
 	readonly embeds: { readonly request: Record<string, never>; readonly value: { readonly failures: readonly Failure[]; readonly shots: readonly Shot[] } };
 	/** Every picture of the page at each named width once it was scrolled through and they loaded, old and new. */
@@ -132,7 +144,7 @@ export interface RouteContext {
 	/** Writes are sent on a side: forced states and journeys run one after the other. */
 	readonly writes: { readonly old: { readonly sendWrites?: boolean }; readonly new: { readonly sendWrites?: boolean } };
 	readonly oldRouting?: OldRouting;
-	readonly stages: { readonly probes: boolean; readonly controls?: { readonly webkit: boolean }; readonly busyCpu: boolean; readonly motion?: MotionOptions; readonly responsiveness: boolean; readonly embeds: boolean; readonly behaviours?: boolean; readonly media?: boolean; readonly touch?: boolean; readonly shortcuts?: boolean; /** The plan's routes: a page the original serves that it does not list is red. */ readonly inventory?: InventoryRoutes; /** The old side's loads and journeys come from this original's dataset: timing is judged from fresh paired rounds alone. */ readonly original?: { readonly originalId: string; readonly conditionsId: string } };
+	readonly stages: { readonly probes: boolean; readonly controls?: { readonly webkit: boolean }; readonly busyCpu: boolean; readonly motion?: MotionOptions; readonly responsiveness: boolean; readonly embeds: boolean; readonly behaviours?: boolean; readonly media?: boolean; readonly touch?: boolean; readonly shortcuts?: boolean; readonly longPress?: boolean; readonly reentry?: boolean; readonly layerDrag?: boolean; /** The behaviour stages again in these engines; `notRun` says why none can run on this route. */ readonly engines?: { readonly names: readonly Engine[]; readonly notRun?: string }; /** The plan's routes: a page the original serves that it does not list is red. */ readonly inventory?: InventoryRoutes; /** The old side's loads and journeys come from this original's dataset: timing is judged from fresh paired rounds alone. */ readonly original?: { readonly originalId: string; readonly conditionsId: string } };
 	/** Live: names the part of the check running, for the report's step times and a stopped route's message. */
 	readonly span?: <T>(part: string, work: () => Promise<T>) => Promise<T>;
 	/** The result as far as the check has got: what a route stopped at its deadline still reports. */
@@ -243,7 +255,7 @@ export async function roleCheck(o: Observe, ctx: RouteContext): Promise<RouteRes
 /** Every viewport's checks of a page, then its forced states, journeys, widget probes, busy-CPU lane, motion, timings and embeds. */
 export async function routeCheck(o: Observe, ctx: RouteContext): Promise<RouteResult> {
 	const { route, viewports } = ctx;
-	ctx.total?.(3 + [ctx.stages.probes, ctx.stages.touch, ctx.stages.busyCpu, ctx.stages.motion, ctx.stages.responsiveness, ctx.stages.embeds].filter(Boolean).length);
+	ctx.total?.(3 + [ctx.stages.probes, ctx.stages.touch, ctx.stages.engines, ctx.stages.busyCpu, ctx.stages.motion, ctx.stages.responsiveness, ctx.stages.embeds].filter(Boolean).length);
 	const { olds, next } = await span(ctx, 'load both sides', () => o('load', { light: false }));
 	const broken = brokenOld(route, olds);
 	if (broken) return broken;
@@ -260,7 +272,7 @@ export async function routeCheck(o: Observe, ctx: RouteContext): Promise<RouteRe
 	const journeyed = reach(ctx, await statesAndJourneys(ctx.writes, result, (input) => span(ctx, 'forced states', () => statesCheck(o, ctx, olds, input)), (input) => span(ctx, 'journeys', () => journeysCheck(o, ctx, input, owner))));
 	const probed = reach(ctx, ctx.stages.probes ? await span(ctx, 'widget probes', () => probeCheck(o, ctx, journeyed, true, Boolean(ctx.stages.controls?.webkit))) : journeyed);
 	const explored = reach(ctx, drawsOn(oldA, viewports[0]!) ? await span(ctx, 'drawing', () => drawingCheck(o, ctx, probed)) : probed);
-	const tapped = reach(ctx, await shortcutsCheck(o, ctx, await menusCheck(o, ctx, await touchCheck(o, ctx, explored))));
+	const tapped = reach(ctx, await enginesCheck(o, ctx, await layerDragCheck(o, ctx, await reentryCheck(o, ctx, oldA, await longPressCheck(o, ctx, await shortcutsCheck(o, ctx, await menusCheck(o, ctx, await touchCheck(o, ctx, explored)))))), { drawing: drawsOn(oldA, viewports[0]!), full: true }, owner));
 	const busy = ctx.stages.busyCpu ? await span(ctx, 'busy CPU', () => o('busy', {})) : undefined;
 	const lane = reach(ctx, busy?.failures.length ? withFailures(tapped, [...tapped.failures, ...busy.failures]) : tapped);
 	const animated = reach(ctx, ctx.stages.motion && lane.journeys?.length ? await span(ctx, 'motion', () => motionCheck(o, ctx, lane, oldA.pages[viewports[0]!.name]?.stylesheets ?? [])) : lane);
@@ -290,8 +302,10 @@ export async function lightCheck(o: Observe, ctx: RouteContext): Promise<RouteRe
 	const journeyed = reach(ctx, await span(ctx, 'journeys', () => journeysCheck(o, ctx, skipped, owner)));
 	// The second engine's pop-up places are compared on the template group's representative, as the other per-template checks are.
 	const probed = ctx.stages.probes ? await span(ctx, 'widget probes', () => probeCheck(o, ctx, journeyed, false, false)) : journeyed;
-	const drawn = drawsOn(oldA, ctx.viewports[0]!) ? await span(ctx, 'drawing', () => drawingCheck(o, ctx, probed)) : probed;
-	const located = await locateCheck(o, await unlistedCheck(o, ctx, olds, await behavioursCheck(o, ctx, await mediaCheck(o, ctx, olds, await touchCheck(o, ctx, drawn), ctx.viewports.slice(0, 1)))));
+	const draws = drawsOn(oldA, ctx.viewports[0]!);
+	const drawn = draws ? await span(ctx, 'drawing', () => drawingCheck(o, ctx, probed)) : probed;
+	const engined = await enginesCheck(o, ctx, await touchCheck(o, ctx, drawn), { drawing: draws, full: false }, owner);
+	const located = await locateCheck(o, await unlistedCheck(o, ctx, olds, await behavioursCheck(o, ctx, await mediaCheck(o, ctx, olds, engined, ctx.viewports.slice(0, 1)))));
 	return oldA.http.status < 400 && (next.http.status === 404 || next.http.status === 410) ? { ...located, notPorted: true } : located;
 }
 
@@ -302,7 +316,7 @@ async function statesCheck(o: Observe, ctx: RouteContext, olds: readonly RouteCa
 }
 
 /** What OLD's journeys did, replayed on OLD again and on NEW, compared; a step slower only on NEW is timed again before it stands. */
-async function journeysCheck(o: Observe, ctx: RouteContext, result: RouteResult, owner?: StorageOwner): Promise<RouteResult> {
+async function journeysCheck(o: Observe, ctx: RouteContext, result: RouteResult, owner?: StorageOwner, coverage = true): Promise<RouteResult> {
 	const { route } = ctx;
 	const row = await o('journeys', {});
 	const { explored, runs, next, oldRisky, oldRiskyAgain, newRisky } = row;
@@ -313,8 +327,8 @@ async function journeysCheck(o: Observe, ctx: RouteContext, result: RouteResult,
 	const elements = explored.elements.map((e) => destructiveCoverage(e, explored.deferred, oldRisky));
 	const reachable = new Map(row.reachable);
 	const writes = journeys.flatMap((j) => j.expected.flatMap((step) => (step.writes ?? []).map((w) => ({ ...w, during: j.name }))));
-	const coverage: Coverage = { total: elements.length, exercised: elements.filter((e) => e.by).length, elements, skipped: explored.skipped, ...(explored.sequencesSkipped ? { sequencesSkipped: explored.sequencesSkipped } : {}) };
-	const unexercised = [...elements.filter((e) => !e.by && !e.shared && !notAControl(e.reason)).map((e) => notExercised(route, e.element, e.reason ?? 'no journey used it', reachable.get(e.signature))), ...leftOut(route, explored)];
+	const covered: Coverage = { total: elements.length, exercised: elements.filter((e) => e.by).length, elements, skipped: explored.skipped, ...(explored.sequencesSkipped ? { sequencesSkipped: explored.sequencesSkipped } : {}) };
+	const unexercised = !coverage ? [] : [...elements.filter((e) => !e.by && !e.shared && !notAControl(e.reason)).map((e) => notExercised(route, e.element, e.reason ?? 'no journey used it', reachable.get(e.signature))), ...leftOut(route, explored)];
 	const doorErrors = new Map(row.doorErrors);
 	const dark = themed(plain);
 	const improvements: string[] = [];
@@ -328,7 +342,7 @@ async function journeysCheck(o: Observe, ctx: RouteContext, result: RouteResult,
 	const mainFailures = await retime(o, 'main', journeys, compareJourneys(route, olds, journeys, [...next, ...newRisky], owner, doorErrors, improvements), olds, [...next, ...newRisky], Boolean(ctx.stages.original));
 	if (dark.length && !row.dark) throw new Error(`the journeys row has no dark-mode replays of ${route}'s theme cycles`);
 	const darkFailures = dark.length ? compareJourneys(route, row.dark!.olds, inDarkMode(dark), row.dark!.next, owner, doorErrors, improvements) : [];
-	const compared = withFailures(result, [...result.failures, ...mainFailures, ...darkFailures, ...arrivedFailures, ...unexercised], { journeys, coverage, writes: [...(result.writes ?? []), ...writes] });
+	const compared = withFailures(result, [...result.failures, ...mainFailures, ...darkFailures, ...arrivedFailures, ...unexercised], { journeys, coverage: covered, writes: [...(result.writes ?? []), ...writes] });
 	return improvements.length ? { ...compared, improvements: [...(compared.improvements ?? []), ...improvements] } : compared;
 }
 
@@ -402,9 +416,20 @@ export async function retime(o: Observe, set: 'main' | 'arrival', journeys: read
 		if (!sameSteps.has(key)) sameSteps.set(key, journey);
 		return sameSteps.get(key)!;
 	};
+	// Steps that are one experiment (the same steps from the same start, timed the same way) are one test: counted once each,
+	// copies of one step would fill the batches and close the gate on every other step, by where they happen to sort.
+	const tests: Failure[] = [];
+	const testOf = new Map<Failure, number>();
+	const keyed = new Map<string, number>();
+	for (const f of candidates) {
+		const { journey, step, views, cadence } = timedOnly.get(f)!;
+		const key = JSON.stringify([replayedFor(journey, step), step, Boolean(views), Boolean(cadence)]);
+		if (!keyed.has(key)) keyed.set(key, tests.push(f) - 1);
+		testOf.set(f, keyed.get(key)!);
+	}
 	const unconfirmed = new Set<Failure>();
 	const sample = async (i: number): Promise<Samples> => {
-		const failure = candidates[i]!;
+		const failure = tests[i]!;
 		const { journey, step, views, cadence } = timedOnly.get(failure)!;
 		const first = olds.map((x) => x[journey]?.[step]).filter((r): r is StepResult => Boolean(r));
 		const source = replayedFor(journey, step);
@@ -421,12 +446,14 @@ export async function retime(o: Observe, set: 'main' | 'arrival', journeys: read
 		if ([...ox, ...nx].some((x) => x === undefined)) unconfirmed.add(failure);
 		return { kind: 'answer', old: ox.map((x) => x ?? 0), next: nx.map((x) => x ?? 0) };
 	};
-	const verdicts = await judgeInTurn(candidates.length, RETIMED, sample, (batch) => judgeTiming(batch, judgedFloor()));
+	const verdicts = await judgeInTurn(tests.length, RETIMED, sample, (batch) => judgeTiming(batch, judgedFloor()));
 	const stands = new Map<Failure, string>();
-	for (const [i, { samples: s, judged: v, among }] of verdicts.entries()) {
-		const failure = candidates[i]!;
+	for (const failure of candidates) {
+		const i = testOf.get(failure)!;
+		if (!verdicts[i]) continue;
+		const { samples: s, judged: v, among } = verdicts[i]!;
 		// A step that could not be timed again keeps its failure, unconfirmed, as before.
-		if (unconfirmed.has(failure)) stands.set(failure, '; it could not be timed again one side at a time');
+		if (unconfirmed.has(tests[i]!)) stands.set(failure, '; it could not be timed again one side at a time');
 		else if (v.stands) stands.set(failure, s.kind === 'answer' ? `; timed again one side at a time: old ${s.old.join(', ')} ms, new ${s.next.join(', ')} ms (p = ${v.p.toFixed(3)}, under the ${v.alpha.toFixed(4)} its rank among the ${among} judged with it needs; old runs differ by up to ${judgedFloor()} ms here)` : `; timed again one side at a time: the new page showed it in ${s.next.filter(Boolean).length} of ${s.next.length} runs, the old in ${s.old.filter(Boolean).length} of ${s.old.length} (p = ${v.p.toFixed(3)})`);
 	}
 	return failures.filter((f) => !timedOnly.has(f) || stands.has(f)).map((f) => (stands.has(f) ? { ...f, actual: `${f.actual}${stands.get(f)}` } : f));
@@ -518,6 +545,74 @@ async function shortcutsCheck(o: Observe, ctx: RouteContext, result: RouteResult
 	if (!ctx.stages.shortcuts) return result;
 	const { failures, shortcuts } = judgeShortcuts(ctx.route, await span(ctx, 'shortcuts', () => o('shortcuts', {})));
 	return { ...(failures.length ? withFailures(result, [...result.failures, ...failures.map((f) => ({ ...f, viewport: ctx.viewports[0]!.name }))]) : result), shortcuts };
+}
+
+/** A finger held on each element the original opens something on with a right click: one the original answers held and the port does not is red. */
+async function longPressCheck(o: Observe, ctx: RouteContext, result: RouteResult): Promise<RouteResult> {
+	if (!ctx.stages.longPress) return result;
+	const { failures, longPress } = judgeLongPress(ctx.route, await span(ctx, 'long press', () => o('longPress', {})));
+	return { ...(failures.length ? withFailures(result, [...result.failures, ...failures]) : result), longPress };
+}
+
+// The roles of a widget that is one tab stop with keys moving inside it: a page whose accessibility tree has none is not opened for it.
+const COMPOSITE_ROLES = new Set(['grid', 'listbox', 'menu', 'menubar', 'tablist', 'radiogroup', 'toolbar', 'tree', 'treegrid']);
+
+/** Each roving-tabindex widget the original renders: focus leaving it with Shift+Tab after a key and coming back with Tab lands where it lands on the original. */
+async function reentryCheck(o: Observe, ctx: RouteContext, old: RouteCapture, result: RouteResult): Promise<RouteResult> {
+	if (!ctx.stages.reentry) return result;
+	const aria = old.pages[ctx.viewports[0]!.name]?.aria ?? [];
+	if (!aria.some((line) => COMPOSITE_ROLES.has(line.trim().replace(/^- /, '').split(/[\s:"]/)[0]!))) return result;
+	const { failures, reentry } = judgeReentry(ctx.route, await span(ctx, 'tab re-entry', () => o('reentry', {})));
+	return { ...(failures.length ? withFailures(result, [...result.failures, ...failures.map((f) => ({ ...f, viewport: ctx.viewports[0]!.name }))]) : result), reentry };
+}
+
+async function layerDragCheck(o: Observe, ctx: RouteContext, result: RouteResult): Promise<RouteResult> {
+	if (!ctx.stages.layerDrag) return result;
+	const { failures, layerDrag } = judgeLayerDrag(ctx.route, await span(ctx, 'layer drag', () => o('layerDrag', {})));
+	return { ...(failures.length ? withFailures(result, [...result.failures, ...failures]) : result), layerDrag };
+}
+
+/** The same observations asked of `engine`: each behaviour stage's request names it, so its producer drives that engine's browser. */
+function inEngine(o: Observe, engine: Engine): Observe {
+	const named = new Set<Stage>(['journeys', 'arrival', 'retime', 'drawing', 'menus', 'shortcuts']);
+	return ((stage: Stage, request: object) => o(stage, (named.has(stage) ? { ...request, engine } : request) as never)) as Observe;
+}
+
+/**
+ * The behaviour stages the route ran in Chromium (journeys with their keys, storage and in-between views, the drawing
+ * gesture, menus and shortcuts), again in each engine `--behaviour-engine` names: that engine's original is explored and
+ * replayed, and its port compared with it. Every row names its engine; a stage an engine cannot run is listed as not run.
+ */
+async function enginesCheck(o: Observe, ctx: RouteContext, result: RouteResult, ran: { readonly drawing: boolean; readonly full: boolean }, owner?: StorageOwner): Promise<RouteResult> {
+	const asked = ctx.stages.engines;
+	if (!asked?.names.length) return result;
+	const { route } = ctx;
+	const first = ctx.viewports[0]!.name;
+	const stages: Partial<Record<EngineStage, readonly string[]>> = { journeys: [first], ...(ran.drawing ? { drawing: [first] } : {}), ...(ran.full && ctx.stages.touch ? { menus: ctx.viewports.map((v) => v.name) } : {}), ...(ran.full && ctx.stages.shortcuts ? { shortcuts: [first] } : {}) };
+	const rows = engineRows(asked.names, stages, ctx.viewports).map((r) => (asked.notRun && !r.notRun ? { ...r, notRun: asked.notRun } : r));
+	// The engine's own journeys stand on its own runs: nothing of the original's stored dataset, which is Chromium's.
+	const { original: _, ...live } = ctx.stages;
+	const engineCtx: RouteContext = { ...ctx, stages: live };
+	const found: Failure[] = [];
+	for (const engine of asked.names) {
+		const name = ENGINE_NAMES[engine];
+		const runs = (stage: EngineStage) => rows.filter((r) => r.engine === name && r.stage === stage && !r.notRun).map((r) => r.viewport);
+		const eo = inEngine(o, engine);
+		const empty = partialResult(route, [], []);
+		const stage = (label: string, work: () => Promise<readonly Failure[]>) =>
+			span(ctx, `${label} in ${name}`, work).catch((error: unknown): Failure[] => {
+				if (stops(ctx, error)) throw error;
+				return [{ route, dimension: 'behaviour', check: label, expected: `the ${label} compared in ${name}`, actual: `not compared: ${(error as Error).message.split('\n')[0]}`, hint: HINTS.coverage }];
+			});
+		const mine: Failure[] = [];
+		if (runs('journeys').length) mine.push(...(await stage('journeys', async () => (await journeysCheck(eo, engineCtx, empty, owner, false)).failures)));
+		if (runs('drawing').length) mine.push(...(await stage('drawing journey', async () => (await drawingCheck(eo, engineCtx, empty)).failures)));
+		const menus = runs('menus');
+		if (menus.length) mine.push(...(await stage('menus', async () => judgeMenus(route, await eo('menus', { viewports: menus })).failures)));
+		if (runs('shortcuts').length) mine.push(...(await stage('shortcuts', async () => judgeShortcuts(route, await eo('shortcuts', {})).failures.map((f) => ({ ...f, viewport: first })))));
+		found.push(...engineFailures(engine, mine, result.failures));
+	}
+	return { ...(found.length ? withFailures(result, [...result.failures, ...found]) : result), engines: rows };
 }
 
 async function menusCheck(o: Observe, ctx: RouteContext, result: RouteResult): Promise<RouteResult> {

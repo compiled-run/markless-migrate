@@ -48,9 +48,9 @@ export interface Judged {
  * Each candidate's samples judged one-sided, the route's candidates sharing one significance: an answer stands when the new
  * median is later than the old by more than `floorMs` and 1.5 times, a view in between when the new page shows it more often.
  */
-export function judgeTiming(candidates: readonly Samples[], floorMs: number, beyond = (o: number, n: number) => n - o > floorMs && n > o * 1.5): Judged[] {
+export function judgeTiming(candidates: readonly Samples[], floorMs: number, beyond: (o: number, n: number, candidate: Samples) => boolean = (o, n) => n - o > floorMs && n > o * 1.5): Judged[] {
 	const ps = candidates.map((c) => (c.kind === 'answer' ? mannWhitneyGreater(c.old, c.next) : fisherGreater(c.old.filter(Boolean).length, c.old.length, c.next.filter(Boolean).length, c.next.length)));
-	const big = candidates.map((c) => c.kind === 'shown' || beyond(median(c.old), median(c.next)));
+	const big = candidates.map((c) => c.kind === 'shown' || beyond(median(c.old), median(c.next), c));
 	const order = ps.map((p, i) => ({ p, i })).sort((a, b) => a.p - b.p);
 	const out = new Array<Judged>(candidates.length);
 	let rejecting = true;

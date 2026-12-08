@@ -212,6 +212,8 @@ export interface Failure {
 	readonly expected: string;
 	readonly actual: string;
 	readonly hint: string;
+	/** The engine a behaviour stage found it in besides Chromium (`check --behaviour-engine`); unset is Chromium. */
+	readonly engine?: import('./engines.ts').EngineName;
 	/** Where the element behind this failure comes from in the old and new source. */
 	readonly old?: SourceLink;
 	readonly new?: SourceLink;
@@ -237,6 +239,8 @@ export interface Shot {
 }
 
 export interface RouteResult {
+	/** With reuse on: every GET the new page sent its own server from script during the check (path and query), with its status and the sha256 of its answer as the browser read it; a kept result is reused only while each answers the same (ship-key.ts). */
+	readonly answered?: Readonly<Record<string, string>>;
 	readonly route: string;
 	/** The role the route was checked as, when check ran with --auth. */
 	readonly role?: string;
@@ -303,6 +307,11 @@ export interface RouteResult {
 	readonly drawing?: import('./drawing-compare.ts').DrawingResult;
 	readonly menus?: import('./menus-compare.ts').MenusSummary;
 	readonly shortcuts?: import('./shortcuts-compare.ts').ShortcutsSummary;
+	readonly longPress?: import('./long-press-compare.ts').LongPressSummary;
+	readonly reentry?: import('./reentry-compare.ts').ReentrySummary;
+	readonly layerDrag?: import('./layer-drag-compare.ts').LayerDragSummary;
+	/** Each behaviour stage in each engine besides Chromium (`check --behaviour-engine`): run, or not run and why. */
+	readonly engines?: readonly import('./engines.ts').EngineRow[];
 }
 
 /** The new app's in-place navigation to one route, compared with a fresh load of it (src/check/nav-parity.ts). */
@@ -409,6 +418,8 @@ export interface PinnedSource extends NondeterminismFact {
 
 export interface Report {
 	readonly version: 1;
+	/** The reuse audit's routes checked again in full, and any that differed (reuse-audit.ts). */
+	readonly audit?: import('./reuse-audit.ts').AuditReport;
 	readonly old: string;
 	readonly new: string;
 	readonly startedAt: string;

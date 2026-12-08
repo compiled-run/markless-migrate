@@ -1,6 +1,7 @@
 // The touch and menus stages read OLD's half from the original's dataset: a check with the dataset holds the same touch and
-// menus rows, and reaches the same verdicts, as a check observing OLD live, without opening the route on OLD; a port that
-// answers a mouse but not a finger, or ships a dead menu item, is still red; a dataset without the two tables observes them live.
+// menus rows, and reaches the same verdicts, as a check observing OLD live, opening the route on OLD only for the rounds of
+// OLD then NEW in turn where the first taps differ; a port that answers a mouse but not a finger, or ships a dead menu item,
+// is still red; a dataset without the two tables observes them live.
 import assert from 'node:assert/strict';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
@@ -11,6 +12,7 @@ import { after, test } from 'node:test';
 import { chromium, webkit } from 'playwright';
 import { defaultEnv, LAUNCH } from '../../src/check/browser.ts';
 import { originalConditions, runCheck, writesAllowed } from '../../src/check/run.ts';
+import type { TouchRow } from '../../src/check/touch-compare.ts';
 import type { Failure } from '../../src/check/types.ts';
 import { VIEWPORTS } from '../../src/check/types.ts';
 import type { Json } from '../../src/data/codec.ts';
@@ -128,7 +130,10 @@ test("a check reading the touch and menus stages' old half from the dataset hold
 			assert.deepEqual(stored.menus, live.menus, `${route}: the same menus row`);
 			assert.deepEqual(verdicts(stored.result.failures), verdicts(live.result.failures), `${route}: the same verdicts`);
 			assert.deepEqual(stored.result.menus, live.result.menus, `${route}: the same menus summary`);
-			assert.deepEqual(stored.old, { route: 0, phone: 0 }, `${route}: with the dataset, OLD is not opened for taps, menus or anything else of the route`);
+			// The rounds compare both sides under the same load, so OLD is opened for them, on a phone, once a round, and for nothing else.
+			const rounds = (stored.touch as TouchRow[]).flatMap((row) => row.profiles.flatMap((p) => p.controls.map((c) => c.news?.length ?? 0))).reduce((a, b) => a + b, 0);
+			assert.equal(rounds > 0, route === '/order-bug', `${route}: rounds are taken where the first taps differ, and only there`);
+			assert.deepEqual(stored.old, { route: rounds, phone: rounds }, `${route}: with the dataset, OLD is opened only for the rounds in turn, not for the first taps, menus or anything else of the route`);
 			if (route === '/order-bug') {
 				const found = verdicts(stored.result.failures);
 				assert.ok(found.some((f) => f.includes('tap button "Details" on an iPhone (WebKit)')) && found.some((f) => f.includes('tap button "Details" on an Android phone (Chromium)')), found.join('\n'));
