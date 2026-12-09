@@ -452,16 +452,16 @@ jobs:
           # shellcheck disable=SC2046
           # --fit is the Check step's timeout-minutes (320) in seconds: more shards than asked when the routes' times would not fit.
           chromium=$(node scripts/check-shards.ts split "$RUNNER_TEMP/only/targets.json" "$SHARDS" shards $(for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/report-$d.json" ] || echo "$RUNNER_TEMP/earlier/report-$d.json"; done) ${slice[@]+"${slice[@]}"} --fit 19200 ${waves[@]+"${waves[@]}"} $([ ! -f "$RUNNER_TEMP/held.json" ] || echo --held "$RUNNER_TEMP/held.json"))
-          # Each engine's own passes over the same pages (every route, a sliced one too: its pass is a unit of its own), dealt by
-          # that engine's earlier times, or Chromium's while it has none, into shards whose estimates fit the Check step too.
+          # Each engine's own passes over the same pages Chromium checks (shards/pages.json: every route dealt, a sliced one too,
+          # its pass a unit of its own; with waves 'first', the first wave alone), dealt by that engine's earlier times, or
+          # Chromium's while it has none, into shards whose estimates fit the Check step too.
           # They are listed after Chromium's shards, so the first wave and every Chromium shard start first within the same runner budget.
-          node -e 'const fs=require("fs");const t=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));fs.writeFileSync(process.argv[2],JSON.stringify({routes:t.routes,endpoints:[],redirects:[],unchecked:[]}))' "$RUNNER_TEMP/only/targets.json" "$RUNNER_TEMP/pages.json"
           include=$(node -p 'JSON.stringify(JSON.parse(process.argv[1]).map((shard) => ({ shard })))' "$chromium")
           for engine in $(settings "m.ENGINE_PASSES.join(' ')"); do
             times=$(for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/$engine/report-$d.json" ] || echo "$RUNNER_TEMP/earlier/$engine/report-$d.json"; done)
             [ -n "$times" ] || times=$(for d in $(seq 0 9); do [ ! -f "$RUNNER_TEMP/earlier/report-$d.json" ] || echo "$RUNNER_TEMP/earlier/report-$d.json"; done)
             # shellcheck disable=SC2086
-            dealt=$(node scripts/check-shards.ts split "$RUNNER_TEMP/pages.json" "$SHARDS" "shards/$engine" $times --fit 19200)
+            dealt=$(node scripts/check-shards.ts split shards/pages.json "$SHARDS" "shards/$engine" $times --fit 19200)
             include=$(node -p 'JSON.stringify([...JSON.parse(process.argv[1]), ...JSON.parse(process.argv[2]).map((shard) => ({ shard, engine: process.argv[3] }))])' "$include" "$dealt" "$engine")
             echo "$engine: $(node -p 'JSON.parse(process.argv[1]).length' "$dealt") shards of its own" >> "$GITHUB_STEP_SUMMARY"
           done

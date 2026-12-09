@@ -737,7 +737,7 @@ checked; only the order changes. The waves are `waves.json` in the run's `check-
 template groups over its 612 pages, 55 of them of more than one page (the largest 66 and 59 pages) and 187 of one page
 (pipeline run 47436495221). Its first wave is estimated at 24 shards holding 26 routes, whose groups hold 300 of the 612
 pages. `waves`: empty takes a first wave for a check of 50 routes or more, `on` for any check, `first` checks the first
-wave alone, `off` deals the routes as they come.
+wave alone (each engine's own passes too: they take the pages Chromium's shards were dealt, `pages.json` beside them), `off` deals the routes as they come.
 
 **Each verdict as it finishes.** Beside each shard's Check step, `.github/actions/route-stream` runs
 `scripts/route-stream.ts`, which uploads each route's result as its own artifact, `check-route-<shard>-<n>`, the moment
