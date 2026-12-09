@@ -72,7 +72,7 @@ function openShare(ed: Editor, type: string): void {
 	const shown = sessions.has(ed) ? SESSION : shareStateOf(ed, type);
 	shareShown.set(ed, shown);
 	showDeclared(ed, shown, true);
-	if (sessions.has(ed)) requestAnimationFrame(() => showSession(ed));
+	if (sessions.has(ed)) afterDeclared(ed, new Set([SESSION]), () => showSession(ed));
 	focusOnMount();
 	ed.repaint();
 }
@@ -175,7 +175,8 @@ async function startSession(ed: Editor): Promise<void> {
 	showDeclared(ed, SESSION, true);
 	if (picker) sessionPickers.set(ed, picker);
 	ed.repaint();
-	requestAnimationFrame(() => showSession(ed));
+	// The room's fields show once Markless has rendered the session's state; their values are this session's.
+	afterDeclared(ed, new Set([SESSION]), () => showSession(ed));
 }
 
 /** The room's Modal, as the page inserts it, ends its fade-ins before it paints: Modal__background's and Modal__content's last frames. */
