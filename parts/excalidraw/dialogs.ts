@@ -6,7 +6,7 @@ import { paletteKey, startPalette } from './palette.ts';
 import { startSearch, stopSearch } from './search.ts';
 import { phoneShown } from './phone.ts';
 import { pauseSave, resumeSave } from './storage.ts';
-import { setState, showDeclared, type Editor, type El } from './state.ts';
+import { afterDeclared, setState, showDeclared, type Editor, type El } from './state.ts';
 
 /** openDialog's name (and the clear-canvas confirmation, an atom upstream) -> the declared state that shows that dialog. */
 const DIALOGS: Readonly<Record<string, string>> = { help: 'help-open', imageExport: 'export-image-open', jsonExport: 'save-to-open', commandPalette: 'command-palette-open', clearCanvas: 'reset-canvas-open' };
@@ -442,9 +442,9 @@ export function showSavedSidebar(ed: Editor): void {
 }
 
 /** The default sidebar opened on its search tab (docked, as the canvas can fit it), or closed. */
-function showSearch(ed: Editor, open: boolean): void {
+function showSearch(ed: Editor, open: boolean, focusInput = true): void {
 	setSidebar(ed, open ? { name: ed.e.DEFAULT_SIDEBAR.name, tab: ed.e.CANVAS_SEARCH_TAB } : null);
-	if (open) requestAnimationFrame(() => document.querySelector<HTMLElement>('.default-sidebar input')?.focus());
+	if (open && focusInput) requestAnimationFrame(() => document.querySelector<HTMLElement>('.default-sidebar input')?.focus());
 	else ed.container.focus();
 }
 
@@ -506,8 +506,13 @@ function sidebarClick(ed: Editor, target: Element): { readonly close: boolean } 
 	const tab = target.closest('[role="tab"]');
 	const name = tab && tabOf(tab);
 	if (!name || name === ed.state.openSidebar?.tab) return tab ? { close: true } : undefined;
-	if (name === e.CANVAS_SEARCH_TAB) showSearch(ed, true);
+	if (name === e.CANVAS_SEARCH_TAB) showSearch(ed, true, false);
 	else setSidebar(ed, { name: e.DEFAULT_SIDEBAR.name, tab: name }, {});
+	// Radix Tabs: the pressed tab keeps the focus. The tab list the shown tab's state renders holds it now.
+	afterDeclared(ed, new Set([SEARCH, ...Object.values(TABS), ...Object.values(PHONE_TABS)]), () => {
+		const shown = [...document.querySelectorAll<HTMLElement>(`${SIDEBAR} [role="tab"]`)].find((el) => tabOf(el) === name && el.checkVisibility());
+		if (shown && document.activeElement !== shown) shown.focus();
+	});
 	return { close: true };
 }
 
