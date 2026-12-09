@@ -23,7 +23,7 @@ import { parseFragment, serialize } from 'parse5';
 import { captureDeclaredStates, readDeclaredStates, statesOn, type CapturedState } from './declared-states.ts';
 import { valueBinding } from './pointer-values.ts';
 import { captureDeclaredLists, listsOn, ListPlan, readDeclaredLists, type CapturedList } from './declared-lists.ts';
-import { captureInserted, insertedOwners, insideChange, layerAtId, layersAt, LAYER_AT, markInserted, popoverChanges, type InsideChange, type PopoverMark } from './inserted.ts';
+import { captureInserted, insertedOwners, insideChanges as insideIds, INSIDE, layerAtId, layersAt, LAYER_AT, markInserted, popoverChanges, type InsideChange, type PopoverMark } from './inserted.ts';
 import { parse as parseCss } from 'yuku-css';
 import { applyQwikFloating, captureQwikFloating, type QwikFloating } from './qwik-floating.ts';
 import { cleanDocument, frameworkBuilds, lateHead, type Dropped, type QwikHandlers } from './clean.ts';
@@ -1393,7 +1393,9 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		for (const m of marks) {
 			const top = pendingLayers.find((l) => l.reveal === reveal && l.added === tops[m.top])?.kept[0];
 			const el = top && elementAt(top, m.path);
-			if (el?.tagName === m.tag) setAttr(el, 'data-mm-inside', m.id);
+			if (el?.tagName === m.tag) {
+				if (!insideIds(el).includes(m.id)) setAttr(el, INSIDE, [...insideIds(el), m.id].join(' '));
+			}
 			else unplaced.push(`${key}: a change "${m.id.slice(0, m.id.lastIndexOf('#'))}" makes inside it is not where its capture found it`);
 		}
 	}
@@ -2446,16 +2448,17 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		return {
 			marks,
 			bind: (x, inPage) => {
-				const id = insideChange(x);
-				if (id === undefined) return kids.get(x);
-				const change = changes.get(id);
-				const v = change && inPage ? declaredStates.names(route, declaredRead.get(route) ?? []).get(change.state) : undefined;
-				if (!change || !v) {
-					say(`"${change?.state ?? id}" changes the content of a popover written at the end of the body, outside the page's state, which is not written`);
-					return mergeBindings(kids.get(x), { omit: ['data-mm-inside'] });
-				}
-				const inside = insideBinding(x, change.dependent, v, emitIn);
-				if (inside.refused) say(`"${change.state}" changes ${inside.refused} of a <${x.tagName}> inside a popover, which is not written`);
+				const ids = insideIds(x);
+				if (!ids.length) return kids.get(x);
+				const found = ids.map((id) => ({ id, change: changes.get(id) }));
+				const bound = found.flatMap(({ change }) => {
+					const v = change && inPage ? declaredStates.names(route, declaredRead.get(route) ?? []).get(change.state) : undefined;
+					return change && v ? [{ state: change.state, dependent: change.dependent, v }] : [];
+				});
+				for (const { id, change } of found) if (!bound.some((b) => b.state === change?.state)) say(`"${change?.state ?? id}" changes the content of a popover written at the end of the body, outside the page's state, which is not written`);
+				if (!bound.length) return mergeBindings(kids.get(x), { omit: [INSIDE] });
+				const inside = insideBinding(x, bound, emitIn);
+				if (inside.refused) say(`${bound.map((b) => `"${b.state}"`).join(' and ')} change${bound.length === 1 ? 's' : ''} ${inside.refused} of a <${x.tagName}> inside a popover, which is not written`);
 				for (const [kid, bound] of inside.kids) kids.set(kid, bound);
 				return mergeBindings(kids.get(x), inside.binding);
 			},
@@ -2708,6 +2711,16 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	for (const [route, p] of prepared) racTableCount += racTables.add(p.root, toggled.get(route) ?? [], locator(p.root.parentNode as Element), emitHtml, (el) => tables.claims(el));
 	if (racTableCount) log(`React Aria tables with row selection on Markless state: ${racTableCount}`);
 	const insideChanges = new Map<string, ReadonlyMap<string, InsideChange>>();
+	// The continuing states that change an element of inserted markup, each with its variable; undefined when it carries no such mark.
+	const insideStates = (route: string, x: Element): { state: string; dependent: Dependent; v: string }[] | undefined => {
+		const ids = insideIds(x);
+		if (!ids.length) return undefined;
+		return ids.flatMap((id) => {
+			const change = insideChanges.get(route)?.get(id);
+			const v = change && declaredStates.names(route, declaredRead.get(route) ?? []).get(change.state);
+			return change && v ? [{ state: change.state, dependent: change.dependent, v }] : [];
+		});
+	};
 	for (const route of prepared.keys()) {
 		const notes: string[] = [];
 		const marked = markInserted(toggled.get(route) ?? [], declaredRead.get(route) ?? [], (withinRead.get(route) ?? []).map((r) => ({ ...r, key: withinAliases.get(route)?.get(r.key) ?? r.key })), notes, phoneToggled.get(route));
@@ -2750,13 +2763,11 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 						return layer ? [layer] : [];
 					});
 					const placed = slots.length ? mergeBindings(binding, { omit: [LAYER_AT], ...(held.length ? { inserts: held.map((o) => ({ before: null, markup: o.markup })), declare: held.flatMap((o) => o.declare) } : {}) }) : binding;
-					const id = insideChange(x);
-					if (id === undefined) return placed;
-					const change = insideChanges.get(route)?.get(id);
-					const v = change && declaredStates.names(route, declaredRead.get(route) ?? []).get(change.state);
-					if (!change || !v) return mergeBindings(placed, { omit: ['data-mm-inside'] });
-					const inside = insideBinding(x, change.dependent, v, own);
-					if (inside.refused) log(`  ${route}: "${change.state}" changes ${inside.refused} of a <${x.tagName}> inside inserted markup, which is not written`);
+					const bound = insideStates(route, x);
+					if (bound === undefined) return placed;
+					if (!bound.length) return mergeBindings(placed, { omit: [INSIDE] });
+					const inside = insideBinding(x, bound, own);
+					if (inside.refused) log(`  ${route}: ${bound.map((b) => `"${b.state}"`).join(' and ')} change${bound.length === 1 ? 's' : ''} ${inside.refused} of a <${x.tagName}> inside inserted markup, which is not written`);
 					for (const [kid, bound] of inside.kids) kids.set(kid, mergeBindings(kids.get(kid), bound)!);
 					return mergeBindings(placed, inside.binding);
 				},
@@ -3080,13 +3091,11 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 				bind: (x) => {
 					const own = mergeBindings(mergeBindings(mergeBindings(bindParts(x, usedPorts), lists.within(route)(x)), valueBinding(x)), tops.has(x) ? top : undefined);
 					const kid = layerKids.get(x);
-					const id = insideChange(x);
-					if (id === undefined) return kid ? mergeBindings(own, kid) : own;
-					const change = insideChanges.get(route)?.get(id);
-					const v = change && declaredStates.names(route, declaredRead.get(route) ?? []).get(change.state);
-					if (!change || !v) return mergeBindings(mergeBindings(own, kid), { omit: ['data-mm-inside'] });
-					const inside = insideBinding(x, change.dependent, v, emitLayer);
-					if (inside.refused) log(`  ${route}: "${change.state}" changes ${inside.refused} of a <${x.tagName}> inside what a state added at the end of the body, which is not written`);
+					const bound = insideStates(route, x);
+					if (bound === undefined) return kid ? mergeBindings(own, kid) : own;
+					if (!bound.length) return mergeBindings(mergeBindings(own, kid), { omit: [INSIDE] });
+					const inside = insideBinding(x, bound, emitLayer);
+					if (inside.refused) log(`  ${route}: ${bound.map((b) => `"${b.state}"`).join(' and ')} change${bound.length === 1 ? 's' : ''} ${inside.refused} of a <${x.tagName}> inside what a state added at the end of the body, which is not written`);
 					for (const [k, bound] of inside.kids) layerKids.set(k, mergeBindings(layerKids.get(k), bound)!);
 					return mergeBindings(mergeBindings(own, kid), inside.binding);
 				},
