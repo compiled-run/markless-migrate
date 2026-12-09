@@ -3,8 +3,12 @@
 import { createHash } from 'node:crypto';
 import type { Json } from '../codec.ts';
 
-/** Fields measured on the real clock, never part of a row's facts. */
-export const TIMING_FIELDS: ReadonlySet<string> = new Set(['answeredMs', 'regions', 'shift', 'ms', 'at', 'startedAt', 'elapsedMs', 'durationMs', 'loadMs', 'timing', 'views', 'frames', 'stateMs']);
+/**
+ * Fields measured on the real clock, never part of a row's facts. A film's pictures (`frames`) are sampled as the screencast
+ * delivers them, so how many of them differ (`distinct`, 10 on one run and 11 on the next of the same menu) and the gaps
+ * between them are as well; so is how long a script moved something (`span`, beside its `frames`).
+ */
+export const TIMING_FIELDS: ReadonlySet<string> = new Set(['answeredMs', 'regions', 'shift', 'ms', 'at', 'startedAt', 'elapsedMs', 'durationMs', 'loadMs', 'timing', 'views', 'frames', 'stateMs', 'distinct', 'maxGapMs', 'medianGapMs', 'span']);
 
 /** Fields whose text ends in real-clock counts: a tweened shape's `|frames|ms`. */
 const TIMED_PARTS: Readonly<Record<string, (v: unknown) => unknown>> = {
