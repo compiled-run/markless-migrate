@@ -1,7 +1,7 @@
 // The behaviour stages again in Firefox and WebKit (`check --behaviour-engine`): each engine's port is compared with the
 // same engine's original, and every row it finds names the engine. What a stage needs that an engine's automation lacks
 // (Playwright's Firefox emulates no phone) is listed as not run in that engine, with why, never left out unsaid.
-import type { Failure, Viewport } from './types.ts';
+import { DIMENSIONS, type Failure, type RouteResult, type Viewport } from './types.ts';
 
 export type Engine = 'firefox' | 'webkit';
 export type EngineName = 'Firefox' | 'WebKit';
@@ -58,6 +58,45 @@ export function engineFailures(engine: Engine, found: readonly Failure[], chromi
 /** The engines the behaviour stages run in besides Chromium: those `--behaviour-engine` names, or none with `--no-behaviour-engines` (which outranks the shard's settings that name them). */
 export function wantedEngines(values: readonly string[] | undefined, off: boolean | undefined): Engine[] {
 	return off ? [] : parseEngines(values ?? []);
+}
+
+/** How one engine's own pass over a route ended (`check --engine-pass`): finished, or not finished and why (never counted as passed). */
+export interface EnginePass {
+	readonly engine: EngineName;
+	readonly finished: boolean;
+	readonly why?: string;
+}
+
+const prefixOf = (name: EngineName) => `in ${name}: `;
+
+/**
+ * A route's result with one engine's own pass folded in (`check --engine-pass <engine>`, a job of its own beside Chromium's).
+ * What the pass found in that engine replaces whatever the route held for it (a result reused from a run that ran the engine
+ * inline), and a row Chromium's result already reports word for word is reported once, by Chromium, as `engineFailures`
+ * does inline. A pass that did not finish adds no rows and says why; the route's own verdict never waits for it.
+ */
+export function foldEngine(route: RouteResult, engine: Engine, pass: RouteResult | undefined, notFinished?: string): RouteResult {
+	const name = ENGINE_NAMES[engine];
+	const chromium = (route.failures ?? []).filter((f) => f.engine !== name);
+	const others = (route.enginePasses ?? []).filter((p) => p.engine !== name);
+	const rows = (route.engines ?? []).filter((r) => r.engine !== name);
+	const why = notFinished ?? (pass?.infrastructure && !pass.blocked ? (pass.infrastructure.message ?? 'not checked to the end') : !pass ? 'no result' : undefined);
+	if (why !== undefined || !pass) return { ...route, failures: chromium, engines: rows, enginePasses: [...others, { engine: name, finished: false, why }] };
+	const plain = (f: Failure): Failure => ({ ...f, check: f.check.startsWith(prefixOf(name)) ? f.check.slice(prefixOf(name).length) : f.check });
+	const found = (pass.failures ?? []).filter((f) => f.engine === name && !chromium.some((c) => !c.engine && sameFinding(c, plain(f))));
+	const open = found.filter((f) => !f.accepted);
+	const failed = new Set(open.map((f) => f.dimension));
+	const dimensions = route.dimensions && (Object.fromEntries(DIMENSIONS.map((d) => [d, failed.has(d) ? 'fail' : route.dimensions[d]])) as RouteResult['dimensions']);
+	const theirs = (pass.engines ?? []).filter((r) => r.engine === name);
+	const byEngine = (a: { readonly engine: EngineName }, b: { readonly engine: EngineName }) => ENGINES.findIndex((e) => ENGINE_NAMES[e] === a.engine) - ENGINES.findIndex((e) => ENGINE_NAMES[e] === b.engine);
+	return {
+		...route,
+		...(route.dimensions ? { dimensions } : {}),
+		ok: route.ok && open.length === 0,
+		failures: [...chromium, ...found],
+		engines: [...rows, ...theirs].sort(byEngine),
+		enginePasses: [...others, { engine: name, finished: true }].sort(byEngine),
+	};
 }
 
 /** The engines `--behaviour-engine` names, each once, in a fixed order; an unknown name is an error naming the choices. */

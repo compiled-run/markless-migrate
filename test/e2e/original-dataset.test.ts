@@ -12,10 +12,14 @@ import { defaultEnv, LAUNCH } from '../../src/check/browser.ts';
 import { originalConditions, runCheck, writesAllowed } from '../../src/check/run.ts';
 import type { Failure } from '../../src/check/types.ts';
 import { VIEWPORTS } from '../../src/check/types.ts';
+import { families, TIMING_FIELDS } from '../../src/data/original/canary.ts';
 import { readLock } from '../../src/data/original/lock.ts';
+import { mergeDatasets } from '../../src/data/original/merge.ts';
 import { observeOriginal, writeObserved } from '../../src/data/original/produce.ts';
 import { openOriginal } from '../../src/data/original/read.ts';
-import { commitDataset, DatasetWriter } from '../../src/data/original/store.ts';
+import { produceOriginal } from '../../src/data/original/run-produce.ts';
+import { commitDataset, Dataset, DatasetWriter, type ProducerVersions } from '../../src/data/original/store.ts';
+import type { Table } from '../../src/data/original/dataset.ts';
 import { isSwitched } from '../../src/switch/state.ts';
 import { CASES, ORIGINAL, page } from '../corpus/site.ts';
 
@@ -104,5 +108,66 @@ test("a check reading the original's dataset finds what a check observing the or
 	} finally {
 		await browser.close();
 		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test("with one table's version moved, a check reads the others from the dataset and observes that one live, and produced again alone it is read beside them; both find what a live check finds", async () => {
+	const mutated = { [CASES['combobox-clear']!.route]: CASES['combobox-clear']!.mutant };
+	const [oldOrigin, newOrigin] = await Promise.all([serve({ ...ORIGINAL, ...STATES }), serve({ ...ORIGINAL, ...STATES, ...mutated, ...STATES_BUG })]);
+	// One route with journeys to explore: the bumped table's whole cost, three productions and three checks, is spent on it.
+	const routes = [CASES['combobox-clear']!.route];
+	const root = await mkdtemp(join(tmpdir(), 'original-tables-'));
+	const browser = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: [...LAUNCH.ignoreDefaultArgs] });
+	try {
+		const options = { oldOrigin, newOrigin };
+		const conditions = originalConditions(options);
+		const lock = (await readLock()).producers;
+		// A seeded bump: the journeys' producer version moves, as a checker change to exploring moves it.
+		const bumped: ProducerVersions = { ...lock, journeys: { ...lock.journeys, version: lock.journeys.version + 1 } };
+		const produce = async (out: string, versions: ProducerVersions, from?: Dataset) => {
+			await produceOriginal({ oldOrigin, site: 'corpus', originalId: '0'.repeat(64), routes, conditions, survey: [], out, versions, concurrency: 1, webkit: false, ...(from ? { from } : {}) });
+			return commitDataset(out, { partial: true });
+		};
+		const recording = join(root, 'recording');
+		await produce(recording, lock);
+		const stale = await Dataset.open(recording, { versions: bumped, tables: [] });
+		const tables = join(root, 'tables');
+		const manifest = await produce(tables, bumped, stale);
+		assert.deepEqual(Object.keys(manifest.tables).sort(), ['controls', 'journeys', 'probes', 'replays', 'routes', 'touch'], 'the bumped table is produced again with its group, the routes row, and the probes and taps chosen from it, nothing else');
+		const merged = join(root, 'merged');
+		assert.deepEqual(await mergeDatasets([tables, recording], merged, routes, bumped), routes);
+		const current = await Dataset.open(merged, { versions: bumped, tables: [] });
+		const whole = join(root, 'whole');
+		await produce(whole, bumped);
+		const fresh = await Dataset.open(whole, { versions: bumped, tables: [] });
+		for (const route of routes) {
+			for (const t of ['controls', 'journeys', 'replays', 'routes'] as const) assert.ok(current.holds(t, route), `${route}: ${t} is read from the table production`);
+			// The kept tables are the recording's own rows; the produced ones are the rows a whole production at the new versions gives.
+			for (const t of ['loads', 'responses', 'forced_states', 'shortcuts', 'served'] as const) assert.equal(current.rowsDigest(t, route), stale.rowsDigest(t, route), `${route}: ${t} is the recording's`);
+			for (const t of ['controls', 'journeys'] as Table[]) {
+				const facts = (d: Dataset) => new Map(d.rows(t, route).map((r) => [r.key, [...families(r.value)].filter(([f]) => !f.split('.').some((part) => TIMING_FIELDS.has(part.replaceAll('[]', ''))))]));
+				assert.deepEqual(facts(current), facts(fresh), `${route}: ${t} as a whole production at the new versions writes it`);
+			}
+		}
+		for (const route of routes) {
+			const live = await runCheck({ ...options, routes: [route], browser });
+			const missed: string[] = [];
+			const before = opened.get(oldOrigin)!.length;
+			const partly = await runCheck({ ...options, routes: [route], browser, original: stale, onDatasetMiss: (r) => void missed.push(r) });
+			const partlyOld = opened.get(oldOrigin)!.slice(before);
+			assert.deepEqual(normalized(partly.routes.flatMap((r) => r.failures)), normalized(live.routes.flatMap((r) => r.failures)), `${route}: the journeys observed live, the rest read`);
+			assert.deepEqual(missed, [route], `${route}: listed for a later production of the journeys`);
+			assert.ok(partlyOld.includes(route), `${route}: the old page is opened to explore it live`);
+			const after = opened.get(oldOrigin)!.length;
+			const read = await runCheck({ ...options, routes: [route], browser, original: current, onDatasetMiss: (r) => void missed.push(r) });
+			const readOld = opened.get(oldOrigin)!.slice(after);
+			assert.deepEqual(normalized(read.routes.flatMap((r) => r.failures)), normalized(live.routes.flatMap((r) => r.failures)), `${route}: everything read`);
+			assert.deepEqual(missed, [route], `${route}: nothing left to record`);
+			const traced = live.routes[0]!.failures.some((f) => f.dimension === 'css' && f.check.startsWith('computed style of'));
+			if (!traced) assert.deepEqual(readOld.filter((path) => path === route), [], `${route}: the old page is not opened`);
+		}
+	} finally {
+		await browser.close();
+		await rm(root, { recursive: true, force: true });
 	}
 });

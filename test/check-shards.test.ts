@@ -343,3 +343,24 @@ test('a shard the slicing leaves with no routes is not dealt: every route sliced
 	await writeFile(join(dir, 'targets.json'), JSON.stringify({ routes: ['/dashboard', '/date-picker'], endpoints: [], redirects: [] }));
 	assert.deepEqual(matrix(2), [], 'both routes sliced: no plain shard');
 });
+
+test("an engine's own pass folds into its route as the inline engines did: its rows named, one Chromium reports word for word left out, the engine's rows of an earlier result replaced, and a pass that did not finish adds nothing and says why", async () => {
+	const { foldEngine } = await import('../src/check/engines.ts');
+	const dims = { behaviour: 'pass' } as never;
+	const row = (check: string, engine?: 'Firefox' | 'WebKit') => ({ route: '/a', dimension: 'behaviour' as const, check: engine ? `in ${engine}: ${check}` : check, viewport: 'desktop', expected: 'x', actual: 'y', hint: '', ...(engine ? { engine } : {}) });
+	const chromium = { route: '/a', ok: false, dimensions: dims, failures: [row('click "Menu"'), row('old row', 'Firefox')], engines: [{ engine: 'Firefox' as const, stage: 'journeys' as const, viewport: 'desktop' }] } as never;
+	const pass = { route: '/a', ok: false, dimensions: dims, failures: [row('click "Menu"', 'Firefox'), row('click "Show"', 'Firefox')], engines: [{ engine: 'Firefox' as const, stage: 'journeys' as const, viewport: 'desktop' }, { engine: 'Firefox' as const, stage: 'menus' as const, viewport: 'mobile', notRun: 'no phone' }] } as never;
+	const folded = foldEngine(chromium, 'firefox', pass);
+	assert.deepEqual(folded.failures.map((f) => f.check), ['click "Menu"', 'in Firefox: click "Show"']);
+	assert.deepEqual(folded.engines?.map((r) => `${r.stage} ${r.viewport}${r.notRun ? ' not run' : ''}`), ['journeys desktop', 'menus mobile not run']);
+	assert.deepEqual(folded.enginePasses, [{ engine: 'Firefox', finished: true }]);
+	assert.equal(folded.dimensions.behaviour, 'fail');
+	// The same pass folded again (a kept result reused, then folded) gives the same route.
+	assert.deepEqual(foldEngine(folded, 'firefox', pass), folded);
+	const green = { route: '/b', ok: true, dimensions: dims, failures: [] } as never;
+	const stopped = foldEngine(green, 'webkit', { route: '/b', ok: false, failures: [], infrastructure: { cause: 'check timeout', message: 'incomplete: timed out after 3600 s' } } as never);
+	assert.equal(stopped.ok, true, "the route's own verdict stands");
+	assert.deepEqual(stopped.enginePasses, [{ engine: 'WebKit', finished: false, why: 'incomplete: timed out after 3600 s' }]);
+	assert.equal(foldEngine(green, 'webkit', { route: '/b', ok: false, failures: [row('accepted', 'WebKit')].map((f) => ({ ...f, accepted: { reason: 'r', by: 'b', date: 'd' } })), engines: [] } as never).ok, true, 'an accepted engine row leaves the route green');
+});
+
