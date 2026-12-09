@@ -103,7 +103,8 @@ export function bandOf(ov: readonly number[]): number {
 
 function row(cell: NavCell, kind: StepKind): NavRow | undefined {
 	const presses = cell.steps.filter((s) => s.kind === kind).length;
-	if (!presses) return undefined;
+	// A cell the route's deadline stopped before its steps were chosen has none, and is still a row not checked of each kind.
+	if (!presses && !cell.notChecked) return undefined;
 	const all = (runs: readonly NavRun[]) => runs.flatMap((r) => r.clicks.filter((c) => c.kind === kind));
 	const o = all(cell.old).filter(timed);
 	const n = all(cell.new).filter(timed);

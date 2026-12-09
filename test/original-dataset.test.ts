@@ -4,12 +4,18 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { CANARY_RUNS, canary, canaryDir, differences, diffTable, families, same } from '../src/data/original/canary.ts';
-import { BUCKETS, bucketOf, conditionsId, keys, ownersDigest, producedWith, SAMPLES, type Conditions, type Manifest, type Table } from '../src/data/original/dataset.ts';
+import { PNG } from 'pngjs';
+import { paritySettings, useKey, type ParityOriginal } from '../src/check/control-parity.ts';
+import type { ParityControl } from '../src/check/control-parity-compare.ts';
+import { CANARY_RUNS, canary, canaryDir, canaryVerdict, differences, diffTable, families, same } from '../src/data/original/canary.ts';
+import { BUCKETS, bucketOf, conditionsId, keys, ownersDigest, parityKey, producedWith, SAMPLES, type Conditions, type Manifest, type Table } from '../src/data/original/dataset.ts';
 import { readLock } from '../src/data/original/lock.ts';
-import { writeObserved, type RouteObservation } from '../src/data/original/produce.ts';
+import { writeObserved, type ObservedRoute, type ProbesOriginal, type RouteObservation } from '../src/data/original/produce.ts';
+import type { SideEnv } from '../src/check/browser.ts';
+import { controlKey } from '../src/check/probes-compare.ts';
+import { probesAsked, sequencesFor, type OldSequence } from '../src/check/probes.ts';
 import { digest } from '../src/data/codec.ts';
-import { CHECK_READS, originalAnswers, originalJourneys, originalLoads, originalRoute, originalShortcuts, originalStates } from '../src/data/original/read.ts';
+import { CHECK_READS, openOriginal, originalAnswers, originalJourneys, originalLoads, originalParity, originalProbes, originalRoute, originalShortcuts, originalStates } from '../src/data/original/read.ts';
 import { mergeDatasets } from '../src/data/original/merge.ts';
 import { commitDataset, Dataset, DatasetError, DatasetWriter, filesFor, mergeParts, MissingRow, type ProducerVersions } from '../src/data/original/store.ts';
 import { shardProblem, shardRoutes, staleTables, upstreamOf } from '../src/data/original/run-produce.ts';
@@ -72,13 +78,13 @@ function observation(route: string): RouteObservation {
 	} as unknown as RouteObservation;
 }
 
-async function produced(routes: readonly string[]): Promise<string> {
+async function produced(routes: readonly string[], extra?: (route: string) => Partial<ObservedRoute>): Promise<string> {
 	const dir = await mkdtemp(join(tmpdir(), 'mm-original-'));
 	const v = await versions();
 	const half = Math.ceil(routes.length / 2);
 	for (const [shard, part] of [routes.slice(0, half), routes.slice(half)].entries()) {
 		const writer = new DatasetWriter(dir, { site: 'test', originalId: ORIGINAL, conditions, versions: v, routes, runner: 'test', shard: String(shard) });
-		for (const route of part) await writeObserved(writer, route, observation(route));
+		for (const route of part) await writeObserved(writer, route, { ...observation(route), ...extra?.(route) });
 		await writer.close();
 	}
 	await commitDataset(dir);
@@ -219,6 +225,112 @@ test('a later dataset of the routes the first lacked is read with it as one, eac
 		assert.equal(merged.has('/gone'), false);
 	} finally {
 		await Promise.all([base, later, out].map((d) => rm(d, { recursive: true, force: true })));
+	}
+});
+
+const menu: ParityControl = { key: 'button "Options"', role: 'button', name: 'Options', layout: false, leaves: false, disabled: false, popup: true, template: 'button', type: '', hint: '', box: { x: 16, y: 80, w: 80, h: 30 }, frameId: 0, pageY: 80 };
+const frame = () => {
+	const png = new PNG({ width: 2, height: 2 });
+	png.data.fill(200);
+	return png;
+};
+const filmedKey = useKey({ phase: 'use', control: menu, film: true }, 0, 0, false);
+const parityHalf = (route: string): ParityOriginal => ({
+	settings: paritySettings(conditions.viewports[0]!, {}),
+	skipTimers: [],
+	engines: ['Chromium'],
+	reads: [1280, 1440, 390].map((width) => ({ width, a: { list: [menu], grid: [{ region: 'main', fx: 0.5, fy: 0.5, key: menu.key }] }, b: { list: [{ ...menu, pageY: 81 }], grid: [] } })),
+	uses: { [filmedKey]: { hits: [menu.key], affected: [route], popupRole: 'menu', motion: { distinct: 2, durationMs: 100, maxGapMs: 50, medianGapMs: 50, frames: [frame(), frame()] }, close: { still: false, motion: { distinct: 1, durationMs: 0, maxGapMs: 0, medianGapMs: 0, frames: [frame()] } } } },
+});
+
+test("control parity's old half reads back where the dataset holds it, and a dataset without the table leaves the stage live", async () => {
+	const routes = ['/', '/docs'];
+	const dir = await produced(routes, (route) => ({ parity: route === '/docs' ? { failed: 'the original could not be loaded' } : parityHalf(route) }));
+	const before = await produced(['/', '/blog'], (route) => ({ parity: parityHalf(route) }));
+	const merged = await mkdtemp(join(tmpdir(), 'mm-merged-'));
+	try {
+		const v = await versions();
+		const dataset = await Dataset.open(dir, { conditions, versions: v, tables: CHECK_READS });
+		const settings = paritySettings(conditions.viewports[0]!, {});
+		assert.equal(dataset.holds('control_parity', '/'), true);
+		const half = originalParity(dataset, '/', settings, []);
+		assert.ok(half, 'a route the producer observed control parity on is read from the dataset');
+		assert.deepEqual(await half.read(1440, 0, () => assert.fail('a read the dataset holds is not observed')), parityHalf('/').reads[1]!.a);
+		assert.deepEqual(await half.read(1440, 1, () => assert.fail('a read the dataset holds is not observed')), parityHalf('/').reads[1]!.b);
+		const use = await half.use(filmedKey, 'Chromium', () => assert.fail('a use the dataset holds is not observed'));
+		// Pictures again, as a live filming's are (each read from its PNG file).
+		assert.ok([use.motion!.frames[0], use.close!.motion!.frames[0]].every((f) => f && f.width === 2 && f.height === 2 && Buffer.isBuffer(f.data)), "a filmed use's frames are pictures again");
+		assert.deepEqual([...use.motion!.frames[1]!.data], [...frame().data]);
+		assert.deepEqual({ ...use, motion: undefined, close: { still: use.close!.still } }, { ...parityHalf('/').uses[filmedKey], motion: undefined, close: { still: false } });
+		// The producer runs no WebKit: a check comparing pop-up places there observes the old side's uses live.
+		assert.deepEqual(await half.use(useKey({ phase: 'anchor', engine: 'WebKit', width: 1280, control: menu }, 0, 0, false), 'WebKit', async () => ({ missing: 'observed live' })), { missing: 'observed live' });
+		await assert.rejects(half.use(useKey({ phase: 'key', control: menu, keys: ['Enter'] }, 0, 0, false), 'Chromium', async () => ({})), DatasetError, 'a Chromium use the dataset should hold and lacks is an error, never observed live in its place');
+		await assert.rejects(half.read(800, 0, async () => ({ list: [], grid: [] })), DatasetError);
+		assert.equal(originalParity(dataset, '/', { ...settings, maxUses: 3 }, []), undefined, 'recorded under other settings: observed live');
+		assert.equal(originalParity(dataset, '/', settings, ['setInterval 500']), undefined, 'recorded on pages holding other loops: observed live');
+		assert.equal(originalParity(dataset, '/docs', settings, []), undefined, 'a route the producer could not observe control parity on: observed live, as without a dataset');
+		assert.equal(originalParity(dataset, '/nowhere', settings, []), undefined, 'a route the dataset does not hold: observed live');
+
+		// A dataset produced before control_parity was a table: its routes hold none, and the stage is observed live with no error.
+		await without(before, 'control_parity');
+		const old = await Dataset.open(before, { conditions, versions: v, tables: CHECK_READS });
+		assert.equal(old.holds('control_parity', '/'), false);
+		assert.equal(originalParity(old, '/', settings, []), undefined, 'a dataset without the table leaves control parity observed live, with no error');
+		assert.ok(filesFor(old.manifest, ['/']).every((f) => !f.startsWith('control_parity')), 'a shard downloads no file of a table the dataset lacks');
+		// Read with one holding the table, each route's table comes from where it is held: /blog's dataset lacks it, / and /docs's holds it.
+		await mergeDatasets([dir, before], merged, ['/', '/docs', '/blog'], v);
+		const both = await Dataset.open(merged, { conditions, versions: v, tables: CHECK_READS });
+		assert.equal(both.holds('control_parity', '/'), true);
+		assert.equal(both.holds('control_parity', '/blog'), false);
+		assert.ok(originalParity(both, '/', settings, []), "a route of the dataset holding the table reads its half");
+		assert.equal(originalParity(both, '/blog', settings, []), undefined);
+		assert.equal(originalRoute(both, '/blog').kind, 'page');
+		// A table of another producer version than this checker reads is not held either: its stage is observed live.
+		const other = await Dataset.open(dir, { conditions, versions: { ...v, control_parity: { ...v.control_parity, version: v.control_parity.version + 1 } }, tables: CHECK_READS });
+		assert.equal(originalParity(other, '/', settings, []), undefined);
+		assert.ok(dataset.rows('control_parity', '/').every((r) => r.key === parityKey('/', 'desktop')));
+	} finally {
+		await Promise.all([dir, before, merged].map((d) => rm(d, { recursive: true, force: true })));
+	}
+});
+
+test("a route's probes read back as the old half asked of them; a dataset produced without the table has none and is read whole", async () => {
+	const control = { role: 'button', name: 'Options', nth: 0, kind: 'button', classes: ['popup'], region: 'main', popup: 'menu' };
+	const sequence = sequencesFor('popup', control)[0]!;
+	const asked = probesAsked(['Save'], [['button|Options|0', [{ action: 'click', target: { role: 'button', name: 'Open', nth: 0 } }]]], { origin: 'http://old' } as SideEnv);
+	const runs: OldSequence = { old: [{ control: 'button "Options"' }, { open: ['menu'] }], oldStates: [], again: [{ control: 'button "Options"' }, { open: ['menu'] }], againStates: [] };
+	const scan = { found: [control], prints: { [controlKey(control)]: 'print' } };
+	const probes: ProbesOriginal = { viewport: 'desktop', asked, scan, sequences: [{ control, sequence, runs }] };
+	const dir = await produced(['/', '/docs'], (route) => ({ probes: route === '/' ? probes : { viewport: 'desktop', asked, failed: 'the old page did not load' } }));
+	const bare = await mkdtemp(join(tmpdir(), 'mm-bare-'));
+	const out = await mkdtemp(join(tmpdir(), 'mm-merged-'));
+	try {
+		const v = await versions();
+		const dataset = await openOriginal(dir);
+		assert.ok(dataset.holds('probes', '/'));
+		const stored = originalProbes(dataset, '/', 'desktop', asked)!;
+		assert.deepEqual(stored.scan, scan);
+		assert.deepEqual(stored.sequence(control, sequence), runs);
+		assert.throws(() => stored.sequence(control, sequencesFor('popup', control)[1]!), MissingRow, 'a sequence the dataset lacks is an error, never a miss');
+		assert.equal(originalProbes(dataset, '/', 'desktop', { ...asked, notify: [] }), undefined, 'probes asked otherwise are observed live');
+		assert.equal(originalProbes(dataset, '/docs', 'desktop', asked), undefined, 'a route the old site could not be probed on is probed live');
+		assert.ok(!(CHECK_READS as readonly string[]).includes('probes'), 'a dataset without probes is read, its probes observed live');
+		const later = await Dataset.open(dir, { versions: { ...v, probes: { ...v.probes, version: v.probes.version + 1 } }, tables: CHECK_READS });
+		assert.equal(originalProbes(later, '/', 'desktop', asked), undefined, 'probes of another producer version are observed live');
+		// The dataset as one produced before the table: read whole, its probes observed live, merged with and downloaded like any.
+		await cp(dir, bare, { recursive: true });
+		await without(bare, 'probes');
+		const older = await openOriginal(bare);
+		assert.equal(older.holds('probes', '/'), false);
+		assert.equal(originalProbes(older, '/', 'desktop', asked), undefined);
+		assert.equal(originalRoute(older, '/').kind, 'page');
+		assert.ok(filesFor(older.manifest, ['/']).length > 1);
+		assert.deepEqual(await mergeDatasets([bare, dir], out, ['/', '/docs'], v), ['/', '/docs']);
+		const merged = await openOriginal(out);
+		assert.equal(merged.holds('probes', '/'), true, "merged with one produced without it, each route's probes are read from where they are held");
+		assert.deepEqual(originalProbes(merged, '/', 'desktop', asked)!.scan, scan);
+	} finally {
+		await Promise.all([dir, bare, out].map((d) => rm(d, { recursive: true, force: true })));
 	}
 });
 
@@ -397,17 +509,17 @@ test('a table whose version moved is produced again alone, with what reads it, a
 			for (const t of ['controls', 'journeys', 'replays'] as const) assert.equal(kept.holds(t, route), false, `${t} is produced with the journeys, so it is observed live`);
 			assert.throws(() => originalJourneys(kept, route), DatasetError, 'a table of another version is never read');
 			assert.deepEqual(originalLoads(kept, route, conditions.viewports).olds, observation(route).loads.samples);
-			assert.deepEqual([...staleTables(kept, route, ownersDigest([]))].sort(), ['controls', 'journeys', 'replays', 'routes'], 'the journeys group and the routes row that marks it live are produced again, nothing else');
-			assert.deepEqual([...staleTables(kept, route, ownersDigest([['main|nav|Docs|0', '/']]))].sort(), ['controls', 'journeys', 'replays', 'routes'], 'journeys explored under other layout owners are produced again too');
+			assert.deepEqual([...staleTables(kept, route, ownersDigest([]))].sort(), ['controls', 'journeys', 'probes', 'replays', 'routes', 'touch'], 'the journeys group, the routes row that marks it live, and the probes and taps chosen from it are produced again, nothing else');
+			assert.deepEqual([...staleTables(kept, route, ownersDigest([['main|nav|Docs|0', '/']]))].sort(), ['controls', 'journeys', 'probes', 'replays', 'routes', 'touch'], 'journeys explored under other layout owners are produced again too');
 		}
-		assert.deepEqual([...producedWith(['loads'])].sort(), ['controls', 'forced_states', 'journeys', 'loads', 'replays', 'responses', 'routes', 'shortcuts'], 'what reads the loads moves with them');
+		assert.deepEqual([...producedWith(['loads'])].sort(), ['control_parity', 'controls', 'forced_states', 'journeys', 'loads', 'menus', 'probes', 'replays', 'responses', 'routes', 'shortcuts', 'touch'], 'what reads the loads moves with them');
 		assert.deepEqual([...producedWith(['forced_states'])], ['forced_states'], 'nothing reads the forced states');
 		assert.throws(() => upstreamOf(kept, '/', new Set(['served']), conditions).loads(), /loads is no declared input of served/, 'a producer reads only its declared inputs from the recording');
 
 		const tables = await producedAgainst(kept, routes, bumped, explored2);
 		later = tables.dir;
 		const manifest = JSON.parse(await file(later, 'manifest.json')) as Manifest;
-		assert.deepEqual(Object.keys(manifest.tables).sort(), ['controls', 'journeys', 'replays', 'routes'], 'the table production holds the tables it produced alone');
+		assert.deepEqual(Object.keys(manifest.tables).sort(), ['controls', 'journeys', 'probes', 'replays', 'routes', 'touch'], 'the table production holds the tables it produced alone');
 		assert.equal(manifest.tables.journeys!.producerVersion, bumped.journeys.version);
 		const alone = await Dataset.open(later, { conditions, versions: bumped, tables: [] });
 		assert.equal(alone.has('/'), false, 'without the loads it was produced from, the table production is read for nothing');
@@ -478,4 +590,14 @@ test('a producer finishes a route with whole groups, naming every table it wrote
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
+});
+
+test('the canary proves a moved table alike from its own families: noise in another table is not its noise, noise in its own is', () => {
+	const runs = (noisy: boolean) => (side: 'base' | 'head', run: 0 | 1, table: string) => new Map<string, unknown>([['k', table === 'touch' && noisy ? { read: run } : { read: 1 }]]);
+	const result = canary(['forced_states', 'touch'], runs(true));
+	assert.deepEqual(result.nondeterministic.map((n) => `${n.table} ${n.side}`), ['touch base', 'touch head']);
+	assert.deepEqual(canaryVerdict(['forced_states'], result), { noise: [], differ: [] }, 'forced_states is alike, whatever touch does');
+	assert.deepEqual(canaryVerdict(['touch'], result).noise.map((n) => n.table), ['touch', 'touch'], 'a noisy moved table is never proved');
+	const changed = canary(['forced_states'], (side) => new Map<string, unknown>([['k', { read: side === 'head' ? 2 : 1 }]]));
+	assert.deepEqual(canaryVerdict(['forced_states'], changed).differ, ['forced_states']);
 });

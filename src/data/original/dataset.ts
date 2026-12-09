@@ -11,6 +11,10 @@ export const DATASET_VERSION = 1;
 export const TABLES = [
 	'routes', 'served', 'responses', 'loads', 'layout_survey', 'controls', 'journeys', 'replays', 'forced_states',
 	'shortcuts',
+	'control_parity',
+	'probes',
+	'touch',
+	'menus',
 ] as const;
 export type Table = (typeof TABLES)[number];
 
@@ -18,15 +22,16 @@ export type Table = (typeof TABLES)[number];
  * Tables one observation produces together (produce.ts): a route's rows of a group are read from one production, never mixed,
  * and a group is produced again as a whole. A group is named by its first table.
  */
-export const GROUPS: readonly (readonly Table[])[] = [['routes'], ['served'], ['responses', 'loads'], ['layout_survey'], ['controls', 'journeys', 'replays'], ['forced_states'], ['shortcuts']];
+export const GROUPS: readonly (readonly Table[])[] = [['routes'], ['served'], ['responses', 'loads'], ['layout_survey'], ['controls', 'journeys', 'replays'], ['forced_states'], ['shortcuts'], ['control_parity'], ['probes'], ['touch'], ['menus']];
 
 export const groupOf = (table: Table): readonly Table[] => GROUPS.find((g) => g.includes(table))!;
 
 /**
  * The tables each table's producer reads of the same route, declared: a producer of a table production is handed these and no
  * other table (run-produce.ts Upstream), and a row is read only beside the very input rows it was produced from (its inputs'
- * digests, RouteEntry.inputs). The loads' timers hold the journeys' and shortcuts' loops, the loads' stylesheets and noise are
- * the forced states', and the routes row marks a route live from the loads' sockets and the replays' requests. The routes row's
+ * digests, RouteEntry.inputs). The loads' timers hold the loops of every stage after them, the loads' stylesheets and noise are
+ * the forced states', the probes are asked and the controls tapped what the journeys (their exploration, controls and risky
+ * replays) give them, and the routes row marks a route live from the loads' sockets and the replays' requests. The routes row's
  * replays input is read with the journeys alone: a check reads the row's `live.journeys` only when it reads the journeys too.
  */
 export const INPUTS: Readonly<Record<Table, readonly Table[]>> = {
@@ -40,6 +45,10 @@ export const INPUTS: Readonly<Record<Table, readonly Table[]>> = {
 	replays: ['loads'],
 	forced_states: ['loads'],
 	shortcuts: ['loads'],
+	control_parity: ['loads'],
+	probes: ['loads', 'controls', 'journeys', 'replays'],
+	touch: ['loads', 'controls', 'journeys', 'replays'],
+	menus: ['loads'],
 };
 
 /** The tables a group's producer reads: its tables' inputs outside the group. */
@@ -165,6 +174,20 @@ export const statesKey = (route: string, viewport: string) => `${route}\u0000sta
 
 /** A shortcuts row's key: its own binding, as forced_states' is, so the other tables' producers do not read it. */
 export const shortcutsKey = (route: string, viewport: string) => `${route}\u0000shortcuts\u0000${viewport}`;
+/**
+ * A probes row's key, its own binding as statesKey is: the old scan (no `item`) or one sequence's old runs, under what a check
+ * asks of the probes (`asked`: the journeys' notifiers and prefixes, the loops held).
+ */
+export const probesKey = (route: string, viewport: string, asked: unknown, item?: string) => `${route}\u0000probes\u0000${viewport}\u0000${digest(asked)}${item === undefined ? '' : `\u0000${item}`}`;
+
+/** A control_parity row's key: its own binding, as forced_states' is, so the other tables' producers do not read it. */
+export const parityKey = (route: string, viewport: string) => `${route}\u0000parity\u0000${viewport}`;
+
+/** A touch row's key: one phone's two old runs of one control's taps, by the digest of its targets; its own binding, as statesKey. */
+export const touchKey = (route: string, profile: string, targets: unknown) => `${route}\u0000touch\u0000${profile}\u0000${digest(targets)}`;
+
+/** A menus row's key: one viewport's openers and old side; its own binding, as statesKey. */
+export const menusKey = (route: string, viewport: string) => `${route}\u0000menus\u0000${viewport}`;
 
 /** Samples of the original each kind of observation keeps. */
 export const SAMPLES = { loads: 3, plain: 3, risky: 2, dark: 2, arrival: 2 } as const;

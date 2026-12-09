@@ -72,6 +72,13 @@ it mounted too: a submenu inside the menu's content, a popover in its container.
 recorded content, not the page as it loaded, and the focus guards the menu put at the start of the body are taken off its
 recorded paths. A submenu also captured by hovering its trigger, as a layer at the end of the body, is then left out.
 
+Radix puts a pair of focus guards (empty spans that take Tab, `data-radix-focus-guard`) at the start and the end of the body
+while a popover, menu or dialog is open. A part never adds page nodes, so convert writes the pair the uses recorded: once per
+page, first and last in the page's own markup, hidden, with `data-mm-guards-for` listing the layers whose opening put them
+there. The layer port shows them while one of those layers is open and hides them when the last closes. They carry no
+`data-radix-focus-guard`, as the Dialog port's engine moves and removes the spans that do. A visitor sees nothing of them;
+what they change is that opening such a layer changes the page outside it, as on the old page.
+
 `convert --block <host>` (repeatable) keeps every capture off that host, as check's `--block` does: a request or a WebSocket
 to it is stopped before it leaves, so a control that writes to a third party's service (a collaboration room, a database) can
 be captured without writing there. The hosts are part of what a recording is keyed by, so a capture made without them is never
@@ -117,6 +124,15 @@ pass of the reveal capture and one for the toggles. A part
 tells which copy is live from the element it was handed: `matchMedia(el.closest('[data-mm-media]')?.dataset.mmMedia)`,
 or none for markup both widths show. Learning a width costs about 12 probes on a route with copies and nothing on a
 route without.
+
+The old page renders only the layout for its width, so what a press inserts lands in that layout alone. In the port both
+copies are in the document, and two toolbars (one in each copy) may drive one state: a phone press on a tool would then
+render the desktop copy's panel for that tool too, hidden but paid for. So an arm a state or a toggle inserts inside a copy
+reads that copy's media state too (`@if ((ds3) && vc1a2b3c4d)`), named from the query. Each such query gets a
+`state(true)` on the page, so the page as built holds what it holds now and CSS still picks the copy for the first paint.
+The copies whose arms are gated carry an `onVisible` that sets each state from `matchMedia` and again whenever the width
+crosses the query: on a phone the desktop copy's open arms go once, after the first paint, and its arms never render after.
+A page whose copies hold no arms gets no state and runs nothing for them.
 
 Controls that switch state in place (checkboxes, switches, pressed buttons, radios) are used on the old page too, and
 each state's markup is recorded so Markless state renders it. A control must come back to its first state when used
@@ -222,11 +238,19 @@ that removes nothing is measured on all it changed. A key that every visit fills
 is not one that decides the state, so each value other declared states left in the key is loaded alone too; one that takes
 away less than half as much as the key's own value did holds another setting, and the state loses the key. The key is on when
 it holds a value that is not empty (absent, `""`, `null`, `[]`, `{}`, `false`, `0`) and not what a fresh load leaves there.
+So what a fresh load leaves must be the same for every visitor: the page is loaded once more with its clock a day, an hour and
+a minute later and its randomness seeded otherwise, and a key whose fresh value differs then (settings saved with the moment
+the page opened, or a name stamped with the date) is not one that decides the state, as a visitor's own first load would
+read as the state on.
 
 The state is a `state(false)` like any other. Markup a kept state removes carries `data-mm-unless="<name>"`; a script at the
 top of the route's head sets `data-mm-<name>` on `<html>` from the key, and a rule on it hides that markup before first
 paint. Once a part sends the state, `mmstate` adds or removes the attribute with it; an off state leaves none, so `<html>` on a
-fresh load is as the old page has it. Nothing is read from a cookie or on the server, so
+fresh load is as the old page has it. As the state turns on, `mmstate` also writes to the key the value the old
+page leaves there, unless the key already says on, so a page whose own code that wrote it is a part's now (a welcome dialog a
+part closes) still keeps it. Convert writes it only for a value the old page leaves alike when the steps are replayed at
+another moment with other randomness (`storedIn.on`, a flag such as `true`): a value holding what the visit made (a saved
+scene with fresh ids and times) is left to the page's own code, which the port still runs. Nothing is read from a cookie or on the server, so
 the page is the same for every visitor and `cache apply` may build it ahead. A state the old page keeps only in part (Dismiss
 hides a tip for good, and enables an Undo button that every load starts disabled) hides only what a reload restores; the
 capture lists those elements in `savedDependents`, and a state kept whole is `saved`. A kept state with no key that decides

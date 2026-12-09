@@ -34,7 +34,8 @@ import { RECORDER, recorderEnv } from './check/recorder.ts';
 import { jsonReportParts, originalConditions, runCheck, writePieces, writeReport, type CheckOptions } from './check/run.ts';
 import { judgeObserved, reportDifferences } from './check/judge.ts';
 import { buildFacts } from './data/original/answers.ts';
-import { openOriginal } from './data/original/read.ts';
+import { lockForReading } from './data/original/lock.ts';
+import { CHECK_READS_ANY, openOriginal } from './data/original/read.ts';
 import { produceOriginal } from './data/original/run-produce.ts';
 import { commitDataset, mergeParts } from './data/original/store.ts';
 import { parseLayoutSurvey, surveyRows, type LayoutSurvey } from './check/layout-survey.ts';
@@ -207,6 +208,10 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           A route too long for one job is checked in parts that share --slice-dir <dir>: --slices explore
           explores it, --slices replay --slice <i>/<n> replays every n-th of its journeys, and --slices finish
           joins the replays by journey index and checks the rest, the report and observations an unsliced check makes.
+          --continue-dir <dir> keeps each route's finished work as it finishes (its stage rows, and inside the
+          journeys stage each explored journey and each batch of replays); a route stopped at --timeout is then
+          reported as continuing ("check continues", never passed), and the next check given the same dir takes its
+          work back and does only what is left, under the same limit, until the route has a full verdict.
           Every interactive element of the old page (including those a click reveals, such as a
           dialog's controls) must be used by a journey, or the route stays red, on every page whatever its template:
           journeys are explored main content first (tables, forms), until each element is used or
@@ -408,9 +413,12 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           Writes .migrate/report.json and .migrate/report.html; --open opens the HTML report. Every
           observation the check makes (each page load, replay, probe and parity reading, as rows, their
           screenshots kept once by content) goes to .migrate/observations/, or --observations <dir>.
-          --original <dir> reads the old side's loads and journeys from the original's dataset (original
-          produce) instead of observing them; timing is still measured live on both sides, in pairs. A
-          route the dataset lacks is observed live and listed in .migrate/dataset-missed.json. Journeys
+          --original <dir> reads the old side's loads, journeys, forced states and control parity uses
+          from the original's dataset (original produce) instead of observing them; timing is still
+          measured live on both sides, in pairs. A route the dataset lacks is observed live and listed in
+          .migrate/dataset-missed.json; a stage whose table the dataset lacks is observed live. It is
+          refused while datasets.lock is behind this checker's producer code for a table check reads
+          (scripts/datasets-lint.ts): such a dataset was made by other code. Journeys
           the dataset marks live (a step made a request) are observed live, unless --original-build names
           the paths the original's build answers with a fixed output (src/check/build-facts.cjs, preloaded
           in the old server, writes them to MARKLESS_MIGRATE_BUILD_FACTS): then only a write, a request not a GET, or a GET of a path the
@@ -1156,6 +1164,7 @@ async function main(argv: string[]): Promise<number> {
 			const deadline = timeoutOption(values.timeout);
 			if (!values.old || !values.new) fail('check needs --old <origin> and --new <origin>');
 			const slicing = sliceOptions(values.slices, values['slice-dir'], values.slice, cwd);
+			if (slicing && values['continue-dir']) fail('--continue-dir continues whole routes: a sliced route (--slices) is already split into its own parts');
 			if (values.only !== undefined && values.only !== 'coverage' && values.only !== 'load' && values.only !== 'embeds' && values.only !== 'probes' && values.only !== 'drawing') fail('--only takes coverage (whether every route of the old site exists on the new app), load (page load alone), embeds (the embed step alone), probes (the widget probes alone) or drawing (the drawing journey on the page\'s main canvas alone)');
 			if (values.only === 'probes' && values['no-probes']) fail('--only probes and --no-probes leave nothing to check');
 			const coverageOnly = values.only === 'coverage';
@@ -1270,7 +1279,7 @@ async function main(argv: string[]): Promise<number> {
 			}
 			const freeze = values['no-freeze'] ? false : { ...(time !== undefined ? { time } : {}), ...(seed !== undefined ? { seed } : {}), ...(values.timezone ? { timezone: values.timezone } : {}), ...(values.locale ? { locale: values.locale } : {}) };
 			const observations = new DirObservations(resolve(values.observations ?? join(cwd, STATE_DIR, 'observations')));
-			const original = values.original ? await openOriginal(resolve(values.original)).catch((error: Error) => fail(error.message)) : undefined;
+			const original = values.original ? await lockForReading(CHECK_READS_ANY).then((lock) => openOriginal(resolve(values.original!), lock)).catch((error: Error) => fail(error.message)) : undefined;
 			if (values['original-build'] && !original) fail('--original-build reads with --original');
 			const originalBuild = values['original-build'] ? await readFile(resolve(values['original-build']), 'utf8').then((text) => buildFacts(JSON.parse(text)), (error: Error) => fail(`--original-build: ${error.message}`)) : undefined;
 			const reuseDir = values.reuse ? resolve(values.reuse) : undefined;
@@ -1338,6 +1347,7 @@ async function main(argv: string[]): Promise<number> {
 				progress: { dir: join(cwd, STATE_DIR), resume: Boolean(values.resume) },
 				...(layoutSurvey ? { layoutSurvey } : {}),
 				...(slicing ? { slicing } : {}),
+				...(values['continue-dir'] ? { continueDir: { dir: resolve(cwd, values['continue-dir']) } } : {}),
 				...(surveyTo ? { writeLayoutSurvey: (survey: LayoutSurvey) => writeFile(surveyTo, `${JSON.stringify(survey, null, '\t')}\n`) } : {}),
 			});
 			if (surveyTo) {

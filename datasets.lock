@@ -23,23 +23,39 @@
 		},
 		"controls": {
 			"version": 6,
-			"closure": "ntpXknPk94OZ5YQuq8XkS0"
+			"closure": "1FSmDsEiPB_7g5Fw0a1Avp"
 		},
 		"journeys": {
 			"version": 7,
-			"closure": "ntpXknPk94OZ5YQuq8XkS0"
+			"closure": "1FSmDsEiPB_7g5Fw0a1Avp"
 		},
 		"replays": {
 			"version": 7,
-			"closure": "ntpXknPk94OZ5YQuq8XkS0"
+			"closure": "1FSmDsEiPB_7g5Fw0a1Avp"
 		},
 		"forced_states": {
 			"version": 3,
-			"closure": "JFirXoT6TjdsphfKu7Ozr2"
+			"closure": "i8sNU_lGASmzQoGpBrsD_n"
 		},
 		"shortcuts": {
 			"version": 1,
 			"closure": "i7_EhbPnu6yOAmrEBGg1eM"
+		},
+		"control_parity": {
+			"version": 1,
+			"closure": "hUn0Ar38Y1T5zVa81tow2a"
+		},
+		"probes": {
+			"version": 1,
+			"closure": "VnpdYGVebzhoHrXiHjRxOr"
+		},
+		"touch": {
+			"version": 1,
+			"closure": "29mwwR-webncl56DgFK5Tg"
+		},
+		"menus": {
+			"version": 1,
+			"closure": "7ktLrLVJLUYzHQrevq7Kcd"
 		}
 	}
 }

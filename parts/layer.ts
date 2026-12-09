@@ -1,6 +1,6 @@
 import { optionsOf, place, type Anchor } from './popper.ts';
 import { leave, stay } from './presence.ts';
-import { layersFor, showCompanions } from './reveal.ts';
+import { layersFor, showCompanions, showGuards } from './reveal.ts';
 import { hideOthers } from './aria-hidden.ts';
 import { lockScroll } from './remove-scroll.ts';
 import { raiseOver } from './stacking.ts';
@@ -8,7 +8,8 @@ import { raiseOver } from './stacking.ts';
 // What Radix's Portal, DismissableLayer and FocusScope do around a popover, menu, select or tooltip, on the content
 // Markless renders at the end of the body: shown on open, Escape and a press outside closing the top layer, focus
 // moved in on open and back to the trigger on close, Tab kept inside a modal or looping layer. Radix's focus guard spans
-// are not added (the page Markless renders gets no nodes from a part); a modal layer traps Tab itself instead.
+// are written by convert where the old page put them, and shown here while a layer they were seen with is open; a modal
+// layer traps Tab itself.
 
 export interface Layer {
 	readonly key: string;
@@ -26,6 +27,8 @@ let bodyPointerEvents = '';
 let pressedOutside: Layer | undefined;
 
 export const isOpen = (key: string) => open.some((l) => l.key === key);
+/** The open layer with this key, if any. */
+export const openWithKey = (key: string) => open.find((l) => l.key === key);
 export const top = () => open[open.length - 1];
 export const layerOf = (el: Element) => open.find((l) => l.nodes.some((n) => n.contains(el)));
 
@@ -171,6 +174,7 @@ export function openLayer(trigger: HTMLElement, key: string, options: { readonly
 		document.removeEventListener('keydown', onKey, true);
 	});
 	showCompanions(key, true);
+	showGuards(isOpen);
 	return layer;
 }
 
@@ -181,6 +185,7 @@ export function closeLayer(layer: Layer, keepFocus = false): void {
 	open.splice(at, 1);
 	for (const c of layer.cleanup) c();
 	showCompanions(layer.key, false);
+	showGuards(isOpen);
 	if (layer.modal && !open.some((l) => l.modal)) document.body.style.pointerEvents = bodyPointerEvents;
 	if (!keepFocus) layer.trigger.focus({ preventScroll: true });
 	// The press's own mousedown then blurs to the body; Radix's FocusScope returns focus to the trigger after it (the

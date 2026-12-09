@@ -65,8 +65,10 @@ after(async () => {
 
 test('markup a phone toggle and phone states insert in one place is written once, shown while any of them is on', () => {
 	assert.equal(out.split('<div class="props">').length, 2, `${out}\n${lines.join('\n')}`);
-	const shown = /@if \(([^{]+)\) \{ <><div class="props">/.exec(out)?.[1];
-	assert.ok(shown, out);
+	// Inside the phone copy the arm also reads the copy's media state.
+	const [, shown, gate] = /@if \(\(([^{]+)\) && (vc[0-9a-f]{8})\) \{ <><div class="props">/.exec(out) ?? [];
+	assert.ok(shown && gate, out);
+	assert.ok(out.includes(`let ${gate} = state(true);`), out);
 	const states = [...out.matchAll(/let (\w+) = state\(false\);/g)].map(([, v]) => v!);
 	assert.equal(states.length, 3, `the toggle and both declared states: ${out}`);
 	assert.deepEqual(shown.split(' || ').map((w) => w.replace(/^\(|\)$/g, '')).sort(), states.sort(), shown);

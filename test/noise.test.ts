@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { diffFields, diffLines, diffLines as diffAt, fieldTemplates, lineTemplates, template } from '../src/check/noise.ts';
+import { diffFields, diffLines, diffLines as diffAt, fieldTemplates, lineTemplates, pixelNoiseLoads, template } from '../src/check/noise.ts';
 
 test('a line that never changed between OLD loads must match exactly', () => {
 	const m = template('Home', 'Home');
@@ -68,4 +68,62 @@ test('field diffs report changed, missing and added keys, but not keys only one 
 		{ key: 'canonical', expected: '/a', actual: undefined },
 		{ key: 'meta:robots', expected: undefined, actual: 'noindex' },
 	]);
+});
+
+// The second OLD load runs with the drawn seed, the first and third with the shared one.
+const link = (token: string) => `- /url: https://libraries.example.com/?target=_scene&token=${token}&theme=light&version=2`;
+
+test('a value the second OLD load drew differently, that the shared-seed loads agree on, is held to its shape: place, character classes and length', () => {
+	const m = template(link('oMO3Et8805cVWIQlko87V'), link('9x_TQ-k2LmPa0Rv7bYw3Z'), link('oMO3Et8805cVWIQlko87V'));
+	assert.ok(m.test(link('hvS9a7jkBOc2YJKrBk2je')), 'a token drawn at another point of the stream');
+	assert.ok(!m.test(link('')), 'no token');
+	assert.ok(!m.test(link('hvS9a7jkBOc2YJKrBk2j')), 'one character short');
+	assert.ok(!m.test(link('hvS9a7jkBOc2YJKrBk2je1')), 'one character long');
+	assert.ok(!m.test(link('hvS9a7jkBOc2YJKrBk2j.')), 'a character the draws never held');
+	assert.ok(!m.test(link('hvS9a7jkBOc2YJKrBk2je').replace('theme=light', 'theme=dark')), 'the rest of the line is still exact');
+	assert.deepEqual(m.drawn?.(link('hvS9a7jkBOc2YJKrBk2je')), ['hvS9a7jkBOc2YJKrBk2je']);
+	const plain = template(link('oMO3Et8805cVWIQlko87V'), link('hvS9a7jkBOc2YJKrBk2je'), link('oMO3Et8805cVWIQlko87V'));
+	assert.ok(plain.test(link('9x_TQ-k2LmPa0Rv7bYw3Z')), 'draws of letters and digits are an id alphabet, which holds _ and - too');
+	assert.ok(!plain.test(link('9x.TQ+k2LmPa0Rv7bYw3Z')), 'but nothing else');
+	const digits = template('Order 48213', 'Order 90577', 'Order 48213');
+	assert.ok(digits.test('Order 11111'));
+	assert.ok(!digits.test('Order 1111a'), 'digits alone stay digits');
+});
+
+test('a stretch the shared-seed loads disagree on is server or clock noise, not a draw: no length bound and nothing read as drawn', () => {
+	const m = template('Visitors 98', 'Visitors 99', 'Visitors 100');
+	assert.ok(m.test('Visitors 1000'));
+	assert.equal(m.drawn, undefined);
+	assert.equal(template(link('oMO3Et8805cVWIQlko87V'), link('9x_TQ-k2LmPa0Rv7bYw3Z')).drawn, undefined, 'two loads cannot tell a draw from noise');
+});
+
+test('a short draw is held to its shape but not to differing: two seeds can roll the same die', () => {
+	const m = template('Rolled 3', 'Rolled 5', 'Rolled 3');
+	assert.ok(m.test('Rolled 6'));
+	assert.ok(!m.test('Rolled 12'));
+	assert.equal(m.drawn, undefined);
+});
+
+test('with the port\'s lines and fields under the drawn seed, a value the port writes the same with both seeds is changed', () => {
+	const templates = lineTemplates(['Scene', link('oMO3Et8805cVWIQlko87V')], ['Scene', link('9x_TQ-k2LmPa0Rv7bYw3Z')], ['Scene', link('oMO3Et8805cVWIQlko87V')]);
+	const drawn = ['Scene', link('hvS9a7jkBOc2YJKrBk2je')];
+	assert.deepEqual(diffLines(templates, drawn, ['Scene', link('Wq0e_4nZ8sYv-LpK3oTcR')]).changed, []);
+	const fixed = ['Scene', link('V1StGXR8_Z5jdHi6B-myT')];
+	assert.deepEqual(diffLines(templates, fixed, fixed).changed, [{ expected: link('oMO3Et8805cVWIQlko87V'), actual: link('V1StGXR8_Z5jdHi6B-myT') }]);
+	assert.deepEqual(diffLines(templates, fixed).changed, [], 'without a second port load only the shape is compared');
+	const fields = fieldTemplates({ id: 'oMO3Et8805cVWIQlko87V' }, { id: '9x_TQ-k2LmPa0Rv7bYw3Z' }, { id: 'oMO3Et8805cVWIQlko87V' });
+	assert.deepEqual(diffFields(fields, { id: 'hvS9a7jkBOc2YJKrBk2je' }, { id: 'Wq0e_4nZ8sYv-LpK3oTcR' }), []);
+	assert.deepEqual(diffFields(fields, { id: 'V1StGXR8_Z5jdHi6B-myT' }, { id: 'V1StGXR8_Z5jdHi6B-myT' }), [{ key: 'id', expected: 'oMO3Et8805cVWIQlko87V', actual: 'V1StGXR8_Z5jdHi6B-myT' }]);
+	assert.deepEqual(diffFields(fields, {}, {}), [{ key: 'id', expected: 'oMO3Et8805cVWIQlko87V', actual: undefined }]);
+});
+
+test('pixels and styles count as noise only on loads with the shared seed, and every load where none had the drawn seed', () => {
+	type Load = { readonly id: number; readonly drawnSeed?: true };
+	const first: Load = { id: 1 }, drawn: Load = { id: 2, drawnSeed: true }, third: Load = { id: 3 }, second: Load = { id: 2 };
+	assert.deepEqual(pixelNoiseLoads([first, drawn, third]), [third]);
+	// A drawn load alone matched the first, so it is kept.
+	assert.deepEqual(pixelNoiseLoads([first, drawn]), [drawn]);
+	// The original's dataset: three loads produced with the shared seed.
+	assert.deepEqual(pixelNoiseLoads([first, second, third]), [second, third]);
+	assert.deepEqual(pixelNoiseLoads([first]), []);
 });

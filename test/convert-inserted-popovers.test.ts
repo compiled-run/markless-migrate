@@ -1,7 +1,8 @@
 // A drawing editor's page: choosing a tool inserts its properties panel. The panel's Ends picker opens its popover inside
 // the panel itself, where only rules scoped to the editor style it; its Colour picker's popover is portaled into the
 // editor, and choosing a palette colour there swaps the popover's "no shades" placeholder for a row of shades and adds a
-// Fill row to the panel, as the panel's own Red swatch does.
+// Fill row to the panel, as the panel's own Red swatch does. The Ends popover's library puts a pair of focus guards at the
+// body's edges while it is open, as Radix's useFocusGuards does.
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
@@ -24,8 +25,15 @@ const panels = {
 };
 const tools = [...document.querySelectorAll('.tools button')];
 const props = document.querySelector('.props');
+const guard = () => {
+	const span = document.createElement('span');
+	span.setAttribute('data-radix-focus-guard', '');
+	span.tabIndex = 0;
+	span.style.cssText = 'outline: none; opacity: 0; position: fixed; pointer-events: none;';
+	return span;
+};
 const closeAll = () => {
-	for (const el of document.querySelectorAll('.pop, .ends-pop')) el.remove();
+	for (const el of document.querySelectorAll('.pop, .ends-pop, [data-radix-focus-guard]')) el.remove();
 	for (const t of document.querySelectorAll('[aria-haspopup="dialog"]')) {
 		t.setAttribute('aria-expanded', 'false');
 		t.setAttribute('data-state', 'closed');
@@ -44,6 +52,8 @@ for (const t of tools) t.addEventListener('click', () => {
 	props.querySelector('.red')?.addEventListener('click', fill);
 	props.querySelector('.ends-trigger')?.addEventListener('click', (event) => toggle(event.currentTarget, () => {
 		props.querySelector('.ends').insertAdjacentHTML('beforeend', '<div class="ends-pop" style="position: fixed; left: 0; top: 0"><div role="dialog" id="ends-1" data-state="open"><span class="ends-art"></span><button type="button">Arrow</button><button type="button">Dot</button></div></div>');
+		document.body.prepend(guard());
+		document.body.append(guard());
 	}));
 	props.querySelector('.picker')?.addEventListener('click', (event) => toggle(event.currentTarget, () => {
 		document.querySelector('.editor').insertAdjacentHTML('beforeend', '<div class="pop"><div role="dialog" id="pop-1" data-state="open"><button type="button" class="swatch">Blue</button><div class="shades"><span class="no-shades">No shades</span></div></div></div>');
@@ -109,6 +119,21 @@ test('a popover that mounted inside the panel a tool inserted is written in plac
 	assert.ok(!layers.some((l) => l.includes('>Arrow<')), 'no body layer holds it');
 	assert.ok(!page.includes('data-mm-ancestor') && !layers.some((l) => l.includes('data-mm-ancestor')), 'no copies of the elements it mounted under');
 	assert.equal(page.split('>Arrow<').length, 2, 'the popover is written once');
+});
+
+test("the focus guards a popover's library put at the body's edges are written at the page's own edges, hidden, once, named with the layer whose opening shows them", () => {
+	const key = /class="ends-trigger"[^>]*data-mm-key="(mm-in-\w+)"/.exec(boxPanel())?.[1];
+	assert.ok(key, page);
+	const guards = [...page.matchAll(/<span [^>]*data-mm-guards-for="([^"]+)"[^>]*><\/span>/g)];
+	assert.equal(guards.length, 2, page);
+	for (const g of guards) {
+		assert.ok(g[1]!.split(' ').includes(key), g[0]);
+		assert.match(g[0], / hidden[ =>]/, g[0]);
+		assert.doesNotMatch(g[0], /data-radix-focus-guard/, "without Radix's own mark, which the Dialog port's engine moves and removes");
+	}
+	const [first, last] = [page.indexOf(guards[0]![0]), page.lastIndexOf(guards[1]![0])];
+	assert.ok(first > page.indexOf('<main class="editor') && first < page.indexOf('<div class="tools">'), "one first in the page's own markup");
+	assert.ok(last > page.indexOf('<div class="props">') && last < page.indexOf('</main>'), "one after the page's own markup");
 });
 
 test("an open layer written in place sits in the panel's own region, which the page has once", { timeout: 60_000 }, async () => {

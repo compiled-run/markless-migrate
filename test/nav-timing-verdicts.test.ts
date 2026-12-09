@@ -147,3 +147,12 @@ test('the mark names come from the installed router\'s PREFETCH_MARKS; a router 
 	assert.match(navTimingLines(timing([cell(runs(seeded(2), 120), runs(seeded(3), 120))])).join('\n'), /names no prefetch marks/);
 	assert.doesNotMatch(navTimingLines({ ...timing([cell(runs(seeded(2), 120), runs(seeded(3), 120))]), marks: ['a'] }).join('\n'), /names no prefetch marks/);
 });
+
+test('a cell the deadline stopped before its steps were chosen leaves the route not checked, naming the deadline', () => {
+	const late = cell([], [], { steps: [], unavailable: 'ran out of time', notChecked: "the route's navigation timing passed its 0 min deadline before this cell" });
+	const t = timing([late], 1);
+	assert.deepEqual(navRows(t).map((r) => [r.kind, r.verdict]), [['first', 'not checked'], ['revisit', 'not checked']]);
+	assert.match(navTimingUnmeasured(t)!, /deadline/);
+	// A cell with no shared navigation is not a row: nothing could be timed there on either side.
+	assert.deepEqual(navRows(timing([cell([], [], { steps: [], unavailable: 'no shared navigation with two links to follow on this page at this width' })], 1)), []);
+});

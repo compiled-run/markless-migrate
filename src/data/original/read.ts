@@ -1,15 +1,21 @@
 // The original's rows put back into the shapes a check's old half has, so the judges read a stored original as a live one.
+import { PNG } from 'pngjs';
 import type { StoredAnswer } from '../../check/browser.ts';
+import type { OldHalf, ParityOriginal, ParitySettings } from '../../check/control-parity.ts';
+import type { Motion, Use } from '../../check/control-parity-compare.ts';
 import type { ElementCoverage, Exploration, Journey, RecordedJourney, Run } from '../../check/journeys.ts';
 import type { ForcedStatesRow } from '../../check/states-compare.ts';
+import type { MenusOld, StoredMenus } from '../../check/menus.ts';
 import type { OldShortcuts } from '../../check/shortcuts.ts';
+import type { OldTaps, StoredTaps } from '../../check/touch.ts';
 import type { StyleSource } from '../../check/stylesheet.ts';
 import type { RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, SAMPLES, shortcutsKey, statesKey, type ReplayMode } from './dataset.ts';
-import type { RouteRow } from './produce.ts';
-import { readLock } from './lock-file.ts';
-import { Dataset, DatasetError } from './store.ts';
+import { keys, menusKey, parityKey, probesKey, SAMPLES, shortcutsKey, statesKey, touchKey, type ReplayMode, type Table } from './dataset.ts';
+import type { ParityStored, RouteRow } from './produce.ts';
+import { readLock, type Lock } from './lock-file.ts';
+import { Dataset, DatasetError, MissingRow } from './store.ts';
+import { sequenceId, type OldScan, type OldSequence, type StoredProbes } from '../../check/probes.ts';
 
 export interface OriginalLoads {
 	readonly olds: readonly RouteCapture[];
@@ -95,26 +101,103 @@ export function originalStates(dataset: Dataset, route: string, viewport: string
 	return row;
 }
 
+/**
+ * The old half of the route's probes on `viewport`, asked what this check asks of them (probes.ts probesAsked). None when the
+ * dataset does not hold the route's probes (a recording made before them, or of another version), holds none asked that, or
+ * the old site could not be probed then: the check probes it live.
+ */
+export function originalProbes(dataset: Dataset, route: string, viewport: string, asked: unknown): StoredProbes | undefined {
+	if (!dataset.holds('probes', route)) return undefined;
+	const rows = new Map(dataset.rows<OldScan | OldSequence | { readonly failed: string }>('probes', route).map((r) => [r.key, r.value]));
+	const scan = rows.get(probesKey(route, viewport, asked));
+	if (!scan || 'failed' in scan || !('found' in scan)) return undefined;
+	return {
+		scan,
+		sequence: (control, sequence) => {
+			const key = probesKey(route, viewport, asked, sequenceId(control, sequence));
+			const runs = rows.get(key);
+			if (!runs || !('old' in runs)) throw new MissingRow(dataset.manifest.originalId, 'probes', route, key);
+			return runs;
+		},
+	};
+}
+
+/** OLD's first taps of each control a phone tapped on the route; a control or phone the dataset lacks is tapped live, and every one where the route's table is not held. */
+export function originalTouch(dataset: Dataset, route: string): StoredTaps | undefined {
+	if (!dataset.holds('touch', route)) return undefined;
+	const rows = new Map(dataset.rows<OldTaps>('touch', route).map((r) => [r.key, r.value]));
+	return (profile, targets) => rows.get(touchKey(route, profile, targets));
+}
+
+/** OLD's half of the route's menus at each viewport; a viewport the dataset lacks is observed live, and every one where the route's table is not held. */
+export function originalMenus(dataset: Dataset, route: string): StoredMenus | undefined {
+	if (!dataset.holds('menus', route)) return undefined;
+	const rows = new Map(dataset.rows<MenusOld>('menus', route).map((r) => [r.key, r.value]));
+	return (viewport) => rows.get(menusKey(route, viewport));
+}
+
 /** The old half of the route's shortcuts on `viewport`; none when the dataset was produced without them (they are observed live). */
 export function originalShortcuts(dataset: Dataset, route: string, viewport: string): OldShortcuts | undefined {
 	return dataset.holds('shortcuts', route) ? dataset.row<OldShortcuts>('shortcuts', route, shortcutsKey(route, viewport)) : undefined;
 }
 
-/** The tables a check reads of the original besides the shortcuts; a route's table the dataset does not hold is observed live. */
+// Settings as compared: the same fields and values, whichever order a producer or a check wrote their keys in.
+const canonical = (value: unknown): string => JSON.stringify(value, (_key, v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v));
+
+const unpackMotion = (m: Motion) => ({ ...m, frames: (m.frames as unknown as Buffer[]).map((f) => PNG.sync.read(f)) });
+const unpackUse = (u: Use): Use => ({ ...u, ...(u.motion ? { motion: unpackMotion(u.motion) } : {}), ...(u.close?.motion ? { close: { ...u.close, motion: unpackMotion(u.close.motion) } } : {}) });
+
+/**
+ * The original's half of control parity on a route, for a check whose stage runs with `settings` on old pages holding
+ * `skipTimers`. None, so the stage is observed live as without a dataset, where the dataset does not hold the table for the
+ * route (a recording made before it, or of another version), could not observe the stage on the route, or observed it under
+ * other settings or loops. A use of an engine the producer did not run (WebKit, when it was produced without it) is observed
+ * live; any other use the row lacks is an error.
+ */
+export function originalParity(dataset: Dataset, route: string, settings: ParitySettings, skipTimers: readonly string[]): OldHalf | undefined {
+	if (!dataset.holds('control_parity', route)) return undefined;
+	const row = dataset.row<ParityStored>('control_parity', route, parityKey(route, settings.viewport.name));
+	if ('failed' in row || canonical(row.settings) !== canonical(settings) || canonical(row.skipTimers) !== canonical([...skipTimers].sort())) return undefined;
+	return recordedHalf(route, row);
+}
+
+function recordedHalf(route: string, row: ParityOriginal): OldHalf {
+	return {
+		read: async (width, sample) => {
+			const read = row.reads.find((r) => r.width === width);
+			if (!read) throw new DatasetError(`the original's control parity on ${route} holds no read at ${width} px`);
+			return sample ? read.b : read.a;
+		},
+		use: async (key, engine, observe) => {
+			if (!row.engines.includes(engine)) return observe();
+			const use = row.uses[key];
+			if (!use) throw new DatasetError(`the original's control parity on ${route} holds no use ${JSON.stringify(key.split('\u0000').join(' | '))}`);
+			return unpackUse(use);
+		},
+	};
+}
+
+/** The tables a check reads of the original besides the probes, control parity, touch, menus and shortcuts; a route's table the dataset does not hold is observed live. */
 export const CHECK_READS = ['routes', 'responses', 'loads', 'controls', 'journeys', 'replays', 'forced_states'] as const;
+
+/** Every table a check reads of the original: CHECK_READS and the ones it reads only where the dataset holds them. */
+export const CHECK_READS_ANY: readonly Table[] = [...CHECK_READS, 'probes', 'control_parity', 'touch', 'menus', 'shortcuts'];
 
 /**
  * The tables a check reads of a route that the dataset does not hold for it at datasets.lock's versions (each observed live), and
  * `owners` when its journeys were explored under other layout owners than the check's: what a later production records.
  */
 export function datasetGaps(dataset: Dataset, route: string, owners: string): string[] {
-	const gaps: string[] = [...CHECK_READS, 'shortcuts' as const].filter((t) => !dataset.holds(t, route));
+	const gaps: string[] = CHECK_READS_ANY.filter((t) => !dataset.holds(t, route));
 	const recorded = dataset.holds('journeys', route) ? dataset.owners(route) : undefined;
 	if (recorded !== undefined && recorded !== owners) gaps.push('owners');
 	return gaps;
 }
 
-/** Opens the dataset a check names at datasets.lock's versions: a table it holds of another version is never read, and observed live. */
-export async function openOriginal(dir: string): Promise<Dataset> {
-	return Dataset.open(dir, { versions: (await readLock()).producers, tables: [] });
+/**
+ * Opens the dataset a check names at `lock`'s versions (datasets.lock when none is given): a table it holds of another version is
+ * never read, and observed live.
+ */
+export async function openOriginal(dir: string, lock?: Lock): Promise<Dataset> {
+	return Dataset.open(dir, { versions: (lock ?? (await readLock())).producers, tables: [] });
 }
