@@ -3,12 +3,22 @@ name: Datasets
 # datasets.lock against the producers of the original's dataset (design §3.2, §8). A producer whose code moved is reported;
 # a pull request that changes the lock must match the code, and one that records a new digest without bumping the version
 # must show, by a canary re-production at base and at head, that the rows did not change.
+# Dispatched by hand, the canary compares the producers of two commits (`gh workflow run datasets.yml -f base=<sha> -f head=<sha>`):
+# both are produced with this ref's canary script, and the verdict is the canary's alone, each table told alike or not.
 on:
   pull_request:
     paths:
       - src/**
       - datasets.lock
       - scripts/datasets-*.ts
+  workflow_dispatch:
+    inputs:
+      base:
+        description: The commit whose producers are the base side
+        required: true
+      head:
+        description: The commit whose producers are the head side
+        required: true
 
 permissions:
   contents: read
@@ -29,8 +39,14 @@ jobs:
       - id: lint
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
+          DISPATCHED: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           set -uo pipefail
+          if [ "$DISPATCHED" = true ]; then
+            echo "canary=true" >> "$GITHUB_OUTPUT"
+            echo "runs=$(node scripts/datasets-canary.ts runs)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           git show "$BASE:datasets.lock" > "$RUNNER_TEMP/base.lock" 2>/dev/null || cp datasets.lock "$RUNNER_TEMP/base.lock"
           status=0
           node scripts/datasets-lint.ts > "$RUNNER_TEMP/lint.txt" 2>&1 || status=$?
@@ -69,7 +85,8 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Produce at ${{ matrix.side }}, run ${{ matrix.run }}, shard ${{ matrix.shard }} of ${{ matrix.shards }}
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
+          HEAD: ${{ inputs.head }}
           SIDE: ${{ matrix.side }}
           RUN: ${{ matrix.run }}
           SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
@@ -77,11 +94,13 @@ jobs:
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/$OUT"
-          if [ "$SIDE" = base ]; then
-            git worktree add "$RUNNER_TEMP/base" "$BASE"
-            (cd "$RUNNER_TEMP/base" && pnpm install --frozen-lockfile)
-            cp scripts/datasets-canary.ts "$RUNNER_TEMP/base/scripts/"
-            (cd "$RUNNER_TEMP/base" && node scripts/datasets-canary.ts produce "$out" --shard "$SHARD")
+          # A side other than this checkout is produced in a worktree of its commit, with this checkout's canary script.
+          if [ "$SIDE" = base ] || [ -n "$HEAD" ]; then
+            at=$([ "$SIDE" = base ] && echo "$BASE" || echo "$HEAD")
+            git worktree add "$RUNNER_TEMP/side" "$at"
+            (cd "$RUNNER_TEMP/side" && pnpm install --frozen-lockfile)
+            cp scripts/datasets-canary.ts "$RUNNER_TEMP/side/scripts/"
+            (cd "$RUNNER_TEMP/side" && node scripts/datasets-canary.ts produce "$out" --shard "$SHARD")
           else
             node scripts/datasets-canary.ts produce "$out" --shard "$SHARD"
           fi
@@ -110,8 +129,11 @@ jobs:
       - name: Canary at base and at head
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
+          DISPATCHED: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           set -euo pipefail
+          # Dispatched, the canary's own verdict: each table alike or not, and red where a side's two runs differ.
+          if [ "$DISPATCHED" = true ]; then exec node scripts/datasets-canary.ts diff --root "$RUNNER_TEMP" --out "$RUNNER_TEMP/canary.json"; fi
           git show "$BASE:datasets.lock" > "$RUNNER_TEMP/base.lock" 2>/dev/null || cp datasets.lock "$RUNNER_TEMP/base.lock"
           node scripts/datasets-canary.ts diff --root "$RUNNER_TEMP" --out "$RUNNER_TEMP/canary.json" || true
           node scripts/datasets-lint.ts --base "$RUNNER_TEMP/base.lock" --canary "$RUNNER_TEMP/canary.json"

@@ -451,10 +451,10 @@ test('the canary is four productions, each dealt over jobs by its routes, and it
 	const root = await mkdtemp(join(tmpdir(), 'mm-canary-'));
 	const routes = ['/', '/docs', '/blog', '/blocks'];
 	// What each job's `produce --shard k/n` leaves: its part of the production, every n-th route from the k-th, not committed.
-	const shardOf = async (k: number, route: (r: string) => string = (r) => r) => {
+	const shardOf = async (k: number, route: (r: string) => string = (r) => r, at?: ProducerVersions) => {
 		const dir = await mkdtemp(join(tmpdir(), 'mm-canary-shard-'));
 		const all = routes.map(route);
-		const writer = new DatasetWriter(dir, { site: 'canary', originalId: ORIGINAL, conditions, versions: await versions(), routes: all, runner: 'canary', shard: `${k}-of-${CANARY_SHARDS}` });
+		const writer = new DatasetWriter(dir, { site: 'canary', originalId: ORIGINAL, conditions, versions: at ?? (await versions()), routes: all, runner: 'canary', shard: `${k}-of-${CANARY_SHARDS}` });
 		// The site's layout survey, which every shard makes and the first writes.
 		if (k === 0) for (const r of all) await writer.add('layout_survey', keys.route(r), undefined, { route: r, layout: ['header|link|Docs|0'], own: 1 });
 		for (const r of all.filter((_, i) => i % CANARY_SHARDS === k)) await writeObserved(writer, r, observation(r));
@@ -468,6 +468,17 @@ test('the canary is four productions, each dealt over jobs by its routes, and it
 		const result = JSON.parse(alike.stdout) as ReturnType<typeof canary>;
 		assert.ok(Object.values(result.tables).every((t) => t.same));
 		assert.equal(result.tables.layout_survey?.summary, 'alike', 'the layout survey is compared too');
+		// A dispatched canary of two commits a version raise lies between: each production is read at the versions it was made
+		// at, so the same rows are alike, not read as gone on the side whose lock names another version.
+		const v = await versions();
+		const raised = { ...v, served: { ...v.served, version: v.served.version + 1 } };
+		for (const j of jobs.filter((x) => x.side === 'head')) {
+			await rm(join(root, canaryJobDir(j)), { recursive: true });
+			await cp(await shardOf(j.shard, undefined, raised), join(root, canaryJobDir(j)), { recursive: true });
+		}
+		const across = node('diff', '--root', root);
+		assert.equal(across.status, 0, across.stderr);
+		assert.equal((JSON.parse(across.stdout) as ReturnType<typeof canary>).tables.served?.summary, 'alike');
 		// Seeded: a shard of the last production missing; a diff that did not put every shard together would pass.
 		const last = join(root, canaryJobDir(jobs.at(-1)!));
 		await rm(last, { recursive: true });

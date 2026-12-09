@@ -27,10 +27,10 @@ import { originalConditions, writesAllowed } from '../src/check/run.ts';
 import { VIEWPORTS } from '../src/check/types.ts';
 // A namespace: this script runs in the base checkout too, whose canary module may predate CANARY_RUNS (only diff and runs read it, at head).
 import * as canaryModule from '../src/data/original/canary.ts';
-import { keys, ownersDigest, SITE_TABLES, TABLES, type Table } from '../src/data/original/dataset.ts';
+import { keys, ownersDigest, SITE_TABLES, TABLES, type Manifest, type Table } from '../src/data/original/dataset.ts';
 import { readLock } from '../src/data/original/lock.ts';
 import * as produce from '../src/data/original/produce.ts';
-import { commitDataset, Dataset, DatasetWriter, mergeParts } from '../src/data/original/store.ts';
+import { commitDataset, Dataset, DatasetWriter, mergeParts, type ProducerVersions } from '../src/data/original/store.ts';
 import { isSwitched } from '../src/switch/state.ts';
 import { ORIGINAL } from '../test/corpus/site.ts';
 
@@ -94,8 +94,14 @@ if (command === 'produce') {
 			)
 		: positionals;
 	if (dirs.length !== 4) throw new Error('diff <base run 1> <base run 2> <head run 1> <head run 2> | diff --root <dir>');
+	// Each production is read at the producer versions it was made at: the two sides' locks may name others (a dispatched canary
+	// of two commits a version raise lies between), and a table read at another version than its own would read as no rows.
 	const lock = await readLock();
-	const [b0, b1, h0, h1] = await Promise.all(dirs.map((dir) => Dataset.open(resolve(dir), { versions: lock.producers, tables: [] })));
+	const own = (dir: string) => {
+		const tables = (JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as Manifest).tables;
+		return Object.fromEntries(TABLES.map((t) => [t, tables[t] ? { version: tables[t].producerVersion, closure: tables[t].closure } : lock.producers[t]])) as ProducerVersions;
+	};
+	const [b0, b1, h0, h1] = await Promise.all(dirs.map((dir) => Dataset.open(resolve(dir), { versions: own(resolve(dir)), tables: [] })));
 	const routes = b0!.manifest.routes;
 	if ([b1, h0, h1].some((d) => JSON.stringify(d!.manifest.routes) !== JSON.stringify(routes))) throw new Error('the four canaries hold other routes');
 	const datasets = { base: [b0!, b1!], head: [h0!, h1!] };
