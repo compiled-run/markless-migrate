@@ -16,6 +16,7 @@ import { createReadStream, createWriteStream, existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
 import { createInterface } from 'node:readline';
+import { CONTINUES, latestParts } from '../src/check/continuation.ts';
 import { ENGINE_NAMES, ENGINES, foldEngine, type Engine, type EnginePass } from '../src/check/engines.ts';
 import { shareLayoutLater } from '../src/check/report-judge.ts';
 import { routeState } from '../src/check/route-state.ts';
@@ -39,6 +40,7 @@ interface ReportRoute {
 	readonly notPorted?: unknown;
 	readonly failures?: readonly { readonly dimension: string; readonly check: string; readonly accepted?: unknown }[];
 	readonly reused?: { readonly checkedAt: string };
+	readonly continued?: { readonly parts: readonly { readonly seconds: number }[] };
 	readonly enginePasses?: readonly EnginePass[];
 }
 
@@ -304,10 +306,41 @@ type Timed = ReportRoute & { readonly timing?: { readonly ms: number; readonly s
 
 /** How long a route took: its timing, or for a route stopped at its deadline, the deadline (it took at least that). */
 function tookMs(r: Timed): number | undefined {
+	// A route checked in parts took all of them.
+	if (r.continued) return r.continued.parts.reduce((n, p) => n + p.seconds, 0) * 1000;
 	if (r.timing) return r.timing.ms;
 	const said = [r.infrastructure?.message, ...(r.failures ?? []).filter((f) => f.check === 'the check of this route').map((f) => (f as { actual?: string }).actual)];
 	const s = said.map((m) => /timed out after (\d+) s/.exec(m ?? '')?.[1]).find(Boolean);
 	return s ? Number(s) * 1000 : undefined;
+}
+
+/**
+ * The first of a continued route's own shard numbers: in continue round r (from 1), the k-th route still continuing runs as
+ * shard CONTINUED_SHARD + (r - 1) * CONTINUE_ROUND + k, so a round reads only the verdicts of the round before it.
+ */
+export const CONTINUED_SHARD = 2000;
+export const CONTINUE_ROUND = 100;
+/** The shards whose verdicts continue round `round` reads: the check's own shards for round 1, else the round before's. */
+export const roundReads = (round: number, shard: number): boolean => (round === 1 ? shard < CONTINUED_SHARD : shard > CONTINUED_SHARD + (round - 2) * CONTINUE_ROUND && shard <= CONTINUED_SHARD + (round - 1) * CONTINUE_ROUND);
+
+/** A route a shard stopped at its limit, continued in a later shard of the same run: that shard's number, and the shard it came from. */
+export interface ContinuedRoute {
+	readonly shard: number;
+	readonly route: string;
+	readonly from: number;
+}
+
+/** The routes the shards' verdicts (check-verdicts-<n>/verdicts.json under `dir`) report as continuing, each given a later shard of its own. */
+export async function continuedRoutes(dir: string, round = 1): Promise<ContinuedRoute[]> {
+	const found: { route: string; from: number }[] = [];
+	for (const name of (await readdir(dir)).sort()) {
+		const from = /check-verdicts-(\d+)$/.exec(name)?.[1];
+		const file = join(dir, name, 'verdicts.json');
+		if (!from || !existsSync(file) || !roundReads(round, Number(from))) continue;
+		const { routes } = JSON.parse(await readFile(file, 'utf8')) as { routes: ReportRoute[] };
+		for (const r of routes) if (r.infrastructure?.cause === CONTINUES && !found.some((f) => f.route === r.route)) found.push({ route: r.route, from: Number(from) });
+	}
+	return found.sort((a, b) => a.from - b.from || (a.route < b.route ? -1 : 1)).map((f, k) => ({ shard: CONTINUED_SHARD + (round - 1) * CONTINUE_ROUND + k + 1, ...f }));
 }
 
 /** The first of a sliced route's own shard numbers: the joining part of the k-th sliced route reports as shard SLICED_SHARD + k. */
@@ -650,6 +683,9 @@ export async function joinKept(from: string, to: string): Promise<number> {
 	await mkdir(to, { recursive: true });
 	const newest = new Map<string, { path: string; at: number }>();
 	const pulled: Record<string, Record<string, number>> = {};
+	// A route's server answers, kept beside its rows: two parts of one run (a shard that stopped the route at its limit and the
+	// later shard that continued it) each wrote the answers their rows read, and the rows of both are kept, so both lists are.
+	const answers = new Map<string, Record<string, string>>();
 	for (const entry of await readdir(from, { recursive: true, withFileTypes: true })) {
 		if (!entry.isFile()) continue;
 		const path = join(entry.parentPath, entry.name);
@@ -660,12 +696,15 @@ export async function joinKept(from: string, to: string): Promise<number> {
 			continue;
 		}
 		const mtime = (await stat(path)).mtimeMs;
+		if (entry.name.startsWith('answers-') && entry.name.endsWith('.json')) answers.set(at[1]!, { ...answers.get(at[1]!), ...(JSON.parse(await readFile(path, 'utf8')) as Record<string, string>) });
 		if ((newest.get(at[1]!)?.at ?? -Infinity) < mtime) newest.set(at[1]!, { path, at: mtime });
 	}
 	for (const [rel, { path, at }] of newest) {
 		const dest = join(to, rel);
 		await mkdir(dirname(dest), { recursive: true });
-		await copyFile(path, dest);
+		const joined = answers.get(rel);
+		if (joined) await writeFile(dest, JSON.stringify(Object.fromEntries(Object.entries(joined).sort(([x], [y]) => (x < y ? -1 : 1)))));
+		else await copyFile(path, dest);
 		await utimes(dest, new Date(at), new Date(at));
 	}
 	await writeFile(join(to, '.pulled.json'), JSON.stringify(pulled));
@@ -756,6 +795,26 @@ async function main(): Promise<void> {
 		console.log(`${routes.length} routes with a result, ${stopped.length} without`);
 		return;
 	}
+	if (command === 'continuing' && a) {
+		// continuing <.migrate dir>: how many of the check's routes stopped at their limit with work kept, for a later part to continue.
+		console.log((await shardRoutes(a)).filter((r) => r.infrastructure?.cause === CONTINUES).length);
+		return;
+	}
+	if (command === 'continue-plan' && a && b) {
+		// continue-plan <dir of check-verdicts-<n> artifacts> <out dir> [--round <r>]: each route a shard stopped at its limit with
+		// work kept (round 1: the check's shards; round r: round r - 1's), as a shard file of its own (shard-<n>.json), the list
+		// (continued.json), and the matrix of later shards that continue them.
+		const at = process.argv.indexOf('--round');
+		const round = at > 0 ? Number(process.argv[at + 1]) : 1;
+		if (!(Number.isInteger(round) && round >= 1)) throw new Error(`continue-plan: --round takes a round from 1, got ${process.argv[at + 1]}`);
+		const continued = await continuedRoutes(a, round);
+		await mkdir(b, { recursive: true });
+		for (const r of continued) await writeFile(join(b, `shard-${r.shard}.json`), `${JSON.stringify({ routes: [r.route], endpoints: [], redirects: [], unchecked: [] })}\n`);
+		await writeFile(join(b, 'continued.json'), `${JSON.stringify(continued)}\n`);
+		for (const r of continued) console.error(`${r.route}: stopped at its limit in shard ${r.from}, continues in shard ${r.shard}`);
+		console.log(JSON.stringify(continued.map((r) => ({ shard: r.shard, from: r.from }))));
+		return;
+	}
 	if (command === 'survey-join' && a && b && c) {
 		const { joinSurveys, parseLayoutSurvey } = await import('../src/check/layout-survey.ts');
 		const files = process.argv.slice(5);
@@ -784,6 +843,8 @@ async function main(): Promise<void> {
 			const shard = /(?:^|[\/-])check-(\d+)\//.exec(path)?.[1];
 			if (shard) reported.set(Number(shard), new Set([...(reported.get(Number(shard)) ?? []), ...got.map((r) => r.route)]));
 		}
+		// A route a later shard continued has that shard's result, the one with a verdict, in place of the part that stopped.
+		routes.splice(0, routes.length, ...latestParts(routes));
 		if (c && !c.startsWith('--')) {
 			const shards = new Map<number, Targets>();
 			for (const name of await readdir(c)) {

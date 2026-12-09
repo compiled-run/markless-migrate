@@ -293,6 +293,8 @@ export interface RouteResult {
 	readonly controlParity?: { readonly tried: number; readonly leftOut: number; readonly ms: number };
 	/** How long the route's check took, and each of its steps: what the next run packs its shards by. */
 	readonly timing?: { readonly ms: number; readonly steps: readonly { readonly name: string; readonly ms: number }[] };
+	/** A route checked in more than one part of a run (`--continue-dir`, continuation.ts): each part's seconds and what it kept, and the stages split by their own units of work. */
+	readonly continued?: { readonly parts: readonly { readonly seconds: number; readonly rows: number; readonly units: number; readonly ended: 'verdict' | 'limit' }[]; readonly split: readonly string[] };
 	/** How soon each control the journeys exercised answers its first use, and each internal link shows the next page, old and new, at desktop speed and on a throttled phone. */
 	readonly responsiveness?: Responsiveness;
 	/** The template group the route was put in (by URL pattern, page structure and the kinds of control it renders); visual, responsiveness and motion were checked on its representative. */
@@ -388,7 +390,7 @@ export interface Blocked {
 	readonly message: string;
 }
 
-export type InfrastructureCause = 'dns' | 'connect' | 'timeout' | 'check timeout' | 'incomplete' | 'old page broken' | 'not measured' | 'not in the original dataset';
+export type InfrastructureCause = 'dns' | 'connect' | 'timeout' | 'check timeout' | 'check continues' | 'incomplete' | 'old page broken' | 'not measured' | 'not in the original dataset';
 
 export interface Infrastructure {
 	readonly side?: 'old' | 'new';

@@ -104,6 +104,7 @@ export const CHECK_OPTIONS = {
 	slices: { type: 'string' },
 	'slice-dir': { type: 'string' },
 	slice: { type: 'string' },
+	'continue-dir': { type: 'string' },
 	...TIMING_FLAGS,
 } as const;
 
@@ -113,7 +114,7 @@ export const CHECK_OPTIONS = {
  * is the old side observed (the dataset canary proves it), and only some shards of a run hold a dataset; and
  * `layout-survey`, which the run works out from the original and `site-targets`, both keyed. `psi-key` is a credential.
  */
-export const UNKEYED: ReadonlySet<string> = new Set(['observations', 'original', 'route', 'json', 'open', 'all', 'allow-unchecked', 'changed', 'reuse', 'closures', 'audit-seed', 'concurrency', 'timeout', 'resume', 'targets', 'write-targets', 'layout-survey', 'write-layout-survey', 'slices', 'slice-dir', 'slice', 'psi-key', 'slow-network-concurrency']);
+export const UNKEYED: ReadonlySet<string> = new Set(['observations', 'original', 'route', 'json', 'open', 'all', 'allow-unchecked', 'changed', 'reuse', 'closures', 'audit-seed', 'concurrency', 'timeout', 'resume', 'targets', 'write-targets', 'layout-survey', 'write-layout-survey', 'slices', 'slice-dir', 'slice', 'continue-dir', 'psi-key', 'slow-network-concurrency']);
 
 // Flags that name a file whose content is what counts, not where it is.
 const BY_CONTENT: ReadonlySet<string> = new Set(['site-targets']);
