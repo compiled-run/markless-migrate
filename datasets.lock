@@ -42,15 +42,15 @@
 			"closure": "7RMR8cCttzU5Q3kJx19JiC"
 		},
 		"control_parity": {
-			"version": 2,
+			"version": 3,
 			"closure": "k-s3pW8S6DiocaTTOpvopI"
 		},
 		"probes": {
-			"version": 2,
+			"version": 3,
 			"closure": "BE2nnDxARe7yuQsZjlTzpM"
 		},
 		"touch": {
-			"version": 2,
+			"version": 3,
 			"closure": "1OUJzErJzg7zmxJ0aEW4X3"
 		},
 		"menus": {
