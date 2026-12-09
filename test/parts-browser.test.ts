@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
 import ts from 'typescript';
 import { atRest } from '../src/convert/at-rest.ts';
-import { chartModel, spare, spareCounts } from '../src/convert/charts.ts';
+import { chartModel, MOTION_CSS, spare, spareCounts } from '../src/convert/charts.ts';
 import { body as bodyOf, outer, parseDocument, walk } from '../src/convert/dom.ts';
 import { earlyThemeScript } from '../parts/next-themes.ts';
 import { registryModule } from '../src/convert/parts.ts';
@@ -3044,6 +3044,24 @@ test('recharts: on a page narrower than where the old card started otherwise, th
 		assert.equal(seen.moved, false, 'its entry animation plays for the chosen drawing');
 		await page.close();
 	}
+});
+
+test('recharts: turning reduced motion off on a page already shown does not play a shown chart\'s entry again; a chart shown later still plays it', async () => {
+	const chart = (id: string, style: string) => `<div id="${id}" class="recharts-wrapper" style="position:relative;width:200px;height:100px;${style}" data-mm-chart="1"><svg class="recharts-surface" width="200" height="100" style="display:block" data-mm-facts='{"w":200,"h":100,"v":[0,0,200,100],"m":"x","g":[],"p":[]}'><g class="recharts-layer recharts-area"><path class="recharts-curve recharts-area-area" d="M0,50L200,50L200,100L0,100Z"></path></g></svg></div>`;
+	const page = await open(`${chart('shown', '')}${chart('later', 'display:none')}`, ['recharts'], undefined, `<style>${MOTION_CSS}</style>`);
+	// The visitor asked for reduced motion: the charts are drawn whole, nothing runs.
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.evaluate(() => (window as unknown as { mountParts: (a: string) => void }).mountParts('data-mm-chart'));
+	await page.waitForTimeout(50);
+	const running = () => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').map((a) => (a.effect as KeyframeEffect).target!.closest('[data-mm-chart]')!.id));
+	assert.deepEqual(await running(), [], 'under reduced motion no entry runs');
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await page.waitForTimeout(50);
+	assert.deepEqual(await running(), [], 'recharts mounted the shown chart with its animation done: allowing motion later does not wipe it in again');
+	await page.evaluate(() => (document.getElementById('later') as HTMLElement).style.display = 'block');
+	await page.waitForTimeout(50);
+	assert.deepEqual(await running(), ['later'], 'a chart not shown when motion was allowed mounts later and plays its entry');
+	await page.close();
 });
 
 test('recharts: a pie at another size is drawn as recharts draws it there: its centre, its percent radius and its fixed inner radius, its centre text', async () => {

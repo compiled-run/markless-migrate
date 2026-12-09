@@ -207,8 +207,23 @@ export function pointerover(target: Element, event: PointerEvent): boolean {
 	return false;
 }
 
+// recharts plays a chart's entry animation once, as the chart mounts. Motion allowed again later (prefers-reduced-motion
+// turned off) re-renders a chart already on screen with its animation done, so it does not play the entry again. The
+// entry is CSS under @media (prefers-reduced-motion: no-preference), which would start over the moment that media
+// matches again: every chart shown when the preference changes is marked as moved (MOTION_CSS then runs none of its
+// animations). A chart not shown then (display: none, as recharts had not mounted it) still plays its entry once shown.
+let preferenceWatched = false;
+function holdEntryOnPreference(): void {
+	if (preferenceWatched) return;
+	preferenceWatched = true;
+	matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => {
+		for (const wrapper of document.querySelectorAll(WRAPPER)) if (wrapper.getClientRects().length) wrapper.setAttribute('data-mm-moved', '');
+	});
+}
+
 // A pointer already over the chart when the page loads moves inside it without a pointerover: the chart is wired once it is visible.
 export function mount(el: Element): void {
+	holdEntryOnPreference();
 	if (!(el instanceof HTMLElement) || !el.matches(WRAPPER)) return;
 	wire(el);
 	watch(el);
@@ -287,6 +302,7 @@ function share(card: Element): void {
 
 // The old card chose on load wherever the chart was, scrolled to or not.
 export function idle(): void {
+	if (document.querySelector(WRAPPER)) holdEntryOnPreference();
 	for (const el of document.querySelectorAll<HTMLElement>(`${WRAPPER}[data-mm-start]`)) begin(el);
 	// A chart drawn again at this size or time zone fetches its layout code now, not once it is scrolled to.
 	if (!layoutLoad) for (const el of document.querySelectorAll<HTMLElement>(WRAPPER)) fit(el, surfaceOf(el), true);
