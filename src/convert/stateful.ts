@@ -4,7 +4,7 @@ import { lit, mergeBindings, type Binding } from './tsrx.ts';
 import type { BaseToastCapture, Dependent, DependentState, Notify, SonnerToast, Switch, ToggleGroup, ToggleState } from './toggles.ts';
 import { EMPTY_STORED, type CapturedState, type StoredIn } from './declared-states.ts';
 import { markValues, valueState } from './pointer-values.ts';
-import { inPhoneCopy } from './viewport-copies.ts';
+import { shownAtViewport } from './viewport-copies.ts';
 import { SONNER_STATE } from '../../parts/sonner.ts';
 import { BASE_TOAST_STATE } from '../../parts/base-ui/toast.ts';
 import { PHONE_LAYER_MEDIA } from '../../parts/reveal.ts';
@@ -534,11 +534,14 @@ export class DeclaredStatePlan {
 			if (values.length) this.notes.push(`${route}: declared state "${captured.name}" takes ${values.map((x) => `${x.name} (${x.value} as captured)`).join(', ')} from the part's mmstate values`);
 			named.push({ name: captured.name, v, sets, kept, ...(kept && storedIn.on !== undefined ? { write: storedWrite(storedIn) } : {}) });
 			const { state, ownStyle } = values.length ? markValues(captured, values, valueVars) : { state: captured, ownStyle: new Map<number, string>() };
+			// What a state found continuing from this one keeps mounted shows while either is on.
+			const implying = states.flatMap((s) => (s.implied && s.after && 'state' in s.after && s.after.state === captured.name && vars.has(s.name) ? [vars.get(s.name)!] : []));
+			const shown = [v, ...implying].join(' || ');
 			for (const [k, d] of state.dependents.entries()) {
-				if (d.inside || d.inLayer) continue;
-				const dv = v;
+				if (d.inside || d.inLayer || d.inBody) continue;
+				const dv = shown;
 				const dKept = restores.has(k);
-				const when = (s: string) => (s === 'on' ? dv : `!${dv}`);
+				const when = (s: string) => (s === 'on' ? dv : implying.length ? `!(${dv})` : `!${dv}`);
 				const el = locate(d.sig, d.nth, state.viewport);
 				if (!el) {
 					this.notes.push(`${route}: "${state.name}" changed ${d.sig}#${d.nth}, which is not on the converted page`);
@@ -557,7 +560,7 @@ export class DeclaredStatePlan {
 					const arm = arms.get(a) ?? arms.set(a, { base: off.attrs[a], arms: [] }).get(a)!;
 					arm.arms.push([dv, (a === 'style' ? ownStyle.get(k) : undefined) ?? value(on.attrs[a])]);
 				}
-				const held = d.loaded ? heldContent(el, d.loaded, entries, when) : undefined;
+				const held = d.loaded ? heldContent(el, d.loaded, entries, when, state.viewport) : undefined;
 				if (held && held !== 'text') {
 					for (const [kid, test] of held.kids) {
 						touch(kid, { declare, when: test });
@@ -576,7 +579,7 @@ export class DeclaredStatePlan {
 					arm.arms.push([dv, on.inner]);
 				}
 			}
-			for (const html of state.layers) (this.layers.get(route) ?? this.layers.set(route, []).get(route)!).push({ when: v, html });
+			for (const html of state.layers) (this.layers.get(route) ?? this.layers.set(route, []).get(route)!).push({ when: shown, html });
 			// What it removed from the end of the body (a dialog the page opens at load) is the page's parts' to close during the
 			// visit; on a later one a kept state hides it before the page runs.
 			for (const r of state.removed ?? []) {
@@ -639,44 +642,80 @@ function pick(arms: readonly (readonly [string | undefined, string | undefined])
 /** The mark on what a continuing state shows or hides by attribute inside inserted markup. */
 export const SHOWN_IN = 'data-mm-shown-in';
 
-/** A continuing state's change inside inserted markup; children are hidden by attribute, as that markup is an arm and holds no branch. */
-export function insideBinding(el: Element, d: Dependent, v: string, emit: (html: string, top?: Binding) => string): { binding: Binding; kids: Map<Element, Binding>; refused?: string } {
-	const { on, off } = d.states as { on: DependentState; off: DependentState };
+/** A continuing state's change to one element inside inserted markup, with the state's variable. */
+export interface InsideState {
+	readonly dependent: Dependent;
+	readonly v: string;
+}
+
+/**
+ * Continuing states' changes to one element inside inserted markup; children are hidden by attribute, as that markup is an arm and
+ * holds no branch. Several states can change one element (a declaration's variants, each showing another icon in one trigger): the
+ * first of them that is on decides, and with none on the element is as loaded.
+ */
+export function insideBinding(el: Element, changes: readonly InsideState[], emit: (html: string, top?: Binding) => string): { binding: Binding; kids: Map<Element, Binding>; refused?: string } {
+	const ons = changes.map((c) => (c.dependent.states as { on: DependentState }).on);
+	const { off } = changes[0]!.dependent.states as { off: DependentState };
+	const vs = changes.map((c) => c.v);
+	const loaded = changes[0]!.dependent.loaded;
 	const value = (x: string | undefined) => (x === undefined ? 'undefined' : lit(x));
-	const names = [...new Set([...Object.keys(on.attrs), ...Object.keys(off.attrs)])].filter((a) => on.attrs[a] !== off.attrs[a] && /^[A-Za-z_][\w.-]*$/.test(a));
-	const base: Binding = { omit: [...names, 'data-mm-inside'], extra: names.map((a) => `${a}={${v} ? ${value(on.attrs[a])} : ${value(off.attrs[a])}}`) };
+	const names = [...new Set([...ons.flatMap((on) => Object.keys(on.attrs)), ...Object.keys(off.attrs)])].filter((a) => ons.some((on) => on.attrs[a] !== off.attrs[a]) && /^[A-Za-z_][\w.-]*$/.test(a));
+	const pick = (a: string) => vs.reduceRight((rest, v, i) => `${v} ? ${value(ons[i]!.attrs[a])} : ${rest}`, value(off.attrs[a]));
+	const base: Binding = { omit: [...names, 'data-mm-inside'], extra: names.map((a) => `${a}={${pick(a)}}`) };
 	const kids = new Map<Element, Binding>();
-	// Marked, so a display the old page's own style gives it does not outrank the attribute (HIDDEN_LAYER_CSS).
-	const shownIn = (states: readonly string[]): Binding | undefined => (states.length === 2 ? undefined : { omit: ['hidden', SHOWN_IN], extra: [`hidden={${states.length ? (states[0] === 'on' ? `!${v}` : v) : 'true'}}`, `${SHOWN_IN}=""`] });
+	// Where a child shows: in the states (by index) and the element as loaded ('off') that hold it. Marked, so a display the old page's
+	// own style gives it does not outrank the attribute (HIDDEN_LAYER_CSS).
+	const shownIn = (where: ReadonlySet<number | 'off'>): Binding | undefined => {
+		if (where.size === vs.length + 1) return undefined;
+		const states = vs.filter((_, i) => where.has(i));
+		const any = (list: readonly string[]) => (list.length === 1 ? list[0]! : `(${list.join(' || ')})`);
+		const hidden = !where.size
+			? 'true'
+			: where.has('off') && !states.length
+				? any(vs)
+				: !where.has('off') && states.length === vs.length
+					? `!${any(vs)}`
+					: vs.reduceRight((rest, v, i) => `${v} ? ${where.has(i) ? 'false' : 'true'} : ${rest}`, where.has('off') ? 'false' : 'true');
+		return { omit: ['hidden', SHOWN_IN], extra: [`hidden={${hidden}}`, `${SHOWN_IN}=""`] };
+	};
 	const ownText = (html: string) => childrenOf(parseFragment(html) as unknown as Element).filter(isText).map((t) => t.value.trim()).join('');
 	const page = childrenOf(el).filter((n): n is Element => isElement(n) && n.tagName !== 'template');
-	if (!d.loaded || !on.held || !off.held) return on.inner === off.inner ? { binding: base, kids } : { binding: base, kids, refused: 'its content' };
-	if (ownText(on.inner) !== ownText(off.inner)) return { binding: base, kids, refused: 'its own text' };
-	if (page.length !== d.loaded.length || page.some((k, i) => k.tagName !== d.loaded![i])) return { binding: base, kids, refused: 'its children, which this copy holds otherwise' };
+	if (!loaded || ons.some((on) => !on.held) || !off.held || changes.some((c) => c.dependent.loaded?.join() !== loaded.join())) return ons.every((on) => on.inner === off.inner) ? { binding: base, kids } : { binding: base, kids, refused: 'its content' };
+	if (ons.some((on) => ownText(on.inner) !== ownText(off.inner))) return { binding: base, kids, refused: 'its own text' };
+	if (page.length !== loaded.length || page.some((k, i) => k.tagName !== loaded[i])) return { binding: base, kids, refused: 'its children, which this copy holds otherwise' };
+	const holders = (has: (held: readonly (string | number)[]) => boolean) => new Set<number | 'off'>([...ons.flatMap((on, i) => (has(on.held!) ? [i] : [])), ...(has(off.held!) ? ['off' as const] : [])]);
 	page.forEach((kid, k) => {
-		const shown = shownIn((['on', 'off'] as const).filter((s) => d.states[s]!.held!.includes(k)));
+		const shown = shownIn(holders((held) => held.includes(k)));
 		if (shown && attr(kid, 'hidden') === undefined) kids.set(kid, shown);
 	});
 	const inserts: { before: Node | null; markup: string }[] = [];
-	for (const s of ['on', 'off'] as const) {
-		const held = d.states[s]!.held!;
+	// Markup several of them insert alike is inserted once: the n-th copy of a piece a held list holds is skipped when an earlier list held n.
+	const written = new Map<string, number>();
+	for (const held of [...ons.map((on) => on.held!), off.held!]) {
+		const here = new Map<string, number>();
 		held.forEach((h, i) => {
-			if (typeof h !== 'string' || (s === 'off' && on.held!.includes(h))) return;
+			if (typeof h !== 'string') return;
+			const n = (here.get(h) ?? 0) + 1;
+			here.set(h, n);
+			if (n <= (written.get(h) ?? 0)) return;
+			written.set(h, n);
 			const next = held.slice(i + 1).find((x): x is number => typeof x === 'number');
 			const top = (childrenOf(parseFragment(h) as unknown as Element).find(isElement) as Element | undefined) ?? undefined;
-			const both = s === 'on' && off.held!.includes(h);
-			inserts.push({ before: next === undefined ? null : (page[next] ?? null), markup: emit(h, both || (top && attr(top, 'hidden') !== undefined) ? undefined : shownIn([s])) });
+			const where = holders((list) => list.includes(h));
+			const inState = [...where].some((w) => w !== 'off');
+			inserts.push({ before: next === undefined ? null : (page[next] ?? null), markup: emit(h, inState && top && attr(top, 'hidden') !== undefined ? undefined : shownIn(where)) });
 		});
 	}
 	return { binding: { ...base, ...(inserts.length ? { inserts } : {}) }, kids };
 }
 
 /** Loaded children kept and shown per state, added ones in arms where they went; `text` when its own text differs too. */
-function heldContent(el: Element, loaded: readonly string[], states: readonly (readonly [string, DependentState])[], when: (state: string) => string): { kids: Map<Element, string>; runs: { before: Node | null; html: string; when: string }[] } | 'text' | undefined {
+function heldContent(el: Element, loaded: readonly string[], states: readonly (readonly [string, DependentState])[], when: (state: string) => string, viewport?: string): { kids: Map<Element, string>; runs: { before: Node | null; html: string; when: string }[] } | 'text' | undefined {
 	const ownText = (html: string) => childrenOf(parseFragment(html) as unknown as Element).filter(isText).map((t) => t.value.trim()).join('');
 	if (new Set(states.map(([, st]) => ownText(st.inner))).size > 1) return 'text';
-	// Convert's own additions beside the page's children: what a layer put beside its trigger, a layer opened in place, a phone copy.
-	const page = childrenOf(el).filter((n): n is Element => isElement(n) && n.tagName !== 'template' && attr(n, 'data-mm-shown-with') === undefined && attr(n, 'data-mm-layer') === undefined && (inPhoneCopy(el) || !inPhoneCopy(n)));
+	// Convert's own additions beside the page's children: what a layer put beside its trigger, a layer opened in place, a viewport
+	// copy the state's own viewport does not show (a phone copy for a desktop state, a desktop-only child for a phone state).
+	const page = childrenOf(el).filter((n): n is Element => isElement(n) && n.tagName !== 'template' && attr(n, 'data-mm-shown-with') === undefined && attr(n, 'data-mm-layer') === undefined && shownAtViewport(el, n, viewport));
 	if (page.length !== loaded.length || page.some((k, i) => k.tagName !== loaded[i]) || states.some(([, st]) => !st.held)) return undefined;
 	const any = (list: readonly string[]) => (list.length === 1 ? when(list[0]!) : list.map((s) => `(${when(s)})`).join(' || '));
 	const kids = new Map<Element, string>();

@@ -365,9 +365,10 @@ function marked(html: string, marks: readonly Mark[], notes: string[]): string {
 			if (!named.includes(m.value)) setAttr(el, LAYER_AT, [...named, m.value].join(' '));
 			continue;
 		}
-		const first = m.name === 'data-mm-inside' ? attr(el, m.name) : undefined;
-		if (first !== undefined && first !== m.value) {
-			notes.push(`a <${m.tag}> inside inserted markup is changed by "${first.slice(0, first.lastIndexOf('#'))}" and "${m.value.slice(0, m.value.lastIndexOf('#'))}"; it is written for the first`);
+		// Several continuing states may change one element (a declaration's variants): each is named.
+		if (m.name === INSIDE) {
+			const named = insideChanges(el);
+			if (!named.includes(m.value)) setAttr(el, INSIDE, [...named, m.value].join(' '));
 			continue;
 		}
 		setAttr(el, m.name, m.value);
@@ -397,11 +398,21 @@ export function markInserted(groups: readonly ToggleGroup[], states: readonly Ca
 	const changes = new Map<string, InsideChange>();
 	for (const s of states) {
 		if (!s.after) continue;
+		const owner = s.after;
 		s.dependents.forEach((dependent, i) => {
-			if (!dependent.inside) return;
 			const id = `${s.name}#${i}`;
+			if (dependent.inside) {
+				changes.set(id, { state: s.name, dependent });
+				add(owner, dependent.inside, 'data-mm-inside', id);
+				return;
+			}
+			const at = dependent.inBody;
+			if (!at || !('state' in owner)) return;
+			// Inside what the state it continues from added at the end of the body (a dialog it portaled there).
+			const html = states.find((o) => o.name === owner.state)?.layers[at.layer];
+			if (html === undefined) return void notes.push(`state:${owner.state} added nothing at the end of the body as its layer ${at.layer}, where data-mm-inside="${id}" was captured`);
 			changes.set(id, { state: s.name, dependent });
-			add(s.after!, dependent.inside, 'data-mm-inside', id);
+			(marks.get(html) ?? marks.set(html, []).get(html)!).push({ path: at.path, tag: at.tag, name: 'data-mm-inside', value: id });
 		});
 	}
 	if (!marks.size) return { groups: [...groups], states: [...states], phone: [...phone], changes };
@@ -411,7 +422,7 @@ export function markInserted(groups: readonly ToggleGroup[], states: readonly Ca
 	const marking = (g: ToggleGroup) => (g.dependents ? { ...g, dependents: g.dependents.map(withMarks) } : g);
 	return {
 		groups: groups.map(marking),
-		states: states.map((s) => ({ ...s, dependents: s.dependents.map(withMarks) })),
+		states: states.map((s) => ({ ...s, dependents: s.dependents.map(withMarks), layers: s.layers.map(mark) })),
 		phone: phone.map(marking),
 		changes,
 	};
@@ -424,8 +435,10 @@ export const layerAtId = (key: string, piece: number) => `${key}#${piece}`;
 /** The layers an element of inserted markup holds, by LAYER_AT. */
 export const layersAt = (el: Tree): string[] => attr(el, LAYER_AT)?.split(' ').filter(Boolean) ?? [];
 
-/** Whether an element of inserted markup is one a continuing state changes. */
-export const insideChange = (el: Tree): string | undefined => attr(el, 'data-mm-inside');
+/** The mark on an element of inserted markup that continuing states change: each change's id, space-separated. */
+export const INSIDE = 'data-mm-inside';
+/** The changes continuing states make to an element of inserted markup, by id (none when it is no such element). */
+export const insideChanges = (el: Tree): string[] => attr(el, INSIDE)?.split(' ').filter(Boolean) ?? [];
 
 /** A change a declared state makes inside the popover it opened: which element of the popover's reveal (as `inLayer` counts them), the path below it, and the change's id. */
 export interface PopoverMark {

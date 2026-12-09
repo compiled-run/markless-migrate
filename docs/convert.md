@@ -320,8 +320,23 @@ with `after`, either a declared state's name or the control whose choice inserte
 
 Its steps run after the other state's (or a click on the control), and it is compared with that state rather than the page
 as loaded. What it changes inside the markup that state inserted (a Fill row a swatch adds to the panel) is written in that
-markup, bound to its own `state(false)`, which a part sets by `mmstate` with its name as for any declared state. A declared
+markup, bound to its own `state(false)`, which a part sets by `mmstate` with its name as for any declared state. Several such states
+may change one element there (a declaration's variants, each putting another icon in one trigger): each change is written,
+the first of them that is on decides, and with none on the element shows as loaded; markup two of them add alike is written
+once, shown while either is on. A declared
 state continues from one that continues from none, declared on the same routes.
+
+A state whose steps start with all of another declared state's steps (a dialog's "Start session" after the click that opens
+it, a sidebar's second tab after the click that opens the sidebar) is found continuing from that state without an `after`,
+when both declare no `after`, `open`, `variants` or right click, on the same routes, viewport and `without`; of several
+such states, the one with the most steps that extends no other itself. Convert replays the first state's steps, then the
+rest, and keeps the continuing capture only when every element the first state inserted (in place, or at the end of the
+body) is still the same element mounted, and what the rest changes outside that markup is no element the first state
+changes. What the rest changes inside it is written there as for `after`, also inside a dialog the first state added at
+the end of the body, and the first state's markup is shown while either state is on (`@if (ds0 || ds1)`). So the dialog or
+sidebar stays mounted as the page goes from one state to the other, as on the old page: a part turns the later state on
+before it turns the earlier one off, or leaves the earlier one on. Otherwise (a menu item that closes the menu and opens
+a dialog) the state is captured on its own, as declared. The continuing capture costs one more page load where it is not kept.
 
 A declared state can also start with a popover open: `open` names the control that opens it, inside what `after` inserted
 or on the page as loaded. Convert reaches `after`, clicks `open`, and compares the state with the popover open, so what the
@@ -343,7 +358,9 @@ A state only the phone layout reaches (a popover of the phone's own toolbar) nam
 (390 by 844, a touch phone; `"desktop"` is the default). Its steps are replayed on a load at that size, drag and click
 points in that viewport's pixels, and what it changes is bound where the port writes the elements it changed: inside the
 phone copy (`data-mm-media="(max-width: ...)"`) for markup only the phone shows, on the page's own element for markup both
-widths show. Its `state(false)` and `mmstate` name are the page's like any other's; the part sets it on the phone only.
+widths show. A child such a state adds to an element both widths show (a sidebar put first in an app shell whose
+other children differ by width) is placed among the children the phone shows there: its phone copies and the shared ones,
+not the desktop's own. Its `state(false)` and `mmstate` name are the page's like any other's; the part sets it on the phone only.
 What a phone copy's own toggle inserts is used the same way, with that choice made at the phone's size, and every copy of
 markup alike to it carries the keys its controls were captured with.
 Such a state continues from another (`after`) and opens a popover first (`open`) as a desktop state does, at its own

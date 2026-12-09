@@ -36,10 +36,29 @@ export function elementChildren(node: ParentNode): Element[] {
 	return childrenOf(node).filter(isElement);
 }
 
-/** Every element under `root` in document order, `root` first when it is one. */
+/**
+ * Every element under `root` in document order, `root` first when it is one. One generator for the whole walk, with a
+ * stack of the child lists it is in: each list is read live, from where it stands, and an element's children are read
+ * once the caller comes back from it, as a generator per element (`yield*` down every level) read them.
+ */
 export function* walk(root: ParentNode): Generator<Element> {
 	if (isElement(root)) yield root;
-	for (const child of childrenOf(root)) if (isElement(child)) yield* walk(child);
+	const lists: Node[][] = [childrenOf(root)];
+	const at: number[] = [0];
+	while (lists.length) {
+		const top = lists.length - 1;
+		const list = lists[top]!;
+		if (at[top]! >= list.length) {
+			lists.pop();
+			at.pop();
+			continue;
+		}
+		const child = list[at[top]!++]!;
+		if (!isElement(child)) continue;
+		yield child;
+		lists.push(childrenOf(child));
+		at.push(0);
+	}
 }
 
 export function find(root: ParentNode, test: (el: Element) => boolean): Element | undefined {

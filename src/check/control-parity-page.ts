@@ -91,6 +91,9 @@ export function installParity(): void {
 	const startWatch = (el: Element): Armed => {
 		const st: Armed = { el, observer: undefined as unknown as MutationObserver, touched: new Set(), was: new Map(), frames: [], url: location.pathname + location.search, openBefore: new Set(shownPopups()), checks: new Map([...document.querySelectorAll<HTMLInputElement>('input[type=checkbox], input[type=radio]')].map((i) => [i, i.checked])), shown: new Map([...document.body.querySelectorAll('*')].slice(0, 30000).map((e) => [e, e.checkVisibility({ opacityProperty: true, visibilityProperty: true })])) };
 		(st as { observer: MutationObserver }).observer = new MutationObserver((records) => {
+			// A pop-up's first frame is read as the page shows it, before its animations have run a frame: read on the next
+			// animation frame instead, it was one frame into a fade on some loads (opacity 0.11) and not on others (0).
+			if (!st.frames.length) sample();
 			for (const rec of records) {
 				if (rec.type === 'attributes') {
 					if (rec.attributeName?.startsWith(MARK)) continue;
@@ -115,14 +118,22 @@ export function installParity(): void {
 		const first = () => void (st.firstInput ??= performance.now());
 		addEventListener('pointerdown', first, { capture: true, once: true });
 		addEventListener('keydown', first, { capture: true, once: true });
-		const tick = () => {
-			const now = performance.now();
+		// Focus too, caught on its way down before the page's own handler: a combobox that opens its list on focus, before the
+		// first key, was read part-way through its fade when the key came (opacity 0 on one load, 0.11 on the next).
+		addEventListener('focus', first, { capture: true, once: true });
+		const sample = () => {
+			if (st.firstInput === undefined || st.frames.length >= 30) return;
 			const popup = shownPopups().find((p) => !st.openBefore.has(p));
-			if (popup && st.firstInput !== undefined) {
-				const cs = getComputedStyle(popup);
-				st.frames.push({ ms: Math.round(now - st.firstInput), opacity: Number(cs.opacity), transform: cs.transform, anims: popup.getAnimations().map((a) => (a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty ?? 'animation') });
-			}
-			if (now - t0 < 1500 && st.frames.length < 30) requestAnimationFrame(tick);
+			if (!popup) return;
+			const cs = getComputedStyle(popup);
+			st.frames.push({ ms: Math.round(performance.now() - st.firstInput), opacity: Number(cs.opacity), transform: cs.transform, anims: popup.getAnimations().map((a) => (a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty ?? 'animation') });
+		};
+		// 1.5 s from the first press, not from arming: how long the page took to settle before the press (a busy runner's
+		// wait) left a pop-up opened by a click after the window on some loads, and with no first frame read.
+		const tick = () => {
+			sample();
+			const now = performance.now();
+			if ((st.firstInput === undefined ? now - t0 < 10_000 : now - st.firstInput < 1500) && st.frames.length < 30) requestAnimationFrame(tick);
 		};
 		requestAnimationFrame(tick);
 		return st;

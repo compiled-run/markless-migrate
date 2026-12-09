@@ -192,9 +192,9 @@ test("a declared state that opens the Colour popover from the tool's panel write
 	assert.doesNotMatch(page, /data-mm-inside/, "the mark convert puts on the popover is not the page's");
 	assert.equal(page.split('>Blue 1<').length, 2, 'the shades are written once');
 	const red = /if \(name === "box-red"\) (ds\d+) = on;/.exec(page)?.[1];
-	assert.match(page, new RegExp(`<fieldset class="fill-row" hidden=\\{!${red}\\} data-mm-shown-in="">`), 'the Fill row both states add is written for the one declared first');
+	assert.match(page, new RegExp(`<fieldset class="fill-row" hidden=\\{!\\(${red} \\|\\| ${v}\\)\\} data-mm-shown-in="">`), 'the Fill row both states add shows while either is on');
 	assert.equal(page.split('class="fill-row"').length, 2, 'the Fill row is written once');
-	assert.ok(lines.some((l) => l.includes('changed by "box-red" and "box-blue"; it is written for the first')), lines.join('\n'));
+	assert.ok(!lines.some((l) => l.includes('it is written for the first')), lines.join('\n'));
 	assert.ok(seconds < 120, `convert took ${seconds.toFixed(1)} s`);
 });
 

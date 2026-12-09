@@ -23,7 +23,7 @@ import { parseFragment, serialize } from 'parse5';
 import { captureDeclaredStates, readDeclaredStates, statesOn, type CapturedState } from './declared-states.ts';
 import { valueBinding } from './pointer-values.ts';
 import { captureDeclaredLists, listsOn, ListPlan, readDeclaredLists, type CapturedList } from './declared-lists.ts';
-import { captureInserted, insertedOwners, insideChange, layerAtId, layersAt, LAYER_AT, markInserted, popoverChanges, type InsideChange, type PopoverMark } from './inserted.ts';
+import { captureInserted, insertedOwners, insideChanges as insideIds, INSIDE, layerAtId, layersAt, LAYER_AT, markInserted, popoverChanges, type InsideChange, type PopoverMark } from './inserted.ts';
 import { parse as parseCss } from 'yuku-css';
 import { applyQwikFloating, captureQwikFloating, type QwikFloating } from './qwik-floating.ts';
 import { cleanDocument, frameworkBuilds, lateHead, type Dropped, type QwikHandlers } from './clean.ts';
@@ -62,7 +62,9 @@ import { framesAsServed, nextImageWidths, pairImages, planImages, type ImagePlan
 import { nextThemesOptions, themeToggleOf } from './theme.ts';
 import { applyLateFonts, swapFontPreloadsAfterStylesheets, fontPreloads, lateFaces, scriptFontFaces, withoutFontPreloads } from './fonts.ts';
 import { classTokens, type Reached, usedStylesheets } from './used-css.ts';
+import { oneCopyOf } from './one-copy.ts';
 import { capturedWords, reachedTexts } from './reached-words.ts';
+import { signatureText } from './signature-text.ts';
 import { importIntoDocument, importStylesheets } from './stylesheet-imports.ts';
 import { scrollSpyAsServed } from './served-marks.ts';
 import { codeClasses, together as togetherIn, type Together } from './class-facts.ts';
@@ -495,15 +497,23 @@ export function racPlacement(el: Element, resolver: PartResolver): string {
 	return ` data-mm-placement="${side}${along}"${offset !== undefined ? ` data-mm-offset="${offset}"` : ''}${cross !== undefined ? ` data-mm-cross-offset="${cross}"` : ''}`;
 }
 
+// Every element under `root` in document order, `root` not among them, into one list (not a list per level, copied up).
 function walkAll(root: Element): Element[] {
 	const out: Element[] = [];
-	for (const child of childrenOf(root)) if (isElement(child)) out.push(child, ...walkAll(child));
+	const under = (el: Element) => {
+		for (const child of childrenOf(el)) {
+			if (!isElement(child)) continue;
+			out.push(child);
+			under(child);
+		}
+	};
+	under(root);
 	return out;
 }
 
 // The same signature as the capture computes in the page: tag, data-slot and text.
 function sigOf(el: Element, skip?: ReadonlySet<Element>): string {
-	return `${el.tagName}|${attr(el, 'data-slot') ?? ''}|${textOf(el, skip).trim().replace(/\s+/g, ' ').slice(0, 60)}`;
+	return `${el.tagName}|${attr(el, 'data-slot') ?? ''}|${signatureText(el, skip)}`;
 }
 
 function textOf(node: Element, skip?: ReadonlySet<Element>): string {
@@ -530,6 +540,8 @@ interface PageLayer {
 	readonly again?: (declarations: string[], bind: (el: Element) => Binding | undefined) => string;
 }
 let currentLayers: PageLayer[] = [];
+// A layer's texts, one copy of each: a layer every page writes alike (a palette in the header) is held once until the pages are written, not once per page.
+let oneCopy = oneCopyOf();
 // A layer's elements are kept for the React state plan only when some app component's state reaches a Portal.
 let keepLayerTrees = false;
 const holdsLayer = (nodes: readonly StateNode[]): boolean => nodes.some((n) => n.kind === 'layer' || (n.kind === 'element' && holdsLayer(n.children ?? [])) || (n.kind === 'if' && holdsLayer([...n.then, ...n.else])));
@@ -1381,7 +1393,9 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		for (const m of marks) {
 			const top = pendingLayers.find((l) => l.reveal === reveal && l.added === tops[m.top])?.kept[0];
 			const el = top && elementAt(top, m.path);
-			if (el?.tagName === m.tag) setAttr(el, 'data-mm-inside', m.id);
+			if (el?.tagName === m.tag) {
+				if (!insideIds(el).includes(m.id)) setAttr(el, INSIDE, [...insideIds(el), m.id].join(' '));
+			}
 			else unplaced.push(`${key}: a change "${m.id.slice(0, m.id.lastIndexOf('#'))}" makes inside it is not where its capture found it`);
 		}
 	}
@@ -1400,7 +1414,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		const { markup, shell, fill, declare, site, again } = written[i]!;
 		const key = names.each[i]!.get(l.reveal.key) ?? l.reveal.key;
 		const rewrite = keepLayerTrees && again && !site ? { tops: l.kept, again: (into: string[], bind: (el: Element) => Binding | undefined) => underAncestors(again(into, bind), l.added.ancestors, dropped) } : {};
-		if (markup && !((l.at || l.inserted) && !site)) currentLayers.push({ key, markup: underAncestors(markup, l.added.ancestors, dropped), shell: shell && underAncestors(shell, l.added.ancestors, dropped), fill, ...(declare.length ? { declare } : {}), ...(site ? { imports: [componentImport(site, '../../..')] } : {}), ...rewrite });
+		if (markup && !((l.at || l.inserted) && !site)) currentLayers.push({ key, markup: oneCopy(underAncestors(markup, l.added.ancestors, dropped)), shell: shell && oneCopy(underAncestors(shell, l.added.ancestors, dropped)), fill: oneCopy(fill), ...(declare.length ? { declare } : {}), ...(site ? { imports: [componentImport(site, '../../..')] } : {}), ...rewrite });
 		// A trigger that names its layer neither by id nor by aria-controls (a Radix tooltip's) is marked with the key.
 		if (markup && l.trigger && !owner.has(l.trigger) && !attr(l.trigger, 'id') && !attr(l.trigger, 'aria-controls') && !triggerKeys.has(l.trigger)) triggerKeys.set(l.trigger, key);
 	}
@@ -1568,11 +1582,13 @@ async function readQwikSymbols(origin: string): Promise<QwikHandlers['symbols'] 
 	return new Map(Object.entries(manifest.symbols).flatMap(([symbol, s]) => (s.origin && s.displayName ? [[symbol, { origin: s.origin, name: s.displayName }] as const] : [])));
 }
 
-function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: string, dropped: Dropped, styles: Map<string, string>, optimizer: Optimizer | undefined, images: ImagePlan, breakpoint?: Breakpoint): Prepared {
+/** `parsed`: documents of the capture already parsed and read only (capturedWords'), which prepare then changes instead of parsing again. */
+function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: string, dropped: Dropped, styles: Map<string, string>, optimizer: Optimizer | undefined, images: ImagePlan, breakpoint?: Breakpoint, parsed: ReadonlyMap<string, Document> = new Map()): Prepared {
 	currentRoute = capture.route;
 	const builds = frameworkBuilds(capture.server).map((b) => b.path);
 	const ctx = { builds, frameworkScripts: runtimeScripts, origin, ...(qwikHandlers ? { qwik: qwikHandlers } : {}) };
-	const doc = parseDocument(capture.settled.desktop ?? Object.values(capture.settled)[0] ?? capture.server);
+	const settled = capture.settled.desktop ?? Object.values(capture.settled)[0] ?? capture.server;
+	const doc = parsed.get(settled) ?? parseDocument(settled);
 	const copies = phoneCopies(doc, capture.settled, breakpoint, reveals.flatMap((r) => r.added.map((a) => a.html)));
 	const servedDoc = parseDocument(capture.server);
 	framesAsServed(doc, servedDoc, (el) => bindMount(el) !== undefined);
@@ -2320,6 +2336,10 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			if (f.breakpoint) breakpoints.set(route, f.breakpoint);
 			if (f.breakpoint) log(`${route}: ${f.breakpoint.desktopFrom !== undefined ? `phone markup below ${f.breakpoint.desktopFrom} px` : `phone markup at no learned width (${f.breakpoint.unknown})`}, ${f.breakpoint.probes} probes by ${f.breakpoint.mode ?? 'resize'} in ${(f.breakpoint.ms / 1000).toFixed(1)} s`);
 		});
+		// Each route's facts are filed in the maps above: the read lists no longer hold them, so a route's reveals (its layers'
+		// markup) go once the pages are prepared and revealed is cleared, not at the end of the convert.
+		read.length = 0;
+		reads.length = 0;
 		const chosenBy = new Map(await Promise.all([...choosing].map(async ([run, chosen]) => [run, await chosen] as const)));
 		for (const { route, reveal, run } of shownOn) {
 			if (failed.has(route)) continue;
@@ -2330,6 +2350,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			const chosen = Object.entries(found).filter(([, c]) => c.href !== undefined || c.value !== undefined || c.shown !== undefined || c.trigger !== undefined);
 			if (chosen.length) optionValues[`${route}|${reveal.key}`] = Object.fromEntries(chosen);
 		}
+		shownOn.length = 0;
 		// Forms last: every other capture reads the old site before any form is submitted to it.
 		if (reveal) {
 			const forms = await eachLimited(limit, routes, async (route) => (failed.has(route) ? undefined : timed(route, async () => guarded(route, ['toggles'], async (browser) => record('toggles', captureForms, browser, route).catch(() => ({ route, forms: [] }))))));
@@ -2384,6 +2405,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const optimizer: Optimizer | undefined = nextConfig ? { path: '/_next/image', widths: nextImageWidths(readFileSync(nextConfig, 'utf8')) } : undefined;
 	const images: ImagePlan = { lazy: 0, eager: 0, responsive: 0, preloadsDropped: 0, someScreens: 0 };
 	lateFontPages.clear();
+	oneCopy = oneCopyOf();
 	fontPreloadCount = 0;
 	// Each capture (the served HTML and the settled documents, a few MB) is read from the cache only while its page is parsed.
 	// A calendar in a layer (a date picker's popover) is bound as its layer is rendered, in prepare.
@@ -2426,16 +2448,17 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		return {
 			marks,
 			bind: (x, inPage) => {
-				const id = insideChange(x);
-				if (id === undefined) return kids.get(x);
-				const change = changes.get(id);
-				const v = change && inPage ? declaredStates.names(route, declaredRead.get(route) ?? []).get(change.state) : undefined;
-				if (!change || !v) {
-					say(`"${change?.state ?? id}" changes the content of a popover written at the end of the body, outside the page's state, which is not written`);
-					return mergeBindings(kids.get(x), { omit: ['data-mm-inside'] });
-				}
-				const inside = insideBinding(x, change.dependent, v, emitIn);
-				if (inside.refused) say(`"${change.state}" changes ${inside.refused} of a <${x.tagName}> inside a popover, which is not written`);
+				const ids = insideIds(x);
+				if (!ids.length) return kids.get(x);
+				const found = ids.map((id) => ({ id, change: changes.get(id) }));
+				const bound = found.flatMap(({ change }) => {
+					const v = change && inPage ? declaredStates.names(route, declaredRead.get(route) ?? []).get(change.state) : undefined;
+					return change && v ? [{ state: change.state, dependent: change.dependent, v }] : [];
+				});
+				for (const { id, change } of found) if (!bound.some((b) => b.state === change?.state)) say(`"${change?.state ?? id}" changes the content of a popover written at the end of the body, outside the page's state, which is not written`);
+				if (!bound.length) return mergeBindings(kids.get(x), { omit: [INSIDE] });
+				const inside = insideBinding(x, bound, emitIn);
+				if (inside.refused) say(`${bound.map((b) => `"${b.state}"`).join(' and ')} change${bound.length === 1 ? 's' : ''} ${inside.refused} of a <${x.tagName}> inside a popover, which is not written`);
 				for (const [kid, bound] of inside.kids) kids.set(kid, bound);
 				return mergeBindings(kids.get(x), inside.binding);
 			},
@@ -2449,11 +2472,13 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		racLayer.route = ref.route;
 		templatePorts.routes = [ref.route];
 		const capture = await ref.load();
-		viewportWords.set(ref.route, capturedWords(capture));
+		// Each settled document is parsed once: its words read first, then prepare changes the desktop one into the page.
+		const parsed = new Map<string, Document>();
+		viewportWords.set(ref.route, capturedWords(capture, (html) => parsed.get(html) ?? parsed.set(html, parseDocument(html)).get(html)!));
 		if (capture.stillCapped?.length) stillCapped.push({ route: ref.route, viewports: capture.stillCapped });
 		runtimeScripts = await runtimes.among(capture.server);
 		popoverEdits = editsOf(ref.route);
-		prepared.set(ref.route, prepare(capture, revealed.get(ref.route) ?? [], options.old, dropped, styles, optimizer, images, breakpoints.get(ref.route)));
+		prepared.set(ref.route, prepare(capture, revealed.get(ref.route) ?? [], options.old, dropped, styles, optimizer, images, breakpoints.get(ref.route), parsed));
 		popoverEdits = undefined;
 		const groups = toggled.get(ref.route);
 		if (groups) toggled.set(ref.route, withoutViewportStyles(groups, capture.settled));
@@ -2472,6 +2497,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		if (phoneOnly.length) phoneLayerControls.set(ref.route, new Set(phoneOnly.filter((el): el is Element => el !== undefined)));
 	}
 	revealed.clear();
+	// Every page's layers are prepared: their texts are held by the pages alone.
+	oneCopy = oneCopyOf();
 	templatePorts.routes = undefined;
 	let placedFloating = 0;
 	for (const [route, panels] of floatingRead) {
@@ -2684,6 +2711,16 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	for (const [route, p] of prepared) racTableCount += racTables.add(p.root, toggled.get(route) ?? [], locator(p.root.parentNode as Element), emitHtml, (el) => tables.claims(el));
 	if (racTableCount) log(`React Aria tables with row selection on Markless state: ${racTableCount}`);
 	const insideChanges = new Map<string, ReadonlyMap<string, InsideChange>>();
+	// The continuing states that change an element of inserted markup, each with its variable; undefined when it carries no such mark.
+	const insideStates = (route: string, x: Element): { state: string; dependent: Dependent; v: string }[] | undefined => {
+		const ids = insideIds(x);
+		if (!ids.length) return undefined;
+		return ids.flatMap((id) => {
+			const change = insideChanges.get(route)?.get(id);
+			const v = change && declaredStates.names(route, declaredRead.get(route) ?? []).get(change.state);
+			return change && v ? [{ state: change.state, dependent: change.dependent, v }] : [];
+		});
+	};
 	for (const route of prepared.keys()) {
 		const notes: string[] = [];
 		const marked = markInserted(toggled.get(route) ?? [], declaredRead.get(route) ?? [], (withinRead.get(route) ?? []).map((r) => ({ ...r, key: withinAliases.get(route)?.get(r.key) ?? r.key })), notes, phoneToggled.get(route));
@@ -2726,13 +2763,11 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 						return layer ? [layer] : [];
 					});
 					const placed = slots.length ? mergeBindings(binding, { omit: [LAYER_AT], ...(held.length ? { inserts: held.map((o) => ({ before: null, markup: o.markup })), declare: held.flatMap((o) => o.declare) } : {}) }) : binding;
-					const id = insideChange(x);
-					if (id === undefined) return placed;
-					const change = insideChanges.get(route)?.get(id);
-					const v = change && declaredStates.names(route, declaredRead.get(route) ?? []).get(change.state);
-					if (!change || !v) return mergeBindings(placed, { omit: ['data-mm-inside'] });
-					const inside = insideBinding(x, change.dependent, v, own);
-					if (inside.refused) log(`  ${route}: "${change.state}" changes ${inside.refused} of a <${x.tagName}> inside inserted markup, which is not written`);
+					const bound = insideStates(route, x);
+					if (bound === undefined) return placed;
+					if (!bound.length) return mergeBindings(placed, { omit: [INSIDE] });
+					const inside = insideBinding(x, bound, own);
+					if (inside.refused) log(`  ${route}: ${bound.map((b) => `"${b.state}"`).join(' and ')} change${bound.length === 1 ? 's' : ''} ${inside.refused} of a <${x.tagName}> inside inserted markup, which is not written`);
 					for (const [kid, bound] of inside.kids) kids.set(kid, mergeBindings(kids.get(kid), bound)!);
 					return mergeBindings(placed, inside.binding);
 				},
@@ -2752,7 +2787,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		templatePorts.plan('toggle');
 	}
 	let declaredCount = 0;
-	for (const [route, p] of prepared) declaredCount += declaredStates.add(route, p.root, declaredRead.get(route) ?? [], viewportLocator(p), emitHtml, (el) => mergeBindings(checkables.bind(el), switchPlan.bind(el)), (html, viewport) => emitInserted(route, viewport)(html), [...(insideChanges.get(route)?.values() ?? [])].map((c) => ({ ...c.dependent.inside!.holder, viewport: declaredRead.get(route)?.find((s) => s.name === c.state)?.viewport })), (el, before, html, when) => checkables.join(el, before, html, when));
+	for (const [route, p] of prepared) declaredCount += declaredStates.add(route, p.root, declaredRead.get(route) ?? [], viewportLocator(p), emitHtml, (el) => mergeBindings(checkables.bind(el), switchPlan.bind(el)), (html, viewport) => emitInserted(route, viewport)(html), [...(insideChanges.get(route)?.values() ?? [])].flatMap((c) => (c.dependent.inside ? [c] : [])).map((c) => ({ ...c.dependent.inside!.holder, viewport: declaredRead.get(route)?.find((s) => s.name === c.state)?.viewport })), (el, before, html, when) => checkables.join(el, before, html, when));
 	for (const line of declaredStates.notes) log(`  ${line}`);
 	for (const at of insertedLayers.keys()) if (!insertedLayersUsed.has(at)) log(`  ${at.split('\0')[0]}: a layer that mounted beside its control inside inserted markup (${at.split('\0')[1]}) is not where that markup is written`);
 	for (const [route, p] of prepared) {
@@ -3046,7 +3081,28 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		// A copy control's text rides in the page's HTML as the old page's props did (an attribute: template content must be literal).
 		const copied = Object.entries(p.clipboard).map(([key, text]) => `<template data-mm-clipboard=${lit(key)} data-mm-text={${lit(text)}}${p.copyLabels[key] !== undefined ? ` data-mm-label=${lit(p.copyLabels[key]!)}` : ''}${p.copyFrom[key] !== undefined ? ` data-mm-from=${lit(p.copyFrom[key]!)}` : ''}></template>`).join('') + Object.entries(p.downloads).map(([key, file]) => { const { name, type, text } = JSON.parse(file) as { name: string; type: string; text: string }; return `<template data-mm-download=${lit(key)} data-mm-name=${lit(name)} data-mm-type=${lit(type)} data-mm-text={${lit(text)}}></template>`; }).join('');
 		// What a declared state added at the end of the old body, shown while the state holds.
-		for (const l of declaredStates.layersOf(route)) after.push({ markup: `@if (${l.when}) { <>${emitChildren(parseFragment(l.html) as unknown as Element, { declarations, bind: (x) => mergeBindings(mergeBindings(bindParts(x, usedPorts), lists.within(route)(x)), valueBinding(x)), dropped: noteDropped })}</> }` });
+		// A state found continuing from it changes what it holds by attribute (data-mm-inside), as inside markup inserted in place.
+		const layerKids = new Map<Element, Binding>();
+		const emitLayer = (html: string, top?: Binding): string => {
+			const fragment = parseFragment(html) as unknown as Element;
+			const tops = new Set(elementChildren(fragment));
+			return emitChildren(fragment, {
+				declarations,
+				bind: (x) => {
+					const own = mergeBindings(mergeBindings(mergeBindings(bindParts(x, usedPorts), lists.within(route)(x)), valueBinding(x)), tops.has(x) ? top : undefined);
+					const kid = layerKids.get(x);
+					const bound = insideStates(route, x);
+					if (bound === undefined) return kid ? mergeBindings(own, kid) : own;
+					if (!bound.length) return mergeBindings(mergeBindings(own, kid), { omit: [INSIDE] });
+					const inside = insideBinding(x, bound, emitLayer);
+					if (inside.refused) log(`  ${route}: ${bound.map((b) => `"${b.state}"`).join(' and ')} change${bound.length === 1 ? 's' : ''} ${inside.refused} of a <${x.tagName}> inside what a state added at the end of the body, which is not written`);
+					for (const [k, bound] of inside.kids) layerKids.set(k, mergeBindings(layerKids.get(k), bound)!);
+					return mergeBindings(mergeBindings(own, kid), inside.binding);
+				},
+				dropped: noteDropped,
+			});
+		};
+		for (const l of declaredStates.layersOf(route)) after.push({ markup: `@if (${l.when}) { <>${emitLayer(l.html)}</> }` });
 		after.push(...pageLayers.map((n) => ({ markup: `<${n} />`, layer: n })), ...(stateLayers.get(route) ?? []).map((l) => ({ markup: l.again!(declarations, (x) => reactState.bind(x)) })), ...p.siteLayers.map((c) => ({ markup: `<${layersName(c)} />` })), { markup: copied });
 		const list = byFile.get(file) ?? [];
 		list.push({ route, search: url.search, markup: pageMarkup(rootMarkup, leading, after), root: rootMarkup, ...(plannedRoot !== undefined ? { planned: plannedRoot } : {}), leading, after, parts, declarations, layers: pageLayers });

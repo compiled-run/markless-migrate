@@ -48,22 +48,33 @@ function classesOf(values: readonly string[]): string {
  * port's own draw holding one would be no difference.
  */
 function drawnClasses(values: readonly string[]): string {
-	const chars = values.flatMap((value) => [...value]);
-	const id = chars.some((c) => /\d/.test(c)) && chars.some((c) => /\p{L}/u.test(c)) && chars.every((c) => /^[\d\p{L}_-]$/u.test(c));
-	return classesOf(id ? [...values, '_-'] : values);
+	return classesOf(isId(values) ? [...values, '_-'] : values);
 }
+
+// Values that mix letters and digits and hold nothing but letters, digits, `_` and `-`: an id's alphabet.
+function isId(values: readonly string[]): boolean {
+	const chars = values.flatMap((value) => [...value]);
+	return chars.some((c) => /\d/.test(c)) && chars.some((c) => /\p{L}/u.test(c)) && chars.every((c) => /^[\d\p{L}_-]$/u.test(c));
+}
+
+// Values of letters alone: words picked from a list, whose lengths vary from pick to pick.
+const isPick = (values: readonly string[]) => values.every((value) => /^\p{L}+$/u.test(value));
 
 interface Drawn {
 	/** Each load's tokens, a drawn value's place one SLOT token. */
 	readonly tokens: readonly (readonly string[])[];
 	/** Each load's value at each place, by the place's number. */
 	readonly values: readonly (readonly string[])[];
+	/** By the place's number: true where the value differs in every load (an id no seed made), false where it was drawn. */
+	readonly noise: readonly boolean[];
 }
 
 /**
  * Values the page drew at random. The second OLD load runs with another seed than the others (freeze.ts `drawnSeed`): a word
  * that differs between the first two loads, alone between words they share, and that every other load holds exactly as the
  * first did, came from the seed, not from the server or the clock. Without a third load the two cannot be told apart.
+ * A word that sits alike but differs in every load, whose values are an id's alphabet (`isId`), is a random id the seed did
+ * not make (a key from the platform's crypto, a value drawn at another point of the stream): it is a place too, as noise.
  */
 function drawnPlaces(a: string, others: readonly string[]): Drawn | undefined {
 	if (others.length < 2) return undefined;
@@ -71,27 +82,40 @@ function drawnPlaces(a: string, others: readonly string[]): Drawn | undefined {
 	const ca = words(a);
 	const cb = words(others[0]!);
 	const cs = others.slice(1).map(words);
-	const places: { i: number; j: number }[] = [];
-	let prevA = -1;
-	let prevB = -1;
-	const ends: [number, number][] = [...align(ca, cb, (x, y) => (x === y ? 1 : 0)), [ca.length, cb.length]];
-	for (const [i, j] of ends) {
-		if (i - prevA === 2 && j - prevB === 2 && isWord(ca[i - 1]!) && isWord(cb[j - 1]!) && ca[i - 1] !== cb[j - 1]) places.push({ i: i - 1, j: j - 1 });
-		prevA = i;
-		prevB = j;
-	}
+	const places = swaps(ca, cb);
 	const maps = cs.map((c) => tokenMap(ca, c));
-	const kept = places.filter(({ i }) => maps.every((map) => map[i] !== undefined));
+	const swapped = cs.map((c) => swaps(ca, c));
+	const kept: { at: number[]; noise: boolean }[] = [];
+	for (const [i, j] of places) {
+		if (maps.every((map) => map[i] !== undefined)) kept.push({ at: [i, j, ...maps.map((map) => map[i]!)], noise: false });
+		else if (swapped.every((swap) => swap.has(i))) {
+			const at = [i, j, ...swapped.map((swap) => swap.get(i)!)];
+			if (isId([ca, cb, ...cs].map((c, k) => c[at[k]!]!))) kept.push({ at, noise: true });
+		}
+	}
 	if (!kept.length) return undefined;
 	const coarse = [ca, cb, ...cs];
-	const at = [new Map(kept.map((p, n) => [p.i, n])), new Map(kept.map((p, n) => [p.j, n])), ...maps.map((map) => new Map(kept.map((p, n) => [map[p.i]!, n])))];
+	const at = coarse.map((_, k) => new Map(kept.map((p, n) => [p.at[k]!, n])));
 	const tokens = coarse.map((c, k) => c.flatMap((t, idx) => (at[k]!.has(idx) ? [`${SLOT}${at[k]!.get(idx)}`] : (t.match(TOKEN) ?? []))));
 	const values = coarse.map((c, k) => {
 		const out: string[] = [];
 		for (const [idx, n] of at[k]!) out[n] = c[idx]!;
 		return out;
 	});
-	return { tokens, values };
+	return { tokens, values, noise: kept.map((p) => p.noise) };
+}
+
+// Words of a that b writes otherwise, each alone between words both share: a's index to b's.
+function swaps(a: readonly string[], b: readonly string[]): Map<number, number> {
+	const out = new Map<number, number>();
+	let prevA = -1;
+	let prevB = -1;
+	for (const [i, j] of [...align(a, b, (x, y) => (x === y ? 1 : 0)), [a.length, b.length] as [number, number]]) {
+		if (i - prevA === 2 && j - prevB === 2 && isWord(a[i - 1]!) && isWord(b[j - 1]!) && a[i - 1] !== b[j - 1]) out.set(i - 1, j - 1);
+		prevA = i;
+		prevB = j;
+	}
+	return out;
 }
 
 /** The port wrote the same value with both seeds where the original draws a new one: a constant standing in for a draw. */
@@ -126,7 +150,8 @@ function tokenMap(a: readonly string[], b: readonly string[]): (number | undefin
 
 // A line that differed between OLD loads may vary only where they differed, and only within the character classes seen there.
 // A value the page drew at random (drawnPlaces) is held to its shape: the same place in the line, the character classes and
-// the lengths the OLD loads drew there.
+// the lengths the OLD loads drew there (a word of letters alone, picked from a list, at any length). An id word that differs
+// in every load is held to its place and alphabet at any length, with no length bound and nothing read as drawn.
 export function template(a: string, ...others: string[]): Matcher {
 	if (others.every((other) => other === a)) return exact(a);
 	const drawn = drawnPlaces(a, others);
@@ -152,8 +177,11 @@ export function template(a: string, ...others: string[]): Matcher {
 		else {
 			const seen = drawn!.values.map((v) => v[n]!);
 			const lengths = seen.map((v) => [...v].length);
-			pattern += `([${drawnClasses(seen)}]{${Math.min(...lengths)},${Math.max(...lengths)}})`;
-			groups.push(Math.min(...lengths));
+			if (drawn!.noise[n]) pattern += `[${drawnClasses(seen)}]+`;
+			else {
+				pattern += `([${drawnClasses(seen)}]${isPick(seen) ? '+' : `{${Math.min(...lengths)},${Math.max(...lengths)}}`})`;
+				groups.push(Math.min(...lengths));
+			}
 		}
 		prevA = i;
 		prevO = at as number[];

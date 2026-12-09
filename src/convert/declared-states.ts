@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import type { Browser, BrowserContext, Page, Request } from 'playwright';
 import { openPage } from '../check/browser.ts';
 import { finishAnimations } from '../check/capture.ts';
@@ -86,8 +87,14 @@ export interface CapturedState {
 	readonly layers: readonly string[];
 	/** What the page showed at the end of the body as it loaded and the state removed (a dialog open at load, closed), by signature at load. */
 	readonly removed?: readonly Removed[];
-	/** The state it continued from; a dependent inside what that state inserted says where (`inside`). */
+	/** The state it continued from; a dependent inside what that state inserted says where (`inside`, or `inBody` in what it added at the end of the body). */
 	readonly after?: StateOwner;
+	/**
+	 * Found by convert, not declared: its steps start with all the steps of the declared state `after` names, and the old page
+	 * kept every element that state inserted mounted through the rest of them. It is captured continuing from that state, and
+	 * that state's markup shows while this one is on too, so the part turns this one on without turning that one off first.
+	 */
+	readonly implied?: true;
 	/** The control `open` used: on the page as loaded, or where it is inside what `after` inserted; a dependent inside its popover says where (`inLayer`). */
 	readonly opened?: { readonly control: { readonly sig: string; readonly nth: number } } | { readonly at: InsideAt };
 	/** The viewport it was replayed at, when not the desktop: its dependents are named in that viewport's document. */
@@ -300,6 +307,48 @@ async function removedFromBody(page: Page): Promise<Removed[]> {
 				const [sig, nth] = w.__mmLoadSig.get(el)!;
 				return { sig, nth, attrs: Object.fromEntries([...el.attributes].map((a) => [a.name, value(el, a)])) };
 			});
+	});
+}
+
+/**
+ * Notes what the state a capture continues from inserted, once its steps are replayed: the body's children it added (as
+ * `addedToBody` lists them, so their order is that of its `layers`) and the elements it put into elements the page loaded with.
+ */
+async function markOwnerInserted(page: Page): Promise<void> {
+	await page.evaluate(() => {
+		const w = window as unknown as { __mmLoadSig: Map<Element, [string, number]>; __mmLoadKids: Map<Element, Element[]>; __mmOwnerLayers: Element[]; __mmOwnerTops: Element[] };
+		const skipped = (el: Element) => ['script', 'style', 'link', 'template', 'noscript'].includes(el.tagName.toLowerCase()) || [...el.attributes].some((a) => a.name.startsWith('data-') && a.name.endsWith('focus-guard'));
+		const had = w.__mmLoadKids.get(document.body) ?? [];
+		const markup = new Set(had.map((el) => el.outerHTML));
+		w.__mmOwnerLayers = [...document.body.children].filter((el) => !had.includes(el) && !markup.has(el.outerHTML) && !skipped(el) && !el.hasAttribute('data-mm-layer'));
+		const inPlace = [...document.body.querySelectorAll('*')].filter((el) => !w.__mmLoadSig.has(el) && el.parentElement && el.parentElement !== document.body && w.__mmLoadSig.has(el.parentElement) && !skipped(el) && !el.closest('template, [data-mm-layer]'));
+		w.__mmOwnerTops = [...w.__mmOwnerLayers, ...inPlace];
+	});
+}
+
+/** Where each element sits in what the state a capture continues from added at the end of the body (`markOwnerInserted`); null elsewhere. */
+async function inOwnerLayers(page: Page, indexes: readonly number[]): Promise<(Dependent['inBody'] | null)[]> {
+	return page.evaluate((indexes) => {
+		const w = window as unknown as { __mmAll: Element[]; __mmOwnerLayers?: Element[] };
+		return indexes.map((i) => {
+			const el = w.__mmAll[i]!;
+			const path: number[] = [];
+			let node = el;
+			while (node.parentElement && node.parentElement !== document.body) {
+				path.unshift([...node.parentElement.children].indexOf(node));
+				node = node.parentElement;
+			}
+			const layer = node.parentElement ? (w.__mmOwnerLayers ?? []).indexOf(node) : -1;
+			return layer < 0 ? null : { layer, path, tag: el.tagName.toLowerCase() };
+		});
+	}, indexes);
+}
+
+/** Whether the state a capture continues from inserted something and every element of it is still mounted. */
+async function ownerKept(page: Page): Promise<boolean> {
+	return page.evaluate(() => {
+		const tops = (window as unknown as { __mmOwnerTops?: Element[] }).__mmOwnerTops ?? [];
+		return tops.length > 0 && tops.every((el) => el.isConnected);
 	});
 }
 
@@ -536,10 +585,44 @@ async function freshElsewhen(browser: Browser, origin: string, url: string, view
 }
 
 // The declarations are part of the key: a state declared anew is captured anew.
-const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:15:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
+const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:16:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
 
 /** The viewport a declared state is replayed at. */
 export const viewportOf = (state: Pick<DeclaredState, 'viewport'>): Viewport => VIEWPORTS.find((v) => v.name === state.viewport) ?? VIEWPORTS.find((v) => !v.isMobile)!;
+
+/** A state declared with none of `after`, `open`, `variants` or right clicks: one a later state's steps may extend. */
+const plain = (s: DeclaredState) => s.after === undefined && s.open === undefined && s.variant === undefined && !rightClicks(s.steps);
+
+/** Whether `a`'s steps are the first of `b`'s, and `b` has more, on the same routes, viewport and missing globals. */
+const extendsSteps = (b: DeclaredState, a: DeclaredState) => a !== b && a.steps.length < b.steps.length && (a.routes ?? null) === (b.routes ?? null) && viewportOf(a).name === viewportOf(b).name && withoutKey(a) === withoutKey(b) && a.steps.every((step, i) => isDeepStrictEqual(step, b.steps[i]));
+
+/**
+ * The declared state whose steps `state`'s extend, when both are plain: the one with the most steps among those that extend
+ * no other themselves, so a state continues from one that continues from none, as a declared `after` does.
+ */
+export function extendedFrom(state: DeclaredState, declared: readonly DeclaredState[]): DeclaredState | undefined {
+	if (!plain(state)) return undefined;
+	const roots = declared.filter((a) => plain(a) && !declared.some((z) => plain(z) && extendsSteps(a, z)));
+	return roots.filter((a) => extendsSteps(state, a)).sort((x, y) => y.steps.length - x.steps.length)[0];
+}
+
+/**
+ * `state` captured continuing from `owner`, whose steps its own extend: the rest of its steps replayed once the owner's are,
+ * and compared with the owner's state. Undefined, so it is captured on its own, when the old page did not keep every element
+ * the owner inserted mounted through the rest, or when it changes outside them an element the owner's own capture changes
+ * (that element would show the owner's change or this one's by which state the part left on).
+ */
+async function captureNested(browser: Browser, origin: string, route: string, state: DeclaredState, owner: DeclaredState, declared: readonly DeclaredState[], ownerCapture: CapturedState | undefined, reached: Set<string>, probes: Map<string, Probe>): Promise<CapturedState | undefined> {
+	if (!ownerCapture) return undefined;
+	const rest = state.steps.slice(owner.steps.length);
+	const words = new Set<string>();
+	const nested = await captureState(browser, origin, route, { ...state, after: owner.name, steps: rest }, declared, rest, words, false, probes, true).catch(() => undefined);
+	if (!nested?.implied) return undefined;
+	const changedByOwner = new Set(ownerCapture.dependents.map((d) => `${d.sig}#${d.nth}`));
+	if (nested.dependents.some((d) => !d.inside && !d.inBody && !d.inLayer && changedByOwner.has(`${d.sig}#${d.nth}`))) return undefined;
+	for (const w of words) reached.add(w);
+	return nested;
+}
 
 /** Replays each declared state on a fresh load of the route at its viewport (the desktop's unless it names one) and records what it changed. Cached by route and declarations. */
 export async function captureDeclaredStates(browser: Browser, origin: string, route: string, dir: string, declared: readonly DeclaredState[]): Promise<StatesCapture> {
@@ -549,18 +632,29 @@ export async function captureDeclaredStates(browser: Browser, origin: string, ro
 	const states: CapturedState[] = [];
 	const reached = new Set<string>();
 	const probes = new Map<string, Probe>();
-	for (const state of declared) {
+	const captured: CapturedState[] = [];
+	const owners = new Map(declared.map((s) => [s, extendedFrom(s, declared)] as const));
+	// A state whose steps extend another's is captured once that one is: what it changes there is compared with that capture.
+	for (const state of [...declared.filter((s) => !owners.get(s)), ...declared.filter((s) => owners.get(s))]) {
+		const owner = owners.get(state);
+		const nested = owner && (await captureNested(browser, origin, route, state, owner, declared, captured.find((c) => c.name === owner.name), reached, probes));
+		if (nested) {
+			captured.push(nested);
+			continue;
+		}
 		const first = await captureState(browser, origin, route, state, declared, state.steps, reached, false, probes);
 		// Where a right click opens something may follow the pointer: a second capture with the right clicks moved tells which inline values do.
 		if (!rightClicks(state.steps) || (!first.dependents.length && !first.layers.length)) {
-			states.push(first);
+			captured.push(first);
 			continue;
 		}
 		// The second capture only refines the first: when it cannot be made, the state is written as captured.
 		const moved = await captureState(browser, origin, route, state, declared, movedSteps(state.steps, viewportOf(state)), new Set(), true).catch((error: Error) => error.message.split('\n')[0]!);
 		const { values, notes } = typeof moved === 'string' ? { values: [], notes: [`${moved}, with its right clicks moved; where it opens is written as captured`] } : pointerValues(first, moved);
-		states.push({ ...first, ...(values.length ? { values } : {}), ...(notes.length ? { valueNotes: notes } : {}) });
+		captured.push({ ...first, ...(values.length ? { values } : {}), ...(notes.length ? { valueNotes: notes } : {}) });
 	}
+	// In the order declared: each state's variable is named in that order.
+	for (const state of declared) states.push(captured.find((c) => c.name === state.name)!);
 	await checkStoredIn(browser, origin, route, states, probes);
 	const capture: StatesCapture = { route, states, ...(reached.size ? { reached: [...reached].sort() } : {}) };
 	await mkdir(dir, { recursive: true });
@@ -618,7 +712,7 @@ async function checkStoredIn(browser: Browser, origin: string, route: string, st
 }
 
 /** One declared state replayed with the given steps on a fresh load of the route, against the page as loaded (or the state it continues from); the class and id words it reached go into `reached`. */
-async function captureState(browser: Browser, origin: string, route: string, state: DeclaredState, declared: readonly DeclaredState[], steps: readonly (DeclaredStep | MovedRightClick)[], reached: Set<string>, refining = false, probes?: Map<string, Probe>): Promise<CapturedState> {
+async function captureState(browser: Browser, origin: string, route: string, state: DeclaredState, declared: readonly DeclaredState[], steps: readonly (DeclaredStep | MovedRightClick)[], reached: Set<string>, refining = false, probes?: Map<string, Probe>, nest = false): Promise<CapturedState> {
 	const viewport = viewportOf(state);
 	const { context, page, log } = await openPage(browser, captureEnv(origin), viewport);
 	try {
@@ -639,6 +733,7 @@ async function captureState(browser: Browser, origin: string, route: string, sta
 				after = { control: { sig: at[0], nth: at[1] }, ...(viewport.isMobile ? { viewport: viewport.name } : {}) };
 			} else after = { state: state.after };
 			await replaySteps(page, `declared state "${state.name}", reaching the state it continues from`, stepsOf(state.after, declared));
+			if (typeof state.after === 'string') await markOwnerInserted(page);
 		}
 		if (state.open !== undefined) opened = await openPopover(page, state.name, state.open);
 		const base = await snapshot(page);
@@ -670,7 +765,10 @@ async function captureState(browser: Browser, origin: string, route: string, sta
 		const found = await dependentsOf(page, [], base, [now], base);
 		const [on, off, sigs, inside] = await Promise.all([dependentMarkup(page, found), dependentMarkup(page, found, true), loadedSigs(page, found.map((f) => f.index)), after ? insideOf(page, (indexes) => indexes.map((i) => (window as unknown as { __mmAll: Element[] }).__mmAll[i]!), found.map((f) => f.index)) : []]);
 		const inLayer = opened ? await inPopover(page, found.map((f) => f.index)) : [];
-		const dependents = found.map((d, k) => ({ ...sigs[k]!, states: { on: on[k]!, off: off[k]! }, ...(d.loaded ? { loaded: d.loaded } : {}), ...(inLayer[k] ? { inLayer: inLayer[k] } : inside[k] ? { inside: inside[k] } : {}) }));
+		const inBody = typeof state.after === 'string' ? await inOwnerLayers(page, found.map((f) => f.index)) : [];
+		const dependents = found.map((d, k) => ({ ...sigs[k]!, states: { on: on[k]!, off: off[k]! }, ...(d.loaded ? { loaded: d.loaded } : {}), ...(inLayer[k] ? { inLayer: inLayer[k] } : inside[k] ? { inside: inside[k] } : inBody[k] ? { inBody: inBody[k] } : {}) }));
+		// Found continuing: only when every element the state it continues from inserted is still the one mounted.
+		const implied = nest && (await ownerKept(page));
 		const layers = await addedToBody(page);
 		const removed = !after && !opened ? await removedFromBody(page) : [];
 		for (const w of newWords(atLoad, await documentWords(page))) reached.add(w);
@@ -683,7 +781,7 @@ async function captureState(browser: Browser, origin: string, route: string, sta
 		if (probes) probes.set(state.name, { viewport: viewport.name, store: kept.stored ?? (await storedAfterReload(page, url)), ...(kept.changed && kept.fresh ? { changed: kept.changed, fresh: kept.fresh } : {}), ...(kept.back !== undefined ? { back: kept.back } : {}), restored });
 		const saved = restored.length === dependents.length && (removed.length ? Boolean(removedKept) : restored.length > 0);
 		const partly = restored.length > 0 && !saved;
-		return { name: state.name, dependents, layers, ...(removed.length ? { removed } : {}), ...(after ? { after } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}), ...(state.variant ? { variant: state.variant } : {}), ...(saved ? { saved: true as const } : {}), ...(partly ? { savedDependents: restored } : {}), ...(storedIn ? { storedIn } : {}), ...(blocked.length ? { blocked } : {}) };
+		return { name: state.name, dependents, layers, ...(removed.length ? { removed } : {}), ...(after ? { after } : {}), ...(implied ? { implied: true as const } : {}), ...(opened ? { opened } : {}), ...(viewport.isMobile ? { viewport: viewport.name } : {}), ...(state.variant ? { variant: state.variant } : {}), ...(saved ? { saved: true as const } : {}), ...(partly ? { savedDependents: restored } : {}), ...(storedIn ? { storedIn } : {}), ...(blocked.length ? { blocked } : {}) };
 	} finally {
 		await context.close().catch(() => {});
 	}

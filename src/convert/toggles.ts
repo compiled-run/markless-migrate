@@ -72,6 +72,8 @@ export interface Dependent {
 	readonly inside?: InsideAt;
 	/** Where it is inside the popover the state opened before its steps: which element that opening added (focus guards left out) and the path below it. */
 	readonly inLayer?: { readonly top: number; readonly path: readonly number[]; readonly tag: string };
+	/** Where it is inside what the state this one continues from added at the end of the body: which of that state's `layers` and the path below its top element. */
+	readonly inBody?: { readonly layer: number; readonly path: readonly number[]; readonly tag: string };
 }
 
 export interface ToggleCapture {

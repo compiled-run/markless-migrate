@@ -43,11 +43,12 @@ async function tapJourney(browser: Browser, env: SideEnv, route: string, viewpor
 		const start = new URL(page.url()).pathname;
 		for (const target of targets) {
 			const before = await snapshot(page, origins);
-			let armed: Omit<TapEvidence, 'read' | 'events' | 'ran'> | undefined;
+			let armed: ReturnType<typeof armTap> | undefined;
 			const evidence = async (): Promise<{ evidence?: TapEvidence }> => {
 				if (!armed) return {};
 				const read = await page.evaluate(readTap).catch(() => undefined);
-				return { evidence: { ...armed, read: read?.read ?? -1, events: read?.events ?? [], ran: read?.ran ?? [] } };
+				const { at, ...facts } = armed;
+				return { evidence: { ...facts, events: read?.events ?? [], ran: read?.ran ?? [], timing: { at, read: read?.read ?? -1, events: read?.eventMs ?? [] } } };
 			};
 			try {
 				const control = locate(page, target);

@@ -1074,8 +1074,11 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 		for (const [attr, was] of attrs) {
 			const now = el.getAttribute(attr);
 			if (now === was) continue;
-			if (STATES.includes(attr)) add(`${describe(el)} ${attr}: ${was ?? '(none)'} → ${now ?? '(none)'}`, el);
-			else if (attr === 'style' && moved(was) !== moved(now) && !fresh(el)) anchored(el, 'moved');
+			// A state first set on an element put in during the step (a submenu's trigger told it is collapsed as its menu mounts)
+			// is part of it appearing, as what appears reads it; one it then changes from a value it went in with is a change.
+			if (STATES.includes(attr)) {
+				if (was !== null || !fresh(el)) add(`${describe(el)} ${attr}: ${was ?? '(none)'} → ${now ?? '(none)'}`, el);
+			} else if (attr === 'style' && moved(was) !== moved(now) && !fresh(el)) anchored(el, 'moved');
 			// A contents list marks its current section by a class or a data attribute on the in-page link.
 			else if (el.matches('a[href^="#"]') && attr === 'class') {
 				const before = new Set((was ?? '').split(/\s+/).filter(Boolean));
@@ -1248,14 +1251,26 @@ export async function snapshot(page: Page, origins: readonly string[]): Promise<
 	// A framework's own route announcer is not the app's (the a11y comparison accepts it the same way): it is hidden from
 	// the tree for the snapshot only, so the navigation it announces does not count it as content appearing or leaving.
 	// The checker's own writes are kept from a step's reaction watcher, or reading the page would count as its first change.
-	const hidden = await page.evaluate((selector) => {
+	// The origins the page names as its own (its og:url's and canonical's) are where it runs too: a build that names its public
+	// origin in a link (an "Open in v0" URL) shows the same link as the original naming the address it was served from.
+	const { hidden, declared } = await page.evaluate((selector) => {
 		const hosts = [...document.querySelectorAll(selector)].filter((el) => !el.hasAttribute('aria-hidden'));
 		const hide = () => { for (const el of hosts) el.setAttribute('aria-hidden', 'true'); };
 		const watch = (globalThis as { __markless_migrate_reaction__?: { own?: (write: () => void) => void } }).__markless_migrate_reaction__;
 		if (watch?.own) watch.own(hide);
 		else hide();
-		return hosts.length;
-	}, FRAMEWORK_MARKUP_SELECTOR).catch(() => 0);
+		const named = [...document.querySelectorAll('head meta[property="og:url"], head link[rel="canonical"]')].map((el) => el.getAttribute(el.localName === 'meta' ? 'content' : 'href') ?? '');
+		const origin = (v: string) => {
+			try {
+				const u = new URL(v, location.href);
+				return /^https?:$/.test(u.protocol) ? [u.origin] : [];
+			} catch {
+				return [];
+			}
+		};
+		const declared = [...new Set(named.flatMap(origin))];
+		return { hidden: hosts.length, declared };
+	}, FRAMEWORK_MARKUP_SELECTOR).catch(() => ({ hidden: 0, declared: [] as string[] }));
 	let text = routeLinks(await page.locator('body').ariaSnapshot({ timeout: 5_000 }).catch(() => ''), pageRouting(page));
 	if (hidden)
 		await page.evaluate((selector) => {
@@ -1264,7 +1279,7 @@ export async function snapshot(page: Page, origins: readonly string[]): Promise<
 			if (watch?.own) watch.own(show);
 			else show();
 		}, FRAMEWORK_MARKUP_SELECTOR).catch(() => {});
-	for (const origin of origins) text = text.split(origin).join('').split(`=${new URL(origin).hostname}&`).join('={host}&');
+	for (const origin of [...new Set([...origins, ...declared])]) text = text.split(origin).join('').split(`=${new URL(origin).hostname}&`).join('={host}&');
 	return text.split('\n').map((line) => line.trim());
 }
 

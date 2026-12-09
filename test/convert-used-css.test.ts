@@ -76,6 +76,19 @@ test('a class with brackets and commas is found whole when markup follows it wit
 	assert.equal(usedCss(sheet, classTokens([page])), sheet.replace('.gone{a:b}', ''));
 });
 
+test('the words of several texts are the words of each text, however often a piece repeats within and across them', () => {
+	// A palette every page writes, as a page module and a route's case of the document hold it again and again.
+	const item = (i: number) => `<div role="option" class="item item-${i % 3}" data-value="page ${i}"><svg width="16"><path d="M2 2h12"/></svg><span>Page ${i}</span></div>`;
+	const palette = Array.from({ length: 6 }, (_, i) => item(i)).join('');
+	const texts = [palette, `${palette}${palette}`, `x &amp; ${item(1)} [&amp;_svg]:size-4`, '[&_svg]:size-4 item-1"', `const c="${item(2)}";`];
+	const together = classTokens(texts);
+	const each = texts.map((t) => classTokens([t]));
+	assert.deepEqual([...together].sort(), [...new Set(each.flatMap((s) => [...s]))].sort());
+	// The first time a piece is met in each text order: the set's order is the one a text read alone gives.
+	assert.deepEqual([...classTokens([palette, palette])], [...classTokens([palette])]);
+	for (const word of ['item-1', 'item-2', '[&_svg]:size-4', 'page', '<span>Page']) assert.ok(together.has(word), word);
+});
+
 test('a selector the parser cannot read is kept', () => {
 	const sheet = '.flex{display:flex}.a:unknown-thing((){color:red}';
 	assert.equal(usedCss(sheet, classTokens(['flex'])), sheet);
