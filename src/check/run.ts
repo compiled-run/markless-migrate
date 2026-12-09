@@ -9,7 +9,7 @@ import { Relauncher } from '../convert/relaunch.ts';
 import { digest } from '../data/codec.ts';
 import { recording, RouteLog, type Producers } from '../data/rows.ts';
 import { conditionsId, ownersDigest, type Conditions } from '../data/original/dataset.ts';
-import { datasetGaps, originalAnswers, originalJourneys, originalLoads, originalRoute, originalShortcuts, originalStates, type OriginalJourneys } from '../data/original/read.ts';
+import { datasetGaps, originalAnswers, originalJourneys, originalLoads, originalMenus, originalParity, originalProbes, originalRoute, originalShortcuts, originalStates, originalTouch, type OriginalJourneys } from '../data/original/read.ts';
 import { changingJourneys, type BuildFacts } from '../data/original/answers.ts';
 import { DatasetError, type Dataset } from '../data/original/store.ts';
 import { GuardedObservations, type Observations } from '../data/observations.ts';
@@ -32,7 +32,8 @@ import { OldCache } from './cache.ts';
 import { captureRoute, captureRouteHttp, landing, mime, pageLoads, thirdPartyLoads } from './capture.ts';
 import { checkClock } from './clock-shift.ts';
 import { forgetFailures, httpFailures, type Probe } from './compare.ts';
-import { observeControlParity, type ControlParityOptions } from './control-parity.ts';
+import { observeControlParity, paritySettings, type ControlParityOptions } from './control-parity.ts';
+import type { ParityRow } from './control-parity-compare.ts';
 import { checkCoverage } from './coverage-check.ts';
 import { everyRecording, readRecording, recordable, slug, writeRecording } from './data.ts';
 import { checkEndpoint, checkRedirect, isPage } from './endpoints.ts';
@@ -55,7 +56,7 @@ import { observeScroll } from './scroll-motion.ts';
 import { observeDialogs } from './dialogs.ts';
 import { checkNavigation, type NavigationOptions, type NavigationResult } from './nav-parity.ts';
 import { contractLines, type NetworkRecord } from './network.ts';
-import { observeProbes, type ProbeOptions, type SharedProbe } from './probes.ts';
+import { observeProbes, probesAsked, type ProbeOptions, type SharedProbe, type StoredProbes } from './probes.ts';
 import { observeDrawing } from './drawing.ts';
 import { observeMenus } from './menus.ts';
 import { observeReentry } from './reentry.ts';
@@ -348,6 +349,13 @@ function fromDataset<T>(route: string, read: () => T): T {
 
 const originalRouteRow = (dataset: Dataset, route: string) => fromDataset(route, () => originalRoute(dataset, route));
 
+/** OLD's half of the touch or menus stage, read when the route's loads are read from the recording and its loads and journeys are not that moment's data; undefined (and the stage observed live) otherwise, or when the dataset lacks the table. */
+const heldHalf = <T>(run: Run, route: string, read: (dataset: Dataset) => T | undefined): T | undefined => {
+	if (!run.original) return undefined;
+	const live = originalRouteRow(run.original, route).live;
+	return live?.loads || live?.journeys || !run.original.holds('loads', route) ? undefined : read(run.original);
+};
+
 /** The old half of the shortcuts stage, read when the dataset holds the table and the route's loads are not that moment's data. */
 const storedShortcuts = (run: Run, route: string, viewport: Viewport) => (run.original && !originalRouteRow(run.original, route).live?.loads && run.original.holds('loads', route) ? fromDataset(route, () => originalShortcuts(run.original!, route, viewport.name)) : undefined);
 
@@ -518,10 +526,13 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 			return rounds.map((r) => ({ old: [...r.old], next: [...r.next] }));
 		}),
 		clock: () => checkClock(browser, later(), route, viewport),
-		probes: ({ notify, prefixes }) => observeProbes(browser, later(), route, viewport, notify, watched.probes, prefixes),
-		parity: ({ film, webkit }) => observeControlParity(browser, later(), route, viewport, { ...watched.controls, webkit: webkit ? watched.controls?.webkit : undefined, film }),
+		probes: ({ notify, prefixes = [] }) => {
+			const sides = later();
+			return observeProbes(browser, sides, route, viewport, notify, watched.probes, prefixes, storedProbes(watched, route, viewport, probesAsked(notify, prefixes, sides.old)));
+		},
+		parity: ({ film, webkit }) => observeRouteParity(browser, watched, later(), route, viewport, { ...watched.controls, webkit: webkit ? watched.controls?.webkit : undefined, film }),
 		drawing: ({ engine }) => observeDrawing(engineOf(engine), later(), route, viewport),
-		menus: ({ engine, viewports: names }) => observeMenus(engineOf(engine), later(), route, names ? viewports.filter((v) => names.includes(v.name)) : viewports),
+		menus: ({ engine, viewports: names }) => observeMenus(engineOf(engine), later(), route, names ? viewports.filter((v) => names.includes(v.name)) : viewports, engine ? undefined : heldHalf(watched, route, (dataset) => originalMenus(dataset, route))),
 		shortcuts: ({ engine }) => observeShortcuts(engineOf(engine), later(), route, viewport, engine ? undefined : storedShortcuts(watched, route, viewport)),
 		longPress: () => observeLongPress(browser, later(), route, viewports),
 		reentry: () => observeReentry(browser, later(), route, viewport),
@@ -530,7 +541,7 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 			const cont = watched.continuation;
 			// A route with many controls can take longer to tap than its limit: with a continuation, each control's taps are kept as they finish.
 			const keep = cont ? <T>(name: string, inputs: unknown, work: () => Promise<T>) => cont.unit('touch: each control tapped on each phone, kept as it finishes', name, inputs, work) : undefined;
-			return observeTouch({ chromium: browser, ...(watched.touch?.webkit ? { webkit: watched.touch.webkit } : {}) }, later(), route, controls, watched.touch, keep);
+			return observeTouch({ chromium: browser, ...(watched.touch?.webkit ? { webkit: watched.touch.webkit } : {}) }, later(), route, controls, watched.touch, heldHalf(watched, route, (dataset) => originalTouch(dataset, route)), keep);
 		},
 		busy: () => checkBusyCpu(watched.busyCpu!.browsers, later(), route, viewport, watched.busyCpu),
 		motion: ({ journeys }) => observeMotion(browser, later(), route, viewport, journeys, { ...watched.motion, rules: motionRules(parseRules(load().olds[0]!.pages[viewport.name]?.stylesheets ?? [])) }),
@@ -552,6 +563,12 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 		served: ({ paths }) => servedPaths(watched.old, paths),
 		walls: async () => ({ ...(walls.old[0] ? { old: walls.old[0] } : {}), ...(walls.new[0] ? { new: walls.new[0] } : {}) }),
 	};
+}
+
+/** The probes' old half from the original's dataset, when it holds one asked the same and the route's loads and journeys are not that moment's data; else none, and the old side is probed live. */
+function storedProbes(run: Run, route: string, viewport: Viewport, asked: unknown): StoredProbes | undefined {
+	const live = run.original && originalRouteRow(run.original, route).live;
+	return run.original && !live?.loads && !live?.journeys ? fromDataset(route, () => originalProbes(run.original!, route, viewport.name, asked)) : undefined;
 }
 
 // Forces every state the OLD stylesheets style, on the first viewport, and traces each default-state computed style the judge asks about to its OLD rule.
@@ -586,6 +603,13 @@ const keptReplays = (run: Run, what: string): KeepReplay | undefined => {
 
 /** A later part of the journeys stage as one kept unit when the route continues, keyed by the journeys it works on. */
 const tailUnit = (run: Run, on: string, inputs: unknown) => <T>(name: string, work: () => Promise<T>): Promise<T> => (run.continuation ? run.continuation.unit('journeys: each later part (session-ending, unreachable, dark-mode replays) whole', `${name}${on}`, inputs, work) : work());
+
+// Control parity, its old half read from the original's dataset where it holds it for this stage's settings and loops, as the
+// forced states' is; observed live where it does not (a recording without the table, a route whose loads are live or not recorded).
+async function observeRouteParity(browser: Browser, run: Run, sides: { readonly old: SideEnv; readonly new: SideEnv }, route: string, viewport: Viewport, options: ControlParityOptions): Promise<ParityRow> {
+	const stored = run.original && !options.during && !originalRouteRow(run.original, route).live?.loads && run.original.holds('loads', route) ? fromDataset(route, () => originalParity(run.original!, route, paritySettings(viewport, options), sides.old.skipTimers ?? [])) : undefined;
+	return observeControlParity(browser, sides, route, viewport, options, stored).catch((error: unknown) => fromDataset(route, () => { throw error; }));
+}
 
 // Explores OLD, then replays every journey on OLD again and on NEW; a third OLD replay confirms noise when the first two differ.
 // Journeys that end the session or delete run last, each in a fresh session, so what they end or delete cannot change what the others saw.

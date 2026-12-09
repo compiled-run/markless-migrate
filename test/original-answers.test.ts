@@ -79,7 +79,7 @@ test('journeys that read only fixed outputs come from the dataset with the same 
 	const dir = await mkdtemp(join(tmpdir(), 'mm-answers-'));
 	try {
 		const options = { oldOrigin: old.origin, newOrigin: next.origin, viewports: [VIEWPORTS[0]!], journeys: { budgetMs: 60_000 } } satisfies Partial<CheckOptions>;
-		await produceOriginal({ oldOrigin: old.origin, site: 'fixture', originalId: 'a'.repeat(64), routes: ['/a', '/c'], conditions: originalConditions(options), survey: [], out: dir, concurrency: 1 });
+		await produceOriginal({ oldOrigin: old.origin, site: 'fixture', originalId: 'a'.repeat(64), routes: ['/a', '/c'], conditions: originalConditions(options), survey: [], out: dir, concurrency: 1, webkit: false });
 		await commitDataset(dir);
 		const original = await openOriginal(dir);
 		// The producer marks both live: each journey made a request.

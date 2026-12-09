@@ -1,20 +1,30 @@
 // The producers of the original's tables: each observes the frozen old site alone, with nothing of a port in the room, and
 // returns rows. What a row holds is what the check's old half held, so the judges read either the same way.
 import type { Browser } from 'playwright';
+import { PNG } from 'pngjs';
 import { storedAnswers, tagHeaders, type SideEnv, type StoredAnswer } from '../../check/browser.ts';
 import { captureRoute, captureRouteHttp, pageLoads, thirdPartyLoads } from '../../check/capture.ts';
+import { observeOldParity, type ParityOriginal } from '../../check/control-parity.ts';
+import type { Motion, Use } from '../../check/control-parity-compare.ts';
 import { isPage } from '../../check/endpoints.ts';
 import { request } from '../../check/http.ts';
 import { themed } from '../../check/journeys-compare.ts';
 import { explore, replayAll, replayDestructive, type Exploration, type ExploreOptions, type Journey, type Run } from '../../check/journeys.ts';
-import { arrivalJourneys } from '../../check/route-judge.ts';
+import { probesRequest } from '../../check/probes-compare.ts';
+import { observeOldProbes, probesAsked, sequenceId, type OldScan, type OldSequence } from '../../check/probes.ts';
+import type { ProbeControl } from '../../check/probe-page.ts';
+import type { Sequence } from '../../check/probes-compare.ts';
+import { arrivalJourneys, recordedJourneys } from '../../check/route-judge.ts';
 import { stateNoise, type ForcedStatesRow } from '../../check/states-compare.ts';
 import { observeOldStates } from '../../check/states.ts';
+import { observeOldMenus, type MenusOld } from '../../check/menus.ts';
 import { observeOldShortcuts, type OldShortcuts } from '../../check/shortcuts.ts';
+import { observeOldTouch, type OldTaps } from '../../check/touch.ts';
+import { tappedControls, TOUCH_PROFILES, type TouchProfileName } from '../../check/touch-compare.ts';
 import { discoverStates, parseRules } from '../../check/stylesheet.ts';
 import type { HttpCapture, RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, SAMPLES, shortcutsKey, SITE_TABLES, statesKey, TABLES, type ReplayMode, type Table } from './dataset.ts';
+import { keys, menusKey, parityKey, probesKey, SAMPLES, shortcutsKey, SITE_TABLES, statesKey, TABLES, touchKey, type ReplayMode, type Table } from './dataset.ts';
 import type { DatasetWriter } from './store.ts';
 
 export interface RouteRow {
@@ -72,6 +82,29 @@ export async function writeForcedStates(writer: DatasetWriter, path: string, row
 	await writer.add('forced_states', statesKey(path, row.viewport), path, row);
 }
 
+/** A route's control_parity row: the original's half, or why it could not be observed (a check then observes the stage live, as it would). */
+export type ParityStored = ParityOriginal | { readonly failed: string };
+
+/**
+ * The original's half of control parity on the first viewport, as a check's stage asks it with its default settings; its
+ * pop-up places in WebKit too when `webkit` is given, whether or not a check asks for them (a check without WebKit reads the rest).
+ */
+export async function observeParity(browser: Browser, env: SideEnv, route: string, viewport: Viewport, webkit?: Browser): Promise<ParityStored> {
+	try {
+		return await observeOldParity(browser, env, route, viewport, webkit ? { webkit } : {});
+	} catch (error) {
+		return { failed: (error as Error).message.split('\n')[0]!.slice(0, 300) };
+	}
+}
+
+// A filmed use's frames as PNG files: the codec keeps no class instance.
+const packMotion = (m: Motion) => ({ ...m, frames: m.frames.map((f) => PNG.sync.write(f)) });
+const packUse = (u: Use) => ({ ...u, ...(u.motion ? { motion: packMotion(u.motion) } : {}), ...(u.close?.motion ? { close: { ...u.close, motion: packMotion(u.close.motion) } } : {}) });
+
+export async function writeParity(writer: DatasetWriter, path: string, viewport: string, row: ParityStored): Promise<void> {
+	await writer.add('control_parity', parityKey(path, viewport), path, 'failed' in row ? row : { ...row, uses: Object.fromEntries(Object.entries(row.uses).map(([k, u]) => [k, packUse(u)])) });
+}
+
 export async function writeShortcuts(writer: DatasetWriter, path: string, row: OldShortcuts): Promise<void> {
 	await writer.add('shortcuts', shortcutsKey(path, row.viewport), path, row);
 }
@@ -107,6 +140,26 @@ export async function observeJourneys(browser: Browser, env: SideEnv, route: str
 	return { explored, replays: { plain: runs, risky: riskyRuns, dark: darkRuns, arrival: arrivalRuns }, arrival };
 }
 
+/** The old half of a route's probes, under what a check of the route asks of them; a route the old site could not be probed on keeps why, and a check probes it live. */
+export type ProbesOriginal = { readonly viewport: string; readonly asked: ReturnType<typeof probesAsked> } & ({ readonly scan: OldScan; readonly sequences: readonly { readonly control: ProbeControl; readonly sequence: Sequence; readonly runs: OldSequence }[] } | { readonly failed: string });
+
+/** The probes' old half, asked what a check asks after these journeys: their notifiers and the steps that reach a hidden control. */
+export async function observeOriginalProbes(browser: Browser, env: SideEnv, route: string, viewport: Viewport, journeys: Pick<JourneysOriginal, 'explored' | 'replays'>): Promise<ProbesOriginal> {
+	const { notify, prefixes = [] } = probesRequest(recordedJourneys(journeys.explored, journeys.replays.risky[0] ?? []), journeys.explored.elements);
+	const asked = probesAsked(notify, prefixes, env);
+	try {
+		return { viewport: viewport.name, asked, ...(await observeOldProbes(browser, env, route, viewport, notify, prefixes)) };
+	} catch (error) {
+		return { viewport: viewport.name, asked, failed: (error as Error).message.split('\n')[0]! };
+	}
+}
+
+export async function writeProbes(writer: DatasetWriter, path: string, row: ProbesOriginal): Promise<void> {
+	if ('failed' in row) return writer.add('probes', probesKey(path, row.viewport, row.asked), path, { failed: row.failed });
+	await writer.add('probes', probesKey(path, row.viewport, row.asked), path, row.scan);
+	for (const s of row.sequences) await writer.add('probes', probesKey(path, row.viewport, row.asked, sequenceId(s.control, s.sequence)), path, s.runs);
+}
+
 /** Whether the original's journeys made no request to an app and wrote nothing: what they did is the page's own code, the same every run. */
 export function clientOnly(journeys: Pick<JourneysOriginal, 'replays'>): boolean {
 	return Object.values(journeys.replays).every((runs) => runs.every((run) => run.every((steps) => steps.every((step) => !step.requests.length && !step.writes?.length && !step.door))));
@@ -118,6 +171,30 @@ const journeyRow = (j: Exploration['journeys'][number]) => {
 	return rest;
 };
 
+export interface TouchOriginal {
+	readonly profile: TouchProfileName;
+	readonly controls: readonly OldTaps[];
+}
+
+/**
+ * The controls a check taps, chosen from the produced journeys as the judge chooses them, each tapped on OLD once per phone:
+ * a check's first pass on OLD, which decides whether rounds of both sides in turn are needed (those are always live). A phone whose browser is not given is not recorded.
+ */
+export async function observeTouchOriginal(browsers: { readonly chromium: Browser; readonly webkit?: Browser }, env: SideEnv, route: string, journeys: Pick<JourneysOriginal, 'explored' | 'replays'>): Promise<TouchOriginal[]> {
+	const oldRisky = journeys.replays.risky[0] ?? [];
+	const controls = tappedControls([...journeys.explored.journeys, ...journeys.explored.deferred.map((d, i) => ({ ...d.journey, expected: oldRisky[i]! }))]);
+	if (!controls.length) return [];
+	return observeOldTouch(browsers, env, route, controls, { profiles: TOUCH_PROFILES.filter((p) => p.engine === 'chromium' || browsers.webkit).map((p) => p.name) });
+}
+
+export async function writeTouch(writer: DatasetWriter, path: string, rows: readonly TouchOriginal[]): Promise<void> {
+	for (const { profile, controls } of rows) for (const c of controls) await writer.add('touch', touchKey(path, profile, c.targets), path, c);
+}
+
+export async function writeMenus(writer: DatasetWriter, path: string, rows: readonly MenusOld[]): Promise<void> {
+	for (const row of rows) await writer.add('menus', menusKey(path, row.viewport), path, row);
+}
+
 export interface ProduceRouteOptions {
 	readonly viewports: readonly Viewport[];
 	readonly explore: ExploreOptions;
@@ -125,12 +202,16 @@ export interface ProduceRouteOptions {
 	readonly tables?: ReadonlySet<Table>;
 	/** The recording a table production reads the inputs it does not produce from. */
 	readonly upstream?: UpstreamRoute;
+	/** WebKit, for control parity's pop-up places there and the iPhone's taps; without it a check observes those old uses and taps live. */
+	readonly webkit?: Browser;
 }
 
 /** A route's rows of the recording a table production reads, only of the tables its producers declare (dataset.ts INPUTS). */
 export interface UpstreamRoute {
 	readonly loads: () => LoadsRow;
 	readonly replays: () => JourneysOriginal['replays'];
+	/** The journeys' exploration and replays, which the probes are asked from. */
+	readonly journeys: () => Pick<JourneysOriginal, 'explored' | 'replays'>;
 	/** The digest of the route's rows of an input table in the recording, which the produced group names as what it read. */
 	readonly digest: (table: Table) => string | undefined;
 }
@@ -143,6 +224,9 @@ export interface RouteObservation {
 	readonly loads: LoadsRow;
 	readonly states?: ForcedStatesRow;
 	readonly journeys?: JourneysOriginal;
+	readonly parity?: ParityStored;
+	readonly touch?: readonly TouchOriginal[];
+	readonly menus?: readonly MenusOld[];
 	readonly shortcuts?: OldShortcuts;
 	/** Whether the journeys the routes row is written beside made no request and wrote nothing (clientOnly). */
 	readonly clientOnly?: boolean;
@@ -150,10 +234,15 @@ export interface RouteObservation {
 	readonly tables?: ReadonlySet<Table>;
 }
 
+/** A route's observations with the old half of its probes, which writeObserved writes beside the rest. */
+export interface ObservedRoute extends RouteObservation {
+	readonly probes?: ProbesOriginal;
+}
+
 const producing = (tables: ReadonlySet<Table> | undefined, t: Table) => !tables || tables.has(t);
 
 /** Observes the tables of one route asked for, reading the loads and replays they need from the recording when they are not produced; an endpoint or a redirect has its routes row alone. */
-export async function observeOriginal(browser: Browser, env: SideEnv, route: string, options: ProduceRouteOptions): Promise<RouteObservation | Omit<RouteRow, 'live'>> {
+export async function observeOriginal(browser: Browser, env: SideEnv, route: string, options: ProduceRouteOptions): Promise<ObservedRoute | Omit<RouteRow, 'live'>> {
 	const want = (t: Table) => producing(options.tables, t);
 	const upstream = () => {
 		if (!options.upstream) throw new Error(`${route}: a table production reads the tables it does not produce from a recording, and none was given`);
@@ -168,10 +257,16 @@ export async function observeOriginal(browser: Browser, env: SideEnv, route: str
 	const timers = [...new Set(loads.samples.flatMap((c) => Object.values(c.pages).flatMap((p) => p.timers ?? [])))].sort();
 	const held = timers.length ? { ...env, skipTimers: timers } : env;
 	const journeys = want('journeys') ? await observeJourneys(browser, held, route, options.viewports[0]!, options.explore) : undefined;
-	// After the journeys, as a check presses shortcuts after journeys that send writes; with the loads' loops held, as a check holds them.
+	// After the journeys, as a check probes after them: the probes are asked what the journeys gave them.
+	const probes = want('probes') ? await observeOriginalProbes(browser, held, route, options.viewports[0]!, journeys ?? upstream().journeys()) : undefined;
+	// After the probes, as a check uses controls after its probe sequences, on pages holding the same loops.
+	const parity = want('control_parity') ? await observeParity(browser, held, route, options.viewports[0]!, options.webkit) : undefined;
+	// After control parity, as a check taps, opens menus and presses shortcuts after its control uses, in that order; with the loads' loops held, as a check holds them.
+	const touch = want('touch') ? await observeTouchOriginal({ chromium: browser, ...(options.webkit ? { webkit: options.webkit } : {}) }, held, route, journeys ?? upstream().journeys()) : undefined;
+	const menus = want('menus') ? await observeOldMenus(browser, held, route, options.viewports) : undefined;
 	const shortcuts = want('shortcuts') ? await observeOldShortcuts(browser, held, route, options.viewports[0]!) : undefined;
 	const marked = want('routes') ? clientOnly(journeys ?? { replays: upstream().replays() }) : undefined;
-	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, ...(states ? { states } : {}), ...(journeys ? { journeys } : {}), ...(shortcuts ? { shortcuts } : {}), ...(marked !== undefined ? { clientOnly: marked } : {}), ...(options.tables ? { tables: options.tables } : {}) };
+	return { route: seen.route, served: seen.served, viewports: options.viewports.map((v) => v.name), loads, ...(states ? { states } : {}), ...(journeys ? { journeys } : {}), ...(probes ? { probes } : {}), ...(parity ? { parity } : {}), ...(touch ? { touch } : {}), ...(menus ? { menus } : {}), ...(shortcuts ? { shortcuts } : {}), ...(marked !== undefined ? { clientOnly: marked } : {}), ...(options.tables ? { tables: options.tables } : {}) };
 }
 
 /** What finishing a route names: the layout owners its journeys were explored under, and the recording's rows it read. */
@@ -183,16 +278,20 @@ export interface WriteOptions {
 }
 
 /** Every row of one route's observations, then the route finished with the tables produced, so a finished route is whole. */
-export async function writeObserved(writer: DatasetWriter, path: string, seen: RouteObservation | Omit<RouteRow, 'live'>, options: WriteOptions = {}): Promise<RouteRow | undefined> {
+export async function writeObserved(writer: DatasetWriter, path: string, seen: ObservedRoute | Omit<RouteRow, 'live'>, options: WriteOptions = {}): Promise<RouteRow | undefined> {
 	const tables = options.tables ?? ('served' in seen ? seen.tables : undefined);
 	if ('served' in seen && seen.states && producing(tables, 'forced_states')) await writeForcedStates(writer, path, seen.states);
+	if ('served' in seen && seen.probes && producing(tables, 'probes')) await writeProbes(writer, path, seen.probes);
+	if ('served' in seen && seen.parity && producing(tables, 'control_parity')) await writeParity(writer, path, seen.viewports[0]!, seen.parity);
+	if ('served' in seen && seen.touch && producing(tables, 'touch')) await writeTouch(writer, path, seen.touch);
+	if ('served' in seen && seen.menus && producing(tables, 'menus')) await writeMenus(writer, path, seen.menus);
 	if ('served' in seen && seen.shortcuts && producing(tables, 'shortcuts')) await writeShortcuts(writer, path, seen.shortcuts);
 	const row = await writeRoute(writer, path, seen, tables);
 	writer.finish(path, tables ?? TABLES.filter((t) => !SITE_TABLES.has(t)), { ...(options.owners !== undefined ? { owners: options.owners } : {}), ...(options.upstream ? { upstream: (t) => options.upstream!.digest(t) } : {}) });
 	return row;
 }
 
-/** The rows of one route's observations but its forced states and shortcuts, of the tables produced, its routes row last. */
+/** The rows of one route's observations but its forced states, probes, control parity, touch, menus and shortcuts, of the tables produced, its routes row last. */
 export async function writeRoute(writer: DatasetWriter, path: string, seen: RouteObservation | Omit<RouteRow, 'live'>, tables?: ReadonlySet<Table>): Promise<RouteRow | undefined> {
 	const want = (t: Table) => producing(tables ?? ('served' in seen ? seen.tables : undefined), t);
 	if (!('served' in seen)) {
