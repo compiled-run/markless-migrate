@@ -43,6 +43,7 @@ import { loadSourceFacts } from './check/source-facts.ts';
 import { partialLine, summarize } from './check/summary.ts';
 import { TEMPLATE_THRESHOLD } from './check/templates.ts';
 import { chromium } from 'playwright';
+import { replayJourneys } from './check/replay-journeys.ts';
 import { defaultEnv } from './check/browser.ts';
 import { blocker } from './check/trackers.ts';
 import { DEFAULT_FREEZE } from './check/freeze.ts';
@@ -448,6 +449,10 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           --move moves their files there instead of copying, so a site's parts are not held twice on disk.
           --partial commits the routes produced when some were not (a shard ran out of time): a check
           observes the rest live and lists them, and a later dataset of those routes is read with this one.
+  replay  --old <origin> --new <origin> --route <path> --journey <text> [--block <host>]...
+          Replay the journeys a check stored for the route (.migrate/journeys) whose name holds <text>, as
+          the behaviour stage replays them (the old page twice, the new page once) and judge them alike:
+          one red row looked at again without a full check. Prints the rows that are red now.
   parity  <library> [--route <path>]... [--new-source <path>]
           Write a port skeleton for one library into lib/parity/<library>/ of the new app: exactly the
           components, props, hooks, options and fields the old app uses (narrowed to --route), plus
@@ -1424,6 +1429,21 @@ async function main(argv: string[]): Promise<number> {
 		case 'status':
 			out(summarizeStatus(await status(cwd)));
 			return 0;
+		case 'replay': {
+			const { values } = parseArgs({ args: rest, options: { old: { type: 'string' }, new: { type: 'string' }, route: { type: 'string' }, journey: { type: 'string' }, block: { type: 'string', multiple: true } } });
+			if (!values.old || !values.new || !values.route || !values.journey) fail('replay needs --old <origin>, --new <origin>, --route <path> and --journey <text>');
+			const browser = await chromium.launch();
+			try {
+				const result = await replayJourneys(browser, { old: values.old, new: values.new, route: values.route, journey: values.journey, dir: join(cwd, STATE_DIR), ...(values.block?.length ? { block: values.block } : {}) }).catch((error: Error) => fail(error.message));
+				if (!result.journeys.length) fail(`no stored journey of ${values.route} has "${values.journey}" in its name`);
+				out(`Replayed ${result.journeys.length} journey${result.journeys.length === 1 ? '' : 's'}: ${result.journeys.join('; ')}\n`);
+				for (const f of result.failures) out(`  ${f.dimension}: ${f.check}\n    expected: ${f.expected}\n    actual:   ${f.actual}\n`);
+				out(result.failures.length ? `${result.failures.length} red\n` : 'none red\n');
+				return result.failures.length ? 1 : 0;
+			} finally {
+				await browser.close();
+			}
+		}
 		case 'parity': {
 			const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { route: { type: 'string', multiple: true }, 'new-source': { type: 'string' } } });
 			if (positionals.length !== 1) fail('parity needs one library name, as plan lists it (for example parity recharts)');
