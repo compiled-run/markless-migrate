@@ -844,8 +844,16 @@ export async function capturePhoneSwitchLayers(browser: Browser, origin: string,
 }
 
 const bodyLayers = (r: Reveal) => r.added.filter((a) => a.into === 'body');
+// Whether a layer's markup holds a drawer's popup, by its markup's digest: a palette every page mounts is parsed once, not once per page.
+const drawerIn = new Map<string, boolean>();
+const holdsDrawer = (html: string): boolean => {
+	const key = createHash('sha256').update(html).digest('base64');
+	let held = drawerIn.get(key);
+	if (held === undefined) drawerIn.set(key, (held = [...walk(parseFragment(html) as unknown as ParentNode)].some((el) => attr(el, 'data-swipe-direction') !== undefined)));
+	return held;
+};
 /** Whether a use mounted a Base UI drawer at the end of the body: a layer holding a popup with data-swipe-direction. */
-export const mountsBaseDrawer = (r: Reveal): boolean => bodyLayers(r).some((a) => [...walk(parseFragment(a.html) as unknown as ParentNode)].some((el) => attr(el, 'data-swipe-direction') !== undefined));
+export const mountsBaseDrawer = (r: Reveal): boolean => bodyLayers(r).some((a) => holdsDrawer(a.html));
 
 /**
  * The drawers a control opens at the phone's width when its desktop use mounted a Base UI drawer: a page can give the same
