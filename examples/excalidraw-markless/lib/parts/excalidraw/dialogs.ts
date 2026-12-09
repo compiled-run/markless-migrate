@@ -149,11 +149,12 @@ async function startSession(ed: Editor): Promise<void> {
 	socket.addEventListener('error', () => loadRoomScene(id), { once: true });
 	sessions.set(ed, { socket, link, name });
 	const picker = shareShown.get(ed);
-	if (picker) showDeclared(ed, picker, false);
 	shareShown.set(ed, SESSION);
 	// ShareDialog stays mounted and only its content changes: the room's dialog comes in at rest, not fading in as a new Modal.
 	if (picker) atRestWhenShown();
+	// The session first, then the picker off: where the page writes the room inside the picker's dialog, the dialog stays mounted.
 	showDeclared(ed, SESSION, true);
+	if (picker) showDeclared(ed, picker, false);
 	ed.repaint();
 	requestAnimationFrame(() => showSession(ed));
 }
@@ -401,8 +402,9 @@ function setSidebar(ed: Editor, sidebar: OpenSidebar, extra: Partial<Editor['sta
 	const tab = sidebar?.name === ed.e.DEFAULT_SIDEBAR.name && !search ? TABS[sidebar?.tab ?? ''] : undefined;
 	// On a phone the sidebar has no dock button and the phone toolbar's trigger shows it pressed: the phone's capture.
 	const open = tab && phoneShown(ed) ? (PHONE_TABS[tab] ?? tab) : tab;
-	for (const name of [...Object.values(TABS), ...Object.values(PHONE_TABS)]) if (name !== open) showDeclared(ed, name, false);
+	// The tab shown first, then the others off: a tab the page writes inside another's sidebar keeps that sidebar mounted.
 	if (open) showDeclared(ed, open, true);
+	for (const name of [...Object.values(TABS), ...Object.values(PHONE_TABS)]) if (name !== open) showDeclared(ed, name, false);
 	ed.repaint();
 }
 
