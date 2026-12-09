@@ -2024,7 +2024,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 					if (ref.status !== 200) return;
 					await copiesRead.catch(() => {});
 					const settled = (await page()).settled;
-					facts.widths = await limit(async () => record('widths', captureWidths, browser, route, settled, facts.breakpoint?.desktopFrom));
+					facts.widths = await limit(async () => record('viewports', captureWidths, browser, route, settled, facts.breakpoint?.desktopFrom));
 				})(),
 				(async () => {
 					// The phone copies' own toggles, used at the phone's width.

@@ -125,6 +125,26 @@ tells which copy is live from the element it was handed: `matchMedia(el.closest(
 or none for markup both widths show. Learning a width costs about 12 probes on a route with copies and nothing on a
 route without.
 
+A script can also render other markup at widths neither capture is taken at: a share button that shows its label from
+1440 px up and its icon below, or a phone toolbar that measures itself and shows more tools once it is wider than 400 px.
+So convert loads each route once more at the desktop's width, reads the media queries the page's stylesheets hold (as
+the browser parsed them) and the ones its script asks `matchMedia` about, and resizes the page, as check does, to the
+wide width check reads controls at (1440 px) and to either side of each width edge those queries name (`max-width:
+450px` gives 450 and 451), each time back to 1280. The widths are split by the phone copies' breakpoint, each side
+compared with its own capture (the phone's below it, the desktop's above), moving out from it: a width whose document
+differs from the one before it (a subtree only one holds, one more or fewer of a repeated child outside an SVG drawing,
+or an element's own text) starts a range that runs to the next such width. Only where a range's markup differs is
+anything written: an element it lacks gets a `data-mm-media` that leaves that range out, a subtree only it holds is
+written where it mounted with the range's query (`(min-width: 450px) and (max-width: 599.98px)`), and text it shows in
+place of another's is written in a `<span data-mm-text>` (drawn as its text alone) with its query, all hidden by the
+stylesheet outside their widths. Each range's document is paired with the same page resized to the base width before
+it is written, so a difference the resize alone makes is no copy. A page whose markup is the same at every width
+sampled comes out byte for byte as before. Between two sampled widths the port follows the nearer one toward the base
+capture, so a toolbar that turns at its own width (not a media query's) is right at the widths sampled and may not be
+between them. Controls in such a copy are drawn but not yet used at their width, so they hold no binding of their own.
+The step costs one load and two resizes and settles per width sampled (measured about 1.2 s with one width and 4 s with
+seven on small test pages), run beside the reveal capture.
+
 The old page renders only the layout for its width, so what a press inserts lands in that layout alone. In the port both
 copies are in the document, and two toolbars (one in each copy) may drive one state: a phone press on a tool would then
 render the desktop copy's panel for that tool too, hidden but paid for. So an arm a state or a toggle inserts inside a copy
