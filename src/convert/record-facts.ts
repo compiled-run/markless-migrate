@@ -201,6 +201,8 @@ export function recordingFacts(file = INDEX): RecordingFacts {
 	const provider = soleCaller(dirs, 'stage');
 	const record = provider && soleCaller(provider);
 	const kinds = new Map<string, { entries: Map<string, RecorderEntry>; statements: Set<Node> }>();
+	// Each recording call's recorders: an imported function, or what an adapter written in place calls.
+	const callEntries = new Map<Node, RecorderEntry[]>();
 	const entryBindings = new Set<number>();
 	const allowed = new Set<Node>();
 	// A function handed to a recorder must be a known handle of convert: what any other one does is in no key.
@@ -238,8 +240,11 @@ export function recordingFacts(file = INDEX): RecordingFacts {
 		const recorder = call.arguments[1];
 		const given = call.arguments.slice(4);
 		for (const arg of given) if (isFn(arg)) fail(arg, 'a function written in place is handed to a recorder');
+		const mine: RecorderEntry[] = [];
+		callEntries.set(call, mine);
 		if (recorder?.type === 'Identifier') {
 			const found = entry(recorder, k);
+			if (found) mine.push(found);
 			const fn = found && exportedFn(moduleOf(found.file), found.name);
 			if (found && !fn) fail(recorder, `the recorder ${found.name} is not a function its module declares`);
 			// record(kind, recorder, browser, route, ...given) hands given[j] to the recorder's parameter 4 + j.
@@ -254,7 +259,10 @@ export function recordingFacts(file = INDEX): RecordingFacts {
 			if (!binding) fail(recorder, 'a recorder adapter without a directory parameter');
 			for (const use of binding?.references ?? []) {
 				const up = m.parentOf(use.node);
-				if (up?.type === 'CallExpression' && up.arguments.some((a) => a === use.node)) entry(up.callee, k);
+				if (up?.type === 'CallExpression' && up.arguments.some((a) => a === use.node)) {
+					const found = entry(up.callee, k);
+					if (found) mine.push(found);
+				}
 				else fail(use.node, 'a recorder adapter hands its directory to something other than a function it calls');
 			}
 			// What the adapter reads from outside itself is not what it is handed, so it must be a handle or the recorder.
@@ -425,12 +433,42 @@ export function recordingFacts(file = INDEX): RecordingFacts {
 	};
 	const result = new Map<string, KindFacts>();
 	const slices = new Set<Node>(prefix);
+	// The name a recorder function has when convert runs (`recorder.name`): what `record` keys a recording of a kind of several
+	// recorders by (`<kind>.<name>`), so an edit to one recorder stales only the routes it records.
+	const runtimeName = (e: RecorderEntry): string | undefined => {
+		const home = moduleOf(e.file);
+		const fn = exportedFn(home, e.name);
+		if (!fn) return undefined;
+		if (fn.type === 'FunctionDeclaration') return fn.id?.name ?? undefined;
+		return declaredAs(home, fn)?.name ?? undefined;
+	};
+	const groups = new Map<string, { kind: string; calls: CallExpression[]; entries: Map<string, RecorderEntry> }>();
 	for (const [kind, k] of kinds) {
-		const spans = new Set<Node>(machinery);
 		for (const s of k.statements) slices.add(s);
+		const several = k.entries.size > 1;
 		for (const r of record?.references ?? []) {
 			const call = calleeOf(m, r.node);
 			if (!call || literal(call.arguments[0]) !== kind) continue;
+			const own = callEntries.get(call) ?? [];
+			let key = kind;
+			if (several) {
+				const names = new Set(own.map(runtimeName));
+				const [name] = names;
+				if (isFn(call.arguments[1]) || names.size !== 1 || !name) {
+					fail(call, `a recording of ${kind}, a kind of several recorders, whose recorder is not one named function: record keys it by its recorder's name`);
+					continue;
+				}
+				key = `${kind}.${name}`;
+			}
+			const g = groups.get(key) ?? { kind, calls: [], entries: new Map<string, RecorderEntry>() };
+			groups.set(key, g);
+			g.calls.push(call);
+			for (const e of several ? own : k.entries.values()) g.entries.set(`${e.file}\0${e.name}`, e);
+		}
+	}
+	for (const [key, g] of [...groups].sort(([a], [b]) => (a < b ? -1 : 1))) {
+		const spans = new Set<Node>(machinery);
+		for (const call of g.calls) {
 			const recorder = call.arguments[1];
 			if (isFn(recorder)) spans.add(recorder);
 			const browser = browserCode(call.arguments[2]);
@@ -450,7 +488,7 @@ export function recordingFacts(file = INDEX): RecordingFacts {
 			if (ref.inTypePosition || !b || !inside(ref.node, statements) || b.scope.id !== m.rootScope.id || entryBindings.has(b.id) || keyMachinery.has(b.id) || (host.id && b.declarations.includes(host.id))) continue;
 			names.add(b.name);
 		}
-		result.set(kind, { entries: [...k.entries.values()].sort((a, b) => (a.file + a.name < b.file + b.name ? -1 : 1)), statements: statements.map((s) => ({ start: s.start, end: s.end })), names: [...names].sort() });
+		result.set(key, { entries: [...g.entries.values()].sort((a, b) => (a.file + a.name < b.file + b.name ? -1 : 1)), statements: statements.map((s) => ({ start: s.start, end: s.end })), names: [...names].sort() });
 	}
 	const within = [...slices];
 	const namesIn = (spans: readonly Node[]): string[] => {

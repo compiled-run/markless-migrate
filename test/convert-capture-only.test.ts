@@ -58,3 +58,27 @@ test('convert --capture-only captures every route and writes no page; the full c
 		await rm(app, { recursive: true, force: true });
 	}
 });
+
+test('with controls used, a kind of several recorders is kept by recorder, and a convert after it records nothing again', { timeout: 600_000 }, async () => {
+	const app = await mkdtemp(join(tmpdir(), 'capture-recorders-'));
+	try {
+		await mkdir(join(app, '.migrate'), { recursive: true });
+		await writeFile(join(app, '.migrate', 'inventory.json'), JSON.stringify({ origin, routes: Object.keys(PAGES).map((route) => ({ route, status: 200 })) }));
+		await writeFile(join(app, 'package.json'), JSON.stringify({ name: 'capture-recorders', private: true, type: 'module', dependencies: {} }));
+		await writeFile(join(app, '.migrate', 'libraries.json'), JSON.stringify({ libraries: [] }));
+		const only = Object.keys(PAGES);
+		await convert({ old: origin, app, only, captureOnly: true });
+		const store = join(app, '.migrate', 'convert');
+		const kinds = (await readdir(store, { withFileTypes: true })).filter((e) => e.isDirectory()).map((e) => e.name);
+		assert.ok(kinds.includes('toggles.captureToggles') && kinds.includes('reveals.captureRouteReveals'), kinds.join());
+		assert.ok(!kinds.includes('toggles') && !kinds.includes('reveals'), 'no recording is kept under a kind of several recorders as a whole');
+		const files = async () => (await readdir(store, { recursive: true })).filter((f) => !f.startsWith('visits') && !f.startsWith('costs')).sort();
+		const kept = await files();
+		const before = loads.length;
+		await convert({ old: origin, app, only, captureOnly: true });
+		assert.equal(loads.length - before, 0, 'no page is loaded again');
+		assert.deepEqual(await files(), kept, 'no recording is made again');
+	} finally {
+		await rm(app, { recursive: true, force: true });
+	}
+});

@@ -207,8 +207,12 @@ test('every recording convert makes goes through record, each recorder attribute
 	const facts = recordingFacts();
 	assert.deepEqual(facts.problems, []);
 	const kinds = Object.fromEntries([...facts.kinds].map(([k, v]) => [k, v.entries.map((e) => `${relative(ROOT, e.file)} ${e.name}`)]));
-	assert.deepEqual(Object.keys(kinds).sort(), ['captures', 'choices', 'clock', 'day-pickers', 'form-libraries', 'otps', 'prefetch', 'rac-calendars', 'reveals', 'scenes', 'tables', 'toggles', 'viewports']);
-	assert.ok(kinds.toggles?.includes('src/convert/toggles.ts captureToggles') && kinds.toggles.includes('src/convert/charts.ts captureCharts'));
+	// A kind of one recorder is kept as itself; a kind of several, by recorder (`<kind>.<name>`), each holding its recorder alone.
+	assert.deepEqual([...new Set(Object.keys(kinds).map((k) => k.split('.')[0]))].sort(), ['captures', 'choices', 'clock', 'day-pickers', 'form-libraries', 'otps', 'prefetch', 'rac-calendars', 'reveals', 'scenes', 'tables', 'toggles', 'viewports']);
+	assert.deepEqual(kinds['toggles.captureToggles'], ['src/convert/toggles.ts captureToggles']);
+	assert.deepEqual(kinds['toggles.captureCharts'], ['src/convert/charts.ts captureCharts']);
+	assert.ok(!('toggles' in kinds) && !('reveals' in kinds));
+	for (const [k, entries] of Object.entries(kinds)) if (k.includes('.')) assert.equal(entries.length, 1, k);
 	assert.deepEqual(kinds.choices, ['src/convert/choices.ts captureChoices'], 'the adapter that reorders its arguments leads to the recorder it calls');
 	for (const o of facts.options) assert.ok(o in OPTIONS_READ, `options.${o} is read by the recording and no key holds it`);
 	for (const p of facts.inputs) assert.ok(p === STORE || p.startsWith(`${STORE}/`) || p in UNKEYED_INPUTS || !p.includes('*'), p);
@@ -539,8 +543,13 @@ test("on the repository itself: a kind's orchestration is the code that makes it
 		assert.deepEqual(await edit('src/convert/index.ts', 'const choosing = new Map<string, Promise<Record<string, Choice>>>();', 'const choosing = /*edit*/ new Map<string, Promise<Record<string, Choice>>>();'), [], 'a statement among the recordings that makes none of them');
 		// The function every route's browser is retried by: each kind recorded on a browser it hands out.
 		const guarded = await edit('src/convert/index.ts', 'const guarded = async <T>(', 'const guarded = /*edit*/ async <T>(');
-		assert.ok(guarded.includes('captures') && guarded.includes('toggles') && guarded.includes('reveals'), guarded.join());
+		assert.ok(guarded.includes('captures') && guarded.includes('toggles.captureToggles') && guarded.includes('reveals.captureInserted'), guarded.join());
 		assert.ok(!guarded.includes('prefetch'), 'prefetch is recorded on a browser the relauncher hands out itself');
+		// One recorder of a kind of several: that recorder's recordings alone, so only the routes it records record again.
+		const carousels = await readFile(join(repo, 'src/convert/toggles.ts'), 'utf8');
+		await writeFile(join(repo, 'src/convert/toggles.ts'), carousels.replace('export async function captureCarousels', 'export/*edit*/ async function captureCarousels'));
+		assert.deepEqual(changed(await read()), ['toggles.captureCarousels']);
+		await writeFile(join(repo, 'src/convert/toggles.ts'), carousels);
 		// Where every recording goes and how it is wrapped: every kind.
 		assert.deepEqual(await edit('src/convert/index.ts', 'const record = async <A extends unknown[], R>(', 'const record = /*edit*/ async <A extends unknown[], R>('), Object.keys(base).sort());
 		// Module state a recorder reads, set by convert's setup: the kinds that read it.

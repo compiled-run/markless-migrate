@@ -1791,6 +1791,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const sources = new Map<string, Promise<string>>();
 	// Per route, the directories of each kind its recordings went into.
 	const keyedDirs = new Map<string, Map<string, Set<string>>>();
+	// The kind each keyed kind is of (`toggles.captureCarousels` is of `toggles`): what a failed route's capture names.
+	const kindOf = new Map<string, string>();
 	const pageKeyOf = (route: string): Promise<string> => {
 		let source = sources.get(route);
 		if (!source) sources.set(route, (source = options.recordKeys?.has(route) ? Promise.resolve(options.recordKeys.get(route) ?? '') : fetchPageKey(options.old, route, options.visitor)));
@@ -1810,7 +1812,11 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	 * given, kept only once it succeeds, and refused when the browser's load of the page answers another status than the key's.
 	 */
 	const record = async <A extends unknown[], R>(kind: string, recorder: (browser: Browser, origin: string, route: string, dir: string, ...given: A) => Promise<R>, browser: Browser, route: string, ...given: A): Promise<R> => {
-		const target = await atFor(route, kind, given);
+		// A kind of several recorders is kept by recorder (`<kind>.<name>`, record-facts.ts): an edit to one stales only the routes it records.
+		const own = `${kind}.${recorder.name}`;
+		const keyed = own in recordings ? own : kind;
+		kindOf.set(keyed, kind);
+		const target = await atFor(route, keyed, given);
 		const status = pageStatus(await pageKeyOf(route));
 		const visitor = options.visitor;
 		const run = visitor ? () => visiting.run(visitor, () => recorder(browser, options.old, route, target.dir, ...given)) : () => recorder(browser, options.old, route, target.dir, ...given);
@@ -1871,7 +1877,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		// What a failed capture of a route wrote since it started, of these kinds (every kind if none named), is removed: no part-recording is kept.
 		const discard = (route: string, kinds?: readonly string[]) => async (since: number) => {
 			for (const [kind, written] of keyedDirs.get(route) ?? []) {
-				if (kinds && !kinds.includes(kind)) continue;
+				if (kinds && !kinds.includes(kindOf.get(kind) ?? kind)) continue;
 				for (const dir of written) {
 					for (const name of await readdir(dir, { recursive: true }).catch((): string[] => [])) {
 						const file = join(dir, name);
