@@ -210,6 +210,38 @@ test('a Base UI dialog the page shows open at load closes from its Close part, E
 	}
 });
 
+// The page as the capture saw it with the welcome dialog open: Base UI's scroll lock had hidden the body's overflow.
+const lockedAtLoad = `<script>document.body.style.overflow = 'hidden';</script>${shownAtLoad}`;
+const bodyOverflow = (page: Page) => page.evaluate(() => `${document.body.style.overflow || '(none)'} ${getComputedStyle(document.body).overflowY}`);
+
+test('a Base UI dialog the page shows open at load gives the page its scroll back when it closes, though the page came with its lock on', async () => {
+	for (const how of ['close', 'escape'] as const) {
+		const page = await open(lockedAtLoad, ['base-ui/dialog']);
+		await page.waitForTimeout(100);
+		assert.equal(await bodyOverflow(page), 'hidden hidden', 'locked while it is open');
+		if (how === 'close') await page.getByText('Get Started').click();
+		else await press(page, 'Escape');
+		await page.waitForTimeout(100);
+		assert.equal(await shownState(page), 'open=false main-hidden=null', how);
+		assert.equal(await bodyOverflow(page), '(none) visible', how);
+		await page.close();
+	}
+});
+
+test("seeded: a page whose own body hides its overflow keeps it after a Base UI dialog opened from its trigger closes", async () => {
+	const page = await open(
+		`<script>document.body.style.overflow = 'hidden';</script><main><button type="button" data-slot="dialog-trigger" data-base-ui-click-trigger aria-haspopup="dialog" aria-expanded="false" id="t">Open</button></main><div data-base-ui-portal hidden data-mm-layer="t">${INTERNAL_BACKDROP}<div data-slot="dialog-overlay"></div><div role="dialog" data-slot="dialog-content" data-closed tabindex="-1" style="position:relative;z-index:1"><button data-slot="dialog-close">Close</button></div></div>`,
+		['base-ui/dialog'],
+	);
+	await page.getByText('Open', { exact: true }).click();
+	await page.waitForTimeout(100);
+	assert.equal(await page.locator('[role=dialog]').getAttribute('data-open'), '', 'it opened');
+	await page.getByText('Close', { exact: true }).click();
+	await page.waitForTimeout(100);
+	assert.equal(await bodyOverflow(page), 'hidden hidden');
+	await page.close();
+});
+
 test('a Base UI dialog the page shows open at load that a state kept from an earlier visit hides is not taken as open: the page behind is left as its state renders it and keeps focus', async () => {
 	const hidden = `<style>html[data-mm-done] [data-mm-unless~="done"] { display: none !important; }</style>${shownAtLoad.replace('<div data-base-ui-portal>', '<div data-base-ui-portal data-mm-unless="done">')}`;
 	// The layout's marks are bound to the kept state, so with it on the page renders them gone; the part puts none back.
