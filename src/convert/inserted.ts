@@ -397,11 +397,21 @@ export function markInserted(groups: readonly ToggleGroup[], states: readonly Ca
 	const changes = new Map<string, InsideChange>();
 	for (const s of states) {
 		if (!s.after) continue;
+		const owner = s.after;
 		s.dependents.forEach((dependent, i) => {
-			if (!dependent.inside) return;
 			const id = `${s.name}#${i}`;
+			if (dependent.inside) {
+				changes.set(id, { state: s.name, dependent });
+				add(owner, dependent.inside, 'data-mm-inside', id);
+				return;
+			}
+			const at = dependent.inBody;
+			if (!at || !('state' in owner)) return;
+			// Inside what the state it continues from added at the end of the body (a dialog it portaled there).
+			const html = states.find((o) => o.name === owner.state)?.layers[at.layer];
+			if (html === undefined) return void notes.push(`state:${owner.state} added nothing at the end of the body as its layer ${at.layer}, where data-mm-inside="${id}" was captured`);
 			changes.set(id, { state: s.name, dependent });
-			add(s.after!, dependent.inside, 'data-mm-inside', id);
+			(marks.get(html) ?? marks.set(html, []).get(html)!).push({ path: at.path, tag: at.tag, name: 'data-mm-inside', value: id });
 		});
 	}
 	if (!marks.size) return { groups: [...groups], states: [...states], phone: [...phone], changes };
@@ -411,7 +421,7 @@ export function markInserted(groups: readonly ToggleGroup[], states: readonly Ca
 	const marking = (g: ToggleGroup) => (g.dependents ? { ...g, dependents: g.dependents.map(withMarks) } : g);
 	return {
 		groups: groups.map(marking),
-		states: states.map((s) => ({ ...s, dependents: s.dependents.map(withMarks) })),
+		states: states.map((s) => ({ ...s, dependents: s.dependents.map(withMarks), layers: s.layers.map(mark) })),
 		phone: phone.map(marking),
 		changes,
 	};

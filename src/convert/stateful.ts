@@ -534,11 +534,14 @@ export class DeclaredStatePlan {
 			if (values.length) this.notes.push(`${route}: declared state "${captured.name}" takes ${values.map((x) => `${x.name} (${x.value} as captured)`).join(', ')} from the part's mmstate values`);
 			named.push({ name: captured.name, v, sets, kept, ...(kept && storedIn.on !== undefined ? { write: storedWrite(storedIn) } : {}) });
 			const { state, ownStyle } = values.length ? markValues(captured, values, valueVars) : { state: captured, ownStyle: new Map<number, string>() };
+			// What a state found continuing from this one keeps mounted shows while either is on.
+			const implying = states.flatMap((s) => (s.implied && s.after && 'state' in s.after && s.after.state === captured.name && vars.has(s.name) ? [vars.get(s.name)!] : []));
+			const shown = [v, ...implying].join(' || ');
 			for (const [k, d] of state.dependents.entries()) {
-				if (d.inside || d.inLayer) continue;
-				const dv = v;
+				if (d.inside || d.inLayer || d.inBody) continue;
+				const dv = shown;
 				const dKept = restores.has(k);
-				const when = (s: string) => (s === 'on' ? dv : `!${dv}`);
+				const when = (s: string) => (s === 'on' ? dv : implying.length ? `!(${dv})` : `!${dv}`);
 				const el = locate(d.sig, d.nth, state.viewport);
 				if (!el) {
 					this.notes.push(`${route}: "${state.name}" changed ${d.sig}#${d.nth}, which is not on the converted page`);
@@ -576,7 +579,7 @@ export class DeclaredStatePlan {
 					arm.arms.push([dv, on.inner]);
 				}
 			}
-			for (const html of state.layers) (this.layers.get(route) ?? this.layers.set(route, []).get(route)!).push({ when: v, html });
+			for (const html of state.layers) (this.layers.get(route) ?? this.layers.set(route, []).get(route)!).push({ when: shown, html });
 			// What it removed from the end of the body (a dialog the page opens at load) is the page's parts' to close during the
 			// visit; on a later one a kept state hides it before the page runs.
 			for (const r of state.removed ?? []) {

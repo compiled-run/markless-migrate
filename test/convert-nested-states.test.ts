@@ -32,7 +32,7 @@ share.addEventListener('click', () => {
 const dock = document.querySelector('.dock');
 document.getElementById('library').addEventListener('click', () => {
 	if (dock.firstElementChild) return;
-	dock.innerHTML = '<aside class="sidebar"><div role="tablist"><button type="button" role="tab" aria-selected="true" data-state="active">Items</button><button type="button" role="tab" aria-selected="false" data-state="inactive">Comments</button></div><div role="tabpanel" data-state="active">All items</div><div role="tabpanel" data-state="inactive" hidden>No comments</div></aside>';
+	dock.innerHTML = '<aside class="sidebar"><div role="tablist"><button role="tab" type="button" aria-selected="true" data-state="active">Items</button><button role="tab" type="button" aria-selected="false" data-state="inactive">Comments</button></div><div role="tabpanel" data-state="active">All items</div><div role="tabpanel" data-state="inactive" hidden>No comments</div></aside>';
 	const tabs = [...dock.querySelectorAll('[role=tab]')];
 	const panels = [...dock.querySelectorAll('[role=tabpanel]')];
 	tabs.forEach((tab, i) => tab.addEventListener('click', () => tabs.forEach((t, k) => {
@@ -101,7 +101,7 @@ test('the dialog Share opens is written once, shown while Share or Start session
 	const arm = new RegExp(`@if \\(${open} \\|\\| ${session}\\) \\{ <><div class="modal"><div aria-label="Share" role="dialog"><h2>Share</h2><div class="content">(.*?)</div></div></div></> \\}`, 's').exec(page);
 	assert.ok(arm, `the dialog is one arm for both states: ${page}`);
 	const content = arm[1]!;
-	assert.match(content, new RegExp(`<button type="button" class="start" hidden=\\{${session}\\} data-mm-shown-in="">Start session</button>`), content);
+	assert.match(content, new RegExp(`<button class="start" type="button" hidden=\\{${session}\\} data-mm-shown-in="">Start session</button>`), content);
 	assert.match(content, new RegExp(`<p class="room" hidden=\\{!${session}\\} data-mm-shown-in="">Room link</p>`), content);
 	assert.match(content, new RegExp(`<button type="button" hidden=\\{!${session}\\} data-mm-shown-in="">Stop session</button>`), content);
 	assert.match(page, new RegExp(`<button type="button" id="share" data-collaborating=\\{${session} \\? "true" : undefined\\}>Share</button>`), 'what Start session changes outside the dialog is its own arm');
@@ -113,10 +113,11 @@ test('the sidebar Library inserts is written once, and a tab click only switches
 	const comments = stateOf('library-comments')!;
 	assert.ok(open && comments, page);
 	assert.equal(page.split('role="tablist"').length, 2, `the sidebar is written once: ${page}`);
-	const dock = /<div class="dock">(.*?)<\/div>\s*<\/main>/s.exec(page)?.[1] ?? page;
+	const dock = /<div class="dock">(.*?<\/aside><\/> \})/s.exec(page)?.[1] ?? page;
 	assert.match(dock, new RegExp(`^@if \\(${open} \\|\\| ${comments}\\) \\{ <><aside class="sidebar">`), dock);
-	assert.match(dock, new RegExp(`<button type="button" role="tab" aria-selected=\\{${comments} \\? "false" : "true"\\} data-state=\\{${comments} \\? "inactive" : "active"\\}>Items</button>`), dock);
-	assert.match(dock, new RegExp(`<button type="button" role="tab" aria-selected=\\{${comments} \\? "true" : "false"\\} data-state=\\{${comments} \\? "active" : "inactive"\\}>Comments</button>`), dock);
+	assert.match(dock, new RegExp(`<button role="tab" type="button" aria-selected=\\{${comments} \\? "false" : "true"\\} data-state=\\{${comments} \\? "inactive" : "active"\\}>Items</button>`), dock);
+	assert.match(dock, new RegExp(`<button role="tab" type="button" aria-selected=\\{${comments} \\? "true" : "false"\\} data-state=\\{${comments} \\? "active" : "inactive"\\}>Comments</button>`), dock);
+	assert.match(dock, new RegExp(`<div role="tabpanel" data-state=\\{${comments} \\? "active" : "inactive"\\} hidden=\\{${comments} \\? undefined : ""\\}>No comments</div>`), dock);
 });
 
 test('a state whose steps start with another state\'s but take that state\'s markup away is written on its own', () => {
