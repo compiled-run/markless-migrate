@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { BUDGET, overBudget, REFERENCE } from '../scripts/convert-budget.ts';
+import { BUDGET, counts, overBudget, REFERENCE } from '../scripts/convert-budget.ts';
 
 const measure = (peakLiveMb: number, peakHeapMb: number, cpuSeconds = 90, matchMs = 20) => ({ routes: 60, seconds: 130, cpuSeconds, matchMs, peakLiveMb, peakHeapMb, peakRssMb: 600 });
 
@@ -94,6 +94,20 @@ test('the job judges a change at the reference\'s speed: its CPU time over the r
 	const heavy = await judged([60, 60], [80, 80]);
 	assert.equal(heavy.code, 1);
 	assert.match(heavy.out, /convert CPU time at the reference's speed: 123 s, over 120 s/);
+});
+
+test('the summary counts the work each tree did beside its CPU time, judging none of it', async () => {
+	const run = await judged([60, 60], [66]);
+	assert.equal(run.code, 0, run.out);
+	// Each stand-in tree fetches the stylesheet once and uses neither Playwright nor parse5.
+	assert.match(run.out, /Counted work \(reference \/ this tree\):/);
+	assert.match(run.out, /\| requests the old site answered \| 1 \| 1 \|/);
+	assert.match(run.out, /\| page loads \| 0 \| 0 \|/);
+	const work = { requests: 1592, contexts: 764, loads: 764, evaluates: 12621, documents: 257, parsedMb: 47.3, fragments: 119 };
+	const table = counts([{ ...measure(144, 251), work }, { ...measure(144, 251), work: { ...work, loads: 700, documents: 196, parsedMb: 32.6 } }], ['reference', 'this tree']);
+	assert.match(table, /\| page loads \| 764 \| 700 \|/);
+	assert.match(table, /\| HTML parsed into documents \| 47\.3 MB \| 32\.6 MB \|/);
+	assert.equal(counts([measure(144, 251)], ['this tree']), '', 'a measure without counts adds no table');
 });
 
 test('both trees convert the same fixture, main\'s, and a change whose own fixture differs is told so', async () => {
