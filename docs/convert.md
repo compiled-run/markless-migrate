@@ -72,6 +72,13 @@ it mounted too: a submenu inside the menu's content, a popover in its container.
 recorded content, not the page as it loaded, and the focus guards the menu put at the start of the body are taken off its
 recorded paths. A submenu also captured by hovering its trigger, as a layer at the end of the body, is then left out.
 
+Radix puts a pair of focus guards (empty spans that take Tab, `data-radix-focus-guard`) at the start and the end of the body
+while a popover, menu or dialog is open. A part never adds page nodes, so convert writes the pair the uses recorded: once per
+page, first and last in the page's own markup, hidden, with `data-mm-guards-for` listing the layers whose opening put them
+there. The layer port shows them while one of those layers is open and hides them when the last closes. They carry no
+`data-radix-focus-guard`, as the Dialog port's engine moves and removes the spans that do. A visitor sees nothing of them;
+what they change is that opening such a layer changes the page outside it, as on the old page.
+
 `convert --block <host>` (repeatable) keeps every capture off that host, as check's `--block` does: a request or a WebSocket
 to it is stopped before it leaves, so a control that writes to a third party's service (a collaboration room, a database) can
 be captured without writing there. The hosts are part of what a recording is keyed by, so a capture made without them is never
