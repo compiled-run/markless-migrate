@@ -78,16 +78,18 @@ export function judgePaired(references: readonly number[], heads: readonly numbe
 
 const OWN_FIXTURE = join(import.meta.dirname, 'convert-budget-fixture.ts');
 
-/** Serves a written fixture's site/ as the old site. */
-function serve(fixture: string): Promise<{ origin: string; server: Server }> {
+/** Serves a written fixture's site/ as the old site, counting the requests it answers. */
+function serve(fixture: string): Promise<{ origin: string; server: Server; served: { requests: number } }> {
 	const files = JSON.parse(readFileSync(join(fixture, 'site', 'routes.json'), 'utf8')) as Record<string, string>;
+	const served = { requests: 0 };
 	const server = createServer((req, res) => {
+		served.requests++;
 		const path = new URL(req.url ?? '/', 'http://x').pathname;
 		const file = files[path];
 		if (file === undefined) return void res.writeHead(404, { 'content-type': 'text/html' }).end('<!doctype html><title>Not found</title><h1>Not found</h1>');
 		res.writeHead(200, { 'content-type': file.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(readFileSync(join(fixture, 'site', file)));
 	});
-	return new Promise((done) => server.listen(0, '127.0.0.1', () => done({ origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, server })));
+	return new Promise((done) => server.listen(0, '127.0.0.1', () => done({ origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, server, served })));
 }
 
 /** Writes the fixture a fixture module defines into `dir`. */
@@ -106,6 +108,64 @@ setInterval(tick, 100).unref();
 setInterval(() => { globalThis.gc(); live = Math.max(live, process.memoryUsage().heapUsed); }, 500).unref();
 process.on('exit', () => { tick(); const u = process.resourceUsage(); writeFileSync(process.env.BUDGET_PEAK_FILE, JSON.stringify({ live, heap, rss, cpu: (u.userCPUTime + u.systemCPUTime) / 1e6 })); });
 `;
+
+// Work a convert does, counted from inside it: the same on every runner, where its CPU time is not (the same tree's two
+// readings on one runner differed by 1.5% at the median and 6% at the 90th percentile over 132 CI runs of 2026-11-25 to
+// 12-09, and the same tree reads 79 s to 125 s across runners). Counted from the tree's own Playwright and parse5; a tree
+// without them counts nothing. The wrappers add a function call to each counted call.
+const COUNTER = `import { createRequire } from 'node:module';
+import { writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const n = { contexts: 0, loads: 0, evaluates: 0, documents: 0, parsedBytes: 0, fragments: 0 };
+const tree = createRequire(join(process.cwd(), 'package.json'));
+const counted = (proto, name, count) => {
+	const own = proto[name];
+	if (typeof own !== 'function' || own.counted) return;
+	proto[name] = Object.assign(function (...a) { count(...a); return own.apply(this, a); }, { counted: true });
+};
+try {
+	// parse5's ES module, the one the tree imports: dist/index.js beside the CommonJS build require resolves.
+	const { Parser } = await import(pathToFileURL(join(dirname(dirname(tree.resolve('parse5'))), 'index.js')).href);
+	counted(Parser, 'parse', (html) => { n.documents++; n.parsedBytes += html.length; });
+	counted(Parser, 'getFragmentParser', () => n.fragments++);
+} catch {}
+try {
+	const playwright = tree('playwright');
+	for (const type of [playwright.chromium, playwright.firefox, playwright.webkit]) {
+		const launch = type.launch;
+		type.launch = Object.assign(async function (...a) {
+			const browser = await launch.apply(this, a);
+			const own = Object.getPrototypeOf(browser).newContext;
+			if (!own.counted) Object.getPrototypeOf(browser).newContext = Object.assign(async function (...b) {
+				n.contexts++;
+				const context = await own.apply(this, b);
+				const newPage = Object.getPrototypeOf(context).newPage;
+				if (!newPage.counted) Object.getPrototypeOf(context).newPage = Object.assign(async function (...c) {
+					const page = await newPage.apply(this, c);
+					counted(Object.getPrototypeOf(page), 'goto', () => n.loads++);
+					counted(Object.getPrototypeOf(page), 'evaluate', () => n.evaluates++);
+					return page;
+				}, { counted: true });
+				return context;
+			}, { counted: true });
+			return browser;
+		}, { counted: true });
+	}
+} catch {}
+process.on('exit', () => writeFileSync(process.env.BUDGET_COUNT_FILE, JSON.stringify(n)));
+`;
+
+/** What a convert did, counted: requests the fixture's server answered, browser contexts, page loads, page evaluate calls, documents and fragments parsed. */
+export interface Work {
+	readonly requests: number;
+	readonly contexts: number;
+	readonly loads: number;
+	readonly evaluates: number;
+	readonly documents: number;
+	readonly parsedMb: number;
+	readonly fragments: number;
+}
 
 /** Each way the measure is over BUDGET, in words, but CPU time, which judgePaired judges; none is within it. */
 export function overBudget(m: Measure, budget: typeof BUDGET = BUDGET): string[] {
@@ -126,6 +186,7 @@ export interface Measure {
 	readonly peakLiveMb: number;
 	readonly peakHeapMb: number;
 	readonly peakRssMb: number;
+	readonly work?: Work;
 }
 
 /** The fixture's pages, each with the sidebar, read once; the time ReactStatePlan takes to look for every component on them. */
@@ -138,22 +199,47 @@ export function matchMs(fixture: string): number {
 	return Math.round(performance.now() - began);
 }
 
+/**
+ * The work each measured convert did, as a table (judged on none of it): the same tree counts the same on every runner,
+ * so a change that adds loads or parses shows here even where runner noise hides its CPU time.
+ */
+export function counts(measures: readonly Measure[], names: readonly string[]): string {
+	const rows: [string, (w: Work) => number | string][] = [
+		['requests the old site answered', (w) => w.requests],
+		['browser contexts opened', (w) => w.contexts],
+		['page loads', (w) => w.loads],
+		['page evaluate calls', (w) => w.evaluates],
+		['documents parsed', (w) => w.documents],
+		['HTML parsed into documents', (w) => `${w.parsedMb} MB`],
+		['fragments parsed', (w) => w.fragments],
+	];
+	const works = measures.map((m) => m.work);
+	if (!works.length || works.some((w) => !w)) return '';
+	return `\nCounted work (${names.join(' / ')}):\n\n| | ${names.join(' | ')} |\n|---|${names.map(() => '---|').join('')}\n${rows.map(([what, of]) => `| ${what} | ${works.map((w) => of(w!)).join(' | ')} |`).join('\n')}\n`;
+}
+
 /** One tree's convert of a written fixture served at `origin`, in that tree's own convert, measured from outside; why, when it does not convert. */
-async function convertTree(tree: string, fixture: string, origin: string, matched: number): Promise<Measure | string> {
+async function convertTree(tree: string, fixture: string, origin: string, matched: number, served: { readonly requests: number } = { requests: 0 }): Promise<Measure | string> {
 	const dir = await mkdtemp(join(tmpdir(), 'convert-budget-'));
 	const app = join(dir, 'app');
 	const sampler = join(dir, 'peak.mjs');
+	const counter = join(dir, 'count.mjs');
 	const peakFile = join(dir, 'peak.json');
+	const countFile = join(dir, 'count.json');
 	try {
 		await cp(join(fixture, 'app'), app, { recursive: true });
 		await writeFile(sampler, SAMPLER);
+		await writeFile(counter, COUNTER);
 		const began = Date.now();
-		const code = await new Promise<number>((done) => spawn(process.execPath, [join(tree, 'scripts/convert-budget.ts'), 'convert', app, origin], { cwd: tree, stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, NODE_OPTIONS: `--expose-gc --import ${sampler}`, BUDGET_PEAK_FILE: peakFile } }).on('close', (c) => done(c ?? 1)));
+		const requestsBefore = served.requests;
+		const code = await new Promise<number>((done) => spawn(process.execPath, [join(tree, 'scripts/convert-budget.ts'), 'convert', app, origin], { cwd: tree, stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, NODE_OPTIONS: `--expose-gc --import ${sampler} --import ${counter}`, BUDGET_PEAK_FILE: peakFile, BUDGET_COUNT_FILE: countFile } }).on('close', (c) => done(c ?? 1)));
 		if (code !== 0) return `its convert exited ${code}`;
 		const peak = JSON.parse(await readFile(peakFile, 'utf8')) as { live: number; heap: number; rss: number; cpu: number };
+		const counted = (await readFile(countFile, 'utf8').then((t) => JSON.parse(t) as Omit<Work, 'requests' | 'parsedMb'> & { parsedBytes: number }, () => undefined)) ?? { contexts: 0, loads: 0, evaluates: 0, documents: 0, parsedBytes: 0, fragments: 0 };
 		const mb = (b: number) => Math.round(b / 2 ** 20);
 		const { routes } = JSON.parse(await readFile(join(fixture, 'app', '.migrate', 'inventory.json'), 'utf8')) as { routes: unknown[] };
-		return { routes: routes.length, seconds: Math.round((Date.now() - began) / 1000), cpuSeconds: Math.round(peak.cpu), matchMs: matched, peakLiveMb: mb(peak.live), peakHeapMb: mb(peak.heap), peakRssMb: mb(peak.rss) };
+		const work: Work = { requests: served.requests - requestsBefore, contexts: counted.contexts, loads: counted.loads, evaluates: counted.evaluates, documents: counted.documents, parsedMb: Math.round((counted.parsedBytes / 2 ** 20) * 10) / 10, fragments: counted.fragments };
+		return { routes: routes.length, seconds: Math.round((Date.now() - began) / 1000), cpuSeconds: Math.round(peak.cpu), matchMs: matched, peakLiveMb: mb(peak.live), peakHeapMb: mb(peak.heap), peakRssMb: mb(peak.rss), work };
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
@@ -164,9 +250,9 @@ export async function measure(): Promise<Measure> {
 	const fixture = await mkdtemp(join(tmpdir(), 'convert-budget-fixture-'));
 	try {
 		await writeFixtureOf(OWN_FIXTURE, fixture);
-		const { origin, server } = await serve(fixture);
+		const { origin, server, served } = await serve(fixture);
 		try {
-			const got = await convertTree(resolve(import.meta.dirname, '..'), fixture, origin, matchMs(fixture));
+			const got = await convertTree(resolve(import.meta.dirname, '..'), fixture, origin, matchMs(fixture), served);
 			if (typeof got === 'string') throw new Error(`this tree did not convert: ${got}`);
 			return got;
 		} finally {
@@ -195,10 +281,10 @@ export async function judge(referenceTree: string, tree: string, limits: Limits 
 		}
 		const own = limits === LIMITS ? [] : (['commit', 'cpuSeconds'] as const).filter((k) => LIMITS.reference[k] !== limits.reference[k]).map((k) => `reference ${k}`).concat((['liveMb', 'heapMb', 'cpuSeconds', 'matchMs'] as const).filter((k) => LIMITS.budget[k] !== limits.budget[k]).map((k) => `budget ${k}`));
 		if (own.length) notes.push(`This change sets its own ${own.join(', ')} in convert-budget.json; it is judged by main's.`);
-		const { origin, server } = await serve(fixture);
+		const { origin, server, served } = await serve(fixture);
 		try {
 			const matched = matchMs(fixture);
-			const read = (at: string) => convertTree(at, fixture, origin, matched);
+			const read = (at: string) => convertTree(at, fixture, origin, matched, served);
 			const refs: Measure[] = [];
 			const heads: Measure[] = [];
 			const first = await read(referenceTree);
@@ -225,7 +311,7 @@ export async function judge(referenceTree: string, tree: string, limits: Limits 
 				if (v.over) failures.push(v.over);
 				summary = table(`| convert time, reference / this tree | ${list(refs, (x) => x.seconds)} / ${list(heads, (x) => x.seconds)} | |\n| convert CPU time, reference | ${list(refs, (x) => x.cpuSeconds)} (lower: ${v.reference} s) | |\n| convert CPU time, this tree | ${list(heads, (x) => x.cpuSeconds)} (lower: ${v.head} s) | |\n| this tree over the reference | ${v.ratio} | |\n| convert CPU time at the reference's speed | ${v.atBoundSpeed} s | ${limits.budget.cpuSeconds} s |\n`);
 			}
-			const text = `${summary}${notes.length ? `\n${notes.join('\n')}\n` : ''}\n${failures.length ? `Over budget:\n${failures.map((o) => `- ${o}`).join('\n')}` : 'Within budget.'}\n`;
+			const text = `${summary}${counts([...refs.slice(0, 1), head], typeof first === 'string' ? ['this tree'] : ['reference', 'this tree'])}${notes.length ? `\n${notes.join('\n')}\n` : ''}\n${failures.length ? `Over budget:\n${failures.map((o) => `- ${o}`).join('\n')}` : 'Within budget.'}\n`;
 			write(text);
 			if (process.env.GITHUB_STEP_SUMMARY) await writeFile(process.env.GITHUB_STEP_SUMMARY, `## Convert budget\n\n${text}`, { flag: 'a' });
 			return failures.length ? 1 : 0;
