@@ -1,7 +1,7 @@
 import type { Browser, Page } from 'playwright';
 import { openPage, type SideEnv } from './browser.ts';
 import { loadPage } from './infrastructure.ts';
-import { quiet } from './journeys.ts';
+import { focusedElement, quiet } from './journeys.ts';
 import { MAX_WIDGETS, type FocusAt, type ReentryRow, type ReentryRun, type ReentryWidget } from './reentry-compare.ts';
 import type { Viewport } from './types.ts';
 
@@ -127,7 +127,8 @@ async function focusAt(page: Page): Promise<FocusAt & { view: string }> {
 	if (!(await page.evaluate(() => Boolean((globalThis as Win).__markless_migrate_reentry__)))) await page.evaluate(installReentry);
 	const where = await page.evaluate(() => (globalThis as Win).__markless_migrate_reentry__!.where());
 	if (where.body) return { at: 'the page (body)', place: 'the page', view: where.view };
-	const line = (await page.locator(':focus').first().ariaSnapshot({ timeout: STEP_TIMEOUT }).catch(() => '')).split('\n')[0] ?? '';
+	const focused = await focusedElement(page);
+	const line = (focused ? await focused.ariaSnapshot({ timeout: STEP_TIMEOUT }).catch(() => '') : '').split('\n')[0] ?? '';
 	return { at: (line.replace(/^- /, '').replace(/:$/, '') || 'an element with no role') + where.also, place: where.place, view: where.view };
 }
 

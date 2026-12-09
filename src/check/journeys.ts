@@ -1237,11 +1237,35 @@ export async function domQuiet(page: Page): Promise<void> {
 	}
 }
 
+// The page's focused element as an XPath from the document, or '' when focus is on the body or nowhere, or ':focus' when it
+// is inside a shadow root, which an XPath cannot enter. Read from `document.activeElement`, which holds where the page put
+// focus whether or not its window has the browser's focus: in Firefox, once a link opened a new tab, `:focus` matches
+// nothing on the page it left.
+function focusPath(): string {
+	let el = document.activeElement;
+	while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+	if (!el || el === document.body || el === document.documentElement) return '';
+	if (el.getRootNode() !== document) return ':focus';
+	const steps: string[] = [];
+	for (let e: Element | null = el; e; e = e.parentElement) {
+		let n = 1;
+		for (let s = e.previousElementSibling; s; s = s.previousElementSibling) if (s.localName === e.localName) n++;
+		steps.unshift(`*[local-name()="${e.localName}"][${n}]`);
+	}
+	return `xpath=/${steps.join('/')}`;
+}
+
+/** The element that has focus on the page, found from `document.activeElement`, or null when focus is on the body or nowhere. */
+export async function focusedElement(page: Page): Promise<Locator | null> {
+	const path = await page.evaluate(focusPath).catch(() => '');
+	return path ? page.locator(path).first() : null;
+}
+
 async function focusLabel(page: Page): Promise<string> {
 	// Asks whether anything has focus first, so a snapshot slowed by load is waited for instead of read as "body".
-	const focused = await page.evaluate(() => Boolean(document.activeElement && document.activeElement !== document.body)).catch(() => false);
+	const focused = await focusedElement(page);
 	if (!focused) return 'body';
-	const line = (await page.locator(':focus').first().ariaSnapshot({ timeout: STEP_TIMEOUT }).catch(() => '')).split('\n')[0] ?? '';
+	const line = (await focused.ariaSnapshot({ timeout: STEP_TIMEOUT }).catch(() => '')).split('\n')[0] ?? '';
 	return line.replace(/^- /, '').replace(/:$/, '') || 'body';
 }
 
