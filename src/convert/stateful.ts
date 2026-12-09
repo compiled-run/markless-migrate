@@ -4,7 +4,7 @@ import { lit, mergeBindings, type Binding } from './tsrx.ts';
 import type { BaseToastCapture, Dependent, DependentState, Notify, SonnerToast, Switch, ToggleGroup, ToggleState } from './toggles.ts';
 import { EMPTY_STORED, type CapturedState, type StoredIn } from './declared-states.ts';
 import { markValues, valueState } from './pointer-values.ts';
-import { inPhoneCopy } from './viewport-copies.ts';
+import { shownAtViewport } from './viewport-copies.ts';
 import { SONNER_STATE } from '../../parts/sonner.ts';
 import { BASE_TOAST_STATE } from '../../parts/base-ui/toast.ts';
 import { PHONE_LAYER_MEDIA } from '../../parts/reveal.ts';
@@ -560,7 +560,7 @@ export class DeclaredStatePlan {
 					const arm = arms.get(a) ?? arms.set(a, { base: off.attrs[a], arms: [] }).get(a)!;
 					arm.arms.push([dv, (a === 'style' ? ownStyle.get(k) : undefined) ?? value(on.attrs[a])]);
 				}
-				const held = d.loaded ? heldContent(el, d.loaded, entries, when) : undefined;
+				const held = d.loaded ? heldContent(el, d.loaded, entries, when, state.viewport) : undefined;
 				if (held && held !== 'text') {
 					for (const [kid, test] of held.kids) {
 						touch(kid, { declare, when: test });
@@ -675,11 +675,12 @@ export function insideBinding(el: Element, d: Dependent, v: string, emit: (html:
 }
 
 /** Loaded children kept and shown per state, added ones in arms where they went; `text` when its own text differs too. */
-function heldContent(el: Element, loaded: readonly string[], states: readonly (readonly [string, DependentState])[], when: (state: string) => string): { kids: Map<Element, string>; runs: { before: Node | null; html: string; when: string }[] } | 'text' | undefined {
+function heldContent(el: Element, loaded: readonly string[], states: readonly (readonly [string, DependentState])[], when: (state: string) => string, viewport?: string): { kids: Map<Element, string>; runs: { before: Node | null; html: string; when: string }[] } | 'text' | undefined {
 	const ownText = (html: string) => childrenOf(parseFragment(html) as unknown as Element).filter(isText).map((t) => t.value.trim()).join('');
 	if (new Set(states.map(([, st]) => ownText(st.inner))).size > 1) return 'text';
-	// Convert's own additions beside the page's children: what a layer put beside its trigger, a layer opened in place, a phone copy.
-	const page = childrenOf(el).filter((n): n is Element => isElement(n) && n.tagName !== 'template' && attr(n, 'data-mm-shown-with') === undefined && attr(n, 'data-mm-layer') === undefined && (inPhoneCopy(el) || !inPhoneCopy(n)));
+	// Convert's own additions beside the page's children: what a layer put beside its trigger, a layer opened in place, a viewport
+	// copy the state's own viewport does not show (a phone copy for a desktop state, a desktop-only child for a phone state).
+	const page = childrenOf(el).filter((n): n is Element => isElement(n) && n.tagName !== 'template' && attr(n, 'data-mm-shown-with') === undefined && attr(n, 'data-mm-layer') === undefined && shownAtViewport(el, n, viewport));
 	if (page.length !== loaded.length || page.some((k, i) => k.tagName !== loaded[i]) || states.some(([, st]) => !st.held)) return undefined;
 	const any = (list: readonly string[]) => (list.length === 1 ? when(list[0]!) : list.map((s) => `(${when(s)})`).join(' || '));
 	const kids = new Map<Element, string>();
