@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import type { Browser, BrowserContext, Page, Request } from 'playwright';
 import { openPage } from '../check/browser.ts';
 import { finishAnimations } from '../check/capture.ts';
+import { DEFAULT_FREEZE, type FreezeOptions } from '../check/freeze.ts';
 import type { DrawingJourney, Point } from '../check/drawing-compare.ts';
 import { loadPage } from '../check/infrastructure.ts';
 import { describeStep } from '../check/journeys-compare.ts';
@@ -447,7 +448,7 @@ async function loadWith(page: Page, url: string, store: Readonly<Record<string, 
  * Undo inside it that every load starts disabled) shows alike on both loads. For a kept state, the local storage key that keeps it on
  * its own, when one does: the page reads what it keeps from there as it loads.
  */
-async function keptInBrowser(page: Page, url: string, dependents: readonly Dependent[], removed: readonly Removed[] = []): Promise<Kept> {
+async function keptInBrowser(page: Page, url: string, dependents: readonly Dependent[], removed: readonly Removed[], elsewhen: () => Promise<Readonly<Record<string, string>>>): Promise<Kept> {
 	const changed: Changed[] = dependents.filter((d) => !d.inside && !d.inLayer && JSON.stringify(d.states.on) !== JSON.stringify(d.states.off)).map((d) => ({ tag: d.sig.slice(0, d.sig.indexOf('|')), on: d.states.on!, off: d.states.off! }));
 	if ((!changed.length && !removed.length) || changed.length !== dependents.length) return { restored: [], stored: await storedAfterReload(page, url) };
 	await trackSettling(page.context());
@@ -468,9 +469,13 @@ async function keptInBrowser(page: Page, url: string, dependents: readonly Depen
 	// The key that keeps it: one the state left a value in that a fresh load does not, which on its own takes away what the state
 	// removes about as much as the whole storage does.
 	const freshStore = await storageOf(page);
+	let other: Readonly<Record<string, string>> | undefined;
 	for (const key of Object.keys(left).sort()) {
 		const off = freshStore[key] === undefined ? [] : [freshStore[key]!];
 		if (!storedOn(left[key], off)) continue;
+		// What a fresh load leaves that another moment or other randomness changes (a name stamped with the date) is the visit's own:
+		// a visitor's fresh load leaves a value no list holds, which would read as the state on.
+		if (off.length && (other ??= await elsewhen())[key] !== off[0]) continue;
 		await loadWith(page, url, { [key]: left[key]! });
 		const alone = await showing(page, changed);
 		const aloneEnd = await atBodyEnd(page, removed);
@@ -482,8 +487,23 @@ async function keptInBrowser(page: Page, url: string, dependents: readonly Depen
 	return { restored, removedKept, stored: left };
 }
 
+// Another moment and other randomness for a fresh load: a day, an hour and a minute later, the seed turned.
+const ELSEWHEN: FreezeOptions = { ...DEFAULT_FREEZE, time: DEFAULT_FREEZE.time + 25 * 3_600_000 + 60_000, seed: DEFAULT_FREEZE.seed ^ 0x5bd1e995 };
+
+/** The local storage a fresh load leaves on a page whose clock and randomness start elsewhere than the capture's. */
+async function freshElsewhen(browser: Browser, origin: string, url: string, viewport: Viewport): Promise<Readonly<Record<string, string>>> {
+	const { context, page } = await openPage(browser, captureEnv(origin, { freeze: ELSEWHEN }), viewport);
+	try {
+		await trackSettling(context);
+		await loadStill(page, url);
+		return await storageOf(page);
+	} finally {
+		await context.close().catch(() => {});
+	}
+}
+
 // The declarations are part of the key: a state declared anew is captured anew.
-const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:13:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
+const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:14:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
 
 /** The viewport a declared state is replayed at. */
 export const viewportOf = (state: Pick<DeclaredState, 'viewport'>): Viewport => VIEWPORTS.find((v) => v.name === state.viewport) ?? VIEWPORTS.find((v) => !v.isMobile)!;
@@ -624,7 +644,7 @@ async function captureState(browser: Browser, origin: string, route: string, sta
 		// Only a state reached from the page as loaded, changing elements in place, and one at a time (no variants), can be told apart on a reload.
 		// Each element is judged on its own: a state can keep one thing (a tip hidden for good) and not another (an Undo enabled for the visit).
 		const url = new URL(route, origin).href;
-		const kept: Kept = !refining && !after && !opened && !layers.length && !state.variant ? await keptInBrowser(page, url, dependents, removed) : { restored: [] };
+		const kept: Kept = !refining && !after && !opened && !layers.length && !state.variant ? await keptInBrowser(page, url, dependents, removed, () => freshElsewhen(browser, origin, url, viewport)) : { restored: [] };
 		const { restored, storedIn, removedKept } = kept;
 		// What it removed from the end of the body belongs to the whole state: it is kept only when the state is kept whole.
 		if (probes) probes.set(state.name, { viewport: viewport.name, store: kept.stored ?? (await storedAfterReload(page, url)), ...(kept.changed && kept.fresh ? { changed: kept.changed, fresh: kept.fresh } : {}), ...(kept.back !== undefined ? { back: kept.back } : {}), restored });
