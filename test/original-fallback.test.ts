@@ -27,7 +27,7 @@ test('a route the dataset lacks is observed live and listed, and the route it ho
 	const dir = await mkdtemp(join(tmpdir(), 'mm-fallback-'));
 	try {
 		const options = { oldOrigin: old.origin, newOrigin: next.origin, viewports: [VIEWPORTS[0]!], journeys: { budgetMs: 60_000 } };
-		await produceOriginal({ oldOrigin: old.origin, site: 'fixture', originalId: 'a'.repeat(64), routes: ['/a'], conditions: originalConditions(options), survey: [], out: dir, concurrency: 1 });
+		await produceOriginal({ oldOrigin: old.origin, site: 'fixture', originalId: 'a'.repeat(64), routes: ['/a'], conditions: originalConditions(options), survey: [], out: dir, concurrency: 1, webkit: false });
 		await commitDataset(dir);
 		const missed: string[] = [];
 		const report = await runCheck({ ...options, routes: ['/a', '/b'], original: await openOriginal(dir), onDatasetMiss: (route) => void missed.push(route) });

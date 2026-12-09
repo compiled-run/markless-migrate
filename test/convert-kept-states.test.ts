@@ -216,7 +216,7 @@ after(async () => {
 });
 
 const varOf = (name: string, of = page) => new RegExp(`if \\(name === "${name}"\\) \\{? ?(ds\\d+) = on`).exec(of)?.[1];
-const setsAttribute = (name: string, of = page) => of.includes(`if (name === "${name}") { ${varOf(name, of)} = on; document.documentElement.setAttribute("data-mm-${name}", on ? '1' : ''); }`);
+const setsAttribute = (name: string, of = page) => of.includes(`if (name === "${name}") { ${varOf(name, of)} = on; document.documentElement.toggleAttribute("data-mm-${name}", on); }`);
 /** The route's head script that reads the old page's own keys before first paint. */
 const headScript = (route: string) => heads.ROUTES[route]?.tags.map((i) => heads.TAGS[i]!).find((t) => t.tag === 'script' && t.text?.includes('localStorage.getItem(k)'))?.text;
 
@@ -234,14 +234,14 @@ test('a state the old page keeps in a local storage key of its own is a state(fa
 	assert.ok(page.includes(`let ${v} = state(false);`), page);
 	assert.ok(setsAttribute('tips-dismissed'), page);
 	assert.match(page, /<p class="tip"[^>]*data-mm-unless="tips-dismissed"/, page);
-	assert.ok(css.includes('html[data-mm-tips-dismissed="1"] [data-mm-unless~="tips-dismissed"] { display: none !important; }'), css);
+	assert.ok(css.includes('html[data-mm-tips-dismissed] [data-mm-unless~="tips-dismissed"] { display: none !important; }'), css);
 });
 
 test("the head script reads the old page's own keys: a visitor whose browser holds what the old site saved is shown it from the first frame", () => {
-	assert.deepEqual(attributesWith({}), { 'tips-dismissed': '', 'hint-dismissed': '', 'note-dismissed': '', compact: null, wide: null, 'details-open': null });
-	assert.deepEqual(attributesWith({ tips: 'dismissed', hint: 'dismissed', notes: '["note"]' }), { 'tips-dismissed': '1', 'hint-dismissed': '1', 'note-dismissed': '1', compact: null, wide: null, 'details-open': null });
-	assert.equal(attributesWith({ notes: '[]' })['note-dismissed'], '', 'what a fresh load leaves in the key is off');
-	assert.equal(attributesWith({ tips: '' })['tips-dismissed'], '', 'an empty value is off');
+	assert.deepEqual(attributesWith({}), { 'tips-dismissed': null, 'hint-dismissed': null, 'note-dismissed': null, compact: null, wide: null, 'details-open': null }, 'a fresh load leaves <html> as the old page has it: no attribute');
+	assert.deepEqual(attributesWith({ tips: 'dismissed', hint: 'dismissed', notes: '["note"]' }), { 'tips-dismissed': '', 'hint-dismissed': '', 'note-dismissed': '', compact: null, wide: null, 'details-open': null });
+	assert.equal(attributesWith({ notes: '[]' })['note-dismissed'], null, 'what a fresh load leaves in the key is off');
+	assert.equal(attributesWith({ tips: '' })['tips-dismissed'], null, 'an empty value is off');
 });
 
 test('a state the old page does not keep stays a plain state(false), with nothing before paint', () => {
@@ -293,7 +293,7 @@ test("a kept state that changes only attributes is told kept by them alone, thou
 
 test('what a kept state removed from the end of the body as loaded (a dialog open at load) is named on it, and hidden before first paint while its key says so', () => {
 	assert.match(welcome, /<div class="welcome"[^>]*data-mm-unless="welcome-done"/, welcome);
-	assert.ok(css.includes('html[data-mm-welcome-done="1"] [data-mm-unless~="welcome-done"] { display: none !important; }'), css);
+	assert.ok(css.includes('html[data-mm-welcome-done] [data-mm-unless~="welcome-done"] { display: none !important; }'), css);
 });
 
 test('a state whose only change is removing what the page opened at the end of the body is told kept by that alone', () => {

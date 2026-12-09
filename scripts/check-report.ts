@@ -8,14 +8,19 @@
 // It reads what each shard uploads: `check-shards` (the shard files and waves.json), `check-route-<shard>-<n>` (one route's
 // verdict, uploaded the moment the route finished, scripts/route-stream.ts) and `check-verdicts-<shard>` (the shard's routes
 // as the merge reads them, uploaded when the shard ends, however it ends). A shard's final verdicts replace its streamed ones.
-// The jobs' states say which shards are still running or waiting for a runner.
+// The jobs' states say which shards are still running or waiting for a runner. Each engine's own passes over the routes
+// (jobs of their own, `check --engine-pass`) upload the same under `check-<engine>-route-<shard>-<n>` and
+// `check-<engine>-verdicts-<shard>`, their shard files under `check-shards/<engine>/`: each engine is reported apart (done,
+// red, not finished), and what a finished pass found is folded into its route as the merge folds it.
 import { execFile } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { ENGINE_NAMES, ENGINES, foldEngine, type Engine, type EnginePass } from '../src/check/engines.ts';
 import { shareLayoutLater } from '../src/check/report-judge.ts';
+import type { RouteResult } from '../src/check/types.ts';
 import { cause, readReport, state, unfinished, type Waves } from './check-shards.ts';
 
 const run = promisify(execFile);
@@ -33,12 +38,21 @@ export interface Route {
 	readonly blocked?: unknown;
 	readonly infrastructure?: { readonly message?: string; readonly cause?: string };
 	readonly notPorted?: unknown;
-	readonly failures?: readonly { readonly dimension: string; readonly check: string; readonly actual?: string; readonly accepted?: unknown }[];
+	readonly failures?: readonly { readonly dimension: string; readonly check: string; readonly actual?: string; readonly accepted?: unknown; readonly engine?: string }[];
 	readonly sharedLater?: unknown;
+	readonly enginePasses?: readonly EnginePass[];
 	readonly coverage?: { readonly elements?: readonly { readonly shared?: string }[] };
 }
 
 export type ShardState = 'waiting' | 'running' | 'ended';
+
+/** What one engine's own passes (jobs of their own) have uploaded so far, and their jobs' states. */
+export interface EngineUploaded {
+	readonly shards: ReadonlyMap<number, Targets>;
+	readonly finals: Uploaded['finals'];
+	readonly streamed: Uploaded['streamed'];
+	readonly jobs: Uploaded['jobs'];
+}
 
 /** What a run has uploaded so far, and its jobs' states. */
 export interface Uploaded {
@@ -52,6 +66,19 @@ export interface Uploaded {
 	readonly jobs: ReadonlyMap<number, { readonly state: ShardState; readonly conclusion?: string }>;
 	/** The run ended (finished, cancelled or timed out): a route with no verdict now never gets one. */
 	readonly ended: boolean;
+	/** Each engine's own passes, for the engines the run dealt routes to. */
+	readonly engines?: ReadonlyMap<Engine, EngineUploaded>;
+}
+
+/** One engine's own passes so far: routes done, red in that engine, not finished (never counted as passed), and still to come. */
+export interface EngineSoFar {
+	readonly engine: Engine;
+	readonly total: number;
+	readonly done: number;
+	readonly red: number;
+	readonly notFinished: NotFinished[];
+	readonly running: { readonly shard: number; readonly left: string[] }[];
+	readonly waiting: { readonly shard: number; readonly left: string[] }[];
 }
 
 export interface NotFinished {
@@ -76,6 +103,8 @@ export interface SoFar {
 	readonly first?: { readonly done: number; readonly routes: number; readonly shards: readonly number[] };
 	/** Routes sharing a layout whose owner has no verdict yet: their shared controls' rows come with the owner's. */
 	readonly awaitingOwner: number;
+	/** Each engine's own passes, apart from Chromium's verdicts, which never wait for them. */
+	readonly engines: EngineSoFar[];
 }
 
 const key = (r: { route: string; role?: string }) => `${r.role ?? ''}\u0000${r.route}`;
@@ -133,12 +162,34 @@ export function soFar(up: Uploaded): SoFar {
 		awaitingOwner++;
 		return r;
 	});
+	const engines: EngineSoFar[] = [];
+	let folded = joined;
+	for (const [engine, e] of [...(up.engines ?? [])].sort((a, b) => ENGINES.indexOf(a[0]) - ENGINES.indexOf(b[0]))) {
+		const pass = enginePasses(engine, e, up.ended);
+		const name = ENGINE_NAMES[engine];
+		let done = 0;
+		let red = 0;
+		folded = folded.map((r) => {
+			const got = pass.results.get(key(r));
+			const why = pass.missing.get(r.route);
+			if (!got && why === undefined) return r;
+			const out = foldEngine(r as unknown as RouteResult, engine, got, why) as unknown as Route;
+			const finished = out.enginePasses?.find((p) => p.engine === name)?.finished;
+			if (finished) {
+				done++;
+				if ((out.failures ?? []).some((f) => f.engine === name && !f.accepted)) red++;
+			}
+			return out;
+		});
+		const notDone = folded.flatMap((r) => (r.enginePasses ?? []).filter((p) => p.engine === name && !p.finished).map((p) => ({ route: r.route, ...(r.role ? { role: r.role } : {}), why: p.why ?? 'not finished' })));
+		engines.push({ engine, total: [...e.shards.values()].reduce((n, t) => n + t.routes.length, 0), done, red, notFinished: notDone, running: pass.running, waiting: pass.waiting });
+	}
 	for (const r of unfinished(joined as never) as unknown as Route[]) notFinished.push({ route: r.route, ...(r.role ? { role: r.role } : {}), why: r.infrastructure?.message ?? r.failures?.find((f) => f.check === 'the check of this route')?.actual ?? 'not checked to the end' });
 	const firstShards = up.waves?.first ?? [];
 	const firstRoutes = firstShards.flatMap((n) => up.shards.get(n)?.routes ?? []);
 	const doneKeys = new Set(joined.filter((r) => !r.infrastructure || r.blocked).map((r) => r.route));
 	return {
-		routes: joined,
+		routes: folded,
 		total,
 		others: { total: paths.size, done: [...paths].filter((r) => doneKeys.has(r)).length, paths },
 		early,
@@ -147,7 +198,35 @@ export function soFar(up: Uploaded): SoFar {
 		waiting,
 		...(firstShards.length ? { first: { done: firstRoutes.filter((r) => doneKeys.has(r)).length, routes: firstRoutes.length, shards: firstShards } } : {}),
 		awaitingOwner,
+		engines,
 	};
+}
+
+/**
+ * One engine's pass results so far: each route's result (a shard's final verdicts, else what it streamed), the routes that
+ * will never get one with why (their shard ended without them), and the routes still to come in shards running or waiting.
+ */
+export function enginePasses(engine: Engine, e: EngineUploaded, ended: boolean): { results: Map<string, RouteResult>; missing: Map<string, string>; running: { shard: number; left: string[] }[]; waiting: { shard: number; left: string[] }[] } {
+	const name = ENGINE_NAMES[engine];
+	const results = new Map<string, RouteResult>();
+	const missing = new Map<string, string>();
+	const running: { shard: number; left: string[] }[] = [];
+	const waiting: { shard: number; left: string[] }[] = [];
+	for (const [n, targets] of [...e.shards].sort((a, b) => a[0] - b[0])) {
+		const final = e.finals.get(n);
+		const job = e.jobs.get(n) ?? { state: 'waiting' as const };
+		const got = final ? final.routes : (e.streamed.get(n) ?? []);
+		for (const r of got) results.set(key(r), r as unknown as RouteResult);
+		if (final) {
+			for (const s of final.stopped) missing.set(s.route, `${name} shard ${n} stopped before this route had a result${job.conclusion ? ` (${job.conclusion})` : ''}${s.stages.length ? `; stages done: ${s.stages.join(', ')}` : ''}`);
+			continue;
+		}
+		const have = new Set(got.map((r) => r.route));
+		const left = targets.routes.filter((r) => !have.has(r));
+		if (ended || job.state === 'ended') for (const route of left) missing.set(route, `${name} shard ${n} ended with no final verdicts${job.conclusion ? ` (${job.conclusion})` : ''}, before this route had a result`);
+		else if (left.length) (job.state === 'running' ? running : waiting).push({ shard: n, left });
+	}
+	return { results, missing, running, waiting };
 }
 
 /** Every open failure of every route, grouped by its cause across routes (src: the merged summary's causes), the groups holding the most routes first. */
@@ -194,6 +273,15 @@ export function render(title: string, s: SoFar, limit = 25): string {
 		...s.notFinished.slice(0, limit).map((n) => `  ${label(n)}: ${n.why}`),
 		...(s.notFinished.length > limit ? [`  and ${s.notFinished.length - limit} more`] : []),
 		'',
+		...s.engines.flatMap((e) => {
+			const name = ENGINE_NAMES[e.engine];
+			return [
+				`${name}, its own jobs (the behaviour stages in ${name}; Chromium's verdicts never wait for them): ${e.done} of ${e.total} routes done, ${e.red} red in ${name}, ${e.notFinished.length} not finished; ${e.running.reduce((n, x) => n + x.left.length, 0)} routes in ${e.running.length} shards running, ${e.waiting.reduce((n, x) => n + x.left.length, 0)} in ${e.waiting.length} shards waiting for a runner.`,
+				...e.notFinished.slice(0, limit).map((n) => `  ${label(n)}: not finished in ${name}: ${n.why}`),
+				...(e.notFinished.length > limit ? [`  and ${e.notFinished.length - limit} more`] : []),
+				'',
+			];
+		}),
 		`Still running (${s.running.length} shards):`,
 		...s.running.map((x) => `  shard ${x.shard}: ${x.left.length} routes left (${x.left.slice(0, 3).join(', ')}${x.left.length > 3 ? ', ...' : ''})${x.others ? `, then ${x.others} endpoints and redirects` : ''}`),
 		`Waiting for a runner: ${s.waiting.length} shards, ${s.waiting.reduce((n, x) => n + x.left.length, 0)} routes.`,
@@ -218,7 +306,7 @@ export function compareGroups(a: readonly Route[], b: readonly Route[]): string[
 }
 
 /** What a run uploaded, read from a folder holding its artifacts one folder each (as `gh run download` leaves them). */
-export async function readUploaded(dir: string, prefix: string, jobs: Uploaded['jobs'], ended: boolean): Promise<Uploaded> {
+export async function readUploaded(dir: string, prefix: string, jobs: Uploaded['jobs'], ended: boolean, engineJobs?: ReadonlyMap<Engine, Uploaded['jobs']>): Promise<Uploaded> {
 	const shardsDir = join(dir, `${prefix}check-shards`);
 	const shards = new Map<number, Targets>();
 	for (const name of existsSync(shardsDir) ? await readdir(shardsDir) : []) {
@@ -227,38 +315,61 @@ export async function readUploaded(dir: string, prefix: string, jobs: Uploaded['
 	}
 	const wavesFile = join(shardsDir, 'waves.json');
 	const waves = existsSync(wavesFile) ? (JSON.parse(await readFile(wavesFile, 'utf8')) as Waves) : undefined;
+	const own = await uploadedOf(dir, prefix, '');
+	const engines = new Map<Engine, EngineUploaded>();
+	for (const engine of ENGINES) {
+		const files = join(shardsDir, engine);
+		if (!existsSync(files)) continue;
+		const mine = new Map<number, Targets>();
+		for (const name of await readdir(files)) {
+			const n = /^shard-(\d+)\.json$/.exec(name)?.[1];
+			if (n) mine.set(Number(n), JSON.parse(await readFile(join(files, name), 'utf8')) as Targets);
+		}
+		const got = await uploadedOf(dir, prefix, `${engine}-`);
+		engines.set(engine, { shards: mine, ...got, jobs: engineJobs ? (engineJobs.get(engine) ?? new Map()) : new Map() });
+	}
+	return {
+		shards,
+		...(waves ? { waves } : {}),
+		...own,
+		jobs,
+		ended,
+		...(engines.size ? { engines } : {}),
+	};
+}
+
+/** The final and streamed verdicts of one kind of shard: Chromium's (`check-verdicts-<n>`), or an engine's (`infix` `<engine>-`: `check-<engine>-verdicts-<n>`). */
+async function uploadedOf(dir: string, prefix: string, infix: string): Promise<Pick<Uploaded, 'finals' | 'streamed'>> {
 	const finals = new Map<number, { routes: Route[]; stopped: { route: string; stages: string[] }[] }>();
 	const streamed = new Map<number, { n: number; route: Route }[]>();
+	const finalName = `check-${infix}verdicts-`;
+	const oneName = `check-${infix}route-`;
 	for (const name of await readdir(dir)) {
 		if (!name.startsWith(prefix)) continue;
 		const rest = name.slice(prefix.length);
-		const final = /^check-verdicts-(\d+)$/.exec(rest);
-		const one = /^check-route-(\d+)-(\d+)$/.exec(rest);
+		const final = rest.startsWith(finalName) ? /^(\d+)$/.exec(rest.slice(finalName.length)) : null;
+		const one = rest.startsWith(oneName) ? /^(\d+)-(\d+)$/.exec(rest.slice(oneName.length)) : null;
 		if (final && existsSync(join(dir, name, 'verdicts.json'))) finals.set(Number(final[1]), JSON.parse(await readFile(join(dir, name, 'verdicts.json'), 'utf8')) as { routes: Route[]; stopped: { route: string; stages: string[] }[] });
 		else if (one && existsSync(join(dir, name, 'verdict.json'))) {
 			const v = JSON.parse(await readFile(join(dir, name, 'verdict.json'), 'utf8')) as { route: string; role?: string; result: Route };
 			(streamed.get(Number(one[1])) ?? streamed.set(Number(one[1]), []).get(Number(one[1]))!).push({ n: Number(one[2]), route: { ...v.result, route: v.route, ...(v.role ? { role: v.role } : {}) } });
 		}
 	}
-	return {
-		shards,
-		...(waves ? { waves } : {}),
-		finals,
-		streamed: new Map([...streamed].map(([n, list]) => [n, list.sort((a, b) => a.n - b.n).map((x) => x.route)])),
-		jobs,
-		ended,
-	};
+	return { finals, streamed: new Map([...streamed].map(([n, list]) => [n, list.sort((a, b) => a.n - b.n).map((x) => x.route)])) };
 }
 
 /**
  * Each shard's state from the run's jobs. A check or slice-finish job ends its shard; a sliced route's explore and replay jobs
  * only say it is running, since its finish job comes after them. Each job names its shard first in its matrix values.
  */
-export function shardJobs(jobs: readonly { readonly name: string; readonly status: string; readonly conclusion?: string | null }[]): Map<number, { state: ShardState; conclusion?: string }> {
+export function shardJobs(jobs: readonly { readonly name: string; readonly status: string; readonly conclusion?: string | null }[], engine?: Engine): Map<number, { state: ShardState; conclusion?: string }> {
 	const by = new Map<number, { state: ShardState; conclusion?: string }>();
 	for (const job of jobs) {
-		const m = /(?:^|\/ )(check|slice-explore|slice-replay|slice-finish) \((\d+)(?:, [^)]*)?\)$/.exec(job.name);
+		const m = /(?:^|\/ )(check|slice-explore|slice-replay|slice-finish) \((\d+)(?:, ([^)]*))?\)$/.exec(job.name);
 		if (!m) continue;
+		// An engine's own pass is a check job whose matrix names the engine after its shard: `check (3, firefox)`.
+		const theirs = m[1] === 'check' && ENGINES.includes(m[3] as Engine) ? (m[3] as Engine) : undefined;
+		if (theirs !== engine) continue;
 		const n = Number(m[2]);
 		const ends = m[1] === 'check' || m[1] === 'slice-finish';
 		const was = by.get(n);
@@ -276,10 +387,10 @@ async function download(repo: string, id: string, dir: string): Promise<string[]
 	const names = (await gh(['api', '--paginate', `repos/${repo}/actions/runs/${id}/artifacts?per_page=100`, '--jq', '.artifacts[] | select(.expired | not) | .name'])).split('\n').filter(Boolean);
 	const prefixes = names.filter((n) => n.endsWith('check-shards')).map((n) => n.slice(0, -'check-shards'.length));
 	const wanted = names.filter((n) => {
-		const one = /^(.*)check-route-(\d+)-\d+$/.exec(n);
+		const one = /^(.*)check-((?:firefox-|webkit-)?)route-(\d+)-\d+$/.exec(n);
 		// A shard's final verdicts replace what it streamed.
-		if (one) return !names.includes(`${one[1]}check-verdicts-${one[2]}`);
-		return n.endsWith('check-shards') || /check-verdicts-\d+$/.test(n);
+		if (one) return !names.includes(`${one[1]}check-${one[2]}verdicts-${one[3]}`);
+		return n.endsWith('check-shards') || /check-(?:firefox-|webkit-)?verdicts-\d+$/.test(n);
 	});
 	await mkdir(dir, { recursive: true });
 	// An artifact folder a failed download left empty is downloaded again.
@@ -305,8 +416,9 @@ async function report(repo: string, id: string, dir: string): Promise<string> {
 	for (const prefix of prefixes) {
 		// Several check calls in one run (a prefix each) share the job names, so their jobs cannot say which shard is whose.
 		const byShard = prefixes.length === 1 ? shardJobs(jobs) : new Map();
+		const byEngine = new Map(ENGINES.map((e) => [e, prefixes.length === 1 ? shardJobs(jobs, e) : new Map()] as const));
 		const minutes = Math.round((Date.now() - Date.parse(info.created_at)) / 60_000);
-		out.push(render(`${info.name} run ${id}${prefix ? ` (${prefix})` : ''}, ${info.status}${info.conclusion ? `, ${info.conclusion}` : ''}, ${minutes} min since it was queued: ${info.html_url}`, soFar(await readUploaded(dir, prefix, byShard, ended))));
+		out.push(render(`${info.name} run ${id}${prefix ? ` (${prefix})` : ''}, ${info.status}${info.conclusion ? `, ${info.conclusion}` : ''}, ${minutes} min since it was queued: ${info.html_url}`, soFar(await readUploaded(dir, prefix, byShard, ended, byEngine))));
 	}
 	return out.join('\n');
 }

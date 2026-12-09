@@ -105,12 +105,15 @@ export function sameDraw(matcher: Matcher, first: string, second: string): boole
 export const drawsAtRandom = (a: readonly string[], ...others: readonly (readonly string[])[]) => others.length >= 2 && lineTemplates(a, ...others).some((m) => m.drawn);
 
 /**
- * The OLD loads after the first whose pixels and styles count as noise. The second load draws its randomness from another
- * seed: where a third load (with the shared seed) exists, it stands for the second, so a canvas or a colour the page draws at
- * random is not masked; with two loads the second is kept (a second load is only alone when it matched the first).
+ * The OLD loads after the first whose pixels and styles count as noise. A load with the drawn seed draws its randomness from
+ * another seed: where a later load with the shared seed exists, that one stands for it, so a canvas or a colour the page draws
+ * at random is not masked; alone, it is kept (a second load is only alone when it matched the first). Loads that all share the
+ * seed (the original's dataset, produced without the drawn seed) all count.
  */
-export function pixelNoiseLoads<T>(olds: readonly T[]): readonly T[] {
-	return olds.length > 2 ? olds.slice(2) : olds.slice(1);
+export function pixelNoiseLoads<T extends { readonly drawnSeed?: true }>(olds: readonly T[]): readonly T[] {
+	const later = olds.slice(1);
+	const shared = later.filter((o) => !o.drawnSeed);
+	return shared.length ? shared : later;
 }
 
 // Index in b that each token of a pairs with, by longest common subsequence.

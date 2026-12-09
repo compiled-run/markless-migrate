@@ -11,17 +11,66 @@ export const DATASET_VERSION = 1;
 export const TABLES = [
 	'routes', 'served', 'responses', 'loads', 'layout_survey', 'controls', 'journeys', 'replays', 'forced_states',
 	'shortcuts',
+	'control_parity',
+	'probes',
+	'touch',
+	'menus',
 ] as const;
 export type Table = (typeof TABLES)[number];
 
 /**
- * Tables a dataset may lack, or hold of another producer version, because it was produced before them: a check reads such a
- * table when the dataset holds it at datasets.lock's version and otherwise observes its stage live, and a dataset's name
- * leaves them out, so a dataset produced before them is still found.
+ * Tables one observation produces together (produce.ts): a route's rows of a group are read from one production, never mixed,
+ * and a group is produced again as a whole. A group is named by its first table.
  */
-export const OPTIONAL_TABLES: ReadonlySet<Table> = new Set<Table>([
-	'shortcuts',
-]);
+export const GROUPS: readonly (readonly Table[])[] = [['routes'], ['served'], ['responses', 'loads'], ['layout_survey'], ['controls', 'journeys', 'replays'], ['forced_states'], ['shortcuts'], ['control_parity'], ['probes'], ['touch'], ['menus']];
+
+export const groupOf = (table: Table): readonly Table[] => GROUPS.find((g) => g.includes(table))!;
+
+/**
+ * The tables each table's producer reads of the same route, declared: a producer of a table production is handed these and no
+ * other table (run-produce.ts Upstream), and a row is read only beside the very input rows it was produced from (its inputs'
+ * digests, RouteEntry.inputs). The loads' timers hold the loops of every stage after them, the loads' stylesheets and noise are
+ * the forced states', the probes are asked and the controls tapped what the journeys (their exploration, controls and risky
+ * replays) give them, and the routes row marks a route live from the loads' sockets and the replays' requests. The routes row's
+ * replays input is read with the journeys alone: a check reads the row's `live.journeys` only when it reads the journeys too.
+ */
+export const INPUTS: Readonly<Record<Table, readonly Table[]>> = {
+	routes: ['loads', 'replays'],
+	served: [],
+	responses: [],
+	loads: [],
+	layout_survey: [],
+	controls: ['loads'],
+	journeys: ['loads'],
+	replays: ['loads'],
+	forced_states: ['loads'],
+	shortcuts: ['loads'],
+	control_parity: ['loads'],
+	probes: ['loads', 'controls', 'journeys', 'replays'],
+	touch: ['loads', 'controls', 'journeys', 'replays'],
+	menus: ['loads'],
+};
+
+/** The tables a group's producer reads: its tables' inputs outside the group. */
+export const groupInputs = (group: readonly Table[]): Table[] => [...new Set(group.flatMap((t) => INPUTS[t]))].filter((t) => !group.includes(t));
+
+/**
+ * The tables produced again with `tables`: their groups, and every table that reads one of them, until nothing more is added.
+ * A table whose version moved is produced again with everything produced from it, never beside rows of its old version.
+ */
+export function producedWith(tables: Iterable<Table>): Set<Table> {
+	const out = new Set<Table>();
+	const add = (t: Table) => {
+		if (out.has(t)) return;
+		for (const m of groupOf(t)) out.add(m);
+		for (const m of groupOf(t)) for (const d of TABLES) if (INPUTS[d].includes(m)) add(d);
+	};
+	for (const t of tables) add(t);
+	return out;
+}
+
+/** The layout owners exploring was given (layoutOwners), as a digest: a check reads stored journeys only under the same owners. */
+export const ownersDigest = (owners: Iterable<readonly [string, string]>): string => digest([...owners].map(([signature, route]) => `${signature}\u0000${route}`).sort());
 
 /** Tables over the whole site, in one file each; every other table is split into buckets by route. */
 export const SITE_TABLES: ReadonlySet<Table> = new Set(['layout_survey']);
@@ -66,6 +115,17 @@ export interface RowLine {
 	readonly value: unknown;
 }
 
+/**
+ * What one production holds of one route: each table's rows of the route digested as written (the lines in order, rowsDigest),
+ * and for each group produced that reads other tables, the digests of the input rows it was produced from and the layout
+ * owners its journeys were explored under. A table is held for a route when it has a digest here.
+ */
+export interface RouteEntry {
+	readonly rows: Readonly<Partial<Record<Table, string>>>;
+	/** By group (its first table): input table, or `owners`, to digest. */
+	readonly inputs: Readonly<Partial<Record<Table, Readonly<Record<string, string>>>>>;
+}
+
 export interface TableManifest {
 	readonly producerVersion: number;
 	/** The producer's code-closure digest the rows were produced with (datasets.lock). */
@@ -82,10 +142,12 @@ export interface Manifest {
 	readonly originalId: string;
 	readonly conditionsId: string;
 	readonly conditions: Conditions;
-	/** Every table a dataset of its producer versions held; one in OPTIONAL_TABLES may be absent. */
-	readonly tables: Readonly<Record<Table, TableManifest>>;
+	/** The tables the dataset holds, each at its producer version; a table production holds some of them. */
+	readonly tables: Readonly<Partial<Record<Table, TableManifest>>>;
 	/** The routes produced, in site order. */
 	readonly routes: readonly string[];
+	/** What each route holds (RouteEntry). A dataset produced before table productions has none: it holds every table it names for every route, each read beside its inputs only from the same dataset. */
+	readonly produced?: Readonly<Record<string, RouteEntry>>;
 	readonly producedAt: string;
 }
 
@@ -112,6 +174,20 @@ export const statesKey = (route: string, viewport: string) => `${route}\u0000sta
 
 /** A shortcuts row's key: its own binding, as forced_states' is, so the other tables' producers do not read it. */
 export const shortcutsKey = (route: string, viewport: string) => `${route}\u0000shortcuts\u0000${viewport}`;
+/**
+ * A probes row's key, its own binding as statesKey is: the old scan (no `item`) or one sequence's old runs, under what a check
+ * asks of the probes (`asked`: the journeys' notifiers and prefixes, the loops held).
+ */
+export const probesKey = (route: string, viewport: string, asked: unknown, item?: string) => `${route}\u0000probes\u0000${viewport}\u0000${digest(asked)}${item === undefined ? '' : `\u0000${item}`}`;
+
+/** A control_parity row's key: its own binding, as forced_states' is, so the other tables' producers do not read it. */
+export const parityKey = (route: string, viewport: string) => `${route}\u0000parity\u0000${viewport}`;
+
+/** A touch row's key: one phone's two old runs of one control's taps, by the digest of its targets; its own binding, as statesKey. */
+export const touchKey = (route: string, profile: string, targets: unknown) => `${route}\u0000touch\u0000${profile}\u0000${digest(targets)}`;
+
+/** A menus row's key: one viewport's openers and old side; its own binding, as statesKey. */
+export const menusKey = (route: string, viewport: string) => `${route}\u0000menus\u0000${viewport}`;
 
 /** Samples of the original each kind of observation keeps. */
 export const SAMPLES = { loads: 3, plain: 3, risky: 2, dark: 2, arrival: 2 } as const;

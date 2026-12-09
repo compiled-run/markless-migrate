@@ -445,19 +445,20 @@ export class DeclaredStatePlan {
 	 */
 	storedCss(route: string): string | undefined {
 		const kept = this.stored.get(route);
-		return kept?.length ? kept.map(({ name }) => `html[${storedAttribute(name)}="1"] [${UNLESS}~=${JSON.stringify(name)}] { display: none !important; }`).join('\n') : undefined;
+		return kept?.length ? kept.map(({ name }) => `html[${storedAttribute(name)}] [${UNLESS}~=${JSON.stringify(name)}] { display: none !important; }`).join('\n') : undefined;
 	}
 
 	/**
 	 * The route's head script, run before first paint: each kept state's attribute on <html> from the old page's own local storage
 	 * key, so a visitor whose browser holds what the old page saved is shown it from the first frame. On when the key holds a value
 	 * that is not empty and not what a fresh load leaves; nothing the page writes is read, so it never disagrees with the old page.
+	 * An off state leaves no attribute, so <html> on a fresh load is as the old page has it.
 	 */
 	storedScript(route: string): string | undefined {
 		const kept = this.stored.get(route);
 		if (!kept?.length) return undefined;
 		const table = JSON.stringify(kept.map(({ name, storedIn }) => [storedIn.key, storedAttribute(name), storedIn.off]));
-		return `(()=>{try{const h=document.documentElement,e=${JSON.stringify(EMPTY_STORED)};for(const[k,a,o]of ${table}){const v=localStorage.getItem(k);h.setAttribute(a,v!==null&&!e.includes(v.trim())&&!o.includes(v)?"1":"")}}catch{}})()`;
+		return `(()=>{try{const h=document.documentElement,e=${JSON.stringify(EMPTY_STORED)};for(const[k,a,o]of ${table}){const v=localStorage.getItem(k);if(v!==null&&!e.includes(v.trim())&&!o.includes(v))h.setAttribute(a,"")}}catch{}})()`;
 	}
 
 	bind(el: Element): Binding | undefined {
@@ -593,7 +594,7 @@ export class DeclaredStatePlan {
 			const at = of?.of ?? name;
 			const turn = of ? `on && variant === ${of.key === undefined ? 'undefined' : lit(of.key)}` : 'on';
 			// A kept state's attribute on <html> follows it once the part tells it, so the head script's guess stops hiding anything.
-			const assign = kept ? `{ ${v} = on; document.documentElement.setAttribute(${lit(storedAttribute(name))}, on ? '1' : ''); }` : `${v} = ${turn};`;
+			const assign = kept ? `{ ${v} = on; document.documentElement.toggleAttribute(${lit(storedAttribute(name))}, on); }` : `${v} = ${turn};`;
 			const arm = values.length ? (kept ? `if (values) { ${values.join(' ')} } if (on !== undefined) ${assign}` : `if (values) { ${values.join(' ')} } ${v} = on === undefined ? ${v} : ${turn};`) : assign;
 			(sets.get(at) ?? sets.set(at, { variants: of !== undefined, arms: [] }).get(at)!).arms.push(arm);
 		}
@@ -619,6 +620,9 @@ function pick(arms: readonly (readonly [string | undefined, string | undefined])
 	return arms.reduceRight<string>((rest, [when, v], k) => (k === arms.length - 1 || when === undefined ? value(v) : `${when} ? ${value(v)} : ${rest}`), '');
 }
 
+/** The mark on what a continuing state shows or hides by attribute inside inserted markup. */
+export const SHOWN_IN = 'data-mm-shown-in';
+
 /** A continuing state's change inside inserted markup; children are hidden by attribute, as that markup is an arm and holds no branch. */
 export function insideBinding(el: Element, d: Dependent, v: string, emit: (html: string, top?: Binding) => string): { binding: Binding; kids: Map<Element, Binding>; refused?: string } {
 	const { on, off } = d.states as { on: DependentState; off: DependentState };
@@ -626,7 +630,8 @@ export function insideBinding(el: Element, d: Dependent, v: string, emit: (html:
 	const names = [...new Set([...Object.keys(on.attrs), ...Object.keys(off.attrs)])].filter((a) => on.attrs[a] !== off.attrs[a] && /^[A-Za-z_][\w.-]*$/.test(a));
 	const base: Binding = { omit: [...names, 'data-mm-inside'], extra: names.map((a) => `${a}={${v} ? ${value(on.attrs[a])} : ${value(off.attrs[a])}}`) };
 	const kids = new Map<Element, Binding>();
-	const shownIn = (states: readonly string[]): Binding | undefined => (states.length === 2 ? undefined : { omit: ['hidden'], extra: [`hidden={${states.length ? (states[0] === 'on' ? `!${v}` : v) : 'true'}}`] });
+	// Marked, so a display the old page's own style gives it does not outrank the attribute (HIDDEN_LAYER_CSS).
+	const shownIn = (states: readonly string[]): Binding | undefined => (states.length === 2 ? undefined : { omit: ['hidden', SHOWN_IN], extra: [`hidden={${states.length ? (states[0] === 'on' ? `!${v}` : v) : 'true'}}`, `${SHOWN_IN}=""`] });
 	const ownText = (html: string) => childrenOf(parseFragment(html) as unknown as Element).filter(isText).map((t) => t.value.trim()).join('');
 	const page = childrenOf(el).filter((n): n is Element => isElement(n) && n.tagName !== 'template');
 	if (!d.loaded || !on.held || !off.held) return on.inner === off.inner ? { binding: base, kids } : { binding: base, kids, refused: 'its content' };

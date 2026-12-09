@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { diffFields, diffLines, diffLines as diffAt, fieldTemplates, lineTemplates, template } from '../src/check/noise.ts';
+import { diffFields, diffLines, diffLines as diffAt, fieldTemplates, lineTemplates, pixelNoiseLoads, template } from '../src/check/noise.ts';
 
 test('a line that never changed between OLD loads must match exactly', () => {
 	const m = template('Home', 'Home');
@@ -115,4 +115,15 @@ test('with the port\'s lines and fields under the drawn seed, a value the port w
 	assert.deepEqual(diffFields(fields, { id: 'hvS9a7jkBOc2YJKrBk2je' }, { id: 'Wq0e_4nZ8sYv-LpK3oTcR' }), []);
 	assert.deepEqual(diffFields(fields, { id: 'V1StGXR8_Z5jdHi6B-myT' }, { id: 'V1StGXR8_Z5jdHi6B-myT' }), [{ key: 'id', expected: 'oMO3Et8805cVWIQlko87V', actual: 'V1StGXR8_Z5jdHi6B-myT' }]);
 	assert.deepEqual(diffFields(fields, {}, {}), [{ key: 'id', expected: 'oMO3Et8805cVWIQlko87V', actual: undefined }]);
+});
+
+test('pixels and styles count as noise only on loads with the shared seed, and every load where none had the drawn seed', () => {
+	type Load = { readonly id: number; readonly drawnSeed?: true };
+	const first: Load = { id: 1 }, drawn: Load = { id: 2, drawnSeed: true }, third: Load = { id: 3 }, second: Load = { id: 2 };
+	assert.deepEqual(pixelNoiseLoads([first, drawn, third]), [third]);
+	// A drawn load alone matched the first, so it is kept.
+	assert.deepEqual(pixelNoiseLoads([first, drawn]), [drawn]);
+	// The original's dataset: three loads produced with the shared seed.
+	assert.deepEqual(pixelNoiseLoads([first, second, third]), [second, third]);
+	assert.deepEqual(pixelNoiseLoads([first]), []);
 });

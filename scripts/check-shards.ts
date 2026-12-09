@@ -16,8 +16,10 @@ import { createReadStream, createWriteStream, existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
 import { createInterface } from 'node:readline';
+import { ENGINE_NAMES, ENGINES, foldEngine, type Engine, type EnginePass } from '../src/check/engines.ts';
 import { shareLayoutLater } from '../src/check/report-judge.ts';
 import { routeState } from '../src/check/route-state.ts';
+import type { RouteResult } from '../src/check/types.ts';
 
 interface Targets {
 	readonly routes: string[];
@@ -37,6 +39,7 @@ interface ReportRoute {
 	readonly notPorted?: unknown;
 	readonly failures?: readonly { readonly dimension: string; readonly check: string; readonly accepted?: unknown }[];
 	readonly reused?: { readonly checkedAt: string };
+	readonly enginePasses?: readonly EnginePass[];
 }
 
 export const MAX_SHARDS = 256;
@@ -445,7 +448,7 @@ export async function datasets(dir: string, original?: string): Promise<Datasets
 	let counted = 0;
 	let reported = 0;
 	let progressOnly = 0;
-	for (const shard of (await readdir(dir, { withFileTypes: true })).filter((e) => e.isDirectory() && /^check-\d+$/.test(e.name))) {
+	for (const shard of (await readdir(dir, { withFileTypes: true })).filter((e) => e.isDirectory() && /^check-(?:firefox-|webkit-)?\d+$/.test(e.name))) {
 		const files = await readdir(join(dir, shard.name), { recursive: true, withFileTypes: true });
 		const report = files.find((f) => f.isFile() && f.name === 'report.json');
 		if (!report) {
@@ -516,7 +519,7 @@ export async function joinOld(from: string, to: string): Promise<number> {
  */
 export async function lostUploads(dir: string): Promise<string[]> {
 	const lost: string[] = [];
-	for (const shard of (await readdir(dir, { withFileTypes: true })).filter((e) => e.isDirectory() && /^check-\d+$/.test(e.name))) {
+	for (const shard of (await readdir(dir, { withFileTypes: true })).filter((e) => e.isDirectory() && /^check-(?:firefox-|webkit-)?\d+$/.test(e.name))) {
 		const files = await readdir(join(dir, shard.name), { recursive: true, withFileTypes: true });
 		const log = files.find((f) => f.isFile() && f.name === 'check.txt');
 		if (!log) continue;
@@ -532,8 +535,71 @@ export async function lostUploads(dir: string): Promise<string[]> {
 	return lost;
 }
 
-/** Routes the run did not check to the end: not checked at all, or stopped at --timeout part way. Any of them makes the run red. */
-export const unfinished = (routes: readonly ReportRoute[]): ReportRoute[] => routes.filter((r) => (r.infrastructure && !r.blocked) || r.failures?.some((f) => f.check === 'the check of this route'));
+/** Routes the run did not check to the end: not checked at all, stopped at --timeout part way, or an engine's own pass over it not finished. Any of them makes the run red. */
+export const unfinished = (routes: readonly ReportRoute[]): ReportRoute[] => routes.filter((r) => (r.infrastructure && !r.blocked) || r.failures?.some((f) => f.check === 'the check of this route') || r.enginePasses?.some((p) => !p.finished));
+
+/** What one engine's own passes (`check --engine-pass`, jobs of their own) over a run's routes left: each route's result, and why one it was dealt has none. */
+export interface EngineResults {
+	readonly engine: Engine;
+	readonly results: ReadonlyMap<string, RouteResult>;
+	readonly missing: ReadonlyMap<string, string>;
+}
+
+const routeKey = (r: { readonly route: string; readonly role?: string }) => `${r.route}\0${r.role ?? ''}`;
+
+/**
+ * An engine's results from its shards' artifacts (folders `check-<engine>-<n>`, each a report.json or the progress files of a
+ * shard stopped before one) and its shard files (`shard-<n>.json`): a route its shard dealt it but reported nothing for is missing, with why.
+ */
+export async function engineResults(engine: Engine, dir: string, shardFiles?: string): Promise<EngineResults> {
+	const results = new Map<string, RouteResult>();
+	const reported = new Map<number, Set<string>>();
+	for (const { path, routes } of existsSync(dir) ? await reports(dir) : []) {
+		const shard = new RegExp(`(?:^|[\\/-])check-${engine}-(\\d+)\\/`).exec(path)?.[1];
+		for (const r of routes) {
+			results.set(routeKey(r), r as unknown as RouteResult);
+			if (shard) reported.set(Number(shard), new Set([...(reported.get(Number(shard)) ?? []), r.route]));
+		}
+	}
+	const missing = new Map<string, string>();
+	const name = ENGINE_NAMES[engine];
+	for (const file of shardFiles && existsSync(shardFiles) ? await readdir(shardFiles) : []) {
+		const n = /^shard-(\d+)\.json$/.exec(file)?.[1];
+		if (!n) continue;
+		const targets = JSON.parse(await readFile(join(shardFiles!, file), 'utf8')) as Targets;
+		const got = reported.get(Number(n));
+		for (const route of targets.routes) {
+			if (got?.has(route)) continue;
+			missing.set(route, got ? `${name} shard ${n}'s report has no result for this route` : `${name} shard ${n} wrote no report (its job timed out, was cancelled or failed), so this route's ${name} pass did not finish`);
+		}
+	}
+	return { engine, results, missing };
+}
+
+/** Every route with each engine's own pass folded in (`foldEngine`): a route an engine was dealt and has no result for says so, and is not finished. */
+export function foldEngines<R extends ReportRoute>(routes: readonly R[], engines: readonly EngineResults[]): R[] {
+	return routes.map((r) => {
+		let out = r as unknown as RouteResult;
+		for (const e of engines) {
+			const pass = e.results.get(routeKey(r));
+			// A route the engine was not dealt (an endpoint, a run without engine passes) is left as it is.
+			if (pass) out = foldEngine(out, e.engine, pass);
+			else if (e.missing.has(r.route)) out = foldEngine(out, e.engine, undefined, e.missing.get(r.route));
+		}
+		return out as unknown as R;
+	});
+}
+
+/** Each engine's results under `<dir>/<engine>`, with its shard files under `<shard files>/<engine>`, for the engines the run dealt routes to. */
+export async function runEngines(dir: string | undefined, shardFiles: string | undefined): Promise<EngineResults[]> {
+	const out: EngineResults[] = [];
+	for (const engine of ENGINES) {
+		const results = dir ? join(dir, engine) : undefined;
+		const files = shardFiles ? join(shardFiles, engine) : undefined;
+		if ((results && existsSync(results)) || (files && existsSync(files))) out.push(await engineResults(engine, results ?? '', files));
+	}
+	return out;
+}
 
 export const state = (r: ReportRoute) => (r.blocked ? 'blocked' : r.infrastructure ? 'not checked' : r.ok ? 'green' : r.notPorted ? 'not ported' : routeState(r) === 'incomplete' ? 'incomplete' : 'red');
 export const cause = (f: { dimension: string; check: string }) => `${f.dimension}: ${f.check.replace(/ #\d+/g, '').replace(/\(main.*$/, '').replace(/"[^"]*"/g, '"…"').trim().slice(0, 90)}`;
@@ -708,6 +774,9 @@ async function main(): Promise<void> {
 	if (command === 'merge' && a && b) {
 		const at = process.argv.indexOf('--original');
 		const original = at > 0 ? process.argv[at + 1] : undefined;
+		// --engines <dir>: each engine's own passes, `<dir>/<engine>/check-<engine>-<n>/`, folded into the routes (their shard files under `<shard files dir>/<engine>`).
+		const enginesAt = process.argv.indexOf('--engines');
+		const engines = await runEngines(enginesAt > 0 ? process.argv[enginesAt + 1] : undefined, c && !c.startsWith('--') ? c : undefined);
 		const routes: ReportRoute[] = [];
 		const reported = new Map<number, Set<string>>();
 		for (const { path, routes: got } of await reports(a)) {
@@ -715,7 +784,7 @@ async function main(): Promise<void> {
 			const shard = /(?:^|[\/-])check-(\d+)\//.exec(path)?.[1];
 			if (shard) reported.set(Number(shard), new Set([...(reported.get(Number(shard)) ?? []), ...got.map((r) => r.route)]));
 		}
-		if (c && c !== '--original') {
+		if (c && !c.startsWith('--')) {
 			const shards = new Map<number, Targets>();
 			for (const name of await readdir(c)) {
 				const n = /^shard-(\d+)\.json$/.exec(name)?.[1];
@@ -723,7 +792,9 @@ async function main(): Promise<void> {
 			}
 			routes.push(...unreported(shards, reported));
 		}
-		await write(b, shareLayoutLater(routes as unknown as Parameters<typeof shareLayoutLater>[0]) as unknown as ReportRoute[], await datasets(a, original || undefined), await profiled(a));
+		const shared = shareLayoutLater(routes as unknown as Parameters<typeof shareLayoutLater>[0]) as unknown as ReportRoute[];
+		await write(b, foldEngines(shared, engines), await datasets(a, original || undefined), await profiled(a));
+		for (const e of engines) console.log(`${ENGINE_NAMES[e.engine]}: ${e.results.size} routes passed over, ${e.missing.size} without a result`);
 		return;
 	}
 	if (command === 'combine' && a) {

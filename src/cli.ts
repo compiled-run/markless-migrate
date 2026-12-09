@@ -7,6 +7,7 @@ import { ADAPTERS, installAdapter, staleAdapter } from './embed/adapters/index.t
 import { describeActivation } from './embed/check.ts';
 import { embedBrief, embedsByRoute } from './embed/detect.ts';
 import { studyEmbed } from './embed/study.ts';
+import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -43,6 +44,7 @@ import { partialLine, summarize } from './check/summary.ts';
 import { TEMPLATE_THRESHOLD } from './check/templates.ts';
 import { chromium } from 'playwright';
 import { defaultEnv } from './check/browser.ts';
+import { blocker } from './check/trackers.ts';
 import { DEFAULT_FREEZE } from './check/freeze.ts';
 import { VIEWPORTS, type RouteResult } from './check/types.ts';
 import { discoverEndpoints, redirectTargets, UNKNOWN_PATH } from './check/endpoints.ts';
@@ -111,7 +113,7 @@ const USAGE = `markless-migrate ${VERSION}
           checks each must pass in .migrate/obligations.json. Another framework's runtime is never
           kept: what the pages use of it is implemented in Markless. Only static assets (CSS, fonts,
           images, SVG, media) are copied byte for byte.
-  convert --old <origin> [--source <path>] [--only <file of routes>] [--fallthrough <old deployment>] [--page-order-from <deployment>] [--no-reveal] [--concurrency <n>] [--capture-only] [--reuse] [--ledger fail|report|off] [--record-keys <file>]
+  convert --old <origin> [--block <host>]... [--source <path>] [--only <file of routes>] [--fallthrough <old deployment>] [--page-order-from <deployment>] [--no-reveal] [--concurrency <n>] [--capture-only] [--reuse] [--ledger fail|report|off] [--record-keys <file>]
           [--auth <file> [--role <name>]] [--header <name:value>]... [--cookie <name=value>]... [--user-agent <ua>]
           Turn every planned HTML route into a Markless page in the current app: each page as a visitor's
           browser holds it once settled (loaded as check loads it), without the old framework's runtime;
@@ -276,7 +278,12 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           views), the drawing gesture, the menus and the shortcuts, each engine's port against the
           same engine's original, every row naming its engine; a stage the engine's automation cannot
           run (Firefox emulates no phone) is listed as not run there, with why. --no-behaviour-engines
-          runs them in Chromium alone, whatever --behaviour-engine names (as the CI shard settings do). --busy-cpu adds the busy-CPU lane on one page per template
+          runs them in Chromium alone, whatever --behaviour-engine names. --engine-pass firefox|webkit
+          makes the run that engine's own pass instead: for each route, the page loaded as the full
+          check loads it, then only the behaviour stages that check would run, in that engine, each
+          route within its own --timeout; nothing of Chromium's and nothing run-level. check.yml runs
+          each engine's passes as jobs of their own and its merge folds their rows into each route (a
+          row Chromium reports word for word is reported once). --busy-cpu adds the busy-CPU lane on one page per template
           group: a few of its controls and keys used while every CPU of the machine is kept busy, in
           Chromium, Firefox and WebKit; a control the port answers on an idle machine but not on a busy
           one, where the original still does, is red.
@@ -401,9 +408,10 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           Writes .migrate/report.json and .migrate/report.html; --open opens the HTML report. Every
           observation the check makes (each page load, replay, probe and parity reading, as rows, their
           screenshots kept once by content) goes to .migrate/observations/, or --observations <dir>.
-          --original <dir> reads the old side's loads and journeys from the original's dataset (original
-          produce) instead of observing them; timing is still measured live on both sides, in pairs. A
-          route the dataset lacks is observed live and listed in .migrate/dataset-missed.json. Journeys
+          --original <dir> reads the old side's loads, journeys, forced states and control parity uses
+          from the original's dataset (original produce) instead of observing them; timing is still
+          measured live on both sides, in pairs. A route the dataset lacks is observed live and listed in
+          .migrate/dataset-missed.json; a stage whose table the dataset lacks is observed live. Journeys
           the dataset marks live (a step made a request) are observed live, unless --original-build names
           the paths the original's build answers with a fixed output (src/check/build-facts.cjs, preloaded
           in the old server, writes them to MARKLESS_MIGRATE_BUILD_FACTS): then only a write, a request not a GET, or a GET of a path the
@@ -423,10 +431,13 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           wrote, route by route, and exits 6 when any differs; --out writes report.json and report.html.
   original produce --old <origin> --site <name> --original-id <id> --targets <site targets> --layout-survey <file> --out <dir>
           [--shard <i>/<n>] [--journey-budget <seconds>] [--max-journeys <n>] [--journey-depth <steps>] [--concurrency <n>]
+          [--from <recording>]
           Record the frozen original once as data: each route's loads (3), exploration and replays, as rows
           by route bucket, for check --original to read instead of observing the original. A shard writes
           the buckets it owns (past 64 shards, a slice of one bucket); the layout survey (check
-          --write-layout-survey) deals shared controls.
+          --write-layout-survey) deals shared controls. --from names the recording so far (a dataset
+          folder): only the tables it lacks of each route at today's producer versions are produced, with
+          everything produced from them, each reading its other inputs from the recording.
   original commit <dir> [<part folder>...] [--partial] [--move]
           Write the dataset's manifest over every shard's part: from then on it can be read. Part folders,
           each one shard's output, are first put together into <dir> (slices of one bucket share files);
@@ -828,7 +839,7 @@ async function setup(args: string[]): Promise<number> {
  * Who convert visits the old site as: the auth file's role (`--role`, or its only role), signed in once from its storage
  * state or login steps, and the --header, --cookie and --user-agent values, which also reach the sign-in.
  */
-async function convertVisitor(old: string, values: { auth?: string; role?: string; header?: string[]; cookie?: string[]; 'user-agent'?: string }): Promise<Visitor | undefined> {
+async function convertVisitor(old: string, values: { auth?: string; role?: string; header?: string[]; cookie?: string[]; 'user-agent'?: string; block?: string[] }): Promise<Visitor | undefined> {
 	if (values.role && !values.auth) fail('--role names a role of the --auth file: pass --auth <file> too');
 	let bypass: ReturnType<typeof bypassOptions> = {};
 	try {
@@ -838,15 +849,16 @@ async function convertVisitor(old: string, values: { auth?: string; role?: strin
 	}
 	const userAgent = values['user-agent'];
 	const plain = { ...bypass, ...(userAgent ? { userAgent } : {}) };
-	if (!values.auth) return Object.keys(plain).length ? plain : undefined;
+	const blocked = values.block?.length ? { block: values.block } : {};
+	if (!values.auth) return Object.keys(plain).length || values.block?.length ? { ...plain, ...blocked } : undefined;
 	const auth = await readAuthFile(values.auth).catch((error: Error) => fail(error.message));
 	const roles = Object.keys(auth.roles);
 	const role = values.role ?? (roles.length === 1 ? roles[0]! : fail(`--auth ${values.auth} names ${roles.length} roles (${roles.join(', ')}): pass --role <name>, the one convert visits the old site as`));
 	const spec = auth.roles[role] ?? fail(`--auth ${values.auth} has no role "${role}" (it has ${roles.join(', ')})`);
 	const browser = await chromium.launch();
 	try {
-		const storageState = await signIn(browser, defaultEnv(old, plain), 'old', role, spec, auth.dir).catch((error: Error) => fail(`signing in as ${role} on ${old}: ${error.message.split('\n')[0]}`));
-		return { role, storageState, ...plain };
+		const storageState = await signIn(browser, defaultEnv(old, { ...plain, ...(values.block?.length ? { block: blocker({ add: values.block }) } : {}) }), 'old', role, spec, auth.dir).catch((error: Error) => fail(`signing in as ${role} on ${old}: ${error.message.split('\n')[0]}`));
+		return { role, storageState, ...plain, ...blocked };
 	} finally {
 		await browser.close();
 	}
@@ -1061,6 +1073,7 @@ async function originalCommand(args: readonly string[], cwd: string): Promise<nu
 			'journey-depth': { type: 'string' },
 			'server-clock': { type: 'boolean' },
 			concurrency: { type: 'string' },
+			from: { type: 'string' },
 		},
 	});
 	if (!values.old || !values.site || !values.targets || !values['layout-survey'] || !values.out) fail('original produce needs --old <origin> --site <name> --targets <site targets> --layout-survey <file> --out <dir>');
@@ -1070,6 +1083,9 @@ async function originalCommand(args: readonly string[], cwd: string): Promise<nu
 	if (values.shard && !shard) fail('--shard is <index>/<count>, from 0');
 	const routes = (JSON.parse(await readFile(resolve(values.targets), 'utf8')) as { routes: string[] }).routes;
 	const survey = surveyRows(parseLayoutSurvey(await readFile(resolve(values['layout-survey']), 'utf8'), values['layout-survey']), undefined, []);
+	// The recording so far (original-dataset.ts download): only what it lacks at today's producer versions is produced.
+	const from = values.from && existsSync(join(resolve(values.from), 'manifest.json')) ? await openOriginal(resolve(values.from)).catch((error: Error) => fail(`--from: ${error.message}`)) : undefined;
+	if (from && from.manifest.originalId !== id) fail(`--from is a recording of the original ${from.manifest.originalId.slice(0, 12)}, not ${id.slice(0, 12)}`);
 	// The routes the port serves change where exploring follows a stored mode: read from .migrate/switched.json, as check does.
 	const options = { oldOrigin: values.old, newOrigin: values.old, switched: (await readSwitched(cwd)).routes.map((r) => r.route), block: { add: values.block ?? [], allow: values.allow ?? [] }, journeys: journeyOptions(values['journey-budget'], values['max-journeys'], values['journey-depth']), ...(values['server-clock'] ? { serverClock: true } : {}) };
 	const part = await produceOriginal({
@@ -1082,6 +1098,7 @@ async function originalCommand(args: readonly string[], cwd: string): Promise<nu
 		out: resolve(values.out),
 		...(shard ? { shard: { index: Number(shard[1]), count: Number(shard[2]) } } : {}),
 		...(values.concurrency ? { concurrency: Number(values.concurrency) } : {}),
+		...(from ? { from } : {}),
 		log: (line) => out(`${line}\n`),
 	}).catch((error: Error) => fail(`original produce: ${error.message}`));
 	out(`Produced ${part.routes.length} routes into ${values.out} (shard ${part.shard}).\n`);
@@ -1148,6 +1165,10 @@ async function main(argv: string[]): Promise<number> {
 			const probesOnly = values.only === 'probes';
 			const drawingOnly = values.only === 'drawing';
 			if (loadOnly && values['no-load']) fail('--only load and --no-load leave nothing to check');
+			const enginePass = values['engine-pass'] === undefined ? undefined : behaviourEngines([values['engine-pass']], false)[0];
+			if (enginePass && (values.only !== undefined || values['behaviour-engine']?.length || values.slices || values['write-layout-survey'] || values.auth)) fail('--engine-pass is a run of its own: leave out --only, --behaviour-engine, --slices, --write-layout-survey and --auth');
+			// A kept result is Chromium's check of the route: an engine's own pass checks every route it is given.
+			if (enginePass && values.reuse) fail('--engine-pass checks every route it is given: leave out --reuse');
 			const journeys = journeyOptions(values['journey-budget'], values['max-journeys'], values['journey-depth']);
 			const timing = timingOptions(values);
 			let bypass: ReturnType<typeof bypassOptions> = {};
@@ -1264,6 +1285,7 @@ async function main(argv: string[]): Promise<number> {
 			const missed = new Set<string>();
 			let report = await runCheck({
 				observations,
+				...(enginePass ? { enginePass } : {}),
 				...(reuse && reuseDir ? { resumed: reuse.resumed, onRoute: (r: RouteResult) => keepFinishedRoute(reuseDir, r, reuse!.keys, keptAt, { newOrigin: values.new!, ...(bypass.headers ? { headers: bypass.headers } : {}) }) } : {}),
 				...(original ? { original, ...(originalBuild ? { originalBuild } : {}), onDatasetMiss: (route: string) => void missed.add(route) } : {}),
 				...(stageReuse ? { stageReuse } : {}),
@@ -1334,7 +1356,8 @@ async function main(argv: string[]): Promise<number> {
 				}
 				await observations.event({ kind: 'reused', routes: reuse.reused });
 			}
-			await recordResults(cwd, report, commit ? { commit } : {});
+			// An engine's own pass is a part of each route's verdict, not the verdict: the route's state stays Chromium's check's.
+			if (!enginePass) await recordResults(cwd, report, commit ? { commit } : {});
 			if (original) {
 				await writeFile(join(cwd, STATE_DIR, DATASET_MISSED), `${JSON.stringify({ routes: [...missed] }, null, '\t')}\n`);
 				if (missed.size) out(`--original: the dataset lacked ${missed.size} route${missed.size === 1 ? '' : 's'}, observed live (${DATASET_MISSED}).\n`);
@@ -1424,7 +1447,7 @@ async function main(argv: string[]): Promise<number> {
 			return ledger.failures.length ? 1 : 0;
 		}
 		case 'convert': {
-			const { values } = parseArgs({ args: rest, options: { old: { type: 'string' }, source: { type: 'string' }, only: { type: 'string' }, fallthrough: { type: 'string' }, 'page-order-from': { type: 'string' }, 'no-reveal': { type: 'boolean' }, concurrency: { type: 'string' }, 'capture-only': { type: 'boolean' }, reuse: { type: 'boolean' }, ledger: { type: 'string' }, 'record-keys': { type: 'string' }, auth: { type: 'string' }, role: { type: 'string' }, header: { type: 'string', multiple: true }, cookie: { type: 'string', multiple: true }, 'user-agent': { type: 'string' } } });
+			const { values } = parseArgs({ args: rest, options: { old: { type: 'string' }, source: { type: 'string' }, only: { type: 'string' }, fallthrough: { type: 'string' }, 'page-order-from': { type: 'string' }, 'no-reveal': { type: 'boolean' }, concurrency: { type: 'string' }, 'capture-only': { type: 'boolean' }, reuse: { type: 'boolean' }, ledger: { type: 'string' }, 'record-keys': { type: 'string' }, auth: { type: 'string' }, role: { type: 'string' }, header: { type: 'string', multiple: true }, cookie: { type: 'string', multiple: true }, 'user-agent': { type: 'string' }, block: { type: 'string', multiple: true } } });
 			if (values.ledger && !['fail', 'report', 'off'].includes(values.ledger)) fail('--ledger is fail, report or off');
 			if (!values.old) fail('convert needs --old <origin>');
 			const visitor = await convertVisitor(values.old, values);

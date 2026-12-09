@@ -189,6 +189,8 @@ export interface RouteCapture {
 	readonly route: string;
 	readonly http: HttpCapture;
 	readonly pages: Readonly<Record<string, PageCapture>>;
+	/** Loaded with the drawn seed (freeze.ts drawnSeed): its pixels and styles are not noise beside a load with the shared seed (noise.ts pixelNoiseLoads). */
+	readonly drawnSeed?: true;
 }
 
 export interface SourceLink {
@@ -312,6 +314,8 @@ export interface RouteResult {
 	readonly layerDrag?: import('./layer-drag-compare.ts').LayerDragSummary;
 	/** Each behaviour stage in each engine besides Chromium (`check --behaviour-engine`): run, or not run and why. */
 	readonly engines?: readonly import('./engines.ts').EngineRow[];
+	/** How each engine's own pass over this route ended, when it ran as a job of its own (`check --engine-pass`, folded in by the merge). */
+	readonly enginePasses?: readonly import('./engines.ts').EnginePass[];
 }
 
 /** The new app's in-place navigation to one route, compared with a fresh load of it (src/check/nav-parity.ts). */

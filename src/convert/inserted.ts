@@ -125,7 +125,7 @@ async function choose(page: Page, control: { readonly sig: string; readonly nth:
 	await finishAnimations(page).catch(() => {});
 }
 
-const key = (route: string, owners: readonly InsertedOwner[], steps: readonly (readonly [string, readonly DeclaredStep[]])[], without: readonly (readonly [string, readonly string[]])[]) => createHash('sha256').update(`inserted:4:${route}|${JSON.stringify(owners)}|${JSON.stringify(steps)}${without.length ? `|${JSON.stringify(without)}` : ''}`).digest('hex').slice(0, 16);
+const key = (route: string, owners: readonly InsertedOwner[], steps: readonly (readonly [string, readonly DeclaredStep[]])[], without: readonly (readonly [string, readonly string[]])[]) => createHash('sha256').update(`inserted:5:${route}|${JSON.stringify(owners)}|${JSON.stringify(steps)}${without.length ? `|${JSON.stringify(without)}` : ''}`).digest('hex').slice(0, 16);
 
 /** At most this many controls inside inserted markup are used on one route. */
 const INSERTED_MAX = 60;
@@ -211,7 +211,15 @@ export async function captureInserted(browser: Browser, origin: string, route: s
 		const added = c.listener && typeof used !== 'string' ? used.filter((a) => a.into === 'body') : used;
 		if (typeof added === 'string') return `${ownerId(owner)} ${id}: ${added}`;
 		if (!added.length) return undefined;
-		const found: Reveal = { key: id, path: [-1], action: c.action as 'click' | 'hover', viewport: viewportFor(owner).name, added: await asLoaded(opened.page, added), within: { owner, at: c.at } };
+		// Where each piece mounted, when that is inside the markup that holds the control (a popover rendered in its panel): written there.
+		const mounts = await insideOf(opened.page, (paths) => paths.map((p) => {
+			let el: Element | undefined = document.body;
+			for (const i of p ?? []) el = el?.children[i];
+			return p && el ? el : document.body;
+		}), added.map((a) => (Array.isArray(a.into) ? (a.into as number[]) : null)));
+		const inOwn = (m: InsideAt | null | undefined): m is InsideAt => Boolean(m && m.holder.sig === c.at.holder.sig && m.holder.nth === c.at.holder.nth && m.child === c.at.child);
+		const loaded = (await asLoaded(opened.page, added)).map((a, i) => (a.into === 'body' && inOwn(mounts[i]) ? { ...a, mounted: mounts[i] } : a));
+		const found: Reveal = { key: id, path: [-1], action: c.action as 'click' | 'hover', viewport: viewportFor(owner).name, added: loaded, within: { owner, at: c.at } };
 		for (const w of newWords(opened.atLoad, await documentWords(opened.page))) reached.add(w);
 		return found;
 	};
@@ -351,6 +359,12 @@ function marked(html: string, marks: readonly Mark[], notes: string[]): string {
 			notes.push(`a <${m.tag}> inside inserted markup is not where its capture found it (${m.name}="${m.value}")`);
 			continue;
 		}
+		// Several layers may mount in one element: each is named.
+		if (m.name === LAYER_AT) {
+			const named = attr(el, LAYER_AT)?.split(' ') ?? [];
+			if (!named.includes(m.value)) setAttr(el, LAYER_AT, [...named, m.value].join(' '));
+			continue;
+		}
 		const first = m.name === 'data-mm-inside' ? attr(el, m.name) : undefined;
 		if (first !== undefined && first !== m.value) {
 			notes.push(`a <${m.tag}> inside inserted markup is changed by "${first.slice(0, first.lastIndexOf('#'))}" and "${m.value.slice(0, m.value.lastIndexOf('#'))}"; it is written for the first`);
@@ -375,7 +389,11 @@ export function markInserted(groups: readonly ToggleGroup[], states: readonly Ca
 		if (html === undefined) return notes.push(`${ownerId(owner)} inserted nothing at ${at.holder.sig}#${at.holder.nth} child ${at.child}, where ${name}="${value}" was captured`);
 		(marks.get(html) ?? marks.set(html, []).get(html)!).push({ path: at.path, tag: at.tag, name, value });
 	};
-	for (const r of reveals) if (r.within) add(r.within.owner, r.within.at, 'data-mm-key', r.key);
+	for (const r of reveals) {
+		if (!r.within) continue;
+		add(r.within.owner, r.within.at, 'data-mm-key', r.key);
+		r.added.forEach((a, i) => a.mounted && add(r.within!.owner, a.mounted, LAYER_AT, layerAtId(r.key, i)));
+	}
 	const changes = new Map<string, InsideChange>();
 	for (const s of states) {
 		if (!s.after) continue;
@@ -398,6 +416,13 @@ export function markInserted(groups: readonly ToggleGroup[], states: readonly Ca
 		changes,
 	};
 }
+
+/** The mark on the element of inserted markup a layer mounted in (several, space-separated): the layer is written there, in place. */
+export const LAYER_AT = 'data-mm-layer-at';
+/** A layer's id in LAYER_AT: its reveal's key and which piece of what the use added it is. */
+export const layerAtId = (key: string, piece: number) => `${key}#${piece}`;
+/** The layers an element of inserted markup holds, by LAYER_AT. */
+export const layersAt = (el: Tree): string[] => attr(el, LAYER_AT)?.split(' ').filter(Boolean) ?? [];
 
 /** Whether an element of inserted markup is one a continuing state changes. */
 export const insideChange = (el: Tree): string | undefined => attr(el, 'data-mm-inside');
