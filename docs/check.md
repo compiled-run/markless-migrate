@@ -31,6 +31,9 @@ sources of variation, each reported as pinned, blocked or left to the noise base
 
 Each route is loaded twice on the old app and once on the new one, at a desktop (1280x800) and a
 mobile (390x844) viewport. When the two old loads differ, a third old load is taken after the new one.
+The second old load (and the second old run of each journey) uses another seed for `Math.random` and `crypto`:
+the run's seed XOR `0x5bd1e995` (`drawnSeed` in `src/check/freeze.ts`); the first and third old loads and the new
+load use the run's seed. See "Values drawn at random" below for why.
 The old loads and the old page's journeys are kept in `.migrate/cache/` and reused by the next check
 while nothing the old page loaded has changed: each response it loaded (the page, its scripts, styles,
 fonts and images, on any origin) is asked for again, with its ETag or Last-Modified when it had one, and
@@ -85,6 +88,30 @@ name (with `--source`), gets the run's one copy of that answer there too: a sing
 host is explored as the app, not as its error screen.
 A text line that differed between old loads may vary only in the characters that varied there, and
 only within the same kind of character (digits stay digits); everything else must match.
+
+#### Values drawn at random
+
+Both sides get the same seed, but a port draws its random values at other points of the stream than the original
+(one more or one fewer draw before it is enough), so a token the original makes with `nanoid()` or `crypto.randomUUID()`
+(in a link, in local storage, in a request) would never match the port's literally. The second old load and the second
+old run of each journey therefore use another seed. A word (letters, digits, `_` and `-`) that differs between the first
+two old loads, sits alone between words they share, and is exactly the same in the third load (same seed as the first)
+was drawn at random: it came from the seed, not from the server or the clock. Such a value is compared by its shape:
+
+- where it is written: the rest of the line or field around it must match as before;
+- its alphabet: the kinds of character the old draws held (digits, letters); draws that mix letters and digits are an
+  id's alphabet, which may also hold `_` and `-`;
+- its length: between the shortest and longest the old draws had.
+
+A port that writes no value there, or one of another length or alphabet, is red. A port that writes a fixed value of the
+right shape is red too: where the old loads hold such a value of 4 characters or more, the port is loaded (or the
+journey replayed on it) a second time with the other seed, and a value that is the same both times is reported as
+changed. A shorter one (a die roll) is held to its shape only, since two seeds can roll the same number. This costs a
+third old load or replay where the second one differed (as before for any noise) and one more new load or replay only
+where the old side drew such a value. Screenshots and computed styles count as noise only between the loads with the
+same seed (the first and third), so a canvas or a colour the page draws at random stays compared. A route's journeys
+checked in slices across jobs replay with one seed and compare such values as before (literally), and so do old loads read
+from the original's dataset (`--original`), which were all produced with the shared seed: all three count as noise.
 
 | Dimension | Compared |
 | --- | --- |
