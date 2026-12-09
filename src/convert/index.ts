@@ -1568,11 +1568,13 @@ async function readQwikSymbols(origin: string): Promise<QwikHandlers['symbols'] 
 	return new Map(Object.entries(manifest.symbols).flatMap(([symbol, s]) => (s.origin && s.displayName ? [[symbol, { origin: s.origin, name: s.displayName }] as const] : [])));
 }
 
-function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: string, dropped: Dropped, styles: Map<string, string>, optimizer: Optimizer | undefined, images: ImagePlan, breakpoint?: Breakpoint): Prepared {
+/** `parsed`: documents of the capture already parsed and read only (capturedWords'), which prepare then changes instead of parsing again. */
+function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: string, dropped: Dropped, styles: Map<string, string>, optimizer: Optimizer | undefined, images: ImagePlan, breakpoint?: Breakpoint, parsed: ReadonlyMap<string, Document> = new Map()): Prepared {
 	currentRoute = capture.route;
 	const builds = frameworkBuilds(capture.server).map((b) => b.path);
 	const ctx = { builds, frameworkScripts: runtimeScripts, origin, ...(qwikHandlers ? { qwik: qwikHandlers } : {}) };
-	const doc = parseDocument(capture.settled.desktop ?? Object.values(capture.settled)[0] ?? capture.server);
+	const settled = capture.settled.desktop ?? Object.values(capture.settled)[0] ?? capture.server;
+	const doc = parsed.get(settled) ?? parseDocument(settled);
 	const copies = phoneCopies(doc, capture.settled, breakpoint, reveals.flatMap((r) => r.added.map((a) => a.html)));
 	const servedDoc = parseDocument(capture.server);
 	framesAsServed(doc, servedDoc, (el) => bindMount(el) !== undefined);
@@ -2449,11 +2451,13 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		racLayer.route = ref.route;
 		templatePorts.routes = [ref.route];
 		const capture = await ref.load();
-		viewportWords.set(ref.route, capturedWords(capture));
+		// Each settled document is parsed once: its words read first, then prepare changes the desktop one into the page.
+		const parsed = new Map<string, Document>();
+		viewportWords.set(ref.route, capturedWords(capture, (html) => parsed.get(html) ?? parsed.set(html, parseDocument(html)).get(html)!));
 		if (capture.stillCapped?.length) stillCapped.push({ route: ref.route, viewports: capture.stillCapped });
 		runtimeScripts = await runtimes.among(capture.server);
 		popoverEdits = editsOf(ref.route);
-		prepared.set(ref.route, prepare(capture, revealed.get(ref.route) ?? [], options.old, dropped, styles, optimizer, images, breakpoints.get(ref.route)));
+		prepared.set(ref.route, prepare(capture, revealed.get(ref.route) ?? [], options.old, dropped, styles, optimizer, images, breakpoints.get(ref.route), parsed));
 		popoverEdits = undefined;
 		const groups = toggled.get(ref.route);
 		if (groups) toggled.set(ref.route, withoutViewportStyles(groups, capture.settled));
