@@ -2246,18 +2246,29 @@
 			"name": "Arrow",
 			"nth": 0
 		},
-		"open": {
-			"role": "button",
-			"name": "arrowhead_start",
-			"nth": 0
-		},
 		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "arrowhead_start",
+					"nth": 0
+				}
+			},
 			{
 				"action": "press",
 				"key": "e",
 				"target": {
 					"role": "button",
 					"name": "None",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "arrowhead_start",
 					"nth": 0
 				}
 			}
@@ -2267,11 +2278,27 @@
 				"key": "arrow",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "w",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
 							"nth": 0
 						}
 					}
@@ -2281,11 +2308,27 @@
 				"key": "triangle_outline",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "r",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
 							"nth": 0
 						}
 					}
@@ -2295,11 +2338,27 @@
 				"key": "circle",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "a",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
 							"nth": 0
 						}
 					}
@@ -2309,11 +2368,27 @@
 				"key": "circle_outline",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "s",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
 							"nth": 0
 						}
 					}
@@ -2323,11 +2398,27 @@
 				"key": "diamond",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "d",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
 							"nth": 0
 						}
 					}
@@ -2337,11 +2428,27 @@
 				"key": "diamond_outline",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "f",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
 							"nth": 0
 						}
 					}
@@ -2351,11 +2458,27 @@
 				"key": "bar",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "z",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
 							"nth": 0
 						}
 					}
@@ -2365,11 +2488,27 @@
 				"key": "cardinality_one",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "x",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
 							"nth": 0
 						}
 					}
@@ -2379,11 +2518,27 @@
 				"key": "cardinality_many",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "c",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
 							"nth": 0
 						}
 					}
@@ -2393,11 +2548,27 @@
 				"key": "cardinality_one_or_many",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "v",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
 							"nth": 0
 						}
 					}
@@ -2407,6 +2578,14 @@
 				"key": "cardinality_exactly_one",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "v",
 						"target": {
@@ -2421,6 +2600,14 @@
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
 							"nth": 0
 						}
 					}
@@ -2430,6 +2617,14 @@
 				"key": "cardinality_zero_or_one",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "v",
 						"target": {
@@ -2453,6 +2648,14 @@
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
 							"nth": 0
 						}
 					}
@@ -2462,6 +2665,14 @@
 				"key": "cardinality_zero_or_many",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "v",
 						"target": {
@@ -2494,6 +2705,14 @@
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_start",
 							"nth": 0
 						}
 					}
@@ -2509,18 +2728,29 @@
 			"name": "Arrow",
 			"nth": 0
 		},
-		"open": {
-			"role": "button",
-			"name": "arrowhead_end",
-			"nth": 0
-		},
 		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "arrowhead_end",
+					"nth": 0
+				}
+			},
 			{
 				"action": "press",
 				"key": "e",
 				"target": {
 					"role": "button",
 					"name": "None",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "arrowhead_end",
 					"nth": 0
 				}
 			}
@@ -2530,11 +2760,27 @@
 				"key": "none",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "q",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
 							"nth": 0
 						}
 					}
@@ -2544,11 +2790,27 @@
 				"key": "triangle_outline",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "r",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
 							"nth": 0
 						}
 					}
@@ -2558,11 +2820,27 @@
 				"key": "circle",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "a",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
 							"nth": 0
 						}
 					}
@@ -2572,11 +2850,27 @@
 				"key": "circle_outline",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "s",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
 							"nth": 0
 						}
 					}
@@ -2586,11 +2880,27 @@
 				"key": "diamond",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "d",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
 							"nth": 0
 						}
 					}
@@ -2600,11 +2910,27 @@
 				"key": "diamond_outline",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "f",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
 							"nth": 0
 						}
 					}
@@ -2614,11 +2940,27 @@
 				"key": "bar",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "z",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
 							"nth": 0
 						}
 					}
@@ -2628,11 +2970,27 @@
 				"key": "cardinality_one",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "x",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
 							"nth": 0
 						}
 					}
@@ -2642,11 +3000,27 @@
 				"key": "cardinality_many",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "c",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
 							"nth": 0
 						}
 					}
@@ -2656,11 +3030,27 @@
 				"key": "cardinality_one_or_many",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "v",
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
 							"nth": 0
 						}
 					}
@@ -2670,6 +3060,14 @@
 				"key": "cardinality_exactly_one",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "v",
 						"target": {
@@ -2684,6 +3082,14 @@
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
 							"nth": 0
 						}
 					}
@@ -2693,6 +3099,14 @@
 				"key": "cardinality_zero_or_one",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "v",
 						"target": {
@@ -2716,6 +3130,14 @@
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
 							"nth": 0
 						}
 					}
@@ -2725,6 +3147,14 @@
 				"key": "cardinality_zero_or_many",
 				"steps": [
 					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
+							"nth": 0
+						}
+					},
+					{
 						"action": "press",
 						"key": "v",
 						"target": {
@@ -2757,6 +3187,14 @@
 						"target": {
 							"role": "button",
 							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "click",
+						"target": {
+							"role": "button",
+							"name": "arrowhead_end",
 							"nth": 0
 						}
 					}
