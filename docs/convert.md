@@ -125,6 +125,15 @@ tells which copy is live from the element it was handed: `matchMedia(el.closest(
 or none for markup both widths show. Learning a width costs about 12 probes on a route with copies and nothing on a
 route without.
 
+The old page renders only the layout for its width, so what a press inserts lands in that layout alone. In the port both
+copies are in the document, and two toolbars (one in each copy) may drive one state: a phone press on a tool would then
+render the desktop copy's panel for that tool too, hidden but paid for. So an arm a state or a toggle inserts inside a copy
+reads that copy's media state too (`@if ((ds3) && vc1a2b3c4d)`), named from the query. Each such query gets a
+`state(true)` on the page, so the page as built holds what it holds now and CSS still picks the copy for the first paint.
+The copies whose arms are gated carry an `onVisible` that sets each state from `matchMedia` and again whenever the width
+crosses the query: on a phone the desktop copy's open arms go once, after the first paint, and its arms never render after.
+A page whose copies hold no arms gets no state and runs nothing for them.
+
 Controls that switch state in place (checkboxes, switches, pressed buttons, radios) are used on the old page too, and
 each state's markup is recorded so Markless state renders it. A control must come back to its first state when used
 twice, or the page's capture fails, since a state the recording does not hold would be missing from the port. One

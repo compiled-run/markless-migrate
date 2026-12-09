@@ -125,7 +125,7 @@ after(async () => {
 
 test('a header the script mounts only below 600 px is written beside the desktop one, each marked with the widths it shows at', () => {
 	assert.match(out, /<nav class="bar" data-mm-media="\(min-width: 600px\)">/, out);
-	assert.match(out, /<div class="mobile-bar" data-mm-media="\(max-width: 599\.98px\)">/, out);
+	assert.match(out, /<div class="mobile-bar" data-mm-media="\(max-width: 599\.98px\)"[^>]*>/, out);
 	assert.ok(out.indexOf('class="mobile-bar"') < out.indexOf('class="bar"'), 'the phone header is where the phone page mounted it');
 	assert.equal(out.split('<h1>Notes</h1>').length, 2, 'what both pages show is written once');
 	assert.doesNotMatch(out, /class="main main--phone"|Tap a note/, 'a class or text that differs is not a copy');
@@ -234,7 +234,30 @@ test('a state declared at the phone viewport is captured there and bound inside 
 	const more = /<button type="button" class="more"[^>]*data-open=\{(ds\d+) \? "true" : "false"\}/.exec(out);
 	assert.ok(more, out);
 	const bar = out.slice(out.indexOf('class="mobile-bar"'), out.indexOf('class="bar"'));
-	assert.match(bar, new RegExp(`@if \\(${more[1]}\\) \\{ <><div class="tools"><span>Lasso</span><button[^>]*class="pick"`), bar);
+	assert.match(bar, new RegExp(`@if \\(\\(${more[1]}\\) && vc[0-9a-f]{8}\\) \\{ <><div class="tools"><span>Lasso</span><button[^>]*class="pick"`), bar);
+});
+
+test("what a state inserts inside a copy renders only while that copy is the live one: the arm also reads the copy's media state, true at first and set from matchMedia once a copy shows", () => {
+	const bar = out.slice(out.indexOf('class="mobile-bar"'), out.indexOf('class="bar"'));
+	const gate = /@if \(\(ds\d+\) && (vc[0-9a-f]{8})\) \{ <><div class="tools">/.exec(bar)?.[1];
+	assert.ok(gate, bar);
+	assert.ok(out.includes(`let ${gate} = state(true);`), out);
+	const follow = `{ const list = matchMedia("(max-width: 599.98px)"); ${gate} = list.matches; list.addEventListener("change", (event) => { ${gate} = event.matches; }); }`;
+	assert.ok(out.includes(`<div class="mobile-bar" data-mm-media="(max-width: 599.98px)" onVisible={() => { ${follow} }}>`), out);
+	assert.ok(!/<nav class="bar"[^>]*onVisible/.test(out), 'the desktop copy holds no arm: nothing follows its query');
+	assert.match(out, /@if \(ds\d+\) \{ <><p class="picked">/, 'an arm outside every copy is not gated');
+});
+
+test('a page whose copies hold no arms gets no media state and runs nothing at load for them', { timeout: 180_000 }, async () => {
+	const served = await serve(page(true));
+	try {
+		const { app: dir, page: plain } = await convertApp(served.origin, 'viewport-copies-plain-', STATES.filter((s) => s.name !== 'more-open'));
+		await rm(dir, { recursive: true, force: true });
+		assert.match(plain, /data-mm-media="\(max-width: 599\.98px\)"/, plain);
+		assert.doesNotMatch(plain, /\bvc[0-9a-f]{8}\b|matchMedia/, plain);
+	} finally {
+		served.server.close();
+	}
 });
 
 test("a phone copy two pages share holds its own toggle's state wherever it is written", { timeout: 180_000 }, async () => {

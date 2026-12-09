@@ -11,6 +11,7 @@ import { captureEnv } from './capture-env.ts';
 import { parseFragment } from 'parse5';
 import { attr, body, childrenOf, elementChildren, isElement, parseDocument, setAttr, walk, type Document, type Element } from './dom.ts';
 import { renameAuthorIds } from './layer-ids.ts';
+import type { Binding } from './tsrx.ts';
 import { markWidthClasses, type WidthClasses } from './width-classes.ts';
 import { writeRecording } from './recording-file.ts';
 
@@ -359,3 +360,62 @@ export function phoneCopies(doc: Document, settled: Readonly<Record<string, stri
 
 // A layer's markup as the phone page shows it: its element tree and its signature, so a look-alike top element is not it.
 const layerKey = (el: Element) => `${shapeOf(el)}|${sigOf(el)}`;
+
+/** The media query of the viewport copy an element sits in; undefined outside every copy. */
+export function copyOf(el: Element): string | undefined {
+	for (let at: Element | null = el; at && 'tagName' in at; at = at.parentNode as Element | null) {
+		const query = attr(at, COPY_MEDIA);
+		if (query !== undefined) return query;
+	}
+	return undefined;
+}
+
+/** The page state that is true while a copy's media query applies, named from the query so every arm inside the copy names it alike. */
+export const copyState = (query: string): string => `vc${createHash('sha256').update(query).digest('hex').slice(0, 8)}`;
+
+/**
+ * The arms a state inserts inside a viewport copy render only while that copy is the live one, as the old page renders only the
+ * layout for its width: what a press inserts in the hidden copy (the desktop toolbar's panel, when a phone presses the phone
+ * toolbar's tool that both drive) is not rendered at all. Each copy whose arms are gated gets a page state, true at first so the
+ * page as built holds what it holds now, set from matchMedia once a copy shows and again whenever the width crosses the query.
+ * A page whose copies hold no arms gets nothing, and runs nothing at load.
+ */
+export class LiveCopies {
+	private readonly bindings = new Map<Element, Binding>();
+	// Each page root's gated queries: an arm is gated only on a state its own page declares.
+	private readonly gated = new Map<Element, Set<string>>();
+
+	/** Plans the states for the copies under `root` that hold one of `armsAt` (the elements arms are inserted into); the number of copies gated. */
+	add(root: Element, armsAt: Iterable<Element>): number {
+		const copies = [...walk(root)].filter((el) => attr(el, COPY_MEDIA) !== undefined);
+		if (!copies.length) return 0;
+		const inside = new Set(copies);
+		const gated = new Set<string>();
+		for (const el of armsAt) {
+			const query = copyOf(el);
+			if (query === undefined) continue;
+			// Only arms under this page's own copies.
+			for (let at: Element | null = el; at && 'tagName' in at; at = at.parentNode as Element | null) if (inside.has(at)) gated.add(query);
+		}
+		if (!gated.size) return 0;
+		this.gated.set(root, gated);
+		const queries = [...gated].sort();
+		const follow = queries.map((q) => `{ const list = matchMedia(${JSON.stringify(q)}); ${copyState(q)} = list.matches; list.addEventListener("change", (event) => { ${copyState(q)} = event.matches; }); }`).join(' ');
+		this.bindings.set(root, { declare: queries.map((q) => `let ${copyState(q)} = state(true);`) });
+		const live = copies.filter((el) => gated.has(attr(el, COPY_MEDIA)!));
+		for (const el of live) this.bindings.set(el, { extra: [`onVisible={() => { ${follow} }}`] });
+		return live.length;
+	}
+
+	bind(el: Element): Binding | undefined {
+		return this.bindings.get(el);
+	}
+
+	/** The extra condition an arm inserted into `el` takes: its copy's state, when the copy is gated. */
+	gate(el: Element): string | undefined {
+		const query = copyOf(el);
+		if (query === undefined) return undefined;
+		for (let at: Element | null = el; at && 'tagName' in at; at = at.parentNode as Element | null) if (this.gated.get(at)?.has(query)) return copyState(query);
+		return undefined;
+	}
+}
