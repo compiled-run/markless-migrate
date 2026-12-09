@@ -56,3 +56,52 @@ const face = new FontFace('Scripted', 'url(/f.woff2)', { weight: '400' }); docum
 		server.close();
 	}
 });
+
+test("a family split by unicode-range is told by the face that holds the element's text, whatever order the page lists its faces in", async () => {
+	const { createServer } = await import('node:http');
+	const { readFile } = await import('node:fs/promises');
+	const font = await readFile(new URL('../examples/ag-grid-markless/public/fonts/roboto-latin-wght-normal.woff2', import.meta.url));
+	const face = (file: string, range: string) => `@font-face{font-family:Split;font-weight:400;src:url(/${file}.woff2) format("woff2");unicode-range:${range}}`;
+	const punctuation = face('punct', 'U+2000-2001, U+2004-2008, U+200A, U+23B8-23BD, U+2500-259F');
+	const html = (faces: string[]) => `<!doctype html><style>${faces.join('')}</style><p id="t" style="font-family:Split,serif">Copy</p>`;
+	let page = '';
+	const server = createServer((req, res) => (req.url?.endsWith('.woff2') ? res.writeHead(200, { 'content-type': 'font/woff2' }).end(font) : res.writeHead(200, { 'content-type': 'text/html' }).end(page)));
+	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+	const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+	const hashes = new Map([[`${origin}/punct.woff2`, '1111111111111111'], [`${origin}/latin.woff2`, '2222222222222222'], [`${origin}/other.woff2`, '3333333333333333']]);
+	const fontOf = async (faces: string[]) => {
+		page = html(faces);
+		const tab = await browser.newPage();
+		try {
+			await tab.goto(`${origin}/`);
+			// Both files load, so both count as downloaded, as on a page whose punctuation face another element needs.
+			await tab.evaluate(async () => {
+				await document.fonts.load('400 16px Split', 'Copy');
+				await document.fonts.load('400 16px Split', '─');
+				(window as unknown as { __mmElements: Element[] }).__mmElements = [document.getElementById('t')!];
+			});
+			const [el] = await renderedFonts(tab, [{ text: 'Copy' } as unknown as ElementSnapshot], hashes);
+			return el!.font ?? '';
+		} finally {
+			await tab.close();
+		}
+	};
+	try {
+		const latinFirst = await fontOf([face('latin', 'U+0-FF, U+131'), punctuation]);
+		assert.match(latinFirst, /\(sha256 222222222222\)/);
+		assert.equal(await fontOf([punctuation, face('latin', 'U+0-FF, U+131')]), latinFirst, 'the punctuation face listed first does not draw "Copy"');
+		// A real difference stays one: the Latin text drawn from another file.
+		assert.match(await fontOf([punctuation, face('other', 'U+0-FF, U+131')]), /\(sha256 333333333333\)/);
+	} finally {
+		server.close();
+	}
+});
+
+test('unicode-range descriptors read as the code points they name', async () => {
+	const { coverage, unicodeRanges } = await import('../src/check/fonts.ts');
+	assert.deepEqual(unicodeRanges('U+0-FF, U+131, u+4??'), [[0, 0xff], [0x131, 0x131], [0x400, 0x4ff]]);
+	assert.deepEqual(unicodeRanges(''), []);
+	assert.equal(coverage('Copy it', 'U+0-FF'), 6);
+	assert.equal(coverage('Copy', 'U+2000-206F'), 0);
+	assert.equal(coverage('Copy', ''), 4, 'a face with no range holds every character');
+});

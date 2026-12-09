@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { shareLayoutLater } from '../src/check/report-judge.ts';
 import { causeGroups, compareGroups, counts, readUploaded, render, shardJobs, soFar, type Route, type Uploaded } from '../scripts/check-report.ts';
-import { dealWaves, firstWave, joinGroups, planGroups, unreported, waveOrder } from '../scripts/check-shards.ts';
+import { dealWaves, firstWave, joinGroups, layoutOwnersOf, planGroups, unreported, waveOrder } from '../scripts/check-shards.ts';
 import { backendIds, pass, verdictOf, zipOne } from '../scripts/route-stream.ts';
 import { narrow } from '../scripts/check-routes.ts';
 
@@ -47,6 +47,31 @@ test('dealt in waves, every route is in exactly one shard, the first wave first,
 	const only = dealWaves({ routes, endpoints: ['/robots.txt'] }, groups, { wanted: 2, costs, budgetMs: 1_000_000, firstShards: 3, onlyFirst: true });
 	assert.deepEqual(only.shards.flatMap((s) => s.routes), ['/docs/a', '/blog/x', '/about']);
 	assert.deepEqual(only.shards.flatMap((s) => s.endpoints ?? []), []);
+});
+
+test("a first wave holds the routes that exercise its leads' shared layout controls, the most needed first, and only routes the run checks", () => {
+	const routes = ['/docs/a', '/docs/b', '/docs/c', '/docs/d', '/blog/x', '/blog/y', '/about'];
+	const costs = new Map(routes.map((r) => [r, 600_000]));
+	// The header's owner is /docs/c, a member of the docs group and no lead; /blog/x's footer is owned by /blog/y.
+	const owners = new Map([['/docs/a', ['/docs/c']], ['/blog/x', ['/docs/c', '/blog/y']], ['/about', ['/docs/c', '/elsewhere']]]);
+	const options = { wanted: 2, costs, budgetMs: 1_000_000, firstShards: 6, onlyFirst: true };
+	const without = dealWaves({ routes }, groups, options);
+	assert.deepEqual(without.shards.flatMap((s) => s.routes), ['/docs/a', '/blog/x', '/about'], 'without the survey the owners are not in the wave');
+	const wave = dealWaves({ routes }, groups, { ...options, owners });
+	assert.deepEqual(wave.shards.flatMap((s) => s.routes), ['/docs/c', '/blog/y', '/docs/a', '/blog/x', '/about'], 'the owner three leads need first, then the one one lead needs; a route the run does not check is not added');
+	assert.deepEqual(wave.waves.order.slice(0, 5), ['/docs/c', '/blog/y', '/docs/a', '/blog/x', '/about']);
+	assert.deepEqual([...wave.waves.order].sort(), [...routes].sort(), 'every route still once in the order');
+	const all = dealWaves({ routes }, groups, { ...options, onlyFirst: false, owners });
+	assert.deepEqual(all.shards.flatMap((s) => s.routes).sort(), [...routes].sort(), 'a whole run still checks every route once');
+});
+
+test("each route's layout owners are read from the survey under every role, never the route itself", () => {
+	const survey = { version: 1 as const, roles: [
+		{ role: null, routes: [{ route: '/a', layout: ['header'], own: 0 }, { route: '/b', layout: ['header', 'footer'], own: 0 }] },
+		{ role: 'admin', routes: [{ route: '/a', layout: [], own: 0 }, { route: '/b', layout: ['panel'], own: 50 }, { route: '/c', layout: ['panel'], own: 0 }] },
+	] };
+	// /b is past its room (40 controls of its own), so /c, the next route with the panel, owns it.
+	assert.deepEqual(Object.fromEntries(layoutOwnersOf(survey)), { '/b': ['/a', '/c'] });
 });
 
 test("the survey slices' template groups join into the site's, and slices that grouped a template differently are an error", () => {
