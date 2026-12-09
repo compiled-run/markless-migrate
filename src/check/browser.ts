@@ -406,33 +406,6 @@ export function routedRequests(env: SideEnv, options: OpenOptions): string | Reg
 	return new RegExp(`^(?!${own}/[^?#]*${STATIC_FILE.source.slice(0, -1)}(?:[?#]|$))`);
 }
 
-// What a page waits on: the data and code it asks for. Images, fonts and styles a page does not wait on in its own code.
-const WAITED_ON = new Set(['fetch', 'xhr', 'script']);
-
-/**
- * Tells each page of the context when a request it waits on goes out and when it comes back (freeze.ts
- * `__markless_migrate_requests__`), so the still clock holds a short timer due meanwhile until the answers are in.
- */
-function tellRequests(context: BrowserContext): void {
-	const counted = new WeakSet<Request>();
-	const tell = (request: Request, delta: number) => {
-		const page = request.frame().page();
-		void page.evaluate((d) => (globalThis as { __markless_migrate_requests__?: (d: number) => void }).__markless_migrate_requests__?.(d), delta).catch(() => {});
-	};
-	context.on('request', (request) => {
-		if (!WAITED_ON.has(request.resourceType())) return;
-		counted.add(request);
-		tell(request, 1);
-	});
-	const done = (request: Request) => {
-		if (!counted.has(request)) return;
-		counted.delete(request);
-		tell(request, -1);
-	};
-	context.on('requestfinished', done);
-	context.on('requestfailed', done);
-}
-
 /** A fresh context with the clock and randomness frozen, trackers blocked, writes held back unless allowed, and recorded data served. */
 export async function openPage(browser: Browser, env: SideEnv, viewport: Viewport, options: OpenOptions = {}): Promise<OpenPage> {
 	await registerStructure();
@@ -615,7 +588,6 @@ export async function openPage(browser: Browser, env: SideEnv, viewport: Viewpor
 	context.on('request', (request) => {
 		if (stopped) handled.add(request);
 	});
-	if (env.freeze && env.freeze.clock !== 'ticking') tellRequests(context);
 	context.on('requestfinished', guarded(env, finish));
 	context.on('requestfailed', guarded(env, finish));
 	// A request route never sees a socket: one to a blocked host is closed here before it connects.

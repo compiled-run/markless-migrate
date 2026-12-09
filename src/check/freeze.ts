@@ -102,7 +102,7 @@ export function freezePage({ time, seed, clock = 'still' }: { time: number; seed
 	// every timer waiting then that is due before it on the page's clock is overdue there and runs first, in due order, each in a
 	// task of its own. Those set after it fired are left to their own real timers, so a timeout that sets itself again with no
 	// delay cannot hold the rest up. On the ticking clock timers run as their real timers fire.
-	type Timer = { due: number; order: number; run: () => void; queued: boolean; ticked: boolean; ahead: number; real: unknown; every: number | undefined; short?: boolean };
+	type Timer = { due: number; order: number; run: () => void; queued: boolean; ticked: boolean; ahead: number; real: unknown; every: number | undefined };
 	const waiting = new Set<Timer>();
 	const timers = new Map<unknown, Timer>();
 	let queue: Timer[] = [];
@@ -120,39 +120,9 @@ export function freezePage({ time, seed, clock = 'still' }: { time: number; seed
 		t.queued = true;
 		queue.push(t);
 	};
-	// Requests the page started and waits on, as the checker sees them go out and come back (`__markless_migrate_requests__`).
-	// A timeout of at most a second that falls due while one is out waits for the answers: on a quiet machine they come back
-	// before it, on a busy one after it, and a debounce the answer sets again would otherwise read a later time. Held at most
-	// HOLD_MS of real time, so a request that never ends (a long poll) cannot stop the page's timers.
-	const HOLD_MS = 3000;
-	let out = 0;
-	let answering: Timer[] = [];
-	let heldSince = 0;
-	const release = () => {
-		if (!answering.length) return;
-		const list = answering;
-		answering = [];
-		for (const w of list) if (timers.has(w.real)) enqueue(w);
-		drain();
-	};
-	Object.defineProperty(globalThis, '__markless_migrate_requests__', {
-		value: (delta: number) => {
-			out = Math.max(0, out + delta);
-			if (out === 0) realTimeout(() => void (out === 0 && release()), 50);
-		},
-	});
-	const holds = (t: Timer) => clock !== 'ticking' && out > 0 && t.short === true && realNow() - (heldSince || realNow()) < HOLD_MS;
 	// An interval's tick that ran ahead of its real one (`ahead`) skips that real tick, so it ticks no more often than it would.
 	const fire = (t: Timer) => {
 		if (t.every !== undefined && t.ahead > 0) return void t.ahead--;
-		if (holds(t)) {
-			if (!answering.length) {
-				heldSince = realNow();
-				realTimeout(() => release(), HOLD_MS);
-			}
-			answering.push(t);
-			return;
-		}
 		t.ticked = true;
 		if (t.queued) return;
 		if (clock !== 'ticking') {
@@ -171,11 +141,10 @@ export function freezePage({ time, seed, clock = 'still' }: { time: number; seed
 		timers.delete(id);
 		waiting.delete(t);
 		queue = queue.filter((q) => q !== t);
-		answering = answering.filter((h) => h !== t);
 	};
 	const schedule = (handler: (...a: unknown[]) => unknown, ms: number | undefined, rest: unknown[], n: number): unknown => {
 		const wait = Math.max(0, Number(ms) || 0);
-		const t: Timer = { due: elapsed + wait, order: ++orders, queued: false, ticked: false, ahead: 0, real: undefined, every: undefined, short: wait > 0 && wait <= 1000, run: () => {
+		const t: Timer = { due: elapsed + wait, order: ++orders, queued: false, ticked: false, ahead: 0, real: undefined, every: undefined, run: () => {
 			forget(id);
 			pending.delete(id);
 			short.delete(id);
