@@ -1,4 +1,4 @@
-import { closeLayer, focusFirst, layerOf, openLayer, openWithKey, type Layer } from '../layer.ts';
+import { closeLayer, focusFirst, layerOf, openLayer, type Layer } from '../layer.ts';
 import { closestTrigger, layerKey } from '../reveal.ts';
 
 // Radix Popover (@radix-ui/react-popover), non-modal as shadcn renders it: the trigger toggles the content, which takes
@@ -24,8 +24,7 @@ export function click(target: Element): boolean {
 	const trigger = triggerOf(target);
 	if (trigger) {
 		const key = layerKey(trigger);
-		// A trigger keyed to its layer (data-mm-key) may name in aria-controls an id its content no longer carries.
-		const existing = layerOf(document.getElementById(trigger.getAttribute('aria-controls') ?? '') ?? trigger) ?? openWithKey(key);
+		const existing = layerOf(document.getElementById(trigger.getAttribute('aria-controls') ?? '') ?? trigger);
 		if (trigger.getAttribute('aria-expanded') === 'true' && existing) {
 			close(existing);
 			return true;
