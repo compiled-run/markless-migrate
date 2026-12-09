@@ -107,8 +107,9 @@ export function families(value: unknown): Map<string, string> {
 }
 
 /**
- * The canary's productions: two of each side, so what differs between a side's own runs is named as nondeterministic. `dir` is
- * where a production is kept under a root.
+ * The canary's productions: two of each side, so what differs between a side's own runs is named as nondeterministic. Each is
+ * a job of its own on CI (datasets.yml's matrix is this list): one production of the canary's routes takes 25 to 28 minutes on
+ * a runner, so two or more in one job do not fit its 60 minutes. `dir` is where a production is kept under a root.
  */
 export const CANARY_RUNS: readonly { readonly side: 'base' | 'head'; readonly run: 1 | 2 }[] = [
 	{ side: 'base', run: 1 },
@@ -116,18 +117,7 @@ export const CANARY_RUNS: readonly { readonly side: 'base' | 'head'; readonly ru
 	{ side: 'head', run: 1 },
 	{ side: 'head', run: 2 },
 ];
-
-/**
- * The jobs each production is dealt over, every `shards`-th route from the `shard`-th (datasets.yml's matrix is CANARY_JOBS).
- * One production of the 30 routes took 55 to 57 minutes on a runner once four tables were added (#941), and one job was
- * cancelled at its 60 minutes; a third of the routes each leaves a job about a third of that, beside the site's layout survey
- * every shard makes.
- */
-export const CANARY_SHARDS = 3;
-export const CANARY_JOBS: readonly { readonly side: 'base' | 'head'; readonly run: 1 | 2; readonly shard: number; readonly shards: number }[] = CANARY_RUNS.flatMap((r) => Array.from({ length: CANARY_SHARDS }, (_, shard) => ({ ...r, shard, shards: CANARY_SHARDS })));
 export const canaryDir = (r: (typeof CANARY_RUNS)[number]): string => `canary-${r.side}-${r.run}`;
-/** Where one job keeps its shard of a production under a root, and the name of its artifact on CI. */
-export const canaryJobDir = (j: (typeof CANARY_JOBS)[number]): string => `${canaryDir(j)}-${j.shard}`;
 
 /**
  * What the canary says of `unproved`, the tables whose code moved with their versions kept: `noise` when one of them is not
