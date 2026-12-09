@@ -76,3 +76,34 @@ test('a tap the port missed once on a busy machine, answering it in the rounds t
 	const both = { profiles: [{ profile: 'iphone' as const, controls: [{ ...control([tap([]), tap([]), tap([]), shown, shown]), old: [[tap([])], [shown], [tap([])], [shown], [shown]] }] }] };
 	assert.deepEqual(judgeTouch('/', both), []);
 });
+
+test('a value the old page draws at random (its second tap, under the drawn seed, draws another) is held to its shape, not to the characters of one draw', () => {
+	const tap = (token: string): Tap => ({ url: '/', navigated: false, added: [`- link "Browse": /url: https://example.com/library?token=${token}&theme=light`, '- button "Close"'], removed: ['- button "Library"'] });
+	const target = { role: 'button', name: 'Library', nth: 0 };
+	// OLD: the shared seed's draw, then the drawn seed's (round 0), then the shared seed's again; the port draws its own value with each seed.
+	const olds = [tap('OIhHg7azVXPmAbxkdPbzY'), tap('akvYnhOufbqVebmMu1vmn'), tap('OIhHg7azVXPmAbxkdPbzY'), tap('OIhHg7azVXPmAbxkdPbzY'), tap('OIhHg7azVXPmAbxkdPbzY')];
+	const news = [tap('u6hTtTR5wPXoPmOGS-wOL'), tap('u7ebqyalNcL6Uqewc0sIV'), tap('u6hTtTR5wPXoPmOGS-wOL'), tap('u6hTtTR5wPXoPmOGS-wOL'), tap('u6hTtTR5wPXoPmOGS-wOL')];
+	const control = (n: Tap[]) => ({ targets: [target], old: olds.map((t) => [t]), new: [n[0]!], news: n.slice(1).map((t) => [t]), drawn: true as const });
+	assert.deepEqual(judgeTouch('/', { profiles: [{ profile: 'android' as const, controls: [control(news)] }] }), []);
+	// What surrounds the drawn value is still held: another address is red.
+	const elsewhere = news.map((t) => ({ ...t, added: t.added.map((l) => l.replace('example.com', 'example.org')) }));
+	assert.equal(judgeTouch('/', { profiles: [{ profile: 'android' as const, controls: [control(elsewhere)] }] }).length, 1);
+	// A port that writes one constant where the original draws (the same value under both seeds) is red.
+	const constant = news.map(() => tap('u6hTtTR5wPXoPmOGS-wOL'));
+	assert.equal(judgeTouch('/', { profiles: [{ profile: 'android' as const, controls: [control(constant)] }] }).length, 1);
+});
+
+// A link whose address holds a token each page draws with its own code: the same shape, other characters.
+const drawing = (alphabet: string) => `<!doctype html><html lang="en"><head><title>Touch</title><meta name="viewport" content="width=device-width"></head><body><main><h1>Library</h1><button id="open">Library</button><p id="out"></p></main><script>const token = Array.from({ length: 21 }, () => ${JSON.stringify(alphabet)}[Math.floor(Math.random() * ${alphabet.length})]).join(""); document.getElementById("open").addEventListener("click", () => { document.getElementById("out").innerHTML = '<a href="https://example.com/library?token=' + token + '">Browse libraries</a>'; });</script></body></html>`;
+test('a token the page draws at random in what a tap reveals is compared by its shape, as a journey compares it', { timeout: 300_000 }, async () => {
+	const [old, next] = await Promise.all([serve(drawing('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789')), serve(drawing('0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-'))]);
+	const browser = await chromium.launch();
+	try {
+		const route = (await runCheck({ oldOrigin: old.origin, newOrigin: next.origin, routes: ['/'], viewports: [{ name: 'desktop', width: 1280, height: 800, isMobile: false }], browser, touch: { profiles: [profile] } })).routes[0]!;
+		assert.deepEqual(route.failures.filter((f) => f.check.startsWith('tap ')).map((f) => `${f.check}: ${f.actual}`), []);
+	} finally {
+		await browser.close();
+		old.server.close();
+		next.server.close();
+	}
+});

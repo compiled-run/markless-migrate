@@ -6,6 +6,7 @@ import { SIGNIFICANCE } from './stats.ts';
 import { fisherGreater } from './timing-verdicts.ts';
 import type { TapEvidence } from './touch-evidence-page.ts';
 import type { Failure } from './types.ts';
+import { lineTemplates, sameDraw } from './noise.ts';
 
 export type TouchProfileName = 'iphone' | 'android';
 
@@ -39,6 +40,8 @@ export interface TouchControl {
 	readonly new: readonly Tap[];
 	/** NEW's runs of those rounds, each straight after OLD's of the same round, under the same load. */
 	readonly news?: readonly (readonly Tap[])[];
+	/** The first round was taken with the drawn seed on both sides (freeze.ts `drawnSeed`): OLD's second run and NEW's second. */
+	readonly drawn?: true;
 }
 
 export interface TouchRow {
@@ -100,10 +103,25 @@ export function judgeTouch(route: string, row: TouchRow): Failure[] {
 				const answering = olds.filter((t): t is Tap => Boolean(t && answered(t)));
 				// A tap OLD itself could not make, or that changed nothing, holds the port to nothing; the taps after it are another state's.
 				if (!answering.length || (news.length === 1 ? answering.length < olds.length : answering.length * 2 <= olds.length)) break;
-				const steady = answering.reduce((s, t) => ({ ...s, added: s.added.filter((l) => t.added.includes(l)), removed: s.removed.filter((l) => t.removed.includes(l)), navigated: s.navigated && t.navigated, url: s.url === t.url ? s.url : '' }));
-				const matches = (n: Tap | undefined) => Boolean(n && !n.failed && answered(n) && steady.added.every((l) => n.added.includes(l)) && steady.removed.every((l) => n.removed.includes(l)) && !(steady.url !== '' && steady.navigated && (n.url !== steady.url || !n.navigated)));
+				const steady = answering.reduce((s, t) => ({ ...s, navigated: s.navigated && t.navigated, url: s.url === t.url ? s.url : '' }));
+				// Each line as OLD's answering taps show it (noise.ts): a line they agree on is held exactly, one they vary in is held
+				// to what varied, and a value drawn at random (OLD's second tap is taken with the drawn seed) to its shape. A line
+				// some of them lack is not held.
+				const lines = (side: 'added' | 'removed') => lineTemplates(answering[0]![side], ...answering.slice(1).map((t) => t[side])).filter((m) => !m.optional);
+				const held = { added: lines('added'), removed: lines('removed') };
+				const has = (n: Tap) => (['added', 'removed'] as const).every((side) => held[side].every((m) => n[side].some((l) => m.test(l))));
+				const matches = (n: Tap | undefined) => Boolean(n && !n.failed && answered(n) && has(n) && !(steady.url !== '' && steady.navigated && (n.url !== steady.url || !n.navigated)));
 				const taps = news.map((run) => run[k]);
+				// NEW's first round is taken with the drawn seed too: a value the original draws that the port writes the same under
+				// both seeds is a constant standing in for a draw, and that tap does not answer as the original does.
+				const constant = (n: Tap | undefined, other: Tap | undefined) => Boolean(n && other && (['added', 'removed'] as const).some((side) => held[side].some((m) => m.drawn && n[side].some((l) => m.test(l) && other[side].some((o) => m.test(o) && sameDraw(m, l, o))))));
+				const fixed = c.drawn === true && constant(taps[1], taps[0]);
 				const missed = taps.filter((n) => !matches(n)).length;
+				if (fixed && !missed) {
+					// Seeded, so no load makes it: red without the rounds' test.
+					failures.push({ route, dimension: 'behaviour', check: `${tapping(c.targets.slice(0, k + 1))} on ${p.label}`, viewport: p.name, expected: `${describe(answering[0]!)}, with a value drawn anew under another seed`, actual: `${describe(taps[1]!)}, the same value under both seeds: a constant standing in for a draw`, hint: HINTS.touch });
+					break;
+				}
 				if (!missed) continue;
 				const first = taps.find((n) => !matches(n)) ?? { url: '', navigated: false, added: [], removed: [], failed: 'an earlier tap could not be made' };
 				const p0 = news.length > 1 ? fisherGreater(olds.length - answering.length, olds.length, missed, taps.length) : 0;
