@@ -115,6 +115,16 @@ export const CANARY_RUNS: readonly { readonly side: 'base' | 'head'; readonly ru
 ];
 export const canaryDir = (r: (typeof CANARY_RUNS)[number]): string => `canary-${r.side}-${r.run}`;
 
+/**
+ * What the canary says of `unproved`, the tables whose code moved with their versions kept: `noise` when one of them is not
+ * deterministic (no change there can be told from noise), `differ` for those whose rows changed, neither when they are alike.
+ * A family noisy in another table says nothing of these tables' rows: a table read from a noisy one is noisy itself.
+ */
+export function canaryVerdict(unproved: readonly string[], result: CanaryResult): { readonly noise: CanaryResult['nondeterministic']; readonly differ: readonly string[] } {
+	const noise = result.nondeterministic.filter((n) => unproved.includes(n.table));
+	return { noise, differ: noise.length ? [] : unproved.filter((t) => !result.tables[t]?.same) };
+}
+
 export interface CanaryResult {
 	/** Field families that differ between two runs of the same code: the producer is not deterministic there, so no change in them can be told from noise. */
 	readonly nondeterministic: readonly { readonly table: string; readonly family: string; readonly side: 'base' | 'head'; readonly rows: number }[];
