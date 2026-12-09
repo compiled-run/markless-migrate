@@ -3299,3 +3299,68 @@ a11y 45 (49), responsiveness 7 (7), css 4 (4), assets 2 (2), motion 2 (2), rende
 3 of 4 routes green. Open PRs that should clear rows once on main (estimated): #952 (2 css mask rows), #953 (2 assets rows).
 The 7 responsiveness rows are the Markless 0.16 first press (port 128 to 164 ms against 40 to 72 ms); they wait on a Markless
 release with main's branch-flip fix. Help's row fetches 13.6 kB of code on first use.
+
+## 2026-12-09: excal-port-3, round 9
+
+### Why #936 cleared 13 rows and not about 80 (round 8, 189 rows, measured)
+
+#936 did run in round 8: the check replayed 82 journeys on the port with the drawn seed, and the port's library token does change with
+the seed (measured: original oMO3Et8805cVWIQlko87V / akvYnhOufbqVebmMu1vmn, port u6hTtTR5wPXoPmOGS-wOL / u7ebqyalNcL6Uqewc0sIV for
+the shared and the drawn seed). Token rows fell from 42 to 20. What kept the rest red:
+- 19 of the 20 token rows had another difference in the same row: the phone Library tap does not show the sidebar on the port (10),
+  the library sidebar is not restored after a reload (6), and others. The one row that differed only by the token stayed red because
+  the exploration's own run drew another token than a replay with the same seed (OIhHg7... against oMO3Et...), so the token was not
+  taken for a draw, and the noise rule then held it to the characters the old loads happened to show (no `-`, which the port's has).
+- The Live collaboration rows (31) were red on four counts at once: the user name ("Incredible Sparrow" against "Dutiful Salmon") was
+  held to the length of two draws that happened to be 10 letters; the room key (crypto.subtle, not seeded) fell to the character
+  rule, which pins coincidental shared characters; the original's Firebase SDK writes its heartbeat to IndexedDB and the port did not;
+  and the room's dialog was written as a second dialog, so the port "does not change dialog (it changes the page)".
+Fixed at the causes: the two checker rules in #956; the heartbeat in the port; the dialog in convert (#957).
+
+### Round 8's 189 rows by main cause (a row counted once)
+Live collaboration session 31 (checker #956, heartbeat, convert #957, focus while the session code loads); save stamps 38 (32 from
+the clock: the port did not run Collab's 33 ms onPointerUpdate throttle nor the hover snap-state update the original runs on every
+canvas pointer move, so the still clock moved differently; 6 Export to Link saves); arrowhead More options focus 16; color pickers
+15; phone Library taps 10; library tabs 9; responsiveness 7; library sidebar after reload 6; Selected shape actions 6; menus closed
+by Escape 6; probes 5; phone Start session taps 4; font picker 4; main menu open after reload 4; Save to, Export 3; Minimap 3; not
+exercised 3; 1440 px Share and Try Excalidraw+ 3; theme radio 2; opacity slider 2; id-ID Help 2; css mask 2 (#952); assets 2
+(#953); motion 2; library token alone 1; id-ID Enter on Pustaka 1; storage at load 1; 450 px toolbar 1.
+
+### Port changes (parts/excalidraw, copied into the app by convert)
+- savePointer: Collab's onPointerUpdate throttle (33 ms) on canvas pointer moves, presses and releases; the hover's snap lines
+  (getSnapLinesAtPointer's answer with snapping off: originSnapOffset set once, as App does). Measured with the check's frozen clock:
+  hovering the canvas with the Rectangle tool now saves as the original does (original 1696 / port 1729 after the same hover; before,
+  the port did not save at all). Snapping to shapes itself is still not ported.
+- Firebase heartbeat in IndexedDB where loadFromFirebase initializes the app (a socket closed before it opened counts as connect_error,
+  as socket.io's does); excalidraw-library-db and excalidraw-ttd-chats-db read at start as useHandleLibrary and the AI dialog do.
+- A reload shows the restored openSidebar; arrows on any input-like control are the control's (the opacity slider moves, 100 -> 90,
+  measured); after More options the chosen arrowhead takes the focus (IconPicker's ref); Escape with the focus on a menu trigger
+  leaves it there (both triggers measured equal to the original).
+- The session keeps the picker's declared state on under it (convert #957 writes the room inside the picker's dialog).
+
+### Migrator PRs
+- #956 check: list-picked words at any length (still drawn), all-loads-differ id words compared whole. Red then green tests.
+- #957 convert: a declared state whose steps extend another's is written inside that state's markup.
+- #959 convert: captures at the widths where the original's markup differs (450 px toolbar, 1440 px Share); controls inside the new
+  width copies are not bound yet (follow-up).
+Not migrator: the Help row's 13.6 kB is @markless/router's link runtime, which its inline loader imports when focus or the pointer
+enters any a[href], external ones included (the Help dialog focuses its blog link); main's fragment-navigation.ts does the same
+(`void wake(event)` for any anchor). A part's `import()` cannot be its own chunk: @markless/bundler 0.16 packs every dynamic import
+target with its importer (warm-packs planRoutePackGroups) and the router preloads dynamic imports; both for Markless's owner.
+
+### Round 9, measured (735cb99f: main-only conversion of 14914558 with the part changes above, built prerendered, cache apply
+--prerender reports prerender 1; checked with a local merge of #956, #957 and #959 for the checker; original on 4560, port on 4561,
+same --block list)
+'/' red with 171 rows (189 in round 8): behaviour 122 (127), a11y 36 (45), responsiveness 7 (7), css 2 (4), motion 2 (2), visual 1 (1),
+rendered 1 (1), assets 0 (2). By viewport: Android 8, iPhone 7, mobile 6, desktop 4, 1440 px 3, the rest per journey. 3 of 4 routes
+green. Rows naming: Start session 37 (each now differs by the room's dialog region only in the sampled rows: #957), the library token 13
+(was 20), More options 17 (the focus rows cleared; what is left is the arrowhead trigger's icon, a node a part cannot add), id-ID 43.
+Note: `cache apply` writes prerender only with `--prerender` now; without it the node build is not prerendered.
+
+### The conversion with #957 and #959 was not kept (measured)
+A reconvert with both applied wrote the room inside the picker's dialog (collab-session: 4 changed, 0 added to the body), and in a replay
+the Start session rows then differed only in focus. But #959's width copies hold the phone toolbar, whose controls convert does not bind
+yet: the full check gave 342 rows, 131 of them phone taps ("tap button Rectangle": old 5 of 5, new 0 of 5), 25 css rows, and the route
+stopped at its 2400 s limit (12 of 13 steps; an earlier run under load 50+ stopped at 7 of 8). Measured with that run's own
+results; the port went back to the main-only conversion. Next: reconvert with #957 alone once it lands, and #959 once width copies bind
+their controls. The room's focus rows need the session code as its own chunk, which Markless 0.16 does not allow (above).
