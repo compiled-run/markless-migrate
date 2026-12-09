@@ -24,7 +24,6 @@ export interface Layer {
 
 const open: Layer[] = [];
 let bodyPointerEvents = '';
-let pressedOutside: Layer | undefined;
 
 export const isOpen = (key: string) => open.some((l) => l.key === key);
 /** The open layer with this key, if any. */
@@ -159,12 +158,7 @@ export function openLayer(trigger: HTMLElement, key: string, options: { readonly
 	const onDown = (event: PointerEvent) => {
 		const target = event.target as Node | null;
 		if (!target || top() !== layer || layer.nodes.some((n) => n.contains(target)) || trigger.contains(target)) return;
-		pressedOutside = layer;
-		try {
-			options.onDismiss(layer, 'outside', event);
-		} finally {
-			pressedOutside = undefined;
-		}
+		options.onDismiss(layer, 'outside', event);
 	};
 	const timer = setTimeout(() => document.addEventListener('pointerdown', onDown, true), 0);
 	document.addEventListener('keydown', onKey, true);
@@ -187,12 +181,16 @@ export function closeLayer(layer: Layer, keepFocus = false): void {
 	showCompanions(layer.key, false);
 	showGuards(isOpen);
 	if (layer.modal && !open.some((l) => l.modal)) document.body.style.pointerEvents = bodyPointerEvents;
-	if (!keepFocus) layer.trigger.focus({ preventScroll: true });
-	// The press's own mousedown then blurs to the body; Radix's FocusScope returns focus to the trigger after it (the
-	// press may have dismissed a layer above this one, a submenu, that closed it).
-	if (!keepFocus && layer.modal && pressedOutside) {
+	// Radix's FocusScope returns focus to the trigger as its content unmounts, in a task of its own (setTimeout 0), not inside
+	// the event that closed it: focusing there makes the browser bring style and layout up to date in the middle of that
+	// event (WebKit took 47 ms on a large docs page), and a link chosen in a menu opens its tab only after it. A press
+	// outside blurs to the body on its own mousedown first, so the trigger is focused after it too. Focus the page or
+	// another layer took meanwhile (a menubar's next menu) stays where it went; focus still where it was when the layer closed (an item of a submenu closed with it) moves.
+	if (!keepFocus) {
+		const was = document.activeElement;
 		setTimeout(() => {
-			if (!document.activeElement || document.activeElement === document.body) layer.trigger.focus({ preventScroll: true });
+			const at = document.activeElement;
+			if (!at || at === document.body || at === was || layer.nodes.some((n) => n.contains(at))) layer.trigger.focus({ preventScroll: true });
 		});
 	}
 	leave(
