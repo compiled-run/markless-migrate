@@ -3210,3 +3210,56 @@ visual 1; load green. By text: save stamps 49 → 39, Selected shape actions 20 
 Live collaboration 37 → 37, id-ID 48 → 50. New rows: 13, of them 5 the picker closing by Escape leaving the focus on the body
 (fixed since: a closing popover is left to onCloseAutoFocus), 2 menu-trigger rows where the original now reads 1300 and the
 port 2300 after ArrowDown (the arrow now reaches the app on both; next), the rest id-ID stamp rows that moved.
+
+### Round 7 work (no reconvert; #936, #946, #947, #950, #952 not on main yet)
+
+**Reverted** the hand edit of the generated `lib/parts/layer.ts` and `lib/parts/radix/popover.ts` (0fcf8231): #947 comes in
+with the reconvert.
+
+**Replaying a row (#949).** The check does store each route's journeys with their steps (`.migrate/journeys/root.json`; the
+check-progress record holds only names, which is what I had looked at). What was missing was a way to run one again: #949
+adds `markless-migrate replay --old --new --route --journey <text>`, which replays the stored journeys whose name holds the
+text as the behaviour stage does (old twice, new once, judged by `compareJourneys`). With it, the two stamp rows from round 6
+("menu button keys on button" and its More tools twin, port 2300 against the original's 1300) match on both pages in three
+replays on an unloaded machine: they were timing under the round's load (load average 37 to 49), not the pages.
+
+**The picker rows** (00a66322, measured with `replay`):
+- IconPicker's keys in the arrowhead picker were not ported: an option's key binding, Tab, the arrows (down and up by rows of
+  4 in the sections shown), Enter and Escape close. Ported (properties.ts iconPickerKey).
+- "press Enter / Space on button "Arrow" #2" is the toolbar's Arrow tool, pressed with the picker open: Radix Popover closes
+  when the focus moves outside it, and the shared popover part never did. General fix in #950 (parts/radix/popover.ts: focus
+  outside, not onto the trigger, closes it; a page keeps it open by preventing `mmfocusoutside`). The port's ColorPicker,
+  whose onFocusOutside always prevents, prevents it.
+- Escape in the font picker reached the app (back to the selection tool) and left the focus on the body: the font picker's
+  Escape now stays there (fontPickerKeyHandler stops it), and a closing panel popover gives the focus to the container as
+  PropertiesPopover's onCloseAutoFocus does. Alike panels share a layer key: the trigger is now the open one, not the first.
+- Left: the arrowhead trigger's icon does not change with the choice (the trigger shows the chosen option's icon; a part
+  adds no nodes, so it needs the icons as page states), and More tools closed by Escape ("changes the page" where the original
+  changes region "Shapes").
+
+**css, assets, motion, rendered, visual, /sitemap.xml:**
+- css (2): the lock icon's `mask-image: url(#...)` was compared by the referenced element's path, which counted the three
+  hidden phone copies before the desktop toolbar (`div:4` against `div:1`). #952: siblings that are not displayed are not
+  counted. Measured with `readPage`: main gives the port `div:4>div:2>…`, #952 `div:1>div:2>…`, as the original.
+- css (2) and rendered (1) at 1440 px: LiveCollaborationTrigger shows the text "Share" instead of its icon from
+  MQ_MIN_WIDTH_DESKTOP (1440) up. Convert captures the desktop at 1280, so the wide variant is not in the page; it needs a
+  third width in convert's viewport copies (not done).
+- assets (2): the original renders Excalifont from its CDN, the port from its own build's renamed copy (the part sets
+  EXCALIDRAW_ASSET_PATH to this origin because the bundler renames the font files). Not done: it needs the build to keep
+  the original font file names.
+- motion (2): the Start session button's hover transition; the original keeps the picker up while it loads socket.io.
+- visual (1): 1143 pixels at 450 px, not looked into yet.
+- /sitemap.xml: excalidraw.com serves it as `application/xml`; the local stand-in for the original served it as
+  octet-stream (its type table had no `.xml`). Fixed in deploy/excalidraw/serve-old.ts; both now `application/xml`.
+
+**The first press on Markless main** (not committed: the port's sources built against Markless main 17bf363e9 in a scratch
+copy, prerendered, served on 4565). First press on a 390x844 touch phone at 4x CPU, Event Timing, 5 runs each, median:
+- Hand: original 32, port on 0.16 128, port on main 40 ms
+- Rectangle: 48, 136, 40
+- Arrow: 48, 120, 40
+- Draw: 48, 136, 48
+- Text: 32, 128, 40
+- Eraser: 24, 128, 48
+So six of the seven responsiveness rows should clear on a Markless release with main's changes (within max(16 ms, 10%) of
+the original). Eraser stays 24 ms over the original; the rest of its gap is the port (Eraser inserts a HintViewer the
+original does not show on a phone). The seventh row, Help's first interaction on desktop, fetches 13.6 kB of code.
