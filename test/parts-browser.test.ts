@@ -851,6 +851,22 @@ test('a Radix popover, non-modal, focuses its first control that is not a link a
 	await page.close();
 });
 
+test("a Radix popover whose trigger is keyed to its layer (aria-controls naming nothing there) closes on its trigger's second press, focus on the trigger", async () => {
+	const page = await open(
+		`<main><button data-mm-part="popover-trigger" data-mm-key="mm-in-1" aria-haspopup="dialog" aria-expanded="false" aria-controls="radix-:r9:" data-state="closed">Ends</button></main>
+		<div data-mm-layer="mm-in-1" hidden><div data-radix-popper-content-wrapper style="position:fixed;left:0;top:100px"><div role="dialog" id="mm-1-0" data-state="closed" tabindex="-1"><button>Arrow</button></div></div></div>`,
+		['radix/popover'],
+	);
+	await page.getByText('Ends').click();
+	assert.equal(await page.getByText('Ends').getAttribute('aria-expanded'), 'true');
+	assert.equal(await focusOf(page), 'button:Arrow');
+	await page.getByText('Ends').click();
+	assert.equal(await page.getByText('Ends').getAttribute('aria-expanded'), 'false', 'the second press closes it');
+	assert.equal(await page.locator('[data-mm-layer="mm-in-1"]').evaluate((l) => (l as HTMLElement).hidden), true);
+	assert.equal(await focusOf(page), 'button:Ends');
+	await page.close();
+});
+
 test('recharts: the pointer picks the point whose range it is in, the tooltip goes where recharts puts it, the arrow keys step, leaving hides', async () => {
 	const facts = JSON.stringify({ w: 300, h: 100, v: [5, 5, 290, 90], m: 'x', g: [[0, 99, 0], [100, 199, 1], [200, 300, 2]], sp: [5, 95], p: [[50, null], [150, null], [250, null]], k: [[0, 50, 60], [1, 150, 60], [2, 250, 60]] });
 	const page = await open(
