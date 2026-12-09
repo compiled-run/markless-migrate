@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 import { defaultEnv, openPage } from '../src/check/browser.ts';
-import { DEFAULT_FREEZE, pinnedBy } from '../src/check/freeze.ts';
+import { DEFAULT_FREEZE, freezePage, pinnedBy } from '../src/check/freeze.ts';
+import { trackCanvasDraws } from '../src/check/embeds.ts';
 import { blocker } from '../src/check/trackers.ts';
 import { VIEWPORTS } from '../src/check/types.ts';
 
@@ -146,6 +147,33 @@ test('a probe holds timeouts of a second or more, a toast\'s 4 s lifetime includ
 			return out;
 		});
 		assert.deepEqual(seen, ['ran'], 'let go, a held timeout runs its full delay');
+	} finally {
+		await context.close();
+	}
+});
+
+// WebKit keeps a lazy iframe's first about:blank window for the same-origin page it then loads and runs the init scripts
+// again in it (a shadcn charts page's previews). Freezing that window twice threw from the checker's own script, read as
+// the page's console error; it is frozen once, and an error of the page's own still reaches the check.
+test("the init scripts run a second time in a window they froze already leave it as it was and throw nothing, and the page's own errors still show", async () => {
+	const env = defaultEnv('http://127.0.0.1:1', {});
+	const { context, page } = await openPage(browser, env, VIEWPORTS[0]!);
+	try {
+		const errors: string[] = [];
+		page.on('pageerror', (e) => errors.push(e.message));
+		await page.route('http://127.0.0.1:1/', (route) => route.fulfill({ body: '<p>x</p>', contentType: 'text/html' }));
+		await page.goto('http://127.0.0.1:1/');
+		await page.evaluate(() => {
+			(globalThis as { before?: unknown }).before = Date;
+		});
+		await page.evaluate(freezePage, { time: DEFAULT_FREEZE.time + 86_400_000, seed: DEFAULT_FREEZE.seed });
+		await page.evaluate(trackCanvasDraws);
+		assert.deepEqual(errors, []);
+		assert.equal(await page.evaluate(() => Date === (globalThis as { before?: unknown }).before), true, 'the clock is not wrapped again');
+		assert.equal(await page.evaluate(() => new Date().toISOString()), new Date(DEFAULT_FREEZE.time).toISOString(), "the window keeps the instant it was frozen at");
+		await page.evaluate(() => setTimeout(() => { throw new TypeError("the page's own error"); }));
+		await page.waitForTimeout(100);
+		assert.deepEqual(errors, ["the page's own error"]);
 	} finally {
 		await context.close();
 	}
