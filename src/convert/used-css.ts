@@ -20,10 +20,13 @@ const LONGEST = 256;
  */
 export function classTokens(texts: Iterable<string>): Set<string> {
 	const tokens = new Set<string>();
+	// A piece's tokens are the piece's alone: one met again (a palette every page writes, a route's case repeated) adds nothing new.
+	const pieces = new Set<string>();
 	for (const raw of texts) {
 		const text = raw.replace(/&(amp|lt|gt|quot|apos|#39|#x27);/g, (_, e: string) => ENTITIES[e]!);
 		for (const piece of text.split(/\s+/)) {
-			if (!piece) continue;
+			if (!piece || pieces.has(piece)) continue;
+			pieces.add(piece);
 			tokens.add(piece);
 			const cuts = [...piece.matchAll(DELIMITER)].map((m) => m.index!);
 			if (!cuts.length) continue;

@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
 import type { CapturedPage } from './capture.ts';
-import { attr, parseDocument, walk } from './dom.ts';
+import { attr, parseDocument, walk, type Document } from './dom.ts';
 import type { Reveal } from './reveal.ts';
 import type { Switch, ToggleGroup, ToggleState } from './toggles.ts';
 
@@ -22,11 +22,14 @@ export const newWords = (before: Iterable<string>, now: Iterable<string>): strin
 	return [...new Set(now)].filter((w) => !had.has(w)).sort();
 };
 
-/** The class and id words of every document a capture holds of the old page: each viewport's, and each under reduced motion. */
-export function capturedWords(capture: Pick<CapturedPage, 'settled' | 'reducedMotion'>): string[] {
+/**
+ * The class and id words of every document a capture holds of the old page: each viewport's, and each under reduced motion.
+ * `parse` reads a document's HTML (convert hands the parse it then prepares the page from, so each document is parsed once).
+ */
+export function capturedWords(capture: Pick<CapturedPage, 'settled' | 'reducedMotion'>, parse: (html: string) => Document = parseDocument): string[] {
 	const words = new Set<string>();
 	for (const html of new Set([...Object.values(capture.settled), ...Object.values(capture.reducedMotion ?? {})])) {
-		for (const el of walk(parseDocument(html))) {
+		for (const el of walk(parse(html))) {
 			for (const c of (attr(el, 'class') ?? '').split(/\s+/)) if (c) words.add(c);
 			const id = attr(el, 'id');
 			if (id) words.add(id);

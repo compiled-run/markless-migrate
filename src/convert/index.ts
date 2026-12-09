@@ -62,7 +62,9 @@ import { framesAsServed, nextImageWidths, pairImages, planImages, type ImagePlan
 import { nextThemesOptions, themeToggleOf } from './theme.ts';
 import { applyLateFonts, swapFontPreloadsAfterStylesheets, fontPreloads, lateFaces, scriptFontFaces, withoutFontPreloads } from './fonts.ts';
 import { classTokens, type Reached, usedStylesheets } from './used-css.ts';
+import { oneCopyOf } from './one-copy.ts';
 import { capturedWords, reachedTexts } from './reached-words.ts';
+import { signatureText } from './signature-text.ts';
 import { importIntoDocument, importStylesheets } from './stylesheet-imports.ts';
 import { scrollSpyAsServed } from './served-marks.ts';
 import { codeClasses, together as togetherIn, type Together } from './class-facts.ts';
@@ -495,15 +497,23 @@ export function racPlacement(el: Element, resolver: PartResolver): string {
 	return ` data-mm-placement="${side}${along}"${offset !== undefined ? ` data-mm-offset="${offset}"` : ''}${cross !== undefined ? ` data-mm-cross-offset="${cross}"` : ''}`;
 }
 
+// Every element under `root` in document order, `root` not among them, into one list (not a list per level, copied up).
 function walkAll(root: Element): Element[] {
 	const out: Element[] = [];
-	for (const child of childrenOf(root)) if (isElement(child)) out.push(child, ...walkAll(child));
+	const under = (el: Element) => {
+		for (const child of childrenOf(el)) {
+			if (!isElement(child)) continue;
+			out.push(child);
+			under(child);
+		}
+	};
+	under(root);
 	return out;
 }
 
 // The same signature as the capture computes in the page: tag, data-slot and text.
 function sigOf(el: Element, skip?: ReadonlySet<Element>): string {
-	return `${el.tagName}|${attr(el, 'data-slot') ?? ''}|${textOf(el, skip).trim().replace(/\s+/g, ' ').slice(0, 60)}`;
+	return `${el.tagName}|${attr(el, 'data-slot') ?? ''}|${signatureText(el, skip)}`;
 }
 
 function textOf(node: Element, skip?: ReadonlySet<Element>): string {
@@ -530,6 +540,8 @@ interface PageLayer {
 	readonly again?: (declarations: string[], bind: (el: Element) => Binding | undefined) => string;
 }
 let currentLayers: PageLayer[] = [];
+// A layer's texts, one copy of each: a layer every page writes alike (a palette in the header) is held once until the pages are written, not once per page.
+let oneCopy = oneCopyOf();
 // A layer's elements are kept for the React state plan only when some app component's state reaches a Portal.
 let keepLayerTrees = false;
 const holdsLayer = (nodes: readonly StateNode[]): boolean => nodes.some((n) => n.kind === 'layer' || (n.kind === 'element' && holdsLayer(n.children ?? [])) || (n.kind === 'if' && holdsLayer([...n.then, ...n.else])));
@@ -1400,7 +1412,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		const { markup, shell, fill, declare, site, again } = written[i]!;
 		const key = names.each[i]!.get(l.reveal.key) ?? l.reveal.key;
 		const rewrite = keepLayerTrees && again && !site ? { tops: l.kept, again: (into: string[], bind: (el: Element) => Binding | undefined) => underAncestors(again(into, bind), l.added.ancestors, dropped) } : {};
-		if (markup && !((l.at || l.inserted) && !site)) currentLayers.push({ key, markup: underAncestors(markup, l.added.ancestors, dropped), shell: shell && underAncestors(shell, l.added.ancestors, dropped), fill, ...(declare.length ? { declare } : {}), ...(site ? { imports: [componentImport(site, '../../..')] } : {}), ...rewrite });
+		if (markup && !((l.at || l.inserted) && !site)) currentLayers.push({ key, markup: oneCopy(underAncestors(markup, l.added.ancestors, dropped)), shell: shell && oneCopy(underAncestors(shell, l.added.ancestors, dropped)), fill: oneCopy(fill), ...(declare.length ? { declare } : {}), ...(site ? { imports: [componentImport(site, '../../..')] } : {}), ...rewrite });
 		// A trigger that names its layer neither by id nor by aria-controls (a Radix tooltip's) is marked with the key.
 		if (markup && l.trigger && !owner.has(l.trigger) && !attr(l.trigger, 'id') && !attr(l.trigger, 'aria-controls') && !triggerKeys.has(l.trigger)) triggerKeys.set(l.trigger, key);
 	}
@@ -1568,11 +1580,13 @@ async function readQwikSymbols(origin: string): Promise<QwikHandlers['symbols'] 
 	return new Map(Object.entries(manifest.symbols).flatMap(([symbol, s]) => (s.origin && s.displayName ? [[symbol, { origin: s.origin, name: s.displayName }] as const] : [])));
 }
 
-function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: string, dropped: Dropped, styles: Map<string, string>, optimizer: Optimizer | undefined, images: ImagePlan, breakpoint?: Breakpoint): Prepared {
+/** `parsed`: documents of the capture already parsed and read only (capturedWords'), which prepare then changes instead of parsing again. */
+function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: string, dropped: Dropped, styles: Map<string, string>, optimizer: Optimizer | undefined, images: ImagePlan, breakpoint?: Breakpoint, parsed: ReadonlyMap<string, Document> = new Map()): Prepared {
 	currentRoute = capture.route;
 	const builds = frameworkBuilds(capture.server).map((b) => b.path);
 	const ctx = { builds, frameworkScripts: runtimeScripts, origin, ...(qwikHandlers ? { qwik: qwikHandlers } : {}) };
-	const doc = parseDocument(capture.settled.desktop ?? Object.values(capture.settled)[0] ?? capture.server);
+	const settled = capture.settled.desktop ?? Object.values(capture.settled)[0] ?? capture.server;
+	const doc = parsed.get(settled) ?? parseDocument(settled);
 	const copies = phoneCopies(doc, capture.settled, breakpoint, reveals.flatMap((r) => r.added.map((a) => a.html)));
 	const servedDoc = parseDocument(capture.server);
 	framesAsServed(doc, servedDoc, (el) => bindMount(el) !== undefined);
@@ -2320,6 +2334,10 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			if (f.breakpoint) breakpoints.set(route, f.breakpoint);
 			if (f.breakpoint) log(`${route}: ${f.breakpoint.desktopFrom !== undefined ? `phone markup below ${f.breakpoint.desktopFrom} px` : `phone markup at no learned width (${f.breakpoint.unknown})`}, ${f.breakpoint.probes} probes by ${f.breakpoint.mode ?? 'resize'} in ${(f.breakpoint.ms / 1000).toFixed(1)} s`);
 		});
+		// Each route's facts are filed in the maps above: the read lists no longer hold them, so a route's reveals (its layers'
+		// markup) go once the pages are prepared and revealed is cleared, not at the end of the convert.
+		read.length = 0;
+		reads.length = 0;
 		const chosenBy = new Map(await Promise.all([...choosing].map(async ([run, chosen]) => [run, await chosen] as const)));
 		for (const { route, reveal, run } of shownOn) {
 			if (failed.has(route)) continue;
@@ -2330,6 +2348,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			const chosen = Object.entries(found).filter(([, c]) => c.href !== undefined || c.value !== undefined || c.shown !== undefined || c.trigger !== undefined);
 			if (chosen.length) optionValues[`${route}|${reveal.key}`] = Object.fromEntries(chosen);
 		}
+		shownOn.length = 0;
 		// Forms last: every other capture reads the old site before any form is submitted to it.
 		if (reveal) {
 			const forms = await eachLimited(limit, routes, async (route) => (failed.has(route) ? undefined : timed(route, async () => guarded(route, ['toggles'], async (browser) => record('toggles', captureForms, browser, route).catch(() => ({ route, forms: [] }))))));
@@ -2384,6 +2403,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const optimizer: Optimizer | undefined = nextConfig ? { path: '/_next/image', widths: nextImageWidths(readFileSync(nextConfig, 'utf8')) } : undefined;
 	const images: ImagePlan = { lazy: 0, eager: 0, responsive: 0, preloadsDropped: 0, someScreens: 0 };
 	lateFontPages.clear();
+	oneCopy = oneCopyOf();
 	fontPreloadCount = 0;
 	// Each capture (the served HTML and the settled documents, a few MB) is read from the cache only while its page is parsed.
 	// A calendar in a layer (a date picker's popover) is bound as its layer is rendered, in prepare.
@@ -2449,11 +2469,13 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		racLayer.route = ref.route;
 		templatePorts.routes = [ref.route];
 		const capture = await ref.load();
-		viewportWords.set(ref.route, capturedWords(capture));
+		// Each settled document is parsed once: its words read first, then prepare changes the desktop one into the page.
+		const parsed = new Map<string, Document>();
+		viewportWords.set(ref.route, capturedWords(capture, (html) => parsed.get(html) ?? parsed.set(html, parseDocument(html)).get(html)!));
 		if (capture.stillCapped?.length) stillCapped.push({ route: ref.route, viewports: capture.stillCapped });
 		runtimeScripts = await runtimes.among(capture.server);
 		popoverEdits = editsOf(ref.route);
-		prepared.set(ref.route, prepare(capture, revealed.get(ref.route) ?? [], options.old, dropped, styles, optimizer, images, breakpoints.get(ref.route)));
+		prepared.set(ref.route, prepare(capture, revealed.get(ref.route) ?? [], options.old, dropped, styles, optimizer, images, breakpoints.get(ref.route), parsed));
 		popoverEdits = undefined;
 		const groups = toggled.get(ref.route);
 		if (groups) toggled.set(ref.route, withoutViewportStyles(groups, capture.settled));
@@ -2472,6 +2494,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		if (phoneOnly.length) phoneLayerControls.set(ref.route, new Set(phoneOnly.filter((el): el is Element => el !== undefined)));
 	}
 	revealed.clear();
+	// Every page's layers are prepared: their texts are held by the pages alone.
+	oneCopy = oneCopyOf();
 	templatePorts.routes = undefined;
 	let placedFloating = 0;
 	for (const [route, panels] of floatingRead) {

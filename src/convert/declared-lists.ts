@@ -2,8 +2,8 @@
 // lib/site/lists.json: the old page's row markup is the template of a keyed @for over items a part supplies.
 import { createHash } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { Window } from 'happy-dom';
 import { parseFragment } from 'parse5';
 import type { Browser } from 'playwright';
 import { openPage } from '../check/browser.ts';
@@ -476,12 +476,16 @@ function keptChildren(el: HtmlElement, list: CapturedList): { rows: HtmlElement[
 	return { rows, before: own.find((c) => describe(c) === describe(next)) ?? own[captured.filter((c) => c.tagName !== ROWS).indexOf(next)] ?? null };
 }
 
+// happy-dom is loaded only when a page's list container is read: held from the convert's start it was 13 MB of live heap
+// on every convert, most of which declare no list.
+const load = createRequire(import.meta.url);
 let templates: (() => HTMLTemplateElement) | undefined;
 const PROBE = 'data-mm-list-container';
 
 /** Whether each element child of the page's container matches the selector, there among its ancestors; undefined when it cannot be read. */
 function rowsAmong(el: HtmlElement, selector: string): boolean[] | undefined {
 	templates ??= (() => {
+		const { Window } = load('happy-dom') as typeof import('happy-dom');
 		const { document } = new Window();
 		return () => document.createElement('template') as unknown as HTMLTemplateElement;
 	})();

@@ -8,6 +8,7 @@ import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 import { VIEWPORTS } from '../src/check/types.ts';
 import { capturedWords, reachedTexts } from '../src/convert/reached-words.ts';
+import { inner, parseDocument, type Document } from '../src/convert/dom.ts';
 import { captureReveals } from '../src/convert/reveal.ts';
 import { captureToggles } from '../src/convert/toggles.ts';
 import { type Reached, usedStylesheets } from '../src/convert/used-css.ts';
@@ -48,6 +49,22 @@ before(async () => {
 after(async () => {
 	await browser.close();
 	server.close();
+});
+
+test('the words of a capture come from each of its documents parsed once, by the parse convert hands, which they leave as they were', () => {
+	const desktop = '<main id="app" class="shell"><b class="x">x</b></main>';
+	const capture = { settled: { desktop, mobile: '<main id="app" class="shell shell--narrow"></main>', wide: desktop }, reducedMotion: { desktop: '<main id="app" class="shell still"></main>' } };
+	const parsed = new Map<string, Document>();
+	const asked: string[] = [];
+	const words = capturedWords(capture, (html) => {
+		asked.push(html);
+		return parsed.get(html) ?? parsed.set(html, parseDocument(html)).get(html)!;
+	});
+	assert.deepEqual(words, capturedWords(capture));
+	assert.deepEqual(words, ['app', 'shell', 'shell--narrow', 'still', 'x']);
+	// Each distinct document once; the desktop one is then the one prepare changes into the page, as a fresh parse would give it.
+	assert.deepEqual(asked.sort(), [...new Set(Object.values({ ...capture.settled, r: capture.reducedMotion.desktop }))].sort());
+	assert.equal(inner(parsed.get(desktop)!), inner(parseDocument(desktop)));
 });
 
 test('a control whose use puts a class on the page records it, whether the use added content or only changed a class', async () => {
