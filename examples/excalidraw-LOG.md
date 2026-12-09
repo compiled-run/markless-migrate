@@ -3139,3 +3139,13 @@ component. Markless is not changed here; this is for its owner.
 
 So #946 (the copy gate) cannot close the gap: the cost is per branch flip with a component in its arm, not the hidden copy's
 panel.
+
+### Round 5, measured (the round-4 conversion with #947's popover part; same check, flags and servers)
+
+'/' red with 222 rows (223 in round 4): behaviour 143, a11y 62, responsiveness 7, css 4, assets 2, motion 2, rendered 1,
+visual 1; load green; /sitemap.xml red on its Content-Type. The arrowhead trigger's second-press rows cleared; the 20
+"Selected shape actions" rows left are other causes: choosing one of More options' arrowheads changes the picker's dialog
+on the original and not on the port (5), and Escape on a panel picker closes only the picker on the original while the
+port's Escape also goes back to the selection tool and shows the welcome screen (the rest, with ArrowDown on a picker
+trigger). Rows by text, a row counted in each group it names: save stamps (`version-dataState`) 49, the library link's
+token 43, id-ID 48, Live collaboration's session 37 (most of it the room id, key and user name drawn at random).
