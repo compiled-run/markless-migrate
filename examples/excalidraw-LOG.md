@@ -3291,3 +3291,11 @@ from the stylesheets) and write a copy where the DOM differs. Not done; it is a 
 
 **#952 lock:** CI's lock job failed because `datasets.lock` was out of date. I updated it, merged main (the lock conflicted),
 updated it again and pushed (83abfa25).
+
+### Round 8, measured (d8721a11: reconverted on main with #942, #944, #946, #947 and #943, built prerendered, prerender 1)
+
+Full check on '/', same flags, block list and servers: 189 red rows (202 in round 6). By stage: behaviour 127 (136),
+a11y 45 (49), responsiveness 7 (7), css 4 (4), assets 2 (2), motion 2 (2), rendered 1 (1), visual 1 (1). Load stays green.
+3 of 4 routes green. Open PRs that should clear rows once on main (estimated): #952 (2 css mask rows), #953 (2 assets rows).
+The 7 responsiveness rows are the Markless 0.16 first press (port 128 to 164 ms against 40 to 72 ms); they wait on a Markless
+release with main's branch-flip fix. Help's row fetches 13.6 kB of code on first use.
