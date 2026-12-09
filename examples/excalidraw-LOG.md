@@ -3085,5 +3085,20 @@ mobile 7, 1440 px 3, the rest per journey. Page load green again: LCP in 5 of 5 
   41 to 71). Hand inserts nothing and still costs 145 ms cold and 32 ms the second time, so most of the gap is the first
   resume of the page's handler code, not these arms.
 
-**Round 4** (converted with #942, #944 and the copies change applied, plus the part changes above): built prerendered
-(prerender 1), full check running.
+**Round 4, measured** (converted with #942, #944 and #946 applied, plus the part changes above; built prerendered, prerender
+1; same check, flags and servers): '/' red with 223 rows (242 in round 3): behaviour 144, a11y 62, responsiveness 7, css 4,
+assets 2, motion 2, rendered 1, visual 1. By viewport: iPhone 7, Android 8, desktop 7, mobile 7, 1440 px 3. Page load green
+(LCP 5 of 5 runs, 1.58 s; score 97; CLS 0). "Selected shape actions" rows: 22 (46 to 53 before #944). The ones left are a
+second press on the arrowhead trigger, which closes the picker on the original (IconPicker's Popover toggles) and does
+nothing on the port: a part fix, next. Motion: 2 left (the Start session button's hover transition: the original keeps the
+picker up while it loads socket.io, the port swaps at once).
+
+First press at 4x CPU, round 3 / round 4 (measured, medians of 7 to 11 runs): Hand 145 / 147 ms, Rectangle 162 / 152,
+Arrow 152 / 152, Draw 163 / 180, Text 160 / 154, Eraser 152 / 145; original 41 to 71. #946 is within the spread: the cold
+first resume of the page's handler code is most of it.
+
+**Left, by group (round 4):** the library link's token (#936 compares drawn values by shape; it is CONFLICTING with main and
+needs a rebase by its owner), the save stamps (`version-dataState`, owner's decision), the Live collaboration rows whose
+values are drawn at random (room id, key, user name: #936), id-ID canvas label text ("Kanvas" appearing in other steps), the
+arrowhead trigger's second press, phone first press (Markless's cold resume), and the rest listed under round 3's "not yet
+looked into".
