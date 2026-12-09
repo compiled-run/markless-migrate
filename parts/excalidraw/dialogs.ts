@@ -637,6 +637,11 @@ export function dialogClick(ed: Editor, target: Element): { readonly close: bool
 	return { close: true };
 }
 
+/** A reload's restored appState.openMenu (clearAppStateForLocalStorage keeps it for the browser): the main menu shows open as it was left. */
+export function showSavedMenu(ed: Editor): void {
+	if (ed.state.openMenu === 'canvas') reopenMainMenu(ed);
+}
+
 /** The main menu opened again as its shown trigger opens it (the desktop and phone layouts each have one). */
 function reopenMainMenu(ed: Editor): void {
 	const trigger = [...ed.container.querySelectorAll<HTMLElement>('[data-testid="main-menu-trigger"]')].find((el) => el.checkVisibility?.() ?? true);

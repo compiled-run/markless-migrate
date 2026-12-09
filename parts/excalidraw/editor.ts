@@ -11,7 +11,7 @@ import { dropFile, exportClick, exportInput, fileKey, showExport } from './files
 import type { Part } from '../index.ts';
 import { arrangeActions, arrangeForButton, showArrange } from './arrange.ts';
 import { contextMenuClick, contextMenuPointerDown, followContextMenu, openContextMenu, pointerRemovedForMenu, resetMenuTimer, showContextMenu, touchDownForMenu, touchMovedForMenu } from './context-menu.ts';
-import { dialogClick, dialogKey, searchAction, showBrowseLink, showSavedSidebar, showSidebar, showSidebarDock, sidebarPointerDown } from './dialogs.ts';
+import { dialogClick, dialogKey, searchAction, showBrowseLink, showSavedMenu, showSavedSidebar, showSidebar, showSidebarDock, sidebarPointerDown } from './dialogs.ts';
 import { eraserDown } from './eraser.ts';
 import { applyForTool, keepCursor, setCursor } from './cursor.ts';
 import { finalize } from './finalize.ts';
@@ -738,6 +738,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	didUpdate(ed);
 	showState(ed);
 	showSavedSidebar(ed);
+	showSavedMenu(ed);
 	void startLanguage(ed);
 	// App.tsx applies a tool's cursor when the tool changes or the pointer moves, not to the tool a reload restores.
 	setCursor(ed, '');
