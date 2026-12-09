@@ -107,7 +107,16 @@ was drawn at random: it came from the seed, not from the server or the clock. Su
 - where it is written: the rest of the line or field around it must match as before;
 - its alphabet: the kinds of character the old draws held (digits, letters); draws that mix letters and digits are an
   id's alphabet, which may also hold `_` and `-`;
-- its length: between the shortest and longest the old draws had.
+- its length: between the shortest and longest the old draws had. A draw of letters alone (no digits, `_` or `-`) is a
+  word picked from a list (a name such as "Incredible Sparrow"): picks differ in length, so it may have any length of 1
+  or more.
+
+A word that sits alone between words every old load shares but differs in all of them, the third load too, was not
+made by the seed (a key from the browser's crypto, or a value the page drew at another point of the stream than its
+replays). When its values mix letters and digits (an id's alphabet, with `_` and `-`), it is compared whole: the same
+place in the line, that alphabet, any length of 1 or more. It is not held to differing. Other values that differ in
+every load (a time, a count) are compared piece by piece as before: digits stay digits and the words around them are
+exact.
 
 A port that writes no value there, or one of another length or alphabet, is red. A port that writes a fixed value of the
 right shape is red too: where the old loads hold such a value of 4 characters or more, the port is loaded (or the
