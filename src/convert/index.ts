@@ -497,9 +497,17 @@ export function racPlacement(el: Element, resolver: PartResolver): string {
 	return ` data-mm-placement="${side}${along}"${offset !== undefined ? ` data-mm-offset="${offset}"` : ''}${cross !== undefined ? ` data-mm-cross-offset="${cross}"` : ''}`;
 }
 
+// Every element under `root` in document order, `root` not among them, into one list (not a list per level, copied up).
 function walkAll(root: Element): Element[] {
 	const out: Element[] = [];
-	for (const child of childrenOf(root)) if (isElement(child)) out.push(child, ...walkAll(child));
+	const under = (el: Element) => {
+		for (const child of childrenOf(el)) {
+			if (!isElement(child)) continue;
+			out.push(child);
+			under(child);
+		}
+	};
+	under(root);
 	return out;
 }
 
