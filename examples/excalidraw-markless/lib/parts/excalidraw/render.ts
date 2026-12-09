@@ -14,7 +14,9 @@ export function layout(ed: Editor): void {
 	const { width, height, left, top } = ed.container.getBoundingClientRect();
 	const scale = window.devicePixelRatio;
 	for (const canvas of [ed.canvas, ed.interactive, ...(ed.newCanvas ? [ed.newCanvas] : [])]) sizeCanvas(canvas, width, height, scale);
-	ed.state = { ...ed.state, width, height, offsetLeft: left, offsetTop: top };
+	// updateDOMRect sets the state only when the box changed (an update with no change would be one more onChange, and a save).
+	const s = ed.state;
+	if (s.width !== width || s.height !== height || s.offsetLeft !== left || s.offsetTop !== top) ed.state = { ...s, width, height, offsetLeft: left, offsetTop: top };
 	// Sizing a canvas clears it: the interactive layer is drawn again.
 	ed.interactiveProps = undefined;
 }

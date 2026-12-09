@@ -196,3 +196,18 @@ test('a state update that keeps the tool leaves a hover cursor alone; choosing a
 	followTool(ed);
 	assert.equal(ed.interactive.style.cursor, 'crosshair');
 });
+
+test("updateDOMRect: a resize that leaves the editor's box as it was sets no state, so no onChange and no save follow", async () => {
+	const { layout } = await import('../parts/excalidraw/render.ts');
+	const canvas = () => ({ style: {} as Record<string, string>, width: 0, height: 0 }) as unknown as HTMLCanvasElement;
+	Object.assign(globalThis, { window: { devicePixelRatio: 1 } });
+	const box = { width: 800, height: 600, left: 0, top: 0 };
+	const ed = { container: { getBoundingClientRect: () => box }, canvas: canvas(), interactive: canvas(), state: { width: 800, height: 600, offsetLeft: 0, offsetTop: 0 } } as unknown as Editor;
+	const before = ed.state;
+	layout(ed);
+	assert.equal(ed.state, before, 'the same box: the state is the same object');
+	box.width = 900;
+	layout(ed);
+	assert.notEqual(ed.state, before);
+	assert.equal(ed.state.width, 900);
+});

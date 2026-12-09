@@ -397,8 +397,10 @@ const SHADES: Readonly<Record<'strokeColor' | 'backgroundColor', readonly string
 	backgroundColor: ['rectangle-selected-background-shades', 'phone-shapes-background-shades'],
 };
 const HEX = 'input.color-picker-input';
-// getArrowheadOptions' visible section, in the picker's order.
-const ARROWHEADS = [null, 'arrow', 'triangle', 'triangle_outline'] as const;
+// getArrowheadOptions, in the picker's order: its visible section, then the one More options shows.
+const ARROWHEADS = [null, 'arrow', 'triangle', 'triangle_outline', 'circle', 'circle_outline', 'diamond', 'diamond_outline', 'bar', 'cardinality_one', 'cardinality_many', 'cardinality_one_or_many', 'cardinality_exactly_one', 'cardinality_zero_or_one', 'cardinality_zero_or_many'] as const;
+/** The arrowhead picker's options in document order, both sections. */
+const arrowheadOptions = (within: Element) => [...(within.closest('.picker') ?? within).querySelectorAll('.picker-content .picker-option')];
 
 /** ColorInput's onKeyDown: every key but Tab stops at the hex input, so neither the popover nor App.onKeyDown sees it (Escape included:
  * it focuses the eyedropper trigger's ref, which is not attached on this layout, and the picker stays open with the tool kept). */
@@ -483,7 +485,7 @@ export function popoverClick(ed: Editor, target: Element): boolean {
 	const option = target.closest('.picker-content .picker-option');
 	const position = trigger.getAttribute('aria-label') === 'arrowhead_start' ? 'start' : trigger.getAttribute('aria-label') === 'arrowhead_end' ? 'end' : null;
 	if (option && position) {
-		const type = ARROWHEADS[[...option.parentElement!.querySelectorAll('.picker-option')].indexOf(option)];
+		const type = ARROWHEADS[arrowheadOptions(option).indexOf(option)];
 		if (type === undefined) return false;
 		runAction(ed, ed.properties.changeArrowhead!, { position, type });
 		return true;
@@ -590,7 +592,8 @@ function showPopovers(ed: Editor): void {
 		if (position !== 'arrowhead_start' && position !== 'arrowhead_end') continue;
 		const start = position === 'arrowhead_start';
 		const value = getFormValue(ed, (el) => (e.isLinearElement(el) && e.canHaveArrowheads(el.type) ? e.getArrowheadForPicker(start ? el.startArrowhead : el.endArrowhead) : start ? state.currentItemStartArrowhead : state.currentItemEndArrowhead), true, (s) => (s ? null : start ? state.currentItemStartArrowhead : state.currentItemEndArrowhead));
-		layer.querySelectorAll('.picker-content .picker-option').forEach((option, i) => option.classList.toggle('active', ARROWHEADS[i] === value));
+		const picker = layer.querySelector('.picker');
+		if (picker) arrowheadOptions(picker).forEach((option, i) => option.classList.toggle('active', ARROWHEADS[i] === value));
 	}
 }
 
@@ -763,4 +766,99 @@ function closeUnmountedPopovers(ed: Editor): void {
 		closeLayer(layer, true);
 		if (held || !ed.e.isInteractive(active)) ed.container.focus();
 	}
+}
+
+/**
+ * ColorPicker's onFocusOutside: while its popover is open, focus that leaves for an element that takes no text (its own trigger
+ * focused, a Tab out) goes back to the picker's content, and the popover stays open; a press under way on a button outside
+ * gives it back once the pointer is released. So a key pressed then is the picker's (Escape closes only the picker).
+ */
+export function keepFocusInPicker(ed: Editor): void {
+	document.addEventListener('focusin', (event) => {
+		const target = event.target;
+		if (!(target instanceof HTMLElement)) return;
+		const content = [...document.querySelectorAll<HTMLElement>(`${LAYER}:not([hidden]) .color-picker-content`)].find((el) => el.checkVisibility());
+		if (!content || content.contains(target) || target.closest('.top-picks-dnd__context-menu') || target.matches('input, textarea, [contenteditable="true"]')) return;
+		if (!ed.container.ownerDocument.contains(content)) return;
+		if (target.matches(':active')) window.addEventListener('pointerup', () => content.focus(), { once: true });
+		else content.focus();
+	});
+}
+
+// Picker's colorPickerKeyNavHandler: the palette's hotkeys (colorPickerHotkeyBindings), Shift+1 to 5 for a shade, and the arrows
+// within the section that has the keyboard (activeColorPickerSectionAtom), by picker content.
+const HOTKEYS = ['q', 'w', 'e', 'r', 't', 'a', 's', 'd', 'f', 'g', 'z', 'x', 'c', 'v', 'b'];
+const COLORS_PER_ROW = 5;
+const sections = new WeakMap<Element, 'baseColors' | 'shades'>();
+
+/** keyboardNavHandlers' arrowHandler: the next index in a grid COLORS_PER_ROW wide, wrapping as the picker wraps. */
+function arrowStep(key: string, current: number | null, length: number): number | undefined {
+	const at = current ?? -1;
+	const rows = Math.ceil(length / COLORS_PER_ROW);
+	if (key === 'ArrowLeft') return at - 1 < 0 ? length - 1 : at - 1;
+	if (key === 'ArrowRight') return (at + 1) % length;
+	if (key === 'ArrowDown') return at + COLORS_PER_ROW >= length ? at % COLORS_PER_ROW : at + COLORS_PER_ROW;
+	if (key === 'ArrowUp') {
+		const prev = at - COLORS_PER_ROW;
+		const next = prev < 0 ? COLORS_PER_ROW * rows + prev : prev;
+		return next >= length ? undefined : next;
+	}
+	return undefined;
+}
+
+/** A key pressed in an open colour picker: true when the picker took it (the swatch it chose pressed and focused, as Picker's effect focuses it). */
+export function pickerNavKey(ed: Editor, target: Element, event: KeyboardEvent): boolean {
+	const content = target.closest('.color-picker-content');
+	const layer = content?.closest<HTMLElement>(LAYER);
+	if (!content || !layer || event[ed.e.KEYS.CTRL_OR_CMD as 'metaKey']) return false;
+	const key = layer.getAttribute('data-mm-layer');
+	const trigger = key ? document.querySelector(`[data-mm-key="${CSS.escape(key)}"][aria-expanded="true"]`) : null;
+	const color = COLOR_ACTION[trigger?.getAttribute('data-openpopup') ?? ''];
+	if (!color) return false;
+	const { palette } = ed.e.resolveColorTarget(ed.state, ed.scene.getElementsIncludingDeleted(), color.property);
+	const current = currentColor(ed, color.property);
+	const found = ed.e.getColorNameAndShadeFromColor({ color: current, palette }) as { colorName: string; shade: number | null } | null;
+	const names = Object.keys(palette);
+	let section = sections.get(content) ?? (found?.shade != null ? 'shades' : 'baseColors');
+	const press = (button: HTMLElement | undefined) => {
+		if (!button) return;
+		button.click();
+		// Picker's effect focuses the chosen swatch of the section that has the keyboard, as the page renders it.
+		requestAnimationFrame(() => {
+			const shown = [...document.querySelectorAll<HTMLElement>(`${LAYER}:not([hidden]) .color-picker-content`)].find((el) => el.checkVisibility()) ?? content;
+			const active = [...shown.querySelectorAll<HTMLElement>(section === 'shades' ? `${SHADE}.active` : 'button[data-testid^="color-"].active')][0];
+			(active ?? button).focus();
+		});
+	};
+	const base = (name: string) => content.querySelector<HTMLElement>(`button[data-testid="color-${CSS.escape(name)}"]`) ?? undefined;
+	const shadeButton = (i: number) => [...content.querySelectorAll<HTMLElement>(SHADE)][i];
+	let handled = false;
+	if (found && event.shiftKey && /^Digit[1-5]$/.test(event.code) && Array.isArray(palette[found.colorName])) {
+		section = 'shades';
+		press(shadeButton(Number(event.code.slice(-1)) - 1));
+		handled = true;
+	} else if (HOTKEYS.includes(event.key) && !event.altKey) {
+		const name = names[HOTKEYS.indexOf(event.key)];
+		section = 'baseColors';
+		if (name) press(base(name));
+		handled = true;
+	} else if (section === 'shades' && found?.shade != null) {
+		const next = arrowStep(event.key, found.shade, COLORS_PER_ROW);
+		if (next !== undefined) {
+			press(shadeButton(next));
+			handled = true;
+		}
+	} else if (section === 'baseColors' && found) {
+		const next = arrowStep(event.key, names.indexOf(found.colorName), names.length);
+		if (next !== undefined) {
+			press(base(names[next]!));
+			handled = true;
+		}
+	}
+	sections.set(content, section);
+	if (handled) {
+		event.preventDefault();
+		event.stopPropagation();
+	}
+	return handled;
 }

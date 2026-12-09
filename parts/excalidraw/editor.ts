@@ -29,7 +29,7 @@ import { consumesContextMenuEvent, panStart, startsPan } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
 import { actionForKey, extraToolsClick, fitForKey, followDropdownFocus, followMainMenu, followPopups, menuClick, menuInput, runAction, showMenus, syncActionResult, zoomToFit, type ActionResult } from './menus.ts';
 import { paletteEarlyKey, paletteHover, paletteInput, palettePick, paletteKey } from './palette.ts';
-import { panelClick, panelInput, moreOptionsClick, popoverClick, popoverToggleClick, popoverInput, pickerKey, escapeStaysInHex, hexInputKeeps, propertyActions, selectionState, showProperties, showsFill } from './properties.ts';
+import { keepFocusInPicker, pickerNavKey, panelClick, panelInput, moreOptionsClick, popoverClick, popoverToggleClick, popoverInput, pickerKey, escapeStaysInHex, hexInputKeeps, propertyActions, selectionState, showProperties, showsFill } from './properties.ts';
 import { phoneCanvasDown, phoneExtraToolsClick, phoneToolClick, showPhone } from './phone.ts';
 import { layout, paint } from './render.ts';
 import { showHint } from './hints.ts';
@@ -668,6 +668,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	followMainMenu(ed);
 	followDropdownFocus(ed);
 	followPopups(ed);
+	keepFocusInPicker(ed);
 	followContextMenu(ed);
 	if (localStorage.getItem(e.STORAGE_KEYS.LOCAL_STORAGE_THEME) === 'system') followSystem(ed);
 	// The first update's rules before the page is written: the welcome screen the markup shows is not hidden for a frame.
@@ -787,6 +788,8 @@ function waiting(target: Element): HTMLElement | undefined {
 // Excalidraw's DropdownMenu triggers (the main menu, More tools) and the keys Radix's trigger takes.
 const DROPDOWN_TRIGGER = '.dropdown-menu-button[aria-haspopup="menu"], .App-toolbar__extra-tools-trigger[aria-haspopup="menu"]';
 const OPEN_KEYS = new Set(['Enter', ' ', 'ArrowDown']);
+// The keys the trigger took: prevented, and still the app's own keydown's.
+const triggerTook = new WeakSet<Event>();
 
 /** The editor's part: `load` imports the engine module, so the engine is fetched only when a page shows the canvas. */
 export function editor(load: () => Promise<Engine>): Part {
@@ -878,7 +881,8 @@ export function editor(load: () => Promise<Engine>): Part {
 		},
 		shortcut(target, event) {
 			// App.onKeyDown takes Escape from inputs too, and a layer closing on it does not stop it.
-			if (event.key !== 'Escape' && (event.defaultPrevented || isWritable(target))) return;
+			// App.onKeyDown does not look at defaultPrevented: what Radix's trigger took (an arrow nudging the scene) still reaches it.
+			if (event.key !== 'Escape' && ((event.defaultPrevented && !triggerTook.has(event)) || isWritable(target))) return;
 			// Picker's colorPickerKeyNavHandler handles Escape inside the palette and stops it; ColorInput stops every key but Tab.
 			if (hexInputKeeps(target, event)) return;
 			if (event.key === 'Escape' && target.closest('.color-picker-content')) return;
@@ -902,12 +906,14 @@ export function editor(load: () => Promise<Engine>): Part {
 			// the app owns and whose change it does not take, so the keys open nothing; the app's own keydown still sees them.
 			if (OPEN_KEYS.has(event.key) && target.matches(DROPDOWN_TRIGGER) && editorOf(target)) {
 				event.preventDefault();
+				triggerTook.add(event);
 				return true;
 			}
 			const linkEditor = editorOf(target);
 			if (linkEditor && linkKey(linkEditor, target, event)) return true;
 			if (linkEditor && searchKey(linkEditor, target, event)) return true;
 			const fontEditor = pageEditor(target);
+			if (fontEditor && pickerNavKey(fontEditor, target, event)) return true;
 			if (fontEditor && fontPickerKey(fontEditor, target, event)) return true;
 			const ed = target.closest('.Modal') ? pageEditor(target) : undefined;
 			if (ed && paletteKey(ed, event)) return true;
