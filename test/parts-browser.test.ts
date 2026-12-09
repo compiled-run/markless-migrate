@@ -851,6 +851,22 @@ test('a Radix popover, non-modal, focuses its first control that is not a link a
 	await page.close();
 });
 
+test("a Radix popover whose trigger is keyed to its layer (aria-controls naming nothing there) closes on its trigger's second press, focus on the trigger", async () => {
+	const page = await open(
+		`<main><button data-mm-part="popover-trigger" data-mm-key="mm-in-1" aria-haspopup="dialog" aria-expanded="false" aria-controls="radix-:r9:" data-state="closed">Ends</button></main>
+		<div data-mm-layer="mm-in-1" hidden><div data-radix-popper-content-wrapper style="position:fixed;left:0;top:100px"><div role="dialog" id="mm-1-0" data-state="closed" tabindex="-1"><button>Arrow</button></div></div></div>`,
+		['radix/popover'],
+	);
+	await page.getByText('Ends').click();
+	assert.equal(await page.getByText('Ends').getAttribute('aria-expanded'), 'true');
+	assert.equal(await focusOf(page), 'button:Arrow');
+	await page.getByText('Ends').click();
+	assert.equal(await page.getByText('Ends').getAttribute('aria-expanded'), 'false', 'the second press closes it');
+	assert.equal(await page.locator('[data-mm-layer="mm-in-1"]').evaluate((l) => (l as HTMLElement).hidden), true);
+	assert.equal(await focusOf(page), 'button:Ends');
+	await page.close();
+});
+
 test("the focus guards convert wrote at the body's edges show while a layer they name is open, as Radix's useFocusGuards puts them there", async () => {
 	const guard = '<span tabindex="0" style="outline: none; opacity: 0; position: fixed; pointer-events: none;" hidden data-mm-guards-for="pop other"></span>';
 	const page = await open(
