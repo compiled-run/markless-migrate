@@ -207,6 +207,10 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           A route too long for one job is checked in parts that share --slice-dir <dir>: --slices explore
           explores it, --slices replay --slice <i>/<n> replays every n-th of its journeys, and --slices finish
           joins the replays by journey index and checks the rest, the report and observations an unsliced check makes.
+          --continue-dir <dir> keeps each route's finished work as it finishes (its stage rows, and inside the
+          journeys stage each explored journey and each batch of replays); a route stopped at --timeout is then
+          reported as continuing ("check continues", never passed), and the next check given the same dir takes its
+          work back and does only what is left, under the same limit, until the route has a full verdict.
           Every interactive element of the old page (including those a click reveals, such as a
           dialog's controls) must be used by a journey, or the route stays red, on every page whatever its template:
           journeys are explored main content first (tables, forms), until each element is used or
@@ -1157,6 +1161,7 @@ async function main(argv: string[]): Promise<number> {
 			const deadline = timeoutOption(values.timeout);
 			if (!values.old || !values.new) fail('check needs --old <origin> and --new <origin>');
 			const slicing = sliceOptions(values.slices, values['slice-dir'], values.slice, cwd);
+			if (slicing && values['continue-dir']) fail('--continue-dir continues whole routes: a sliced route (--slices) is already split into its own parts');
 			if (values.only !== undefined && values.only !== 'coverage' && values.only !== 'load' && values.only !== 'embeds' && values.only !== 'probes' && values.only !== 'drawing') fail('--only takes coverage (whether every route of the old site exists on the new app), load (page load alone), embeds (the embed step alone), probes (the widget probes alone) or drawing (the drawing journey on the page\'s main canvas alone)');
 			if (values.only === 'probes' && values['no-probes']) fail('--only probes and --no-probes leave nothing to check');
 			const coverageOnly = values.only === 'coverage';
@@ -1339,6 +1344,7 @@ async function main(argv: string[]): Promise<number> {
 				progress: { dir: join(cwd, STATE_DIR), resume: Boolean(values.resume) },
 				...(layoutSurvey ? { layoutSurvey } : {}),
 				...(slicing ? { slicing } : {}),
+				...(values['continue-dir'] ? { continueDir: { dir: resolve(cwd, values['continue-dir']) } } : {}),
 				...(surveyTo ? { writeLayoutSurvey: (survey: LayoutSurvey) => writeFile(surveyTo, `${JSON.stringify(survey, null, '\t')}\n`) } : {}),
 			});
 			if (surveyTo) {
