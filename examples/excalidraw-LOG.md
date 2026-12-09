@@ -3261,5 +3261,6 @@ copy, prerendered, served on 4565). First press on a 390x844 touch phone at 4x C
 - Text: 32, 128, 40
 - Eraser: 24, 128, 48
 So six of the seven responsiveness rows should clear on a Markless release with main's changes (within max(16 ms, 10%) of
-the original). Eraser stays 24 ms over the original; the rest of its gap is the port (Eraser inserts a HintViewer the
-original does not show on a phone). The seventh row, Help's first interaction on desktop, fetches 13.6 kB of code.
+the original). Eraser stays 24 ms over the original. On a phone it renders the eraser's hint line in the hidden desktop copy
+(nothing shows on either page), which #946 stops; this scratch build was made without #946, so that is the next measure. The
+seventh row, Help's first interaction on desktop, fetches 13.6 kB of code.
