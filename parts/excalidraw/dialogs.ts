@@ -169,10 +169,10 @@ async function startSession(ed: Editor): Promise<void> {
 	shareShown.set(ed, SESSION);
 	// ShareDialog stays mounted and only its content changes: the room's dialog comes in at rest, not fading in as a new Modal.
 	if (picker) atRestWhenShown();
-	// The picker's state stays on under the session's: the page writes the room inside the picker's dialog (ShareDialog stays
-	// mounted, its content changes), so the dialog and the focus in it stay; both go when the dialog closes.
-	if (picker) sessionPickers.set(ed, picker);
+	// The session first, then the picker off. Where convert writes the room inside the picker's dialog (#957), the picker's state
+	// stays on instead, so the dialog stays mounted; until then the page holds two dialogs and the picker's must go.
 	showDeclared(ed, SESSION, true);
+	if (picker) showDeclared(ed, picker, false);
 	ed.repaint();
 	requestAnimationFrame(() => showSession(ed));
 }

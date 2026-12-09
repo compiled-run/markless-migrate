@@ -3,16 +3,10 @@
 @font-face{font-family:"Excalifont";src:url("https://excalidraw.nyc3.cdn.digitaloceanspaces.com/oss/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2") format('woff2'), url("/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2") format('woff2'), url("https://esm.sh/@excalidraw/excalidraw/dist/prod/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2") format('woff2');font-display:swap;font-style:normal;font-weight:400;unicode-range:U+20-7e,U+a0-a3,U+a5-a6,U+a8-ab,U+ad-b1,U+b4,U+b6-b8,U+ba-ff,U+131,U+152-153,U+2bc,U+2c6,U+2da,U+2dc,U+304,U+308,U+2013-2014,U+2018-201a,U+201c-201e,U+2020,U+2022,U+2024-2026,U+2030,U+2039-203a,U+20ac,U+2122,U+2212}
 @media not all and (min-width: 600px) { [data-mm-media="(min-width: 600px)"] { display: none !important; } }
 @media not all and (max-width: 599.98px) { [data-mm-media="(max-width: 599.98px)"] { display: none !important; } }
-@media (max-width: 321.98px) { [data-mm-media="(min-width: 322px)"] { display: none !important; } }
-@media (min-width: 1440px) { [data-mm-media="(max-width: 1439.98px)"] { display: none !important; } }
-@media (min-width: 600px) and (max-width: 1025.98px) { [data-mm-media="(max-width: 599.98px), (min-width: 1026px)"] { display: none !important; } }
-@media (max-width: 449.98px), (min-width: 600px) { [data-mm-media="(min-width: 450px) and (max-width: 599.98px)"] { display: none !important; } }
-@media (max-width: 1439.98px) { [data-mm-media="(min-width: 1440px)"] { display: none !important; } }
-[data-mm-text] { display: contents; }
 [data-mm-layer][hidden], [data-mm-shown-with][hidden], [data-mm-shown-in][hidden] { display: none !important; }
 [data-mm-ancestor]:not(:has([data-mm-layer]:not([hidden]))) { display: none !important; }
+html[data-mm-rectangle-selected] [data-mm-unless~="rectangle-selected"] { display: none !important; }
 html[data-mm-diamond-selected] [data-mm-unless~="diamond-selected"] { display: none !important; }
-html[data-mm-ellipse-selected] [data-mm-unless~="ellipse-selected"] { display: none !important; }
 html[data-mm-arrow-selected] [data-mm-unless~="arrow-selected"] { display: none !important; }
 html[data-mm-line-selected] [data-mm-unless~="line-selected"] { display: none !important; }
 html[data-mm-text-selected] [data-mm-unless~="text-selected"] { display: none !important; }
@@ -20,10 +14,12 @@ html[data-mm-shapes-selected] [data-mm-unless~="shapes-selected"] { display: non
 html[data-mm-scrolled-away] [data-mm-unless~="scrolled-away"] { display: none !important; }
 html[data-mm-shapes-and-arrow-selected] [data-mm-unless~="shapes-and-arrow-selected"] { display: none !important; }
 html[data-mm-shapes-and-text-selected] [data-mm-unless~="shapes-and-text-selected"] { display: none !important; }
+html[data-mm-stickynote-label-editing] [data-mm-unless~="stickynote-label-editing"] { display: none !important; }
 html[data-mm-empty-stickynote-selected] [data-mm-unless~="empty-stickynote-selected"] { display: none !important; }
 html[data-mm-stickynote-selected] [data-mm-unless~="stickynote-selected"] { display: none !important; }
 html[data-mm-scene-drawn] [data-mm-unless~="scene-drawn"] { display: none !important; }
 html[data-mm-phone-scene-drawn] [data-mm-unless~="phone-scene-drawn"] { display: none !important; }
+html[data-mm-library-with-selection] [data-mm-unless~="library-with-selection"] { display: none !important; }
 html[data-mm-stats-open] [data-mm-unless~="stats-open"] { display: none !important; }
 html[data-mm-library-item-added] [data-mm-unless~="library-item-added"] { display: none !important; }
 html[data-mm-phone-shape-selected] [data-mm-unless~="phone-shape-selected"] { display: none !important; }
