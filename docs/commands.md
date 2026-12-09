@@ -15,6 +15,7 @@ markless-migrate check --old http://localhost:3000 --new http://localhost:5173 [
     [--no-responsiveness] [--interaction-budget 200] [--cpu-throttle 4] [--interaction-controls 16] [--no-motion] [--no-cache]
     [--no-navigation] [--nav-entries 2] [--nav-destinations 40] [--observations .migrate/observations]
 markless-migrate check judge [.migrate/observations] [--report .migrate/report.json] [--out <dir>] [--json]
+markless-migrate replay --old <origin> --new <origin> --route <path> --journey <text> [--block <host>]...   # one stored journey's rows again: the old page twice, the new once, judged as check does
 markless-migrate convert --old http://localhost:3000 [--source ../old-app] [--only <file of routes>] [--fallthrough <old deployment>] [--capture-only] [--reuse] [--ledger fail|report|off] [--record-keys <file>]
 markless-migrate ledger --source ../old-app [--json]
 markless-migrate fix (--route <path>... | --routes <glob> | --part <module>) [dev's options] [--site-targets <file>]
