@@ -20,6 +20,8 @@ const TYPES: Record<string, string> = {
 	'.woff': 'font/woff',
 	'.ttf': 'font/ttf',
 	'.wasm': 'application/wasm',
+	// As excalidraw.com serves its sitemap.
+	'.xml': 'application/xml',
 	'.txt': 'text/plain; charset=utf-8',
 };
 
