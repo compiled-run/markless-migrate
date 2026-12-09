@@ -1,14 +1,17 @@
 // convert --capture-only: the old pages are captured into .migrate/convert and no page is written; a later full convert
 // of the same app takes its pages from those captures without loading them from the old site again.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { convert } from '../src/convert/index.ts';
+import { visitFile } from '../src/convert/record-key.ts';
+import { auditCompare } from '../scripts/pipeline.ts';
 
 // Recordings are read back only for a named old site (record-key.ts): this one is the server below.
 process.env.MIGRATE_ORIGINAL_ID = 'capture-only-fixture';
@@ -78,6 +81,30 @@ test('with controls used, a kind of several recorders is kept by recorder, and a
 		await convert({ old: origin, app, only, captureOnly: true });
 		assert.equal(loads.length - before, 0, 'no page is loaded again');
 		assert.deepEqual(await files(), kept, 'no recording is made again');
+		// The reuse audit: the same routes recorded again from nothing match the kept recordings file for file.
+		const again = await mkdtemp(join(tmpdir(), 'capture-recorders-again-'));
+		try {
+			await mkdir(join(again, '.migrate'), { recursive: true });
+			for (const f of ['inventory.json', 'libraries.json']) await writeFile(join(again, '.migrate', f), await readFile(join(app, '.migrate', f)));
+			await writeFile(join(again, 'package.json'), await readFile(join(app, 'package.json')));
+			await convert({ old: origin, app: again, only, captureOnly: true });
+			// The prefetch recorder keeps when each request started and ended: two recordings of a frozen page differ in those
+			// bytes. The audit then converts both and compares what is emitted, which is what a recording is for.
+			const differ = await auditCompare(join(again, '.migrate', 'convert'), store, only, visitFile);
+			assert.ok(differ.every((d) => d.split(' ')[1] === 'prefetch'), differ.join('\n'));
+			await convert({ old: origin, app, only });
+			await convert({ old: origin, app: again, only });
+			// What is emitted, not convert's own state (.migrate: the recordings and the facts they hold, timings and all).
+			for (const dir of [app, again]) await rename(join(dir, '.migrate'), join(dir, '..', `${basename(dir)}.state`));
+			try {
+				const diff = spawnSync(process.execPath, [join(import.meta.dirname, '../scripts/convert-diff.ts'), again, app], { encoding: 'utf8' });
+				assert.equal(diff.status, 0, diff.stdout + diff.stderr);
+			} finally {
+				for (const dir of [app, again]) await rename(join(dir, '..', `${basename(dir)}.state`), join(dir, '.migrate'));
+			}
+		} finally {
+			await rm(again, { recursive: true, force: true });
+		}
 	} finally {
 		await rm(app, { recursive: true, force: true });
 	}

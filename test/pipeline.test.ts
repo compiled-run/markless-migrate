@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { accountLines, captureCosts, codeClosure, copiedParts, deal, importsOf, partsKeys, PLAN_ENTRIES, pruneStore, recordHits, refreshParts, report, reuseAccount, storeKeeps } from '../scripts/pipeline.ts';
+import { accountLines, auditCompare, auditPick, captureCosts, codeClosure, copiedParts, deal, importsOf, partsKeys, PLAN_ENTRIES, pruneStore, recordHits, refreshParts, report, reuseAccount, storeKeeps } from '../scripts/pipeline.ts';
 
 async function tree(files: Record<string, string>): Promise<string> {
 	const root = await mkdtemp(join(tmpdir(), 'pipeline-'));
@@ -227,4 +227,31 @@ test("a convert's reuse account: per kind reused N of M and why each other was m
 	assert.ok(lines.includes('  DEFECT, made again under an unchanged key: /lost captures lost'));
 	// Nothing made again: no defect.
 	assert.deepEqual(reuseAccount({ pages: new Map([['/kept', 'p']]), versions, before, beforeDirs, after, written: [] }).defects, []);
+});
+
+test('the reuse audit picks a seeded 5 percent of the routes reused whole, at least one, the same for the same run', () => {
+	const routes = Array.from({ length: 575 }, (_, i) => `/r${i}`);
+	const a = auditPick(routes, 'run-1');
+	assert.equal(a.length, 29);
+	assert.deepEqual(auditPick(routes, 'run-1'), a);
+	assert.notDeepEqual(auditPick(routes, 'run-2'), a, 'another run audits other routes');
+	assert.ok(a.every((r) => routes.includes(r)));
+	assert.deepEqual(auditPick(['/only'], 'x'), ['/only']);
+	assert.deepEqual(auditPick([], 'x'), []);
+});
+
+test('the reuse audit names each recording made again from nothing that differs from the kept one under the same key', async () => {
+	const visitFile = (route: string) => `${route.replace(/\W/g, '_')}.json`;
+	const store = async (files: Record<string, string>, visits: ReturnType<typeof visit>[]) => tree({ ...files, ...Object.fromEntries(visits.map((v) => [`visits/${visitFile(v.route)}`, JSON.stringify(v)])) });
+	const kept = await store({ [`captures/${KEY_A}/p.json`]: '{"a":1}', [`toggles.captureToggles/${KEY_B}/t.json`]: '{"t":1}', [`captures/${KEY_C}/p.json`]: '{"c":1}' }, [visit('/same', 'p', { captures: ['c1', [KEY_A]], 'toggles.captureToggles': ['t1', [KEY_B]] }), visit('/differs', 'p', { captures: ['c1', [KEY_C]] })]);
+	const fresh = await store({ [`captures/${KEY_A}/p.json`]: '{"a":1}', [`toggles.captureToggles/${KEY_B}/t.json`]: '{"t":1}', [`captures/${KEY_C}/p.json`]: '{"c":2}' }, [visit('/same', 'p', { captures: ['c1', [KEY_A]], 'toggles.captureToggles': ['t1', [KEY_B]] }), visit('/differs', 'p', { captures: ['c1', [KEY_C]] }), visit('/given', 'p', { captures: ['c1', [KEY_D]] })]);
+	const keptGiven = await store({}, [visit('/given', 'p', { captures: ['c1', [KEY_A]] })]);
+	try {
+		assert.deepEqual(await auditCompare(fresh, kept, ['/same'], visitFile), []);
+		assert.deepEqual(await auditCompare(fresh, kept, ['/differs'], visitFile), [`/differs captures ${KEY_C}/p.json differs`]);
+		assert.deepEqual(await auditCompare(fresh, keptGiven, ['/given'], visitFile), [`/given captures handed other data: directories ${KEY_D} now, ${KEY_A} kept`]);
+		assert.deepEqual(await auditCompare(fresh, kept, ['/missing'], visitFile), ['/missing - not recorded again']);
+	} finally {
+		for (const d of [kept, fresh, keptGiven]) await rm(d, { recursive: true, force: true });
+	}
 });

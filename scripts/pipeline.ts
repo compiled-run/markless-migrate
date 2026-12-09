@@ -5,6 +5,9 @@
 //   prune <store> <record-keys.json> <app>   drops recordings no current page's visit names at its kind's version
 //   copied-parts <app>                  the app's lib/parts files that are copies of parts/ (written beside the converted app)
 //   refresh-parts <app> <list>          copies those files from parts/ again (an emit whose only change is in copied parts)
+//   audit-compare <fresh store> <kept store> <record-keys.json> <routes.txt>
+//                                       the reuse audit: routes recorded again into an empty store against what the kept store
+//                                       holds for them; exit 1 naming each recording that differs
 //   reuse-account <before store> <after store> <record-keys.json> <app> <written.txt>
 //                                       per kind, how many routes' recordings were reused and why each other was made again;
 //                                       work made again under an unchanged key is a defect (CLAUDE.md, rule 1)
@@ -214,6 +217,55 @@ export function accountLines(account: ReuseAccount): string[] {
 	return lines;
 }
 
+/** The reuse audit's share of the routes a run reuses whole: recorded again from nothing, each convert. */
+export const AUDIT_SHARE = 0.05;
+
+/** A seeded pick of `share` of `routes` (at least one when there are any), the same for the same seed. */
+export function auditPick(routes: readonly string[], seed: string, share = AUDIT_SHARE): string[] {
+	if (!routes.length) return [];
+	const n = Math.max(1, Math.ceil(routes.length * share));
+	const rank = (r: string) => createHash('sha256').update(`${seed}\0${r}`).digest('hex');
+	return [...routes].sort((a, b) => (rank(a) < rank(b) ? -1 : 1)).slice(0, n).sort();
+}
+
+/**
+ * The reuse audit: each audited route's recordings made again into an empty store (`fresh`) against the kept ones. Each
+ * kind the kept visit holds at the version the fresh one was made at must name the same directories (the same key: the same
+ * page, code and data handed), each holding the same files byte for byte. Each difference, as `<route> <kind> <what>`.
+ */
+export async function auditCompare(fresh: string, kept: string, routes: readonly string[], visitFile: (route: string) => string): Promise<string[]> {
+	const read = (store: string, route: string) => readFile(join(store, 'visits', visitFile(route)), 'utf8').then((t) => JSON.parse(t) as Visit, () => undefined);
+	const out: string[] = [];
+	for (const route of routes) {
+		const now = await read(fresh, route);
+		const was = await read(kept, route);
+		if (!now) {
+			out.push(`${route} - not recorded again`);
+			continue;
+		}
+		for (const [kind, k] of Object.entries(now.kinds)) {
+			const dirs = dirsAt(was?.page === now.page ? was : undefined, kind, k.version);
+			if (!dirs) {
+				out.push(`${route} ${kind} not kept at this version (the page or the code changed: not a reused recording)`);
+				continue;
+			}
+			const a = [...k.dirs].sort().join(' ');
+			const b = [...dirs].sort().join(' ');
+			if (a !== b) {
+				out.push(`${route} ${kind} handed other data: directories ${a} now, ${b} kept`);
+				continue;
+			}
+			for (const d of k.dirs) {
+				const files = async (store: string) => (await readdir(join(store, kind, d), { recursive: true }).catch(() => [] as string[])).sort();
+				const [fa, fb] = [await files(fresh), await files(kept)];
+				if (fa.join('\0') !== fb.join('\0')) out.push(`${route} ${kind} ${d}: files ${fa.join(',')} now, ${fb.join(',')} kept`);
+				else for (const f of fa) if (!(await stat(join(fresh, kind, d, f))).isDirectory() && !(await readFile(join(fresh, kind, d, f))).equals(await readFile(join(kept, kind, d, f)))) out.push(`${route} ${kind} ${d}/${f} differs`);
+			}
+		}
+	}
+	return out;
+}
+
 /** The recording directories the current pages' visits name, at each kind's current version (`<kind>/<key>`): what prune keeps. */
 export function storeKeeps(pages: ReadonlyMap<string, string>, versions: Readonly<Record<string, string>>, visits: readonly Visit[]): Set<string> {
 	const keep = new Set<string>();
@@ -421,7 +473,14 @@ async function main(): Promise<void> {
 		for (const [i, shard] of shards.entries()) await writeFile(join(out, 'shards', `shard-${i + 1}.txt`), `${shard.join('\n')}\n`);
 		await writeFile(join(out, 'record-keys.json'), `${JSON.stringify(Object.fromEntries(ordered), null, 1)}\n`);
 		await writeFile(join(out, 'misses.txt'), misses.length ? `${misses.join('\n')}\n` : '');
-		console.log(JSON.stringify({ matrix: shards.map((_, i) => i + 1), pages: routes.length, hits: hits.length, misses: misses.length, stale: why, keyed, ...(from ? { recordedKeys: taken } : {}), keys: digest([...[...ordered].map(([r, k]) => [r, k] as const), ...Object.entries(versions).map(([kind, v]) => [`recorder ${kind}`, v] as const)]).slice(0, 32) }));
+		// The reuse audit (CLAUDE.md, rule 1): a seeded share of the routes reused whole, recorded again from nothing and compared.
+		const audit = auditPick(hits, process.env.GITHUB_RUN_ID ?? 'local');
+		await writeFile(join(out, 'audit.txt'), audit.length ? `${audit.join('\n')}\n` : '');
+		// About three routes a runner: the audit's wall time is about one route's.
+		const auditShards = deal(audit, Math.ceil(audit.length / 3), await captureCosts(store));
+		await mkdir(join(out, 'audit'), { recursive: true });
+		for (const [i, shard] of auditShards.entries()) await writeFile(join(out, 'audit', `shard-${i + 1}.txt`), `${shard.join('\n')}\n`);
+		console.log(JSON.stringify({ matrix: shards.map((_, i) => i + 1), audit: auditShards.map((_, i) => i + 1), pages: routes.length, hits: hits.length, misses: misses.length, stale: why, keyed, ...(from ? { recordedKeys: taken } : {}), keys: digest([...[...ordered].map(([r, k]) => [r, k] as const), ...Object.entries(versions).map(([kind, v]) => [`recorder ${kind}`, v] as const)]).slice(0, 32) }));
 		return;
 	}
 	if (command === 'prune') {
@@ -454,6 +513,20 @@ async function main(): Promise<void> {
 		for (const [k, v] of Object.entries(values)) receipt[k] = /^\d+(\.\d+)?$/.test(v) ? Number(v) : v;
 		await mkdir(dirname(resolve(file)), { recursive: true });
 		await appendFile(file, `${JSON.stringify(receipt)}\n`);
+		return;
+	}
+	if (command === 'audit-compare') {
+		const [fresh, kept, keysFile, list] = rest;
+		if (!fresh || !kept || !keysFile || !list) throw new Error('usage: pipeline.ts audit-compare <fresh store> <kept store> <record-keys.json> <routes.txt>');
+		const recording = (await import('../src/convert/record-key.ts' as string)) as { visitFile: (route: string) => string };
+		const routes = (await readFile(list, 'utf8')).split('\n').map((s) => s.trim()).filter(Boolean);
+		const differ = await auditCompare(fresh, kept, routes, recording.visitFile);
+		console.log(`reuse audit: ${routes.length} reused routes recorded again from nothing, ${differ.length ? `${differ.length} differences` : 'every recording the same'}`);
+		for (const d of differ) console.log(`  ${d}`);
+		if (differ.length) {
+			console.log(`::error::The reuse audit found recordings that differ from the kept ones under the same key (CLAUDE.md, rule 1): the key misses something these recordings depend on. ${differ.slice(0, 5).join('; ')}`);
+			process.exitCode = 1;
+		}
 		return;
 	}
 	if (command === 'reuse-account') {
