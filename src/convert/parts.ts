@@ -465,9 +465,16 @@ export function useMarkupLibraries(next: Iterable<string>): void {
 	markupLibraries = new Set(next);
 }
 
+// The ports with a markup contract, and every port's bare triggers, as flat lists made once: bindParts asks them of every
+// element a page writes, and building them per element made garbage the size of the page many times over.
+const MARKUP_PORTS = PORTS.filter((p) => p.markup);
+const BARE_TRIGGERS = PORTS.flatMap((port) => (port.bare ?? []).map((b) => ({ module: port.module, library: port.library, export: b.export, part: b.part, locate: b.locate })));
+
 /** The ports an element's own markup places, for a library the source imports. */
 export function markupPorts(el: Element): string[] {
-	return PORTS.filter((p) => p.markup && markupLibraries.has(p.library) && p.markup(el)).map((p) => p.module);
+	const out: string[] = [];
+	for (const p of MARKUP_PORTS) if (markupLibraries.has(p.library) && p.markup!(el)) out.push(p.module);
+	return out;
 }
 
 /** Records the ports an element of the old page needs. Behaviour is bound once on the body, so no element gets attributes. `keyed`: a bare trigger is named only with the key of a layer convert captured. */
@@ -496,11 +503,17 @@ export function bindParts(el: Element, uses: PartUse[] | Set<string>, keyed = fa
 /** A trigger with no data-slot that only one port's parts the source renders fit: that port is used, and the trigger named as the part. */
 function bareBinding(el: Element, uses: PartUse[] | Set<string>): Binding | undefined {
 	if (!resolver?.renders) return undefined;
-	const fits = PORTS.flatMap((port) => (port.bare ?? []).filter((b) => b.locate(el) && resolver!.renders!(port.library, b.export)).map((b) => ({ module: port.module, part: b.part })));
-	if (!fits.length || fits.some((f) => f.module !== fits[0]!.module)) return undefined;
-	if (uses instanceof Set) uses.add(fits[0]!.module);
-	else if (!uses.some((u) => u.part === fits[0]!.module)) uses.push({ part: fits[0]!.module, import: () => '' });
-	return attr(el, PART_MARK) === undefined ? { extra: [`${PART_MARK}=${JSON.stringify(fits[0]!.part)}`] } : undefined;
+	// The first trigger that fits, unless another port's fits too.
+	let fit: (typeof BARE_TRIGGERS)[number] | undefined;
+	for (const b of BARE_TRIGGERS) {
+		if (!b.locate(el) || !resolver.renders(b.library, b.export)) continue;
+		if (!fit) fit = b;
+		else if (b.module !== fit.module) return undefined;
+	}
+	if (!fit) return undefined;
+	if (uses instanceof Set) uses.add(fit.module);
+	else if (!uses.some((u) => u.part === fit.module)) uses.push({ part: fit.module, import: () => '' });
+	return attr(el, PART_MARK) === undefined ? { extra: [`${PART_MARK}=${JSON.stringify(fit.part)}`] } : undefined;
 }
 
 /** The page root's event attributes, one per event a used port listens to, and the document listeners installed when idle. */

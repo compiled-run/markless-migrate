@@ -327,6 +327,19 @@ export function keydown(target: Element, event: KeyboardEvent): boolean {
 		event.preventDefault();
 		return openMenu(trigger, focus);
 	}
+	// useListNavigation listens on the trigger too: with its menu open (a press opened it, and focus came back to the
+	// trigger, which left nothing highlighted), ArrowDown moves the highlight and focus to the first item, ArrowUp to the last.
+	const shown = trigger && !trigger.closest('[role="menubar"]') ? popupFor(trigger) : undefined;
+	if (shown && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+		const list = items(shown);
+		const to = event.key === 'ArrowDown' ? first(list) : last(list);
+		if (!to) return false;
+		event.preventDefault();
+		highlight(shown, to, true);
+		keysMoved = true;
+		watchMoves();
+		return true;
+	}
 	const p = popupOf(target);
 	if (!p || !p.popup.matches('[role="menu"]')) return false;
 	if ((event.key === 'ArrowRight' || event.key === 'ArrowLeft') && p.trigger.closest('[role="menubar"]') && !target.closest(OPENER)) {

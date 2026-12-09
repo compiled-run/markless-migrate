@@ -18,28 +18,28 @@
 			"closure": "qZah82Fc-YOrFNQ9iw2oKj"
 		},
 		"layout_survey": {
-			"version": 12,
-			"closure": "pl9qpsCzKgVh4Lm6CNFhz9"
+			"version": 13,
+			"closure": "W-32koeYzB8XxFXS3S06yw"
 		},
 		"controls": {
-			"version": 8,
-			"closure": "Je-iE3tDwNFxjws1odyjs-"
+			"version": 9,
+			"closure": "ctnp952u7KlOW5fTgBmkCg"
 		},
 		"journeys": {
-			"version": 9,
-			"closure": "Je-iE3tDwNFxjws1odyjs-"
+			"version": 10,
+			"closure": "ctnp952u7KlOW5fTgBmkCg"
 		},
 		"replays": {
-			"version": 9,
-			"closure": "Je-iE3tDwNFxjws1odyjs-"
+			"version": 10,
+			"closure": "ctnp952u7KlOW5fTgBmkCg"
 		},
 		"forced_states": {
 			"version": 5,
 			"closure": "M0i0QfbaqSpPMsq7H0Xz5W"
 		},
 		"shortcuts": {
-			"version": 3,
-			"closure": "FD-z9TgVElD9A6vFBJ3pOJ"
+			"version": 4,
+			"closure": "6gNMbnzFopWSjNpQW_EjRy"
 		},
 		"control_parity": {
 			"version": 4,
@@ -50,12 +50,12 @@
 			"closure": "_mWrCJSorJHZvBSWsBvjy4"
 		},
 		"touch": {
-			"version": 4,
-			"closure": "t74CPZLmG-QP7gLOvrMqbC"
+			"version": 5,
+			"closure": "Dx22VNvX9z10xtcdXauFik"
 		},
 		"menus": {
-			"version": 3,
-			"closure": "-LdZVBu0_pY_4J-uzCYC0n"
+			"version": 4,
+			"closure": "RktSpCJHMMgclCcJAhlxXq"
 		}
 	}
 }
