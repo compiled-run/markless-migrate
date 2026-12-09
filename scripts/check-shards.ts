@@ -763,6 +763,8 @@ async function main(): Promise<void> {
 		for (const [i, shard] of shards.entries()) await writeFile(join(c, `shard-${i + 1}.json`), `${JSON.stringify(shard)}\n`);
 		for (const r of slicedNow) await writeFile(join(c, `shard-${r.shard}.json`), `${JSON.stringify({ routes: [r.route], endpoints: [], redirects: [], unchecked: [] })}\n`);
 		await writeFile(join(c, 'sliced.json'), `${JSON.stringify(slicedNow)}\n`);
+		// The pages this run checks (its shards' and its sliced routes), which each engine's own passes are dealt from: a first-wave-only run's are its leads alone.
+		await writeFile(join(c, 'pages.json'), `${JSON.stringify({ routes: [...shards.flatMap((s) => s.routes), ...slicedNow.map((r) => r.route)], endpoints: [], redirects: [], unchecked: [] })}\n`);
 		await writeFile(join(c, 'waves.json'), `${JSON.stringify(waves)}\n`);
 		console.log(JSON.stringify(shards.map((_, i) => i + 1)));
 		return;

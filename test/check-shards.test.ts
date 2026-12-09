@@ -344,6 +344,25 @@ test('a shard the slicing leaves with no routes is not dealt: every route sliced
 	assert.deepEqual(matrix(2), [], 'both routes sliced: no plain shard');
 });
 
+test("the pages a run deals are written beside its shards, so each engine's own passes check those and no more: a first-wave-only run's are its leads alone", async () => {
+	const { execFileSync } = await import('node:child_process');
+	const dir = await mkdtemp(join(tmpdir(), 'split-pages-'));
+	const routes = ['/docs/a', '/docs/b', '/docs/c', '/blog/x', '/blog/y', '/about', '/long'];
+	await writeFile(join(dir, 'targets.json'), JSON.stringify({ routes, endpoints: ['/api/x'], redirects: ['/old/'] }));
+	await writeFile(join(dir, 'groups.json'), JSON.stringify({ groups: [{ representative: '/docs/a', members: ['/docs/a', '/docs/b', '/docs/c'] }, { representative: '/blog/x', members: ['/blog/x', '/blog/y'] }] }));
+	await writeFile(join(dir, 'earlier.json'), JSON.stringify({ routes: [...routes.filter((r) => r !== '/long').map((route) => ({ route, ok: true, timing: { ms: 60_000 } })), { route: '/long', ok: true, timing: { ms: 9_000_000 } }] }));
+	const pages = async (out: string, ...extra: string[]) => {
+		execFileSync(process.execPath, ['scripts/check-shards.ts', 'split', join(dir, 'targets.json'), '2', join(dir, out), join(dir, 'earlier.json'), '--slice-over', '7200', '--groups', join(dir, 'groups.json'), '--first-wave', '2400', '--first-shards', '3', ...extra], { stdio: 'ignore' });
+		return (JSON.parse(await readFile(join(dir, out, 'pages.json'), 'utf8')) as { routes: string[]; endpoints: string[]; redirects: string[] });
+	};
+	const whole = await pages('whole');
+	assert.deepEqual([...whole.routes].sort(), [...routes].sort(), 'every route, the sliced one too');
+	assert.deepEqual([whole.endpoints, whole.redirects], [[], []], 'endpoints and redirects have no behaviour pass');
+	const first = await pages('first', '--only-first');
+	assert.deepEqual([...first.routes].sort(), ['/about', '/blog/x', '/docs/a'], 'the first wave alone: no later route, and no sliced route');
+	await rm(dir, { recursive: true, force: true });
+});
+
 test("an engine's own pass folds into its route as the inline engines did: its rows named, one Chromium reports word for word left out, the engine's rows of an earlier result replaced, and a pass that did not finish adds nothing and says why", async () => {
 	const { foldEngine } = await import('../src/check/engines.ts');
 	const dims = { behaviour: 'pass' } as never;
