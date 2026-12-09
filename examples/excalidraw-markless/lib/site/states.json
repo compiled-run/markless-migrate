@@ -2147,5 +2147,80 @@
 				"at": 0.5
 			}
 		]
+	},
+	{
+		"name": "stroke-hex-invalid",
+		"routes": "^/$",
+		"after": {
+			"role": "button",
+			"name": "Rectangle",
+			"nth": 0
+		},
+		"open": {
+			"role": "button",
+			"name": "Stroke",
+			"nth": 0
+		},
+		"steps": [
+			{
+				"action": "fill",
+				"target": {
+					"role": "textbox",
+					"name": "Stroke",
+					"nth": 0
+				},
+				"value": "x"
+			}
+		]
+	},
+	{
+		"name": "background-hex-invalid",
+		"routes": "^/$",
+		"after": {
+			"role": "button",
+			"name": "Rectangle",
+			"nth": 0
+		},
+		"open": {
+			"role": "button",
+			"name": "Background",
+			"nth": 0
+		},
+		"steps": [
+			{
+				"action": "fill",
+				"target": {
+					"role": "textbox",
+					"name": "Background",
+					"nth": 0
+				},
+				"value": "x"
+			}
+		]
+	},
+	{
+		"name": "stickynote-text-hex-invalid",
+		"routes": "^/$",
+		"after": {
+			"role": "button",
+			"name": "Sticky note",
+			"nth": 0
+		},
+		"open": {
+			"role": "button",
+			"name": "Text color",
+			"nth": 0
+		},
+		"steps": [
+			{
+				"action": "fill",
+				"target": {
+					"role": "textbox",
+					"name": "Text color",
+					"nth": 0
+				},
+				"value": "x"
+			}
+		]
 	}
 ]

@@ -3,7 +3,7 @@
 import { bucketFillColor } from './bucket-fill.ts';
 import { closeLayer, layerOf, top } from '../layer.ts';
 import { runAction, type Action } from './menus.ts';
-import { isLive, showDeclared, type AppState, type Editor, type El, type Engine } from './state.ts';
+import { afterDeclared, isLive, showDeclared, type AppState, type Editor, type El, type Engine } from './state.ts';
 
 const PANEL = '.selected-shape-actions';
 const PICK = '[data-testid^="color-top-pick-"]';
@@ -513,8 +513,24 @@ export function popoverInput(ed: Editor, target: Element): boolean {
 	if (target.value !== value.replace(/^#/, '')) target.value = value.replace(/^#/, '');
 	target.setAttribute('aria-invalid', String(invalid));
 	target.closest('.color-picker__input-label')?.classList.toggle('has-error', invalid);
+	// ColorInput's error message (role="alert") under the input: markup of a declared state per popover; the message is the one changeColor sets.
+	const names = INVALID_STATES[color.property];
+	for (const name of names) showDeclared(ed, name, invalid);
+	if (invalid) {
+		const message = ed.e.t(/^#?[0-9a-f]+$/.test(value) ? 'colorPicker.invalidHexLength' : 'colorPicker.invalidColor');
+		afterDeclared(ed, new Set(names), () => {
+			const alert = target.closest('.color-picker__input-label')?.parentElement?.querySelector('.color-picker__error-message');
+			if (alert && alert.textContent !== message) alert.textContent = message;
+		});
+	}
 	return true;
 }
+
+/** The declared states that show ColorInput's error message in each panel colour popover (lib/site/states.json). */
+const INVALID_STATES: Readonly<Record<'strokeColor' | 'backgroundColor', readonly string[]>> = {
+	strokeColor: ['stroke-hex-invalid', 'stickynote-text-hex-invalid'],
+	backgroundColor: ['background-hex-invalid'],
+};
 
 /**
  * A press on a panel popover's trigger while it is open closes it, as Radix Popover's trigger toggles it (the popover part finds the open
@@ -553,6 +569,8 @@ export function focusPicker(ed: Editor, trigger: Element): void {
 		return;
 	}
 	if (!color || !key) return;
+	// ColorInput mounts again with each opening, with no error message.
+	for (const name of INVALID_STATES[color.property]) showDeclared(ed, name, false);
 	const layer = [...document.querySelectorAll<HTMLElement>(`[data-mm-layer="${CSS.escape(key)}"]`)].find((el) => !el.hidden);
 	const current = currentColor(ed, color.property);
 	const { palette } = ed.e.resolveColorTarget(ed.state, ed.scene.getElementsIncludingDeleted(), color.property);
