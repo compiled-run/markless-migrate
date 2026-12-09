@@ -48,9 +48,10 @@ jobs:
           fi
           exit "$status"
 
-  # One production a job: a production of the canary's routes takes 25 to 28 minutes on a runner (runs 47727362100 and
-  # 47815768283), so the four never fit one job's 60 minutes one after another. Two runs a side: what differs between a
-  # side's own runs is named as nondeterministic, never taken for a change.
+  # One shard of one production a job (src/data/original/canary.ts CANARY_JOBS): a whole production of the canary's routes took
+  # 55 to 57 minutes on a runner, against the job's 60, so each production is dealt over shards of its routes, each shard
+  # surveying the whole site's layout first as a production does. Two runs a side: what differs between a side's own runs is
+  # named as nondeterministic, never taken for a change.
   canary:
     needs: lock
     if: needs.lock.outputs.canary == 'true'
@@ -66,26 +67,28 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: Produce at ${{ matrix.side }}, run ${{ matrix.run }}
+      - name: Produce at ${{ matrix.side }}, run ${{ matrix.run }}, shard ${{ matrix.shard }} of ${{ matrix.shards }}
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           SIDE: ${{ matrix.side }}
           RUN: ${{ matrix.run }}
+          SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
+          OUT: canary-${{ matrix.side }}-${{ matrix.run }}-${{ matrix.shard }}
         run: |
           set -euo pipefail
-          out="$RUNNER_TEMP/canary-$SIDE-$RUN"
+          out="$RUNNER_TEMP/$OUT"
           if [ "$SIDE" = base ]; then
             git worktree add "$RUNNER_TEMP/base" "$BASE"
             (cd "$RUNNER_TEMP/base" && pnpm install --frozen-lockfile)
             cp scripts/datasets-canary.ts "$RUNNER_TEMP/base/scripts/"
-            (cd "$RUNNER_TEMP/base" && node scripts/datasets-canary.ts produce "$out")
+            (cd "$RUNNER_TEMP/base" && node scripts/datasets-canary.ts produce "$out" --shard "$SHARD")
           else
-            node scripts/datasets-canary.ts produce "$out"
+            node scripts/datasets-canary.ts produce "$out" --shard "$SHARD"
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: canary-${{ matrix.side }}-${{ matrix.run }}
-          path: ${{ runner.temp }}/canary-${{ matrix.side }}-${{ matrix.run }}
+          name: canary-${{ matrix.side }}-${{ matrix.run }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/canary-${{ matrix.side }}-${{ matrix.run }}-${{ matrix.shard }}
           include-hidden-files: true
           retention-days: 7
 
