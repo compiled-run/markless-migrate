@@ -9,8 +9,17 @@ import { visitorHeaders, visitorKey, type Visitor } from './capture-env.ts';
 import { INDEX, recordingFacts, STORE, type RecordingFacts } from './record-facts.ts';
 import { ClosureProject, SpanIndex, type Span } from './record-reads.ts';
 
-/** The store's format: a store written in another is emptied of its recordings once, never read. */
+/**
+ * The store's layout (its folders and visits): a store written in another is emptied of its recordings once, never read. Not
+ * part of any kind's version: a recording's format is its recorders' code, which each kind's version already holds, so a
+ * change of layout must not make every kind's recordings stale (CLAUDE.md, rule 1); bump it only with a layout change that
+ * old stores cannot be read in.
+ */
 export const RECORDING_VERSION = 5;
+/** What every kind's version starts with: frozen at the layout the versions were first made in, so no layout bump changes one. */
+const VERSION_FORMAT = '5';
+/** How many versions of a kind each route's visit remembers: recordings of a version another branch or a revert still runs are kept. */
+export const KEPT_VERSIONS = 4;
 
 // Next.js streams the head: the same page can come with its meta tags in another order.
 const HEAD = /<head\b[^>]*>([\s\S]*?)<\/head>/i;
@@ -123,7 +132,7 @@ export async function recordingVersions(app?: string, facts: RecordingFacts = re
 			const bytes = typeof value === 'string' ? Buffer.from(value) : value;
 			hash.update(`${name}\0${bytes.length}\0`).update(bytes);
 		};
-		part('format', String(RECORDING_VERSION));
+		part('format', VERSION_FORMAT);
 		part('kind', kind);
 		for (const [name, value] of closure.parts) part(name, value);
 		for (const st of k.statements) part('orchestration', facts.source.slice(st.start, st.end));
@@ -203,12 +212,32 @@ export const FORMAT = 'format.json';
 export const VISITS = 'visits';
 export const visitFile = (route: string) => `${createHash('sha256').update(route).digest('hex').slice(0, 16)}.json`;
 
-/** A route's last recording: the page key, and per kind the version and the directories its recordings went into. */
+/** One version of a kind's recordings of a route: the recorder version and the directories they went into. */
+export interface KindEntry {
+	readonly version: string;
+	readonly dirs: readonly string[];
+}
+
+/**
+ * A route's recordings: the page key, per kind the version its last recording was made at and its directories, and per kind
+ * the versions recorded before (`earlier`, newest first, up to KEPT_VERSIONS with the one in `kinds`), whose recordings stay
+ * in the store for code that still runs them (another branch, a revert).
+ */
 export interface Visit {
 	readonly route: string;
 	readonly page: string;
-	readonly kinds: Readonly<Record<string, { readonly version: string; readonly dirs: readonly string[] }>>;
+	readonly kinds: Readonly<Record<string, KindEntry>>;
+	readonly earlier?: Readonly<Record<string, readonly KindEntry[]>>;
 }
+
+/** Every version a visit holds of a kind, the one in `kinds` first. */
+export const kindEntries = (visit: Visit | undefined, kind: string): KindEntry[] => {
+	const latest = visit?.kinds[kind];
+	return [...(latest ? [latest] : []), ...(visit?.earlier?.[kind] ?? [])];
+};
+
+/** The directories a visit holds of a kind at `version`, or undefined when it holds none at that version. */
+export const dirsAt = (visit: Visit | undefined, kind: string, version: string | undefined): readonly string[] | undefined => (version === undefined ? undefined : kindEntries(visit, kind).find((e) => e.version === version)?.dirs);
 
 /** Folders of the store that hold no recording: kept when a store of another format is emptied. */
 const NOT_RECORDINGS = new Set(['costs', 'prerender']);
@@ -285,19 +314,31 @@ export class RecordDirs {
 		};
 	}
 
-	/** Writes each route's visit: the directories each kind recorded this run used, and from its last visit of the same page the kinds this run did not record, at their current version. */
+	/** Writes each route's visit: the directories each kind recorded this run used, and from its last visit of the same page every version of each kind it held, up to KEPT_VERSIONS a kind. */
 	async save(): Promise<void> {
 		await mkdir(join(this.root, VISITS), { recursive: true });
 		for (const [route, { page, kinds }] of this.visits) {
 			const file = join(this.root, VISITS, visitFile(route));
 			const last = await readFile(file, 'utf8').then((t) => JSON.parse(t) as Visit, () => undefined);
-			const merged: Record<string, { version: string; dirs: string[] }> = {};
-			if (last?.page === page) for (const [kind, v] of Object.entries(last.kinds)) if (this.versions[kind] === v.version) merged[kind] = { version: v.version, dirs: [...v.dirs] };
+			const same = last?.page === page ? last : undefined;
+			// In `kinds`: each kind this run recorded, and each it did not that the last visit holds at its current version.
+			const merged: Record<string, KindEntry> = {};
+			for (const kind of Object.keys(same?.kinds ?? {})) {
+				const dirs = dirsAt(same, kind, this.versions[kind]);
+				if (dirs) merged[kind] = { version: this.versions[kind]!, dirs: [...dirs] };
+			}
 			for (const [kind, dirs] of kinds) {
 				const version = this.versions[kind];
 				if (version !== undefined) merged[kind] = { version, dirs: [...dirs].sort() };
 			}
-			const visit: Visit = { route, page, kinds: Object.fromEntries(Object.entries(merged).sort(([a], [b]) => (a < b ? -1 : 1))) };
+			// Beside them, every other version the last visit held of each kind, newest first.
+			const earlier: Record<string, KindEntry[]> = {};
+			for (const kind of new Set([...Object.keys(same?.kinds ?? {}), ...Object.keys(same?.earlier ?? {})])) {
+				const rest = kindEntries(same, kind).filter((e) => e.version !== merged[kind]?.version).slice(0, merged[kind] ? KEPT_VERSIONS - 1 : KEPT_VERSIONS);
+				if (rest.length) earlier[kind] = rest;
+			}
+			const sorted = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
+			const visit: Visit = { route, page, kinds: sorted(merged), ...(Object.keys(earlier).length ? { earlier: sorted(earlier) } : {}) };
 			await writeFile(file, JSON.stringify(visit));
 		}
 	}

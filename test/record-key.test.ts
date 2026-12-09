@@ -1,6 +1,7 @@
 // Each kind of a route's recordings is kept under a key of its old page, the code that records that kind (read from the
 // module graph), and the data its recorder is handed: an edit records again exactly the kinds whose code it is in.
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -11,7 +12,7 @@ import { resolveSpecifier, ROOT } from '../src/code-closure.ts';
 import { declarationClosure, type ParsedFiles } from '../src/declaration-closure.ts';
 import { HANDLES, INDEX, recordingFacts, STORE } from '../src/convert/record-facts.ts';
 import { visitorHeaders, visitorKey } from '../src/convert/capture-env.ts';
-import { FORMAT, givenDigest, oldPageSource, OPTIONS_READ, pageKey, pageStatus, readVisits, RECORDING_VERSION, recordDirKey, RecordDirs, recordingVersions, UNKEYED_INPUTS, VISITS, type KindVersion } from '../src/convert/record-key.ts';
+import { dirsAt, FORMAT, givenDigest, KEPT_VERSIONS, kindEntries, oldPageSource, OPTIONS_READ, pageKey, pageStatus, readVisits, RECORDING_VERSION, recordDirKey, RecordDirs, recordingVersions, UNKEYED_INPUTS, VISITS, type KindVersion } from '../src/convert/record-key.ts';
 
 // Every version below is read for one old site; without one, nothing is ever read back (its own test).
 process.env.MIGRATE_ORIGINAL_ID = 'test-original';
@@ -160,6 +161,43 @@ test("a route's visit names the directories each kind used; a kind not recorded 
 		await third.save();
 		assert.deepEqual(Object.keys((await readVisits(root))[0]?.kinds ?? {}), ['captures'], 'a changed page keeps nothing of its last visit');
 		assert.equal((await readdir(join(root, VISITS))).length, 1);
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
+test("a visit remembers each kind's earlier versions, up to KEPT_VERSIONS, so code that runs one of them again (another branch, a revert) finds its recordings", async () => {
+	const root = await mkdtemp(join(tmpdir(), 'record-dirs-'));
+	const run = async (versions: Record<string, string>, kinds: readonly string[]) => {
+		const dirs = await RecordDirs.open(root, versions);
+		for (const kind of kinds) await (await dirs.stage('/a', 'page', kind, [])).commit();
+		await dirs.save();
+		return (await readVisits(root))[0]!;
+	};
+	const dir = (versions: Record<string, string>, kind: string) => recordDirKey(versions, kind, 'page', []);
+	try {
+		const main = { captures: 'c1', toggles: 't1' };
+		await run(main, ['captures', 'toggles']);
+		// A branch whose captures recorder differs.
+		const branch = { captures: 'c2', toggles: 't1' };
+		const afterBranch = await run(branch, ['captures']);
+		assert.deepEqual(afterBranch.kinds, { captures: { version: 'c2', dirs: [dir(branch, 'captures')] }, toggles: { version: 't1', dirs: [dir(main, 'toggles')] } });
+		assert.deepEqual(afterBranch.earlier, { captures: [{ version: 'c1', dirs: [dir(main, 'captures')] }] });
+		assert.deepEqual(dirsAt(afterBranch, 'captures', 'c1'), [dir(main, 'captures')], "main's recording is still named");
+		// Main again: its recording is still in the store, under the same key, so the recorder reads it back; the branch's is remembered.
+		assert.ok(existsSync(join(root, 'captures', dir(main, 'captures'))));
+		const back = await run(main, ['captures']);
+		assert.deepEqual(back.kinds.captures, { version: 'c1', dirs: [dir(main, 'captures')] });
+		assert.deepEqual(back.earlier, { captures: [{ version: 'c2', dirs: [dir(branch, 'captures')] }] });
+		// A kind the code no longer records for the route is remembered, not named as recorded.
+		const without = await run({ captures: 'c1', toggles: 't9' }, ['captures']);
+		assert.deepEqual(Object.keys(without.kinds), ['captures']);
+		assert.deepEqual(without.earlier?.toggles, [{ version: 't1', dirs: [dir(main, 'toggles')] }]);
+		// No more than KEPT_VERSIONS versions of a kind in all.
+		for (let i = 3; i < 3 + KEPT_VERSIONS + 2; i++) await run({ captures: `c${i}`, toggles: 't1' }, ['captures']);
+		const last = (await readVisits(root))[0]!;
+		assert.equal(kindEntries(last, 'captures').length, KEPT_VERSIONS);
+		assert.deepEqual(kindEntries(last, 'captures').map((e) => e.version), Array.from({ length: KEPT_VERSIONS }, (_, i) => `c${2 + KEPT_VERSIONS + 2 - i}`));
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}

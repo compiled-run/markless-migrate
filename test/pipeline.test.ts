@@ -105,18 +105,32 @@ test('a page is recorded already when its last visit was of the page it is now a
 	assert.deepEqual(await recordHits(pages, store, versions, []), { hits: [], misses: [...pages.keys()] }, 'a store with no visits (another format, or none) holds nothing');
 });
 
-test("pruning keeps what the current pages' visits name at each kind's current version, and drops every other recording and visit", async () => {
+test("pruning keeps every version the current pages' visits remember, another branch's or a revert's too, and drops every other recording and visit", async () => {
 	const store = await tree({ [`captures/${KEY_A}/p.json`]: '', [`captures/${KEY_B}/p.json`]: '', [`toggles/${KEY_C}/p.json`]: '', [`toggles/${KEY_D}/p.json`]: '', 'captures/flat.json': '', 'visits/a.json': '{}', 'visits/gone.json': '{}', 'costs/x.json': '{}' });
 	const versions = { captures: 'c1', toggles: 't2' };
 	const pages = new Map([['/a', 'page-a']]);
+	// /a's toggles were last recorded at t1 by code other than this run's (t2): kept for that code. /gone is no longer converted.
 	const visits = [visit('/a', 'page-a', { captures: ['c1', [KEY_A]], toggles: ['t1', [KEY_C]] }), visit('/gone', 'page-g', { captures: ['c1', [KEY_B]] })];
 	const keep = storeKeeps(pages, versions, visits);
-	assert.deepEqual([...keep], [`captures/${KEY_A}`], 'a kind recorded at an old version, and a route no longer converted, keep nothing');
-	assert.deepEqual(await pruneStore(store, Object.keys(versions), keep, pages, (route) => (route === '/a' ? 'a.json' : 'x.json')), { kept: 1, dropped: 4 });
+	assert.deepEqual([...keep].sort(), [`captures/${KEY_A}`, `toggles/${KEY_C}`], 'a kind at another version is kept; a route no longer converted keeps nothing');
+	assert.deepEqual(await pruneStore(store, Object.keys(versions), keep, pages, (route) => (route === '/a' ? 'a.json' : 'x.json')), { kept: 2, dropped: 3 });
 	assert.deepEqual(await readdir(join(store, 'captures')), [KEY_A]);
-	assert.deepEqual(await readdir(join(store, 'toggles')), []);
+	assert.deepEqual(await readdir(join(store, 'toggles')), [KEY_C]);
 	assert.deepEqual(await readdir(join(store, 'visits')), ['a.json']);
 	assert.deepEqual(await readdir(join(store, 'costs')), ['x.json'], 'what is not a recording stays');
+	// Earlier versions a visit remembers are kept too.
+	const remembered = [{ ...visit('/a', 'page-a', { captures: ['c2', [KEY_B]] }), earlier: { captures: [{ version: 'c1', dirs: [KEY_A] }], toggles: [{ version: 't1', dirs: [KEY_D] }] } }];
+	assert.deepEqual([...storeKeeps(pages, versions, remembered)].sort(), [`captures/${KEY_A}`, `captures/${KEY_B}`, `toggles/${KEY_D}`]);
+});
+
+test("a page is held at a kind's current version whether its visit's last recording or an earlier one holds it: a run after another branch's records nothing again", async () => {
+	const store = await tree({ [`captures/${KEY_A}/p.json`]: '', [`captures/${KEY_B}/p.json`]: '' });
+	const pages = new Map([['/a', 'page-a']]);
+	// Main recorded captures at c1 (KEY_A); a branch then recorded them at c2 (KEY_B) and its visit remembers c1.
+	const afterBranch = [{ ...visit('/a', 'page-a', { captures: ['c2', [KEY_B]] }), earlier: { captures: [{ version: 'c1', dirs: [KEY_A] }] } }];
+	assert.deepEqual(await recordHits(pages, store, { captures: 'c1' }, afterBranch), { hits: ['/a'], misses: [] }, "main's code finds its own recording");
+	assert.deepEqual(await recordHits(pages, store, { captures: 'c2' }, afterBranch), { hits: ['/a'], misses: [] });
+	assert.deepEqual(await recordHits(pages, store, { captures: 'c3' }, afterBranch), { hits: [], misses: ['/a'] }, 'a version no visit remembers is recorded');
 });
 
 test('pages are dealt into at most n shards, none empty, and none at all when every page is held', () => {

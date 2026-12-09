@@ -119,7 +119,12 @@ export async function refreshParts(app: string, partsDir: string, list: readonly
 	return changed;
 }
 
-type Visit = { readonly route: string; readonly page: string; readonly kinds: Readonly<Record<string, { readonly version: string; readonly dirs: readonly string[] }>> };
+type KindEntry = { readonly version: string; readonly dirs: readonly string[] };
+/** A route's visit (src/convert/record-key.ts Visit): per kind its last version, and the versions recorded before it. */
+type Visit = { readonly route: string; readonly page: string; readonly kinds: Readonly<Record<string, KindEntry>>; readonly earlier?: Readonly<Record<string, readonly KindEntry[]>> };
+const entriesOf = (visit: Visit | undefined, kind: string): KindEntry[] => [...(visit?.kinds[kind] ? [visit.kinds[kind]] : []), ...(visit?.earlier?.[kind] ?? [])];
+/** The directories a visit holds of a kind at `version` (record-key.ts dirsAt). */
+const dirsAt = (visit: Visit | undefined, kind: string, version: string | undefined): readonly string[] | undefined => (version === undefined ? undefined : entriesOf(visit, kind).find((e) => e.version === version)?.dirs);
 
 /**
  * A page is in the store when it was last recorded from the page it is now, and every kind it was recorded for is there
@@ -133,7 +138,8 @@ export async function recordHits(pages: ReadonlyMap<string, string>, store: stri
 	for (const [route, page] of pages) {
 		const visit = last.get(route);
 		const kinds = Object.entries(visit?.kinds ?? {});
-		const held = !page.startsWith('unreachable-') && visit?.page === page && kinds.length > 0 && kinds.every(([kind, v]) => versions[kind] === v.version && v.dirs.every((d) => existsSync(join(store, kind, d))));
+		// A kind is held at its current version, whether the visit's last recording of it or an earlier one (another branch's code ran since).
+		const held = !page.startsWith('unreachable-') && visit?.page === page && kinds.length > 0 && kinds.every(([kind]) => dirsAt(visit, kind, versions[kind])?.every((d) => existsSync(join(store, kind, d))));
 		(held ? hits : misses).push(route);
 	}
 	return { hits, misses };
@@ -186,8 +192,9 @@ export function reuseAccount(input: { readonly pages: ReadonlyMap<string, string
 				continue;
 			}
 			all = false;
-			const last = was?.kinds[kind];
-			const why: Redone = held ? 'rewritten' : !was || !last ? 'new' : was.page !== page ? 'page' : last.version !== input.versions[kind] ? 'code' : last.dirs.every((d) => input.beforeDirs.has(`${kind}/${d}`)) ? 'given' : 'lost';
+			const known = entriesOf(was, kind).length > 0;
+			const at = was?.page === page ? dirsAt(was, kind, input.versions[kind]) : undefined;
+			const why: Redone = held ? 'rewritten' : !was || !known ? 'new' : was.page !== page ? 'page' : !at ? 'code' : at.every((d) => input.beforeDirs.has(`${kind}/${d}`)) ? 'given' : 'lost';
 			tally.redone[why] = (tally.redone[why] ?? 0) + 1;
 			if (DEFECTS.has(why)) defects.push(`${route} ${kind} ${why}`);
 		}
@@ -210,7 +217,8 @@ export function accountLines(account: ReuseAccount): string[] {
 /** The recording directories the current pages' visits name, at each kind's current version (`<kind>/<key>`): what prune keeps. */
 export function storeKeeps(pages: ReadonlyMap<string, string>, versions: Readonly<Record<string, string>>, visits: readonly Visit[]): Set<string> {
 	const keep = new Set<string>();
-	for (const v of visits) if (pages.get(v.route) === v.page) for (const [kind, k] of Object.entries(v.kinds)) if (versions[kind] === k.version) for (const d of k.dirs) keep.add(`${kind}/${d}`);
+	// Every version a current page's visit remembers (up to KEPT_VERSIONS a kind), not only this code's: another branch's or a revert's recordings stay.
+	for (const v of visits) if (pages.get(v.route) === v.page) for (const kind of new Set([...Object.keys(v.kinds), ...Object.keys(v.earlier ?? {})])) for (const e of entriesOf(v, kind)) for (const d of e.dirs) keep.add(`${kind}/${d}`);
 	return keep;
 }
 
@@ -405,7 +413,7 @@ async function main(): Promise<void> {
 		const why: Record<string, number> = {};
 		for (const route of misses) {
 			const v = last.get(route);
-			const stale = v && v.page === ordered.get(route) ? Object.entries(v.kinds).filter(([kind, k]) => versions[kind] !== k.version || !k.dirs.every((d) => existsSync(join(store, kind, d)))).map(([kind]) => kind) : ['page'];
+			const stale = v && v.page === ordered.get(route) ? Object.keys(v.kinds).filter((kind) => !dirsAt(v, kind, versions[kind])?.every((d) => existsSync(join(store, kind, d)))) : ['page'];
 			for (const kind of stale) why[kind] = (why[kind] ?? 0) + 1;
 		}
 		const shards = deal(misses, Number(n), await captureCosts(store));
