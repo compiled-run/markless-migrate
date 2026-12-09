@@ -264,7 +264,11 @@ const pointerUpdates = new WeakMap<Editor, () => void>();
 function savePointer(ed: Editor, event: PointerEvent): void {
 	if (ed.panning || !event.clientX || !event.clientY) return;
 	let update = pointerUpdates.get(ed);
-	if (!update) pointerUpdates.set(ed, (update = ed.e.throttle(() => {}, CURSOR_SYNC_TIMEOUT)));
+	if (!update) {
+		const throttled: () => void = ed.e.throttle(() => {}, CURSOR_SYNC_TIMEOUT);
+		pointerUpdates.set(ed, throttled);
+		update = throttled;
+	}
 	update();
 }
 
