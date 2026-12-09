@@ -2752,7 +2752,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		templatePorts.plan('toggle');
 	}
 	let declaredCount = 0;
-	for (const [route, p] of prepared) declaredCount += declaredStates.add(route, p.root, declaredRead.get(route) ?? [], viewportLocator(p), emitHtml, (el) => mergeBindings(checkables.bind(el), switchPlan.bind(el)), (html, viewport) => emitInserted(route, viewport)(html), [...(insideChanges.get(route)?.values() ?? [])].map((c) => ({ ...c.dependent.inside!.holder, viewport: declaredRead.get(route)?.find((s) => s.name === c.state)?.viewport })), (el, before, html, when) => checkables.join(el, before, html, when));
+	for (const [route, p] of prepared) declaredCount += declaredStates.add(route, p.root, declaredRead.get(route) ?? [], viewportLocator(p), emitHtml, (el) => mergeBindings(checkables.bind(el), switchPlan.bind(el)), (html, viewport) => emitInserted(route, viewport)(html), [...(insideChanges.get(route)?.values() ?? [])].flatMap((c) => (c.dependent.inside ? [c] : [])).map((c) => ({ ...c.dependent.inside!.holder, viewport: declaredRead.get(route)?.find((s) => s.name === c.state)?.viewport })), (el, before, html, when) => checkables.join(el, before, html, when));
 	for (const line of declaredStates.notes) log(`  ${line}`);
 	for (const at of insertedLayers.keys()) if (!insertedLayersUsed.has(at)) log(`  ${at.split('\0')[0]}: a layer that mounted beside its control inside inserted markup (${at.split('\0')[1]}) is not where that markup is written`);
 	for (const [route, p] of prepared) {
@@ -3046,7 +3046,30 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		// A copy control's text rides in the page's HTML as the old page's props did (an attribute: template content must be literal).
 		const copied = Object.entries(p.clipboard).map(([key, text]) => `<template data-mm-clipboard=${lit(key)} data-mm-text={${lit(text)}}${p.copyLabels[key] !== undefined ? ` data-mm-label=${lit(p.copyLabels[key]!)}` : ''}${p.copyFrom[key] !== undefined ? ` data-mm-from=${lit(p.copyFrom[key]!)}` : ''}></template>`).join('') + Object.entries(p.downloads).map(([key, file]) => { const { name, type, text } = JSON.parse(file) as { name: string; type: string; text: string }; return `<template data-mm-download=${lit(key)} data-mm-name=${lit(name)} data-mm-type=${lit(type)} data-mm-text={${lit(text)}}></template>`; }).join('');
 		// What a declared state added at the end of the old body, shown while the state holds.
-		for (const l of declaredStates.layersOf(route)) after.push({ markup: `@if (${l.when}) { <>${emitChildren(parseFragment(l.html) as unknown as Element, { declarations, bind: (x) => mergeBindings(mergeBindings(bindParts(x, usedPorts), lists.within(route)(x)), valueBinding(x)), dropped: noteDropped })}</> }` });
+		// A state found continuing from it changes what it holds by attribute (data-mm-inside), as inside markup inserted in place.
+		const layerKids = new Map<Element, Binding>();
+		const emitLayer = (html: string, top?: Binding): string => {
+			const fragment = parseFragment(html) as unknown as Element;
+			const tops = new Set(elementChildren(fragment));
+			return emitChildren(fragment, {
+				declarations,
+				bind: (x) => {
+					const own = mergeBindings(mergeBindings(mergeBindings(bindParts(x, usedPorts), lists.within(route)(x)), valueBinding(x)), tops.has(x) ? top : undefined);
+					const kid = layerKids.get(x);
+					const id = insideChange(x);
+					if (id === undefined) return kid ? mergeBindings(own, kid) : own;
+					const change = insideChanges.get(route)?.get(id);
+					const v = change && declaredStates.names(route, declaredRead.get(route) ?? []).get(change.state);
+					if (!change || !v) return mergeBindings(mergeBindings(own, kid), { omit: ['data-mm-inside'] });
+					const inside = insideBinding(x, change.dependent, v, emitLayer);
+					if (inside.refused) log(`  ${route}: "${change.state}" changes ${inside.refused} of a <${x.tagName}> inside what a state added at the end of the body, which is not written`);
+					for (const [k, bound] of inside.kids) layerKids.set(k, mergeBindings(layerKids.get(k), bound)!);
+					return mergeBindings(mergeBindings(own, kid), inside.binding);
+				},
+				dropped: noteDropped,
+			});
+		};
+		for (const l of declaredStates.layersOf(route)) after.push({ markup: `@if (${l.when}) { <>${emitLayer(l.html)}</> }` });
 		after.push(...pageLayers.map((n) => ({ markup: `<${n} />`, layer: n })), ...(stateLayers.get(route) ?? []).map((l) => ({ markup: l.again!(declarations, (x) => reactState.bind(x)) })), ...p.siteLayers.map((c) => ({ markup: `<${layersName(c)} />` })), { markup: copied });
 		const list = byFile.get(file) ?? [];
 		list.push({ route, search: url.search, markup: pageMarkup(rootMarkup, leading, after), root: rootMarkup, ...(plannedRoot !== undefined ? { planned: plannedRoot } : {}), leading, after, parts, declarations, layers: pageLayers });

@@ -323,6 +323,18 @@ as loaded. What it changes inside the markup that state inserted (a Fill row a s
 markup, bound to its own `state(false)`, which a part sets by `mmstate` with its name as for any declared state. A declared
 state continues from one that continues from none, declared on the same routes.
 
+A state whose steps start with all of another declared state's steps (a dialog's "Start session" after the click that opens
+it, a sidebar's second tab after the click that opens the sidebar) is found continuing from that state without an `after`,
+when both declare no `after`, `open`, `variants` or right click, on the same routes, viewport and `without`; of several
+such states, the one with the most steps that extends no other itself. Convert replays the first state's steps, then the
+rest, and keeps the continuing capture only when every element the first state inserted (in place, or at the end of the
+body) is still the same element mounted, and what the rest changes outside that markup is no element the first state
+changes. What the rest changes inside it is written there as for `after`, also inside a dialog the first state added at
+the end of the body, and the first state's markup is shown while either state is on (`@if (ds0 || ds1)`). So the dialog or
+sidebar stays mounted as the page goes from one state to the other, as on the old page: a part turns the later state on
+before it turns the earlier one off, or leaves the earlier one on. Otherwise (a menu item that closes the menu and opens
+a dialog) the state is captured on its own, as declared. The continuing capture costs one more page load where it is not kept.
+
 A declared state can also start with a popover open: `open` names the control that opens it, inside what `after` inserted
 or on the page as loaded. Convert reaches `after`, clicks `open`, and compares the state with the popover open, so what the
 steps change inside the popover (a colour picker's row of shades, shown once a palette colour is chosen) is written in
