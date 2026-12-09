@@ -6,22 +6,13 @@
 [data-mm-layer][hidden], [data-mm-shown-with][hidden], [data-mm-shown-in][hidden] { display: none !important; }
 [data-mm-ancestor]:not(:has([data-mm-layer]:not([hidden]))) { display: none !important; }
 html[data-mm-rectangle-selected] [data-mm-unless~="rectangle-selected"] { display: none !important; }
-html[data-mm-diamond-selected] [data-mm-unless~="diamond-selected"] { display: none !important; }
 html[data-mm-ellipse-selected] [data-mm-unless~="ellipse-selected"] { display: none !important; }
-html[data-mm-arrow-selected] [data-mm-unless~="arrow-selected"] { display: none !important; }
-html[data-mm-line-selected] [data-mm-unless~="line-selected"] { display: none !important; }
 html[data-mm-text-selected] [data-mm-unless~="text-selected"] { display: none !important; }
-html[data-mm-shapes-selected] [data-mm-unless~="shapes-selected"] { display: none !important; }
 html[data-mm-link-open] [data-mm-unless~="link-open"] { display: none !important; }
 html[data-mm-scrolled-away] [data-mm-unless~="scrolled-away"] { display: none !important; }
 html[data-mm-shapes-and-arrow-selected] [data-mm-unless~="shapes-and-arrow-selected"] { display: none !important; }
 html[data-mm-shapes-and-text-selected] [data-mm-unless~="shapes-and-text-selected"] { display: none !important; }
 html[data-mm-stickynote-label-editing] [data-mm-unless~="stickynote-label-editing"] { display: none !important; }
-html[data-mm-empty-stickynote-selected] [data-mm-unless~="empty-stickynote-selected"] { display: none !important; }
-html[data-mm-stickynote-selected] [data-mm-unless~="stickynote-selected"] { display: none !important; }
 html[data-mm-scene-drawn] [data-mm-unless~="scene-drawn"] { display: none !important; }
-html[data-mm-phone-scene-drawn] [data-mm-unless~="phone-scene-drawn"] { display: none !important; }
 html[data-mm-library-with-selection] [data-mm-unless~="library-with-selection"] { display: none !important; }
-html[data-mm-stats-open] [data-mm-unless~="stats-open"] { display: none !important; }
-html[data-mm-library-item-added] [data-mm-unless~="library-item-added"] { display: none !important; }
 html[data-mm-phone-shape-selected] [data-mm-unless~="phone-shape-selected"] { display: none !important; }
