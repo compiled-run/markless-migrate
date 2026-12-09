@@ -250,6 +250,16 @@ const inCopy = new WeakSet<Element>();
 export const inPhoneCopy = (el: Element): boolean => inCopy.has(el);
 
 /**
+ * Whether a child of `parent` is one the page shows at that viewport: at the desktop's, every child but a phone copy; at the
+ * phone's, every child but one only the desktop shows (marked with the desktop's media query by `writeCopies`). Inside a phone
+ * copy every child is the phone's.
+ */
+export function shownAtViewport(parent: Element, child: Element, viewport: string | undefined): boolean {
+	if (inPhoneCopy(parent)) return true;
+	return viewport === phoneName ? inPhoneCopy(child) || attr(child, COPY_MEDIA) === undefined : !inPhoneCopy(child);
+}
+
+/**
  * Writes the phone document's own subtrees into the desktop one (`root`, the desktop body as parsed) where they mounted,
  * each copy's top marked with the media query it is live under; ids a phone copy holds that the page holds too are
  * made its own, with the references inside the copy following. Returns the CSS that shows each copy at its widths.

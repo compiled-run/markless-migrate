@@ -343,7 +343,9 @@ A state only the phone layout reaches (a popover of the phone's own toolbar) nam
 (390 by 844, a touch phone; `"desktop"` is the default). Its steps are replayed on a load at that size, drag and click
 points in that viewport's pixels, and what it changes is bound where the port writes the elements it changed: inside the
 phone copy (`data-mm-media="(max-width: ...)"`) for markup only the phone shows, on the page's own element for markup both
-widths show. Its `state(false)` and `mmstate` name are the page's like any other's; the part sets it on the phone only.
+widths show. A child such a state adds to an element both widths show (a sidebar put first in an app shell whose
+other children differ by width) is placed among the children the phone shows there: its phone copies and the shared ones,
+not the desktop's own. Its `state(false)` and `mmstate` name are the page's like any other's; the part sets it on the phone only.
 What a phone copy's own toggle inserts is used the same way, with that choice made at the phone's size, and every copy of
 markup alike to it carries the keys its controls were captured with.
 Such a state continues from another (`after`) and opens a popover first (`open`) as a desktop state does, at its own
