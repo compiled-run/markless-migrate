@@ -2222,5 +2222,20 @@
 				"value": "x"
 			}
 		]
+	},
+	{
+		"name": "eplus-exporting",
+		"routes": "^/$",
+		"after": "save-to-open",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Export",
+					"nth": 0
+				}
+			}
+		]
 	}
 ]

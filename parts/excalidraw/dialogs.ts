@@ -206,6 +206,8 @@ const ROOM_STORE = 'https://firestore.googleapis.com/v1/projects/excalidraw-room
 const FIREBASE_APP_ID = '1:654800341332:web:4a692de832b55bd57ce0c1';
 const FIREBASE_AGENT = 'fire-core/0.11.1 fire-core-esm2017/0.11.1 fire-js/ fire-js-all-app/11.3.1 fire-fst/4.7.8 fire-fst-esm2017/4.7.8 fire-gcs/0.13.6 fire-gcs-esm2017/0.13.6';
 const HEARTBEAT_DB = 'firebase-heartbeat-database';
+// The Save to dialog with its Excalidraw+ export under way (lib/site/states.json).
+const EPLUS_EXPORTING = 'eplus-exporting';
 const HEARTBEAT_STORE = 'firebase-heartbeat-store';
 
 /**
@@ -360,6 +362,8 @@ export function closeDialog(ed: Editor, refocus = true): void {
 	shownDialog.delete(ed);
 	setState(ed, { openDialog: null, openMenu: null });
 	showDeclared(ed, declared, false);
+	// The Excalidraw+ card's IconButton mounts again with the dialog, not loading.
+	if (ed.shown.has(EPLUS_EXPORTING)) showDeclared(ed, EPLUS_EXPORTING, false);
 	if (refocus) (returnTo.get(ed) as HTMLElement | null)?.focus?.();
 	ed.repaint();
 }
@@ -594,6 +598,14 @@ export function dialogClick(ed: Editor, target: Element): { readonly close: bool
 	const welcome = target.closest('button.welcome-screen-menu-item');
 	if (welcome && welcome.querySelector('.welcome-screen-menu-item__text')?.textContent?.trim() === ed.e.t('helpDialog.title')) {
 		openDialog(ed, 'help');
+		return { close: true };
+	}
+	// The Save to dialog's Excalidraw+ card: its IconButton disables itself and shows its Spinner while exportToExcalidrawPlus awaits,
+	// and initializing the firebase app for the upload writes the SDK's heartbeat. The upload to excalidraw.com's Storage is never made
+	// here, so the button stays as the original's does while its upload gets no answer.
+	if (ed.state.openDialog?.name === 'jsonExport' && target.closest('button.Card-button')?.getAttribute('title') === ed.e.t('exportDialog.excalidrawplus_button')) {
+		showDeclared(ed, EPLUS_EXPORTING, true);
+		firebaseHeartbeat();
 		return { close: true };
 	}
 	// The Save to dialog's Save to file card runs actionSaveFileToDisk.
