@@ -11,6 +11,19 @@ export interface FreezeOptions {
 
 export const DEFAULT_FREEZE: FreezeOptions = { time: Date.UTC(2026, 0, 15, 12, 0, 0), seed: 20260115, timezone: 'UTC', locale: 'en-US' };
 
+/** Mixed into the run's seed for the drawn seed: any constant but 0 gives another stream. */
+const DRAWN_SEED_MIX = 0x5bd1e995;
+
+/**
+ * The seed of the original's second load (and of the port's extra load where the original drew values at random): the run's
+ * seed XOR 0x5bd1e995. A value that differs between the original's loads under the two seeds, and not between its loads under
+ * the same seed, was drawn at random, and is compared by its shape (noise.ts).
+ */
+export const drawnSeed = (seed: number) => (seed ^ DRAWN_SEED_MIX) >>> 0;
+
+/** The same freezing with the drawn seed; unfrozen stays unfrozen (every load then draws its own values anyway). */
+export const withDrawnSeed = (freeze: FreezeOptions | false): FreezeOptions | false => (freeze ? { ...freeze, seed: drawnSeed(freeze.seed) } : false);
+
 /** Init script, run in every document before its own scripts: must stay self-contained. */
 export function freezePage({ time, seed, clock = 'still' }: { time: number; seed: number; clock?: 'still' | 'ticking' }): void {
 	const RealDate = Date;
@@ -230,7 +243,7 @@ export function pinnedSummary(freeze: FreezeOptions | false): string[] {
 	if (!freeze) return [];
 	return [
 		`clock: Date and Date.now start at ${new Date(freeze.time).toISOString()} and move only when a timer fires; performance.timeOrigin is the same instant; while responsiveness is timed the clock starts there and runs in real time, so debounces behave as for a person`,
-		`randomness: Math.random, crypto.getRandomValues and crypto.randomUUID seeded with ${freeze.seed}`,
+		`randomness: Math.random, crypto.getRandomValues and crypto.randomUUID seeded with ${freeze.seed}; the second old load and old journey run with ${drawnSeed(freeze.seed)}, so a value the old page draws at random is compared by its shape`,
 		`timezone ${freeze.timezone} and locale ${freeze.locale}`,
 		'CSS animations and transitions finished or cancelled for screenshots (not for the reduced-motion check)',
 	];

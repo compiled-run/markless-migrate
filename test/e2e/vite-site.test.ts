@@ -631,7 +631,10 @@ describe('vite multi-page site', { concurrency: SUITE_CONCURRENCY }, () => {
 		assert.ok(network.old.some((line) => /^server GET 127\.0\.0\.1:\d+\/walks\/news\?fields=title,summary,slug&locale=en$/.test(line)), network.old.join('\n'));
 		assert.ok(network.old.some((line) => /^browser GET 127\.0\.0\.1:\d+\/walks\/hours$/.test(line)), network.old.join('\n'));
 		assert.deepEqual(network.old, network.new);
-		assert.deepEqual(report.routes[0]!.noise!.noisy, [], 'nothing on this static page varies once the browser is frozen');
+		// The walker's tip is picked with Math.random: the old load with the drawn seed picks another, so it is named as drawn, not as noise.
+		const noisy = report.routes[0]!.noise!.noisy;
+		assert.deepEqual(noisy.filter((n) => !n.why.startsWith('drew it at random')), [], 'nothing else on this static page varies once the browser is frozen');
+		assert.ok(noisy.every((n) => /\(main>paragraph\/span\)$/.test(n.element)), JSON.stringify(noisy));
 	});
 
 	shard.test('recorded data: record from OLD, replay to both apps, so a NEW app on another CMS sees the same content', async () => {

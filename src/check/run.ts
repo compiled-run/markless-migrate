@@ -31,20 +31,20 @@ import { closedOnExit } from './close-on-exit.ts';
 import { OldCache } from './cache.ts';
 import { captureRoute, captureRouteHttp, landing, mime, pageLoads, thirdPartyLoads } from './capture.ts';
 import { checkClock } from './clock-shift.ts';
-import { forgetFailures, httpFailures, type Probe } from './compare.ts';
+import { drawsAtRandomOn, forgetFailures, httpFailures, type Probe } from './compare.ts';
 import { observeControlParity, paritySettings, type ControlParityOptions } from './control-parity.ts';
 import type { ParityRow } from './control-parity-compare.ts';
 import { checkCoverage } from './coverage-check.ts';
 import { everyRecording, readRecording, recordable, slug, writeRecording } from './data.ts';
 import { checkEndpoint, checkRedirect, isPage } from './endpoints.ts';
-import { DEFAULT_FREEZE, type FreezeOptions } from './freeze.ts';
+import { DEFAULT_FREEZE, withDrawnSeed, type FreezeOptions } from './freeze.ts';
 import { layoutOwners, LAYOUT_SURVEY_VERSION, surveyRows, type LayoutSurvey, type SurveyRow } from './layout-survey.ts';
 import { hashLinkFailures } from './hash-links.ts';
 import type { OldRouting } from './hash-routes.ts';
 import { HINTS } from './hints.ts';
 import { renderHtmlParts } from './html.ts';
 import { classify, InfrastructureError, Scope } from './infrastructure.ts';
-import { themed } from './journeys-compare.ts';
+import { drawnJourneys, themed } from './journeys-compare.ts';
 import { DEFAULT_JOURNEY_BUDGET_MS, doorPageErrors, explore, replay, replayAll, replayDestructive, survey, type Exploration, type ExploreOptions, type Journey, type KeepReplay, type Run as RunResults } from './journeys.ts';
 import { learnLiveCounts, pinnedCounts } from './live-counts.ts';
 import { mergeRecordings, recordLive, restRecords } from './live-record.ts';
@@ -375,14 +375,29 @@ export function originalConditions(options: Pick<CheckOptions, 'viewports' | 'fr
 	};
 }
 
-/** Two loads of OLD and one of NEW, and a third of OLD after NEW when the first two differ; OLD's from the cache when nothing it loaded changed since. */
-async function loadBoth(browser: Browser, run: Run, route: string, viewports: readonly Viewport[]): Promise<{ olds: RouteCapture[]; next: RouteCapture; loads: readonly string[] }> {
+/** The side with the drawn seed (freeze.ts drawnSeed): the original's second load and replay, and the port's extra ones where the original drew values at random. */
+export const drawnSide = (env: SideEnv): SideEnv => ({ ...env, freeze: withDrawnSeed(env.freeze) });
+
+type Loaded = { olds: RouteCapture[]; next: RouteCapture; loads: readonly string[]; nextDrawn?: RouteCapture };
+
+/** The port loaded with the drawn seed as well, when the old loads hold a value drawn at random: one the port writes the same both times is a constant standing in for a draw. */
+async function withDrawn(browser: Browser, run: Run, route: string, viewports: readonly Viewport[], loaded: Loaded): Promise<Loaded> {
+	if (!run.new.freeze || !drawsAtRandomOn(loaded.olds)) return loaded;
+	return { ...loaded, nextDrawn: await captureRoute(browser, run.new.origin, route, viewports, drawnSide(run.new)) };
+}
+
+/**
+ * Two loads of OLD and one of NEW, and a third of OLD after NEW when the first two differ; OLD's from the cache when nothing it
+ * loaded changed since. The second OLD load runs with the drawn seed, the others with the shared one, so a value the page draws
+ * at random differs between the first two loads and not between the first and third.
+ */
+async function loadBoth(browser: Browser, run: Run, route: string, viewports: readonly Viewport[]): Promise<Loaded> {
 	const stored = run.original && !originalRouteRow(run.original, route).live?.loads && run.original.holds('loads', route) ? fromDataset(route, () => originalLoads(run.original!, route, viewports)) : undefined;
 	if (stored) {
 		for (const page of stored.olds.flatMap((o) => Object.values(o.pages))) shareAnswers(page.network?.records ?? [], run.old.origin);
 		if (run.new.liveCounts) await learnLiveCounts(stored.olds, run.new.liveCounts);
 		const olds = [...stored.olds];
-		return { olds, loads: stored.loads, next: await captureRoute(browser, run.new.origin, route, viewports, run.new) };
+		return withDrawn(browser, run, route, viewports, { olds, loads: stored.loads, next: await captureRoute(browser, run.new.origin, route, viewports, run.new) });
 	}
 	const key = { route, viewports };
 	const cached = await run.oldCache?.read<{ olds: RouteCapture[]; loads: string[]; answers?: StoredAnswer[] }>('captures', run.old, key);
@@ -390,20 +405,20 @@ async function loadBoth(browser: Browser, run: Run, route: string, viewports: re
 	if (cached && (await adoptAnswers(cached.answers ?? []))) {
 		for (const page of cached.olds.flatMap((o) => Object.values(o.pages))) shareAnswers(page.network?.records ?? [], run.old.origin);
 		if (run.new.liveCounts) await learnLiveCounts(cached.olds, run.new.liveCounts);
-		return { olds: cached.olds, loads: cached.loads, next: await captureRoute(browser, run.new.origin, route, viewports, run.new) };
+		return withDrawn(browser, run, route, viewports, { olds: cached.olds, loads: cached.loads, next: await captureRoute(browser, run.new.origin, route, viewports, run.new) });
 	}
 	if (cached) run.oldCache?.demote();
 	// The OLD loads must not overlap, or time-based noise (clocks, counters) looks stable; the third comes after NEW so it brackets it in time.
 	const oldA = await captureRoute(browser, run.old.origin, route, viewports, run.old);
 	if (run.new.liveCounts) await learnLiveCounts([oldA], run.new.liveCounts);
-	const [oldB, next] = await Promise.all([captureRoute(browser, run.old.origin, route, viewports, run.old), captureRoute(browser, run.new.origin, route, viewports, run.new)]);
+	const [oldB, next] = await Promise.all([captureRoute(browser, run.old.origin, route, viewports, drawnSide(run.old)).then((c): RouteCapture => ({ ...c, drawnSeed: true })), captureRoute(browser, run.new.origin, route, viewports, run.new)]);
 	const olds = [oldA, oldB];
 	if (loadsDiffer(oldA, oldB)) olds.push(await captureRoute(browser, run.old.origin, route, viewports, run.old));
 	const loads = [...new Set(olds.flatMap((o) => Object.values(o.pages).flatMap((p) => pageLoads.get(p) ?? [])))];
 	const answers = await storedAnswers([...new Set(olds.flatMap((o) => Object.values(o.pages).flatMap((p) => thirdPartyLoads.get(p) ?? [])))]);
 	// A page that heard a live database is that moment's data: it is loaded afresh each run unless the data is replayed.
 	if (!olds.some((o) => Object.values(o.pages).some((p) => p.sockets?.length))) await run.oldCache?.write('captures', run.old, key, loads, { olds, loads, answers });
-	return { olds, next, loads };
+	return withDrawn(browser, run, route, viewports, { olds, next, loads });
 }
 
 // Which pixels a step changed varies a little from run to run; a third run is for steps whose other results differ.
@@ -611,7 +626,7 @@ async function observeRouteParity(browser: Browser, run: Run, sides: { readonly 
 	return observeControlParity(browser, sides, route, viewport, options, stored).catch((error: unknown) => fromDataset(route, () => { throw error; }));
 }
 
-// Explores OLD, then replays every journey on OLD again and on NEW; a third OLD replay confirms noise when the first two differ.
+// Explores OLD, then replays every journey on OLD again (with the drawn seed) and on NEW; a third OLD replay, with the shared seed, confirms noise when the first two differ.
 // Journeys that end the session or delete run last, each in a fresh session, so what they end or delete cannot change what the others saw.
 // In another engine (`engine`) the original's dataset, which holds Chromium's runs, is not read: that engine's original is explored once, and its runs kept in the old-side store under that engine.
 async function observeJourneys(browser: Browser, run: Run, route: string, viewport: Viewport, front: SideEnv, loads: readonly string[], engine?: Engine): Promise<JourneysRow> {
@@ -627,7 +642,7 @@ async function observeJourneys(browser: Browser, run: Run, route: string, viewpo
 	if (explored.incomplete) throw new InfrastructureError({ cause: 'incomplete', message: `${explored.incomplete}: the machine ran far slower than the journeys need, so ${route} is not checked rather than compared on fewer of them` });
 	const plain = explored.journeys;
 	const recorded = plain.map((j) => j.expected);
-	const [again, next] = await profiled(route, `replay ${plain.length} journeys old and new`, () => Promise.all([cached ? cached.runs[1]! : replayAll(browser, run.old, route, viewport, plain, keptReplays(run, `second old replay${on}`)), newReplays(browser, run, front, route, viewport, plain, `new replay${on}`)]));
+	const [again, next] = await profiled(route, `replay ${plain.length} journeys old and new`, () => Promise.all([cached ? cached.runs[1]! : replayAll(browser, drawnSide(run.old), route, viewport, plain, keptReplays(run, `second old replay${on}`)), newReplays(browser, run, front, route, viewport, plain, `new replay${on}`)]));
 	const runs = cached?.runs ?? [recorded, again];
 	// A third old run, for the journeys whose two old runs differed: the others agree, and their second run stands for the third.
 	const differing = plain.flatMap((_, j) => (JSON.stringify(recorded[j], unframed) !== JSON.stringify(again[j], unframed) ? [j] : []));
@@ -635,7 +650,17 @@ async function observeJourneys(browser: Browser, run: Run, route: string, viewpo
 		const third = await profiled(route, `third old replay of ${differing.length} journeys`, () => replayAll(browser, run.old, route, viewport, differing.map((j) => plain[j]!), keptReplays(run, `third old replay${on}`)));
 		runs.push(plain.map((_, j) => (differing.includes(j) ? third[differing.indexOf(j)]! : again[j]!)));
 	}
-	return journeysTail(browser, run, route, viewport, front, explored, runs, next, cached, (mine) => (!cached && loads.length && clientOnly(mine) ? store?.write('journeys', run.old, key, loads, mine) : undefined), on);
+	const tail = await journeysTail(browser, run, route, viewport, front, explored, runs, next, cached, (mine) => (!cached && loads.length && clientOnly(mine) ? store?.write('journeys', run.old, key, loads, mine) : undefined), on);
+	return withDrawnReplays(browser, route, viewport, front, tail);
+}
+
+/** The port's replays with the drawn seed of the journeys whose old runs hold a value drawn at random (journeys-compare.ts drawnJourneys). */
+async function withDrawnReplays(browser: Browser, route: string, viewport: Viewport, front: SideEnv, row: JourneysRow): Promise<JourneysRow> {
+	const plain = row.explored.journeys;
+	const drawn = front.freeze ? drawnJourneys(row.runs, plain.length) : [];
+	if (!drawn.length) return row;
+	const replays = await profiled(route, `replay ${drawn.length} journeys new with the drawn seed`, () => replayAll(browser, drawnSide(front), route, viewport, drawn.map((j) => plain[j]!)));
+	return { ...row, nextDrawn: drawn.map((j, i) => [j, replays[i]!] as const) };
 }
 
 /** The new page's replays of the route's journeys: those whose controls and code are as they were taken back when reuse is on (journey-reuse.ts). */
@@ -712,7 +737,7 @@ async function storedJourneys(browser: Browser, run: Run, route: string, viewpor
 	// Dark-mode replays the dataset lacks are observed live, twice, as without it.
 	const darkOlds = dark.length ? (stored.dark ? [...stored.dark] : await unit('old dark-mode replays', () => profiled(route, 'dark-mode replays', () => Promise.all([replayAll(browser, darkOld, route, viewport, dark), replayAll(browser, darkOld, route, viewport, dark)])))) : undefined;
 	const darkNext = dark.length ? await unit('new dark-mode replays', () => profiled(route, 'dark-mode replays', () => replayAll(browser, { ...front, colorScheme: 'dark' }, route, viewport, dark))) : undefined;
-	return { explored, runs: [...runs], next, oldRisky, oldRiskyAgain, newRisky, reachable, doorErrors, ...(darkNext && darkOlds ? { dark: { olds: darkOlds, next: darkNext } } : {}) };
+	return withDrawnReplays(browser, route, viewport, front, { explored, runs: [...runs], next, oldRisky, oldRiskyAgain, newRisky, reachable, doorErrors, ...(darkNext && darkOlds ? { dark: { olds: darkOlds, next: darkNext } } : {}) });
 }
 
 /** What the judge reads of the run's configuration for one route. */

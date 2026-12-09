@@ -2,7 +2,7 @@
 import { clockLine } from './clock.ts';
 import { HINTS } from './hints.ts';
 import { inBetweenLine, newInBetween, type Flashes } from './flashes.ts';
-import { diffLines, lineTemplates, template } from './noise.ts';
+import { diffLines, drawsAtRandom, lineTemplates, sameDraw, template } from './noise.ts';
 import { storageCandidate, type StorageOwner } from './automatic.ts';
 import type { CycleAct, Journey, Reaction, RecordedJourney, Run, Step, StepResult, Target, Views } from './journeys.ts';
 import type { Structure } from './structure.ts';
@@ -61,8 +61,37 @@ export const readLine = (line: string) => /^(GET|HEAD) /.test(line) || /^POST \S
 
 export const closedBy = (act: CycleAct) => (act === 'escape' ? 'Escape' : act === 'back' ? 'going back' : 'a click outside it');
 
-function stable(values: readonly string[]): (value: string) => boolean {
-	return template(values[0]!, ...values.slice(1)).test;
+// `again`: the port's value with the drawn seed; one the original draws anew that the port writes the same both times is not stable.
+function stable(values: readonly string[]): (value: string, again?: string) => boolean {
+	const m = template(values[0]!, ...values.slice(1));
+	return (value, again) => m.test(value) && !(again !== undefined && sameDraw(m, value, again));
+}
+
+// What a step's lines hold that a value drawn at random can be in: the fields compareJourneys diffs, and the address.
+const DRAWN_FIELDS = ['added', 'removed', 'moved', 'requests', 'announcements', 'state', 'storage', 'dialogs', 'downloads', 'widget'] as const;
+
+/**
+ * The journeys whose old runs (the exploration's, a replay with the drawn seed, a third with the shared seed) hold at some step
+ * a value drawn at random long enough to tell from a constant (noise.ts drawsAtRandom): the port replays those with the drawn seed too.
+ */
+export function drawnJourneys(runs: readonly Run[], count: number): number[] {
+	if (runs.length < 3) return [];
+	const reads = [...DRAWN_FIELDS.map((field) => (r: StepResult) => r[field] ?? []), (r: StepResult) => [r.url]];
+	const out: number[] = [];
+	for (let j = 0; j < count; j++) {
+		const steps = runs.map((r) => r[j] ?? []);
+		const longest = Math.max(...steps.map((s) => s.length));
+		for (let k = 0; k < longest; k++) {
+			const at = steps.map((s) => s[k]);
+			if (at.some((x) => !x || x.failed)) continue;
+			const [a, ...rest] = at as StepResult[];
+			if (reads.some((read) => drawsAtRandom(read(a!), ...rest.map(read)))) {
+				out.push(j);
+				break;
+			}
+		}
+	}
+	return out;
 }
 
 export const near = (a: Box, b: Box, pad = 16) => a.x - pad < b.x + b.width && b.x - pad < a.x + a.width && a.y - pad < b.y + b.height && b.y - pad < a.y + a.height;
@@ -334,11 +363,13 @@ export function ariaImprovements(olds: readonly StepResult[], next: StepResult):
 	return { step: notes.length ? { ...next, added, removed, focus } : next, notes };
 }
 
-export function compareJourneys(route: string, olds: readonly Run[], journeys: readonly Journey[], next: Run, owner?: StorageOwner, doorErrors?: ReadonlyMap<string, readonly string[]>, improvements: string[] = []): Failure[] {
+/** `drawn`: the port's replays with the drawn seed, by journey index (drawnJourneys); a value the original draws anew that the port writes the same both times differs. */
+export function compareJourneys(route: string, olds: readonly Run[], journeys: readonly Journey[], next: Run, owner?: StorageOwner, doorErrors?: ReadonlyMap<string, readonly string[]>, improvements: string[] = [], drawn: ReadonlyMap<number, readonly StepResult[]> = new Map()): Failure[] {
 	const failures: Failure[] = [];
 	journeys.forEach((journey, j) => {
 		const runs = olds.map((o) => o[j]!);
 		const actual = next[j]!;
+		const actualDrawn = drawn.get(j);
 		const acts = journey.cycle ?? [];
 		const last = journey.steps.length - 1;
 		// Once a step differs, later steps are compared only for a control the original answers and the port does not: an earlier, smaller difference does not hide it.
@@ -364,6 +395,8 @@ export function compareJourneys(route: string, olds: readonly Run[], journeys: r
 			const improved = raw && !raw.failed ? ariaImprovements(oldSteps, raw) : undefined;
 			for (const note of improved?.notes ?? []) if (!improvements.includes(note)) improvements.push(note);
 			const n = improved?.step ?? raw;
+			const seen = mine(actualDrawn?.[k]);
+			const d = seen && !seen.failed ? seen : undefined;
 			// A page the front door serves from the old app keeps its state on the old app's origin.
 			if ((following || navigatedAway) && n?.door) break;
 			const dimension: Dimension = step.action === 'press' || journey.pattern ? 'a11y' : 'behaviour';
@@ -392,7 +425,7 @@ export function compareJourneys(route: string, olds: readonly Run[], journeys: r
 				continue;
 			}
 			const parts: string[] = [];
-			if (!stable([a!.url, ...rest.map((r) => r.url)])(n.url)) parts.push('url');
+			if (!stable([a!.url, ...rest.map((r) => r.url)])(n.url, d?.url)) parts.push('url');
 			const navigated = n.navigated || oldSteps.some((x) => x!.navigated);
 			const reloaded = n.reloaded || oldSteps.some((x) => x!.reloaded);
 			let automatic: Failure['automatic'];
@@ -403,7 +436,7 @@ export function compareJourneys(route: string, olds: readonly Run[], journeys: r
 			for (const field of fields.filter((f) => !(f === 'storage' && n.door))) {
 				// Requests in flight together finish in any order (a client retrying hosts it shuffled), so they count as a set.
 				const lines = (r: StepResult) => (field === 'requests' ? [...r[field]].filter((line) => !(paged && readLine(line))).sort() : field === 'state' ? effects(r.state, owner) : field === 'added' || field === 'removed' ? untick(r)[field] : (r[field] ?? []));
-				const diff = diffLines(lineTemplates(lines(a!), ...rest.map(lines)), lines(n));
+				const diff = diffLines(lineTemplates(lines(a!), ...rest.map(lines)), lines(n), d && lines(d));
 				if (diff.changed.length || diff.missing.length || diff.unexpected.length) parts.push(field);
 				if (field === 'storage') automatic = storageCandidate([...diff.missing, ...diff.changed.map((c) => c.expected)], [...diff.unexpected, ...diff.changed.map((c) => c.actual)], owner);
 			}
