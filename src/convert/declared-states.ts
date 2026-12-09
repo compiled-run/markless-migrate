@@ -123,6 +123,12 @@ export interface Removed {
 export interface StoredIn {
 	readonly key: string;
 	readonly off: readonly string[];
+	/**
+	 * What the old page leaves in the key once the state is on, when it leaves the same value reached again at another moment with
+	 * other randomness (a flag such as `true`). A value holding what the visit made (a saved scene with fresh ids) is absent: only
+	 * the page's own code can write it.
+	 */
+	readonly on?: string;
 }
 
 /** Values a page leaves in a key for nothing: absent, empty, or an empty JSON value. */
@@ -448,7 +454,7 @@ async function loadWith(page: Page, url: string, store: Readonly<Record<string, 
  * Undo inside it that every load starts disabled) shows alike on both loads. For a kept state, the local storage key that keeps it on
  * its own, when one does: the page reads what it keeps from there as it loads.
  */
-async function keptInBrowser(page: Page, url: string, dependents: readonly Dependent[], removed: readonly Removed[], elsewhen: () => Promise<Readonly<Record<string, string>>>): Promise<Kept> {
+async function keptInBrowser(page: Page, url: string, dependents: readonly Dependent[], removed: readonly Removed[], elsewhen: () => Promise<Readonly<Record<string, string>>>, leftElsewhen: (key: string) => Promise<string | undefined>): Promise<Kept> {
 	const changed: Changed[] = dependents.filter((d) => !d.inside && !d.inLayer && JSON.stringify(d.states.on) !== JSON.stringify(d.states.off)).map((d) => ({ tag: d.sig.slice(0, d.sig.indexOf('|')), on: d.states.on!, off: d.states.off! }));
 	if ((!changed.length && !removed.length) || changed.length !== dependents.length) return { restored: [], stored: await storedAfterReload(page, url) };
 	await trackSettling(page.context());
@@ -482,13 +488,40 @@ async function keptInBrowser(page: Page, url: string, dependents: readonly Depen
 		// Judged on what the state removes, as the check against other states' values is: a small part of what it added may differ
 		// from one load to the next (a toolbar icon a saved scene enables), and what is hidden before first paint is what it removed.
 		const back = backOf(alone, fresh, restored);
-		if ((!restored.length || (back > 0 && back * 2 >= backOf(kept, fresh, restored))) && (!removedKept || aloneEnd.every((n, i) => n < freshEnd[i]!))) return { restored, removedKept, stored: left, storedIn: { key, off }, changed, fresh, back };
+		if ((!restored.length || (back > 0 && back * 2 >= backOf(kept, fresh, restored))) && (!removedKept || aloneEnd.every((n, i) => n < freshEnd[i]!))) {
+			// The value the port writes as the state turns on, for a page whose own code that wrote it is replaced (a part closing a
+			// dialog): only one the old page leaves alike at another moment and with other randomness, so it holds nothing of the visit.
+			const same = (await leftElsewhen(key).catch(() => undefined)) === left[key];
+			return { restored, removedKept, stored: left, storedIn: { key, off, ...(same ? { on: left[key]! } : {}) }, changed, fresh, back };
+		}
 	}
 	return { restored, removedKept, stored: left };
 }
 
 // Another moment and other randomness for a fresh load: a day, an hour and a minute later, the seed turned.
 const ELSEWHEN: FreezeOptions = { ...DEFAULT_FREEZE, time: DEFAULT_FREEZE.time + 25 * 3_600_000 + 60_000, seed: DEFAULT_FREEZE.seed ^ 0x5bd1e995 };
+
+/**
+ * What the state's steps leave in `key` on a page whose clock and randomness start elsewhere than the capture's, read as the
+ * capture reads it: after a reload once the page's scripts are still.
+ */
+async function leftElsewhen(browser: Browser, origin: string, url: string, state: DeclaredState, viewport: Viewport, key: string): Promise<string | undefined> {
+	const { context, page } = await openPage(browser, captureEnv(origin, { freeze: ELSEWHEN }), viewport);
+	try {
+		await loadWithout(context, state);
+		await trackSettling(context);
+		await loadPage(page, url);
+		await page.waitForTimeout(300);
+		await finishAnimations(page).catch(() => {});
+		await replaySteps(page, `declared state "${state.name}", at another moment`, state.steps);
+		await page.waitForTimeout(150);
+		await page.evaluate(() => sessionStorage.clear());
+		await loadStill(page, url);
+		return (await storageOf(page))[key];
+	} finally {
+		await context.close().catch(() => {});
+	}
+}
 
 /** The local storage a fresh load leaves on a page whose clock and randomness start elsewhere than the capture's. */
 async function freshElsewhen(browser: Browser, origin: string, url: string, viewport: Viewport): Promise<Readonly<Record<string, string>>> {
@@ -503,7 +536,7 @@ async function freshElsewhen(browser: Browser, origin: string, url: string, view
 }
 
 // The declarations are part of the key: a state declared anew is captured anew.
-const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:14:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
+const key = (route: string, states: readonly DeclaredState[]) => createHash('sha256').update(`states:15:${route}|${JSON.stringify(states)}`).digest('hex').slice(0, 16);
 
 /** The viewport a declared state is replayed at. */
 export const viewportOf = (state: Pick<DeclaredState, 'viewport'>): Viewport => VIEWPORTS.find((v) => v.name === state.viewport) ?? VIEWPORTS.find((v) => !v.isMobile)!;
@@ -644,7 +677,7 @@ async function captureState(browser: Browser, origin: string, route: string, sta
 		// Only a state reached from the page as loaded, changing elements in place, and one at a time (no variants), can be told apart on a reload.
 		// Each element is judged on its own: a state can keep one thing (a tip hidden for good) and not another (an Undo enabled for the visit).
 		const url = new URL(route, origin).href;
-		const kept: Kept = !refining && !after && !opened && !layers.length && !state.variant ? await keptInBrowser(page, url, dependents, removed, () => freshElsewhen(browser, origin, url, viewport)) : { restored: [] };
+		const kept: Kept = !refining && !after && !opened && !layers.length && !state.variant ? await keptInBrowser(page, url, dependents, removed, () => freshElsewhen(browser, origin, url, viewport), (key) => leftElsewhen(browser, origin, url, state, viewport, key)) : { restored: [] };
 		const { restored, storedIn, removedKept } = kept;
 		// What it removed from the end of the body belongs to the whole state: it is kept only when the state is kept whole.
 		if (probes) probes.set(state.name, { viewport: viewport.name, store: kept.stored ?? (await storedAfterReload(page, url)), ...(kept.changed && kept.fresh ? { changed: kept.changed, fresh: kept.fresh } : {}), ...(kept.back !== undefined ? { back: kept.back } : {}), restored });

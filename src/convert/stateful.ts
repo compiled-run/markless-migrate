@@ -487,7 +487,7 @@ export class DeclaredStatePlan {
 	private readonly named = new Map<string, Map<string, string>>();
 
 	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number, viewport?: string) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined, inserted: (html: string, viewport?: string) => string = emit, holders: readonly { readonly sig: string; readonly nth: number; readonly viewport?: string | undefined }[] = [], shared: (el: Element, before: Node | null, html: string, when: string) => boolean = () => false): number {
-		const named: { name: string; v: string; sets: string[]; kept: boolean }[] = [];
+		const named: { name: string; v: string; sets: string[]; kept: boolean; write?: string }[] = [];
 		const value = (x: string | undefined) => (x === undefined ? 'undefined' : lit(x));
 		const declare: string[] = [];
 		const vars = this.names(route, states);
@@ -522,7 +522,7 @@ export class DeclaredStatePlan {
 				return set;
 			});
 			if (values.length) this.notes.push(`${route}: declared state "${captured.name}" takes ${values.map((x) => `${x.name} (${x.value} as captured)`).join(', ')} from the part's mmstate values`);
-			named.push({ name: captured.name, v, sets, kept });
+			named.push({ name: captured.name, v, sets, kept, ...(kept && storedIn.on !== undefined ? { write: storedWrite(storedIn) } : {}) });
 			const { state, ownStyle } = values.length ? markValues(captured, values, valueVars) : { state: captured, ownStyle: new Map<number, string>() };
 			for (const [k, d] of state.dependents.entries()) {
 				if (d.inside || d.inLayer) continue;
@@ -589,12 +589,13 @@ export class DeclaredStatePlan {
 		// Names are unique across declarations and variants, so a declaration's name keys its variants as a plain state's keys it.
 		// A state with pointer values sets them first, then turns on (or stays as it is when the event gives no `on`).
 		const sets = new Map<string, { variants: boolean; arms: string[] }>();
-		for (const { name, v, sets: values, kept } of named) {
+		for (const { name, v, sets: values, kept, write } of named) {
 			const of = variantOf.get(name);
 			const at = of?.of ?? name;
 			const turn = of ? `on && variant === ${of.key === undefined ? 'undefined' : lit(of.key)}` : 'on';
 			// A kept state's attribute on <html> follows it once the part tells it, so the head script's guess stops hiding anything.
-			const assign = kept ? `{ ${v} = on; document.documentElement.toggleAttribute(${lit(storedAttribute(name))}, on); }` : `${v} = ${turn};`;
+			// And, when the old page leaves one value there, the key with it: the old page's code that wrote it may be a part's now.
+			const assign = kept ? `{ ${v} = on; document.documentElement.toggleAttribute(${lit(storedAttribute(name))}, on);${write ? ` if (on) ${write}` : ''} }` : `${v} = ${turn};`;
 			const arm = values.length ? (kept ? `if (values) { ${values.join(' ')} } if (on !== undefined) ${assign}` : `if (values) { ${values.join(' ')} } ${v} = on === undefined ? ${v} : ${turn};`) : assign;
 			(sets.get(at) ?? sets.set(at, { variants: of !== undefined, arms: [] }).get(at)!).arms.push(arm);
 		}
@@ -609,6 +610,11 @@ export class DeclaredStatePlan {
 
 // The attribute naming the kept states whose being on removes an element.
 const UNLESS = 'data-mm-unless';
+/**
+ * The write a kept state makes as it turns on: the value the old page leaves in its key, unless the key already says on (what
+ * the page's own code wrote, or another visit's). Read with the head script's rule, so the next load reads it as on.
+ */
+const storedWrite = ({ key, off, on }: StoredIn) => `try { const s = localStorage.getItem(${lit(key)}); if (s === null || ${JSON.stringify(EMPTY_STORED)}.includes(s.trim()) || ${JSON.stringify(off)}.includes(s)) localStorage.setItem(${lit(key)}, ${lit(on!)}); } catch {}`;
 /** The attribute on <html> a kept state's head script sets: anything outside letters, digits and hyphens is a hyphen. */
 const storedAttribute = (name: string) => `data-mm-${name.replace(/[^A-Za-z0-9-]+/g, '-')}`;
 

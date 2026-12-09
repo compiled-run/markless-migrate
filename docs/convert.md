@@ -237,7 +237,11 @@ read as the state on.
 The state is a `state(false)` like any other. Markup a kept state removes carries `data-mm-unless="<name>"`; a script at the
 top of the route's head sets `data-mm-<name>` on `<html>` from the key, and a rule on it hides that markup before first
 paint. Once a part sends the state, `mmstate` adds or removes the attribute with it; an off state leaves none, so `<html>` on a
-fresh load is as the old page has it. Nothing is read from a cookie or on the server, so
+fresh load is as the old page has it. As the state turns on, `mmstate` also writes to the key the value the old
+page leaves there, unless the key already says on, so a page whose own code that wrote it is a part's now (a welcome dialog a
+part closes) still keeps it. Convert writes it only for a value the old page leaves alike when the steps are replayed at
+another moment with other randomness (`storedIn.on`, a flag such as `true`): a value holding what the visit made (a saved
+scene with fresh ids and times) is left to the page's own code, which the port still runs. Nothing is read from a cookie or on the server, so
 the page is the same for every visitor and `cache apply` may build it ahead. A state the old page keeps only in part (Dismiss
 hides a tip for good, and enables an Undo button that every load starts disabled) hides only what a reload restores; the
 capture lists those elements in `savedDependents`, and a state kept whole is `saved`. A kept state with no key that decides
