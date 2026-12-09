@@ -2320,6 +2320,10 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			if (f.breakpoint) breakpoints.set(route, f.breakpoint);
 			if (f.breakpoint) log(`${route}: ${f.breakpoint.desktopFrom !== undefined ? `phone markup below ${f.breakpoint.desktopFrom} px` : `phone markup at no learned width (${f.breakpoint.unknown})`}, ${f.breakpoint.probes} probes by ${f.breakpoint.mode ?? 'resize'} in ${(f.breakpoint.ms / 1000).toFixed(1)} s`);
 		});
+		// Each route's facts are filed in the maps above: the read lists no longer hold them, so a route's reveals (its layers'
+		// markup) go once the pages are prepared and revealed is cleared, not at the end of the convert.
+		read.length = 0;
+		reads.length = 0;
 		const chosenBy = new Map(await Promise.all([...choosing].map(async ([run, chosen]) => [run, await chosen] as const)));
 		for (const { route, reveal, run } of shownOn) {
 			if (failed.has(route)) continue;
@@ -2330,6 +2334,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			const chosen = Object.entries(found).filter(([, c]) => c.href !== undefined || c.value !== undefined || c.shown !== undefined || c.trigger !== undefined);
 			if (chosen.length) optionValues[`${route}|${reveal.key}`] = Object.fromEntries(chosen);
 		}
+		shownOn.length = 0;
 		// Forms last: every other capture reads the old site before any form is submitted to it.
 		if (reveal) {
 			const forms = await eachLimited(limit, routes, async (route) => (failed.has(route) ? undefined : timed(route, async () => guarded(route, ['toggles'], async (browser) => record('toggles', captureForms, browser, route).catch(() => ({ route, forms: [] }))))));
