@@ -14,6 +14,29 @@ interface PlatformFont {
 	readonly glyphCount: number;
 }
 
+/**
+ * An init script: the faces a page makes from script (`new FontFace(family, "url(...)")`) remember their family, files and
+ * descriptors, which a FontFace does not expose, so a face added to `document.fonts` is told by its file as a stylesheet face is.
+ * The constructor stays the page's own (a Proxy keeps its prototype, name and `instanceof`).
+ */
+export function trackFontFaces(): void {
+	const scope = window as unknown as { __mmFontFaces?: WeakMap<FontFace, { family: string; urls: string[]; weight: string; style: string }>; FontFace?: typeof FontFace };
+	if (!scope.FontFace || scope.__mmFontFaces) return;
+	const faces = new WeakMap<FontFace, { family: string; urls: string[]; weight: string; style: string }>();
+	Object.defineProperty(scope, '__mmFontFaces', { value: faces });
+	scope.FontFace = new Proxy(scope.FontFace, {
+		construct(target, args, newTarget) {
+			const face = Reflect.construct(target, args, newTarget) as FontFace;
+			const [family, source, descriptors] = args as [string, unknown, FontFaceDescriptors | undefined];
+			if (typeof source === 'string') {
+				const urls = [...source.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)/g)].map((m) => new URL(m[2]!, document.baseURI).href);
+				faces.set(face, { family: String(family).trim().replace(/^["']|["']$/g, '').toLowerCase(), urls, weight: String(descriptors?.weight ?? '400'), style: String(descriptors?.style ?? 'normal') });
+			}
+			return face;
+		},
+	});
+}
+
 // Runs inside the page: marks the collected elements that have text of their own and lists every @font-face rule.
 function markTextElements(indices: number[]) {
 	const scope = window as unknown as { __mmElements?: Element[] };
@@ -32,6 +55,11 @@ function markTextElements(indices: number[]) {
 		try {
 			visit(sheet.cssRules, sheet.href ?? location.href);
 		} catch {}
+	}
+	const scripted = (window as unknown as { __mmFontFaces?: WeakMap<FontFace, { family: string; urls: string[]; weight: string; style: string }> }).__mmFontFaces;
+	if (scripted) for (const face of document.fonts) {
+		const info = scripted.get(face);
+		if (info) faces.push(info);
 	}
 	const elements = indices.map((i, k) => {
 		const el = scope.__mmElements![i]!;
