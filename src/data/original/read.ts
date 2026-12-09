@@ -11,9 +11,9 @@ import type { OldTaps, StoredTaps } from '../../check/touch.ts';
 import type { StyleSource } from '../../check/stylesheet.ts';
 import type { RouteCapture, Viewport } from '../../check/types.ts';
 import { digest } from '../codec.ts';
-import { keys, menusKey, parityKey, probesKey, SAMPLES, shortcutsKey, statesKey, touchKey, type ReplayMode } from './dataset.ts';
+import { keys, menusKey, parityKey, probesKey, SAMPLES, shortcutsKey, statesKey, touchKey, type ReplayMode, type Table } from './dataset.ts';
 import type { ParityStored, RouteRow } from './produce.ts';
-import { readLock } from './lock-file.ts';
+import { readLock, type Lock } from './lock-file.ts';
 import { Dataset, DatasetError, MissingRow } from './store.ts';
 import { sequenceId, type OldScan, type OldSequence, type StoredProbes } from '../../check/probes.ts';
 
@@ -180,18 +180,24 @@ function recordedHalf(route: string, row: ParityOriginal): OldHalf {
 /** The tables a check reads of the original besides the probes, control parity, touch, menus and shortcuts; a route's table the dataset does not hold is observed live. */
 export const CHECK_READS = ['routes', 'responses', 'loads', 'controls', 'journeys', 'replays', 'forced_states'] as const;
 
+/** Every table a check reads of the original: CHECK_READS and the ones it reads only where the dataset holds them. */
+export const CHECK_READS_ANY: readonly Table[] = [...CHECK_READS, 'probes', 'control_parity', 'touch', 'menus', 'shortcuts'];
+
 /**
  * The tables a check reads of a route that the dataset does not hold for it at datasets.lock's versions (each observed live), and
  * `owners` when its journeys were explored under other layout owners than the check's: what a later production records.
  */
 export function datasetGaps(dataset: Dataset, route: string, owners: string): string[] {
-	const gaps: string[] = [...CHECK_READS, 'probes' as const, 'control_parity' as const, 'touch' as const, 'menus' as const, 'shortcuts' as const].filter((t) => !dataset.holds(t, route));
+	const gaps: string[] = CHECK_READS_ANY.filter((t) => !dataset.holds(t, route));
 	const recorded = dataset.holds('journeys', route) ? dataset.owners(route) : undefined;
 	if (recorded !== undefined && recorded !== owners) gaps.push('owners');
 	return gaps;
 }
 
-/** Opens the dataset a check names at datasets.lock's versions: a table it holds of another version is never read, and observed live. */
-export async function openOriginal(dir: string): Promise<Dataset> {
-	return Dataset.open(dir, { versions: (await readLock()).producers, tables: [] });
+/**
+ * Opens the dataset a check names at `lock`'s versions (datasets.lock when none is given): a table it holds of another version is
+ * never read, and observed live.
+ */
+export async function openOriginal(dir: string, lock?: Lock): Promise<Dataset> {
+	return Dataset.open(dir, { versions: (lock ?? (await readLock())).producers, tables: [] });
 }

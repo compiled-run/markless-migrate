@@ -7,7 +7,7 @@ import test from 'node:test';
 import { PNG } from 'pngjs';
 import { paritySettings, useKey, type ParityOriginal } from '../src/check/control-parity.ts';
 import type { ParityControl } from '../src/check/control-parity-compare.ts';
-import { CANARY_RUNS, canary, canaryDir, differences, diffTable, families, same } from '../src/data/original/canary.ts';
+import { CANARY_RUNS, canary, canaryDir, canaryVerdict, differences, diffTable, families, same } from '../src/data/original/canary.ts';
 import { BUCKETS, bucketOf, conditionsId, keys, ownersDigest, parityKey, producedWith, SAMPLES, type Conditions, type Manifest, type Table } from '../src/data/original/dataset.ts';
 import { readLock } from '../src/data/original/lock.ts';
 import { writeObserved, type ObservedRoute, type ProbesOriginal, type RouteObservation } from '../src/data/original/produce.ts';
@@ -590,4 +590,14 @@ test('a producer finishes a route with whole groups, naming every table it wrote
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
+});
+
+test('the canary proves a moved table alike from its own families: noise in another table is not its noise, noise in its own is', () => {
+	const runs = (noisy: boolean) => (side: 'base' | 'head', run: 0 | 1, table: string) => new Map<string, unknown>([['k', table === 'touch' && noisy ? { read: run } : { read: 1 }]]);
+	const result = canary(['forced_states', 'touch'], runs(true));
+	assert.deepEqual(result.nondeterministic.map((n) => `${n.table} ${n.side}`), ['touch base', 'touch head']);
+	assert.deepEqual(canaryVerdict(['forced_states'], result), { noise: [], differ: [] }, 'forced_states is alike, whatever touch does');
+	assert.deepEqual(canaryVerdict(['touch'], result).noise.map((n) => n.table), ['touch', 'touch'], 'a noisy moved table is never proved');
+	const changed = canary(['forced_states'], (side) => new Map<string, unknown>([['k', { read: side === 'head' ? 2 : 1 }]]));
+	assert.deepEqual(canaryVerdict(['forced_states'], changed).differ, ['forced_states']);
 });

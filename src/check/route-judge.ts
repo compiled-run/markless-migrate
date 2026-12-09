@@ -55,9 +55,11 @@ export interface RetimeRound {
 /** What the journeys producer read: the exploration, every replay of it on both sides, and what the judge needs beside them. */
 export interface JourneysRow {
 	readonly explored: Exploration;
-	/** The old runs: the exploration's own, a replay, and a third where those two differ. */
+	/** The old runs: the exploration's own, a replay with the drawn seed, and a third with the shared seed where those two differ. */
 	readonly runs: readonly Runs[];
 	readonly next: Runs;
+	/** The port's replays with the drawn seed, by journey index, of the journeys whose old runs hold a value drawn at random. */
+	readonly nextDrawn?: readonly (readonly [number, Runs[number]])[];
 	readonly oldRisky: Runs;
 	readonly oldRiskyAgain: Runs;
 	readonly newRisky: Runs;
@@ -73,7 +75,7 @@ export interface JourneysRow {
 export interface RouteStages {
 	readonly wall: { readonly request: Record<string, never>; readonly value: { readonly old?: Blocked; readonly new?: Blocked } };
 	readonly gate: { readonly request: { readonly role: string }; readonly value: { readonly comparable: boolean; readonly failures: readonly Failure[] } };
-	readonly load: { readonly request: { readonly light: boolean }; readonly value: { readonly olds: readonly RouteCapture[]; readonly next: RouteCapture; readonly loads: readonly string[] } };
+	readonly load: { readonly request: { readonly light: boolean }; readonly value: { readonly olds: readonly RouteCapture[]; readonly next: RouteCapture; readonly loads: readonly string[]; readonly nextDrawn?: RouteCapture } };
 	readonly assets: { readonly request: { readonly urls: readonly string[] }; readonly value: readonly (readonly [string, Probe])[] };
 	readonly negotiate: { readonly request: { readonly languages: readonly string[] }; readonly value: readonly [Record<string, string>, Record<string, string>, Record<string, string>] };
 	readonly selfUrls: { readonly request: Record<string, never>; readonly value: readonly Failure[] };
@@ -257,14 +259,14 @@ export async function roleCheck(o: Observe, ctx: RouteContext): Promise<RouteRes
 export async function routeCheck(o: Observe, ctx: RouteContext): Promise<RouteResult> {
 	const { route, viewports } = ctx;
 	ctx.total?.(3 + [ctx.stages.probes, ctx.stages.touch, ctx.stages.engines, ctx.stages.busyCpu, ctx.stages.motion, ctx.stages.responsiveness, ctx.stages.embeds].filter(Boolean).length);
-	const { olds, next } = await span(ctx, 'load both sides', () => o('load', { light: false }));
+	const { olds, next, nextDrawn } = await span(ctx, 'load both sides', () => o('load', { light: false }));
 	const broken = brokenOld(route, olds);
 	if (broken) return broken;
 	const oldA = olds[0]!;
 	const probes = new Map(await o('assets', { urls: assetsToProbe(oldA, next) }));
 	const languages = routeLocales(oldA, ctx.locales);
 	const [negotiatedA, negotiatedB, negotiatedNew] = await o('negotiate', { languages });
-	const compared = compareRoute(route, olds, next, probes, ctx.source?.clients);
+	const compared = compareRoute(route, olds, next, probes, ctx.source?.clients, nextDrawn);
 	const noise = noiseReport(olds, ctx.frozen, ctx.source?.nondeterminism);
 	const loadWrites = (Object.values(oldA.pages)[0]?.writes ?? []).map((w) => ({ ...w, during: 'page load' }));
 	const selfUrls = await o('selfUrls', {});
@@ -307,12 +309,12 @@ export async function enginePassCheck(o: Observe, ctx: RouteContext): Promise<Ro
 /** One viewport's http, rendered, seo, assets, css, a11y, i18n, network, weight and behaviour checks: what a page gets when its template group's representative carries visual, responsiveness and motion. Every page's own controls are used and compared, whatever its template: two pages alike in layout can hold different widgets. */
 export async function lightCheck(o: Observe, ctx: RouteContext): Promise<RouteResult> {
 	const { route } = ctx;
-	const { olds, next } = await span(ctx, 'load one viewport', () => o('load', { light: true }));
+	const { olds, next, nextDrawn } = await span(ctx, 'load one viewport', () => o('load', { light: true }));
 	const broken = brokenOld(route, olds);
 	if (broken) return broken;
 	const oldA = olds[0]!;
 	const probes = new Map(await o('assets', { urls: assetsToProbe(oldA, next) }));
-	const compared = compareRoute(route, olds, next, probes, ctx.source?.clients);
+	const compared = compareRoute(route, olds, next, probes, ctx.source?.clients, nextDrawn);
 	const kept = compared.failures.filter((f) => !REPRESENTATIVE_ONLY.includes(f.dimension as Dimension));
 	const checked = withFailures({ ...compared, visualDiffs: [], shots: [] }, kept, { noise: noiseReport(olds, ctx.frozen, ctx.source?.nondeterminism) });
 	const skipped = { ...checked, dimensions: { ...checked.dimensions, ...Object.fromEntries(REPRESENTATIVE_ONLY.map((d) => [d, 'skipped'])) } as RouteResult['dimensions'] };
@@ -357,7 +359,7 @@ async function journeysCheck(o: Observe, ctx: RouteContext, result: RouteResult,
 				return [{ route, dimension: 'behaviour', check: `journeys after arriving from ${explored.arrival!.entry} by ${describeTarget(explored.arrival!.link)}`, expected: 'the route\'s journeys compared after arriving in place', actual: `not compared: ${(error as Error).message.split('\n')[0]}`, hint: HINTS.coverage }];
 			})
 		: [];
-	const mainFailures = await retime(o, 'main', journeys, compareJourneys(route, olds, journeys, [...next, ...newRisky], owner, doorErrors, improvements), olds, [...next, ...newRisky], Boolean(ctx.stages.original));
+	const mainFailures = await retime(o, 'main', journeys, compareJourneys(route, olds, journeys, [...next, ...newRisky], owner, doorErrors, improvements, new Map(row.nextDrawn ?? [])), olds, [...next, ...newRisky], Boolean(ctx.stages.original));
 	if (dark.length && !row.dark) throw new Error(`the journeys row has no dark-mode replays of ${route}'s theme cycles`);
 	const darkFailures = dark.length ? compareJourneys(route, row.dark!.olds, inDarkMode(dark), row.dark!.next, owner, doorErrors, improvements) : [];
 	const compared = withFailures(result, [...result.failures, ...mainFailures, ...darkFailures, ...arrivedFailures, ...unexercised], { journeys, coverage: covered, writes: [...(result.writes ?? []), ...writes] });

@@ -189,6 +189,8 @@ export interface RouteCapture {
 	readonly route: string;
 	readonly http: HttpCapture;
 	readonly pages: Readonly<Record<string, PageCapture>>;
+	/** Loaded with the drawn seed (freeze.ts drawnSeed): its pixels and styles are not noise beside a load with the shared seed (noise.ts pixelNoiseLoads). */
+	readonly drawnSeed?: true;
 }
 
 export interface SourceLink {

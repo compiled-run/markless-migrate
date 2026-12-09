@@ -6,6 +6,7 @@ import { cssTargets, noisyStyles, withFailures } from './compare.ts';
 import { HINTS } from './hints.ts';
 import { carry, failureElements, failureRules } from './locate.ts';
 import { describe, matchElements } from './match.ts';
+import { pixelNoiseLoads } from './noise.ts';
 import { describeRule, type CssRule, type CssState } from './stylesheet.ts';
 import type { Box, ElementSnapshot, Failure, ImageRecord, PageCapture, RouteCapture, RouteResult, Shot, Viewport } from './types.ts';
 import { compareWithNoise, identicalShots, visuallyDifferent } from './visual.ts';
@@ -180,7 +181,8 @@ export function statesRequest(plan: ReturnType<typeof statesPlan>): StatesReques
 export function stateNoise(olds: readonly RouteCapture[], viewport: string): StateNoise {
 	const a = olds[0]!.pages[viewport]!;
 	const others = olds.slice(1).map((o) => o.pages[viewport]!).filter(Boolean);
-	const styleNoise = noisyStyles(a.elements, others.map((o) => o.elements));
+	// Styles vary as noise only between loads with the shared seed (noise.ts pixelNoiseLoads): a colour drawn at random stays compared.
+	const styleNoise = noisyStyles(a.elements, pixelNoiseLoads(olds).map((o) => o.pages[viewport]!).filter(Boolean).map((o) => o.elements));
 	const textNoise = new Set(others.flatMap((o) => [...matchElements(a.elements, o.elements)].filter(([i, j]) => a.elements[i]!.text !== o.elements[j]!.text).map(([i]) => i)));
 	return a.elements.flatMap((element, i): StateNoise[number][] => (textNoise.has(i) ? [{ element, props: 'text' }] : styleNoise.get(i)?.size ? [{ element, props: styleNoise.get(i)! }] : []));
 }
