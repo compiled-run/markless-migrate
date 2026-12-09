@@ -32,6 +32,8 @@ export interface StageReuseOptions {
 	readonly closures?: Pick<Closures, 'packs' | 'packOfFile' | 'packMembers'>;
 	/** Per route: every module its handlers can run, with its code hash, so a journey's packs count only what the route can run. */
 	readonly modules?: ReadonlyMap<string, ReadonlyMap<string, string>>;
+	/** Where each route's tally is appended for the run's reuse account (stage-tally.ts). */
+	readonly tallies?: string;
 }
 
 /** What one route's check took from kept rows and what it observed. */

@@ -749,6 +749,7 @@ jobs:
           path: |
             ${{ env.APP }}/.migrate/report.json
             ${{ env.APP }}/.migrate/dataset-missed.json
+            ${{ env.APP }}/.migrate/stage-reuse.jsonl
             ${{ env.APP }}/.migrate/check-progress
             ${{ env.APP }}/.migrate/reuse
             ${{ env.APP }}/.migrate/cache/old
@@ -1018,6 +1019,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/reuse-store.ts push "$SITE" reuse >> "$GITHUB_STEP_SUMMARY"
+      # CLAUDE.md, rule 1: what this check reused, per stage, in the summary.
+      - name: Reuse account
+        if: inputs.reuse != 'false'
+        run: |
+          set -euo pipefail
+          node scripts/check-shards.ts reuse-account shards merged/report.json > reuse-account.txt
+          cat reuse-account.txt
+          { echo "#### Reuse (CLAUDE.md, rule 1)"; echo; echo '```'; cat reuse-account.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.artifacts }}check-merged
