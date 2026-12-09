@@ -1,5 +1,5 @@
 import { markOthers } from './mark-others.ts';
-import { acquireScrollLock, closePopup, isOpen, openPopup, popupOf, setTrigger, top, type Popup } from './popup.ts';
+import { acquireScrollLock, closePopup, releaseLoadedLock, isOpen, openPopup, popupOf, setTrigger, top, type Popup } from './popup.ts';
 import { installDrawerSwipe } from './drawer-swipe.ts';
 import { enter, exit } from './transition.ts';
 import { announceOpen, followOpen, followsOpen } from '../open-state.ts';
@@ -54,6 +54,8 @@ function open(trigger: HTMLElement, { shown, rendered, key = trigger.id || layer
 		el.removeAttribute('inert');
 	}
 	const others = modal ? markOthers([p.portal]) : () => {};
+	// Open at load, the page came with the scroll lock's writes too: they are taken again, so they go on close.
+	if (shown && modal) releaseLoadedLock();
 	const unlock = modal ? acquireScrollLock() : () => {};
 	const onKey = (event: KeyboardEvent) => {
 		if (event.key !== 'Tab') return;

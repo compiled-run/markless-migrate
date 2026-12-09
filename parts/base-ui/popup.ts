@@ -162,6 +162,20 @@ function lockNow(): void {
 	const overlay = ios || !(innerWidth - document.documentElement.clientWidth > 0);
 	restore = overlay ? preventScrollOverlayScrollbars() : preventScrollInsetScrollbars();
 }
+/**
+ * A modal popup the page shows open at load came with the page as its lock left it (the overflow hidden, and with inset
+ * scroll bars the body pinned): those writes are undone, so the lock taken again for it gives the page its own back on close.
+ */
+export function releaseLoadedLock(): void {
+	const html = document.documentElement;
+	const body = document.body;
+	for (const el of [html, body]) for (const side of ['overflowX', 'overflowY'] as const) if (el.style[side] === 'hidden') el.style[side] = '';
+	if (!html.hasAttribute('data-base-ui-scroll-locked')) return;
+	html.removeAttribute('data-base-ui-scroll-locked');
+	for (const el of [html, body]) if (el.style.overflowX === 'scroll' || el.style.overflowY === 'scroll') Object.assign(el.style, { overflowX: '', overflowY: '' });
+	Object.assign(html.style, { scrollbarGutter: '', scrollBehavior: '' });
+	Object.assign(body.style, { position: '', height: '', width: '', boxSizing: '', scrollBehavior: '' });
+}
 /** Locks page scroll as Base UI's modal popups do; returns the release. */
 export function acquireScrollLock(): () => void {
 	locks += 1;
