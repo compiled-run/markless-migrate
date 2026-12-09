@@ -86,6 +86,7 @@ function closeShare(ed: Editor): boolean {
 	shareShown.delete(ed);
 	// The session goes on with its dialog closed.
 	showDeclared(ed, SESSION, false);
+	hidePicker(ed);
 	(returnTo.get(ed) as HTMLElement | null)?.focus?.();
 	ed.repaint();
 	return true;
@@ -126,6 +127,13 @@ const SESSION = 'collab-session';
 const ROOM_SOCKET = 'wss://oss-collab.excalidraw.com/socket.io/?EIO=4&transport=websocket';
 const ROOM_ID_BYTES = 10;
 const sessions = new WeakMap<Editor, { socket: WebSocket; link: string; name: string }>();
+// The picker's declared state the session was started from, kept on under the session's.
+const sessionPickers = new WeakMap<Editor, string>();
+const hidePicker = (ed: Editor): void => {
+	const picker = sessionPickers.get(ed);
+	sessionPickers.delete(ed);
+	if (picker) showDeclared(ed, picker, false);
+};
 
 /** startCollaboration: a name if the user has none, generateCollaborationLinkData and pushState, the socket. */
 async function startSession(ed: Editor): Promise<void> {
@@ -146,15 +154,25 @@ async function startSession(ed: Editor): Promise<void> {
 	pauseSave(ed);
 	const socket = new WebSocket(ROOM_SOCKET);
 	// The socket's connect_error runs fallbackInitializationHandler: initializeRoom fetches the room's scene (loadFromFirebase's getDoc).
-	socket.addEventListener('error', () => loadRoomScene(id), { once: true });
+	// socket.io's connect_error comes for any failure to connect: an error, or a close before the socket opened.
+	let settled = false;
+	socket.addEventListener('open', () => void (settled = true), { once: true });
+	const fail = () => {
+		if (settled) return;
+		settled = true;
+		loadRoomScene(id);
+	};
+	socket.addEventListener('error', fail, { once: true });
+	socket.addEventListener('close', fail, { once: true });
 	sessions.set(ed, { socket, link, name });
 	const picker = shareShown.get(ed);
 	shareShown.set(ed, SESSION);
 	// ShareDialog stays mounted and only its content changes: the room's dialog comes in at rest, not fading in as a new Modal.
 	if (picker) atRestWhenShown();
-	// The session first, then the picker off: where the page writes the room inside the picker's dialog, the dialog stays mounted.
+	// The picker's state stays on under the session's: the page writes the room inside the picker's dialog (ShareDialog stays
+	// mounted, its content changes), so the dialog and the focus in it stay; both go when the dialog closes.
+	if (picker) sessionPickers.set(ed, picker);
 	showDeclared(ed, SESSION, true);
-	if (picker) showDeclared(ed, picker, false);
 	ed.repaint();
 	requestAnimationFrame(() => showSession(ed));
 }
@@ -240,6 +258,7 @@ function stopSession(ed: Editor): void {
 	shareOpen.delete(ed);
 	shareShown.delete(ed);
 	showDeclared(ed, SESSION, false);
+	hidePicker(ed);
 	(returnTo.get(ed) as HTMLElement | null)?.focus?.();
 	ed.repaint();
 }
