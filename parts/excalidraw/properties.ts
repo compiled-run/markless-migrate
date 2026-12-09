@@ -454,6 +454,19 @@ function currentColor(ed: Editor, property: 'strokeColor' | 'backgroundColor'): 
 	return getFormValue(ed, (el) => (property === 'backgroundColor' ? e.getColorTargetElement(el, 'backgroundColor', elementsMap).backgroundColor : el.strokeColor), true, (s) => (!s ? target.currentValue : null));
 }
 
+/**
+ * IconPicker's trigger shows the chosen option's icon. Its markup for each choice is a declared state's variant
+ * (`arrowhead-start-icon`, `arrowhead-end-icon`, lib/site/states.json): the declaration's own steps choose Triangle, a variant
+ * is keyed by the arrowhead's type, and the default arrowhead (none at the start, an arrow at the end) is the page's own markup.
+ */
+const ARROWHEAD_ICON = { start: { name: 'arrowhead-start-icon', initial: null }, end: { name: 'arrowhead-end-icon', initial: 'arrow' } } as const;
+function arrowheadIcon(ed: Editor, position: 'start' | 'end'): void {
+	const { name, initial } = ARROWHEAD_ICON[position];
+	const value = arrowheadValue(ed, position === 'start');
+	if (value === initial || value === undefined) showDeclared(ed, name, false);
+	else showDeclared(ed, name, true, value === 'triangle' ? undefined : String(value === null ? 'none' : value));
+}
+
 /** A press in a captured popover: a palette colour (PickerColorList's onClick) or an arrowhead (IconPicker's onClick). */
 // IconPicker's moreOptionsAtom: one jotai atom, so More options opened in one arrowhead picker is open in the other too, until reload.
 const MORE_OPTIONS = ['arrowhead-start-more', 'arrowhead-end-more'] as const;
@@ -495,6 +508,7 @@ export function popoverClick(ed: Editor, target: Element): boolean {
 		const type = ARROWHEADS[arrowheadOptions(option).indexOf(option)];
 		if (type === undefined) return false;
 		runAction(ed, ed.properties.changeArrowhead!, { position, type });
+		arrowheadIcon(ed, position);
 		return true;
 	}
 	return false;
@@ -925,6 +939,7 @@ export function iconPickerKey(ed: Editor, target: Element, event: KeyboardEvent)
 		const type = ARROWHEADS[i];
 		if (type === undefined) return;
 		runAction(ed, ed.properties.changeArrowhead!, { position: position === 'arrowhead_start' ? 'start' : 'end', type });
+		arrowheadIcon(ed, position === 'arrowhead_start' ? 'start' : 'end');
 		setTimeout(() => (picker.querySelectorAll<HTMLElement>('.picker-content .picker-option')[i] ?? options[i] as HTMLElement | undefined)?.focus());
 	};
 	const bound = options.findIndex((o) => o.getAttribute('aria-keyshortcuts') === event.key.toLowerCase());

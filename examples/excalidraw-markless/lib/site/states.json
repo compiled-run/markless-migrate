@@ -2237,5 +2237,531 @@
 				}
 			}
 		]
+	},
+	{
+		"name": "arrowhead-start-icon",
+		"routes": "^/$",
+		"after": {
+			"role": "button",
+			"name": "Arrow",
+			"nth": 0
+		},
+		"open": {
+			"role": "button",
+			"name": "arrowhead_start",
+			"nth": 0
+		},
+		"steps": [
+			{
+				"action": "press",
+				"key": "e",
+				"target": {
+					"role": "button",
+					"name": "None",
+					"nth": 0
+				}
+			}
+		],
+		"variants": [
+			{
+				"key": "arrow",
+				"steps": [
+					{
+						"action": "press",
+						"key": "w",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "triangle_outline",
+				"steps": [
+					{
+						"action": "press",
+						"key": "r",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "circle",
+				"steps": [
+					{
+						"action": "press",
+						"key": "a",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "circle_outline",
+				"steps": [
+					{
+						"action": "press",
+						"key": "s",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "diamond",
+				"steps": [
+					{
+						"action": "press",
+						"key": "d",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "diamond_outline",
+				"steps": [
+					{
+						"action": "press",
+						"key": "f",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "bar",
+				"steps": [
+					{
+						"action": "press",
+						"key": "z",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "cardinality_one",
+				"steps": [
+					{
+						"action": "press",
+						"key": "x",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "cardinality_many",
+				"steps": [
+					{
+						"action": "press",
+						"key": "c",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "cardinality_one_or_many",
+				"steps": [
+					{
+						"action": "press",
+						"key": "v",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "cardinality_exactly_one",
+				"steps": [
+					{
+						"action": "press",
+						"key": "v",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "press",
+						"key": "Tab",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "cardinality_zero_or_one",
+				"steps": [
+					{
+						"action": "press",
+						"key": "v",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "press",
+						"key": "Tab",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "press",
+						"key": "Tab",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "cardinality_zero_or_many",
+				"steps": [
+					{
+						"action": "press",
+						"key": "v",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "press",
+						"key": "Tab",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "press",
+						"key": "Tab",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "press",
+						"key": "Tab",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			}
+		]
+	},
+	{
+		"name": "arrowhead-end-icon",
+		"routes": "^/$",
+		"after": {
+			"role": "button",
+			"name": "Arrow",
+			"nth": 0
+		},
+		"open": {
+			"role": "button",
+			"name": "arrowhead_end",
+			"nth": 0
+		},
+		"steps": [
+			{
+				"action": "press",
+				"key": "e",
+				"target": {
+					"role": "button",
+					"name": "None",
+					"nth": 0
+				}
+			}
+		],
+		"variants": [
+			{
+				"key": "none",
+				"steps": [
+					{
+						"action": "press",
+						"key": "q",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "triangle_outline",
+				"steps": [
+					{
+						"action": "press",
+						"key": "r",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "circle",
+				"steps": [
+					{
+						"action": "press",
+						"key": "a",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "circle_outline",
+				"steps": [
+					{
+						"action": "press",
+						"key": "s",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "diamond",
+				"steps": [
+					{
+						"action": "press",
+						"key": "d",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "diamond_outline",
+				"steps": [
+					{
+						"action": "press",
+						"key": "f",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "bar",
+				"steps": [
+					{
+						"action": "press",
+						"key": "z",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "cardinality_one",
+				"steps": [
+					{
+						"action": "press",
+						"key": "x",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "cardinality_many",
+				"steps": [
+					{
+						"action": "press",
+						"key": "c",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "cardinality_one_or_many",
+				"steps": [
+					{
+						"action": "press",
+						"key": "v",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "cardinality_exactly_one",
+				"steps": [
+					{
+						"action": "press",
+						"key": "v",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "press",
+						"key": "Tab",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "cardinality_zero_or_one",
+				"steps": [
+					{
+						"action": "press",
+						"key": "v",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "press",
+						"key": "Tab",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "press",
+						"key": "Tab",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			},
+			{
+				"key": "cardinality_zero_or_many",
+				"steps": [
+					{
+						"action": "press",
+						"key": "v",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "press",
+						"key": "Tab",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "press",
+						"key": "Tab",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					},
+					{
+						"action": "press",
+						"key": "Tab",
+						"target": {
+							"role": "button",
+							"name": "None",
+							"nth": 0
+						}
+					}
+				]
+			}
+		]
 	}
 ]
