@@ -27,6 +27,8 @@ let bodyPointerEvents = '';
 let pressedOutside: Layer | undefined;
 
 export const isOpen = (key: string) => open.some((l) => l.key === key);
+/** The open layer with this key, if any. */
+export const openWithKey = (key: string) => open.find((l) => l.key === key);
 export const top = () => open[open.length - 1];
 export const layerOf = (el: Element) => open.find((l) => l.nodes.some((n) => n.contains(el)));
 

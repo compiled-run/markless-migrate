@@ -3102,3 +3102,40 @@ needs a rebase by its owner), the save stamps (`version-dataState`, owner's deci
 values are drawn at random (room id, key, user name: #936), id-ID canvas label text ("Kanvas" appearing in other steps), the
 arrowhead trigger's second press, phone first press (Markless's cold resume), and the rest listed under round 3's "not yet
 looked into".
+
+### The arrowhead picker's second press (#947)
+
+The 22 "Selected shape actions" rows left after #944 were one cause: a second press on the arrowhead trigger closes the
+picker on the original (IconPicker's Popover toggles) and did nothing on the port. The trigger, in markup a state inserted,
+keeps `aria-controls="radix-:r19:"` while convert renamed its content's id, so the Radix popover part found no open layer
+and opened the one already open. #947 (parts/radix/popover.ts) finds the open layer by the trigger's key too; the copy in
+`lib/parts` carries it until the next reconvert. Checked on the built port: the second press closes the picker and focuses
+the trigger, as the original does.
+
+### The phone's first press: what it costs (measured 2026-12-09)
+
+Measured with a CDP trace and a 100 µs CPU profile of one tap on a 390x844 touch phone at 4x CPU, 6 s after load, three runs
+each (Event Timing's longest event for the tap; JS mapped to source modules through a source-map build of the same tree):
+
+- What is fetched during the tap: nothing, on the local prerendered build and on the deployed preview alike. Every chunk the
+  tap runs was preloaded and compiled at load (the chunks carry `allFunctionsCalledOnLoad`); no compile shows inside the tap.
+- Hand, the first tap: 176, 144, 152 ms (original 40, 32, 32). Text: 216, 168, 176 ms (original 48, 40, 40). Preview: Hand
+  128, 120, 144 ms.
+- It is not a first-use cost. Hand after a tap on Selection: 144, 128, 136 ms (preview 96, 112, 104). Hand pressed twice,
+  the second tap changing nothing: 16 to 32 ms. Every tool change costs the same, because every tool change flips branches.
+- Where the time goes in a Hand tap (mean of 3 profiles, 162 ms sampled in the tap's window, of which 34 ms idle): Markless
+  web runtime about 60 ms (evaluator 26 ms, renderer 10, resume locators 7, ssr 4, the rest under 3 each), the browser's
+  own work 28 ms ("program"), GC 4 ms, Excalidraw's engine 9 ms, the page's render data 2.5 ms, the port's parts 4 ms
+  (editor.ts click). By call path, one stack holds 38 ms: `markupNodes` building markup from the evaluator's `computed`
+  values, under the renderer's `renderSsrData`. That is Markless rendering the page's owner from render data to get the
+  arm of a branch the tap flipped (the welcome screen's center and the hint line go to their empty arm), as
+  ~/reports/markless-arm-flip-repro found.
+
+Smallest reproduction (~/reports/markless-branch-flip-owner-repro, Markless 0.16.0, prerendered): one
+`@if (!a) { <div><Logo path={path} /></div> }` and N `<Logo />` outside it; a click sets `a = true`. JS on the click at 4x,
+three runs: N = 300: 81, 76, 80 ms; the same with a plain-markup arm: 35, 36, 29 ms; N = 0: 25, 27, 27 ms; N = 1000: 186,
+194, 188 ms. Taking one arm away costs about 0.16 ms per instance the owner renders elsewhere, and only when the arm holds a
+component. Markless is not changed here; this is for its owner.
+
+So #946 (the copy gate) cannot close the gap: the cost is per branch flip with a component in its arm, not the hidden copy's
+panel.
