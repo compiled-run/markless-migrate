@@ -33,8 +33,8 @@ import { factor, type Factored, type SharedComponent } from './factor.ts';
 import { besideTrigger } from './beside-trigger.ts';
 import { authorIdNames, hollowOf, layerIds, layerNames, renameAuthorIds } from './layer-ids.ts';
 import { widthClassCss } from './width-classes.ts';
-import { inPhoneCopy, learnBreakpoint, phoneCopies, phoneOwnPaths, phoneRadioName, radioGroups, type Breakpoint, type PhoneCopies } from './viewport-copies.ts';
-import { BaseTabsPlan, CheckablePlan, DeclaredStatePlan, RacTablePlan, DisclosurePlan, radixDisclosurePanel, holdsRadixDisclosure, insideBinding, InsertedDisclosurePlan, NotifyPlan, SelectPlan, SwitchPlan, TabsPlan, type TabChange } from './stateful.ts';
+import { inPhoneCopy, learnBreakpoint, LiveCopies, phoneCopies, phoneOwnPaths, phoneRadioName, radioGroups, type Breakpoint, type PhoneCopies } from './viewport-copies.ts';
+import { BaseTabsPlan, CheckablePlan, DeclaredStatePlan, gateInsertedRuns, RacTablePlan, DisclosurePlan, radixDisclosurePanel, holdsRadixDisclosure, insideBinding, InsertedDisclosurePlan, NotifyPlan, SelectPlan, SwitchPlan, TabsPlan, type TabChange } from './stateful.ts';
 import { captureCharts, CHART_CSS, ChartPlan, type ChartFacts } from './charts.ts';
 import { captureSliders, type SliderFacts } from './sliders.ts';
 import { captureClock, DATED, type ClockMark } from './clock.ts';
@@ -1722,6 +1722,7 @@ export const ROUTES: Readonly<Record<string, { readonly tags: readonly number[];
  * components; the old browser behaviour of known parts bound to Markless handlers; and every resource copied byte for byte.
  */
 export async function convert(options: ConvertOptions): Promise<ConvertReport> {
+	gateInsertedRuns(() => undefined);
 	const log = options.log ?? (() => {});
 	const width = Math.max(1, options.concurrency ?? 4);
 	const limit = limiter(width);
@@ -2733,6 +2734,11 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		if (script) p.head.unshift({ tag: 'script', attrs: {}, text: script });
 	}
 	if (declaredCount) log(`declared states on Markless state: ${declaredCount}`);
+	const liveCopies = new LiveCopies();
+	let liveCount = 0;
+	for (const [, p] of prepared) liveCount += liveCopies.add(p.root, [...checkables.insertedAt(), ...declaredStates.insertedAt()]);
+	gateInsertedRuns((el) => liveCopies.gate(el));
+	if (liveCount) log(`viewport copies whose arms render only at their widths: ${liveCount}`);
 	const charts = new ChartPlan();
 	let chartCount = 0;
 	const unplacedCharts: { route: string; chart: string }[] = [];
@@ -2846,6 +2852,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		for (const markup of scenePlan.markupOf(el)) for (const shown of walk(parseFragment(markup) as unknown as Element)) if (isElement(shown)) needs(true, ...[portFor(shown)].filter((p): p is string => Boolean(p)));
 		binding = mergeBindings(reactState.bind(el), binding);
 		binding = mergeBindings(declaredStates.bind(el), binding);
+		binding = mergeBindings(liveCopies.bind(el), binding);
 		binding = mergeBindings(lists.bind(el), binding);
 		const own = mergeBindings(needs(scenePlan.bind(el), 'scene', 'form'), mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(tabs.bind(el), needs(baseTabs.bind(el), 'radix/roving')), needs(charts.bind(el), 'recharts')), needs(disclosures.bind(el), 'panel-motion')), needs(insertedDisclosures.bind(el), 'panel-motion')), selects.bind(el)), needs(checkables.bind(el), 'toggle')), needs(switchPlan.bind(el), 'switch')), mergeBindings(notifyPlan.bind(el), formOf(el))), mergeBindings(otps.bind(el), binding)), bindMount(el)));
 		const withOpened = withInPlace(el, own);

@@ -294,6 +294,11 @@ export class CheckablePlan {
 	private readonly runs = new InsertedRuns();
 	private n = 0;
 
+	/** The elements this plan inserts arms into. */
+	insertedAt(): IterableIterator<Element> {
+		return this.runs.places();
+	}
+
 	bind(el: Element): Binding | undefined {
 		return mergeBindings(this.bindings.get(el), this.runs.bind(el));
 	}
@@ -433,6 +438,11 @@ export class DeclaredStatePlan {
 	private readonly bindings = new Map<Element, Binding>();
 	private readonly runs = new InsertedRuns();
 	private readonly routes = new Map<Element, string>();
+
+	/** The elements this plan inserts arms into. */
+	insertedAt(): IterableIterator<Element> {
+		return this.runs.places();
+	}
 	private readonly layers = new Map<string, { when: string; html: string }[]>();
 	private readonly stored = new Map<string, { readonly name: string; readonly storedIn: StoredIn }[]>();
 	private n = 0;
@@ -687,8 +697,19 @@ function heldContent(el: Element, loaded: readonly string[], states: readonly (r
 }
 
 /** Markup states insert beside an element's children, written once per place and markup, shown while any state that inserts it is on. */
+// The extra condition of an arm inserted into an element (its viewport copy's live state), set for the convert running now.
+let runsGate: (el: Element) => string | undefined = () => undefined;
+export function gateInsertedRuns(gate: (el: Element) => string | undefined): void {
+	runsGate = gate;
+}
+
 export class InsertedRuns {
 	private readonly at = new Map<Element, { before: Node | null; html: string; markup: string; when: string[] }[]>();
+
+	/** The elements arms are inserted into. */
+	places(): IterableIterator<Element> {
+		return this.at.keys();
+	}
 
 	/** Shows markup another state already inserts at that place under `when` too; false when none does. */
 	join(el: Element, before: Node | null, html: string, when: string): boolean {
@@ -703,7 +724,13 @@ export class InsertedRuns {
 
 	bind(el: Element): Binding | undefined {
 		const runs = this.at.get(el);
-		return runs?.length ? { inserts: runs.map((r) => ({ before: r.before, markup: `@if (${r.when.length === 1 ? r.when[0] : r.when.map((w) => `(${w})`).join(' || ')}) { <>${r.markup}</> }` })) } : undefined;
+		if (!runs?.length) return undefined;
+		const gate = runsGate(el);
+		const condition = (when: readonly string[]) => {
+			const any = when.length === 1 ? when[0]! : when.map((w) => `(${w})`).join(' || ');
+			return gate ? `(${any}) && ${gate}` : any;
+		};
+		return { inserts: runs.map((r) => ({ before: r.before, markup: `@if (${condition(r.when)}) { <>${r.markup}</> }` })) };
 	}
 }
 
