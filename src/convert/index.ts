@@ -63,6 +63,7 @@ import { nextThemesOptions, themeToggleOf } from './theme.ts';
 import { applyLateFonts, swapFontPreloadsAfterStylesheets, fontPreloads, lateFaces, scriptFontFaces, withoutFontPreloads } from './fonts.ts';
 import { classTokens, type Reached, usedStylesheets } from './used-css.ts';
 import { capturedWords, reachedTexts } from './reached-words.ts';
+import { signatureText } from './signature-text.ts';
 import { importIntoDocument, importStylesheets } from './stylesheet-imports.ts';
 import { scrollSpyAsServed } from './served-marks.ts';
 import { codeClasses, together as togetherIn, type Together } from './class-facts.ts';
@@ -503,7 +504,7 @@ function walkAll(root: Element): Element[] {
 
 // The same signature as the capture computes in the page: tag, data-slot and text.
 function sigOf(el: Element, skip?: ReadonlySet<Element>): string {
-	return `${el.tagName}|${attr(el, 'data-slot') ?? ''}|${textOf(el, skip).trim().replace(/\s+/g, ' ').slice(0, 60)}`;
+	return `${el.tagName}|${attr(el, 'data-slot') ?? ''}|${signatureText(el, skip)}`;
 }
 
 function textOf(node: Element, skip?: ReadonlySet<Element>): string {
