@@ -252,6 +252,17 @@ function showSession(ed: Editor): void {
 	if (linkField) linkField.value = session.link;
 }
 
+/** ActiveRoomDialog's name field: Collab.setUsername, saved as saveUsernameToLocalStorage saves it. */
+export function sessionInput(ed: Editor, target: Element): boolean {
+	const session = sessions.get(ed);
+	if (!session || !(target instanceof HTMLInputElement) || target.readOnly || !target.closest('.ShareDialog')) return false;
+	session.name = target.value;
+	try {
+		localStorage.setItem(ed.e.STORAGE_KEYS.LOCAL_STORAGE_COLLAB, JSON.stringify({ username: target.value }));
+	} catch {}
+	return true;
+}
+
 /** ActiveRoomDialog's Stop session: stopCollaboration asks first (collabStopOverridePrompt); confirmed, the room leaves the address and the socket closes, and the dialog closes. */
 function stopSession(ed: Editor): void {
 	const session = sessions.get(ed);
