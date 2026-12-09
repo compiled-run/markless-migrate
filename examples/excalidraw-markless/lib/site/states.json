@@ -2763,5 +2763,21 @@
 				]
 			}
 		]
+	},
+	{
+		"name": "phone-eplus-exporting",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"after": "phone-save-to-open",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Export",
+					"nth": 0
+				}
+			}
+		]
 	}
 ]

@@ -210,6 +210,7 @@ const FIREBASE_AGENT = 'fire-core/0.11.1 fire-core-esm2017/0.11.1 fire-js/ fire-
 const HEARTBEAT_DB = 'firebase-heartbeat-database';
 // The Save to dialog with its Excalidraw+ export under way (lib/site/states.json).
 const EPLUS_EXPORTING = 'eplus-exporting';
+const PHONE_EPLUS_EXPORTING = 'phone-eplus-exporting';
 const HEARTBEAT_STORE = 'firebase-heartbeat-store';
 
 /**
@@ -365,7 +366,7 @@ export function closeDialog(ed: Editor, refocus = true): void {
 	setState(ed, { openDialog: null, openMenu: null });
 	showDeclared(ed, declared, false);
 	// The Excalidraw+ card's IconButton mounts again with the dialog, not loading.
-	if (ed.shown.has(EPLUS_EXPORTING)) showDeclared(ed, EPLUS_EXPORTING, false);
+	for (const name of [EPLUS_EXPORTING, PHONE_EPLUS_EXPORTING]) if (ed.shown.has(name)) showDeclared(ed, name, false);
 	if (refocus) (returnTo.get(ed) as HTMLElement | null)?.focus?.();
 	ed.repaint();
 }
@@ -611,7 +612,7 @@ export function dialogClick(ed: Editor, target: Element): { readonly close: bool
 	// and initializing the firebase app for the upload writes the SDK's heartbeat. The upload to excalidraw.com's Storage is never made
 	// here, so the button stays as the original's does while its upload gets no answer.
 	if (ed.state.openDialog?.name === 'jsonExport' && target.closest('button.Card-button')?.getAttribute('title') === ed.e.t('exportDialog.excalidrawplus_button')) {
-		showDeclared(ed, EPLUS_EXPORTING, true);
+		showDeclared(ed, phoneShown(ed) ? PHONE_EPLUS_EXPORTING : EPLUS_EXPORTING, true);
 		firebaseHeartbeat();
 		return { close: true };
 	}
