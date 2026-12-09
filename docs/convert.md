@@ -222,6 +222,10 @@ that removes nothing is measured on all it changed. A key that every visit fills
 is not one that decides the state, so each value other declared states left in the key is loaded alone too; one that takes
 away less than half as much as the key's own value did holds another setting, and the state loses the key. The key is on when
 it holds a value that is not empty (absent, `""`, `null`, `[]`, `{}`, `false`, `0`) and not what a fresh load leaves there.
+So what a fresh load leaves must be the same for every visitor: the page is loaded once more with its clock a day, an hour and
+a minute later and its randomness seeded otherwise, and a key whose fresh value differs then (settings saved with the moment
+the page opened, or a name stamped with the date) is not one that decides the state, as a visitor's own first load would
+read as the state on.
 
 The state is a `state(false)` like any other. Markup a kept state removes carries `data-mm-unless="<name>"`; a script at the
 top of the route's head sets `data-mm-<name>` on `<html>` from the key, and a rule on it hides that markup before first
