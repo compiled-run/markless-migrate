@@ -122,6 +122,13 @@ function composed(ed: Editor, element: Element, name: string, english: string): 
 		const label = capitalize(e.t(`toolBar.${type}`));
 		return name === 'title' ? `${label} — ${shortcut}` : name === 'aria-label' ? label : name === 'aria-keyshortcuts' ? shortcut : undefined;
 	}
+	// actionChangeFillStyle's first choice: Hachure (or Zigzag) with the Alt-click shortcut.
+	if (element.matches('[data-testid="fill-hachure"]') && (name === 'title' || name === 'aria-label')) {
+		const labels = (e.enLangData as { labels: Record<string, string> }).labels;
+		const click = ` (${e.getShortcutKey('Alt-Click')})`;
+		const key = ['hachure', 'zigzag'].find((k) => english === `${labels[k]}${click}`);
+		if (key) return `${e.t(`labels.${key}`)}${click}`;
+	}
 	if (element.matches('.zIndexButton') && name === 'title') {
 		const layer = LAYERS[[...element.parentElement!.querySelectorAll('.zIndexButton')].indexOf(element)];
 		return layer && `${e.t(layer[0])} — ${e.getShortcutKey(e.isDarwin ? layer[1] : layer[2])}`;
