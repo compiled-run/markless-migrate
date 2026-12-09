@@ -2779,30 +2779,5 @@
 				}
 			}
 		]
-	},
-	{
-		"name": "font-search-empty",
-		"routes": "^/$",
-		"after": {
-			"role": "button",
-			"name": "Text",
-			"nth": 0
-		},
-		"open": {
-			"role": "button",
-			"name": "Show font picker",
-			"nth": 0
-		},
-		"steps": [
-			{
-				"action": "fill",
-				"target": {
-					"role": "textbox",
-					"name": "Quick search",
-					"nth": 0
-				},
-				"value": "zzzzzz"
-			}
-		]
 	}
 ]
