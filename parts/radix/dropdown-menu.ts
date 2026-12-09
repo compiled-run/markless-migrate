@@ -162,6 +162,23 @@ export function pointerdown(target: Element, event: PointerEvent): boolean {
 	return true;
 }
 
+// CheckboxItem toggles its checked state; RadioItem becomes the one checked item of its RadioGroup. Radix mounts an item's
+// ItemIndicator only while it is checked: convert put a hidden copy (data-mm-indicator) in every item that had none.
+function setChecked(item: HTMLElement, on: boolean): void {
+	item.setAttribute('aria-checked', String(on));
+	item.setAttribute('data-state', on ? 'checked' : 'unchecked');
+	for (const mark of item.querySelectorAll<HTMLElement>('[data-mm-indicator]')) mark.hidden = !on;
+}
+/** A checkbox or radio item chosen (by a press, Enter or Space): its checked state as Radix's onSelect sets it. */
+export function chooseItem(item: HTMLElement): void {
+	const role = item.getAttribute('role');
+	if (role === 'menuitemcheckbox') setChecked(item, item.getAttribute('aria-checked') !== 'true');
+	else if (role === 'menuitemradio') {
+		const group = item.closest('[role="group"]') ?? item.closest('[role="menu"]');
+		for (const other of group?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []) if (other.closest('[role="group"], [role="menu"]') === group) setChecked(other, other === item);
+	}
+}
+
 export function click(target: Element): boolean {
 	const item = target.closest<HTMLElement>(ITEM);
 	const layer = item && menuOf(item);
@@ -176,6 +193,7 @@ export function click(target: Element): boolean {
 	const variants = item.getAttribute('data-mm-trigger-svg');
 	if (variants !== null) showVariants(menuRoot(layer).trigger, JSON.parse(variants) as [number, number][]);
 	if (item.querySelector(':scope > [data-mm-chosen-mark]')) for (const other of ownItems(layer)) other.querySelector(':scope > [data-mm-chosen-mark]')?.toggleAttribute('hidden', other !== item);
+	chooseItem(item);
 	closeMenu(layer);
 	return true;
 }
