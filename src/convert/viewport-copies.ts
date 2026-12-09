@@ -98,22 +98,43 @@ export interface ViewportDiff {
 	readonly phone: readonly { readonly node: Element; readonly parent: Element; readonly before: Element | null }[];
 }
 
+const SVG = 'http://www.w3.org/2000/svg';
+
+// The text an element holds itself, outside its child elements, with runs of white space as one.
+const ownText = (el: Element): string =>
+	childrenOf(el)
+		.map((n) => (n.nodeName === '#text' ? (n as unknown as { value: string }).value : ' '))
+		.join('')
+		.replace(/\s+/g, ' ')
+		.trim();
+
+export interface DiffOptions {
+	/** Called for each pair of elements whose own text differs (the second document's element first). */
+	readonly texts?: (phone: Element, desktop: Element) => void;
+	/** One more or fewer of a repeated child is a subtree of its own too (a toolbar that shows more of its tools when wider), except inside an SVG drawing (a chart's ticks). */
+	readonly repeated?: boolean;
+}
+
 /**
  * The whole subtrees present in only one of two documents, at anchors both share: children are paired by tag and
  * component part (data-slot), then by same markup, id or a shared class, so a difference of other attributes, classes or
  * text alone is never one.
  */
-export function viewportDiff(desktop: Element, phone: Element, covered: (el: Element) => boolean = () => false, pair?: (phone: Element, desktop: Element) => void): ViewportDiff {
+export function viewportDiff(desktop: Element, phone: Element, covered: (el: Element) => boolean = () => false, pair?: (phone: Element, desktop: Element) => void, also: DiffOptions = {}): ViewportDiff {
 	const desktopOnly: Element[] = [];
 	const phoneOnly: { node: Element; parent: Element; before: Element | null }[] = [];
+	const paired = (a: Element, b: Element) => {
+		pair?.(b, a);
+		if (also.texts && ownText(a) !== ownText(b)) also.texts(b, a);
+	};
 	const same = (a: Element, b: Element): void => {
-		pair!(b, a);
+		paired(a, b);
 		const bs = drawnChildren(b);
 		drawnChildren(a).forEach((x, i) => same(x, bs[i]!));
 	};
 	const visit = (a: Element, b: Element) => {
-		if (shapeOf(a) === shapeOf(b)) return pair && same(a, b);
-		pair?.(b, a);
+		if (shapeOf(a) === shapeOf(b)) return (pair || also.texts) && same(a, b);
+		paired(a, b);
 		const as = drawnChildren(a);
 		const bs = drawnChildren(b);
 		const pairs = align(as, bs);
@@ -121,7 +142,7 @@ export function viewportDiff(desktop: Element, phone: Element, covered: (el: Ele
 		const matchedB = new Map(pairs.map(([i, j]) => [j, i]));
 		// One more or fewer of a repeated child (a chart's ticks, a list's items) is the list's length, not another subtree.
 		const kinds = new Set(pairs.map(([i]) => `${as[i]!.tagName} ${attr(as[i]!, 'class') ?? ''}`));
-		const own = (x: Element) => substantial(x) && !covered(x) && !kinds.has(`${x.tagName} ${attr(x, 'class') ?? ''}`);
+		const own = (x: Element) => substantial(x) && !covered(x) && ((also.repeated && x.namespaceURI !== SVG) || !kinds.has(`${x.tagName} ${attr(x, 'class') ?? ''}`));
 		as.forEach((x, i) => !matchedA.has(i) && own(x) && desktopOnly.push(x));
 		let next = 0;
 		bs.forEach((y, j) => {
@@ -249,6 +270,11 @@ const inCopy = new WeakSet<Element>();
 /** Whether the element was written from the phone document: convert's locators find the desktop element a capture names. */
 export const inPhoneCopy = (el: Element): boolean => inCopy.has(el);
 
+/** Marks elements written from another width's document than the desktop one, as the phone copies' are (`inPhoneCopy`). */
+export const markCopied = (els: Iterable<Element>): void => {
+	for (const el of els) inCopy.add(el);
+};
+
 /**
  * Writes the phone document's own subtrees into the desktop one (`root`, the desktop body as parsed) where they mounted,
  * each copy's top marked with the media query it is live under; ids a phone copy holds that the page holds too are
@@ -359,7 +385,7 @@ export function phoneCopies(doc: Document, settled: Readonly<Record<string, stri
 }
 
 // A layer's markup as the phone page shows it: its element tree and its signature, so a look-alike top element is not it.
-const layerKey = (el: Element) => `${shapeOf(el)}|${sigOf(el)}`;
+export const layerKey = (el: Element) => `${shapeOf(el)}|${sigOf(el)}`;
 
 /** The media query of the viewport copy an element sits in; undefined outside every copy. */
 export function copyOf(el: Element): string | undefined {

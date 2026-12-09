@@ -6,7 +6,7 @@ import { installParity } from './control-parity-page.ts';
 import { loadPage } from './infrastructure.ts';
 import { motionEnv } from './motion.ts';
 import { markUse, settle, settleCalm, settleDeferred, trackRequests, trackTimers, type Requests } from './settle.ts';
-import type { Viewport } from './types.ts';
+import { WIDE_WIDTH, type Viewport } from './types.ts';
 import { INPUT_VALUES, inputKind, isField, judgeControlParity, keySet, needsAgain, steadyPoints, usedControls, type ControlParityResult, type GridPoint, type Motion, type ParityControl, type ParityPair, type ParityRow, type ParityTrial, type TrialHead, type Use, type WidthRead } from './control-parity-compare.ts';
 
 export interface ControlParityOptions {
@@ -142,7 +142,7 @@ export interface ParitySettings {
 }
 
 export function paritySettings(viewport: Viewport, options: ControlParityOptions): ParitySettings {
-	return { viewport, widths: options.widths ?? [viewport.width, 1440, 390], anchorWidths: options.anchorWidths ?? [viewport.width, 1440], tolerance: options.boxTolerance ?? 2, settleMs: options.settleMs ?? 600, maxUses: options.maxUses ?? 6, maxKeys: options.maxKeys ?? 8, maxInputs: options.maxInputs ?? 6, usesOnly: Boolean(options.usesOnly) };
+	return { viewport, widths: options.widths ?? [viewport.width, WIDE_WIDTH, 390], anchorWidths: options.anchorWidths ?? [viewport.width, WIDE_WIDTH], tolerance: options.boxTolerance ?? 2, settleMs: options.settleMs ?? 600, maxUses: options.maxUses ?? 6, maxKeys: options.maxKeys ?? 8, maxInputs: options.maxInputs ?? 6, usesOnly: Boolean(options.usesOnly) };
 }
 
 /**

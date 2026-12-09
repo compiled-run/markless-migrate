@@ -34,6 +34,7 @@ import { besideTrigger } from './beside-trigger.ts';
 import { authorIdNames, hollowOf, layerIds, layerNames, renameAuthorIds } from './layer-ids.ts';
 import { widthClassCss } from './width-classes.ts';
 import { inPhoneCopy, learnBreakpoint, LiveCopies, phoneCopies, phoneOwnPaths, phoneRadioName, radioGroups, type Breakpoint, type PhoneCopies } from './viewport-copies.ts';
+import { captureWidths, widthCopies, type WidthDocs } from './width-copies.ts';
 import { BaseTabsPlan, CheckablePlan, DeclaredStatePlan, gateInsertedRuns, RacTablePlan, DisclosurePlan, radixDisclosurePanel, holdsRadixDisclosure, insideBinding, InsertedDisclosurePlan, NotifyPlan, SelectPlan, SwitchPlan, TabsPlan, type TabChange } from './stateful.ts';
 import { captureCharts, CHART_CSS, ChartPlan, type ChartFacts } from './charts.ts';
 import { captureSliders, type SliderFacts } from './sliders.ts';
@@ -1568,12 +1569,13 @@ async function readQwikSymbols(origin: string): Promise<QwikHandlers['symbols'] 
 	return new Map(Object.entries(manifest.symbols).flatMap(([symbol, s]) => (s.origin && s.displayName ? [[symbol, { origin: s.origin, name: s.displayName }] as const] : [])));
 }
 
-function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: string, dropped: Dropped, styles: Map<string, string>, optimizer: Optimizer | undefined, images: ImagePlan, breakpoint?: Breakpoint): Prepared {
+function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: string, dropped: Dropped, styles: Map<string, string>, optimizer: Optimizer | undefined, images: ImagePlan, breakpoint?: Breakpoint, widths?: WidthDocs): Prepared {
 	currentRoute = capture.route;
 	const builds = frameworkBuilds(capture.server).map((b) => b.path);
 	const ctx = { builds, frameworkScripts: runtimeScripts, origin, ...(qwikHandlers ? { qwik: qwikHandlers } : {}) };
 	const doc = parseDocument(capture.settled.desktop ?? Object.values(capture.settled)[0] ?? capture.server);
 	const copies = phoneCopies(doc, capture.settled, breakpoint, reveals.flatMap((r) => r.added.map((a) => a.html)));
+	const atWidths = widthCopies(doc, widths, copies, breakpoint?.desktopFrom);
 	const servedDoc = parseDocument(capture.server);
 	framesAsServed(doc, servedDoc, (el) => bindMount(el) !== undefined);
 	scrollSpyAsServed(doc, servedDoc);
@@ -1585,7 +1587,7 @@ function prepare(capture: CapturedPage, reveals: readonly Reveal[], origin: stri
 	currentDownloads = {};
 	comboboxChips(doc, reveals);
 	const { appends, hides } = resolveReveals(doc, reveals, (what) => dropped.set(`${what}: not writable as an attribute`, (dropped.get(`${what}: not writable as an attribute`) ?? 0) + 1), copies);
-	const copyCss = copies?.write();
+	const copyCss = [copies?.write(), atWidths?.write()].filter(Boolean).join('\n') || undefined;
 	markCompositions([body(doc)]);
 	markHandlers([body(doc)]);
 	const layers = currentLayers;
@@ -1822,6 +1824,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	// Toggles used at the phone viewport, named in its document: bound only through the phone copies' locator.
 	const phoneToggled = new Map<string, readonly ToggleGroup[]>();
 	const breakpoints = new Map<string, Breakpoint>();
+	const widthsRead = new Map<string, WidthDocs>();
 	const declaredRead = new Map<string, readonly CapturedState[]>();
 	const listsRead = new Map<string, readonly CapturedList[]>();
 	const rowsRead = new Map<string, readonly CapturedRow[]>();
@@ -1979,6 +1982,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			floating?: readonly QwikFloating[];
 			otps?: OtpCapture['fields'];
 			breakpoint?: Breakpoint;
+			/** The markup the page shows at widths beside its two captures, where it differs. */
+			widths?: WidthDocs;
 			/** Toggles used at the phone viewport, on a route the port writes phone copies for. */
 			phoneToggles?: readonly ToggleGroup[];
 		}
@@ -2014,6 +2019,13 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 					]);
 				})(),
 				copiesRead,
+				(async () => {
+					// The widths check measures and the page's own width edges, once the width its phone markup turns at is known.
+					if (ref.status !== 200) return;
+					await copiesRead.catch(() => {});
+					const settled = (await page()).settled;
+					facts.widths = await limit(async () => record('widths', captureWidths, browser, route, settled, facts.breakpoint?.desktopFrom));
+				})(),
 				(async () => {
 					// The phone copies' own toggles, used at the phone's width.
 					if (!reveal || !routes.includes(route) || !(await copiesRead).length) return;
@@ -2318,6 +2330,10 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			if (f.floating?.length) floatingRead.set(route, f.floating);
 			if (f.otps) otpsRead.set(route, f.otps);
 			if (f.breakpoint) breakpoints.set(route, f.breakpoint);
+			if (f.widths?.bands.length) {
+				widthsRead.set(route, f.widths);
+				log(`${route}: other markup at ${f.widths.bands.flatMap((b) => b.states).length} width range(s) of ${f.widths.widths.length} sampled (${f.widths.widths.join(', ')} px) in ${(f.widths.ms / 1000).toFixed(1)} s`);
+			}
 			if (f.breakpoint) log(`${route}: ${f.breakpoint.desktopFrom !== undefined ? `phone markup below ${f.breakpoint.desktopFrom} px` : `phone markup at no learned width (${f.breakpoint.unknown})`}, ${f.breakpoint.probes} probes by ${f.breakpoint.mode ?? 'resize'} in ${(f.breakpoint.ms / 1000).toFixed(1)} s`);
 		});
 		const chosenBy = new Map(await Promise.all([...choosing].map(async ([run, chosen]) => [run, await chosen] as const)));
@@ -2453,7 +2469,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		if (capture.stillCapped?.length) stillCapped.push({ route: ref.route, viewports: capture.stillCapped });
 		runtimeScripts = await runtimes.among(capture.server);
 		popoverEdits = editsOf(ref.route);
-		prepared.set(ref.route, prepare(capture, revealed.get(ref.route) ?? [], options.old, dropped, styles, optimizer, images, breakpoints.get(ref.route)));
+		prepared.set(ref.route, prepare(capture, revealed.get(ref.route) ?? [], options.old, dropped, styles, optimizer, images, breakpoints.get(ref.route), widthsRead.get(ref.route)));
 		popoverEdits = undefined;
 		const groups = toggled.get(ref.route);
 		if (groups) toggled.set(ref.route, withoutViewportStyles(groups, capture.settled));

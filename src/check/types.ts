@@ -43,6 +43,9 @@ export const VIEWPORTS: readonly Viewport[] = [
 	{ name: 'mobile', width: 390, height: 844, isMobile: true },
 ];
 
+/** The wide desktop width control parity reads controls and their boxes at, beside the viewports': convert captures the old page there too. */
+export const WIDE_WIDTH = 1440;
+
 export interface HttpHop {
 	readonly url: string;
 	readonly status: number;
