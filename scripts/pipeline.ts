@@ -5,6 +5,10 @@
 //   prune <store> <record-keys.json> <app>   drops recordings no current page's visit names at its kind's version
 //   copied-parts <app>                  the app's lib/parts files that are copies of parts/ (written beside the converted app)
 //   refresh-parts <app> <list>          copies those files from parts/ again (an emit whose only change is in copied parts)
+//   reuse-account <before store> <after store> <record-keys.json> <app> <written.txt>
+//                                       per kind, how many routes' recordings were reused and why each other was made again;
+//                                       work made again under an unchanged key is a defect (CLAUDE.md, rule 1)
+//   reuse-audit <dir>                   every reuse account under <dir>: the totals, and exit 1 when any holds a defect
 //   receipt <file> <stage> k=v...       appends a stage's receipt (seconds, cache hit, counts)
 //   report <receipts dir> <jobs.json>   the run's table: per stage wall time and cache hits, and end to end
 import { createHash } from 'node:crypto';
@@ -133,6 +137,74 @@ export async function recordHits(pages: ReadonlyMap<string, string>, store: stri
 		(held ? hits : misses).push(route);
 	}
 	return { hits, misses };
+}
+
+/**
+ * Why a route's recording of one kind was made again rather than reused: `new` (the route or the kind was never recorded),
+ * `page` (the old page answered otherwise), `code` (the kind's recorder version changed), `given` (the same page and version,
+ * but the data its recorder is handed changed, so it went into another directory). Two are defects of the key or the store,
+ * work made again although nothing it is keyed by changed: `lost` (the store had dropped a directory its visit names) and
+ * `rewritten` (a recorder wrote again into a directory kept under the same key).
+ */
+export type Redone = 'new' | 'page' | 'code' | 'given' | 'lost' | 'rewritten';
+export const DEFECTS: ReadonlySet<Redone> = new Set(['lost', 'rewritten']);
+
+export interface ReuseAccount {
+	/** Routes the run recorded for, and how many of them reused every kind. */
+	readonly routes: { readonly total: number; readonly reused: number };
+	readonly kinds: Readonly<Record<string, { readonly total: number; readonly reused: number; readonly redone: Partial<Record<Redone, number>> }>>;
+	/** Each defect: `<route> <kind> <why>`. */
+	readonly defects: readonly string[];
+}
+
+/**
+ * What a convert reused: each route's recordings after the run (its visit in `after`) against the store it started from
+ * (`before`, its visits and the directories it held). A recording is reused when every directory its visit names was in the
+ * store before and nothing was written into one this run (`written`: store-relative paths of the files the run wrote).
+ */
+export function reuseAccount(input: { readonly pages: ReadonlyMap<string, string>; readonly versions: Readonly<Record<string, string>>; readonly before: readonly Visit[]; readonly beforeDirs: ReadonlySet<string>; readonly after: readonly Visit[]; readonly written: readonly string[] }): ReuseAccount {
+	const prior = new Map(input.before.map((v) => [v.route, v]));
+	const now = new Map(input.after.map((v) => [v.route, v]));
+	const touched = new Set(input.written.map((f) => f.split('/').slice(0, 2).join('/')));
+	const kinds: Record<string, { total: number; reused: number; redone: Partial<Record<Redone, number>> }> = {};
+	const defects: string[] = [];
+	let whole = 0;
+	let total = 0;
+	for (const [route, page] of input.pages) {
+		const visit = now.get(route);
+		if (!visit || visit.page !== page) continue;
+		total++;
+		let all = true;
+		const was = prior.get(route);
+		for (const [kind, k] of Object.entries(visit.kinds)) {
+			const tally = (kinds[kind] ??= { total: 0, reused: 0, redone: {} });
+			tally.total++;
+			const dirs = k.dirs.map((d) => `${kind}/${d}`);
+			const held = dirs.every((d) => input.beforeDirs.has(d));
+			if (held && !dirs.some((d) => touched.has(d))) {
+				tally.reused++;
+				continue;
+			}
+			all = false;
+			const last = was?.kinds[kind];
+			const why: Redone = held ? 'rewritten' : !was || !last ? 'new' : was.page !== page ? 'page' : last.version !== input.versions[kind] ? 'code' : last.dirs.every((d) => input.beforeDirs.has(`${kind}/${d}`)) ? 'given' : 'lost';
+			tally.redone[why] = (tally.redone[why] ?? 0) + 1;
+			if (DEFECTS.has(why)) defects.push(`${route} ${kind} ${why}`);
+		}
+		if (all) whole++;
+	}
+	return { routes: { total, reused: whole }, kinds: Object.fromEntries(Object.entries(kinds).sort(([a], [b]) => (a < b ? -1 : 1))), defects: defects.sort() };
+}
+
+/** An account as lines: per kind "reused N of M", what was made again and why, and each defect. */
+export function accountLines(account: ReuseAccount): string[] {
+	const lines = [`convert: ${account.routes.reused} of ${account.routes.total} routes reused every recording`];
+	for (const [kind, k] of Object.entries(account.kinds)) {
+		const why = Object.entries(k.redone).map(([w, n]) => `${w} ${n}`).join(', ');
+		lines.push(`  ${kind}: reused ${k.reused} of ${k.total}${why ? `; made again: ${why}` : ''}`);
+	}
+	for (const d of account.defects) lines.push(`  DEFECT, made again under an unchanged key: ${d}`);
+	return lines;
 }
 
 /** The recording directories the current pages' visits name, at each kind's current version (`<kind>/<key>`): what prune keeps. */
@@ -376,6 +448,35 @@ async function main(): Promise<void> {
 		await appendFile(file, `${JSON.stringify(receipt)}\n`);
 		return;
 	}
+	if (command === 'reuse-account') {
+		const [before, after, keysFile, app, writtenFile] = rest;
+		if (!before || !after || !keysFile || !app || !writtenFile) throw new Error('usage: pipeline.ts reuse-account <before store> <after store> <record-keys.json> <app> <written.txt>');
+		const recording = (await import('../src/convert/record-key.ts' as string)) as { recorderVersions: (app: string) => Promise<Record<string, string>>; readVisits: (store: string) => Promise<Visit[]> };
+		const versions = await recording.recorderVersions(app);
+		const beforeDirs = new Set<string>();
+		for (const kind of Object.keys(versions)) for (const d of await readdir(join(before, kind)).catch(() => [] as string[])) beforeDirs.add(`${kind}/${d}`);
+		const pages = new Map(Object.entries(JSON.parse(await readFile(keysFile, 'utf8')) as Record<string, string>));
+		const written = (await readFile(writtenFile, 'utf8')).split('\n').map((l) => l.trim().replace(/^\.\//, '')).filter(Boolean);
+		console.log(JSON.stringify(reuseAccount({ pages, versions, before: await recording.readVisits(before), beforeDirs, after: await recording.readVisits(after), written })));
+		return;
+	}
+	if (command === 'reuse-audit') {
+		const [dir] = rest;
+		if (!dir) throw new Error('usage: pipeline.ts reuse-audit <dir>');
+		const accounts = existsSync(dir) ? (await treeFiles(dir)).filter((f) => f.endsWith('convert-reuse.json')) : [];
+		let defects = 0;
+		for (const f of accounts) {
+			const account = JSON.parse(await readFile(join(dir, f), 'utf8')) as ReuseAccount;
+			for (const line of accountLines(account)) console.log(line);
+			defects += account.defects.length;
+		}
+		if (!accounts.length) console.log('convert: no reuse account (no convert ran, or it kept a converted app)');
+		if (defects) {
+			console.log(`::error::${defects} recordings were made again although nothing they are keyed by changed (CLAUDE.md, rule 1): the store lost them or a recorder rewrote a kept one. Fix the store or the key.`);
+			process.exitCode = 1;
+		}
+		return;
+	}
 	if (command === 'report') {
 		const [dir, jobsFile] = rest;
 		if (!dir || !jobsFile) throw new Error('usage: pipeline.ts report <receipts dir> <jobs.json>');
@@ -385,7 +486,7 @@ async function main(): Promise<void> {
 		console.log(report(receipts, jobs));
 		return;
 	}
-	console.error('usage: pipeline.ts key | record-split | prune | copied-parts | refresh-parts | receipt | report');
+	console.error('usage: pipeline.ts key | record-split | prune | copied-parts | refresh-parts | reuse-account | reuse-audit | receipt | report');
 	process.exit(2);
 }
 

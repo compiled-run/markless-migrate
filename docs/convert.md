@@ -766,6 +766,10 @@ own frame, playing). Vimeo, X, Bluesky, Mastodon, gists and link cards have thei
 sources in place and go through the same loop until an adapter is promoted. The provider catalog is
 `src/embed/providers.ts`.
 
+### What a whole-site convert reused
+
+Every pipeline run that converts accounts for its recordings (`pipeline.ts reuse-account`): for each kind, how many routes' recordings were reused from the store the run started from, and why each other one was made again. A recording counts as reused when every directory its route's visit names was already in the store and the run wrote nothing into it. The reasons a recording is made again are `new` (never recorded), `page` (the old page answered otherwise), `code` (the kind's recorder version changed) and `given` (same page and version, but the data handed to the recorder changed). Two more reasons are defects: `lost` (the store dropped a directory its visit still names) and `rewritten` (a recorder wrote again into a directory kept under the same key). The emit job prints the account to the run summary. Then the report job, which runs last once every result is uploaded, prints the totals and fails the run on any defect (`pipeline.ts reuse-audit`). On main, a whole-site run also publishes the store's coverage (each route's kinds and capture seconds) to the release `reuse-coverage`, which CI's Reuse impact job counts against.
+
 ## After the migration: upgrade
 
 Once the routes are green, `markless-migrate upgrade --new <origin>` measures what the port kept and what it

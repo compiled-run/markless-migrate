@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { captureCosts, codeClosure, copiedParts, deal, importsOf, partsKeys, PLAN_ENTRIES, pruneStore, recordHits, refreshParts, report, storeKeeps } from '../scripts/pipeline.ts';
+import { accountLines, captureCosts, codeClosure, copiedParts, deal, importsOf, partsKeys, PLAN_ENTRIES, pruneStore, recordHits, refreshParts, report, reuseAccount, storeKeeps } from '../scripts/pipeline.ts';
 
 async function tree(files: Record<string, string>): Promise<string> {
 	const root = await mkdtemp(join(tmpdir(), 'pipeline-'));
@@ -164,4 +164,53 @@ test("the plan's key reads the planner's code, not the CLI that hands it its arg
 	assert.ok(files.includes('src/plan/inventory.ts') && files.includes('src/cache/cli.ts') && files.includes('src/usage/index.ts'));
 	assert.ok(!files.includes('src/cli.ts'));
 	assert.ok(!files.includes('src/convert/index.ts') && !files.includes('src/convert/reveal.ts'), 'a change to the emit or the recorder keeps the plan');
+});
+
+test("a convert's reuse account: per kind reused N of M and why each other was made again; a lost or rewritten recording under an unchanged key is a defect", () => {
+	const versions = { captures: 'c2', toggles: 't1' };
+	const pages = new Map([
+		['/kept', 'p'],
+		['/code', 'p'],
+		['/page', 'p2'],
+		['/new', 'p'],
+		['/given', 'p'],
+		['/lost', 'p'],
+		['/rewritten', 'p'],
+		['/failed', 'p'],
+	]);
+	const before = [
+		visit('/kept', 'p', { captures: ['c2', ['k1']], toggles: ['t1', ['k2']] }),
+		visit('/code', 'p', { captures: ['c1', ['old']], toggles: ['t1', ['k3']] }),
+		visit('/page', 'p', { captures: ['c2', ['k4']] }),
+		visit('/given', 'p', { captures: ['c2', ['k5']], toggles: ['t1', ['g-old']] }),
+		visit('/lost', 'p', { captures: ['c2', ['gone']] }),
+		visit('/rewritten', 'p', { captures: ['c2', ['k6']] }),
+		visit('/failed', 'p', { captures: ['c2', ['k7']] }),
+	];
+	const beforeDirs = new Set(['captures/k1', 'toggles/k2', 'captures/old', 'toggles/k3', 'captures/k4', 'captures/k5', 'toggles/g-old', 'captures/k6', 'captures/k7']);
+	const after = [
+		visit('/kept', 'p', { captures: ['c2', ['k1']], toggles: ['t1', ['k2']] }),
+		visit('/code', 'p', { captures: ['c2', ['new-c']], toggles: ['t1', ['k3']] }),
+		visit('/page', 'p2', { captures: ['c2', ['new-p']] }),
+		visit('/new', 'p', { captures: ['c2', ['new-n']] }),
+		visit('/given', 'p', { captures: ['c2', ['k5']], toggles: ['t1', ['g-new']] }),
+		visit('/lost', 'p', { captures: ['c2', ['gone']] }),
+		visit('/rewritten', 'p', { captures: ['c2', ['k6']] }),
+		// A route whose capture failed keeps its last visit, of another page: not counted.
+		visit('/failed', 'old', { captures: ['c2', ['k7']] }),
+	];
+	const written = ['captures/new-c/a.json', 'captures/new-p/a.json', 'captures/new-n/a.json', 'toggles/g-new/a.json', 'captures/gone/a.json', 'captures/k6/a.json', 'visits/x.json', 'costs/y.json'];
+	const account = reuseAccount({ pages, versions, before, beforeDirs, after, written });
+	assert.deepEqual(account.routes, { total: 7, reused: 1 });
+	assert.deepEqual(account.kinds, {
+		captures: { total: 7, reused: 2, redone: { code: 1, page: 1, new: 1, lost: 1, rewritten: 1 } },
+		toggles: { total: 3, reused: 2, redone: { given: 1 } },
+	});
+	assert.deepEqual(account.defects, ['/lost captures lost', '/rewritten captures rewritten']);
+	const lines = accountLines(account);
+	assert.equal(lines[0], 'convert: 1 of 7 routes reused every recording');
+	assert.ok(lines.includes('  toggles: reused 2 of 3; made again: given 1'));
+	assert.ok(lines.includes('  DEFECT, made again under an unchanged key: /lost captures lost'));
+	// Nothing made again: no defect.
+	assert.deepEqual(reuseAccount({ pages: new Map([['/kept', 'p']]), versions, before, beforeDirs, after, written: [] }).defects, []);
 });

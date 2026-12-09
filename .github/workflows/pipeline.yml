@@ -438,6 +438,9 @@ jobs:
     if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
+    permissions:
+      contents: write
+      actions: read
     env:
       MIGRATE_ORIGINAL_ID: ${{ needs.original.outputs.id }}
       # A pull request's run proves a kept converted app (and its parts copied again) equal to a convert of the same inputs.
@@ -542,7 +545,9 @@ jobs:
           set -euo pipefail
           store="$APP/.migrate/convert"
           mkdir -p "$store"
-          if [ -f "$RUNNER_TEMP/store-archive/store.tar.zst" ] && [ "$FRESH" != true ]; then tar --zstd -xf "$RUNNER_TEMP/store-archive/store.tar.zst" -C "$store"; fi
+          # The store as this run found it, kept aside: what the reuse account (below) compares the run's recordings with.
+          mkdir -p "$RUNNER_TEMP/store-before"
+          if [ -f "$RUNNER_TEMP/store-archive/store.tar.zst" ] && [ "$FRESH" != true ]; then tar --zstd -xf "$RUNNER_TEMP/store-archive/store.tar.zst" -C "$store"; tar --zstd -xf "$RUNNER_TEMP/store-archive/store.tar.zst" -C "$RUNNER_TEMP/store-before"; fi
           bash scripts/pipeline-artifact.sh take "$RUNNER_TEMP/captured" "$store"
           cp "$RUNNER_TEMP"/inputs/state/*.json "$APP/.migrate/"
           only=""
@@ -554,6 +559,12 @@ jobs:
           recorded=$(cd "$store" && find . -mindepth 3 -type f -newer "$RUNNER_TEMP/convert-start" ! -path './visits/*' ! -path './costs/*' ! -path './prerender/*' | cut -d/ -f2 | sort | uniq -c | awk '{printf "%s%s:%s", (NR>1?"/":""), $2, $1}')
           tail -n 30 "$RUNNER_TEMP/convert.txt"
           node scripts/pipeline.ts copied-parts "$APP" > "$RUNNER_TEMP/copied-parts.txt"
+          # CLAUDE.md, rule 1: per kind, how many routes' recordings this run reused, and why each other was made again. Files
+          # written this run: the capture shards' (their artifacts hold only what they wrote) and this convert's own.
+          { if [ -d "$RUNNER_TEMP/captured" ]; then (cd "$RUNNER_TEMP/captured" && find . -type f ! -name 'empty-dirs-*'); fi
+            (cd "$store" && find . -type f -newer "$RUNNER_TEMP/convert-start"); } > "$RUNNER_TEMP/written.txt"
+          node scripts/pipeline.ts reuse-account "$RUNNER_TEMP/store-before" "$store" "$RUNNER_TEMP/inputs/record-keys.json" "$APP" "$RUNNER_TEMP/written.txt" > "$RUNNER_TEMP/receipts/convert-reuse.json"
+          { echo "#### Reuse (CLAUDE.md, rule 1)"; echo; echo '```'; node scripts/pipeline.ts reuse-audit "$RUNNER_TEMP/receipts" || true; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
           node scripts/pipeline.ts receipt "$RUNNER_TEMP/receipts/emit.jsonl" emit converted=made recorded-here="${recorded:-none}" seconds=$(( $(date +%s) - t )) peak-mb=$(( $(grep 'Maximum resident set size' "$RUNNER_TEMP/convert.txt" | awk '{print $NF}') / 1024 ))
           if [ -d "$RUNNER_TEMP/kept-app" ]; then
             # The kept app was packed without the recordings store: compare what is packed.
@@ -572,6 +583,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/store-out"
           tar --zstd -cf "$RUNNER_TEMP/store-out/store.tar.zst" --exclude=./report.json -C "$APP/.migrate/convert" .
           node scripts/pipeline.ts receipt "$RUNNER_TEMP/receipts/emit.jsonl" emit store="$(du -m "$RUNNER_TEMP/store-out/store.tar.zst" | cut -f1) MB, $(node -p 'const p=JSON.parse(process.argv[1]);`${p.kept} kept, ${p.dropped} dropped`' "$pruned")"
+      # What the store holds, per route: what CI's Reuse impact job counts a pull request's stale kinds against (scripts/reuse-impact.ts).
+      - name: Publish the store's coverage
+        if: needs.prepare.outputs.emit-run == '' && github.ref == 'refs/heads/main' && env.ROUTES == ''
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/coverage"
+          node scripts/reuse-impact.ts coverage "$APP/.migrate/convert" "$(node -p 'Object.keys(require(process.argv[1])).length' "$RUNNER_TEMP/inputs/record-keys.json")" "$RUNNER_TEMP/coverage/$SITE.json"
+          gh release upload reuse-coverage "$RUNNER_TEMP/coverage/$SITE.json" --clobber -R "$GITHUB_REPOSITORY"
       - if: needs.prepare.outputs.emit-run == ''
         uses: actions/upload-artifact@v4
         with:
@@ -930,3 +949,12 @@ jobs:
           set -euo pipefail
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '.jobs[]' | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const jobs=s.trim()?s.trim().split("\n").map(l=>JSON.parse(l)):[];process.stdout.write(JSON.stringify({jobs:jobs.filter(j=>j.name!=="report")}))})' > jobs.json
           { echo "### $SITE pipeline"; echo; node scripts/pipeline.ts report receipts jobs.json; } | tee -a "$GITHUB_STEP_SUMMARY"
+      # Last, once every result is uploaded: a recording made again under an unchanged key fails the run (CLAUDE.md, rule 1).
+      - name: Reuse audit
+        run: |
+          set -euo pipefail
+          status=0
+          node scripts/pipeline.ts reuse-audit receipts > "$RUNNER_TEMP/reuse.txt" || status=$?
+          cat "$RUNNER_TEMP/reuse.txt"
+          { echo "### Reuse"; echo; echo '```'; cat "$RUNNER_TEMP/reuse.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
