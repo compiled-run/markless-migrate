@@ -3264,3 +3264,30 @@ So six of the seven responsiveness rows should clear on a Markless release with 
 the original). Eraser stays 24 ms over the original. On a phone it renders the eraser's hint line in the hidden desktop copy
 (nothing shows on either page), which #946 stops; this scratch build was made without #946, so that is the next measure. The
 seventh row, Help's first interaction on desktop, fetches 13.6 kB of code.
+
+### Round 8 work (no reconvert yet; waiting on #946 and #947)
+
+**assets (2), Excalifont:** both pages render the same file. Measured: the original fetches
+`Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2` from the CDN (sha256 e4423b318e11, 24956 bytes). The port fetches that
+same CDN file and also its build's copy, which has the same bytes. The row came from the check: `src/check/fonts.ts` finds a font's
+file only from `@font-face` rules, and Excalidraw adds Excalifont from script (`new FontFace`, `document.fonts.add`). So the
+original's text read `web font Excalifont` and the port's `web font Excalifont (sha256 e4423b318e11)`. #953 records the faces a
+page makes from script (an init script; failing test first). Measured on 4560: without it the welcome text reads
+`web font Excalifont`, with it `web font Excalifont (sha256 e4423b318e11)`, the port's reading. Should clear 2 rows (estimated).
+
+**motion (2), Start session:** both pages run the button's 150 ms hover transition (measured with computed styles). The difference
+is after the click. startCollaboration awaits the room key, then `import("socket.io-client")` (its own chunk) before the dialog
+changes, so the pressed button stays up while that chunk loads. The port changes the dialog once the key is ready. I tried moving
+the room's socket into its own part module loaded with `import()`. The build put it back into the main parts chunk (only a lazy
+init wrapper, no fetch), so the button still went at once; reverted. A real split needs the generated build config (convert),
+which I have not done.
+
+**visual (1) at 450 px and rendered (1) at 1440 px: same cause.** The check resizes a 1280 px desktop page to 450 px. Both pages
+then show the phone toolbar, but MobileToolBar measures its own width when it mounts and moves Text, Image and Frame out of the
+"more" menu above 316, 356 and 396 px. At 450 the original shows Image and Frame, and the port has only the 390 px capture
+(measured: 1714 px differ, all in rows 750 to 785, the toolbar). The Share button with text at 1440 px is the same kind of row.
+A part cannot add nodes, so both need convert to capture more widths (for example the width edges the check already reads
+from the stylesheets) and write a copy where the DOM differs. Not done; it is a convert PR of its own.
+
+**#952 lock:** CI's lock job failed because `datasets.lock` was out of date. I updated it, merged main (the lock conflicted),
+updated it again and pushed (83abfa25).
