@@ -190,7 +190,9 @@ async function drawnImages(page: Page): Promise<ImageRecord[]> {
 	return page.evaluate(async () => {
 		const shown = [...document.images].filter((img) => img.getClientRects().length);
 		for (const img of shown) if (img.loading === 'lazy' && !img.complete) img.loading = 'eager';
-		await Promise.all(shown.map((img) => Promise.race([img.decode().catch(() => {}), new Promise((done) => setTimeout(done, 3000))])));
+		// The checker's own timer: the page's would move its still clock (freeze.ts) when it fires.
+		const later = ((globalThis as { __markless_migrate_timer__?: typeof setTimeout }).__markless_migrate_timer__ ?? setTimeout);
+		await Promise.all(shown.map((img) => Promise.race([img.decode().catch(() => {}), new Promise((done) => later(done, 3000))])));
 		return [...document.images].map((img) => {
 			const r = img.getBoundingClientRect();
 			const src = img.currentSrc || img.src;

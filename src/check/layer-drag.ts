@@ -29,7 +29,7 @@ async function session(browser: Browser, env: SideEnv, viewport: Viewport): Prom
 }
 
 // Running animations and transitions end, or the wait gives up.
-const settle = (page: Page) => page.evaluate((ms) => Promise.race([Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, ms))]).then(() => true), SETTLE_MS).catch(() => false);
+const settle = (page: Page) => page.evaluate((ms) => Promise.race([Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))), new Promise((r) => ((globalThis as { __markless_migrate_timer__?: typeof setTimeout }).__markless_migrate_timer__ ?? setTimeout)(r, ms))]).then(() => true), SETTLE_MS).catch(() => false);
 
 // In the page: marks the dialog among the layers the opener opened, and reads its box, the edge of the view it is attached to, and a point inside it to drag from that is on no control and in nothing that scrolls.
 function markLayer(arg: { layer: string; mark: string }): { layer: string; edge?: Edge; box: { x: number; y: number; width: number; height: number }; from?: { x: number; y: number } } | null {

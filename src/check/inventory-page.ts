@@ -62,7 +62,9 @@ type Read = LiveBehaviour & { readonly selector?: string };
 /** Runs in the page once it has loaded and been scrolled through: each behaviour it showed, keyed the way the source scan keys them. */
 export async function readBehaviours(): Promise<Read[]> {
 	const seen = (window as unknown as { __mmBehaviours?: Seen }).__mmBehaviours;
-	const frame = () => new Promise<void>((done) => requestAnimationFrame(() => setTimeout(done, 50)));
+	// The checker's own timer: the page's would move its still clock (freeze.ts) when it fires.
+	const later = ((globalThis as { __markless_migrate_timer__?: typeof setTimeout }).__markless_migrate_timer__ ?? setTimeout);
+	const frame = () => new Promise<void>((done) => requestAnimationFrame(() => later(done, 50)));
 	for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight) {
 		scrollTo(0, y);
 		await frame();
