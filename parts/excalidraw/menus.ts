@@ -224,15 +224,21 @@ export function followMainMenu(ed: Editor): void {
 export function followDropdownFocus(ed: Editor): void {
 	let before: Element | null = null;
 	let now: Element | null = document.activeElement;
+	// When the focus last moved, and when the visitor last pressed a key or the pointer: a focus that came after the last input came
+	// with the menu closing, one from before it was the visitor's own (the trigger focused, then Escape) and stays.
+	let focusedAt = 0;
+	let inputAt = 0;
 	document.addEventListener('focusin', (event) => {
 		before = now;
 		now = event.target as Element;
+		focusedAt = performance.now();
 	}, true);
+	for (const type of ['keydown', 'pointerdown']) document.addEventListener(type, () => void (inputAt = performance.now()), true);
 	const observer = new MutationObserver((changes) => {
 		for (const change of changes) {
 			const trigger = change.target as HTMLElement;
 			if (trigger.getAttribute('aria-expanded') !== 'false' || document.activeElement !== trigger) continue;
-			if (before?.closest('[role="menu"]') && !trigger.contains(before)) trigger.blur();
+			if (before?.closest('[role="menu"]') && !trigger.contains(before) && focusedAt >= inputAt) trigger.blur();
 		}
 	});
 	for (const trigger of ed.container.querySelectorAll('.dropdown-menu-button[aria-haspopup="menu"], .App-toolbar__extra-tools-trigger[aria-haspopup="menu"]')) observer.observe(trigger, { attributes: true, attributeFilter: ['aria-expanded'] });

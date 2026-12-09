@@ -461,10 +461,14 @@ const moreOptions = new WeakMap<Editor, boolean>();
 
 /** IconPicker's Collapsible "More options": its press toggles the shared atom, and both arrowhead pickers show it (declared states). */
 export function moreOptionsClick(ed: Editor, target: Element): boolean {
-	if (!target.closest('.picker-collapsible')?.closest('[role="dialog"].picker')) return false;
+	const picker = target.closest('.picker-collapsible')?.closest<HTMLElement>('[role="dialog"].picker');
+	if (!picker) return false;
 	const on = !moreOptions.get(ed);
 	moreOptions.set(ed, on);
 	for (const name of MORE_OPTIONS) showDeclared(ed, name, on);
+	// The atom's change renders IconPicker again, and the chosen option's ref (an inline callback, so called on every render) focuses
+	// it a tick later: the press on the Collapsible does not leave the focus on the picker's content.
+	setTimeout(() => picker.querySelector<HTMLElement>('.picker-content .picker-option.active')?.focus());
 	return true;
 }
 
@@ -702,6 +706,8 @@ export function showProperties(ed: Editor): void {
 		const min = +input.min || 0;
 		const max = +input.max || 100;
 		input.value = String(value);
+		// ReactDOM writes a controlled input's value to its attribute too.
+		input.setAttribute('value', String(value));
 		input.style.setProperty('--color-slider-track', opacity !== null ? '' : 'var(--button-bg)');
 		const wrapper = input.closest<HTMLElement>('.range-wrapper');
 		wrapper?.style.setProperty('--range-progress', String((value - min) / (max - min || 1)));
