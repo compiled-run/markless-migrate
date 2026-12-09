@@ -365,9 +365,10 @@ function marked(html: string, marks: readonly Mark[], notes: string[]): string {
 			if (!named.includes(m.value)) setAttr(el, LAYER_AT, [...named, m.value].join(' '));
 			continue;
 		}
-		const first = m.name === 'data-mm-inside' ? attr(el, m.name) : undefined;
-		if (first !== undefined && first !== m.value) {
-			notes.push(`a <${m.tag}> inside inserted markup is changed by "${first.slice(0, first.lastIndexOf('#'))}" and "${m.value.slice(0, m.value.lastIndexOf('#'))}"; it is written for the first`);
+		// Several continuing states may change one element (a declaration's variants): each is named.
+		if (m.name === INSIDE) {
+			const named = insideChanges(el);
+			if (!named.includes(m.value)) setAttr(el, INSIDE, [...named, m.value].join(' '));
 			continue;
 		}
 		setAttr(el, m.name, m.value);
@@ -434,8 +435,10 @@ export const layerAtId = (key: string, piece: number) => `${key}#${piece}`;
 /** The layers an element of inserted markup holds, by LAYER_AT. */
 export const layersAt = (el: Tree): string[] => attr(el, LAYER_AT)?.split(' ').filter(Boolean) ?? [];
 
-/** Whether an element of inserted markup is one a continuing state changes. */
-export const insideChange = (el: Tree): string | undefined => attr(el, 'data-mm-inside');
+/** The mark on an element of inserted markup that continuing states change: each change's id, space-separated. */
+export const INSIDE = 'data-mm-inside';
+/** The changes continuing states make to an element of inserted markup, by id (none when it is no such element). */
+export const insideChanges = (el: Tree): string[] => attr(el, INSIDE)?.split(' ').filter(Boolean) ?? [];
 
 /** A change a declared state makes inside the popover it opened: which element of the popover's reveal (as `inLayer` counts them), the path below it, and the change's id. */
 export interface PopoverMark {

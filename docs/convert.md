@@ -320,7 +320,10 @@ with `after`, either a declared state's name or the control whose choice inserte
 
 Its steps run after the other state's (or a click on the control), and it is compared with that state rather than the page
 as loaded. What it changes inside the markup that state inserted (a Fill row a swatch adds to the panel) is written in that
-markup, bound to its own `state(false)`, which a part sets by `mmstate` with its name as for any declared state. A declared
+markup, bound to its own `state(false)`, which a part sets by `mmstate` with its name as for any declared state. Several such states
+may change one element there (a declaration's variants, each putting another icon in one trigger): each change is written,
+the first of them that is on decides, and with none on the element shows as loaded; markup two of them add alike is written
+once, shown while either is on. A declared
 state continues from one that continues from none, declared on the same routes.
 
 A state whose steps start with all of another declared state's steps (a dialog's "Start session" after the click that opens
