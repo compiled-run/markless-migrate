@@ -11,7 +11,7 @@ import { dropFile, exportClick, exportInput, fileKey, showExport } from './files
 import type { Part } from '../index.ts';
 import { arrangeActions, arrangeForButton, showArrange } from './arrange.ts';
 import { contextMenuClick, contextMenuPointerDown, followContextMenu, openContextMenu, pointerRemovedForMenu, resetMenuTimer, showContextMenu, touchDownForMenu, touchMovedForMenu } from './context-menu.ts';
-import { dialogClick, dialogKey, searchAction, showBrowseLink, showSidebar, showSidebarDock, sidebarPointerDown } from './dialogs.ts';
+import { dialogClick, dialogKey, searchAction, showBrowseLink, showSavedSidebar, showSidebar, showSidebarDock, sidebarPointerDown } from './dialogs.ts';
 import { eraserDown } from './eraser.ts';
 import { applyForTool, keepCursor, setCursor } from './cursor.ts';
 import { finalize } from './finalize.ts';
@@ -39,6 +39,7 @@ import { followScene, searchInput, searchKey, searchPick } from './search.ts';
 import { hitsCommonBounds, hoverCursor, selectionDown } from './selection.ts';
 import { createFrame, createGeneric, dragGeneric, finishGeneric } from './shape.ts';
 import { coords, elementAt, elementsAt, ENGINE_NAMES, gridSize, hitElement, setState, showDeclared, type Editor, type El, type AppState, type Engine, type Press, type Session } from './state.ts';
+import { keyvalGet } from './file-storage.ts';
 import { restoreFiles, restoreSaved, startSaving, startTabSync } from './storage.ts';
 import { appText, canvasClick, canvasDoubleClick, enterKey, textDown } from './text.ts';
 import { followSystem, isThemeKey, showTheme, toggleTheme } from './theme.ts';
@@ -102,6 +103,7 @@ function pointerDown(ed: Editor, event: PointerEvent): boolean {
 	ed.lastPointerDown = event;
 	const press = pressOf(ed, event);
 	setState(ed, { selectedElementsAreBeingDragged: false, cursorButton: 'down' });
+	savePointer(ed, event);
 	let session: Session | undefined;
 	if (type === 'selection') session = selectionDown(ed, event, press);
 	else if (type === 'lasso') session = lassoDown(ed, event, press);
@@ -146,6 +148,7 @@ function pointerDown(ed: Editor, event: PointerEvent): boolean {
 		if (!ev.ctrlKey) bindingAsPreferred(ed);
 		if (shouldCapture(ed, before)) capture(ed);
 		setState(ed, { cursorButton: 'up' });
+		savePointer(ed, ev);
 		showTool(ed);
 		ed.repaint();
 		// The pointer up reaches its hover refresh for the selection tool and the shapes; a line, a stroke, the eraser or text being edited returned before it.
@@ -249,6 +252,57 @@ export function hoversCanvas(ed: Editor, event: PointerEvent): boolean {
 	return !event.buttons || ed.endSession === undefined;
 }
 
+// excalidraw-app's CURSOR_SYNC_TIMEOUT: Collab's onPointerUpdate is throttled to it.
+const CURSOR_SYNC_TIMEOUT = 33;
+const pointerUpdates = new WeakMap<Editor, () => void>();
+
+/**
+ * App.savePointer: props.onPointerUpdate with the pointer, which excalidraw-app gives Collab's throttled onPointerUpdate. It sends
+ * the pointer to a room's socket, which this port does not speak, so it sends nothing; its throttle runs as upstream's does, with or
+ * without a room. Not while the view is panned, nor for a pointer at 0.
+ */
+function savePointer(ed: Editor, event: PointerEvent): void {
+	if (ed.panning || !event.clientX || !event.clientY) return;
+	let update = pointerUpdates.get(ed);
+	if (!update) pointerUpdates.set(ed, (update = ed.e.throttle(() => {}, CURSOR_SYNC_TIMEOUT)));
+	update();
+}
+
+// snapping.ts isActiveToolNonLinearSnappable: the tools whose hover reads the snap lines at the pointer.
+const NON_LINEAR_SNAPPABLE = new Set(['rectangle', 'ellipse', 'diamond', 'frame', 'magicframe', 'image', 'text']);
+const NO_SNAP_OFFSET = { x: 0, y: 0 };
+
+/**
+ * handleCanvasPointerMove's snap lines at the pointer: with a shape tool and nothing being drawn, getSnapLinesAtPointer's answer is
+ * kept (updateStable: a shallow-equal one keeps the old object, so only a real change updates); with any other tool, lines left are
+ * cleared. Snapping to other shapes (objectsSnapModeEnabled, or Cmd/Ctrl held without the grid) is not ported: there the hover
+ * leaves the state as it is rather than write lines it did not find.
+ */
+function hoverSnapLines(ed: Editor, event: PointerEvent): void {
+	const { state, e } = ed;
+	if (!state.newElement && NON_LINEAR_SNAPPABLE.has(state.activeTool.type)) {
+		const held = event[e.KEYS.CTRL_OR_CMD as 'metaKey'];
+		if ((state.objectsSnapModeEnabled && !held) || (!state.objectsSnapModeEnabled && held && !state.gridModeEnabled)) return;
+		const offset = state.originSnapOffset && e.isShallowEqual(state.originSnapOffset, NO_SNAP_OFFSET) ? state.originSnapOffset : { ...NO_SNAP_OFFSET };
+		if (state.snapLines.length === 0 && offset === state.originSnapOffset) return;
+		setState(ed, { snapLines: state.snapLines.length ? [] : state.snapLines, originSnapOffset: offset });
+		ed.repaint();
+	} else if (!state.newElement && !state.selectedElementsAreBeingDragged && !state.selectionElement && state.snapLines.length) {
+		setState(ed, { snapLines: [] });
+		ed.repaint();
+	}
+}
+
+/**
+ * What excalidraw-app reads from IndexedDB as it starts, each through idb-keyval (which makes the database on its first read):
+ * useHandleLibrary's LibraryIndexedDBAdapter.load (the library's items) and the AI dialog's TTDIndexedDBAdapter (its saved chats).
+ * Library items and the AI dialog are not ported, so what they hold is not used here.
+ */
+function readKeptStores(): void {
+	void keyvalGet('excalidraw-library-db', 'excalidraw-library-store', 'libraryData').catch(() => undefined);
+	void keyvalGet('excalidraw-ttd-chats-db', 'excalidraw-ttd-chats-store', 'ttdChats').catch(() => undefined);
+}
+
 /** handleCanvasPointerMove outside the editor's own press: the next point of a line being placed, and the selection tool's hover cursor. */
 function hover(ed: Editor, event: PointerEvent): void {
 	if (!hoversCanvas(ed, event)) return;
@@ -256,6 +310,7 @@ function hover(ed: Editor, event: PointerEvent): void {
 	ed.host.lastPointerMoveCoords = coords(ed, event);
 	// AppPan.isNavigating: with Space held the hover and cursor are the pan's.
 	if (ed.spaceHeld || ed.panning) return;
+	hoverSnapLines(ed, event);
 	const { newElement, selectionElement, selectedElementsAreBeingDragged, multiElement } = ed.state;
 	if (!newElement && !selectionElement && !selectedElementsAreBeingDragged && !multiElement) applyForTool(ed);
 	suggestBindingOnHover(ed, event);
@@ -263,6 +318,9 @@ function hover(ed: Editor, event: PointerEvent): void {
 	suggestOutlineOnHover(ed);
 	hoverCursor(ed, event);
 }
+
+// isInputLike: the text editor, an input of any type, a text area, a select, a line break.
+const isInputLike = (t: Element) => (t instanceof HTMLElement && t.dataset.type === 'wysiwyg') || t instanceof HTMLBRElement || t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement;
 
 /** isWritableElement: the text editor, a text area, a text-like input (not a checkbox, radio or range), a code editor. */
 const WRITABLE_INPUTS = new Set(['text', 'number', 'password', 'search']);
@@ -663,6 +721,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	layout(ed);
 	startSaving(ed);
 	void restoreFiles(ed);
+	readKeptStores();
 	startTabSync(ed);
 	startClipboard(ed);
 	followMainMenu(ed);
@@ -674,11 +733,13 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	// The first update's rules before the page is written: the welcome screen the markup shows is not hidden for a frame.
 	didUpdate(ed);
 	showState(ed);
+	showSavedSidebar(ed);
 	void startLanguage(ed);
 	// App.tsx applies a tool's cursor when the tool changes or the pointer moves, not to the tool a reload restores.
 	setCursor(ed, '');
 	ed.repaint();
 	interactive.addEventListener('pointermove', (event) => {
+		savePointer(ed, event);
 		gestureMove(ed, event);
 		hover(ed, event);
 	});
@@ -883,6 +944,8 @@ export function editor(load: () => Promise<Engine>): Part {
 			// App.onKeyDown takes Escape from inputs too, and a layer closing on it does not stop it.
 			// App.onKeyDown does not look at defaultPrevented: what Radix's trigger took (an arrow nudging the scene) still reaches it.
 			if (event.key !== 'Escape' && ((event.defaultPrevented && !triggerTook.has(event)) || isWritable(target))) return;
+			// ...nor arrows from any input-like control (isInputLike: a range, a checkbox, a select too): they move between its values.
+			if (ARROW_KEYS.has(event.key) && isInputLike(target)) return;
 			// Picker's colorPickerKeyNavHandler handles Escape inside the palette and stops it; ColorInput stops every key but Tab.
 			if (hexInputKeeps(target, event)) return;
 			if (event.key === 'Escape' && target.closest('.color-picker-content')) return;

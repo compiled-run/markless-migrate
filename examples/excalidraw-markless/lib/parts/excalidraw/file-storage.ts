@@ -7,17 +7,33 @@ import type { Editor, El } from './state.ts';
 const DB = 'files-db';
 const STORE = 'files-store';
 
-let opened: Promise<IDBDatabase> | undefined;
+const opened = new Map<string, Promise<IDBDatabase>>();
 
-/** idb-keyval's createStore: one database holding one object store, keys kept beside the values. */
-function store(): Promise<IDBDatabase> {
-	opened ??= new Promise((resolve, reject) => {
-		const request = indexedDB.open(DB);
-		request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+/** idb-keyval's createStore: one database holding one object store, keys kept beside the values, opened on its first use. */
+function keyval(db: string, store: string): Promise<IDBDatabase> {
+	let open = opened.get(db);
+	if (!open) {
+		open = new Promise((resolve, reject) => {
+			const request = indexedDB.open(db);
+			request.onupgradeneeded = () => request.result.createObjectStore(store);
+			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => reject(request.error);
+		});
+		opened.set(db, open);
+	}
+	return open;
+}
+
+const store = (): Promise<IDBDatabase> => keyval(DB, STORE);
+
+/** idb-keyval's get(key, createStore(db, store)): the value kept under the key, undefined when there is none. */
+export async function keyvalGet(db: string, store: string, key: string): Promise<unknown> {
+	const opened = await keyval(db, store);
+	return new Promise((resolve, reject) => {
+		const request = opened.transaction(store, 'readonly').objectStore(store).get(key);
 		request.onsuccess = () => resolve(request.result);
 		request.onerror = () => reject(request.error);
 	});
-	return opened;
 }
 
 async function transact<T>(mode: IDBTransactionMode, run: (objects: IDBObjectStore) => IDBRequest<T>[] | void): Promise<T[]> {

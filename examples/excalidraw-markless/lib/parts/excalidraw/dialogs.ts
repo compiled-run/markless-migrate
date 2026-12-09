@@ -182,8 +182,37 @@ function atRestWhenShown(): void {
 // The room's store (excalidraw-app's firebase config): getDoc(doc(firestore, "scenes", roomId)) as Firestore's REST batchGet.
 const ROOM_STORE = 'https://firestore.googleapis.com/v1/projects/excalidraw-room-persistence/databases/(default)/documents';
 
-/** loadFromFirebase's read of the room's scene; what it answers is not used here (a room just made holds none). */
+// excalidraw-app's firebase app (VITE_APP_FIREBASE_CONFIG's appId), and the user agent its bundled SDK (firebaseSDK.ts: app,
+// Firestore and Storage) registers.
+const FIREBASE_APP_ID = '1:654800341332:web:4a692de832b55bd57ce0c1';
+const FIREBASE_AGENT = 'fire-core/0.11.1 fire-core-esm2017/0.11.1 fire-js/ fire-js-all-app/11.3.1 fire-fst/4.7.8 fire-fst-esm2017/4.7.8 fire-gcs/0.13.6 fire-gcs-esm2017/0.13.6';
+const HEARTBEAT_DB = 'firebase-heartbeat-database';
+const HEARTBEAT_STORE = 'firebase-heartbeat-store';
+
+/**
+ * What initializing the firebase app and its first service (getFirestore) leaves in the browser: the SDK's heartbeat for today,
+ * kept in its IndexedDB under the app's key ("[DEFAULT]!" and the appId), one per day.
+ */
+function firebaseHeartbeat(): void {
+	const open = indexedDB.open(HEARTBEAT_DB, 1);
+	open.onupgradeneeded = () => open.result.createObjectStore(HEARTBEAT_STORE);
+	open.onsuccess = () => {
+		const db = open.result;
+		const store = db.transaction(HEARTBEAT_STORE, 'readwrite').objectStore(HEARTBEAT_STORE);
+		const key = `[DEFAULT]!${FIREBASE_APP_ID}`;
+		const read = store.get(key);
+		read.onsuccess = () => {
+			const kept = (read.result as { heartbeats?: { date: string; agent: string }[] } | undefined)?.heartbeats ?? [];
+			const date = new Date().toISOString().substring(0, 10);
+			if (!kept.some((beat) => beat.date === date)) store.put({ ...(read.result ?? {}), heartbeats: [...kept, { date, agent: FIREBASE_AGENT }] }, key);
+		};
+		read.transaction!.oncomplete = () => db.close();
+	};
+}
+
+/** loadFromFirebase's read of the room's scene, after _loadFirestore initialized the app; what it answers is not used here (a room just made holds none). */
 function loadRoomScene(roomId: string): void {
+	firebaseHeartbeat();
 	const request = new XMLHttpRequest();
 	request.open('POST', `${ROOM_STORE}:batchGet`);
 	request.setRequestHeader('Content-Type', 'text/plain');
@@ -375,6 +404,15 @@ function setSidebar(ed: Editor, sidebar: OpenSidebar, extra: Partial<Editor['sta
 	for (const name of [...Object.values(TABS), ...Object.values(PHONE_TABS)]) if (name !== open) showDeclared(ed, name, false);
 	if (open) showDeclared(ed, open, true);
 	ed.repaint();
+}
+
+/** A reload's restored appState.openSidebar (clearAppStateForLocalStorage keeps it for the browser): the sidebar it names shows as it was left. */
+export function showSavedSidebar(ed: Editor): void {
+	const sidebar = ed.state.openSidebar as OpenSidebar;
+	if (sidebar?.name !== ed.e.DEFAULT_SIDEBAR.name) return;
+	setSidebar(ed, sidebar, {});
+	showSidebar(ed);
+	showSidebarDock(ed);
 }
 
 /** The default sidebar opened on its search tab (docked, as the canvas can fit it), or closed. */
