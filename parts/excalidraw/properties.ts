@@ -532,9 +532,17 @@ export function popoverInput(ed: Editor, target: Element): boolean {
 	for (const name of names) showDeclared(ed, name, invalid);
 	if (invalid) {
 		const message = ed.e.t(/^#?[0-9a-f]+$/.test(value) ? 'colorPicker.invalidHexLength' : 'colorPicker.invalidColor');
+		// The popover's layer stays; the state's arm may write the input again inside it.
+		const scope = target.closest('[data-mm-layer]') ?? target.closest('[role="dialog"]') ?? document;
+		const kept = target.value;
+		const focused = document.activeElement === target;
 		afterDeclared(ed, new Set(names), () => {
-			const alert = target.closest('.color-picker__input-label')?.parentElement?.querySelector('.color-picker__error-message');
+			const alert = scope.querySelector('.color-picker__error-message');
 			if (alert && alert.textContent !== message) alert.textContent = message;
+			// The state's markup holds the input as captured (its value too): what the visitor typed stays, with the focus.
+			const input = scope.querySelector<HTMLInputElement>(HEX);
+			if (input && input.value !== kept) input.value = kept;
+			if (input && focused && document.activeElement !== input) input.focus();
 		});
 	}
 	return true;
