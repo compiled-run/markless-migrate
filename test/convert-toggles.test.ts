@@ -508,3 +508,26 @@ test("a container whose children a choice adds and removes keeps the children it
 	assert.match(out, /<main><div role="group"><button role="radio" aria-checked=\{rg0 === 0 \? "true" : "false"\}.*?>Pick<\/button>/, 'the controls stay the page\'s, bound');
 	assert.match(out, /<\/div>@if \(rg0 === 0\) \{ <><p>Pick a tool<\/p><\/> \}@if \(rg0 === 1\) \{ <><aside>Stroke<\/aside><\/> \}<\/main>/);
 });
+
+test("a tab list's keys that move focus are cancelled before its handler's code loads: the compiled keydown carries them as a sync policy", async () => {
+	const { TabsPlan } = await import('../src/convert/stateful.ts');
+	const { compileTsrxModule } = await import('@markless/compiler');
+	type Policy = { when: { type: string; conditions?: { field: string; value: string }[] }; actions: string[] };
+	const policy = async (orientation: string) => {
+		const doc = parseDocument(`<body><div role="tablist" aria-orientation="${orientation}"><button role="tab" aria-selected="true" aria-controls="radix-r-content-a">A</button><button role="tab" aria-selected="false" aria-controls="radix-r-content-b">B</button></div></body>`);
+		const list = find(body(doc), (el) => attr(el, 'role') === 'tablist')!;
+		const plan = new TabsPlan();
+		assert.equal(plan.add(body(doc), (el) => attr(el, 'role') === 'tab', () => undefined), 1);
+		const markup = emitElement(list, { bind: (el) => plan.bind(el) });
+		const source = `import { state } from '@markless/core';\nimport { roving, tabValue } from './roving.ts';\nexport function Tabs() @{\n\t${plan.bind(list)!.declare!.join('\n\t')}\n\t${markup}\n}\n`;
+		const result = await compileTsrxModule({ filename: 'tabs.tsrx', source, symbols: [] });
+		const events = (result.protocolView.events as readonly { eventName: string; syncPolicy?: Policy }[]).filter((e) => e.eventName === 'keydown');
+		assert.equal(events.length, 1, source);
+		return events[0]!.syncPolicy;
+	};
+	const keys = (p: Policy | undefined) => (p?.when.type === 'or' ? p.when.conditions!.map((c) => `${c.field} ${c.value}`) : []);
+	const across = await policy('horizontal');
+	assert.deepEqual(across?.actions, ['preventDefault']);
+	assert.deepEqual(keys(across), ['key ArrowLeft', 'key ArrowRight', 'key Home', 'key End']);
+	assert.deepEqual(keys(await policy('vertical')), ['key ArrowUp', 'key ArrowDown', 'key Home', 'key End']);
+});

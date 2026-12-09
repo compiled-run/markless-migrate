@@ -22,6 +22,19 @@ function armed(test: string, inner: string): string {
 	return /@(if|switch|for) \(|\bvalues\[|<[A-Z]\w*[\s/>]/.test(inner) ? inner : `@if (${test}) { <>${inner}</> }`;
 }
 
+// The keys roving.ts cancels on a tab of this list, as a guard the handler opens with: `if (<guard>) event.preventDefault();`.
+// Markless applies a handler's top-level cancel while the event dispatches, before the handler's code has loaded; a cancel
+// inside the part runs only once that code is there, so the first End in an engine that had not loaded it yet (Firefox)
+// scrolled the page to its foot. The guard reads the event alone, so it names only keys the part cancels on a tab: the
+// arrows along the list's `aria-orientation` (as the part reads it) and Home and End; React Aria's also needs no
+// Meta, Ctrl or Alt held (its part leaves Alt on a Mac and Ctrl elsewhere alone; the guard leaves both to the part).
+export function rovingGuard(list: Element, rac = false): string {
+	const vertical = attr(list, 'aria-orientation') === 'vertical';
+	const keys = rac ? ['ArrowLeft', 'ArrowRight', ...(vertical ? ['ArrowUp', 'ArrowDown'] : []), 'Home', 'End'] : [...(vertical ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight']), 'Home', 'End'];
+	const any = keys.map((k) => `event.key === ${lit(k)}`).join(' || ');
+	return rac ? `!event.metaKey && !event.ctrlKey && !event.altKey && (${any})` : any;
+}
+
 /** An attribute a tab's use set on an element it did not add, and the value it then read (null: removed). */
 export interface TabChange {
 	readonly el: Element;
@@ -71,7 +84,7 @@ export class TabsPlan {
 					...(listOwn?.extra ?? []),
 					`onMouseDown={(event) => { const v = tabValue(event); if (v !== undefined && event.button === 0 && !event.ctrlKey) ${name} = v; }}`,
 					`onFocusIn={(event) => { const v = tabValue(event); if (v !== undefined) ${name} = v; }}`,
-					`onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { const v = tabValue(event); if (v !== undefined) ${name} = v; } else roving(event); }}`,
+					`onKeyDown={(event) => { if (${rovingGuard(list)}) event.preventDefault(); if (event.key === 'Enter' || event.key === ' ') { const v = tabValue(event); if (v !== undefined) ${name} = v; } else roving(event); }}`,
 				],
 			});
 			for (const tab of tabs) {
@@ -843,7 +856,7 @@ export class BaseTabsPlan {
 					this.bindings.set(t, {
 						declare,
 						omit: ['aria-selected', 'tabindex', 'data-selected', 'aria-controls', 'data-hovered', 'data-pressed', 'data-focused', 'data-focus-visible'],
-						extra: [`aria-selected={${sel} ? "true" : "false"}`, `tabindex={${sel} ? "0" : "-1"}`, `data-selected={${sel} ? "true" : undefined}`, `aria-controls={${sel} ? ${lit(panelId(k) ?? '')} : undefined}`, `onClick={() => { ${name} = ${k}; }}`, `onFocusIn={() => { ${name} = ${k}; }}`, `onKeyDown={(event) => roving(event)}`],
+						extra: [`aria-selected={${sel} ? "true" : "false"}`, `tabindex={${sel} ? "0" : "-1"}`, `data-selected={${sel} ? "true" : undefined}`, `aria-controls={${sel} ? ${lit(panelId(k) ?? '')} : undefined}`, `onClick={() => { ${name} = ${k}; }}`, `onFocusIn={() => { ${name} = ${k}; }}`, `onKeyDown={(event) => { if (${rovingGuard(list, true)}) event.preventDefault(); roving(event); }}`],
 					});
 				});
 				const varying = [...new Set(panels.flatMap((p) => Object.keys(p!.attrs)))].filter((a) => new Set(panels.map((p) => p!.attrs[a])).size > 1);
@@ -867,7 +880,7 @@ export class BaseTabsPlan {
 						...(panel ? [`aria-controls={${name} === ${k} ? ${lit(panelId(k) ?? '')} : undefined}`] : []),
 						direction,
 						`onClick={() => { ${choose} }}`,
-						`onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); ${choose} } else roving(event); }}`,
+						`onKeyDown={(event) => { if (${rovingGuard(list)}) event.preventDefault(); if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); ${choose} } else roving(event); }}`,
 					],
 				});
 			});
