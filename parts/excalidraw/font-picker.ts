@@ -5,7 +5,7 @@
 import { fontFamilyAction } from './fonts.ts';
 import { runAction } from './menus.ts';
 import { closePopover, getFormValue, popoverTrigger } from './properties.ts';
-import type { Editor, El } from './state.ts';
+import { showDeclared, type Editor, type El } from './state.ts';
 
 const ROW = 'button.dropdown-menu-item[value]';
 const TRIGGER = '[data-openpopup="fontFamily"]';
@@ -70,11 +70,15 @@ function hoveredFont(picker: Picker, fonts: readonly Font[], selected: number | 
 }
 
 /** The rows FontPickerList renders, on the captured rows of the open picker: selected and hovered (getDropdownMenuItemClassName), the ones the catalog leaves out hidden, a group with none left hidden. */
+const NO_FONTS = 'font-search-empty';
+
 function showRows(ed: Editor, picker: Picker): void {
 	const selected = selectedFamily(ed, picker);
 	const { scene, available } = catalog(ed, selected, picker.search);
 	const shown = [...scene, ...available];
 	const hovered = hoveredFont(picker, shown, selected);
+	// ScrollableList's placeholder (fontList.empty) where no font is left: markup of a declared state (lib/site/states.json).
+	showDeclared(ed, NO_FONTS, shown.length === 0);
 	const lists = [...document.querySelectorAll<HTMLElement>('[role="menu"]')].filter((list) => list.querySelector(ROW) && popoverTrigger(list) === picker.trigger);
 	for (const list of lists) {
 		for (const row of list.querySelectorAll<HTMLElement>(ROW)) {
