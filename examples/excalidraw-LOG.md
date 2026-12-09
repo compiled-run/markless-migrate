@@ -3149,3 +3149,64 @@ on the original and not on the port (5), and Escape on a panel picker closes onl
 port's Escape also goes back to the selection tool and shows the welcome screen (the rest, with ArrowDown on a picker
 trigger). Rows by text, a row counted in each group it names: save stamps (`version-dataState`) 49, the library link's
 token 43, id-ID 48, Live collaboration's session 37 (most of it the room id, key and user name drawn at random).
+
+### The branch-flip reproduction on Markless 0.16.0, main and main + #1422 (measured 2026-12-09)
+
+Full table and builds in ~/reports/markless-branch-flip-owner-repro/RESULT.md. JS on the click at 4x CPU, three runs each, the
+three builds measured one after another (main c58b7ff3c with #1420 and #1421; main + #1422's branch 4ed0bc500):
+- one branch, N = 300, arm holds a component: 0.16.0 98, 75, 74; main 22, 24, 26; main + #1422 22, 24, 22
+- one branch, N = 300, plain arm: 34, 32, 37; 23, 26, 23; 25, 20, 22
+- one branch, N = 0: 21, 22, 22; 18, 20, 22; 15, 19, 17
+- one branch, N = 1000: 145, 153, 141; 38, 34, 43; 37, 39, 32
+- three branches in one click, N = 300: 127, 125, 129; 24, 24, 27; 27, 30, 27
+- three branches, N = 1000: 298, 304, 305; 41, 45, 34; 37, 42, 41
+Main already removes the cost that grew with the owner; #1422 adds nothing measurable on top of main here.
+
+### The save stamps (round 5 checked with #935 in the checker)
+
+Round 5 ran with #935 (timers in due order on the still clock; train #937, in the branch since 93bf6946). Three rows quoted:
+- a11y, "menu button keys on button: open with Enter, ... (step 1: focus button and press Enter)": original `changed: (nothing)`,
+  port `localStorage version-dataState: "1768478400300" → "1768478400800"` (and version-files alike).
+- a11y, "menu button keys on button: open with ArrowDown, close by a click outside, reopen with ArrowUp (step 2: press ArrowUp)":
+  original `"1768478400800" → "1768478401300"`, port `"1768478400800" → "1768478401100"`.
+- a11y, "menu button keys on button "More tools": ... (step 1: focus button "More tools" and press Enter)": original nothing,
+  port `"1768478400300" → "1768478400800"`.
+So the pages saved different readings, and the check's clock was not the cause. Traced with the check's own freeze script
+(src/check/freeze.ts) and a log of every timer and every write of version-dataState, on both pages:
+- The original saves 300 ms (LocalData's debounce) after each App render (componentDidUpdate's onChange). The still clock reads
+  the due time of the last timer that fired, and App.scheduleImageRefresh (a 500 ms lodash throttle, called after every
+  interactive canvas render) is one of those timers.
+- Port cause 1: `layout()` (the ResizeObserver's updateDOMRect) replaced the state with an equal box, so the next repaint
+  of any kind (a key's keyup) counted as an update and saved; App.updateDOMRect sets no state when the box is the same.
+- Port cause 2: Enter, Space and ArrowDown on the main menu and More tools triggers were kept from the app's keydown (the
+  part prevented them and the shortcut handler skips prevented events), but App.onKeyDown does not look at defaultPrevented: an
+  arrow there runs its nudge, `scene.triggerUpdate()` with nothing selected, an interactive render, scheduleImageRefresh's
+  500 ms timer, and the save then reads 500 ms later.
+Both fixed in the port (bedd54c7). With them the three rows' journeys give the same readings on both pages in the trace.
+
+### The pickers (bedd54c7, and the focus fix after round 6)
+
+- Escape and ArrowDown with the focus on a panel picker's trigger: ColorPicker's onFocusOutside sends the focus back into the
+  picker's content while it is open, so the keys are the picker's. The port left the focus on the trigger, Escape reached the
+  app (back to the selection tool, the welcome screen). Ported (properties.ts keepFocusInPicker); a popover that is closing is
+  left alone, so onCloseAutoFocus still gives the focus to the container.
+- The picker's keys were not ported at all: colorPickerKeyNavHandler's hotkeys (q to b), Shift+1 to 5 for a shade, and the
+  arrows within the section that has the keyboard (properties.ts pickerNavKey).
+- More options' arrowheads: the part read an option's value from its index in its own section, so the hidden section's options
+  chose nothing; the picker's options are now read in document order across both sections, and the chosen one is marked active.
+
+### The tooltip beside "Kanvas"
+
+Not reproduced outside the check: with the check's steps driven by hand (the language chosen from the menu, the Help button
+clicked, Escape), both pages show "Bantuan — ?". The check stores only journey names, not their pointer path, so the exact
+path could not be replayed. What could give the encrypted icon's label there: the page renders the tooltip from its declared
+state as captured, visible and with the label it was captured with (the encryption link's). The part now writes its own label
+and visibility on whatever node the page renders it as, and hides it when its item leaves the page (4f2b0312).
+
+### Round 6, measured (bedd54c7 + 4f2b0312 built prerendered; same check, flags and servers)
+
+'/' red with 202 rows (222 in round 5): behaviour 136, a11y 49, responsiveness 7, css 4, assets 2, motion 2, rendered 1,
+visual 1; load green. By text: save stamps 49 → 39, Selected shape actions 20 → 9, "Kanvas" 17 → 14, library token 43 → 42,
+Live collaboration 37 → 37, id-ID 48 → 50. New rows: 13, of them 5 the picker closing by Escape leaving the focus on the body
+(fixed since: a closing popover is left to onCloseAutoFocus), 2 menu-trigger rows where the original now reads 1300 and the
+port 2300 after ArrowDown (the arrow now reaches the app on both; next), the rest id-ID stamp rows that moved.

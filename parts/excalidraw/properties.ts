@@ -780,6 +780,9 @@ export function keepFocusInPicker(ed: Editor): void {
 		const content = [...document.querySelectorAll<HTMLElement>(`${LAYER}:not([hidden]) .color-picker-content`)].find((el) => el.checkVisibility());
 		if (!content || content.contains(target) || target.closest('.top-picks-dnd__context-menu') || target.matches('input, textarea, [contenteditable="true"]')) return;
 		if (!ed.container.ownerDocument.contains(content)) return;
+		// A popover closing (its trigger no longer expanded) gives the focus back as onCloseAutoFocus does.
+		const key = content.closest(LAYER)?.getAttribute('data-mm-layer');
+		if (!key || !document.querySelector(`[data-mm-key="${CSS.escape(key)}"][aria-expanded="true"]`)) return;
 		if (target.matches(':active')) window.addEventListener('pointerup', () => content.focus(), { once: true });
 		else content.focus();
 	});
