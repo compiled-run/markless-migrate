@@ -6,7 +6,7 @@ import { paletteKey, startPalette } from './palette.ts';
 import { startSearch, stopSearch } from './search.ts';
 import { phoneShown } from './phone.ts';
 import { pauseSave, resumeSave } from './storage.ts';
-import { setState, showDeclared, type Editor, type El } from './state.ts';
+import { afterDeclared, setState, showDeclared, type Editor, type El } from './state.ts';
 
 /** openDialog's name (and the clear-canvas confirmation, an atom upstream) -> the declared state that shows that dialog. */
 const DIALOGS: Readonly<Record<string, string>> = { help: 'help-open', imageExport: 'export-image-open', jsonExport: 'save-to-open', commandPalette: 'command-palette-open', clearCanvas: 'reset-canvas-open' };
@@ -29,9 +29,10 @@ const returnTo = new WeakMap<Editor, Element | null>();
  * declared state after the event's handlers (in a microtask, or a frame or more later), so the island is waited for. */
 function focusOnMount(): void {
 	const focus = (): boolean => {
-		const island = document.querySelector(`${MODAL} .Island`);
+		// The shown dialog's island: a state's markup another dialog holds (the room inside the share picker's dialog) stays hidden there.
+		const island = [...document.querySelectorAll<HTMLElement>(`${MODAL} .Island`)].find((el) => el.checkVisibility?.() ?? el.offsetParent !== null);
 		if (!island) return false;
-		const focusable = [...island.querySelectorAll<HTMLElement>(FOCUSABLE)];
+		const focusable = [...island.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.checkVisibility?.() ?? true);
 		(focusable[1] ?? focusable[0])?.focus();
 		return true;
 	};
@@ -71,7 +72,7 @@ function openShare(ed: Editor, type: string): void {
 	const shown = sessions.has(ed) ? SESSION : shareStateOf(ed, type);
 	shareShown.set(ed, shown);
 	showDeclared(ed, shown, true);
-	if (sessions.has(ed)) requestAnimationFrame(() => showSession(ed));
+	if (sessions.has(ed)) afterDeclared(ed, new Set([SESSION]), () => showSession(ed));
 	focusOnMount();
 	ed.repaint();
 }
@@ -169,12 +170,13 @@ async function startSession(ed: Editor): Promise<void> {
 	shareShown.set(ed, SESSION);
 	// ShareDialog stays mounted and only its content changes: the room's dialog comes in at rest, not fading in as a new Modal.
 	if (picker) atRestWhenShown();
-	// The session first, then the picker off. Where convert writes the room inside the picker's dialog (#957), the picker's state
-	// stays on instead, so the dialog stays mounted; until then the page holds two dialogs and the picker's must go.
+	// The picker's state stays on under the session's: convert writes the room inside the picker's dialog, so the dialog stays
+	// mounted (ShareDialog only changes its content). Closing the dialog or stopping the session turns it off (hidePicker).
 	showDeclared(ed, SESSION, true);
-	if (picker) showDeclared(ed, picker, false);
+	if (picker) sessionPickers.set(ed, picker);
 	ed.repaint();
-	requestAnimationFrame(() => showSession(ed));
+	// The room's fields show once Markless has rendered the session's state; their values are this session's.
+	afterDeclared(ed, new Set([SESSION]), () => showSession(ed));
 }
 
 /** The room's Modal, as the page inserts it, ends its fade-ins before it paints: Modal__background's and Modal__content's last frames. */
@@ -206,6 +208,9 @@ const ROOM_STORE = 'https://firestore.googleapis.com/v1/projects/excalidraw-room
 const FIREBASE_APP_ID = '1:654800341332:web:4a692de832b55bd57ce0c1';
 const FIREBASE_AGENT = 'fire-core/0.11.1 fire-core-esm2017/0.11.1 fire-js/ fire-js-all-app/11.3.1 fire-fst/4.7.8 fire-fst-esm2017/4.7.8 fire-gcs/0.13.6 fire-gcs-esm2017/0.13.6';
 const HEARTBEAT_DB = 'firebase-heartbeat-database';
+// The Save to dialog with its Excalidraw+ export under way (lib/site/states.json).
+const EPLUS_EXPORTING = 'eplus-exporting';
+const PHONE_EPLUS_EXPORTING = 'phone-eplus-exporting';
 const HEARTBEAT_STORE = 'firebase-heartbeat-store';
 
 /**
@@ -360,6 +365,8 @@ export function closeDialog(ed: Editor, refocus = true): void {
 	shownDialog.delete(ed);
 	setState(ed, { openDialog: null, openMenu: null });
 	showDeclared(ed, declared, false);
+	// The Excalidraw+ card's IconButton mounts again with the dialog, not loading.
+	for (const name of [EPLUS_EXPORTING, PHONE_EPLUS_EXPORTING]) if (ed.shown.has(name)) showDeclared(ed, name, false);
 	if (refocus) (returnTo.get(ed) as HTMLElement | null)?.focus?.();
 	ed.repaint();
 }
@@ -437,9 +444,9 @@ export function showSavedSidebar(ed: Editor): void {
 }
 
 /** The default sidebar opened on its search tab (docked, as the canvas can fit it), or closed. */
-function showSearch(ed: Editor, open: boolean): void {
+function showSearch(ed: Editor, open: boolean, focusInput = true): void {
 	setSidebar(ed, open ? { name: ed.e.DEFAULT_SIDEBAR.name, tab: ed.e.CANVAS_SEARCH_TAB } : null);
-	if (open) requestAnimationFrame(() => document.querySelector<HTMLElement>('.default-sidebar input')?.focus());
+	if (open && focusInput) requestAnimationFrame(() => document.querySelector<HTMLElement>('.default-sidebar input')?.focus());
 	else ed.container.focus();
 }
 
@@ -501,8 +508,13 @@ function sidebarClick(ed: Editor, target: Element): { readonly close: boolean } 
 	const tab = target.closest('[role="tab"]');
 	const name = tab && tabOf(tab);
 	if (!name || name === ed.state.openSidebar?.tab) return tab ? { close: true } : undefined;
-	if (name === e.CANVAS_SEARCH_TAB) showSearch(ed, true);
+	if (name === e.CANVAS_SEARCH_TAB) showSearch(ed, true, false);
 	else setSidebar(ed, { name: e.DEFAULT_SIDEBAR.name, tab: name }, {});
+	// Radix Tabs: the pressed tab keeps the focus. The tab list the shown tab's state renders holds it now.
+	afterDeclared(ed, new Set([SEARCH, ...Object.values(TABS), ...Object.values(PHONE_TABS)]), () => {
+		const shown = [...document.querySelectorAll<HTMLElement>(`${SIDEBAR} [role="tab"]`)].find((el) => tabOf(el) === name && el.checkVisibility());
+		if (shown && document.activeElement !== shown) shown.focus();
+	});
 	return { close: true };
 }
 
@@ -596,6 +608,14 @@ export function dialogClick(ed: Editor, target: Element): { readonly close: bool
 		openDialog(ed, 'help');
 		return { close: true };
 	}
+	// The Save to dialog's Excalidraw+ card: its IconButton disables itself and shows its Spinner while exportToExcalidrawPlus awaits,
+	// and initializing the firebase app for the upload writes the SDK's heartbeat. The upload to excalidraw.com's Storage is never made
+	// here, so the button stays as the original's does while its upload gets no answer.
+	if (ed.state.openDialog?.name === 'jsonExport' && target.closest('button.Card-button')?.getAttribute('title') === ed.e.t('exportDialog.excalidrawplus_button')) {
+		showDeclared(ed, phoneShown(ed) ? PHONE_EPLUS_EXPORTING : EPLUS_EXPORTING, true);
+		firebaseHeartbeat();
+		return { close: true };
+	}
 	// The Save to dialog's Save to file card runs actionSaveFileToDisk.
 	if (ed.state.openDialog?.name === 'jsonExport' && target.closest('button.Card-button')?.getAttribute('title') === ed.e.t('exportDialog.disk_button')) {
 		saveToDisk(ed);
@@ -623,6 +643,11 @@ export function dialogClick(ed: Editor, target: Element): { readonly close: bool
 	if (!name) return undefined;
 	openDialog(ed, name);
 	return { close: true };
+}
+
+/** A reload's restored appState.openMenu (clearAppStateForLocalStorage keeps it for the browser): the main menu shows open as it was left. */
+export function showSavedMenu(ed: Editor): void {
+	if (ed.state.openMenu === 'canvas') reopenMainMenu(ed);
 }
 
 /** The main menu opened again as its shown trigger opens it (the desktop and phone layouts each have one). */

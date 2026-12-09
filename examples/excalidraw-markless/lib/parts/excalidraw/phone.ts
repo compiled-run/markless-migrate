@@ -1,7 +1,7 @@
 // MobileToolbar's ToolPopovers in the phone copy of the toolbar: a tap on a group's button opens its popover and chooses the group's last
 // tool; the popover closes on a second tap or a press on the canvas. Each group is a declared phone state (the popover and the compact
 // style panel the group's tools show), set only while the phone copy is the one shown.
-import { isLive, setState, showDeclared, type Editor } from './state.ts';
+import { afterDeclared, isLive, setState, showDeclared, type Editor } from './state.ts';
 import { setActiveTool, TOOLS } from './toolbar.ts';
 
 const BAR = '.App-bottom-bar';
@@ -22,6 +22,9 @@ const GROUPS: Readonly<Record<string, Group>> = {
 	'toolbar-rectangle': { state: 'phone-shapes-open', panel: 'phone-shapes-panel', options: ['rectangle', 'diamond', 'ellipse'] },
 	'toolbar-arrow': { state: 'phone-linear-open', panel: 'phone-linear-panel', options: ['arrow', 'line'] },
 };
+
+// Every declared state showPhone sends.
+const groupStates: ReadonlySet<string> = new Set([...Object.values(GROUPS).flatMap((g) => [g.state, ...(g.panel ? [g.panel] : [])]), 'phone-text-open']);
 
 /** Tools whose compact style panel is a declared phone state of its own (the Text tool's): its popovers were captured in it. */
 const PANELS: Readonly<Record<string, string>> = { 'toolbar-text': 'phone-text-open' };
@@ -131,6 +134,16 @@ export function showPhone(ed: Editor): void {
 		if (testid === 'toolbar-selection') button.dispatchEvent(new CustomEvent('mmopened', { detail: shown && open.get(ed) === testid }));
 		button.setAttribute('aria-pressed', String(on));
 		button.classList.toggle('ToolIcon--checked', on);
+		// A group's or panel tool's own toggle is told off (above), so Markless renders its pressed state off when it renders that
+		// change: pressed again after that render, as the original shows the chosen tool's button.
+		if (on && (PANELS[testid] || (GROUPS[testid] && testid !== 'toolbar-selection'))) {
+			const press = () => {
+				button.setAttribute('aria-pressed', 'true');
+				button.classList.add('ToolIcon--checked');
+			};
+			afterDeclared(ed, groupStates, press);
+			requestAnimationFrame(() => requestAnimationFrame(press));
+		}
 		if (!GROUPS[testid]) continue;
 		const title = ed.e.t(`toolBar.${type}`);
 		const label = title.charAt(0).toUpperCase() + title.slice(1);

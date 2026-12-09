@@ -65,7 +65,10 @@ export function hintParts(hints: string | string[]): string[] {
  * Writes the hint into the line the page was captured with (text, kbd, text, kbd, text): the text nodes and keys take the parts in order,
  * the keys left over are hidden, and a hint with more keys than the line has keeps the rest as text. No hint hides the line.
  */
-export function showHint(ed: Editor): void {
+export function showHint(ed: Editor, again = true): void {
+	// A tool's choice renders its own line (the captured arm, in English) when Markless renders the choice, which can be after this
+	// write: the line is written once more after that frame.
+	if (again) requestAnimationFrame(() => requestAnimationFrame(() => showHint(ed, false)));
 	const line = liveOne(ed.container, '.HintViewer');
 	const span = line?.firstElementChild;
 	if (!line || !span) return;

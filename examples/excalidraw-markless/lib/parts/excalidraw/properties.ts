@@ -3,7 +3,7 @@
 import { bucketFillColor } from './bucket-fill.ts';
 import { closeLayer, layerOf, top } from '../layer.ts';
 import { runAction, type Action } from './menus.ts';
-import { isLive, showDeclared, type AppState, type Editor, type El, type Engine } from './state.ts';
+import { afterDeclared, isLive, showDeclared, type AppState, type Editor, type El, type Engine } from './state.ts';
 
 const PANEL = '.selected-shape-actions';
 const PICK = '[data-testid^="color-top-pick-"]';
@@ -454,6 +454,19 @@ function currentColor(ed: Editor, property: 'strokeColor' | 'backgroundColor'): 
 	return getFormValue(ed, (el) => (property === 'backgroundColor' ? e.getColorTargetElement(el, 'backgroundColor', elementsMap).backgroundColor : el.strokeColor), true, (s) => (!s ? target.currentValue : null));
 }
 
+/**
+ * IconPicker's trigger shows the chosen option's icon. Its markup for each choice is a declared state's variant
+ * (`arrowhead-start-icon`, `arrowhead-end-icon`, lib/site/states.json): the declaration's own steps choose Triangle, a variant
+ * is keyed by the arrowhead's type, and the default arrowhead (none at the start, an arrow at the end) is the page's own markup.
+ */
+const ARROWHEAD_ICON = { start: { name: 'arrowhead-start-icon', initial: null }, end: { name: 'arrowhead-end-icon', initial: 'arrow' } } as const;
+function arrowheadIcon(ed: Editor, position: 'start' | 'end'): void {
+	const { name, initial } = ARROWHEAD_ICON[position];
+	const value = arrowheadValue(ed, position === 'start');
+	if (value === initial || value === undefined) showDeclared(ed, name, false);
+	else showDeclared(ed, name, true, value === 'triangle' ? undefined : String(value === null ? 'none' : value));
+}
+
 /** A press in a captured popover: a palette colour (PickerColorList's onClick) or an arrowhead (IconPicker's onClick). */
 // IconPicker's moreOptionsAtom: one jotai atom, so More options opened in one arrowhead picker is open in the other too, until reload.
 const MORE_OPTIONS = ['arrowhead-start-more', 'arrowhead-end-more'] as const;
@@ -495,6 +508,7 @@ export function popoverClick(ed: Editor, target: Element): boolean {
 		const type = ARROWHEADS[arrowheadOptions(option).indexOf(option)];
 		if (type === undefined) return false;
 		runAction(ed, ed.properties.changeArrowhead!, { position, type });
+		arrowheadIcon(ed, position);
 		return true;
 	}
 	return false;
@@ -513,8 +527,32 @@ export function popoverInput(ed: Editor, target: Element): boolean {
 	if (target.value !== value.replace(/^#/, '')) target.value = value.replace(/^#/, '');
 	target.setAttribute('aria-invalid', String(invalid));
 	target.closest('.color-picker__input-label')?.classList.toggle('has-error', invalid);
+	// ColorInput's error message (role="alert") under the input: markup of a declared state per popover; the message is the one changeColor sets.
+	const names = INVALID_STATES[color.property];
+	for (const name of names) showDeclared(ed, name, invalid);
+	if (invalid) {
+		const message = ed.e.t(/^#?[0-9a-f]+$/.test(value) ? 'colorPicker.invalidHexLength' : 'colorPicker.invalidColor');
+		// The popover's layer stays; the state's arm may write the input again inside it.
+		const scope = target.closest('[data-mm-layer]') ?? target.closest('[role="dialog"]') ?? document;
+		const kept = target.value;
+		const focused = document.activeElement === target;
+		afterDeclared(ed, new Set(names), () => {
+			const alert = scope.querySelector('.color-picker__error-message');
+			if (alert && alert.textContent !== message) alert.textContent = message;
+			// The state's markup holds the input as captured (its value too): what the visitor typed stays, with the focus.
+			const input = scope.querySelector<HTMLInputElement>(HEX);
+			if (input && input.value !== kept) input.value = kept;
+			if (input && focused && document.activeElement !== input) input.focus();
+		});
+	}
 	return true;
 }
+
+/** The declared states that show ColorInput's error message in each panel colour popover (lib/site/states.json). */
+const INVALID_STATES: Readonly<Record<'strokeColor' | 'backgroundColor', readonly string[]>> = {
+	strokeColor: ['stroke-hex-invalid', 'stickynote-text-hex-invalid'],
+	backgroundColor: ['background-hex-invalid'],
+};
 
 /**
  * A press on a panel popover's trigger while it is open closes it, as Radix Popover's trigger toggles it (the popover part finds the open
@@ -553,6 +591,8 @@ export function focusPicker(ed: Editor, trigger: Element): void {
 		return;
 	}
 	if (!color || !key) return;
+	// ColorInput mounts again with each opening, with no error message.
+	for (const name of INVALID_STATES[color.property]) showDeclared(ed, name, false);
 	const layer = [...document.querySelectorAll<HTMLElement>(`[data-mm-layer="${CSS.escape(key)}"]`)].find((el) => !el.hidden);
 	const current = currentColor(ed, color.property);
 	const { palette } = ed.e.resolveColorTarget(ed.state, ed.scene.getElementsIncludingDeleted(), color.property);
@@ -907,6 +947,7 @@ export function iconPickerKey(ed: Editor, target: Element, event: KeyboardEvent)
 		const type = ARROWHEADS[i];
 		if (type === undefined) return;
 		runAction(ed, ed.properties.changeArrowhead!, { position: position === 'arrowhead_start' ? 'start' : 'end', type });
+		arrowheadIcon(ed, position === 'arrowhead_start' ? 'start' : 'end');
 		setTimeout(() => (picker.querySelectorAll<HTMLElement>('.picker-content .picker-option')[i] ?? options[i] as HTMLElement | undefined)?.focus());
 	};
 	const bound = options.findIndex((o) => o.getAttribute('aria-keyshortcuts') === event.key.toLowerCase());
