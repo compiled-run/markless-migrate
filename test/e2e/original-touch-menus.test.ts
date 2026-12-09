@@ -88,7 +88,8 @@ function rowsOf(): { observations: Observations; stage: (stage: string) => unkno
 
 // A tap's evidence carries when the finger landed, when the page was read and each event's ms after the landing: clock fields,
 // left out as the other stages' rows leave out their times. Everything else of the evidence is compared.
-const untimed = (rows: unknown): unknown => JSON.parse(JSON.stringify(rows, (key, v: { readonly events: readonly string[] } | undefined) => (key === 'evidence' && v ? { ...v, at: 0, read: 0, events: v.events.map((e) => e.split(' ').filter((w) => !w.startsWith('+')).join(' ')) } : v)));
+// A tap's real-clock times are kept apart from its facts, in `timing`.
+const untimed = (rows: unknown): unknown => JSON.parse(JSON.stringify(rows, (key, v: unknown) => (key === 'timing' ? undefined : v)));
 const verdicts = (failures: readonly Failure[]) => failures.filter((f) => !f.accepted).map((f) => `${f.route} | ${f.viewport ?? ''} | ${f.check} | ${f.expected} | ${f.actual.replace(/\d+(\.\d+)? ?(ms|s)\b/g, '#')}`).sort();
 
 test("a check reading the touch and menus stages' old half from the dataset holds the rows and verdicts a live check holds", { timeout: 1_200_000 }, async () => {

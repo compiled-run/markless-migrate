@@ -66,14 +66,13 @@ const same = (a: readonly string[], b: readonly string[]) => a.length === b.leng
 
 /**
  * What a tap's evidence says happened inside the page, for the report, without its times so the same tap reads the same in
- * every run (the times stay in the stored row): `hit button "Menu" (complete); listening click 1; events touchstart, click
- * prevented; ran click on div#root x1`.
+ * every run (the times stay in the stored row's `timing`): `hit button "Menu" (complete); listening click 1; events
+ * touchstart, click prevented; ran click on div#root x1`.
  */
 export function inside(t: Tap | undefined): string {
 	const e = t?.evidence;
 	if (!e) return 'not read';
-	const events = e.events.map((x) => x.split(' ').filter((w) => !w.startsWith('+')).join(' '));
-	return `hit ${e.hit}${e.onTarget ? '' : ' (not the control)'} (${e.ready}); listening ${e.listening || 'none'}; events ${events.join(', ') || 'none'}; ran ${e.ran.join(', ') || 'none'}`;
+	return `hit ${e.hit}${e.onTarget ? '' : ' (not the control)'} (${e.ready}); listening ${e.listening || 'none'}; events ${e.events.join(', ') || 'none'}; ran ${e.ran.join(', ') || 'none'}`;
 }
 
 function describe(t: Tap): string {

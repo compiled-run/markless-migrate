@@ -127,3 +127,41 @@ test('pixels and styles count as noise only on loads with the shared seed, and e
 	assert.deepEqual(pixelNoiseLoads([first, second, third]), [second, third]);
 	assert.deepEqual(pixelNoiseLoads([first]), []);
 });
+
+const name = (value: string) => `- textbox "Your name": ${value}`;
+
+test('a word the seed picks from a list is held to its alphabet at any length, and still to differing', () => {
+	const m = template(name('Incredible Sparrow'), name('Optimistic Loris'), name('Incredible Sparrow'));
+	assert.ok(m.test(name('Dutiful Salmon')), 'a pick of another length');
+	assert.ok(m.test(name('Amazing Pheasant')));
+	assert.ok(!m.test(name('Dutiful 5almon')), 'a digit the picks never held');
+	assert.ok(!m.test(name('')), 'no name');
+	const templates = lineTemplates([name('Incredible Sparrow')], [name('Optimistic Loris')], [name('Incredible Sparrow')]);
+	assert.deepEqual(diffLines(templates, [name('Dutiful Salmon')], [name('Amazing Pheasant')]).changed, []);
+	assert.deepEqual(diffLines(templates, [name('Dutiful Salmon')], [name('Dutiful Salmon')]).changed, [{ expected: name('Incredible Sparrow'), actual: name('Dutiful Salmon') }], 'the same name under both seeds');
+	const fields = fieldTemplates({ name: 'Incredible Sparrow' }, { name: 'Optimistic Loris' }, { name: 'Incredible Sparrow' });
+	assert.deepEqual(diffFields(fields, { name: 'Dutiful Salmon' }, { name: 'Amazing Pheasant' }), []);
+	assert.deepEqual(diffFields(fields, { name: 'Dutiful Salmon' }, { name: 'Dutiful Salmon' }), [{ key: 'name', expected: 'Incredible Sparrow', actual: 'Dutiful Salmon' }]);
+});
+
+test('an id word that differs in every OLD load is compared whole: its alphabet at any length, the rest of the line exact', () => {
+	const m = template(link('OIhHg7azVXPmAbxkdPbzY'), link('P2b3fAo6T3kEho4X2m77s'), link('oMO3Et8805cVWIQlko87V'));
+	assert.ok(m.test(link('u6hTtTR5wPXoPmOGS-wOL')), 'the port\'s own random value, with a - the old loads never held');
+	assert.ok(m.test(link('Zk3')), 'no length bound');
+	assert.ok(!m.test(link('u6hTtTR5wPXoPmOGS.wOL')), 'a . is no id character');
+	assert.ok(!m.test(link('u6hTtTR5wPXoPmOGS+wOL')), 'a + is no id character');
+	assert.ok(!m.test(link('')), 'no token');
+	assert.ok(!m.test(link('u6hTtTR5wPXoPmOGS-wOL').replace('theme=light', 'theme=dark')), 'the rest of the line is still exact');
+	assert.equal(m.drawn, undefined, 'not a draw: nothing to hold to differing');
+	const room = (a: string, b: string) => `/#room=${a},${b}`;
+	const key = template(room('55bd21c25946abb223ca', 'n3AjQYq-TPSniDw63aDu-A'), room('0f3a9c1be27d44a8e6b1', 'Xk2pQ9sLm4RtVb7Wc1Yd0e'), room('a17e3d9b0c5f2e8d4a61', 'Bq5_Tz8NwKc3Hy6Jm2Pf9g'));
+	assert.ok(key.test(room('9e0b7c2d4f1a6e3b8c5d', 'H7v-Ls2Qd9Pw4Kx1Zn6Tbg')));
+	assert.ok(!key.test(room('9e0b7c2d4f1a6e3b8c5d', 'H7v-Ls2Qd9Pw4Kx1Zn6Tbg').replace('room', 'rooms')));
+});
+
+test('a digits-only word that differs in every OLD load keeps the token rule: digits stay digits', () => {
+	const m = template('Visitors 98', 'Visitors 99', 'Visitors 100');
+	assert.ok(m.test('Visitors 7'));
+	assert.ok(!m.test('Visitors 9a'));
+	assert.ok(!m.test('Visitors abc'));
+});

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { chromium, webkit, type Browser } from 'playwright';
 import { defaultEnv } from '../../src/check/browser.ts';
-import { checkControlParity, type ControlParityOptions } from '../../src/check/control-parity.ts';
+import { checkControlParity, observeControlParity, type ControlParityOptions } from '../../src/check/control-parity.ts';
 import { VIEWPORTS, type Failure } from '../../src/check/types.ts';
 
 const page = (body: string, script = '', style = '') => `<!doctype html><html lang="en"><head><title>Parity</title><style>body { margin: 0; font: 16px/1.5 sans-serif } header { height: 60px; display: flex; gap: 8px; align-items: center; padding: 0 16px } main { padding: 16px } [role=menu] { position: absolute; background: white; border: 1px solid #888; padding: 4px; width: 160px } [role=menu][hidden] { display: none } ${style}</style></head><body><header><a href="/elsewhere">Home</a><a href="/other">Docs</a></header><main><h1>Parity</h1>${body}</main><script>${script}</script></body></html>`;
@@ -79,6 +79,11 @@ const CASES: Record<string, { old: string; new: string }> = {
 		new: page(`<div role="grid" aria-label="October 2026">${[26, 27, 28].map((d) => `<button ${d === 26 ? 'data-today="true" ' : ''}aria-label="${d === 26 ? 'Today, ' : ''}${['Monday', 'Tuesday', 'Wednesday'][d - 26]}, October ${d}th, 2026">${d}</button>`).join('')}</div>`),
 	},
 	stars: { old: page(`${menuBody}<button>Star 127k</button>`, menuScript()), new: page(`${menuBody}<button>Star 126k</button>`, menuScript()) },
+	// Opened from an animation frame the click asks for, as many libraries open theirs: it shows in the frame after the one it was asked in.
+	framed: {
+		old: page(menuBody, menuScript().replace("t.addEventListener('click', () => show(m.hidden));", "t.addEventListener('click', () => { const open = m.hidden; requestAnimationFrame(() => show(open)); });"), '@keyframes enter { from { opacity: 0 } } [role=menu] { animation: enter 300ms linear }'),
+		new: page(menuBody, menuScript().replace("t.addEventListener('click', () => show(m.hidden));", "t.addEventListener('click', () => { const open = m.hidden; requestAnimationFrame(() => show(open)); });"), '@keyframes enter { from { opacity: 0 } } [role=menu] { animation: enter 300ms linear }'),
+	},
 	noisy: { old: '', new: page(`${menuBody}<button id="n">Count</button>`, menuScript()) },
 };
 // Each load of the original draws the counter at another width (the page's randomness is frozen, so the server varies it).
@@ -178,6 +183,17 @@ test('a menu that fades in on the original and shows at once on the port: its fi
 	const found = checks(await check('fades', { ...FAST, film: true, maxKeys: 0 }));
 	assert.ok(found.some((f) => f.startsWith('pop-up first frame')), found.join('\n'));
 	assert.ok(found.some((f) => f.startsWith('pop-up opening, frame by frame')), found.join('\n'));
+});
+
+test('a menu opened in an animation frame reads its first frame where its fade starts, on every use: not one frame into it on some', async () => {
+	const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	const firsts: number[] = [];
+	for (let i = 0; i < 3; i++) {
+		const row = await observeControlParity(browser, { old: defaultEnv(`${origin}/old/`), new: defaultEnv(`${origin}/new/`) }, 'framed', VIEWPORTS[0]!, { ...FAST, maxKeys: 0 });
+		for (const t of row.trials) if (t.phase === 'use' && 'first' in t) firsts.push(...[t.first.old.first, t.first.port.first].flatMap((f) => (f ? [f.opacity] : [])));
+	}
+	assert.ok(firsts.length >= 6, `the menu's first frame was read on each side of each use: ${firsts.join(', ')}`);
+	assert.deepEqual([...new Set(firsts)], [0], `read at the start of its fade every time: ${firsts.join(', ')}`);
 });
 
 test('a control whose size changes from load to load on the original is not compared', async () => {

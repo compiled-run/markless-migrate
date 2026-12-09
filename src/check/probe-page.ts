@@ -102,6 +102,7 @@ export function installProbe(): void {
 			return `${roleOf(p)}${items.length ? ` (${items.length} items, highlighted: ${active.join('|') || 'none'}, chosen: ${chosen.join('|') || 'none'})` : ` "${text(p, 30)}"`}, ${rows} lines${state ? ` state=${state}` : ''}`;
 		}).sort();
 	};
+	let leaving: { look?: () => void; observer?: MutationObserver; gone?: number } = {};
 	const toasts = () => {
 		const list = [...document.querySelectorAll('[data-sonner-toast], [role="status"][data-state], li[role="status"], [data-toast], [role="alert"][data-state]')].filter(shown);
 		return list.map((t) => `"${text(t, 30)}"${['data-front', 'data-expanded', 'data-index', 'data-visible'].map((a) => (t.hasAttribute(a) ? ` ${a.slice(5)}=${t.getAttribute(a)}` : '')).join('')}`);
@@ -220,7 +221,31 @@ export function installProbe(): void {
 			}
 			return null;
 		},
-		/** Marks what a step aims at inside or around the control: the topmost open dialog's close button, an open popup, a slider thumb, a carousel's track. */
+		/**
+		 * Lets the timers the steps held go, and notes on the page's clock how long the toasts then stay: that clock moves only as
+		 * a timer fires, to the time it was due, so the lifetime read is the toasts' own timers', the same on every run, however
+		 * long the runner takes to look. Read with `toastsGone`.
+		 */
+		toastsLeave(): void {
+			const from = Date.now();
+			const look = () => {
+				if (leaving.gone !== undefined || toasts().length) return;
+				leaving.gone = Date.now() - from;
+				observer.disconnect();
+			};
+			const observer = new MutationObserver(look);
+			leaving = { look, observer };
+			observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+			(globalThis as { __markless_migrate_hold_timers__?: (on: boolean) => void }).__markless_migrate_hold_timers__?.(false);
+			look();
+		},
+		/** How many ms of the page's clock the toasts stayed after `toastsLeave`, or undefined while one is shown; `stop` ends the watch. */
+		toastsGone(stop = false): number | undefined {
+			// A toast hidden by a style alone changes nothing an observer sees: looked at here too.
+			leaving.look?.();
+			if (stop) leaving.observer?.disconnect();
+			return leaving.gone;
+		},
 		/** The first letter of the n-th item, among the open list's items whose first letters differ, for typeahead; '' when there is none. */
 		letter(n: number): string {
 			const letters: string[] = [];
