@@ -7,7 +7,7 @@ import test from 'node:test';
 import { PNG } from 'pngjs';
 import { paritySettings, useKey, type ParityOriginal } from '../src/check/control-parity.ts';
 import type { ParityControl } from '../src/check/control-parity-compare.ts';
-import { CANARY_RUNS, canary, canaryDir, canaryVerdict, differences, diffTable, families, same } from '../src/data/original/canary.ts';
+import { CANARY_JOBS, CANARY_RUNS, CANARY_SHARDS, canary, canaryDir, canaryJobDir, canaryVerdict, differences, diffTable, families, same } from '../src/data/original/canary.ts';
 import { BUCKETS, bucketOf, conditionsId, keys, ownersDigest, parityKey, producedWith, SAMPLES, type Conditions, type Manifest, type Table } from '../src/data/original/dataset.ts';
 import { readLock } from '../src/data/original/lock.ts';
 import { writeObserved, type ObservedRoute, type ProbesOriginal, type RouteObservation } from '../src/data/original/produce.ts';
@@ -437,32 +437,49 @@ test('a dataset produced without the shortcuts table is read, its shortcuts obse
 	}
 });
 
-test('the canary is four productions, one a job, and its diff reads each from the folder its job kept it in', async () => {
+test('the canary is four productions, each dealt over jobs by its routes, and its diff puts each together from the folders its jobs kept', async () => {
 	const script = new URL('../scripts/datasets-canary.ts', import.meta.url).pathname;
 	const node = (...args: string[]) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
-	// One production of the canary's routes took 25 to 28 minutes on a runner, so the job matrix datasets.yml reads from here
-	// has one production in each entry and two runs a side, never several productions queued in one job's 60 minutes.
-	const runs = JSON.parse(node('runs').stdout) as typeof CANARY_RUNS;
-	assert.deepEqual(runs, CANARY_RUNS);
-	for (const side of ['base', 'head'] as const) assert.deepEqual(runs.filter((r) => r.side === side).map((r) => r.run), [1, 2], `two runs of ${side}`);
-	assert.equal(new Set(runs.map(canaryDir)).size, runs.length, 'each production has a folder of its own');
+	// A whole production of the canary's routes took 55 to 57 minutes on a runner, against a job's 60: the job matrix datasets.yml
+	// reads from here deals each of the four productions (two runs a side) over shards of its routes, one shard a job.
+	const jobs = JSON.parse(node('runs').stdout) as typeof CANARY_JOBS;
+	assert.deepEqual(jobs, CANARY_JOBS);
+	for (const side of ['base', 'head'] as const) assert.deepEqual([...new Set(jobs.filter((r) => r.side === side).map((r) => r.run))], [1, 2], `two runs of ${side}`);
+	for (const r of CANARY_RUNS) assert.deepEqual(jobs.filter((j) => j.side === r.side && j.run === r.run).map((j) => j.shard), [...Array(CANARY_SHARDS).keys()], `every shard of ${canaryDir(r)}`);
+	assert.ok(CANARY_SHARDS > 1);
+	assert.equal(new Set(jobs.map(canaryJobDir)).size, jobs.length, 'each job has a folder of its own');
 	const root = await mkdtemp(join(tmpdir(), 'mm-canary-'));
-	const one = await produced(['/', '/docs']);
-	const other = await produced(['/', '/blog']);
+	const routes = ['/', '/docs', '/blog', '/blocks'];
+	// What each job's `produce --shard k/n` leaves: its part of the production, every n-th route from the k-th, not committed.
+	const shardOf = async (k: number, route: (r: string) => string = (r) => r) => {
+		const dir = await mkdtemp(join(tmpdir(), 'mm-canary-shard-'));
+		const all = routes.map(route);
+		const writer = new DatasetWriter(dir, { site: 'canary', originalId: ORIGINAL, conditions, versions: await versions(), routes: all, runner: 'canary', shard: `${k}-of-${CANARY_SHARDS}` });
+		// The site's layout survey, which every shard makes and the first writes.
+		if (k === 0) for (const r of all) await writer.add('layout_survey', keys.route(r), undefined, { route: r, layout: ['header|link|Docs|0'], own: 1 });
+		for (const r of all.filter((_, i) => i % CANARY_SHARDS === k)) await writeObserved(writer, r, observation(r));
+		await writer.close();
+		return dir;
+	};
 	try {
-		for (const r of runs) await cp(one, join(root, canaryDir(r)), { recursive: true });
+		for (const j of jobs) await cp(await shardOf(j.shard), join(root, canaryJobDir(j)), { recursive: true });
 		const alike = node('diff', '--root', root);
 		assert.equal(alike.status, 0, alike.stderr);
-		assert.ok(Object.values((JSON.parse(alike.stdout) as ReturnType<typeof canary>).tables).every((t) => t.same));
-		// Seeded: the last job's production holds other routes; a diff that did not read that job's folder would pass.
-		const last = join(root, canaryDir(runs.at(-1)!));
+		const result = JSON.parse(alike.stdout) as ReturnType<typeof canary>;
+		assert.ok(Object.values(result.tables).every((t) => t.same));
+		assert.equal(result.tables.layout_survey?.summary, 'alike', 'the layout survey is compared too');
+		// Seeded: a shard of the last production missing; a diff that did not put every shard together would pass.
+		const last = join(root, canaryJobDir(jobs.at(-1)!));
 		await rm(last, { recursive: true });
-		await cp(other, last, { recursive: true });
-		const seeded = node('diff', '--root', root);
-		assert.notEqual(seeded.status, 0);
-		assert.match(seeded.stderr, /the four canaries hold other routes/);
+		const missing = node('diff', '--root', root);
+		assert.notEqual(missing.status, 0);
+		// Seeded: the last job's shard holds other routes; a diff that did not read that job's folder would pass.
+		await cp(await shardOf(jobs.at(-1)!.shard, (r) => `${r}x`), last, { recursive: true });
+		const other = node('diff', '--root', root);
+		assert.notEqual(other.status, 0);
+		assert.match(other.stderr, /another dataset/);
 	} finally {
-		for (const dir of [root, one, other]) await rm(dir, { recursive: true, force: true });
+		await rm(root, { recursive: true, force: true });
 	}
 });
 
