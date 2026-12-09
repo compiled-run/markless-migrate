@@ -62,6 +62,7 @@ import { framesAsServed, nextImageWidths, pairImages, planImages, type ImagePlan
 import { nextThemesOptions, themeToggleOf } from './theme.ts';
 import { applyLateFonts, swapFontPreloadsAfterStylesheets, fontPreloads, lateFaces, scriptFontFaces, withoutFontPreloads } from './fonts.ts';
 import { classTokens, type Reached, usedStylesheets } from './used-css.ts';
+import { oneCopyOf } from './one-copy.ts';
 import { capturedWords, reachedTexts } from './reached-words.ts';
 import { importIntoDocument, importStylesheets } from './stylesheet-imports.ts';
 import { scrollSpyAsServed } from './served-marks.ts';
@@ -530,6 +531,8 @@ interface PageLayer {
 	readonly again?: (declarations: string[], bind: (el: Element) => Binding | undefined) => string;
 }
 let currentLayers: PageLayer[] = [];
+// A layer's texts, one copy of each: a layer every page writes alike (a palette in the header) is held once until the pages are written, not once per page.
+let oneCopy = oneCopyOf();
 // A layer's elements are kept for the React state plan only when some app component's state reaches a Portal.
 let keepLayerTrees = false;
 const holdsLayer = (nodes: readonly StateNode[]): boolean => nodes.some((n) => n.kind === 'layer' || (n.kind === 'element' && holdsLayer(n.children ?? [])) || (n.kind === 'if' && holdsLayer([...n.then, ...n.else])));
@@ -1400,7 +1403,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		const { markup, shell, fill, declare, site, again } = written[i]!;
 		const key = names.each[i]!.get(l.reveal.key) ?? l.reveal.key;
 		const rewrite = keepLayerTrees && again && !site ? { tops: l.kept, again: (into: string[], bind: (el: Element) => Binding | undefined) => underAncestors(again(into, bind), l.added.ancestors, dropped) } : {};
-		if (markup && !((l.at || l.inserted) && !site)) currentLayers.push({ key, markup: underAncestors(markup, l.added.ancestors, dropped), shell: shell && underAncestors(shell, l.added.ancestors, dropped), fill, ...(declare.length ? { declare } : {}), ...(site ? { imports: [componentImport(site, '../../..')] } : {}), ...rewrite });
+		if (markup && !((l.at || l.inserted) && !site)) currentLayers.push({ key, markup: oneCopy(underAncestors(markup, l.added.ancestors, dropped)), shell: shell && oneCopy(underAncestors(shell, l.added.ancestors, dropped)), fill: oneCopy(fill), ...(declare.length ? { declare } : {}), ...(site ? { imports: [componentImport(site, '../../..')] } : {}), ...rewrite });
 		// A trigger that names its layer neither by id nor by aria-controls (a Radix tooltip's) is marked with the key.
 		if (markup && l.trigger && !owner.has(l.trigger) && !attr(l.trigger, 'id') && !attr(l.trigger, 'aria-controls') && !triggerKeys.has(l.trigger)) triggerKeys.set(l.trigger, key);
 	}
@@ -2386,6 +2389,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const optimizer: Optimizer | undefined = nextConfig ? { path: '/_next/image', widths: nextImageWidths(readFileSync(nextConfig, 'utf8')) } : undefined;
 	const images: ImagePlan = { lazy: 0, eager: 0, responsive: 0, preloadsDropped: 0, someScreens: 0 };
 	lateFontPages.clear();
+	oneCopy = oneCopyOf();
 	fontPreloadCount = 0;
 	// Each capture (the served HTML and the settled documents, a few MB) is read from the cache only while its page is parsed.
 	// A calendar in a layer (a date picker's popover) is bound as its layer is rendered, in prepare.
@@ -2476,6 +2480,8 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		if (phoneOnly.length) phoneLayerControls.set(ref.route, new Set(phoneOnly.filter((el): el is Element => el !== undefined)));
 	}
 	revealed.clear();
+	// Every page's layers are prepared: their texts are held by the pages alone.
+	oneCopy = oneCopyOf();
 	templatePorts.routes = undefined;
 	let placedFloating = 0;
 	for (const [route, panels] of floatingRead) {
