@@ -305,8 +305,16 @@ export function judgeControlParity(route: string, row: ParityRow): ControlParity
 		const port = pairControls(stable, n.list);
 		let boxes = 0, missing = 0;
 		const containers = new Set<string>();
-		// A control moved only by what moved above it in its frame is no finding of its own: only where the shift changes.
-		const shiftIn = new Map<number, number>();
+		// A control moved only by what moved above it in its frame is no finding of its own: only where the shift changes. Above
+		// it means in its column: the nearest control higher in the frame that shares some of its width (a docs page's sidebar and
+		// its article are two columns of one frame, and the article shifting does not move the sidebar). With none that does, a
+		// shift some control above it already showed is that one's; else the nearest control's shift is the one it changes.
+		const shiftIn = new Map<number, { readonly x: number; readonly w: number; readonly dy: number }[]>();
+		const shiftAbove = (c: ParityControl, dy: number) => {
+			const above = shiftIn.get(c.frameId) ?? [];
+			const column = above.findLast((o) => o.x < c.box.x + c.box.w && c.box.x < o.x + o.w);
+			return (column ?? above.find((o) => Math.abs(o.dy - dy) <= tolerance) ?? above.at(-1))?.dy ?? 0;
+		};
 		for (const c of [...stable].sort((a, b) => a.frameId - b.frameId || a.box.y - b.box.y)) {
 			if (c.layout && width !== widths[0]) continue;
 			const p = port.get(c.key);
@@ -317,8 +325,8 @@ export function judgeControlParity(route: string, row: ParityRow): ControlParity
 			const again = steady.get(c.key)!;
 			const still = (x: { w: number; h: number }, y: { w: number; h: number }) => Math.abs(x.w - y.w) <= 1 && Math.abs(x.h - y.h) <= 1;
 			const dy = p.box.y - c.box.y;
-			const before = shiftIn.get(c.frameId) ?? 0;
-			shiftIn.set(c.frameId, dy);
+			const before = shiftAbove(c, dy);
+			(shiftIn.get(c.frameId) ?? shiftIn.set(c.frameId, []).get(c.frameId)!).push({ x: c.box.x, w: c.box.w, dy });
 			const d = [p.box.w - c.box.w, p.box.h - c.box.h, p.box.x - c.box.x, dy - before].map(Math.abs);
 			if (still(c.box, again.box) && Math.abs(c.box.x - again.box.x) <= 1 && Math.abs(c.box.y - again.box.y) <= 1 && Math.max(...d) > tolerance && boxes++ < 20) fail('css', 'control box', `${c.key}: ${c.box.w}x${c.box.h} at (${c.box.x}, ${c.box.y}) in its frame`, `${p.box.w}x${p.box.h} at (${p.box.x}, ${p.box.y})`, HINTS.box, width);
 			for (const [what, x, y, z] of [['its parent', c.parent, p.parent, again.parent], ['its example frame', c.frame, p.frame, again.frame]] as const) {
