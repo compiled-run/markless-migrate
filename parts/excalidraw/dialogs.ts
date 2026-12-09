@@ -29,9 +29,10 @@ const returnTo = new WeakMap<Editor, Element | null>();
  * declared state after the event's handlers (in a microtask, or a frame or more later), so the island is waited for. */
 function focusOnMount(): void {
 	const focus = (): boolean => {
-		const island = document.querySelector(`${MODAL} .Island`);
+		// The shown dialog's island: a state's markup another dialog holds (the room inside the share picker's dialog) stays hidden there.
+		const island = [...document.querySelectorAll<HTMLElement>(`${MODAL} .Island`)].find((el) => el.checkVisibility?.() ?? el.offsetParent !== null);
 		if (!island) return false;
-		const focusable = [...island.querySelectorAll<HTMLElement>(FOCUSABLE)];
+		const focusable = [...island.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.checkVisibility?.() ?? true);
 		(focusable[1] ?? focusable[0])?.focus();
 		return true;
 	};
