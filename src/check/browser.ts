@@ -18,6 +18,7 @@ import { bodyText, request } from './http.ts';
 import type { Scope } from './infrastructure.ts';
 import { FIREBASE_SOCKET, restAnswer, serveDatabases, type FakeDatabase, type LiveRecording, type SocketLog } from './live-data.ts';
 import { setRouting, shellRoute, type OldRouting } from './hash-routes.ts';
+import { trackFontFaces } from './fonts.ts';
 
 /** How the checker treats one app: what it freezes and blocks, whether writes are sent, and which recorded data it serves. */
 export interface SideEnv {
@@ -422,6 +423,7 @@ export async function openPage(browser: Browser, env: SideEnv, viewport: Viewpor
 	else if (env.skipTimers?.length) await context.addInitScript(skipHeldTimers, [...env.skipTimers]);
 	await context.addInitScript(trackEmbedSlots, SLOTS.map((s) => ({ ...s })));
 	await context.addInitScript(trackCanvasDraws);
+	await context.addInitScript(trackFontFaces);
 	if (env.liveCounts?.size) await context.addInitScript(pinLiveCounts, [...env.liveCounts]);
 	const load = randomUUID();
 	const tag = recorderTag(env, load);
