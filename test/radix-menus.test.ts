@@ -584,3 +584,25 @@ test('Radix DropdownMenu: reopened with Enter under a pointer that has not moved
 	assert.deepEqual(await highlighted(page), ['Settings'], 'a move over an item highlights it');
 	await page.close();
 });
+
+test("Radix DropdownMenu: choosing an item returns focus to the trigger in a task after the click, as Radix's FocusScope does on unmount, not inside the click", async () => {
+	const page = await open(dropdown, ['radix/dropdown-menu']);
+	await page.getByText('Open').click();
+	await settled(page);
+	// Read on the window as the click ends (the parts listen on the body, so they have run) and once a task later. Focusing
+	// inside the click made the browser lay the page out before a link chosen there could open its tab.
+	await page.evaluate(() => {
+		const w = window as unknown as { seen: string[] };
+		w.seen = [];
+		const at = () => document.activeElement?.id || document.activeElement?.textContent?.trim() || '';
+		addEventListener('click', () => {
+			w.seen.push(`in the click: ${at()}`);
+			setTimeout(() => w.seen.push(`a task later: ${at()}`));
+		}, { once: true });
+	});
+	await page.getByText(ITEMS[0]!, { exact: true }).click();
+	await settled(page);
+	assert.equal(await page.getByText('Open').getAttribute('aria-expanded'), 'false');
+	assert.deepEqual(await page.evaluate(() => (window as unknown as { seen: string[] }).seen), [`in the click: ${ITEMS[0]}`, 'a task later: menu']);
+	await page.close();
+});
