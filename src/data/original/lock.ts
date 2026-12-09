@@ -7,7 +7,7 @@ import { declarationKey } from '../../declaration-closure.ts';
 import { TABLES, type Table } from './dataset.ts';
 
 export { LOCK_FILE, readLock, type Lock } from './lock-file.ts';
-import { LOCK_FILE, type Lock } from './lock-file.ts';
+import { LOCK_FILE, readLock, type Lock } from './lock-file.ts';
 
 const here = (file: string) => join(import.meta.dirname, file);
 const check = (file: string) => join(import.meta.dirname, '../../check', file);
@@ -54,4 +54,17 @@ export interface LockDrift {
 export async function drift(lock: Lock): Promise<LockDrift[]> {
 	const now = await producerClosures();
 	return TABLES.filter((t) => lock.producers[t].closure !== now[t]).map((t) => ({ table: t, locked: lock.producers[t], closure: now[t] }));
+}
+
+/**
+ * datasets.lock for a check that reads the original's dataset (`tables`, the ones it reads): refused while the lock is behind
+ * the producers' code for one of them. A dataset of a version holds what the code that version was settled with observed; a
+ * changed producer with the lock left behind would replay the new side with the changed code and judge it against rows the
+ * earlier code made, so every difference between the two codes reads as the port's. `original produce` refuses the same lock.
+ */
+export async function lockForReading(tables: readonly Table[], file = LOCK_FILE): Promise<Lock> {
+	const lock = await readLock(file);
+	const moved = (await drift(lock)).filter((d) => tables.includes(d.table));
+	if (moved.length) throw new Error(`datasets.lock is behind the producers' code for ${moved.map((d) => d.table).join(', ')}: the original's dataset of that version was made by other code than this checker's, so it is not read. Run \`node scripts/datasets-lint.ts --update\` (and bump a version if its rows are meant to change), or check without --original`);
+	return lock;
 }

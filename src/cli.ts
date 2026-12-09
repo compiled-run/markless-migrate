@@ -34,7 +34,8 @@ import { RECORDER, recorderEnv } from './check/recorder.ts';
 import { jsonReportParts, originalConditions, runCheck, writePieces, writeReport, type CheckOptions } from './check/run.ts';
 import { judgeObserved, reportDifferences } from './check/judge.ts';
 import { buildFacts } from './data/original/answers.ts';
-import { openOriginal } from './data/original/read.ts';
+import { lockForReading } from './data/original/lock.ts';
+import { CHECK_READS_ANY, openOriginal } from './data/original/read.ts';
 import { produceOriginal } from './data/original/run-produce.ts';
 import { commitDataset, mergeParts } from './data/original/store.ts';
 import { parseLayoutSurvey, surveyRows, type LayoutSurvey } from './check/layout-survey.ts';
@@ -411,7 +412,9 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           --original <dir> reads the old side's loads, journeys, forced states and control parity uses
           from the original's dataset (original produce) instead of observing them; timing is still
           measured live on both sides, in pairs. A route the dataset lacks is observed live and listed in
-          .migrate/dataset-missed.json; a stage whose table the dataset lacks is observed live. Journeys
+          .migrate/dataset-missed.json; a stage whose table the dataset lacks is observed live. It is
+          refused while datasets.lock is behind this checker's producer code for a table check reads
+          (scripts/datasets-lint.ts): such a dataset was made by other code. Journeys
           the dataset marks live (a step made a request) are observed live, unless --original-build names
           the paths the original's build answers with a fixed output (src/check/build-facts.cjs, preloaded
           in the old server, writes them to MARKLESS_MIGRATE_BUILD_FACTS): then only a write, a request not a GET, or a GET of a path the
@@ -1271,7 +1274,7 @@ async function main(argv: string[]): Promise<number> {
 			}
 			const freeze = values['no-freeze'] ? false : { ...(time !== undefined ? { time } : {}), ...(seed !== undefined ? { seed } : {}), ...(values.timezone ? { timezone: values.timezone } : {}), ...(values.locale ? { locale: values.locale } : {}) };
 			const observations = new DirObservations(resolve(values.observations ?? join(cwd, STATE_DIR, 'observations')));
-			const original = values.original ? await openOriginal(resolve(values.original)).catch((error: Error) => fail(error.message)) : undefined;
+			const original = values.original ? await lockForReading(CHECK_READS_ANY).then((lock) => openOriginal(resolve(values.original!), lock)).catch((error: Error) => fail(error.message)) : undefined;
 			if (values['original-build'] && !original) fail('--original-build reads with --original');
 			const originalBuild = values['original-build'] ? await readFile(resolve(values['original-build']), 'utf8').then((text) => buildFacts(JSON.parse(text)), (error: Error) => fail(`--original-build: ${error.message}`)) : undefined;
 			const reuseDir = values.reuse ? resolve(values.reuse) : undefined;
