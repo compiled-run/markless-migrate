@@ -2,11 +2,14 @@
 // dispatched, the page's own listeners that ran, and how many listeners for a tap's events the page had attached on the
 // way from that element up to the window when the finger landed. Both functions run in the page and must stay self-contained.
 
-/** What one tap did inside the page, compact enough to keep with every stored tap. Times are ms since the page's navigation started. */
+/** What one tap did inside the page, compact enough to keep with every stored tap. */
 export interface TapEvidence {
-	/** When the finger landed, and when what the page then shows was read. */
-	readonly at: number;
-	readonly read: number;
+	/**
+	 * The tap's times on the real clock, ms since the page's navigation started: when the finger landed, when what the page then
+	 * shows was read, and when each of `events` started down from the window. Kept apart from the facts, which are the same on
+	 * every run of the same page, while these move with the machine's load.
+	 */
+	readonly timing: { readonly at: number; readonly read: number; readonly events: readonly number[] };
 	/** The page's load state when the finger landed: `loading`, `interactive` or `complete`. */
 	readonly ready: string;
 	/** The element under the tap point (`button "Month"`, `div.overlay`), and whether it is the tapped control or inside it. */
@@ -14,7 +17,7 @@ export interface TapEvidence {
 	readonly onTarget: boolean;
 	/** Listeners for a tap's events attached on the path from that element up to the window when the finger landed (`click 2, pointerdown 1`); empty is none. */
 	readonly listening: string;
-	/** Each event the tap dispatched, in order, with ms after the finger landed and how it ended (`touchstart +0`, `click +41 prevented`, `pointerup +3 stopped`). */
+	/** Each event the tap dispatched, in order, and how it ended (`touchstart`, `click prevented`, `pointerup stopped`); when each started is in `timing`. */
 	readonly events: readonly string[];
 	/** The page's own listeners that ran for those events, where each was attached, with how many times (`click on div#root x1`). */
 	readonly ran: readonly string[];
@@ -113,13 +116,14 @@ export function armTap(control: Element, [x, y]: readonly [number, number]): { a
 }
 
 /** Runs in the page once the tap's answer has been read: what the tap dispatched and which listeners ran, and the watch is ended. */
-export function readTap(): { read: number; events: string[]; ran: string[] } {
+export function readTap(): { read: number; events: string[]; eventMs: number[]; ran: string[] } {
 	const watch = (window as unknown as { __mmTaps?: Watch }).__mmTaps;
 	const log = watch?.armed?.log;
 	if (watch) watch.armed = undefined;
 	return {
 		read: Math.round(performance.now()),
-		events: (log?.events ?? []).map((e) => `${e.type} +${e.ms}${e.prevented ? ' prevented' : ''}${e.reached ? '' : ' stopped'}`),
+		events: (log?.events ?? []).map((e) => `${e.type}${e.prevented ? ' prevented' : ''}${e.reached ? '' : ' stopped'}`),
+		eventMs: (log?.events ?? []).map((e) => e.ms),
 		ran: [...(log?.ran ?? [])].slice(0, 16).map(([on, n]) => `${on} x${n}`),
 	};
 }

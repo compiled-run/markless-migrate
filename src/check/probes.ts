@@ -73,7 +73,7 @@ const STEP_TIMEOUT = 2_500;
 const MARK = '[data-markless-migrate-probe]';
 const AIM = '[data-markless-migrate-aim]';
 
-type ProbeWindow = { __markless_migrate_probe__?: { read(): Reading; outside(): { x: number; y: number } | null; aim(what: string): boolean; letter(n: number): string } };
+type ProbeWindow = { __markless_migrate_probe__?: { read(): Reading; outside(): { x: number; y: number } | null; aim(what: string): boolean; letter(n: number): string; toastsLeave(): void; toastsGone(stop?: boolean): number | undefined } };
 // Keys are held as a person holds them: Radix moves a radio group's focus in a timeout and checks the radio only while the key is still down.
 const HOLD_MS = 60;
 const ON_CONTROL = new Set<Op['op']>(['click', 'right click', 'click label', 'tab in', 'hover', 'drag']);
@@ -194,12 +194,19 @@ async function perform(side: Side, control: ProbeControl, op: Op): Promise<Readi
 			return toaster.hover({ timeout: STEP_TIMEOUT });
 		}
 		case 'toasts leave': {
-			// The timeouts the steps set were held from the first step: let go now, each runs its full delay, so how long the toasts stay is their lifetime.
-			await page.evaluate(() => (globalThis as { __markless_migrate_hold_timers__?: (on: boolean) => void }).__markless_migrate_hold_timers__?.(false));
+			// The timeouts the steps set were held from the first step: let go now, each runs its full delay, so how long the toasts
+			// stay is their lifetime, read on the page's clock (the runner's clock read 1 or 2 ms on loads where none was shown).
+			await page.evaluate(() => (globalThis as ProbeWindow).__markless_migrate_probe__?.toastsLeave());
 			const from = Date.now();
-			const shown = () => page.evaluate(() => (globalThis as ProbeWindow).__markless_migrate_probe__?.read().toasts ?? 'none').catch(() => 'none');
-			while ((await shown()) !== 'none' && Date.now() - from < TOASTS_LEAVE_MS) await page.waitForTimeout(50);
-			return { 'toasts left': (await shown()) === 'none' ? `after ${Date.now() - from} ms` : `still shown after ${TOASTS_LEAVE_MS} ms` };
+			// -1 while a toast is shown; a page the probe left (or that closed) shows none: gone at once, as before.
+			const gone = (stop = false) => page.evaluate((s) => { const probe = (globalThis as ProbeWindow).__markless_migrate_probe__; return probe ? (probe.toastsGone(s) ?? -1) : 0; }, stop).catch(() => 0);
+			let left = await gone();
+			while (left < 0 && Date.now() - from < TOASTS_LEAVE_MS) {
+				await page.waitForTimeout(50);
+				left = await gone();
+			}
+			if (left < 0) left = await gone(true);
+			return { 'toasts left': left < 0 ? `still shown after ${TOASTS_LEAVE_MS} ms` : `after ${left} ms` };
 		}
 		case 'key':
 			return page.keyboard.press(op.key, { delay: HOLD_MS });
