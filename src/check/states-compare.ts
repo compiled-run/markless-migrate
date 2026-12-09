@@ -8,6 +8,7 @@ import { carry, failureElements, failureRules } from './locate.ts';
 import { describe, matchElements } from './match.ts';
 import { pixelNoiseLoads } from './noise.ts';
 import { describeRule, type CssRule, type CssState } from './stylesheet.ts';
+import { samePath } from './svg-path.ts';
 import type { Box, ElementSnapshot, Failure, ImageRecord, PageCapture, RouteCapture, RouteResult, Shot, Viewport } from './types.ts';
 import { compareWithNoise, identicalShots, visuallyDifferent } from './visual.ts';
 
@@ -224,7 +225,8 @@ export function stateDiff(base1: readonly ElementSnapshot[], baseN: readonly Ele
 		const bn = bN.get(other.id);
 		const changed = new Set([...changed1, ...props.filter((p) => !bn || bn.style[p] !== other.style[p])]);
 		const noisy = styleNoise.get(i);
-		const diff = [...changed].filter((p) => twin.style[p] === el.style[p] && !noisy?.has(p) && el.style[p] !== other.style[p]);
+		// A path's `d` is compared as the shape it draws (samePath), as the page at rest compares it (cssFailures).
+		const diff = [...changed].filter((p) => twin.style[p] === el.style[p] && !noisy?.has(p) && el.style[p] !== other.style[p] && !(p === 'd' && samePath(el.style[p]!, other.style[p] ?? '')));
 		if (diff.length) differing.push({ el, other, props: diff });
 	}
 	return { changedBoxes, differing, p12, p1n, textNoise };

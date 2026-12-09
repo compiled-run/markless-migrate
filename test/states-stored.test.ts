@@ -101,3 +101,15 @@ test("a state forced live on another old page is judged against that page's elem
 	const rowOf = (r: StateRun): StatesViewportRow => ({ viewport: 'desktop', explained: [], base1, baseN, states: [r] });
 	assert.deepEqual(verdict(rowOf(run)), verdict(rowOf(live)));
 });
+
+test("a path's d in a state is compared as the shape it draws, as at rest: a thousandth of a pixel is the same path, a moved point is not", async () => {
+	const { stateDiff } = await import('../src/check/states-compare.ts');
+	const curve = (y: string) => ({ d: `path("M 40 323.267 C 84.333 ${y} 128.667 245.692 173 248.667")`, color: 'red' });
+	const path = (id: number, style: Record<string, string>): ElementSnapshot => ({ id, role: 'none', name: '', tag: 'path', text: '', path: 'path', chain: 'html:1>body:1>svg:1>path:1', box: { x: 40, y: 245, width: 133, height: 80 }, style });
+	// The page at rest draws another curve; the state (a viewport width) draws the old page's curve.
+	const base = [path(1, curve('300'))];
+	const old = [path(1, curve('284.479'))];
+	const judged = (y: string) => stateDiff(base, [path(11, curve('300'))], old, old, [path(11, curve(y))], []).differing.map((d) => d.props);
+	assert.deepEqual(judged('284.48'), [], 'recharts\' 284.479 relaid as 284.48 draws the same curve');
+	assert.deepEqual(judged('290'), [['d']], 'a control point 5.5 px away is another curve');
+});
