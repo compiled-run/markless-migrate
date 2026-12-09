@@ -8,11 +8,12 @@ export function collectPage({ origin, full, styles = true }: { origin: string; f
 
 	const scoped = (el: Element) => !el.parentElement?.closest('article, aside, main, nav, section');
 	// An id a framework generates (React's useId, a diagram's counter) names a gradient, filter or marker differently on
-	// each side; a style that points at one is compared by where that element is in the page, not by the id.
+	// each side; a style that points at one is compared by where that element is in the page, not by the id. A sibling that is
+	// not displayed (a layout for another width, hidden by CSS) takes no place a visitor sees, so it is not counted.
 	const place = (el: Element) => {
 		const steps: string[] = [];
 		for (let at: Element | null = el; at && at !== document.documentElement; at = at.parentElement) {
-			const same = at.parentElement ? [...at.parentElement.children].filter((c) => c.tagName === at!.tagName) : [at];
+			const same = at.parentElement ? [...at.parentElement.children].filter((c) => c.tagName === at!.tagName && (c === at || getComputedStyle(c).display !== 'none')) : [at];
 			steps.unshift(`${at.tagName.toLowerCase()}:${same.indexOf(at) + 1}`);
 		}
 		return steps.join('>');
