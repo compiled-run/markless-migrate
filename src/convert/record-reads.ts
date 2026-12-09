@@ -1,6 +1,6 @@
 // What code in a closure reads besides code (yuku's analyzer across the closure's files): environment variables, and module state code outside it changes.
 import { readFileSync } from 'node:fs';
-import { relative } from 'node:path';
+import { join, relative } from 'node:path';
 import { Analyzer, type Module } from 'yuku/analyzer';
 import type { Node } from 'yuku';
 import { ROOT } from '../code-closure.ts';
@@ -139,6 +139,13 @@ export class ClosureProject {
 		}
 		this.changes.set(m.path, out);
 		return out;
+	}
+
+	/** Where code changes a module-level binding (`path name`, as `reads` names it). */
+	changeSites(state: string): readonly { readonly file: string; readonly node: Node }[] {
+		const cut = state.lastIndexOf(' ');
+		const m = this.analyzer.module(join(ROOT, state.slice(0, cut)));
+		return m ? (this.changesOf(m).find((c) => c.binding === state)?.sites ?? []) : [];
 	}
 
 	/**

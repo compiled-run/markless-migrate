@@ -242,7 +242,7 @@ export type ParsedFiles = Map<string, Promise<Parsed>>;
  * The declarations `entries` (a file and top-level names in it) can run, and the code every module they load runs at load.
  * `parsed`: files already read by closures over the same tree, which this one reads from and adds to.
  */
-export async function declarationClosure(entries: readonly { readonly file: string; readonly names: readonly string[] }[], parsed: ParsedFiles = new Map(), options: { readonly dirs?: readonly DataDir[] } = {}): Promise<DeclarationClosure> {
+export async function declarationClosure(entries: readonly { readonly file: string; readonly names: readonly string[] }[], parsed: ParsedFiles = new Map(), options: { readonly dirs?: readonly DataDir[]; readonly unreadLoads?: 'apart' } = {}): Promise<DeclarationClosure> {
 	const dataDirs = new Map<string, DataDir>();
 	const reached = new Map<string, Map<number, { node: Statement; name: string }>>();
 	const loaded = new Set<string>();
@@ -283,7 +283,9 @@ export async function declarationClosure(entries: readonly { readonly file: stri
 			if (t.kind === 'file') queue.push(() => loadModule(t.path).then(() => {}));
 			else target(t, relative(ROOT, file));
 		}
-		for (const stmt of mod.effects) unit(mod, stmt, '(runs at load)', !mod.declEffects.has(stmt));
+		// With `unreadLoads: 'apart'`, a declaration whose initializer runs code at load joins only once something reads it; the
+		// caller weighs what its code changes (convert's recording keys: record-key.ts, by the module state the kind reads).
+		for (const stmt of mod.effects) if (!(options.unreadLoads === 'apart' && mod.declEffects.has(stmt))) unit(mod, stmt, '(runs at load)', !mod.declEffects.has(stmt));
 		return mod;
 	};
 	const wholeFile = async (file: string): Promise<void> => {

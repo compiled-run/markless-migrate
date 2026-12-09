@@ -255,12 +255,14 @@ test("each kind's closure, read from the files the kinds before it read, is the 
 	const versions = await recordingVersions();
 	assert.deepEqual(Object.keys(versions).sort(), kinds.map(([kind]) => kind));
 	for (const [kind, k] of kinds) {
-		const shared = await declarationClosure(entriesOf(k), parsed);
-		const alone = await declarationClosure(entriesOf(k));
+		// As the key reads it: a declaration that runs code at load joins only once the kind's code reads it.
+		const shared = await declarationClosure(entriesOf(k), parsed, { unreadLoads: 'apart' });
+		const alone = await declarationClosure(entriesOf(k), new Map(), { unreadLoads: 'apart' });
 		assert.deepEqual(shared, alone, kind);
 		const v = versions[kind]!;
-		assert.deepEqual(v.files, [...new Set([...alone.statements.map((st) => relative(ROOT, st.file)), ...alone.files.map((f) => relative(ROOT, f))])].sort(), kind);
-		assert.deepEqual(v.units, [...alone.units, ...k.statements.map((st) => `${relative(ROOT, INDEX)}:${st.start} (orchestration)`)].sort(), kind);
+		// A kind that reads module state a statement of convert's setup sets holds that statement and its closure too.
+		for (const file of new Set([...alone.statements.map((st) => relative(ROOT, st.file)), ...alone.files.map((f) => relative(ROOT, f))])) assert.ok(v.files.includes(file), `${kind}: ${file}`);
+		for (const unit of [...alone.units, ...k.statements.map((st) => `${relative(ROOT, INDEX)}:${st.start} (orchestration)`)]) assert.ok(v.units.includes(unit), `${kind}: ${unit}`);
 	}
 	assert.deepEqual(await recordingVersions(), versions, 'read again, every kind has the same version, files, units, env, state and problems');
 });
@@ -508,6 +510,46 @@ test("on the repository itself: an input or a variable read changes the kinds th
 		} finally {
 			process.env.MIGRATE_ORIGINAL_ID = 'test-original';
 		}
+	} finally {
+		await rm(app, { recursive: true, force: true });
+		await rm(repo, { recursive: true, force: true });
+	}
+});
+
+test("on the repository itself: a kind's orchestration is the code that makes its recordings, not every statement around its calls", { timeout: 600_000 }, async () => {
+	const repo = await copyRepo();
+	const app = await tree({ 'lib/site/controls.json': '[]', 'lib/site/instance-props.json': '[]', '.migrate/usage.json': '{}' });
+	try {
+		const keyModule = (await import(join(repo, 'src/convert/record-key.ts'))) as { recordingVersions: (app?: string) => Promise<Record<string, KindVersion>> };
+		const read = () => keyModule.recordingVersions(app);
+		const base = await read();
+		for (const [kind, v] of Object.entries(base)) assert.deepEqual(v.problems, [], `${kind}: ${v.problems.join('; ')}`);
+		const changed = (after: Record<string, KindVersion>) => Object.keys(base).filter((k) => base[k]?.version !== after[k]?.version).sort();
+		const edit = async (file: string, anchor: string, replacement: string) => {
+			const text = await readFile(join(repo, file), 'utf8');
+			assert.equal(text.split(anchor).length, 2, `${file} holds ${anchor} once`);
+			await writeFile(join(repo, file), text.replace(anchor, replacement));
+			try {
+				return changed(await read());
+			} finally {
+				await writeFile(join(repo, file), text);
+			}
+		};
+		// Between the recordings, convert reads what they found: no recording changes with that code.
+		assert.deepEqual(await edit('src/convert/index.ts', 'const choosing = new Map<string, Promise<Record<string, Choice>>>();', 'const choosing = /*edit*/ new Map<string, Promise<Record<string, Choice>>>();'), [], 'a statement among the recordings that makes none of them');
+		// The function every route's browser is retried by: each kind recorded on a browser it hands out.
+		const guarded = await edit('src/convert/index.ts', 'const guarded = async <T>(', 'const guarded = /*edit*/ async <T>(');
+		assert.ok(guarded.includes('captures') && guarded.includes('toggles') && guarded.includes('reveals'), guarded.join());
+		assert.ok(!guarded.includes('prefetch'), 'prefetch is recorded on a browser the relauncher hands out itself');
+		// Where every recording goes and how it is wrapped: every kind.
+		assert.deepEqual(await edit('src/convert/index.ts', 'const record = async <A extends unknown[], R>(', 'const record = /*edit*/ async <A extends unknown[], R>('), Object.keys(base).sort());
+		// Module state a recorder reads, set by convert's setup: the kinds that read it.
+		const props = await edit('src/convert/index.ts', "useSiteInstanceProps(await readFile(join(app, 'lib', 'site', 'instance-props.json')", "useSiteInstanceProps(/*edit*/ await readFile(join(app, 'lib', 'site', 'instance-props.json')");
+		assert.ok(props.includes('captures'), props.join());
+		// A table built at load that a kind's code never reads is in no kind's key; one that does read it holds it.
+		const readers = Object.keys(base).filter((k) => base[k]?.units.some((u) => u.startsWith('src/convert/parts.ts:') && u.endsWith(' PORTS'))).sort();
+		assert.deepEqual(await edit('src/convert/parts.ts', 'export const PORTS: readonly Port[] = [', 'export const PORTS: readonly Port[] = [/*edit*/'), readers);
+		assert.ok(readers.length < Object.keys(base).length, `PORTS is read by ${readers.join()}`);
 	} finally {
 		await rm(app, { recursive: true, force: true });
 		await rm(repo, { recursive: true, force: true });

@@ -6,7 +6,7 @@ import { join, relative } from 'node:path';
 import { ROOT } from '../code-closure.ts';
 import { declarationClosure, type DeclarationClosure, type ParsedFiles } from '../declaration-closure.ts';
 import { visitorHeaders, visitorKey, type Visitor } from './capture-env.ts';
-import { INDEX, recordingFacts, STORE, type RecordingFacts } from './record-facts.ts';
+import { INDEX, recordingFacts, STORE, type RecorderEntry, type RecordingFacts } from './record-facts.ts';
 import { ClosureProject, SpanIndex, type Span } from './record-reads.ts';
 
 /**
@@ -114,17 +114,59 @@ export async function recordingVersions(app?: string, facts: RecordingFacts = re
 	// each parsing its whole graph and keeping the trees, held 700 MB of syntax trees; one after another they parsed 14.5 MB of source for 1.7 MB).
 	const parsed: ParsedFiles = new Map();
 	const closures: DeclarationClosure[] = [];
-	for (const [, k] of kinds) closures.push(await declarationClosure([...k.entries.map((e) => ({ file: e.file, names: [e.name] })), { file: INDEX, names: k.names }], parsed));
-	parsed.clear();
-	const project = new ClosureProject(new Set([INDEX, ...closures.flatMap((c) => c.statements.map((st) => st.file))]));
+	// A declaration that runs code at load but that the kind's code never reads is apart from its key: what it can change is
+	// module state, and a kind that reads state such code sets holds it after all (below).
+	const closureOf = (k: { readonly entries: readonly RecorderEntry[]; readonly names: readonly string[] }, apart = true) => declarationClosure([...k.entries.map((e) => ({ file: e.file, names: [e.name] })), { file: INDEX, names: [...k.names] }], parsed, apart ? { unreadLoads: 'apart' } : {});
+	for (const [, k] of kinds) closures.push(await closureOf(k));
+	// All code that runs while recordings are made: every kind's, and all of convert's orchestration with all it reaches. Module
+	// state a kind's code reads that any of it sets, outside that kind's own code, is no part of the kind's key (MODULE_STATE).
+	const whole = facts.orchestration ? await declarationClosure([{ file: INDEX, names: [...facts.orchestration.names] }], parsed) : undefined;
+	const projectFiles = new Set([INDEX, ...closures.flatMap((c) => c.statements.map((st) => st.file)), ...(whole?.statements.map((st) => st.file) ?? [])]);
+	const project = new ClosureProject(projectFiles);
 	const spansOf = kinds.map(([, k], i): Span[] => [...(closures[i]?.statements ?? []), ...k.statements.map((st) => ({ file: INDEX, ...st }))]);
-	const recording = new SpanIndex(spansOf.flat());
+	const recording = new SpanIndex([...spansOf.flat(), ...(whole?.statements ?? []), ...(facts.orchestration?.statements ?? []).map((st) => ({ file: INDEX, ...st }))]);
+	// A kind whose code reads module state a statement of convert's setup sets holds that statement too, with what it reaches.
+	const setupClosures = new Map<number, Promise<DeclarationClosure>>();
+	const setupSpans = async (j: number): Promise<Span[]> => {
+		const s = facts.orchestration?.setup[j];
+		if (!s) return [];
+		let c = setupClosures.get(j);
+		if (!c) setupClosures.set(j, (c = declarationClosure([{ file: INDEX, names: [...s.names] }], parsed)));
+		return [...(await c).statements, ...s.statements.map((st) => ({ file: INDEX, ...st }))];
+	};
 	const out: Record<string, KindVersion> = {};
-	for (const [i, [kind, k]] of kinds.entries()) {
-		const closure = closures[i];
-		const spans = spansOf[i];
+	for (const [i, [kind, k0]] of kinds.entries()) {
+		let k = k0;
+		let closure = closures[i];
+		let spans = spansOf[i];
 		if (!closure || !spans) continue;
-		const found = project.reads(new SpanIndex(spans), recording);
+		let found = project.reads(new SpanIndex(spans), recording);
+		const unset = [...found.state].filter((st) => !(st in MODULE_STATE));
+		if (unset.length && facts.orchestration) {
+			const sites = unset.flatMap((st) => project.changeSites(st));
+			const held: { start: number; end: number }[] = [];
+			const names = new Set(k.names);
+			for (const [j, s] of facts.orchestration.setup.entries()) {
+				const index = new SpanIndex(await setupSpans(j));
+				if (!sites.some((site) => index.holds(site.file, site.node))) continue;
+				held.push(...s.statements);
+				for (const name of s.names) names.add(name);
+			}
+			const reread = async (apart: boolean) => {
+				closure = await closureOf(k, apart);
+				spans = [...closure.statements, ...k.statements.map((st) => ({ file: INDEX, ...st }))];
+				// Every file the first analysis held, and any this closure adds: a change made from another kind's file is seen.
+				const files = new Set([...projectFiles, ...spans.map((st) => st.file)]);
+				found = (files.size === projectFiles.size ? project : new ClosureProject(files)).reads(new SpanIndex(spans), recording);
+			};
+			if (held.length) {
+				const statements = outermost([...k.statements, ...held]);
+				k = { ...k, statements, names: [...names].sort() };
+				await reread(true);
+			}
+			// Still state set outside its code: the load-time declarations too, as every one was before.
+			if ([...found.state].some((st) => !(st in MODULE_STATE))) await reread(false);
+		}
 		const problems = [...shared, ...closure.unresolved, ...found.problems];
 		for (const st of found.state) if (!(st in MODULE_STATE)) problems.push(`the ${kind} recording reads ${st}, which another kind's recording changes: key what it is set to, then list it in MODULE_STATE`);
 		const hash = createHash('sha256');
@@ -144,6 +186,14 @@ export async function recordingVersions(app?: string, facts: RecordingFacts = re
 		const units = [...closure.units, ...k.statements.map((st) => `${relative(ROOT, INDEX)}:${st.start} (orchestration)`)].sort();
 		out[kind] = { version: hash.digest('base64url').slice(0, 32), files, units, env: [...found.env].sort(), state: [...found.state].sort(), problems: [...new Set(problems)].sort() };
 	}
+	parsed.clear();
+	return out;
+}
+
+/** The spans not inside another, by start. */
+function outermost<T extends { readonly start: number; readonly end: number }>(spans: readonly T[]): T[] {
+	const out: T[] = [];
+	for (const s of [...spans].sort((a, b) => a.start - b.start || b.end - a.end)) if (!out.some((o) => s.start >= o.start && s.end <= o.end)) out.push(s);
 	return out;
 }
 
