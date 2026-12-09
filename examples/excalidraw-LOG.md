@@ -3364,3 +3364,75 @@ yet: the full check gave 342 rows, 131 of them phone taps ("tap button Rectangle
 stopped at its 2400 s limit (12 of 13 steps; an earlier run under load 50+ stopped at 7 of 8). Measured with that run's own
 results; the port went back to the main-only conversion. Next: reconvert with #957 alone once it lands, and #959 once width copies bind
 their controls. The room's focus rows need the session code as its own chunk, which Markless 0.16 does not allow (above).
+
+## 2026-12-09: excal-port-4, round 10
+
+### Migrator PRs
+- #956 (checker: list-picked words at any length, all-loads-differ id words compared whole) and #957 (convert: a state whose steps extend
+  another's is written inside that state's markup) landed. #956's first merge-queue run failed only on Convert budget at 122 s against
+  120 s; #956 does not touch convert, and main's own last queue runs read 117, 118, 119 s, so main sits at its convert budget. It was put
+  back in the queue once, with that note on the PR. #965 read 124 s on its PR run the same way (rerun once, noted).
+- #964 (convert): a phone declared state that adds a child to an element both widths show compared the phone's children with the
+  desktop's, so the phone Library sidebar was logged ("changes the children of div ... which the converted page holds otherwise") and
+  not written. It now compares with the children the phone shows there. Red then green test.
+- #965 (convert): several continuing states that change one element of inserted markup are each written there (the first one on
+  decides). Before, only the first was written ("it is written for the first"). This is what lets the arrowhead triggers show every
+  choice's icon. Red then green test; one existing test asserted the old "first only" behaviour and now asserts the row shows while
+  either state is on.
+- #959 (more capture widths): closed with the reason on the PR. Binding controls inside width copies means running the reveal and toggle
+  capture again for every width range; round 9 measured 342 rows and a route past its 2400 s limit with it, against about 3 rows it
+  would clear (the 450 px screenshot, the 1440 px Share text and its css row, estimated). Note: the Android phone (Pixel 7, 412 px)
+  shows Delete and Insert image on the original and not on the port, the same width cause; they are the same in both reads of a tap,
+  so they do not make the tap rows red on their own.
+
+### Port changes (parts/excalidraw, lib/site/states.json)
+- ColorInput's "Not a valid color" alert: three declared states (Stroke, Background, a sticky note's Text color); the part turns the
+  popover's on while the hex box holds something that is not a colour, sets the message changeColor would (the hex-length one for hex
+  digits), and keeps what was typed and the focus in the box the state renders again. Replayed: green.
+- Excalidraw+ export: a declared state (and its phone twin) with the button disabled and its Spinner, and the firebase heartbeat in
+  IndexedDB; the upload itself is never made. Replayed: green.
+- Arrowhead triggers: `arrowhead-start-icon` and `arrowhead-end-icon`, each with a variant per arrowhead, reached with IconPicker's own
+  keys (an option's key, Tab for the three without one). Needs #965. Replayed (More options then Bar, Triangle): green.
+- A reload shows the main menu open when the saved appState's openMenu says so (clearAppStateForLocalStorage keeps it).
+- Live collaboration with #957's conversion: the picker's state stays on under the session's; the room's name and link are written
+  after the session's state renders; a dialog's focus on mount goes into the shown dialog's island, not a hidden one.
+- A pressed sidebar tab keeps the focus (Radix Tabs); the search tab pressed no longer moves the focus to the search box.
+- Phone toolbar: a group's or the Text tool's button shows pressed after Markless renders its toggle off (it read unpressed on the port:
+  measured with a Pixel 7 tap on both pages).
+- id-ID: the hint line is written again after a tool's captured line renders (the eraser hint stayed English); the fill style's
+  Hachure label follows the language.
+- Typecheck: the pointer throttle held in a typed local (PR #770's Typecheck was red on it).
+- Tried and reverted: the font picker's "No fonts found" as a declared state; convert says the popover it opens is in no capture
+  ("opens a popover no capture holds"), so nothing is written.
+
+### Round 10, measured (4344db4c: converted with main plus #965 before it landed, built prerendered, cache apply prerender 1; checked
+with the same checker; original on 4560, port on 4561; --block now also lists firestore.googleapis.com, firebaseinstallations and
+firebase.googleapis.com, so no request or socket reaches a Firebase host from either page)
+'/' red with 133 rows (171 in round 9): behaviour 84, a11y 35, responsiveness 7, css 2, motion 2, visual 1, rendered 1, load 1. By
+viewport: iPhone 7, Android 7, mobile 7, desktop 4, 1440 px 3, the rest per journey. 3 of 4 routes green. Finished inside the 2400 s
+limit (an earlier run the same morning, under load average 60, stopped at 2400 s with 10 of 11 steps and is not counted).
+Rows naming (a row can be in several): save stamps 60, id-ID 44, Start session 27, library token 13, arrowhead_ 12 (each of them now a
+save-stamp row: the trigger icons match), phone Library tap 10, hex alert 0 (3 before).
+New: load, Total Blocking Time on Lighthouse mobile 243 ms against 156 ms (p = 0.003). Not looked into yet; the page gained the arms of
+about 30 new declared states this round.
+
+### What is left, by cause
+- Save stamps (60): three of round 9's stamp rows replayed green one at a time on this build (arrowhead None, id-ID Open, canvas
+  background #ffffff), so the full check's readings move with the machine's load; the still clock does not fully hide a busy thread.
+  A checker question, not the port's.
+- Start session (27): the drawn values (room id, key, name) that a replay cannot judge, plus one layout row ("216 px up or down" on the
+  port, nothing on the original), though both dialogs measure 366,44 548x713 after Start session on both pages. Not resolved.
+- Phone Library taps (10): the sidebar now shows on the phone; the rows differ only by the library token, which the touch rounds compare
+  literally.
+- A clickable matched by its label counts every element with that label, displayed or not (journeys.ts `clickables` and `locate`), so
+  the eye dropper and the Minimap (3 rows) resolve to a hidden copy the port keeps in another popover. Counting only displayed ones would
+  change the nth of recorded journeys, which needs a journeys dataset bump; not done.
+- 1440 px Share and the 450 px toolbar (3): width copies, #959 closed.
+
+### Left to Markless (not the port, not the migrator)
+- The 6 phone first-press rows: Markless 0.16 renders the owner of a branch flip whose arm holds a component (about 0.16 ms per instance;
+  main already removes it, measured in round 7); they wait on a Markless release.
+- Help's 13.6 kB on first use: @markless/router's inline loader imports the link runtime when focus enters any a[href], external links
+  included, and the Help dialog focuses its blog link.
+- The 2 motion rows: @markless/bundler 0.16 packs a part's `import()` into the importer's chunk and the router preloads it, so the session
+  code cannot load late as socket.io does on the original, and the Start session button does not stay up while it loads.
