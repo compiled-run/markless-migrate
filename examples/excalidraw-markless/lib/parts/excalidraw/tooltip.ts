@@ -45,22 +45,48 @@ function place(tooltip: HTMLElement, item: DOMRect): void {
 	Object.assign(tooltip.style, { top: `${top}px`, left: `${left}px` });
 }
 
+// What the tooltip shows now: the part writes it on the tooltip whatever node the page renders it as.
+let shown: { wrapper: HTMLElement; tip: Tip } | undefined;
+let filled: HTMLElement | undefined;
+
+function fill(tooltip: HTMLElement): void {
+	filled = tooltip;
+	if (!shown) {
+		tooltip.classList.remove(VISIBLE);
+		return;
+	}
+	const { wrapper, tip } = shown;
+	tooltip.classList.add(VISIBLE);
+	tooltip.style.minWidth = tip.long ? '50ch' : '10ch';
+	tooltip.style.maxWidth = tip.long ? '50ch' : '15ch';
+	if (tooltip.textContent !== tip.label) tooltip.textContent = tip.label;
+	place(tooltip, wrapper.getBoundingClientRect());
+}
+
+let watching = false;
+/**
+ * The page renders the tooltip from its declared state, as captured (visible, with the label it was captured with): a node it renders
+ * anew shows what the part shows. And updateTooltip's observer: the item removed from the page, its tooltip hides.
+ */
+function watch(): void {
+	if (watching) return;
+	watching = true;
+	new MutationObserver(() => {
+		if (shown && !shown.wrapper.isConnected) hideTooltip();
+		const tooltip = document.querySelector<HTMLElement>(TOOLTIP);
+		if (tooltip && tooltip !== filled) fill(tooltip);
+	}).observe(document.body, { childList: true, subtree: true });
+}
+
 function show(ed: Editor, wrapper: HTMLElement, tip: Tip): void {
 	timer = undefined;
 	if (!wrapper.isConnected) return;
-	// The first show appends the tooltip: the declared state renders it; the frame after, it is filled.
+	watch();
+	shown = { wrapper, tip };
+	// The first show appends the tooltip: the declared state renders it, and the observer fills it as it comes in.
 	showDeclared(ed, SHOWN, true);
-	const fill = () => {
-		const tooltip = document.querySelector<HTMLElement>(TOOLTIP);
-		if (!tooltip || current !== wrapper) return;
-		tooltip.classList.add(VISIBLE);
-		tooltip.style.minWidth = tip.long ? '50ch' : '10ch';
-		tooltip.style.maxWidth = tip.long ? '50ch' : '15ch';
-		tooltip.textContent = tip.label;
-		place(tooltip, wrapper.getBoundingClientRect());
-	};
-	if (document.querySelector(TOOLTIP)) fill();
-	else requestAnimationFrame(fill);
+	const tooltip = document.querySelector<HTMLElement>(TOOLTIP);
+	if (tooltip) fill(tooltip);
 }
 
 /** hideTooltip: the pending one cancelled, the visible one hidden. */
@@ -68,6 +94,7 @@ export function hideTooltip(): void {
 	if (timer !== undefined) clearTimeout(timer);
 	timer = undefined;
 	current = undefined;
+	shown = undefined;
 	const tooltip = document.querySelector<HTMLElement>(TOOLTIP);
 	if (tooltip?.classList.contains(VISIBLE)) {
 		tooltip.classList.remove(VISIBLE);
