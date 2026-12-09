@@ -244,6 +244,15 @@ export function followPopups(ed: Editor): void {
 		let changed = false;
 		for (const change of changes) {
 			const trigger = change.target as Element;
+			// IconPicker's own Popover (the arrowheads): no openPopup of the app's, only the focus on its chosen option.
+			const label = trigger.getAttribute('aria-label');
+			if (label === 'arrowhead_start' || label === 'arrowhead_end') {
+				// Its trigger is marked active while it is open (className={isActive ? "active" : ""}).
+				const open = trigger.getAttribute('aria-expanded') === 'true';
+				trigger.classList.toggle('active', open);
+				if (open) setTimeout(() => focusPicker(ed, trigger));
+				continue;
+			}
 			const type = trigger.getAttribute('data-openpopup');
 			if (!type || !ed.container.ownerDocument.contains(trigger)) continue;
 			const open = trigger.getAttribute('aria-expanded') === 'true';

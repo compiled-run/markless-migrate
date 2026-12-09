@@ -23,12 +23,15 @@ const GROUPS: Readonly<Record<string, Group>> = {
 	'toolbar-arrow': { state: 'phone-linear-open', panel: 'phone-linear-panel', options: ['arrow', 'line'] },
 };
 
+/** Tools whose compact style panel is a declared phone state of its own (the Text tool's): its popovers were captured in it. */
+const PANELS: Readonly<Record<string, string>> = { 'toolbar-text': 'phone-text-open' };
+
 // Each ToolPopover's isPopupOpen and MobileToolbar's lastActiveGenericShape and lastActiveLinearElement (and the freedraw popover's lastDrawingTool).
 const open = new WeakMap<Editor, string | null>();
 const last = new WeakMap<Editor, Record<string, string>>();
 
 const bar = (ed: Editor): HTMLElement | null => ed.container.querySelector<HTMLElement>(BAR);
-const phoneShown = (ed: Editor): boolean => {
+export const phoneShown = (ed: Editor): boolean => {
 	const el = bar(ed);
 	return el !== null && isLive(el);
 };
@@ -109,6 +112,7 @@ export function showPhone(ed: Editor): void {
 		showDeclared(ed, group.state, shown && isOpen);
 		if (group.panel) showDeclared(ed, group.panel, shown && !isOpen && group.options.includes(current));
 	}
+	for (const [testid, state] of Object.entries(PANELS)) showDeclared(ed, state, shown && current === testid.slice('toolbar-'.length));
 	const root = bar(ed);
 	if (!root || !shown) return;
 	for (const button of root.querySelectorAll('button[data-testid^="toolbar-"][aria-pressed]')) {
@@ -121,8 +125,8 @@ export function showPhone(ed: Editor): void {
 		}
 		const type = GROUPS[testid] ? displayed(ed, testid) : testid.slice('toolbar-'.length);
 		const on = type === current;
-		// A group whose declared state holds the compact panel keeps the page's own choice off it, so the panel is not written twice.
-		button.dispatchEvent(new CustomEvent('mmset', { detail: on && (!GROUPS[testid] || testid === 'toolbar-selection') }));
+		// A group or tool whose declared state holds the compact panel keeps the page's own choice off it, so the panel is not written twice.
+		button.dispatchEvent(new CustomEvent('mmset', { detail: on && !PANELS[testid] && (!GROUPS[testid] || testid === 'toolbar-selection') }));
 		// The page keeps the selection popover the choice's tap opens in a state of its own: told whether it is open.
 		if (testid === 'toolbar-selection') button.dispatchEvent(new CustomEvent('mmopened', { detail: shown && open.get(ed) === testid }));
 		button.setAttribute('aria-pressed', String(on));

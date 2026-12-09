@@ -19,7 +19,8 @@
 		"reset the canvas",
 		"find on canvas",
 		"zoom menu",
-		"more tools"
+		"more tools",
+		"collab session"
 	],
 	"regions": {
 		"page": {
@@ -83,7 +84,10 @@
 				"Export the scene data to a file from which you can import later.": "exportDialog.disk_details",
 				"Save the scene to your Excalidraw+ workspace.": "exportDialog.excalidrawplus_description"
 			},
-			"untranslated": [],
+			"untranslated": [
+				"Your name",
+				"Link"
+			],
 			"fixedAtLoad": []
 		},
 		"Modal Dialog confirm-dialog": {

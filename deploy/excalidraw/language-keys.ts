@@ -60,7 +60,16 @@ const STATES: Record<string, (page: Page) => Promise<void>> = {
 	},
 	'zoom menu': (page) => page.click('[data-testid="zoom-menu-trigger"]'),
 	'more tools': (page) => page.click('.App-toolbar__extra-tools-trigger'),
+	// Start session opens a socket to the room server and reads the room's store: both blocked (ROOM_HOSTS).
+	'collab session': async (page) => {
+		// The welcome screen's third item: Live collaboration (Open, Help, then it).
+		await page.locator('.welcome-screen-menu-item').nth(2).click();
+		await page.click('.ShareDialog__picker__button button');
+	},
 };
+
+// Live collaboration's hosts: nothing this script runs may reach them.
+const ROOM_HOSTS = /(^|\.)(excalidraw\.com|firebaseio\.com|firebaseapp\.com|appspot\.com|cloudfunctions\.net|googleapis\.com)$/;
 
 interface Found {
 	readonly region: string;
@@ -71,6 +80,8 @@ async function read(language: string, state: string, chosen: boolean): Promise<F
 	const browser = await chromium.launch();
 	try {
 		const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+		await page.route((u) => ROOM_HOSTS.test(u.hostname), (route) => route.abort());
+		await page.routeWebSocket((u) => ROOM_HOSTS.test(u.hostname), (socket) => void socket.close());
 		if (!chosen) await page.addInitScript((code) => localStorage.setItem('i18nextLng', code), language);
 		await page.goto(url, { waitUntil: 'load' });
 		await page.waitForSelector('canvas.excalidraw__canvas.interactive');

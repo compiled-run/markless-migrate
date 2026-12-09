@@ -34,6 +34,7 @@ import { phoneCanvasDown, phoneExtraToolsClick, phoneToolClick, showPhone } from
 import { layout, paint } from './render.ts';
 import { showHint } from './hints.ts';
 import { languageInput, startLanguage } from './i18n.ts';
+import { hideTooltip, tooltipOut, tooltipOver } from './tooltip.ts';
 import { followScene, searchInput, searchKey, searchPick } from './search.ts';
 import { hitsCommonBounds, hoverCursor, selectionDown } from './selection.ts';
 import { createFrame, createGeneric, dragGeneric, finishGeneric } from './shape.ts';
@@ -812,6 +813,8 @@ export function editor(load: () => Promise<Engine>): Part {
 			if (popoverEditor && exportClick(popoverEditor, target)) return true;
 			if (popoverEditor && popoverToggleClick(popoverEditor, target)) return true;
 			if (popoverEditor && fontRowClick(popoverEditor, target)) return true;
+			// actionToggleMinimap's onSelect hides the tooltip.
+			if (popoverEditor && target.closest('.minimap-toggle')) hideTooltip();
 			if (popoverEditor && minimapClick(popoverEditor, target)) return true;
 			if (popoverEditor && moreOptionsClick(popoverEditor, target)) return true;
 			if (popoverEditor && popoverClick(popoverEditor, target)) return true;
@@ -859,6 +862,8 @@ export function editor(load: () => Promise<Engine>): Part {
 				return true;
 			}
 			if (name === 'lock') toggleLock(ed);
+			// LaserPointerButton (LayerUI, while collaborating): its onChange chooses the laser.
+			else if (name === 'LaserPointer') setActiveTool(ed, 'laser');
 			// SelectionToolButton: a pointer click on it while the selection tool is active switches to lasso (keyboard activation stays).
 			else if (name === 'selection' && ed.state.activeTool.type === 'selection' && event instanceof MouseEvent && event.detail > 0) setActiveTool(ed, 'lasso');
 			// createToolButton's onSelect: the tool already active is not chosen again.
@@ -933,9 +938,11 @@ export function editor(load: () => Promise<Engine>): Part {
 		},
 		pointerover(target) {
 			const ed = pageEditor(target);
+			if (ed) tooltipOver(ed, target);
 			return ed ? paletteHover(ed, target) : false;
 		},
 		pointerout(target, event) {
+			tooltipOut(target, (event as PointerEvent).relatedTarget);
 			const early = target.matches(INTERACTIVE) ? waiting(target) : undefined;
 			return early ? holdPressOut(event) : false;
 		},

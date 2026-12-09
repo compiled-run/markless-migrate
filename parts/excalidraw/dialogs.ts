@@ -4,12 +4,18 @@ import { loadScene, saveToDisk } from './files.ts';
 import { runAction, type Action } from './menus.ts';
 import { paletteKey, startPalette } from './palette.ts';
 import { startSearch, stopSearch } from './search.ts';
+import { phoneShown } from './phone.ts';
+import { pauseSave, resumeSave } from './storage.ts';
 import { setState, showDeclared, type Editor, type El } from './state.ts';
 
 /** openDialog's name (and the clear-canvas confirmation, an atom upstream) -> the declared state that shows that dialog. */
 const DIALOGS: Readonly<Record<string, string>> = { help: 'help-open', imageExport: 'export-image-open', jsonExport: 'save-to-open', commandPalette: 'command-palette-open', clearCanvas: 'reset-canvas-open' };
-/** The declared state of a dialog: the image export's as a browser without the File System Access API shows it (its file name field), where the page has none. */
-const declaredOf = (ed: Editor, name: string): string | undefined => (name === 'imageExport' && !ed.e.nativeFileSystemSupported ? 'export-image-open-no-file-system' : DIALOGS[name]);
+// Dialog on a phone (isFullscreen): a Close button in its island, captured at the phone's width.
+const PHONE_DIALOGS: Readonly<Record<string, string>> = { help: 'phone-help-open', jsonExport: 'phone-save-to-open' };
+/** The declared state of a dialog: the phone's where the phone layout shows; the image export's as a browser without the File System Access API shows it (its file name field), where the page has none. */
+const declaredOf = (ed: Editor, name: string): string | undefined => (phoneShown(ed) && PHONE_DIALOGS[name]) || (name === 'imageExport' && !ed.e.nativeFileSystemSupported ? 'export-image-open-no-file-system' : DIALOGS[name]);
+// The declared state each editor's open dialog shows, hidden on close whichever layout shows then.
+const shownDialog = new WeakMap<Editor, string>();
 // OverwriteConfirmDialog (overwriteConfirmStateAtom): the confirmation openConfirmModal opens, by editor; its declared state.
 const CONFIRM = 'open-confirm-open';
 const confirming = new WeakSet<Editor>();
@@ -42,6 +48,7 @@ export function openDialog(ed: Editor, name: string): void {
 	returnTo.set(ed, document.activeElement);
 	if (name === 'commandPalette') startPalette(ed);
 	setState(ed, { openDialog: { name }, openMenu: null });
+	shownDialog.set(ed, declared);
 	showDeclared(ed, declared, true);
 	focusOnMount();
 	ed.repaint();
@@ -49,14 +56,22 @@ export function openDialog(ed: Editor, name: string): void {
 
 // excalidraw-app's ShareDialog (shareDialogStateAtom, not appState): its type -> the declared state that shows it.
 const SHARE: Readonly<Record<string, string>> = { collaborationOnly: 'collab-open', share: 'share-open' };
+const PHONE_SHARE: Readonly<Record<string, string>> = { collaborationOnly: 'phone-collab-open' };
+// The share dialog's type, and the declared state that shows it.
 const shareOpen = new WeakMap<Editor, string>();
+const shareShown = new WeakMap<Editor, string>();
+const shareStateOf = (ed: Editor, type: string): string => (phoneShown(ed) && PHONE_SHARE[type]) || SHARE[type]!;
 
 /** setShareDialogState({ isOpen: true, type }); excalidraw-app renders again, so App's onChange runs (and saves). */
 function openShare(ed: Editor, type: string): void {
 	returnTo.set(ed, document.activeElement);
 	shareOpen.set(ed, type);
 	setState(ed, {});
-	showDeclared(ed, SHARE[type]!, true);
+	// ShareDialog shows the running room (ActiveRoomDialog) rather than the picker.
+	const shown = sessions.has(ed) ? SESSION : shareStateOf(ed, type);
+	shareShown.set(ed, shown);
+	showDeclared(ed, shown, true);
+	if (sessions.has(ed)) requestAnimationFrame(() => showSession(ed));
 	focusOnMount();
 	ed.repaint();
 }
@@ -67,7 +82,10 @@ function closeShare(ed: Editor): boolean {
 	if (!type) return false;
 	shareOpen.delete(ed);
 	setState(ed, { openMenu: null });
-	showDeclared(ed, SHARE[type]!, false);
+	showDeclared(ed, shareShown.get(ed) ?? SHARE[type]!, false);
+	shareShown.delete(ed);
+	// The session goes on with its dialog closed.
+	showDeclared(ed, SESSION, false);
 	(returnTo.get(ed) as HTMLElement | null)?.focus?.();
 	ed.repaint();
 	return true;
@@ -98,6 +116,148 @@ function exportLinkClick(ed: Editor, target: Element): { readonly close: boolean
 	showDeclared(ed, EXPORT_ERROR, true);
 	ed.repaint();
 	return { close: true };
+}
+
+// Collab's startCollaboration up to the request it makes: a user name (kept in local storage), the room's id and key in the address,
+// saving paused, and the socket.io client's socket to the room server (VITE_APP_WS_SERVER_URL), opened as it opens it. What the
+// session does over that socket, and the room's Firebase reads and writes, are not ported. The dialog shows the room
+// (ActiveRoomDialog, the declared state collab-session) and the toolbar its laser pointer.
+const SESSION = 'collab-session';
+const ROOM_SOCKET = 'wss://oss-collab.excalidraw.com/socket.io/?EIO=4&transport=websocket';
+const ROOM_ID_BYTES = 10;
+const sessions = new WeakMap<Editor, { socket: WebSocket; link: string; name: string }>();
+
+/** startCollaboration: a name if the user has none, generateCollaborationLinkData and pushState, the socket. */
+async function startSession(ed: Editor): Promise<void> {
+	const key = ed.e.STORAGE_KEYS.LOCAL_STORAGE_COLLAB;
+	let name = '';
+	try {
+		name = (JSON.parse(localStorage.getItem(key) ?? 'null') as { username?: string } | null)?.username ?? '';
+	} catch {}
+	if (!name) {
+		name = ed.e.getRandomUsername();
+		localStorage.setItem(key, JSON.stringify({ username: name }));
+	}
+	const id = [...crypto.getRandomValues(new Uint8Array(ROOM_ID_BYTES))].map((b) => b.toString(16).padStart(2, '0')).join('');
+	const cryptoKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 128 }, true, ['encrypt', 'decrypt']);
+	const roomKey = (await crypto.subtle.exportKey('jwk', cryptoKey)).k!;
+	const link = `${window.location.origin}${window.location.pathname}#room=${id},${roomKey}`;
+	window.history.pushState({}, 'Excalidraw', link);
+	pauseSave(ed);
+	const socket = new WebSocket(ROOM_SOCKET);
+	// The socket's connect_error runs fallbackInitializationHandler: initializeRoom fetches the room's scene (loadFromFirebase's getDoc).
+	socket.addEventListener('error', () => loadRoomScene(id), { once: true });
+	sessions.set(ed, { socket, link, name });
+	const picker = shareShown.get(ed);
+	if (picker) showDeclared(ed, picker, false);
+	shareShown.set(ed, SESSION);
+	// ShareDialog stays mounted and only its content changes: the room's dialog comes in at rest, not fading in as a new Modal.
+	if (picker) atRestWhenShown();
+	showDeclared(ed, SESSION, true);
+	ed.repaint();
+	requestAnimationFrame(() => showSession(ed));
+}
+
+/** The room's Modal, as the page inserts it, ends its fade-ins before it paints: Modal__background's and Modal__content's last frames. */
+function atRestWhenShown(): void {
+	const rest = (modal: Element) => {
+		const background = modal.querySelector<HTMLElement>('.Modal__background');
+		const content = modal.querySelector<HTMLElement>('.Modal__content');
+		if (background) background.style.animation = 'none';
+		if (content) Object.assign(content.style, { animation: 'none', opacity: '1', transform: 'none' });
+	};
+	const shown = () => document.querySelector('.ShareDialog__active__header')?.closest('.Modal');
+	const now = shown();
+	if (now) return rest(now);
+	const observer = new MutationObserver(() => {
+		const modal = shown();
+		if (!modal) return;
+		observer.disconnect();
+		rest(modal);
+	});
+	observer.observe(document.body, { childList: true, subtree: true });
+	setTimeout(() => observer.disconnect(), 1000);
+}
+
+// The room's store (excalidraw-app's firebase config): getDoc(doc(firestore, "scenes", roomId)) as Firestore's REST batchGet.
+const ROOM_STORE = 'https://firestore.googleapis.com/v1/projects/excalidraw-room-persistence/databases/(default)/documents';
+
+/** loadFromFirebase's read of the room's scene; what it answers is not used here (a room just made holds none). */
+function loadRoomScene(roomId: string): void {
+	const request = new XMLHttpRequest();
+	request.open('POST', `${ROOM_STORE}:batchGet`);
+	request.setRequestHeader('Content-Type', 'text/plain');
+	request.send(JSON.stringify({ documents: [`projects/excalidraw-room-persistence/databases/(default)/documents/scenes/${roomId}`] }));
+}
+
+/** ActiveRoomDialog's fields: the user's name and the room's link. */
+function showSession(ed: Editor): void {
+	const session = sessions.get(ed);
+	if (!session) return;
+	const [nameField, linkField] = [...document.querySelectorAll<HTMLInputElement>('.ShareDialog input')].filter((input) => input.checkVisibility());
+	if (nameField && nameField !== document.activeElement) nameField.value = session.name;
+	if (linkField) linkField.value = session.link;
+}
+
+/** ActiveRoomDialog's Stop session: stopCollaboration asks first (collabStopOverridePrompt); confirmed, the room leaves the address and the socket closes, and the dialog closes. */
+function stopSession(ed: Editor): void {
+	const session = sessions.get(ed);
+	if (!session || !window.confirm(ed.e.t('alerts.collabStopOverridePrompt'))) return;
+	window.history.pushState({}, 'Excalidraw', window.location.origin);
+	session.socket.close();
+	sessions.delete(ed);
+	resumeSave(ed);
+	shareOpen.delete(ed);
+	shareShown.delete(ed);
+	showDeclared(ed, SESSION, false);
+	(returnTo.get(ed) as HTMLElement | null)?.focus?.();
+	ed.repaint();
+}
+
+/** Presses in the share dialog that start or stop a session. Undefined for any other. */
+function sessionClick(ed: Editor, target: Element): { readonly close: boolean } | undefined {
+	const button = target.closest('.ShareDialog button');
+	const label = button?.textContent?.trim();
+	if (!label) return undefined;
+	if (shareOpen.has(ed) && !sessions.has(ed) && label === ed.e.t('roomDialog.button_startSession')) {
+		void startSession(ed);
+		return { close: true };
+	}
+	if (sessions.has(ed) && label === ed.e.t('roomDialog.button_stopSession')) {
+		stopSession(ed);
+		return { close: true };
+	}
+	if (sessions.has(ed) && label === ed.e.t('buttons.copyLink')) {
+		copyRoomLink(ed, button as HTMLButtonElement);
+		return { close: true };
+	}
+	return undefined;
+}
+
+// useCopyStatus's TIMEOUT: how long the copy button shows it copied.
+const COPIED_MS = 2000;
+const copiedTimers = new WeakMap<HTMLButtonElement, number>();
+
+/**
+ * ActiveRoomDialog's copyRoomLink and useCopyStatus's onCopy: the link to the clipboard and selected in its field; the button
+ * shows success (FilledButton's color and status classes, disabled) for COPIED_MS. Its check icon is not ported.
+ */
+function copyRoomLink(ed: Editor, button: HTMLButtonElement): void {
+	const session = sessions.get(ed);
+	if (!session) return;
+	void navigator.clipboard?.writeText(session.link).catch(() => {});
+	const setStatus = (success: boolean) => {
+		button.classList.toggle('ExcButton--color-success', success);
+		button.classList.toggle('ExcButton--color-primary', !success);
+		button.classList.toggle('ExcButton--status-success', success);
+		button.classList.toggle('ExcButton--status-null', !success);
+		button.disabled = success;
+	};
+	clearTimeout(copiedTimers.get(button));
+	setStatus(true);
+	copiedTimers.set(button, window.setTimeout(() => setStatus(false), COPIED_MS));
+	const [, linkField] = [...document.querySelectorAll<HTMLInputElement>('.ShareDialog input')].filter((input) => input.checkVisibility());
+	linkField?.select();
 }
 
 /** openConfirmModal: the confirmation shows, its answer awaited (the menu's LoadScene asks it before loading over a drawing). */
@@ -146,8 +306,9 @@ function confirmClick(ed: Editor, target: Element): { readonly close: boolean } 
 
 /** Dialog's onClose: the dialog hidden, focus back where it was. */
 export function closeDialog(ed: Editor, refocus = true): void {
-	const declared = declaredOf(ed, ed.state.openDialog?.name ?? '');
+	const declared = shownDialog.get(ed) ?? declaredOf(ed, ed.state.openDialog?.name ?? '');
 	if (!declared) return;
+	shownDialog.delete(ed);
 	setState(ed, { openDialog: null, openMenu: null });
 	showDeclared(ed, declared, false);
 	if (refocus) (returnTo.get(ed) as HTMLElement | null)?.focus?.();
@@ -185,6 +346,7 @@ function clearCanvas(ed: Editor): void {
 const SEARCH = 'find-on-canvas-open';
 // Each tab of the default sidebar is a declared state of its own: the library and the app's two promo tabs (the search tab is SEARCH).
 const TABS: Readonly<Record<string, string>> = { library: 'library-open', comments: 'library-comments-open', presentation: 'library-presentation-open' };
+const PHONE_TABS: Readonly<Record<string, string>> = { 'library-open': 'phone-library-open' };
 const SIDEBAR = '.default-sidebar';
 type OpenSidebar = { readonly name: string; readonly tab?: string } | null;
 const tabOf = (el: Element): string | undefined => el.getAttribute('aria-controls')?.split('-content-').pop();
@@ -207,8 +369,10 @@ function setSidebar(ed: Editor, sidebar: OpenSidebar, extra: Partial<Editor['sta
 	else if (!search && isSearch(ed, ed.state.openSidebar)) stopSearch(ed);
 	setState(ed, { openSidebar: sidebar, ...extra });
 	showDeclared(ed, SEARCH, search);
-	const open = sidebar?.name === ed.e.DEFAULT_SIDEBAR.name && !search ? TABS[sidebar?.tab ?? ''] : undefined;
-	for (const name of Object.values(TABS)) if (name !== open) showDeclared(ed, name, false);
+	const tab = sidebar?.name === ed.e.DEFAULT_SIDEBAR.name && !search ? TABS[sidebar?.tab ?? ''] : undefined;
+	// On a phone the sidebar has no dock button and the phone toolbar's trigger shows it pressed: the phone's capture.
+	const open = tab && phoneShown(ed) ? (PHONE_TABS[tab] ?? tab) : tab;
+	for (const name of [...Object.values(TABS), ...Object.values(PHONE_TABS)]) if (name !== open) showDeclared(ed, name, false);
 	if (open) showDeclared(ed, open, true);
 	ed.repaint();
 }
@@ -343,6 +507,8 @@ export function dialogClick(ed: Editor, target: Element): { readonly close: bool
 	}
 	const exported = exportLinkClick(ed, target);
 	if (exported) return exported;
+	const session = sessionClick(ed, target);
+	if (session) return session;
 	if (target.closest('.Modal__background')) {
 		if (!closeShare(ed)) closeDialog(ed);
 		return { close: true };

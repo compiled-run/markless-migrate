@@ -68,11 +68,15 @@ export function toggleLock(ed: Editor): void {
 	ed.repaint();
 }
 
-const buttonOf = (el: Element) => el.getAttribute('data-testid')?.slice('toolbar-'.length);
+// LaserPointerButton's test id names the laser tool its own way.
+const buttonOf = (el: Element) => {
+	const name = el.getAttribute('data-testid')?.slice('toolbar-'.length);
+	return name === 'LaserPointer' ? 'laser' : name;
+};
 
 const WELCOME = '.welcome-screen-center, .welcome-screen-decor';
 /** The declared states the phone copy of the welcome screen's arm is held away by (the page's condition, as convert captured it). */
-const PHONE_WELCOME_AWAY: ReadonlySet<string> = new Set(['phone-freedraw-open', 'phone-shapes-open', 'phone-linear-open', 'phone-scene-drawn', 'phone-shapes-panel', 'phone-linear-panel', 'phone-freedraw-panel', 'phone-shape-selected']);
+const PHONE_WELCOME_AWAY: ReadonlySet<string> = new Set(['phone-freedraw-open', 'phone-shapes-open', 'phone-linear-open', 'phone-scene-drawn', 'phone-shapes-panel', 'phone-linear-panel', 'phone-freedraw-panel', 'phone-shape-selected', 'phone-text-open']);
 // The declared states that hold "an element was drawn" (desktop and phone): the welcome screen's arms read them, so no render shows it wrongly.
 const DRAWN = ['scene-drawn', 'phone-scene-drawn'];
 

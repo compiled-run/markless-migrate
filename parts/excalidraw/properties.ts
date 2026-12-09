@@ -391,7 +391,11 @@ const LAYER = '[data-mm-layer]';
 const PALETTE = '.color-picker-content--default:not(.shades) > button[data-testid^="color-"]';
 const SHADE = '.color-picker-content--default > button[aria-label="Shade"]';
 // The declared states that show a picker's row of shades (ShadeList for a palette colour), one per picker type.
-const SHADES: Readonly<Record<'strokeColor' | 'backgroundColor', string>> = { strokeColor: 'rectangle-selected-stroke-shades', backgroundColor: 'rectangle-selected-background-shades' };
+// The phone's panel pickers have their own, captured at the phone's width.
+const SHADES: Readonly<Record<'strokeColor' | 'backgroundColor', readonly string[]>> = {
+	strokeColor: ['rectangle-selected-stroke-shades', 'phone-shapes-stroke-shades'],
+	backgroundColor: ['rectangle-selected-background-shades', 'phone-shapes-background-shades'],
+};
 const HEX = 'input.color-picker-input';
 // getArrowheadOptions' visible section, in the picker's order.
 const ARROWHEADS = [null, 'arrow', 'triangle', 'triangle_outline'] as const;
@@ -532,6 +536,13 @@ export function closePopover(ed: Editor, trigger: Element): boolean {
 export function focusPicker(ed: Editor, trigger: Element): void {
 	const color = COLOR_ACTION[trigger.getAttribute('data-openpopup') ?? ''];
 	const key = trigger.getAttribute('data-mm-key');
+	// IconPicker: the option of the current value takes the focus a tick after it mounts (its ref's setTimeout).
+	const position = trigger.getAttribute('aria-label');
+	if ((position === 'arrowhead_start' || position === 'arrowhead_end') && key) {
+		const layer = [...document.querySelectorAll<HTMLElement>(`[data-mm-layer="${CSS.escape(key)}"]`)].find((el) => !el.hidden);
+		layer?.querySelector<HTMLElement>('.picker-content .picker-option.active')?.focus();
+		return;
+	}
 	if (!color || !key) return;
 	const layer = [...document.querySelectorAll<HTMLElement>(`[data-mm-layer="${CSS.escape(key)}"]`)].find((el) => !el.hidden);
 	const current = currentColor(ed, color.property);
@@ -561,7 +572,7 @@ function showPopovers(ed: Editor): void {
 			}
 			for (const input of layer.querySelectorAll<HTMLInputElement>(HEX)) if (input !== document.activeElement && current) input.value = current.replace('#', '');
 			const shades = shadesOf(ed, color.property, current);
-			showDeclared(ed, SHADES[color.property], shades !== null);
+			for (const name of SHADES[color.property]) showDeclared(ed, name, shades !== null);
 			if (shades) {
 				layer.querySelectorAll<HTMLElement>(SHADE).forEach((button, i) => {
 					const shadeColor = shades.colors[i];

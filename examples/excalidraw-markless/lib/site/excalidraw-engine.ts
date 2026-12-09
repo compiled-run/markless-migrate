@@ -109,5 +109,7 @@ export { updateImageCache, positionElementsOnGrid, newImageElement, normalizeSVG
 export { IMAGE_MIME_TYPES, cloneJSON } from '@excalidraw/common';
 // LibraryMenuBrowseButton's link carries the library format's version.
 export { VERSIONS } from '@excalidraw/common';
+// Collab's startCollaboration names a user without one so.
+export { getRandomUsername } from '@excalidraw/random-username';
 export { generateIdFromFile, resizeImageFile, getDataURL, getDataURL_sync, SVGStringToFile, isSupportedImageFile, dataURLToString } from '../../vendor/excalidraw/packages/excalidraw/data/blob.ts';
 export { fileOpen } from '../../vendor/excalidraw/packages/excalidraw/data/filesystem.ts';

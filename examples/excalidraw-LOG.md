@@ -3034,3 +3034,56 @@ Groups by text (a row is filed under the first text it names, so a row whose cau
 focus goes when the arrowhead picker opens), other 40, library token 31, id-ID canvas label after reload 18, save stamps 16 (#935
 is in this build), Live collaboration 15 (Start session not yet ported), focus 13, id-ID collaboration heading 9, canvas background
 swatch 7, shades 5. The id-ID, tap and focus groups did not clear as estimated: to be looked into row by row.
+
+## 2026-12-08: excal-port-2, rounds 3 and 4
+
+Picked up from the previous session (its account lost access mid-round). Its uncommitted work was a reconvert with four new
+declared states (the phone's stroke and background shades, `collab-session`, `tooltip-shown`) and part changes: Start session
+up to its requests (a user name, the room id and key in the address, saving paused, the socket), the tooltip, the arrowhead
+picker's focus and `active` class, the phone panel's shades. Its last full check (measured, 15:54 build) was 271 rows on '/',
+and its `--only load` run found no Largest Contentful Paint on the port in 4 of 5 runs.
+
+**Why the LCP went away (fixed in the migrator, #942).** That reconvert tied `phone-shapes-panel`, `phone-linear-panel` and
+`phone-freedraw-panel` to the original's `excalidraw-state` key, with the key's fresh value as convert saw it as "off". That
+value holds the file name with the date (`Untitled-2026-01-15-1200`, from the still clock). Every real first visit writes
+another date, so on the second load the head script set all three attributes and hid the welcome screen: no LCP for
+Lighthouse (it keeps local storage between runs), and the wrong first screen for every returning visitor. #942: convert loads
+the page fresh once more with another clock and seed, and drops a key whose fresh value changes. With it no state reads
+`excalidraw-state`; the three are states reached each visit, as before.
+
+**Port changes (this commit).**
+- Phone dialogs: on a phone Excalidraw's Dialog is full screen with a Close button. Declared `phone-help-open`,
+  `phone-save-to-open`, `phone-collab-open`, `phone-library-open` (no dock button, the phone trigger pressed); the part shows
+  the phone's state where the phone layout shows (dialogs.ts `PHONE_DIALOGS`, `PHONE_SHARE`, `PHONE_TABS`).
+- Phone Text tool: its panel's popovers were captured in `phone-text-open`, but the page showed the toggle's own copy of the
+  panel, whose triggers convert could not press (no part). The part now shows `phone-text-open` for the text tool and keeps
+  the toggle's choice off it, as it does for the tool groups (phone.ts `PANELS`).
+- Live collaboration: the ActiveRoomDialog labels "Your name" and "Link" are English in every language
+  (language-keys.ts records the session, with the room hosts blocked); Copy link copies, selects the link and shows the
+  copied status for 2 s (its check icon is not ported: a part adds no nodes); the toolbar's Laser pointer chooses the laser;
+  the room's dialog comes in at rest rather than fading in as a new Modal (ShareDialog stays mounted upstream); on the
+  socket's connect error the room's scene is read as loadFromFirebase does (`documents:batchGet`, the request convert
+  recorded at that step).
+- Unit tests: the 61 excalidraw tests pass; typecheck passes.
+
+**Round 3, measured** (full check, every stage, through heavy; original on 4560, the prerendered build on 4561, cache apply
+prerender 1; converted with #942 applied): '/' red with 242 rows (271 before, 275 at 19b797d7): behaviour 158, a11y 63,
+responsiveness 7, motion 6, css 4, assets 2, rendered 1, visual 1. By viewport: iPhone 7, Android 8 (31 before), desktop 11,
+mobile 7, 1440 px 3, the rest per journey. Page load green again: LCP in 5 of 5 runs (median 1.58 s against the original's
+13.79 s under this machine's load), score 97 against 53, CLS 0. /sitemap.xml still red on its Content-Type.
+
+**Migrator PRs opened.**
+- #942 the kept-state key (above).
+- #944 Radix's focus guards: the arrowhead picker rows ("Selected shape actions") differ because the original's
+  `useFocusGuards` adds two spans at the body's edges, so opening it changes the page; convert dropped them and the layer
+  port adds no nodes. Convert now writes the pair once per page, hidden, and the layer port shows it while a layer it was seen
+  with is open.
+- Phone first press, approach 1 (branch `convert/copy-arms-live-only`): an arm a state inserts inside a viewport copy also
+  reads that copy's media state (true at first, set from matchMedia by the copy's `onVisible`), so a phone press no longer
+  renders the desktop copy's panel. Pages whose copies hold no arms get nothing. Before (round 3, the check's first-press
+  rows, 4x CPU, medians of 7 to 11 runs): Hand 145 ms, Rectangle 162, Arrow 152, Draw 163, Text 160, Eraser 152 (original
+  41 to 71). Hand inserts nothing and still costs 145 ms cold and 32 ms the second time, so most of the gap is the first
+  resume of the page's handler code, not these arms.
+
+**Round 4** (converted with #942, #944 and the copies change applied, plus the part changes above): built prerendered
+(prerender 1), full check running.

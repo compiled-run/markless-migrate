@@ -103,6 +103,11 @@ export function writeSaved(ed: Editor, elements: readonly El[], appState: AppSta
 	}
 }
 
+// LocalData.pauseSave("collaboration"): no save to local storage while a collaboration session runs.
+const paused = new WeakSet<Editor>();
+export const pauseSave = (ed: Editor): void => void paused.add(ed);
+export const resumeSave = (ed: Editor): void => void paused.delete(ed);
+
 /** LocalData.save: debounced by the app's SAVE_TO_LOCAL_STORAGE_TIMEOUT, skipped while the page is hidden, flushed as excalidraw-app flushes it; the app theme is stored at start as useHandleAppTheme does. */
 export function startSaving(ed: Editor): void {
 	storeTheme(ed, localStorage.getItem(ed.e.STORAGE_KEYS.LOCAL_STORAGE_THEME) || ed.e.THEME.LIGHT);
@@ -122,7 +127,7 @@ export function startSaving(ed: Editor): void {
 		ed.repaint();
 	}, ed.e.SAVE_TO_LOCAL_STORAGE_TIMEOUT);
 	ed.save = () => {
-		if (!document.hidden) save(ed.scene.getElementsIncludingDeleted(), ed.state, ed.files);
+		if (!document.hidden && !paused.has(ed)) save(ed.scene.getElementsIncludingDeleted(), ed.state, ed.files);
 	};
 	const flush = () => save.flush();
 	window.addEventListener('unload', flush);

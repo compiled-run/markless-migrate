@@ -47,6 +47,29 @@
 		]
 	},
 	{
+		"name": "phone-help-open",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Help",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
 		"name": "export-image-open",
 		"routes": "^/$",
 		"steps": [
@@ -560,6 +583,29 @@
 	{
 		"name": "save-to-open",
 		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Save to...",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-save-to-open",
+		"routes": "^/$",
+		"viewport": "mobile",
 		"steps": [
 			{
 				"action": "click",
@@ -1314,6 +1360,48 @@
 		]
 	},
 	{
+		"name": "phone-shapes-stroke-shades",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"after": "phone-shapes-open",
+		"open": {
+			"role": "button",
+			"name": "Stroke",
+			"nth": 0
+		},
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Blue \u2014 s",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-shapes-background-shades",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"after": "phone-shapes-open",
+		"open": {
+			"role": "button",
+			"name": "Background",
+			"nth": 0
+		},
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Red \u2014 b",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
 		"name": "arrowhead-start-more",
 		"routes": "^/$",
 		"after": {
@@ -1376,6 +1464,43 @@
 		]
 	},
 	{
+		"name": "phone-collab-open",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Live collaboration...",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "collab-session",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Live collaboration...",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Start session",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
 		"name": "share-open",
 		"routes": "^/$",
 		"steps": [
@@ -1414,6 +1539,21 @@
 	{
 		"name": "library-open",
 		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Library",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
+		"name": "phone-library-open",
+		"routes": "^/$",
+		"viewport": "mobile",
 		"steps": [
 			{
 				"action": "click",
@@ -1990,6 +2130,21 @@
 						}
 					}
 				]
+			}
+		]
+	},
+	{
+		"name": "tooltip-shown",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "hover",
+				"target": {
+					"role": "link",
+					"name": "Blog post on end-to-end encryption in Excalidraw",
+					"nth": 0
+				},
+				"at": 0.5
 			}
 		]
 	}
