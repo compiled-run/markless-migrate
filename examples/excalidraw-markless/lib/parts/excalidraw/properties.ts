@@ -419,7 +419,10 @@ export function escapeStaysInHex(target: Element, event: KeyboardEvent): boolean
 /** The trigger of the captured popover the element sits in (any copy of it: every copy picks the same). */
 export function popoverTrigger(el: Element): Element | null {
 	const key = el.closest(LAYER)?.getAttribute('data-mm-layer');
-	return key ? document.querySelector(`[data-mm-key="${CSS.escape(key)}"]`) : null;
+	if (!key) return null;
+	// Alike panels (each tool's) share a layer key: the trigger is the open one, else the one shown.
+	const all = [...document.querySelectorAll<HTMLElement>(`[data-mm-key="${CSS.escape(key)}"]`)];
+	return all.find((t) => t.getAttribute('aria-expanded') === 'true') ?? all.find((t) => t.checkVisibility()) ?? all[0] ?? null;
 }
 
 /** PickerColorList's colours: each palette entry at the active shade (the current colour's, else the picker type's default). */
@@ -590,8 +593,7 @@ function showPopovers(ed: Editor): void {
 		}
 		const position = trigger?.getAttribute('aria-label');
 		if (position !== 'arrowhead_start' && position !== 'arrowhead_end') continue;
-		const start = position === 'arrowhead_start';
-		const value = getFormValue(ed, (el) => (e.isLinearElement(el) && e.canHaveArrowheads(el.type) ? e.getArrowheadForPicker(start ? el.startArrowhead : el.endArrowhead) : start ? state.currentItemStartArrowhead : state.currentItemEndArrowhead), true, (s) => (s ? null : start ? state.currentItemStartArrowhead : state.currentItemEndArrowhead));
+		const value = arrowheadValue(ed, position === 'arrowhead_start');
 		const picker = layer.querySelector('.picker');
 		if (picker) arrowheadOptions(picker).forEach((option, i) => option.classList.toggle('active', ARROWHEADS[i] === value));
 	}
@@ -774,6 +776,12 @@ function closeUnmountedPopovers(ed: Editor): void {
  * gives it back once the pointer is released. So a key pressed then is the picker's (Escape closes only the picker).
  */
 export function keepFocusInPicker(ed: Editor): void {
+	// ColorPicker's onFocusOutside ends in event.preventDefault(): its popover never closes for focus leaving it.
+	document.addEventListener('mmfocusoutside', (event) => {
+		const key = (event.target as Element | null)?.getAttribute?.('data-mm-key');
+		const layer = key ? document.querySelector(`[data-mm-layer="${CSS.escape(key)}"]:not([hidden])`) : null;
+		if (layer?.querySelector('.color-picker-content')) event.preventDefault();
+	});
 	document.addEventListener('focusin', (event) => {
 		const target = event.target;
 		if (!(target instanceof HTMLElement)) return;
@@ -864,4 +872,65 @@ export function pickerNavKey(ed: Editor, target: Element, event: KeyboardEvent):
 		event.stopPropagation();
 	}
 	return handled;
+}
+
+/** The arrowhead the picker shows as chosen (its PanelComponent's getFormValue). */
+function arrowheadValue(ed: Editor, start: boolean): string | null {
+	const { e, state } = ed;
+	return getFormValue(ed, (el) => (e.isLinearElement(el) && e.canHaveArrowheads(el.type) ? e.getArrowheadForPicker(start ? el.startArrowhead : el.endArrowhead) : start ? state.currentItemStartArrowhead : state.currentItemEndArrowhead), true, (s) => (s ? null : start ? state.currentItemStartArrowhead : state.currentItemEndArrowhead));
+}
+
+// IconPicker's PICKER_COLUMNS: its arrow keys move by rows of this many options, section by section.
+const PICKER_COLUMNS = 4;
+
+/**
+ * IconPicker's handleKeyDown in the arrowhead picker: an option's key binding chooses it, Tab the next (Shift+Tab the previous),
+ * the arrows move through the options (down and up by rows of the sections shown), Enter and Escape close the picker; every key
+ * stops there. A choice focuses the chosen option (its ref's setTimeout).
+ */
+export function iconPickerKey(ed: Editor, target: Element, event: KeyboardEvent): boolean {
+	const picker = target.closest('.picker');
+	const layer = picker?.closest<HTMLElement>(LAYER);
+	const key = layer?.getAttribute('data-mm-layer');
+	const trigger = key ? document.querySelector<HTMLElement>(`[data-mm-key="${CSS.escape(key)}"][aria-expanded="true"]`) : null;
+	const position = trigger?.getAttribute('aria-label');
+	if (!picker || !trigger || (position !== 'arrowhead_start' && position !== 'arrowhead_end')) return false;
+	const options = arrowheadOptions(picker);
+	const index = ARROWHEADS.indexOf(arrowheadValue(ed, position === 'arrowhead_start') as never);
+	const choose = (i: number) => {
+		const type = ARROWHEADS[i];
+		if (type === undefined) return;
+		runAction(ed, ed.properties.changeArrowhead!, { position: position === 'arrowhead_start' ? 'start' : 'end', type });
+		setTimeout(() => (picker.querySelectorAll<HTMLElement>('.picker-content .picker-option')[i] ?? options[i] as HTMLElement | undefined)?.focus());
+	};
+	const bound = options.findIndex((o) => o.getAttribute('aria-keyshortcuts') === event.key.toLowerCase());
+	if (!(event.metaKey || event.altKey || event.ctrlKey) && bound >= 0) {
+		choose(bound);
+		event.preventDefault();
+	} else if (event.key === 'Tab') {
+		if (index >= 0) choose(event.shiftKey ? (options.length + index - 1) % options.length : (index + 1) % options.length);
+	} else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+		if (index >= 0) choose(event.key === 'ArrowRight' ? (index + 1) % options.length : (options.length + index - 1) % options.length);
+		event.preventDefault();
+	} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+		// getNavigationRows: each shown section's options in rows of PICKER_COLUMNS (the hidden section once More options shows it).
+		const rows = [...picker.querySelectorAll<HTMLElement>('.picker-content')].filter((c) => c.checkVisibility()).flatMap((content) => {
+			const own = [...content.querySelectorAll('.picker-option')].map((o) => options.indexOf(o));
+			return Array.from({ length: Math.ceil(own.length / PICKER_COLUMNS) }, (_, r) => own.slice(r * PICKER_COLUMNS, r * PICKER_COLUMNS + PICKER_COLUMNS));
+		});
+		const row = rows.findIndex((r) => r.includes(index));
+		if (row >= 0) {
+			const next = rows[(rows.length + row + (event.key === 'ArrowDown' ? 1 : -1)) % rows.length]!;
+			choose(next[Math.min(rows[row]!.indexOf(index), next.length - 1)] ?? index);
+		}
+		event.preventDefault();
+	} else if (event.key === 'Escape' || event.key === 'Enter') {
+		event.preventDefault();
+		trigger.setAttribute('aria-expanded', 'false');
+		trigger.setAttribute('data-state', 'closed');
+		const open = layerOf(picker);
+		if (open) closeLayer(open);
+	}
+	event.stopPropagation();
+	return true;
 }

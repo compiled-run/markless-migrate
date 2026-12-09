@@ -29,7 +29,7 @@ import { consumesContextMenuEvent, panStart, startsPan } from './hand.ts';
 import { linearDown, linearHover } from './linear.ts';
 import { actionForKey, extraToolsClick, fitForKey, followDropdownFocus, followMainMenu, followPopups, menuClick, menuInput, runAction, showMenus, syncActionResult, zoomToFit, type ActionResult } from './menus.ts';
 import { paletteEarlyKey, paletteHover, paletteInput, palettePick, paletteKey } from './palette.ts';
-import { keepFocusInPicker, pickerNavKey, panelClick, panelInput, moreOptionsClick, popoverClick, popoverToggleClick, popoverInput, pickerKey, escapeStaysInHex, hexInputKeeps, propertyActions, selectionState, showProperties, showsFill } from './properties.ts';
+import { iconPickerKey, keepFocusInPicker, pickerNavKey, panelClick, panelInput, moreOptionsClick, popoverClick, popoverToggleClick, popoverInput, pickerKey, escapeStaysInHex, hexInputKeeps, propertyActions, selectionState, showProperties, showsFill } from './properties.ts';
 import { phoneCanvasDown, phoneExtraToolsClick, phoneToolClick, showPhone } from './phone.ts';
 import { layout, paint } from './render.ts';
 import { showHint } from './hints.ts';
@@ -886,6 +886,8 @@ export function editor(load: () => Promise<Engine>): Part {
 			// Picker's colorPickerKeyNavHandler handles Escape inside the palette and stops it; ColorInput stops every key but Tab.
 			if (hexInputKeeps(target, event)) return;
 			if (event.key === 'Escape' && target.closest('.color-picker-content')) return;
+			// FontPickerList's onKeyDown takes Escape wherever the focus is in its popup (fontPickerKeyHandler) and stops it.
+			if (event.key === 'Escape' && target.closest('.properties-content')?.querySelector('.FontPicker__search')) return;
 			// DropdownMenuContent stops Escape while open: only the menu closes, and the focus it held falls to the body as it unmounts.
 			if (event.key === 'Escape' && target.closest('.dropdown-menu')) {
 				requestAnimationFrame(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -914,6 +916,7 @@ export function editor(load: () => Promise<Engine>): Part {
 			if (linkEditor && searchKey(linkEditor, target, event)) return true;
 			const fontEditor = pageEditor(target);
 			if (fontEditor && pickerNavKey(fontEditor, target, event)) return true;
+			if (fontEditor && iconPickerKey(fontEditor, target, event)) return true;
 			if (fontEditor && fontPickerKey(fontEditor, target, event)) return true;
 			const ed = target.closest('.Modal') ? pageEditor(target) : undefined;
 			if (ed && paletteKey(ed, event)) return true;
