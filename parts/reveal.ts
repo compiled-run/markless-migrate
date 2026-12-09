@@ -146,6 +146,15 @@ export function layerKey(trigger: Element): string {
 	return keys.find((k) => document.querySelector(`[data-mm-layer="${CSS.escape(k)}"], ${LAYER_SOURCE}[data-mm-layer-keys~="${CSS.escape(k)}"]`)) ?? keys[0] ?? '';
 }
 
+/** Radix's focus guard, as convert writes the pair a layer's content put at the body's edges, and the layers whose opening shows it. */
+export const RADIX_FOCUS_GUARD = 'data-radix-focus-guard';
+export const GUARDS_FOR = 'data-mm-guards-for';
+
+/** useFocusGuards: the pair shows while any layer it was seen with is open. */
+export function showGuards(open: (key: string) => boolean): void {
+	for (const el of document.querySelectorAll<HTMLElement>(`[${GUARDS_FOR}]`)) el.hidden = !(el.getAttribute(GUARDS_FOR) ?? '').split(' ').some(open);
+}
+
 /** Shows or hides what a layer also put beside its trigger on the old page (data-mm-shown-with its key). */
 export function showCompanions(key: string, on: boolean): void {
 	for (const el of document.querySelectorAll<HTMLElement>(`[data-mm-shown-with="${CSS.escape(key)}"]`)) el.hidden = !on;
