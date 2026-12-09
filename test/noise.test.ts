@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { diffFields, diffLines, diffLines as diffAt, fieldTemplates, lineTemplates, pixelNoiseLoads, template } from '../src/check/noise.ts';
+import { diffFields, diffLines, diffLines as diffAt, fieldTemplates, lineTemplates, pixelNoiseLoads, stillClock, template } from '../src/check/noise.ts';
 
 test('a line that never changed between OLD loads must match exactly', () => {
 	const m = template('Home', 'Home');
@@ -164,4 +164,22 @@ test('a digits-only word that differs in every OLD load keeps the token rule: di
 	assert.ok(m.test('Visitors 7'));
 	assert.ok(!m.test('Visitors 9a'));
 	assert.ok(!m.test('Visitors abc'));
+});
+
+test("a reading of the still clock that the drawn seed's load read later (a timer that fired first on a busy machine) is the clock's, not a draw: the port's same reading under both seeds is no constant", () => {
+	const time = Date.UTC(2026, 0, 15, 12, 0, 0);
+	const saved = (from: number, to: number) => `changed: localStorage version-dataState: "${time + from}" → "${time + to}"`;
+	stillClock(time);
+	try {
+		const templates = lineTemplates([saved(1100, 2300)], [saved(1100, 3300)], [saved(1100, 2300)]);
+		assert.deepEqual(diffLines(templates, [saved(1100, 2300)], [saved(1100, 2300)]).changed, []);
+		// Where every OLD load read the same, the reading is held exactly.
+		const steady = lineTemplates([saved(1100, 2300)], [saved(1100, 2300)], [saved(1100, 2300)]);
+		assert.deepEqual(diffLines(steady, [saved(1100, 1400)], [saved(1100, 1400)]).changed, [{ expected: saved(1100, 2300), actual: saved(1100, 1400) }]);
+		// A number the seed draws is still a draw.
+		const drawn = lineTemplates(['roll: 4810275519'], ['roll: 9173640285'], ['roll: 4810275519']);
+		assert.deepEqual(diffLines(drawn, ['roll: 5550001234'], ['roll: 5550001234']).changed, [{ expected: 'roll: 4810275519', actual: 'roll: 5550001234' }]);
+	} finally {
+		stillClock(undefined);
+	}
 });
