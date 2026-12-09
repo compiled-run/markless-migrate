@@ -728,7 +728,8 @@ the old page's layout and the kinds of control it renders, `src/check/templates.
 joins the groups from the slices' reports. `dealWaves` then orders the routes: one route of each template group, biggest
 group first (its representative, or in a run of some routes its first member among them), then every other route, the
 bigger groups' routes first. The first wave is those leading routes packed into at most as many shards as run at once
-(24 for a whole site), each shard's routes estimated within `FIRST_WAVE_SECONDS` (2400 s, an hour less the 20 minutes a
+(24 for a whole site), the routes that exercise the leads' shared layout controls first (from the layout survey: on ui.shadcn.com
+/blocks owns the header of 22 of 26 leads, which a wave without it reported as never exercised), each shard's routes estimated within `FIRST_WAVE_SECONDS` (2400 s, an hour less the 20 minutes a
 run spends before its first Check step begins), from each route's newest time in earlier runs (a route stopped at its
 deadline scaled up to the steps it had left, a route nobody timed counted as the median). A lead estimated past that on
 its own goes first among the later shards. The later shards are dealt as before (`split`, to fit the Check step), each

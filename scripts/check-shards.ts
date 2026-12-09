@@ -18,6 +18,7 @@ import { dirname, join, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { CONTINUES, latestParts } from '../src/check/continuation.ts';
 import { ENGINE_NAMES, ENGINES, foldEngine, type Engine, type EnginePass } from '../src/check/engines.ts';
+import { layoutOwners, parseLayoutSurvey, type LayoutSurvey } from '../src/check/layout-survey.ts';
 import { shareLayoutLater } from '../src/check/report-judge.ts';
 import { routeState } from '../src/check/route-state.ts';
 import type { RouteResult } from '../src/check/types.ts';
@@ -110,6 +111,34 @@ export function waveOrder(routes: readonly string[], groups: readonly Group[]): 
 }
 
 /**
+ * The leads with the routes that exercise the shared layout controls of the leads `needing` them (`owners`, from the layout
+ * survey) put first, the owner most of them need first: a lead leaves its shared controls to their owner, so a first wave without the owner would
+ * report those controls as never exercised (on ui.shadcn.com, /blocks owns the header of 22 of the 26 leads). Only routes
+ * the run checks are added; an owner already a lead moves up with them.
+ */
+export function withOwners(waved: { readonly order: readonly string[]; readonly leads: readonly string[] }, owners: ReadonlyMap<string, readonly string[]>, routes: readonly string[], needing: readonly string[] = waved.leads): { readonly order: string[]; readonly leads: string[] } {
+	const checked = new Set(routes);
+	const need = new Map<string, number>();
+	for (const lead of needing) for (const owner of new Set(owners.get(lead) ?? [])) if (owner !== lead && checked.has(owner)) need.set(owner, (need.get(owner) ?? 0) + 1);
+	const first = [...need.keys()].sort((a, b) => need.get(b)! - need.get(a)! || waved.order.indexOf(a) - waved.order.indexOf(b));
+	const moved = new Set(first);
+	return { order: [...first, ...waved.order.filter((r) => !moved.has(r))], leads: [...first, ...waved.leads.filter((r) => !moved.has(r))] };
+}
+
+/** Each route's owners of its shared layout controls other than itself, under every role the survey holds (layoutOwners). */
+export function layoutOwnersOf(survey: LayoutSurvey): Map<string, string[]> {
+	const out = new Map<string, Set<string>>();
+	for (const { routes } of survey.roles) {
+		const owners = layoutOwners(routes);
+		for (const row of routes) for (const signature of row.layout) {
+			const owner = owners.get(signature);
+			if (owner && owner !== row.route) (out.get(row.route) ?? out.set(row.route, new Set()).get(row.route)!).add(owner);
+		}
+	}
+	return new Map([...out].map(([route, set]) => [route, [...set]]));
+}
+
+/**
  * The first wave's shards: the leads of `waveOrder`, in its order, each into the first of at most `shards` shards whose
  * routes' estimated time stays within `budgetMs`. A lead estimated past the budget on its own is left to the later shards,
  * where it is checked first, so one long page never holds the wave back. With no estimate (`cost` undefined) a lead gets a
@@ -150,15 +179,18 @@ export interface Waves {
  * checks the first wave first and then the leads the first wave had no room for. Endpoints and redirects go with the first
  * later shard, or the last first-wave shard when there is no later one. `onlyFirst` leaves out every later shard.
  */
-export function dealWaves(targets: Targets, groups: readonly Group[], options: { readonly wanted: number; readonly costs?: ReadonlyMap<string, number>; readonly estimates?: ReadonlyMap<string, number>; readonly fitMs?: number; readonly budgetMs: number; readonly firstShards: number; readonly onlyFirst?: boolean }): { shards: Targets[]; waves: Waves } {
-	const { order, leads } = waveOrder(targets.routes, groups);
-	const at = new Map(order.map((r, i) => [r, i]));
+export function dealWaves(targets: Targets, groups: readonly Group[], options: { readonly wanted: number; readonly costs?: ReadonlyMap<string, number>; readonly estimates?: ReadonlyMap<string, number>; readonly fitMs?: number; readonly budgetMs: number; readonly firstShards: number; readonly onlyFirst?: boolean; readonly owners?: ReadonlyMap<string, readonly string[]> }): { shards: Targets[]; waves: Waves } {
+	const waved = waveOrder(targets.routes, groups);
 	const timed = (r: string) => options.estimates?.get(r) ?? options.costs?.get(r);
 	// As split counts a route nobody timed: the median of this run's timed routes, once a quarter of them are timed.
 	const known = targets.routes.map(timed).filter((ms): ms is number => ms !== undefined).sort((x, y) => x - y);
 	const trusted = known.length > 0 && known.length * 4 >= targets.routes.length;
 	const cost = (r: string) => timed(r) ?? (trusted ? known[known.length >> 1] : undefined);
-	const first = firstWave(leads, cost, options.budgetMs, options.firstShards);
+	let first = firstWave(waved.leads, cost, options.budgetMs, options.firstShards);
+	// The owners the leads that made the wave need go first, and the wave is dealt again (a lead it then has no room for goes later).
+	const { order, leads } = options.owners ? withOwners(waved, options.owners, targets.routes, first.flat()) : waved;
+	if (leads !== waved.leads) first = firstWave(leads, cost, options.budgetMs, options.firstShards);
+	const at = new Map(order.map((r, i) => [r, i]));
 	const inFirst = new Set(first.flat());
 	const rest = options.onlyFirst ? [] : split({ routes: targets.routes.filter((r) => !inFirst.has(r)) }, options.wanted, options.costs, options.fitMs).filter((s) => s.routes.length);
 	const byOrder = (a: string, b: string) => at.get(a)! - at.get(b)!;
@@ -725,12 +757,15 @@ async function main(): Promise<void> {
 		const waveAt = process.argv.indexOf('--first-wave');
 		const firstAt = process.argv.indexOf('--first-shards');
 		const onlyAt = process.argv.indexOf('--only-first');
+		// --survey <layout-survey.json>: the first wave holds the owners of its leads' shared layout controls (withOwners).
+		const surveyAt = process.argv.indexOf('--survey');
+		const owners = surveyAt > 0 ? layoutOwnersOf(parseLayoutSurvey(await readFile(process.argv[surveyAt + 1]!, 'utf8'), process.argv[surveyAt + 1]!)) : undefined;
 		const budget = waveAt > 0 ? Number(process.argv[waveAt + 1]) : undefined;
 		const firstShards = firstAt > 0 ? Number(process.argv[firstAt + 1]) : undefined;
 		if (groupsAt > 0 && !(budget! > 0 && Number.isInteger(firstShards) && firstShards! > 0)) throw new Error('split: --groups takes --first-wave <seconds a first-wave shard may take> and --first-shards <shards in the first wave>');
 		const heldAt = process.argv.indexOf('--held');
 		const held = new Set(heldAt > 0 ? (JSON.parse(await readFile(process.argv[heldAt + 1]!, 'utf8')) as { routes: string[] }).routes : []);
-		const flags = new Set([at, at + 1, fitAt, fitAt + 1, groupsAt, groupsAt + 1, waveAt, waveAt + 1, firstAt, firstAt + 1, onlyAt, heldAt, heldAt + 1].filter((i) => i > 0));
+		const flags = new Set([at, at + 1, fitAt, fitAt + 1, groupsAt, groupsAt + 1, waveAt, waveAt + 1, firstAt, firstAt + 1, onlyAt, heldAt, heldAt + 1, surveyAt, surveyAt + 1].filter((i) => i > 0));
 		const files = process.argv.slice(6).filter((_, i) => !flags.has(i + 6));
 		const earlier = (await Promise.all(files.map((f) => readReport(f).then((r) => r.routes ?? [], () => [] as ReportRoute[])))).filter((r) => r.length);
 		const costs = earlier.length ? costsOf(...earlier) : undefined;
@@ -745,7 +780,7 @@ async function main(): Promise<void> {
 		if (groupsAt > 0) {
 			const groups = (JSON.parse(await readFile(process.argv[groupsAt + 1]!, 'utf8')) as { groups: Group[] }).groups;
 			// Each route's newest time scaled up to the steps a stopped route had left: the first wave's shards must end in time.
-			({ shards, waves } = dealWaves(kept, groups, { wanted: Number(b), ...(costs ? { costs, estimates: estimatesOf(newest) } : {}), ...(fitMs ? { fitMs } : {}), budgetMs: budget! * 1000, firstShards: firstShards!, onlyFirst: onlyAt > 0 }));
+			({ shards, waves } = dealWaves(kept, groups, { wanted: Number(b), ...(costs ? { costs, estimates: estimatesOf(newest) } : {}), ...(fitMs ? { fitMs } : {}), budgetMs: budget! * 1000, firstShards: firstShards!, onlyFirst: onlyAt > 0, ...(owners ? { owners } : {}) }));
 			const leads = waveOrder(kept.routes, groups).leads.length;
 			console.error(`first wave: ${waves.first.length} shards holding ${waves.first.reduce((n, s) => n + shards[s - 1]!.routes.length, 0)} of the ${leads} routes that lead a template group (${groups.length} groups of more than one page), each shard estimated within ${budget} s; ${onlyAt > 0 ? 'no later shards (--only-first)' : `then ${shards.length - waves.first.length} more shards`}`);
 		} else {
