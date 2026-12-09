@@ -446,7 +446,7 @@ jobs:
           esac
           waves=()
           if [ "$WAVES" = on ] || [ "$WAVES" = first ] || { [ -z "$WAVES" ] && [ "$routes" -ge 50 ]; }; then
-            waves=(--groups "$RUNNER_TEMP/survey/template-groups.json" --first-wave "$(settings m.FIRST_WAVE_SECONDS)" --first-shards "$FIRST_SHARDS")
+            waves=(--groups "$RUNNER_TEMP/survey/template-groups.json" --survey "$RUNNER_TEMP/survey/layout-survey.json" --first-wave "$(settings m.FIRST_WAVE_SECONDS)" --first-shards "$FIRST_SHARDS")
             [ "$WAVES" != first ] || waves+=(--only-first)
           fi
           # shellcheck disable=SC2046
