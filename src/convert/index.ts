@@ -1139,9 +1139,13 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 	// Radix's focus guards (useFocusGuards): the pair a layer's content put at the body's edges while it was open. One pair per
 	// page, written at the page's edges, hidden, and shown while any layer it was seen with is open (the layer port reads GUARDS_FOR).
 	const guards = new Map<string, { el: Element; start: boolean; keys: Set<string> }>();
+	// A body entry's elements, parsed once: the guards are told apart and the layer kept from the same parse.
+	const parsedBody = new Map<Reveal['added'][number], Element[]>();
+	const bodyElements = (added: Reveal['added'][number]): Element[] => parsedBody.get(added) ?? parsedBody.set(added, childrenOf(parseFragment(added.html) as unknown as Element).filter(isElement)).get(added)!;
+	const bodyLayer = (added: Reveal['added'][number]): Element[] => bodyElements(added).filter((n) => !n.attrs.some((a) => FOCUS_GUARD.test(a.name)));
 	const guardsOf = (reveal: Reveal, added: Reveal['added'][number]): boolean => {
 		if (added.into !== 'body') return false;
-		const els = childrenOf(parseFragment(added.html) as unknown as Element).filter(isElement);
+		const els = bodyElements(added);
 		if (!els.length || !els.every((e) => attr(e, RADIX_FOCUS_GUARD) !== undefined && !elementChildren(e).length)) return false;
 		for (const el of els) {
 			const at = `${added.before === 0}|${outer(el)}`;
@@ -1190,7 +1194,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 			withinLayers.set(alike, reveal.key);
 			for (const added of reveal.added) {
 				const parent = Array.isArray(added.into) ? view.at(added.into as readonly number[]) : undefined;
-				const kept = added.into === 'body' ? layerElements(added) : besideTrigger(added.html);
+				const kept = added.into === 'body' ? bodyLayer(added) : besideTrigger(added.html);
 				if (!kept.length) continue;
 				// Mounted inside the markup that holds its control: written there, where convert marked it (LAYER_AT).
 				if (added.into === 'body' && added.mounted) pendingLayers.push({ reveal, added, trigger: undefined, kept, inserted: layerAtId(reveal.key, reveal.added.indexOf(added)) });
@@ -1248,7 +1252,7 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		for (const added of reveal.added) {
 			if (guardsOf(reveal, added)) continue;
 			if (added.into === 'body') {
-				pendingLayers.push({ reveal, added, trigger, kept: layerElements(added) });
+				pendingLayers.push({ reveal, added, trigger, kept: bodyLayer(added) });
 			} else if (added.into === 'clipboard') {
 				if (reveal.sig !== undefined) currentClipboard[`${reveal.sig}#${reveal.nth ?? 0}`] = added.html;
 				if (reveal.sig !== undefined && added.label !== undefined) currentCopyLabels[`${reveal.sig}#${reveal.nth ?? 0}`] = added.label;
