@@ -3436,3 +3436,45 @@ about 30 new declared states this round.
   included, and the Help dialog focuses its blog link.
 - The 2 motion rows: @markless/bundler 0.16 packs a part's `import()` into the importer's chunk and the router preloads it, so the session
   code cannot load late as socket.io does on the original, and the Start session button does not stay up while it loads.
+
+## 2026-12-09: excal-port-4, rounds 11 and 12 (after the planner's order: load row, deploy, stamps, random values)
+
+### The load row
+- Round 10's load row (TBT 156 -> 243 ms) had a cause in the port: the 26 arrowhead icon variants each captured the open picker with
+  its options marked for that choice, so convert wrote 620 picker buttons instead of 68 (the page's TSRX 1.29 MB, its two big client
+  chunks about 900 kB larger). The variant steps now close the picker before the capture (pressing the trigger again: Escape also
+  sent the app back to the selection tool). TSRX 1.06 MB. Check's page-load stage, 5 runs: TBT 182 -> 205 ms, no row (measured).
+- Round 12 (70788421, reconverted on main after #965 landed): the full check's load row is red again, TBT 127 -> 185 ms (measured);
+  the page-load stage alone gave 165 -> 192 (green), 147 -> 198 (red), and at load average 13 to 20: 194 -> 252 (green). The port
+  holds steady at 181 to 198 ms in calm runs; the original swings from 113 to 182 ms. The check's main-thread breakdown: port 651 ms
+  (unattributable 94, one chunk 87, inline 21) against the original's 569 ms. Plain Lighthouse 12.8.2 (default mobile, 3 runs each)
+  reads the port lower (about 104 ms against 159 ms), so the check's calibrated 4x CPU is what makes it borderline.
+- What grows with each declared state: Markless's resume data in the page. From round 9 to round 12 the page went 437 -> 458 kB, the
+  markless/view block 75 -> 88 kB and markless/state 33 -> 42 kB, while the markup's own tags barely changed. 28 of the 35 new state
+  cells are the arrowhead variants: without those two declarations the page is 428 kB (smaller than round 9's). The client chunks
+  stay the same size either way. Not yet decided: keep the variants (the trigger icon rows stay green) or show the icon with fewer
+  state cells.
+
+### Migrator PRs
+- #964, #965 landed. #977 (touch: a drawn value compared by its shape; the first round of taps with the drawn seed; a port constant
+  standing in for a draw red), #978 (a still-clock reading is never taken for a draw: 16 of round 10's rows were red with identical
+  text on both sides), #979 (the checker's own in-page waits use its own timer: idleBarrier's 1.5 s fallback, and 3 s, 15 s and 50 ms
+  waits elsewhere, moved the page's still clock whenever a step took long) are green and in the merge queue.
+- Tried and dropped from #979: holding a short page timer while a request the page waits on is out. The race is real (the original's
+  id-ID locale chunk answered 1.5 s late moves the next save from 1400 to 1700 ms on the still clock), but holding hid a slow server's
+  loading placeholder (interim-views.test.ts). That race is the page's own behaviour under a slow answer.
+- Found, not changed: a clickable matched by its label counts hidden copies in its nth (journeys.ts clickables/locate), so the eye
+  dropper and the Minimap resolve to a copy the port keeps hidden in another popover; counting displayed ones changes recorded
+  journeys' nth (a journeys dataset bump).
+
+### Port changes since round 10
+- Sidebar tab press keeps the focus; the share picker's state stays on under the session (with #957); the room's name and link are
+  written after the session's state renders, and the name field saves the name; a dialog's focus on mount goes into the shown island;
+  phone group and Text buttons pressed after Markless renders their toggle off; id-ID eraser hint and Hachure label; the phone's
+  Excalidraw+ export state.
+
+### Round 11 (8f1a5114, the tool's conversion: main plus #965 before it landed) and round 12 (70788421, main), measured
+- Round 11: 136 rows (behaviour 92, a11y 31, responsiveness 7, css 2, motion 2, visual 1, rendered 1), no load row.
+- Round 12: 145 rows (behaviour 88, a11y 43, responsiveness 7, css 2, motion 2, visual 1, rendered 1, load 1). Stamps 63, Start session
+  26, arrowhead 10 (all stamps), phone Library taps 10 (token only: #977), rows with identical text 9 (#978). Neither run has #977 to
+  #979 in its checker.
