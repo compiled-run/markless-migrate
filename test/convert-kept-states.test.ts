@@ -11,6 +11,7 @@
 //   moment leaves a value no list holds (on /studio).
 // - a shape drawn stays drawn, in a key ("scene") whose value holds what the visit made (an id and the moment it was drawn), so
 //   only the page's own code writes it (on /scene).
+// - a board drawn on stays drawn, in a key ("board") the page writes only as it unloads, from what it holds then (on /canvas).
 // All are declared in lib/site/states.json.
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -176,6 +177,19 @@ document.querySelector('.rect').addEventListener('click', () => {
 });
 </script></body></html>`;
 
+// Drawing on the board removes "Empty board" for good, read back from one key ("board") that the page writes only as it unloads,
+// from the board it holds then, as an app that saves its scene when the tab goes away. A load with some other value set in the
+// key while this page is still open would be written over by it as it leaves.
+const CANVAS = `<!doctype html><html lang="en"><head><title>Canvas</title></head><body><main class="canvas"><p class="none">Empty board</p><button type="button" class="draw">Draw</button></main><script>
+const board = JSON.parse(localStorage.getItem('board') || '[]');
+if (board.length) document.querySelector('.none').remove();
+addEventListener('pagehide', () => localStorage.setItem('board', JSON.stringify(board)));
+document.querySelector('.draw').addEventListener('click', () => {
+	board.push('line');
+	document.querySelector('.none')?.remove();
+});
+</script></body></html>`;
+
 const STATES: DeclaredState[] = [
 	{ name: 'tips-dismissed', routes: '^/$', steps: [{ action: 'click', target: { role: 'button', name: 'Got it', nth: 0 } }] },
 	{ name: 'details-open', routes: '^/$', steps: [{ action: 'click', target: { role: 'button', name: 'Details', nth: 0 } }] },
@@ -190,6 +204,7 @@ const STATES: DeclaredState[] = [
 	{ name: 'draft-saved', routes: '^/drafts$', steps: [{ action: 'click', target: { role: 'button', name: 'Save draft', nth: 0 } }] },
 	{ name: 'pen-chosen', routes: '^/studio$', steps: [{ action: 'click', target: { role: 'button', name: 'Pen', nth: 0 } }] },
 	{ name: 'scene-drawn', routes: '^/scene$', steps: [{ action: 'click', target: { role: 'button', name: 'Rectangle', nth: 0 } }] },
+	{ name: 'board-drawn', routes: '^/canvas$', steps: [{ action: 'click', target: { role: 'button', name: 'Draw', nth: 0 } }] },
 	{ name: 'draft-saved-twice', routes: '^/drafts$', steps: [{ action: 'click', target: { role: 'button', name: 'Save draft', nth: 0 } }, { action: 'click', target: { role: 'button', name: 'Save draft', nth: 0 } }] },
 ];
 
@@ -204,6 +219,7 @@ let late: string;
 let drafts: string;
 let studio: string;
 let scene: string;
+let canvas: string;
 let css: string;
 let script: string;
 type Heads = { TAGS: readonly { tag: string; text?: string }[]; ROUTES: Record<string, { tags: readonly number[] }> };
@@ -217,7 +233,7 @@ async function cssOf(dir: string): Promise<string> {
 before(async () => {
 	server = createServer((req, res) => {
 		const path = new URL(req.url ?? '/', 'http://x').pathname;
-		const html = path === '/' ? PAGE : path === '/welcome' ? WELCOME : path === '/intro' ? INTRO : path === '/layout' ? LAYOUT : path === '/late' ? LATE : path === '/drafts' ? DRAFTS : path === '/studio' ? STUDIO : path === '/scene' ? SCENE : undefined;
+		const html = path === '/' ? PAGE : path === '/welcome' ? WELCOME : path === '/intro' ? INTRO : path === '/layout' ? LAYOUT : path === '/late' ? LATE : path === '/drafts' ? DRAFTS : path === '/studio' ? STUDIO : path === '/scene' ? SCENE : path === '/canvas' ? CANVAS : undefined;
 		res.writeHead(html ? 200 : 404, { 'content-type': 'text/html' }).end(html ?? '<!doctype html><title>Not found</title><body><main><h1>Not found</h1></main></body>');
 	});
 	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -226,16 +242,16 @@ before(async () => {
 	await mkdir(join(app, '.migrate'), { recursive: true });
 	await mkdir(join(app, 'lib', 'site'), { recursive: true });
 	await mkdir(join(app, 'node_modules', '@markless', 'core'), { recursive: true });
-	await writeFile(join(app, '.migrate', 'inventory.json'), JSON.stringify({ origin, routes: [{ route: '/', status: 200 }, { route: '/welcome', status: 200 }, { route: '/intro', status: 200 }, { route: '/layout', status: 200 }, { route: '/late', status: 200 }, { route: '/drafts', status: 200 }, { route: '/studio', status: 200 }, { route: '/scene', status: 200 }] }));
+	await writeFile(join(app, '.migrate', 'inventory.json'), JSON.stringify({ origin, routes: [{ route: '/', status: 200 }, { route: '/welcome', status: 200 }, { route: '/intro', status: 200 }, { route: '/layout', status: 200 }, { route: '/late', status: 200 }, { route: '/drafts', status: 200 }, { route: '/studio', status: 200 }, { route: '/scene', status: 200 }, { route: '/canvas', status: 200 }] }));
 	await writeFile(join(app, 'package.json'), JSON.stringify({ name: 'kept-states', private: true, type: 'module', dependencies: {} }));
 	await writeFile(join(app, 'node_modules', '@markless', 'core', 'package.json'), JSON.stringify({ name: '@markless/core', version: '0.16.0' }));
 	await writeFile(join(app, '.migrate', 'libraries.json'), JSON.stringify({ libraries: [] }));
 	await writeFile(join(app, 'lib', 'site', 'states.json'), JSON.stringify(STATES));
-	const report = await convert({ old: origin, app, only: ['/', '/welcome', '/intro', '/layout', '/late', '/drafts', '/studio', '/scene'] });
+	const report = await convert({ old: origin, app, only: ['/', '/welcome', '/intro', '/layout', '/late', '/drafts', '/studio', '/scene', '/canvas'] });
 	const read = (route: string) => readFile(join(app, report.routes.find((r) => r.route === route)!.page), 'utf8');
 	pageFile = report.routes.find((r) => r.route === '/')!.page;
 	page = await read('/');
-	[welcome, intro, layout, late, drafts, studio, scene] = [await read('/welcome'), await read('/intro'), await read('/layout'), await read('/late'), await read('/drafts'), await read('/studio'), await read('/scene')];
+	[welcome, intro, layout, late, drafts, studio, scene, canvas] = [await read('/welcome'), await read('/intro'), await read('/layout'), await read('/late'), await read('/drafts'), await read('/studio'), await read('/scene'), await read('/canvas')];
 	heads = (await import(join(app, 'heads.ts'))) as Heads;
 	css = await cssOf(join(app, 'public'));
 	const own = heads.ROUTES['/']!.tags.map((i) => heads.TAGS[i]!).filter((t) => t.tag === 'script' && t.text?.includes('localStorage.getItem(k)'));
@@ -390,6 +406,12 @@ test("a kept state whose value holds what the visit made (a scene with an id and
 	const handler = /onMmstate=\{\(event\) => \{.*?\} \}\}/.exec(scene)?.[0];
 	assert.ok(handler?.includes('"scene-drawn"'), scene);
 	assert.doesNotMatch(handler!, /localStorage/, handler);
+});
+
+test('a page that saves what it holds as it unloads is left before a load with other storage is set up: the board is kept and read from its key', () => {
+	assert.ok(setsAttribute('board-drawn', canvas), canvas);
+	assert.match(canvas, /<p class="none"[^>]*data-mm-unless="board-drawn"/, canvas);
+	assert.ok(headScript('/canvas')?.includes('"board"'), headScript('/canvas'));
 });
 
 test('the page compiles under the installed Markless compiler', async () => {

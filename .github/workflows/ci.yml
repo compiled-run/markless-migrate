@@ -236,10 +236,53 @@ jobs:
           SUITE: ${{ matrix.suite }}
           E2E_SHARD: ${{ matrix.shard }}
 
+  # CLAUDE.md, rule 1: a pull request that makes stored observations of the original stale (convert's captures, check's stage
+  # rows) says so in its description, with the count and why. The keys are the stores' own (scripts/reuse-impact.ts); the
+  # routes each kind covers come from the last pipeline's store (release reuse-coverage, written by pipeline.yml).
+  # Editing the description reruns this job (reuse-impact-edited.yml): it reads the description as it is now.
+  reuse-impact:
+    name: Reuse impact
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .reuse-base
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.14.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: |
+          pnpm install --frozen-lockfile
+          pnpm install --frozen-lockfile --dir .reuse-base
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          node scripts/reuse-impact.ts keys "$RUNNER_TEMP/base.json" .reuse-base
+          node scripts/reuse-impact.ts keys "$RUNNER_TEMP/head.json"
+          coverage=-
+          if gh release download reuse-coverage -R "$GITHUB_REPOSITORY" -p shadcn-ui.json -D "$RUNNER_TEMP/coverage" 2>/dev/null; then coverage="$RUNNER_TEMP/coverage/shadcn-ui.json"; fi
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.body // ""' > "$RUNNER_TEMP/body.md"
+          status=0
+          node scripts/reuse-impact.ts compare "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/head.json" "$coverage" "$RUNNER_TEMP/body.md" | tee "$RUNNER_TEMP/impact.txt" || status=$?
+          { echo '#### Reuse impact (shadcn-ui corpus)'; echo; echo '```'; cat "$RUNNER_TEMP/impact.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
   passed:
     name: CI passed
     if: always()
-    needs: [changes, typecheck, unit, e2e, budget, convert-budget, mutation]
+    needs: [changes, typecheck, unit, e2e, budget, convert-budget, mutation, reuse-impact]
     runs-on: ubuntu-24.04
     steps:
       - run: |
@@ -251,6 +294,7 @@ jobs:
           if [ "$E2E_WANTED" = true ]; then test "$E2E" = success; else test "$E2E" = skipped; fi
           if [ "$E2E_WANTED" = true ] && [ "$EVENT" != push ]; then test "$BUDGET" = success; fi
           if [ "$E2E_WANTED" = true ]; then test "$CONVERT_BUDGET" = success; fi
+          if [ "$EVENT" = pull_request ]; then test "$REUSE_IMPACT" = success; else test "$REUSE_IMPACT" = skipped; fi
           if [ "$EVENT" = pull_request ]; then test "$MUTATION" = skipped; elif [ "$E2E_WANTED" = true ]; then test "$MUTATION" = success; fi
         env:
           EVENT: ${{ github.event_name }}
@@ -263,3 +307,4 @@ jobs:
           BUDGET: ${{ needs.budget.result }}
           CONVERT_BUDGET: ${{ needs.convert-budget.result }}
           MUTATION: ${{ needs.mutation.result }}
+          REUSE_IMPACT: ${{ needs.reuse-impact.result }}

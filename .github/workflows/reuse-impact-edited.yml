@@ -1,0 +1,35 @@
+name: Reuse impact (description edited)
+
+# CI's Reuse impact job reads a pull request's description as it is when it runs (CLAUDE.md, rule 1). Editing the description
+# fires no CI run, so this reruns that job (and CI passed, which needs it) on the pull request's latest CI run when it failed.
+on:
+  pull_request:
+    types: [edited]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  rerun:
+    name: Rerun Reuse impact
+    if: github.event.changes.body != null
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$SHA" --jq '.workflow_runs[0].id // empty')
+          if [ -z "$run" ]; then echo "No CI run for $SHA yet: it reads the description when it runs."; exit 0; fi
+          job=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" --jq '.jobs[] | select(.name == "Reuse impact") | "\(.id) \(.status) \(.conclusion)"' | head -n 1)
+          read -r id status conclusion <<< "$job"
+          if [ -z "${id:-}" ]; then echo "CI run $run has no Reuse impact job."; exit 0; fi
+          # Not run yet: it reads the description when it gets there. Passed: nothing to rerun.
+          if [ "$status" != completed ] || [ "$conclusion" = success ]; then echo "Reuse impact on run $run: $status $conclusion"; exit 0; fi
+          # Failed jobs are rerun once the whole run has finished.
+          gh run watch "$run" -R "$GITHUB_REPOSITORY" -i 60 > /dev/null || true
+          gh run rerun "$run" --failed -R "$GITHUB_REPOSITORY"
+          echo "Reran the failed jobs of CI run $run"

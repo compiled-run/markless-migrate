@@ -1,6 +1,7 @@
 // Each kind of a route's recordings is kept under a key of its old page, the code that records that kind (read from the
 // module graph), and the data its recorder is handed: an edit records again exactly the kinds whose code it is in.
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -11,7 +12,7 @@ import { resolveSpecifier, ROOT } from '../src/code-closure.ts';
 import { declarationClosure, type ParsedFiles } from '../src/declaration-closure.ts';
 import { HANDLES, INDEX, recordingFacts, STORE } from '../src/convert/record-facts.ts';
 import { visitorHeaders, visitorKey } from '../src/convert/capture-env.ts';
-import { FORMAT, givenDigest, oldPageSource, OPTIONS_READ, pageKey, pageStatus, readVisits, RECORDING_VERSION, recordDirKey, RecordDirs, recordingVersions, UNKEYED_INPUTS, VISITS, type KindVersion } from '../src/convert/record-key.ts';
+import { CARRY, dirsAt, FORMAT, givenDigest, KEPT_VERSIONS, kindEntries, oldPageSource, OPTIONS_READ, pageKey, pageStatus, readVisits, RECORDING_VERSION, recordDirKey, RecordDirs, recordingVersions, UNKEYED_INPUTS, VISITS, type KindVersion } from '../src/convert/record-key.ts';
 
 // Every version below is read for one old site; without one, nothing is ever read back (its own test).
 process.env.MIGRATE_ORIGINAL_ID = 'test-original';
@@ -165,12 +166,90 @@ test("a route's visit names the directories each kind used; a kind not recorded 
 	}
 });
 
+test("a visit remembers each kind's earlier versions, up to KEPT_VERSIONS, so code that runs one of them again (another branch, a revert) finds its recordings", async () => {
+	const root = await mkdtemp(join(tmpdir(), 'record-dirs-'));
+	const run = async (versions: Record<string, string>, kinds: readonly string[]) => {
+		const dirs = await RecordDirs.open(root, versions);
+		for (const kind of kinds) await (await dirs.stage('/a', 'page', kind, [])).commit();
+		await dirs.save();
+		return (await readVisits(root))[0]!;
+	};
+	const dir = (versions: Record<string, string>, kind: string) => recordDirKey(versions, kind, 'page', []);
+	try {
+		const main = { captures: 'c1', toggles: 't1' };
+		await run(main, ['captures', 'toggles']);
+		// A branch whose captures recorder differs.
+		const branch = { captures: 'c2', toggles: 't1' };
+		const afterBranch = await run(branch, ['captures']);
+		assert.deepEqual(afterBranch.kinds, { captures: { version: 'c2', dirs: [dir(branch, 'captures')] }, toggles: { version: 't1', dirs: [dir(main, 'toggles')] } });
+		assert.deepEqual(afterBranch.earlier, { captures: [{ version: 'c1', dirs: [dir(main, 'captures')] }] });
+		assert.deepEqual(dirsAt(afterBranch, 'captures', 'c1'), [dir(main, 'captures')], "main's recording is still named");
+		// Main again: its recording is still in the store, under the same key, so the recorder reads it back; the branch's is remembered.
+		assert.ok(existsSync(join(root, 'captures', dir(main, 'captures'))));
+		const back = await run(main, ['captures']);
+		assert.deepEqual(back.kinds.captures, { version: 'c1', dirs: [dir(main, 'captures')] });
+		assert.deepEqual(back.earlier, { captures: [{ version: 'c2', dirs: [dir(branch, 'captures')] }] });
+		// A kind the code no longer records for the route is remembered, not named as recorded.
+		const without = await run({ captures: 'c1', toggles: 't9' }, ['captures']);
+		assert.deepEqual(Object.keys(without.kinds), ['captures']);
+		assert.deepEqual(without.earlier?.toggles, [{ version: 't1', dirs: [dir(main, 'toggles')] }]);
+		// No more than KEPT_VERSIONS versions of a kind in all.
+		for (let i = 3; i < 3 + KEPT_VERSIONS + 2; i++) await run({ captures: `c${i}`, toggles: 't1' }, ['captures']);
+		const last = (await readVisits(root))[0]!;
+		assert.equal(kindEntries(last, 'captures').length, KEPT_VERSIONS);
+		assert.deepEqual(kindEntries(last, 'captures').map((e) => e.version), Array.from({ length: KEPT_VERSIONS }, (_, i) => `c${2 + KEPT_VERSIONS + 2 - i}`));
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
+test("a carried recording is read where it was made, marked carried with the helpers' change, until the kind's core changes", async () => {
+	const root = await mkdtemp(join(tmpdir(), 'record-dirs-'));
+	const run = async (versions: Record<string, string>, cores: Record<string, string>, write?: string) => {
+		const dirs = await RecordDirs.open(root, versions, cores);
+		const staged = await dirs.stage('/a', 'page', 'captures', []);
+		if (write) await writeFile(join(staged.dir, write), '{}');
+		await staged.commit();
+		await dirs.save();
+		return { dir: staged.dir, visit: (await readVisits(root))[0]! };
+	};
+	try {
+		const first = await run({ captures: 'v1' }, { captures: 'c' }, 'one.json');
+		const made = recordDirKey({ captures: 'v1' }, 'captures', 'page', []);
+		assert.deepEqual(first.visit.kinds.captures, { version: 'v1', dirs: [made], core: 'c' });
+		// The pipeline carries it to v2, a version of the same core (only shared helpers changed).
+		await writeFile(join(root, CARRY), JSON.stringify({ versions: { captures: 'v2' }, routes: { '/a': { captures: { from: 'v1', helpers: 'src/check/browser.ts openPage' } } } }));
+		const carried = await run({ captures: 'v2' }, { captures: 'c' });
+		assert.equal(carried.dir, join(root, 'captures', made), 'read where it was made');
+		assert.deepEqual(carried.visit.kinds.captures, { version: 'v2', dirs: [made], core: 'c', carried: { from: 'v1', helpers: 'src/check/browser.ts openPage' } });
+		// The next run, with no plan: the visit carries it on.
+		await rm(join(root, CARRY));
+		assert.equal((await run({ captures: 'v2' }, { captures: 'c' })).dir, join(root, 'captures', made));
+		// A plan made for another version applies to nothing.
+		await writeFile(join(root, CARRY), JSON.stringify({ versions: { captures: 'v9' }, routes: { '/a': { captures: { from: 'v1', helpers: 'x' } } } }));
+		const other = await run({ captures: 'v3' }, { captures: 'c' }, 'three.json');
+		assert.notEqual(other.dir, join(root, 'captures', made));
+		assert.equal(other.visit.kinds.captures?.carried, undefined, 'recorded, not carried');
+		await rm(join(root, CARRY));
+		// The core changed (the recorder itself): nothing carried, recorded again.
+		const fresh = await run({ captures: 'v2' }, { captures: 'c2' }, 'two.json');
+		assert.notEqual(fresh.dir, join(root, 'captures', made));
+		assert.equal(fresh.visit.kinds.captures?.carried, undefined);
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
 test('every recording convert makes goes through record, each recorder attributed to its kind, and the module graph names every input', async () => {
 	const facts = recordingFacts();
 	assert.deepEqual(facts.problems, []);
 	const kinds = Object.fromEntries([...facts.kinds].map(([k, v]) => [k, v.entries.map((e) => `${relative(ROOT, e.file)} ${e.name}`)]));
-	assert.deepEqual(Object.keys(kinds).sort(), ['captures', 'choices', 'clock', 'day-pickers', 'form-libraries', 'otps', 'prefetch', 'rac-calendars', 'reveals', 'scenes', 'tables', 'toggles', 'viewports']);
-	assert.ok(kinds.toggles?.includes('src/convert/toggles.ts captureToggles') && kinds.toggles.includes('src/convert/charts.ts captureCharts'));
+	// A kind of one recorder is kept as itself; a kind of several, by recorder (`<kind>.<name>`), each holding its recorder alone.
+	assert.deepEqual([...new Set(Object.keys(kinds).map((k) => k.split('.')[0]))].sort(), ['captures', 'choices', 'clock', 'day-pickers', 'form-libraries', 'otps', 'prefetch', 'rac-calendars', 'reveals', 'scenes', 'tables', 'toggles', 'viewports']);
+	assert.deepEqual(kinds['toggles.captureToggles'], ['src/convert/toggles.ts captureToggles']);
+	assert.deepEqual(kinds['toggles.captureCharts'], ['src/convert/charts.ts captureCharts']);
+	assert.ok(!('toggles' in kinds) && !('reveals' in kinds));
+	for (const [k, entries] of Object.entries(kinds)) if (k.includes('.')) assert.equal(entries.length, 1, k);
 	assert.deepEqual(kinds.choices, ['src/convert/choices.ts captureChoices'], 'the adapter that reorders its arguments leads to the recorder it calls');
 	for (const o of facts.options) assert.ok(o in OPTIONS_READ, `options.${o} is read by the recording and no key holds it`);
 	for (const p of facts.inputs) assert.ok(p === STORE || p.startsWith(`${STORE}/`) || p in UNKEYED_INPUTS || !p.includes('*'), p);
@@ -217,12 +296,14 @@ test("each kind's closure, read from the files the kinds before it read, is the 
 	const versions = await recordingVersions();
 	assert.deepEqual(Object.keys(versions).sort(), kinds.map(([kind]) => kind));
 	for (const [kind, k] of kinds) {
-		const shared = await declarationClosure(entriesOf(k), parsed);
-		const alone = await declarationClosure(entriesOf(k));
+		// As the key reads it: a declaration that runs code at load joins only once the kind's code reads it.
+		const shared = await declarationClosure(entriesOf(k), parsed, { unreadLoads: 'apart' });
+		const alone = await declarationClosure(entriesOf(k), new Map(), { unreadLoads: 'apart' });
 		assert.deepEqual(shared, alone, kind);
 		const v = versions[kind]!;
-		assert.deepEqual(v.files, [...new Set([...alone.statements.map((st) => relative(ROOT, st.file)), ...alone.files.map((f) => relative(ROOT, f))])].sort(), kind);
-		assert.deepEqual(v.units, [...alone.units, ...k.statements.map((st) => `${relative(ROOT, INDEX)}:${st.start} (orchestration)`)].sort(), kind);
+		// A kind that reads module state a statement of convert's setup sets holds that statement and its closure too.
+		for (const file of new Set([...alone.statements.map((st) => relative(ROOT, st.file)), ...alone.files.map((f) => relative(ROOT, f))])) assert.ok(v.files.includes(file), `${kind}: ${file}`);
+		for (const unit of [...alone.units, ...k.statements.map((st) => `${relative(ROOT, INDEX)}:${st.start} (orchestration)`)]) assert.ok(v.units.includes(unit), `${kind}: ${unit}`);
 	}
 	assert.deepEqual(await recordingVersions(), versions, 'read again, every kind has the same version, files, units, env, state and problems');
 });
@@ -470,6 +551,51 @@ test("on the repository itself: an input or a variable read changes the kinds th
 		} finally {
 			process.env.MIGRATE_ORIGINAL_ID = 'test-original';
 		}
+	} finally {
+		await rm(app, { recursive: true, force: true });
+		await rm(repo, { recursive: true, force: true });
+	}
+});
+
+test("on the repository itself: a kind's orchestration is the code that makes its recordings, not every statement around its calls", { timeout: 600_000 }, async () => {
+	const repo = await copyRepo();
+	const app = await tree({ 'lib/site/controls.json': '[]', 'lib/site/instance-props.json': '[]', '.migrate/usage.json': '{}' });
+	try {
+		const keyModule = (await import(join(repo, 'src/convert/record-key.ts'))) as { recordingVersions: (app?: string) => Promise<Record<string, KindVersion>> };
+		const read = () => keyModule.recordingVersions(app);
+		const base = await read();
+		for (const [kind, v] of Object.entries(base)) assert.deepEqual(v.problems, [], `${kind}: ${v.problems.join('; ')}`);
+		const changed = (after: Record<string, KindVersion>) => Object.keys(base).filter((k) => base[k]?.version !== after[k]?.version).sort();
+		const edit = async (file: string, anchor: string, replacement: string) => {
+			const text = await readFile(join(repo, file), 'utf8');
+			assert.equal(text.split(anchor).length, 2, `${file} holds ${anchor} once`);
+			await writeFile(join(repo, file), text.replace(anchor, replacement));
+			try {
+				return changed(await read());
+			} finally {
+				await writeFile(join(repo, file), text);
+			}
+		};
+		// Between the recordings, convert reads what they found: no recording changes with that code.
+		assert.deepEqual(await edit('src/convert/index.ts', 'const choosing = new Map<string, Promise<Record<string, Choice>>>();', 'const choosing = /*edit*/ new Map<string, Promise<Record<string, Choice>>>();'), [], 'a statement among the recordings that makes none of them');
+		// The function every route's browser is retried by: each kind recorded on a browser it hands out.
+		const guarded = await edit('src/convert/index.ts', 'const guarded = async <T>(', 'const guarded = /*edit*/ async <T>(');
+		assert.ok(guarded.includes('captures') && guarded.includes('toggles.captureToggles') && guarded.includes('reveals.captureInserted'), guarded.join());
+		assert.ok(!guarded.includes('prefetch'), 'prefetch is recorded on a browser the relauncher hands out itself');
+		// One recorder of a kind of several: that recorder's recordings alone, so only the routes it records record again.
+		const carousels = await readFile(join(repo, 'src/convert/toggles.ts'), 'utf8');
+		await writeFile(join(repo, 'src/convert/toggles.ts'), carousels.replace('export async function captureCarousels', 'export/*edit*/ async function captureCarousels'));
+		assert.deepEqual(changed(await read()), ['toggles.captureCarousels']);
+		await writeFile(join(repo, 'src/convert/toggles.ts'), carousels);
+		// Where every recording goes and how it is wrapped: every kind.
+		assert.deepEqual(await edit('src/convert/index.ts', 'const record = async <A extends unknown[], R>(', 'const record = /*edit*/ async <A extends unknown[], R>('), Object.keys(base).sort());
+		// Module state a recorder reads, set by convert's setup: the kinds that read it.
+		const props = await edit('src/convert/index.ts', "useSiteInstanceProps(await readFile(join(app, 'lib', 'site', 'instance-props.json')", "useSiteInstanceProps(/*edit*/ await readFile(join(app, 'lib', 'site', 'instance-props.json')");
+		assert.ok(props.includes('captures'), props.join());
+		// A table built at load that a kind's code never reads is in no kind's key; one that does read it holds it.
+		const readers = Object.keys(base).filter((k) => base[k]?.units.some((u) => u.startsWith('src/convert/parts.ts:') && u.endsWith(' PORTS'))).sort();
+		assert.deepEqual(await edit('src/convert/parts.ts', 'export const PORTS: readonly Port[] = [', 'export const PORTS: readonly Port[] = [/*edit*/'), readers);
+		assert.ok(readers.length < Object.keys(base).length, `PORTS is read by ${readers.join()}`);
 	} finally {
 		await rm(app, { recursive: true, force: true });
 		await rm(repo, { recursive: true, force: true });

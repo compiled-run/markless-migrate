@@ -236,7 +236,11 @@ starts disabled, does not hide that a note it holds was removed for good. Only a
 judged (no `after`, no `open`, nothing added at the end of the body, no `variants`).
 
 Every reload judged here is judged once the page's scripts are still (at most 5 s): a page restores what it keeps at its own
-pace (a saved scene read once its fonts are in, a timer), and one read sooner looks like a first visit. The key is found by
+pace (a saved scene read once its fonts are in, a timer), and one read sooner looks like a first visit. A load with only
+some keys (or none) leaves the page first, for an empty document served at the page's own address, and sets the storage
+there: a page that saves what it holds as it unloads (a scene written on pagehide, or a save its timer has not made yet) would
+otherwise write over the keys just set on some loads and not others, and which states read as kept would differ from one
+convert of the same site to the next. The key is found by
 reloading with each key the state left a value in, alone: the first that takes away what the state removes, at least half as
 much as the whole storage does, is its `storedIn`. What it removes is what the head script hides, and it is what is measured:
 a small part of what the state added can differ with the stored contents (a toolbar icon a saved scene enables), and a state
@@ -771,6 +775,31 @@ Adapters: `github-button` (buttons.js's star, fork, watch and follow buttons, in
 own frame, playing). Vimeo, X, Bluesky, Mastodon, gists and link cards have their detection, keep rules and data
 sources in place and go through the same loop until an adapter is promoted. The provider catalog is
 `src/embed/providers.ts`.
+
+### What a recording kind's key holds
+
+Each kind of recording is kept under its version: the declaration closure of its recorders, and of the part of convert's own code that makes its recordings (`src/convert/record-facts.ts`). A kind made by several recorders (`toggles`, `reveals`) is kept recorder by recorder, as `<kind>.<recorder>` (`toggles.captureCarousels`). So an edit to one recorder makes only the routes that recorder records stale: measured on run 48192867687's store, carousels are recorded on 4 routes and charts on 80, while forms, switches and toggle groups are recorded on all 575. The orchestration part of the key is `record` and every local of convert it reaches, and for each call of the kind, the code that makes the browser the call hands its recorder (`guarded`, the relauncher), plus an adapter written in place. It is not every statement around the calls. Code that computes the data a recorder is handed is covered by that data, which is in the recording's directory key. Code that reads what recordings found makes no recording. A declaration that runs code at load, but that none of the kind's code reads (a table of parts built at load), is apart from the key. If the kind's code reads module state that such a declaration, or one of convert's setup statements, sets, the key holds that code after all (`MODULE_STATE`, record-reads.ts).
+
+### Carrying recordings across a change of shared helpers
+
+Some declarations are run by at least three quarters of the recording keys: opening and freezing a page, the visitor's environment, font tracking, the packages those load. These are shared helpers. Each kind's version also has a core, which is the same hash without them (`KindVersion.core`, record-key.ts). When a kind's version changed but its core did not, only shared helpers changed. Then the run does not record that kind again everywhere. It does this instead (`pipeline.ts splitRoutes`, the `carry-audit` and `carry-decide` jobs):
+
+1. For each such kind, it records a stratified sample again from nothing: every route when the kind covers 21 or fewer, otherwise a tenth and never fewer than 10. Each recorder of toggles and reveals is a kind of its own.
+2. It converts the sample twice, once from the fresh recordings and once from the kept ones carried to the new version, and compares what is emitted, as the reuse audit does.
+3. If the sample converts the same, every other route of the kind is carried. Its recordings are read where they were made and marked in the visit as "carried, not re-observed", with the changed helpers named. If any sample shard converts otherwise, the kind is stale on every route and nothing is carried.
+4. Carried recordings are paid down. Every later run records a seeded 5 percent of them again (other ones each run, so all are re-observed within about 20 runs). If one converts otherwise, the run fails and every carried recording of its kinds is discarded (`discard-carried`).
+
+A change to a recorder itself changes its core and is never carried. The run summary and CI's Reuse impact job count carried recordings apart from reused ones. The check is the backstop either way: it compares the port with the original independently of convert's recordings, so a wrong carried recording shows as a red row.
+
+### The reuse audit
+
+Every pipeline run that reuses recordings checks a seeded 5 percent of the routes it reused whole (`pipeline.ts auditPick`, seeded by the run id, at least one route). The `capture-audit` job records those routes again from nothing under the same keys and lists, byte for byte, the recordings that differ (`audit-compare`). Some recordings differ on every capture, because they hold wall-clock times (prefetch's request timings). The job then converts the routes twice, once from the fresh recordings and once from the kept ones, and compares what is emitted (`scripts/convert-diff.ts`, convert's own `.migrate` state aside). If anything emitted differs, the job and the run fail and name the routes: the key missed something those recordings depend on.
+
+### What a whole-site convert reused
+
+The store is one artifact (`pl-<site>-recordings`) that the next run on any branch reads, newest first. Each route's visit remembers the recordings of each kind at up to four versions (`KEPT_VERSIONS`, `src/convert/record-key.ts`), and pruning keeps every version a current page's visit remembers. So a branch whose recorder differs does not throw away main's recordings: when main runs again, its kinds are held at main's version and nothing is captured again. The store's layout version (`RECORDING_VERSION`) is not part of any kind's version. Bumping it empties the store, so bump it only when a store of the old layout cannot be read, and never to make a recording again: a kind's recordings go stale only when its recorders' code changes.
+
+Every pipeline run that converts accounts for its recordings (`pipeline.ts reuse-account`): for each kind, how many routes' recordings were reused from the store the run started from, and why each other one was made again. A recording counts as reused when every directory its route's visit names was already in the store and the run wrote nothing into it. The reasons a recording is made again are `new` (never recorded), `page` (the old page answered otherwise), `code` (the kind's recorder version changed) and `given` (same page and version, but the data handed to the recorder changed). Two more reasons are defects: `lost` (the store dropped a directory its visit still names) and `rewritten` (a recorder wrote again into a directory kept under the same key). The emit job prints the account to the run summary. Then the report job, which runs last once every result is uploaded, prints the totals and fails the run on any defect (`pipeline.ts reuse-audit`). On main, a whole-site run also publishes the store's coverage (each route's kinds and capture seconds) to the release `reuse-coverage`, which CI's Reuse impact job counts against.
 
 ## After the migration: upgrade
 

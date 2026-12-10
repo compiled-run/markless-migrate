@@ -101,6 +101,8 @@ host is explored as the app, not as its error screen.
 A text line that differed between old loads may vary only in the characters that varied there, and
 only within the same kind of character (digits stay digits); everything else must match.
 
+With `--reuse`, each route also appends its tally to `.migrate/stage-reuse.jsonl` (`src/check/stage-tally.ts`): the stages it took back from kept rows, the stages it observed, and whether its kept rows could be read at all (they cannot when the new app's server now answers one of their GETs differently). check.yml's merge job reads every shard's tally lines and the merged report (`check-shards.ts reuse-account`) and writes to the run summary how many routes were reused whole and, per stage, "reused N of M" (CLAUDE.md, rule 1).
+
 #### Values drawn at random
 
 Both sides get the same seed, but a port draws its random values at other points of the stream than the original

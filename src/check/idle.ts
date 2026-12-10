@@ -48,10 +48,12 @@ export async function idleBarrier(page: { evaluate: <R>(fn: () => R | Promise<R>
 			() =>
 				new Promise<void>((done) => {
 					const g = globalThis as typeof globalThis & { scheduler?: { postTask?: (run: () => unknown, options?: { priority?: string }) => Promise<unknown> } };
-					const idle = () => (typeof g.requestIdleCallback === 'function' ? g.requestIdleCallback(() => done(), { timeout: 1000 }) : setTimeout(done, 50));
+					// The checker's own timer: the page's would move its still clock (freeze.ts) when it fires.
+					const later = ((globalThis as { __markless_migrate_timer__?: typeof setTimeout }).__markless_migrate_timer__ ?? setTimeout);
+					const idle = () => (typeof g.requestIdleCallback === 'function' ? g.requestIdleCallback(() => done(), { timeout: 1000 }) : later(done, 50));
 					if (g.scheduler?.postTask) g.scheduler.postTask(idle, { priority: 'background' }).catch(idle);
 					else idle();
-					setTimeout(done, 1500);
+					later(done, 1500);
 				}),
 		)
 		.catch(() => {});
