@@ -1,4 +1,5 @@
 import { childrenOf, isElement, type Element, type Node, type ParentNode, type Text } from './dom.ts';
+import { platformSpans } from './platform-text.ts';
 
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const BOOLEAN = new Set(['hidden', 'disabled', 'checked', 'multiple', 'selected', 'readonly', 'required', 'open', 'async', 'defer', 'autofocus', 'controls', 'autoplay', 'loop', 'muted', 'playsinline', 'allowfullscreen', 'novalidate', 'reversed', 'nomodule', 'inert', 'itemscope']);
@@ -119,8 +120,8 @@ export function node(n: Node, pre: boolean, options: EmitOptions): string {
 
 function bare(n: Node, pre: boolean, options: EmitOptions, binding?: Binding): string {
 	if (n.nodeName === '#text') {
-		const t = (n as Text).value;
-		return pre ? textOut(t) : textOut(collapse(t));
+		const t = pre ? (n as Text).value : collapse((n as Text).value);
+		return platformSpans(t, textOut) ?? textOut(t);
 	}
 	if (!isElement(n)) return '';
 	const el = n;
@@ -211,8 +212,9 @@ function htmlOf(start: Node, startExtra: readonly string[], dropped: ((what: str
 	const options = { dropped };
 	const visit = (n: Node, pre: boolean, extra: readonly string[]): string => {
 		if (n.nodeName === '#text') {
-			const t = (n as Text).value;
-			return escapeHtml(named(pre ? t : collapse(t)));
+			const t = pre ? (n as Text).value : collapse((n as Text).value);
+			const write = (x: string) => escapeHtml(named(x));
+			return platformSpans(t, write) ?? write(t);
 		}
 		if (!isElement(n)) return '';
 		const name = n.tagName;
