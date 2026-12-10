@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { animationLag, ChartPlan, exactSegments, gridOf, spare, spareCounts, template } from '../src/convert/charts.ts';
+import { animationLag, CHART_WIDTHS, ChartPlan, chartWork, exactSegments, gridOf, spare, spareCounts, template } from '../src/convert/charts.ts';
 import { attr, body, find, parseDocument, textContent, walk } from '../src/convert/dom.ts';
 import { convertFailed, summarizeConvert, type ConvertReport } from '../src/convert/index.ts';
 import { emitElement } from '../src/convert/tsrx.ts';
@@ -262,4 +262,18 @@ test('each drawing of a chart has ids of its own, and its url(#id) and href="#id
 	}
 	assert.ok(!out.includes('id="fillMobile"') && !out.includes('url(#fillMobile)'), 'no drawing keeps the id another one has');
 	assert.equal(out.split('id="recharts-area-1"').length - 1, 2, 'an id nothing references by url or href stays as recharts drew it (the part finds a series by it in its own drawing)');
+});
+
+test('a chart recording counts a width as captured once tried, though no chart showed there, so a later convert reads it and records nothing', () => {
+	const chart = (widths: number[]) => ({ sig: 's', nth: 0, width: 100, height: 50, view: [0, 0, 1, 1] as [number, number, number, number], variants: [], drivers: [], index: 0, start: {}, widths: widths.map((viewport) => ({ viewport, width: 100, height: 50, view: [0, 0, 1, 1] as [number, number, number, number], variants: [], drivers: [] })) });
+	const fresh = () => false;
+	// A chart the old page hides below a desktop's width: found at 1336 and 1440 only (/examples/dashboard, /sera).
+	const wide = { route: '/a', charts: [chart([1336, 1440])] };
+	assert.deepEqual(chartWork({ ...wide, tried: [...CHART_WIDTHS] }, '/a', fresh).missing, [], 'every width was tried: nothing is captured again');
+	assert.deepEqual(chartWork(wide, '/a', fresh).missing, [342, 373, 419], 'a recording that does not say which widths it tried captures the ones no chart was found at');
+	assert.deepEqual(chartWork({ ...wide, tried: [342, 1336, 1440] }, '/a', fresh).missing, [373, 419], 'only the widths not tried yet');
+	assert.deepEqual(chartWork({ ...wide, tried: [...CHART_WIDTHS] }, '/b', fresh), { known: undefined, missing: [...CHART_WIDTHS] }, "another route's recording is not read");
+	assert.deepEqual(chartWork({ ...wide, tried: [...CHART_WIDTHS] }, '/a', () => true).missing, [...CHART_WIDTHS], 'a stale chart is captured again at every width');
+	assert.deepEqual(chartWork({ route: '/a', charts: [] }, '/a', fresh).missing, [], 'a page with no chart is captured once');
+	assert.deepEqual(chartWork(undefined, '/a', fresh).missing, [...CHART_WIDTHS]);
 });

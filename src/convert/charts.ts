@@ -787,22 +787,41 @@ async function captureAt(browser: Browser, origin: string, route: string, viewpo
 /** The widths a chart is captured at besides the desktop page: the frames the old site shows it in (a phone, a 1280 and a 1440 screen's grid column, a 1440 screen's full row) and a 1440 screen's page. */
 export const CHART_WIDTHS: readonly number[] = [342, 373, 419, 1336, 1440];
 
+/** A route's chart recording: its charts, and every one of CHART_WIDTHS already captured, those where no chart showed included. */
+export interface ChartRecording {
+	readonly route: string;
+	readonly charts: readonly ChartFacts[];
+	readonly tried?: readonly number[];
+}
+
+/**
+ * What a chart recording still lacks: the charts it holds when they can be read (`known`), and the widths not captured
+ * yet. A width counts as captured once it was tried, whether or not a chart showed there: a chart the old page hides at
+ * a phone's width is never found there, and without `tried` every convert captured that width again and rewrote the
+ * recording under the same key (pipeline run 48630810829: /examples/dashboard and /sera).
+ */
+export function chartWork(cached: ChartRecording | undefined, route: string, stale: (c: ChartFacts) => boolean): { readonly known: ChartFacts[] | undefined; readonly missing: number[] } {
+	const known = cached?.route === route && !cached.charts.some(stale) ? [...cached.charts] : undefined;
+	if (!known) return { known, missing: [...CHART_WIDTHS] };
+	if (!known.length) return { known, missing: [] };
+	const tried = new Set([...(cached?.tried ?? []), ...known.flatMap((c) => c.widths.map((w) => w.viewport))]);
+	return { known, missing: CHART_WIDTHS.filter((w) => !tried.has(w)) };
+}
+
 /**
  * Every recharts chart on the old page, on the desktop page and at each of CHART_WIDTHS: recharts lays a chart out
  * again for its container's width, so each width the old site shows it at is drawn as the old page drew it there.
  */
 export async function captureCharts(browser: Browser, origin: string, route: string, dir: string, limit: Limit = (task) => task()): Promise<{ readonly route: string; readonly charts: readonly ChartFacts[] }> {
 	const file = join(dir, `${createHash('sha256').update(`charts8:${route}`).digest('hex').slice(0, 16)}.json`);
-	const cached = await readFile(file, 'utf8').then((text) => JSON.parse(text) as { route: string; charts: ChartFacts[] }, () => undefined);
+	const cached = await readFile(file, 'utf8').then((text) => JSON.parse(text) as ChartRecording, () => undefined);
 	// A capture from before the update animation (a chart with controls and no lag) or the layout model was read is taken again.
 	const stale = (c: ChartFacts) => (c.drivers.length && c.lag === undefined) || [c.variants, ...c.widths.map((w) => w.variants)].flat().some((v) => v.svg && (!v.model || (/recharts-(pie|radar|radial-bar|polar)/.test(v.svg) && !v.model.polar) || (v.svg.includes('recharts-pie-sector') && !v.svg.includes('&quot;k&quot;:&quot;sector&quot;') && !v.svg.includes('"k":"sector"'))));
-	const known = cached?.route === route && !cached.charts.some(stale) ? cached.charts : undefined;
+	const { known, missing } = chartWork(cached, route, stale);
 	if (known && known.some((c) => c.start === undefined)) {
 		for (const chart of known) if (chart.start === undefined) await findStart(browser, origin, route, chart);
-		await writeRecording(file, JSON.stringify({ route, charts: known }));
+		await writeRecording(file, JSON.stringify({ route, charts: known, ...(cached?.tried ? { tried: cached.tried } : {}) }));
 	}
-	const have = new Set(known?.flatMap((c) => c.widths.map((w) => w.viewport)) ?? []);
-	const missing = known && !known.length ? [] : CHART_WIDTHS.filter((w) => !have.has(w));
 	if (known && !missing.length) return { route, charts: known };
 	// The sweeps step a frame at a time: a browser of their own draws frames as fast as it can rather than at 60 Hz.
 	const sweeping = await chromium.launch({ args: ['--disable-gpu-vsync', '--disable-frame-rate-limit'] });
@@ -823,10 +842,10 @@ export async function captureCharts(browser: Browser, origin: string, route: str
 	}
 	if (charts.some((c) => c.drivers.length && c.lag === undefined)) await limit(() => measureLags(browser, origin, route, charts));
 	for (const chart of charts) if (chart.start === undefined) await findStart(browser, origin, route, chart);
-	const capture = { route, charts };
+	const tried = [...new Set([...(known ? (cached?.tried ?? []) : []), ...(known ? missing : CHART_WIDTHS)])].sort((a, b) => a - b);
 	await mkdir(dir, { recursive: true });
-	await writeRecording(file, JSON.stringify(capture));
-	return capture;
+	await writeRecording(file, JSON.stringify({ route, charts, tried }));
+	return { route, charts };
 }
 
 /**
