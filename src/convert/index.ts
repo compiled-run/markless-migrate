@@ -3,7 +3,8 @@ import { CONVERT_INPUTS, type ConvertInputs } from './inputs.ts';
 import { WORKERS_COMPATIBILITY_DATE } from './workers.ts';
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
-import { chromium, type Browser } from 'playwright';
+import type { Browser } from 'playwright';
+import { chromium } from './seed-keys.ts';
 import { copyAssets, copyStaticDir, MANAGED_ASSETS, pruneUnreferenced, readManaged, referencedAssets, resourcePaths, writeManaged } from './assets.ts';
 import { capturePage, SCRIPTS_STILL_CAP_MS, type CapturedPage, type CapturedRef } from './capture.ts';
 import { eachLimited, limiter } from './limit.ts';
@@ -23,7 +24,6 @@ import { parseFragment, serialize } from 'parse5';
 import { capturePlatforms, platformTexts as recordedTexts, type PlatformCapture } from './platforms.ts';
 import { holdsPlatformText, mergePlatformTexts, platformHead, platformText, platformWriting } from './platform-text.ts';
 import { platformRoutes } from '../source/platform.ts';
-import { withSeededKeys } from './seed-keys.ts';
 import { captureDeclaredStates, readDeclaredStates, statesOn, type CapturedState } from './declared-states.ts';
 import { valueBinding } from './pointer-values.ts';
 import { captureDeclaredLists, listsOn, ListPlan, readDeclaredLists, type CapturedList } from './declared-lists.ts';
@@ -1841,7 +1841,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	};
 	// Chromium's last lines of output, said in the log if it dies.
 	const said: string[] = [];
-	const browsers = await new Relauncher<Browser>(() => chromium.launch({ logger: { isEnabled: (name) => name === 'browser', log: (_name, _severity, message) => void (said.push(String(message)) > 8 && said.shift()) } }).then(withSeededKeys), log, () => said.slice(-3).join(' / ')).start();
+	const browsers = await new Relauncher<Browser>(() => chromium.launch({ logger: { isEnabled: (name) => name === 'browser', log: (_name, _severity, message) => void (said.push(String(message)) > 8 && said.shift()) } }), log, () => said.slice(-3).join(' / ')).start();
 	const browser = browsers.shared;
 	let captures: CapturedRef[];
 	let prefetchDecision: (PrefetchDecision & { readonly fromLastConvert: readonly { readonly route: string; readonly why: string }[] }) | undefined;
