@@ -685,12 +685,13 @@ function comboboxChips(doc: Document, reveals: readonly Reveal[]): void {
 }
 
 // React Aria renders a selectable item's check only while it is selected: a listbox option's in its last span, a
-// menu checkbox or radio item's in its *-indicator span. Each empty one gets a hidden copy of a selected sibling's, so
+// menu checkbox or radio item's in its *-indicator span; Radix's and Base UI's menus render a checkbox or radio item's
+// indicator only while it is checked too, in the same span. Each empty one gets a hidden copy of a selected sibling's, so
 // the port only shows it (data-mm-indicator) when the item is chosen.
-function racIndicators(top: Element): void {
+export function selectionIndicators(top: Element): void {
 	for (const collection of [top, ...walkAll(top)]) {
 		const role = attr(collection, 'role');
-		if ((role !== 'listbox' && role !== 'menu') || attr(collection, 'data-rac') === undefined) continue;
+		if (role !== 'menu' && (role !== 'listbox' || attr(collection, 'data-rac') === undefined)) continue;
 		const kinds = role === 'listbox' ? ['option'] : ['menuitemcheckbox', 'menuitemradio'];
 		for (const kind of kinds) {
 			const items = walkAll(collection).filter((o) => attr(o, 'role') === kind);
@@ -919,7 +920,7 @@ function layerMarkup(reveal: Reveal, added: Reveal['added'][number], dropped: (w
 		switcherVariants(top, values, trigger);
 		selectIndicators(top);
 		comboboxIndicators(top);
-		racIndicators(top);
+		selectionIndicators(top);
 		top.attrs = [...top.attrs.filter((a) => a.name !== 'hidden'), { name: 'hidden', value: '' }, { name: 'data-mm-layer', value: key }, ...(reveal.viewport !== 'desktop' ? [{ name: 'data-mm-viewport', value: reveal.viewport }] : [])];
 	}
 	// A calendar the popover shows is Markless state of the layer's own component, which is then never a served file.
