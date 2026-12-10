@@ -12,7 +12,7 @@ import { resolveSpecifier, ROOT } from '../src/code-closure.ts';
 import { declarationClosure, type ParsedFiles } from '../src/declaration-closure.ts';
 import { HANDLES, INDEX, recordingFacts, STORE } from '../src/convert/record-facts.ts';
 import { visitorHeaders, visitorKey } from '../src/convert/capture-env.ts';
-import { dirsAt, FORMAT, givenDigest, KEPT_VERSIONS, kindEntries, oldPageSource, OPTIONS_READ, pageKey, pageStatus, readVisits, RECORDING_VERSION, recordDirKey, RecordDirs, recordingVersions, UNKEYED_INPUTS, VISITS, type KindVersion } from '../src/convert/record-key.ts';
+import { CARRY, dirsAt, FORMAT, givenDigest, KEPT_VERSIONS, kindEntries, oldPageSource, OPTIONS_READ, pageKey, pageStatus, readVisits, RECORDING_VERSION, recordDirKey, RecordDirs, recordingVersions, UNKEYED_INPUTS, VISITS, type KindVersion } from '../src/convert/record-key.ts';
 
 // Every version below is read for one old site; without one, nothing is ever read back (its own test).
 process.env.MIGRATE_ORIGINAL_ID = 'test-original';
@@ -198,6 +198,43 @@ test("a visit remembers each kind's earlier versions, up to KEPT_VERSIONS, so co
 		const last = (await readVisits(root))[0]!;
 		assert.equal(kindEntries(last, 'captures').length, KEPT_VERSIONS);
 		assert.deepEqual(kindEntries(last, 'captures').map((e) => e.version), Array.from({ length: KEPT_VERSIONS }, (_, i) => `c${2 + KEPT_VERSIONS + 2 - i}`));
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
+test("a carried recording is read where it was made, marked carried with the helpers' change, until the kind's core changes", async () => {
+	const root = await mkdtemp(join(tmpdir(), 'record-dirs-'));
+	const run = async (versions: Record<string, string>, cores: Record<string, string>, write?: string) => {
+		const dirs = await RecordDirs.open(root, versions, cores);
+		const staged = await dirs.stage('/a', 'page', 'captures', []);
+		if (write) await writeFile(join(staged.dir, write), '{}');
+		await staged.commit();
+		await dirs.save();
+		return { dir: staged.dir, visit: (await readVisits(root))[0]! };
+	};
+	try {
+		const first = await run({ captures: 'v1' }, { captures: 'c' }, 'one.json');
+		const made = recordDirKey({ captures: 'v1' }, 'captures', 'page', []);
+		assert.deepEqual(first.visit.kinds.captures, { version: 'v1', dirs: [made], core: 'c' });
+		// The pipeline carries it to v2, a version of the same core (only shared helpers changed).
+		await writeFile(join(root, CARRY), JSON.stringify({ versions: { captures: 'v2' }, routes: { '/a': { captures: { from: 'v1', helpers: 'src/check/browser.ts openPage' } } } }));
+		const carried = await run({ captures: 'v2' }, { captures: 'c' });
+		assert.equal(carried.dir, join(root, 'captures', made), 'read where it was made');
+		assert.deepEqual(carried.visit.kinds.captures, { version: 'v2', dirs: [made], core: 'c', carried: { from: 'v1', helpers: 'src/check/browser.ts openPage' } });
+		// The next run, with no plan: the visit carries it on.
+		await rm(join(root, CARRY));
+		assert.equal((await run({ captures: 'v2' }, { captures: 'c' })).dir, join(root, 'captures', made));
+		// A plan made for another version applies to nothing.
+		await writeFile(join(root, CARRY), JSON.stringify({ versions: { captures: 'v9' }, routes: { '/a': { captures: { from: 'v1', helpers: 'x' } } } }));
+		const other = await run({ captures: 'v3' }, { captures: 'c' }, 'three.json');
+		assert.notEqual(other.dir, join(root, 'captures', made));
+		assert.equal(other.visit.kinds.captures?.carried, undefined, 'recorded, not carried');
+		await rm(join(root, CARRY));
+		// The core changed (the recorder itself): nothing carried, recorded again.
+		const fresh = await run({ captures: 'v2' }, { captures: 'c2' }, 'two.json');
+		assert.notEqual(fresh.dir, join(root, 'captures', made));
+		assert.equal(fresh.visit.kinds.captures?.carried, undefined);
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}

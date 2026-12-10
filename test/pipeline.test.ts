@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { accountLines, auditCompare, auditPick, captureCosts, codeClosure, copiedParts, deal, importsOf, partsKeys, PLAN_ENTRIES, pruneStore, recordHits, refreshParts, report, reuseAccount, storeKeeps } from '../scripts/pipeline.ts';
+import { accountLines, auditCompare, auditPick, captureCosts, carryDecision, carrySample, discardCarried, helpersChange, paydownPick, splitRoutes, codeClosure, copiedParts, deal, importsOf, partsKeys, PLAN_ENTRIES, pruneStore, recordHits, refreshParts, report, reuseAccount, storeKeeps } from '../scripts/pipeline.ts';
 
 async function tree(files: Record<string, string>): Promise<string> {
 	const root = await mkdtemp(join(tmpdir(), 'pipeline-'));
@@ -215,14 +215,14 @@ test("a convert's reuse account: per kind reused N of M and why each other was m
 	];
 	const written = ['captures/new-c/a.json', 'captures/new-p/a.json', 'captures/new-n/a.json', 'toggles/g-new/a.json', 'captures/gone/a.json', 'captures/k6/a.json', 'visits/x.json', 'costs/y.json'];
 	const account = reuseAccount({ pages, versions, before, beforeDirs, after, written });
-	assert.deepEqual(account.routes, { total: 7, reused: 1 });
+	assert.deepEqual(account.routes, { total: 7, reused: 1, carried: 0, recorded: 6 });
 	assert.deepEqual(account.kinds, {
-		captures: { total: 7, reused: 2, redone: { code: 1, page: 1, new: 1, lost: 1, rewritten: 1 } },
-		toggles: { total: 3, reused: 2, redone: { given: 1 } },
+		captures: { total: 7, reused: 2, carried: 0, redone: { code: 1, page: 1, new: 1, lost: 1, rewritten: 1 } },
+		toggles: { total: 3, reused: 2, carried: 0, redone: { given: 1 } },
 	});
 	assert.deepEqual(account.defects, ['/lost captures lost', '/rewritten captures rewritten']);
 	const lines = accountLines(account);
-	assert.equal(lines[0], 'convert: 1 of 7 routes reused every recording');
+	assert.equal(lines[0], 'convert: reused 1 of 7 routes, carried 0 (held, some recordings carried, not re-observed), re-recorded 6');
 	assert.ok(lines.includes('  toggles: reused 2 of 3; made again: given 1'));
 	assert.ok(lines.includes('  DEFECT, made again under an unchanged key: /lost captures lost'));
 	// Nothing made again: no defect.
@@ -253,5 +253,60 @@ test('the reuse audit names each recording made again from nothing that differs 
 		assert.deepEqual(await auditCompare(fresh, kept, ['/missing'], visitFile), ['/missing - not recorded again']);
 	} finally {
 		for (const d of [kept, fresh, keptGiven]) await rm(d, { recursive: true, force: true });
+	}
+});
+
+test('carrying: a kind whose shared helpers alone changed is pending; its stratified sample decides; a carried recording is counted apart and paid down', () => {
+	const routes = Array.from({ length: 60 }, (_, i) => `/r${String(i).padStart(2, '0')}`);
+	const pages = new Map(routes.map((r) => [r, 'p']));
+	// Every route held captures at c1 (core K) and toggles at t1; captures is now c2 with the same core K, toggles unchanged.
+	const visits = routes.map((r, i) => ({ route: r, page: 'p', kinds: { captures: { version: 'c1', dirs: [`a${i}`], core: 'K' }, toggles: { version: 't1', dirs: [`b${i}`], core: 'T' }, ...(i < 12 ? { clock: { version: 'k1', dirs: [`k${i}`], core: 'C' } } : {}) } }));
+	const split = splitRoutes({ pages, versions: { captures: 'c2', toggles: 't1', clock: 'k2' }, cores: { captures: 'K', toggles: 'T', clock: 'C2' }, visits, exists: () => true, seed: 's' });
+	assert.deepEqual(split.misses, routes.slice(0, 12), 'clock changed in its core: those routes are recorded again');
+	assert.deepEqual(split.pending, routes.slice(12));
+	assert.equal(split.sample.captures?.length, 10, 'a tenth of 48 is under 10: 10');
+	assert.equal(carrySample(21), 21);
+	assert.equal(carrySample(22), 10);
+	assert.equal(carrySample(300), 30);
+	// The sample converted the same: every other pending route carries captures from c1.
+	const same = carryDecision(split, new Set());
+	assert.deepEqual(same.denied, []);
+	assert.equal(Object.keys(same.carry).length, 48 - 10);
+	assert.ok(Object.values(same.carry).every((k) => k.captures === 'c1'));
+	// One sampled route converted otherwise: captures is stale on every route.
+	const differ = carryDecision(split, new Set([split.sample.captures![0]!]));
+	assert.deepEqual(differ.denied, ['captures']);
+	assert.deepEqual(differ.carry, {});
+	assert.equal(differ.record.length, 48 - 10);
+	// Next run: carried entries are held, counted as carried, and 5 percent of them are paid down.
+	const next = routes.slice(12).map((r, i) => ({ route: r, page: 'p', kinds: { captures: { version: 'c2', dirs: [`a${i}`], core: 'K', carried: { from: 'c1', helpers: 'shared helpers changed: src/check/browser.ts openPage' } }, toggles: { version: 't1', dirs: [`b${i}`], core: 'T' } } }));
+	const held = splitRoutes({ pages: new Map(routes.slice(12).map((r) => [r, 'p'])), versions: { captures: 'c2', toggles: 't1' }, cores: { captures: 'K', toggles: 'T' }, visits: next, exists: () => true, seed: 't' });
+	assert.equal(held.hits.length, 48);
+	assert.equal(held.carried.length, 48);
+	assert.equal(paydownPick(held.carried, 't').length, 3);
+	assert.notDeepEqual(paydownPick(held.carried, 't'), paydownPick(held.carried, 'u'), 'another run pays down other recordings');
+	// A recorder's own change is never carried: another core.
+	const own = splitRoutes({ pages: new Map([['/r12', 'p']]), versions: { captures: 'c3', toggles: 't1' }, cores: { captures: 'K2', toggles: 'T' }, visits: next, exists: () => true, seed: 't' });
+	assert.deepEqual(own.misses, ['/r12']);
+	assert.deepEqual(helpersChange({ a: '1', b: '2' }, { a: '1', b: '3', c: '4' }), 'shared helpers changed: b, c');
+	assert.match(helpersChange(undefined, {}), /not kept/);
+});
+
+test('a paid-down carried recording that converts otherwise discards every carried recording of its kind', async () => {
+	const visitFile = (route: string) => `${route.slice(1)}.json`;
+	const carried = { from: 'c1', helpers: 'x' };
+	const store = await tree({
+		'visits/a.json': JSON.stringify({ route: '/a', page: 'p', kinds: { captures: { version: 'c2', dirs: ['d'], carried }, toggles: { version: 't', dirs: ['e'] } } }),
+		'visits/b.json': JSON.stringify({ route: '/b', page: 'p', kinds: { captures: { version: 'c2', dirs: ['f'], carried } } }),
+		'visits/c.json': JSON.stringify({ route: '/c', page: 'p', kinds: { captures: { version: 'c2', dirs: ['g'] } } }),
+	});
+	try {
+		assert.equal(await discardCarried(store, ['/a'], visitFile), 2);
+		const read = async (n: string) => JSON.parse(await readFile(join(store, 'visits', n), 'utf8'));
+		assert.deepEqual(Object.keys((await read('a.json')).kinds), ['toggles']);
+		assert.deepEqual(Object.keys((await read('b.json')).kinds), []);
+		assert.deepEqual(Object.keys((await read('c.json')).kinds), ['captures'], 'a recording that was not carried stays');
+	} finally {
+		await rm(store, { recursive: true, force: true });
 	}
 });

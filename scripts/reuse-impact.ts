@@ -16,7 +16,7 @@ import { readVisits } from '../src/convert/record-key.ts';
 import type { StageCode } from '../src/check/stage-code.ts';
 
 /** One store's keys: by kind (convert) or stage (check), the key and what could not be attributed (then it is new every run). */
-export type Keys = Readonly<Record<string, { readonly key: string; readonly problems: readonly string[] }>>;
+export type Keys = Readonly<Record<string, { readonly key: string; readonly problems: readonly string[]; readonly core?: string; readonly helpers?: readonly string[] }>>;
 
 export interface ReuseKeys {
 	readonly convert: Keys;
@@ -35,7 +35,10 @@ export interface Stale {
 	readonly name: string;
 	/** Routes whose stored observation it makes stale; undefined when no coverage says. */
 	readonly routes?: number;
-	readonly why: 'code' | 'unkeyed' | 'new' | 'gone';
+	/** `carry`: only shared helpers changed (the same core), so a sample is re-recorded and the rest carried if it converts the same. */
+	readonly why: 'code' | 'carry' | 'unkeyed' | 'new' | 'gone';
+	/** For `carry`: the routes the sample re-records (carryShare). */
+	readonly sample?: number;
 }
 
 export interface Impact {
@@ -60,10 +63,10 @@ const CAPTURE_MINUTES_PER_ROUTE_SECOND = 97 / 668_622;
  */
 export async function reuseKeys(checkout = join(import.meta.dirname, '..')): Promise<ReuseKeys> {
 	process.env.MIGRATE_ORIGINAL_ID = ORIGINAL;
-	const record = (await import(pathToFileURL(join(checkout, 'src/convert/record-key.ts')).href)) as { recordingVersions: () => Promise<Record<string, { version: string; problems: readonly string[] }>> };
+	const record = (await import(pathToFileURL(join(checkout, 'src/convert/record-key.ts')).href)) as { recordingVersions: () => Promise<Record<string, { version: string; problems: readonly string[]; core?: string }>> };
 	const stages = (await import(pathToFileURL(join(checkout, 'src/check/stage-code.ts')).href)) as { stageCode: () => Promise<StageCode>; runStageCode?: () => Promise<Map<string, string>> };
 	const convert: Record<string, { key: string; problems: readonly string[] }> = {};
-	for (const [kind, v] of Object.entries(await record.recordingVersions())) convert[kind] = { key: v.version, problems: v.problems };
+	for (const [kind, v] of Object.entries(await record.recordingVersions())) convert[kind] = { key: v.version, problems: v.problems, ...(typeof v.core === 'string' ? { core: v.core } : {}) };
 	const check: Record<string, { key: string; problems: readonly string[] }> = {};
 	const code = await stages.stageCode();
 	if (code.unreadable) check['*'] = { key: '', problems: [code.unreadable] };
@@ -73,6 +76,9 @@ export async function reuseKeys(checkout = join(import.meta.dirname, '..')): Pro
 }
 
 const counts = (s: Stale) => s.why === 'code' || s.why === 'unkeyed';
+
+/** The carry sample of a kind held by `routes` routes: all of them up to 21, else a tenth and never fewer than 10 (pipeline.ts carrySample). */
+export const carrySample = (routes: number): number => (routes <= 21 ? routes : Math.max(10, Math.ceil(routes * 0.1)));
 
 /**
  * What goes stale from `base` to `head`. A key with problems is new on every run, so all it covers goes stale; check's stage
@@ -93,12 +99,16 @@ export function impactBetween(base: ReuseKeys, head: ReuseKeys, coverage?: Cover
 			if (!now) stale.push({ store, name, why: 'gone', routes: 0 });
 			else if (now.problems.length) stale.push({ store, name, why: 'unkeyed', routes });
 			else if (!was) stale.push({ store, name, why: 'new', routes: 0 });
+			else if (store === 'convert' && was.key !== now.key && !was.problems.length && was.core && was.core === now.core) stale.push({ store, name, why: 'carry', routes, ...(routes === undefined ? {} : { sample: carrySample(routes) }) });
 			else if (was.key !== now.key || was.problems.length) stale.push({ store, name, why: 'code', routes });
 		}
 	}
 	if (!coverage) return { stale };
 	const kinds = new Set(stale.filter((s) => s.store === 'convert' && counts(s)).map((s) => s.name));
-	const again = coverage.convert.filter((r) => r.kinds.some((k) => kinds.has(k)));
+	// A carried kind re-records its sample: the first routes by name stand for it here (the pipeline's pick is seeded).
+	const sampled = new Map<string, Set<string>>();
+	for (const s of stale) if (s.why === 'carry' && s.sample) sampled.set(s.name, new Set(coverage.convert.filter((r) => r.kinds.includes(s.name)).slice(0, s.sample).map((r) => r.route)));
+	const again = coverage.convert.filter((r) => r.kinds.some((k) => kinds.has(k) || sampled.get(k)?.has(r.route)));
 	return { stale, convertRoutes: again.length, convertSeconds: again.reduce((n, r) => n + (r.seconds ?? 0), 0) };
 }
 
@@ -107,9 +117,11 @@ export function describe(impact: Impact, coverage?: Coverage): string[] {
 	for (const s of impact.stale) {
 		const what = s.store === 'convert' ? `convert capture kind ${s.name}` : `check stage ${s.name}`;
 		const routes = s.routes === undefined ? 'routes unknown (no coverage)' : `${s.routes}${coverage ? ` of ${coverage.routes}` : ''} routes`;
-		const why = { code: 'its code changed', unkeyed: 'its key cannot be read, so it is redone every run', new: 'new, nothing stored to stale', gone: 'removed' }[s.why];
+		const why = { code: 'its code changed', carry: `only shared helpers changed: ${s.sample ?? '?'} routes re-recorded as a sample, the rest carried, not re-observed, if they convert the same`, unkeyed: 'its key cannot be read, so it is redone every run', new: 'new, nothing stored to stale', gone: 'removed' }[s.why];
 		lines.push(`${what}: ${routes}, ${why}`);
 	}
+	const carried = impact.stale.filter((s) => s.why === 'carry').reduce((n, s) => n + Math.max(0, (s.routes ?? 0) - (s.sample ?? 0)), 0);
+	if (carried) lines.push(`convert carries ${carried} kind recordings forward, not re-observed, if the samples convert the same (counted apart from reused)`);
 	if (impact.convertRoutes) lines.push(`convert captures ${impact.convertRoutes} routes again: about ${Math.round((impact.convertSeconds ?? 0) / 60)} route-minutes, about ${Math.round((impact.convertSeconds ?? 0) * CAPTURE_MINUTES_PER_ROUTE_SECOND)} minutes of the pipeline's capture (estimated from the last capture's costs, scaled by run 48192867687's)`);
 	return lines;
 }
@@ -162,7 +174,7 @@ async function main(argv: readonly string[]): Promise<number> {
 		const read = async <T>(p: string) => JSON.parse(await readFile(p, 'utf8')) as T;
 		const coverage = coveragePath === '-' ? undefined : await read<Coverage>(coveragePath).catch(() => undefined);
 		const impact = impactBetween(await read<ReuseKeys>(basePath), await read<ReuseKeys>(headPath), coverage);
-		const counted = impact.stale.filter(counts);
+		const counted = impact.stale.filter((s) => counts(s) || s.why === 'carry');
 		if (!counted.length) {
 			for (const line of describe(impact, coverage)) console.log(line);
 			console.log('Reuse impact: nothing stored goes stale.');

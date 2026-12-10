@@ -1787,7 +1787,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const recordings = await recordingVersions(app);
 	const unkept = [...new Set(Object.values(recordings).flatMap((v) => v.problems))];
 	if (unkept.length) log(`recordings are made again and not read back: ${unkept[0]}${unkept.length > 1 ? ` (and ${unkept.length - 1} more)` : ''}`);
-	const dirs = await RecordDirs.open(join(state, 'convert'), Object.fromEntries(Object.entries(recordings).map(([kind, v]) => [kind, v.version])));
+	const dirs = await RecordDirs.open(join(state, 'convert'), Object.fromEntries(Object.entries(recordings).map(([kind, v]) => [kind, v.version])), Object.fromEntries(Object.entries(recordings).map(([kind, v]) => [kind, v.core])));
 	const sources = new Map<string, Promise<string>>();
 	// Per route, the directories of each kind its recordings went into.
 	const keyedDirs = new Map<string, Map<string, Set<string>>>();

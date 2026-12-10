@@ -8,6 +8,10 @@
 //   audit-compare <fresh store> <kept store> <record-keys.json> <routes.txt>
 //                                       the reuse audit: routes recorded again into an empty store against what the kept store
 //                                       holds for them; exit 1 naming each recording that differs
+//   carry-for <inputs> <routes.txt> <out>  the carry plan of a sample's routes, for converting them from the kept recordings
+//   carry-decide <inputs> <verdicts> <out> what is carried and what recorded again, from the carry sample's verdicts; the shards
+//   keep-helpers <store> <app>          each kind version's shared-helper hashes, kept to name what changed when carried from
+//   discard-carried <store> <routes.txt> every carried recording of the kinds these routes carry, dropped from the visits
 //   reuse-account <before store> <after store> <record-keys.json> <app> <written.txt>
 //                                       per kind, how many routes' recordings were reused and why each other was made again;
 //                                       work made again under an unchanged key is a defect (CLAUDE.md, rule 1)
@@ -122,7 +126,7 @@ export async function refreshParts(app: string, partsDir: string, list: readonly
 	return changed;
 }
 
-type KindEntry = { readonly version: string; readonly dirs: readonly string[] };
+type KindEntry = { readonly version: string; readonly dirs: readonly string[]; readonly core?: string; readonly carried?: { readonly from: string; readonly helpers: string } };
 /** A route's visit (src/convert/record-key.ts Visit): per kind its last version, and the versions recorded before it. */
 type Visit = { readonly route: string; readonly page: string; readonly kinds: Readonly<Record<string, KindEntry>>; readonly earlier?: Readonly<Record<string, readonly KindEntry[]>> };
 const entriesOf = (visit: Visit | undefined, kind: string): KindEntry[] => [...(visit?.kinds[kind] ? [visit.kinds[kind]] : []), ...(visit?.earlier?.[kind] ?? [])];
@@ -159,9 +163,12 @@ export type Redone = 'new' | 'page' | 'code' | 'given' | 'lost' | 'rewritten';
 export const DEFECTS: ReadonlySet<Redone> = new Set(['lost', 'rewritten']);
 
 export interface ReuseAccount {
-	/** Routes the run recorded for, and how many of them reused every kind. */
-	readonly routes: { readonly total: number; readonly reused: number };
-	readonly kinds: Readonly<Record<string, { readonly total: number; readonly reused: number; readonly redone: Partial<Record<Redone, number>> }>>;
+	/**
+	 * Routes the run recorded for: how many reused every kind (none carried), how many held every kind with some carried, not
+	 * re-observed, and how many had something recorded again. A carried recording is never counted as reused.
+	 */
+	readonly routes: { readonly total: number; readonly reused: number; readonly carried?: number; readonly recorded?: number };
+	readonly kinds: Readonly<Record<string, { readonly total: number; readonly reused: number; readonly carried?: number; readonly redone: Partial<Record<Redone, number>> }>>;
 	/** Each defect: `<route> <kind> <why>`. */
 	readonly defects: readonly string[];
 }
@@ -175,23 +182,26 @@ export function reuseAccount(input: { readonly pages: ReadonlyMap<string, string
 	const prior = new Map(input.before.map((v) => [v.route, v]));
 	const now = new Map(input.after.map((v) => [v.route, v]));
 	const touched = new Set(input.written.map((f) => f.split('/').slice(0, 2).join('/')));
-	const kinds: Record<string, { total: number; reused: number; redone: Partial<Record<Redone, number>> }> = {};
+	const kinds: Record<string, { total: number; reused: number; carried: number; redone: Partial<Record<Redone, number>> }> = {};
 	const defects: string[] = [];
 	let whole = 0;
+	let carriedRoutes = 0;
 	let total = 0;
 	for (const [route, page] of input.pages) {
 		const visit = now.get(route);
 		if (!visit || visit.page !== page) continue;
 		total++;
 		let all = true;
+		let anyCarried = false;
 		const was = prior.get(route);
 		for (const [kind, k] of Object.entries(visit.kinds)) {
-			const tally = (kinds[kind] ??= { total: 0, reused: 0, redone: {} });
+			const tally = (kinds[kind] ??= { total: 0, reused: 0, carried: 0, redone: {} });
 			tally.total++;
 			const dirs = k.dirs.map((d) => `${kind}/${d}`);
 			const held = dirs.every((d) => input.beforeDirs.has(d));
 			if (held && !dirs.some((d) => touched.has(d))) {
-				tally.reused++;
+				if (k.carried) (tally.carried++, (anyCarried = true));
+				else tally.reused++;
 				continue;
 			}
 			all = false;
@@ -201,20 +211,158 @@ export function reuseAccount(input: { readonly pages: ReadonlyMap<string, string
 			tally.redone[why] = (tally.redone[why] ?? 0) + 1;
 			if (DEFECTS.has(why)) defects.push(`${route} ${kind} ${why}`);
 		}
-		if (all) whole++;
+		if (all && anyCarried) carriedRoutes++;
+		else if (all) whole++;
 	}
-	return { routes: { total, reused: whole }, kinds: Object.fromEntries(Object.entries(kinds).sort(([a], [b]) => (a < b ? -1 : 1))), defects: defects.sort() };
+	return { routes: { total, reused: whole, carried: carriedRoutes, recorded: total - whole - carriedRoutes }, kinds: Object.fromEntries(Object.entries(kinds).sort(([a], [b]) => (a < b ? -1 : 1))), defects: defects.sort() };
 }
 
 /** An account as lines: per kind "reused N of M", what was made again and why, and each defect. */
 export function accountLines(account: ReuseAccount): string[] {
-	const lines = [`convert: ${account.routes.reused} of ${account.routes.total} routes reused every recording`];
+	const { total, reused, carried = 0 } = account.routes;
+	const recorded = account.routes.recorded ?? total - reused - carried;
+	const lines = [`convert: reused ${reused} of ${total} routes, carried ${carried} (held, some recordings carried, not re-observed), re-recorded ${recorded}`];
 	for (const [kind, k] of Object.entries(account.kinds)) {
 		const why = Object.entries(k.redone).map(([w, n]) => `${w} ${n}`).join(', ');
-		lines.push(`  ${kind}: reused ${k.reused} of ${k.total}${why ? `; made again: ${why}` : ''}`);
+		lines.push(`  ${kind}: reused ${k.reused} of ${k.total}${k.carried ? `, carried ${k.carried}` : ''}${why ? `; made again: ${why}` : ''}`);
 	}
 	for (const d of account.defects) lines.push(`  DEFECT, made again under an unchanged key: ${d}`);
 	return lines;
+}
+
+/** Where a store keeps a kind version's shared-helper hashes, for naming what changed when it is carried from. */
+export const helperFile = (kind: string, version: string): string => `${createHash('sha256').update(`${kind}\0${version}`).digest('hex').slice(0, 16)}.json`;
+
+/** The carry sample of a kind held by `routes` routes: all of them up to 21, else a tenth and never fewer than 10. */
+export const carrySample = (routes: number): number => (routes <= 21 ? routes : Math.max(10, Math.ceil(routes * 0.1)));
+
+/** The share of the carried recordings re-recorded every run (paid down: all re-observed within about 20 runs). */
+export const PAYDOWN_SHARE = 0.05;
+
+const ranked = (items: readonly string[], seed: string) => {
+	const rank = (r: string) => createHash('sha256').update(`${seed}\0${r}`).digest('hex');
+	return [...items].sort((a, b) => (rank(a) < rank(b) ? -1 : 1));
+};
+
+export interface CarryCandidate {
+	readonly route: string;
+	readonly kind: string;
+	/** The version its recordings were made at, which their directories are keyed by. */
+	readonly from: string;
+}
+
+export interface Split {
+	/** Every kind held at its current version: reused (or carried earlier and still carried). */
+	readonly hits: string[];
+	/** A kind stale for code, page or loss: recorded again. */
+	readonly misses: string[];
+	/** Held but for kinds whose shared helpers alone changed: carried if their sample converts the same. */
+	readonly pending: string[];
+	readonly candidates: readonly CarryCandidate[];
+	/** Per kind, the routes of its stratified sample, re-recorded and converted both ways before anything is carried. */
+	readonly sample: Readonly<Record<string, readonly string[]>>;
+	/** Held recordings that are carried, not re-observed (`<route> <kind>`). */
+	readonly carried: readonly string[];
+}
+
+/**
+ * Each page's routes sorted: held (`hits`), recorded again (`misses`), or held but for kinds whose code changed only in shared
+ * helpers (`pending`, the kind's version changed and its core did not). A kind is carried only by a stratified sample: per kind,
+ * every candidate up to 21, else a tenth and never fewer than 10, seeded.
+ */
+export function splitRoutes(input: { readonly pages: ReadonlyMap<string, string>; readonly versions: Readonly<Record<string, string>>; readonly cores?: Readonly<Record<string, string>>; readonly visits: readonly Visit[]; readonly exists: (kind: string, dir: string) => boolean; readonly seed: string }): Split {
+	const last = new Map(input.visits.map((v) => [v.route, v]));
+	const hits: string[] = [];
+	const misses: string[] = [];
+	const pending: string[] = [];
+	const candidates: CarryCandidate[] = [];
+	const carried: string[] = [];
+	for (const [route, page] of input.pages) {
+		const visit = last.get(route);
+		const kinds = Object.keys(visit?.kinds ?? {});
+		if (page.startsWith('unreachable-') || visit?.page !== page || !kinds.length) {
+			misses.push(route);
+			continue;
+		}
+		let stale = false;
+		const mine: CarryCandidate[] = [];
+		const held: string[] = [];
+		for (const kind of kinds) {
+			const at = entriesOf(visit, kind).find((e) => e.version === input.versions[kind]);
+			if (at && at.dirs.every((d) => input.exists(kind, d))) {
+				if (at.carried) held.push(`${route} ${kind}`);
+				continue;
+			}
+			const core = input.cores?.[kind];
+			const same = core ? entriesOf(visit, kind).find((e) => e.core === core && e.dirs.every((d) => input.exists(kind, d))) : undefined;
+			if (same) mine.push({ route, kind, from: same.carried?.from ?? same.version });
+			else stale = true;
+		}
+		if (stale) misses.push(route);
+		else if (mine.length) (pending.push(route), candidates.push(...mine));
+		else (hits.push(route), carried.push(...held));
+	}
+	const sample: Record<string, string[]> = {};
+	for (const kind of [...new Set(candidates.map((c) => c.kind))].sort()) {
+		const routes = candidates.filter((c) => c.kind === kind).map((c) => c.route);
+		sample[kind] = ranked(routes, `${input.seed}\0${kind}`).slice(0, carrySample(routes.length)).sort();
+	}
+	return { hits, misses, pending, candidates, sample, carried };
+}
+
+/** The carried recordings this run pays down: a seeded 5 percent (at least one), recorded again and compared. */
+export const paydownPick = (carried: readonly string[], seed: string): string[] => (carried.length ? ranked(carried, `${seed}\0paydown`).slice(0, Math.max(1, Math.ceil(carried.length * PAYDOWN_SHARE))).sort() : []);
+
+/**
+ * After the carry sample: the kinds whose sample converted otherwise are stale on every route (their pending routes recorded
+ * again); the rest are carried on every pending route outside the sample. `differing`: routes of sample shards that converted
+ * otherwise. A pending route with a stale kind is recorded again whole.
+ */
+export function carryDecision(split: Pick<Split, 'pending' | 'candidates' | 'sample'>, differing: ReadonlySet<string>): { readonly denied: string[]; readonly carry: Record<string, Record<string, string>>; readonly record: string[] } {
+	const denied = new Set<string>();
+	for (const [kind, routes] of Object.entries(split.sample)) if (routes.some((r) => differing.has(r))) denied.add(kind);
+	const sampled = new Set(Object.values(split.sample).flat());
+	const record: string[] = [];
+	const carry: Record<string, Record<string, string>> = {};
+	for (const route of split.pending) {
+		const mine = split.candidates.filter((c) => c.route === route);
+		// Sampled routes were recorded again by the sample itself: their fresh recordings are taken as captures.
+		if (sampled.has(route)) continue;
+		if (mine.some((c) => denied.has(c.kind))) {
+			record.push(route);
+			continue;
+		}
+		carry[route] = Object.fromEntries(mine.map((c) => [c.kind, c.from]));
+	}
+	return { denied: [...denied].sort(), carry, record: record.sort() };
+}
+
+/** What changed in a kind's shared helpers, by name, from the hashes kept for the version carried from. */
+export function helpersChange(before: Readonly<Record<string, string>> | undefined, now: Readonly<Record<string, string>>): string {
+	if (!before) return 'shared helpers changed (the earlier helpers were not kept)';
+	const changed = [...new Set([...Object.keys(before), ...Object.keys(now)])].filter((id) => before[id] !== now[id]).sort();
+	return changed.length ? `shared helpers changed: ${changed.slice(0, 8).join(', ')}${changed.length > 8 ? ` and ${changed.length - 8} more` : ''}` : 'shared helpers changed';
+}
+
+/**
+ * A paid-down carried recording that converted otherwise discards every carried recording of its kind: each visit's carried
+ * entries of the kinds the differing routes carry are dropped, so the next run records them again. Returns how many went.
+ */
+export async function discardCarried(store: string, differing: readonly string[], visitFile: (route: string) => string): Promise<number> {
+	const dir = join(store, 'visits');
+	const read = async (name: string) => readFile(join(dir, name), 'utf8').then((x) => JSON.parse(x) as Visit, () => undefined);
+	const kinds = new Set<string>();
+	for (const route of differing) for (const [kind, e] of Object.entries((await read(visitFile(route)))?.kinds ?? {})) if (e.carried) kinds.add(kind);
+	let dropped = 0;
+	for (const name of await readdir(dir).catch(() => [] as string[])) {
+		const visit = await read(name);
+		if (!visit) continue;
+		const drop = Object.entries(visit.kinds).filter(([kind, e]) => kinds.has(kind) && e.carried).map(([kind]) => kind);
+		if (!drop.length) continue;
+		dropped += drop.length;
+		await writeFile(join(dir, name), JSON.stringify({ ...visit, kinds: Object.fromEntries(Object.entries(visit.kinds).filter(([kind]) => !drop.includes(kind))) }));
+	}
+	return dropped;
 }
 
 /** The reuse audit's share of the routes a run reuses whole: recorded again from nothing, each convert. */
@@ -436,12 +584,17 @@ async function main(): Promise<void> {
 		const keys = new Map<string, string>();
 		let keyed = false;
 		let versions: Record<string, string> = {};
+		let cores: Record<string, string> = {};
+		let helperHashes: Record<string, Record<string, string>> = {};
 		let readVisits: (store: string) => Promise<Visit[]> = async () => [];
 		try {
-			const recording = (await import('../src/convert/record-key.ts' as string)) as { fetchPageKey: (origin: string, route: string) => Promise<string>; recordingVersions: (app: string) => Promise<Record<string, { version: string; problems: readonly string[] }>>; readVisits: (store: string) => Promise<Visit[]> };
+			const recording = (await import('../src/convert/record-key.ts' as string)) as { fetchPageKey: (origin: string, route: string) => Promise<string>; recordingVersions: (app: string) => Promise<Record<string, { version: string; core?: string; helperHashes?: Record<string, string>; problems: readonly string[] }>>; readVisits: (store: string) => Promise<Visit[]> };
 			const found = await recording.recordingVersions(app);
 			for (const [kind, v] of Object.entries(found)) if (v.problems.length) console.error(`record-split: the ${kind} recordings are never read back: ${v.problems.join('; ')}`);
 			versions = Object.fromEntries(Object.entries(found).map(([kind, v]) => [kind, v.version]));
+			// A kind with problems is new every run: never carried.
+			cores = Object.fromEntries(Object.entries(found).flatMap(([kind, v]) => (v.core && !v.problems.length ? [[kind, v.core]] : [])));
+			helperHashes = Object.fromEntries(Object.entries(found).map(([kind, v]) => [kind, v.helperHashes ?? {}]));
 			readVisits = recording.readVisits;
 			const queue = [...routes];
 			await Promise.all(
@@ -459,7 +612,9 @@ async function main(): Promise<void> {
 		if (from) for (const v of await readVisits(from)) if (keys.has(v.route) && keys.get(v.route) !== v.page) (keys.set(v.route, v.page), taken++);
 		const ordered = new Map(routes.map((r) => [r, keys.get(r)!]));
 		const visits = await readVisits(store);
-		const { hits, misses } = await recordHits(ordered, store, versions, visits);
+		const seed = process.env.GITHUB_RUN_ID ?? 'local';
+		const split = splitRoutes({ pages: ordered, versions, cores, visits, exists: (kind, d) => existsSync(join(store, kind, d)), seed });
+		const { hits, misses } = split;
 		// Of the pages to record, why: a page never recorded or changed records every kind; otherwise the kinds whose code changed.
 		const last = new Map(visits.map((v) => [v.route, v]));
 		const why: Record<string, number> = {};
@@ -473,14 +628,27 @@ async function main(): Promise<void> {
 		for (const [i, shard] of shards.entries()) await writeFile(join(out, 'shards', `shard-${i + 1}.txt`), `${shard.join('\n')}\n`);
 		await writeFile(join(out, 'record-keys.json'), `${JSON.stringify(Object.fromEntries(ordered), null, 1)}\n`);
 		await writeFile(join(out, 'misses.txt'), misses.length ? `${misses.join('\n')}\n` : '');
-		// The reuse audit (CLAUDE.md, rule 1): a seeded share of the routes reused whole, recorded again from nothing and compared.
-		const audit = auditPick(hits, process.env.GITHUB_RUN_ID ?? 'local');
+		// The carry sample: per kind whose shared helpers alone changed, its stratified sample recorded again and converted both ways.
+		const helpersOf = async (kind: string, version: string) => readFile(join(store, 'helpers', helperFile(kind, version)), 'utf8').then((x) => JSON.parse(x) as Record<string, string>, () => undefined);
+		const labels: Record<string, string> = {};
+		for (const c of split.candidates) labels[`${c.kind}\0${c.from}`] ??= helpersChange(await helpersOf(c.kind, c.from), helperHashes[c.kind] ?? {});
+		const sampleRoutes = [...new Set(Object.values(split.sample).flat())].sort();
+		const carryShards = deal(sampleRoutes, Math.ceil(sampleRoutes.length / 3), await captureCosts(store));
+		await mkdir(join(out, 'carry'), { recursive: true });
+		for (const [i, shard] of carryShards.entries()) await writeFile(join(out, 'carry', `shard-${i + 1}.txt`), `${shard.join('\n')}\n`);
+		await writeFile(join(out, 'carry-plan.json'), JSON.stringify({ versions, pending: split.pending, candidates: split.candidates.map((c) => ({ ...c, helpers: labels[`${c.kind}\0${c.from}`] })), sample: split.sample, misses, shards: Number(n) }));
+		await writeFile(join(out, 'costs.json'), JSON.stringify(Object.fromEntries(await captureCosts(store))));
+		// The reuse audit (CLAUDE.md, rule 1): a seeded share of the routes reused whole, recorded again from nothing and compared;
+		// beside it, a seeded 5 percent of the recordings carried, not re-observed (paid down: all within about 20 runs).
+		const paydown = paydownPick(split.carried, seed);
+		await writeFile(join(out, 'paydown.txt'), paydown.length ? `${paydown.join('\n')}\n` : '');
+		const audit = [...new Set([...auditPick(hits, seed), ...paydown.map((p) => p.slice(0, p.lastIndexOf(' ')))])].sort();
 		await writeFile(join(out, 'audit.txt'), audit.length ? `${audit.join('\n')}\n` : '');
 		// About three routes a runner: the audit's wall time is about one route's.
 		const auditShards = deal(audit, Math.ceil(audit.length / 3), await captureCosts(store));
 		await mkdir(join(out, 'audit'), { recursive: true });
 		for (const [i, shard] of auditShards.entries()) await writeFile(join(out, 'audit', `shard-${i + 1}.txt`), `${shard.join('\n')}\n`);
-		console.log(JSON.stringify({ matrix: shards.map((_, i) => i + 1), audit: auditShards.map((_, i) => i + 1), pages: routes.length, hits: hits.length, misses: misses.length, stale: why, keyed, ...(from ? { recordedKeys: taken } : {}), keys: digest([...[...ordered].map(([r, k]) => [r, k] as const), ...Object.entries(versions).map(([kind, v]) => [`recorder ${kind}`, v] as const)]).slice(0, 32) }));
+		console.log(JSON.stringify({ matrix: shards.map((_, i) => i + 1), audit: auditShards.map((_, i) => i + 1), carry: carryShards.map((_, i) => i + 1), pages: routes.length, hits: hits.length, misses: misses.length, pending: split.pending.length, carried: split.carried.length, paydown: paydown.length, stale: why, keyed, ...(from ? { recordedKeys: taken } : {}), keys: digest([...[...ordered].map(([r, k]) => [r, k] as const), ...Object.entries(versions).map(([kind, v]) => [`recorder ${kind}`, v] as const)]).slice(0, 32) }));
 		return;
 	}
 	if (command === 'prune') {
@@ -513,6 +681,59 @@ async function main(): Promise<void> {
 		for (const [k, v] of Object.entries(values)) receipt[k] = /^\d+(\.\d+)?$/.test(v) ? Number(v) : v;
 		await mkdir(dirname(resolve(file)), { recursive: true });
 		await appendFile(file, `${JSON.stringify(receipt)}\n`);
+		return;
+	}
+	if (command === 'carry-for') {
+		const [inputs, list, out] = rest;
+		if (!inputs || !list || !out) throw new Error('usage: pipeline.ts carry-for <inputs dir> <routes.txt> <out carry.json>');
+		const plan = JSON.parse(await readFile(join(inputs, 'carry-plan.json'), 'utf8')) as { versions: Record<string, string>; candidates: (CarryCandidate & { helpers: string })[] };
+		const wanted = new Set((await readFile(list, 'utf8')).split('\n').map((s) => s.trim()).filter(Boolean));
+		const routes: Record<string, Record<string, { from: string; helpers: string }>> = {};
+		for (const c of plan.candidates) if (wanted.has(c.route)) (routes[c.route] ??= {})[c.kind] = { from: c.from, helpers: c.helpers };
+		await writeFile(out, JSON.stringify({ versions: plan.versions, routes }));
+		return;
+	}
+	if (command === 'carry-decide') {
+		const [inputs, verdicts, out] = rest;
+		if (!inputs || !verdicts || !out) throw new Error('usage: pipeline.ts carry-decide <inputs dir> <carry verdicts dir> <out dir>');
+		const plan = JSON.parse(await readFile(join(inputs, 'carry-plan.json'), 'utf8')) as { versions: Record<string, string>; pending: string[]; candidates: (CarryCandidate & { helpers: string })[]; sample: Record<string, string[]>; misses: string[]; shards: number };
+		// Each sample shard's verdict (carry-verdict-<n>.json); a shard that never reported carries nothing: its routes count as differing.
+		const differing = new Set<string>();
+		const found = existsSync(verdicts) ? (await treeFiles(verdicts)).filter((x) => /carry-verdict-\d+\.json$/.test(x)) : [];
+		for (const name of (await readdir(join(inputs, 'carry')).catch(() => [] as string[])).filter((x) => x.endsWith('.txt'))) {
+			const shard = name.slice('shard-'.length, -'.txt'.length);
+			const file = found.find((x) => x.endsWith(`carry-verdict-${shard}.json`));
+			const v = file ? (JSON.parse(await readFile(join(verdicts, file), 'utf8')) as { same: boolean }) : undefined;
+			if (!v?.same) for (const r of (await readFile(join(inputs, 'carry', name), 'utf8')).split('\n').filter(Boolean)) differing.add(r);
+		}
+		const sampled = [...new Set(Object.values(plan.sample).flat())];
+		const decision = carryDecision(plan, differing);
+		const label = new Map(plan.candidates.map((c) => [`${c.route}\0${c.kind}`, c.helpers]));
+		const routes = Object.fromEntries(Object.entries(decision.carry).map(([route, kinds]) => [route, Object.fromEntries(Object.entries(kinds).map(([kind, from]) => [kind, { from, helpers: label.get(`${route}\0${kind}`) ?? 'shared helpers changed' }]))]));
+		await mkdir(join(out, 'shards'), { recursive: true });
+		await writeFile(join(out, 'carry.json'), JSON.stringify({ versions: plan.versions, routes }));
+		const costs = new Map(Object.entries(JSON.parse(await readFile(join(inputs, 'costs.json'), 'utf8').catch(() => '{}')) as Record<string, number>));
+		const record = [...new Set([...plan.misses, ...decision.record])].sort();
+		const shards = deal(record, plan.shards, costs);
+		for (const [i, shard] of shards.entries()) await writeFile(join(out, 'shards', `shard-${i + 1}.txt`), `${shard.join('\n')}\n`);
+		const carriedCount = Object.values(routes).reduce((n, k) => n + Object.keys(k).length, 0);
+		console.log(JSON.stringify({ matrix: shards.map((_, i) => i + 1), record: record.length, carried: carriedCount, sampled: sampled.length, differing: [...differing].sort(), denied: decision.denied }));
+		return;
+	}
+	if (command === 'keep-helpers') {
+		const [store, app] = rest;
+		if (!store || !app) throw new Error('usage: pipeline.ts keep-helpers <store> <app>');
+		const recording = (await import('../src/convert/record-key.ts' as string)) as { recordingVersions: (app: string) => Promise<Record<string, { version: string; helperHashes?: Record<string, string> }>> };
+		await mkdir(join(store, 'helpers'), { recursive: true });
+		for (const [kind, v] of Object.entries(await recording.recordingVersions(app))) await writeFile(join(store, 'helpers', helperFile(kind, v.version)), JSON.stringify(v.helperHashes ?? {}));
+		return;
+	}
+	if (command === 'discard-carried') {
+		const [store, listFile] = rest;
+		if (!store || !listFile) throw new Error('usage: pipeline.ts discard-carried <store> <routes.txt>');
+		const recording = (await import('../src/convert/record-key.ts' as string)) as { visitFile: (route: string) => string };
+		const routes = (await readFile(listFile, 'utf8')).split('\n').map((s) => s.trim()).filter(Boolean);
+		console.log(`${await discardCarried(store, routes, recording.visitFile)} carried recordings discarded`);
 		return;
 	}
 	if (command === 'audit-compare') {

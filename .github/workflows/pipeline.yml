@@ -222,6 +222,7 @@ jobs:
     outputs:
       capture: ${{ steps.records.outputs.matrix }}
       audit: ${{ steps.records.outputs.audit }}
+      carry: ${{ steps.records.outputs.carry }}
       emit-key: ${{ steps.emit.outputs.key }}
       emit-base: ${{ steps.emit.outputs.base }}
       emit-run: ${{ steps.emit.outputs.run }}
@@ -323,9 +324,10 @@ jobs:
           echo "$result"
           echo "matrix=$(node -p 'JSON.stringify(JSON.parse(process.argv[1]).matrix)' "$result")" >> "$GITHUB_OUTPUT"
           echo "audit=$(node -p 'JSON.stringify(JSON.parse(process.argv[1]).audit ?? [])' "$result")" >> "$GITHUB_OUTPUT"
+          echo "carry=$(node -p 'JSON.stringify(JSON.parse(process.argv[1]).carry ?? [])' "$result")" >> "$GITHUB_OUTPUT"
           echo "keys=$(node -p 'JSON.parse(process.argv[1]).keys' "$result")" >> "$GITHUB_OUTPUT"
           cp "$APP"/.migrate/*.json "$out/state/"
-          node scripts/pipeline.ts receipt "$RUNNER_TEMP/receipts/prepare.jsonl" "capture" $(node -p 'const r=JSON.parse(process.argv[1]);`pages=${r.pages} kept=${r.hits} to-record=${r.misses} shards=${r.matrix.length} stale=${Object.entries(r.stale??{}).map(([k,n])=>`${k}:${n}`).join("/")||"none"}${r.keyed?"":" keyed=no(recordings-not-keyed-on-this-commit)"}`' "$result") keying-seconds=$(( $(date +%s) - t ))
+          node scripts/pipeline.ts receipt "$RUNNER_TEMP/receipts/prepare.jsonl" "capture" $(node -p 'const r=JSON.parse(process.argv[1]);`pages=${r.pages} kept=${r.hits} carried=${r.carried??0} to-record=${r.misses} carry-pending=${r.pending??0} carry-sample-shards=${(r.carry??[]).length} paid-down=${r.paydown??0} shards=${r.matrix.length} stale=${Object.entries(r.stale??{}).map(([k,n])=>`${k}:${n}`).join("/")||"none"}${r.keyed?"":" keyed=no(recordings-not-keyed-on-this-commit)"}`' "$result") keying-seconds=$(( $(date +%s) - t ))
       - name: Key the emit
         id: emit
         env:
@@ -357,9 +359,120 @@ jobs:
           path: ${{ runner.temp }}/receipts
           if-no-files-found: ignore
 
-  capture:
+  # Kinds whose shared helpers alone changed (the same core, record-key.ts): a stratified sample of each (pipeline.ts
+  # splitRoutes) is recorded again from nothing, then converted from those recordings and from the kept ones carried to the new
+  # version. A shard that converts the same lets its kinds be carried; one that differs makes them stale on every route.
+  carry-audit:
     needs: [prepare, original]
-    if: needs.prepare.outputs.emit-run == '' && needs.prepare.outputs.capture != '[]'
+    if: needs.prepare.outputs.emit-run == '' && needs.prepare.outputs.carry != '[]' && needs.prepare.outputs.carry != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    env:
+      MIGRATE_ORIGINAL_ID: ${{ needs.original.outputs.id }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.prepare.outputs.carry) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/download-artifact@v4
+        with:
+          name: pl-inputs
+          path: ${{ runner.temp }}/inputs
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.prepare.outputs.store-name }}
+          run-id: ${{ needs.prepare.outputs.store-run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/store-archive
+      - name: The original
+        uses: ./.github/actions/old-site
+        with:
+          site: ${{ env.SITE }}
+          step: restore
+          id: ${{ needs.original.outputs.id }}
+          token: ${{ github.token }}
+      - name: Serve the old site
+        run: bash "deploy/$SITE/ci-serve.sh" old
+      - name: Record the sample again and convert it both ways
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          routes="$RUNNER_TEMP/inputs/carry/shard-$SHARD.txt"
+          mkdir -p "$APP/.migrate/convert" "$RUNNER_TEMP/verdict" && cp "$RUNNER_TEMP"/inputs/state/*.json "$APP/.migrate/"
+          env CAPTURE_ONLY=1 CONCURRENCY=3 RECORD_KEYS="$RUNNER_TEMP/inputs/record-keys.json" ONLY="$routes" bash "$APP/scripts/convert.sh" > "$RUNNER_TEMP/carry.txt" 2>&1 || { tail -n 80 "$RUNNER_TEMP/carry.txt"; exit 1; }
+          # The fresh recordings are this run's captures of these routes, whatever the verdict.
+          mkdir -p "$RUNNER_TEMP/captured-out" && cp -R "$APP/.migrate/convert/." "$RUNNER_TEMP/captured-out/"
+          kept_app="$RUNNER_TEMP/kept-app"
+          mkdir -p "$kept_app" && (cd "$APP" && tar --exclude=./node_modules --exclude=./.migrate/convert -cf - .) | tar -xf - -C "$kept_app"
+          mkdir -p "$kept_app/.migrate/convert" && tar --zstd -xf "$RUNNER_TEMP/store-archive/store.tar.zst" -C "$kept_app/.migrate/convert"
+          node scripts/pipeline.ts carry-for "$RUNNER_TEMP/inputs" "$routes" "$kept_app/.migrate/convert/carry.json"
+          for side in "$APP" "$kept_app"; do
+            env LEDGER=off RECORD_KEYS="$RUNNER_TEMP/inputs/record-keys.json" ONLY="$routes" bash "$side/scripts/convert.sh" >> "$RUNNER_TEMP/carry.txt" 2>&1 || { tail -n 80 "$RUNNER_TEMP/carry.txt"; exit 1; }
+            mv "$side/.migrate" "$side.state"
+          done
+          same=true
+          node scripts/convert-diff.ts "$APP" "$kept_app" > "$RUNNER_TEMP/carry-emitted.txt" 2>&1 || same=false
+          node -e 'const fs=require("fs");const [file,list,same]=process.argv.slice(1);fs.writeFileSync(file,JSON.stringify({routes:fs.readFileSync(list,"utf8").split(/\r?\n/).filter(Boolean),same:same==="true"}))' "$RUNNER_TEMP/verdict/carry-verdict-$SHARD.json" "$routes" "$same"
+          { echo "#### Carry sample, shard $SHARD: $([ "$same" = true ] && echo 'converts the same' || echo 'converts OTHERWISE: its kinds are recorded again on every route')"; echo; echo '```'; cat "$RUNNER_TEMP/carry-emitted.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pl-captures-carry-${{ matrix.shard }}
+          path: ${{ runner.temp }}/captured-out
+          include-hidden-files: true
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pl-carry-verdict-${{ matrix.shard }}
+          path: ${{ runner.temp }}/verdict
+          if-no-files-found: ignore
+
+  # What is carried and what is recorded again, from the carry sample's verdicts; deals the capture shards.
+  carry-decide:
+    needs: [prepare, carry-audit]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.emit-run == '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      capture: ${{ steps.decide.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: pl-inputs
+          path: ${{ runner.temp }}/inputs
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pl-carry-verdict-*
+          path: ${{ runner.temp }}/verdicts
+      - id: decide
+        run: |
+          set -euo pipefail
+          result=$(node scripts/pipeline.ts carry-decide "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/verdicts" "$RUNNER_TEMP/carry")
+          echo "$result"
+          echo "matrix=$(node -p 'JSON.stringify(JSON.parse(process.argv[1]).matrix)' "$result")" >> "$GITHUB_OUTPUT"
+          node -p 'const r=JSON.parse(process.argv[1]);`#### Carry\n\ncarried ${r.carried} kind recordings, not re-observed; sample ${r.sampled} routes; kinds recorded again because their sample converted otherwise: ${r.denied.join(", ")||"none"}; routes to record ${r.record}`' "$result" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pl-carry
+          path: ${{ runner.temp }}/carry
+          retention-days: 7
+
+  capture:
+    needs: [prepare, carry-decide, original]
+    if: ${{ !cancelled() && needs.carry-decide.result == 'success' && needs.carry-decide.outputs.capture != '[]' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     env:
@@ -369,7 +482,7 @@ jobs:
       # Every shard at once: the capture's wall time is its slowest shard, not waves of ten.
       max-parallel: 24
       matrix:
-        shard: ${{ fromJSON(needs.prepare.outputs.capture) }}
+        shard: ${{ fromJSON(needs.carry-decide.outputs.capture) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -397,6 +510,10 @@ jobs:
           token: ${{ github.token }}
       - name: Serve the old site
         run: bash "deploy/$SITE/ci-serve.sh" old
+      - uses: actions/download-artifact@v4
+        with:
+          name: pl-carry
+          path: ${{ runner.temp }}/carry
       - name: Capture
         env:
           SHARD: ${{ matrix.shard }}
@@ -405,12 +522,15 @@ jobs:
           t=$(date +%s)
           mkdir -p "$APP/.migrate/convert" && cp "$RUNNER_TEMP"/inputs/state/*.json "$APP/.migrate/"
           if [ -f "$RUNNER_TEMP/store-archive/store.tar.zst" ]; then tar --zstd -xf "$RUNNER_TEMP/store-archive/store.tar.zst" -C "$APP/.migrate/convert"; fi
+          # What this run carries (carry-decide): read where it was made, not recorded again.
+          cp "$RUNNER_TEMP/carry/carry.json" "$APP/.migrate/convert/carry.json"
+          mkdir -p "$RUNNER_TEMP/inputs/shards" && cp "$RUNNER_TEMP"/carry/shards/*.txt "$RUNNER_TEMP/inputs/shards/"
           # Only what this shard writes is its capture: the store's files keep their packed times, older than this mark.
           touch "$RUNNER_TEMP/capture-start"
           status=0
           env CAPTURE_ONLY=1 CONCURRENCY=3 RECORD_KEYS="$RUNNER_TEMP/inputs/record-keys.json" ONLY="$RUNNER_TEMP/inputs/shards/shard-$SHARD.txt" bash "$APP/scripts/convert.sh" > "$RUNNER_TEMP/capture.txt" 2>&1 || status=$?
           mkdir -p "$RUNNER_TEMP/captured-out"
-          (cd "$APP/.migrate/convert" && find . -type f -newer "$RUNNER_TEMP/capture-start" ! -name report.json -print0 | tar --null -T - -cf - | tar -xf - -C "$RUNNER_TEMP/captured-out")
+          (cd "$APP/.migrate/convert" && find . -type f -newer "$RUNNER_TEMP/capture-start" ! -name report.json ! -name carry.json -print0 | tar --null -T - -cf - | tar -xf - -C "$RUNNER_TEMP/captured-out")
           # A recording that found nothing is an empty folder, which an artifact drops: listed, so a run taking these captures makes it again.
           (cd "$APP/.migrate/convert" && find . -mindepth 1 -type d -empty -newer "$RUNNER_TEMP/capture-start" -print0) > "$RUNNER_TEMP/captured-out/empty-dirs-$SHARD"
           # The store's format, older than the mark when the store came in it: without it a later --captures-from reads none of these visits.
@@ -499,8 +619,27 @@ jobs:
           cat "$RUNNER_TEMP/audit.txt"
           { echo "#### Reuse audit, shard $SHARD"; echo; echo '```'; cat "$RUNNER_TEMP/audit.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           node scripts/pipeline.ts receipt "$RUNNER_TEMP/receipts/audit-$SHARD.jsonl" "reuse audit" shard="$SHARD" routes=$(grep -c . "$RUNNER_TEMP/inputs/audit/shard-$SHARD.txt") emitted=$([ "$status" -eq 0 ] && echo same || echo different) seconds=$(( $(date +%s) - t ))
+          # The routes that converted otherwise: emit discards every carried recording of the kinds they carry.
+          mkdir -p "$RUNNER_TEMP/audit-verdict"
+          if [ "$status" -ne 0 ]; then cp "$RUNNER_TEMP/inputs/audit/shard-$SHARD.txt" "$RUNNER_TEMP/audit-verdict/differing-$SHARD.txt"; fi
+          # The routes recorded again from nothing are this run's captures of them (a paid-down carried recording is re-observed).
+          mkdir -p "$RUNNER_TEMP/captured-out" && cp -R "$APP.state/convert/." "$RUNNER_TEMP/captured-out/"
           [ "$status" -eq 0 ] || echo "::error::The reuse audit: the routes recorded again from nothing emit otherwise than from their kept recordings (CLAUDE.md, rule 1); the key misses something they depend on. See audit.txt."
           exit "$status"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pl-captures-audit-${{ matrix.shard }}
+          path: ${{ runner.temp }}/captured-out
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pl-audit-verdict-${{ matrix.shard }}
+          path: ${{ runner.temp }}/audit-verdict
+          if-no-files-found: ignore
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -512,7 +651,7 @@ jobs:
           if-no-files-found: ignore
 
   emit:
-    needs: [prepare, capture, original]
+    needs: [prepare, carry-decide, capture, capture-audit, original]
     if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
@@ -592,12 +731,23 @@ jobs:
           run-id: ${{ steps.kept.outputs.store-run }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/store-archive
-      - if: needs.prepare.outputs.emit-run == '' && needs.prepare.outputs.capture != '[]'
+      - if: needs.prepare.outputs.emit-run == ''
         uses: actions/download-artifact@v4
         with:
           pattern: pl-captures-*
           merge-multiple: true
           path: ${{ runner.temp }}/captured
+      - if: needs.prepare.outputs.emit-run == ''
+        uses: actions/download-artifact@v4
+        with:
+          name: pl-carry
+          path: ${{ runner.temp }}/carry
+      - if: needs.prepare.outputs.emit-run == ''
+        uses: actions/download-artifact@v4
+        with:
+          pattern: pl-audit-verdict-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/audit-verdict
       - if: (needs.prepare.outputs.emit-run == '' || env.VERIFY == 'true') && inputs.captures-from != ''
         uses: actions/download-artifact@v4
         with:
@@ -627,6 +777,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/store-before"
           if [ -f "$RUNNER_TEMP/store-archive/store.tar.zst" ] && [ "$FRESH" != true ]; then tar --zstd -xf "$RUNNER_TEMP/store-archive/store.tar.zst" -C "$store"; tar --zstd -xf "$RUNNER_TEMP/store-archive/store.tar.zst" -C "$RUNNER_TEMP/store-before"; fi
           bash scripts/pipeline-artifact.sh take "$RUNNER_TEMP/captured" "$store"
+          # What this run carries (carry-decide): read where it was made, not recorded again.
+          if [ -f "$RUNNER_TEMP/carry/carry.json" ]; then cp "$RUNNER_TEMP/carry/carry.json" "$store/carry.json"; fi
           cp "$RUNNER_TEMP"/inputs/state/*.json "$APP/.migrate/"
           only=""
           [ -z "$ROUTES" ] || only="$RUNNER_TEMP/inputs/all/shard-1.txt"
@@ -657,6 +809,11 @@ jobs:
         if: needs.prepare.outputs.emit-run == ''
         run: |
           set -euo pipefail
+          # A paid-down carried recording that converted otherwise: every carried recording of its kinds goes, recorded again next run.
+          if ls "$RUNNER_TEMP"/audit-verdict/differing-*.txt > /dev/null 2>&1; then cat "$RUNNER_TEMP"/audit-verdict/differing-*.txt > "$RUNNER_TEMP/differing.txt"; node scripts/pipeline.ts discard-carried "$APP/.migrate/convert" "$RUNNER_TEMP/differing.txt"; fi
+          rm -f "$APP/.migrate/convert/carry.json"
+          # Each kind version's shared-helper hashes: what names the change when a later run carries from it.
+          node scripts/pipeline.ts keep-helpers "$APP/.migrate/convert" "$APP"
           pruned=$(node scripts/pipeline.ts prune "$APP/.migrate/convert" "$RUNNER_TEMP/inputs/record-keys.json" "$APP")
           mkdir -p "$RUNNER_TEMP/store-out"
           tar --zstd -cf "$RUNNER_TEMP/store-out/store.tar.zst" --exclude=./report.json -C "$APP/.migrate/convert" .
@@ -1007,7 +1164,7 @@ jobs:
           if-no-files-found: ignore
 
   report:
-    needs: [prepare, capture, capture-audit, emit, build, check-select, check, deploy]
+    needs: [prepare, carry-audit, carry-decide, capture, capture-audit, emit, build, check-select, check, deploy]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
