@@ -1,5 +1,5 @@
 // Secret keys a page generates, seeded for convert's captures: what convert writes from a capture is the same on every run.
-import type { Browser, BrowserContext } from 'playwright';
+import { chromium as playwrightChromium, type Browser, type BrowserContext } from 'playwright';
 import { freezePage } from '../check/freeze.ts';
 
 /**
@@ -58,3 +58,8 @@ export function withSeededKeys(browser: Browser): Browser {
 	};
 	return browser;
 }
+
+/** Playwright's Chromium, whose launched browsers seed the secret keys their frozen pages generate: the browser convert captures with. */
+export const chromium = {
+	launch: async (...args: Parameters<typeof playwrightChromium.launch>): Promise<Browser> => withSeededKeys(await playwrightChromium.launch(...args)),
+};

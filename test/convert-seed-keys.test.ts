@@ -4,12 +4,13 @@ import { chromium, type Browser } from 'playwright';
 import { defaultEnv, openPage, type SideEnv } from '../src/check/browser.ts';
 import { DEFAULT_FREEZE } from '../src/check/freeze.ts';
 import { VIEWPORTS } from '../src/check/types.ts';
-import { withSeededKeys } from '../src/convert/seed-keys.ts';
+import { chromium as convertChromium } from '../src/convert/seed-keys.ts';
 
 let seeded: Browser;
 let plain: Browser;
 before(async () => {
-	seeded = withSeededKeys(await chromium.launch());
+	// The browser convert launches (src/convert/index.ts imports its chromium from seed-keys.ts).
+	seeded = await convertChromium.launch();
 	plain = await chromium.launch();
 });
 after(async () => {
