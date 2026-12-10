@@ -18,7 +18,7 @@ import { insideOf, markLoaded } from './inside.ts';
 import { movedSteps, pointerValues, rightClicks, type MovedRightClick, type PointerValue } from './pointer-values.ts';
 import { documentWords, newWords } from './reached-words.ts';
 import { writeRecording } from './recording-file.ts';
-import { scriptsStill, trackSettling } from './settle.ts';
+import { scriptsStill, settle, trackSettling } from './settle.ts';
 import type { InsideAt, StateOwner } from './reveal.ts';
 import { dependentMarkup, dependentsOf, keepLoaded, loadedSigs, snapshot, type Dependent, type DependentState } from './toggles.ts';
 
@@ -472,6 +472,8 @@ const storageOf = (page: Page) => page.evaluate(() => Object.fromEntries(Object.
 
 /** At most how long a reload is waited on to be still before it is judged. */
 const RESTORE_CAP_MS = 5000;
+/** At most this long a declared state's capture waits for what its steps started: a timeout of up to a second counts as pending, as the freeze counts it. */
+const STEPS_SETTLE_MS = 1000;
 
 /**
  * The page loaded again and judged once its scripts are still (at most RESTORE_CAP_MS): a page restores what it keeps at its own
@@ -733,6 +735,8 @@ async function captureState(browser: Browser, origin: string, route: string, sta
 	const viewport = viewportOf(state);
 	const { context, page, log } = await openPage(browser, captureEnv(origin), viewport);
 	try {
+		// What the page has left to run, tracked from its load: the capture waits for what the steps started.
+		await trackSettling(context);
 		await loadWithout(context, state);
 		await loadPage(page, new URL(route, origin).href);
 		await page.waitForTimeout(300);
@@ -776,6 +780,9 @@ async function captureState(browser: Browser, origin: string, route: string, sta
 			step = i;
 		});
 		await page.waitForTimeout(150);
+		// A debounce the last step started (a panel that reads a size 500 ms after it opens) has run before the capture, on a
+		// fast machine as on a slow one: otherwise which value is captured depends on how long the steps took.
+		await settle(page, STEPS_SETTLE_MS);
 		socketsUpTo();
 		context.off('request', onRequest);
 		const now = await snapshot(page);
