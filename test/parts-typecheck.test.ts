@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { PART_DEPENDENCIES, writeParts } from '../src/convert/parts.ts';
+import { PART_DEPENDENCIES, PARTS_DIR, writeParts } from '../src/convert/parts.ts';
+import { moduleEdges } from '../src/code-closure.ts';
 
 // `pnpm typecheck` checks parts/ against the packages convert adds to an app and stand-ins for the modules it generates.
 const root = new URL('../', import.meta.url);
@@ -39,10 +40,13 @@ test('each port written alone carries every parts module it imports, so a page u
 			await writeFile(join(app, 'package.json'), '{}');
 			const { files } = await writeParts(app, new Set([port.module]));
 			for (const file of files) {
-				const source = await readFile(join(app, 'lib', 'parts', file), 'utf8');
-				for (const m of source.matchAll(/^\s*(?:import|export)\b[^'"]*?from\s+'(\.{1,2}\/[^']+\.ts)'/gm)) {
-					const target = join(dirname(join(app, 'lib', 'parts', file)), m[1]!);
-					if (!existsSync(target) && !target.endsWith('/choices.ts')) missing.push(`${port.module}: ${file} imports ${m[1]}`);
+				// Every import the parser finds, import() on use too (a drawer's swipe), as the build follows them.
+				for (const { spec, read } of (await moduleEdges(join(app, 'lib', 'parts', file))).edges) {
+					if (read || !/^\.{1,2}\/.*\.ts$/.test(spec)) continue;
+					const target = join(dirname(join(app, 'lib', 'parts', file)), spec);
+					// A module convert generates beside the parts (choices.ts, a form registry) is not one of parts/.
+					const inParts = existsSync(join(dirname(join(PARTS_DIR, file)), spec));
+					if (!existsSync(target) && inParts) missing.push(`${port.module}: ${file} imports ${spec}`);
 				}
 			}
 		} finally {
