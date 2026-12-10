@@ -8,6 +8,7 @@
 //   audit-compare <fresh store> <kept store> <record-keys.json> <routes.txt>
 //                                       the reuse audit: routes recorded again into an empty store against what the kept store
 //                                       holds for them; exit 1 naming each recording that differs
+//   store-gather <store> <name> [<from run> [<own run>]]  every saved store <name> its lineage does not hold, merged in
 //   merge-store <store> <other>         another run's store saved since this one started, merged in: neither run's captures are lost
 //   carry-for <inputs> <routes.txt> <out>  the carry plan of a sample's routes, for converting them from the kept recordings
 //   carry-decide <inputs> <verdicts> <out> what is carried and what recorded again, from the carry sample's verdicts; the shards
@@ -19,10 +20,13 @@
 //   reuse-audit <dir>                   every reuse account under <dir>: the totals, and exit 1 when any holds a defect
 //   receipt <file> <stage> k=v...       appends a stage's receipt (seconds, cache hit, counts)
 //   report <receipts dir> <jobs.json>   the run's table: per stage wall time and cache hits, and end to end
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { createWriteStream, existsSync } from 'node:fs';
 import { appendFile, copyFile, cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
+import { pipeline as streamTo } from 'node:stream/promises';
 import { packByCost } from './probe/pack.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -414,6 +418,63 @@ export async function mergeStore(into: string, other: string): Promise<{ readonl
 	return { dirs, visits };
 }
 
+/** The file at a store's root naming every run whose saved store it holds (gatherStores). */
+export const LINEAGE = 'lineage.json';
+
+/**
+ * Which saved stores a store holds: every run in `runs`, and, for a store saved before lineages were kept, every store saved
+ * no later than `cutoff` (until then each run merged the newest store, so that is all it can claim).
+ */
+export interface Lineage {
+	readonly runs: readonly string[];
+	readonly cutoff?: string;
+}
+
+/** A store a run saved: its run, when it was saved (ISO time) and its artifact. */
+export interface SavedStore {
+	readonly run: string;
+	readonly created: string;
+	readonly artifact: string;
+}
+
+const covers = (lineage: Lineage, s: SavedStore): boolean => lineage.runs.includes(s.run) || (lineage.cutoff !== undefined && s.created <= lineage.cutoff);
+
+/** The lineage a store holds: its file, or, for a store saved before lineages were kept, every store up to `from`, the one it was read from. */
+export async function readLineage(store: string, from?: SavedStore): Promise<Lineage> {
+	const kept = await readFile(join(store, LINEAGE), 'utf8').then((t) => JSON.parse(t) as Lineage, () => undefined);
+	if (kept) return kept;
+	return from ? { runs: [from.run], cutoff: from.created } : { runs: [] };
+}
+
+/**
+ * Every saved store's recordings, merged into `store`, so no run's captures are ever lost. Saved stores are never overwritten
+ * (each run saves its own), and each names in its lineage every store it merged. So two runs that save at once, neither
+ * seeing the other, both stay saved and uncovered, and the next run to gather merges both. Newest first: a store merged
+ * covers what it merged, so the rest is usually nothing. `from` is the store `store` was read from; `own` is this run,
+ * written into the lineage when this run saves. Returns the runs merged and the lineage written.
+ */
+export async function gatherStores(store: string, saved: readonly SavedStore[], fetch: (s: SavedStore) => Promise<string>, opts: { readonly from?: SavedStore; readonly own?: string } = {}): Promise<{ readonly merged: string[]; readonly lineage: Lineage }> {
+	let lineage = await readLineage(store, opts.from);
+	const merged: string[] = [];
+	for (;;) {
+		const next = [...saved].filter((s) => s.run !== opts.own && !covers(lineage, s)).sort((a, b) => (a.created < b.created ? 1 : a.created > b.created ? -1 : 0))[0];
+		if (!next) break;
+		const dir = await fetch(next);
+		await mkdir(store, { recursive: true });
+		await mergeStore(store, dir);
+		const theirs = await readLineage(dir, next);
+		const cutoffs = [lineage.cutoff, theirs.cutoff].filter((c): c is string => c !== undefined).sort();
+		lineage = { runs: [...new Set([...lineage.runs, ...theirs.runs, next.run])].sort(), ...(cutoffs.length ? { cutoff: cutoffs[cutoffs.length - 1] } : {}) };
+		merged.push(next.run);
+	}
+	if (opts.own) lineage = { ...lineage, runs: [...new Set([...lineage.runs, opts.own])].sort() };
+	if (merged.length || opts.own) {
+		await mkdir(store, { recursive: true });
+		await writeFile(join(store, LINEAGE), JSON.stringify(lineage));
+	}
+	return { merged, lineage };
+}
+
 /** The reuse audit's share of the routes a run reuses whole: recorded again from nothing, each convert. */
 export const AUDIT_SHARE = 0.05;
 
@@ -604,6 +665,23 @@ export async function stageKey(stage: Stage, o: { readonly site: string; readonl
 	return digest(parts);
 }
 
+/** Runs `cmd` and resolves with what it printed, or, with `to`, once all it printed is written to that file. */
+async function run(cmd: string, argv: readonly string[], to?: string): Promise<string> {
+	const child = spawn(cmd, argv, { stdio: ['ignore', 'pipe', 'pipe'] });
+	let out = '';
+	let err = '';
+	const written = to ? streamTo(child.stdout, createWriteStream(to)) : undefined;
+	if (!to) child.stdout.on('data', (d) => (out += d));
+	child.stderr.on('data', (d) => (err += d));
+	const code = await new Promise<number | null>((done, fail) => {
+		child.on('error', fail);
+		child.on('close', done);
+	});
+	await written;
+	if (code !== 0) throw new Error(`${cmd} ${argv.join(' ')}: exit ${code}: ${err.trim().slice(0, 400)}`);
+	return out;
+}
+
 function args(list: readonly string[]): { readonly positional: string[]; readonly values: Record<string, string> } {
 	const positional: string[] = [];
 	const values: Record<string, string> = {};
@@ -736,6 +814,31 @@ async function main(): Promise<void> {
 		const [into, other] = rest;
 		if (!into || !other) throw new Error('usage: pipeline.ts merge-store <store> <other store>');
 		console.log(JSON.stringify(await mergeStore(into, other)));
+		return;
+	}
+	if (command === 'store-gather') {
+		const [store, name, from, own] = rest;
+		if (!store || !name) throw new Error('usage: pipeline.ts store-gather <store> <artifact name> [<run read from> [<own run>]]');
+		const repo = process.env.GITHUB_REPOSITORY;
+		if (!repo) throw new Error('store-gather needs GITHUB_REPOSITORY (and GH_TOKEN)');
+		const listed = await run('gh', ['api', '--paginate', `repos/${repo}/actions/artifacts?name=${encodeURIComponent(name)}&per_page=100`, '--jq', '.artifacts[] | select(.expired | not) | [(.workflow_run.id | tostring), .created_at, (.id | tostring)] | @tsv']);
+		const saved: SavedStore[] = listed.split('\n').filter(Boolean).map((line) => {
+			const [r, created, artifact] = line.split('\t');
+			return { run: r!, created: created!, artifact: artifact! };
+		});
+		const work = resolve(process.env.RUNNER_TEMP ?? tmpdir(), 'gathered-stores');
+		const fetch = async (s: SavedStore): Promise<string> => {
+			const dir = join(work, s.artifact);
+			await mkdir(join(dir, 'store'), { recursive: true });
+			await run('gh', ['api', `repos/${repo}/actions/artifacts/${s.artifact}/zip`], join(dir, 'store.zip'));
+			await run('unzip', ['-q', '-o', join(dir, 'store.zip'), '-d', join(dir, 'archive')]);
+			await run('tar', ['--zstd', '-xf', join(dir, 'archive', 'store.tar.zst'), '-C', join(dir, 'store')]);
+			return join(dir, 'store');
+		};
+		const read = from ? (saved.find((s) => s.run === from) ?? { run: from, created: '', artifact: '' }) : undefined;
+		const out = await gatherStores(store, saved, fetch, { ...(read ? { from: read } : {}), ...(own ? { own } : {}) });
+		await rm(work, { recursive: true, force: true });
+		console.log(JSON.stringify({ merged: out.merged, saved: saved.length, covered: out.lineage.runs.length }));
 		return;
 	}
 	if (command === 'carry-for') {
