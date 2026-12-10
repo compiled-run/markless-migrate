@@ -73,6 +73,7 @@ import { measuredOnce, type RunStageReuseOptions } from './run-stage-reuse.ts';
 import { keepJourneys, replayReusing, type JourneyReuse } from './journey-reuse.ts';
 import { routeDir } from './ship-key.ts';
 import { fetchAnswer, reusing, routeBase, RouteStageStore, type StageReuseOptions, type StageTally } from './stage-reuse.ts';
+import { writeTally } from './stage-tally.ts';
 import { deadlineResult, destructiveCoverage, drawingOnly, loadTimeout, partialResult, probesOnly, roleCheck, stopped, unreachableAlike, unreachableTried, type Deadline, type JourneysRow, type RouteContext, type RouteStages } from './route-judge.ts';
 import { selfUrlFailures } from './self-urls.ts';
 import { CHECK_AFTER_ANSWER_MS, CHECK_RUN_TIMEOUT_MS, measureRoutesNetwork } from './slow-network.ts';
@@ -827,6 +828,8 @@ async function liveRouteCheck(browser: Browser, given: Run, route: string, role:
 		const kept = await store.commit(result, answered);
 		const journeys = journeyReuse && kept ? await keepJourneys(journeyReuse) : 0;
 		stageTallies.set(result, store.tally);
+		const tallies = options.stageReuse?.tallies;
+		if (tallies) await writeTally(tallies, route, role, store.tally, await store.usable());
 		const controls = journeyReuse && journeyReuse.tally.taken + journeyReuse.tally.replayed ? `; journeys on the new page: ${journeyReuse.tally.taken} taken back, ${journeyReuse.tally.replayed} replayed` : '';
 		process.stderr.write(`${stageLine(route, store.tally)}${controls}${kept ? `; kept ${kept} row${kept === 1 ? '' : 's'}${journeys ? ` and ${journeys} journey${journeys === 1 ? '' : 's'}` : ''}` : ''}\n`);
 	}
