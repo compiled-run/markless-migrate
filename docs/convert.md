@@ -235,6 +235,11 @@ of a large element shows alike on both loads: an id the page makes anew on every
 starts disabled, does not hide that a note it holds was removed for good. Only a state reached from the page as loaded is
 judged (no `after`, no `open`, nothing added at the end of the body, no `variants`).
 
+A declared state is captured once what its steps started has run: after the last step the capture waits (at most 1 s, the
+longest timeout the freeze counts as pending) until no timeout due within that time, animation frame or request the steps
+made is left and the page has been still for a moment. A panel that fills in a value through a debounce (a size read 500 ms
+after it opens) is captured with that value, on a fast machine as on a slow one.
+
 Every reload judged here is judged once the page's scripts are still (at most 5 s): a page restores what it keeps at its own
 pace (a saved scene read once its fonts are in, a timer), and one read sooner looks like a first visit. A load with only
 some keys (or none) leaves the page first, for an empty document served at the page's own address, and sets the storage
