@@ -26,6 +26,11 @@ export const withDrawnSeed = (freeze: FreezeOptions | false): FreezeOptions | fa
 
 /** Init script, run in every document before its own scripts: must stay self-contained. */
 export function freezePage({ time, seed, clock = 'still' }: { time: number; seed: number; clock?: 'still' | 'ticking' }): void {
+	// A frame's first about:blank document keeps its window when the frame then loads a page of the same origin (a lazy
+	// iframe), and WebKit runs the init scripts again in it: that window is frozen already. Freezing it twice wrapped the
+	// clock and timers in themselves, and redefining the read-only globals below threw, which the check read as the page's
+	// own console error.
+	if ('__markless_migrate_pending_timers__' in globalThis) return;
 	const RealDate = Date;
 	const realNow = performance.now.bind(performance);
 	// The still clock only moves when a timer fires, to the time it was due, so the same program sees the same times.
