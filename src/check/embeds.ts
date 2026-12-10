@@ -118,6 +118,8 @@ const DRAWING = 'data-markless-migrate-drawing';
  * 50 ms slices of time it was drawn in, so a canvas an animation draws (a Rive hero) can be told from one drawn once.
  */
 export function trackCanvasDraws(): void {
+	// A window kept for a frame's next document runs this again (see freezePage): its drawing methods are wrapped already.
+	if ('__markless_migrate_animated_canvases__' in globalThis) return;
 	const slices = new WeakMap<object, Set<number>>();
 	const drawn: WeakRef<HTMLCanvasElement>[] = [];
 	const note = (canvas: unknown) => {

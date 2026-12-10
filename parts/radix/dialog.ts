@@ -1,7 +1,10 @@
 import { installDialog } from './dialog-engine.ts';
-import { installVaulDrag } from './vaul-drag.ts';
 import { announceOpen, followOpen, followsOpen } from '../open-state.ts';
 import { layersFor, closestTrigger, layerKey, layerSlot } from '../reveal.ts';
+
+// vaul's drag runs only on an open drawer: imported when one opens, so a page's load neither runs nor compiles it.
+let dragModule: Promise<typeof import('./vaul-drag.ts')> | undefined;
+const vaulDrag = () => (dragModule ??= import('./vaul-drag.ts'));
 
 // Radix Dialog and AlertDialog, delegated: the trigger's aria-controls names the content captured from the old page. The
 // content (and overlay) are mounted from their templates, then dialog-engine.ts (the shared port's engine, which does
@@ -40,8 +43,15 @@ const drags = new Map<string, () => void>();
 function startDrag(key: string, d: Open): void {
 	if (!d.content.hasAttribute('data-vaul-drawer') || drags.has(key)) return;
 	for (const el of [d.content, d.overlay]) for (const k of ['transform', 'transition', 'opacity']) el?.style.removeProperty(k);
-	const stop = installVaulDrag(d.content, d.overlay, () => close(key));
-	drags.set(key, () => stop(false));
+	let stop = (_clear?: boolean) => {};
+	let closed = false;
+	drags.set(key, () => {
+		closed = true;
+		stop(false);
+	});
+	void vaulDrag().then(({ installVaulDrag }) => {
+		if (!closed) stop = installVaulDrag(d.content, d.overlay, () => close(key));
+	});
 }
 function stopDrag(key: string): void {
 	drags.get(key)?.();

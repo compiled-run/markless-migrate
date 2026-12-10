@@ -111,7 +111,12 @@ export interface ImagePlan {
 	preloadsDropped: number;
 	/** Images one first screen shows and another viewport does not draw: lazy, preloaded only where they show. */
 	someScreens: number;
+	/** Images fetched at high priority, with their head preloads: the largest a first screen draws (its likely largest paint). */
+	high: number;
 }
+
+/** The least share of a first screen the largest image there covers for it to be fetched ahead of the page's scripts. */
+export const HIGH_PRIORITY_SHARE = 0.25;
 
 const MEASURED = [390, 767, 768, 1279, 1280, 1920];
 
@@ -164,7 +169,9 @@ export function pairImages(doc: Document, facts: Readonly<Record<string, ImageFa
  * and the `sizes` its measured boxes call for, and its head preload follows.
  */
 export function planImages(doc: Document, paired: ReadonlyMap<Element, readonly View[]>, optimizer: Optimizer | undefined, dropped: Dropped): ImagePlan {
-	const plan: ImagePlan = { lazy: 0, eager: 0, responsive: 0, preloadsDropped: 0, someScreens: 0 };
+	const plan: ImagePlan = { lazy: 0, eager: 0, responsive: 0, preloadsDropped: 0, someScreens: 0, high: 0 };
+	const high = largestFirstScreenImages(paired);
+	const highSets = new Set<string>();
 	const media = new Map<string, string>();
 	const lazySets = new Set<string>();
 	const shownSets = new Set<string>();
@@ -176,6 +183,13 @@ export function planImages(doc: Document, paired: ReadonlyMap<Element, readonly 
 		const srcset = attr(el, 'srcset');
 		const loading = attr(el, 'loading');
 		if (firstScreen) shownSets.add(srcset ?? attr(el, 'src') ?? '');
+		// The browser fetches every image at low priority until layout, beside the page's module scripts: the one likely to be
+		// the largest paint is asked for first.
+		if (high.has(el) && attr(el, 'fetchpriority') === undefined) {
+			setAttr(el, 'fetchpriority', 'high');
+			highSets.add(srcset ?? attr(el, 'src') ?? '');
+			plan.high++;
+		}
 		const at: Record<string, number> = { ...fact.widths };
 		for (const { fact: v, viewport } of views) at[String(viewport.width)] = v.shown ? v.width : 0;
 		const only = firstScreen && views.some(({ fact: v }) => !v.shown) ? drawnMedia(at) : undefined;
@@ -229,6 +243,7 @@ export function planImages(doc: Document, paired: ReadonlyMap<Element, readonly 
 			dropped.set('<link rel=preload as=image>: an image no first screen shows, now lazy', (dropped.get('<link rel=preload as=image>: an image no first screen shows, now lazy') ?? 0) + 1);
 			continue;
 		}
+		if (highSets.has(of) && attr(link, 'fetchpriority') === undefined) setAttr(link, 'fetchpriority', 'high');
 		const where = media.get(of);
 		if (where && !attr(link, 'media')) setAttr(link, 'media', where);
 		const to = rewritten.get(of);
@@ -238,6 +253,19 @@ export function planImages(doc: Document, paired: ReadonlyMap<Element, readonly 
 		}
 	}
 	return plan;
+}
+
+/** Per captured viewport, the image its first screen draws largest, when that covers HIGH_PRIORITY_SHARE of the screen or more. */
+function largestFirstScreenImages(paired: ReadonlyMap<Element, readonly View[]>): Set<Element> {
+	const best = new Map<string, { el: Element; area: number }>();
+	for (const [el, views] of paired)
+		for (const { fact, viewport } of views) {
+			if (!fact.shown) continue;
+			const area = Math.max(0, Math.min(fact.bottom, viewport.height) - Math.max(fact.top, 0)) * Math.min(fact.width, viewport.width);
+			const at = `${viewport.width}x${viewport.height}`;
+			if (area >= HIGH_PRIORITY_SHARE * viewport.width * viewport.height && area > (best.get(at)?.area ?? 0)) best.set(at, { el, area });
+		}
+	return new Set([...best.values()].map((b) => b.el));
 }
 
 function insideTemplate(el: Element): boolean {

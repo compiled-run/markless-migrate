@@ -1,9 +1,12 @@
 import { markOthers } from './mark-others.ts';
 import { acquireScrollLock, closePopup, releaseLoadedLock, isOpen, openPopup, popupOf, setTrigger, top, type Popup } from './popup.ts';
-import { installDrawerSwipe } from './drawer-swipe.ts';
 import { enter, exit } from './transition.ts';
 import { announceOpen, followOpen, followsOpen } from '../open-state.ts';
 import { closestTrigger, layerKey, layersFor } from '../reveal.ts';
+
+// The swipe runs only on an open drawer: imported when one opens, so a page's load neither runs nor compiles it.
+let swipeModule: Promise<typeof import('./drawer-swipe.ts')> | undefined;
+const drawerSwipe = () => (swipeModule ??= import('./drawer-swipe.ts'));
 
 // Base UI Dialog, AlertDialog and Drawer: a press on the trigger opens the popup with its backdrop, focus moves to the
 // first tabbable element inside (a drawer's popup itself); a modal one keeps Tab inside, hides the page behind from
@@ -99,7 +102,14 @@ function open(trigger: HTMLElement, { shown, rendered, key = trigger.id || layer
 	const timer = setTimeout(() => document.addEventListener('pointerdown', onPress, true), 0);
 	// A drawer's popup (data-swipe-direction) is swiped away from its Drawer.Viewport, the portal's child holding it.
 	const viewport = [...p.portal.children].find((el): el is HTMLElement => el instanceof HTMLElement && el.contains(p.popup)) ?? p.popup;
-	const unswipe = p.popup.hasAttribute('data-swipe-direction') ? installDrawerSwipe(p.popup, viewport, overlay, () => close(p)) : () => {};
+	let unswipe = () => {};
+	if (p.popup.hasAttribute('data-swipe-direction')) {
+		let closed = false;
+		unswipe = () => void (closed = true);
+		void drawerSwipe().then(({ installDrawerSwipe }) => {
+			if (!closed) unswipe = installDrawerSwipe(p.popup, viewport, overlay, () => close(p));
+		});
+	}
 	undo.set(p, () => {
 		clearTimeout(timer);
 		unswipe();

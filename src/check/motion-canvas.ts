@@ -50,6 +50,8 @@ type CanvasWindow = Window & { __mmCanvasFrames?: () => { id?: number; width: nu
 
 // Init script, run in every document before its own scripts: every animation frame, after the page's own drawing in that frame (a WebGL canvas can still be read there), each canvas is copied small, until `ms` after the document started.
 function recordCanvasFrames({ ms, pixels }: { ms: number; pixels: number }): void {
+	// A window kept for a frame's next document runs this again (see freezePage): it is recording already.
+	if ('__mmCanvasFrames' in window) return;
 	const raf = requestAnimationFrame.bind(window);
 	const tracks = new Map<HTMLCanvasElement, { width: number; height: number; frames: { t: number; data: string }[] }>();
 	const unreadable = new WeakSet<HTMLCanvasElement>();
