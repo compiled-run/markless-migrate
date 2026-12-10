@@ -2,7 +2,10 @@
 import { fileURLToPath } from 'node:url';
 import { markless } from '@markless/core/vite';
 import { router } from '@markless/router/vite';
+import * as routerModule from '@markless/router/vite';
+import { routerPrefetch } from './migrate-prefetch.ts';
 import { defineConfig } from 'vite-plus';
+import { migrateCache } from './migrate-cache.ts';
 
 // Markless's router hands Vite this nitro config again, and Vite's merge doubles its lists.
 const nitroOnce: (options: Record<string, unknown>) => void = (options) => {
@@ -29,5 +32,5 @@ export default defineConfig({
 		compatibilityDate: '2026-10-23',
 	},
 	// `markless-migrate dev` turns off the dev server's execution log: it writes <html> attributes on every interaction.
-	plugins: [markless(process.env.MARKLESS_MIGRATE_DEV ? { executionLog: 'never' } : {}), router({"prefetch":{"intent":"all","viewport":"none","idle":"none","concurrency":1}})],
+	plugins: [migrateCache(), markless(process.env.MARKLESS_MIGRATE_DEV ? { executionLog: 'never' } : {}), router(routerPrefetch({"intent":"all","viewport":"none","idle":"none","concurrency":1}, routerModule))],
 });
