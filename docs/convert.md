@@ -78,6 +78,12 @@ it mounted too: a submenu inside the menu's content, a popover in its container.
 recorded content, not the page as it loaded, and the focus guards the menu put at the start of the body are taken off its
 recorded paths. A submenu also captured by hovering its trigger, as a layer at the end of the body, is then left out.
 
+A convert of an unchanged original at an unchanged commit writes the same bytes. Pages are frozen as `check` freezes them
+(clock, `Math.random`, `crypto.getRandomValues`, `crypto.randomUUID`), and convert's browser also seeds the secret keys a
+page makes with `crypto.subtle.generateKey` (AES and HMAC keys, such as the key in a share link), from the freeze's own seed
+and a stream of their own, so the bytes drawn after a key are not shifted (`src/convert/seed-keys.ts`). A key pair stays the
+browser's own. `check` does not seed keys: it compares a value the original draws at random by its shape.
+
 Radix puts a pair of focus guards (empty spans that take Tab, `data-radix-focus-guard`) at the start and the end of the body
 while a popover, menu or dialog is open. A part never adds page nodes, so convert writes the pair the uses recorded: once per
 page, first and last in the page's own markup, hidden, with `data-mm-guards-for` listing the layers whose opening put them
