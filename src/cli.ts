@@ -8,7 +8,7 @@ import { describeActivation } from './embed/check.ts';
 import { embedBrief, embedsByRoute } from './embed/detect.ts';
 import { studyEmbed } from './embed/study.ts';
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
@@ -1293,7 +1293,10 @@ async function main(argv: string[]): Promise<number> {
 			const auditNoise: AuditDifference[] = [];
 			const stages = reuse && reuseDir ? await stageCode() : undefined;
 			if (stages?.unreadable) out(`--reuse: no stage row reused, the stages' code could not be read: ${stages.unreadable}.\n`);
-			const stageReuse = reuse && reuseDir && stages && !stages.unreadable ? { dir: reuseDir, code: stages.stages, served: reuse.served, modules: reuse.modules, ...(reuseClosures ? { closures: reuseClosures } : {}) } : undefined;
+			// Each route's stage tally, for the run's reuse account (CLAUDE.md, rule 1): this run's alone.
+			const tallies = join(cwd, STATE_DIR, 'stage-reuse.jsonl');
+			if (reuse && reuseDir) await rm(tallies, { force: true });
+			const stageReuse = reuse && reuseDir && stages && !stages.unreadable ? { dir: reuseDir, code: stages.stages, served: reuse.served, modules: reuse.modules, tallies, ...(reuseClosures ? { closures: reuseClosures } : {}) } : undefined;
 			const keptAt = new Date().toISOString();
 			const missed = new Set<string>();
 			let report = await runCheck({

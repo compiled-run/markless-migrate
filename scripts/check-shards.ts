@@ -11,7 +11,9 @@
 // <run.ndjson>...` joins the site's template groups from the plan the survey slices recorded, which `split --groups <file> --first-wave
 // <seconds> --first-shards <n> [--only-first]` deals the first wave by (dealWaves, waves.json); `verdicts <.migrate dir> <shard
 // file> <out.json> [<check.txt>]` writes a shard's routes as the merge reads them, for the report so far (check-report.ts). The merged summary also tells the
-// original served, the old-side store's counts and the runner time of each part of the check.
+// original served, the old-side store's counts and the runner time of each part of the check. `reuse-account <shards dir>
+// <merged report.json>` says what the run reused (CLAUDE.md, rule 1): the routes reused whole and, per stage, the rows taken
+// back of those the checked routes ran.
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
@@ -21,6 +23,7 @@ import { ENGINE_NAMES, ENGINES, foldEngine, type Engine, type EnginePass } from 
 import { layoutOwners, parseLayoutSurvey, type LayoutSurvey } from '../src/check/layout-survey.ts';
 import { shareLayoutLater } from '../src/check/report-judge.ts';
 import { routeState } from '../src/check/route-state.ts';
+import type { StageTallyLine } from '../src/check/stage-tally.ts';
 import type { RouteResult } from '../src/check/types.ts';
 
 interface Targets {
@@ -743,6 +746,41 @@ export async function joinKept(from: string, to: string): Promise<number> {
 	return new Set([...newest.keys()].map((rel) => rel.split(sep)[0])).size;
 }
 
+/** What a check run reused: routes reused whole, and per stage the rows taken back of those its checked routes ran. */
+export interface CheckReuseAccount {
+	readonly routes: { readonly total: number; readonly whole: number; readonly checked: number; readonly answersChanged: number };
+	readonly stages: Readonly<Record<string, { readonly reused: number; readonly total: number }>>;
+}
+
+export function checkReuseAccount(routes: readonly { readonly route: string; readonly reused?: unknown }[], tallies: readonly StageTallyLine[]): CheckReuseAccount {
+	const stages: Record<string, { reused: number; total: number }> = {};
+	// A route a shard checked twice (a retry) counts once, by its last tally.
+	const last = new Map(tallies.map((t) => [`${t.route}\0${t.role ?? ''}`, t]));
+	for (const t of last.values()) {
+		for (const s of t.reused) ((stages[s] ??= { reused: 0, total: 0 }).reused++, stages[s].total++);
+		for (const s of t.observed) (stages[s] ??= { reused: 0, total: 0 }).total++;
+	}
+	return {
+		routes: { total: routes.length, whole: routes.filter((r) => r.reused).length, checked: last.size, answersChanged: [...last.values()].filter((t) => !t.usable).length },
+		stages: Object.fromEntries(Object.entries(stages).sort(([a], [b]) => (a < b ? -1 : 1))),
+	};
+}
+
+export function checkAccountLines(account: CheckReuseAccount): string[] {
+	const { total, whole, checked, answersChanged } = account.routes;
+	const lines = [`check: ${whole} of ${total} routes reused whole (their HTML and code unchanged); ${checked} checked with stage rows kept`];
+	if (answersChanged) lines.push(`  ${answersChanged} routes could not read their kept rows: the new app's server answers one of their GETs otherwise now`);
+	for (const [stage, s] of Object.entries(account.stages)) lines.push(`  ${stage}: reused ${s.reused} of ${s.total}`);
+	return lines;
+}
+
+/** Every file called `name` under `dir`. */
+async function filesNamed(dir: string, name: string): Promise<string[]> {
+	const out: string[] = [];
+	for (const entry of await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => [])) if (entry.isFile() && entry.name === name) out.push(join(entry.parentPath, entry.name));
+	return out.sort();
+}
+
 async function main(): Promise<void> {
 	const [command, a, b, c] = process.argv.slice(2);
 	if (command === 'split' && a && b && c) {
@@ -918,6 +956,12 @@ async function main(): Promise<void> {
 	}
 	if (command === 'join-old' && a && b) {
 		console.log(`${await joinOld(a, b)} old-side entries`);
+		return;
+	}
+	if (command === 'reuse-account' && a && b) {
+		const tallies: StageTallyLine[] = [];
+		for (const f of await filesNamed(a, 'stage-reuse.jsonl')) for (const line of (await readFile(f, 'utf8')).split('\n')) if (line.trim()) tallies.push(JSON.parse(line) as StageTallyLine);
+		for (const line of checkAccountLines(checkReuseAccount((await readReport(b)).routes ?? [], tallies))) console.log(line);
 		return;
 	}
 	if (command === 'gate' && a) {

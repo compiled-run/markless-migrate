@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { captureCosts, codeClosure, copiedParts, deal, importsOf, partsKeys, PLAN_ENTRIES, pruneStore, recordHits, refreshParts, report, storeKeeps } from '../scripts/pipeline.ts';
+import { accountLines, auditCompare, auditPick, captureCosts, carryDecision, carrySample, discardCarried, helpersChange, mergeStore, paydownPick, splitRoutes, codeClosure, copiedParts, deal, importsOf, partsKeys, PLAN_ENTRIES, pruneStore, recordHits, refreshParts, report, reuseAccount, storeKeeps } from '../scripts/pipeline.ts';
 
 async function tree(files: Record<string, string>): Promise<string> {
 	const root = await mkdtemp(join(tmpdir(), 'pipeline-'));
@@ -105,18 +106,32 @@ test('a page is recorded already when its last visit was of the page it is now a
 	assert.deepEqual(await recordHits(pages, store, versions, []), { hits: [], misses: [...pages.keys()] }, 'a store with no visits (another format, or none) holds nothing');
 });
 
-test("pruning keeps what the current pages' visits name at each kind's current version, and drops every other recording and visit", async () => {
+test("pruning keeps every version the current pages' visits remember, another branch's or a revert's too, and drops every other recording and visit", async () => {
 	const store = await tree({ [`captures/${KEY_A}/p.json`]: '', [`captures/${KEY_B}/p.json`]: '', [`toggles/${KEY_C}/p.json`]: '', [`toggles/${KEY_D}/p.json`]: '', 'captures/flat.json': '', 'visits/a.json': '{}', 'visits/gone.json': '{}', 'costs/x.json': '{}' });
 	const versions = { captures: 'c1', toggles: 't2' };
 	const pages = new Map([['/a', 'page-a']]);
+	// /a's toggles were last recorded at t1 by code other than this run's (t2): kept for that code. /gone is no longer converted.
 	const visits = [visit('/a', 'page-a', { captures: ['c1', [KEY_A]], toggles: ['t1', [KEY_C]] }), visit('/gone', 'page-g', { captures: ['c1', [KEY_B]] })];
 	const keep = storeKeeps(pages, versions, visits);
-	assert.deepEqual([...keep], [`captures/${KEY_A}`], 'a kind recorded at an old version, and a route no longer converted, keep nothing');
-	assert.deepEqual(await pruneStore(store, Object.keys(versions), keep, pages, (route) => (route === '/a' ? 'a.json' : 'x.json')), { kept: 1, dropped: 4 });
+	assert.deepEqual([...keep].sort(), [`captures/${KEY_A}`, `toggles/${KEY_C}`], 'a kind at another version is kept; a route no longer converted keeps nothing');
+	assert.deepEqual(await pruneStore(store, Object.keys(versions), keep, pages, (route) => (route === '/a' ? 'a.json' : 'x.json')), { kept: 2, dropped: 3 });
 	assert.deepEqual(await readdir(join(store, 'captures')), [KEY_A]);
-	assert.deepEqual(await readdir(join(store, 'toggles')), []);
+	assert.deepEqual(await readdir(join(store, 'toggles')), [KEY_C]);
 	assert.deepEqual(await readdir(join(store, 'visits')), ['a.json']);
 	assert.deepEqual(await readdir(join(store, 'costs')), ['x.json'], 'what is not a recording stays');
+	// Earlier versions a visit remembers are kept too.
+	const remembered = [{ ...visit('/a', 'page-a', { captures: ['c2', [KEY_B]] }), earlier: { captures: [{ version: 'c1', dirs: [KEY_A] }], toggles: [{ version: 't1', dirs: [KEY_D] }] } }];
+	assert.deepEqual([...storeKeeps(pages, versions, remembered)].sort(), [`captures/${KEY_A}`, `captures/${KEY_B}`, `toggles/${KEY_D}`]);
+});
+
+test("a page is held at a kind's current version whether its visit's last recording or an earlier one holds it: a run after another branch's records nothing again", async () => {
+	const store = await tree({ [`captures/${KEY_A}/p.json`]: '', [`captures/${KEY_B}/p.json`]: '' });
+	const pages = new Map([['/a', 'page-a']]);
+	// Main recorded captures at c1 (KEY_A); a branch then recorded them at c2 (KEY_B) and its visit remembers c1.
+	const afterBranch = [{ ...visit('/a', 'page-a', { captures: ['c2', [KEY_B]] }), earlier: { captures: [{ version: 'c1', dirs: [KEY_A] }] } }];
+	assert.deepEqual(await recordHits(pages, store, { captures: 'c1' }, afterBranch), { hits: ['/a'], misses: [] }, "main's code finds its own recording");
+	assert.deepEqual(await recordHits(pages, store, { captures: 'c2' }, afterBranch), { hits: ['/a'], misses: [] });
+	assert.deepEqual(await recordHits(pages, store, { captures: 'c3' }, afterBranch), { hits: [], misses: ['/a'] }, 'a version no visit remembers is recorded');
 });
 
 test('pages are dealt into at most n shards, none empty, and none at all when every page is held', () => {
@@ -164,4 +179,152 @@ test("the plan's key reads the planner's code, not the CLI that hands it its arg
 	assert.ok(files.includes('src/plan/inventory.ts') && files.includes('src/cache/cli.ts') && files.includes('src/usage/index.ts'));
 	assert.ok(!files.includes('src/cli.ts'));
 	assert.ok(!files.includes('src/convert/index.ts') && !files.includes('src/convert/reveal.ts'), 'a change to the emit or the recorder keeps the plan');
+});
+
+test("a convert's reuse account: per kind reused N of M and why each other was made again; a lost or rewritten recording under an unchanged key is a defect", () => {
+	const versions = { captures: 'c2', toggles: 't1' };
+	const pages = new Map([
+		['/kept', 'p'],
+		['/code', 'p'],
+		['/page', 'p2'],
+		['/new', 'p'],
+		['/given', 'p'],
+		['/lost', 'p'],
+		['/rewritten', 'p'],
+		['/failed', 'p'],
+	]);
+	const before = [
+		visit('/kept', 'p', { captures: ['c2', ['k1']], toggles: ['t1', ['k2']] }),
+		visit('/code', 'p', { captures: ['c1', ['old']], toggles: ['t1', ['k3']] }),
+		visit('/page', 'p', { captures: ['c2', ['k4']] }),
+		visit('/given', 'p', { captures: ['c2', ['k5']], toggles: ['t1', ['g-old']] }),
+		visit('/lost', 'p', { captures: ['c2', ['gone']] }),
+		visit('/rewritten', 'p', { captures: ['c2', ['k6']] }),
+		visit('/failed', 'p', { captures: ['c2', ['k7']] }),
+	];
+	const beforeDirs = new Set(['captures/k1', 'toggles/k2', 'captures/old', 'toggles/k3', 'captures/k4', 'captures/k5', 'toggles/g-old', 'captures/k6', 'captures/k7']);
+	const after = [
+		visit('/kept', 'p', { captures: ['c2', ['k1']], toggles: ['t1', ['k2']] }),
+		visit('/code', 'p', { captures: ['c2', ['new-c']], toggles: ['t1', ['k3']] }),
+		visit('/page', 'p2', { captures: ['c2', ['new-p']] }),
+		visit('/new', 'p', { captures: ['c2', ['new-n']] }),
+		visit('/given', 'p', { captures: ['c2', ['k5']], toggles: ['t1', ['g-new']] }),
+		visit('/lost', 'p', { captures: ['c2', ['gone']] }),
+		visit('/rewritten', 'p', { captures: ['c2', ['k6']] }),
+		// A route whose capture failed keeps its last visit, of another page: not counted.
+		visit('/failed', 'old', { captures: ['c2', ['k7']] }),
+	];
+	const written = ['captures/new-c/a.json', 'captures/new-p/a.json', 'captures/new-n/a.json', 'toggles/g-new/a.json', 'captures/gone/a.json', 'captures/k6/a.json', 'visits/x.json', 'costs/y.json'];
+	const account = reuseAccount({ pages, versions, before, beforeDirs, after, written });
+	assert.deepEqual(account.routes, { total: 7, reused: 1, carried: 0, recorded: 6 });
+	assert.deepEqual(account.kinds, {
+		captures: { total: 7, reused: 2, carried: 0, redone: { code: 1, page: 1, new: 1, lost: 1, rewritten: 1 } },
+		toggles: { total: 3, reused: 2, carried: 0, redone: { given: 1 } },
+	});
+	assert.deepEqual(account.defects, ['/lost captures lost', '/rewritten captures rewritten']);
+	const lines = accountLines(account);
+	assert.equal(lines[0], 'convert: reused 1 of 7 routes, carried 0 (held, some recordings carried, not re-observed), re-recorded 6');
+	assert.ok(lines.includes('  toggles: reused 2 of 3; made again: given 1'));
+	assert.ok(lines.includes('  DEFECT, made again under an unchanged key: /lost captures lost'));
+	// Nothing made again: no defect.
+	assert.deepEqual(reuseAccount({ pages: new Map([['/kept', 'p']]), versions, before, beforeDirs, after, written: [] }).defects, []);
+});
+
+test('the reuse audit picks a seeded 5 percent of the routes reused whole, at least one, the same for the same run', () => {
+	const routes = Array.from({ length: 575 }, (_, i) => `/r${i}`);
+	const a = auditPick(routes, 'run-1');
+	assert.equal(a.length, 29);
+	assert.deepEqual(auditPick(routes, 'run-1'), a);
+	assert.notDeepEqual(auditPick(routes, 'run-2'), a, 'another run audits other routes');
+	assert.ok(a.every((r) => routes.includes(r)));
+	assert.deepEqual(auditPick(['/only'], 'x'), ['/only']);
+	assert.deepEqual(auditPick([], 'x'), []);
+});
+
+test('the reuse audit names each recording made again from nothing that differs from the kept one under the same key', async () => {
+	const visitFile = (route: string) => `${route.replace(/\W/g, '_')}.json`;
+	const store = async (files: Record<string, string>, visits: ReturnType<typeof visit>[]) => tree({ ...files, ...Object.fromEntries(visits.map((v) => [`visits/${visitFile(v.route)}`, JSON.stringify(v)])) });
+	const kept = await store({ [`captures/${KEY_A}/p.json`]: '{"a":1}', [`toggles.captureToggles/${KEY_B}/t.json`]: '{"t":1}', [`captures/${KEY_C}/p.json`]: '{"c":1}' }, [visit('/same', 'p', { captures: ['c1', [KEY_A]], 'toggles.captureToggles': ['t1', [KEY_B]] }), visit('/differs', 'p', { captures: ['c1', [KEY_C]] })]);
+	const fresh = await store({ [`captures/${KEY_A}/p.json`]: '{"a":1}', [`toggles.captureToggles/${KEY_B}/t.json`]: '{"t":1}', [`captures/${KEY_C}/p.json`]: '{"c":2}' }, [visit('/same', 'p', { captures: ['c1', [KEY_A]], 'toggles.captureToggles': ['t1', [KEY_B]] }), visit('/differs', 'p', { captures: ['c1', [KEY_C]] }), visit('/given', 'p', { captures: ['c1', [KEY_D]] })]);
+	const keptGiven = await store({}, [visit('/given', 'p', { captures: ['c1', [KEY_A]] })]);
+	try {
+		assert.deepEqual(await auditCompare(fresh, kept, ['/same'], visitFile), []);
+		assert.deepEqual(await auditCompare(fresh, kept, ['/differs'], visitFile), [`/differs captures ${KEY_C}/p.json differs`]);
+		assert.deepEqual(await auditCompare(fresh, keptGiven, ['/given'], visitFile), [`/given captures handed other data: directories ${KEY_D} now, ${KEY_A} kept`]);
+		assert.deepEqual(await auditCompare(fresh, kept, ['/missing'], visitFile), ['/missing - not recorded again']);
+	} finally {
+		for (const d of [kept, fresh, keptGiven]) await rm(d, { recursive: true, force: true });
+	}
+});
+
+test('carrying: a kind whose shared helpers alone changed is pending; its stratified sample decides; a carried recording is counted apart and paid down', () => {
+	const routes = Array.from({ length: 60 }, (_, i) => `/r${String(i).padStart(2, '0')}`);
+	const pages = new Map(routes.map((r) => [r, 'p']));
+	// Every route held captures at c1 (core K) and toggles at t1; captures is now c2 with the same core K, toggles unchanged.
+	const visits = routes.map((r, i) => ({ route: r, page: 'p', kinds: { captures: { version: 'c1', dirs: [`a${i}`], core: 'K' }, toggles: { version: 't1', dirs: [`b${i}`], core: 'T' }, ...(i < 12 ? { clock: { version: 'k1', dirs: [`k${i}`], core: 'C' } } : {}) } }));
+	const split = splitRoutes({ pages, versions: { captures: 'c2', toggles: 't1', clock: 'k2' }, cores: { captures: 'K', toggles: 'T', clock: 'C2' }, visits, exists: () => true, seed: 's' });
+	assert.deepEqual(split.misses, routes.slice(0, 12), 'clock changed in its core: those routes are recorded again');
+	assert.deepEqual(split.pending, routes.slice(12));
+	assert.equal(split.sample.captures?.length, 10, 'a tenth of 48 is under 10: 10');
+	assert.equal(carrySample(21), 21);
+	assert.equal(carrySample(22), 10);
+	assert.equal(carrySample(300), 30);
+	// The sample converted the same: every other pending route carries captures from c1.
+	const same = carryDecision(split, new Set());
+	assert.deepEqual(same.denied, []);
+	assert.equal(Object.keys(same.carry).length, 48 - 10);
+	assert.ok(Object.values(same.carry).every((k) => k.captures === 'c1'));
+	// One sampled route converted otherwise: captures is stale on every route.
+	const differ = carryDecision(split, new Set([split.sample.captures![0]!]));
+	assert.deepEqual(differ.denied, ['captures']);
+	assert.deepEqual(differ.carry, {});
+	assert.equal(differ.record.length, 48 - 10);
+	// Next run: carried entries are held, counted as carried, and 5 percent of them are paid down.
+	const next = routes.slice(12).map((r, i) => ({ route: r, page: 'p', kinds: { captures: { version: 'c2', dirs: [`a${i}`], core: 'K', carried: { from: 'c1', helpers: 'shared helpers changed: src/check/browser.ts openPage' } }, toggles: { version: 't1', dirs: [`b${i}`], core: 'T' } } }));
+	const held = splitRoutes({ pages: new Map(routes.slice(12).map((r) => [r, 'p'])), versions: { captures: 'c2', toggles: 't1' }, cores: { captures: 'K', toggles: 'T' }, visits: next, exists: () => true, seed: 't' });
+	assert.equal(held.hits.length, 48);
+	assert.equal(held.carried.length, 48);
+	assert.equal(paydownPick(held.carried, 't').length, 3);
+	assert.notDeepEqual(paydownPick(held.carried, 't'), paydownPick(held.carried, 'u'), 'another run pays down other recordings');
+	// A recorder's own change is never carried: another core.
+	const own = splitRoutes({ pages: new Map([['/r12', 'p']]), versions: { captures: 'c3', toggles: 't1' }, cores: { captures: 'K2', toggles: 'T' }, visits: next, exists: () => true, seed: 't' });
+	assert.deepEqual(own.misses, ['/r12']);
+	assert.deepEqual(helpersChange({ a: '1', b: '2' }, { a: '1', b: '3', c: '4' }), 'shared helpers changed: b, c');
+	assert.match(helpersChange(undefined, {}), /not kept/);
+});
+
+test('a paid-down carried recording that converts otherwise discards every carried recording of its kind', async () => {
+	const visitFile = (route: string) => `${route.slice(1)}.json`;
+	const carried = { from: 'c1', helpers: 'x' };
+	const store = await tree({
+		'visits/a.json': JSON.stringify({ route: '/a', page: 'p', kinds: { captures: { version: 'c2', dirs: ['d'], carried }, toggles: { version: 't', dirs: ['e'] } } }),
+		'visits/b.json': JSON.stringify({ route: '/b', page: 'p', kinds: { captures: { version: 'c2', dirs: ['f'], carried } } }),
+		'visits/c.json': JSON.stringify({ route: '/c', page: 'p', kinds: { captures: { version: 'c2', dirs: ['g'] } } }),
+	});
+	try {
+		assert.equal(await discardCarried(store, ['/a'], visitFile), 2);
+		const read = async (n: string) => JSON.parse(await readFile(join(store, 'visits', n), 'utf8'));
+		assert.deepEqual(Object.keys((await read('a.json')).kinds), ['toggles']);
+		assert.deepEqual(Object.keys((await read('b.json')).kinds), []);
+		assert.deepEqual(Object.keys((await read('c.json')).kinds), ['captures'], 'a recording that was not carried stays');
+	} finally {
+		await rm(store, { recursive: true, force: true });
+	}
+});
+
+test("two runs saving the store one after the other keep both runs' recordings: the later merges the earlier's in", async () => {
+	const visitA = (kinds: Record<string, [string, string[]]>) => JSON.stringify(visit('/a', 'p', kinds));
+	const mine = await tree({ [`captures/${KEY_A}/p.json`]: '1', 'visits/a.json': visitA({ captures: ['c2', [KEY_A]] }) });
+	const theirs = await tree({ [`captures/${KEY_B}/p.json`]: '2', [`toggles/${KEY_C}/t.json`]: '3', 'visits/a.json': visitA({ captures: ['c1', [KEY_B]], toggles: ['t1', [KEY_C]] }), 'visits/b.json': JSON.stringify(visit('/b', 'p', { captures: ['c1', [KEY_D]] })) });
+	try {
+		assert.deepEqual(await mergeStore(mine, theirs), { dirs: 2, visits: 2 });
+		assert.deepEqual((await readdir(join(mine, 'captures'))).sort(), [KEY_A, KEY_B].sort());
+		const a = JSON.parse(await readFile(join(mine, 'visits', 'a.json'), 'utf8'));
+		assert.deepEqual(a.kinds, { captures: { version: 'c2', dirs: [KEY_A] } }, "this run's recording stays the one named");
+		assert.deepEqual(a.earlier, { captures: [{ version: 'c1', dirs: [KEY_B] }], toggles: [{ version: 't1', dirs: [KEY_C] }] }, "the other run's are remembered, so prune keeps them");
+		assert.ok(existsSync(join(mine, 'visits', 'b.json')), 'a route only the other run recorded comes over');
+		assert.deepEqual(await mergeStore(mine, theirs), { dirs: 0, visits: 0 }, 'merging again takes nothing');
+	} finally {
+		for (const d of [mine, theirs]) await rm(d, { recursive: true, force: true });
+	}
 });

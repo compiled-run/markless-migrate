@@ -4,7 +4,8 @@ import { constants } from 'node:buffer';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { accounts, combine, profiled, costsOf, datasets, joinKept, joinOld, lostUploads, phases, readReport, reports, routeTimes, split, summary, unfinished, unreported, estimatesOf, MAX_SLICES, SLICED_SHARD, sliceLong, writeReport } from '../scripts/check-shards.ts';
+import { accounts, checkAccountLines, checkReuseAccount, combine, profiled, costsOf, datasets, joinKept, joinOld, lostUploads, phases, readReport, reports, routeTimes, split, summary, unfinished, unreported, estimatesOf, MAX_SLICES, SLICED_SHARD, sliceLong, writeReport } from '../scripts/check-shards.ts';
+import { writeTally } from '../src/check/stage-tally.ts';
 
 test('targets are dealt across shards in turn, with nothing lost or repeated', () => {
 	const routes = Array.from({ length: 10 }, (_, i) => `/r${i}`);
@@ -383,3 +384,31 @@ test("an engine's own pass folds into its route as the inline engines did: its r
 	assert.equal(foldEngine(green, 'webkit', { route: '/b', ok: false, failures: [row('accepted', 'WebKit')].map((f) => ({ ...f, accepted: { reason: 'r', by: 'b', date: 'd' } })), engines: [] } as never).ok, true, 'an accepted engine row leaves the route green');
 });
 
+
+test("a check's reuse account: routes reused whole, and per stage the rows taken back of those the checked routes ran, from each route's tally line", async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'stage-tally-'));
+	try {
+		const file = join(dir, 'shard-1', 'stage-reuse.jsonl');
+		await mkdir(dirname(file), { recursive: true });
+		await writeTally(file, '/a', undefined, { reused: ['load', 'menus'], observed: ['states'] }, true);
+		await writeTally(file, '/b', undefined, { reused: [], observed: ['load', 'menus', 'states'] }, false);
+		// A retry of /a: its last tally counts.
+		await writeTally(file, '/a', undefined, { reused: ['load', 'menus', 'states'], observed: [] }, true);
+		const lines = (await readFile(file, 'utf8')).split('\n').filter(Boolean).map((l) => JSON.parse(l));
+		assert.equal(lines.length, 3);
+		const account = checkReuseAccount([{ route: '/a' }, { route: '/b' }, { route: '/c', reused: { checkedAt: '2026-12-01' } }], lines);
+		assert.deepEqual(account, {
+			routes: { total: 3, whole: 1, checked: 2, answersChanged: 1 },
+			stages: { load: { reused: 1, total: 2 }, menus: { reused: 1, total: 2 }, states: { reused: 1, total: 2 } },
+		});
+		assert.deepEqual(checkAccountLines(account), [
+			'check: 1 of 3 routes reused whole (their HTML and code unchanged); 2 checked with stage rows kept',
+			"  1 routes could not read their kept rows: the new app's server answers one of their GETs otherwise now",
+			'  load: reused 1 of 2',
+			'  menus: reused 1 of 2',
+			'  states: reused 1 of 2',
+		]);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});

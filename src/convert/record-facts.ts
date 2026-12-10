@@ -24,7 +24,13 @@ export interface RecorderEntry {
 
 export interface KindFacts {
 	readonly entries: readonly RecorderEntry[];
-	/** The orchestration's statements this kind's recordings run under: convert's statements up to the first recording, and each holding one of this kind. */
+	/**
+	 * The orchestration's code this kind's recordings run under: what makes a recording other than the recorder, the page and
+	 * the data handed to it (which the recording's directory key holds). That is `record` and every local of convert it reaches
+	 * (where a recording goes, how it is wrapped), the browser each of this kind's calls hands its recorder and every local
+	 * that reaches (how the browser is launched, relaunched, retried), and an adapter written in place. A call whose browser
+	 * cannot be followed holds its whole statement, as every call did before.
+	 */
 	readonly statements: readonly { readonly start: number; readonly end: number }[];
 	/** index.ts's top-level bindings those statements reference, recorders aside. */
 	readonly names: readonly string[];
@@ -39,6 +45,19 @@ export interface RecordingFacts {
 	readonly options: readonly string[];
 	/** Each place the analysis could not attribute: a key over these facts is never reused. */
 	readonly problems: readonly string[];
+	/**
+	 * All of convert's code that runs while recordings are made (its statements up to the first recording and each holding one),
+	 * and index.ts's top-level bindings it references: for module state a kind's code reads that code outside it sets.
+	 */
+	readonly orchestration?: {
+		readonly statements: readonly { readonly start: number; readonly end: number }[];
+		readonly names: readonly string[];
+		/**
+		 * Each of convert's statements before its first recording, with the locals it reaches and the top-level names they
+		 * reference: what a kind holds when its code reads module state one of them sets (`useSiteInstanceProps(...)`).
+		 */
+		readonly setup: readonly { readonly statements: readonly { readonly start: number; readonly end: number }[]; readonly names: readonly string[] }[];
+	};
 }
 
 type Binding = NonNullable<ReturnType<Module['bindingOf']>>;
@@ -182,6 +201,8 @@ export function recordingFacts(file = INDEX): RecordingFacts {
 	const provider = soleCaller(dirs, 'stage');
 	const record = provider && soleCaller(provider);
 	const kinds = new Map<string, { entries: Map<string, RecorderEntry>; statements: Set<Node> }>();
+	// Each recording call's recorders: an imported function, or what an adapter written in place calls.
+	const callEntries = new Map<Node, RecorderEntry[]>();
 	const entryBindings = new Set<number>();
 	const allowed = new Set<Node>();
 	// A function handed to a recorder must be a known handle of convert: what any other one does is in no key.
@@ -219,8 +240,11 @@ export function recordingFacts(file = INDEX): RecordingFacts {
 		const recorder = call.arguments[1];
 		const given = call.arguments.slice(4);
 		for (const arg of given) if (isFn(arg)) fail(arg, 'a function written in place is handed to a recorder');
+		const mine: RecorderEntry[] = [];
+		callEntries.set(call, mine);
 		if (recorder?.type === 'Identifier') {
 			const found = entry(recorder, k);
+			if (found) mine.push(found);
 			const fn = found && exportedFn(moduleOf(found.file), found.name);
 			if (found && !fn) fail(recorder, `the recorder ${found.name} is not a function its module declares`);
 			// record(kind, recorder, browser, route, ...given) hands given[j] to the recorder's parameter 4 + j.
@@ -235,7 +259,10 @@ export function recordingFacts(file = INDEX): RecordingFacts {
 			if (!binding) fail(recorder, 'a recorder adapter without a directory parameter');
 			for (const use of binding?.references ?? []) {
 				const up = m.parentOf(use.node);
-				if (up?.type === 'CallExpression' && up.arguments.some((a) => a === use.node)) entry(up.callee, k);
+				if (up?.type === 'CallExpression' && up.arguments.some((a) => a === use.node)) {
+					const found = entry(up.callee, k);
+					if (found) mine.push(found);
+				}
 				else fail(use.node, 'a recorder adapter hands its directory to something other than a function it calls');
 			}
 			// What the adapter reads from outside itself is not what it is handed, so it must be a handle or the recorder.
@@ -329,20 +356,155 @@ export function recordingFacts(file = INDEX): RecordingFacts {
 		const t = resolveSpecifier(m.path, i.specifier);
 		if (t.kind === 'file' && t.path === RECORD_KEY && i.local) keyMachinery.add(i.local.id);
 	}
+	// convert's own statements: each statement of a block its body runs directly (not inside a function it declares), the unit a
+	// local's code is kept by. A local of convert is a binding declared in one of them.
+	const enclosingFunction = (node: Node): Fn | undefined => enclosingFn(m, node);
+	const ownStatement = (node: Node): Node | undefined => {
+		let s: Node = node;
+		for (let up = m.parentOf(s); up; s = up, up = m.parentOf(up)) {
+			if (up.type === 'BlockStatement' && (up === hostBody || enclosingFunction(up) === host)) return s;
+			if (isFn(up)) return undefined;
+		}
+		return undefined;
+	};
+	const localStatement = (b: Binding): Node | undefined => {
+		const d = b.declarations[0];
+		if (!d || !declaredInHost(b) || enclosingFunction(d) !== host) return undefined;
+		return ownStatement(d);
+	};
+	/** Every statement of convert the code in `from` reaches through convert's locals, theirs included. */
+	const reach = (from: readonly Node[]): Set<Node> => {
+		const out = new Set<Node>();
+		const queue = [...from];
+		for (let span = queue.shift(); span; span = queue.shift()) {
+			for (const ref of m.references) {
+				const b = ref.binding;
+				if (ref.inTypePosition || !b || ref.node.start < span.start || ref.node.end > span.end) continue;
+				const st = localStatement(b);
+				if (st && !out.has(st)) (out.add(st), queue.push(st));
+			}
+		}
+		return out;
+	};
+	const recordStatement = record ? localStatement(record) : undefined;
+	if (record && !recordStatement) problems.push(`${relative(ROOT, file)}: record is not a local of the recording function`);
+	const machinery = recordStatement ? new Set([recordStatement, ...reach([recordStatement])]) : new Set<Node>();
+	/**
+	 * The code that makes the browser an expression is: the local it is, or, for a parameter of a function, what that function
+	 * is handed there, followed through every call of it (`readRoute(route, ref, browser)`) and through the function it is
+	 * handed to (`guarded(route, kinds, read)`), whose code makes the browser. Passing a browser along makes nothing of it.
+	 * Undefined when any way the browser can come cannot be followed.
+	 */
+	const browserCode = (expr: Node | undefined, seen = new Set<Node>()): Set<Node> | undefined => {
+		const b = expr?.type === 'Identifier' ? m.referenceOf(expr)?.binding : null;
+		const d = b?.declarations[0];
+		if (!b || !d || seen.has(d)) return b && d ? new Set() : undefined;
+		seen.add(d);
+		const st = localStatement(b);
+		if (st) return new Set([st]);
+		const fn = enclosingFunction(d);
+		const index = fn ? fn.params.findIndex((p) => d.start >= p.start && d.end <= p.end) : -1;
+		if (!fn || index < 0 || fn.params[index]?.type !== 'Identifier') return undefined;
+		const out = new Set<Node>();
+		// Where the function goes: handed straight to a call, or held by a local that is called or handed on.
+		const uses: Node[] = [];
+		const held = m.parentOf(unwrap(m, fn));
+		const holder = held?.type === 'VariableDeclarator' && held.init === unwrap(m, fn) && held.id.type === 'Identifier' ? m.bindingOf(held.id) : null;
+		if (holder) for (const r of holder.references) uses.push(r.node);
+		else uses.push(unwrap(m, fn));
+		if (!uses.length) return undefined;
+		for (const use of uses) {
+			const up = m.parentOf(use);
+			if (up?.type === 'CallExpression' && up.callee === use) {
+				// Called: what it is handed at the browser's place.
+				const got = browserCode(up.arguments[index], seen);
+				if (!got) return undefined;
+				for (const n of got) out.add(n);
+			} else if (up?.type === 'CallExpression' && up.arguments.some((a) => a === use) && (up.callee.type === 'Identifier' || (up.callee.type === 'MemberExpression' && up.callee.object.type === 'Identifier'))) {
+				// Handed to a local, or a method of one (`browsers.retried(route, (browser) => ...)`), that calls it with a browser of its own making.
+				const named = up.callee.type === 'Identifier' ? up.callee : up.callee.type === 'MemberExpression' ? up.callee.object : undefined;
+				const callee = named ? m.referenceOf(named)?.binding : undefined;
+				const given = callee ? localStatement(callee) : undefined;
+				if (!given) return undefined;
+				out.add(given);
+			} else return undefined;
+		}
+		return out;
+	};
 	const result = new Map<string, KindFacts>();
 	const slices = new Set<Node>(prefix);
+	// The name a recorder function has when convert runs (`recorder.name`): what `record` keys a recording of a kind of several
+	// recorders by (`<kind>.<name>`), so an edit to one recorder stales only the routes it records.
+	const runtimeName = (e: RecorderEntry): string | undefined => {
+		const home = moduleOf(e.file);
+		const fn = exportedFn(home, e.name);
+		if (!fn) return undefined;
+		if (fn.type === 'FunctionDeclaration') return fn.id?.name ?? undefined;
+		return declaredAs(home, fn)?.name ?? undefined;
+	};
+	const groups = new Map<string, { kind: string; calls: CallExpression[]; entries: Map<string, RecorderEntry> }>();
 	for (const [kind, k] of kinds) {
-		const statements = [...prefix, ...[...k.statements].sort((a, b) => a.start - b.start)];
-		for (const s of statements) slices.add(s);
+		for (const s of k.statements) slices.add(s);
+		const several = k.entries.size > 1;
+		for (const r of record?.references ?? []) {
+			const call = calleeOf(m, r.node);
+			if (!call || literal(call.arguments[0]) !== kind) continue;
+			const own = callEntries.get(call) ?? [];
+			let key = kind;
+			if (several) {
+				const names = new Set(own.map(runtimeName));
+				const [name] = names;
+				if (isFn(call.arguments[1]) || names.size !== 1 || !name) {
+					fail(call, `a recording of ${kind}, a kind of several recorders, whose recorder is not one named function: record keys it by its recorder's name`);
+					continue;
+				}
+				key = `${kind}.${name}`;
+			}
+			const g = groups.get(key) ?? { kind, calls: [], entries: new Map<string, RecorderEntry>() };
+			groups.set(key, g);
+			g.calls.push(call);
+			for (const e of several ? own : k.entries.values()) g.entries.set(`${e.file}\0${e.name}`, e);
+		}
+	}
+	for (const [key, g] of [...groups].sort(([a], [b]) => (a < b ? -1 : 1))) {
+		const spans = new Set<Node>(machinery);
+		for (const call of g.calls) {
+			const recorder = call.arguments[1];
+			if (isFn(recorder)) spans.add(recorder);
+			const browser = browserCode(call.arguments[2]);
+			if (browser) for (const st of [...browser, ...reach([...browser])]) spans.add(st);
+			else {
+				// Not followed: the call's whole statement and every statement before the first recording, as before.
+				for (const st of [...prefix, statementOf(call)]) spans.add(st);
+			}
+		}
+		// Outermost spans only: a statement inside another kept one adds nothing.
+		const sorted = [...spans].sort((a, b) => a.start - b.start || b.end - a.end);
+		const statements: Node[] = [];
+		for (const s of sorted) if (!statements.some((o) => s.start >= o.start && s.end <= o.end)) statements.push(s);
 		const names = new Set<string>();
 		for (const ref of m.references) {
 			const b = ref.binding;
 			if (ref.inTypePosition || !b || !inside(ref.node, statements) || b.scope.id !== m.rootScope.id || entryBindings.has(b.id) || keyMachinery.has(b.id) || (host.id && b.declarations.includes(host.id))) continue;
 			names.add(b.name);
 		}
-		result.set(kind, { entries: [...k.entries.values()].sort((a, b) => (a.file + a.name < b.file + b.name ? -1 : 1)), statements: statements.map((s) => ({ start: s.start, end: s.end })), names: [...names].sort() });
+		result.set(key, { entries: [...g.entries.values()].sort((a, b) => (a.file + a.name < b.file + b.name ? -1 : 1)), statements: statements.map((s) => ({ start: s.start, end: s.end })), names: [...names].sort() });
 	}
 	const within = [...slices];
+	const namesIn = (spans: readonly Node[]): string[] => {
+		const names = new Set<string>();
+		for (const ref of m.references) {
+			const b = ref.binding;
+			if (ref.inTypePosition || !b || !inside(ref.node, spans) || b.scope.id !== m.rootScope.id || entryBindings.has(b.id) || keyMachinery.has(b.id) || (host.id && b.declarations.includes(host.id))) continue;
+			names.add(b.name);
+		}
+		return [...names].sort();
+	};
+	const span = (s: Node) => ({ start: s.start, end: s.end });
+	const setup = prefix.map((s) => {
+		const spans = [s, ...reach([s])].sort((a, b) => a.start - b.start);
+		return { statements: spans.map(span), names: namesIn(spans) };
+	});
 	if (!options) problems.push(`${at(m, host)} the recording function's options are not one parameter`);
 	for (const r of options?.references ?? []) {
 		const node = r.node;
@@ -364,6 +526,6 @@ export function recordingFacts(file = INDEX): RecordingFacts {
 		pathUses(m, app, '', within, 0);
 		pathUses(m, app, '', [host], 0, true);
 	}
-	return { source: m.source, kinds: result, inputs: [...inputs].sort(), options: [...optionsRead].sort(), problems: [...new Set(problems)].sort() };
+	return { source: m.source, kinds: result, inputs: [...inputs].sort(), options: [...optionsRead].sort(), problems: [...new Set(problems)].sort(), orchestration: { statements: within.sort((a, b) => a.start - b.start).map(span), names: namesIn(within), setup } };
 }
 
