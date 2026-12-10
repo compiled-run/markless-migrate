@@ -2,6 +2,7 @@
 // fixtures/shadcn-create with the repository's parts, driven control by control. The expected values are what
 // ui.shadcn.com's /create at the pinned commit (mm-shadcn-ui-old) showed for the same steps.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { chromium, webkit, type Browser, type Page } from 'playwright';
@@ -390,3 +391,20 @@ for (const kind of Object.keys(BROWSERS) as (keyof typeof BROWSERS)[]) {
 		});
 	});
 }
+
+// What the page runs at load is its first-use files (the build's interaction-closures.json); which modules each file holds
+// is the build's byte-attribution.json. A drawer's swipe (Base UI) and drag (vaul) run only once a drawer is open, so they
+// are imported then: measured on this fixture before the change, the first-use files held 26,523 B of their modules
+// (12,479 B of minified file, 3,558 B brotli), compiled and run on every page with a dialog.
+test('the first-use files /create loads hold none of the drawer swipe or the vaul drag, which only an open drawer runs', async () => {
+	const facts = join(FIXTURE, '.output/.markless/public');
+	const closures = JSON.parse(await readFile(join(facts, 'interaction-closures.json'), 'utf8')) as { routes: { route: string; files: { firstUse: string[] } }[] };
+	const attribution = JSON.parse(await readFile(join(facts, 'byte-attribution.json'), 'utf8')) as { chunks: Record<string, { modules: [string, string, number][] }> };
+	const route = closures.routes.find((r) => r.route === 'pages/create.tsrx');
+	assert.ok(route, 'the build lists /create');
+	const held: Record<string, number> = {};
+	for (const file of route.files.firstUse)
+		for (const [, id, bytes] of attribution.chunks[file.replace(/^build\//, '')]?.modules ?? [])
+			for (const name of ['parts/base-ui/drawer-swipe.ts', 'parts/radix/vaul-drag.ts']) if (id.endsWith(name)) held[name] = (held[name] ?? 0) + bytes;
+	assert.deepEqual(held, {});
+});

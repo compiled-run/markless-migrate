@@ -2,6 +2,12 @@
 
 How `plan`, `usage` and `convert` read the old site and write the Markless app, and what happens after. Back to the [overview](../README.md).
 
+## The reuse rule
+
+Never redo work whose inputs did not change. The original site is frozen: anything observed from it (convert's captures, check's recordings and explorations) is stored once and reused until the code that would produce that exact observation changes. A change that makes stored work stale must say so in its pull request: which kinds, how many routes, the minutes it costs to redo, and why it cannot be avoided. A whole-site convert or check that reuses less than it could is a defect to fix, not a cost to accept.
+
+The rest of the repository's rules: [CLAUDE.md](../CLAUDE.md).
+
 ## What the old site uses, and what the port may ship
 
 `plan` also writes `.migrate/usage.json`, the semantic usage inventory: every behaviour the old pages use in the

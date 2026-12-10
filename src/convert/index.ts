@@ -2410,7 +2410,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const prepared = new Map<string, Prepared>();
 	const nextConfig = options.source ? ['next.config.mjs', 'next.config.js', 'next.config.ts', 'next.config.cjs'].map((f) => join(options.source!, f)).find((f) => existsSync(f)) : undefined;
 	const optimizer: Optimizer | undefined = nextConfig ? { path: '/_next/image', widths: nextImageWidths(readFileSync(nextConfig, 'utf8')) } : undefined;
-	const images: ImagePlan = { lazy: 0, eager: 0, responsive: 0, preloadsDropped: 0, someScreens: 0 };
+	const images: ImagePlan = { lazy: 0, eager: 0, responsive: 0, preloadsDropped: 0, someScreens: 0, high: 0 };
 	lateFontPages.clear();
 	oneCopy = oneCopyOf();
 	fontPreloadCount = 0;
@@ -2513,7 +2513,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		if (p) placedFloating += applyQwikFloating(p.root.parentNode as Element, panels);
 	}
 	if (placedFloating) log(`Qwik UI floating panels placed as the old page placed them: ${placedFloating}`);
-	if (images.lazy + images.eager + images.responsive + images.someScreens) log(`images: ${images.lazy} lazy (in no first screen), ${images.eager} eager (in a first screen), ${images.responsive} given a width per device, ${images.preloadsDropped} head preloads dropped, ${images.someScreens} drawn only in one range of widths (lazy, preloaded there)`);
+	if (images.lazy + images.eager + images.responsive + images.someScreens + images.high) log(`images: ${images.lazy} lazy (in no first screen), ${images.eager} eager (in a first screen), ${images.responsive} given a width per device, ${images.preloadsDropped} head preloads dropped, ${images.someScreens} drawn only in one range of widths (lazy, preloaded there), ${images.high} fetched at high priority (a first screen's largest)`);
 
 	const bodyParts = splitBody(new Map([...prepared].map(([route, p]) => [route, { route, before: p.before, after: p.after, htmlAttrs: p.htmlAttrs, bodyAttrs: p.bodyAttrs, head: p.head }])));
 	const pathOf = (route: string) => new URL(route, options.old).pathname;

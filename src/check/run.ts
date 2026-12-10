@@ -38,6 +38,7 @@ import { checkCoverage } from './coverage-check.ts';
 import { everyRecording, readRecording, recordable, slug, writeRecording } from './data.ts';
 import { checkEndpoint, checkRedirect, isPage } from './endpoints.ts';
 import { DEFAULT_FREEZE, withDrawnSeed, type FreezeOptions } from './freeze.ts';
+import { stillClock } from './noise.ts';
 import { layoutOwners, LAYOUT_SURVEY_VERSION, surveyRows, type LayoutSurvey, type SurveyRow } from './layout-survey.ts';
 import { hashLinkFailures } from './hash-links.ts';
 import type { OldRouting } from './hash-routes.ts';
@@ -1127,6 +1128,8 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 	const relaunched = options.browser ? undefined : await new Relauncher<Browser>(() => chromium.launch({ ...LAUNCH, ignoreDefaultArgs: [...LAUNCH.ignoreDefaultArgs] }).then(closedOnExit), (line) => void process.stderr.write(`${line}\n`)).start();
 	const browser = options.browser ?? relaunched!.shared;
 	const freeze: FreezeOptions | false = options.freeze === false ? false : { ...DEFAULT_FREEZE, ...options.freeze };
+	// What the frozen pages read from Date.now is the clock's, not a value the seed draws (noise.ts).
+	stillClock(freeze ? freeze.time : undefined);
 	const bypass = { ...(options.headers ? { headers: options.headers } : {}), ...(options.cookies?.length ? { cookies: options.cookies } : {}), ...(options.userAgent ? { userAgent: options.userAgent } : {}) };
 	const dataHosts = clientHosts(options.source?.clients ?? []);
 	const shared = { freeze, block: blocker(options.block), sendWrites: writesAllowed(options), writeFacts: options.source?.writes ?? [], ...(options.data ? { renderFresh: true } : {}), ...(dataHosts.size ? { dataHosts } : {}), ...(options.serverClock && freeze ? { serverClock: true } : {}), ...bypass };

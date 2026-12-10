@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
-import { dir, serve } from '../../fixtures/responsiveness/server.ts';
+import { dir, HOPS, serve } from '../../fixtures/responsiveness/server.ts';
+import { DEFAULT_LATENCY_MS } from '../../src/check/timing-network.ts';
 import { renderHtml } from '../../src/check/html.ts';
 import { runCheck } from '../../src/check/run.ts';
 import { summarize } from '../../src/check/summary.ts';
@@ -46,7 +47,10 @@ describe('responsiveness: the first use of each control and each link, old vs ne
 		const next = timing.controls.find((c) => c.control === 'link "Next page"')!;
 		assert.equal(next.kind, 'navigation');
 		const nav = next.speeds.find((s) => s.speed === 'throttled')!;
-		assert.equal(nav.ok, false);
+		const runs = JSON.stringify({ old: nav.old.map((s) => s.ms), new: nav.new.map((s) => s.ms), problems: nav.problems });
+		// The new page paints only after its document and HOPS stylesheets, each answered after the check's fixed latency: a floor no load lowers.
+		assert.ok(nav.new.every((s) => (s.ms ?? 0) >= (HOPS + 1) * DEFAULT_LATENCY_MS), runs);
+		assert.equal(nav.ok, false, runs);
 		// The runs that picked it, then five a side taken after (ten when five do not tell the sides apart), which alone decide.
 		assert.ok([5, 10].includes(nav.new.length - 1) || [5, 10].includes(nav.new.length - 2), `a slower control is confirmed by five fresh runs a side: ${nav.new.length}`);
 		assert.ok(nav.new.every((s) => s.result === 'reloaded' && (s.server?.ttfb ?? 0) >= 290), JSON.stringify(nav.new));

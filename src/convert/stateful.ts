@@ -22,6 +22,19 @@ function armed(test: string, inner: string): string {
 	return /@(if|switch|for) \(|\bvalues\[|<[A-Z]\w*[\s/>]/.test(inner) ? inner : `@if (${test}) { <>${inner}</> }`;
 }
 
+// The keys roving.ts cancels on a tab of this list, as a guard the handler opens with: `if (<guard>) event.preventDefault();`.
+// Markless applies a handler's top-level cancel while the event dispatches, before the handler's code has loaded; a cancel
+// inside the part runs only once that code is there, so the first End in an engine that had not loaded it yet (Firefox)
+// scrolled the page to its foot. The guard reads the event alone, so it names only keys the part cancels on a tab: the
+// arrows along the list's `aria-orientation` (as the part reads it) and Home and End; React Aria's also needs no
+// Meta, Ctrl or Alt held (its part leaves Alt on a Mac and Ctrl elsewhere alone; the guard leaves both to the part).
+export function rovingGuard(list: Element, rac = false): string {
+	const vertical = attr(list, 'aria-orientation') === 'vertical';
+	const keys = rac ? ['ArrowLeft', 'ArrowRight', ...(vertical ? ['ArrowUp', 'ArrowDown'] : []), 'Home', 'End'] : [...(vertical ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight']), 'Home', 'End'];
+	const any = keys.map((k) => `event.key === ${lit(k)}`).join(' || ');
+	return rac ? `!event.metaKey && !event.ctrlKey && !event.altKey && (${any})` : any;
+}
+
 /** An attribute a tab's use set on an element it did not add, and the value it then read (null: removed). */
 export interface TabChange {
 	readonly el: Element;
@@ -71,7 +84,7 @@ export class TabsPlan {
 					...(listOwn?.extra ?? []),
 					`onMouseDown={(event) => { const v = tabValue(event); if (v !== undefined && event.button === 0 && !event.ctrlKey) ${name} = v; }}`,
 					`onFocusIn={(event) => { const v = tabValue(event); if (v !== undefined) ${name} = v; }}`,
-					`onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { const v = tabValue(event); if (v !== undefined) ${name} = v; } else roving(event); }}`,
+					`onKeyDown={(event) => { if (${rovingGuard(list)}) event.preventDefault(); if (event.key === 'Enter' || event.key === ' ') { const v = tabValue(event); if (v !== undefined) ${name} = v; } else roving(event); }}`,
 				],
 			});
 			for (const tab of tabs) {
@@ -490,10 +503,25 @@ export class DeclaredStatePlan {
 	names(route: string, states: readonly CapturedState[]): ReadonlyMap<string, string> {
 		const known = this.named.get(route);
 		if (known) return known;
-		const names = new Map(states.filter((s) => s.dependents.length || s.layers.length || s.removed?.length).map((s) => [s.name, `ds${this.n++}`] as const));
+		const written = states.filter((s) => s.dependents.length || s.layers.length || s.removed?.length);
+		// A declaration's variants show one at a time: they share one state() holding the key of the one on (undefined while none
+		// is, '' for the declaration's own steps), and each reads as a test of it, so a page holds one cell per declaration, not one
+		// per variant. A group whose members keep pointer values or are kept across visits keeps a cell each (those are assigned).
+		const groups = new Map<string, CapturedState[]>();
+		for (const s of written) if (s.variant) (groups.get(s.variant.of) ?? groups.set(s.variant.of, []).get(s.variant.of)!).push(s);
+		const shared = new Map<string, string>();
+		for (const [of, members] of groups) {
+			if (members.length < 2 || members.some((m) => m.values?.length || m.storedIn !== undefined)) continue;
+			const cell = `ds${this.n++}`;
+			this.cells.set(`${route}\0${of}`, cell);
+			for (const m of members) shared.set(m.name, `(${cell} === ${lit(m.variant!.key ?? '')})`);
+		}
+		const names = new Map(written.map((s) => [s.name, shared.get(s.name) ?? `ds${this.n++}`] as const));
 		this.named.set(route, names);
 		return names;
 	}
+	/** The one state() of a declaration whose variants share it, by route and the declaration's name. */
+	private readonly cells = new Map<string, string>();
 	private readonly named = new Map<string, Map<string, string>>();
 
 	add(route: string, root: Element, states: readonly CapturedState[], locate: (sig: string, nth: number, viewport?: string) => Element | undefined, emit: (html: string) => string, other: (el: Element) => Binding | undefined, inserted: (html: string, viewport?: string) => string = emit, holders: readonly { readonly sig: string; readonly nth: number; readonly viewport?: string | undefined }[] = [], shared: (el: Element, before: Node | null, html: string, when: string) => boolean = () => false): number {
@@ -521,7 +549,9 @@ export class DeclaredStatePlan {
 			const restores = kept ? new Set(captured.saved ? captured.dependents.keys() : captured.savedDependents) : new Set<number>();
 			if (kept) (this.stored.get(route) ?? this.stored.set(route, []).get(route)!).push({ name: captured.name, storedIn });
 			else if (captured.saved || captured.savedDependents?.length) this.notes.push(`${route}: the old page keeps declared state "${captured.name}" across a reload, but in no local storage key of its own that decides it; written as a state reached each visit`);
-			declare.push(`let ${v} = state(false);`);
+			const cell = captured.variant ? this.cells.get(`${route}\0${captured.variant.of}`) : undefined;
+			const line = cell ? `let ${cell} = state(undefined as string | undefined);` : `let ${v} = state(false);`;
+			if (!declare.includes(line)) declare.push(line);
 			for (const line of captured.valueNotes ?? []) this.notes.push(`${route}: ${line}`);
 			// Values the pointer placed are state of their own, set by the event that turns the state on, before it renders.
 			const values = captured.values ?? [];
@@ -605,6 +635,14 @@ export class DeclaredStatePlan {
 		for (const { name, v, sets: values, kept, write } of named) {
 			const of = variantOf.get(name);
 			const at = of?.of ?? name;
+			// Variants sharing one state(): the declaration's event sets it once, to the key of the variant on or to undefined.
+			const cell = of ? this.cells.get(`${route}\0${of.of}`) : undefined;
+			if (cell) {
+				const entry = sets.get(at) ?? sets.set(at, { variants: true, arms: [] }).get(at)!;
+				const arm = `${cell} = on ? (variant ?? '') : undefined;`;
+				if (!entry.arms.includes(arm)) entry.arms.push(arm);
+				continue;
+			}
 			const turn = of ? `on && variant === ${of.key === undefined ? 'undefined' : lit(of.key)}` : 'on';
 			// A kept state's attribute on <html> follows it once the part tells it, so the head script's guess stops hiding anything.
 			// And, when the old page leaves one value there, the key with it: the old page's code that wrote it may be a part's now.
@@ -843,7 +881,7 @@ export class BaseTabsPlan {
 					this.bindings.set(t, {
 						declare,
 						omit: ['aria-selected', 'tabindex', 'data-selected', 'aria-controls', 'data-hovered', 'data-pressed', 'data-focused', 'data-focus-visible'],
-						extra: [`aria-selected={${sel} ? "true" : "false"}`, `tabindex={${sel} ? "0" : "-1"}`, `data-selected={${sel} ? "true" : undefined}`, `aria-controls={${sel} ? ${lit(panelId(k) ?? '')} : undefined}`, `onClick={() => { ${name} = ${k}; }}`, `onFocusIn={() => { ${name} = ${k}; }}`, `onKeyDown={(event) => roving(event)}`],
+						extra: [`aria-selected={${sel} ? "true" : "false"}`, `tabindex={${sel} ? "0" : "-1"}`, `data-selected={${sel} ? "true" : undefined}`, `aria-controls={${sel} ? ${lit(panelId(k) ?? '')} : undefined}`, `onClick={() => { ${name} = ${k}; }}`, `onFocusIn={() => { ${name} = ${k}; }}`, `onKeyDown={(event) => { if (${rovingGuard(list, true)}) event.preventDefault(); roving(event); }}`],
 					});
 				});
 				const varying = [...new Set(panels.flatMap((p) => Object.keys(p!.attrs)))].filter((a) => new Set(panels.map((p) => p!.attrs[a])).size > 1);
@@ -867,7 +905,7 @@ export class BaseTabsPlan {
 						...(panel ? [`aria-controls={${name} === ${k} ? ${lit(panelId(k) ?? '')} : undefined}`] : []),
 						direction,
 						`onClick={() => { ${choose} }}`,
-						`onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); ${choose} } else roving(event); }}`,
+						`onKeyDown={(event) => { if (${rovingGuard(list)}) event.preventDefault(); if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); ${choose} } else roving(event); }}`,
 					],
 				});
 			});

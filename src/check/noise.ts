@@ -76,6 +76,20 @@ interface Drawn {
  * A word that sits alike but differs in every load, whose values are an id's alphabet (`isId`), is a random id the seed did
  * not make (a key from the platform's crypto, a value drawn at another point of the stream): it is a place too, as noise.
  */
+// The still clock's start (freeze.ts) for the run being checked, when its pages load frozen.
+let clockStart: number | undefined;
+/** The run's frozen instant, or undefined when its pages load unfrozen: what the pages read from Date.now from then on is the clock's. */
+export function stillClock(time: number | undefined): void {
+	clockStart = time;
+}
+// How far a page's still clock moves in a check: it moves only as timers fire, never a day.
+const CLOCK_SPAN_MS = 24 * 60 * 60 * 1000;
+/**
+ * Values that read as the still clock: whole milliseconds since the epoch from the frozen instant on. A save stamped when a timer
+ * fired can read later in one load because another timer fired first on a busy machine; the seed did not draw it.
+ */
+const clockReadings = (values: readonly string[]) => clockStart !== undefined && values.every((v) => /^\d+$/.test(v) && Number(v) >= clockStart! && Number(v) <= clockStart! + CLOCK_SPAN_MS);
+
 function drawnPlaces(a: string, others: readonly string[]): Drawn | undefined {
 	if (others.length < 2) return undefined;
 	const words = (value: string): string[] => value.match(WORD) ?? [];
@@ -87,7 +101,10 @@ function drawnPlaces(a: string, others: readonly string[]): Drawn | undefined {
 	const swapped = cs.map((c) => swaps(ca, c));
 	const kept: { at: number[]; noise: boolean }[] = [];
 	for (const [i, j] of places) {
-		if (maps.every((map) => map[i] !== undefined)) kept.push({ at: [i, j, ...maps.map((map) => map[i]!)], noise: false });
+		if (maps.every((map) => map[i] !== undefined)) {
+			const at = [i, j, ...maps.map((map) => map[i]!)];
+			if (!clockReadings([ca, cb, ...cs].map((c, k) => c[at[k]!]!))) kept.push({ at, noise: false });
+		}
 		else if (swapped.every((swap) => swap.has(i))) {
 			const at = [i, j, ...swapped.map((swap) => swap.get(i)!)];
 			if (isId([ca, cb, ...cs].map((c, k) => c[at[k]!]!))) kept.push({ at, noise: true });

@@ -1,0 +1,38 @@
+name: Stale merge-queue runs
+
+# A merge queue rebuild (an entry ahead ejected, removed or jumped) deletes the old groups' gh-readonly-queue/* branches but
+# leaves their runs holding or waiting for the org's 60 runners beside the live groups: on 2026-12-09 three such runs, about
+# 29 jobs each, sat beside four live ones for over an hour. This cancels every open merge_group run whose branch is gone
+# (scripts/stale-queue-runs.ts, docs/ci-process.md "Runners"). A rebuild requests new merge_group CI runs, so each request
+# sweeps; the schedule is the backstop for a removal that starts no new run, and for a request that came before the delete.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [requested]
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  cancel:
+    name: Cancel merge_group runs whose queue branch is gone
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'merge_group'
+    # No concurrency group: a cancelled pending sweep is a red run on main, and sweeps are idempotent.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/stale-queue-runs.ts
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/stale-queue-runs.ts sweep
+        env:
+          GH_TOKEN: ${{ github.token }}
