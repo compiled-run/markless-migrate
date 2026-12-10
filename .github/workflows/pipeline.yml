@@ -793,6 +793,7 @@ jobs:
           # written this run: the capture shards' (their artifacts hold only what they wrote) and this convert's own.
           { if [ -d "$RUNNER_TEMP/captured" ]; then (cd "$RUNNER_TEMP/captured" && find . -type f ! -name 'empty-dirs-*'); fi
             (cd "$store" && find . -type f -newer "$RUNNER_TEMP/convert-start"); } > "$RUNNER_TEMP/written.txt"
+          mkdir -p "$RUNNER_TEMP/receipts"
           node scripts/pipeline.ts reuse-account "$RUNNER_TEMP/store-before" "$store" "$RUNNER_TEMP/inputs/record-keys.json" "$APP" "$RUNNER_TEMP/written.txt" > "$RUNNER_TEMP/receipts/convert-reuse.json"
           { echo "#### Reuse (CLAUDE.md, rule 1)"; echo; echo '```'; node scripts/pipeline.ts reuse-audit "$RUNNER_TEMP/receipts" || true; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
           node scripts/pipeline.ts receipt "$RUNNER_TEMP/receipts/emit.jsonl" emit converted=made recorded-here="${recorded:-none}" seconds=$(( $(date +%s) - t )) peak-mb=$(( $(grep 'Maximum resident set size' "$RUNNER_TEMP/convert.txt" | awk '{print $NF}') / 1024 ))
