@@ -74,3 +74,15 @@ test("each variant's change to one element of inserted markup is written there, 
 	assert.ok(!lines.some((l) => l.includes('it is written for the first')), lines.join('\n'));
 	for (const icon of ['i-none', 'i-bar', 'i-dot']) assert.ok(markup().includes(`class="${icon}"`), `the ${icon} icon is in the panel as written:\n${out}\n${lines.join('\n')}`);
 });
+
+test("a declaration's variants share one state() holding the key of the one shown: one cell for the declaration, not one per variant", () => {
+	const cells = [...out.matchAll(/let (ds\d+) = state\(/g)].map((m) => m[1]);
+	assert.equal(cells.length, 1, out);
+	assert.ok(markup().includes(`hidden={!(${cells[0]} === "dot")}`) || markup().includes(`(${cells[0]} === "dot")`), out);
+});
+
+test('the page with the shared cell compiles as Markless compiles it', async () => {
+	const { compileTsrxModule, collectTsrxModuleDiagnostics } = await import('@markless/compiler');
+	const compiled = await compileTsrxModule({ filename: 'pages/index.tsrx', source: out, symbols: [] });
+	assert.deepEqual(collectTsrxModuleDiagnostics(compiled).filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`), []);
+});
