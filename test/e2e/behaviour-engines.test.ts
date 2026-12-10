@@ -103,3 +103,44 @@ test('the engine rows say which behaviour stages ran in each engine and which co
 	// A check whose first width is a phone explores it there: Firefox cannot, and says so.
 	assert.ok(engineRows(['firefox'], { journeys: ['mobile'] }, [{ name: 'mobile', isMobile: true }])[0]!.notRun);
 });
+
+// A menu whose item is a link that opens its page in a new tab, as a docs page's "View as Markdown" does: choosing it
+// closes the menu and puts focus back on the menu's button. In Firefox the new tab takes the window's focus, and the old
+// page's focused element no longer matches `:focus` though it is still `document.activeElement`. `slowTab` serves the
+// tab's page a second late, so the new tab opens later on that side; `dropsFocus` is a port that leaves focus nowhere.
+const tabMenu = (dropsFocus: boolean) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Docs</title><style>
+body{margin:0;font:16px sans-serif} main{padding:16px} [role=menu]{position:absolute;top:60px;left:16px;background:#fff;border:1px solid #888;padding:8px}
+</style></head><body><main><h1>Docs</h1><button id="more" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">More</button>
+<div role="menu" id="menu" aria-label="More" hidden><a role="menuitem" tabindex="-1" href="/page.md" target="_blank" rel="noopener noreferrer">View as Markdown</a></div></main>
+<script>
+const close = () => { menu.hidden = true; more.setAttribute('aria-expanded', 'false'); ${dropsFocus ? 'document.activeElement.blur();' : 'more.focus();'} };
+more.onclick = () => { if (!menu.hidden) return close(); menu.hidden = false; more.setAttribute('aria-expanded', 'true'); menu.querySelector('a').focus(); };
+menu.querySelector('a').onclick = () => close();
+menu.querySelector('a').onkeydown = (e) => { if (e.key === ' ') { e.preventDefault(); e.target.click(); } else if (e.key === 'Escape') close(); };
+</script></body></html>`;
+
+function serveTabMenu(html: string, slowTab: boolean): Promise<string> {
+	const server = createServer((req, res) => {
+		const path = new URL(req.url ?? '/', 'http://x').pathname;
+		if (path === '/') return void res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(html);
+		if (path === '/page.md') return void setTimeout(() => res.writeHead(200, { 'content-type': 'text/markdown; charset=utf-8' }).end('# Docs\n'), slowTab ? 1_500 : 0);
+		res.writeHead(404, { 'content-type': 'text/html' }).end('<!doctype html><title>Not found</title><h1>Not found</h1>');
+	});
+	servers.push(server);
+	return new Promise((done) => server.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));
+}
+
+const focusRows = (failures: readonly Failure[]) => failures.filter((f) => !f.accepted && f.engine === 'Firefox' && f.check.includes('View as Markdown')).map((f) => `${f.check}: ${f.expected} | ${f.actual}`);
+
+test('in Firefox, focus after a menu item opened a new tab is read where the page put it, however soon the tab opened on each side', async () => {
+	const [a, b] = await Promise.all([serveTabMenu(tabMenu(false), false), serveTabMenu(tabMenu(false), true)]);
+	const route = (await runCheck({ oldOrigin: a, newOrigin: b, routes: ['/'], viewports: VIEWPORTS, browser, concurrency: 1, enginePass: 'firefox' })).routes[0]!;
+	assert.deepEqual(focusRows(route.failures), []);
+});
+
+test('seeded defect: in Firefox, a port that leaves focus nowhere after a menu item opened a new tab is red', async () => {
+	const [a, b] = await Promise.all([serveTabMenu(tabMenu(false), false), serveTabMenu(tabMenu(true), true)]);
+	const route = (await runCheck({ oldOrigin: a, newOrigin: b, routes: ['/'], viewports: VIEWPORTS, browser, concurrency: 1, enginePass: 'firefox' })).routes[0]!;
+	const rows = focusRows(route.failures);
+	assert.ok(rows.some((r) => r.includes('focus on button "More"') && r.includes('focus on body')), JSON.stringify(rows));
+});
