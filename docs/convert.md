@@ -236,7 +236,11 @@ starts disabled, does not hide that a note it holds was removed for good. Only a
 judged (no `after`, no `open`, nothing added at the end of the body, no `variants`).
 
 Every reload judged here is judged once the page's scripts are still (at most 5 s): a page restores what it keeps at its own
-pace (a saved scene read once its fonts are in, a timer), and one read sooner looks like a first visit. The key is found by
+pace (a saved scene read once its fonts are in, a timer), and one read sooner looks like a first visit. A load with only
+some keys (or none) leaves the page first, for an empty document served at the page's own address, and sets the storage
+there: a page that saves what it holds as it unloads (a scene written on pagehide, or a save its timer has not made yet) would
+otherwise write over the keys just set on some loads and not others, and which states read as kept would differ from one
+convert of the same site to the next. The key is found by
 reloading with each key the state left a value in, alone: the first that takes away what the state removes, at least half as
 much as the whole storage does, is its `storedIn`. What it removes is what the head script hides, and it is what is measured:
 a small part of what the state added can differ with the stored contents (a toolbar icon a saved scene enables), and a state

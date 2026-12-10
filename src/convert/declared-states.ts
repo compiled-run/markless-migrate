@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import type { Browser, BrowserContext, Page, Request } from 'playwright';
+import type { Browser, BrowserContext, Page, Request, Route } from 'playwright';
 import { openPage } from '../check/browser.ts';
 import { finishAnimations } from '../check/capture.ts';
 import { DEFAULT_FREEZE, type FreezeOptions } from '../check/freeze.ts';
@@ -485,8 +485,13 @@ async function loadStill(page: Page, url: string): Promise<void> {
 	await finishAnimations(page).catch(() => {});
 }
 
-/** The page loaded again with only `store` in its local storage (and no session storage or cookies). */
+/**
+ * The page loaded again with only `store` in its local storage (and no session storage or cookies). The page is left first, for an
+ * empty document at its own address, and the storage set there: a page that saves what it holds as it unloads (a scene written on
+ * pagehide, or a save still waiting on its timer) would write over what was set while it was open, on some loads and not others.
+ */
 async function loadWith(page: Page, url: string, store: Readonly<Record<string, string>>): Promise<void> {
+	await leave(page, url);
 	await page.context().clearCookies();
 	await page.evaluate((store) => {
 		localStorage.clear();
@@ -494,6 +499,18 @@ async function loadWith(page: Page, url: string, store: Readonly<Record<string, 
 		for (const [k, v] of Object.entries(store)) localStorage.setItem(k, v);
 	}, store);
 	await loadStill(page, url);
+}
+
+/** Leaves the page for an empty document served at `url` itself, so the next load starts from a page that runs nothing as it unloads. */
+async function leave(page: Page, url: string): Promise<void> {
+	const at = (u: URL) => u.href === url;
+	const empty = (route: Route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title></title>' });
+	await page.route(at, empty, { times: 1 });
+	try {
+		await page.goto(url, { waitUntil: 'load' });
+	} finally {
+		await page.unroute(at, empty);
+	}
 }
 
 /**
