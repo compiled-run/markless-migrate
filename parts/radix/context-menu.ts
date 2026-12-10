@@ -1,6 +1,6 @@
 import { closeLayer, layerOf, openLayer, type Layer } from '../layer.ts';
 import { layersFor, closestTrigger, layerKey } from '../reveal.ts';
-import { clearHighlight, closeSubs, menuRoot, modalMenu, takeDir, trackMenu } from './dropdown-menu.ts';
+import { chooseItem, clearHighlight, closeSubs, menuRoot, modalMenu, takeDir, trackMenu } from './dropdown-menu.ts';
 
 // Radix ContextMenu: a right press (or a long touch) on the trigger area opens the menu at the pointer, modal by default, with
 // its content focused; the dropdown-menu port's item rules (arrows, typeahead, choosing closes) apply to it as to any
@@ -80,6 +80,7 @@ export function click(target: Element): boolean {
 	const layer = item && layerOf(item);
 	if (!item || !layer || item.hasAttribute('data-disabled') || item.getAttribute('aria-haspopup') === 'menu') return false;
 	const root = menuRoot(layer);
+	chooseItem(item);
 	for (const [trigger, l] of open) if (l === root) {
 		close(trigger, l);
 		return true;

@@ -56,15 +56,19 @@ const items = (p: Popup) => [...p.popup.querySelectorAll<HTMLElement>(ITEM)];
 const enabled = (i: HTMLElement) => !i.hasAttribute('disabled') && i.getAttribute('aria-disabled') !== 'true';
 const highlightedIn = (p: Popup) => items(p).findIndex((i) => i.hasAttribute('data-highlighted'));
 // `keyboard`: useListNavigation scrolls the item into view when the keys, not the pointer, moved to it.
+// An item's indicator carries its state attributes, data-highlighted among them.
+const lit = (i: HTMLElement, on: boolean) => {
+	for (const el of [i, ...i.querySelectorAll('[data-mm-indicator]')]) el.toggleAttribute('data-highlighted', on);
+};
 function highlight(p: Popup, item: HTMLElement | undefined, keyboard = false): void {
-	for (const i of items(p)) i.removeAttribute('data-highlighted');
+	for (const i of items(p)) lit(i, false);
 	// CompositeList's roving tab stop: the active item has tabindex 0.
 	if (item) for (const i of items(p)) i.tabIndex = i === item ? 0 : -1;
 	if (!item) return;
 	// Focus leaving a submenu's trigger for its submenu unhighlights it.
 	const parent = parentOf.get(p);
-	if (parent) for (const i of items(parent)) i.removeAttribute('data-highlighted');
-	item.setAttribute('data-highlighted', '');
+	if (parent) for (const i of items(parent)) lit(i, false);
+	lit(item, true);
 	item.focus({ preventScroll: true });
 	if (keyboard) item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
@@ -252,8 +256,27 @@ export function click(target: Element, event?: MouseEvent): boolean {
 		if (pointer !== 'mouse' && pointer !== 'pen') openSub(p, item, 'pointer');
 		return true;
 	}
+	chooseItem(item);
 	if (closesOnClick(item)) closeTree(p, 'item');
 	return true;
+}
+
+// Menu.CheckboxItem toggles its checked state; Menu.RadioItem becomes the one checked item of its RadioGroup. Base UI
+// mounts an item's indicator only while it is checked: convert put a hidden copy (data-mm-indicator) in every item that had none.
+function setChecked(item: HTMLElement, on: boolean): void {
+	item.setAttribute('aria-checked', String(on));
+	item.toggleAttribute('data-checked', on);
+	item.toggleAttribute('data-unchecked', !on);
+	for (const mark of item.querySelectorAll<HTMLElement>('[data-mm-indicator]')) mark.hidden = !on;
+}
+/** A checkbox or radio item chosen (by a press, Enter or Space): its checked state as Base UI's onClick sets it. */
+export function chooseItem(item: HTMLElement): void {
+	const role = item.getAttribute('role');
+	if (role === 'menuitemcheckbox') setChecked(item, item.getAttribute('aria-checked') !== 'true');
+	else if (role === 'menuitemradio') {
+		const group = item.closest('[role="group"]') ?? item.closest('[role="menu"]');
+		for (const other of group?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []) if (other.closest('[role="group"], [role="menu"]') === group) setChecked(other, other === item);
+	}
 }
 
 /** An item's closeOnClick: its instance's (convert writes it, or a page on the items' group), else Menu.Item's true and Menu.CheckboxItem's and Menu.RadioItem's false. */

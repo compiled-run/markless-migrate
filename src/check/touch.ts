@@ -1,6 +1,7 @@
 // A finger's tap on a phone: every control the journeys clicked on the desktop is tapped at phone width with touch input, old and new, in WebKit as an iPhone and in Chromium as an Android phone.
 import { devices, type Browser } from 'playwright';
 import { openPage, type SideEnv } from './browser.ts';
+import { withDrawnSeed } from './freeze.ts';
 import { loadPage } from './infrastructure.ts';
 import { domQuiet, localUrl, locate, pool, quiet, snapshot, stepDiff, type Target } from './journeys.ts';
 import { alike, TOUCH_PROFILES, type Tap, type TouchOptions, type TouchProfileName, type TouchRow } from './touch-compare.ts';
@@ -134,8 +135,10 @@ export async function observeTouch(browsers: Browsers, sides: { readonly old: Si
 		const rounds = await pool(differing, CONCURRENCY, (i) => unit('rounds', controls[i]!, async () => {
 			const out: { old: Tap[]; new: Tap[] }[] = [];
 			for (let r = 0; r < ROUNDS; r++) {
-				const old = await tap.one(sides.old, controls[i]!);
-				out.push({ old, new: await tap.one(sides.new, controls[i]!) });
+				// The first round with the drawn seed on both sides, so a value the page draws at random is told from one it keeps.
+				const seeded = (side: SideEnv) => (r === 0 ? { ...side, freeze: withDrawnSeed(side.freeze) } : side);
+				const old = await tap.one(seeded(sides.old), controls[i]!);
+				out.push({ old, new: await tap.one(seeded(sides.new), controls[i]!) });
 			}
 			return out;
 		}));
@@ -143,7 +146,7 @@ export async function observeTouch(browsers: Browsers, sides: { readonly old: Si
 			profile: profile.name,
 			controls: controls.map((targets, i) => {
 				const at = differing.indexOf(i);
-				return at < 0 ? { targets, old: [olds[i]!], new: news[i]! } : { targets, old: [olds[i]!, ...rounds[at]!.map((r) => r.old)], new: news[i]!, news: rounds[at]!.map((r) => r.new) };
+				return at < 0 ? { targets, old: [olds[i]!], new: news[i]! } : { targets, old: [olds[i]!, ...rounds[at]!.map((r) => r.old)], new: news[i]!, news: rounds[at]!.map((r) => r.new), ...(sides.old.freeze && sides.new.freeze ? { drawn: true as const } : {}) };
 			}),
 		};
 	}));
