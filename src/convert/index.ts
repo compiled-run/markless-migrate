@@ -23,6 +23,7 @@ import { parseFragment, serialize } from 'parse5';
 import { capturePlatforms, platformTexts as recordedTexts, type PlatformCapture } from './platforms.ts';
 import { holdsPlatformText, mergePlatformTexts, platformHead, platformText, platformWriting } from './platform-text.ts';
 import { platformRoutes } from '../source/platform.ts';
+import { withSeededKeys } from './seed-keys.ts';
 import { captureDeclaredStates, readDeclaredStates, statesOn, type CapturedState } from './declared-states.ts';
 import { valueBinding } from './pointer-values.ts';
 import { captureDeclaredLists, listsOn, ListPlan, readDeclaredLists, type CapturedList } from './declared-lists.ts';
@@ -1840,7 +1841,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	};
 	// Chromium's last lines of output, said in the log if it dies.
 	const said: string[] = [];
-	const browsers = await new Relauncher<Browser>(() => chromium.launch({ logger: { isEnabled: (name) => name === 'browser', log: (_name, _severity, message) => void (said.push(String(message)) > 8 && said.shift()) } }), log, () => said.slice(-3).join(' / ')).start();
+	const browsers = await new Relauncher<Browser>(() => chromium.launch({ logger: { isEnabled: (name) => name === 'browser', log: (_name, _severity, message) => void (said.push(String(message)) > 8 && said.shift()) } }).then(withSeededKeys), log, () => said.slice(-3).join(' / ')).start();
 	const browser = browsers.shared;
 	let captures: CapturedRef[];
 	let prefetchDecision: (PrefetchDecision & { readonly fromLastConvert: readonly { readonly route: string; readonly why: string }[] }) | undefined;
