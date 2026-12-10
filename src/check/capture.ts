@@ -210,7 +210,9 @@ export async function settle(page: Page): Promise<void> {
 						img.addEventListener('error', done, { once: true });
 					})
 			).then(() => img.decode().catch(() => {}));
-		await Promise.all([...document.images].map((img) => Promise.race([ready(img), new Promise((done) => setTimeout(done, 15_000))])));
+		// The checker's own timer: the page's would move its still clock (freeze.ts) when it fires.
+		const later = ((globalThis as { __markless_migrate_timer__?: typeof setTimeout }).__markless_migrate_timer__ ?? setTimeout);
+		await Promise.all([...document.images].map((img) => Promise.race([ready(img), new Promise((done) => later(done, 15_000))])));
 	});
 }
 

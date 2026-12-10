@@ -10,7 +10,9 @@ const LOAD_MS = 5_000;
 
 // Runs in the page: down to the bottom a screen at a time and back to the top, then waits for every picture to finish, and reads each.
 export async function loadedPictures(waitMs: number): Promise<Picture[]> {
-	const frame = () => new Promise<void>((done) => requestAnimationFrame(() => setTimeout(done, 50)));
+	// The checker's own timer: the page's would move its still clock (freeze.ts) when it fires.
+	const later = ((globalThis as { __markless_migrate_timer__?: typeof setTimeout }).__markless_migrate_timer__ ?? setTimeout);
+	const frame = () => new Promise<void>((done) => requestAnimationFrame(() => later(done, 50)));
 	for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight) {
 		scrollTo(0, y);
 		await frame();
