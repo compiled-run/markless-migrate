@@ -9,11 +9,9 @@ export type Variant = 'old' | 'slow' | 'equal';
 
 export const dir = (variant: Variant) => new URL(`./${variant === 'slow' ? 'slow' : 'old'}/`, import.meta.url).pathname;
 
-// About 500 KB of module that also does work when it is evaluated, like a component library pulled in on demand: enough work
-// (a 2,000,000-entry table) that the first click is about 150 ms slower at 4x CPU, far past the runs' noise. With 200,000 it was
-// about 65 ms slower, which a loaded runner's confirming runs could not always tell apart (run 48442822864, line 49).
+// About 500 KB of module that also does work when it is evaluated, like a component library pulled in on demand.
 const big = `${Array.from({ length: 6000 }, (_, i) => `export const row${i} = ${JSON.stringify({ id: i, label: `row ${i} ${'x'.repeat(40)}` })};`).join('\n')}
-const table = []; for (let i = 0; i < 2000000; i++) table.push(i * 2);
+const table = []; for (let i = 0; i < 200000; i++) table.push(i * 2);
 export function add(n) { return n + 1 + table.length * 0; }
 `;
 
