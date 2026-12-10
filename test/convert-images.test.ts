@@ -50,7 +50,7 @@ test('an image no first screen shows is lazy and its head preload goes; one in a
 		preloads.map((l) => attr(l, 'imagesrcset')),
 		[`${HERO.replace(/&amp;/g, '&')} 1x`],
 	);
-	assert.deepEqual({ ...plan }, { lazy: 2, eager: 1, responsive: 0, preloadsDropped: 1, someScreens: 0 });
+	assert.deepEqual({ ...plan }, { lazy: 2, eager: 1, responsive: 0, preloadsDropped: 1, someScreens: 0, high: 1 });
 	assert.equal([...dropped.values()][0], 1);
 });
 
@@ -77,7 +77,7 @@ test('a fixed-width optimizer image gets the widths it answers up to its own and
 test('a capture whose images no longer line up with the document is left alone', () => {
 	const doc = parseDocument(PAGE);
 	const plan = planImages(doc, pairImages(doc, { desktop: { ...FACTS.desktop!, images: FACTS.desktop!.images.slice(1) } }), undefined, new Map());
-	assert.deepEqual({ ...plan }, { lazy: 0, eager: 0, responsive: 0, preloadsDropped: 0, someScreens: 0 });
+	assert.deepEqual({ ...plan }, { lazy: 0, eager: 0, responsive: 0, preloadsDropped: 0, someScreens: 0, high: 0 });
 	assert.equal(planImages(doc, pairImages(doc, undefined), undefined, new Map()).lazy, 0);
 });
 
@@ -222,4 +222,25 @@ test('an iframe a site part mounts keeps the class the server sent, where the ol
 	const frames = [...walk(settled)].filter((el) => el.tagName === 'iframe');
 	assert.equal(framesAsServed(settled, served, (el) => attr(el, 'src') !== '/b'), 2);
 	assert.deepEqual(frames.map((el) => attr(el, 'class')?.split(' ').at(-1)), ['opacity-0', 'opacity-0', 'opacity-100', 'x', 'y'], 'a frame no part mounts, or one the server sent alike or not at all, is left as captured');
+});
+
+// Measured on the shadcn/ui port's home page on a phone (150 ms, 1.6 Mbps, 4x CPU, 5 loads a side): its largest paint is
+// this image, whose head preload went out at low priority beside 21 module scripts (about 190 kB) and finished at 3.02 s;
+// with fetchpriority="high" on the preload it finished first and painted at 2.64 s, every load.
+test('the image a first screen draws largest, over a quarter of that screen, is fetched at high priority, and its head preload too', () => {
+	const doc = parseDocument(PAGE);
+	const plan = planImages(doc, pairImages(doc, FACTS), undefined, new Map());
+	const [hero, dark, logo, footer] = imgs(doc);
+	assert.equal(attr(hero!, 'fetchpriority'), 'high');
+	for (const el of [dark, logo, footer]) assert.equal(attr(el!, 'fetchpriority'), undefined);
+	const preloads = [...walk(head(doc))].filter((el) => el.tagName === 'link');
+	assert.deepEqual(preloads.map((l) => attr(l, 'fetchpriority')), ['high']);
+	assert.equal(plan.high, 1);
+});
+
+test('a first screen whose largest image is small leaves every image at the priority the browser gives it', () => {
+	const doc = parseDocument(PAGE);
+	const small = (f: ImageFacts): ImageFacts => ({ ...f, images: f.images.map((i, n) => (n === 0 ? { ...i, top: f.viewport.height - 40 } : i)) });
+	planImages(doc, pairImages(doc, { desktop: small(FACTS.desktop!), mobile: small(FACTS.mobile!) }), undefined, new Map());
+	assert.deepEqual(imgs(doc).map((el) => attr(el, 'fetchpriority')), [undefined, undefined, undefined, undefined]);
 });
