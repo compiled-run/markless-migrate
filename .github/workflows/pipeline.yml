@@ -807,11 +807,22 @@ jobs:
           fi
       - name: Keep the recordings for the next run
         if: needs.prepare.outputs.emit-run == ''
+        env:
+          STORE_NAME: ${{ needs.prepare.outputs.store-name }}
+          STORE_RUN: ${{ needs.prepare.outputs.store-run }}
         run: |
           set -euo pipefail
           # A paid-down carried recording that converted otherwise: every carried recording of its kinds goes, recorded again next run.
           if ls "$RUNNER_TEMP"/audit-verdict/differing-*.txt > /dev/null 2>&1; then cat "$RUNNER_TEMP"/audit-verdict/differing-*.txt > "$RUNNER_TEMP/differing.txt"; node scripts/pipeline.ts discard-carried "$APP/.migrate/convert" "$RUNNER_TEMP/differing.txt"; fi
           rm -f "$APP/.migrate/convert/carry.json"
+          # Another run that saved the store since this one started: its recordings are merged in, so neither run's captures are lost.
+          newest=$(bash scripts/pipeline-artifact.sh find "$STORE_NAME")
+          if [ -n "$newest" ] && [ "$newest" != "$STORE_RUN" ] && [ "$newest" != "$GITHUB_RUN_ID" ]; then
+            id=$(bash scripts/pipeline-artifact.sh in-run "$STORE_NAME" "$newest")
+            mkdir -p "$RUNNER_TEMP/other-store"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/other-store.zip" && unzip -q -o "$RUNNER_TEMP/other-store.zip" -d "$RUNNER_TEMP/other-store-archive" && tar --zstd -xf "$RUNNER_TEMP/other-store-archive/store.tar.zst" -C "$RUNNER_TEMP/other-store"
+            echo "merged the store run $newest saved: $(node scripts/pipeline.ts merge-store "$APP/.migrate/convert" "$RUNNER_TEMP/other-store")"
+          fi
           # Each kind version's shared-helper hashes: what names the change when a later run carries from it.
           node scripts/pipeline.ts keep-helpers "$APP/.migrate/convert" "$APP"
           pruned=$(node scripts/pipeline.ts prune "$APP/.migrate/convert" "$RUNNER_TEMP/inputs/record-keys.json" "$APP")

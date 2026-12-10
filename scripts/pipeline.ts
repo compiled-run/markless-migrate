@@ -8,6 +8,7 @@
 //   audit-compare <fresh store> <kept store> <record-keys.json> <routes.txt>
 //                                       the reuse audit: routes recorded again into an empty store against what the kept store
 //                                       holds for them; exit 1 naming each recording that differs
+//   merge-store <store> <other>         another run's store saved since this one started, merged in: neither run's captures are lost
 //   carry-for <inputs> <routes.txt> <out>  the carry plan of a sample's routes, for converting them from the kept recordings
 //   carry-decide <inputs> <verdicts> <out> what is carried and what recorded again, from the carry sample's verdicts; the shards
 //   keep-helpers <store> <app>          each kind version's shared-helper hashes, kept to name what changed when carried from
@@ -20,7 +21,7 @@
 //   report <receipts dir> <jobs.json>   the run's table: per stage wall time and cache hits, and end to end
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { appendFile, copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { packByCost } from './probe/pack.ts';
 
@@ -365,6 +366,54 @@ export async function discardCarried(store: string, differing: readonly string[]
 	return dropped;
 }
 
+/** Versions of a kind a merged visit keeps (record-key.ts KEPT_VERSIONS). */
+const MERGED_VERSIONS = 4;
+
+/**
+ * Two runs that save the store one after the other keep both runs' recordings: `other` (the store another run saved since this
+ * one started) is merged into `into`. Every recording directory `into` lacks is copied; a route both hold at one page keeps
+ * every version either holds of each kind (`into`'s first, up to MERGED_VERSIONS); a route only `other` holds, or holds at
+ * another page while `into` never recorded it, comes over whole. Returns what was taken.
+ */
+export async function mergeStore(into: string, other: string): Promise<{ readonly dirs: number; readonly visits: number }> {
+	let dirs = 0;
+	let visits = 0;
+	for (const entry of await readdir(other, { withFileTypes: true }).catch(() => [])) {
+		if (!entry.isDirectory() || entry.name === 'visits') continue;
+		for (const d of await readdir(join(other, entry.name)).catch(() => [] as string[])) {
+			if (existsSync(join(into, entry.name, d))) continue;
+			await mkdir(join(into, entry.name), { recursive: true });
+			await cp(join(other, entry.name, d), join(into, entry.name, d), { recursive: true });
+			dirs++;
+		}
+	}
+	await mkdir(join(into, 'visits'), { recursive: true });
+	for (const name of await readdir(join(other, 'visits')).catch(() => [] as string[])) {
+		const theirs = await readFile(join(other, 'visits', name), 'utf8').then((x) => JSON.parse(x) as Visit, () => undefined);
+		if (!theirs) continue;
+		const mine = await readFile(join(into, 'visits', name), 'utf8').then((x) => JSON.parse(x) as Visit, () => undefined);
+		if (mine && mine.page !== theirs.page) continue;
+		if (!mine) {
+			await writeFile(join(into, 'visits', name), JSON.stringify(theirs));
+			visits++;
+			continue;
+		}
+		const earlier: Record<string, KindEntry[]> = {};
+		for (const kind of new Set([...Object.keys(mine.kinds), ...Object.keys(mine.earlier ?? {}), ...Object.keys(theirs.kinds), ...Object.keys(theirs.earlier ?? {})])) {
+			const all = [...entriesOf(mine, kind), ...entriesOf(theirs, kind)];
+			const kept = all.filter((e, i) => all.findIndex((o) => o.version === e.version) === i);
+			const rest = kept.filter((e) => e.version !== mine.kinds[kind]?.version).slice(0, mine.kinds[kind] ? MERGED_VERSIONS - 1 : MERGED_VERSIONS);
+			if (rest.length) earlier[kind] = rest;
+		}
+		const merged: Visit = { ...mine, ...(Object.keys(earlier).length ? { earlier } : {}) };
+		if (JSON.stringify(merged) !== JSON.stringify(mine)) {
+			await writeFile(join(into, 'visits', name), JSON.stringify(merged));
+			visits++;
+		}
+	}
+	return { dirs, visits };
+}
+
 /** The reuse audit's share of the routes a run reuses whole: recorded again from nothing, each convert. */
 export const AUDIT_SHARE = 0.05;
 
@@ -681,6 +730,12 @@ async function main(): Promise<void> {
 		for (const [k, v] of Object.entries(values)) receipt[k] = /^\d+(\.\d+)?$/.test(v) ? Number(v) : v;
 		await mkdir(dirname(resolve(file)), { recursive: true });
 		await appendFile(file, `${JSON.stringify(receipt)}\n`);
+		return;
+	}
+	if (command === 'merge-store') {
+		const [into, other] = rest;
+		if (!into || !other) throw new Error('usage: pipeline.ts merge-store <store> <other store>');
+		console.log(JSON.stringify(await mergeStore(into, other)));
 		return;
 	}
 	if (command === 'carry-for') {

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { accountLines, auditCompare, auditPick, captureCosts, carryDecision, carrySample, discardCarried, helpersChange, paydownPick, splitRoutes, codeClosure, copiedParts, deal, importsOf, partsKeys, PLAN_ENTRIES, pruneStore, recordHits, refreshParts, report, reuseAccount, storeKeeps } from '../scripts/pipeline.ts';
+import { accountLines, auditCompare, auditPick, captureCosts, carryDecision, carrySample, discardCarried, helpersChange, mergeStore, paydownPick, splitRoutes, codeClosure, copiedParts, deal, importsOf, partsKeys, PLAN_ENTRIES, pruneStore, recordHits, refreshParts, report, reuseAccount, storeKeeps } from '../scripts/pipeline.ts';
 
 async function tree(files: Record<string, string>): Promise<string> {
 	const root = await mkdtemp(join(tmpdir(), 'pipeline-'));
@@ -308,5 +309,22 @@ test('a paid-down carried recording that converts otherwise discards every carri
 		assert.deepEqual(Object.keys((await read('c.json')).kinds), ['captures'], 'a recording that was not carried stays');
 	} finally {
 		await rm(store, { recursive: true, force: true });
+	}
+});
+
+test("two runs saving the store one after the other keep both runs' recordings: the later merges the earlier's in", async () => {
+	const visitA = (kinds: Record<string, [string, string[]]>) => JSON.stringify(visit('/a', 'p', kinds));
+	const mine = await tree({ [`captures/${KEY_A}/p.json`]: '1', 'visits/a.json': visitA({ captures: ['c2', [KEY_A]] }) });
+	const theirs = await tree({ [`captures/${KEY_B}/p.json`]: '2', [`toggles/${KEY_C}/t.json`]: '3', 'visits/a.json': visitA({ captures: ['c1', [KEY_B]], toggles: ['t1', [KEY_C]] }), 'visits/b.json': JSON.stringify(visit('/b', 'p', { captures: ['c1', [KEY_D]] })) });
+	try {
+		assert.deepEqual(await mergeStore(mine, theirs), { dirs: 2, visits: 2 });
+		assert.deepEqual((await readdir(join(mine, 'captures'))).sort(), [KEY_A, KEY_B].sort());
+		const a = JSON.parse(await readFile(join(mine, 'visits', 'a.json'), 'utf8'));
+		assert.deepEqual(a.kinds, { captures: { version: 'c2', dirs: [KEY_A] } }, "this run's recording stays the one named");
+		assert.deepEqual(a.earlier, { captures: [{ version: 'c1', dirs: [KEY_B] }], toggles: [{ version: 't1', dirs: [KEY_C] }] }, "the other run's are remembered, so prune keeps them");
+		assert.ok(existsSync(join(mine, 'visits', 'b.json')), 'a route only the other run recorded comes over');
+		assert.deepEqual(await mergeStore(mine, theirs), { dirs: 0, visits: 0 }, 'merging again takes nothing');
+	} finally {
+		for (const d of [mine, theirs]) await rm(d, { recursive: true, force: true });
 	}
 });
