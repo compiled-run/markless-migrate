@@ -77,6 +77,34 @@ test('a route checked as an exploring part, two replaying parts and a joining pa
 	}
 });
 
+// A button that shows a room id the page draws at random; the port draws once more first, so its id differs but has the
+// same shape. A sliced check draws its second old run with the drawn seed as an unsliced one does, so the id is held to its
+// shape in both and no row comes of it.
+const ROOM = (extra: string) => `<!doctype html><html lang="en"><head><title>Room</title></head><body><main><h1>Room</h1><button type="button" id="new">New room</button><p id="room">none</p></main><script>
+${extra}
+document.getElementById('new').addEventListener('click', () => {
+	const id = [...crypto.getRandomValues(new Uint8Array(10))].map((x) => x.toString(16).padStart(2, '0')).join('');
+	document.getElementById('room').textContent = 'room ' + id;
+});
+</script></body></html>`;
+
+test('a value the original draws at random is held to its shape in a sliced check as in an unsliced one', async () => {
+	const [oldOrigin, newOrigin] = await Promise.all([serve({ '/docs': ROOM('') }), serve({ '/docs': ROOM('crypto.getRandomValues(new Uint8Array(3));') })]);
+	const dir = await mkdtemp(join(tmpdir(), 'journey-slices-drawn-'));
+	try {
+		const base: CheckOptions = { oldOrigin, newOrigin, routes: ['/docs'], probes: {}, motion: {}, responsiveness: {} };
+		const rows = (r: Awaited<ReturnType<typeof runCheck>>) => r.routes[0]!.failures.filter((f) => /room/i.test(`${f.expected} ${f.actual}`)).map((f) => `${f.check}: ${f.actual}`);
+		assert.deepEqual(rows(await runCheck(base)), [], 'unsliced: the drawn id is held to its shape');
+		await runCheck({ ...base, slicing: { mode: 'explore', dir } });
+		await Promise.all([1, 2].map((at) => runCheck({ ...base, slicing: { mode: 'replay', dir, slice: { at, of: 2 } } })));
+		const sliced = await runCheck({ ...base, slicing: { mode: 'finish', dir } });
+		assert.ok(sliced.routes[0]!.journeys?.length, 'the joined route has its journeys');
+		assert.deepEqual(rows(sliced), [], 'sliced: the drawn id is held to its shape');
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
 test('a joined route refuses slices that leave a journey out or replay one twice', () => {
 	const run = (n: number) => [[{ n }]] as unknown as never;
 	const part = (at: number, of: number, journeys: number[]) => ({ route: '/', at, of, journeys, again: journeys.map(run), next: journeys.map(run), third: [] });
