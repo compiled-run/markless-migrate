@@ -20,7 +20,7 @@ import { atRest } from './at-rest.ts';
 import { capturePhoneDrawerLayers, capturePhoneSwitchLayers, mountsBaseDrawer, captureRouteReveals, incompleteCapture, openDialogAtLoad, captureBaseSubmenus, captureNestedReveals, captureRacComboInputs, captureRacHovers, captureRacSubmenus, captureRadixSubmenus, type Reveal } from './reveal.ts';
 import { captureChoices, copyBinding, markChosenHref, optionsShown, scrollBinding, type Choice } from './choices.ts';
 import { parseFragment, serialize } from 'parse5';
-import { capturePlatforms, type PlatformCapture } from './platforms.ts';
+import { capturePlatforms, platformTexts as recordedTexts, type PlatformCapture } from './platforms.ts';
 import { holdsPlatformText, mergePlatformTexts, platformHead, platformText, platformWriting } from './platform-text.ts';
 import { platformRoutes } from '../source/platform.ts';
 import { captureDeclaredStates, readDeclaredStates, statesOn, type CapturedState } from './declared-states.ts';
@@ -2033,7 +2033,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			const side = allSettled([
 				(async () => {
 					// The route loaded as each pinned platform, where its code reads the visitor's platform.
-					if (ref.status === 200 && readsPlatform.routes.has(route)) facts.platforms = await limit(async () => record('platforms', capturePlatforms, browser, route));
+					if (ref.status === 200 && readsPlatform.routes.has(route)) facts.platforms = await limit(async () => record('platforms', capturePlatforms, browser, route, statesOn(declared, route), declared));
 				})(),
 				(async () => {
 					if (ref.status !== 200) return;
@@ -2486,15 +2486,25 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		};
 	};
 	// Text the original writes by platform: learned per route, one set for the site, written for each class from here on.
-	const platformTexts = new Map([...platformCaptures].flatMap(([route, c]) => {
-		const t = platformText(c);
-		return t ? [[route, t] as const] : [];
-	}));
+	// The class the port's markup is written in is read from the page convert writes from: the route's own capture.
+	const desktopName = VIEWPORTS.find((v) => !v.isMobile)!.name;
+	const platformTexts = new Map(
+		(
+			await Promise.all(
+				[...platformCaptures].map(async ([route, c]) => {
+					const ref = captures.find((r) => r.route === route);
+					const settled = ref ? (await ref.load()).settled[desktopName] : undefined;
+					const t = settled === undefined ? undefined : platformText(c, recordedTexts(settled));
+					return t ? [[route, t] as const] : [];
+				}),
+			)
+		).flat(),
+	);
 	const sitePlatform = mergePlatformTexts(platformTexts);
 	if (sitePlatform.disagree.length) log(`platform: the routes' platforms fall into other classes on ${sitePlatform.disagree.join(', ')}: their text is written as the machine convert ran on saw it`);
 	if (sitePlatform.text) {
 		platformWriting.enterWith(sitePlatform.text);
-		log(`platform: ${sitePlatform.text.words.length} words written by the visitor's platform on ${platformTexts.size} routes (${sitePlatform.text.words.map((w) => w.join('/')).join(', ')}), chosen before the first paint`);
+		log(`platform: ${sitePlatform.text.exact.length} texts and ${sitePlatform.text.words.length} words written by the visitor's platform on ${platformTexts.size} routes (words: ${sitePlatform.text.words.map((w) => w.join('/')).join(', ') || 'none'}), chosen before the first paint`);
 	}
 	const platformScript = sitePlatform.text ? platformHead(sitePlatform.text).script : undefined;
 	for (const ref of captures) {
