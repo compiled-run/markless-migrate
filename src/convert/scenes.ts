@@ -61,7 +61,7 @@ export const TYPED = 'qz typed note 7';
 export const FIELD_USES = ['fill', 'clear', 'enter'] as const;
 
 // Runs in the page: installs the recorder on a demo. Every node gets an id the first time it is seen; a frame is taken
-// on the animation frame after anything in the demo changed.
+// once anything in the demo changed, at the page's still-clock time (startRecording).
 function install([selector, index]: readonly [string, number]): number {
 	const w = window as unknown as { __mmScene: { root: Element; ids: WeakMap<Node, number>; next: number; frames: { t: number; tree: unknown }[]; t0: number; last: number; observer?: MutationObserver; pending: boolean } };
 	const root = document.querySelectorAll(selector)[index]!;
@@ -129,27 +129,30 @@ async function startRecording(page: Page): Promise<void> {
 		s.last = s.t0;
 		s.clicked = false;
 		s.observer?.disconnect();
-		// A frame's time is when the page changed, after the click itself: the snapshot waits for the next animation frame.
-		// A field's use starts as it is given text or a key.
+		// A frame's time is on the page's still clock (Date.now, check/freeze.ts), which moves only when a timer fires, to the
+		// time it was due: the demo's own timers set it, exactly, on any machine. Timed in real time, with a frame on the next
+		// animation frame, two visits of one demo recorded frames 20 and 5 ms in, 21 frames and 20, and a stream caught at
+		// "One " and at "One test " (scratch run 48678995032). So each change is taken as the task that made it ends, and a
+		// later change at the same time replaces it: a frame per time the demo's own program moved to. A field's use starts
+		// as it is given text or a key. (`last`, in real time, only tells when the demo went still.)
+		const still = () => Date.now();
 		for (const type of ['click', 'input', 'keydown'])
 			document.addEventListener(
 				type,
 				() => {
 					if (s.clicked) return;
 					s.clicked = true;
-					s.t0 = performance.now();
+					s.t0 = still();
 				},
 				{ capture: true, once: true },
 			);
+		s.t0 = still();
 		s.observer = new MutationObserver(() => {
 			s.last = performance.now();
-			if (s.pending) return;
-			s.pending = true;
-			s.at = s.last - s.t0;
-			requestAnimationFrame(() => {
-				s.pending = false;
-				s.frames.push({ t: Math.max(0, Math.round(s.at ?? 0)), tree: w.__mmSnap() });
-			});
+			const t = Math.max(0, still() - s.t0);
+			const frame = { t, tree: w.__mmSnap() };
+			if (s.frames.at(-1)?.t === t) s.frames[s.frames.length - 1] = frame;
+			else s.frames.push(frame);
 		});
 		s.observer.observe(s.root, { subtree: true, childList: true, attributes: true, characterData: true });
 	});
@@ -180,26 +183,6 @@ async function stopRecording(page: Page, settle: number, max: number): Promise<F
 		s.observer?.disconnect();
 		return s.frames;
 	}) as Promise<Frame[]>;
-}
-
-/** How long after the use the demo last changed, with nothing recorded but the time. */
-async function timeUse(page: Page, act: () => Promise<boolean>, limits: SceneLimits): Promise<number> {
-	await page.evaluate(() => {
-		const s = (window as unknown as { __mmScene: { root: Element; t0: number; last: number; changed?: number; observer?: MutationObserver } }).__mmScene;
-		s.observer?.disconnect();
-		s.t0 = performance.now();
-		s.last = s.t0;
-		s.changed = undefined;
-		document.addEventListener('click', () => (s.t0 = performance.now()), { capture: true, once: true });
-		s.observer = new MutationObserver(() => {
-			s.last = performance.now();
-			s.changed = s.last - s.t0;
-		});
-		s.observer.observe(s.root, { subtree: true, childList: true, attributes: true, characterData: true });
-	});
-	if (!(await act())) return 0;
-	await untilUseEnds(page, limits.settle, limits.max);
-	return page.evaluate(() => Math.round((window as unknown as { __mmScene: { changed?: number } }).__mmScene.changed ?? 0));
 }
 
 /**
@@ -384,15 +367,8 @@ export async function captureScenes(browser: Browser, origin: string, route: str
 						skipped.push(`${control} from state ${at}: not usable`);
 						continue;
 					}
-					let frames = await stopRecording(page, limits.settle, limits.max);
-					// Taking each frame slows the page: a long use is timed again without frames, and its frames spread over that time.
-					const took = frames.at(-1)?.t ?? 0;
-					if (frames.length > 3 && took > 0) {
-						await fresh(demo.index);
-						for (const step of paths[at]!) await replay(step);
-						const plain = await timeUse(page, () => use(page, PREVIEW, demo.index, listed, control), limits);
-						if (plain > 0 && plain < took) frames = frames.map((f) => ({ ...f, t: Math.round((f.t * plain) / took) }));
-					}
+					// Frame times are the page's still clock's: taking a frame moves none of them, so none is timed again.
+					const frames = await stopRecording(page, limits.settle, limits.max);
 					const settled = frames.at(-1)?.tree ?? states[at]!;
 					frames.forEach((f) => bump(f.tree));
 					const key = hash(settled);

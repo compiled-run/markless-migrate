@@ -226,7 +226,10 @@ jobs:
       emit-key: ${{ steps.emit.outputs.key }}
       emit-base: ${{ steps.emit.outputs.base }}
       emit-run: ${{ steps.emit.outputs.run }}
-      store-run: ${{ steps.store.outputs.run }}
+      # The store this run reads: the newest saved one, or, when saved stores its lineage did not hold had to be merged in,
+      # that merge, saved in this run as store-read (pipeline.ts gatherStores).
+      store-run: ${{ steps.records.outputs.store-run || steps.store.outputs.run }}
+      store-read: ${{ steps.records.outputs.store-read || steps.store.outputs.name }}
       store-name: ${{ steps.store.outputs.name }}
     steps:
       - uses: actions/checkout@v4
@@ -318,6 +321,17 @@ jobs:
           store="$RUNNER_TEMP/store"
           mkdir -p "$store"
           if [ -f "$RUNNER_TEMP/store-archive/store.tar.zst" ]; then tar --zstd -xf "$RUNNER_TEMP/store-archive/store.tar.zst" -C "$store"; fi
+          # Saved stores the newest one does not hold (two runs that saved at once): merged in, so no run's captures are
+          # recorded again. The merge is saved in this run for every later job here to read.
+          if [ "$FRESH" != true ]; then
+            gathered=$(node scripts/pipeline.ts store-gather "$store" "${{ steps.store.outputs.name }}" "${{ steps.store.outputs.run }}")
+            echo "saved stores gathered: $gathered"
+            if [ "$(node -p 'JSON.parse(process.argv[1]).merged.length' "$gathered")" != 0 ]; then
+              mkdir -p "$RUNNER_TEMP/store-read"
+              tar --zstd -cf "$RUNNER_TEMP/store-read/store.tar.zst" --exclude=./report.json -C "$store" .
+              { echo "store-run=$GITHUB_RUN_ID"; echo "store-read=${{ steps.store.outputs.name }}-read"; } >> "$GITHUB_OUTPUT"
+            fi
+          fi
           t=$(date +%s)
           bash scripts/pipeline-artifact.sh take "$RUNNER_TEMP/taken" "$store"
           result=$(node scripts/pipeline.ts record-split "$out/all/shard-1.txt" http://localhost:4000 "$store" "$SHARDS" "$out" "$APP" ${{ inputs.captures-from != '' && '"$RUNNER_TEMP/taken"' || '' }})
@@ -328,6 +342,13 @@ jobs:
           echo "keys=$(node -p 'JSON.parse(process.argv[1]).keys' "$result")" >> "$GITHUB_OUTPUT"
           cp "$APP"/.migrate/*.json "$out/state/"
           node scripts/pipeline.ts receipt "$RUNNER_TEMP/receipts/prepare.jsonl" "capture" $(node -p 'const r=JSON.parse(process.argv[1]);`pages=${r.pages} kept=${r.hits} carried=${r.carried??0} to-record=${r.misses} carry-pending=${r.pending??0} carry-sample-shards=${(r.carry??[]).length} paid-down=${r.paydown??0} shards=${r.matrix.length} stale=${Object.entries(r.stale??{}).map(([k,n])=>`${k}:${n}`).join("/")||"none"}${r.keyed?"":" keyed=no(recordings-not-keyed-on-this-commit)"}`' "$result") keying-seconds=$(( $(date +%s) - t ))
+      - if: steps.records.outputs.store-read != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.records.outputs.store-read }}
+          path: ${{ runner.temp }}/store-read/store.tar.zst
+          compression-level: 0
+          retention-days: 7
       - name: Key the emit
         id: emit
         env:
@@ -385,7 +406,7 @@ jobs:
           path: ${{ runner.temp }}/inputs
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ needs.prepare.outputs.store-name }}
+          name: ${{ needs.prepare.outputs.store-read }}
           run-id: ${{ needs.prepare.outputs.store-run }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/store-archive
@@ -408,14 +429,11 @@ jobs:
           env CAPTURE_ONLY=1 CONCURRENCY=3 RECORD_KEYS="$RUNNER_TEMP/inputs/record-keys.json" ONLY="$routes" bash "$APP/scripts/convert.sh" > "$RUNNER_TEMP/carry.txt" 2>&1 || { tail -n 80 "$RUNNER_TEMP/carry.txt"; exit 1; }
           # The fresh recordings are this run's captures of these routes, whatever the verdict.
           mkdir -p "$RUNNER_TEMP/captured-out" && cp -R "$APP/.migrate/convert/." "$RUNNER_TEMP/captured-out/"
-          kept_app="$RUNNER_TEMP/kept-app"
-          mkdir -p "$kept_app" && (cd "$APP" && tar --exclude=./node_modules --exclude=./.migrate/convert -cf - .) | tar -xf - -C "$kept_app"
-          mkdir -p "$kept_app/.migrate/convert" && tar --zstd -xf "$RUNNER_TEMP/store-archive/store.tar.zst" -C "$kept_app/.migrate/convert"
-          node scripts/pipeline.ts carry-for "$RUNNER_TEMP/inputs" "$routes" "$kept_app/.migrate/convert/carry.json"
-          for side in "$APP" "$kept_app"; do
-            env LEDGER=off RECORD_KEYS="$RUNNER_TEMP/inputs/record-keys.json" ONLY="$routes" bash "$side/scripts/convert.sh" >> "$RUNNER_TEMP/carry.txt" 2>&1 || { tail -n 80 "$RUNNER_TEMP/carry.txt"; exit 1; }
-            mv "$side/.migrate" "$side.state"
-          done
+          mkdir -p "$RUNNER_TEMP/kept" && tar --zstd -xf "$RUNNER_TEMP/store-archive/store.tar.zst" -C "$RUNNER_TEMP/kept"
+          # The kept recordings with the fresh side's bookkeeping, so the two converts differ in the recordings alone.
+          node scripts/pipeline.ts audit-kept-side "$APP/.migrate/convert" "$RUNNER_TEMP/kept" "$RUNNER_TEMP/kept-side"
+          node scripts/pipeline.ts carry-for "$RUNNER_TEMP/inputs" "$routes" "$RUNNER_TEMP/kept-side/carry.json"
+          kept_app=$(RECORD_KEYS="$RUNNER_TEMP/inputs/record-keys.json" bash scripts/convert-kept.sh "$APP" "$RUNNER_TEMP/kept-side" "$routes" "$RUNNER_TEMP/carry.txt")
           same=true
           node scripts/convert-diff.ts "$APP" "$kept_app" > "$RUNNER_TEMP/carry-emitted.txt" 2>&1 || same=false
           node -e 'const fs=require("fs");const [file,list,same]=process.argv.slice(1);fs.writeFileSync(file,JSON.stringify({routes:fs.readFileSync(list,"utf8").split(/\r?\n/).filter(Boolean),same:same==="true"}))' "$RUNNER_TEMP/verdict/carry-verdict-$SHARD.json" "$routes" "$same"
@@ -497,7 +515,7 @@ jobs:
       - if: needs.prepare.outputs.store-run != '' && !inputs.fresh
         uses: actions/download-artifact@v4
         with:
-          name: ${{ needs.prepare.outputs.store-name }}
+          name: ${{ needs.prepare.outputs.store-read }}
           run-id: ${{ needs.prepare.outputs.store-run }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/store-archive
@@ -560,6 +578,9 @@ jobs:
   # or the run fails naming the routes (the key missed something they depend on). It runs beside the capture, holding nothing up.
   capture-audit:
     needs: [prepare, original]
+    # Only when the run converts, for now: run on a pull request's subset run, two recordings of the same route still differ
+    # (the choices recorder misses an option's address now and then: PR #1013's run 48681188432, route /), so every pull request
+    # would be red. Running it on every pull request lands after the recorder noise is fixed (#1017).
     if: needs.prepare.outputs.emit-run == '' && needs.prepare.outputs.audit != '[]' && needs.prepare.outputs.audit != '' && needs.prepare.outputs.store-run != '' && !inputs.fresh
     runs-on: ubuntu-24.04
     timeout-minutes: 345
@@ -581,7 +602,7 @@ jobs:
           path: ${{ runner.temp }}/inputs
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ needs.prepare.outputs.store-name }}
+          name: ${{ needs.prepare.outputs.store-read }}
           run-id: ${{ needs.prepare.outputs.store-run }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/store-archive
@@ -606,13 +627,10 @@ jobs:
           # Byte for byte, for the record: some recordings hold wall-clock times (prefetch's request timings) and differ every time.
           node scripts/pipeline.ts audit-compare "$APP/.migrate/convert" "$RUNNER_TEMP/kept" "$RUNNER_TEMP/inputs/record-keys.json" "$RUNNER_TEMP/inputs/audit/shard-$SHARD.txt" > "$RUNNER_TEMP/audit.txt" || true
           # The verdict: what convert emits for these routes from the recordings made again, against what it emits from the kept ones.
-          kept_app="$RUNNER_TEMP/kept-app"
-          mkdir -p "$kept_app" && (cd "$APP" && tar --exclude=./node_modules --exclude=./.migrate/convert -cf - .) | tar -xf - -C "$kept_app"
-          mkdir -p "$kept_app/.migrate" && mv "$RUNNER_TEMP/kept" "$kept_app/.migrate/convert"
-          for side in "$APP" "$kept_app"; do
-            env LEDGER=off RECORD_KEYS="$RUNNER_TEMP/inputs/record-keys.json" ONLY="$RUNNER_TEMP/inputs/audit/shard-$SHARD.txt" bash "$side/scripts/convert.sh" >> "$RUNNER_TEMP/audit-capture.txt" 2>&1 || { tail -n 80 "$RUNNER_TEMP/audit-capture.txt"; exit 1; }
-            mv "$side/.migrate" "$side.state"
-          done
+          # The kept recordings with the fresh side's bookkeeping (readme.json, shared-css.json, ...), so the two converts differ
+          # in the recordings alone.
+          node scripts/pipeline.ts audit-kept-side "$APP/.migrate/convert" "$RUNNER_TEMP/kept" "$RUNNER_TEMP/kept-side"
+          kept_app=$(RECORD_KEYS="$RUNNER_TEMP/inputs/record-keys.json" bash scripts/convert-kept.sh "$APP" "$RUNNER_TEMP/kept-side" "$RUNNER_TEMP/inputs/audit/shard-$SHARD.txt" "$RUNNER_TEMP/audit-capture.txt")
           status=0
           node scripts/convert-diff.ts "$APP" "$kept_app" > "$RUNNER_TEMP/audit-emitted.txt" 2>&1 || status=$?
           { echo; echo "emitted from the recordings made again against the kept ones: $([ "$status" -eq 0 ] && echo the same || echo DIFFERENT)"; cat "$RUNNER_TEMP/audit-emitted.txt"; } >> "$RUNNER_TEMP/audit.txt"
@@ -719,7 +737,7 @@ jobs:
       - if: needs.prepare.outputs.emit-run == '' && needs.prepare.outputs.store-run != ''
         uses: actions/download-artifact@v4
         with:
-          name: ${{ needs.prepare.outputs.store-name }}
+          name: ${{ needs.prepare.outputs.store-read }}
           run-id: ${{ needs.prepare.outputs.store-run }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/store-archive
@@ -816,14 +834,9 @@ jobs:
           # A paid-down carried recording that converted otherwise: every carried recording of its kinds goes, recorded again next run.
           if ls "$RUNNER_TEMP"/audit-verdict/differing-*.txt > /dev/null 2>&1; then cat "$RUNNER_TEMP"/audit-verdict/differing-*.txt > "$RUNNER_TEMP/differing.txt"; node scripts/pipeline.ts discard-carried "$APP/.migrate/convert" "$RUNNER_TEMP/differing.txt"; fi
           rm -f "$APP/.migrate/convert/carry.json"
-          # Another run that saved the store since this one started: its recordings are merged in, so neither run's captures are lost.
-          newest=$(bash scripts/pipeline-artifact.sh find "$STORE_NAME")
-          if [ -n "$newest" ] && [ "$newest" != "$STORE_RUN" ] && [ "$newest" != "$GITHUB_RUN_ID" ]; then
-            id=$(bash scripts/pipeline-artifact.sh in-run "$STORE_NAME" "$newest")
-            mkdir -p "$RUNNER_TEMP/other-store"
-            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/other-store.zip" && unzip -q -o "$RUNNER_TEMP/other-store.zip" -d "$RUNNER_TEMP/other-store-archive" && tar --zstd -xf "$RUNNER_TEMP/other-store-archive/store.tar.zst" -C "$RUNNER_TEMP/other-store"
-            echo "merged the store run $newest saved: $(node scripts/pipeline.ts merge-store "$APP/.migrate/convert" "$RUNNER_TEMP/other-store")"
-          fi
+          # Every store saved since this one's lineage (another run that saved meanwhile): merged in, and this run named in the
+          # lineage. A run saving at the same moment is not seen here, but stays saved and uncovered, so the next run gathers it.
+          echo "saved stores gathered: $(node scripts/pipeline.ts store-gather "$APP/.migrate/convert" "$STORE_NAME" "$STORE_RUN" "$GITHUB_RUN_ID")"
           # Each kind version's shared-helper hashes: what names the change when a later run carries from it.
           node scripts/pipeline.ts keep-helpers "$APP/.migrate/convert" "$APP"
           pruned=$(node scripts/pipeline.ts prune "$APP/.migrate/convert" "$RUNNER_TEMP/inputs/record-keys.json" "$APP")

@@ -49,7 +49,8 @@ test('a demo\'s controls are used from every state they lead to, and each use is
 		const send = scene.edges.find((e) => e.from === 0 && e.control === 'button|button|Send#0')!;
 		assert.equal(send.to, 1);
 		assert.deepEqual(send.frames.map((f) => log(f.tree)), ['Hi|…', 'Hi|Hello', 'Hi|Hello there', 'Hi|Hello there friend']);
-		assert.ok(send.frames[1]!.t >= 180 && send.frames[2]!.t - send.frames[1]!.t >= 40, `frame times ${send.frames.map((f) => f.t)}`);
+		// The page's still clock: each frame at the time the demo's own timer was due (200 ms, then every 60), on any machine.
+		assert.deepEqual(send.frames.map((f) => f.t), [0, 200, 260, 320]);
 		const reset = scene.edges.find((e) => e.from === 1 && e.control === 'button|button|Reset#0')!;
 		assert.equal(reset.to, 0, 'Reset goes back to the state the page loaded in');
 		// A node keeps its id across the frames of a use and across uses from the state it is in.

@@ -245,12 +245,13 @@ test('every recording convert makes goes through record, each recorder attribute
 	assert.deepEqual(facts.problems, []);
 	const kinds = Object.fromEntries([...facts.kinds].map(([k, v]) => [k, v.entries.map((e) => `${relative(ROOT, e.file)} ${e.name}`)]));
 	// A kind of one recorder is kept as itself; a kind of several, by recorder (`<kind>.<name>`), each holding its recorder alone.
-	assert.deepEqual([...new Set(Object.keys(kinds).map((k) => k.split('.')[0]))].sort(), ['captures', 'choices', 'clock', 'day-pickers', 'form-libraries', 'otps', 'prefetch', 'rac-calendars', 'reveals', 'scenes', 'tables', 'toggles', 'viewports']);
+	assert.deepEqual([...new Set(Object.keys(kinds).map((k) => k.split('.')[0]))].sort(), ['captures', 'choices', 'clock', 'day-pickers', 'form-libraries', 'otps', 'platforms', 'prefetch', 'rac-calendars', 'reveals', 'scenes', 'tables', 'toggles', 'viewports']);
 	assert.deepEqual(kinds['toggles.captureToggles'], ['src/convert/toggles.ts captureToggles']);
 	assert.deepEqual(kinds['toggles.captureCharts'], ['src/convert/charts.ts captureCharts']);
 	assert.ok(!('toggles' in kinds) && !('reveals' in kinds));
 	for (const [k, entries] of Object.entries(kinds)) if (k.includes('.')) assert.equal(entries.length, 1, k);
 	assert.deepEqual(kinds.choices, ['src/convert/choices.ts captureChoices'], 'the adapter that reorders its arguments leads to the recorder it calls');
+	assert.deepEqual(kinds.platforms, ['src/convert/platforms.ts capturePlatforms'], 'the platform text recorder is a kind of its own');
 	for (const o of facts.options) assert.ok(o in OPTIONS_READ, `options.${o} is read by the recording and no key holds it`);
 	for (const p of facts.inputs) assert.ok(p === STORE || p.startsWith(`${STORE}/`) || p in UNKEYED_INPUTS || !p.includes('*'), p);
 	assert.ok(facts.inputs.includes('lib/site/instance-props.json') && facts.inputs.includes('lib/site/controls.json'), 'what the recorders are set up from is an input');

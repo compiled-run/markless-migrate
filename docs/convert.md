@@ -235,6 +235,11 @@ of a large element shows alike on both loads: an id the page makes anew on every
 starts disabled, does not hide that a note it holds was removed for good. Only a state reached from the page as loaded is
 judged (no `after`, no `open`, nothing added at the end of the body, no `variants`).
 
+A declared state is captured once what its steps started has run: after the last step the capture waits (at most 1 s, the
+longest timeout the freeze counts as pending) until no timeout due within that time, animation frame or request the steps
+made is left and the page has been still for a moment. A panel that fills in a value through a debounce (a size read 500 ms
+after it opens) is captured with that value, on a fast machine as on a slow one.
+
 Every reload judged here is judged once the page's scripts are still (at most 5 s): a page restores what it keeps at its own
 pace (a saved scene read once its fonts are in, a timer), and one read sooner looks like a first visit. A load with only
 some keys (or none) leaves the page first, for an empty document served at the page's own address, and sets the storage
@@ -776,6 +781,21 @@ own frame, playing). Vimeo, X, Bluesky, Mastodon, gists and link cards have thei
 sources in place and go through the same loop until an adapter is promoted. The provider catalog is
 `src/embed/providers.ts`.
 
+### Text written by the visitor's platform
+
+Some sites write text by the visitor's platform: a shortcut shown as "Cmd+O" on a Mac and "Ctrl+O" elsewhere. A port
+converted on one machine would otherwise carry that machine's text to every visitor. Convert reads, with the analyzer, which
+routes' code reads the platform (`src/source/platform.ts`: `navigator.platform`, `navigator.userAgent` and
+`navigator.userAgentData`, in the module graph of the route's source file and the layouts around it, through the site's own
+modules, its tsconfig aliases and its workspace packages; third-party packages are not followed). Only those routes are
+recorded under the `platforms` kind (`src/convert/platforms.ts`): the page loaded as the machine convert runs on and as a Mac,
+Windows, Linux and an iPhone. Platforms that saw the same text form a class, and the words that differ between classes are
+learned ("Cmd" and "Ctrl"). From then on every text the port writes that holds such a word is written once per class, a span
+each (`src/convert/platform-text.ts`), and the pages of those routes get a head script that marks `<html>` with the visitor's
+class from `navigator.platform` and inserts the rule that hides the other classes, before the first paint. A platform none of
+the pinned ones matches is taken as Linux. Words are learned from the page as loaded: a hidden state's text is written by
+platform when it uses the same words. With scripts off, every class's text shows.
+
 ### What a recording kind's key holds
 
 Each kind of recording is kept under its version: the declaration closure of its recorders, and of the part of convert's own code that makes its recordings (`src/convert/record-facts.ts`). A kind made by several recorders (`toggles`, `reveals`) is kept recorder by recorder, as `<kind>.<recorder>` (`toggles.captureCarousels`). So an edit to one recorder makes only the routes that recorder records stale: measured on run 48192867687's store, carousels are recorded on 4 routes and charts on 80, while forms, switches and toggle groups are recorded on all 575. The orchestration part of the key is `record` and every local of convert it reaches, and for each call of the kind, the code that makes the browser the call hands its recorder (`guarded`, the relauncher), plus an adapter written in place. It is not every statement around the calls. Code that computes the data a recorder is handed is covered by that data, which is in the recording's directory key. Code that reads what recordings found makes no recording. A declaration that runs code at load, but that none of the kind's code reads (a table of parts built at load), is apart from the key. If the kind's code reads module state that such a declaration, or one of convert's setup statements, sets, the key holds that code after all (`MODULE_STATE`, record-reads.ts).
@@ -797,7 +817,7 @@ Every pipeline run that reuses recordings checks a seeded 5 percent of the route
 
 ### What a whole-site convert reused
 
-The store is one artifact (`pl-<site>-recordings`) that the next run on any branch reads, newest first. Each route's visit remembers the recordings of each kind at up to four versions (`KEPT_VERSIONS`, `src/convert/record-key.ts`), and pruning keeps every version a current page's visit remembers. So a branch whose recorder differs does not throw away main's recordings: when main runs again, its kinds are held at main's version and nothing is captured again. The store's layout version (`RECORDING_VERSION`) is not part of any kind's version. Bumping it empties the store, so bump it only when a store of the old layout cannot be read, and never to make a recording again: a kind's recordings go stale only when its recorders' code changes.
+The store is one artifact (`pl-<site>-recordings`) per run that saved it, which the next run on any branch reads, newest first. No run overwrites another's saved store, and each store names in `lineage.json` every saved store it has merged. Before keying, and again before saving, a run merges in every saved store its lineage does not hold (`pipeline.ts store-gather`), newest first. So two runs that save at once lose neither run's captures: neither sees the other, both stay saved, and the next run merges both. When the start of a run merged any, it saves the merge as `pl-<site>-recordings-read` in the run, for its own jobs to read. Each route's visit remembers the recordings of each kind at up to four versions (`KEPT_VERSIONS`, `src/convert/record-key.ts`), and pruning keeps every version a current page's visit remembers. So a branch whose recorder differs does not throw away main's recordings: when main runs again, its kinds are held at main's version and nothing is captured again. The store's layout version (`RECORDING_VERSION`) is not part of any kind's version. Bumping it empties the store, so bump it only when a store of the old layout cannot be read, and never to make a recording again: a kind's recordings go stale only when its recorders' code changes.
 
 Every pipeline run that converts accounts for its recordings (`pipeline.ts reuse-account`): for each kind, how many routes' recordings were reused from the store the run started from, and why each other one was made again. A recording counts as reused when every directory its route's visit names was already in the store and the run wrote nothing into it. The reasons a recording is made again are `new` (never recorded), `page` (the old page answered otherwise), `code` (the kind's recorder version changed) and `given` (same page and version, but the data handed to the recorder changed). Two more reasons are defects: `lost` (the store dropped a directory its visit still names) and `rewritten` (a recorder wrote again into a directory kept under the same key). The emit job prints the account to the run summary. Then the report job, which runs last once every result is uploaded, prints the totals and fails the run on any defect (`pipeline.ts reuse-audit`). On main, a whole-site run also publishes the store's coverage (each route's kinds and capture seconds) to the release `reuse-coverage`, which CI's Reuse impact job counts against.
 

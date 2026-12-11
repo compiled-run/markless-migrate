@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { accountLines, auditCompare, auditPick, captureCosts, carryDecision, carrySample, discardCarried, helpersChange, mergeStore, paydownPick, splitRoutes, codeClosure, copiedParts, deal, importsOf, partsKeys, PLAN_ENTRIES, pruneStore, recordHits, refreshParts, report, reuseAccount, storeKeeps } from '../scripts/pipeline.ts';
+import { accountLines, auditCompare, auditKeptSide, isRecordingEntry, auditPick, captureCosts, carryDecision, carrySample, discardCarried, gatherStores, helpersChange, LINEAGE, mergeStore, paydownPick, splitRoutes, codeClosure, copiedParts, deal, importsOf, partsKeys, PLAN_ENTRIES, pruneStore, recordHits, refreshParts, report, reuseAccount, type SavedStore, storeKeeps } from '../scripts/pipeline.ts';
 
 async function tree(files: Record<string, string>): Promise<string> {
 	const root = await mkdtemp(join(tmpdir(), 'pipeline-'));
@@ -326,5 +326,123 @@ test("two runs saving the store one after the other keep both runs' recordings: 
 		assert.deepEqual(await mergeStore(mine, theirs), { dirs: 0, visits: 0 }, 'merging again takes nothing');
 	} finally {
 		for (const d of [mine, theirs]) await rm(d, { recursive: true, force: true });
+	}
+});
+
+// Saved stores as an artifact registry: each run saves its own copy, never overwriting another's (Actions artifacts).
+async function registry() {
+	const root = await mkdtemp(join(tmpdir(), 'pipeline-saved-'));
+	const saved: SavedStore[] = [];
+	let clock = 0;
+	return {
+		root,
+		saved,
+		save: async (run: string, store: string) => {
+			await cp(store, join(root, run), { recursive: true });
+			saved.push({ run, created: `2026-12-10T00:00:${String(clock++).padStart(2, '0')}Z`, artifact: `art-${run}` });
+		},
+		read: async (s: SavedStore, into: string) => cp(join(root, s.run), into, { recursive: true }),
+		fetch: async (s: SavedStore) => join(root, s.run),
+	};
+}
+
+const holds = async (store: string) => ({ dirs: (await readdir(join(store, 'captures')).catch(() => [] as string[])).sort(), visits: (await readdir(join(store, 'visits')).catch(() => [] as string[])).sort() });
+
+test("two runs saving the store at once lose neither run's captures: the next run gathers both", async () => {
+	const reg = await registry();
+	const work = await mkdtemp(join(tmpdir(), 'pipeline-runs-'));
+	try {
+		const base = await tree({ [`captures/${KEY_A}/p.json`]: '1', 'visits/a.json': JSON.stringify(visit('/a', 'p', { captures: ['c1', [KEY_A]] })) });
+		await gatherStores(base, reg.saved, reg.fetch, { own: '1' });
+		await reg.save('1', base);
+		// Runs 2 and 3 both start from run 1's store and record one route each.
+		const [two, three] = [join(work, '2'), join(work, '3')];
+		const from = reg.saved[0]!;
+		for (const [dir, key, name, route] of [[two, KEY_B, 'b.json', '/b'], [three, KEY_C, 'c.json', '/c']] as const) {
+			await reg.read(from, dir);
+			await mkdir(join(dir, 'captures', key), { recursive: true });
+			await writeFile(join(dir, 'captures', key, 'p.json'), route);
+			await writeFile(join(dir, 'visits', name), JSON.stringify(visit(route, 'p', { captures: ['c1', [key]] })));
+		}
+		// Both save at once: each gathers before either has saved, so neither sees the other, and each saves its own store.
+		const seen = [...reg.saved];
+		assert.deepEqual((await gatherStores(two, seen, reg.fetch, { from, own: '2' })).merged, []);
+		assert.deepEqual((await gatherStores(three, seen, reg.fetch, { from, own: '3' })).merged, []);
+		await reg.save('2', two);
+		await reg.save('3', three);
+		// The next run reads the newest store (run 3's) and gathers run 2's, which nothing has merged yet.
+		const four = join(work, '4');
+		const newest = reg.saved[2]!;
+		await reg.read(newest, four);
+		const gathered = await gatherStores(four, reg.saved, reg.fetch, { from: newest, own: '4' });
+		assert.deepEqual(gathered.merged, ['2']);
+		assert.deepEqual(await holds(four), { dirs: [KEY_A, KEY_B, KEY_C].sort(), visits: ['a.json', 'b.json', 'c.json'] }, "both runs' captures are there");
+		assert.deepEqual(gathered.lineage.runs, ['1', '2', '3', '4']);
+		await reg.save('4', four);
+		// Run 4's store holds every saved store: the run after it merges nothing.
+		const five = join(work, '5');
+		await reg.read(reg.saved[3]!, five);
+		assert.deepEqual((await gatherStores(five, reg.saved, reg.fetch, { from: reg.saved[3]! })).merged, []);
+	} finally {
+		for (const d of [reg.root, work]) await rm(d, { recursive: true, force: true });
+	}
+});
+
+test('a store saved before lineages were kept holds every store saved up to it; a run with no store gathers the newest first, and that covers the rest', async () => {
+	const reg = await registry();
+	const work = await mkdtemp(join(tmpdir(), 'pipeline-runs-'));
+	try {
+		for (const [run, key, name] of [['1', KEY_A, 'a.json'], ['2', KEY_B, 'b.json']] as const) {
+			const store = await tree({ [`captures/${key}/p.json`]: run, [`visits/${name}`]: JSON.stringify(visit(`/${name[0]}`, 'p', { captures: ['c1', [key]] })) });
+			await reg.save(run, store);
+			await rm(store, { recursive: true, force: true });
+		}
+		// Run 2's store has no lineage: it claims run 1's (merged when it saved), so reading it gathers nothing.
+		const three = join(work, '3');
+		await reg.read(reg.saved[1]!, three);
+		assert.ok(!existsSync(join(three, LINEAGE)));
+		assert.deepEqual((await gatherStores(three, reg.saved, reg.fetch, { from: reg.saved[1]! })).merged, []);
+		// A run that read no store (fresh) gathers only the newest; its claim covers run 1.
+		const fresh = join(work, 'fresh');
+		const got = await gatherStores(fresh, reg.saved, reg.fetch, { own: '9' });
+		assert.deepEqual(got.merged, ['2']);
+		assert.deepEqual(JSON.parse(await readFile(join(fresh, LINEAGE), 'utf8')), got.lineage);
+		assert.deepEqual(got.lineage.runs, ['2', '9']);
+	} finally {
+		for (const d of [reg.root, work]) await rm(d, { recursive: true, force: true });
+	}
+});
+
+test("the audit's kept side: the kept store's recordings with the fresh store's bookkeeping, so the two converts differ in the recordings alone", async () => {
+	const fresh = await tree({ 'captures/F/p.json': 'fresh', 'captures/K/p.json': 'fresh K', 'choices/C/c.json': 'fresh choice', 'visits/a.json': 'fresh visit', 'sources.json': 'fresh sources', 'readme.json': 'fresh readme', 'shared-css.json': 'fresh css', 'costs/a.json': 'fresh cost', 'prerender/x': 'fresh' });
+	const kept = await tree({ 'captures/K/p.json': 'kept', 'toggles.captureCharts/K/c.json': 'kept chart', 'visits/a.json': 'kept visit', 'sources.json': 'kept sources', 'readme.json': 'kept readme', 'shared-css.json': 'kept css', 'helpers/v.json': 'kept helpers' });
+	const out = join(await tree({}), 'side');
+	try {
+		assert.deepEqual(await auditKeptSide(fresh, kept, out), { recordings: ['captures', 'sources.json', 'toggles.captureCharts', 'visits'], fromFresh: 2 });
+		const read = (f: string) => readFile(join(out, f), 'utf8');
+		assert.equal(await read('captures/K/p.json'), 'kept', 'a key both hold is the kept recording');
+		assert.equal(await read('captures/F/p.json'), 'fresh', 'a key the kept store never held is the fresh recording, read rather than recorded live');
+		assert.equal(await read('choices/C/c.json'), 'fresh choice');
+		assert.equal(await read('visits/a.json'), 'kept visit');
+		assert.equal(await read('sources.json'), 'kept sources');
+		assert.equal(await read('readme.json'), 'fresh readme', "the convert's bookkeeping is the fresh side's");
+		assert.equal(await read('shared-css.json'), 'fresh css');
+		assert.equal(await read('costs/a.json'), 'fresh cost');
+		assert.ok(!existsSync(join(out, 'helpers')), "the kept store's helper hashes are bookkeeping too");
+	} finally {
+		for (const d of [fresh, kept, dirname(out)]) await rm(d, { recursive: true, force: true });
+	}
+});
+
+test('what the audit counts as a recording is what the store itself empties when its format changes (record-key.ts RecordDirs.open)', async () => {
+	const { RecordDirs } = await import('../src/convert/record-key.ts');
+	const store = await tree({ 'format.json': JSON.stringify({ version: -1 }), 'captures/K/p.json': '1', 'visits/a.json': '{}', 'toggles.captureCharts/K/c.json': '1', 'costs/a.json': '1', 'prerender/x': '1', 'helpers/v.json': '1', 'sources.json': '{}', 'readme.json': '{}', 'shared-css.json': '{}', 'report.json': '{}' });
+	try {
+		const before = await readdir(store, { withFileTypes: true });
+		await RecordDirs.open(store, {});
+		const left = new Set(await readdir(store));
+		for (const entry of before) assert.equal(left.has(entry.name), !isRecordingEntry(entry.name, entry.isDirectory()), entry.name);
+	} finally {
+		await rm(store, { recursive: true, force: true });
 	}
 });

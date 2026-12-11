@@ -20,6 +20,9 @@ import { atRest } from './at-rest.ts';
 import { capturePhoneDrawerLayers, capturePhoneSwitchLayers, mountsBaseDrawer, captureRouteReveals, incompleteCapture, openDialogAtLoad, captureBaseSubmenus, captureNestedReveals, captureRacComboInputs, captureRacHovers, captureRacSubmenus, captureRadixSubmenus, type Reveal } from './reveal.ts';
 import { captureChoices, copyBinding, markChosenHref, optionsShown, scrollBinding, type Choice } from './choices.ts';
 import { parseFragment, serialize } from 'parse5';
+import { capturePlatforms, platformTexts as recordedTexts, type PlatformCapture } from './platforms.ts';
+import { holdsPlatformText, mergePlatformTexts, platformHead, platformText, platformWriting } from './platform-text.ts';
+import { platformRoutes } from '../source/platform.ts';
 import { captureDeclaredStates, readDeclaredStates, statesOn, type CapturedState } from './declared-states.ts';
 import { valueBinding } from './pointer-values.ts';
 import { captureDeclaredLists, listsOn, ListPlan, readDeclaredLists, type CapturedList } from './declared-lists.ts';
@@ -1774,7 +1777,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const limit = limiter(width);
 	const app = options.app;
 	const state = join(app, '.migrate');
-	const planned = JSON.parse(await readFile(join(state, 'inventory.json'), 'utf8')) as { routes: { route: string; status: number }[]; allRoutes?: { route: string; status?: number; contentType?: string; redirectsTo?: string; roles?: string[] }[] };
+	const planned = JSON.parse(await readFile(join(state, 'inventory.json'), 'utf8')) as { source?: { routes?: { path: string; file: string; kind?: string }[]; components?: { file: string; kind: string }[] }; routes: { route: string; status: number }[]; allRoutes?: { route: string; status?: number; contentType?: string; redirectsTo?: string; roles?: string[] }[] };
 	// allRoutes carries each route's content type; routes only those the browser inventoried.
 	const types = new Map((planned.allRoutes ?? []).map((r) => [r.route, r]));
 	const inventory = { routes: [...new Map([...planned.routes.map((r) => [r.route, { route: r.route, status: r.status, contentType: types.get(r.route)?.contentType }] as const), ...(planned.allRoutes ?? []).filter((r) => r.status !== undefined).map((r) => [r.route, { route: r.route, status: r.status!, contentType: r.contentType }] as const)]).values()] };
@@ -1783,6 +1786,10 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const asRole = new Set(role ? (planned.allRoutes ?? []).filter((r) => r.roles?.includes(role) && (r.contentType ?? 'text/html').includes('html')).map((r) => r.route) : []);
 	const htmlRoutes = [...new Set([...inventory.routes.filter((r) => r.status === 200 && (r.contentType ?? 'text/html').includes('html')).map((r) => r.route), ...asRole])];
 	const routes = options.only?.length ? htmlRoutes.filter((r) => options.only!.includes(r)) : htmlRoutes;
+	// The routes whose code reads the visitor's platform (the original's module graph, read with the analyzer): loaded again as
+	// each pinned platform, so text the original writes by platform (a shortcut's Cmd or Ctrl) is written for each.
+	const readsPlatform = options.source && planned.source?.routes?.length ? await platformRoutes(options.source, planned.source.routes, routes, planned.source.components ?? []) : { routes: new Set<string>(), unresolved: 0 };
+	if (readsPlatform.routes.size) log(`platform: ${readsPlatform.routes.size} of ${routes.length} routes run code that reads the visitor's platform${readsPlatform.unresolved ? ` (${readsPlatform.unresolved} imports not followed)` : ''}`);
 	useSiteInstanceProps(await readFile(join(app, 'lib', 'site', 'instance-props.json'), 'utf8').then((t) => JSON.parse(t) as InstanceSpec[], () => []));
 	// Each kind of a route's recordings is kept under a key of its old page, the code that records that kind and the data the recorder is given (record-key.ts).
 	const recordings = await recordingVersions(app);
@@ -1858,6 +1865,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	const sliderFacts = new Map<string, readonly SliderFacts[]>();
 	const clockRoutes: string[] = [];
 	const clockMarks = new Map<string, readonly ClockMark[]>();
+	const platformCaptures = new Map<string, PlatformCapture>();
 	const chartFacts = new Map<string, readonly ChartFacts[]>();
 	const chartRoutes: string[] = [];
 	const scrollerOpenings = new Map<string, readonly ScrollerOpening[]>();
@@ -1978,6 +1986,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		}, () => undefined);
 		// Everything one route's old page is read for, each capture taking a slot of the limit; set in the maps in route order once all are in.
 		interface RouteFacts {
+			platforms?: PlatformCapture;
 			reveals?: readonly Reveal[];
 			reached?: readonly string[];
 			racEmpties?: readonly ComboboxEmpty[];
@@ -2022,6 +2031,10 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			copiesRead.catch(() => {});
 			// What does not depend on the route's reveals is read alongside them, each capture in a slot of its own.
 			const side = allSettled([
+				(async () => {
+					// The route loaded as each pinned platform, where its code reads the visitor's platform.
+					if (ref.status === 200 && readsPlatform.routes.has(route)) facts.platforms = await limit(async () => record('platforms', capturePlatforms, browser, route, statesOn(declared, route), declared));
+				})(),
 				(async () => {
 					if (ref.status !== 200) return;
 					const settled = Object.values((await page()).settled);
@@ -2286,7 +2299,11 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		// shown. Choosing starts once the routes before have their reveals, so each run is chosen on the route it would be if it waited for all.
 		const choosing = new Map<string, Promise<Record<string, Choice>>>();
 		const shownOn: { route: string; reveal: Reveal; run: string }[] = [];
-		for (const [i, pending] of reads.entries()) {
+		// In the order of the routes' paths, not the order they were captured in (which follows a deployment's sitemap): a
+		// control shown alike on several routes is chosen on the same one whatever that order, so its recording is kept.
+		const byPath = [...reads.keys()].sort((a, b) => (captureRoutes[a]! < captureRoutes[b]! ? -1 : captureRoutes[a]! > captureRoutes[b]! ? 1 : a - b));
+		for (const i of byPath) {
+			const pending = reads[i]!;
 			const route = captureRoutes[i]!;
 			for (const reveal of (await pending).reveals ?? []) {
 				if (reveal.within) continue;
@@ -2324,6 +2341,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			if (f.sliders) sliderFacts.set(route, f.sliders);
 			if (f.dated) clockRoutes.push(route);
 			if (f.clock) clockMarks.set(route, f.clock);
+			if (f.platforms) platformCaptures.set(route, f.platforms);
 			if (f.charts) chartFacts.set(route, f.charts);
 			if (f.scrollers) scrollerOpenings.set(route, f.scrollers);
 			if (f.pickers) pickers.set(route, f.pickers);
@@ -2471,6 +2489,28 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			},
 		};
 	};
+	// Text the original writes by platform: learned per route, one set for the site, written for each class from here on.
+	// The class the port's markup is written in is read from the page convert writes from: the route's own capture.
+	const desktopName = VIEWPORTS.find((v) => !v.isMobile)!.name;
+	const platformTexts = new Map(
+		(
+			await Promise.all(
+				[...platformCaptures].map(async ([route, c]) => {
+					const ref = captures.find((r) => r.route === route);
+					const settled = ref ? (await ref.load()).settled[desktopName] : undefined;
+					const t = settled === undefined ? undefined : platformText(c, recordedTexts(settled));
+					return t ? [[route, t] as const] : [];
+				}),
+			)
+		).flat(),
+	);
+	const sitePlatform = mergePlatformTexts(platformTexts);
+	if (sitePlatform.disagree.length) log(`platform: the routes' platforms fall into other classes on ${sitePlatform.disagree.join(', ')}: their text is written as the machine convert ran on saw it`);
+	if (sitePlatform.text) {
+		platformWriting.enterWith(sitePlatform.text);
+		log(`platform: ${sitePlatform.text.exact.length} texts and ${sitePlatform.text.words.length} words written by the visitor's platform on ${platformTexts.size} routes (words: ${sitePlatform.text.words.map((w) => w.join('/')).join(', ') || 'none'}), chosen before the first paint`);
+	}
+	const platformScript = sitePlatform.text ? platformHead(sitePlatform.text).script : undefined;
 	for (const ref of captures) {
 		if (ref.status !== 200 && !(ref.route === NOT_FOUND && ref.status === 404)) {
 			unconverted.push({ route: ref.route, reason: `the old site answered ${ref.status} while capturing` });
@@ -2486,6 +2526,10 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		runtimeScripts = await runtimes.among(capture.server);
 		popoverEdits = editsOf(ref.route);
 		prepared.set(ref.route, prepare(capture, revealed.get(ref.route) ?? [], options.old, dropped, styles, optimizer, images, breakpoints.get(ref.route), parsed));
+		// The head script that picks the visitor's platform text, first in the head of a page that writes such text (a page of
+		// another route that shows the same words, a not-found page holding the same welcome screen, included).
+		const preparedPage = prepared.get(ref.route)!;
+		if (platformScript && (platformTexts.has(ref.route) || holdsPlatformText([preparedPage.root, ...preparedPage.before, ...preparedPage.after], sitePlatform.text!))) preparedPage.head.unshift({ tag: 'script', attrs: {}, text: platformScript });
 		popoverEdits = undefined;
 		const groups = toggled.get(ref.route);
 		if (groups) toggled.set(ref.route, withoutViewportStyles(groups, capture.settled));

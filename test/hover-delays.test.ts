@@ -32,8 +32,9 @@ test('a React Aria preview trigger\'s delays are measured from its aria-expanded
 		const { delays } = await captureHoverDelays(browser, `http://127.0.0.1:${port}`, '/', dir, [{ sig: 'button||Hover Here', nth: 0 }]);
 		assert.equal(delays.length, 1);
 		assert.equal(delays[0]!.sig, 'button||Hover Here');
-		assert.ok(delays[0]!.open >= 100 && delays[0]!.open < 200, `open ${delays[0]!.open}`);
-		assert.ok(delays[0]!.close >= 300 && delays[0]!.close < 400, `close ${delays[0]!.close}`);
+		// Timed on the page's still clock: the page's own timers' delays, exactly, however busy the machine.
+		assert.equal(delays[0]!.open, 100);
+		assert.equal(delays[0]!.close, 300);
 	} finally {
 		server.close();
 	}

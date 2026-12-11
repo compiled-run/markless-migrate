@@ -1,4 +1,5 @@
 import { childrenOf, isElement, type Element, type Node, type ParentNode, type Text } from './dom.ts';
+import { PLATFORM_VALUES_ATTRIBUTE, platformSpans, platformValues } from './platform-text.ts';
 
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const BOOLEAN = new Set(['hidden', 'disabled', 'checked', 'multiple', 'selected', 'readonly', 'required', 'open', 'async', 'defer', 'autofocus', 'controls', 'autoplay', 'loop', 'muted', 'playsinline', 'allowfullscreen', 'novalidate', 'reversed', 'nomodule', 'inert', 'itemscope']);
@@ -89,6 +90,9 @@ function attributes(el: Element, binding: Binding | undefined, options: EmitOpti
 		else out.push(` ${name}="${a.value}"`);
 	}
 	for (const extra of binding?.extra ?? []) out.push(` ${extra}`);
+	// Text-bearing attributes the platforms write otherwise: every class's value, which the page's head script picks from.
+	const byPlatform = platformValues(el.attrs.filter((a) => !binding?.omit?.includes(a.name) && binding?.expressions?.[a.name] === undefined));
+	if (byPlatform) out.push(` ${PLATFORM_VALUES_ATTRIBUTE}={${lit(byPlatform)}}`);
 	return out.join('');
 }
 
@@ -119,8 +123,8 @@ export function node(n: Node, pre: boolean, options: EmitOptions): string {
 
 function bare(n: Node, pre: boolean, options: EmitOptions, binding?: Binding): string {
 	if (n.nodeName === '#text') {
-		const t = (n as Text).value;
-		return pre ? textOut(t) : textOut(collapse(t));
+		const t = pre ? (n as Text).value : collapse((n as Text).value);
+		return platformSpans(t, textOut) ?? textOut(t);
 	}
 	if (!isElement(n)) return '';
 	const el = n;
@@ -211,8 +215,9 @@ function htmlOf(start: Node, startExtra: readonly string[], dropped: ((what: str
 	const options = { dropped };
 	const visit = (n: Node, pre: boolean, extra: readonly string[]): string => {
 		if (n.nodeName === '#text') {
-			const t = (n as Text).value;
-			return escapeHtml(named(pre ? t : collapse(t)));
+			const t = pre ? (n as Text).value : collapse((n as Text).value);
+			const write = (x: string) => escapeHtml(named(x));
+			return platformSpans(t, write) ?? write(t);
 		}
 		if (!isElement(n)) return '';
 		const name = n.tagName;
@@ -227,6 +232,8 @@ function htmlOf(start: Node, startExtra: readonly string[], dropped: ((what: str
 			attrs += a.value === '' && BOOLEAN.has(attribute) ? ` ${attribute}` : ` ${attribute}="${escapeAttribute(named(a.value))}"`;
 		}
 		for (const added of extra) attrs += ` ${added}`;
+		const byPlatform = platformValues(n.attrs);
+		if (byPlatform) attrs += ` ${PLATFORM_VALUES_ATTRIBUTE}="${escapeAttribute(byPlatform)}"`;
 		if (name === 'script') return `<script${attrs}>${rawText(n)}</script>`;
 		if (VOID.has(name)) return `<${name}${attrs}>`;
 		const inPre = pre || keepsWhitespace(n);
