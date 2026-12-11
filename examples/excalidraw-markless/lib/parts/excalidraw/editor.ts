@@ -38,7 +38,7 @@ import { hideTooltip, tooltipOut, tooltipOver } from './tooltip.ts';
 import { followScene, searchInput, searchKey, searchPick } from './search.ts';
 import { hitsCommonBounds, hoverCursor, selectionDown } from './selection.ts';
 import { createFrame, createGeneric, dragGeneric, finishGeneric } from './shape.ts';
-import { coords, elementAt, elementsAt, ENGINE_NAMES, gridSize, hitElement, setState, showDeclared, type Editor, type El, type AppState, type Engine, type Press, type Session } from './state.ts';
+import { coords, elementAt, mirrorRootOnCopies, elementsAt, ENGINE_NAMES, gridSize, hitElement, setState, showDeclared, type Editor, type El, type AppState, type Engine, type Press, type Session } from './state.ts';
 import { keyvalGet } from './file-storage.ts';
 import { restoreFiles, restoreSaved, startSaving, startTabSync } from './storage.ts';
 import { appText, canvasClick, canvasDoubleClick, enterKey, textDown } from './text.ts';
@@ -707,6 +707,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 		if (ed.state.selectedLinearElement?.isEditing) setState(ed, { selectedLinearElement: { ...ed.state.selectedLinearElement, isEditing: false } });
 	});
 	editors.set(container, ed);
+	mirrorRootOnCopies(ed);
 	const saved = restoreSaved(ed);
 	startHistory(ed);
 	scene.replaceAllElements(saved.elements);
@@ -833,7 +834,10 @@ function trailLayer(container: HTMLElement): SVGSVGElement {
 
 function editorOf(target: Element): Editor | undefined {
 	const container = target.closest<HTMLElement>(CONTAINER);
-	return container ? editors.get(container) : undefined;
+	if (!container) return undefined;
+	// A layer served as a file is mounted at the end of the body inside a copy of the editor's container (data-mm-ancestor):
+	// it belongs to the page's editor, as the layers written after the page root do.
+	return editors.get(container) ?? (container.hasAttribute('data-mm-ancestor') ? editors.values().next().value : undefined);
 }
 
 // The Preferences submenu and the dialogs are written after the page root, outside every editor: they belong to the page's one editor.
