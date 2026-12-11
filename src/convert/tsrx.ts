@@ -124,7 +124,7 @@ export function node(n: Node, pre: boolean, options: EmitOptions): string {
 function bare(n: Node, pre: boolean, options: EmitOptions, binding?: Binding): string {
 	if (n.nodeName === '#text') {
 		const t = pre ? (n as Text).value : collapse((n as Text).value);
-		return platformSpans(t, textOut) ?? textOut(t);
+		return platformSpans(t, textOut, n as Node) ?? textOut(t);
 	}
 	if (!isElement(n)) return '';
 	const el = n;
@@ -217,7 +217,7 @@ function htmlOf(start: Node, startExtra: readonly string[], dropped: ((what: str
 		if (n.nodeName === '#text') {
 			const t = pre ? (n as Text).value : collapse((n as Text).value);
 			const write = (x: string) => escapeHtml(named(x));
-			return platformSpans(t, write) ?? write(t);
+			return platformSpans(t, write, n) ?? write(t);
 		}
 		if (!isElement(n)) return '';
 		const name = n.tagName;
