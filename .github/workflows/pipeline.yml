@@ -576,6 +576,57 @@ jobs:
   # CLAUDE.md, rule 1: a seeded 5 percent of the routes this run reuses whole (pipeline.ts auditPick) recorded again from
   # nothing under the same keys, then converted from those recordings and from the kept ones: what is emitted must be the same,
   # or the run fails naming the routes (the key missed something they depend on). It runs beside the capture, holding nothing up.
+  # CLAUDE.md, rule 1: two recordings of the same routes, each made from nothing at this commit, must convert to the same app.
+  # A recorder that reads the old site in real time, part way through a change, or before a choice arrived records noise, which
+  # stales nothing but makes reuse unprovable (the capture audit cannot tell it from a stale key). Run on every pull request
+  # over a few fixed routes that use the recorders such noise was found in (deploy/<site>/record-twice-routes.txt), so a new
+  # recorder's noise is caught when it is written, not at whole-site scale.
+  record-twice:
+    needs: [prepare, original]
+    if: github.event_name == 'pull_request' && needs.prepare.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      MIGRATE_ORIGINAL_ID: ${{ needs.original.outputs.id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/download-artifact@v4
+        with:
+          name: pl-inputs
+          path: ${{ runner.temp }}/inputs
+      - name: The original
+        uses: ./.github/actions/old-site
+        with:
+          site: ${{ env.SITE }}
+          step: restore
+          id: ${{ needs.original.outputs.id }}
+          token: ${{ github.token }}
+      - name: Serve the old site
+        run: bash "deploy/$SITE/ci-serve.sh" old
+      - name: Record twice from nothing and convert each
+        run: |
+          set -euo pipefail
+          routes="deploy/$SITE/record-twice-routes.txt"
+          [ -f "$routes" ] || { echo "no $routes: nothing to record twice"; exit 0; }
+          mkdir -p "$APP/.migrate" && cp "$RUNNER_TEMP"/inputs/state/*.json "$APP/.migrate/"
+          for rec in A B; do
+            rm -rf "$APP/.migrate/convert" && mkdir -p "$APP/.migrate/convert"
+            env CAPTURE_ONLY=1 CONCURRENCY=3 ONLY="$routes" bash "$APP/scripts/convert.sh" > "$RUNNER_TEMP/record-$rec.txt" 2>&1 || { tail -n 80 "$RUNNER_TEMP/record-$rec.txt"; exit 1; }
+            mv "$APP/.migrate/convert" "$RUNNER_TEMP/store-$rec"
+          done
+          # One side converts in the app from the first recording, the other beside it from the second.
+          mv "$RUNNER_TEMP/store-A" "$APP/.migrate/convert"
+          other=$(bash scripts/convert-kept.sh "$APP" "$RUNNER_TEMP/store-B" "$routes" "$RUNNER_TEMP/convert-twice.txt")
+          status=0
+          node scripts/convert-diff.ts "$APP" "$other" > "$RUNNER_TEMP/twice.txt" 2>&1 || status=$?
+          { echo "#### Two recordings from nothing, converted: $([ "$status" -eq 0 ] && echo the same || echo DIFFERENT)"; echo; echo '```'; tail -n 60 "$RUNNER_TEMP/twice.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$status" -eq 0 ] || echo "::error::Two recordings of the same routes, made from nothing at this commit, convert differently (CLAUDE.md, rule 1): a recorder reads something that is not the old page's own. See the files above."
+          exit "$status"
+
   capture-audit:
     needs: [prepare, original]
     # Only when the run converts, for now: run on a pull request's subset run, two recordings of the same route still differ
