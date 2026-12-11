@@ -430,8 +430,10 @@ jobs:
           # The fresh recordings are this run's captures of these routes, whatever the verdict.
           mkdir -p "$RUNNER_TEMP/captured-out" && cp -R "$APP/.migrate/convert/." "$RUNNER_TEMP/captured-out/"
           mkdir -p "$RUNNER_TEMP/kept" && tar --zstd -xf "$RUNNER_TEMP/store-archive/store.tar.zst" -C "$RUNNER_TEMP/kept"
-          node scripts/pipeline.ts carry-for "$RUNNER_TEMP/inputs" "$routes" "$RUNNER_TEMP/kept/carry.json"
-          kept_app=$(RECORD_KEYS="$RUNNER_TEMP/inputs/record-keys.json" bash scripts/convert-kept.sh "$APP" "$RUNNER_TEMP/kept" "$routes" "$RUNNER_TEMP/carry.txt")
+          # The kept recordings with the fresh side's bookkeeping, so the two converts differ in the recordings alone.
+          node scripts/pipeline.ts audit-kept-side "$APP/.migrate/convert" "$RUNNER_TEMP/kept" "$RUNNER_TEMP/kept-side"
+          node scripts/pipeline.ts carry-for "$RUNNER_TEMP/inputs" "$routes" "$RUNNER_TEMP/kept-side/carry.json"
+          kept_app=$(RECORD_KEYS="$RUNNER_TEMP/inputs/record-keys.json" bash scripts/convert-kept.sh "$APP" "$RUNNER_TEMP/kept-side" "$routes" "$RUNNER_TEMP/carry.txt")
           same=true
           node scripts/convert-diff.ts "$APP" "$kept_app" > "$RUNNER_TEMP/carry-emitted.txt" 2>&1 || same=false
           node -e 'const fs=require("fs");const [file,list,same]=process.argv.slice(1);fs.writeFileSync(file,JSON.stringify({routes:fs.readFileSync(list,"utf8").split(/\r?\n/).filter(Boolean),same:same==="true"}))' "$RUNNER_TEMP/verdict/carry-verdict-$SHARD.json" "$routes" "$same"
@@ -624,7 +626,10 @@ jobs:
           # Byte for byte, for the record: some recordings hold wall-clock times (prefetch's request timings) and differ every time.
           node scripts/pipeline.ts audit-compare "$APP/.migrate/convert" "$RUNNER_TEMP/kept" "$RUNNER_TEMP/inputs/record-keys.json" "$RUNNER_TEMP/inputs/audit/shard-$SHARD.txt" > "$RUNNER_TEMP/audit.txt" || true
           # The verdict: what convert emits for these routes from the recordings made again, against what it emits from the kept ones.
-          kept_app=$(RECORD_KEYS="$RUNNER_TEMP/inputs/record-keys.json" bash scripts/convert-kept.sh "$APP" "$RUNNER_TEMP/kept" "$RUNNER_TEMP/inputs/audit/shard-$SHARD.txt" "$RUNNER_TEMP/audit-capture.txt")
+          # The kept recordings with the fresh side's bookkeeping (readme.json, shared-css.json, ...), so the two converts differ
+          # in the recordings alone.
+          node scripts/pipeline.ts audit-kept-side "$APP/.migrate/convert" "$RUNNER_TEMP/kept" "$RUNNER_TEMP/kept-side"
+          kept_app=$(RECORD_KEYS="$RUNNER_TEMP/inputs/record-keys.json" bash scripts/convert-kept.sh "$APP" "$RUNNER_TEMP/kept-side" "$RUNNER_TEMP/inputs/audit/shard-$SHARD.txt" "$RUNNER_TEMP/audit-capture.txt")
           status=0
           node scripts/convert-diff.ts "$APP" "$kept_app" > "$RUNNER_TEMP/audit-emitted.txt" 2>&1 || status=$?
           { echo; echo "emitted from the recordings made again against the kept ones: $([ "$status" -eq 0 ] && echo the same || echo DIFFERENT)"; cat "$RUNNER_TEMP/audit-emitted.txt"; } >> "$RUNNER_TEMP/audit.txt"
