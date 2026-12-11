@@ -579,14 +579,15 @@ export async function recordPrefetch(browser: Browser, origin: string, route: st
 			return slow ? underCondition(slow.browser, origin, route, condition, base.shapes, options.headers).finally(() => slow.close()) : { error: 'could not start the throttled browser' };
 		};
 		for (const condition of options.conditions ?? CONDITIONS) conditions[condition] = agreed(await repeatWhileUnsure(once, condition, base.triggers));
-	}	// The load's own scripts and styles are the page's, not fetched ahead: left out of what is kept.
-	const facts: PrefetchFacts = { route, browser: `chromium ${browser.version()}`, ...base, requests: base.requests.filter((r) => r.phase !== 'load' || mayCarryPage(r)), ...(conditions ? { conditions } : {}) };
+	}
+	// The load's own scripts and styles are the page's, not fetched ahead: left out of what is kept.
+	const facts: PrefetchFacts = { route, browser: `chromium ${browser.version()}`, ...base, requests: (base.requests ?? []).filter((r) => r.phase !== 'load' || mayCarryPage(r)), ...(conditions ? { conditions } : {}) };
 	// A condition run that failed is not kept: the next convert tries it again rather than reading the failure back.
 	if (Object.values(conditions ?? {}).some((c) => c?.error)) return facts;
 	await mkdir(dir, { recursive: true });
 	// Kept without the raw requests and the bytes before the first click (PrefetchFacts): what convert reads, and no more.
-	const { requests: _requests, bytesBeforeClick: _bytes, ...kept } = facts;
-	await writeRecording(file, JSON.stringify({ ...kept, ...(options.page ? { page: options.page } : {}) }));
+	const { requests: _requests, bytesBeforeClick: _bytes, ...stored } = facts;
+	await writeRecording(file, JSON.stringify({ ...stored, ...(options.page ? { page: options.page } : {}) }));
 	return facts;
 }
 
