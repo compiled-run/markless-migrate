@@ -1,0 +1,86 @@
+name: scratch excalidraw markless 1523 load
+# Scratch (not for main): the Excalidraw port's page-load stage on Markless 0.16.0 (npm) and on Markless built from
+# compiled-run/markless#1523 (render data of closed arms behind an unbounded click off the load path), the same port
+# commit, one runner, runs alternating.
+on:
+  push:
+    branches: [scratch/excal-markless-1523]
+permissions:
+  contents: read
+env:
+  MM_UPSTREAMS: ${{ github.workspace }}/../mm-upstreams
+  BLOCK: >-
+    --block scripts.simpleanalyticscdn.com --block json.excalidraw.com --block oss-collab.excalidraw.com
+    --block oss-ai.excalidraw.com --block libraries.excalidraw.com --block plus.excalidraw.com --block app.excalidraw.com
+    --block excalidraw-room-persistence.firebaseio.com --block excalidraw-room-persistence.firebaseapp.com
+    --block excalidraw-room-persistence.appspot.com --block us-central1-excalidraw-room-persistence.cloudfunctions.net
+    --block firebasestorage.googleapis.com --block firestore.googleapis.com --block firebaseinstallations.googleapis.com
+    --block firebase.googleapis.com
+jobs:
+  load:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: compiled-run/markless
+          ref: 1d2338b7
+          path: .markless
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          browsers: chromium firefox webkit
+      - name: Build Markless at #1523 and pack its packages
+        working-directory: .markless
+        run: |
+          git log --oneline -1
+          corepack enable || true
+          pnpm install --frozen-lockfile > "$RUNNER_TEMP/mk-install.log" 2>&1 || { tail -n 60 "$RUNNER_TEMP/mk-install.log"; exit 1; }
+          pnpm build > "$RUNNER_TEMP/mk-build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/mk-build.log"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/mk"
+          for p in packages/*; do (cd "$p" && pnpm pack --pack-destination "$RUNNER_TEMP/mk" > /dev/null); done
+          ls "$RUNNER_TEMP/mk"
+      - name: Build and serve the original (Excalidraw at the frozen commit, offline)
+        run: |
+          deploy/excalidraw/fetch-old.sh > "$RUNNER_TEMP/old-build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/old-build.log"; exit 1; }
+          nohup node deploy/excalidraw/serve-old.ts 4560 > "$RUNNER_TEMP/old-serve.log" 2>&1 &
+          until curl -s -o /dev/null http://127.0.0.1:4560/; do sleep 0.5; done
+      - name: Build the port on Markless 0.16.0 (before, 4562) and on #1523 (after, 4561)
+        run: |
+          cp -R examples/excalidraw-markless "$RUNNER_TEMP/port-before"
+          cp -R examples/excalidraw-markless "$RUNNER_TEMP/port-after"
+          (cd "$RUNNER_TEMP/port-before" && npm ci --no-audit --no-fund > "$RUNNER_TEMP/npm-before.log" 2>&1 && npx vp build > "$RUNNER_TEMP/build-before.log" 2>&1) || { tail -n 60 "$RUNNER_TEMP/build-before.log" "$RUNNER_TEMP/npm-before.log"; exit 1; }
+          cd "$RUNNER_TEMP/port-after"
+          npm ci --no-audit --no-fund > "$RUNNER_TEMP/npm-after.log" 2>&1 || { tail -n 60 "$RUNNER_TEMP/npm-after.log"; exit 1; }
+          used=$(ls node_modules/@markless)
+          tarballs=$(for u in $used; do ls "$RUNNER_TEMP"/mk/markless-$u-*.tgz 2>/dev/null; done)
+          echo "installing: $tarballs"
+          npm install --no-save --no-audit --no-fund $tarballs > "$RUNNER_TEMP/npm-mk.log" 2>&1 || { tail -n 60 "$RUNNER_TEMP/npm-mk.log"; exit 1; }
+          node -p "require('@markless/bundler/package.json').version + ' bundler; core ' + require('@markless/core/package.json').version"
+          npx vp build > "$RUNNER_TEMP/build-after.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/build-after.log"; exit 1; }
+          cd "$RUNNER_TEMP/port-before" && (PORT=4562 HOST=127.0.0.1 nohup node .output/server/index.mjs > "$RUNNER_TEMP/serve-before.log" 2>&1 &)
+          cd "$RUNNER_TEMP/port-after" && (PORT=4561 HOST=127.0.0.1 nohup node .output/server/index.mjs > "$RUNNER_TEMP/serve-after.log" 2>&1 &)
+          for port in 4561 4562; do until curl -s -o /dev/null http://127.0.0.1:$port/; do sleep 0.5; done; curl -s -o /dev/null -w "$port: %{http_code} %{size_download} B\n" http://127.0.0.1:$port/; done
+          for side in before after; do echo "$side modulepreloads: $(curl -s http://127.0.0.1:$([ $side = after ] && echo 4561 || echo 4562)/ | grep -o 'rel=\"modulepreload\"' | wc -l)"; done
+      - name: Page-load stage, three runs of 5 loads each side, alternating
+        working-directory: examples/excalidraw-markless
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          for i in 1 2 3; do
+            for side in before:4562 after:4561; do
+              name=${side%%:*}; port=${side#*:}
+              node ../../src/cli.ts check --old http://127.0.0.1:4560 --new http://127.0.0.1:$port --route / --only load --load-runs 5 $BLOCK \
+                > "$RUNNER_TEMP/out/load-$name-$i.log" 2>&1 || echo "load $name $i exit $?"
+              cp .migrate/report.json "$RUNNER_TEMP/out/report-load-$name-$i.json"
+              { echo "load $name $i"; uptime; grep 'PageSpeed-equivalent' "$RUNNER_TEMP/out/load-$name-$i.log"; } | tee -a "$RUNNER_TEMP/out/machine.txt"
+            done
+          done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-markless-1523
+          path: ${{ runner.temp }}/out
