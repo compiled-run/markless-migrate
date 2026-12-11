@@ -13,7 +13,7 @@ import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 import { body, outer, parseDocument } from '../src/convert/dom.ts';
 import type { DeclaredState } from '../src/convert/declared-states.ts';
-import { holdsPlatformText, platformHead, platformText, platformValues, platformWriting, textByClass, writePlatformText, type PlatformText } from '../src/convert/platform-text.ts';
+import { aligned, holdsPlatformText, platformHead, platformText, platformValues, platformWriting, textByClass, writePlatformText, type PlatformText } from '../src/convert/platform-text.ts';
 import { capturePlatforms, pinPlatform, type PlatformCapture } from '../src/convert/platforms.ts';
 
 const PAGE = `<!doctype html><html><head><title>Editor</title></head><body><main><p id="open"></p><p id="export"></p><p>Save your work</p><button type="button" id="shape">Shape</button><section id="panel"></section></main><script>
@@ -206,4 +206,24 @@ test('a text that changes otherwise in different places is written beside the te
 		`<body><p>Send to back${span('Cmd', 'Ctrl')}${span('Option', 'Shift')}<kbd>[</kbd></p><p>Copy styles${span('Cmd', 'Ctrl')}${span('Option', 'Alt')}<kbd>C</kbd></p><p>Zen mode${span('Option', 'Alt')}<kbd>Z</kbd></p><p>Paste<kbd>Option</kbd><kbd>Q</kbd></p></body>`,
 		'beside a text never seen beside it, "Option" is left as it is',
 	);
+});
+
+test('captures of different lengths (one platform lists one more key) are paired along what they share, so the keys of every other shortcut are still learned', () => {
+	const mac = ['Flip', 'Shift', 'H', 'Send to back', 'Cmd', 'Option', '[', 'Copy styles', 'Cmd', 'Option', 'C'];
+	const other = ['Flip', 'Shift', 'H', 'Extra', 'Send to back', 'Ctrl', 'Shift', '[', 'Copy styles', 'Ctrl', 'Alt', 'C'];
+	assert.deepEqual(aligned(mac, other), [[0, 0], [1, 1], [2, 2], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11]]);
+	assert.deepEqual(aligned(['a', 'x', 'b'], ['a', 'y', 'z', 'b']), [[0, 0], [2, 3]], 'a stretch of another length on each side pairs nothing');
+	const capture: PlatformCapture = {
+		route: '/',
+		pinned: [
+			{ platform: 'MacIntel', texts: mac },
+			{ platform: 'Win32', texts: other },
+			{ platform: 'Linux x86_64', texts: other },
+			{ platform: 'iPhone', texts: mac },
+		],
+		states: [],
+	};
+	const known = platformText(capture, mac)!;
+	assert.deepEqual(textByClass('Option', known, { before: 'Cmd', after: '[' }), ['Option', 'Shift']);
+	assert.deepEqual(textByClass('Option', known, { before: 'Cmd', after: 'C' }), ['Option', 'Alt']);
 });
