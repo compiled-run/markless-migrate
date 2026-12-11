@@ -478,6 +478,9 @@ function keyDown(ed: Editor, original: KeyboardEvent): boolean {
 	const { e, state } = ed;
 	const key = event.key.toLowerCase();
 	if (dialogKey(ed, event)) return true;
+	// Shape switching: Tab with the focus on the container stays there (prevented). The panel it opens for a selection whose type can
+	// change (convertElementTypePopupAtom) is not ported.
+	if (event.key === e.KEYS.TAB && document.activeElement === ed.container) return true;
 	// The flowchart's keys: Cmd/Ctrl+arrows add pending nodes, Alt+arrows walk the chart, Escape cancels (committed on key up).
 	if (ed.host.flowchart.handleKeyEvent(event)) {
 		ed.repaint();
