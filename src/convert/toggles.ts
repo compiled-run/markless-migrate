@@ -1108,9 +1108,17 @@ export function watchLiveRegions(): void {
 		}
 		return n;
 	};
-	const w = window as unknown as { __mmAdded: { node: Element; region: Element }[]; __mmRegions: Map<Element, { sig: string; nth: number }>; __mmWatch?: MutationObserver };
+	type Phase = { at: number; type?: string; attrs: [string, string][]; inner: string };
+	const w = window as unknown as { __mmAdded: { node: Element; region: Element }[]; __mmRegions: Map<Element, { sig: string; nth: number }>; __mmWatch?: MutationObserver; __mmUsed?: number; __mmGone?: number; __mmToast?: Element; __mmPhases?: Phase[] };
 	w.__mmAdded = [];
 	w.__mmRegions = new Map([...document.body.querySelectorAll('[aria-live]')].map((r) => [r, { sig: sigOf(r), nth: nthOf(r) }]));
+	// Times on the page's still clock (Date.now, check/freeze.ts), which moves only when a timer fires, to the time it was due:
+	// when the control was used, each phase began and the notification went are the page's own timers', on any machine.
+	w.__mmUsed = undefined;
+	w.__mmGone = undefined;
+	w.__mmToast = undefined;
+	w.__mmPhases = undefined;
+	for (const type of ['pointerdown', 'click', 'keydown', 'input', 'submit']) document.addEventListener(type, () => void (w.__mmUsed ??= Date.now()), { capture: true, once: true });
 	w.__mmWatch?.disconnect();
 	w.__mmWatch = new MutationObserver((records) => {
 		for (const r of records)
@@ -1119,8 +1127,17 @@ export function watchLiveRegions(): void {
 				const region = [...w.__mmRegions.keys()].find((x) => x.contains(n) && x !== n);
 				if (region && !w.__mmAdded.some((a) => a.node.contains(n))) w.__mmAdded.push({ node: n, region });
 			}
+		const used = w.__mmUsed ?? Date.now();
+		// A toast whose content changes while it shows (a promise's result): each change, when it came.
+		const li = w.__mmToast;
+		if (w.__mmPhases && li?.isConnected) {
+			const last = w.__mmPhases[w.__mmPhases.length - 1];
+			const type = li.getAttribute('data-type') ?? undefined;
+			if (!last || last.inner !== li.innerHTML || last.type !== type) w.__mmPhases.push({ at: Date.now() - used, type, attrs: [...li.attributes].map((a) => [a.name, a.value]), inner: li.innerHTML });
+		}
+		if (w.__mmGone === undefined && w.__mmAdded.length && w.__mmAdded.every((a) => !a.node.isConnected)) w.__mmGone = Date.now() - used;
 	});
-	w.__mmWatch.observe(document.body, { childList: true, subtree: true });
+	w.__mmWatch.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
 }
 
 /**
@@ -1130,6 +1147,7 @@ export function watchLiveRegions(): void {
 export async function recordNotification(page: Page, use: () => Promise<boolean>, found: { sig: string; nth: number }): Promise<Notify | undefined> {
 	await page.evaluate(watchLiveRegions);
 	if (!(await use())) return undefined;
+	// The wait for it to go is in real time; how long it stayed is read off the page's still clock (watchLiveRegions).
 	const started = Date.now();
 	await page.waitForTimeout(600);
 	const added = await page.evaluate(() => {
@@ -1145,22 +1163,22 @@ export async function recordNotification(page: Page, use: () => Promise<boolean>
 	const sonner = await page.evaluate(readSonner).catch(() => undefined);
 	const base = sonner ? undefined : await page.evaluate(readBaseToast).catch(() => undefined);
 	const phases = sonner ? [...sonner.phases] : base ? [...base.phases] : [];
-	let ms = 0;
+	// From here the page notes each change of the toast's content (its first, read above, is the phase at 0).
+	if (sonner || base) await page.evaluate((first) => void ((window as unknown as { __mmPhases?: unknown[] }).__mmPhases = [first]), phases[0]!).catch(() => {});
+	let ms: number | undefined;
 	while (Date.now() - started < 15000) {
-		const gone = await page.evaluate(() => (window as unknown as { __mmAdded: { node: Element }[] }).__mmAdded.every((a) => !a.node.isConnected));
-		if (gone) {
-			ms = Date.now() - started;
+		const gone = await page.evaluate(() => (window as unknown as { __mmGone?: number }).__mmGone);
+		if (gone !== undefined) {
+			ms = gone;
 			break;
 		}
-		// A toast whose content changes while it shows (a promise's result) is recorded at each change.
-		if (sonner || base) {
-			const now = await page.evaluate(sonnerPhase).catch(() => undefined);
-			const last = phases[phases.length - 1]!;
-			if (now && (now.inner !== last.inner || now.type !== last.type)) phases.push({ ...now, at: Date.now() - started });
-		}
-		await page.waitForTimeout(sonner || base ? 100 : 250);
+		await page.waitForTimeout(250);
 	}
-	return { sig: found.sig, nth: found.nth, into: added.into, html: added.html, ms: ms || 15000, ...(sonner ? { sonner: { ...sonner, phases } } : {}), ...(base ? { base: { ...base, phases } } : {}) };
+	if (sonner || base) {
+		const seen = (await page.evaluate(() => (window as unknown as { __mmPhases?: { at: number; type?: string; attrs: [string, string][]; inner: string }[] }).__mmPhases).catch(() => undefined)) ?? [];
+		phases.push(...seen.slice(1));
+	}
+	return { sig: found.sig, nth: found.nth, into: added.into, html: added.html, ms: ms ?? 15000, ...(sonner ? { sonner: { ...sonner, phases } } : {}), ...(base ? { base: { ...base, phases } } : {}) };
 }
 
 /**
@@ -1187,13 +1205,6 @@ function readBaseToast(): (Omit<BaseToastCapture, 'phases'> & { phases: { at: nu
 		phases: [{ at: 0, type: root.getAttribute('data-type') ?? undefined, attrs: [...root.attributes].map((a) => [a.name, a.value]), inner: root.innerHTML }],
 		provider: { timeout: typeof props.timeout === 'number' ? props.timeout : 5000, limit: typeof props.limit === 'number' ? props.limit : 3 },
 	};
-}
-
-/** The newest toast's markup and type (run in the page). */
-function sonnerPhase(): { type?: string; attrs: [string, string][]; inner: string } | undefined {
-	const li = (window as unknown as { __mmToast?: Element }).__mmToast;
-	if (!li?.isConnected) return undefined;
-	return { type: li.getAttribute('data-type') ?? undefined, attrs: [...li.attributes].map((a) => [a.name, a.value]), inner: li.innerHTML };
 }
 
 /**
@@ -1306,10 +1317,13 @@ export interface HoverDelay {
 
 /**
  * Hovers each hover card trigger on the old page and times, in the page, from the pointer entering to the trigger
- * marked open, and from it leaving to the trigger marked closed: each instance's own delays, floored to 10 ms.
+ * marked open, and from it leaving to the trigger marked closed: each instance's own delays. Timed on the page's still
+ * clock (`Date.now`, check/freeze.ts), which moves only when a timer fires, to the time it was due: the delay is the
+ * page's own timer's, exactly, on any machine. Timed in real time and floored to 10 ms, two visits recorded an open
+ * delay of 60 and 50 ms and a close delay of 100 and 110 ms (scratch run 48678995032).
  */
 export async function captureHoverDelays(browser: Browser, origin: string, route: string, dir: string, others: readonly { readonly sig: string; readonly nth: number }[] = []): Promise<{ readonly route: string; readonly delays: readonly HoverDelay[] }> {
-	const file = join(dir, `${createHash('sha256').update(`hover-delay:v3:${route}`).digest('hex').slice(0, 16)}.json`);
+	const file = join(dir, `${createHash('sha256').update(`hover-delay:v4:${route}`).digest('hex').slice(0, 16)}.json`);
 	const cached = await readFile(file, 'utf8').then((text) => JSON.parse(text) as { route: string; delays: HoverDelay[] }, () => undefined);
 	if (cached && cached.route === route) return cached;
 	const { context, page } = await openPage(browser, captureEnv(origin), VIEWPORTS[0]!);
@@ -1346,14 +1360,14 @@ export async function captureHoverDelays(browser: Browser, origin: string, route
 				const opened = () => t.getAttribute('data-state') === 'open' || t.hasAttribute('data-popup-open') || (t.hasAttribute('data-rac') && t.getAttribute('aria-expanded') === 'true');
 				const w = window as unknown as { __mmTimes: number[] };
 				w.__mmTimes = [];
-				// The event's own time: the page's listeners, which start its timers, run before this one.
-				t.addEventListener('pointerenter', (e) => w.__mmTimes.length === 0 && w.__mmTimes.push(e.timeStamp), { once: true });
-				t.addEventListener('pointerleave', (e) => w.__mmTimes.length === 2 && w.__mmTimes.push(e.timeStamp));
+				// The page's still clock: when the pointer came, the timer the page's own listeners set is due that delay later.
+				t.addEventListener('pointerenter', () => w.__mmTimes.length === 0 && w.__mmTimes.push(Date.now()), { once: true });
+				t.addEventListener('pointerleave', () => w.__mmTimes.length === 2 && w.__mmTimes.push(Date.now()));
 				const observer = new MutationObserver(() => {
 					const n = w.__mmTimes.length;
-					if (n === 1 && opened()) w.__mmTimes.push(performance.now());
+					if (n === 1 && opened()) w.__mmTimes.push(Date.now());
 					if (n === 3 && !opened()) {
-						w.__mmTimes.push(performance.now());
+						w.__mmTimes.push(Date.now());
 						observer.disconnect();
 					}
 				});
@@ -1370,8 +1384,7 @@ export async function captureHoverDelays(browser: Browser, origin: string, route
 				return (window as unknown as { __mmTimes: number[] }).__mmTimes;
 			});
 			if (times.length < 4) continue;
-			const floor = (ms: number) => Math.max(0, Math.floor(ms / 10) * 10);
-			delays.push({ ...found, open: floor(times[1]! - times[0]!), close: floor(times[3]! - times[2]!) });
+			delays.push({ ...found, open: Math.max(0, times[1]! - times[0]!), close: Math.max(0, times[3]! - times[2]!) });
 		}
 	} finally {
 		await context.close().catch(() => {});
