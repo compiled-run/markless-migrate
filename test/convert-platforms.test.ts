@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 import { body, outer, parseDocument } from '../src/convert/dom.ts';
-import { platformHead, platformText, textByClass, writePlatformText } from '../src/convert/platform-text.ts';
+import { holdsPlatformText, platformHead, platformText, textByClass, writePlatformText } from '../src/convert/platform-text.ts';
 import { capturePlatforms, pinPlatform, type PlatformCapture } from '../src/convert/platforms.ts';
 
 const PAGE = `<!doctype html><html><head><title>Editor</title></head><body><main><p id="open"></p><p>Save your work</p></main><script>
@@ -86,4 +86,12 @@ test('the head script marks <html> with the visitor\'s class before the first pa
 			await context.close();
 		}
 	}
+});
+
+test('a page needs the head script when its own markup holds a platform word, whichever route learned it', () => {
+	const known = platformText(MAC_HOST)!;
+	const page = (html: string) => body(parseDocument(`<!doctype html><html><head></head><body>${html}</body></html>`));
+	assert.equal(holdsPlatformText([page('<main><p>Not found</p><button>Open <kbd>Cmd+O</kbd></button></main>')], known), true);
+	assert.equal(holdsPlatformText([page('<main><p>Not found</p></main>')], known), false);
+	assert.equal(holdsPlatformText([page('<main><textarea>Cmd+O</textarea></main>')], known), false, 'a text field holds no markup to write');
 });

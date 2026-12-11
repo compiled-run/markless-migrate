@@ -21,7 +21,7 @@ import { capturePhoneDrawerLayers, capturePhoneSwitchLayers, mountsBaseDrawer, c
 import { captureChoices, copyBinding, markChosenHref, optionsShown, scrollBinding, type Choice } from './choices.ts';
 import { parseFragment, serialize } from 'parse5';
 import { capturePlatforms, type PlatformCapture } from './platforms.ts';
-import { mergePlatformTexts, platformHead, platformText, platformWriting } from './platform-text.ts';
+import { holdsPlatformText, mergePlatformTexts, platformHead, platformText, platformWriting } from './platform-text.ts';
 import { platformRoutes } from '../source/platform.ts';
 import { captureDeclaredStates, readDeclaredStates, statesOn, type CapturedState } from './declared-states.ts';
 import { valueBinding } from './pointer-values.ts';
@@ -2512,8 +2512,10 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		runtimeScripts = await runtimes.among(capture.server);
 		popoverEdits = editsOf(ref.route);
 		prepared.set(ref.route, prepare(capture, revealed.get(ref.route) ?? [], options.old, dropped, styles, optimizer, images, breakpoints.get(ref.route), parsed));
-		// The head script that picks the visitor's platform text, first in the head of a page that writes such text.
-		if (platformScript && platformTexts.has(ref.route)) prepared.get(ref.route)!.head.unshift({ tag: 'script', attrs: {}, text: platformScript });
+		// The head script that picks the visitor's platform text, first in the head of a page that writes such text (a page of
+		// another route that shows the same words, a not-found page holding the same welcome screen, included).
+		const preparedPage = prepared.get(ref.route)!;
+		if (platformScript && (platformTexts.has(ref.route) || holdsPlatformText([preparedPage.root, ...preparedPage.before, ...preparedPage.after], sitePlatform.text!))) preparedPage.head.unshift({ tag: 'script', attrs: {}, text: platformScript });
 		popoverEdits = undefined;
 		const groups = toggled.get(ref.route);
 		if (groups) toggled.set(ref.route, withoutViewportStyles(groups, capture.settled));

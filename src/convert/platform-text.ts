@@ -133,3 +133,9 @@ export function mergePlatformTexts(byRoute: ReadonlyMap<string, PlatformText>): 
 	for (const [, t] of all) for (const w of t.words) words.set(w[0]!, w);
 	return { text: { classes: all[0]![1].classes, words: [...words.values()].sort((x, y) => (x[0]! < y[0]! ? -1 : 1)) }, disagree: [] };
 }
+
+/** Whether a page's markup holds a text the convert writing now writes by platform: then the page needs the head script. */
+export function holdsPlatformText(roots: readonly ParentNode[], known: PlatformText): boolean {
+	const visit = (n: ParentNode): boolean => childrenOf(n).some((c) => (isText(c) ? textByClass(c.value, known) !== undefined : isElement(c) && !SKIP.has(c.tagName) && visit(c)));
+	return roots.some(visit);
+}
