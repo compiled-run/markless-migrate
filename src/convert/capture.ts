@@ -213,7 +213,7 @@ export function canonicalDocument(): string {
 	const root = document.documentElement.cloneNode(true) as HTMLElement;
 	const head = root.querySelector('head');
 	if (head) {
-		const loads = (el: Element) => (el.localName === 'script' && el.hasAttribute('src')) || (el.localName === 'link' && /(^|\s)(preload|modulepreload|prefetch|preconnect|dns-prefetch)(\s|$)/i.test(el.getAttribute('rel') ?? ''));
+		const loads = (el: Element) => (el.localName === 'script' && el.hasAttribute('src')) || (el.localName === 'link' && ['preload', 'modulepreload', 'prefetch', 'preconnect', 'dns-prefetch'].some((rel) => (el as HTMLLinkElement).relList.contains(rel)));
 		const address = (el: Element) => `${el.localName} ${el.getAttribute('src') ?? el.getAttribute('href') ?? ''} ${el.getAttribute('rel') ?? ''} ${el.getAttribute('as') ?? ''}`;
 		const kids = [...head.children];
 		const slots = kids.map((el, i) => (loads(el) ? i : -1)).filter((i) => i >= 0);
