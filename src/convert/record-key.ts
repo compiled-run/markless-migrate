@@ -66,6 +66,7 @@ export const OPTIONS_READ: Readonly<Record<string, string>> = {
 	old: "the old site's origin: in every page key",
 	visitor: "who the old site is visited as: in every page key (visitorKey: the role, not its session, and the headers, cookies and user agent given)",
 	only: "which routes are recorded, not what a route's recordings hold",
+	source: "which routes the platforms kind records (those whose code reads the visitor's platform), not what a route's recordings hold",
 	reveal: 'whether controls are used at all: a recording it turns off is not read',
 	concurrency: 'how many pages are recorded at once',
 	recordKeys: 'the page keys themselves',
