@@ -578,9 +578,10 @@ jobs:
   # or the run fails naming the routes (the key missed something they depend on). It runs beside the capture, holding nothing up.
   capture-audit:
     needs: [prepare, original]
-    # Also when the converted app is kept (a pull request's subset run, mostly): the audit then still runs its whole path on
-    # every pull request, so a break in it cannot ship unrun (run 48630810829: all ten shards failed on a path no subset run took).
-    if: needs.prepare.outputs.audit != '[]' && needs.prepare.outputs.audit != '' && needs.prepare.outputs.store-run != '' && !inputs.fresh
+    # Only when the run converts, for now: run on a pull request's subset run, two recordings of the same route still differ
+    # (the choices recorder misses an option's address now and then: PR #1013's run 48681188432, route /), so every pull request
+    # would be red. Running it on every pull request lands after the recorder noise is fixed (#1017).
+    if: needs.prepare.outputs.emit-run == '' && needs.prepare.outputs.audit != '[]' && needs.prepare.outputs.audit != '' && needs.prepare.outputs.store-run != '' && !inputs.fresh
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     env:
