@@ -60,7 +60,7 @@ jobs:
           tarballs=$(for u in $used; do ls "$RUNNER_TEMP"/mk/markless-$u-*.tgz 2>/dev/null; done)
           echo "installing: $tarballs"
           npm install --no-save --no-audit --no-fund $tarballs > "$RUNNER_TEMP/npm-mk.log" 2>&1 || { tail -n 60 "$RUNNER_TEMP/npm-mk.log"; exit 1; }
-          node -p "require('@markless/bundler/package.json').version + ' bundler; core ' + require('@markless/core/package.json').version"
+          for u in bundler core; do echo "@markless/$u $(node -p "JSON.parse(require('fs').readFileSync('node_modules/@markless/$u/package.json','utf8')).version")"; done
           npx vp build > "$RUNNER_TEMP/build-after.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/build-after.log"; exit 1; }
           cd "$RUNNER_TEMP/port-before" && (PORT=4562 HOST=127.0.0.1 nohup node .output/server/index.mjs > "$RUNNER_TEMP/serve-before.log" 2>&1 &)
           cd "$RUNNER_TEMP/port-after" && (PORT=4561 HOST=127.0.0.1 nohup node .output/server/index.mjs > "$RUNNER_TEMP/serve-after.log" 2>&1 &)
