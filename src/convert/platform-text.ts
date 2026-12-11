@@ -142,7 +142,9 @@ const escapeText = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 /**
  * The head script that marks <html> with the visitor's class before the first paint, inserts the rule that hides the other
  * classes' text, and gives each element carrying its attributes' values by class (data-mm-platform-values) the visitor's,
- * as the parser inserts it and whenever the page inserts one later (a state's markup, a layer served as a file).
+ * as the parser inserts it and whenever the page inserts one later (a state's markup, a layer served as a file). Only a
+ * value that is one of the recorded ones is replaced: a value the page writes itself (a label in the language the visitor
+ * switched to) is the page's, and is left alone, so the script and the page never take turns writing it.
  */
 export function platformHead(known: PlatformText): { readonly script: string; readonly css: string } {
 	const byPlatform = Object.fromEntries(known.classes.flatMap((platforms, k) => platforms.map((p) => [p, k])));
@@ -155,7 +157,7 @@ export function platformHead(known: PlatformText): { readonly script: string; re
 	const script =
 		`(()=>{const c=${JSON.stringify(byPlatform)}[navigator.platform],k=c===undefined?${fallback}:c,d=document,h=d.documentElement;h.setAttribute(${JSON.stringify(PLATFORM_ATTRIBUTE)},String(k));` +
 		`const s=d.createElement('style');s.textContent=${JSON.stringify(css)};d.head.appendChild(s);` +
-		`const set=(e)=>{for(const[n,v]of JSON.parse(e.getAttribute(${values})))if(v[k]!==undefined&&e.getAttribute(n)!==v[k])e.setAttribute(n,v[k])};` +
+		`const set=(e)=>{for(const[n,v]of JSON.parse(e.getAttribute(${values}))){const c=e.getAttribute(n);if(v[k]!==undefined&&c!==v[k]&&v.includes(c))e.setAttribute(n,v[k])}};` +
 		`const all=(n)=>{if(n.nodeType!==1)return;if(n.hasAttribute(${values}))set(n);for(const e of n.querySelectorAll('['+${values}+']'))set(e)};` +
 		`new MutationObserver((rs)=>{for(const r of rs){if(r.type==='attributes')all(r.target);else for(const n of r.addedNodes)all(n)}}).observe(h,{childList:true,subtree:true,attributes:true,attributeFilter:${JSON.stringify([...PLATFORM_TEXT_ATTRIBUTES])}})})()`;
 	return { script, css };
