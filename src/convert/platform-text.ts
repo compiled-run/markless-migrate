@@ -99,13 +99,13 @@ export function platformText(capture: PlatformCapture, host: readonly string[]):
 		if (k === 0) continue;
 		for (const [c, texts] of base.entries()) {
 			const theirs = other[c];
-			if (!theirs || !texts.length || theirs.length !== texts.length) continue;
-			for (let i = 0; i < texts.length; i++) {
-				note(true, texts, i, k, theirs[i]!);
-				if (texts[i] === theirs[i]) continue;
+			if (!theirs || !texts.length) continue;
+			for (const [i, j] of aligned(texts, theirs)) {
+				note(true, texts, i, k, theirs[j]!);
+				if (texts[i] === theirs[j]) continue;
 				const a = (texts[i]!.match(WORDS) ?? []).filter(isWord);
-				const b = (theirs[i]!.match(WORDS) ?? []).filter(isWord);
-				const sameShape = (texts[i]!.match(WORDS) ?? []).length === (theirs[i]!.match(WORDS) ?? []).length;
+				const b = (theirs[j]!.match(WORDS) ?? []).filter(isWord);
+				const sameShape = (texts[i]!.match(WORDS) ?? []).length === (theirs[j]!.match(WORDS) ?? []).length;
 				if (!sameShape || a.length !== b.length) continue;
 				for (let w = 0; w < a.length; w++) note(false, a, w, k, b[w]!);
 			}
@@ -129,6 +129,54 @@ export function platformText(capture: PlatformCapture, host: readonly string[]):
 		.map((l) => ({ whole: l.whole, ...(SIDES[l.side]![0] ? { before: l.before } : {}), ...(SIDES[l.side]![1] ? { after: l.after } : {}), row: l.row }));
 	const sorted = (rows: Iterable<readonly string[]>) => [...rows].sort((x, y) => (x[0]! < y[0]! ? -1 : x[0]! > y[0]! ? 1 : 0));
 	return { classes: ordered.map(([, platforms]) => platforms), exact: sorted(exact), words: sorted(words), around };
+}
+
+// The longest a capture's texts may be for the two to be aligned by their longest common run (a table of both lengths).
+const ALIGN_CELLS = 16_000_000;
+
+/**
+ * Which text of one capture stands for which of another's: equal texts matched along their longest common subsequence, and
+ * between two matches, a stretch of the same length on both sides paired in order (a help dialog that lists one more key
+ * for a shortcut on one platform still pairs every other shortcut's keys). Captures of the same length pair in order.
+ */
+export function aligned(a: readonly string[], b: readonly string[]): [number, number][] {
+	if (a.length === b.length) return a.map((_, i) => [i, i]);
+	let start = 0;
+	while (start < a.length && start < b.length && a[start] === b[start]) start++;
+	let end = 0;
+	while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+	const n = a.length - start - end;
+	const m = b.length - start - end;
+	const pairs: [number, number][] = [];
+	for (let i = 0; i < start; i++) pairs.push([i, i]);
+	if ((n + 1) * (m + 1) <= ALIGN_CELLS) {
+		// lcs[i][j]: the longest common run of a's and b's middles from i and j on.
+		const lcs = new Int32Array((n + 1) * (m + 1));
+		for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) lcs[i * (m + 1) + j] = a[start + i] === b[start + j] ? lcs[(i + 1) * (m + 1) + j + 1]! + 1 : Math.max(lcs[(i + 1) * (m + 1) + j]!, lcs[i * (m + 1) + j + 1]!);
+		let i = 0;
+		let j = 0;
+		let gapI = 0;
+		let gapJ = 0;
+		const closeGap = () => {
+			if (i - gapI === j - gapJ) for (let g = 0; g < i - gapI; g++) pairs.push([start + gapI + g, start + gapJ + g]);
+		};
+		while (i < n && j < m) {
+			if (a[start + i] === b[start + j]) {
+				closeGap();
+				pairs.push([start + i, start + j]);
+				i++;
+				j++;
+				gapI = i;
+				gapJ = j;
+			} else if (lcs[(i + 1) * (m + 1) + j]! >= lcs[i * (m + 1) + j + 1]!) i++;
+			else j++;
+		}
+		i = n;
+		j = m;
+		closeGap();
+	}
+	for (let e = end; e > 0; e--) pairs.push([a.length - e, b.length - e]);
+	return pairs;
 }
 
 /** The texts beside a text where it stands in its document: the one before it and the one after it (platformTexts' order). */
