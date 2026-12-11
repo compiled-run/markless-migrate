@@ -125,3 +125,33 @@ test('a page needs the head script when its own markup holds a platform text, in
 	assert.equal(holdsPlatformText([page('<main><p>Not found</p></main>')], known), false);
 	assert.equal(holdsPlatformText([page('<main><textarea>Cmd+O</textarea></main>')], known), false, 'a text field holds no markup to write');
 });
+
+test("the head script gives an attribute the visitor's platform value only where it holds one of the recorded values: a value the page writes itself (a translation) is left alone, and the two never take turns", async () => {
+	const known = platformText(MAC_HOST, ['Open Cmd+O', 'Help ?'])!;
+	const { script } = platformHead(known);
+	const values = JSON.stringify([['title', ['Open — Cmd+O', 'Open — Ctrl+O']]]).replace(/"/g, '&quot;');
+	const context = await browser.newContext();
+	try {
+		await context.addInitScript(pinPlatform, { platform: 'Win32', mobile: false });
+		const page = await context.newPage();
+		await page.setContent(`<!doctype html><html><head><script>${script}</script></head><body><button title="Open — Cmd+O" data-mm-platform-values="${values}">Open</button></body></html>`);
+		assert.equal(await page.getAttribute('button', 'title'), 'Open — Ctrl+O', 'the recorded value is the visitor\'s');
+		// The page switches its language: its own code writes the label in another language, as a re-render does, each frame.
+		const writes = await page.evaluate(
+			() =>
+				new Promise<number>((done) => {
+					const button = document.querySelector('button')!;
+					let n = 0;
+					new MutationObserver(() => n++).observe(button, { attributes: true, attributeFilter: ['title'] });
+					button.title = 'Buka — Ctrl+O';
+					setTimeout(() => done(n), 500);
+				}),
+		);
+		assert.equal(await page.getAttribute('button', 'title'), 'Buka — Ctrl+O', "the page's own value stays");
+		assert.equal(writes, 1, 'the page wrote it once and nothing wrote it back');
+		await page.evaluate(() => void (document.querySelector('button')!.title = 'Open — Cmd+O'));
+		await page.waitForFunction(() => document.querySelector('button')!.title === 'Open — Ctrl+O', undefined, { timeout: 2000 });
+	} finally {
+		await context.close();
+	}
+});
