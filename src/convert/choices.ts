@@ -177,15 +177,35 @@ async function reopenOn(page: Page, origin: string, route: string, path: readonl
 	return openOn(page, origin, route, path);
 }
 
-/** The requests a page has open, and when the last one ended. */
+/**
+ * The requests a page has open, and when the last one ended. A request the page's document had open when a new document
+ * replaced it (a link's data fetched ahead, a client router's code, then a full load) gets no end from the browser: it is
+ * dropped once the new document has loaded, so it is not waited for. Measured (PR #1023's pipeline runs 48866322826 and
+ * 48877891808): choosing an option that loads a new document left the old one's fetches and scripts open for the whole
+ * 15 s, and the recording failed.
+ */
 function requestsOf(page: Page): { readonly open: Set<Request>; readonly started: Map<Request, number>; ended: number } {
 	const seen = { open: new Set<Request>(), started: new Map<Request, number>(), ended: 0 };
+	// Requests are numbered in the order they start; `replaced` is the number the next request would have had when the main
+	// frame's next document answered: everything started before it belongs to a document that answer replaces.
+	const order = new Map<Request, number>();
+	let next = 0;
+	let replaced = 0;
 	page.on('request', (r) => {
 		seen.open.add(r);
 		seen.started.set(r, Date.now());
+		order.set(r, next++);
+	});
+	page.on('response', (response) => {
+		const r = response.request();
+		if (r.isNavigationRequest() && r.frame() === page.mainFrame() && (response.status() < 300 || response.status() >= 400)) replaced = next;
+	});
+	page.on('domcontentloaded', () => {
+		for (const r of seen.open) if ((order.get(r) ?? next) < replaced && !r.isNavigationRequest()) end(r);
 	});
 	const end = (r: Request) => {
 		seen.started.delete(r);
+		order.delete(r);
 		if (seen.open.delete(r)) seen.ended = Date.now();
 	};
 	page.on('requestfinished', end);
