@@ -178,10 +178,14 @@ async function reopenOn(page: Page, origin: string, route: string, path: readonl
 }
 
 /** The requests a page has open, and when the last one ended. */
-function requestsOf(page: Page): { readonly open: Set<Request>; ended: number } {
-	const seen = { open: new Set<Request>(), ended: 0 };
-	page.on('request', (r) => seen.open.add(r));
+function requestsOf(page: Page): { readonly open: Set<Request>; readonly started: Map<Request, number>; ended: number } {
+	const seen = { open: new Set<Request>(), started: new Map<Request, number>(), ended: 0 };
+	page.on('request', (r) => {
+		seen.open.add(r);
+		seen.started.set(r, Date.now());
+	});
 	const end = (r: Request) => {
+		seen.started.delete(r);
 		if (seen.open.delete(r)) seen.ended = Date.now();
 	};
 	page.on('requestfinished', end);
@@ -201,9 +205,10 @@ export const CHOICE_SETTLE_MS = 15_000;
  * address, after a router's redirect, however long the old site took to answer. Read after a fixed 5 s instead, two
  * recordings of one palette differed: an option's address missing in one (its router still fetching), and one option at
  * /docs/typeset in one and at /docs/components/aria/typography, where that redirects, in the other (scratch run
- * 48678995032). Returns false when it is still moving or loading after CHOICE_SETTLE_MS.
+ * 48678995032). Returns undefined once at rest, or, when it is still moving or loading after CHOICE_SETTLE_MS, what was:
+ * the address it stood at and each request still open, with its kind and how long it had been open.
  */
-async function afterChoosing(page: Page, requests: ReturnType<typeof requestsOf>, earlier: ReadonlySet<Request>): Promise<boolean> {
+async function afterChoosing(page: Page, requests: ReturnType<typeof requestsOf>, earlier: ReadonlySet<Request>): Promise<string | undefined> {
 	await settle(page, 500);
 	const deadline = Date.now() + CHOICE_SETTLE_MS;
 	const busy = () => [...requests.open].some((r) => !earlier.has(r) && LOADS_NEXT.has(r.resourceType())) || Date.now() - requests.ended < 150;
@@ -214,10 +219,12 @@ async function afterChoosing(page: Page, requests: ReturnType<typeof requestsOf>
 			url = page.url();
 			since = Date.now();
 		}
-		if (!busy() && Date.now() - since >= 300) return true;
+		if (!busy() && Date.now() - since >= 300) return undefined;
 		await page.waitForTimeout(50);
 	}
-	return false;
+	const now = Date.now();
+	const open = [...requests.open].filter((r) => !earlier.has(r) && LOADS_NEXT.has(r.resourceType())).map((r) => `${r.resourceType()} ${r.url()} open ${now - (requests.started.get(r) ?? now)} ms`);
+	return `at ${page.url()}${Date.now() - since < 300 ? `, moved ${now - since} ms ago` : ''}; ${open.length ? `still open: ${open.join(', ')}` : `a request ended ${now - requests.ended} ms ago`}`;
 }
 
 // Base UI's Select.Root renders its hidden input right after its trigger; Select.Value shows the chosen item's label.
@@ -317,7 +324,8 @@ export async function captureChoices(browser: Browser, origin: string, route: st
 				const early = scrollers ? await page.waitForTimeout(40).then(() => page.evaluate(scrollTops)) : [];
 				// An option still on its way after CHOICE_SETTLE_MS fails the recording, which is then not kept: a choice recorded
 				// before it arrived would name no address, or one it only passed through.
-				if (!(await afterChoosing(page, requests, earlier))) throw new Error(`choosing ${key} on ${route}: still moving or loading after ${CHOICE_SETTLE_MS / 1000} s`);
+				const unrested = await afterChoosing(page, requests, earlier);
+				if (unrested) throw new Error(`choosing ${key} on ${route}: still moving or loading after ${CHOICE_SETTLE_MS / 1000} s (${unrested})`);
 				const scrolled = scrollers ? await page.evaluate(scrolledTo, { tops, early }) : undefined;
 				const { copied, went } = await page.evaluate(() => {
 					const w = window as unknown as { __mmCopied?: string[]; __mmWent?: string[] };
