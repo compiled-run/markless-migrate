@@ -73,7 +73,7 @@ export async function prefetchRecorder(state: string, allRoutes: readonly string
 			return facts;
 		},
 		unknown: (route, why, browser = 'chromium') => {
-			const facts: PrefetchFacts = { route, browser, shapes: [], fullLoads: false, links: 0, triggers: {}, concurrency: 0, bytesBeforeClick: 0, hints: { links: [], speculationRules: [] }, requests: [], error: why };
+			const facts: PrefetchFacts = { route, browser, shapes: [], fullLoads: false, links: 0, triggers: {}, concurrency: 0, hints: { links: [], speculationRules: [] }, error: why };
 			log(`  prefetch recording of ${route} failed: ${why}`);
 			recorded.set(route, facts);
 			return facts;

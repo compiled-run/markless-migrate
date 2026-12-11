@@ -584,7 +584,9 @@ export async function recordPrefetch(browser: Browser, origin: string, route: st
 	// A condition run that failed is not kept: the next convert tries it again rather than reading the failure back.
 	if (Object.values(conditions ?? {}).some((c) => c?.error)) return facts;
 	await mkdir(dir, { recursive: true });
-	await writeRecording(file, JSON.stringify({ ...facts, ...(options.page ? { page: options.page } : {}) }));
+	// Kept without the raw requests and the bytes before the first click (PrefetchFacts): what convert reads, and no more.
+	const { requests: _requests, bytesBeforeClick: _bytes, ...kept } = facts;
+	await writeRecording(file, JSON.stringify({ ...kept, ...(options.page ? { page: options.page } : {}) }));
 	return facts;
 }
 
