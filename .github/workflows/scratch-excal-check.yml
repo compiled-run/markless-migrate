@@ -1,14 +1,12 @@
-name: scratch excalidraw full check
-# Scratch (not for main): the Excalidraw port's full check on /, on dedicated hosted runners, so the original and the port
-# are measured on quiet machines. / is too long for one job (run 48622315845 stopped at the route's 2400 s with 2 of 8
-# steps done), so it is checked in parts as check.yml checks a sliced route: explore, replay each slice, finish. Each part
-# holds that route alone and, as in check.yml, takes --timeout 18000 so the job's own limit bounds it. The load job runs the
-# page-load stage three times on a runner of its own.
+name: scratch excalidraw replay trace
+# Scratch (not for main): one replay slice of the Excalidraw port's split check on /, with a line per journey replay
+# (MM_TRACE), from the exploration of run 48703041818, ended after 50 minutes so its log can be read.
 on:
   push:
-    branches: [scratch/excal-hosted-check]
+    branches: [scratch/excal-replay-trace]
 permissions:
   contents: read
+  actions: read
 env:
   MM_UPSTREAMS: ${{ github.workspace }}/../mm-upstreams
   BLOCK: >-
@@ -19,89 +17,9 @@ env:
     --block firebasestorage.googleapis.com --block firestore.googleapis.com --block firebaseinstallations.googleapis.com
     --block firebase.googleapis.com
 jobs:
-  explore:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 345
-    env:
-      PART: explore
-      SLICES: --slices explore
-    steps: &part-steps
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          browsers: chromium firefox webkit
-      - name: Build and serve the original (Excalidraw at the frozen commit, offline)
-        run: |
-          deploy/excalidraw/fetch-old.sh > "$RUNNER_TEMP/old-build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/old-build.log"; exit 1; }
-          nohup node deploy/excalidraw/serve-old.ts 4560 > "$RUNNER_TEMP/old-serve.log" 2>&1 &
-          until curl -s -o /dev/null http://127.0.0.1:4560/; do sleep 0.5; done
-      - name: Build and serve the port
-        working-directory: examples/excalidraw-markless
-        run: |
-          npm ci --no-audit --no-fund > "$RUNNER_TEMP/npm.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/npm.log"; exit 1; }
-          npx vp build > "$RUNNER_TEMP/build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/build.log"; exit 1; }
-          PORT=4561 HOST=127.0.0.1 nohup node .output/server/index.mjs > "$RUNNER_TEMP/new-serve.log" 2>&1 &
-          until curl -s -o /dev/null http://127.0.0.1:4561/; do sleep 0.5; done
-      - name: The route's earlier parts
-        if: env.PART != 'explore'
-        uses: actions/download-artifact@v4
-        with:
-          pattern: ${{ env.PART == 'finish' && 'slice-*' || 'slice-plan' }}
-          path: ${{ runner.temp }}/slice
-          merge-multiple: true
-      - name: Check / (this part)
-        working-directory: examples/excalidraw-markless
-        run: |
-          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/slice"
-          { echo "$PART"; nproc; uptime; for p in 4560 4561; do curl -s -o /dev/null -w "$p: %{http_code} %{size_download} B\n" http://127.0.0.1:$p/; done; } | tee "$RUNNER_TEMP/out/machine.txt"
-          node ../../src/cli.ts check --old http://127.0.0.1:4560 --new http://127.0.0.1:4561 \
-            --source "$MM_UPSTREAMS/excalidraw/excalidraw-app" --new-source . --route / --timeout 18000 \
-            $SLICES --slice-dir "$RUNNER_TEMP/slice" $BLOCK > "$RUNNER_TEMP/out/check.log" 2>&1 || echo "check exit $?"
-          tail -n 20 "$RUNNER_TEMP/out/check.log"
-          cp .migrate/report.json "$RUNNER_TEMP/out/report.json" 2>/dev/null || true
-          uptime | tee -a "$RUNNER_TEMP/out/machine.txt"
-      - name: What this part wrote
-        if: always() && env.PART != 'finish'
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.PART == 'explore' && 'slice-plan' || format('slice-part-{0}', env.AT) }}
-          path: ${{ runner.temp }}/slice
-          include-hidden-files: true
-          if-no-files-found: error
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: out-${{ env.PART }}${{ env.AT }}
-          path: ${{ runner.temp }}/out
-
   replay:
-    needs: explore
     runs-on: ubuntu-24.04
-    timeout-minutes: 345
-    strategy:
-      fail-fast: false
-      matrix:
-        at: [1, 2, 3, 4, 5, 6]
-    env:
-      PART: replay
-      AT: ${{ matrix.at }}
-      SLICES: --slices replay --slice ${{ matrix.at }}/6
-    steps: *part-steps
-
-  finish:
-    needs: replay
-    runs-on: ubuntu-24.04
-    timeout-minutes: 345
-    env:
-      PART: finish
-      SLICES: --slices finish
-    steps: *part-steps
-
-  load:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 345
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -109,7 +27,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           browsers: chromium firefox webkit
-      - name: Build and serve the original (Excalidraw at the frozen commit, offline)
+      - name: Build and serve the original
         run: |
           deploy/excalidraw/fetch-old.sh > "$RUNNER_TEMP/old-build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/old-build.log"; exit 1; }
           nohup node deploy/excalidraw/serve-old.ts 4560 > "$RUNNER_TEMP/old-serve.log" 2>&1 &
@@ -121,17 +39,19 @@ jobs:
           npx vp build > "$RUNNER_TEMP/build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/build.log"; exit 1; }
           PORT=4561 HOST=127.0.0.1 nohup node .output/server/index.mjs > "$RUNNER_TEMP/new-serve.log" 2>&1 &
           until curl -s -o /dev/null http://127.0.0.1:4561/; do sleep 0.5; done
-      - name: Page-load stage, three runs of 5 loads
+      - uses: actions/download-artifact@v4
+        with:
+          name: slice-plan
+          path: ${{ runner.temp }}/slice
+          run-id: 48703041818
+          github-token: ${{ github.token }}
+      - name: Replay slice 1 of 6 with a line per journey, at most 50 minutes
         working-directory: examples/excalidraw-markless
         run: |
-          mkdir -p "$RUNNER_TEMP/out"
-          for i in 1 2 3; do
-            node ../../src/cli.ts check --old http://127.0.0.1:4560 --new http://127.0.0.1:4561 --route / --only load --load-runs 5 $BLOCK > "$RUNNER_TEMP/out/load-$i.log" 2>&1 || echo "load $i exit $?"
-            cp .migrate/report.json "$RUNNER_TEMP/out/report-load-$i.json"
-            { echo "load $i"; uptime; grep 'PageSpeed-equivalent' "$RUNNER_TEMP/out/load-$i.log"; } | tee -a "$RUNNER_TEMP/out/machine.txt"
-          done
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: out-load
-          path: ${{ runner.temp }}/out
+          uptime
+          MM_TRACE=1 timeout 3000 node ../../src/cli.ts check --old http://127.0.0.1:4560 --new http://127.0.0.1:4561 \
+            --source "$MM_UPSTREAMS/excalidraw/excalidraw-app" --new-source . --route / --timeout 18000 \
+            --slices replay --slice 1/6 --slice-dir "$RUNNER_TEMP/slice" $BLOCK 2>&1 | tee "$RUNNER_TEMP/trace.log" | grep --line-buffered "TRACE\|Error\|error" || true
+          uptime
+          echo "done: $(grep -c 'TRACE done' "$RUNNER_TEMP/trace.log") started: $(grep -c 'TRACE start' "$RUNNER_TEMP/trace.log")"
+          ps -eo pid,etime,pcpu,rss,comm --sort=-pcpu | head -15

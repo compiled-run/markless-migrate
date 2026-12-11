@@ -2850,7 +2850,8 @@ export type Run = readonly (readonly StepResult[])[];
  * keeps it as it finishes (continuation.ts), inside the same pool, so a route that continues replays as many at once.
  */
 export async function replayAll(browser: Browser, env: SideEnv, route: string, viewport: Viewport, journeys: readonly Journey[], keep?: KeepReplay): Promise<Run> {
-	return pool(journeys, CONCURRENCY, (journey) => (keep ? keep(journey, () => replay(browser, env, route, viewport, journey)) : replay(browser, env, route, viewport, journey)));
+	const trace = (j: Journey, p: Promise<StepResult[]>) => { if (!process.env.MM_TRACE) return p; const t0 = Date.now(); const label = `${env.origin.slice(-4)} ${journeys.indexOf(j)}/${journeys.length}`; console.error(`TRACE start ${label}`); return p.then((r) => { console.error(`TRACE done ${label} ${Date.now() - t0} ms`); return r; }); };
+	return pool(journeys, CONCURRENCY, (journey) => trace(journey, keep ? keep(journey, () => replay(browser, env, route, viewport, journey)) : replay(browser, env, route, viewport, journey)));
 }
 
 /** Takes one journey's replay back from an earlier part of a check, or replays it and keeps it. */
