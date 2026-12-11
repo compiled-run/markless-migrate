@@ -11,7 +11,7 @@ import { loadPage } from '../check/infrastructure.ts';
 import { VIEWPORTS } from '../check/types.ts';
 import { captureEnv } from './capture-env.ts';
 import { loadWithout, replaySteps, stepsOf, viewportOf, type DeclaredState } from './declared-states.ts';
-import { PLATFORM_TEXT_ATTRIBUTES } from './platform-text.ts';
+import { PLATFORM_TEXT_ATTRIBUTES, type PlatformCapture } from './platform-text.ts';
 import { body, childrenOf, isElement, parseDocument, type Node } from './dom.ts';
 import { writeRecording } from './recording-file.ts';
 
@@ -41,13 +41,8 @@ export function pinPlatform(pinned: { platform: string; uaPlatform?: string; mob
 	Object.defineProperty(nav, 'userAgentData', { get: () => data, configurable: true });
 }
 
-export interface PlatformCapture {
-	readonly route: string;
-	/** The page's texts (platformTexts), loaded as each pinned platform. */
-	readonly pinned: readonly { readonly platform: string; readonly texts: readonly string[] }[];
-	/** Each declared state's texts, reached under the platforms standing for the classes the loads fell into (a Mac and Windows always among them). */
-	readonly states: readonly { readonly platform: string; readonly states: readonly { readonly name: string; readonly texts: readonly string[] }[] }[];
-}
+export type { PlatformCapture } from './platform-text.ts';
+
 
 /**
  * A document's texts in document order: each text node of its body, whitespace collapsed, and each text-bearing attribute's

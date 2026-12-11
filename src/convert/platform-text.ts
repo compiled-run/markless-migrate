@@ -4,7 +4,15 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { parseFragment } from 'parse5';
 import { childrenOf, isElement, isText, replaceWith, type Element, type ParentNode } from './dom.ts';
-import type { PlatformCapture } from './platforms.ts';
+
+/** What the platforms recorder (platforms.ts) records of a route: here, so writing platform text needs nothing of the recorder's. */
+export interface PlatformCapture {
+	readonly route: string;
+	/** The page's texts (platformTexts), loaded as each pinned platform. */
+	readonly pinned: readonly { readonly platform: string; readonly texts: readonly string[] }[];
+	/** Each declared state's texts, reached under the platforms standing for the classes the loads fell into (a Mac and Windows always among them). */
+	readonly states: readonly { readonly platform: string; readonly states: readonly { readonly name: string; readonly texts: readonly string[] }[] }[];
+}
 
 /** The platforms that saw the same text, and the text each class writes where the classes differ. */
 export interface PlatformText {
