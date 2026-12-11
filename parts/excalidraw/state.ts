@@ -208,6 +208,19 @@ export function isLive(el: Element): boolean {
 export const liveOne = <T extends Element = HTMLElement>(root: ParentNode, selector: string): T | null => [...root.querySelectorAll<T>(selector)].find(isLive) ?? null;
 
 /** A class of the editor's root (App's render), also on the copies of it the page writes its layers inside (`data-mm-ancestor`). */
+/**
+ * A copy of the root mounted later (a layer served as a file, mounted at the end of the body on first open) takes the root's
+ * classes as they are then: the theme and the form factor the page switched since it was written.
+ */
+export function mirrorRootOnCopies(ed: Editor): void {
+	const doc = ed.container.ownerDocument;
+	new MutationObserver((records) => {
+		for (const r of records)
+			for (const n of r.addedNodes)
+				if (n instanceof Element) for (const copy of [n, ...n.querySelectorAll('[data-mm-ancestor].excalidraw')]) if (copy.matches('[data-mm-ancestor].excalidraw')) copy.className = ed.container.className;
+	}).observe(doc.body, { childList: true });
+}
+
 export function rootClass(ed: Editor, name: string, on: boolean): void {
 	ed.container.classList.toggle(name, on);
 	for (const copy of ed.container.ownerDocument.querySelectorAll('[data-mm-ancestor].excalidraw')) copy.classList.toggle(name, on);
