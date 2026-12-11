@@ -143,8 +143,6 @@ export interface ChartFacts {
 	readonly variants: readonly ChartVariant[];
 	readonly drivers: readonly ChartDriver[];
 	readonly widths: readonly ChartWidth[];
-	/** Frames from a control's use to the one the old page's update animation began at (`animationLag`). */
-	readonly lag?: number;
 	/** The choice the card starts in on pages narrower than `below` px (findStart); `{}` where it starts alike. */
 	readonly start?: { readonly below?: number; readonly label?: string };
 }
@@ -415,12 +413,6 @@ export function chartModel(svg: Element): ChartModel {
  */
 export const atPrecision = (n: number): number => Math.round(n * 1000) / 1000 + 0;
 
-export function animationLag(frames: readonly string[]): number | undefined {
-	// frames[0] is read at the input, frames[j] at the start of the j-th frame after it: what frame j-1 painted, which
-	// React drew from frame j-2's tick. The first sample of the run of motion is two frames after the clock's start.
-	for (let k = 1; k + 2 < frames.length; k++) if (frames[k] !== frames[k - 1] && frames[k + 1] !== frames[k] && frames[k + 2] !== frames[k + 1]) return Math.max(0, k - 2);
-	return undefined;
-}
 
 interface Sample {
 	readonly px: number;
@@ -823,8 +815,8 @@ export function chartWork(cached: ChartRecording | undefined, route: string, sta
 export async function captureCharts(browser: Browser, origin: string, route: string, dir: string, limit: Limit = (task) => task()): Promise<{ readonly route: string; readonly charts: readonly ChartFacts[] }> {
 	const file = join(dir, `${createHash('sha256').update(`charts8:${route}`).digest('hex').slice(0, 16)}.json`);
 	const cached = await readFile(file, 'utf8').then((text) => JSON.parse(text) as ChartRecording, () => undefined);
-	// A capture from before the update animation (a chart with controls and no lag) or the layout model was read is taken again.
-	const stale = (c: ChartFacts) => (c.drivers.length && c.lag === undefined) || [c.variants, ...c.widths.map((w) => w.variants)].flat().some((v) => v.svg && (!v.model || (/recharts-(pie|radar|radial-bar|polar)/.test(v.svg) && !v.model.polar) || (v.svg.includes('recharts-pie-sector') && !v.svg.includes('&quot;k&quot;:&quot;sector&quot;') && !v.svg.includes('"k":"sector"'))));
+	// A capture from before the layout model was read is taken again.
+	const stale = (c: ChartFacts) => [c.variants, ...c.widths.map((w) => w.variants)].flat().some((v) => v.svg && (!v.model || (/recharts-(pie|radar|radial-bar|polar)/.test(v.svg) && !v.model.polar) || (v.svg.includes('recharts-pie-sector') && !v.svg.includes('&quot;k&quot;:&quot;sector&quot;') && !v.svg.includes('"k":"sector"'))));
 	const { known, missing } = chartWork(cached, route, stale);
 	if (known && known.some((c) => c.start === undefined)) {
 		for (const chart of known) if (chart.start === undefined) await findStart(browser, origin, route, chart);
@@ -848,7 +840,6 @@ export async function captureCharts(browser: Browser, origin: string, route: str
 	} finally {
 		await sweeping.close();
 	}
-	if (charts.some((c) => c.drivers.length && c.lag === undefined)) await limit(() => measureLags(browser, origin, route, charts));
 	for (const chart of charts) if (chart.start === undefined) await findStart(browser, origin, route, chart);
 	const tried = [...new Set([...(known ? (cached?.tried ?? []) : []), ...(known ? missing : CHART_WIDTHS)])].sort((a, b) => a - b);
 	await mkdir(dir, { recursive: true });
@@ -898,65 +889,6 @@ async function findStart(browser: Browser, origin: string, route: string, chart:
 	set({ below: hi, label });
 }
 
-/**
- * Uses each chart's controls on the old page with motion allowed (the captures run with reduced motion, where recharts
- * does not animate), filming its marks frame by frame from the input: the chart's lag is the one most of them took.
- */
-async function measureLags(browser: Browser, origin: string, route: string, charts: ChartFacts[]): Promise<void> {
-	const { context, page } = await openPage(browser, captureEnv(origin), VIEWPORTS[0]!);
-	try {
-		await page.emulateMedia({ reducedMotion: 'no-preference' });
-		for (const chart of charts) {
-			if (!chart.drivers.length) continue;
-			const lags: number[] = [];
-			for (const d of chart.drivers) {
-				await loadPage(page, new URL(route, origin).href);
-				await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
-				// The entry animation ends first.
-				await page.waitForTimeout(2500);
-				const found = await page.locator('body *').evaluateAll(
-					(els, [s, n]) => {
-						const sigOf = (el: Element) => `${el.tagName.toLowerCase()}|${el.getAttribute('data-slot') ?? ''}|${(el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 60)}`;
-						const hit = els.filter((e) => sigOf(e) === s)[n as number];
-						hit?.setAttribute('data-mm-driver', '');
-						return !!hit;
-					},
-					[d.sig, d.nth] as const,
-				);
-				if (!found) continue;
-				const control = page.locator('[data-mm-driver]').first();
-				if (d.kind === 'choose') {
-					await control.click({ timeout: 3000 }).catch(() => {});
-					await page.waitForTimeout(400);
-				}
-				await page.evaluate((index) => {
-					const root = document.querySelectorAll('.recharts-wrapper')[index];
-					const film: string[] = [];
-					const read = () => [...(root?.querySelectorAll('svg.recharts-surface path') ?? [])].map((p) => p.getAttribute('d')).join('|');
-					(window as unknown as { __mmFilm: string[] }).__mmFilm = film;
-					let started = false;
-					document.addEventListener('pointerup', () => ((started = true), film.push(read())), { capture: true, once: true });
-					const tick = () => {
-						if (started) film.push(read());
-						if (film.length < 40) requestAnimationFrame(tick);
-					};
-					requestAnimationFrame(tick);
-				}, chart.index);
-				if (d.kind === 'choose') await page.locator('[role="option"]').filter({ hasText: d.label ?? '' }).first().click({ timeout: 3000 }).catch(() => {});
-				else await control.click({ timeout: 3000 }).catch(() => {});
-				await page.waitForTimeout(1000);
-				const lag = animationLag(await page.evaluate(() => (window as unknown as { __mmFilm: string[] }).__mmFilm));
-				if (lag !== undefined) lags.push(lag);
-			}
-			const counts = new Map<number, number>();
-			for (const lag of lags) counts.set(lag, (counts.get(lag) ?? 0) + 1);
-			const lag = [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0];
-			(chart as { lag?: number }).lag = lag ?? 0;
-		}
-	} finally {
-		await context.close().catch(() => {});
-	}
-}
 
 const HOLE = (k: number) => `MMHOLE${k}MMHOLE`;
 
@@ -1285,7 +1217,7 @@ export class ChartPlan {
 					spare(tree, spares);
 					motion(tree, entry.view);
 					const style = attr(tree, 'style');
-					const extra = [`data-mm-b="${own.join(' ')}"`, `data-mm-facts={${lit(JSON.stringify({ ...this.factsOf(entry, variant, tree), ...(grid ? { gy: grid } : {}), ...(many && chart.lag ? { z: chart.lag } : {}), ...(k === 0 && start >= 0 ? { r: start } : {}) }))}}`];
+					const extra = [`data-mm-b="${own.join(' ')}"`, `data-mm-facts={${lit(JSON.stringify({ ...this.factsOf(entry, variant, tree), ...(grid ? { gy: grid } : {}), ...(k === 0 && start >= 0 ? { r: start } : {}) }))}}`];
 					const hide = `${v} === ${k} ? ${lit(style ?? '')} : ${lit(`${style ? `${style.replace(/;?\s*$/, ';')} ` : ''}display: none;`)}`;
 					if (many && style === undefined) extra.unshift(`style={${hide}}`);
 					const rootBinding: Binding = { ...local.get(tree), extra: [...(local.get(tree)?.extra ?? []), ...extra], ...(many && style !== undefined ? { expressions: { ...local.get(tree)?.expressions, style: hide } } : {}) };
