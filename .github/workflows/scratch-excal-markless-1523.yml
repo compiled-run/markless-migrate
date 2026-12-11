@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: compiled-run/markless
-          ref: 1d2338b7
+          ref: 1d2338b7300573ce36bcb83133f97fa6770993e7
           path: .markless
           persist-credentials: false
           fetch-depth: 0
