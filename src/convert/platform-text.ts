@@ -107,7 +107,7 @@ export function textByClass(text: string, known: PlatformText): string[] | undef
 /** The pinned platform an unknown one is taken as (platforms.ts PINNED). */
 export const GENERIC_PLATFORM = 'Linux x86_64';
 
-/** The attribute that marks a text written for one class, and the one the head script sets on <html>. */
+/** The attribute that marks a text written for one class. */
 export const PLATFORM_ATTRIBUTE = 'data-mm-platform';
 /** On an element: its text-bearing attributes' values by class, as JSON `[[name, [value of class 0, ...]], ...]`. */
 export const PLATFORM_VALUES_ATTRIBUTE = 'data-mm-platform-values';
@@ -140,23 +140,26 @@ const SKIP = new Set(['script', 'style', 'template', 'textarea', 'title', 'optio
 const escapeText = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /**
- * The head script that marks <html> with the visitor's class before the first paint, inserts the rule that hides the other
- * classes' text, and gives each element carrying its attributes' values by class (data-mm-platform-values) the visitor's,
- * as the parser inserts it and whenever the page inserts one later (a state's markup, a layer served as a file). Only a
+ * The head script that inserts, before the first paint, the rule that hides every class's text but the visitor's, and gives
+ * each element carrying its attributes' values by class (data-mm-platform-values) the visitor's, as the parser inserts it and whenever the page inserts one later (a state's markup, a layer served as a file). Only a
  * value that is one of the recorded ones is replaced: a value the page writes itself (a label in the language the visitor
  * switched to) is the page's, and is left alone, so the script and the page never take turns writing it.
  */
-export function platformHead(known: PlatformText): { readonly script: string; readonly css: string } {
+export function platformHead(known: PlatformText): { readonly script: string; readonly css: (k: number) => string } {
 	const byPlatform = Object.fromEntries(known.classes.flatMap((platforms, k) => platforms.map((p) => [p, k])));
 	// A platform no class holds (FreeBSD, a new one) is taken as Linux is: a desktop that is neither Apple's nor Windows.
 	const linux = known.classes.findIndex((c) => c.includes(GENERIC_PLATFORM));
 	const fallback = linux >= 0 ? linux : known.classes.reduce((best, c, k) => (c.length > known.classes[best]!.length ? k : best), 0);
-	// The rule that hides every class but the visitor's; without the script (scripts off) every class shows.
-	const css = [...known.classes.map((_, k) => `html[${PLATFORM_ATTRIBUTE}="${k}"] [${PLATFORM_ATTRIBUTE}]:not([${PLATFORM_ATTRIBUTE}="${k}"])`)].join(',') + '{display:none!important}';
+	// The rule that hides every class but the visitor's (class k's, `css(k)`), inserted by the script: without it (scripts off)
+	// every class shows. Nothing is set on <html>: the original's <html> carries no such mark, and the page's CSS selects on
+	// what <html> carries.
+	const rule = (k: string) => `[${PLATFORM_ATTRIBUTE}]:not([${PLATFORM_ATTRIBUTE}="${k}"]){display:none!important}`;
+	const css = (k: number) => rule(String(k));
+	const [before, after] = rule('\u0000').split('\u0000') as [string, string];
 	const values = JSON.stringify(PLATFORM_VALUES_ATTRIBUTE);
 	const script =
-		`(()=>{const c=${JSON.stringify(byPlatform)}[navigator.platform],k=c===undefined?${fallback}:c,d=document,h=d.documentElement;h.setAttribute(${JSON.stringify(PLATFORM_ATTRIBUTE)},String(k));` +
-		`const s=d.createElement('style');s.textContent=${JSON.stringify(css)};d.head.appendChild(s);` +
+		`(()=>{const c=${JSON.stringify(byPlatform)}[navigator.platform],k=c===undefined?${fallback}:c,d=document,h=d.documentElement;` +
+		`const s=d.createElement('style');s.textContent=${JSON.stringify(before)}+k+${JSON.stringify(after)};d.head.appendChild(s);` +
 		`const set=(e)=>{for(const[n,v]of JSON.parse(e.getAttribute(${values}))){const c=e.getAttribute(n);if(v[k]!==undefined&&c!==v[k]&&v.includes(c))e.setAttribute(n,v[k])}};` +
 		`const all=(n)=>{if(n.nodeType!==1)return;if(n.hasAttribute(${values}))set(n);for(const e of n.querySelectorAll('['+${values}+']'))set(e)};` +
 		`new MutationObserver((rs)=>{for(const r of rs){if(r.type==='attributes')all(r.target);else for(const n of r.addedNodes)all(n)}}).observe(h,{childList:true,subtree:true,attributes:true,attributeFilter:${JSON.stringify([...PLATFORM_TEXT_ATTRIBUTES])}})})()`;
