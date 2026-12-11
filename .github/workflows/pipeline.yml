@@ -610,7 +610,8 @@ jobs:
       - name: Record twice from nothing and convert each
         run: |
           set -euo pipefail
-          routes="deploy/$SITE/record-twice-routes.txt"
+          # Absolute: convert.sh reads ONLY from inside the app.
+          routes="$PWD/deploy/$SITE/record-twice-routes.txt"
           [ -f "$routes" ] || { echo "no $routes: nothing to record twice"; exit 0; }
           mkdir -p "$APP/.migrate" && cp "$RUNNER_TEMP"/inputs/state/*.json "$APP/.migrate/"
           for rec in A B; do
