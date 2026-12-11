@@ -67,6 +67,22 @@ document.getElementById('open').addEventListener('click', () => {
 });
 </script></body></html>`;
 
+// An option that loads a new document while the page has a fetch open that never answers (a link's data fetched ahead): the
+// browser never ends the old document's fetch, and the option is still read where the new document rests.
+const LEAVE = `<!doctype html><html><body><button id="open" aria-expanded="false">Search</button><script>
+document.getElementById('open').addEventListener('click', () => {
+	const item = document.createElement('div');
+	item.setAttribute('cmdk-item', '');
+	item.setAttribute('data-value', 'left');
+	item.textContent = 'Left';
+	item.addEventListener('click', () => {
+		fetch('/data/never');
+		setTimeout(() => location.assign('/docs/left'), 100);
+	});
+	document.body.append(item);
+});
+</script></body></html>`;
+
 // Next.js's router.push to the address the page is already at replaces the history entry: the address stays the same.
 const HOME = `<!doctype html><html><body><button id="open" aria-expanded="false">Search</button><script>
 document.getElementById('open').addEventListener('click', () => {
@@ -209,15 +225,17 @@ before(async () => {
 	browser = await chromium.launch();
 	server = createServer((request, res) => {
 		if (request.url === '/data/slow') return void setTimeout(() => res.writeHead(200).end('{}'), 1500);
+		if (request.url === '/data/never') return;
 		if (request.url === '/data/slower') return void setTimeout(() => res.writeHead(200).end('{}'), 6000);
 		loads.set(request.url!, (loads.get(request.url!) ?? 0) + 1);
-		res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(request.url === '/router' ? ROUTER : request.url === '/slower' ? SLOWER : request.url === '/redirect' ? REDIRECT : request.url === '/home' ? HOME : request.url === '/menu' ? MENU : request.url === '/client' ? CLIENT : request.url === '/select' ? SELECT : request.url === '/draw' ? DRAW : request.url === '/trace' ? TRACE : PAGE);
+		res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(request.url === '/router' ? ROUTER : request.url === '/slower' ? SLOWER : request.url === '/redirect' ? REDIRECT : request.url === '/home' ? HOME : request.url === '/menu' ? MENU : request.url === '/client' ? CLIENT : request.url === '/select' ? SELECT : request.url === '/draw' ? DRAW : request.url === '/trace' ? TRACE : request.url === '/leave' ? LEAVE : PAGE);
 	});
 	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 	origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 after(async () => {
 	await browser.close();
+	server.closeAllConnections();
 	server.close();
 });
 
@@ -263,6 +281,16 @@ test('captureChoices waits out a client router slower than five seconds, and rec
 		assert.deepEqual(await captureChoices(browser, origin, '/slower', slower, dir), { slower: { href: '/docs/slower' } });
 		const renamed: Reveal = { key: 'renamed', path: [0], sig: 'button||Search', nth: 0, action: 'click', viewport: 'desktop', added: [{ into: 'body', before: -1, html: '<div cmdk-item="" data-value="renamed">Renamed</div>' }] };
 		assert.deepEqual(await captureChoices(browser, origin, '/redirect', renamed, dir), { renamed: { href: '/docs/new' } }, 'the address it rests at, not the one it passed through');
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test("captureChoices reads an option that loads a new document, though the old document's fetch never answered", async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'choices-leave-'));
+	try {
+		const reveal: Reveal = { key: 'leave', path: [0], sig: 'button||Search', nth: 0, action: 'click', viewport: 'desktop', added: [{ into: 'body', before: -1, html: '<div cmdk-item="" data-value="left">Left</div>' }] };
+		assert.deepEqual(await captureChoices(browser, origin, '/leave', reveal, dir), { left: { href: '/docs/left' } });
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
