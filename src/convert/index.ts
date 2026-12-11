@@ -2299,7 +2299,11 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		// shown. Choosing starts once the routes before have their reveals, so each run is chosen on the route it would be if it waited for all.
 		const choosing = new Map<string, Promise<Record<string, Choice>>>();
 		const shownOn: { route: string; reveal: Reveal; run: string }[] = [];
-		for (const [i, pending] of reads.entries()) {
+		// In the order of the routes' paths, not the order they were captured in (which follows a deployment's sitemap): a
+		// control shown alike on several routes is chosen on the same one whatever that order, so its recording is kept.
+		const byPath = [...reads.keys()].sort((a, b) => (captureRoutes[a]! < captureRoutes[b]! ? -1 : captureRoutes[a]! > captureRoutes[b]! ? 1 : a - b));
+		for (const i of byPath) {
+			const pending = reads[i]!;
 			const route = captureRoutes[i]!;
 			for (const reveal of (await pending).reveals ?? []) {
 				if (reveal.within) continue;

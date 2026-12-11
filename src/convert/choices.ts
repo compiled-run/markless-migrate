@@ -189,13 +189,35 @@ function requestsOf(page: Page): { readonly open: Set<Request>; ended: number } 
 	return seen;
 }
 
-// What choosing an option started is read after 500 ms, or, while it is still fetching what it goes to (a client router
-// loads the next page before it changes the address), once that has answered: at most 5 s.
-async function afterChoosing(page: Page, before: string, requests: ReturnType<typeof requestsOf>, earlier: ReadonlySet<Request>): Promise<void> {
+/** What loads a page's next address: the document, and the data and code a client router fetches before it moves there. */
+const LOADS_NEXT = new Set(['document', 'fetch', 'xhr', 'script']);
+
+/** How long a choice may take to reach where it goes, a client router's fetches and redirects included. */
+export const CHOICE_SETTLE_MS = 15_000;
+
+/**
+ * What choosing an option started is read once it has come to rest: the address has not changed for 300 ms and nothing
+ * it started loading (the document, a client router's data and code) is still open. So an option is read at its final
+ * address, after a router's redirect, however long the old site took to answer. Read after a fixed 5 s instead, two
+ * recordings of one palette differed: an option's address missing in one (its router still fetching), and one option at
+ * /docs/typeset in one and at /docs/components/aria/typography, where that redirects, in the other (scratch run
+ * 48678995032). Returns false when it is still moving or loading after CHOICE_SETTLE_MS.
+ */
+async function afterChoosing(page: Page, requests: ReturnType<typeof requestsOf>, earlier: ReadonlySet<Request>): Promise<boolean> {
 	await settle(page, 500);
-	const deadline = Date.now() + 4500;
-	const busy = () => [...requests.open].some((r) => !earlier.has(r)) || Date.now() - requests.ended < 150;
-	while (page.url() === before && busy() && Date.now() < deadline) await page.waitForTimeout(50);
+	const deadline = Date.now() + CHOICE_SETTLE_MS;
+	const busy = () => [...requests.open].some((r) => !earlier.has(r) && LOADS_NEXT.has(r.resourceType())) || Date.now() - requests.ended < 150;
+	let url = page.url();
+	let since = Date.now();
+	while (Date.now() < deadline) {
+		if (page.url() !== url) {
+			url = page.url();
+			since = Date.now();
+		}
+		if (!busy() && Date.now() - since >= 300) return true;
+		await page.waitForTimeout(50);
+	}
+	return false;
 }
 
 // Base UI's Select.Root renders its hidden input right after its trigger; Select.Value shows the chosen item's label.
@@ -260,6 +282,7 @@ export async function captureChoices(browser: Browser, origin: string, route: st
 	if (cached) return cached;
 	const viewport = VIEWPORTS.find((v) => v.name === reveal.viewport) ?? VIEWPORTS[0]!;
 	let failure: string | undefined;
+	let unsettled: string | undefined;
 	// What an option left its menu's trigger showing when that was what it showed already (the switcher's current item).
 	const kept = new Map<string, TriggerShown>();
 	const choose = async (page: Page, keys: readonly string[]): Promise<Record<string, Choice>> => {
@@ -292,7 +315,9 @@ export async function captureChoices(browser: Browser, origin: string, route: st
 					continue;
 				}
 				const early = scrollers ? await page.waitForTimeout(40).then(() => page.evaluate(scrollTops)) : [];
-				await afterChoosing(page, before, requests, earlier);
+				// An option still on its way after CHOICE_SETTLE_MS fails the recording, which is then not kept: a choice recorded
+				// before it arrived would name no address, or one it only passed through.
+				if (!(await afterChoosing(page, requests, earlier))) throw new Error(`choosing ${key} on ${route}: still moving or loading after ${CHOICE_SETTLE_MS / 1000} s`);
 				const scrolled = scrollers ? await page.evaluate(scrolledTo, { tops, early }) : undefined;
 				const { copied, went } = await page.evaluate(() => {
 					const w = window as unknown as { __mmCopied?: string[]; __mmWent?: string[] };
@@ -310,6 +335,7 @@ export async function captureChoices(browser: Browser, origin: string, route: st
 			}
 		} catch (error) {
 			failure ??= (error as Error).message.split('\n')[0];
+			if (failure.includes('still moving or loading')) unsettled = failure;
 		}
 		return out;
 	};
@@ -350,6 +376,7 @@ export async function captureChoices(browser: Browser, origin: string, route: st
 	const out: Record<string, Choice> = Object.assign({}, own, ...more);
 	// An item that showed what the trigger shows on load shows it again once another item was chosen.
 	if (Object.values(out).some((c) => c.trigger !== undefined)) for (const [key, html] of kept) if (!Object.keys(out[key] ?? {}).length) out[key] = { trigger: html };
+	if (unsettled) throw new Error(unsettled);
 	log(failure === undefined ? `choices of ${reveal.key} on ${route}: ${Object.keys(out).length} options` : `choices of ${reveal.key} on ${route}: not recorded (${failure})`);
 	await mkdir(dir, { recursive: true });
 	await writeRecording(file, JSON.stringify(out));
