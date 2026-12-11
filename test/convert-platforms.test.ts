@@ -97,7 +97,7 @@ test('a text-bearing attribute the platforms write otherwise carries every class
 	assert.equal(platformValues([{ name: 'title', value: 'Open — Cmd+O' }]), undefined, 'outside a convert writing platform text, nothing');
 });
 
-test('the head script marks <html> with the visitor\'s class before the first paint: only that class\'s text shows, and attributes take its value, also on markup inserted later', async () => {
+test('the head script shows only the visitor\'s class\'s text from the first paint, and attributes take its value, also on markup inserted later; <html> carries no mark the original\'s does not', async () => {
 	const known: PlatformText = platformText(MAC_HOST, ['Open Cmd+O', 'Help ?'])!;
 	const { script } = platformHead(known);
 	const values = JSON.stringify([['title', ['Open — Cmd+O', 'Open — Ctrl+O']]]).replace(/"/g, '&quot;');
@@ -108,6 +108,7 @@ test('the head script marks <html> with the visitor\'s class before the first pa
 			const page = await context.newPage();
 			await page.setContent(`<!doctype html><html><head><script>${script}</script></head><body><kbd><span data-mm-platform="0">Cmd+O</span><span data-mm-platform="1">Ctrl+O</span></kbd><button title="Open — Cmd+O" data-mm-platform-values="${values}">Open</button></body></html>`);
 			assert.equal(await page.innerText('kbd'), shown, platform);
+			assert.deepEqual(await page.evaluate(() => document.documentElement.getAttributeNames()), [], `${platform}: <html> as the page wrote it`);
 			assert.equal(await page.getAttribute('button', 'title'), title, `${platform}: the parsed button`);
 			await page.evaluate((v) => document.body.insertAdjacentHTML('beforeend', `<div><button id="late" title="Open — Cmd+O" data-mm-platform-values='${v}'>Open</button></div>`), JSON.stringify([['title', ['Open — Cmd+O', 'Open — Ctrl+O']]]));
 			await page.waitForFunction((t) => document.getElementById('late')!.title === t, title, { timeout: 2000 });
