@@ -407,6 +407,14 @@ export function chartModel(svg: Element): ChartModel {
  * Frames from a control's use to the one recharts' update animation's clock begins at, as the old page took them, from
  * a film of the chart's marks: the first of three frames in a row that each change them is its first frames of motion.
  */
+/**
+ * A tooltip position as recorded: to the thousandth of a pixel, the precision the emitted chart writes its other
+ * coordinates at (`round`, below). Read finer, the old page's layout puts the same point at 8.49999 on one visit and
+ * 8.5 on the next (two recordings of /view/new-york-v4/chart-tooltip-indicator-none, scratch run 48678995032), and the
+ * emitted page differed with it. Rounded once, here, where it is recorded.
+ */
+export const atPrecision = (n: number): number => Math.round(n * 1000) / 1000 + 0;
+
 export function animationLag(frames: readonly string[]): number | undefined {
 	// frames[0] is read at the input, frames[j] at the start of the j-th frame after it: what frame j-1 painted, which
 	// React drew from frame j-2's tick. The first sample of the run of motion is two frames after the clock's start.
@@ -643,7 +651,7 @@ async function captureVariant(page: Page, wrapper: Locator, view: readonly [numb
 			const seen = await wrapper.evaluate((root) => window.__mmc!.read(root));
 			const state = states.add(seen);
 			if (state < 0 || seen.x === null || seen.y === null) break;
-			const entry: [number, number, number] = [state, seen.x, seen.y];
+			const entry: [number, number, number] = [state, atPrecision(seen.x), atPrecision(seen.y)];
 			if (keys.length && keys.at(-1)![0] === state) break;
 			keys.push(entry);
 			await page.keyboard.press('ArrowRight');
@@ -656,7 +664,7 @@ async function captureVariant(page: Page, wrapper: Locator, view: readonly [numb
 	const finished: ChartState[] = states.list.map((s, k) => {
 		const p = placed[k];
 		const key = keys?.find((e) => e[0] === k);
-		return { ...s, x: followX ? null : (p?.x ?? key?.[1] ?? 0), y: followY ? null : (p?.y ?? key?.[2] ?? 0) };
+		return { ...s, x: followX ? null : atPrecision(p?.x ?? key?.[1] ?? 0), y: followY ? null : atPrecision(p?.y ?? key?.[2] ?? 0) };
 	});
 	return { mode, ...(center ? { center } : {}), segments, ...(span ? { span } : {}), states: finished, points: states.points, ...(keys ? { keys } : {}), elements };
 }

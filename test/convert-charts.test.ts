@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { animationLag, CHART_WIDTHS, ChartPlan, chartWork, exactSegments, gridOf, spare, spareCounts, template } from '../src/convert/charts.ts';
+import { animationLag, atPrecision, CHART_WIDTHS, ChartPlan, chartWork, exactSegments, gridOf, spare, spareCounts, template } from '../src/convert/charts.ts';
 import { attr, body, find, parseDocument, textContent, walk } from '../src/convert/dom.ts';
 import { convertFailed, summarizeConvert, type ConvertReport } from '../src/convert/index.ts';
 import { emitElement } from '../src/convert/tsrx.ts';
@@ -276,4 +276,12 @@ test('a chart recording counts a width as captured once tried, though no chart s
 	assert.deepEqual(chartWork({ ...wide, tried: [...CHART_WIDTHS] }, '/a', () => true).missing, [...CHART_WIDTHS], 'a stale chart is captured again at every width');
 	assert.deepEqual(chartWork({ route: '/a', charts: [] }, '/a', fresh).missing, [], 'a page with no chart is captured once');
 	assert.deepEqual(chartWork(undefined, '/a', fresh).missing, [...CHART_WIDTHS]);
+});
+
+test('a tooltip position is recorded to the thousandth of a pixel: two visits that put a point at 8.49999 and 8.5 record the same', () => {
+	assert.equal(atPrecision(8.49999), 8.5);
+	assert.equal(atPrecision(8.50001), 8.5);
+	assert.equal(atPrecision(7.74998), 7.75);
+	assert.equal(atPrecision(13.8867), 13.887);
+	assert.ok(Object.is(atPrecision(-0.0001), 0), 'no negative zero in a recording');
 });
