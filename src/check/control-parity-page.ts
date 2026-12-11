@@ -17,10 +17,18 @@ export function installParity(): void {
 	const MARK = 'data-markless-migrate-parity';
 	const visible = (el: Element) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !el.closest('[hidden], [inert], [aria-hidden=true], template');
 	const roleOf = (el: Element) => el.getAttribute('role') ?? (el instanceof HTMLInputElement ? INPUT_ROLE[el.type] ?? 'textbox' : IMPLICIT[el.localName] ?? el.localName);
+	// An element's text as its name reads it: text inside an element that is not rendered (display: none, as a text written
+	// for another platform or language the page keeps beside it) is in textContent and in no name.
+	const shownText = (el: Element) => {
+		let out = '';
+		const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+		for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.parentElement?.checkVisibility() !== false) out += n.nodeValue ?? '';
+		return out;
+	};
 	const nameOf = (el: Element) => {
 		const by = el.getAttribute('aria-labelledby');
 		const n = el.getAttribute('aria-label') ?? (by ? by.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ') : '');
-		return (n || (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) ? [...((el as HTMLInputElement).labels ?? [])].map((l) => l.textContent).join(' ') : el.textContent) || el.getAttribute('placeholder') || el.getAttribute('title') || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+		return (n || (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) ? [...((el as HTMLInputElement).labels ?? [])].map((l) => l.textContent).join(' ') : el.checkVisibility() ? shownText(el) : el.textContent) || el.getAttribute('placeholder') || el.getAttribute('title') || '').replace(/\s+/g, ' ').trim().slice(0, 60);
 	};
 	// A copy kept mounted off to the side (a closed drawer's content) is hidden as much as one with display: none.
 	const shownControls = () =>
