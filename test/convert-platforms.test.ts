@@ -155,3 +155,54 @@ test("the head script gives an attribute the visitor's platform value only where
 		await context.close();
 	}
 });
+
+// A Mac names a modifier "Option" where other platforms name two different keys: "Cmd+Option+[" is "Ctrl+Shift+[" elsewhere
+// (another shortcut), while "Shift+Option+C" and "Distribute horizontally — Option+H" are "Shift+Alt+C" and "... Alt+H".
+const OPTION_HOST: PlatformCapture = {
+	route: '/',
+	pinned: [
+		{ platform: 'MacIntel', texts: ['Open Cmd+O', 'Send to back — Cmd+Option+[', 'Copy styles Shift+Option+C', 'Distribute horizontally — Option+H', 'Option'] },
+		{ platform: 'Win32', texts: ['Open Ctrl+O', 'Send to back — Ctrl+Shift+[', 'Copy styles Shift+Alt+C', 'Distribute horizontally — Alt+H', 'Alt'] },
+		{ platform: 'Linux x86_64', texts: ['Open Ctrl+O', 'Send to back — Ctrl+Shift+[', 'Copy styles Shift+Alt+C', 'Distribute horizontally — Alt+H', 'Alt'] },
+		{ platform: 'iPhone', texts: ['Open Cmd+O', 'Send to back — Cmd+Option+[', 'Copy styles Shift+Option+C', 'Distribute horizontally — Option+H', 'Option'] },
+	],
+	states: [],
+};
+
+test('a word that changes otherwise in different texts is learned with the words beside it, where it always changed alike beside them', () => {
+	const known = platformText(OPTION_HOST, OPTION_HOST.pinned[0]!.texts)!;
+	assert.deepEqual(known.words, [['Cmd', 'Ctrl']], 'Option alone is not one word on the other platforms');
+	// A text no capture held (the theme choice in a menu no capture opened under each platform) takes the pair seen before.
+	assert.deepEqual(textByClass('Light mode - Shift+Option+D', known), ['Light mode - Shift+Option+D', 'Light mode - Shift+Alt+D']);
+	assert.deepEqual(textByClass('Bring to front — Cmd+Option+]', known), ['Bring to front — Cmd+Option+]', 'Bring to front — Ctrl+Shift+]']);
+	assert.equal(textByClass('Paste Option+Q', known), undefined, 'after a word never seen before it, Option is left as it is');
+	const doc = parseDocument('<!doctype html><html><head></head><body><input type="radio" aria-label="Dark mode - Shift+Option+D"></body></html>');
+	const values = platformWriting.run(known, () => platformValues(body(doc).childNodes.flatMap((n) => ('attrs' in n ? n.attrs : []))));
+	assert.deepEqual(JSON.parse(values!), [['aria-label', ['Dark mode - Shift+Option+D', 'Dark mode - Shift+Alt+D']]]);
+});
+
+// A help dialog lists each key of a shortcut in a <kbd> of its own: "Cmd", "Option", "[" on a Mac and "Ctrl", "Shift", "[" elsewhere
+// for one shortcut, "Cmd", "Option", "C" and "Ctrl", "Alt", "C" for another.
+const KEYS_HOST: PlatformCapture = {
+	route: '/',
+	pinned: [
+		{ platform: 'MacIntel', texts: ['Send to back', 'Cmd', 'Option', '[', 'Copy styles', 'Cmd', 'Option', 'C', 'Zen mode', 'Option', 'Z'] },
+		{ platform: 'Win32', texts: ['Send to back', 'Ctrl', 'Shift', '[', 'Copy styles', 'Ctrl', 'Alt', 'C', 'Zen mode', 'Alt', 'Z'] },
+		{ platform: 'Linux x86_64', texts: ['Send to back', 'Ctrl', 'Shift', '[', 'Copy styles', 'Ctrl', 'Alt', 'C', 'Zen mode', 'Alt', 'Z'] },
+		{ platform: 'iPhone', texts: ['Send to back', 'Cmd', 'Option', '[', 'Copy styles', 'Cmd', 'Option', 'C', 'Zen mode', 'Option', 'Z'] },
+	],
+	states: [],
+};
+
+test('a text that changes otherwise in different places is written beside the texts around it where it stands', () => {
+	const known = platformText(KEYS_HOST, KEYS_HOST.pinned[0]!.texts)!;
+	assert.deepEqual(known.exact, [['Cmd', 'Ctrl']], '"Option" alone is two different keys elsewhere');
+	const doc = parseDocument('<!doctype html><html><head></head><body><p>Send to back<kbd>Cmd</kbd><kbd>Option</kbd><kbd>[</kbd></p><p>Copy styles<kbd>Cmd</kbd><kbd>Option</kbd><kbd>C</kbd></p><p>Zen mode<kbd>Option</kbd><kbd>Z</kbd></p><p>Paste<kbd>Option</kbd><kbd>Q</kbd></p></body></html>');
+	assert.equal(writePlatformText(body(doc), known), 5);
+	const span = (mac: string, other: string) => `<kbd><span data-mm-platform="0">${mac}</span><span data-mm-platform="1">${other}</span></kbd>`;
+	assert.equal(
+		outer(body(doc)),
+		`<body><p>Send to back${span('Cmd', 'Ctrl')}${span('Option', 'Shift')}<kbd>[</kbd></p><p>Copy styles${span('Cmd', 'Ctrl')}${span('Option', 'Alt')}<kbd>C</kbd></p><p>Zen mode${span('Option', 'Alt')}<kbd>Z</kbd></p><p>Paste<kbd>Option</kbd><kbd>Q</kbd></p></body>`,
+		'beside a text never seen beside it, "Option" is left as it is',
+	);
+});
