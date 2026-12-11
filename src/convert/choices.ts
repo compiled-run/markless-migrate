@@ -334,8 +334,9 @@ export async function captureChoices(browser: Browser, origin: string, route: st
 				if (triggerChanged || moved || copied !== undefined || !(await target.isVisible().catch(() => false))) await reopenOn(page, origin, route, reveal.path, before, listbox);
 			}
 		} catch (error) {
-			failure ??= (error as Error).message.split('\n')[0];
-			if (failure.includes('still moving or loading')) unsettled = failure;
+			const message = (error as Error).message.split('\n')[0] ?? '';
+			failure ??= message;
+			if (message.includes('still moving or loading')) unsettled ??= message;
 		}
 		return out;
 	};
