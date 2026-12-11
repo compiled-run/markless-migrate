@@ -105,6 +105,8 @@ function closeError(ed: Editor): boolean {
 	showDeclared(ed, EXPORT_ERROR, false);
 	ed.container.focus();
 	ed.repaint();
+	// setErrorMessage("") renders ExcalidrawApp again, and with it the editor: its componentDidUpdate's onChange saves.
+	ed.save?.();
 	return true;
 }
 
@@ -117,6 +119,9 @@ function exportLinkClick(ed: Editor, target: Element): { readonly close: boolean
 	erroring.add(ed);
 	showDeclared(ed, EXPORT_ERROR, true);
 	ed.repaint();
+	// setErrorMessage renders ExcalidrawApp again, and with it the editor (its props are new functions on every render): its
+	// componentDidUpdate's onChange saves, though the editor's own state did not change.
+	ed.save?.();
 	return { close: true };
 }
 
