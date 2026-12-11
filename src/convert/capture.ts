@@ -157,7 +157,7 @@ export async function capturePage(browser: Browser, origin: string, route: strin
 			await keepCommandEmpty(page);
 			const faces = viewport === viewports[0] ? await page.evaluate(markLateFontCandidates, LATE_CANDIDATE).catch(() => []) : [];
 			await page.evaluate(markInstanceProps, { specs: instanceSpecs(), added: false }).catch(() => {});
-			settled[viewport.name] = await page.evaluate(() => `<!DOCTYPE html>${document.documentElement.outerHTML}`);
+			settled[viewport.name] = await page.evaluate(canonicalDocument);
 			asked = await page.evaluate(() => Boolean((window as unknown as { __mmAsksMotion?: boolean }).__mmAsksMotion)).catch(() => true);
 			images[viewport.name] = await page.evaluate(readImages);
 			if (viewport === viewports[0]) {
@@ -202,6 +202,32 @@ function watchMotionQuery(): void {
 	};
 }
 
+/**
+ * The document as recorded (run in the page): its markup, with the scripts and resource hints of its head in the order of
+ * their addresses, each in a place one of them held. A framework adds those as its code loads, in an order that follows
+ * which request answered first: two recordings of one page listed its chunks in another order (13 of the routes of scratch
+ * run 48678995032), which convert does not use, but which changed what the next recorders were handed and so their keys.
+ * Stylesheets keep their order (it decides the cascade), and so does everything else.
+ */
+export function canonicalDocument(): string {
+	const root = document.documentElement.cloneNode(true) as HTMLElement;
+	const head = root.querySelector('head');
+	if (head) {
+		const loads = (el: Element) => (el.localName === 'script' && el.hasAttribute('src')) || (el.localName === 'link' && /(^|\s)(preload|modulepreload|prefetch|preconnect|dns-prefetch)(\s|$)/i.test(el.getAttribute('rel') ?? ''));
+		const address = (el: Element) => `${el.localName} ${el.getAttribute('src') ?? el.getAttribute('href') ?? ''} ${el.getAttribute('rel') ?? ''} ${el.getAttribute('as') ?? ''}`;
+		const kids = [...head.children];
+		const slots = kids.map((el, i) => (loads(el) ? i : -1)).filter((i) => i >= 0);
+		const sorted = slots.map((i) => kids[i]!).sort((a, b) => (address(a) < address(b) ? -1 : address(a) > address(b) ? 1 : 0));
+		const marks = slots.map((i) => {
+			const mark = document.createComment('');
+			kids[i]!.replaceWith(mark);
+			return mark;
+		});
+		marks.forEach((mark, k) => mark.replaceWith(sorted[k]!));
+	}
+	return `<!DOCTYPE html>${root.outerHTML}`;
+}
+
 // The same settled document for a visitor who asks for reduced motion: kept beside the capture, so what differs for them is on record without the port being written from it.
 async function reducedDocument(browser: Browser, origin: string, route: string, viewport: Viewport): Promise<string> {
 	const { context, page } = await openPage(browser, captureEnv(origin, { reducedMotion: 'reduce' }), viewport);
@@ -209,7 +235,7 @@ async function reducedDocument(browser: Browser, origin: string, route: string, 
 		await loadPage(page, new URL(route, origin).href);
 		await settle(page);
 		await finishAnimations(page);
-		return await page.evaluate(() => `<!DOCTYPE html>${document.documentElement.outerHTML}`);
+		return await page.evaluate(canonicalDocument);
 	} finally {
 		await context.close().catch(() => {});
 	}
