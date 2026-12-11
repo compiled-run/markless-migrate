@@ -69,7 +69,7 @@ before(async () => {
 });
 after(() => server.close());
 
-test('a submenu and a popover opened from inside a menu written in place are written where they mounted', async () => {
+test("a submenu opened from inside a menu written in place is written where it mounted; a popover that mounted in the app's container is served, mounted inside a copy of that container", async () => {
 	const app = await mkdtemp(join(tmpdir(), 'nested-layer-reveals-'));
 	try {
 		await mkdir(join(app, '.migrate'), { recursive: true });
@@ -80,12 +80,15 @@ test('a submenu and a popover opened from inside a menu written in place are wri
 		const page = await readFile(join(app, report.routes.find((r) => r.route === '/')!.page), 'utf8');
 		const dir = join(app, 'components', 'converted', 'layers');
 		const layers = await Promise.all((await readdir(dir).catch(() => [])).map((f) => readFile(join(dir, f), 'utf8')));
-		for (const text of ['Dark mode', 'Swatches']) assert.equal([page, ...layers].reduce((n, source) => n + source.split(text).length - 1, 0), 1, `${text} is written once`);
+		const files = join(app, 'public', '_converted', 'layers');
+		const served = await Promise.all((await readdir(files, { recursive: true }).catch(() => [] as string[])).filter((f) => f.endsWith('.html')).map((f) => readFile(join(files, f), 'utf8')));
+		for (const text of ['Dark mode', 'Swatches']) assert.equal([page, ...layers, ...served].reduce((n, source) => n + source.split(text).length - 1, 0), 1, `${text} is written once`);
 		const at = (text: string) => page.indexOf(text);
 		assert.ok(at('Preferences') > at('class="bar"') && at('Dark mode') > at('Preferences') && at('Dark mode') < at('Background'), 'the submenu is in the menu, after its trigger');
-		assert.ok(at('Swatches') > at('Canvas'), 'the popover is in the container it mounted in, after what it held');
 		const layered = (text: string) => page.slice(0, at(text)).lastIndexOf('data-mm-layer=') > page.slice(0, at(text)).lastIndexOf('</div>');
-		assert.ok(layered('Dark mode') && layered('Swatches'), 'each is hidden as a layer');
+		assert.ok(layered('Dark mode'), 'the submenu is hidden as a layer');
+		assert.ok(at('Swatches') < 0 && served.some((html) => html.includes('Swatches')), "the popover is not in the page's markup but in a served file");
+		assert.ok(layers.some((source) => /<template data-mm-layer-src=/.test(source) && /<div class="app"[^>]*data-mm-ancestor[^>]*>(?:(?!<\/template>).)*data-mm-layer=/s.test(source)), `its shell is under a copy of the app's container: ${layers.join('\n')}`);
 		assert.doesNotMatch(page, /data-mm-key="[^"]*-sub-0"/, 'the sub-trigger names no submenu captured on hover');
 		assert.doesNotMatch([page, ...layers].join(''), /data-radix-focus-guard/);
 	} finally {

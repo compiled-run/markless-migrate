@@ -66,6 +66,8 @@ let app: string;
 let page: string;
 let layers: string[];
 let outside: string[];
+// The files served layers are fetched from (public/_converted/layers/<hash>/index.html).
+let served: string[];
 before(async () => {
 	server = createServer((req, res) => {
 		const path = new URL(req.url ?? '/', 'http://x').pathname;
@@ -83,6 +85,8 @@ before(async () => {
 	const dir = join(app, 'components', 'converted', 'layers');
 	layers = await Promise.all((await readdir(dir).catch(() => [])).map((f) => readFile(join(dir, f), 'utf8')));
 	outside = await Promise.all(['document.tsrx', join('components', 'converted', 'body-extras.tsrx')].map((f) => readFile(join(app, f), 'utf8').catch(() => '')));
+	const files = join(app, 'public', '_converted', 'layers');
+	served = await Promise.all((await readdir(files, { recursive: true }).catch(() => [] as string[])).filter((f) => f.endsWith('.html')).map((f) => readFile(join(files, f), 'utf8')));
 });
 after(async () => {
 	server.close();
@@ -104,12 +108,17 @@ test('a size the page script set on the canvas for the window is not written as 
 	assert.doesNotMatch(canvas, /width|height/, canvas);
 });
 
-test('a menu the old page opened inside its styled container stays there; one it portaled to the body is a layer at the end of the body', () => {
-	assert.match(page, /<div class="wrap"><button [^>]*>Menu<\/button><div data-radix-popper-content-wrapper=""[^>]*hidden data-mm-layer="[^"]+"[^>]*><div role="menu"[^>]*>(?:(?!<\/main>).)*Open/s, 'Menu opens in place, after its trigger');
-	assert.equal([page, ...layers].filter((source) => source.includes('>Open<')).length, 1, "Menu's items are written once");
+test("a menu the old page opened inside a styled container it loaded with is served as a file, mounted inside a copy of that container at the end of the body; one it portaled to the body is a layer there", () => {
+	const all = [page, ...outside, ...layers, ...served];
+	assert.equal(all.filter((source) => source.includes('>Open<')).length, 1, "Menu's items are written once");
+	assert.doesNotMatch(page, />Open</, "Menu's items are not in the page's markup");
+	assert.ok(served.some((html) => html.includes('>Open<')), "Menu's items are in a served file");
+	const shell = [...outside, ...layers].find((source) => /<template data-mm-layer-src=/.test(source) && /<div class="wrap"[^>]*data-mm-ancestor/.test(source));
+	assert.ok(shell, `Menu's shell is under a copy of its container: ${layers.join('\n')}`);
+	assert.match(shell!, /<div class="wrap"[^>]*data-mm-ancestor[^>]*><div data-radix-popper-content-wrapper=""[^>]*hidden data-mm-layer="[^"]+"/, 'the copy holds the hidden layer');
 	assert.doesNotMatch(page, /Copy link/, "Share's menu is not in the page's markup");
 	assert.equal(layers.filter((source) => source.includes('Copy link') && /data-mm-layer=/.test(source)).length, 1, "Share's menu is a layer");
-	const help = [page, ...outside, ...layers].filter((source) => source.includes('Shortcuts'));
-	assert.equal(help.length, 1, "Help's menu is written once, outside the page's main content too");
-	assert.match(help[0]!, />Help<\/button><div data-radix-popper-content-wrapper=""[^>]* hidden data-mm-layer="[^"]+"[^>]*><div role="menu"[^>]*>(?:(?!<\/header>).)*Shortcuts/s, 'Help opens in place, in its header');
+	assert.equal(all.filter((source) => source.includes('Shortcuts')).length, 1, "Help's menu is written once");
+	assert.ok(served.some((html) => html.includes('>Shortcuts<')), "Help's menu is in a served file");
+	assert.ok([...outside, ...layers].some((source) => /<header class="top"[^>]*data-mm-ancestor[^>]*>(?:(?!<\/header>).)*data-mm-layer=/s.test(source)), "Help's shell is under a copy of its header");
 });

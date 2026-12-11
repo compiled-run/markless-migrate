@@ -535,6 +535,8 @@ interface PageLayer {
 	readonly fill: string;
 	readonly declare?: readonly string[];
 	readonly imports?: readonly string[];
+	/** Served as a file whatever its size: a layer hidden at load that the page wrote in place, moved to the end of the body. */
+	readonly serve?: true;
 	/** Its top elements, and its markup written again with another plan's bindings (an app component's state that reaches it). */
 	readonly tops?: readonly Element[];
 	readonly again?: (declarations: string[], bind: (el: Element) => Binding | undefined) => string;
@@ -818,6 +820,13 @@ const HIDDEN_LAYER_CSS = '[data-mm-layer][hidden], [data-mm-shown-with][hidden],
 const ANCESTOR_ARIA = new Set(['aria-label', 'aria-labelledby', 'aria-roledescription']);
 const ancestorKeeps = (name: string) => name !== 'id' && name !== 'tabindex' && (!name.startsWith('aria-') || ANCESTOR_ARIA.has(name));
 
+/** The elements from the body's child down to `el`, each without its children: the copies a layer moved out of `el` sits in. */
+function ancestorsOf(el: Element): string[] {
+	const chain: Element[] = [];
+	for (let at: Element | null = el; at && at.tagName !== 'body' && at.tagName !== 'html'; at = at.parentNode && isElement(at.parentNode) ? at.parentNode : null) chain.unshift(at);
+	return chain.map((x) => outer({ ...x, childNodes: [] } as unknown as Element));
+}
+
 /** A body layer that mounted inside markup a state inserted, in copies of the elements it mounted under (data-mm-ancestor), so rules scoped to them still match. */
 function underAncestors(markup: string, ancestors: readonly string[] | undefined, dropped: (what: string) => void): string {
 	if (!markup || !ancestors?.length) return markup;
@@ -895,7 +904,7 @@ function remountedCommand(own: Binding | undefined, n: number): Binding | undefi
 	return mergeBindings(own, { declare: [`let ${mounted} = state(true);`], extra: [`onMmunmount={() => (${mounted} = false)}`, `onMmmount={() => (${mounted} = true)}`], wrap: (children) => `@if (${mounted}) { <>${own?.wrap ? own.wrap(children) : children}</> }` });
 }
 
-function layerMarkup(reveal: Reveal, added: Reveal['added'][number], dropped: (what: string) => void, rename: ReadonlyMap<string, string> = new Map(), kept: Element[] = layerElements(added), trigger?: Element, inside?: (el: Element) => Binding | undefined): { markup: string; shell: string; fill: string; declare: string[]; site?: SiteComponent; again?: PageLayer['again'] } {
+function layerMarkup(reveal: Reveal, added: Reveal['added'][number], dropped: (what: string) => void, rename: ReadonlyMap<string, string> = new Map(), kept: Element[] = layerElements(added), trigger?: Element, inside?: (el: Element) => Binding | undefined): { markup: string; shell: string; fill: string; declare: string[]; site?: SiteComponent; again?: PageLayer['again']; readsPage?: boolean } {
 	// A calendar in the layer is bound on the view its opener shares (DayPickerPlan.layer): read before ids are renamed.
 	const pickers = layerPickers?.(currentRoute, reveal, kept);
 	const tableMenu = layerTables?.layer(currentRoute, reveal, kept);
@@ -928,6 +937,14 @@ function layerMarkup(reveal: Reveal, added: Reveal['added'][number], dropped: (w
 	if (racLayer && captured && reveal.sig && racLayer.plan.addLayer(racLayer.route, captured, racLayer.messages, { sig: reveal.sig, nth: reveal.nth ?? 0 }, kept)) templatePorts.add('react-aria/calendar');
 	for (const port of triggerPorts(kept)) templatePorts.add(port);
 	const declarations: string[] = [];
+	// Whether the layer's markup reads the page's state (a declared state shown or hidden inside it) or holds a layer of its
+	// own written in place: then it is the page's to render, never a served file.
+	let readsPage = false;
+	const boundInPage = (x: Element): Binding | undefined => {
+		const b = inside?.(x);
+		if (b || inPlaceLayers.has(x)) readsPage = true;
+		return b;
+	};
 	const hollow = hollowOf(kept);
 	const copies = layerChoices[reveal.key];
 	const copying = kept.some((top) => [top, ...walkAll(top)].some((x) => copyBinding(x, copies) || scrollBinding(x, copies)));
@@ -941,7 +958,7 @@ function layerMarkup(reveal: Reveal, added: Reveal['added'][number], dropped: (w
 					dropped,
 					declarations: into,
 					bind: (x) => {
-						const own = mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(racLayer?.plan.bind(x), mergeBindings(x === top ? mergeBindings(bindParts(x, templatePorts), extra.length ? { extra } : undefined) : bindParts(x, templatePorts), dayPickerIn(pickers?.bind(x)))), mergeBindings(tableMenu?.bind(x), mergeBindings(copyBinding(x, copies), scrollBinding(x, copies)))), carriedBinding(x, announced, false, portedCall)), inside?.(x)), more?.(x));
+						const own = mergeBindings(mergeBindings(mergeBindings(mergeBindings(mergeBindings(racLayer?.plan.bind(x), mergeBindings(x === top ? mergeBindings(bindParts(x, templatePorts), extra.length ? { extra } : undefined) : bindParts(x, templatePorts), dayPickerIn(pickers?.bind(x)))), mergeBindings(tableMenu?.bind(x), mergeBindings(copyBinding(x, copies), scrollBinding(x, copies)))), carriedBinding(x, announced, false, portedCall)), boundInPage(x)), more?.(x));
 						const command = commands.indexOf(x);
 						const bound = withInPlace(x, command < 0 ? own : remountedCommand(own, command));
 						return shell && x === hollow ? mergeBindings(bound, { children: '', extra: [`data-mm-layer-fill="${LAYER_FILL}"`] }) : bound;
@@ -975,7 +992,8 @@ function layerMarkup(reveal: Reveal, added: Reveal['added'][number], dropped: (w
 	// A layer with handlers of its own is a component, never a served file (whose content is HTML).
 	if (declarations.length || copying) return { markup, shell: '', fill: '', declare: declarations, again };
 	// The shell goes into a <template>, whose content Markless never resumes: its origin is the token, like the file's.
-	return { markup, shell: withOriginToken(() => emit(true)), fill: hollow ? emitHtmlChildren(hollow) : '', declare: declarations, again };
+	const shell = withOriginToken(() => emit(true));
+	return { markup, shell, fill: hollow ? emitHtmlChildren(hollow) : '', declare: declarations, again, readsPage };
 }
 
 /** A resolver that asks `first`, and `then` for what `first` does not know. */
@@ -1401,13 +1419,22 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		}
 	}
 	const written: ReturnType<typeof layerMarkup>[] = [];
+	const movedOut = new Set<number>();
+	const servable = (w: ReturnType<typeof layerMarkup>) => Boolean(w.shell) && !w.declare.length && !w.readsPage;
+	// An element inside another pending layer's markup: a layer there moves with its owner, never on its own.
+	const layerTops = pendingLayers.flatMap((l) => l.kept);
+	const ownedByLayer = (el: Element) => layerTops.some((top) => top === el || walkAll(top).includes(el));
 	for (const i of order) {
 		const l = pendingLayers[i]!;
 		const rename = names.each[i]!;
 		written[i] = layerMarkup(l.reveal, l.added, dropped, rename, l.kept, l.trigger, popoverEdits && ((x) => popoverEdits!.bind(x, l.at !== undefined || l.inserted !== undefined)));
 		const { markup, declare, site } = written[i]!;
 		const key = rename.get(l.reveal.key) ?? l.reveal.key;
-		if (markup && l.at && !site) (inPlaceLayers.get(l.at.parent) ?? inPlaceLayers.set(l.at.parent, []).get(l.at.parent)!).push({ before: l.at.before, markup, declare });
+		// A layer the page wrote where it mounted, holding nothing of the page's state or its own, is written at the end of the
+		// body instead, in copies of the elements it mounted under, and served as a file: its markup is then neither in the
+		// page's HTML nor in its render data until it is first opened.
+		if (markup && l.at && !site && servable(written[i]!) && !ownedByLayer(l.at.parent)) movedOut.add(i);
+		else if (markup && l.at && !site) (inPlaceLayers.get(l.at.parent) ?? inPlaceLayers.set(l.at.parent, []).get(l.at.parent)!).push({ before: l.at.before, markup, declare });
 		if (markup && l.inserted && !site) insertedLayers.set(`${currentRoute}\0${l.inserted}`, { markup, declare });
 		if (markup && l.trigger && owner.has(l.trigger) && !attr(l.trigger, 'id') && !attr(l.trigger, 'aria-controls')) setAttr(l.trigger, 'data-mm-key', key);
 	}
@@ -1415,7 +1442,10 @@ function resolveReveals(doc: Document, reveals: readonly Reveal[], dropped: (wha
 		const { markup, shell, fill, declare, site, again } = written[i]!;
 		const key = names.each[i]!.get(l.reveal.key) ?? l.reveal.key;
 		const rewrite = keepLayerTrees && again && !site ? { tops: l.kept, again: (into: string[], bind: (el: Element) => Binding | undefined) => underAncestors(again(into, bind), l.added.ancestors, dropped) } : {};
-		if (markup && !((l.at || l.inserted) && !site)) currentLayers.push({ key, markup: oneCopy(underAncestors(markup, l.added.ancestors, dropped)), shell: shell && oneCopy(underAncestors(shell, l.added.ancestors, dropped)), fill: oneCopy(fill), ...(declare.length ? { declare } : {}), ...(site ? { imports: [componentImport(site, '../../..')] } : {}), ...rewrite });
+		if (movedOut.has(i)) {
+			const ancestors = ancestorsOf(l.at!.parent);
+			currentLayers.push({ key, markup: oneCopy(underAncestors(markup, ancestors, dropped)), shell: oneCopy(underAncestors(shell, ancestors, dropped)), fill: oneCopy(fill), serve: true });
+		} else if (markup && !((l.at || l.inserted) && !site)) currentLayers.push({ key, markup: oneCopy(underAncestors(markup, l.added.ancestors, dropped)), shell: shell && oneCopy(underAncestors(shell, l.added.ancestors, dropped)), fill: oneCopy(fill), ...(declare.length ? { declare } : {}), ...(site ? { imports: [componentImport(site, '../../..')] } : {}), ...rewrite });
 		// A trigger that names its layer neither by id nor by aria-controls (a Radix tooltip's) is marked with the key.
 		if (markup && l.trigger && !owner.has(l.trigger) && !attr(l.trigger, 'id') && !attr(l.trigger, 'aria-controls') && !triggerKeys.has(l.trigger)) triggerKeys.set(l.trigger, key);
 	}

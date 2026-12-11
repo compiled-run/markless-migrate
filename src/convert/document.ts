@@ -178,7 +178,7 @@ export const SERVED_LAYER_BYTES = 16_384;
 /** Where a served layer's shell takes its content: the shell's mark, given the file's path once it is known. */
 export const LAYER_FILL = '@@MM_LAYER_FILL@@';
 
-export function layerTable(layers: ReadonlyMap<string, readonly { readonly key: string; readonly markup: string; readonly shell: string; readonly fill: string; readonly declare?: readonly string[]; readonly imports?: readonly string[] }[]>): LayerTable {
+export function layerTable(layers: ReadonlyMap<string, readonly { readonly key: string; readonly markup: string; readonly shell: string; readonly fill: string; readonly declare?: readonly string[]; readonly imports?: readonly string[]; readonly serve?: true }[]>): LayerTable {
 	// Each layer is named from its markup's hash, not from how many layers came before it on the site: a fix elsewhere then
 	// leaves this layer's file, and every page that imports it, byte for byte the same.
 	const ids = new Map<string, string>();
@@ -201,7 +201,7 @@ export function layerTable(layers: ReadonlyMap<string, readonly { readonly key: 
 			// A layer that holds state (a date picker's calendar) declares it in its component; it is never served as a file.
 			let body = `${(layer?.declare ?? []).map((line) => `\t${line}\n`).join('')}\t<>${markup}</>\n`;
 			// A layer a site component stands in for is served whatever its size: the component renders the shell, and the file holds the rest.
-			if ((markup.length >= SERVED_LAYER_BYTES || layer?.imports?.length) && layer?.fill && !layer.declare?.length) {
+			if ((markup.length >= SERVED_LAYER_BYTES || layer?.imports?.length || layer?.serve) && layer?.fill && !layer.declare?.length) {
 				// A directory's index: every static host serves /<hash>/ without the redirect Cloudflare answers <hash>.html with.
 				const path = `/_converted/layers/${createHash('sha256').update(layer.fill).digest('hex').slice(0, 16)}/`;
 				served.push({ path, html: layer.fill });
