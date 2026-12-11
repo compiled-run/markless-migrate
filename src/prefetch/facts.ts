@@ -84,8 +84,11 @@ export interface PrefetchFacts {
 	readonly triggers: Readonly<Partial<Record<Trigger, TriggerEvidence>>>;
 	/** The most navigational requests in flight at once before any click. */
 	readonly concurrency: number;
-	/** Every same-origin byte fetched after the load went quiet and before the first click. */
-	readonly bytesBeforeClick: number;
+	/**
+	 * Every same-origin byte fetched after the load went quiet and before the first click. Only on a fresh recording, for its
+	 * own reading: not kept with it, since nothing convert decides reads it and it differs from one visit to the next.
+	 */
+	readonly bytesBeforeClick?: number;
 	/** A click on a target fetched ahead: whether its data was asked for again, and from where. */
 	readonly prefetchedClick?: { readonly target: string; readonly refetched: boolean; readonly fromCache: boolean };
 	/** The page left and come back to by a link: whether its data was asked for again. */
@@ -97,7 +100,13 @@ export interface PrefetchFacts {
 	readonly unobserved?: string;
 	/** A press probe that should never activate anything did (the page navigated): the intent probes stopped there. */
 	readonly pressActivated?: string;
-	readonly requests: readonly PrefetchRequest[];
+	/**
+	 * The requests the recording saw, with when each started and ended: only on a fresh recording, for its own reading (the
+	 * recorder's tests). Not kept with it: convert reads none of them (`concurrency`, worked out from them, is kept), and
+	 * their times differ from one visit to the next (two recordings of one route: 80 start and end times apart, scratch run
+	 * 48678995032), so a kept copy would make two recordings of an unchanged page differ.
+	 */
+	readonly requests?: readonly PrefetchRequest[];
 	readonly error?: string;
 }
 
