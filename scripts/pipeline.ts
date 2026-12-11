@@ -9,6 +9,7 @@
 //                                       the reuse audit: routes recorded again into an empty store against what the kept store
 //                                       holds for them; exit 1 naming each recording that differs
 //   store-gather <store> <name> [<from run> [<own run>]]  every saved store <name> its lineage does not hold, merged in
+//   audit-kept-side <fresh> <kept> <out>  the kept store's recordings with the fresh store's bookkeeping: what an audit converts
 //   merge-store <store> <other>         another run's store saved since this one started, merged in: neither run's captures are lost
 //   carry-for <inputs> <routes.txt> <out>  the carry plan of a sample's routes, for converting them from the kept recordings
 //   carry-decide <inputs> <verdicts> <out> what is carried and what recorded again, from the carry sample's verdicts; the shards
@@ -475,6 +476,44 @@ export async function gatherStores(store: string, saved: readonly SavedStore[], 
 	return { merged, lineage };
 }
 
+/** Folders of a recordings store that hold no recording (record-key.ts NOT_RECORDINGS; test/pipeline.test.ts holds the two together). */
+export const STORE_NOT_RECORDINGS: ReadonlySet<string> = new Set(['costs', 'prerender', 'helpers']);
+
+/** Whether a store entry holds recordings: a folder not in STORE_NOT_RECORDINGS (visits included), or sources.json. */
+export const isRecordingEntry = (name: string, isDirectory: boolean): boolean => (isDirectory ? !STORE_NOT_RECORDINGS.has(name) : name === 'sources.json');
+
+/**
+ * The store an audit converts the kept recordings from: the fresh store with its recordings swapped for the kept store's,
+ * and, for every key the kept store lacks, the fresh recording. So the two converts differ in the reused recordings alone:
+ * - the convert's own bookkeeping (readme.json, shared-css.json, the report, ...) is the fresh side's on both. With the kept
+ *   store's, README.md differed on every audited shard (pipeline run 48630810829's audit, rerun in 48651442570).
+ * - a recording the audited routes need and the kept store never held (a palette's choices, which a whole-site convert
+ *   records on the first route that shows it, not on the audited one) is read, not recorded live from the original on the
+ *   kept side: live, it differed between two converts of the same kept store (scratch run 48661759149, shard 1).
+ * Returns the recording entries taken from the kept store, and how many recordings came from the fresh one.
+ */
+export async function auditKeptSide(fresh: string, kept: string, out: string): Promise<{ readonly recordings: string[]; readonly fromFresh: number }> {
+	await rm(out, { recursive: true, force: true });
+	await mkdir(out, { recursive: true });
+	for (const entry of await readdir(fresh, { withFileTypes: true }).catch(() => [])) if (!isRecordingEntry(entry.name, entry.isDirectory())) await cp(join(fresh, entry.name), join(out, entry.name), { recursive: true });
+	const recordings: string[] = [];
+	for (const entry of await readdir(kept, { withFileTypes: true }).catch(() => [])) {
+		if (!isRecordingEntry(entry.name, entry.isDirectory())) continue;
+		await cp(join(kept, entry.name), join(out, entry.name), { recursive: true });
+		recordings.push(entry.name);
+	}
+	let fromFresh = 0;
+	for (const entry of await readdir(fresh, { withFileTypes: true }).catch(() => [])) {
+		if (!entry.isDirectory() || entry.name === 'visits' || !isRecordingEntry(entry.name, true)) continue;
+		for (const key of await readdir(join(fresh, entry.name)).catch(() => [] as string[])) {
+			if (existsSync(join(out, entry.name, key))) continue;
+			await cp(join(fresh, entry.name, key), join(out, entry.name, key), { recursive: true });
+			fromFresh++;
+		}
+	}
+	return { recordings: recordings.sort(), fromFresh };
+}
+
 /** The reuse audit's share of the routes a run reuses whole: recorded again from nothing, each convert. */
 export const AUDIT_SHARE = 0.05;
 
@@ -808,6 +847,12 @@ async function main(): Promise<void> {
 		for (const [k, v] of Object.entries(values)) receipt[k] = /^\d+(\.\d+)?$/.test(v) ? Number(v) : v;
 		await mkdir(dirname(resolve(file)), { recursive: true });
 		await appendFile(file, `${JSON.stringify(receipt)}\n`);
+		return;
+	}
+	if (command === 'audit-kept-side') {
+		const [fresh, kept, out] = rest;
+		if (!fresh || !kept || !out) throw new Error('usage: pipeline.ts audit-kept-side <fresh store> <kept store> <out>');
+		console.log(JSON.stringify(await auditKeptSide(fresh, kept, out)));
 		return;
 	}
 	if (command === 'merge-store') {

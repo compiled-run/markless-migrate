@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { accountLines, auditCompare, auditPick, captureCosts, carryDecision, carrySample, discardCarried, gatherStores, helpersChange, LINEAGE, mergeStore, paydownPick, splitRoutes, codeClosure, copiedParts, deal, importsOf, partsKeys, PLAN_ENTRIES, pruneStore, recordHits, refreshParts, report, reuseAccount, type SavedStore, storeKeeps } from '../scripts/pipeline.ts';
+import { accountLines, auditCompare, auditKeptSide, isRecordingEntry, auditPick, captureCosts, carryDecision, carrySample, discardCarried, gatherStores, helpersChange, LINEAGE, mergeStore, paydownPick, splitRoutes, codeClosure, copiedParts, deal, importsOf, partsKeys, PLAN_ENTRIES, pruneStore, recordHits, refreshParts, report, reuseAccount, type SavedStore, storeKeeps } from '../scripts/pipeline.ts';
 
 async function tree(files: Record<string, string>): Promise<string> {
 	const root = await mkdtemp(join(tmpdir(), 'pipeline-'));
@@ -410,5 +410,39 @@ test('a store saved before lineages were kept holds every store saved up to it; 
 		assert.deepEqual(got.lineage.runs, ['2', '9']);
 	} finally {
 		for (const d of [reg.root, work]) await rm(d, { recursive: true, force: true });
+	}
+});
+
+test("the audit's kept side: the kept store's recordings with the fresh store's bookkeeping, so the two converts differ in the recordings alone", async () => {
+	const fresh = await tree({ 'captures/F/p.json': 'fresh', 'captures/K/p.json': 'fresh K', 'choices/C/c.json': 'fresh choice', 'visits/a.json': 'fresh visit', 'sources.json': 'fresh sources', 'readme.json': 'fresh readme', 'shared-css.json': 'fresh css', 'costs/a.json': 'fresh cost', 'prerender/x': 'fresh' });
+	const kept = await tree({ 'captures/K/p.json': 'kept', 'toggles.captureCharts/K/c.json': 'kept chart', 'visits/a.json': 'kept visit', 'sources.json': 'kept sources', 'readme.json': 'kept readme', 'shared-css.json': 'kept css', 'helpers/v.json': 'kept helpers' });
+	const out = join(await tree({}), 'side');
+	try {
+		assert.deepEqual(await auditKeptSide(fresh, kept, out), { recordings: ['captures', 'sources.json', 'toggles.captureCharts', 'visits'], fromFresh: 2 });
+		const read = (f: string) => readFile(join(out, f), 'utf8');
+		assert.equal(await read('captures/K/p.json'), 'kept', 'a key both hold is the kept recording');
+		assert.equal(await read('captures/F/p.json'), 'fresh', 'a key the kept store never held is the fresh recording, read rather than recorded live');
+		assert.equal(await read('choices/C/c.json'), 'fresh choice');
+		assert.equal(await read('visits/a.json'), 'kept visit');
+		assert.equal(await read('sources.json'), 'kept sources');
+		assert.equal(await read('readme.json'), 'fresh readme', "the convert's bookkeeping is the fresh side's");
+		assert.equal(await read('shared-css.json'), 'fresh css');
+		assert.equal(await read('costs/a.json'), 'fresh cost');
+		assert.ok(!existsSync(join(out, 'helpers')), "the kept store's helper hashes are bookkeeping too");
+	} finally {
+		for (const d of [fresh, kept, dirname(out)]) await rm(d, { recursive: true, force: true });
+	}
+});
+
+test('what the audit counts as a recording is what the store itself empties when its format changes (record-key.ts RecordDirs.open)', async () => {
+	const { RecordDirs } = await import('../src/convert/record-key.ts');
+	const store = await tree({ 'format.json': JSON.stringify({ version: -1 }), 'captures/K/p.json': '1', 'visits/a.json': '{}', 'toggles.captureCharts/K/c.json': '1', 'costs/a.json': '1', 'prerender/x': '1', 'helpers/v.json': '1', 'sources.json': '{}', 'readme.json': '{}', 'shared-css.json': '{}', 'report.json': '{}' });
+	try {
+		const before = await readdir(store, { withFileTypes: true });
+		await RecordDirs.open(store, {});
+		const left = new Set(await readdir(store));
+		for (const entry of before) assert.equal(left.has(entry.name), !isRecordingEntry(entry.name, entry.isDirectory()), entry.name);
+	} finally {
+		await rm(store, { recursive: true, force: true });
 	}
 });
