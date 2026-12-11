@@ -781,6 +781,21 @@ own frame, playing). Vimeo, X, Bluesky, Mastodon, gists and link cards have thei
 sources in place and go through the same loop until an adapter is promoted. The provider catalog is
 `src/embed/providers.ts`.
 
+### Text written by the visitor's platform
+
+Some sites write text by the visitor's platform: a shortcut shown as "Cmd+O" on a Mac and "Ctrl+O" elsewhere. A port
+converted on one machine would otherwise carry that machine's text to every visitor. Convert reads, with the analyzer, which
+routes' code reads the platform (`src/source/platform.ts`: `navigator.platform`, `navigator.userAgent` and
+`navigator.userAgentData`, in the module graph of the route's source file and the layouts around it, through the site's own
+modules, its tsconfig aliases and its workspace packages; third-party packages are not followed). Only those routes are
+recorded under the `platforms` kind (`src/convert/platforms.ts`): the page loaded as the machine convert runs on and as a Mac,
+Windows, Linux and an iPhone. Platforms that saw the same text form a class, and the words that differ between classes are
+learned ("Cmd" and "Ctrl"). From then on every text the port writes that holds such a word is written once per class, a span
+each (`src/convert/platform-text.ts`), and the pages of those routes get a head script that marks `<html>` with the visitor's
+class from `navigator.platform` and inserts the rule that hides the other classes, before the first paint. A platform none of
+the pinned ones matches is taken as Linux. Words are learned from the page as loaded: a hidden state's text is written by
+platform when it uses the same words. With scripts off, every class's text shows.
+
 ### What a recording kind's key holds
 
 Each kind of recording is kept under its version: the declaration closure of its recorders, and of the part of convert's own code that makes its recordings (`src/convert/record-facts.ts`). A kind made by several recorders (`toggles`, `reveals`) is kept recorder by recorder, as `<kind>.<recorder>` (`toggles.captureCarousels`). So an edit to one recorder makes only the routes that recorder records stale: measured on run 48192867687's store, carousels are recorded on 4 routes and charts on 80, while forms, switches and toggle groups are recorded on all 575. The orchestration part of the key is `record` and every local of convert it reaches, and for each call of the kind, the code that makes the browser the call hands its recorder (`guarded`, the relauncher), plus an adapter written in place. It is not every statement around the calls. Code that computes the data a recorder is handed is covered by that data, which is in the recording's directory key. Code that reads what recordings found makes no recording. A declaration that runs code at load, but that none of the kind's code reads (a table of parts built at load), is apart from the key. If the kind's code reads module state that such a declaration, or one of convert's setup statements, sets, the key holds that code after all (`MODULE_STATE`, record-reads.ts).
