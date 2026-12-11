@@ -47,6 +47,26 @@ document.getElementById('open').addEventListener('click', () => {
 });
 </script></body></html>`;
 
+// A client router slower than the old 5 s look (its data takes 6 s), and one whose landing address redirects on (a renamed
+// page): each option is read where it comes to rest.
+const SLOWER = ROUTER.replace("'slow'", "'slower'").replace('>Slow<', '>Slower<').replace("'/data/slow'", "'/data/slower'").replace("'/docs/slow'", "'/docs/slower'");
+const REDIRECT = `<!doctype html><html><body><button id="open" aria-expanded="false">Search</button><script>
+document.getElementById('open').addEventListener('click', () => {
+	const item = document.createElement('div');
+	item.setAttribute('cmdk-item', '');
+	item.setAttribute('data-value', 'renamed');
+	item.textContent = 'Renamed';
+	item.addEventListener('click', () => {
+		history.pushState(null, '', '/docs/old');
+		setTimeout(async () => {
+			await fetch('/data/slow').then((r) => r.text());
+			history.replaceState(null, '', '/docs/new');
+		}, 200);
+	});
+	document.body.append(item);
+});
+</script></body></html>`;
+
 // Next.js's router.push to the address the page is already at replaces the history entry: the address stays the same.
 const HOME = `<!doctype html><html><body><button id="open" aria-expanded="false">Search</button><script>
 document.getElementById('open').addEventListener('click', () => {
@@ -189,8 +209,9 @@ before(async () => {
 	browser = await chromium.launch();
 	server = createServer((request, res) => {
 		if (request.url === '/data/slow') return void setTimeout(() => res.writeHead(200).end('{}'), 1500);
+		if (request.url === '/data/slower') return void setTimeout(() => res.writeHead(200).end('{}'), 6000);
 		loads.set(request.url!, (loads.get(request.url!) ?? 0) + 1);
-		res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(request.url === '/router' ? ROUTER : request.url === '/home' ? HOME : request.url === '/menu' ? MENU : request.url === '/client' ? CLIENT : request.url === '/select' ? SELECT : request.url === '/draw' ? DRAW : request.url === '/trace' ? TRACE : PAGE);
+		res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(request.url === '/router' ? ROUTER : request.url === '/slower' ? SLOWER : request.url === '/redirect' ? REDIRECT : request.url === '/home' ? HOME : request.url === '/menu' ? MENU : request.url === '/client' ? CLIENT : request.url === '/select' ? SELECT : request.url === '/draw' ? DRAW : request.url === '/trace' ? TRACE : PAGE);
 	});
 	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 	origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -230,6 +251,18 @@ test('captureChoices records where an option went when the page fetched it for l
 	try {
 		const reveal: Reveal = { key: 'router', path: [0], sig: 'button||Search', nth: 0, action: 'click', viewport: 'desktop', added: [{ into: 'body', before: -1, html: '<div cmdk-item="" data-value="slow">Slow</div>' }] };
 		assert.deepEqual(await captureChoices(browser, origin, '/router', reveal, dir), { slow: { href: '/docs/slow' } });
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test('captureChoices waits out a client router slower than five seconds, and records an option where its redirect leaves it', async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'choices-settle-'));
+	try {
+		const slower: Reveal = { key: 'slower', path: [0], sig: 'button||Search', nth: 0, action: 'click', viewport: 'desktop', added: [{ into: 'body', before: -1, html: '<div cmdk-item="" data-value="slower">Slower</div>' }] };
+		assert.deepEqual(await captureChoices(browser, origin, '/slower', slower, dir), { slower: { href: '/docs/slower' } });
+		const renamed: Reveal = { key: 'renamed', path: [0], sig: 'button||Search', nth: 0, action: 'click', viewport: 'desktop', added: [{ into: 'body', before: -1, html: '<div cmdk-item="" data-value="renamed">Renamed</div>' }] };
+		assert.deepEqual(await captureChoices(browser, origin, '/redirect', renamed, dir), { renamed: { href: '/docs/new' } }, 'the address it rests at, not the one it passed through');
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
