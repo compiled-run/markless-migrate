@@ -1,0 +1,77 @@
+# Scratch, not for main: pipeline run 48630810829's capture-audit job again, with the kept-copy fix, on that run's inputs
+# (its audit shards and record keys) and the store it read (run 48586538072). Nothing else is captured.
+name: scratch prefetch concurrency a-against-b
+on:
+  push:
+    branches: [scratch/audit-rerun]
+permissions:
+  contents: read
+  actions: read
+env:
+  SITE: shadcn-ui
+  APP: examples/shadcn-ui-markless
+  ROUTES: ''
+  FRESH: false
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  capture-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    env:
+      MIGRATE_ORIGINAL_ID: cdfdad623a718e30e8277b058c47184c6aaece52124eae31dfea1116d87b75d4
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/download-artifact@v4
+        with:
+          name: pl-inputs
+          run-id: 48630810829
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/inputs
+      - uses: actions/download-artifact@v4
+        with:
+          name: pl-shadcn-ui-recordings
+          run-id: 48586538072
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/store-archive
+      - name: The original
+        uses: ./.github/actions/old-site
+        with:
+          site: ${{ env.SITE }}
+          step: restore
+          id: cdfdad623a718e30e8277b058c47184c6aaece52124eae31dfea1116d87b75d4
+          token: ${{ github.token }}
+      - name: Serve the old site
+        run: bash "deploy/$SITE/ci-serve.sh" old
+      - name: Record twice from nothing; each prefetch recording's concurrency, side by side
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          routes="$RUNNER_TEMP/inputs/audit/shard-$SHARD.txt"; cat "$routes"
+          keys="$RUNNER_TEMP/inputs/record-keys.json"
+          mkdir -p "$APP/.migrate" && cp "$RUNNER_TEMP"/inputs/state/*.json "$APP/.migrate/"
+          for rec in A B; do
+            rm -rf "$APP/.migrate/convert" && mkdir -p "$APP/.migrate/convert"
+            env CAPTURE_ONLY=1 CONCURRENCY=3 RECORD_KEYS="$keys" ONLY="$routes" bash "$APP/scripts/convert.sh" > "$RUNNER_TEMP/rec-$rec.txt" 2>&1 || { tail -n 60 "$RUNNER_TEMP/rec-$rec.txt"; exit 1; }
+            cp -R "$APP/.migrate/convert" "$RUNNER_TEMP/store-$rec"
+          done
+          mkdir -p "$RUNNER_TEMP/out"
+          node -e '
+            const fs = require("fs"), path = require("path");
+            const read = (store) => { const out = {}; const dir = path.join(store, "prefetch"); for (const k of fs.existsSync(dir) ? fs.readdirSync(dir) : []) for (const f of fs.readdirSync(path.join(dir, k))) { try { const j = JSON.parse(fs.readFileSync(path.join(dir, k, f), "utf8")); out[(j.route ?? k) + " " + (j.browser ?? "")] = { concurrency: j.concurrency, requests: (j.requests ?? []).length, speculative: (j.requests ?? []).filter((r) => r.phase !== "load").length }; } catch {} } return out; };
+            const a = read(process.argv[1]), b = read(process.argv[2]);
+            for (const k of [...new Set([...Object.keys(a), ...Object.keys(b)])].sort()) console.log("CONC", process.env.SHARD, JSON.stringify({ route: k, a: a[k], b: b[k], same: a[k]?.concurrency === b[k]?.concurrency }));
+          ' "$RUNNER_TEMP/store-A" "$RUNNER_TEMP/store-B" | tee "$RUNNER_TEMP/out/concurrency.txt"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: conc-${{ matrix.shard }}
+          path: ${{ runner.temp }}/out
