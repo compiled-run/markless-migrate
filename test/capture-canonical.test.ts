@@ -24,10 +24,11 @@ test('two loads whose chunks answered in another order record the same document;
 		const one = await read(loaders);
 		const two = await read([...loaders].reverse());
 		assert.equal(one, two);
-		const tags = [...one.matchAll(/<(script|link)\b[^>]*?(?:src|href)="([^"]+)"/g)].map((m) => m[2]);
-		assert.deepEqual(tags, ['/b.css', '/a.woff2', '/b.js', '/c.js', '/a.css'], 'the loaders in address order, in the places loaders held; each stylesheet where it was');
-		assert.match(one, /<script>window.inline = 1<\/script><\/head>/, 'an inline script stays last');
-		assert.match(await page.evaluate(() => document.head.innerHTML), /\/c\.js[\s\S]*\/a\.woff2[\s\S]*\/b\.js/, 'the live page is left as it was');
+		// The recorded document read back as a document, not scanned as text.
+		const parts = (html: string) =>
+			page.evaluate((html) => [...new DOMParser().parseFromString(html, 'text/html').head.children].map((el) => el.getAttribute('src') ?? el.getAttribute('href') ?? el.localName + (el.textContent ? ` ${el.textContent}` : '')), html);
+		assert.deepEqual(await parts(one), ['meta', '/b.css', '/a.woff2', '/b.js', '/c.js', '/a.css', 'script window.inline = 1'], 'the loaders in address order, in the places loaders held; each stylesheet and the inline script where it was');
+		assert.deepEqual(await page.evaluate(() => [...document.head.children].map((el) => el.getAttribute('src') ?? el.getAttribute('href') ?? el.localName)), ['meta', '/b.css', '/b.js', '/a.woff2', '/c.js', '/a.css', 'script'], 'the live page (the second load, its loaders reversed) is left as it was');
 	} finally {
 		await page.close();
 	}
