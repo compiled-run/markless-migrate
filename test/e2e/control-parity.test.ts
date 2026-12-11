@@ -85,6 +85,11 @@ const CASES: Record<string, { old: string; new: string }> = {
 		new: page(menuBody, menuScript().replace("t.addEventListener('click', () => show(m.hidden));", "t.addEventListener('click', () => { const open = m.hidden; requestAnimationFrame(() => show(open)); });"), '@keyframes enter { from { opacity: 0 } } [role=menu] { animation: enter 300ms linear }'),
 	},
 	noisy: { old: '', new: page(`${menuBody}<button id="n">Count</button>`, menuScript()) },
+	// A shortcut written for each platform beside the other, the one not the visitor's hidden: the same control as one written once.
+	shortcut: {
+		old: page(`${menuBody}<button id="open">Open<span class="key">Ctrl+O</span></button>`, menuScript()),
+		new: page(`${menuBody}<button id="open">Open<span class="key"><span class="mac">Cmd+O</span><span>Ctrl+O</span></span></button>`, menuScript(), '.mac { display: none }'),
+	},
 };
 // Each load of the original draws the counter at another width (the page's randomness is frozen, so the server varies it).
 let loads = 0;
@@ -253,4 +258,8 @@ test('a pop-up both sides slide in along the same curve, one 80 ms later: its pl
 
 test('a copy of a control kept off to the side of the page (a closed drawer\'s) is not one of its namesakes', async () => {
 	assert.deepEqual(checks(await check('aside', { ...FAST, widths: [1280], maxUses: 0, maxKeys: 0 })), []);
+});
+
+test('a control whose text holds another platform\'s shortcut, hidden, is named by the text it shows: the same control as the original\'s', async () => {
+	assert.deepEqual(checks(await check('shortcut', { ...FAST, maxInputs: 0 })), []);
 });
