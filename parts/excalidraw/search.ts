@@ -254,6 +254,8 @@ export function stopSearch(ed: Editor): void {
 export function searchInput(ed: Editor, target: Element): boolean {
 	if (!(target instanceof HTMLInputElement) || !target.matches(INPUT) || !isOpen(ed)) return false;
 	searchOf(ed).input = target.value;
+	// TextField is a controlled input: React writes its value attribute with each change, before the search's debounce.
+	target.setAttribute('value', target.value);
 	search(ed, target.value.trim(), true);
 	return true;
 }
