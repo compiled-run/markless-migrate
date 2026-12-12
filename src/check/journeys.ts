@@ -1049,7 +1049,10 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 			if ((r.previousSibling || r.nextSibling) && at < (r.previousSibling ? 1 : 0)) known = false;
 			was.splice(at, 0, ...r.removedNodes);
 		}
-		if (watch.spilled.has(target) || records.some((r) => [...r.addedNodes].some((n) => watch.detached.has(n))) || !known || was.length !== now.length || new Set(was).size !== was.length) continue;
+		// A child taken out in the step and put back may have changed while out; one that came and went stood there for a moment,
+		// and unless it was an equal copy of one the list held (a framework rendering the same markup twice), something else showed.
+		const passing = records.flatMap((r) => [...r.addedNodes]).filter((n) => watch.detached.has(n));
+		if (watch.spilled.has(target) || passing.some((n) => n.isConnected || !was.some((w) => w !== n && w.isEqualNode(n))) || !known || was.length !== now.length || new Set(was).size !== was.length) continue;
 		// A child swapped for an equal copy where it stood (a framework setting the same inner HTML again as it renders) shows and reads as it did.
 		if (was.every((n, i) => n === now[i] || (n.parentNode === null && n.isEqualNode(now[i]!)))) {
 			settled.add(target);
