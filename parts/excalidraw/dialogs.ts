@@ -687,6 +687,14 @@ export function showBrowseLink(ed: Editor): void {
 
 /** A press that opens or closes a dialog: the main menu's items, the footer's Help button, the backdrop, the confirmation's buttons. */
 export function dialogClick(ed: Editor, target: Element): { readonly close: boolean } | undefined {
+	// ZoomMenu's trigger (onToggle): openMenu and openPopup cleared with each press, the main menu going with openMenu. The dropdown
+	// part opens or closes the zoom menu itself.
+	if (target.closest('[data-testid="zoom-menu-trigger"]')) {
+		setState(ed, { openMenu: null, openPopup: null });
+		closeMainMenu(ed);
+		ed.repaint();
+		return undefined;
+	}
 	const sidebar = sidebarClick(ed, target);
 	if (sidebar) return sidebar;
 	const confirm = confirmClick(ed, target);
