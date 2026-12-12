@@ -131,7 +131,14 @@ function close(layer: Layer, keepFocus = false): void {
 	closeSubs(layer);
 	setTrigger(layer.trigger, false);
 	clearHighlight(layer);
+	// Radix unmounts the content on close: no item is left the tab stop.
+	clearTabStop(layer);
 	closeLayer(layer, keepFocus);
+}
+
+/** MenuContent's currentItemId set to null: every item out of the tab order until one takes focus. */
+function clearTabStop(layer: Layer): void {
+	for (const item of ownItems(layer)) item.setAttribute('tabindex', '-1');
 }
 
 function openMenu(trigger: HTMLElement, first: boolean): boolean {
@@ -142,7 +149,7 @@ function openMenu(trigger: HTMLElement, first: boolean): boolean {
 	setTrigger(trigger, true, layer);
 	clearHighlight(layer);
 	// MenuContent mounts again with no current item: every item is out of the tab order until one takes focus.
-	for (const item of ownItems(layer)) item.setAttribute('tabindex', '-1');
+	clearTabStop(layer);
 	if (barOf(trigger)) setTabStop(trigger);
 	if (first) highlight(items(layer)[0]);
 	else layer.content.focus({ preventScroll: true });
@@ -348,7 +355,11 @@ export function pointerout(target: Element, event: PointerEvent): boolean {
 	}
 	const heading = movingToSub(layer, event);
 	if (to && layer.content.contains(to)) track(layer, event);
-	if (!heading && item.contains(document.activeElement)) layer.content.focus({ preventScroll: true });
+	// MenuContent's onItemLeave: unless the pointer heads for the item's submenu, the content takes focus and no item is the tab stop.
+	if (!heading) {
+		if (item.contains(document.activeElement)) layer.content.focus({ preventScroll: true });
+		clearTabStop(layer);
+	}
 	return true;
 }
 
