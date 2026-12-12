@@ -42,5 +42,5 @@ jobs:
           npx vp build > "$RUNNER_TEMP/build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/build.log"; exit 1; }
           PORT=4561 HOST=127.0.0.1 nohup node .output/server/index.mjs > "$RUNNER_TEMP/new-serve.log" 2>&1 &
           until curl -s -o /dev/null http://127.0.0.1:4561/; do sleep 0.5; done
-      - name: Overscroll style around the Minimap step
-        run: node .github/scratch/hover0.ts 2>&1 | grep -v "^ *at "
+      - name: The 450 px toolbar and actions
+        run: node .github/scratch/w450.ts 2>&1 | grep -v "^ *at "
