@@ -606,3 +606,26 @@ test("Radix DropdownMenu: choosing an item returns focus to the trigger in a tas
 	assert.deepEqual(await page.evaluate(() => (window as unknown as { seen: string[] }).seen), [`in the click: ${ITEMS[0]}`, 'a task later: menu']);
 	await page.close();
 });
+
+test("Radix DropdownMenu: the focused item is the menu's tab stop (tabindex 0, the rest -1), as MenuContent's RovingFocusGroup keeps it, and the menu reopens with none", async () => {
+	const page = await open(dropdown, ['radix/dropdown-menu']);
+	const stops = () => page.evaluate(() => [...document.querySelectorAll('[role="menuitem"]')].map((e) => `${e.textContent?.trim()}:${e.getAttribute('tabindex')}`));
+	await page.getByText('Open').click();
+	await settled(page);
+	assert.deepEqual(await stops(), ['Profile:-1', 'Billing:-1', 'Disabled:-1', 'Settings:-1']);
+	await hoverItem(page, 'Billing');
+	assert.deepEqual(await stops(), ['Profile:-1', 'Billing:0', 'Disabled:-1', 'Settings:-1']);
+	// The pointer straight into the content's padding beside Billing (crossing no other item): the content takes focus, and the last
+	// item focused stays the tab stop.
+	const content = (await page.locator('[role="menu"]').boundingBox())!;
+	const billing = (await page.getByText('Billing', { exact: true }).boundingBox())!;
+	await page.mouse.move(content.x + 5, billing.y + billing.height / 2);
+	await settled(page);
+	assert.deepEqual(await stops(), ['Profile:-1', 'Billing:0', 'Disabled:-1', 'Settings:-1']);
+	await press(page, 'ArrowDown');
+	assert.deepEqual(await stops(), ['Profile:0', 'Billing:-1', 'Disabled:-1', 'Settings:-1']);
+	await press(page, 'Escape');
+	await page.getByText('Open').click();
+	await settled(page);
+	assert.deepEqual(await stops(), ['Profile:-1', 'Billing:-1', 'Disabled:-1', 'Settings:-1'], 'the content mounts again with no current item');
+});
