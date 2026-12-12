@@ -220,7 +220,8 @@ const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$
 
 /** The accessible name in an aria snapshot's first line; YAML single-quotes the whole line when the name holds `: ` or starts with `{`. */
 export function snapshotName(line: string): string {
-	const quoted = /^- '(.*)'(:?)$/.exec(line);
+	// YAML single-quotes a key holding a colon; the control's own text, when it differs from its name, follows the key's colon.
+	const quoted = /^- '((?:[^']|'')*)'(?::.*)?$/.exec(line);
 	const entry = quoted ? quoted[1]!.replace(/''/g, "'") : line.replace(/^- /, '');
 	return /^[\w-]+ "((?:[^"\\]|\\.)*)"/.exec(entry)?.[1]?.replace(/\\(.)/g, '$1') ?? '';
 }
@@ -342,6 +343,11 @@ async function candidates(page: Page, origin: string): Promise<Candidate[]> {
 			const target = { role, name, nth };
 			// The items of one long list (a search palette's 450 options) answer through the list's one handler: a few of them stand for the rest.
 			const base = { target, kind: `${info.region || 'page'}|${role}|${name}|${info.kind}`, href: info.href, type: info.type, options: info.options, region: info.region, importance: importance(info), ...(info.holder >= 0 ? { holder: info.holder } : {}), ...(info.focusable ? { focusable: true } : {}), ...(SAMPLED.has(role) ? { group: `${role}|${info.container}` } : info.cellClass ? { group: `${role}|cell ${info.cellClass}` } : info.list >= 0 ? { group: `${role}|list ${info.list}` } : {}) };
+			// A read-only field (a share dialog's link to copy) takes no typing: what it shows is the rendered check's to compare.
+			if (info.readOnly && (role === 'textbox' || role === 'searchbox' || role === 'spinbutton')) {
+				add({ ...base, covered: 'it is read-only: a visitor types nothing into it, and what it shows is compared by the rendered check' });
+				continue;
+			}
 			if (role === 'link') {
 				if (!info.href || /^(mailto|tel):/i.test(info.href)) {
 					add({ ...base, covered: 'its address is compared by the rendered check' });
@@ -385,6 +391,10 @@ async function candidates(page: Page, origin: string): Promise<Candidate[]> {
 	for (const c of await page.evaluate(clickables, { frameworkMarkup: FRAMEWORK_MARKUP_SELECTOR, kept: NAME_KEPT }).catch(() => [])) {
 		const target = { role: CLICKABLE, name: c.name, nth: c.name ? c.nth : unnamed++, ...(c.name ? {} : { structure: c.structure }) };
 		const base = { target, region: c.region, importance: importance(c), ...(c.name ? { kind: `${c.region || 'page'}|${CLICKABLE}|${c.name}|${c.structure.tag}` } : {}), ...(c.focusable ? { focusable: true } : {}) };
+		if (c.backdrop) {
+			add({ ...base, covered: "it is the dialog's backdrop under its content: a press on it is the click outside the dialog's own journeys make" });
+			continue;
+		}
 		add(c.name && DESTRUCTIVE.test(c.name) ? { ...base, destructive: true } : base);
 	}
 	// Three or more parts of one kind with one name in one region (each demo's "Copy" and "View Code") are alike: a few of them stand for the rest.
@@ -411,6 +421,7 @@ function describeElement(el: Element) {
 		focusable: el.hasAttribute('tabindex') && (el as HTMLElement).tabIndex >= 0,
 		handler: Boolean(handlers?.has(el)),
 		sortable: el.hasAttribute('aria-sort'),
+		readOnly: (el as HTMLInputElement).readOnly === true || el.getAttribute('aria-readonly') === 'true',
 		// The kind of part it is: its component slot when it has one, else its tag and type.
 		kind: el.getAttribute('data-slot') ?? `${el.localName}${el.getAttribute('type') ? `[${el.getAttribute('type')}]` : ''}`,
 		selectable: el.hasAttribute('aria-selected'),
@@ -501,13 +512,17 @@ function hoverables({ frameworkMarkup, kept }: { frameworkMarkup: string; kept: 
 		const name = label(el);
 		let nth = 0;
 		if (name) {
+			// Counted among the namesakes shown: a hidden one (a closed submenu one page keeps and the other mounts only when open) is no
+			// occurrence a visitor meets, and the replay counts the same way (locate).
 			const found = document.evaluate(xpathFor(name), document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+			let shown = 0;
 			for (let i = 0; i < found.snapshotLength; i++) {
 				const node = found.snapshotItem(i)!;
 				if (node === el || el.contains(node)) {
-					nth = i;
+					nth = shown;
 					break;
 				}
+				if (!(node instanceof Element) || node.checkVisibility()) shown++;
 			}
 		}
 		const scope = scopeOf(el);
@@ -569,6 +584,16 @@ function clickables({ frameworkMarkup, kept }: { frameworkMarkup: string; kept: 
 	// A framework's own markup (Next.js's route announcer) is no control of the page's.
 	const hits = [...(document.body?.querySelectorAll('*') ?? [])].filter((el) => handlers.has(el) && !el.closest(frameworkMarkup) && !el.matches(control) && !el.closest(control) && !el.querySelector(control) && !el.matches(cell) && !(label(el) && ownLabel(el)) && el.querySelectorAll('*').length <= 40 && el.checkVisibility({ visibilityProperty: true }));
 	const outer = hits.filter((el) => !hits.some((other) => other !== el && other.contains(el)));
+	// A dialog's backdrop: unnamed, as large as the window, with its own dialog's content over its centre. A press on it is the click
+	// outside the dialog, which the dialog's own journeys make. (Declared here: this function runs in the page.)
+	const backdrop = (el: Element): boolean => {
+		const dialog = el.closest('dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"]');
+		if (!dialog || (el.textContent ?? '').trim()) return false;
+		const r = el.getBoundingClientRect();
+		if (r.width < innerWidth * 0.95 || r.height < innerHeight * 0.95) return false;
+		const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+		return Boolean(top && !el.contains(top) && dialog.contains(top));
+	};
 	return outer.map((el) => {
 		const name = label(el);
 		let nth = 0;
@@ -595,9 +620,11 @@ function clickables({ frameworkMarkup, kept }: { frameworkMarkup: string; kept: 
 			form: Boolean(el.closest('form')),
 			dialog: Boolean(el.closest('dialog, [role="dialog"], [role="alertdialog"]')),
 			focusable: el.hasAttribute('tabindex') && (el as HTMLElement).tabIndex >= 0,
+			backdrop: backdrop(el),
 		};
 	});
 }
+
 
 async function forms(page: Page, origin: string, found: readonly Candidate[]): Promise<Step[]> {
 	const steps: Step[] = [];
@@ -915,7 +942,10 @@ export function watchReaction(): void {
 		frame = requestAnimationFrame(sampleFrame);
 	};
 	frame = requestAnimationFrame(sampleFrame);
-	const seen = (records: MutationRecord[]) => {
+	// The document's head is no region a visitor sees: a bundler's preload links for a lazy module, a title or a style element come
+	// and go there, and what a stylesheet changes shows on the elements it styles.
+	const seen = (all: MutationRecord[]) => {
+		const records = all.filter((r) => !document.head?.contains(r.target));
 		if (!records.length) return;
 		dirty = true;
 		if (timing.first === undefined && timing.input !== undefined && records.some((r) => !(r.target instanceof Element && r.attributeName?.startsWith('data-markless-migrate')))) timing.first = performance.now();
@@ -1107,6 +1137,12 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 		return region ? describe(region) : 'the page';
 	};
 	const used = document.querySelector('[data-markless-migrate-used]');
+	// Whether an element is shown: one with display: contents draws no box of its own, so it is shown as far as the nearest
+	// ancestor that draws one is (a toolbar's dropdown wrapper around a menu's layer).
+	const shownBox = (el: Element | null): boolean => {
+		for (let at = el; at; at = at.parentElement) if (getComputedStyle(at).display !== 'contents') return at.checkVisibility();
+		return false;
+	};
 	const affected = new Set<string>();
 	// An animation's timing (Radix holding a panel's mount animation at 0s, then clearing it on the next render) shows only while
 	// the element runs an animation: on one with none, a style that changed nothing else changed nothing a visitor sees.
@@ -1131,7 +1167,7 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 	for (const node of [...touched, ...retouched.map(([el]) => el)]) {
 		const el = node instanceof Element ? node : node.parentElement;
 		if (!el?.isConnected || used?.contains(el) || within(node)) continue;
-		if (!el.checkVisibility() && !el.parentElement?.checkVisibility()) continue;
+		if (!el.checkVisibility() && !shownBox(el.parentElement)) continue;
 		affected.add(regionOf(el));
 	}
 	const views = watch.views;
@@ -1671,7 +1707,15 @@ export async function boxNow(control: Pick<Locator, 'count' | 'boundingBox'>): P
 
 async function stepTarget(page: Page, step: Step): Promise<Locator> {
 	const marked = page.locator(`[${WIDGET}]`).first();
-	return (step.action === 'key' || step.action === 'outside') && (await marked.count().catch(() => 0)) ? marked : locate(page, step.target);
+	if ((step.action === 'key' || step.action === 'outside') && (await marked.count().catch(() => 0))) return marked;
+	// A clickable is the nth of its namesakes shown, as exploration counted it (a hidden copy one page keeps is none a visitor
+	// meets); with none shown at that place (one a hover reveals), the nth of them all, which the step's remedies then try to show.
+	const t = step.target;
+	if (t.role === CLICKABLE && !t.structure) {
+		const shown = page.locator(`xpath=${labelled(t.name)}`).filter({ visible: true }).nth(t.nth);
+		if (await shown.count().catch(() => 0)) return shown;
+	}
+	return locate(page, t);
 }
 
 export async function perform(page: Page, step: Step, patience = QUICK): Promise<void> {
@@ -1972,7 +2016,8 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 			...(writes.length ? { writes: writes.map((w) => ({ line: w.line, reason: w.reason, sent: w.sent })) } : {}),
 			errors: [...errors],
 			announcements: liveAfter.filter((line) => !liveBefore.includes(line)),
-			focus: await focusLabel(page),
+			// A field's link to the page (a share dialog's) names the address it was served from, as the tree's lines do not.
+			focus: unOrigin(await focusLabel(page), hosts),
 			storage: storageChange(keptBefore, await storageKeys(page, signedIn)),
 			...(failed ? { failed } : {}),
 			...(unreachable ? { unreachable } : {}),
