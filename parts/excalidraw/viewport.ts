@@ -41,6 +41,9 @@ export function startViewport(ed: Editor): void {
 	};
 	ed.container.addEventListener('pointerenter', overscroll);
 	ed.container.addEventListener('pointerleave', overscroll);
+	// The browser gives the editor React mounts under a resting pointer its pointerenter; the page drawn before this runs got
+	// that pointer before any listener was here, so a pointer already over the editor counts as having entered.
+	if (ed.container.matches(':hover')) document.documentElement.style.overscrollBehaviorX = 'none';
 	document.addEventListener('pointermove', (event) => {
 		host.viewport.lastPosition.x = event.clientX;
 		host.viewport.lastPosition.y = event.clientY;
