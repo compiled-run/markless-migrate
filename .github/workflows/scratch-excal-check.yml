@@ -21,6 +21,7 @@ env:
     --block firebase.googleapis.com
 jobs:
   explore:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     env:
@@ -102,6 +103,7 @@ jobs:
     steps: *part-steps
 
   load:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     steps:
@@ -138,3 +140,28 @@ jobs:
         with:
           name: out-load
           path: ${{ runner.temp }}/out
+
+  netdbg:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          browsers: chromium firefox webkit
+      - name: Build and serve the original (Excalidraw at the frozen commit, offline)
+        run: |
+          deploy/excalidraw/fetch-old.sh > "$RUNNER_TEMP/old-build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/old-build.log"; exit 1; }
+          nohup node deploy/excalidraw/serve-old.ts 4560 > "$RUNNER_TEMP/old-serve.log" 2>&1 &
+          until curl -s -o /dev/null http://127.0.0.1:4560/; do sleep 0.5; done
+      - name: Build and serve the port
+        working-directory: examples/excalidraw-markless
+        run: |
+          npm ci --no-audit --no-fund > "$RUNNER_TEMP/npm.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/npm.log"; exit 1; }
+          npx vp build > "$RUNNER_TEMP/build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/build.log"; exit 1; }
+          PORT=4561 HOST=127.0.0.1 nohup node .output/server/index.mjs > "$RUNNER_TEMP/new-serve.log" 2>&1 &
+          until curl -s -o /dev/null http://127.0.0.1:4561/; do sleep 0.5; done
+      - name: First click on a slow network
+        run: node .github/scratch/netdbg.ts 2>&1 | tee "$RUNNER_TEMP/netdbg.txt"
