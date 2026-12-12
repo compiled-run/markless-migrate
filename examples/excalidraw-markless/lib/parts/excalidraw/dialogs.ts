@@ -1,5 +1,6 @@
 // The dialogs App.tsx opens through appState.openDialog, as convert recorded them for the declared states of lib/site/states.json;
 // Modal and Dialog's own behaviour: Escape or a press on the backdrop closes, focus moves in on open and goes back on close.
+import { closeLayer, layerOf } from '../layer.ts';
 import { loadScene, saveToDisk } from './files.ts';
 import { runAction, type Action } from './menus.ts';
 import { paletteKey, startPalette } from './palette.ts';
@@ -49,6 +50,7 @@ export function openDialog(ed: Editor, name: string): void {
 	returnTo.set(ed, document.activeElement);
 	if (name === 'commandPalette') startPalette(ed);
 	setState(ed, { openDialog: { name }, openMenu: null });
+	closeMainMenu(ed);
 	shownDialog.set(ed, declared);
 	showDeclared(ed, declared, true);
 	focusOnMount();
@@ -480,6 +482,7 @@ function setSidebar(ed: Editor, sidebar: OpenSidebar, extra: Partial<Editor['sta
 	if (search && !isSearch(ed, before)) startSearch(ed);
 	else if (!search && isSearch(ed, before)) stopSearch(ed);
 	setState(ed, { openSidebar: sidebar, ...extra });
+	if (extra.openMenu === null) closeMainMenu(ed);
 	const inTabs = search && searchInTabs.has(ed);
 	showDeclared(ed, SEARCH, search && !inTabs);
 	const tab = sidebar?.name === ed.e.DEFAULT_SIDEBAR.name ? (inTabs ? TAB_SEARCH : !search ? TABS[sidebar?.tab ?? ''] : undefined) : undefined;
@@ -747,6 +750,21 @@ export function dialogClick(ed: Editor, target: Element): { readonly close: bool
 	if (!name) return undefined;
 	openDialog(ed, name);
 	return { close: true };
+}
+
+/**
+ * appState.openMenu cleared while the main menu shows (SidebarTrigger's onClick sets it to null): MainMenu renders its content only
+ * for openMenu "canvas", so it goes, the focus left where it is. A pointer press outside closes it anyway; this is the keyboard's way.
+ */
+function closeMainMenu(ed: Editor): void {
+	for (const trigger of ed.container.querySelectorAll<HTMLElement>('[data-testid="main-menu-trigger"][aria-expanded="true"]')) {
+		const content = document.getElementById(trigger.getAttribute('aria-controls') ?? '');
+		const layer = content ? layerOf(content) : undefined;
+		if (!layer) continue;
+		trigger.setAttribute('aria-expanded', 'false');
+		trigger.setAttribute('data-state', 'closed');
+		closeLayer(layer, true);
+	}
 }
 
 /** A reload's restored appState.openMenu (clearAppStateForLocalStorage keeps it for the browser): the main menu shows open as it was left. */
