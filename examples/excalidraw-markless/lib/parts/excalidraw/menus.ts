@@ -287,9 +287,10 @@ export function followPopups(ed: Editor): void {
 			// PropertiesPopover's onFocusOutside keeps the focus in the popover while it is open, and its onCloseAutoFocus gives it to
 			// the container: focus the layer returned to the trigger goes there.
 			const active = document.activeElement;
-			// onCloseAutoFocus: the container unless an interactive element outside has the focus (none has it: the body).
+			// onCloseAutoFocus: the container unless an interactive element outside has the focus (none has it: the body). The trigger
+			// a press focused keeps it (the font picker's); a colour picker's content took it back as that press ended.
 			const inside = active?.closest('[data-mm-layer]')?.getAttribute('data-mm-layer') === trigger.getAttribute('data-mm-key');
-			if (!open && (!active || active === document.body || inside || active === trigger || trigger.contains(active) || !ed.e.isInteractive(active))) ed.container.focus();
+			if (!open && (!active || active === document.body || inside || !ed.e.isInteractive(active))) ed.container.focus();
 			// The picker focuses its chosen colour once it has rendered.
 			if (open) requestAnimationFrame(() => requestAnimationFrame(() => focusPicker(ed, trigger)));
 			if (open && ed.state.openPopup !== type) setState(ed, { openPopup: type });

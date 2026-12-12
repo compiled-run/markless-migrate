@@ -87,6 +87,28 @@ function showRows(ed: Editor, picker: Picker): void {
 			row.tabIndex = isSelected ? 0 : -1;
 		}
 		for (const group of list.querySelectorAll<HTMLElement>('.dropdown-menu-group')) group.hidden = !group.querySelector(`${ROW}:not([hidden])`);
+		showEmpty(ed, list, !list.querySelector(`${ROW}:not([hidden])`));
+	}
+}
+
+// What ScrollableList shows in place of its children while it has none (a search that found no font).
+const emptied = new WeakMap<HTMLElement, { placeholder: HTMLElement; hid: HTMLElement[] }>();
+
+/** ScrollableList's placeholder: with no row to show, the list holds only `div.empty` with fontList.empty; with rows, its children again. */
+function showEmpty(ed: Editor, list: HTMLElement, empty: boolean): void {
+	const shown = emptied.get(list);
+	if (empty && !shown) {
+		const hid = [...list.children].filter((child): child is HTMLElement => child instanceof HTMLElement && !child.hidden);
+		for (const child of hid) child.hidden = true;
+		const placeholder = document.createElement('div');
+		placeholder.className = 'empty';
+		placeholder.textContent = ed.e.t('fontList.empty');
+		list.append(placeholder);
+		emptied.set(list, { placeholder, hid });
+	} else if (!empty && shown) {
+		shown.placeholder.remove();
+		for (const child of shown.hid) if (!child.matches('.dropdown-menu-group')) child.hidden = false;
+		emptied.delete(list);
 	}
 }
 

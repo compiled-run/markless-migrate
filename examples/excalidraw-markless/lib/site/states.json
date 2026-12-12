@@ -2246,6 +2246,30 @@
 		]
 	},
 	{
+		"name": "stickynote-text-shades",
+		"routes": "^/$",
+		"after": {
+			"role": "button",
+			"name": "Sticky note",
+			"nth": 0
+		},
+		"open": {
+			"role": "button",
+			"name": "Text color",
+			"nth": 0
+		},
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Grape \u2014 f",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
 		"name": "eplus-exporting",
 		"routes": "^/$",
 		"after": "save-to-open",
