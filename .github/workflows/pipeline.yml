@@ -619,14 +619,32 @@ jobs:
             env CAPTURE_ONLY=1 CONCURRENCY=3 ONLY="$routes" bash "$APP/scripts/convert.sh" > "$RUNNER_TEMP/record-$rec.txt" 2>&1 || { tail -n 80 "$RUNNER_TEMP/record-$rec.txt"; exit 1; }
             mv "$APP/.migrate/convert" "$RUNNER_TEMP/store-$rec"
           done
+          # Which recordings differ, route by route and kind by kind: what the converts' difference comes from.
+          node scripts/pipeline.ts audit-compare "$RUNNER_TEMP/store-B" "$RUNNER_TEMP/store-A" "$RUNNER_TEMP/inputs/record-keys.json" "$routes" > "$RUNNER_TEMP/twice-recordings.txt" 2>&1 || true
+          cp -R "$RUNNER_TEMP/store-A" "$RUNNER_TEMP/twice-out-store-A" && cp -R "$RUNNER_TEMP/store-B" "$RUNNER_TEMP/twice-out-store-B"
           # One side converts in the app from the first recording, the other beside it from the second.
           mv "$RUNNER_TEMP/store-A" "$APP/.migrate/convert"
           other=$(bash scripts/convert-kept.sh "$APP" "$RUNNER_TEMP/store-B" "$routes" "$RUNNER_TEMP/convert-twice.txt")
           status=0
           node scripts/convert-diff.ts "$APP" "$other" > "$RUNNER_TEMP/twice.txt" 2>&1 || status=$?
-          { echo "#### Two recordings from nothing, converted: $([ "$status" -eq 0 ] && echo the same || echo DIFFERENT)"; echo; echo '```'; tail -n 60 "$RUNNER_TEMP/twice.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          { echo "#### Two recordings from nothing, converted: $([ "$status" -eq 0 ] && echo the same || echo DIFFERENT)"; echo; echo '```'; tail -n 60 "$RUNNER_TEMP/twice.txt"; echo; head -n 80 "$RUNNER_TEMP/twice-recordings.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          # The files that differ, from each side, for reading in the artifact.
+          mkdir -p "$RUNNER_TEMP/twice-out/app-A" "$RUNNER_TEMP/twice-out/app-B"
+          for f in $(awk '$1 == "differs" { print $2 }' "$RUNNER_TEMP/twice.txt"); do
+            for side in A B; do src="$APP"; [ "$side" = B ] && src="$other"; if [ -f "$src/$f" ]; then mkdir -p "$(dirname "$RUNNER_TEMP/twice-out/app-$side/$f")" && cp "$src/$f" "$RUNNER_TEMP/twice-out/app-$side/$f"; fi; done
+          done
+          mv "$RUNNER_TEMP/twice-out-store-A" "$RUNNER_TEMP/twice-out/store-A" && mv "$RUNNER_TEMP/twice-out-store-B" "$RUNNER_TEMP/twice-out/store-B"
+          cp "$RUNNER_TEMP/twice.txt" "$RUNNER_TEMP/twice-recordings.txt" "$RUNNER_TEMP/twice-out/"
           [ "$status" -eq 0 ] || echo "::error::Two recordings of the same routes, made from nothing at this commit, convert differently (CLAUDE.md, rule 1): a recorder reads something that is not the old page's own. See the files above."
           exit "$status"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pl-record-twice
+          path: ${{ runner.temp }}/twice-out
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
 
   capture-audit:
     needs: [prepare, original]
