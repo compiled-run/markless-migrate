@@ -1,0 +1,46 @@
+name: scratch excalidraw debug
+# Scratch (not for main): the Excalidraw port's full check on /, on dedicated hosted runners, so the original and the port
+# are measured on quiet machines. / is too long for one job (run 48622315845 stopped at the route's 2400 s with 2 of 8
+# steps done), so it is checked in parts as check.yml checks a sliced route: explore, replay each slice, finish. Each part
+# holds that route alone and, as in check.yml, takes --timeout 18000 so the job's own limit bounds it. The load job runs the
+# page-load stage three times on a runner of its own.
+on:
+  push:
+    branches: [scratch/excal-dbg]
+permissions:
+  contents: read
+env:
+  MARKLESS_MIGRATE_PROFILE: '1'
+  MM_UPSTREAMS: ${{ github.workspace }}/../mm-upstreams
+  BLOCK: >-
+    --block scripts.simpleanalyticscdn.com --block json.excalidraw.com --block oss-collab.excalidraw.com
+    --block oss-ai.excalidraw.com --block libraries.excalidraw.com --block plus.excalidraw.com --block app.excalidraw.com
+    --block excalidraw-room-persistence.firebaseio.com --block excalidraw-room-persistence.firebaseapp.com
+    --block excalidraw-room-persistence.appspot.com --block us-central1-excalidraw-room-persistence.cloudfunctions.net
+    --block firebasestorage.googleapis.com --block firestore.googleapis.com --block firebaseinstallations.googleapis.com
+    --block firebase.googleapis.com
+jobs:
+  netdbg:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          browsers: chromium firefox webkit
+      - name: Build and serve the original (Excalidraw at the frozen commit, offline)
+        run: |
+          deploy/excalidraw/fetch-old.sh > "$RUNNER_TEMP/old-build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/old-build.log"; exit 1; }
+          nohup node deploy/excalidraw/serve-old.ts 4560 > "$RUNNER_TEMP/old-serve.log" 2>&1 &
+          until curl -s -o /dev/null http://127.0.0.1:4560/; do sleep 0.5; done
+      - name: Build and serve the port
+        working-directory: examples/excalidraw-markless
+        run: |
+          npm ci --no-audit --no-fund > "$RUNNER_TEMP/npm.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/npm.log"; exit 1; }
+          npx vp build > "$RUNNER_TEMP/build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/build.log"; exit 1; }
+          PORT=4561 HOST=127.0.0.1 nohup node .output/server/index.mjs > "$RUNNER_TEMP/new-serve.log" 2>&1 &
+          until curl -s -o /dev/null http://127.0.0.1:4561/; do sleep 0.5; done
+      - name: Overscroll style around the Minimap step
+        run: node .github/scratch/hover0.ts 2>&1 | grep -v "^ *at "
