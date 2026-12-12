@@ -1,37 +1,52 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { createServer, get, type IncomingMessage, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { createServer, type Server } from 'node:http';
+import { connect, type AddressInfo, type Server as NetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { after, test } from 'node:test';
-import { staticFront, staticPaths } from '../deploy/shadcn-ui/static-front.ts';
+import { answerEnd, staticFront, staticPaths } from '../deploy/shadcn-ui/static-front.ts';
 
-const servers: Server[] = [];
+const servers: (Server | NetServer)[] = [];
 let dir = '';
 after(async () => {
 	for (const s of servers) {
-		s.closeAllConnections();
+		if ('closeAllConnections' in s) s.closeAllConnections();
 		s.close();
 	}
 	if (dir) await rm(dir, { recursive: true, force: true });
 });
-const listen = (s: Server) => new Promise<number>((done) => { servers.push(s); s.listen(0, '127.0.0.1', () => done((s.address() as AddressInfo).port)); });
-const ask = (port: number, path: string, headers: Record<string, string> = {}) =>
-	new Promise<{ status: number; raw: string[]; body: Buffer }>((done, fail) => {
-		get({ host: '127.0.0.1', port, path, headers }, (r: IncomingMessage) => {
-			const chunks: Buffer[] = [];
-			r.on('data', (c: Buffer) => chunks.push(c));
-			r.on('end', () => done({ status: r.statusCode ?? 0, raw: r.rawHeaders, body: Buffer.concat(chunks) }));
-		}).on('error', fail);
-	});
-// The headers an answer carries for itself, and the date it was sent.
-const own = new Set(['date', 'connection', 'keep-alive']);
-const lasting = (raw: string[]) => raw.flatMap((v, i) => (i % 2 === 0 && !own.has(v.toLowerCase()) ? [`${v}: ${raw[i + 1]}`] : []));
+const listen = (s: Server | NetServer) => new Promise<number>((done) => { servers.push(s); s.listen(0, '127.0.0.1', () => done((s.address() as AddressInfo).port)); });
 
-// A server that answers a static file compressed and in chunks when asked for gzip, whole with its length otherwise, and
-// once `stalled`, answers nothing at all: the old site's server busy rendering.
+/** The raw answers to these raw requests, sent one after another on one connection. */
+const exchange = (port: number, requests: readonly string[]) =>
+	new Promise<Buffer[]>((done, fail) => {
+		const s = connect(port, '127.0.0.1');
+		const answers: Buffer[] = [];
+		let buf = Buffer.alloc(0);
+		const ask = () => (answers.length < requests.length ? s.write(requests[answers.length]!) : (s.end(), done(answers)));
+		s.on('connect', ask);
+		s.on('data', (d: Buffer) => {
+			buf = Buffer.concat([buf, d]);
+			const end = answerEnd(buf, requests[answers.length]!.startsWith('HEAD '));
+			if (end < 0) return;
+			answers.push(buf.subarray(0, end));
+			buf = buf.subarray(end);
+			ask();
+		});
+		s.on('error', fail);
+	});
+const get = (path: string, headers = '') => `GET ${path} HTTP/1.1\r\nHost: front\r\n${headers}\r\n`;
+// The date each answer is sent at; everything else, framing included, is compared byte for byte.
+const undated = (b: Buffer) => {
+	const text = b.toString('latin1');
+	const at = text.indexOf('\r\nDate: ');
+	return at < 0 ? text : text.slice(0, at) + text.slice(text.indexOf('\r\n', at + 2));
+};
+
+// A server that answers a static file compressed and in several chunks when asked for gzip, whole with its length
+// otherwise, a page in chunks, and once `stalled`, nothing at all: the old site's server busy rendering.
 async function origin(files: Record<string, string>) {
 	const seen: string[] = [];
 	const state = { stalled: false };
@@ -41,8 +56,13 @@ async function origin(files: Record<string, string>) {
 			if (state.stalled) return;
 			const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
 			const file = files[path];
-			if (file === undefined) return void res.writeHead(404, { 'content-type': 'text/html' }).end('missing');
-			if (req.headers.range) return void res.writeHead(206, { 'content-range': `bytes 0-0/${file.length}` }).end(file.slice(0, 1));
+			if (req.headers.range) return void res.writeHead(206, { 'content-range': 'bytes 0-0/9' }).end('x');
+			if (file === undefined) {
+				res.writeHead(200, { 'content-type': 'text/html' });
+				res.write('<p>');
+				setTimeout(() => res.end('page</p>'), 5);
+				return;
+			}
 			const head = { 'cache-control': 'public, max-age=31536000, immutable', 'content-type': 'application/javascript; charset=UTF-8', etag: 'W/"abc"', vary: 'Accept-Encoding' };
 			if (String(req.headers['accept-encoding']).includes('gzip')) {
 				res.writeHead(200, { ...head, 'content-encoding': 'gzip' });
@@ -55,44 +75,45 @@ async function origin(files: Record<string, string>) {
 	return { port, seen, state };
 }
 
-test('a static file is answered with the status, headers and bytes the server gave, and once kept, while the server answers nothing', async () => {
+test('a static file is answered with the bytes the server wrote, framing and headers included, while the server answers nothing', async () => {
 	const files = { '/_next/static/chunks/a.js': 'console.log("a")'.repeat(50), '/_next/static/chunks/app/[slug]/page.js': 'page()' };
 	const o = await origin(files);
 	const paths = Object.keys(files);
 	const front = staticFront(`http://127.0.0.1:${o.port}`, paths);
 	const port = await listen(front.server);
-	const direct = await Promise.all(paths.flatMap((p) => ['gzip, br', ''].map((ae) => ask(o.port, encodeURI(p), ae ? { 'accept-encoding': ae } : {}))));
+	const asks = paths.map((p) => get(encodeURI(p), 'Accept-Encoding: gzip, br\r\n'));
+	const direct = await exchange(o.port, asks);
 	assert.equal(await front.warm(paths, 'gzip, br'), 2);
 	o.seen.length = 0;
 	o.state.stalled = true;
-	for (const [i, p] of paths.entries()) {
-		const kept = await ask(port, encodeURI(p), { 'accept-encoding': 'gzip, br' });
-		assert.equal(kept.status, direct[i * 2]!.status);
-		assert.deepEqual(lasting(kept.raw), lasting(direct[i * 2]!.raw), p);
-		assert.ok(kept.body.equals(direct[i * 2]!.body), p);
-	}
+	const kept = await exchange(port, asks);
+	assert.deepEqual(kept.map(undated), direct.map(undated));
+	assert.ok(direct[0]!.toString('latin1').includes('Transfer-Encoding: chunked'), 'the server wrote it in chunks');
 	assert.deepEqual(o.seen, [], 'answered without asking the server');
-	o.state.stalled = false;
-	// An Accept-Encoding not kept yet is the server's answer, then kept: whole, with its length.
-	const plain = await ask(port, encodeURI(paths[0]!));
-	assert.deepEqual(lasting(plain.raw), lasting(direct[1]!.raw));
-	o.state.stalled = true;
-	const again = await ask(port, encodeURI(paths[0]!));
-	assert.deepEqual([lasting(again.raw), again.body.toString()], [lasting(direct[1]!.raw), direct[1]!.body.toString()]);
 });
 
-test('a range, a query, a conditional request or a path outside the static files goes to the server', async () => {
+test('every other exchange is relayed byte for byte, and an Accept-Encoding not kept yet is kept from the first answer', async () => {
 	const files = { '/_next/static/b.js': 'b()' };
 	const o = await origin(files);
 	const front = staticFront(`http://127.0.0.1:${o.port}`, Object.keys(files));
 	const port = await listen(front.server);
 	await front.warm(Object.keys(files), 'gzip');
+	const asks = [
+		get('/docs', 'Accept-Encoding: gzip\r\n'),
+		get('/_next/static/b.js', 'Accept-Encoding: gzip\r\nRange: bytes=0-0\r\n'),
+		get('/_next/static/b.js?v=1', 'Accept-Encoding: gzip\r\n'),
+		get('/_next/static/b.js', 'Accept-Encoding: gzip\r\nIf-None-Match: W/"abc"\r\n'),
+		'POST /docs HTTP/1.1\r\nHost: front\r\nContent-Length: 3\r\n\r\nabc',
+		'HEAD /_next/static/b.js HTTP/1.1\r\nHost: front\r\nAccept-Encoding: gzip\r\n\r\n',
+		get('/_next/static/b.js'),
+	];
+	const direct = await exchange(o.port, asks);
 	o.seen.length = 0;
-	assert.equal((await ask(port, '/_next/static/b.js', { 'accept-encoding': 'gzip', range: 'bytes=0-0' })).status, 206);
-	await ask(port, '/_next/static/b.js?v=1', { 'accept-encoding': 'gzip' });
-	await ask(port, '/_next/static/b.js', { 'accept-encoding': 'gzip', 'if-none-match': 'W/"abc"' });
-	assert.equal((await ask(port, '/docs', { 'accept-encoding': 'gzip' })).status, 404);
-	assert.deepEqual(o.seen, ['gzip /_next/static/b.js', 'gzip /_next/static/b.js?v=1', 'gzip /_next/static/b.js', 'gzip /docs']);
+	const relayed = await exchange(port, asks);
+	assert.deepEqual(relayed.map(undated), direct.map(undated));
+	assert.deepEqual(o.seen, ['gzip /docs', 'gzip /_next/static/b.js', 'gzip /_next/static/b.js?v=1', 'gzip /_next/static/b.js', ' /docs', 'gzip /_next/static/b.js', ' /_next/static/b.js']);
+	o.state.stalled = true;
+	assert.deepEqual((await exchange(port, [get('/_next/static/b.js')])).map(undated), [undated(direct[6]!)], 'kept from its first answer');
 });
 
 test('the static paths are every file under the folder, at the prefix', async () => {
