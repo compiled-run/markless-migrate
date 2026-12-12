@@ -185,14 +185,15 @@ async function reopenOn(page: Page, origin: string, route: string, path: readonl
  * 48877891808): choosing an option that loads a new document left the old one's fetches and scripts open for the whole
  * 15 s, and the recording failed.
  */
-function requestsOf(page: Page): { readonly open: Set<Request>; readonly started: Map<Request, number>; ended: number } {
-	const seen = { open: new Set<Request>(), started: new Map<Request, number>(), ended: 0 };
+function requestsOf(page: Page): { readonly open: Set<Request>; readonly started: Map<Request, number>; ended: number; count: number } {
+	const seen = { open: new Set<Request>(), started: new Map<Request, number>(), ended: 0, count: 0 };
 	// Requests are numbered in the order they start; `replaced` is the number the next request would have had when the main
 	// frame's next document answered: everything started before it belongs to a document that answer replaces.
 	const order = new Map<Request, number>();
 	let next = 0;
 	let replaced = 0;
 	page.on('request', (r) => {
+		seen.count++;
 		seen.open.add(r);
 		seen.started.set(r, Date.now());
 		order.set(r, next++);
@@ -220,6 +221,9 @@ const LOADS_NEXT = new Set(['document', 'fetch', 'xhr', 'script']);
 /** How long a choice may take to reach where it goes, a client router's fetches and redirects included. */
 export const CHOICE_SETTLE_MS = 15_000;
 
+/** At most this long for a choice that looks at rest to show it is still in the page as well. */
+const STILL_CAP_MS = 2000;
+
 /**
  * What choosing an option started is read once it has come to rest: the address has not changed for 300 ms and nothing
  * it started loading (the document, a client router's data and code) is still open. So an option is read at its final
@@ -243,7 +247,17 @@ async function afterChoosing(page: Page, requests: ReturnType<typeof requestsOf>
 			url = page.url();
 			since = Date.now();
 		}
-		if (!busy() && Date.now() - since >= 300) return undefined;
+		if (!busy() && Date.now() - since >= 300) {
+			// At rest by its requests and address, the page may still be working toward the move: a router that has its data
+			// works it into the next page before it asks for that page's code, and on a busy machine that took past 300 ms with
+			// nothing loading. Two recordings of / from nothing differed so: Components Calendar's address missing in one
+			// (record-twice, run 48938512625), seven such misses in scratch run 48945837087. Read once the page itself is still
+			// too (no scheduled work, timer or frame pending, the document unchanged) and nothing more started meanwhile.
+			const count = requests.count;
+			await settle(page, STILL_CAP_MS);
+			if (requests.count === count && page.url() === url && !busy()) return undefined;
+			continue;
+		}
 		// The address and the requests are read from events this process already has: no call to the browser is needed to wait.
 		await sleep(50);
 	}
