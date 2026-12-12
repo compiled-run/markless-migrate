@@ -1479,6 +1479,29 @@
 		]
 	},
 	{
+		"name": "phone-collab-session",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Live collaboration...",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Start session",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
 		"name": "collab-session",
 		"routes": "^/$",
 		"steps": [

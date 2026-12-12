@@ -69,10 +69,10 @@ function openShare(ed: Editor, type: string): void {
 	shareOpen.set(ed, type);
 	setState(ed, {});
 	// ShareDialog shows the running room (ActiveRoomDialog) rather than the picker.
-	const shown = sessions.has(ed) ? SESSION : shareStateOf(ed, type);
+	const shown = sessions.has(ed) ? sessionState(ed) : shareStateOf(ed, type);
 	shareShown.set(ed, shown);
 	showDeclared(ed, shown, true);
-	if (sessions.has(ed)) afterDeclared(ed, new Set([SESSION]), () => showSession(ed));
+	if (sessions.has(ed)) afterDeclared(ed, new Set([shown]), () => showSession(ed));
 	focusOnMount();
 	ed.repaint();
 }
@@ -86,7 +86,7 @@ function closeShare(ed: Editor): boolean {
 	showDeclared(ed, shareShown.get(ed) ?? SHARE[type]!, false);
 	shareShown.delete(ed);
 	// The session goes on with its dialog closed.
-	showDeclared(ed, SESSION, false);
+	for (const name of SESSIONS) showDeclared(ed, name, false);
 	hidePicker(ed);
 	(returnTo.get(ed) as HTMLElement | null)?.focus?.();
 	ed.repaint();
@@ -130,6 +130,10 @@ function exportLinkClick(ed: Editor, target: Element): { readonly close: boolean
 // session does over that socket, and the room's Firebase reads and writes, are not ported. The dialog shows the room
 // (ActiveRoomDialog, the declared state collab-session) and the toolbar its laser pointer.
 const SESSION = 'collab-session';
+// The phone's share dialog is its own capture (phone-collab-open), and so is the room it shows.
+const PHONE_SESSION = 'phone-collab-session';
+const SESSIONS = [SESSION, PHONE_SESSION] as const;
+const sessionState = (ed: Editor): string => (phoneShown(ed) ? PHONE_SESSION : SESSION);
 const ROOM_SOCKET = 'wss://oss-collab.excalidraw.com/socket.io/?EIO=4&transport=websocket';
 const ROOM_ID_BYTES = 10;
 const sessions = new WeakMap<Editor, { socket: WebSocket; link: string; name: string }>();
@@ -177,16 +181,17 @@ async function startSession(ed: Editor): Promise<void> {
 	ed.store.scheduleAction(ed.e.CaptureUpdateAction.NEVER);
 	ed.scene.replaceAllElements(elements);
 	const picker = shareShown.get(ed);
-	shareShown.set(ed, SESSION);
+	const room = sessionState(ed);
+	shareShown.set(ed, room);
 	// ShareDialog stays mounted and only its content changes: the room's dialog comes in at rest, not fading in as a new Modal.
 	if (picker) atRestWhenShown();
 	// The picker's state stays on under the session's: convert writes the room inside the picker's dialog, so the dialog stays
 	// mounted (ShareDialog only changes its content). Closing the dialog or stopping the session turns it off (hidePicker).
-	showDeclared(ed, SESSION, true);
+	showDeclared(ed, room, true);
 	if (picker) sessionPickers.set(ed, picker);
 	ed.repaint();
 	// The room's fields show once Markless has rendered the session's state; their values are this session's.
-	afterDeclared(ed, new Set([SESSION]), () => showSession(ed));
+	afterDeclared(ed, new Set([room]), () => showSession(ed));
 }
 
 /** The room's Modal, as the page inserts it, ends its fade-ins before it paints: Modal__background's and Modal__content's last frames. */
@@ -283,7 +288,7 @@ function stopSession(ed: Editor): void {
 	resumeSave(ed);
 	shareOpen.delete(ed);
 	shareShown.delete(ed);
-	showDeclared(ed, SESSION, false);
+	for (const name of SESSIONS) showDeclared(ed, name, false);
 	hidePicker(ed);
 	(returnTo.get(ed) as HTMLElement | null)?.focus?.();
 	ed.repaint();
@@ -535,7 +540,7 @@ const docked = (ed: Editor): boolean => isSearch(ed, ed.state.openSidebar) || ed
  * DefaultItems' SearchMenu item; SidebarTrigger (the Library button) toggling the default sidebar on its library tab; the sidebar's
  * close and dock buttons (SidebarHeader) and its tab triggers (Sidebar.Tabs' onValueChange).
  */
-function sidebarClick(ed: Editor, target: Element): { readonly close: boolean } | undefined {
+function sidebarClick(ed: Editor, target: Element, byKeyboard = false): { readonly close: boolean } | undefined {
 	const { e } = ed;
 	if (target.closest('[data-testid="search-menu-button"]')) {
 		showSearch(ed, true);
@@ -562,8 +567,16 @@ function sidebarClick(ed: Editor, target: Element): { readonly close: boolean } 
 	if (!name || name === ed.state.openSidebar?.tab) return tab ? { close: true } : undefined;
 	if (name === e.CANVAS_SEARCH_TAB) showSearch(ed, true, false);
 	else setSidebar(ed, { name: e.DEFAULT_SIDEBAR.name, tab: name }, {});
-	// Radix Tabs: the pressed tab keeps the focus. The tab list the shown tab's state renders holds it now.
+	// Radix Tabs: the pressed tab keeps the focus. The tab list the shown tab's state renders holds it now. Chosen from the
+	// keyboard, the search tab's SearchMenu mounts with its TextField's selectOnRender: the input takes the focus, selected (a
+	// press's mousedown focuses the tab after that).
 	afterDeclared(ed, new Set([SEARCH, TAB_SEARCH, ...Object.values(TABS), ...Object.values(PHONE_TABS)]), () => {
+		const input = byKeyboard && name === e.CANVAS_SEARCH_TAB ? [...document.querySelectorAll<HTMLInputElement>(`${SIDEBAR} .layer-ui__search input`)].find((el) => el.checkVisibility()) : undefined;
+		if (input) {
+			input.focus();
+			input.select();
+			return;
+		}
 		const shown = [...document.querySelectorAll<HTMLElement>(`${SIDEBAR} [role="tab"]`)].find((el) => tabOf(el) === name && el.checkVisibility());
 		if (shown && document.activeElement !== shown) shown.focus();
 	});
@@ -580,7 +593,7 @@ export function sidebarTabKey(ed: Editor, target: Element, event: KeyboardEvent)
 	if (!tab || event.altKey || event.ctrlKey || event.metaKey) return false;
 	if (event.key === ' ' || event.key === 'Enter') {
 		event.preventDefault();
-		sidebarClick(ed, tab);
+		sidebarClick(ed, tab, true);
 		return true;
 	}
 	const list = [...(tab.closest('[role="tablist"]')?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])].filter((t) => !t.hasAttribute('disabled'));
@@ -588,9 +601,25 @@ export function sidebarTabKey(ed: Editor, target: Element, event: KeyboardEvent)
 	const to = event.key === 'ArrowRight' ? list[(at + 1) % list.length] : event.key === 'ArrowLeft' ? list[(at - 1 + list.length) % list.length] : event.key === 'Home' ? list[0] : event.key === 'End' ? list[list.length - 1] : undefined;
 	if (!to || at < 0) return false;
 	event.preventDefault();
+	// The focus chooses the tab it lands on (followSidebarTabFocus).
 	to.focus();
-	sidebarClick(ed, to);
 	return true;
+}
+
+/**
+ * Radix Tabs' automatic activation: a tab that takes the focus is chosen (TabsTrigger's onFocus), as from the keyboard. Focus a
+ * press gives is the press's (its mousedown chose the tab first).
+ */
+export function followSidebarTabFocus(ed: Editor): void {
+	let pressed: EventTarget | null = null;
+	document.addEventListener('pointerdown', (event) => void (pressed = event.target), true);
+	document.addEventListener('pointerup', () => void (pressed = null), true);
+	document.addEventListener('focusin', (event) => {
+		const tab = event.target instanceof Element ? event.target.closest<HTMLElement>(`${SIDEBAR} [role="tab"]`) : null;
+		if (!tab || tab.getAttribute('aria-selected') === 'true' || tab.hasAttribute('disabled') || !ed.container.ownerDocument.contains(tab)) return;
+		if (pressed instanceof Node && tab.contains(pressed)) return;
+		sidebarClick(ed, tab, true);
+	});
 }
 
 /** Sidebar's useOutsideClick: a press outside an undocked sidebar (the Library button aside) closes it. */

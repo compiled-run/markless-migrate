@@ -201,15 +201,16 @@ function search(ed: Editor, query: string, focus: boolean): void {
 	state.handle!(query, focus);
 }
 
-/** The rows for the query kept from the last opening, given before the sidebar shows. */
+/**
+ * The rows for the query kept from the last opening, given before the sidebar shows. SearchMenu's mount effect then searches
+ * again through the debounced handleSearch (its refs start empty), and that sets appState.searchMatches a debounce later.
+ */
 export function startSearch(ed: Editor): void {
 	const state = searchOf(ed);
 	const found = findMatches(ed, state.input.trim());
 	state.items = found.items;
-	state.searchedQuery = state.input.trim();
-	state.lastSceneNonce = ed.scene.getSceneNonce();
 	showRows(ed, state);
-	syncSearchMatches(ed, state);
+	search(ed, state.input.trim(), false);
 }
 
 /** SearchMenu's unmount: the focus and the highlights cleared. */
