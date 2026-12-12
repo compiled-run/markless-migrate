@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 import { expectedStatus } from '../src/check/expected-status.ts';
-import { agreed, keptOf, recordPrefetch } from '../src/prefetch/record.ts';
+import { agreed, keptOf, probeConcurrency, recordPrefetch } from '../src/prefetch/record.ts';
+import type { PrefetchRequest } from '../src/prefetch/facts.ts';
 
 // Each site is a prefix with its own way of fetching pages ahead, written as plain scripts so no framework is named.
 const ROUTER = `
@@ -111,6 +112,19 @@ test('which links are on screen at load is read once a smooth scroll the page be
 	const offScreen = (f: typeof jump) => f.triggers.load?.targets.map((t) => t.split('/').at(-1));
 	assert.ok(offScreen(jump)?.includes('p0') && !offScreen(jump)?.includes('p29'), JSON.stringify(jump.triggers));
 	assert.deepEqual(offScreen(glide), offScreen(jump), 'the links off screen with the sidebar at its end');
+});
+
+test('the fetches in flight together are read on the probes: what the recorder set off between them, or the load, does not count', () => {
+	const at = (phase: string, start: number, end?: number): PrefetchRequest => ({ path: `/p${start}.data`, type: 'fetch', phase, start, ...(end !== undefined ? { end } : {}), outcome: end === undefined ? 'pending' : 'completed' });
+	const probe = [0, 1, 2, 3].map((i) => at('viewport /a', 100 + i, 200));
+	// Between probes, the page's queue freeing a slot as an answer's headers came, before its body ended: one more in the log.
+	const between = [...[0, 1, 2, 3].map((i) => at('between', 300 + i, 400)), at('between', 390, 450)];
+	const load = [0, 1, 2, 3, 4, 5].map((i) => at('load', i, 50));
+	const all = [...load, ...probe, ...between];
+	assert.equal(probeConcurrency(all, all), 4);
+	// Still open when its probe ended: counted to that moment.
+	assert.equal(probeConcurrency([...probe, at('viewport /a', 150)], [...probe, at('viewport /a', 150)]), 5);
+	assert.equal(probeConcurrency([at('hover /b', 500)], [at('hover /b', 500), at('hover /b', 520, 520)]), 1);
 });
 
 test('a site that fetches every link at load: load fires for links off screen too', async () => {

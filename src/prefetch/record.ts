@@ -288,6 +288,19 @@ async function scrollsAtRest(page: Page, capMs: number): Promise<void> {
 	}
 }
 
+/**
+ * How many of the page's fetches ahead (`navigational`, of `all` the requests) were in flight together, read on the
+ * probes alone: a fetch still open when its probe ended counts to that moment, not forever. Neither the load (the page's
+ * own files) nor what started between probes counts: the second is what the recorder's own moves set off (bringing an
+ * intent probe's link into view), and its peak came out 4 in some recordings and 5 in others of one page whose probes
+ * read 4 in all 96 (scratch runs 48962910614, 48967332024).
+ */
+export function probeConcurrency(navigational: readonly PrefetchRequest[], all: readonly PrefetchRequest[]): number {
+	const phaseEnd = new Map<string, number>();
+	for (const r of all) phaseEnd.set(r.phase, Math.max(phaseEnd.get(r.phase) ?? 0, r.end ?? r.start));
+	return maxInFlight(navigational.filter((r) => r.phase !== 'load' && r.phase !== 'between').map((r) => ({ ...r, end: r.end ?? phaseEnd.get(r.phase) ?? r.start })));
+}
+
 /** Scrolls the link into view without moving the pointer. */
 async function reveal(page: Page, target: string): Promise<boolean> {
 	const link = await linkTo(page, target);
@@ -551,11 +564,7 @@ async function experiment(browser: Browser, origin: string, route: string, full:
 		const bytesBeforeClick = beforeClick.filter((r) => ahead.has(r) || r.phase !== 'load').reduce((s, r) => s + (r.bytes ?? 0), 0);
 		const declared = hints.links.some((l) => l.rel.includes('prefetch') || l.rel.includes('prerender')) || hints.speculationRules.length > 0;
 		const unobserved = declared && !Object.values(triggers).some((e) => e && e.fired > 0) ? 'the page declares prefetch hints, but no fetch ahead was seen: the browser may prefetch them without a request the recorder sees' : undefined;
-		// Speculative fetches in flight together: what was still open when its phase ended counts to that moment, not forever.
-		const phaseEnd = new Map<string, number>();
-		for (const r of beforeClick) phaseEnd.set(r.phase, Math.max(phaseEnd.get(r.phase) ?? 0, r.end ?? r.start));
-		const speculative = navigational.filter((r) => r.phase !== 'load').map((r) => ({ ...r, end: r.end ?? phaseEnd.get(r.phase) ?? r.start }));
-		return { shapes, fullLoads, links: links.length, targets: [...new Set(links.map((l) => l.target))].sort(), triggers, concurrency: maxInFlight(speculative), bytesBeforeClick, ...(prefetchedClick ? { prefetchedClick } : {}), ...(revisit ? { revisit } : {}), hints, requests, ...(unobserved ? { unobserved } : {}), ...(pressActivated ? { pressActivated } : {}) };
+		return { shapes, fullLoads, links: links.length, targets: [...new Set(links.map((l) => l.target))].sort(), triggers, concurrency: probeConcurrency(navigational, beforeClick), bytesBeforeClick, ...(prefetchedClick ? { prefetchedClick } : {}), ...(revisit ? { revisit } : {}), hints, requests, ...(unobserved ? { unobserved } : {}), ...(pressActivated ? { pressActivated } : {}) };
 	} finally {
 		await run.close();
 	}
