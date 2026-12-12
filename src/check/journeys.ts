@@ -1107,6 +1107,12 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 		return region ? describe(region) : 'the page';
 	};
 	const used = document.querySelector('[data-markless-migrate-used]');
+	// Whether an element is shown: one with display: contents draws no box of its own, so it is shown as far as the nearest
+	// ancestor that draws one is (a toolbar's dropdown wrapper around a menu's layer).
+	const shownBox = (el: Element | null): boolean => {
+		for (let at = el; at; at = at.parentElement) if (getComputedStyle(at).display !== 'contents') return at.checkVisibility();
+		return false;
+	};
 	const affected = new Set<string>();
 	// An animation's timing (Radix holding a panel's mount animation at 0s, then clearing it on the next render) shows only while
 	// the element runs an animation: on one with none, a style that changed nothing else changed nothing a visitor sees.
@@ -1131,7 +1137,7 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 	for (const node of [...touched, ...retouched.map(([el]) => el)]) {
 		const el = node instanceof Element ? node : node.parentElement;
 		if (!el?.isConnected || used?.contains(el) || within(node)) continue;
-		if (!el.checkVisibility() && !el.parentElement?.checkVisibility()) continue;
+		if (!el.checkVisibility() && !shownBox(el.parentElement)) continue;
 		affected.add(regionOf(el));
 	}
 	const views = watch.views;
