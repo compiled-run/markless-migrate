@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Request } from 'playwright';
 import { closedOnExit } from '../check/close-on-exit.ts';
 import { NETWORK_PROFILES, startThrottle } from '../check/throttle.ts';
-import { CONDITIONS, learnShapes, maxInFlight, median, mayCarryPage, pageOf, shapeOf, targetOf, type Condition, type ConditionResult, type PrefetchFacts, type PrefetchLink, type PrefetchRequest, type Trigger, type TriggerEvidence } from './facts.ts';
+import { CONDITIONS, learnShapes, maxInFlight, median, mayCarryPage, pageOf, shapeOf, targetOf, TRIGGERS, type Condition, type ConditionResult, type PrefetchDecisions, type PrefetchFacts, type PrefetchLink, type PrefetchRequest, type Trigger, type TriggerEvidence } from './facts.ts';
+import { decisionsOf } from './decide.ts';
 import { DESTRUCTIVE } from '../check/destructive.ts';
 import { loadPage } from '../check/infrastructure.ts';
 import { writeRecording } from '../convert/recording-file.ts';
@@ -16,6 +17,8 @@ import { writeRecording } from '../convert/recording-file.ts';
 const VIEWPORT = { width: 1280, height: 800 };
 const QUIET_MS = 800;
 const QUIET_MAX_MS = 10_000;
+/** At most this long, once the network is quiet, for the page and its scrolled boxes to stop scrolling before its links are read. */
+const SCROLLS_STILL_MAX_MS = 5000;
 /** How long after an action its fetches may start and still be its own. */
 const SETTLE_MS = 500;
 /** After the load went quiet, the page is left alone this long before any probe: what it fetches then is a timer's, not a scroll's. */
@@ -227,6 +230,7 @@ async function newContext(browser: Browser, condition: Condition | undefined, he
 			const value = c ? Object.assign(new EventTarget(), c, { onchange: null }) : undefined;
 			Object.defineProperty(Navigator.prototype, 'connection', { get: () => value, configurable: true });
 		}, info[condition] ?? null);
+	await context.addInitScript(trackScrolls);
 	return context;
 }
 
@@ -243,9 +247,59 @@ async function open(browser: Browser, origin: string, route: string, condition: 
 	const log = watch(page, origin);
 	await loadPage(page, new URL(route, origin).href, { timeout: 60_000 });
 	await quiet(page, log, 1500);
+	// Which links are on screen at load is read once nothing is scrolling: a docs page smooth-scrolls its sidebar to its
+	// own entry, which runs without the page's scripts or network and on a busy machine had not ended when the network went
+	// quiet. Read mid-scroll, 3 of 96 recordings of /docs/ai-elements/radix/test-results in scratch run 48953917706 had
+	// the sidebar at 2828 to 2954 px where the others had 3005, so they probed other links and recorded other prefetches
+	// (record-twice, run 48938512625).
+	await scrollsAtRest(page, SCROLLS_STILL_MAX_MS);
 	// A link that ends the session or deletes is never followed, pressed or hovered: the same words the journeys hold back.
 	const links = (await page.evaluate(readLinks)).filter((l) => !DESTRUCTIVE.test(`${l.target} ${l.text}`)).map((l) => ({ target: targetOf(l.target), region: l.region, visibleAtLoad: l.visible }));
 	return { page, log, links, close: () => context.close().catch(() => {}) };
+}
+
+// Keeps, in the page, which boxes are between a scroll and its scrollend (a smooth scroll is moved by the browser, not
+// the page's scripts, and its end is the event the browser sends), and how many scroll events there have been.
+// __mmScrollsQuiet__ answers, three frames on, whether nothing scrolled in them and nothing is between a scroll and its
+// end: a scroll asked for as another ended (in its scrollend handler) moves in the next frame, so it is seen.
+const trackScrolls = () => {
+	const moving = new Set<EventTarget>();
+	let scrolls = 0;
+	addEventListener('scroll', (e) => (scrolls++, e.target && moving.add(e.target)), { capture: true, passive: true });
+	addEventListener('scrollend', (e) => e.target && moving.delete(e.target), { capture: true, passive: true });
+	Object.defineProperty(globalThis, '__mmScrollsQuiet__', {
+		value: () =>
+			new Promise<boolean>((done) => {
+				const at = scrolls;
+				requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done(scrolls === at && moving.size === 0))));
+			}),
+	});
+};
+
+/**
+ * Waits, at most `capMs`, until three frames pass in which nothing scrolled and no scroll the browser began is short of its
+ * scrollend. Read by time instead (two reads 100 ms apart, no scroll in flight), a page that asks for its next scroll as
+ * the last one ends was read between the two on a busy CI runner, one step short (unit tests, run 48987434552).
+ */
+async function scrollsAtRest(page: Page, capMs: number): Promise<void> {
+	const until = Date.now() + capMs;
+	while (Date.now() < until) {
+		const quiet = await page.evaluate(() => (globalThis as { __mmScrollsQuiet__?: () => Promise<boolean> }).__mmScrollsQuiet__?.() ?? true).catch(() => true);
+		if (quiet) return;
+	}
+}
+
+/**
+ * How many of the page's fetches ahead (`navigational`, of `all` the requests) were in flight together, read on the
+ * probes alone: a fetch still open when its probe ended counts to that moment, not forever. Neither the load (the page's
+ * own files) nor what started between probes counts: the second is what the recorder's own moves set off (bringing an
+ * intent probe's link into view), and its peak came out 4 in some recordings and 5 in others of one page whose probes
+ * read 4 in all 96 (scratch runs 48962910614, 48967332024).
+ */
+export function probeConcurrency(navigational: readonly PrefetchRequest[], all: readonly PrefetchRequest[]): number {
+	const phaseEnd = new Map<string, number>();
+	for (const r of all) phaseEnd.set(r.phase, Math.max(phaseEnd.get(r.phase) ?? 0, r.end ?? r.start));
+	return maxInFlight(navigational.filter((r) => r.phase !== 'load' && r.phase !== 'between').map((r) => ({ ...r, end: r.end ?? phaseEnd.get(r.phase) ?? r.start })));
 }
 
 /** Scrolls the link into view without moving the pointer. */
@@ -481,8 +535,18 @@ async function experiment(browser: Browser, origin: string, route: string, full:
 		if (onscreen.size && !loadFired.some((t) => offscreen.has(t))) triggers.visible = evidence(onscreen.size, atLoad, (t) => onscreen.has(t), [], true);
 		triggers.timer = evidence(others.length, (r) => r.phase === 'idle', () => true, [], true);
 		const scrolls = actions.filter((a) => a.trigger === 'viewport');
+		// What the scrolls had brought into view by the end of each one's phase: a page fetches a link that came into view
+		// some time after, which can fall in the next scroll's phase. Read against that phase's own scroll alone, the same
+		// fetch counted for viewport on one recording of /docs/components/base/toast and for scroll on the other (run
+		// 48926109203).
+		const inViewBy = new Map<string, Set<string>>();
+		const sofar = new Set<string>();
+		for (const [name, brought] of broughtIn) {
+			for (const t of brought) sofar.add(t);
+			inViewBy.set(name, new Set(sofar));
+		}
 		if (scrolls.length) {
-			const inView = (r: PrefetchRequest) => broughtIn.get(r.phase)?.has(pageOf(r, shapes, targets)!) === true;
+			const inView = (r: PrefetchRequest) => inViewBy.get(r.phase)?.has(pageOf(r, shapes, targets)!) === true;
 			triggers.scroll = evidence(scrolls.length, (r) => broughtIn.has(r.phase) && !inView(r), () => true, [], true);
 		}
 		for (const trigger of ['viewport', 'hover', 'focus', 'pointerdown'] as const) {
@@ -493,19 +557,15 @@ async function experiment(browser: Browser, origin: string, route: string, full:
 				return first === undefined ? [] : [first];
 			});
 			const wanted = new Map(mine.map((a) => [a.phase, a.target]));
-			// A scroll counts for the links it brought into view, the probed one and its neighbours; a press, hover or focus for its own link.
-			const counts = (t: string, r: PrefetchRequest) => (trigger === 'viewport' ? broughtIn.get(r.phase)?.has(t) === true : [...wanted.values()].includes(t));
+			// A scroll counts for the links it or an earlier scroll brought into view, the probed one and its neighbours; a press, hover or focus for its own link.
+			const counts = (t: string, r: PrefetchRequest) => (trigger === 'viewport' ? inViewBy.get(r.phase)?.has(t) === true : [...wanted.values()].includes(t));
 			triggers[trigger] = evidence(mine.length, (r) => wanted.has(r.phase), (t, r) => counts(t, r), delays, trigger === 'viewport');
 		}
 		const ahead = new Set(navigational);
 		const bytesBeforeClick = beforeClick.filter((r) => ahead.has(r) || r.phase !== 'load').reduce((s, r) => s + (r.bytes ?? 0), 0);
 		const declared = hints.links.some((l) => l.rel.includes('prefetch') || l.rel.includes('prerender')) || hints.speculationRules.length > 0;
 		const unobserved = declared && !Object.values(triggers).some((e) => e && e.fired > 0) ? 'the page declares prefetch hints, but no fetch ahead was seen: the browser may prefetch them without a request the recorder sees' : undefined;
-		// Speculative fetches in flight together: what was still open when its phase ended counts to that moment, not forever.
-		const phaseEnd = new Map<string, number>();
-		for (const r of beforeClick) phaseEnd.set(r.phase, Math.max(phaseEnd.get(r.phase) ?? 0, r.end ?? r.start));
-		const speculative = navigational.filter((r) => r.phase !== 'load').map((r) => ({ ...r, end: r.end ?? phaseEnd.get(r.phase) ?? r.start }));
-		return { shapes, fullLoads, links: links.length, targets: [...new Set(links.map((l) => l.target))].sort(), triggers, concurrency: maxInFlight(speculative), bytesBeforeClick, ...(prefetchedClick ? { prefetchedClick } : {}), ...(revisit ? { revisit } : {}), hints, requests, ...(unobserved ? { unobserved } : {}), ...(pressActivated ? { pressActivated } : {}) };
+		return { shapes, fullLoads, links: links.length, targets: [...new Set(links.map((l) => l.target))].sort(), triggers, concurrency: probeConcurrency(navigational, beforeClick), bytesBeforeClick, ...(prefetchedClick ? { prefetchedClick } : {}), ...(revisit ? { revisit } : {}), hints, requests, ...(unobserved ? { unobserved } : {}), ...(pressActivated ? { pressActivated } : {}) };
 	} finally {
 		await run.close();
 	}
@@ -559,13 +619,13 @@ function fileOf(dir: string, route: string): string {
 }
 
 /**
- * The route's prefetch facts: read back from `dir` (one per version of this recorder) when recorded there from the same
- * old page (`options.page`, its key), else recorded now and kept there.
+ * The route's prefetch facts: what it decides read back from `dir` (one per version of this recorder) when recorded there
+ * from the same old page (`options.page`, its key), else recorded now, everything measured, and what it decides kept there.
  */
-export async function recordPrefetch(browser: Browser, origin: string, route: string, dir: string, options: RecordOptions = {}): Promise<PrefetchFacts> {
+export async function recordPrefetch(browser: Browser, origin: string, route: string, dir: string, options: RecordOptions = {}): Promise<PrefetchFacts | PrefetchDecisions> {
 	const file = fileOf(dir, route);
-	const kept = await readFile(file, 'utf8').then((t) => JSON.parse(t) as PrefetchFacts & { page?: string }, () => undefined);
-	if (kept && kept.route === route && kept.page === options.page && Boolean(kept.conditions) === Boolean(options.full)) {
+	const kept = await readFile(file, 'utf8').then((t) => JSON.parse(t) as PrefetchDecisions & { page?: string }, () => undefined);
+	if (kept && kept.route === route && typeof kept.fires === 'object' && kept.page === options.page && Boolean(kept.conditions) === Boolean(options.full)) {
 		const { page: _, ...facts } = kept;
 		return facts;
 	}
@@ -579,13 +639,32 @@ export async function recordPrefetch(browser: Browser, origin: string, route: st
 			return slow ? underCondition(slow.browser, origin, route, condition, base.shapes, options.headers).finally(() => slow.close()) : { error: 'could not start the throttled browser' };
 		};
 		for (const condition of options.conditions ?? CONDITIONS) conditions[condition] = agreed(await repeatWhileUnsure(once, condition, base.triggers));
-	}	// The load's own scripts and styles are the page's, not fetched ahead: left out of what is kept.
-	const facts: PrefetchFacts = { route, browser: `chromium ${browser.version()}`, ...base, requests: base.requests.filter((r) => r.phase !== 'load' || mayCarryPage(r)), ...(conditions ? { conditions } : {}) };
+	}
+	// The load's own scripts and styles are the page's, not fetched ahead: left out of what is kept.
+	const facts: PrefetchFacts = { route, browser: `chromium ${browser.version()}`, ...base, requests: (base.requests ?? []).filter((r) => r.phase !== 'load' || mayCarryPage(r)), ...(conditions ? { conditions } : {}) };
 	// A condition run that failed is not kept: the next convert tries it again rather than reading the failure back.
 	if (Object.values(conditions ?? {}).some((c) => c?.error)) return facts;
 	await mkdir(dir, { recursive: true });
-	await writeRecording(file, JSON.stringify({ ...facts, ...(options.page ? { page: options.page } : {}) }));
+	await writeRecording(file, JSON.stringify({ ...keptOf(facts), ...(options.page ? { page: options.page } : {}) }));
 	return facts;
+}
+
+/** What is kept of a recording: what it decides (PrefetchDecisions), and no more. */
+export function keptOf(facts: PrefetchFacts): PrefetchDecisions {
+	return decisionsOf(facts);
+}
+
+/**
+ * What a fresh recording measured, in one line for convert's log: for a person to read, never kept nor written into the
+ * converted app, since it differs from one visit to the next.
+ */
+export function measuredLine(facts: PrefetchFacts): string {
+	const told = TRIGGERS.flatMap((t) => {
+		const e = facts.triggers[t];
+		return e ? [`${t} ${e.fired} of ${e.tested}${e.bytes ? `, ${e.bytes} bytes` : ''}${e.targets.length ? ` (${e.targets.slice(0, 4).join(', ')}${e.targets.length > 4 ? ', ...' : ''})` : ''}`] : [];
+	});
+	const disagreed = Object.entries(facts.conditions ?? {}).flatMap(([c, r]) => (r?.disagreed ?? []).map((k) => `${k} on ${c}`));
+	return `prefetch measured on ${facts.route}: ${told.join('; ') || 'no trigger told'}; ${facts.concurrency} in flight at most${disagreed.length ? `; runs disagreed on ${disagreed.join(', ')}` : ''}`;
 }
 
 const CONDITION_KEYS = ['load', 'visible', 'viewport', 'hover'] as const;

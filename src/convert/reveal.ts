@@ -14,7 +14,7 @@ import { instancePropMarks, instanceSpecs, markInstanceProps } from './instance-
 import { marksOf, missingMarks, type Mark, type Marked } from './marks.ts';
 import type { Limit } from './limit.ts';
 import { writeRecording } from './recording-file.ts';
-import { documentWords, newWords } from './reached-words.ts';
+import { documentWords, reachedWords as wordsReached } from './reached-words.ts';
 import { underPaths } from './viewport-copies.ts';
 import { parseFragment } from 'parse5';
 import { attr, walk, type ParentNode } from './dom.ts';
@@ -106,7 +106,7 @@ export interface RevealCapture {
 	readonly lost?: readonly string[];
 	/** Controls shown at one viewport whose layer was recorded only at another, as `key (shown at a, recorded at b)`: never stored, as with lost. */
 	readonly oneViewport?: readonly string[];
-	/** The class and id words the document held after a use that it did not hold before it (documentWords), whether or not the use added content. */
+	/** The class and id words the document held after a use that it did not hold before it (documentWords), whether or not the use added content, less those the settled document holds (reachedWords). */
 	readonly reached?: readonly string[];
 	/** The version of each mark written on what the gestures added (addedMarks): a reveal lacking one that applies to it is taken again. */
 	readonly marks?: Marked;
@@ -447,11 +447,22 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 			else mark.removeAttribute('aria-describedby');
 			layers.set(a.node, layer);
 		}
+		// An empty style attribute holds no declaration: a script that set an inline style and took it off again leaves it, at
+		// whatever moment that ran, so its place among the other attributes differs from one visit to the next (Base UI's
+		// hover card held it before data-instant on one recording of /docs/components/base/hover-card and after it on the
+		// other, run 48926109203). It is left out of what is recorded; every other attribute keeps the page's order.
+		const ordered = (node: Element): string => {
+			const empty = [node, ...node.querySelectorAll('[style=""]')].filter((el) => el.getAttribute('style') === '');
+			if (!empty.length) return node.outerHTML;
+			const copy = node.cloneNode(true) as Element;
+			for (const el of [copy, ...copy.querySelectorAll('[style=""]')]) if (el.getAttribute('style') === '') el.removeAttribute('style');
+			return copy.outerHTML;
+		};
 		return added.map((a) => {
 			const siblings = [...a.parent.children].filter((c) => !added.some((x) => x.node === c));
 			const at = a.next ? siblings.indexOf(a.next) : -1;
 			const layer = layers.get(a.node);
-			return { into: a.parent === document.body ? ('body' as const) : pathOf(a.parent), before: at, html: (copies.get(a.node) ?? a.node).outerHTML, ...(layer ? { layer } : {}) };
+			return { into: a.parent === document.body ? ('body' as const) : pathOf(a.parent), before: at, html: ordered(copies.get(a.node) ?? a.node), ...(layer ? { layer } : {}) };
 		});
 	}, candidate.key);
 }
@@ -569,14 +580,14 @@ async function fresh(browser: Browser, origin: string, route: string, viewport: 
 type Open = { context: BrowserContext; page: Page; baseline: string };
 
 /** Uses one candidate the way captureReveals does, then puts the page back; `clean` is false when it could not, and the page must be loaded again. */
-async function useCandidate(open: Open, candidate: Candidate): Promise<{ added: Revealed[] | string; changed?: ChangedAttribute[]; reached?: string[]; clean: boolean }> {
+async function useCandidate(open: Open, candidate: Candidate, settled?: string): Promise<{ added: Revealed[] | string; changed?: ChangedAttribute[]; reached?: string[]; clean: boolean }> {
 	try {
 		const previous = await selectedSibling(open.page, candidate.path);
 		const before = await documentWords(open.page);
 		const raw = await reveal(open.page, candidate);
 		const added = candidate.extra && typeof raw !== 'string' ? raw.filter((a) => a.into === 'replace' || a.into === 'clipboard' || a.into === 'download') : raw;
 		const changed = typeof raw !== 'string' && !candidate.extra ? await tabChanges(open.page) : [];
-		const reached = typeof raw !== 'string' ? newWords(before, await documentWords(open.page)) : [];
+		const reached = typeof raw !== 'string' ? wordsReached(before, await documentWords(open.page), settled) : [];
 		return { added, ...(changed.length ? { changed } : {}), ...(reached.length ? { reached } : {}), clean: await undo(open.page, previous, open.baseline) };
 	} catch (error) {
 		return { added: `could not use it: ${(error as Error).message.split('\n')[0]}`, clean: false };
@@ -703,7 +714,7 @@ export async function captureReveals(browser: Browser, origin: string, route: st
 				// Found again by its tag, text and place (a load that read it before the client gave it its id), it is still the
 				// control found first: its reveal goes under the key it was found by, which the other viewports and passes know.
 				candidate = { ...candidate, key: rekey ?? first.key };
-				const used = await useCandidate(open, candidate);
+				const used = await useCandidate(open, candidate, settled);
 				if (!used.clean) {
 					open = await reload(open, load);
 					current = await candidates(open.page, extra, controls);
