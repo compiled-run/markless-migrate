@@ -447,17 +447,15 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 			else mark.removeAttribute('aria-describedby');
 			layers.set(a.node, layer);
 		}
-		// Each element's attributes in name order: the order a page's scripts set them in is when each ran, which differs from
-		// one visit to the next (Base UI's hover card set data-instant before its empty style on one recording of
-		// /docs/components/base/hover-card and after it on the other, run 48926109203), and says nothing about the page.
+		// An empty style attribute holds no declaration: a script that set an inline style and took it off again leaves it, at
+		// whatever moment that ran, so its place among the other attributes differs from one visit to the next (Base UI's
+		// hover card held it before data-instant on one recording of /docs/components/base/hover-card and after it on the
+		// other, run 48926109203). It is left out of what is recorded; every other attribute keeps the page's order.
 		const ordered = (node: Element): string => {
+			const empty = [node, ...node.querySelectorAll('[style=""]')].filter((el) => el.getAttribute('style') === '');
+			if (!empty.length) return node.outerHTML;
 			const copy = node.cloneNode(true) as Element;
-			for (const el of [copy, ...copy.querySelectorAll('*')]) {
-				const attrs = [...el.attributes].map((at) => [at.name, at.value] as const);
-				if (attrs.every(([name], i) => i === 0 || attrs[i - 1]![0] <= name)) continue;
-				for (const [name] of attrs) el.removeAttribute(name);
-				for (const [name, value] of attrs.sort(([x], [y]) => (x < y ? -1 : 1))) el.setAttribute(name, value);
-			}
+			for (const el of [copy, ...copy.querySelectorAll('[style=""]')]) if (el.getAttribute('style') === '') el.removeAttribute('style');
 			return copy.outerHTML;
 		};
 		return added.map((a) => {

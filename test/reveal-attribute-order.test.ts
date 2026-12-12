@@ -1,6 +1,6 @@
-// What a use reveals is recorded with each element's attributes in name order: the order a page's scripts set them in is
-// when each ran, which differs from one visit to the next (Base UI's hover card: data-instant and an empty style, one
-// before the other on one recording and after it on the other, pipeline run 48926109203).
+// What a use reveals is recorded without an empty style attribute: a script that set an inline style and took it off
+// again leaves it at whatever moment that ran, so its place among the attributes differs from one visit to the next
+// (Base UI's hover card: before data-instant on one recording and after it on the other, pipeline run 48926109203).
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
@@ -44,13 +44,13 @@ after(async () => {
 	server.close();
 });
 
-test('two visits whose scripts set a revealed element\'s attributes in different orders record the same markup, each element\'s attributes in name order', async () => {
+test('two visits whose scripts leave an empty style at different moments record the same markup, without it, the other attributes in the page\'s order', async () => {
 	const dir = await mkdtemp(join(tmpdir(), 'reveal-attribute-order-'));
 	try {
 		const html = async (route: string) => (await captureReveals(browser, origin, route, join(dir, route.slice(1)), [VIEWPORTS[0]!])).reveals.flatMap((r) => r.added.map((a) => a.html));
 		const early = await html('/early');
 		const late = await html('/late');
-		assert.deepEqual(early, ['<div class="card" data-instant="focus" role="dialog" style=""><p class="text" data-side="left">Card</p></div>']);
+		assert.deepEqual(early, ['<div role="dialog" class="card" data-instant="focus"><p data-side="left" class="text">Card</p></div>']);
 		assert.deepEqual(late, early);
 	} finally {
 		await rm(dir, { recursive: true, force: true });
