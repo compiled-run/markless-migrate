@@ -9,32 +9,34 @@ export const WORDS_SETTLE_MS = 3000;
 
 /**
  * Every class and id word the document's elements hold (`<html>` and `<body>` included; a template's content is not the
- * document's), once they stopped changing: two reads an animation frame apart (two
- * frames, so a frame's changes have painted) that hold the same words, or after WORDS_SETTLE_MS. A script's animation
- * (recharts' bars) changes classes frame by frame, and read at once the words depended on how far a machine had got:
- * two recordings of one route reached 670 words and 669, `recharts-rectangle` in one where the other held `size-5`
- * (scratch run 48678995032).
+ * document's), once they stopped changing: two reads two animation frames apart (so a frame's changes have painted) that
+ * hold the same words, or after WORDS_SETTLE_MS. A script's animation (recharts' bars) changes classes frame by frame,
+ * and read at once the words depended on how far a machine had got: two recordings of one route reached 670 words and
+ * 669, `recharts-rectangle` in one where the other held `size-5` (scratch run 48678995032). The reads and the wait run in
+ * the page, one call, so only the settled words come back (`performance.now` runs in real time on a frozen page).
  */
-export async function documentWords(page: Page): Promise<string[]> {
-	const read = () =>
-		page.evaluate(() => {
+export function documentWords(page: Page): Promise<string[]> {
+	return page.evaluate(async (settleMs) => {
+		const read = () => {
 			const words = new Set<string>();
 			for (const el of document.querySelectorAll('[class], [id]')) {
 				for (const c of (el.getAttribute('class') ?? '').split(/\s+/)) if (c) words.add(c);
 				if (el.id) words.add(el.id);
 			}
-			return [...words];
-		});
-	const frames = () => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
-	let last = await read();
-	const until = Date.now() + WORDS_SETTLE_MS;
-	while (Date.now() < until) {
-		await frames();
-		const now = await read();
-		if (now.length === last.length && [...now].sort().join(' ') === [...last].sort().join(' ')) return now;
-		last = now;
-	}
-	return last;
+			return words;
+		};
+		const same = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((w) => b.has(w));
+		const frames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+		let last = read();
+		const until = performance.now() + settleMs;
+		while (performance.now() < until) {
+			await frames();
+			const now = read();
+			if (same(now, last)) return [...now];
+			last = now;
+		}
+		return [...last];
+	}, WORDS_SETTLE_MS);
 }
 
 /** The words of `now` that `before` did not hold, sorted. */
