@@ -2508,7 +2508,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 	if (sitePlatform.disagree.length) log(`platform: the routes' platforms fall into other classes on ${sitePlatform.disagree.join(', ')}: their text is written as the machine convert ran on saw it`);
 	if (sitePlatform.text) {
 		platformWriting.enterWith(sitePlatform.text);
-		log(`platform: ${sitePlatform.text.exact.length} texts and ${sitePlatform.text.words.length} words written by the visitor's platform on ${platformTexts.size} routes (words: ${sitePlatform.text.words.map((w) => w.join('/')).join(', ') || 'none'}), chosen before the first paint`);
+		log(`platform: ${sitePlatform.text.exact.length} texts and ${sitePlatform.text.words.length} words (and ${sitePlatform.text.around.length} texts and words beside others) written by the visitor's platform on ${platformTexts.size} routes (words: ${sitePlatform.text.words.map((w) => w.join('/')).join(', ') || 'none'}), chosen before the first paint`);
 	}
 	const platformScript = sitePlatform.text ? platformHead(sitePlatform.text).script : undefined;
 	for (const ref of captures) {
