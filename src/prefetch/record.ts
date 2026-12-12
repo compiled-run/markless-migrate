@@ -18,8 +18,6 @@ const QUIET_MS = 800;
 const QUIET_MAX_MS = 10_000;
 /** At most this long, once the network is quiet, for the page and its scrolled boxes to stop scrolling before its links are read. */
 const SCROLLS_STILL_MAX_MS = 5000;
-/** At most this many times the network is waited on to go quiet again after the page scrolled while it did. */
-const LOAD_ROUNDS = 3;
 /** How long after an action its fetches may start and still be its own. */
 const SETTLE_MS = 500;
 /** After the load went quiet, the page is left alone this long before any probe: what it fetches then is a timer's, not a scroll's. */
@@ -247,21 +245,8 @@ async function open(browser: Browser, origin: string, route: string, condition: 
 	const page = await context.newPage();
 	const log = watch(page, origin);
 	await loadPage(page, new URL(route, origin).href, { timeout: 60_000 });
-	// The load ends once the network is quiet and nothing is scrolling: a docs page smooth-scrolls its sidebar to its own
-	// entry, which runs without the page's scripts or network and on a busy machine had not ended when the network went
-	// quiet. Read mid-scroll, 3 of 96 recordings of /docs/ai-elements/radix/test-results in scratch run 48953917706 had
-	// the sidebar at 2828 to 2954 px where the others had 3005, so they probed other links and recorded other prefetches
-	// (record-twice, run 48938512625). What a scroll brings into view the page may fetch once it has ended, so a page that
-	// scrolled while the network went quiet is waited on again: read at once, the links a late scroll brought in were
-	// fetched in the probes after it and in 26 of 96 recordings of the same page counted toward their concurrency, in the
-	// others not (scratch run 48962910614).
-	for (let at = await page.evaluate(scrollOffsets).catch(() => undefined), round = 0; round < LOAD_ROUNDS; round++) {
-		await quiet(page, log, 1500);
-		await scrollsAtRest(page, SCROLLS_STILL_MAX_MS);
-		const now = await page.evaluate(scrollOffsets).catch(() => undefined);
-		if (now?.at === at?.at) break;
-		at = now;
-	}
+	await quiet(page, log, 1500);
+	await scrollsAtRest(page, SCROLLS_STILL_MAX_MS);
 	// A link that ends the session or deletes is never followed, pressed or hovered: the same words the journeys hold back.
 	const links = (await page.evaluate(readLinks)).filter((l) => !DESTRUCTIVE.test(`${l.target} ${l.text}`)).map((l) => ({ target: targetOf(l.target), region: l.region, visibleAtLoad: l.visible }));
 	if (process.env.SCRATCH_DEBUG) {
@@ -572,9 +557,12 @@ async function experiment(browser: Browser, origin: string, route: string, full:
 		// Speculative fetches in flight together: what was still open when its phase ended counts to that moment, not forever.
 		const phaseEnd = new Map<string, number>();
 		for (const r of beforeClick) phaseEnd.set(r.phase, Math.max(phaseEnd.get(r.phase) ?? 0, r.end ?? r.start));
-		const speculative = navigational.filter((r) => r.phase !== 'load').map((r) => ({ ...r, end: r.end ?? phaseEnd.get(r.phase) ?? r.start }));
+		const speculative = navigational.filter((r) => r.phase !== 'load' && r.phase !== 'between').map((r) => ({ ...r, end: r.end ?? phaseEnd.get(r.phase) ?? r.start }));
 		if (process.env.SCRATCH_DEBUG) {
 			const phases = [...new Set(speculative.map((r) => r.phase))];
+			const btw = navigational.filter((r) => r.phase === 'between').map((r) => ({ ...r, end: r.end ?? phaseEnd.get(r.phase) ?? r.start }));
+			console.error(`SCRATCH between ${route} max=${maxInFlight(btw)} ${btw.map((r) => `${Math.round(r.start)}-${Math.round(r.end)}:${r.path.slice(0, 60)}`).join(' ')}`);
+			console.error(`SCRATCH phases ${route} ${[...new Set(beforeClick.map((r) => r.phase))].map((p) => { const rs = beforeClick.filter((r) => r.phase === p); return `${p}@${Math.round(Math.min(...rs.map((r) => r.start)))}`; }).join(' | ')}`);
 			console.error(`SCRATCH conc ${route} total=${maxInFlight(speculative)} ${phases.map((p) => `[${p}]=${maxInFlight(speculative.filter((r) => r.phase === p))}/${speculative.filter((r) => r.phase === p).length}`).join(' ')} loadNav=${navigational.filter((r) => r.phase === 'load').map((r) => Math.round(r.start)).join(',')}`);
 		}
 		return { shapes, fullLoads, links: links.length, targets: [...new Set(links.map((l) => l.target))].sort(), triggers, concurrency: maxInFlight(speculative), bytesBeforeClick, ...(prefetchedClick ? { prefetchedClick } : {}), ...(revisit ? { revisit } : {}), hints, requests, ...(unobserved ? { unobserved } : {}), ...(pressActivated ? { pressActivated } : {}) };
