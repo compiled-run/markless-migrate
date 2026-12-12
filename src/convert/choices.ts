@@ -216,6 +216,7 @@ function requestsOf(page: Page): { readonly open: Set<Request>; readonly started
 }
 
 /** What loads a page's next address: the document, and the data and code a client router fetches before it moves there. */
+const dbgPrio = new WeakMap<Page, Map<string, string>>();
 const LOADS_NEXT = new Set(['document', 'fetch', 'xhr', 'script']);
 
 /** How long a choice may take to reach where it goes, a client router's fetches and redirects included. */
@@ -262,7 +263,7 @@ async function afterChoosing(page: Page, requests: ReturnType<typeof requestsOf>
 		await sleep(50);
 	}
 	const now = Date.now();
-	const open = [...requests.open].filter((r) => !earlier.has(r) && LOADS_NEXT.has(r.resourceType())).map((r) => `${r.resourceType()} ${r.url()} open ${now - (requests.started.get(r) ?? now)} ms`);
+	const open = [...requests.open].filter((r) => !earlier.has(r) && LOADS_NEXT.has(r.resourceType())).map((r) => `${r.resourceType()} ${r.url()} open ${now - (requests.started.get(r) ?? now)} ms prio=${dbgPrio.get(page)?.get(r.url()) ?? '?'}`);
 	return `at ${page.url()}${Date.now() - since < 300 ? `, moved ${now - since} ms ago` : ''}; ${open.length ? `still open: ${open.join(', ')}` : `a request ended ${now - requests.ended} ms ago`}`;
 }
 
@@ -361,6 +362,13 @@ export async function captureChoices(browser: Browser, origin: string, route: st
 				}).catch(() => {});
 				const dbgT0 = Date.now();
 				const dbgReqs: string[] = [];
+				if (process.env.SCRATCH_DEBUG && !dbgPrio.has(page)) {
+					const m = new Map<string, string>();
+					dbgPrio.set(page, m);
+					const cdp = await page.context().newCDPSession(page);
+					cdp.on('Network.requestWillBeSent', (e: { request: { url: string; initialPriority: string } }) => m.set(e.request.url, e.request.initialPriority));
+					await cdp.send('Network.enable');
+				}
 				const dbgOnReq = (r: Request) => dbgReqs.push(`${Date.now() - dbgT0}ms ${r.resourceType()} ${r.url().slice(0, 90)}`);
 				if (process.env.SCRATCH_DEBUG) page.on('request', dbgOnReq);
 				const dbgNav = (f: unknown) => dbgReqs.push(`${Date.now() - dbgT0}ms framenavigated ${page.url()}`);
@@ -389,6 +397,8 @@ export async function captureChoices(browser: Browser, origin: string, route: st
 				if (process.env.SCRATCH_DEBUG) {
 					const dbg = await page.evaluate(() => (window as unknown as { __dbgClick?: string[] }).__dbgClick).catch(() => undefined);
 					console.error(`SCRATCH choice ${key} ms=${Date.now() - dbgT0} before=${before} after=${after} went=${went} copied=${copied} events=${JSON.stringify(dbg)} moved=${moved}`);
+					const pm = dbgPrio.get(page);
+					console.error(`SCRATCH prio ${key} reqs=${JSON.stringify(dbgReqs.map((x) => { const u = x.split(' ')[2] ?? ''; const full = [...(pm?.keys() ?? [])].find((k) => k.startsWith(u)); return `${x} prio=${full ? pm?.get(full) : '?'}`; }))}`);
 					if (!moved && copied === undefined && key.includes(' ')) {
 						await sleep(5000);
 						const late = await page.evaluate(() => (window as unknown as { __mmWent?: string[] }).__mmWent).catch(() => undefined);

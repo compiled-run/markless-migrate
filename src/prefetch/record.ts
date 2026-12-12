@@ -16,6 +16,8 @@ import { writeRecording } from '../convert/recording-file.ts';
 const VIEWPORT = { width: 1280, height: 800 };
 const QUIET_MS = 800;
 const QUIET_MAX_MS = 10_000;
+/** At most this long, once the network is quiet, for the page and its scrolled boxes to stop scrolling before its links are read. */
+const SCROLLS_STILL_MAX_MS = 5000;
 /** How long after an action its fetches may start and still be its own. */
 const SETTLE_MS = 500;
 /** After the load went quiet, the page is left alone this long before any probe: what it fetches then is a timer's, not a scroll's. */
@@ -227,6 +229,7 @@ async function newContext(browser: Browser, condition: Condition | undefined, he
 			const value = c ? Object.assign(new EventTarget(), c, { onchange: null }) : undefined;
 			Object.defineProperty(Navigator.prototype, 'connection', { get: () => value, configurable: true });
 		}, info[condition] ?? null);
+	await context.addInitScript(trackScrolls);
 	return context;
 }
 
@@ -243,6 +246,12 @@ async function open(browser: Browser, origin: string, route: string, condition: 
 	const log = watch(page, origin);
 	await loadPage(page, new URL(route, origin).href, { timeout: 60_000 });
 	await quiet(page, log, 1500);
+	// Which links are on screen at load is read once nothing is scrolling: a docs page smooth-scrolls its sidebar to its
+	// own entry, which runs without the page's scripts or network and on a busy machine had not ended when the network went
+	// quiet. Read mid-scroll, 3 of 96 recordings of /docs/ai-elements/radix/test-results in scratch run 48953917706 had
+	// the sidebar at 2828 to 2954 px where the others had 3005, so they probed other links and recorded other prefetches
+	// (record-twice, run 48938512625).
+	await scrollsAtRest(page, SCROLLS_STILL_MAX_MS);
 	// A link that ends the session or deletes is never followed, pressed or hovered: the same words the journeys hold back.
 	const links = (await page.evaluate(readLinks)).filter((l) => !DESTRUCTIVE.test(`${l.target} ${l.text}`)).map((l) => ({ target: targetOf(l.target), region: l.region, visibleAtLoad: l.visible }));
 	if (process.env.SCRATCH_DEBUG) {
@@ -251,6 +260,37 @@ async function open(browser: Browser, origin: string, route: string, condition: 
 		console.error(`SCRATCH scroll ${route} vis=${links.filter((l) => l.visibleAtLoad).length} at ${t}ms: ${await scrolls()}`);
 	}
 	return { page, log, links, close: () => context.close().catch(() => {}) };
+}
+
+// Keeps, in the page, which boxes are between a scroll and its scrollend: a smooth scroll is moved by the browser, not
+// the page's scripts, and its end is the event the browser sends.
+const trackScrolls = () => {
+	const moving = new Set<EventTarget>();
+	addEventListener('scroll', (e) => e.target && moving.add(e.target), { capture: true, passive: true });
+	addEventListener('scrollend', (e) => e.target && moving.delete(e.target), { capture: true, passive: true });
+	Object.defineProperty(globalThis, '__mmScrolling__', { value: () => moving.size });
+};
+
+// Where the page and each box scrolled away from its start stand (run in the page).
+const scrollOffsets = () => {
+	const out: number[] = [scrollX, scrollY];
+	for (const el of document.querySelectorAll('*')) if (el.scrollTop || el.scrollLeft) out.push(el.scrollTop, el.scrollLeft);
+	return { moving: (globalThis as { __mmScrolling__?: () => number }).__mmScrolling__?.() ?? 0, at: out.join(' ') };
+};
+
+/**
+ * Waits, at most `capMs`, until every scroll the browser began has sent its scrollend and no offset moved between two
+ * reads: the second covers a scroll asked for whose first frame has not run yet.
+ */
+async function scrollsAtRest(page: Page, capMs: number): Promise<void> {
+	const until = Date.now() + capMs;
+	let last = await page.evaluate(scrollOffsets).catch(() => undefined);
+	while (Date.now() < until) {
+		await sleep(100);
+		const now = await page.evaluate(scrollOffsets).catch(() => undefined);
+		if (!now || (now.moving === 0 && now.at === last?.at)) return;
+		last = now;
+	}
 }
 
 /** Scrolls the link into view without moving the pointer. */
