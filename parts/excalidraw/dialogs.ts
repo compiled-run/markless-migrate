@@ -788,9 +788,11 @@ export function followMainMenuEscape(ed: Editor): void {
 	document.addEventListener('keydown', (event) => {
 		if (event.key !== 'Escape') return;
 		const open = [...ed.container.querySelectorAll<HTMLElement>('[data-testid="main-menu-trigger"][aria-expanded="true"]')];
-		// With the focus in the menu itself the dropdown part's own Escape does this; here it is elsewhere (a picker the menu opened).
+		// With nothing open from inside it, the dropdown part's own Escape closes it; with a picker it opened, wherever the focus is (in
+		// the picker or back in the menu), the menu goes with the picker.
+		const inner = open.flatMap((trigger) => [...(document.getElementById(trigger.getAttribute('aria-controls') ?? '')?.querySelectorAll('[data-mm-key][aria-expanded="true"]') ?? [])]);
 		const inMenu = open.some((trigger) => trigger.contains(document.activeElement) || document.getElementById(trigger.getAttribute('aria-controls') ?? '')?.contains(document.activeElement));
-		if (!open.length || inMenu) return;
+		if (!open.length || (inMenu && !inner.length)) return;
 		event.preventDefault();
 		event.stopImmediatePropagation();
 		for (const trigger of open) {
