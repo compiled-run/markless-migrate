@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 import { expectedStatus } from '../src/check/expected-status.ts';
-import { agreed, recordPrefetch } from '../src/prefetch/record.ts';
+import { agreed, keptOf, recordPrefetch } from '../src/prefetch/record.ts';
 
 // Each site is a prefix with its own way of fetching pages ahead, written as plain scripts so no framework is named.
 const ROUTER = `
@@ -94,7 +94,8 @@ test('a site that fetches each link as it scrolls into view: viewport fires and 
 	assert.equal(kept.bytesBeforeClick, undefined);
 	assert.equal(kept.concurrency, facts.concurrency);
 	const again = await recordPrefetch(browser, origin, '/viewport/p5', join(dir, 'viewport'), { full: true, conditions: [] });
-	assert.deepEqual(again.triggers, facts.triggers, 'read back, not recorded again');
+	// Read back, a trigger holds no time measured on the visit (delayMs): what is kept (keptOf).
+	assert.deepEqual(again.triggers, keptOf(facts).triggers, 'read back, not recorded again');
 	assert.equal(again.requests, undefined);
 });
 
