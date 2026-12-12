@@ -323,7 +323,9 @@ async function experiment(browser: Browser, origin: string, route: string, full:
 		// brought into view count for it; a link fetched in the same moment that stayed off screen is the scroll's.
 		const onScreen = async () => new Set((await page.evaluate(visibleTargets).catch((): string[] => [])).map(targetOf));
 		const broughtIn = new Map<string, Set<string>>();
-		for (const link of sample(others.filter((l) => !l.visibleAtLoad && !asks(l.target)), probes.viewport, salt + 'v')) {
+		const dbgPicked = sample(others.filter((l) => !l.visibleAtLoad && !asks(l.target)), probes.viewport, salt + 'v');
+		if (process.env.SCRATCH_DEBUG) console.error(`SCRATCH prefetch ${route} visibleAtLoad=${JSON.stringify(others.filter((l) => l.visibleAtLoad).map((l) => l.target).sort())} askedBeforeViewport=${JSON.stringify([...new Set(others.map((l) => l.target))].filter((t) => asks(t)).sort())} picked=${JSON.stringify(dbgPicked.map((l) => l.target))}`);
+		for (const link of dbgPicked) {
 			const name = `viewport ${link.target}`;
 			const before = await onScreen();
 			let at = 0;
@@ -335,6 +337,7 @@ async function experiment(browser: Browser, origin: string, route: string, full:
 			if (!revealed) continue;
 			const after = await onScreen();
 			broughtIn.set(name, new Set([...after].filter((t) => !before.has(t))));
+			if (process.env.SCRATCH_DEBUG) console.error(`SCRATCH prefetch ${route} ${name} broughtIn=${JSON.stringify([...broughtIn.get(name)!].sort())} fetchedInPhase=${JSON.stringify([...new Set([...log.requests.values()].filter((r) => r.phase === name).map((r) => r.path))].sort())}`);
 			actions.push({ phase: name, target: link.target, trigger: 'viewport', at });
 		}
 

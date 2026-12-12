@@ -1,0 +1,39 @@
+# SCRATCH, not for main: the choices recorder on / and the prefetch recorder on test-results, three at once from nothing, 6 jobs each.
+name: scratch record twice pairs
+on:
+  push:
+    branches: [scratch/record-twice-pairs]
+env:
+  SITE: shadcn-ui
+jobs:
+  pair:
+    name: ${{ matrix.mode }} ${{ matrix.pair }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [choices, prefetch]
+        pair: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: oven-sh/setup-bun@v2
+      - uses: ./.github/actions/old-site
+        with:
+          site: shadcn-ui
+          step: restore
+          id: cdfdad623a718e30e8277b058c47184c6aaece52124eae31dfea1116d87b75d4
+          token: ${{ github.token }}
+      - run: bash deploy/shadcn-ui/ci-serve.sh old
+      - run: |
+          route=/; [ "${{ matrix.mode }}" = prefetch ] && route=/docs/ai-elements/radix/test-results
+          SCRATCH_DEBUG=1 node scripts/scratch-twice/run.ts ${{ matrix.mode }} http://localhost:4000 "$route" 2> debug.txt | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -c "" debug.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-${{ matrix.mode }}-${{ matrix.pair }}
+          path: debug.txt
