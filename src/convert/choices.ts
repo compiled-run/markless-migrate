@@ -229,14 +229,13 @@ export const CHOICE_SETTLE_MS = 15_000;
  * 48678995032). Returns undefined once at rest, or, when it is still moving or loading after CHOICE_SETTLE_MS, what was:
  * the address it stood at and each request still open, with its kind and how long it had been open.
  */
-async function afterChoosing(page: Page, before: string, requests: ReturnType<typeof requestsOf>, earlier: ReadonlySet<Request>): Promise<string | undefined> {
+async function afterChoosing(page: Page, requests: ReturnType<typeof requestsOf>, earlier: ReadonlySet<Request>): Promise<string | undefined> {
 	await settle(page, 500);
 	const deadline = Date.now() + CHOICE_SETTLE_MS;
 	const busy = () => [...requests.open].some((r) => !earlier.has(r) && LOADS_NEXT.has(r.resourceType())) || Date.now() - requests.ended < 150;
-	// An option that has not moved the page and left nothing loading is at rest already: most of a palette's options on a
-	// page that does not answer them, or a menu's. Waiting 300 ms more for each (as #1021 did) cost the convert budget's
-	// fixture, a palette of 1500 options, 14 percent more CPU (116 s against 102, merge queue runs 48805911688, 48805614476).
-	if (page.url() === before && !busy()) return undefined;
+	// Every option waits the 300 ms, one that has not moved yet too: settle returns once the page is still, which a client
+	// router's navigation can be for a while before it changes the address. Read at once when the address had not moved,
+	// two recordings of one palette made from nothing differed: an option's /docs/changelog missing in one (run 48911506289).
 	let url = page.url();
 	let since = Date.now();
 	while (Date.now() < deadline) {
@@ -350,7 +349,7 @@ export async function captureChoices(browser: Browser, origin: string, route: st
 				const early = scrollers ? await page.waitForTimeout(40).then(() => page.evaluate(scrollTops)) : [];
 				// An option still on its way after CHOICE_SETTLE_MS fails the recording, which is then not kept: a choice recorded
 				// before it arrived would name no address, or one it only passed through.
-				const unrested = await afterChoosing(page, before, requests, earlier);
+				const unrested = await afterChoosing(page, requests, earlier);
 				if (unrested) throw new Error(`choosing ${key} on ${route}: still moving or loading after ${CHOICE_SETTLE_MS / 1000} s (${unrested})`);
 				const scrolled = scrollers ? await page.evaluate(scrolledTo, { tops, early }) : undefined;
 				const { copied, went } = await page.evaluate(() => {

@@ -585,10 +585,25 @@ export async function recordPrefetch(browser: Browser, origin: string, route: st
 	// A condition run that failed is not kept: the next convert tries it again rather than reading the failure back.
 	if (Object.values(conditions ?? {}).some((c) => c?.error)) return facts;
 	await mkdir(dir, { recursive: true });
-	// Kept without the raw requests and the bytes before the first click (PrefetchFacts): what convert reads, and no more.
-	const { requests: _requests, bytesBeforeClick: _bytes, ...stored } = facts;
-	await writeRecording(file, JSON.stringify({ ...stored, ...(options.page ? { page: options.page } : {}) }));
+	await writeRecording(file, JSON.stringify({ ...keptOf(facts), ...(options.page ? { page: options.page } : {}) }));
 	return facts;
+}
+
+/**
+ * What is kept of a recording: what convert reads, and no more. The raw requests, the bytes before the first click and the
+ * times measured on this visit (each trigger's `delayMs`, the revisit's `afterMs`) are left out (PrefetchFacts): they
+ * differ from one visit to the next, so two recordings of an unchanged page would differ.
+ */
+export function keptOf(facts: PrefetchFacts): PrefetchFacts {
+	const { requests: _requests, bytesBeforeClick: _bytes, triggers, revisit, ...rest } = facts;
+	const kept: Partial<Record<Trigger, TriggerEvidence>> = {};
+	for (const [trigger, evidence] of Object.entries(triggers) as [Trigger, TriggerEvidence][]) {
+		const { delayMs: _delay, ...timeless } = evidence;
+		kept[trigger] = timeless;
+	}
+	if (!revisit) return { ...rest, triggers: kept };
+	const { afterMs: _after, ...revisitKept } = revisit;
+	return { ...rest, triggers: kept, revisit: revisitKept };
 }
 
 const CONDITION_KEYS = ['load', 'visible', 'viewport', 'hover'] as const;

@@ -118,7 +118,7 @@ test('a site with plain links loads each page as a document and fetches nothing 
 		assert.equal(e.bytes, 0, `${trigger}: the page's own document is not fetched ahead`);
 	}
 	assert.equal(facts.revisit?.refetched, true);
-	assert.ok(facts.revisit!.afterMs < 8000, `the revisit waited on requests of an unloaded document: ${facts.revisit!.afterMs} ms`);
+	assert.ok(facts.revisit!.afterMs! < 8000, `the revisit waited on requests of an unloaded document: ${facts.revisit!.afterMs} ms`);
 });
 
 test('a site that prefetches only on a fast connection: the conditions say on which networks it still does', async () => {

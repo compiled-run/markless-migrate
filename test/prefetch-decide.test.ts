@@ -7,6 +7,7 @@ import { PREFETCH_MODULE } from '../src/convert/prefetch-config.ts';
 import { prefetchOptions } from '../src/convert/prefetch-options.ts';
 import { prefetchRecorder, storedFacts } from '../src/prefetch/convert.ts';
 import { decidePrefetch, declaredTriggers, MAX_CONCURRENCY } from '../src/prefetch/decide.ts';
+import { keptOf } from '../src/prefetch/record.ts';
 import type { ConditionResult, PrefetchFacts, Trigger, TriggerEvidence } from '../src/prefetch/facts.ts';
 
 // The prefetch kind's record version (src/convert/record-key.ts), as convert hands it to the recorder.
@@ -172,4 +173,18 @@ test('a stored prefetch.json another recorder version wrote, or of another shape
 	assert.deepEqual(storedFacts({ version: 'older', routes: { '/a': { ...facts, page: 'pa' } } }, version, pages), {});
 	assert.deepEqual(storedFacts({ routes: { '/a': { ...facts, page: 'pa' } } }, version, pages), {});
 	assert.deepEqual(storedFacts({ version, routes: { '/a': { route: '/b', page: 'pa' } } }, version, pages), {});
+});
+
+test('two recordings of one page that differ only in times measured on the visit are kept the same, and decide the same as fresh', () => {
+	const visit = (delayMs: number, afterMs: number): PrefetchFacts => page('/a', { load: e(100, 4), viewport: { ...e(4, 60), delayMs }, hover: { ...e(3, 3), delayMs: delayMs * 2 } }, { revisit: { target: '/b', by: 'link', refetched: false, fromCache: false, afterMs } });
+	const first = visit(466, 2600);
+	const second = visit(100, 3100);
+	assert.notDeepEqual(first, second);
+	assert.equal(JSON.stringify(keptOf(first)), JSON.stringify(keptOf(second)));
+	const kept = keptOf(first);
+	assert.equal(kept.triggers.viewport!.delayMs, undefined);
+	assert.equal(kept.revisit!.afterMs, undefined);
+	assert.equal(kept.requests, undefined);
+	assert.equal(kept.bytesBeforeClick, undefined);
+	assert.deepEqual(decidePrefetch([kept, page('/b', { load: e(100, 6) })]), decidePrefetch([first, page('/b', { load: e(100, 6) })]));
 });
