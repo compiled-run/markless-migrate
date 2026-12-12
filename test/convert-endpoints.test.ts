@@ -227,7 +227,7 @@ test("the generated config keeps one of each Nitro handler and server asset dire
 	const config = viteConfig([]);
 	const source = /const nitroOnce: \(options: Record<string, unknown>\) => void = ([\s\S]+?);\n\nexport default/.exec(config)?.[1];
 	assert.ok(source, config);
-	assert.match(config, /modules: \[\{ name: 'markless-migrate:once', setup: \(nitro: \{ options: Record<string, unknown> \}\) => nitroOnce\(nitro\.options\) \}\]/);
+	assert.match(config, /modules: \[\{ name: 'markless-migrate:once', setup: \(nitro: \{ options: Record<string, unknown> \}\) => nitroOnce\(nitro\.options\) \}, \{ name: 'markless-migrate:head-assets', setup: headAssets \}\]/);
 	const once = new Function(`return ${source}`)() as (options: Record<string, unknown>) => void;
 	const handler = { middleware: true, handler: '/app/server/routing.ts' };
 	const assets = { baseName: 'built', dir: '/app/server/built' };
