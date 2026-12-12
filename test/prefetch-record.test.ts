@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 import { expectedStatus } from '../src/check/expected-status.ts';
-import { agreed, recordPrefetch } from '../src/prefetch/record.ts';
+import { agreed, keptOf, recordPrefetch } from '../src/prefetch/record.ts';
 
 // Each site is a prefix with its own way of fetching pages ahead, written as plain scripts so no framework is named.
 const ROUTER = `
@@ -85,7 +85,18 @@ test('a site that fetches each link as it scrolls into view: viewport fires and 
 	assert.equal(facts.triggers.load?.fired, 0);
 	assert.ok(facts.triggers.visible && facts.triggers.visible.fired > 0);
 	assert.ok(facts.concurrency >= 2);
-	assert.ok(facts.bytesBeforeClick > 0);
+	assert.ok((facts.bytesBeforeClick ?? 0) > 0);
+	// What is kept in the store is what convert reads: not the raw requests nor the bytes before the click, whose times and
+	// sizes differ between visits. Read back, the recording holds the same concurrency.
+	const files = await readdir(join(dir, 'viewport'));
+	const kept = JSON.parse(await readFile(join(dir, 'viewport', files[0]!), 'utf8')) as Record<string, unknown>;
+	assert.equal(kept.requests, undefined);
+	assert.equal(kept.bytesBeforeClick, undefined);
+	assert.equal(kept.concurrency, facts.concurrency);
+	const again = await recordPrefetch(browser, origin, '/viewport/p5', join(dir, 'viewport'), { full: true, conditions: [] });
+	// Read back, a trigger holds no time measured on the visit (delayMs): what is kept (keptOf).
+	assert.deepEqual(again.triggers, keptOf(facts).triggers, 'read back, not recorded again');
+	assert.equal(again.requests, undefined);
 });
 
 test('a site that fetches every link at load: load fires for links off screen too', async () => {
@@ -108,7 +119,7 @@ test('a site with plain links loads each page as a document and fetches nothing 
 		assert.equal(e.bytes, 0, `${trigger}: the page's own document is not fetched ahead`);
 	}
 	assert.equal(facts.revisit?.refetched, true);
-	assert.ok(facts.revisit!.afterMs < 8000, `the revisit waited on requests of an unloaded document: ${facts.revisit!.afterMs} ms`);
+	assert.ok(facts.revisit!.afterMs! < 8000, `the revisit waited on requests of an unloaded document: ${facts.revisit!.afterMs} ms`);
 });
 
 test('a site that prefetches only on a fast connection: the conditions say on which networks it still does', async () => {
@@ -148,7 +159,7 @@ test('a press probe never activates anything: the drag a held press starts on a 
 	const facts = await recordPrefetch(browser, origin, '/clicky/p5', join(dir, 'clicky'), { full: true, conditions: [] });
 	assert.equal(facts.pressActivated, undefined);
 	assert.ok(facts.triggers.pointerdown && facts.triggers.pointerdown.fired > 0, JSON.stringify(facts.triggers));
-	assert.ok(!facts.requests.some((r) => r.path === '/clicky/p29' && r.type === 'document'), 'the page navigated on a press released off the link');
+	assert.ok(!(facts.requests ?? []).some((r) => r.path === '/clicky/p29' && r.type === 'document'), 'the page navigated on a press released off the link');
 });
 
 test('prefetch hints Chromium follows are seen as fetched at load, and nothing is left unobserved', async () => {
@@ -156,8 +167,8 @@ test('prefetch hints Chromium follows are seen as fetched at load, and nothing i
 	assert.equal(facts.hints.links.length, 1);
 	assert.equal(facts.hints.speculationRules.length, 1);
 	assert.deepEqual(facts.triggers.load?.targets.length ?? 0, 0, 'the hinted pages are on screen at load: they count as visible');
-	assert.ok(facts.requests.some((r) => r.path === '/hints/p2' && r.purpose?.includes('prefetch')), JSON.stringify(facts.requests.map((r) => r.path)));
-	assert.ok(facts.requests.some((r) => r.path === '/hints/p3' && r.purpose?.includes('prefetch')));
+	assert.ok((facts.requests ?? []).some((r) => r.path === '/hints/p2' && r.purpose?.includes('prefetch')), JSON.stringify((facts.requests ?? []).map((r) => r.path)));
+	assert.ok((facts.requests ?? []).some((r) => r.path === '/hints/p3' && r.purpose?.includes('prefetch')));
 	assert.equal(facts.unobserved, undefined);
 });
 

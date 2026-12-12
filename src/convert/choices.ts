@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Browser, Page, Request } from 'playwright';
 import { openPage } from '../check/browser.ts';
 import { captureEnv } from './capture-env.ts';
@@ -177,11 +178,36 @@ async function reopenOn(page: Page, origin: string, route: string, path: readonl
 	return openOn(page, origin, route, path);
 }
 
-/** The requests a page has open, and when the last one ended. */
-function requestsOf(page: Page): { readonly open: Set<Request>; ended: number } {
-	const seen = { open: new Set<Request>(), ended: 0 };
-	page.on('request', (r) => seen.open.add(r));
+/**
+ * The requests a page has open, and when the last one ended. A request the page's document had open when a new document
+ * replaced it (a link's data fetched ahead, a client router's code, then a full load) gets no end from the browser: it is
+ * dropped once the new document has loaded, so it is not waited for. Measured (PR #1023's pipeline runs 48866322826 and
+ * 48877891808): choosing an option that loads a new document left the old one's fetches and scripts open for the whole
+ * 15 s, and the recording failed.
+ */
+function requestsOf(page: Page): { readonly open: Set<Request>; readonly started: Map<Request, number>; ended: number; count: number } {
+	const seen = { open: new Set<Request>(), started: new Map<Request, number>(), ended: 0, count: 0 };
+	// Requests are numbered in the order they start; `replaced` is the number the next request would have had when the main
+	// frame's next document answered: everything started before it belongs to a document that answer replaces.
+	const order = new Map<Request, number>();
+	let next = 0;
+	let replaced = 0;
+	page.on('request', (r) => {
+		seen.count++;
+		seen.open.add(r);
+		seen.started.set(r, Date.now());
+		order.set(r, next++);
+	});
+	page.on('response', (response) => {
+		const r = response.request();
+		if (r.isNavigationRequest() && r.frame() === page.mainFrame() && (response.status() < 300 || response.status() >= 400)) replaced = next;
+	});
+	page.on('domcontentloaded', () => {
+		for (const r of seen.open) if ((order.get(r) ?? next) < replaced && !r.isNavigationRequest()) end(r);
+	});
 	const end = (r: Request) => {
+		seen.started.delete(r);
+		order.delete(r);
 		if (seen.open.delete(r)) seen.ended = Date.now();
 	};
 	page.on('requestfinished', end);
@@ -195,18 +221,25 @@ const LOADS_NEXT = new Set(['document', 'fetch', 'xhr', 'script']);
 /** How long a choice may take to reach where it goes, a client router's fetches and redirects included. */
 export const CHOICE_SETTLE_MS = 15_000;
 
+/** At most this long for a choice that looks at rest to show it is still in the page as well. */
+const STILL_CAP_MS = 2000;
+
 /**
  * What choosing an option started is read once it has come to rest: the address has not changed for 300 ms and nothing
  * it started loading (the document, a client router's data and code) is still open. So an option is read at its final
  * address, after a router's redirect, however long the old site took to answer. Read after a fixed 5 s instead, two
  * recordings of one palette differed: an option's address missing in one (its router still fetching), and one option at
  * /docs/typeset in one and at /docs/components/aria/typography, where that redirects, in the other (scratch run
- * 48678995032). Returns false when it is still moving or loading after CHOICE_SETTLE_MS.
+ * 48678995032). Returns undefined once at rest, or, when it is still moving or loading after CHOICE_SETTLE_MS, what was:
+ * the address it stood at and each request still open, with its kind and how long it had been open.
  */
-async function afterChoosing(page: Page, requests: ReturnType<typeof requestsOf>, earlier: ReadonlySet<Request>): Promise<boolean> {
+async function afterChoosing(page: Page, requests: ReturnType<typeof requestsOf>, earlier: ReadonlySet<Request>): Promise<string | undefined> {
 	await settle(page, 500);
 	const deadline = Date.now() + CHOICE_SETTLE_MS;
 	const busy = () => [...requests.open].some((r) => !earlier.has(r) && LOADS_NEXT.has(r.resourceType())) || Date.now() - requests.ended < 150;
+	// Every option waits the 300 ms, one that has not moved yet too: settle returns once the page is still, which a client
+	// router's navigation can be for a while before it changes the address. Read at once when the address had not moved,
+	// two recordings of one palette made from nothing differed: an option's /docs/changelog missing in one (run 48911506289).
 	let url = page.url();
 	let since = Date.now();
 	while (Date.now() < deadline) {
@@ -214,10 +247,23 @@ async function afterChoosing(page: Page, requests: ReturnType<typeof requestsOf>
 			url = page.url();
 			since = Date.now();
 		}
-		if (!busy() && Date.now() - since >= 300) return true;
-		await page.waitForTimeout(50);
+		if (!busy() && Date.now() - since >= 300) {
+			// At rest by its requests and address, the page may still be working toward the move: a router that has its data
+			// works it into the next page before it asks for that page's code, and on a busy machine that took past 300 ms with
+			// nothing loading. Two recordings of / from nothing differed so: Components Calendar's address missing in one
+			// (record-twice, run 48938512625), seven such misses in scratch run 48945837087. Read once the page itself is still
+			// too (no scheduled work, timer or frame pending, the document unchanged) and nothing more started meanwhile.
+			const count = requests.count;
+			await settle(page, STILL_CAP_MS);
+			if (requests.count === count && page.url() === url && !busy()) return undefined;
+			continue;
+		}
+		// The address and the requests are read from events this process already has: no call to the browser is needed to wait.
+		await sleep(50);
 	}
-	return false;
+	const now = Date.now();
+	const open = [...requests.open].filter((r) => !earlier.has(r) && LOADS_NEXT.has(r.resourceType())).map((r) => `${r.resourceType()} ${r.url()} open ${now - (requests.started.get(r) ?? now)} ms`);
+	return `at ${page.url()}${Date.now() - since < 300 ? `, moved ${now - since} ms ago` : ''}; ${open.length ? `still open: ${open.join(', ')}` : `a request ended ${now - requests.ended} ms ago`}`;
 }
 
 // Base UI's Select.Root renders its hidden input right after its trigger; Select.Value shows the chosen item's label.
@@ -317,7 +363,8 @@ export async function captureChoices(browser: Browser, origin: string, route: st
 				const early = scrollers ? await page.waitForTimeout(40).then(() => page.evaluate(scrollTops)) : [];
 				// An option still on its way after CHOICE_SETTLE_MS fails the recording, which is then not kept: a choice recorded
 				// before it arrived would name no address, or one it only passed through.
-				if (!(await afterChoosing(page, requests, earlier))) throw new Error(`choosing ${key} on ${route}: still moving or loading after ${CHOICE_SETTLE_MS / 1000} s`);
+				const unrested = await afterChoosing(page, requests, earlier);
+				if (unrested) throw new Error(`choosing ${key} on ${route}: still moving or loading after ${CHOICE_SETTLE_MS / 1000} s (${unrested})`);
 				const scrolled = scrollers ? await page.evaluate(scrolledTo, { tops, early }) : undefined;
 				const { copied, went } = await page.evaluate(() => {
 					const w = window as unknown as { __mmCopied?: string[]; __mmWent?: string[] };

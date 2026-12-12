@@ -6,7 +6,7 @@ import { openPage } from '../check/browser.ts';
 import { captureEnv } from './capture-env.ts';
 import { finishAnimations } from '../check/capture.ts';
 import { loadPage } from '../check/infrastructure.ts';
-import { documentWords, newWords } from './reached-words.ts';
+import { documentWords, reachedWords } from './reached-words.ts';
 import { LATE_MARKS_MS, type InsideAt } from './reveal.ts';
 import { VIEWPORTS, type Viewport } from '../check/types.ts';
 import { attr, elementChildren, setAttr, walk, type Element as Tree } from './dom.ts';
@@ -82,7 +82,7 @@ export interface ToggleCapture {
 	readonly skipped: readonly string[];
 	/** Controls the page visibly switched that using twice did not put back: the capture is incomplete, so it is never stored. */
 	readonly unrecorded?: readonly string[];
-	/** The class and id words the document held after a use that it did not hold at load (documentWords). */
+	/** The class and id words the document held after a use that it did not hold at load (documentWords), less those the settled document holds (reachedWords). */
 	readonly reached?: readonly string[];
 }
 
@@ -323,6 +323,22 @@ export async function dependentsOf(page: Page, controls: readonly number[], base
 	);
 }
 
+/**
+ * The dependents' markup once it stopped changing: two reads an animation frame apart (two frames, so a frame's changes
+ * have painted) alike, or after 3 s. A script's animation (recharts' bars growing to the chosen data) read at once was
+ * caught part way, a bar 55 px high on one visit and 56.9835 on the next (scratch run 48678995032).
+ */
+async function settledMarkup(page: Page, found: Parameters<typeof dependentMarkup>[1]): Promise<DependentState[]> {
+	let last = JSON.stringify(await dependentMarkup(page, found));
+	for (const until = Date.now() + 3000; Date.now() < until; ) {
+		await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+		const now = JSON.stringify(await dependentMarkup(page, found));
+		if (now === last) break;
+		last = now;
+	}
+	return JSON.parse(last) as DependentState[];
+}
+
 /** The dependents' markup as the page shows them now, with which children each holder holds (none for one taken by its attributes alone); `atLoad`: as `keepLoaded` kept them. */
 export async function dependentMarkup(page: Page, found: readonly { readonly index: number; readonly loaded?: readonly string[]; readonly attrs?: boolean }[], atLoad = false): Promise<DependentState[]> {
 	return page.evaluate(({ found, atLoad }) => {
@@ -526,7 +542,7 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 			const opened = new Map<number, ToggleState>();
 			if (found.length) {
 				const states = found.map(() => ({}) as Record<string, DependentState>);
-				const record = async (state: string) => (await dependentMarkup(page, found)).forEach((m, k) => (states[k]![state] = m));
+				const record = async (state: string) => (await settledMarkup(page, found)).forEach((m, k) => (states[k]![state] = m));
 				for (let i = 0; i < members.length; i++) {
 					await useSeen(page, members[i]!.id);
 					// Choosing the chosen one of a group that clears clears it: once more chooses it.
@@ -535,7 +551,7 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 					if (clears) continue;
 					// Its tap may also have opened something the choice does not hold (a tool's popover): tapped again, it goes.
 					const tapped = await stateOf(page, members[i]!.id);
-					const withOpen = await dependentMarkup(page, found);
+					const withOpen = await settledMarkup(page, found);
 					if (!(await closes(members[i]!.id))) continue;
 					await record(String(i));
 					const kept = await stateOf(page, members[i]!.id);
@@ -646,9 +662,9 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 			const found = await dependentsOf(page, [c.id], base, [used], await snapshot(page));
 			let dependents: Dependent[] | undefined;
 			if (found.length) {
-				const now = await dependentMarkup(page, found);
+				const now = await settledMarkup(page, found);
 				await useSeen(page, c.id);
-				const other = await dependentMarkup(page, found);
+				const other = await settledMarkup(page, found);
 				await useSeen(page, c.id);
 				dependents = found.map((d, k) => ({ sig: d.sig, nth: d.nth, states: { [first.on ? 'on' : 'off']: now[k]!, [first.on ? 'off' : 'on']: other[k]! }, ...(d.loaded ? { loaded: d.loaded } : {}) }));
 			}
@@ -722,7 +738,7 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 	} finally {
 		await context.close().catch(() => {});
 	}
-	const reached = newWords(atLoad, seen);
+	const reached = reachedWords(atLoad, seen, settled);
 	if (unrecorded.length) return { route, groups, skipped, unrecorded, ...(reached.length ? { reached } : {}) };
 	const capture: ToggleCapture = { route, groups, skipped, ...(reached.length ? { reached } : {}) };
 	await mkdir(dir, { recursive: true });

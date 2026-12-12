@@ -481,8 +481,18 @@ async function experiment(browser: Browser, origin: string, route: string, full:
 		if (onscreen.size && !loadFired.some((t) => offscreen.has(t))) triggers.visible = evidence(onscreen.size, atLoad, (t) => onscreen.has(t), [], true);
 		triggers.timer = evidence(others.length, (r) => r.phase === 'idle', () => true, [], true);
 		const scrolls = actions.filter((a) => a.trigger === 'viewport');
+		// What the scrolls had brought into view by the end of each one's phase: a page fetches a link that came into view
+		// some time after, which can fall in the next scroll's phase. Read against that phase's own scroll alone, the same
+		// fetch counted for viewport on one recording of /docs/components/base/toast and for scroll on the other (run
+		// 48926109203).
+		const inViewBy = new Map<string, Set<string>>();
+		const sofar = new Set<string>();
+		for (const [name, brought] of broughtIn) {
+			for (const t of brought) sofar.add(t);
+			inViewBy.set(name, new Set(sofar));
+		}
 		if (scrolls.length) {
-			const inView = (r: PrefetchRequest) => broughtIn.get(r.phase)?.has(pageOf(r, shapes, targets)!) === true;
+			const inView = (r: PrefetchRequest) => inViewBy.get(r.phase)?.has(pageOf(r, shapes, targets)!) === true;
 			triggers.scroll = evidence(scrolls.length, (r) => broughtIn.has(r.phase) && !inView(r), () => true, [], true);
 		}
 		for (const trigger of ['viewport', 'hover', 'focus', 'pointerdown'] as const) {
@@ -493,8 +503,8 @@ async function experiment(browser: Browser, origin: string, route: string, full:
 				return first === undefined ? [] : [first];
 			});
 			const wanted = new Map(mine.map((a) => [a.phase, a.target]));
-			// A scroll counts for the links it brought into view, the probed one and its neighbours; a press, hover or focus for its own link.
-			const counts = (t: string, r: PrefetchRequest) => (trigger === 'viewport' ? broughtIn.get(r.phase)?.has(t) === true : [...wanted.values()].includes(t));
+			// A scroll counts for the links it or an earlier scroll brought into view, the probed one and its neighbours; a press, hover or focus for its own link.
+			const counts = (t: string, r: PrefetchRequest) => (trigger === 'viewport' ? inViewBy.get(r.phase)?.has(t) === true : [...wanted.values()].includes(t));
 			triggers[trigger] = evidence(mine.length, (r) => wanted.has(r.phase), (t, r) => counts(t, r), delays, trigger === 'viewport');
 		}
 		const ahead = new Set(navigational);
@@ -579,13 +589,31 @@ export async function recordPrefetch(browser: Browser, origin: string, route: st
 			return slow ? underCondition(slow.browser, origin, route, condition, base.shapes, options.headers).finally(() => slow.close()) : { error: 'could not start the throttled browser' };
 		};
 		for (const condition of options.conditions ?? CONDITIONS) conditions[condition] = agreed(await repeatWhileUnsure(once, condition, base.triggers));
-	}	// The load's own scripts and styles are the page's, not fetched ahead: left out of what is kept.
-	const facts: PrefetchFacts = { route, browser: `chromium ${browser.version()}`, ...base, requests: base.requests.filter((r) => r.phase !== 'load' || mayCarryPage(r)), ...(conditions ? { conditions } : {}) };
+	}
+	// The load's own scripts and styles are the page's, not fetched ahead: left out of what is kept.
+	const facts: PrefetchFacts = { route, browser: `chromium ${browser.version()}`, ...base, requests: (base.requests ?? []).filter((r) => r.phase !== 'load' || mayCarryPage(r)), ...(conditions ? { conditions } : {}) };
 	// A condition run that failed is not kept: the next convert tries it again rather than reading the failure back.
 	if (Object.values(conditions ?? {}).some((c) => c?.error)) return facts;
 	await mkdir(dir, { recursive: true });
-	await writeRecording(file, JSON.stringify({ ...facts, ...(options.page ? { page: options.page } : {}) }));
+	await writeRecording(file, JSON.stringify({ ...keptOf(facts), ...(options.page ? { page: options.page } : {}) }));
 	return facts;
+}
+
+/**
+ * What is kept of a recording: what convert reads, and no more. The raw requests, the bytes before the first click and the
+ * times measured on this visit (each trigger's `delayMs`, the revisit's `afterMs`) are left out (PrefetchFacts): they
+ * differ from one visit to the next, so two recordings of an unchanged page would differ.
+ */
+export function keptOf(facts: PrefetchFacts): PrefetchFacts {
+	const { requests: _requests, bytesBeforeClick: _bytes, triggers, revisit, ...rest } = facts;
+	const kept: Partial<Record<Trigger, TriggerEvidence>> = {};
+	for (const [trigger, evidence] of Object.entries(triggers) as [Trigger, TriggerEvidence][]) {
+		const { delayMs: _delay, ...timeless } = evidence;
+		kept[trigger] = timeless;
+	}
+	if (!revisit) return { ...rest, triggers: kept };
+	const { afterMs: _after, ...revisitKept } = revisit;
+	return { ...rest, triggers: kept, revisit: revisitKept };
 }
 
 const CONDITION_KEYS = ['load', 'visible', 'viewport', 'hover'] as const;

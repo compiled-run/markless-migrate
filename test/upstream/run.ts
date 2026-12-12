@@ -277,7 +277,11 @@ async function report(old: Map<string, Outcome>, port: Map<string, Outcome>): Pr
 	const failing = admitted.filter((o) => !passed(port.get(o.id)));
 	const unexpected = failing.filter((o) => !listed[o.id]);
 	const fixed = admitted.filter((o) => listed[o.id] && !listed[o.id]!.racy && passed(port.get(o.id)));
-	const stale = Object.keys(listed).filter((id) => !admitted.some((o) => o.id === id));
+	// Stale: listed, but the suite no longer has the test or it passed on the library in no run (take it off the list). One
+	// that passed on the library in some runs and not in others (WebKit's newPage timing out in a beforeEach, run
+	// 48893251939) is not admitted this time, which says nothing about the port or the list: it is named, not failed.
+	const stale = Object.keys(listed).filter((id) => !admitted.some((o) => o.id === id) && !old.get(id)?.runs.includes('passed'));
+	const unsure = Object.keys(listed).filter((id) => !admitted.some((o) => o.id === id) && old.get(id)?.runs.includes('passed'));
 	const today = new Date().toISOString().slice(0, 10);
 	const expired = Object.entries(listed).filter(([, e]) => e.expires && e.expires <= today).map(([id]) => id);
 	const result = {
@@ -291,6 +295,7 @@ async function report(old: Map<string, Outcome>, port: Map<string, Outcome>): Pr
 		unexpected: unexpected.map((o) => o.id),
 		fixed: fixed.map((o) => o.id),
 		stale,
+		unsure,
 		expired,
 		seconds: timings,
 	};
@@ -304,6 +309,7 @@ async function report(old: Map<string, Outcome>, port: Map<string, Outcome>): Pr
 		...failing.map((o) => `- ${listed[o.id] ? `known (${listed[o.id]!.class})` : '**new**'}: ${o.title}${port.get(o.id)?.error ? `\n  \`${port.get(o.id)!.error!.split('\n')[0]!.slice(0, 200)}\`` : ''}`),
 		...fixed.map((o) => `- **passes now, take it off known.json**: ${o.title}`),
 		...stale.map((id) => `- **listed in known.json but not admitted**: ${id}`),
+		...unsure.map((id) => `- listed in known.json, not admitted this run (passed on the library in ${old.get(id)!.runs.filter((r) => r === 'passed').length} of ${old.get(id)!.runs.length} runs): ${id}`),
 		...expired.map((id) => `- **known.json entry expired ${listed[id]!.expires} (owner ${listed[id]!.owner}): fix it or review and renew it**: ${id}`),
 		'',
 	];
