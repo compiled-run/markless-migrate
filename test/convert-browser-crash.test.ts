@@ -13,9 +13,8 @@ import { convert } from '../src/convert/index.ts';
 
 const page = (title: string) => `<!doctype html><html lang="en"><head><title>${title}</title></head><body><main><h1>${title}</h1></main></body></html>`;
 const ROUTES = ['/a', '/once', '/b', '/always', '/c', '/d'];
-// A page whose markup a recorder cannot read (neither its markup nor a copy of it): its capture throws an error of its own,
-// the browser alive.
-const BROKEN = `<!doctype html><html lang="en"><head><title>Broken</title><script>Object.defineProperty(document.documentElement, 'outerHTML', { get() { throw new TypeError('no markup here'); } }); document.documentElement.cloneNode = () => { throw new TypeError('no markup here'); };</script></head><body><main><h1>Broken</h1></main></body></html>`;
+// A page whose markup a recorder cannot read: its capture throws an error of its own, the browser alive.
+const BROKEN = `<!doctype html><html lang="en"><head><title>Broken</title><script>Object.defineProperty(document.documentElement, 'outerHTML', { get() { throw new TypeError('no markup here'); } });</script></head><body><main><h1>Broken</h1></main></body></html>`;
 const ISOLATED = ['/e', '/broken', '/f', '/g', '/h'];
 
 /** Kills every Chromium this test process launched, as a crash or the kernel would. */

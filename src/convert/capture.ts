@@ -210,22 +210,26 @@ function watchMotionQuery(): void {
  * Stylesheets keep their order (it decides the cascade), and so does everything else.
  */
 export function canonicalDocument(): string {
-	const root = document.documentElement.cloneNode(true) as HTMLElement;
-	const head = root.querySelector('head');
-	if (head) {
-		const loads = (el: Element) => (el.localName === 'script' && el.hasAttribute('src')) || (el.localName === 'link' && ['preload', 'modulepreload', 'prefetch', 'preconnect', 'dns-prefetch'].some((rel) => (el as HTMLLinkElement).relList.contains(rel)));
-		const address = (el: Element) => `${el.localName} ${el.getAttribute('src') ?? el.getAttribute('href') ?? ''} ${el.getAttribute('rel') ?? ''} ${el.getAttribute('as') ?? ''}`;
-		const kids = [...head.children];
-		const slots = kids.map((el, i) => (loads(el) ? i : -1)).filter((i) => i >= 0);
-		const sorted = slots.map((i) => kids[i]!).sort((a, b) => (address(a) < address(b) ? -1 : address(a) > address(b) ? 1 : 0));
-		const marks = slots.map((i) => {
-			const mark = document.createComment('');
-			kids[i]!.replaceWith(mark);
-			return mark;
-		});
-		marks.forEach((mark, k) => mark.replaceWith(sorted[k]!));
-	}
-	return `<!DOCTYPE html>${root.outerHTML}`;
+	const html = document.documentElement.outerHTML;
+	const head = document.head;
+	if (!head) return `<!DOCTYPE html>${html}`;
+	// Only the head is copied and put in order; the rest of the markup is the document's own, as serialized.
+	const own = head.outerHTML;
+	const copy = head.cloneNode(true) as HTMLHeadElement;
+	const loads = (el: Element) => (el.localName === 'script' && el.hasAttribute('src')) || (el.localName === 'link' && ['preload', 'modulepreload', 'prefetch', 'preconnect', 'dns-prefetch'].some((rel) => (el as HTMLLinkElement).relList.contains(rel)));
+	const address = (el: Element) => `${el.localName} ${el.getAttribute('src') ?? el.getAttribute('href') ?? ''} ${el.getAttribute('rel') ?? ''} ${el.getAttribute('as') ?? ''}`;
+	const kids = [...copy.children];
+	const slots = kids.map((el, i) => (loads(el) ? i : -1)).filter((i) => i >= 0);
+	const sorted = slots.map((i) => kids[i]!).sort((a, b) => (address(a) < address(b) ? -1 : address(a) > address(b) ? 1 : 0));
+	const marks = slots.map((i) => {
+		const mark = document.createComment('');
+		kids[i]!.replaceWith(mark);
+		return mark;
+	});
+	marks.forEach((mark, k) => mark.replaceWith(sorted[k]!));
+	// The head is the first thing inside <html> as serialized, so its markup's first place in the document's is its own.
+	const at = html.indexOf(own);
+	return `<!DOCTYPE html>${at < 0 ? html : html.slice(0, at) + copy.outerHTML + html.slice(at + own.length)}`;
 }
 
 // The same settled document for a visitor who asks for reduced motion: kept beside the capture, so what differs for them is on record without the port being written from it.
