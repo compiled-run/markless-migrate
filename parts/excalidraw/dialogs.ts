@@ -2,6 +2,7 @@
 // Modal and Dialog's own behaviour: Escape or a press on the backdrop closes, focus moves in on open and goes back on close.
 import { closeLayer, layerOf } from '../layer.ts';
 import { loadScene, saveToDisk } from './files.ts';
+import { closePopover } from './properties.ts';
 import { runAction, type Action } from './menus.ts';
 import { paletteKey, startPalette } from './palette.ts';
 import { startSearch, stopSearch } from './search.ts';
@@ -768,6 +769,30 @@ function closeMainMenu(ed: Editor): void {
 		trigger.setAttribute('data-state', 'closed');
 		closeLayer(layer, true);
 	}
+}
+
+/**
+ * DropdownMenuContent's document keydown, in the capture phase while the menu is open: Escape closes the main menu wherever the
+ * focus is (onClickOutside, openMenu cleared), before anything else sees the key. A popover opened from inside it (the canvas
+ * background's colour picker) unmounts with it.
+ */
+export function followMainMenuEscape(ed: Editor): void {
+	document.addEventListener('keydown', (event) => {
+		if (event.key !== 'Escape') return;
+		const open = [...ed.container.querySelectorAll<HTMLElement>('[data-testid="main-menu-trigger"][aria-expanded="true"]')];
+		// With the focus in the menu itself the dropdown part's own Escape does this; here it is elsewhere (a picker the menu opened).
+		const inMenu = open.some((trigger) => trigger.contains(document.activeElement) || document.getElementById(trigger.getAttribute('aria-controls') ?? '')?.contains(document.activeElement));
+		if (!open.length || inMenu) return;
+		event.preventDefault();
+		event.stopImmediatePropagation();
+		for (const trigger of open) {
+			const content = document.getElementById(trigger.getAttribute('aria-controls') ?? '');
+			for (const inner of content?.querySelectorAll('[data-mm-key][aria-expanded="true"]') ?? []) closePopover(ed, inner);
+		}
+		setState(ed, { openMenu: null });
+		closeMainMenu(ed);
+		ed.repaint();
+	}, { capture: true });
 }
 
 /** A reload's restored appState.openMenu (clearAppStateForLocalStorage keeps it for the browser): the main menu shows open as it was left. */
