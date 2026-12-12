@@ -220,7 +220,8 @@ const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$
 
 /** The accessible name in an aria snapshot's first line; YAML single-quotes the whole line when the name holds `: ` or starts with `{`. */
 export function snapshotName(line: string): string {
-	const quoted = /^- '(.*)'(:?)$/.exec(line);
+	// YAML single-quotes a key holding a colon; the control's own text, when it differs from its name, follows the key's colon.
+	const quoted = /^- '((?:[^']|'')*)'(?::.*)?$/.exec(line);
 	const entry = quoted ? quoted[1]!.replace(/''/g, "'") : line.replace(/^- /, '');
 	return /^[\w-]+ "((?:[^"\\]|\\.)*)"/.exec(entry)?.[1]?.replace(/\\(.)/g, '$1') ?? '';
 }
