@@ -481,8 +481,18 @@ async function experiment(browser: Browser, origin: string, route: string, full:
 		if (onscreen.size && !loadFired.some((t) => offscreen.has(t))) triggers.visible = evidence(onscreen.size, atLoad, (t) => onscreen.has(t), [], true);
 		triggers.timer = evidence(others.length, (r) => r.phase === 'idle', () => true, [], true);
 		const scrolls = actions.filter((a) => a.trigger === 'viewport');
+		// What the scrolls had brought into view by the end of each one's phase: a page fetches a link that came into view
+		// some time after, which can fall in the next scroll's phase. Read against that phase's own scroll alone, the same
+		// fetch counted for viewport on one recording of /docs/components/base/toast and for scroll on the other (run
+		// 48926109203).
+		const inViewBy = new Map<string, Set<string>>();
+		const sofar = new Set<string>();
+		for (const [name, brought] of broughtIn) {
+			for (const t of brought) sofar.add(t);
+			inViewBy.set(name, new Set(sofar));
+		}
 		if (scrolls.length) {
-			const inView = (r: PrefetchRequest) => broughtIn.get(r.phase)?.has(pageOf(r, shapes, targets)!) === true;
+			const inView = (r: PrefetchRequest) => inViewBy.get(r.phase)?.has(pageOf(r, shapes, targets)!) === true;
 			triggers.scroll = evidence(scrolls.length, (r) => broughtIn.has(r.phase) && !inView(r), () => true, [], true);
 		}
 		for (const trigger of ['viewport', 'hover', 'focus', 'pointerdown'] as const) {
@@ -493,8 +503,8 @@ async function experiment(browser: Browser, origin: string, route: string, full:
 				return first === undefined ? [] : [first];
 			});
 			const wanted = new Map(mine.map((a) => [a.phase, a.target]));
-			// A scroll counts for the links it brought into view, the probed one and its neighbours; a press, hover or focus for its own link.
-			const counts = (t: string, r: PrefetchRequest) => (trigger === 'viewport' ? broughtIn.get(r.phase)?.has(t) === true : [...wanted.values()].includes(t));
+			// A scroll counts for the links it or an earlier scroll brought into view, the probed one and its neighbours; a press, hover or focus for its own link.
+			const counts = (t: string, r: PrefetchRequest) => (trigger === 'viewport' ? inViewBy.get(r.phase)?.has(t) === true : [...wanted.values()].includes(t));
 			triggers[trigger] = evidence(mine.length, (r) => wanted.has(r.phase), (t, r) => counts(t, r), delays, trigger === 'viewport');
 		}
 		const ahead = new Set(navigational);
