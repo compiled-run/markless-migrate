@@ -1,0 +1,99 @@
+{
+	"source": "http://127.0.0.1:4560/",
+	"languages": [
+		"id-ID",
+		"de-DE"
+	],
+	"states": [
+		"start",
+		"main menu",
+		"preferences",
+		"rectangle tool",
+		"text tool",
+		"arrow selected",
+		"three shapes selected",
+		"help",
+		"palette",
+		"export image",
+		"save to",
+		"reset the canvas",
+		"find on canvas",
+		"zoom menu",
+		"more tools",
+		"collab session"
+	],
+	"regions": {
+		"page": {
+			"keys": {
+				"Selection": "toolBar.selection",
+				"Rectangle": "toolBar.rectangle",
+				"Diamond": "toolBar.diamond",
+				"Solid": "labels.strokeStyle_solid",
+				"Curved arrow": "labels.arrowtype_round",
+				"Close": "buttons.close",
+				"Wireframe to code": "toolBar.magicframe"
+			},
+			"untranslated": [
+				"Hand-drawn",
+				"Code"
+			],
+			"fixedAtLoad": []
+		},
+		"Modal Dialog HelpDialog": {
+			"keys": {
+				"Selection": "toolBar.selection",
+				"Rectangle": "toolBar.rectangle",
+				"Diamond": "toolBar.diamond",
+				"Curved arrow": "helpDialog.curvedArrow",
+				"Zoom to fit all elements": "helpDialog.zoomToFit"
+			},
+			"untranslated": [
+				"Left",
+				"Right"
+			],
+			"fixedAtLoad": []
+		},
+		"Modal Dialog command-palette-dialog": {
+			"keys": {
+				"Close": "commandPalette.shortcuts.close",
+				"Dark mode": "buttons.darkMode",
+				"Zoom to fit all elements": "helpDialog.zoomToFit",
+				"Selection": "toolBar.selection",
+				"Rectangle": "toolBar.rectangle",
+				"Diamond": "toolBar.diamond"
+			},
+			"untranslated": [
+				"Export",
+				"Editor",
+				"Delete",
+				"Tools",
+				"Sign up"
+			],
+			"fixedAtLoad": [
+				"Live collaboration...",
+				"Share",
+				"Export to Excalidraw+",
+				"Follow us",
+				"Discord chat"
+			]
+		},
+		"Modal Dialog": {
+			"keys": {
+				"Dark mode": "imageExportDialog.label.darkMode",
+				"Copy to clipboard": "imageExportDialog.button.copyPngToClipboard",
+				"Export the scene data to a file from which you can import later.": "exportDialog.disk_details",
+				"Save the scene to your Excalidraw+ workspace.": "exportDialog.excalidrawplus_description"
+			},
+			"untranslated": [
+				"Your name",
+				"Link"
+			],
+			"fixedAtLoad": []
+		},
+		"Modal Dialog confirm-dialog": {
+			"keys": {},
+			"untranslated": [],
+			"fixedAtLoad": []
+		}
+	}
+}

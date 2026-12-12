@@ -1,0 +1,230 @@
+[
+	{
+		"name": "command-palette-results",
+		"routes": "^/$",
+		"after": "command-palette-open",
+		"container": ".command-palette-dialog .commands",
+		"group": {
+			"element": ".command-category",
+			"heading": ".command-category-title"
+		},
+		"row": ".command-item",
+		"fields": {
+			"class": {
+				"attr": "class"
+			},
+			"title": {
+				"attr": "title"
+			},
+			"label": {
+				"text": ".name > span:last-child"
+			},
+			"icon": {
+				"markup": ".name > .icon",
+				"by": "label"
+			},
+			"shortcut": {
+				"markup": ".shortcut",
+				"by": "label"
+			}
+		}
+	},
+	{
+		"name": "find-on-canvas-results",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Text",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 500,
+					"y": 400
+				},
+				"to": {
+					"x": 500,
+					"y": 400
+				}
+			},
+			{
+				"action": "type",
+				"target": {
+					"role": "textbox",
+					"name": "",
+					"nth": 0
+				},
+				"value": "Hello world",
+				"delayMs": 0
+			},
+			{
+				"action": "press",
+				"key": "Escape",
+				"target": {
+					"role": "textbox",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Text",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 500,
+					"y": 550
+				},
+				"to": {
+					"x": 500,
+					"y": 550
+				}
+			},
+			{
+				"action": "type",
+				"target": {
+					"role": "textbox",
+					"name": "",
+					"nth": 0
+				},
+				"value": "Say hello",
+				"delayMs": 0
+			},
+			{
+				"action": "press",
+				"key": "Escape",
+				"target": {
+					"role": "textbox",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Find on canvas",
+					"nth": 0
+				}
+			},
+			{
+				"action": "fill",
+				"target": {
+					"role": "textbox",
+					"name": "Find text on canvas...",
+					"nth": 0
+				},
+				"value": "hel"
+			},
+			{
+				"action": "hover",
+				"target": {
+					"role": "textbox",
+					"name": "Find text on canvas...",
+					"nth": 0
+				},
+				"at": 0.2
+			},
+			{
+				"action": "hover",
+				"target": {
+					"role": "textbox",
+					"name": "Find text on canvas...",
+					"nth": 0
+				},
+				"at": 0.5
+			},
+			{
+				"action": "hover",
+				"target": {
+					"role": "textbox",
+					"name": "Find text on canvas...",
+					"nth": 0
+				},
+				"at": 0.8
+			}
+		],
+		"container": ".layer-ui__search > div:last-child",
+		"group": {
+			"element": ".layer-ui__search-result-container",
+			"heading": ".layer-ui__search-result-title > div:last-child"
+		},
+		"row": ".layer-ui__result-item",
+		"fields": {
+			"class": {
+				"attr": "class"
+			},
+			"preview": {
+				"text": ".preview-text"
+			},
+			"match": {
+				"text": ".preview-text > b"
+			}
+		}
+	},
+	{
+		"name": "frame-names",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "More tools",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "menuitem",
+					"name": "Frame tool F",
+					"nth": 0
+				}
+			},
+			{
+				"action": "drag",
+				"from": {
+					"x": 400,
+					"y": 300
+				},
+				"to": {
+					"x": 700,
+					"y": 550
+				}
+			}
+		],
+		"container": ".excalidraw-container",
+		"row": ".frame-name",
+		"fields": {
+			"id": {
+				"attr": "id"
+			},
+			"style": {
+				"attr": "style"
+			},
+			"label": {
+				"text": ":scope"
+			}
+		},
+		"pick": false
+	}
+]
