@@ -7,7 +7,7 @@ import { checkResponsiveness } from '../../src/check/responsiveness.ts';
 
 const BLOCK = process.env.BLOCK!.split(/\s+/).filter((w) => w && w !== '--block');
 const sides = process.argv.slice(2).map((a) => ({ name: a.split('=')[0]!, origin: a.split('=')[1]! }));
-const CONTROLS = ['Help ?', 'Hand (panning tool)', 'Selection', 'Rectangle', 'Diamond', 'Ellipse', 'Arrow', 'Line', 'Draw', 'Text', 'Sticky note', 'Eraser'];
+const CONTROLS = ['Help ?', 'Hand (panning tool)', 'Selection', 'Rectangle', 'Diamond', 'Ellipse', 'Arrow', 'Line', 'Draw', 'Text', 'Sticky note', 'Eraser', 'Live collaboration...'];
 const journeys = CONTROLS.map((name) => ({ name: `click ${name}`, steps: [{ action: 'click' as const, target: { role: 'button', name, nth: 0 } }], expected: [{ url: '/', added: [], removed: [] }] }));
 const browser = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: [...LAUNCH.ignoreDefaultArgs] });
 const env = (origin: string) => defaultEnv(origin, { block: blocker({ add: BLOCK }) });
