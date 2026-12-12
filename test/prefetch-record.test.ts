@@ -34,13 +34,18 @@ const MODES: Record<string, string> = {
 	absolute: `${ROUTER} const io = new IntersectionObserver((es) => es.forEach((x) => x.isIntersecting && __ahead(x.target))); document.querySelectorAll('a[href]').forEach((a) => io.observe(a));`,
 	clicky: `${ROUTER} document.addEventListener('pointerdown', (e) => { const a = e.target.closest('a[href]'); if (a) __ahead(a); }); document.addEventListener('click', (e) => { if (!(e.target instanceof Element && e.target.closest('a'))) location.href = '/clicky/p29'; }); document.addEventListener('dragstart', () => { location.href = '/clicky/p29'; });`,
 	hints: '',
+	// Both fetch every link at load; once loaded, the sidebar is put at its end at once (jump), or smooth-scrolled there
+	// in short steps, each begun at the last one's scrollend, for about 4 s (glide).
+	jump: `${ROUTER} addEventListener('load', () => { document.querySelectorAll('a[href]').forEach(__ahead); const s = document.querySelector('aside'); s.style.scrollBehavior = 'auto'; s.scrollTop = s.scrollHeight; });`,
+	glide: `${ROUTER} addEventListener('load', () => { document.querySelectorAll('a[href]').forEach(__ahead); const s = document.querySelector('aside'); const step = () => { if (s.scrollTop + s.clientHeight < s.scrollHeight - 1) s.scrollBy(0, 30); }; s.addEventListener('scrollend', step); step(); });`,
 };
 
 function page(mode: string, n: string, origin: string): string {
 	const href = (i: number) => `${mode === 'absolute' ? origin : ''}/${mode}/p${i}`;
 	const links = Array.from({ length: 30 }, (_, i) => `<li style="height:60px"><a href="${href(i)}">Page ${i}</a></li>`).join('');
 	const hints = mode === 'hints' ? `<link rel="prefetch" href="/hints/p2"><script type="speculationrules">{"prefetch":[{"source":"list","urls":["/hints/p3"],"eagerness":"immediate"}]}</script>` : '';
-	return `<!doctype html><html><head><title>${n}</title>${hints}</head><body><header><a href="/${mode}/p0">Home</a> <a href="/${mode}/p1">Docs</a></header><aside><ul>${links}</ul></aside><main><h1>${n}</h1></main><script>${MODES[mode]}</script></body></html>`;
+	const box = mode === 'jump' || mode === 'glide' ? ' style="height:400px;overflow:auto;scroll-behavior:smooth"' : '';
+	return `<!doctype html><html><head><title>${n}</title>${hints}</head><body><header><a href="/${mode}/p0">Home</a> <a href="/${mode}/p1">Docs</a></header><aside${box}><ul>${links}</ul></aside><main><h1>${n}</h1></main><script>${MODES[mode]}</script></body></html>`;
 }
 
 let browser: Browser;
@@ -97,6 +102,15 @@ test('a site that fetches each link as it scrolls into view: viewport fires and 
 	// Read back, a trigger holds no time measured on the visit (delayMs): what is kept (keptOf).
 	assert.deepEqual(again.triggers, keptOf(facts).triggers, 'read back, not recorded again');
 	assert.equal(again.requests, undefined);
+});
+
+test('which links are on screen at load is read once a smooth scroll the page began has ended, though the network went quiet before it did', async () => {
+	const jump = await recordPrefetch(browser, origin, '/jump/p5', join(dir, 'jump'), { conditions: [] });
+	const glide = await recordPrefetch(browser, origin, '/glide/p5', join(dir, 'glide'), { conditions: [] });
+	// What fired at load counts only the links off screen when they were read.
+	const offScreen = (f: typeof jump) => f.triggers.load?.targets.map((t) => t.split('/').at(-1));
+	assert.ok(offScreen(jump)?.includes('p0') && !offScreen(jump)?.includes('p29'), JSON.stringify(jump.triggers));
+	assert.deepEqual(offScreen(glide), offScreen(jump), 'the links off screen with the sidebar at its end');
 });
 
 test('a site that fetches every link at load: load fires for links off screen too', async () => {
