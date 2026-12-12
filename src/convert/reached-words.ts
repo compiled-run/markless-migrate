@@ -67,13 +67,35 @@ export function htmlWords(html: string, parse: (html: string) => Document = pars
 }
 
 /**
- * The words of `now` that neither `before` nor the route's settled document (capturePage's, `settled`) held, sorted. A
+ * The words of `now` that neither `before` nor the route's settled document (capturePage's HTML, `settled`) held, sorted. A
  * word the settled document holds keeps its rules anyway (capturedWords, convert's `viewports`), so leaving it out
  * changes no page; kept, it made two recordings of one route made from nothing differ: the words of a toast a use shows
  * that a later use found still open (new after one use in one recording, held before it in the other), and chart bars
  * drawn after the read at load in one (run 48911506289).
  */
-export const reachedWords = (before: Iterable<string>, now: Iterable<string>, settled: ReadonlySet<string> | undefined): string[] => newWords(before, now).filter((w) => !settled?.has(w));
+export function reachedWords(before: Iterable<string>, now: Iterable<string>, settled: string | undefined): string[] {
+	const fresh = newWords(before, now);
+	// Most uses reach no new word: the settled document is parsed only for one that did.
+	if (!fresh.length || settled === undefined) return fresh;
+	const held = settledWords(settled);
+	return fresh.filter((w) => !held.has(w));
+}
+
+// The settled documents' words, by document: a route's reveal passes and toggles read the same few documents, and parsed
+// for each pass they were 242 parses more on the convert budget's fixture (438 against 196, 125 s against 93: run
+// 48922662143). The last few are kept: the recorders of one route run together.
+const settledCache = new Map<string, ReadonlySet<string>>();
+const SETTLED_KEPT = 16;
+
+/** The class and id words of a route's settled document (htmlWords), parsed once while its route's recorders run. */
+export function settledWords(html: string): ReadonlySet<string> {
+	const had = settledCache.get(html);
+	if (had) return had;
+	const words = htmlWords(html);
+	settledCache.set(html, words);
+	if (settledCache.size > SETTLED_KEPT) settledCache.delete(settledCache.keys().next().value!);
+	return words;
+}
 
 const stateTexts = (s: ToggleState | undefined): string[] => (s ? [...Object.values(s.attrs), s.inner] : []);
 
