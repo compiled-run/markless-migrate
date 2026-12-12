@@ -393,7 +393,7 @@ const SHADE = '.color-picker-content--default > button[aria-label="Shade"]';
 // The declared states that show a picker's row of shades (ShadeList for a palette colour), one per picker type.
 // The phone's panel pickers have their own, captured at the phone's width.
 const SHADES: Readonly<Record<'strokeColor' | 'backgroundColor', readonly string[]>> = {
-	strokeColor: ['rectangle-selected-stroke-shades', 'phone-shapes-stroke-shades'],
+	strokeColor: ['rectangle-selected-stroke-shades', 'phone-shapes-stroke-shades', 'stickynote-text-shades'],
 	backgroundColor: ['rectangle-selected-background-shades', 'phone-shapes-background-shades'],
 };
 const HEX = 'input.color-picker-input';
@@ -572,8 +572,10 @@ export function closePopover(ed: Editor, trigger: Element): boolean {
 	trigger.setAttribute('aria-expanded', 'false');
 	trigger.setAttribute('data-state', 'closed');
 	const active = document.activeElement;
-	// The trigger's own press is no focus the user moved elsewhere: the original's container takes it then too.
-	const gone = !active || active === trigger || trigger.contains(active) || layer.nodes.some((node) => node.contains(active));
+	// Focus inside the popover goes with it. A press on the trigger leaves the focus there, and the trigger is interactive, so it
+	// keeps it (the font picker's); a colour picker's content took it back as the press ended (keepFocusInPicker), so the
+	// container takes it there.
+	const gone = !active || layer.nodes.some((node) => node.contains(active));
 	closeLayer(layer, true);
 	if (gone || !ed.e.isInteractive(active)) ed.container.focus();
 	return true;
@@ -846,7 +848,7 @@ export function keepFocusInPicker(ed: Editor): void {
 // within the section that has the keyboard (activeColorPickerSectionAtom), by picker content.
 const HOTKEYS = ['q', 'w', 'e', 'r', 't', 'a', 's', 'd', 'f', 'g', 'z', 'x', 'c', 'v', 'b'];
 const COLORS_PER_ROW = 5;
-const sections = new WeakMap<Element, 'baseColors' | 'shades'>();
+const sections = new WeakMap<Element, 'baseColors' | 'shades' | 'hex'>();
 
 /** keyboardNavHandlers' arrowHandler: the next index in a grid COLORS_PER_ROW wide, wrapping as the picker wraps. */
 function arrowStep(key: string, current: number | null, length: number): number | undefined {
@@ -868,6 +870,9 @@ export function pickerNavKey(ed: Editor, target: Element, event: KeyboardEvent):
 	const content = target.closest('.color-picker-content');
 	const layer = content?.closest<HTMLElement>(LAYER);
 	if (!content || !layer || event[ed.e.KEYS.CTRL_OR_CMD as 'metaKey']) return false;
+	// ColorInput's onKeyDown stops every key but Tab at the hex input.
+	const inHex = target.matches(HEX);
+	if (inHex && event.key !== 'Tab') return false;
 	const key = layer.getAttribute('data-mm-layer');
 	const trigger = key ? document.querySelector(`[data-mm-key="${CSS.escape(key)}"][aria-expanded="true"]`) : null;
 	const color = COLOR_ACTION[trigger?.getAttribute('data-openpopup') ?? ''];
@@ -876,21 +881,41 @@ export function pickerNavKey(ed: Editor, target: Element, event: KeyboardEvent):
 	const current = currentColor(ed, color.property);
 	const found = ed.e.getColorNameAndShadeFromColor({ color: current, palette }) as { colorName: string; shade: number | null } | null;
 	const names = Object.keys(palette);
-	let section = sections.get(content) ?? (found?.shade != null ? 'shades' : 'baseColors');
+	const kept = sections.get(content);
+	// The hex input has the keyboard while it is focused (its onFocus); a swatch's key is the swatches' section's.
+	let section: 'baseColors' | 'shades' | 'hex' = inHex ? 'hex' : kept && kept !== 'hex' ? kept : found?.shade != null ? 'shades' : 'baseColors';
 	const press = (button: HTMLElement | undefined) => {
 		if (!button) return;
+		const testId = button.getAttribute('data-testid');
+		const shade = [...content.querySelectorAll(SHADE)].indexOf(button);
 		button.click();
-		// Picker's effect focuses the chosen swatch of the section that has the keyboard, as the page renders it.
+		// Picker's effect focuses the chosen swatch of the section that has the keyboard, as the page renders it: the swatch pressed,
+		// found again where it shows (the active class is not read: the editor's frame writes it after Markless has rendered).
 		requestAnimationFrame(() => {
 			const shown = [...document.querySelectorAll<HTMLElement>(`${LAYER}:not([hidden]) .color-picker-content`)].find((el) => el.checkVisibility()) ?? content;
-			const active = [...shown.querySelectorAll<HTMLElement>(section === 'shades' ? `${SHADE}.active` : 'button[data-testid^="color-"].active')][0];
-			(active ?? button).focus();
+			const visible = (list: HTMLElement[]) => list.filter((el) => el.checkVisibility());
+			const chosen = section === 'shades' ? [...shown.querySelectorAll<HTMLElement>(SHADE)][shade] : testId ? visible([...shown.querySelectorAll<HTMLElement>(`button[data-testid="${CSS.escape(testId)}"]`)])[0] : undefined;
+			(chosen ?? button).focus();
 		});
 	};
 	const base = (name: string) => content.querySelector<HTMLElement>(`button[data-testid="color-${CSS.escape(name)}"]`) ?? undefined;
 	const shadeButton = (i: number) => [...content.querySelectorAll<HTMLElement>(SHADE)][i];
 	let handled = false;
-	if (found && event.shiftKey && /^Digit[1-5]$/.test(event.code) && Array.isArray(palette[found.colorName])) {
+	if (event.key === 'Tab') {
+		// keyboardNavHandlers' Tab: the next section (Shift: the previous), round, of the base colours, the shades (when the colour
+		// has one) and the hex input; the section's effect focuses its chosen swatch (ColorInput's, the input). Back on the base
+		// colours with a colour not in the palette, black is chosen. The custom colours' section is not ported.
+		const order: ('baseColors' | 'shades' | 'hex')[] = ['baseColors', ...(found?.shade != null ? (['shades'] as const) : []), 'hex'];
+		const next = order[(order.length + order.indexOf(section) + (event.shiftKey ? -1 : 1)) % order.length]!;
+		section = next;
+		if (next === 'baseColors' && !found) press(base('black'));
+		requestAnimationFrame(() => {
+			const shown = [...document.querySelectorAll<HTMLElement>(`${LAYER}:not([hidden]) .color-picker-content`)].find((el) => el.checkVisibility()) ?? content;
+			const selector = next === 'hex' ? HEX : next === 'shades' ? `${SHADE}.active` : 'button[data-testid^="color-"].active';
+			[...shown.querySelectorAll<HTMLElement>(selector)].find((el) => el.checkVisibility())?.focus();
+		});
+		handled = true;
+	} else if (found && event.shiftKey && /^Digit[1-5]$/.test(event.code) && Array.isArray(palette[found.colorName])) {
 		section = 'shades';
 		press(shadeButton(Number(event.code.slice(-1)) - 1));
 		handled = true;

@@ -134,6 +134,8 @@ export function menuClick(ed: Editor, target: Element): { readonly close: boolea
 	if (choice && input && values) {
 		const value = values[[...choice.parentElement!.querySelectorAll(CHOICE)].indexOf(choice)];
 		if (!value) return undefined;
+		// RadioGroup's input calls onChange from its change event: a press on the choice already checked changes nothing.
+		if (input.checked) return { close: false };
 		if (input.name === 'theme') setAppTheme(ed, value);
 		else {
 			setState(ed, { [input.name]: value });
@@ -192,8 +194,14 @@ export function showMenus(ed: Editor): void {
 		input.checked = on;
 		input.toggleAttribute('checked', on);
 	}
-	for (const pick of [...document.querySelectorAll(PICK)].filter(isBackgroundPick)) pick.classList.toggle('active', pick.getAttribute('title') === state.viewBackgroundColor);
-	for (const swatch of document.querySelectorAll<HTMLElement>(CANVAS_BACKGROUND)) swatch.style.setProperty('--swatch-color', state.viewBackgroundColor);
+	// TopPicks and the ColorPicker's trigger show each colour as the theme draws it (applyDarkModeFilter in dark mode).
+	const shown = (color: string) => e.applyDarkModeFilter(color, state.theme === e.THEME.DARK);
+	for (const pick of [...document.querySelectorAll<HTMLElement>(PICK)].filter(isBackgroundPick)) {
+		const color = pick.getAttribute('title');
+		pick.classList.toggle('active', color === state.viewBackgroundColor);
+		if (color) pick.style.setProperty('--swatch-color', shown(color));
+	}
+	for (const swatch of document.querySelectorAll<HTMLElement>(CANVAS_BACKGROUND)) swatch.style.setProperty('--swatch-color', shown(state.viewBackgroundColor));
 	// ColorInput shows the colour without its hash, except while it is being typed in.
 	for (const input of document.querySelectorAll<HTMLInputElement>(HEX)) if (input !== document.activeElement && pickerTrigger(input)?.matches(CANVAS_BACKGROUND)) input.value = state.viewBackgroundColor.replace(/^#/, '');
 	const checks: Record<string, boolean> = { [e.t(TOOL_LOCK)]: state.activeTool.locked === true };
@@ -287,9 +295,10 @@ export function followPopups(ed: Editor): void {
 			// PropertiesPopover's onFocusOutside keeps the focus in the popover while it is open, and its onCloseAutoFocus gives it to
 			// the container: focus the layer returned to the trigger goes there.
 			const active = document.activeElement;
-			// onCloseAutoFocus: the container unless an interactive element outside has the focus (none has it: the body).
+			// onCloseAutoFocus: the container unless an interactive element outside has the focus (none has it: the body). The trigger
+			// a press focused keeps it (the font picker's); a colour picker's content took it back as that press ended.
 			const inside = active?.closest('[data-mm-layer]')?.getAttribute('data-mm-layer') === trigger.getAttribute('data-mm-key');
-			if (!open && (!active || active === document.body || inside || active === trigger || trigger.contains(active) || !ed.e.isInteractive(active))) ed.container.focus();
+			if (!open && (!active || active === document.body || inside || !ed.e.isInteractive(active))) ed.container.focus();
 			// The picker focuses its chosen colour once it has rendered.
 			if (open) requestAnimationFrame(() => requestAnimationFrame(() => focusPicker(ed, trigger)));
 			if (open && ed.state.openPopup !== type) setState(ed, { openPopup: type });

@@ -141,6 +141,8 @@ function openMenu(trigger: HTMLElement, first: boolean): boolean {
 	takeDir(layer, rootDir(trigger));
 	setTrigger(trigger, true, layer);
 	clearHighlight(layer);
+	// MenuContent mounts again with no current item: every item is out of the tab order until one takes focus.
+	for (const item of ownItems(layer)) item.setAttribute('tabindex', '-1');
 	if (barOf(trigger)) setTabStop(trigger);
 	if (first) highlight(items(layer)[0]);
 	else layer.content.focus({ preventScroll: true });
@@ -371,7 +373,11 @@ export function focusin(target: Element, event: FocusEvent): boolean {
 	// Focus moving in a menu closes each open submenu it is not in or on the trigger of (their onFocusOutside).
 	const sub = subOf.get(layer);
 	if (sub && layer.content.contains(target)) closeSubs(sub.trigger === target ? sub : layer);
-	if (target.matches(ITEM)) mark(target);
+	if (target.matches(ITEM)) {
+		mark(target);
+		// MenuContent's RovingFocusGroup: the item that takes focus is the current tab stop (tabindex 0), every other -1.
+		if (target.closest('[role="menu"]') === layer.content) for (const item of ownItems(layer)) item.setAttribute('tabindex', item === target ? '0' : '-1');
+	}
 	return false;
 }
 

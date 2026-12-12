@@ -1479,6 +1479,29 @@
 		]
 	},
 	{
+		"name": "phone-collab-session",
+		"routes": "^/$",
+		"viewport": "mobile",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Live collaboration...",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Start session",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
 		"name": "collab-session",
 		"routes": "^/$",
 		"steps": [
@@ -2242,6 +2265,30 @@
 					"nth": 0
 				},
 				"value": "x"
+			}
+		]
+	},
+	{
+		"name": "stickynote-text-shades",
+		"routes": "^/$",
+		"after": {
+			"role": "button",
+			"name": "Sticky note",
+			"nth": 0
+		},
+		"open": {
+			"role": "button",
+			"name": "Text color",
+			"nth": 0
+		},
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Grape \u2014 f",
+					"nth": 0
+				}
 			}
 		]
 	},

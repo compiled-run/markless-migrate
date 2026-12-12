@@ -11,7 +11,7 @@ import { dropFile, exportClick, exportInput, fileKey, showExport } from './files
 import type { Part } from '../index.ts';
 import { arrangeActions, arrangeForButton, showArrange } from './arrange.ts';
 import { contextMenuClick, contextMenuPointerDown, followContextMenu, openContextMenu, pointerRemovedForMenu, resetMenuTimer, showContextMenu, touchDownForMenu, touchMovedForMenu } from './context-menu.ts';
-import { dialogClick, dialogKey, searchAction, sessionInput, showBrowseLink, showSavedMenu, showSavedSidebar, showSidebar, showSidebarDock, sidebarPointerDown, sidebarTabKey } from './dialogs.ts';
+import { dialogClick, dialogKey, searchAction, sessionInput, showBrowseLink, showSavedMenu, showSavedSidebar, showSidebar, showSidebarDock, followSidebarTabFocus, sidebarPointerDown, sidebarTabKey } from './dialogs.ts';
 import { eraserDown } from './eraser.ts';
 import { applyForTool, keepCursor, setCursor } from './cursor.ts';
 import { finalize } from './finalize.ts';
@@ -734,6 +734,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	startClipboard(ed);
 	followMainMenu(ed);
 	followDropdownFocus(ed);
+	followSidebarTabFocus(ed);
 	followPopups(ed);
 	keepFocusInPicker(ed);
 	followContextMenu(ed);
