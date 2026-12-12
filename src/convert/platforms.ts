@@ -108,7 +108,8 @@ export async function capturePlatforms(browser: Browser, origin: string, route: 
 			const { context, page } = await open(p, state);
 			try {
 				await loadPage(page, url);
-				await replaySteps(page, `platform ${p.platform}, declared state "${state.name}"`, [...(state.after !== undefined ? stepsOf(state.after, declared) : []), ...state.steps]);
+				// What it continues from, its popover opened, then its own steps (a popover's state acts inside what `open` shows).
+				await replaySteps(page, `platform ${p.platform}, declared state "${state.name}"`, [...(state.after !== undefined ? stepsOf(state.after, declared) : []), ...(state.open ? [{ action: 'click' as const, target: state.open }] : []), ...state.steps]);
 				reached.push({ name: state.name, texts: await textsOf(page) });
 			} catch {
 				// Left out for this platform: the classes then compare it nowhere.
