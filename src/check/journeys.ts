@@ -915,7 +915,10 @@ export function watchReaction(): void {
 		frame = requestAnimationFrame(sampleFrame);
 	};
 	frame = requestAnimationFrame(sampleFrame);
-	const seen = (records: MutationRecord[]) => {
+	// The document's head is no region a visitor sees: a bundler's preload links for a lazy module, a title or a style element come
+	// and go there, and what a stylesheet changes shows on the elements it styles.
+	const seen = (all: MutationRecord[]) => {
+		const records = all.filter((r) => !document.head?.contains(r.target));
 		if (!records.length) return;
 		dirty = true;
 		if (timing.first === undefined && timing.input !== undefined && records.some((r) => !(r.target instanceof Element && r.attributeName?.startsWith('data-markless-migrate')))) timing.first = performance.now();
