@@ -768,7 +768,8 @@ export function dialogKey(ed: Editor, event: KeyboardEvent): boolean {
 	if (paletteKey(ed, event)) return true;
 	// Modal's own keydown: Escape closes the error only from inside it.
 	if (event.key === 'Escape' && (event.target as Element | null)?.closest?.('.Modal') && closeError(ed)) return true;
-	if (event.key === 'Escape' && closeShare(ed)) return true;
+	// ShareDialog is a Modal too: its Escape is its own keydown, so a key pressed with the focus outside it (on the toolbar) leaves it open.
+	if (event.key === 'Escape' && (event.target as Element | null)?.closest?.('.Modal') && closeShare(ed)) return true;
 	if (ed.state.openDialog?.name && event.key === 'Escape') {
 		closeDialog(ed);
 		return true;
