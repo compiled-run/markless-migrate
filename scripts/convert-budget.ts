@@ -101,12 +101,23 @@ async function writeFixtureOf(module: string, dir: string): Promise<void> {
 }
 
 // Live heap is read right after a full collection forced every half second; heapUsed between collections also holds garbage.
+// Those collections are the sampler's, not the convert's: the process CPU each takes (all threads, read around the call,
+// which blocks the convert's own thread) is counted apart as \`sampler\`, and the convert's CPU time is the rest. Counted
+// with it, a convert that only waited longer was charged for waiting: a full collection of a heap of 100 to 250 MB every
+// half second is about a third of a second of CPU per second of the wall clock, so the 300 ms wait per palette option of
+// #1021 (149 s to 217 s of wall clock on the fixture) read as 25 s more convert CPU (runs 48907785687, 48924142574).
 const SAMPLER = `import { writeFileSync } from 'node:fs';
-let live = 0, heap = 0, rss = 0;
+let live = 0, heap = 0, rss = 0, sampler = 0;
 const tick = () => { const m = process.memoryUsage(); heap = Math.max(heap, m.heapUsed); rss = Math.max(rss, m.rss); };
 setInterval(tick, 100).unref();
-setInterval(() => { globalThis.gc(); live = Math.max(live, process.memoryUsage().heapUsed); }, 500).unref();
-process.on('exit', () => { tick(); const u = process.resourceUsage(); writeFileSync(process.env.BUDGET_PEAK_FILE, JSON.stringify({ live, heap, rss, cpu: (u.userCPUTime + u.systemCPUTime) / 1e6 })); });
+setInterval(() => {
+	const before = process.cpuUsage();
+	globalThis.gc();
+	live = Math.max(live, process.memoryUsage().heapUsed);
+	const spent = process.cpuUsage(before);
+	sampler += (spent.user + spent.system) / 1e6;
+}, 500).unref();
+process.on('exit', () => { tick(); const u = process.resourceUsage(); writeFileSync(process.env.BUDGET_PEAK_FILE, JSON.stringify({ live, heap, rss, cpu: (u.userCPUTime + u.systemCPUTime) / 1e6, sampler })); });
 `;
 
 // Work a convert does, counted from inside it: the same on every runner, where its CPU time is not (the same tree's two
@@ -179,8 +190,10 @@ export function overBudget(m: Measure, budget: typeof BUDGET = BUDGET): string[]
 export interface Measure {
 	readonly routes: number;
 	readonly seconds: number;
-	/** The convert process's own CPU time (its threads, not the browser's): what its code costs, steadier than the wall clock. */
+	/** The convert process's own CPU time (its threads, not the browser's), less the sampler's: what its code costs, steadier than the wall clock. */
 	readonly cpuSeconds: number;
+	/** The CPU time the sampler's forced collections took in the convert's process, left out of cpuSeconds. */
+	readonly samplerCpuSeconds?: number;
 	/** STATE_COMPONENTS matched on the fixture's pages, each with a ui.shadcn.com-sized sidebar, in this process. */
 	readonly matchMs: number;
 	readonly peakLiveMb: number;
@@ -234,12 +247,12 @@ async function convertTree(tree: string, fixture: string, origin: string, matche
 		const requestsBefore = served.requests;
 		const code = await new Promise<number>((done) => spawn(process.execPath, [join(tree, 'scripts/convert-budget.ts'), 'convert', app, origin], { cwd: tree, stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, NODE_OPTIONS: `--expose-gc --import ${sampler} --import ${counter}`, BUDGET_PEAK_FILE: peakFile, BUDGET_COUNT_FILE: countFile } }).on('close', (c) => done(c ?? 1)));
 		if (code !== 0) return `its convert exited ${code}`;
-		const peak = JSON.parse(await readFile(peakFile, 'utf8')) as { live: number; heap: number; rss: number; cpu: number };
+		const peak = JSON.parse(await readFile(peakFile, 'utf8')) as { live: number; heap: number; rss: number; cpu: number; sampler?: number };
 		const counted = (await readFile(countFile, 'utf8').then((t) => JSON.parse(t) as Omit<Work, 'requests' | 'parsedMb'> & { parsedBytes: number }, () => undefined)) ?? { contexts: 0, loads: 0, evaluates: 0, documents: 0, parsedBytes: 0, fragments: 0 };
 		const mb = (b: number) => Math.round(b / 2 ** 20);
 		const { routes } = JSON.parse(await readFile(join(fixture, 'app', '.migrate', 'inventory.json'), 'utf8')) as { routes: unknown[] };
 		const work: Work = { requests: served.requests - requestsBefore, contexts: counted.contexts, loads: counted.loads, evaluates: counted.evaluates, documents: counted.documents, parsedMb: Math.round((counted.parsedBytes / 2 ** 20) * 10) / 10, fragments: counted.fragments };
-		return { routes: routes.length, seconds: Math.round((Date.now() - began) / 1000), cpuSeconds: Math.round(peak.cpu), matchMs: matched, peakLiveMb: mb(peak.live), peakHeapMb: mb(peak.heap), peakRssMb: mb(peak.rss), work };
+		return { routes: routes.length, seconds: Math.round((Date.now() - began) / 1000), cpuSeconds: Math.round(peak.cpu - (peak.sampler ?? 0)), samplerCpuSeconds: Math.round(peak.sampler ?? 0), matchMs: matched, peakLiveMb: mb(peak.live), peakHeapMb: mb(peak.heap), peakRssMb: mb(peak.rss), work };
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
@@ -309,7 +322,10 @@ export async function judge(referenceTree: string, tree: string, limits: Limits 
 				}
 				const v = verdict();
 				if (v.over) failures.push(v.over);
-				summary = table(`| convert time, reference / this tree | ${list(refs, (x) => x.seconds)} / ${list(heads, (x) => x.seconds)} | |\n| convert CPU time, reference | ${list(refs, (x) => x.cpuSeconds)} (lower: ${v.reference} s) | |\n| convert CPU time, this tree | ${list(heads, (x) => x.cpuSeconds)} (lower: ${v.head} s) | |\n| this tree over the reference | ${v.ratio} | |\n| convert CPU time at the reference's speed | ${v.atBoundSpeed} s | ${limits.budget.cpuSeconds} s |\n`);
+				// The same readings with the sampler's collections counted, as this check read before it left them out: for comparing with runs before it, not judged.
+				const withSampler = (m: Measure) => m.cpuSeconds + (m.samplerCpuSeconds ?? 0);
+				const before = judgePaired(refs.map(withSampler), heads.map(withSampler), limits.reference.cpuSeconds, Infinity);
+				summary = table(`| convert time, reference / this tree | ${list(refs, (x) => x.seconds)} / ${list(heads, (x) => x.seconds)} | |\n| convert CPU time, reference | ${list(refs, (x) => x.cpuSeconds)} (lower: ${v.reference} s) | |\n| convert CPU time, this tree | ${list(heads, (x) => x.cpuSeconds)} (lower: ${v.head} s) | |\n| this tree over the reference | ${v.ratio} | |\n| convert CPU time at the reference's speed | ${v.atBoundSpeed} s | ${limits.budget.cpuSeconds} s |\n| the sampler's collections, reference / this tree (left out above) | ${list(refs, (x) => x.samplerCpuSeconds ?? 0)} / ${list(heads, (x) => x.samplerCpuSeconds ?? 0)} | |\n| convert CPU time at the reference's speed, the sampler's collections counted, as this check read them until it left those out | ${before.atBoundSpeed} s | not judged |\n`);
 			}
 			const text = `${summary}${counts([...refs.slice(0, 1), head], typeof first === 'string' ? ['this tree'] : ['reference', 'this tree'])}${notes.length ? `\n${notes.join('\n')}\n` : ''}\n${failures.length ? `Over budget:\n${failures.map((o) => `- ${o}`).join('\n')}` : 'Within budget.'}\n`;
 			write(text);
