@@ -47,6 +47,31 @@ document.getElementById('open').addEventListener('click', () => {
 });
 </script></body></html>`;
 
+// A client router whose data answers at once and which then works it into the next page in scheduler slices (a framework's,
+// posted to a MessageChannel) for most of a second, asking for nothing, before it changes the address: on a busy machine
+// that is how a palette option's move looked at rest too soon (record-twice, run 48938512625).
+const WORKS = `<!doctype html><html><body><button id="open" aria-expanded="false">Search</button><script>
+document.getElementById('open').addEventListener('click', () => {
+	const item = document.createElement('div');
+	item.setAttribute('cmdk-item', '');
+	item.setAttribute('data-value', 'worked');
+	item.textContent = 'Worked';
+	item.addEventListener('click', async () => {
+		await fetch('/data/quick').then((r) => r.text());
+		const channel = new MessageChannel();
+		const until = performance.now() + 900;
+		channel.port1.onmessage = () => {
+			const slice = performance.now() + 10;
+			while (performance.now() < slice) {}
+			if (performance.now() < until) channel.port2.postMessage(null);
+			else history.pushState(null, '', '/docs/worked');
+		};
+		channel.port2.postMessage(null);
+	});
+	document.body.append(item);
+});
+</script></body></html>`;
+
 // A client router slower than the old 5 s look (its data takes 6 s), and one whose landing address redirects on (a renamed
 // page): each option is read where it comes to rest.
 const SLOWER = ROUTER.replace("'slow'", "'slower'").replace('>Slow<', '>Slower<').replace("'/data/slow'", "'/data/slower'").replace("'/docs/slow'", "'/docs/slower'");
@@ -226,9 +251,10 @@ before(async () => {
 	server = createServer((request, res) => {
 		if (request.url === '/data/slow') return void setTimeout(() => res.writeHead(200).end('{}'), 1500);
 		if (request.url === '/data/never') return;
+		if (request.url === '/data/quick') return void res.writeHead(200).end('{}');
 		if (request.url === '/data/slower') return void setTimeout(() => res.writeHead(200).end('{}'), 6000);
 		loads.set(request.url!, (loads.get(request.url!) ?? 0) + 1);
-		res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(request.url === '/router' ? ROUTER : request.url === '/slower' ? SLOWER : request.url === '/redirect' ? REDIRECT : request.url === '/home' ? HOME : request.url === '/menu' ? MENU : request.url === '/client' ? CLIENT : request.url === '/select' ? SELECT : request.url === '/draw' ? DRAW : request.url === '/trace' ? TRACE : request.url === '/leave' ? LEAVE : PAGE);
+		res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(request.url === '/router' ? ROUTER : request.url === '/works' ? WORKS : request.url === '/slower' ? SLOWER : request.url === '/redirect' ? REDIRECT : request.url === '/home' ? HOME : request.url === '/menu' ? MENU : request.url === '/client' ? CLIENT : request.url === '/select' ? SELECT : request.url === '/draw' ? DRAW : request.url === '/trace' ? TRACE : request.url === '/leave' ? LEAVE : PAGE);
 	});
 	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 	origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -269,6 +295,16 @@ test('captureChoices records where an option went when the page fetched it for l
 	try {
 		const reveal: Reveal = { key: 'router', path: [0], sig: 'button||Search', nth: 0, action: 'click', viewport: 'desktop', added: [{ into: 'body', before: -1, html: '<div cmdk-item="" data-value="slow">Slow</div>' }] };
 		assert.deepEqual(await captureChoices(browser, origin, '/router', reveal, dir), { slow: { href: '/docs/slow' } });
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test('captureChoices records where an option went when the page worked its data into the next page for a while, asking for nothing', async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'choices-works-'));
+	try {
+		const reveal: Reveal = { key: 'works', path: [0], sig: 'button||Search', nth: 0, action: 'click', viewport: 'desktop', added: [{ into: 'body', before: -1, html: '<div cmdk-item="" data-value="worked">Worked</div>' }] };
+		assert.deepEqual(await captureChoices(browser, origin, '/works', reveal, dir), { worked: { href: '/docs/worked' } });
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
