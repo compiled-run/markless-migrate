@@ -245,6 +245,15 @@ async function open(browser: Browser, origin: string, route: string, condition: 
 	await quiet(page, log, 1500);
 	// A link that ends the session or deletes is never followed, pressed or hovered: the same words the journeys hold back.
 	const links = (await page.evaluate(readLinks)).filter((l) => !DESTRUCTIVE.test(`${l.target} ${l.text}`)).map((l) => ({ target: targetOf(l.target), region: l.region, visibleAtLoad: l.visible }));
+	if (process.env.SCRATCH_DEBUG) {
+		const scrolls = () => page.evaluate(() => [document.scrollingElement, ...document.querySelectorAll('*')].filter((el): el is Element => !!el && (el.scrollTop > 0 || el.scrollLeft > 0)).map((el) => `${el.localName}.${(el.getAttribute('data-slot') ?? el.className.toString()).slice(0, 30)}=${Math.round(el.scrollTop)}`).join(' ')).catch(() => '?');
+		const t = Date.now() - log.t0;
+		console.error(`SCRATCH scroll ${route} vis=${links.filter((l) => l.visibleAtLoad).length} at ${t}ms: ${await scrolls()}`);
+		for (const wait of [500, 1000, 3000]) {
+			await sleep(wait);
+			console.error(`SCRATCH scroll ${route} at ${Date.now() - log.t0}ms: ${await scrolls()}`);
+		}
+	}
 	return { page, log, links, close: () => context.close().catch(() => {}) };
 }
 

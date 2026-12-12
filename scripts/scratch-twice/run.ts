@@ -20,7 +20,7 @@ const once = async (n: number) => {
 	const [file] = (await readdir(dir, { recursive: true, withFileTypes: true })).filter((d) => d.isFile());
 	return JSON.parse(await readFile(join(file!.parentPath, file!.name), 'utf8')) as unknown;
 };
-const all = await Promise.all([1, 2, 3].map(once));
+const all = mode === 'prefetch' ? await Promise.all([1, 2, 3].map(once)) : [await once(1), await once(2)];
 await browser.close();
 for (const [i, other] of all.slice(1).entries()) {
 	const diffs: string[] = [];
