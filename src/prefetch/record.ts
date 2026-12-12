@@ -258,34 +258,34 @@ async function open(browser: Browser, origin: string, route: string, condition: 
 	return { page, log, links, close: () => context.close().catch(() => {}) };
 }
 
-// Keeps, in the page, which boxes are between a scroll and its scrollend: a smooth scroll is moved by the browser, not
-// the page's scripts, and its end is the event the browser sends.
+// Keeps, in the page, which boxes are between a scroll and its scrollend (a smooth scroll is moved by the browser, not
+// the page's scripts, and its end is the event the browser sends), and how many scroll events there have been.
+// __mmScrollsQuiet__ answers, three frames on, whether nothing scrolled in them and nothing is between a scroll and its
+// end: a scroll asked for as another ended (in its scrollend handler) moves in the next frame, so it is seen.
 const trackScrolls = () => {
 	const moving = new Set<EventTarget>();
-	addEventListener('scroll', (e) => e.target && moving.add(e.target), { capture: true, passive: true });
+	let scrolls = 0;
+	addEventListener('scroll', (e) => (scrolls++, e.target && moving.add(e.target)), { capture: true, passive: true });
 	addEventListener('scrollend', (e) => e.target && moving.delete(e.target), { capture: true, passive: true });
-	Object.defineProperty(globalThis, '__mmScrolling__', { value: () => moving.size });
-};
-
-// Where the page and each box scrolled away from its start stand (run in the page).
-const scrollOffsets = () => {
-	const out: number[] = [scrollX, scrollY];
-	for (const el of document.querySelectorAll('*')) if (el.scrollTop || el.scrollLeft) out.push(el.scrollTop, el.scrollLeft);
-	return { moving: (globalThis as { __mmScrolling__?: () => number }).__mmScrolling__?.() ?? 0, at: out.join(' ') };
+	Object.defineProperty(globalThis, '__mmScrollsQuiet__', {
+		value: () =>
+			new Promise<boolean>((done) => {
+				const at = scrolls;
+				requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done(scrolls === at && moving.size === 0))));
+			}),
+	});
 };
 
 /**
- * Waits, at most `capMs`, until every scroll the browser began has sent its scrollend and no offset moved between two
- * reads: the second covers a scroll asked for whose first frame has not run yet.
+ * Waits, at most `capMs`, until three frames pass in which nothing scrolled and no scroll the browser began is short of its
+ * scrollend. Read by time instead (two reads 100 ms apart, no scroll in flight), a page that asks for its next scroll as
+ * the last one ends was read between the two on a busy CI runner, one step short (unit tests, run 48987434552).
  */
 async function scrollsAtRest(page: Page, capMs: number): Promise<void> {
 	const until = Date.now() + capMs;
-	let last = await page.evaluate(scrollOffsets).catch(() => undefined);
 	while (Date.now() < until) {
-		await sleep(100);
-		const now = await page.evaluate(scrollOffsets).catch(() => undefined);
-		if (!now || (now.moving === 0 && now.at === last?.at)) return;
-		last = now;
+		const quiet = await page.evaluate(() => (globalThis as { __mmScrollsQuiet__?: () => Promise<boolean> }).__mmScrollsQuiet__?.() ?? true).catch(() => true);
+		if (quiet) return;
 	}
 }
 
