@@ -42,10 +42,10 @@ const MODES: Record<string, string> = {
 	absolute: `${ROUTER} const io = new IntersectionObserver((es) => es.forEach((x) => x.isIntersecting && __ahead(x.target))); document.querySelectorAll('a[href]').forEach((a) => io.observe(a));`,
 	clicky: `${ROUTER} document.addEventListener('pointerdown', (e) => { const a = e.target.closest('a[href]'); if (a) __ahead(a); }); document.addEventListener('click', (e) => { if (!(e.target instanceof Element && e.target.closest('a'))) location.href = '/clicky/p29'; }); document.addEventListener('dragstart', () => { location.href = '/clicky/p29'; });`,
 	hints: '',
-	// Both fetch every link at load; once loaded, the sidebar is put at its end at once (jump), or smooth-scrolled there
-	// in short steps, each begun at the last one's scrollend, for about 4 s (glide).
+	// Both fetch every link at load; once loaded, the sidebar is put at its end at once (jump), or, once every fetch
+	// has been answered and the page has then worked 2.5 s without a break, smooth-scrolled there once, as a docs page scrolls its sidebar to its own entry (glide).
 	jump: `${ROUTER} addEventListener('load', () => { document.querySelectorAll('a[href]').forEach(__ahead); const s = document.querySelector('aside'); s.style.scrollBehavior = 'auto'; s.scrollTop = s.scrollHeight; });`,
-	glide: `${ROUTER} addEventListener('load', () => { document.querySelectorAll('a[href]').forEach(__ahead); const s = document.querySelector('aside'); const step = () => { if (s.scrollTop + s.clientHeight < s.scrollHeight - 1) s.scrollBy(0, 30); }; s.addEventListener('scrollend', step); step(); });`,
+	glide: `${ROUTER} addEventListener('load', () => Promise.all([...document.querySelectorAll('a[href]')].map((a) => data(new URL(a.href).pathname))).then(() => setTimeout(() => { const until = performance.now() + 2500; while (performance.now() < until) {} document.querySelector('aside').scrollTop = 100000; })));`,
 };
 
 function page(mode: string, n: string, origin: string): string {
@@ -113,7 +113,7 @@ test('a site that fetches each link as it scrolls into view: viewport fires and 
 	assert.ok('fires' in again && again.fires.viewport === true && again.fires.load === false, JSON.stringify(again));
 });
 
-test('which links are on screen at load is read once a smooth scroll the page began has ended, though the network went quiet before it did', async () => {
+test('which links are on screen at load is read once a smooth scroll the page asked for has ended, though it asked only after the network went quiet', async () => {
 	const jump = await recordPrefetch(browser, origin, '/jump/p5', join(dir, 'jump'), { conditions: [] });
 	const glide = await recordPrefetch(browser, origin, '/glide/p5', join(dir, 'glide'), { conditions: [] });
 	// What fired at load counts only the links off screen when they were read.
