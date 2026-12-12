@@ -182,6 +182,9 @@ async function startSession(ed: Editor): Promise<void> {
 	const elements = ed.scene.getElementsIncludingDeleted().map((element: El) => (ed.e.isImageElement(element) && element.status === 'saved' ? ed.e.newElementWith(element, { status: 'pending' }) : element));
 	ed.store.scheduleAction(ed.e.CaptureUpdateAction.NEVER);
 	ed.scene.replaceAllElements(elements);
+	// setActiveRoomLink, which swaps ShareDialog to the room, runs only after startCollaboration's `await import("socket.io-client")`:
+	// never in the frame of the press, so the start view stays under the pointer (its hover transition running) at least a frame.
+	await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
 	const picker = shareShown.get(ed);
 	const room = sessionState(ed);
 	shareShown.set(ed, room);
