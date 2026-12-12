@@ -51,15 +51,29 @@ export const newWords = (before: Iterable<string>, now: Iterable<string>): strin
  */
 export function capturedWords(capture: Pick<CapturedPage, 'settled' | 'reducedMotion'>, parse: (html: string) => Document = parseDocument): string[] {
 	const words = new Set<string>();
-	for (const html of new Set([...Object.values(capture.settled), ...Object.values(capture.reducedMotion ?? {})])) {
-		for (const el of walk(parse(html))) {
-			for (const c of (attr(el, 'class') ?? '').split(/\s+/)) if (c) words.add(c);
-			const id = attr(el, 'id');
-			if (id) words.add(id);
-		}
-	}
+	for (const html of new Set([...Object.values(capture.settled), ...Object.values(capture.reducedMotion ?? {})])) for (const w of htmlWords(html, parse)) words.add(w);
 	return [...words].sort();
 }
+
+/** The class and id words of one document's elements, as documentWords reads them in the page. */
+export function htmlWords(html: string, parse: (html: string) => Document = parseDocument): Set<string> {
+	const words = new Set<string>();
+	for (const el of walk(parse(html))) {
+		for (const c of (attr(el, 'class') ?? '').split(/\s+/)) if (c) words.add(c);
+		const id = attr(el, 'id');
+		if (id) words.add(id);
+	}
+	return words;
+}
+
+/**
+ * The words of `now` that neither `before` nor the route's settled document (capturePage's, `settled`) held, sorted. A
+ * word the settled document holds keeps its rules anyway (capturedWords, convert's `viewports`), so leaving it out
+ * changes no page; kept, it made two recordings of one route made from nothing differ: the words of a toast a use shows
+ * that a later use found still open (new after one use in one recording, held before it in the other), and chart bars
+ * drawn after the read at load in one (run 48911506289).
+ */
+export const reachedWords = (before: Iterable<string>, now: Iterable<string>, settled: ReadonlySet<string> | undefined): string[] => newWords(before, now).filter((w) => !settled?.has(w));
 
 const stateTexts = (s: ToggleState | undefined): string[] => (s ? [...Object.values(s.attrs), s.inner] : []);
 
