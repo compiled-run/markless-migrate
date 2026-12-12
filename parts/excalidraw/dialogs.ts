@@ -313,20 +313,42 @@ function sessionClick(ed: Editor, target: Element): { readonly close: boolean } 
 const COPIED_MS = 2000;
 const copiedTimers = new WeakMap<HTMLButtonElement, number>();
 
+// FilledButton's status icon for success: tablerCheckIcon, as createIcon draws it with tablerIconProps.
+const SVG = 'http://www.w3.org/2000/svg';
+const CHECK_ICON = {
+	svg: { 'aria-hidden': 'true', focusable: 'false', role: 'img', viewBox: '0 0 24 24', class: '', fill: 'none', 'stroke-width': '2', stroke: 'currentColor', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
+	paths: [{ stroke: 'none', d: 'M0 0h24v24H0z', fill: 'none' }, { d: 'M5 12l5 5l10 -10' }],
+};
+function statusIcon(): HTMLElement {
+	const holder = document.createElement('div');
+	holder.className = 'ExcButton__statusIcon';
+	const svg = document.createElementNS(SVG, 'svg');
+	for (const [name, value] of Object.entries(CHECK_ICON.svg)) svg.setAttribute(name, value);
+	for (const attrs of CHECK_ICON.paths) {
+		const path = document.createElementNS(SVG, 'path');
+		for (const [name, value] of Object.entries(attrs)) path.setAttribute(name, value);
+		svg.append(path);
+	}
+	holder.append(svg);
+	return holder;
+}
+
 /**
  * ActiveRoomDialog's copyRoomLink and useCopyStatus's onCopy: the link to the clipboard and selected in its field; the button
- * shows success (FilledButton's color and status classes, disabled) for COPIED_MS. Its check icon is not ported.
+ * shows success for COPIED_MS: FilledButton's color and status classes in their places, disabled, and the check icon first in its contents.
  */
 function copyRoomLink(ed: Editor, button: HTMLButtonElement): void {
 	const session = sessions.get(ed);
 	if (!session) return;
 	void navigator.clipboard?.writeText(session.link).catch(() => {});
 	const setStatus = (success: boolean) => {
-		button.classList.toggle('ExcButton--color-success', success);
-		button.classList.toggle('ExcButton--color-primary', !success);
-		button.classList.toggle('ExcButton--status-success', success);
-		button.classList.toggle('ExcButton--status-null', !success);
+		button.classList.replace(success ? 'ExcButton--color-primary' : 'ExcButton--color-success', success ? 'ExcButton--color-success' : 'ExcButton--color-primary');
+		button.classList.replace(success ? 'ExcButton--status-null' : 'ExcButton--status-success', success ? 'ExcButton--status-success' : 'ExcButton--status-null');
 		button.disabled = success;
+		const contents = button.querySelector(':scope > .ExcButton__contents');
+		const shown = contents?.querySelector(':scope > .ExcButton__statusIcon');
+		if (success && contents && !shown) contents.prepend(statusIcon());
+		if (!success) shown?.remove();
 	};
 	clearTimeout(copiedTimers.get(button));
 	setStatus(true);
@@ -448,7 +470,7 @@ function setSidebar(ed: Editor, sidebar: OpenSidebar, extra: Partial<Editor['sta
 	const search = isSearch(ed, sidebar);
 	const before = ed.state.openSidebar as OpenSidebar;
 	// From a desktop sidebar showing another tab, the search tab shows in that sidebar; it stays there until the sidebar closes.
-	if (search && !isSearch(ed, before) && before?.name === ed.e.DEFAULT_SIDEBAR.name && TABS[before.tab ?? ''] && !phoneShown(ed)) searchInTabs.add(ed);
+	if (search && !isSearch(ed, before) && before?.name === ed.e.DEFAULT_SIDEBAR.name && TABS[before?.tab ?? ''] && !phoneShown(ed)) searchInTabs.add(ed);
 	else if (!search) searchInTabs.delete(ed);
 	if (search && !isSearch(ed, before)) startSearch(ed);
 	else if (!search && isSearch(ed, before)) stopSearch(ed);
