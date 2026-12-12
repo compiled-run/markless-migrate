@@ -342,6 +342,11 @@ async function candidates(page: Page, origin: string): Promise<Candidate[]> {
 			const target = { role, name, nth };
 			// The items of one long list (a search palette's 450 options) answer through the list's one handler: a few of them stand for the rest.
 			const base = { target, kind: `${info.region || 'page'}|${role}|${name}|${info.kind}`, href: info.href, type: info.type, options: info.options, region: info.region, importance: importance(info), ...(info.holder >= 0 ? { holder: info.holder } : {}), ...(info.focusable ? { focusable: true } : {}), ...(SAMPLED.has(role) ? { group: `${role}|${info.container}` } : info.cellClass ? { group: `${role}|cell ${info.cellClass}` } : info.list >= 0 ? { group: `${role}|list ${info.list}` } : {}) };
+			// A read-only field (a share dialog's link to copy) takes no typing: what it shows is the rendered check's to compare.
+			if (info.readOnly && (role === 'textbox' || role === 'searchbox' || role === 'spinbutton')) {
+				add({ ...base, covered: 'it is read-only: a visitor types nothing into it, and what it shows is compared by the rendered check' });
+				continue;
+			}
 			if (role === 'link') {
 				if (!info.href || /^(mailto|tel):/i.test(info.href)) {
 					add({ ...base, covered: 'its address is compared by the rendered check' });
@@ -411,6 +416,7 @@ function describeElement(el: Element) {
 		focusable: el.hasAttribute('tabindex') && (el as HTMLElement).tabIndex >= 0,
 		handler: Boolean(handlers?.has(el)),
 		sortable: el.hasAttribute('aria-sort'),
+		readOnly: (el as HTMLInputElement).readOnly === true || el.getAttribute('aria-readonly') === 'true',
 		// The kind of part it is: its component slot when it has one, else its tag and type.
 		kind: el.getAttribute('data-slot') ?? `${el.localName}${el.getAttribute('type') ? `[${el.getAttribute('type')}]` : ''}`,
 		selectable: el.hasAttribute('aria-selected'),
