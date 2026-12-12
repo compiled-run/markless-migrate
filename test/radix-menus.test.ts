@@ -615,9 +615,11 @@ test("Radix DropdownMenu: the focused item is the menu's tab stop (tabindex 0, t
 	assert.deepEqual(await stops(), ['Profile:-1', 'Billing:-1', 'Disabled:-1', 'Settings:-1']);
 	await hoverItem(page, 'Billing');
 	assert.deepEqual(await stops(), ['Profile:-1', 'Billing:0', 'Disabled:-1', 'Settings:-1']);
-	// The pointer into the content's padding: the content takes focus, the last item focused stays the tab stop.
+	// The pointer straight into the content's padding beside Billing (crossing no other item): the content takes focus, and the last
+	// item focused stays the tab stop.
 	const content = (await page.locator('[role="menu"]').boundingBox())!;
-	await page.mouse.move(content.x + 5, content.y + 5, { steps: 2 });
+	const billing = (await page.getByText('Billing', { exact: true }).boundingBox())!;
+	await page.mouse.move(content.x + 5, billing.y + billing.height / 2);
 	await settled(page);
 	assert.deepEqual(await stops(), ['Profile:-1', 'Billing:0', 'Disabled:-1', 'Settings:-1']);
 	await press(page, 'ArrowDown');
