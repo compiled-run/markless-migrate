@@ -171,6 +171,11 @@ async function startSession(ed: Editor): Promise<void> {
 	socket.addEventListener('error', fail, { once: true });
 	socket.addEventListener('close', fail, { once: true });
 	sessions.set(ed, { socket, link, name });
+	// A new room: the scene's elements again through updateScene (saved images marked pending, not an undo step). The scene's nonce
+	// moves, so the interactive canvas renders again, its label in the language now chosen with it.
+	const elements = ed.scene.getElementsIncludingDeleted().map((element: El) => (ed.e.isImageElement(element) && element.status === 'saved' ? ed.e.newElementWith(element, { status: 'pending' }) : element));
+	ed.store.scheduleAction(ed.e.CaptureUpdateAction.NEVER);
+	ed.scene.replaceAllElements(elements);
 	const picker = shareShown.get(ed);
 	shareShown.set(ed, SESSION);
 	// ShareDialog stays mounted and only its content changes: the room's dialog comes in at rest, not fading in as a new Modal.
