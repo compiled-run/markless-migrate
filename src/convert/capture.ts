@@ -208,28 +208,34 @@ function watchMotionQuery(): void {
  * which request answered first: two recordings of one page listed its chunks in another order (13 of the routes of scratch
  * run 48678995032), which convert does not use, but which changed what the next recorders were handed and so their keys.
  * Stylesheets keep their order (it decides the cascade), and so does everything else.
+ *
+ * Comments are left out. They draw nothing and convert drops them, but a framework's own (React's Suspense boundary
+ * markers) land on either side of an element the client drew again, by which part hydrated first: two recordings of / from
+ * nothing put one before the header's v0 link and the other after it (record-twice, run 48938512625), which changed what
+ * the reveals recorder was handed and so its key.
  */
 export function canonicalDocument(): string {
-	const html = document.documentElement.outerHTML;
-	const head = document.head;
-	if (!head) return `<!DOCTYPE html>${html}`;
-	// Only the head is copied and put in order; the rest of the markup is the document's own, as serialized.
-	const own = head.outerHTML;
-	const copy = head.cloneNode(true) as HTMLHeadElement;
+	// Read from a copy in a document of its own, where no custom element is constructed and the live page is left as it was.
+	const inert = document.implementation.createHTMLDocument('');
+	const root = inert.importNode(document.documentElement, true);
+	const walker = inert.createTreeWalker(root, NodeFilter.SHOW_COMMENT);
+	const comments: Node[] = [];
+	while (walker.nextNode()) comments.push(walker.currentNode);
+	for (const c of comments) c.parentNode?.removeChild(c);
+	const copy = [...root.children].find((el) => el.localName === 'head');
+	if (!copy) return `<!DOCTYPE html>${root.outerHTML}`;
 	const loads = (el: Element) => (el.localName === 'script' && el.hasAttribute('src')) || (el.localName === 'link' && ['preload', 'modulepreload', 'prefetch', 'preconnect', 'dns-prefetch'].some((rel) => (el as HTMLLinkElement).relList.contains(rel)));
 	const address = (el: Element) => `${el.localName} ${el.getAttribute('src') ?? el.getAttribute('href') ?? ''} ${el.getAttribute('rel') ?? ''} ${el.getAttribute('as') ?? ''}`;
 	const kids = [...copy.children];
 	const slots = kids.map((el, i) => (loads(el) ? i : -1)).filter((i) => i >= 0);
 	const sorted = slots.map((i) => kids[i]!).sort((a, b) => (address(a) < address(b) ? -1 : address(a) > address(b) ? 1 : 0));
 	const marks = slots.map((i) => {
-		const mark = document.createComment('');
+		const mark = inert.createComment('');
 		kids[i]!.replaceWith(mark);
 		return mark;
 	});
 	marks.forEach((mark, k) => mark.replaceWith(sorted[k]!));
-	// The head is the first thing inside <html> as serialized, so its markup's first place in the document's is its own.
-	const at = html.indexOf(own);
-	return `<!DOCTYPE html>${at < 0 ? html : html.slice(0, at) + copy.outerHTML + html.slice(at + own.length)}`;
+	return `<!DOCTYPE html>${root.outerHTML}`;
 }
 
 // The same settled document for a visitor who asks for reduced motion: kept beside the capture, so what differs for them is on record without the port being written from it.
