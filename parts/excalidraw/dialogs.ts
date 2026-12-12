@@ -424,6 +424,10 @@ const SEARCH = 'find-on-canvas-open';
 // Each tab of the default sidebar is a declared state of its own: the library and the app's two promo tabs (the search tab is SEARCH).
 const TABS: Readonly<Record<string, string>> = { library: 'library-open', comments: 'library-comments-open', presentation: 'library-presentation-open' };
 const PHONE_TABS: Readonly<Record<string, string>> = { 'library-open': 'phone-library-open' };
+// The search tab chosen in the sidebar the library or a promo tab showed: Radix Tabs switches the tab in that sidebar, so it is the
+// tabs' own state (the same sidebar, its search panel shown); SEARCH is the sidebar opened on the search tab from elsewhere.
+const TAB_SEARCH = 'library-search-open';
+const searchInTabs = new WeakSet<Editor>();
 const SIDEBAR = '.default-sidebar';
 type OpenSidebar = { readonly name: string; readonly tab?: string } | null;
 const tabOf = (el: Element): string | undefined => el.getAttribute('aria-controls')?.split('-content-').pop();
@@ -442,16 +446,21 @@ const isSearch = (ed: Editor, sidebar: OpenSidebar): boolean => sidebar?.name ==
 /** appState.openSidebar for the default sidebar: its search tab (always docked) or any other tab, each the declared state that shows it, or closed. */
 function setSidebar(ed: Editor, sidebar: OpenSidebar, extra: Partial<Editor['state']> = { openMenu: null }): void {
 	const search = isSearch(ed, sidebar);
-	if (search && !isSearch(ed, ed.state.openSidebar)) startSearch(ed);
-	else if (!search && isSearch(ed, ed.state.openSidebar)) stopSearch(ed);
+	const before = ed.state.openSidebar as OpenSidebar;
+	// From a desktop sidebar showing another tab, the search tab shows in that sidebar; it stays there until the sidebar closes.
+	if (search && !isSearch(ed, before) && before?.name === ed.e.DEFAULT_SIDEBAR.name && TABS[before.tab ?? ''] && !phoneShown(ed)) searchInTabs.add(ed);
+	else if (!search) searchInTabs.delete(ed);
+	if (search && !isSearch(ed, before)) startSearch(ed);
+	else if (!search && isSearch(ed, before)) stopSearch(ed);
 	setState(ed, { openSidebar: sidebar, ...extra });
-	showDeclared(ed, SEARCH, search);
-	const tab = sidebar?.name === ed.e.DEFAULT_SIDEBAR.name && !search ? TABS[sidebar?.tab ?? ''] : undefined;
+	const inTabs = search && searchInTabs.has(ed);
+	showDeclared(ed, SEARCH, search && !inTabs);
+	const tab = sidebar?.name === ed.e.DEFAULT_SIDEBAR.name ? (inTabs ? TAB_SEARCH : !search ? TABS[sidebar?.tab ?? ''] : undefined) : undefined;
 	// On a phone the sidebar has no dock button and the phone toolbar's trigger shows it pressed: the phone's capture.
 	const open = tab && phoneShown(ed) ? (PHONE_TABS[tab] ?? tab) : tab;
 	// The tab shown first, then the others off: a tab the page writes inside another's sidebar keeps that sidebar mounted.
 	if (open) showDeclared(ed, open, true);
-	for (const name of [...Object.values(TABS), ...Object.values(PHONE_TABS)]) if (name !== open) showDeclared(ed, name, false);
+	for (const name of [...Object.values(TABS), ...Object.values(PHONE_TABS), TAB_SEARCH]) if (name !== open) showDeclared(ed, name, false);
 	ed.repaint();
 }
 
@@ -532,11 +541,34 @@ function sidebarClick(ed: Editor, target: Element): { readonly close: boolean } 
 	if (name === e.CANVAS_SEARCH_TAB) showSearch(ed, true, false);
 	else setSidebar(ed, { name: e.DEFAULT_SIDEBAR.name, tab: name }, {});
 	// Radix Tabs: the pressed tab keeps the focus. The tab list the shown tab's state renders holds it now.
-	afterDeclared(ed, new Set([SEARCH, ...Object.values(TABS), ...Object.values(PHONE_TABS)]), () => {
+	afterDeclared(ed, new Set([SEARCH, TAB_SEARCH, ...Object.values(TABS), ...Object.values(PHONE_TABS)]), () => {
 		const shown = [...document.querySelectorAll<HTMLElement>(`${SIDEBAR} [role="tab"]`)].find((el) => tabOf(el) === name && el.checkVisibility());
 		if (shown && document.activeElement !== shown) shown.focus();
 	});
 	return { close: true };
+}
+
+/**
+ * Radix Tabs in the sidebar from the keyboard: TabsTrigger's onKeyDown chooses its tab on Space and Enter, and the RovingFocusGroup
+ * moves the focus along the tab list with the arrows (looping), Home and End, the tab that takes it chosen as it does (automatic
+ * activation). The focus then stays on the tab the chosen tab's state renders, as a press keeps it.
+ */
+export function sidebarTabKey(ed: Editor, target: Element, event: KeyboardEvent): boolean {
+	const tab = target.closest<HTMLElement>(`${SIDEBAR} [role="tab"]`);
+	if (!tab || event.altKey || event.ctrlKey || event.metaKey) return false;
+	if (event.key === ' ' || event.key === 'Enter') {
+		event.preventDefault();
+		sidebarClick(ed, tab);
+		return true;
+	}
+	const list = [...(tab.closest('[role="tablist"]')?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])].filter((t) => !t.hasAttribute('disabled'));
+	const at = list.indexOf(tab);
+	const to = event.key === 'ArrowRight' ? list[(at + 1) % list.length] : event.key === 'ArrowLeft' ? list[(at - 1 + list.length) % list.length] : event.key === 'Home' ? list[0] : event.key === 'End' ? list[list.length - 1] : undefined;
+	if (!to || at < 0) return false;
+	event.preventDefault();
+	to.focus();
+	sidebarClick(ed, to);
+	return true;
 }
 
 /** Sidebar's useOutsideClick: a press outside an undocked sidebar (the Library button aside) closes it. */

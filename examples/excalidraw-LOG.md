@@ -3478,3 +3478,56 @@ about 30 new declared states this round.
 - Round 12: 145 rows (behaviour 88, a11y 43, responsiveness 7, css 2, motion 2, visual 1, rendered 1, load 1). Stamps 63, Start session
   26, arrowhead 10 (all stamps), phone Library taps 10 (token only: #977), rows with identical text 9 (#978). Neither run has #977 to
   #979 in its checker.
+
+## 2026-12-11: excal-port-6, rounds 14 to 16 (hosted, scratch workflow, #1015 on the scratch branch only)
+
+### Round 14 (aeedc3a9: reconverted on main with #1016, #1018, #1020, #1021, #1022; hosted run 48864980848)
+'/' red with 217 rows (207 distinct; 363 in the last hosted run, 112 in round 13 locally). By stage: behaviour 176, a11y 22,
+responsiveness 7, css 4, rendered 4, motion 2, visual 1, load 1. The replays finished in about 6 minutes a slice (#1022 ended the
+loop that held them for hours). By cause:
+- 136 rows: the theme radios' "Shift+Option+D" on a Linux runner where the original reads "Shift+Alt+D" (100 of them id-ID journeys,
+  which open the menu first; 9 the phone menu tap, one row repeated). Convert dropped "Option" as a word because it is "Shift" in
+  "Cmd+Option+[" and "Alt" elsewhere, and the menu is opened by a reveal, which the platforms kind does not record.
+- 9 rows: the Help dialog's keys (one `<kbd>` each). Its capture has 363 texts on a Mac and 366 elsewhere, so it taught nothing.
+- 7 rows: the checker's control parity named a control by `textContent`, hidden platform spans included ("OpenCmd+OCtrl+O").
+- 1 row: `data-mm-platform` on `<html>`.
+- The rest: Live collaboration 18, library tabs 8, zoom menu 5, More tools 3, Minimap 3, font picker 2, focus after Tab 2, pickers 4,
+  width copies 4, Markless 10 (responsiveness 7, motion 2, load 1), and singles.
+
+### Migrator PRs
+- #1024 (merged): convert learns a platform text or word beside the text or word before it, after it, or both, where it changes
+  otherwise in different places; captures of different lengths are paired along their longest common subsequence (28 ms on this
+  capture). Measured on the capture: Option beside "[" or "]" is Shift, beside C, V, Z and the rest Alt. Nothing stored goes stale.
+- #1025 (merged): the head script inserts only the visitor's hiding rule and sets nothing on `<html>`. Nothing stored goes stale.
+- #1026 (green, held for capture-reuse-3's batch): a control is named by the text it shows. It makes check stages busy and parity
+  stale on 575 of 575 routes, so it is not queued alone.
+- #1027 (queued): the Radix menu part keeps MenuContent's roving tab stop (the focused item tabindex 0, the rest -1, none on reopen);
+  the zoom menu's probes read `tabindex=0` on the original.
+Each was pushed test first; the first CI run of each failed on main's code (48893392056, 48893363545, 48893374267, 48908443350).
+
+### Port changes
+- Export to Link's error opening and closing saves (setErrorMessage renders ExcalidrawApp and so the editor, whose onChange saves).
+- Tab with the focus on the container stays there (App.onKeyDown's shape switching prevents it; the conversion panel is not ported).
+- Focus the dropdown part gives back to a menu's trigger after Escape or a chosen item goes, as DropdownMenuContent's onCloseAutoFocus
+  prevents Radix's return; a trigger pressed to close keeps it. Measured locally: after Escape and after Open the focus is on the body
+  on both pages (it stayed on the trigger before: the part gives the focus back a task after the observer looked).
+- Starting a session sets the scene's elements again (startCollaboration's updateScene), so the interactive canvas renders again
+  and its label is the chosen language's ("Kanvas"); before, it stayed "Drawing canvas".
+
+### Round 15 (hosted run 48895831647: the port with #1015, #1024 to #1026 and the first two port changes)
+'/' red with 85 rows (83 distinct): behaviour 47, a11y 22, responsiveness 7, css 4, motion 2, visual 1, rendered 1, load 1.
+
+### Round 16 (hosted run 48908320347: round 15 plus the menu focus and session changes)
+'/' red with 68 rows (66 distinct): behaviour 34, a11y 18, responsiveness 7, css 4, motion 2, visual 1, rendered 1, load 1. By cause:
+Live collaboration 15 (Copy link's check icon is not ported, 4; Stop session changes the original's dialog, 2; laser pointer and not
+exercised, 5; the phone Start session taps show a dialog line the original does not, 4), library tabs 9, id-ID 6 (font picker empty
+text, eyedropper title "I or Alt" not learned, picker ArrowDown), More tools 4, Help 3, zoom 2 (#1027), Minimap 2, theme radio 3, font
+picker 2, pickers 2, css overscroll 2, width copies 4 (450 px toolbar, 1440 px Share and Excalidraw+), drawing not stored 1, Markless 10.
+Load on that runner: TBT 246 -> 341, 266 -> 355, 258 -> 343 ms (waits on a Markless release with #1523).
+
+### Found, not fixed yet
+- Library tabs (9): the port switches to the search tab, but the checker reads "changes the page" where the original "changes tablist,
+  tabpanel" (replayed locally with `replay`): the port's markup for the search tab replaces more than the tab list.
+- More tools closed by Escape (4): replayed locally, the port "changes the page" and not region "Shapes". The written focus guards
+  (`data-mm-guards-for`, at the start and end of the page's markup) are hidden again on close and count as the page; the original's
+  body-level guards are removed (not connected, not counted).

@@ -1726,6 +1726,28 @@
 		]
 	},
 	{
+		"name": "library-search-open",
+		"routes": "^/$",
+		"steps": [
+			{
+				"action": "click",
+				"target": {
+					"role": "button",
+					"name": "Library",
+					"nth": 0
+				}
+			},
+			{
+				"action": "click",
+				"target": {
+					"role": "tab",
+					"name": "",
+					"nth": 0
+				}
+			}
+		]
+	},
+	{
 		"name": "scene-drawn",
 		"routes": "^/$",
 		"steps": [
