@@ -447,11 +447,24 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 			else mark.removeAttribute('aria-describedby');
 			layers.set(a.node, layer);
 		}
+		// Each element's attributes in name order: the order a page's scripts set them in is when each ran, which differs from
+		// one visit to the next (Base UI's hover card set data-instant before its empty style on one recording of
+		// /docs/components/base/hover-card and after it on the other, run 48926109203), and says nothing about the page.
+		const ordered = (node: Element): string => {
+			const copy = node.cloneNode(true) as Element;
+			for (const el of [copy, ...copy.querySelectorAll('*')]) {
+				const attrs = [...el.attributes].map((at) => [at.name, at.value] as const);
+				if (attrs.every(([name], i) => i === 0 || attrs[i - 1]![0] <= name)) continue;
+				for (const [name] of attrs) el.removeAttribute(name);
+				for (const [name, value] of attrs.sort(([x], [y]) => (x < y ? -1 : 1))) el.setAttribute(name, value);
+			}
+			return copy.outerHTML;
+		};
 		return added.map((a) => {
 			const siblings = [...a.parent.children].filter((c) => !added.some((x) => x.node === c));
 			const at = a.next ? siblings.indexOf(a.next) : -1;
 			const layer = layers.get(a.node);
-			return { into: a.parent === document.body ? ('body' as const) : pathOf(a.parent), before: at, html: (copies.get(a.node) ?? a.node).outerHTML, ...(layer ? { layer } : {}) };
+			return { into: a.parent === document.body ? ('body' as const) : pathOf(a.parent), before: at, html: ordered(copies.get(a.node) ?? a.node), ...(layer ? { layer } : {}) };
 		});
 	}, candidate.key);
 }
