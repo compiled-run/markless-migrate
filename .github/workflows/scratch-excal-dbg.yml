@@ -43,4 +43,9 @@ jobs:
           PORT=4561 HOST=127.0.0.1 nohup node .output/server/index.mjs > "$RUNNER_TEMP/new-serve.log" 2>&1 &
           until curl -s -o /dev/null http://127.0.0.1:4561/; do sleep 0.5; done
       - name: The 450 px toolbar and actions
-        run: node .github/scratch/w450.ts 2>&1 | grep -v "^ *at "
+        run: OUT="$RUNNER_TEMP/w450" node .github/scratch/w450.ts 2>&1 | grep -v "^ *at "
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: w450
+          path: ${{ runner.temp }}/w450
