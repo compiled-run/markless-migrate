@@ -134,8 +134,9 @@ export function menuClick(ed: Editor, target: Element): { readonly close: boolea
 	if (choice && input && values) {
 		const value = values[[...choice.parentElement!.querySelectorAll(CHOICE)].indexOf(choice)];
 		if (!value) return undefined;
-		// RadioGroup's input calls onChange from its change event: a press on the choice already checked changes nothing.
-		if (input.checked) return { close: false };
+		// RadioGroup's input calls onChange from its change event: a press on the choice already chosen changes nothing. The
+		// browser checks the pressed input before the click reaches here, so the state, not the input, tells what was chosen.
+		if (chosenChoices(ed)[input.name] === value) return { close: false };
 		if (input.name === 'theme') setAppTheme(ed, value);
 		else {
 			setState(ed, { [input.name]: value });
@@ -181,10 +182,16 @@ export function menuInput(ed: Editor, target: Element): boolean {
 	return true;
 }
 
+/** Each radio row's chosen value, from the state the rows show. */
+function chosenChoices(ed: Editor): Readonly<Record<string, string>> {
+	const { e, state } = ed;
+	return { theme: localStorage.getItem(e.STORAGE_KEYS.LOCAL_STORAGE_THEME) || appTheme(ed), boxSelectionMode: state.boxSelectionMode, inputDevice: e.resolveInputDevice(state.inputDevice) };
+}
+
 /** What the menus show of the state: the radio rows' choice, the canvas background's swatches and the Preferences checks. */
 export function showMenus(ed: Editor): void {
 	const { e, state } = ed;
-	const chosen: Readonly<Record<string, string>> = { theme: localStorage.getItem(e.STORAGE_KEYS.LOCAL_STORAGE_THEME) || appTheme(ed), boxSelectionMode: state.boxSelectionMode, inputDevice: e.resolveInputDevice(state.inputDevice) };
+	const chosen = chosenChoices(ed);
 	for (const input of document.querySelectorAll<HTMLInputElement>(`${CHOICE} > input`)) {
 		const values = RADIOS[input.name];
 		const choice = input.parentElement!;
