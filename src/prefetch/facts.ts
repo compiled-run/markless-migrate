@@ -39,6 +39,9 @@ export interface PrefetchLink {
  * starts fetching once the visitor first scrolls).
  */
 export type Trigger = 'load' | 'visible' | 'timer' | 'viewport' | 'scroll' | 'hover' | 'focus' | 'pointerdown';
+/** The triggers a recording keeps whether each fired: `inView` is a link's page fetched as it comes into view or on a first scroll. */
+export type DecidedTrigger = Exclude<Trigger, 'viewport' | 'scroll'> | 'inView';
+
 /** Earliest first: what each trigger fetches is fetched by every trigger before it too. */
 export const TRIGGERS: readonly Trigger[] = ['load', 'visible', 'timer', 'viewport', 'scroll', 'hover', 'focus', 'pointerdown'];
 
@@ -131,9 +134,11 @@ export interface PrefetchDecisions {
 	/**
 	 * Each trigger the recording could tell about: load, visible and timer fire when they fetched at least half the links
 	 * tested, the others when they fetched any. A page whose declared hints no request showed (`unobserved`) fires each
-	 * trigger its hints declare. A trigger the recording could not tell about is absent.
+	 * trigger its hints declare. A trigger the recording could not tell about is absent. In view and on a first scroll are
+	 * one (`inView`): the setting reads only whether either fired, and which of the two a fetch during a probe counted for
+	 * followed which links the page had fetched at load (scroll fired in 189 of 192 recordings of one page, viewport in all).
 	 */
-	readonly fires: Readonly<Partial<Record<Trigger, boolean>>>;
+	readonly fires: Readonly<Partial<Record<DecidedTrigger, boolean>>>;
 	/** The most fetches ahead in flight at once on the probes (`probeConcurrency`). */
 	readonly concurrency: number;
 	/** The page left and come back to by a link: whether its data was asked for again, and from where. */

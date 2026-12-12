@@ -110,7 +110,7 @@ test('a site that fetches each link as it scrolls into view: viewport fires and 
 	// Read back, a recording is what it decides (keptOf): no count, target, byte or time it measured.
 	assert.deepEqual(again, keptOf(facts), 'read back, not recorded again');
 	assert.ok(Object.keys(again).every((k) => ['route', 'browser', 'fires', 'concurrency', 'revisit', 'conditions'].includes(k)), JSON.stringify(again));
-	assert.ok('fires' in again && again.fires.viewport === true && again.fires.load === false, JSON.stringify(again));
+	assert.ok('fires' in again && again.fires.inView === true && again.fires.load === false, JSON.stringify(again));
 });
 
 test('which links are on screen at load is read once a smooth scroll the page asked for has ended, though it asked only after the network went quiet', async () => {

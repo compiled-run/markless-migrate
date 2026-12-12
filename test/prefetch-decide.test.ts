@@ -23,7 +23,7 @@ test('an original that fetches links as they come into view on every network: th
 	const facts = [page('/a', { load: e(100, 4), visible: e(20, 20), viewport: e(4, 60) }, { concurrency: 5, conditions: everywhere({ load: true, visible: true, viewport: true, hover: false }), revisit: { target: '/b', by: 'link', refetched: false, fromCache: false, afterMs: 2600 } }), page('/b', { load: e(100, 6), viewport: e(2, 20) })];
 	const d = decide(facts);
 	assert.deepEqual(d.setting, { intent: 'all', viewport: 'all', idle: 'none', concurrency: 5 });
-	assert.ok(d.reasons.some((r) => /when the link comes into view, on every network we tried/.test(r.says)), JSON.stringify(d.reasons));
+	assert.ok(d.reasons.some((r) => /when the link comes into view, or starts fetching once the visitor scrolls, on every network we tried/.test(r.says)), JSON.stringify(d.reasons));
 	assert.ok(d.reasons.some((r) => /under Save-Data/.test(r.says)), 'the router never prefetches under Save-Data: said, not hidden');
 	assert.ok(!d.reasons.some((r) => r.says.includes('/p0') || /particular link/.test(r.says)), 'a few links fetched at load are measured, not decided: the log says them, no reason does');
 	assert.equal(d.revisitFromMemory, true);
@@ -180,6 +180,20 @@ test('a stored prefetch.json another recorder version wrote, or of another shape
 	assert.deepEqual(storedFacts({ version, routes: { '/a': { route: '/b', page: 'pa' } } }, version, pages), {});
 });
 
+test('two recordings of one page that differ only in whether the scroll trigger fired, a link fetched in view in both, are kept the same and convert the same', () => {
+	// As /docs/ai-elements/radix/test-results did: viewport fired 10 to 37 times in all 192 recordings, scroll on 3, 1 or
+	// no links as the probes found the page (scratch runs 48986667621, 48990539317).
+	const seen = (scrolled: number) => page('/a', { load: e(112, 7), viewport: e(2, 10), scroll: e(2, scrolled) });
+	const [three, none] = [seen(3), seen(0)];
+	assert.notDeepEqual(three.triggers, none.triggers);
+	assert.equal(JSON.stringify(keptOf(three)), JSON.stringify(keptOf(none)));
+	assert.deepEqual(keptOf(three).fires, { load: false, inView: true });
+	assert.deepEqual(decide([three]), decide([none]));
+	// Either one alone is fetching in view, and the setting reads them as one.
+	assert.equal(decide([page('/a', { viewport: e(2, 0), scroll: e(2, 3) })]).setting.viewport, 'all');
+	assert.equal(decide([page('/a', { viewport: e(2, 0), scroll: e(2, 0) })]).setting.viewport, 'none');
+});
+
 test('two recordings of one page that differ only in which links fired at load, the bytes and the times measured on the visit are kept the same, and convert the same', async () => {
 	// As two recordings of /docs/ai-elements/radix/test-results made from nothing did: load fired on 7 and on 14 of about
 	// 110 links, other links, other bytes (scratch run 48979819409).
@@ -189,7 +203,7 @@ test('two recordings of one page that differ only in which links fired at load, 
 	const second = visit(14, 40, 100, 3100);
 	assert.notDeepEqual(first, second);
 	assert.equal(JSON.stringify(keptOf(first)), JSON.stringify(keptOf(second)));
-	assert.deepEqual(keptOf(first), { route: '/a', browser: 'chromium', fires: { load: false, viewport: true, hover: true }, concurrency: 2, revisit: { refetched: false, fromCache: false } });
+	assert.deepEqual(keptOf(first), { route: '/a', browser: 'chromium', fires: { load: false, inView: true, hover: true }, concurrency: 2, revisit: { refetched: false, fromCache: false } });
 	const other = page('/b', { load: e(100, 6) });
 	assert.deepEqual(decidePrefetch([keptOf(first), keptOf(other)]), decidePrefetch([keptOf(second), keptOf(other)]));
 	const { viteConfig } = await import('../src/convert/index.ts');

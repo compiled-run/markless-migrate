@@ -592,7 +592,8 @@ bytes and how many of its requests were cancelled; with the most speculative fet
 request still open when its probe ended counts until then; what the recorder's own moves set off between probes does
 not count) and every byte fetched before the first click. What is kept is only what those decide (`PrefetchDecisions`):
 whether each trigger fires (load, visible and timer on at least half the links tested, the others on any; an
-unobserved page's declared hints stand for it), the concurrency, whether a revisit asks again, and whether each trigger
+unobserved page's declared hints stand for it; in view and on a first scroll kept as one, `inView`, the only way the
+setting reads them), the concurrency, whether a revisit asks again, and whether each trigger
 still fires under each condition. Which links fired and the bytes differ from one visit to the next while what they
 decide does not, so they are printed in convert's log (`prefetch measured on ...`) and kept nowhere, neither in the
 recordings nor in the converted app. The site's decisions are in `.migrate/prefetch.json`. Recordings are kept in `.migrate/convert/prefetch/v-<recorder>/`, one folder per version of
