@@ -33,3 +33,21 @@ test('two loads whose chunks answered in another order record the same document;
 		await page.close();
 	}
 });
+
+test("a framework's comment on either side of an element records the same document, and the live page keeps its comments", async () => {
+	const page = await browser.newPage();
+	try {
+		const read = async (body: string) => {
+			await page.setContent(`<!doctype html><html><head></head><body><div><!--$--><!--/$-->${body}</div></body></html>`);
+			return page.evaluate(canonicalDocument);
+		};
+		// Two loads of / from nothing: React's boundary marker before the link, then after it (record-twice, run 48938512625).
+		const one = await read('<!--$--><a href="/x">Open</a><button>Search</button>');
+		const two = await read('<a href="/x">Open</a><!--$--><button>Search</button>');
+		assert.equal(one, two);
+		assert.deepEqual(await page.evaluate((html) => [...new DOMParser().parseFromString(html, 'text/html').body.firstElementChild!.childNodes].map((n) => n.nodeName), one), ['A', 'BUTTON'], 'the elements, in their order, and no comment');
+		assert.equal(await page.evaluate(() => document.body.firstElementChild!.childNodes.length), 5, 'the live page still holds its three comments');
+	} finally {
+		await page.close();
+	}
+});
