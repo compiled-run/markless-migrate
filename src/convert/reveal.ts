@@ -14,7 +14,7 @@ import { instancePropMarks, instanceSpecs, markInstanceProps } from './instance-
 import { marksOf, missingMarks, type Mark, type Marked } from './marks.ts';
 import type { Limit } from './limit.ts';
 import { writeRecording } from './recording-file.ts';
-import { documentWords, newWords } from './reached-words.ts';
+import { documentWords, htmlWords, reachedWords as wordsReached } from './reached-words.ts';
 import { underPaths } from './viewport-copies.ts';
 import { parseFragment } from 'parse5';
 import { attr, walk, type ParentNode } from './dom.ts';
@@ -106,7 +106,7 @@ export interface RevealCapture {
 	readonly lost?: readonly string[];
 	/** Controls shown at one viewport whose layer was recorded only at another, as `key (shown at a, recorded at b)`: never stored, as with lost. */
 	readonly oneViewport?: readonly string[];
-	/** The class and id words the document held after a use that it did not hold before it (documentWords), whether or not the use added content. */
+	/** The class and id words the document held after a use that it did not hold before it (documentWords), whether or not the use added content, less those the settled document holds (reachedWords). */
 	readonly reached?: readonly string[];
 	/** The version of each mark written on what the gestures added (addedMarks): a reveal lacking one that applies to it is taken again. */
 	readonly marks?: Marked;
@@ -569,14 +569,14 @@ async function fresh(browser: Browser, origin: string, route: string, viewport: 
 type Open = { context: BrowserContext; page: Page; baseline: string };
 
 /** Uses one candidate the way captureReveals does, then puts the page back; `clean` is false when it could not, and the page must be loaded again. */
-async function useCandidate(open: Open, candidate: Candidate): Promise<{ added: Revealed[] | string; changed?: ChangedAttribute[]; reached?: string[]; clean: boolean }> {
+async function useCandidate(open: Open, candidate: Candidate, settledWords?: ReadonlySet<string>): Promise<{ added: Revealed[] | string; changed?: ChangedAttribute[]; reached?: string[]; clean: boolean }> {
 	try {
 		const previous = await selectedSibling(open.page, candidate.path);
 		const before = await documentWords(open.page);
 		const raw = await reveal(open.page, candidate);
 		const added = candidate.extra && typeof raw !== 'string' ? raw.filter((a) => a.into === 'replace' || a.into === 'clipboard' || a.into === 'download') : raw;
 		const changed = typeof raw !== 'string' && !candidate.extra ? await tabChanges(open.page) : [];
-		const reached = typeof raw !== 'string' ? newWords(before, await documentWords(open.page)) : [];
+		const reached = typeof raw !== 'string' ? wordsReached(before, await documentWords(open.page), settledWords) : [];
 		return { added, ...(changed.length ? { changed } : {}), ...(reached.length ? { reached } : {}), clean: await undo(open.page, previous, open.baseline) };
 	} catch (error) {
 		return { added: `could not use it: ${(error as Error).message.split('\n')[0]}`, clean: false };
@@ -675,6 +675,7 @@ export async function captureReveals(browser: Browser, origin: string, route: st
 		try {
 			// The first read waits for the controls the settled page marks (Base UI's aria-expanded comes with hydration).
 			const settled = pass.settled?.[viewport.name];
+			const settledWords = settled === undefined ? undefined : htmlWords(settled);
 			const unmarked = settled ? await awaitMarks(open.page, await settledControlIds(open.page, settled, selectors), selectors) : [];
 			const found = await candidates(open.page, extra, controls);
 			for (const c of [...found.filter((c) => c.visible).map((c) => c.key), ...unmarked.filter((u) => u.visible).map((u) => u.id)]) if (!shown.has(c)) shown.set(c, viewport.name);
@@ -703,7 +704,7 @@ export async function captureReveals(browser: Browser, origin: string, route: st
 				// Found again by its tag, text and place (a load that read it before the client gave it its id), it is still the
 				// control found first: its reveal goes under the key it was found by, which the other viewports and passes know.
 				candidate = { ...candidate, key: rekey ?? first.key };
-				const used = await useCandidate(open, candidate);
+				const used = await useCandidate(open, candidate, settledWords);
 				if (!used.clean) {
 					open = await reload(open, load);
 					current = await candidates(open.page, extra, controls);

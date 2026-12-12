@@ -81,6 +81,22 @@ test('a control whose use puts a class on the page records it, whether the use a
 	}
 });
 
+test('a word the settled document already holds is not recorded as reached: its rules are kept anyway, and its time on the page differs from one visit to the next', async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'reached-settled-'));
+	// The settled document as capturePage took it held the dimmed shell and the panel's row (a toast still open, bars drawn).
+	const settled = PAGE.replace('class="shell"', 'class="shell shell--dim"').replace('<div id="dock"></div>', '<div id="dock"><span class="tool-panel__row">Stroke</span></div>');
+	try {
+		const reveals = await captureReveals(browser, origin, '/', join(dir, 'reveals'), [VIEWPORTS[0]!], [], { settled: { [VIEWPORTS[0]!.name]: settled } });
+		assert.equal(reveals.reached, undefined);
+		const toggles = await captureToggles(browser, origin, '/', join(dir, 'toggles'), settled);
+		assert.deepEqual(toggles.reached, ['tool-panel']);
+		// What the cut keeps from both is the same: each word left out is a word of the capture's documents.
+		assert.deepEqual(new Set([...capturedWords({ settled: { desktop: settled } }), ...toggles.reached!]), new Set([...capturedWords({ settled: { desktop: settled } }), 'shell--dim', 'tool-panel', 'tool-panel__row']));
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
 test('the cut keeps the rules for classes the old page showed after a use, counts their bytes apart, and still cuts what nothing shows', async () => {
 	const app = await mkdtemp(join(tmpdir(), 'mm-reached-css-'));
 	const dir = await mkdtemp(join(tmpdir(), 'reached-capture-'));
