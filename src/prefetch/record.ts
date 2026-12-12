@@ -230,26 +230,6 @@ async function newContext(browser: Browser, condition: Condition | undefined, he
 			Object.defineProperty(Navigator.prototype, 'connection', { get: () => value, configurable: true });
 		}, info[condition] ?? null);
 	await context.addInitScript(trackScrolls);
-	if (process.env.SCRATCH_DEBUG)
-		await context.addInitScript(() => {
-			const w = window as unknown as { __dbgScrolls: string[] };
-			w.__dbgScrolls = [];
-			const note = (what: string) => w.__dbgScrolls.push(`${Math.round(performance.now())} ${what} ${(new Error().stack ?? '').split('\n').slice(2, 6).map((l) => l.trim().slice(0, 90)).join(' < ')}`);
-			const wrap = (proto: object, name: string) => {
-				const orig = (proto as Record<string, (...a: unknown[]) => unknown>)[name]!;
-				(proto as Record<string, unknown>)[name] = function (this: Element, ...a: unknown[]) {
-					note(`${name}(${JSON.stringify(a).slice(0, 60)}) on ${this.localName ?? 'window'}.${(this as Element).className?.toString?.().slice(0, 30) ?? ''}`);
-					return orig.apply(this, a);
-				};
-			};
-			wrap(Element.prototype, 'scrollIntoView');
-			wrap(Element.prototype, 'scrollTo');
-			wrap(Element.prototype, 'scrollBy');
-			wrap(window, 'scrollTo');
-			const d = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!;
-			Object.defineProperty(Element.prototype, 'scrollTop', { ...d, set(v: number) { note(`scrollTop=${v} on ${this.localName}.${this.className?.toString?.().slice(0, 30)}`); d.set!.call(this, v); } });
-			addEventListener('scrollend', (e) => note(`scrollend on ${(e.target as Element).localName ?? 'document'} at ${(e.target as Element).scrollTop ?? scrollY}`), { capture: true });
-		});
 	return context;
 }
 
@@ -266,25 +246,103 @@ async function open(browser: Browser, origin: string, route: string, condition: 
 	const log = watch(page, origin);
 	await loadPage(page, new URL(route, origin).href, { timeout: 60_000 });
 	await quiet(page, log, 1500);
+	// Which links are on screen at load is read once nothing is scrolling: a docs page smooth-scrolls its sidebar to its
+	// own entry, which runs without the page's scripts or network and on a busy machine had not ended when the network went
+	// quiet. Read mid-scroll, 3 of 96 recordings of /docs/ai-elements/radix/test-results in scratch run 48953917706 had
+	// the sidebar at 2828 to 2954 px where the others had 3005, so they probed other links and recorded other prefetches
+	// (record-twice, run 48938512625).
 	await scrollsAtRest(page, SCROLLS_STILL_MAX_MS);
+	// Where each scrolled box stands is where the page asked it to: a scroll asked of a box not yet as tall as it would be
+	// stops short, and stays there. A docs page set its sidebar's scrollTop to 3005 once, about 0.5 s into the load; in 3 of
+	// 96 recordings of /docs/ai-elements/radix/test-results the sidebar was not yet that tall and its scroll ended at 2740,
+	// 2826 or 2986 (scratch run 48974510486), so other links were on screen and other prefetches were recorded. Each box is
+	// asked again, at once, what the page last asked of it, in the order it asked; what that brings into view the page may
+	// fetch, which is still its load.
+	const before = await page.evaluate(scrollOffsets).catch(() => undefined);
+	await page.evaluate(() => (globalThis as { __mmScrollAgain__?: () => void }).__mmScrollAgain__?.()).catch(() => {});
+	if ((await page.evaluate(scrollOffsets).catch(() => undefined))?.at !== before?.at) await quiet(page, log, 1500);
 	// A link that ends the session or deletes is never followed, pressed or hovered: the same words the journeys hold back.
 	const links = (await page.evaluate(readLinks)).filter((l) => !DESTRUCTIVE.test(`${l.target} ${l.text}`)).map((l) => ({ target: targetOf(l.target), region: l.region, visibleAtLoad: l.visible }));
-	if (process.env.SCRATCH_DEBUG) {
-		const scrolls = () => page.evaluate(() => [document.scrollingElement, ...document.querySelectorAll('*')].filter((el): el is Element => !!el && (el.scrollTop > 0 || el.scrollLeft > 0)).map((el) => `${el.localName}.${(el.getAttribute('data-slot') ?? el.className.toString()).slice(0, 30)}=${Math.round(el.scrollTop)}`).join(' ')).catch(() => '?');
-		const t = Date.now() - log.t0;
-		console.error(`SCRATCH calls ${route} readAt=${await page.evaluate(() => Math.round(performance.now())).catch(() => -1)} ${JSON.stringify(await page.evaluate(() => (window as unknown as { __dbgScrolls?: string[] }).__dbgScrolls).catch(() => []))}`);
-		console.error(`SCRATCH scroll ${route} vis=${links.filter((l) => l.visibleAtLoad).length} at ${t}ms: ${await scrolls()}`);
-	}
+	if (process.env.SCRATCH_DEBUG) console.error(`SCRATCH scroll ${route} vis=${links.filter((l) => l.visibleAtLoad).length} at ${Date.now() - log.t0}ms: ${await page.evaluate(() => [...document.querySelectorAll('*')].filter((el) => el.scrollTop > 0).map((el) => `${el.localName}.${(el.getAttribute('data-slot') ?? '').slice(0, 30)}=${Math.round(el.scrollTop)}`).join(' ')).catch(() => '?')}`);
 	return { page, log, links, close: () => context.close().catch(() => {}) };
 }
 
-// Keeps, in the page, which boxes are between a scroll and its scrollend: a smooth scroll is moved by the browser, not
-// the page's scripts, and its end is the event the browser sends.
+// Keeps, in the page, which boxes are between a scroll and its scrollend (a smooth scroll is moved by the browser, not
+// the page's scripts, and its end is the event the browser sends), and the last scroll the page asked of each box, to
+// ask again (__mmScrollAgain__).
 const trackScrolls = () => {
 	const moving = new Set<EventTarget>();
 	addEventListener('scroll', (e) => e.target && moving.add(e.target), { capture: true, passive: true });
 	addEventListener('scrollend', (e) => e.target && moving.delete(e.target), { capture: true, passive: true });
 	Object.defineProperty(globalThis, '__mmScrolling__', { value: () => moving.size });
+
+	// Where the page asked each box to stand, axis by axis, and each element it asked to bring into view, in the order asked.
+	let seq = 0;
+	const to = new Map<Element, { left?: number; top?: number; seq: number }>();
+	const into = new Map<Element, { replay: () => void; seq: number }>();
+	const ask = (box: Element | null, left: unknown, top: unknown) => {
+		if (!box) return;
+		const was = to.get(box);
+		const l = Number(left);
+		const t = Number(top);
+		to.set(box, { ...(Number.isFinite(l) ? { left: l } : was?.left !== undefined ? { left: was.left } : {}), ...(Number.isFinite(t) ? { top: t } : was?.top !== undefined ? { top: was.top } : {}), seq: seq++ });
+	};
+	const viewport = () => document.scrollingElement;
+	const scrollTo = Element.prototype.scrollTo as (this: Element, options: ScrollToOptions) => void;
+	// scrollTo/scroll take (x, y) or ({ left, top }); scrollBy the same, from where the box stands when asked.
+	const parts = (args: unknown[]): [unknown, unknown] => (args[0] !== null && typeof args[0] === 'object' ? [(args[0] as ScrollToOptions).left, (args[0] as ScrollToOptions).top] : [args[0], args[1]]);
+	const wrap = <T extends object>(on: T, name: string, note: (self: T, args: unknown[]) => void) => {
+		const orig = (on as Record<string, unknown>)[name];
+		if (typeof orig !== 'function') return;
+		Object.defineProperty(on, name, {
+			configurable: true,
+			writable: true,
+			value: function (this: T, ...args: unknown[]) {
+				note(this, args);
+				return orig.apply(this, args);
+			},
+		});
+	};
+	for (const name of ['scrollTo', 'scroll']) {
+		wrap(Element.prototype, name, (el, args) => ask(el, ...parts(args)));
+		wrap(window, name, (_, args) => ask(viewport(), ...parts(args)));
+	}
+	wrap(Element.prototype, 'scrollBy', (el, args) => {
+		const [l, t] = parts(args);
+		ask(el, l === undefined ? undefined : el.scrollLeft + Number(l), t === undefined ? undefined : el.scrollTop + Number(t));
+	});
+	wrap(window, 'scrollBy', (_, args) => {
+		const [l, t] = parts(args);
+		ask(viewport(), l === undefined ? undefined : scrollX + Number(l), t === undefined ? undefined : scrollY + Number(t));
+	});
+	for (const axis of ['scrollTop', 'scrollLeft'] as const) {
+		const own = Object.getOwnPropertyDescriptor(Element.prototype, axis);
+		if (!own?.set) continue;
+		Object.defineProperty(Element.prototype, axis, {
+			...own,
+			set(this: Element, value: number) {
+				ask(this, axis === 'scrollLeft' ? value : undefined, axis === 'scrollTop' ? value : undefined);
+				own.set!.call(this, value);
+			},
+		});
+	}
+	const intoView = Element.prototype.scrollIntoView;
+	wrap(Element.prototype, 'scrollIntoView', (el, args) => {
+		const arg = args[0];
+		const options: ScrollIntoViewOptions = arg !== null && typeof arg === 'object' ? { ...(arg as ScrollIntoViewOptions) } : arg === false ? { block: 'end', inline: 'nearest' } : { block: 'start', inline: 'nearest' };
+		into.set(el, { replay: () => intoView.call(el, { ...options, behavior: 'instant' }), seq: seq++ });
+	});
+	const ifNeeded = (Element.prototype as { scrollIntoViewIfNeeded?: (center?: boolean) => void }).scrollIntoViewIfNeeded;
+	if (ifNeeded) wrap(Element.prototype, 'scrollIntoViewIfNeeded', (el, args) => into.set(el, { replay: () => ifNeeded.call(el, args[0] as boolean | undefined), seq: seq++ }));
+
+	Object.defineProperty(globalThis, '__mmScrollAgain__', {
+		value: () => {
+			const asked = [...[...to].map(([box, a]) => ({ seq: a.seq, replay: () => box.isConnected && scrollTo.call(box, { ...(a.left !== undefined ? { left: a.left } : {}), ...(a.top !== undefined ? { top: a.top } : {}), behavior: 'instant' }) })), ...[...into].map(([el, a]) => ({ seq: a.seq, replay: () => el.isConnected && a.replay() }))];
+			for (const a of asked.sort((x, y) => x.seq - y.seq)) a.replay();
+			to.clear();
+			into.clear();
+		},
+	});
 };
 
 // Where the page and each box scrolled away from its start stand (run in the page).
@@ -307,6 +365,19 @@ async function scrollsAtRest(page: Page, capMs: number): Promise<void> {
 		if (!now || (now.moving === 0 && now.at === last?.at)) return;
 		last = now;
 	}
+}
+
+/**
+ * How many of the page's fetches ahead (`navigational`, of `all` the requests) were in flight together, read on the
+ * probes alone: a fetch still open when its probe ended counts to that moment, not forever. Neither the load (the page's
+ * own files) nor what started between probes counts: the second is what the recorder's own moves set off (bringing an
+ * intent probe's link into view), and its peak came out 4 in some recordings and 5 in others of one page whose probes
+ * read 4 in all 96 (scratch runs 48962910614, 48967332024).
+ */
+export function probeConcurrency(navigational: readonly PrefetchRequest[], all: readonly PrefetchRequest[]): number {
+	const phaseEnd = new Map<string, number>();
+	for (const r of all) phaseEnd.set(r.phase, Math.max(phaseEnd.get(r.phase) ?? 0, r.end ?? r.start));
+	return maxInFlight(navigational.filter((r) => r.phase !== 'load' && r.phase !== 'between').map((r) => ({ ...r, end: r.end ?? phaseEnd.get(r.phase) ?? r.start })));
 }
 
 /** Scrolls the link into view without moving the pointer. */
@@ -384,9 +455,7 @@ async function experiment(browser: Browser, origin: string, route: string, full:
 		// brought into view count for it; a link fetched in the same moment that stayed off screen is the scroll's.
 		const onScreen = async () => new Set((await page.evaluate(visibleTargets).catch((): string[] => [])).map(targetOf));
 		const broughtIn = new Map<string, Set<string>>();
-		const dbgPicked = sample(others.filter((l) => !l.visibleAtLoad && !asks(l.target)), probes.viewport, salt + 'v');
-		if (process.env.SCRATCH_DEBUG) console.error(`SCRATCH prefetch ${route} visibleAtLoad=${JSON.stringify(others.filter((l) => l.visibleAtLoad).map((l) => l.target).sort())} askedBeforeViewport=${JSON.stringify([...new Set(others.map((l) => l.target))].filter((t) => asks(t)).sort())} picked=${JSON.stringify(dbgPicked.map((l) => l.target))}`);
-		for (const link of dbgPicked) {
+		for (const link of sample(others.filter((l) => !l.visibleAtLoad && !asks(l.target)), probes.viewport, salt + 'v')) {
 			const name = `viewport ${link.target}`;
 			const before = await onScreen();
 			let at = 0;
@@ -398,7 +467,6 @@ async function experiment(browser: Browser, origin: string, route: string, full:
 			if (!revealed) continue;
 			const after = await onScreen();
 			broughtIn.set(name, new Set([...after].filter((t) => !before.has(t))));
-			if (process.env.SCRATCH_DEBUG) console.error(`SCRATCH prefetch ${route} ${name} broughtIn=${JSON.stringify([...broughtIn.get(name)!].sort())} fetchedInPhase=${JSON.stringify([...new Set([...log.requests.values()].filter((r) => r.phase === name).map((r) => r.path))].sort())}`);
 			actions.push({ phase: name, target: link.target, trigger: 'viewport', at });
 		}
 
@@ -575,18 +643,7 @@ async function experiment(browser: Browser, origin: string, route: string, full:
 		const bytesBeforeClick = beforeClick.filter((r) => ahead.has(r) || r.phase !== 'load').reduce((s, r) => s + (r.bytes ?? 0), 0);
 		const declared = hints.links.some((l) => l.rel.includes('prefetch') || l.rel.includes('prerender')) || hints.speculationRules.length > 0;
 		const unobserved = declared && !Object.values(triggers).some((e) => e && e.fired > 0) ? 'the page declares prefetch hints, but no fetch ahead was seen: the browser may prefetch them without a request the recorder sees' : undefined;
-		// Speculative fetches in flight together: what was still open when its phase ended counts to that moment, not forever.
-		const phaseEnd = new Map<string, number>();
-		for (const r of beforeClick) phaseEnd.set(r.phase, Math.max(phaseEnd.get(r.phase) ?? 0, r.end ?? r.start));
-		const speculative = navigational.filter((r) => r.phase !== 'load' && r.phase !== 'between').map((r) => ({ ...r, end: r.end ?? phaseEnd.get(r.phase) ?? r.start }));
-		if (process.env.SCRATCH_DEBUG) {
-			const phases = [...new Set(speculative.map((r) => r.phase))];
-			const btw = navigational.filter((r) => r.phase === 'between').map((r) => ({ ...r, end: r.end ?? phaseEnd.get(r.phase) ?? r.start }));
-			console.error(`SCRATCH between ${route} max=${maxInFlight(btw)} ${btw.map((r) => `${Math.round(r.start)}-${Math.round(r.end)}:${r.path.slice(0, 60)}`).join(' ')}`);
-			console.error(`SCRATCH phases ${route} ${[...new Set(beforeClick.map((r) => r.phase))].map((p) => { const rs = beforeClick.filter((r) => r.phase === p); return `${p}@${Math.round(Math.min(...rs.map((r) => r.start)))}`; }).join(' | ')}`);
-			console.error(`SCRATCH conc ${route} total=${maxInFlight(speculative)} ${phases.map((p) => `[${p}]=${maxInFlight(speculative.filter((r) => r.phase === p))}/${speculative.filter((r) => r.phase === p).length}`).join(' ')} loadNav=${navigational.filter((r) => r.phase === 'load').map((r) => Math.round(r.start)).join(',')}`);
-		}
-		return { shapes, fullLoads, links: links.length, targets: [...new Set(links.map((l) => l.target))].sort(), triggers, concurrency: maxInFlight(speculative), bytesBeforeClick, ...(prefetchedClick ? { prefetchedClick } : {}), ...(revisit ? { revisit } : {}), hints, requests, ...(unobserved ? { unobserved } : {}), ...(pressActivated ? { pressActivated } : {}) };
+		return { shapes, fullLoads, links: links.length, targets: [...new Set(links.map((l) => l.target))].sort(), triggers, concurrency: probeConcurrency(navigational, beforeClick), bytesBeforeClick, ...(prefetchedClick ? { prefetchedClick } : {}), ...(revisit ? { revisit } : {}), hints, requests, ...(unobserved ? { unobserved } : {}), ...(pressActivated ? { pressActivated } : {}) };
 	} finally {
 		await run.close();
 	}
