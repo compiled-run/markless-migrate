@@ -539,6 +539,29 @@ function sidebarClick(ed: Editor, target: Element): { readonly close: boolean } 
 	return { close: true };
 }
 
+/**
+ * Radix Tabs in the sidebar from the keyboard: TabsTrigger's onKeyDown chooses its tab on Space and Enter, and the RovingFocusGroup
+ * moves the focus along the tab list with the arrows (looping), Home and End, the tab that takes it chosen as it does (automatic
+ * activation). The focus then stays on the tab the chosen tab's state renders, as a press keeps it.
+ */
+export function sidebarTabKey(ed: Editor, target: Element, event: KeyboardEvent): boolean {
+	const tab = target.closest<HTMLElement>(`${SIDEBAR} [role="tab"]`);
+	if (!tab || event.altKey || event.ctrlKey || event.metaKey) return false;
+	if (event.key === ' ' || event.key === 'Enter') {
+		event.preventDefault();
+		sidebarClick(ed, tab);
+		return true;
+	}
+	const list = [...(tab.closest('[role="tablist"]')?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])].filter((t) => !t.hasAttribute('disabled'));
+	const at = list.indexOf(tab);
+	const to = event.key === 'ArrowRight' ? list[(at + 1) % list.length] : event.key === 'ArrowLeft' ? list[(at - 1 + list.length) % list.length] : event.key === 'Home' ? list[0] : event.key === 'End' ? list[list.length - 1] : undefined;
+	if (!to || at < 0) return false;
+	event.preventDefault();
+	to.focus();
+	sidebarClick(ed, to);
+	return true;
+}
+
 /** Sidebar's useOutsideClick: a press outside an undocked sidebar (the Library button aside) closes it. */
 export function sidebarPointerDown(ed: Editor, target: EventTarget | null): void {
 	if (!ed.state.openSidebar || (docked(ed) && ed.host.editorInterface.canFitSidebar) || !(target instanceof Element)) return;
