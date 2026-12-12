@@ -78,6 +78,12 @@ it mounted too: a submenu inside the menu's content, a popover in its container.
 recorded content, not the page as it loaded, and the focus guards the menu put at the start of the body are taken off its
 recorded paths. A submenu also captured by hovering its trigger, as a layer at the end of the body, is then left out.
 
+A convert of an unchanged original at an unchanged commit writes the same bytes. Pages are frozen as `check` freezes them
+(clock, `Math.random`, `crypto.getRandomValues`, `crypto.randomUUID`), and convert's browser also seeds the secret keys a
+page makes with `crypto.subtle.generateKey` (AES and HMAC keys, such as the key in a share link), from the freeze's own seed
+and a stream of their own, so the bytes drawn after a key are not shifted (`src/convert/seed-keys.ts`). A key pair stays the
+browser's own. `check` does not seed keys: it compares a value the original draws at random by its shape.
+
 Radix puts a pair of focus guards (empty spans that take Tab, `data-radix-focus-guard`) at the start and the end of the body
 while a popover, menu or dialog is open. A part never adds page nodes, so convert writes the pair the uses recorded: once per
 page, first and last in the page's own markup, hidden, with `data-mm-guards-for` listing the layers whose opening put them
@@ -575,16 +581,22 @@ network does during experiments in Chromium (`src/prefetch/record.ts`), never fr
   one hovered are repeated with no connection information (as Firefox and Safari give), as 4g, 3g, 2g and slow-2g,
   with Save-Data, and over a real 1.6 Mbit/s, 150 ms link (`conditions`). When a run says a trigger that fired without
   the condition did not fire, or the run fails, two more runs are taken and the majority decides; the triggers they
-  disagreed on are kept (`disagreed`). A condition every run of which failed is not kept: the next convert tries again.
+  disagreed on are printed in convert's log. A condition every run of which failed is not kept: the next convert tries again.
 - **Declared hints.** `<link rel=prefetch|prerender|modulepreload>` and Speculation Rules are read from the page. Chromium
   shows the fetches they start as requests (`Sec-Purpose: prefetch`), which the triggers above then count; Firefox
   shows only `<link rel=prefetch>` and WebKit neither. A page that declares hints while no trigger was seen fetching
   ahead is recorded as not observed (`unobserved`), never as fetching nothing.
 
-Each trigger records how many links it could tell about, how many it fetched, how long after the action, its bytes and
-how many of its requests were cancelled; with the most speculative fetches in flight at once (a request still open when
-its phase ended counts until then) and every byte fetched before the first click. The site's facts are in
-`.migrate/prefetch.json`. Recordings are kept in `.migrate/convert/prefetch/v-<recorder>/`, one folder per version of
+Each trigger measures how many links it could tell about, how many it fetched, which, how long after the action, its
+bytes and how many of its requests were cancelled; with the most speculative fetches in flight at once on the probes (a
+request still open when its probe ended counts until then; what the recorder's own moves set off between probes does
+not count) and every byte fetched before the first click. What is kept is only what those decide (`PrefetchDecisions`):
+whether each trigger fires (load, visible and timer on at least half the links tested, the others on any; an
+unobserved page's declared hints stand for it; in view and on a first scroll kept as one, `inView`, the only way the
+setting reads them), the concurrency, whether a revisit asks again, and whether each trigger
+still fires under each condition. Which links fired and the bytes differ from one visit to the next while what they
+decide does not, so they are printed in convert's log (`prefetch measured on ...`) and kept nowhere, neither in the
+recordings nor in the converted app. The site's decisions are in `.migrate/prefetch.json`. Recordings are kept in `.migrate/convert/prefetch/v-<recorder>/`, one folder per version of
 the recorder's own code: a change anywhere else in convert records none of them again, and a page records again only
 when its old page changes. Links that end a session or delete are never hovered, pressed or followed (the same words
 journeys and widget probes hold back, `src/check/destructive.ts`). The recorder has slots of its own beside the

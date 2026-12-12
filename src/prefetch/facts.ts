@@ -39,6 +39,9 @@ export interface PrefetchLink {
  * starts fetching once the visitor first scrolls).
  */
 export type Trigger = 'load' | 'visible' | 'timer' | 'viewport' | 'scroll' | 'hover' | 'focus' | 'pointerdown';
+/** The triggers a recording keeps whether each fired: `inView` is a link's page fetched as it comes into view or on a first scroll. */
+export type DecidedTrigger = Exclude<Trigger, 'viewport' | 'scroll'> | 'inView';
+
 /** Earliest first: what each trigger fetches is fetched by every trigger before it too. */
 export const TRIGGERS: readonly Trigger[] = ['load', 'visible', 'timer', 'viewport', 'scroll', 'hover', 'focus', 'pointerdown'];
 
@@ -48,7 +51,11 @@ export interface TriggerEvidence {
 	/** Of those, the ones whose target's data was fetched. */
 	readonly fired: number;
 	readonly targets: readonly string[];
-	/** Median ms from the action to the first request for its target. */
+	/**
+	 * Median ms from the action to the first request for its target. Only on a fresh recording, for its own reading: not
+	 * kept with it, since nothing convert decides reads it and it differs from one visit to the next (two recordings of one
+	 * route made from nothing: 466 and 100 ms, run 48911506289).
+	 */
 	readonly delayMs?: number;
 	/** Bytes those requests fetched (data and the code fetched in the same phase). */
 	readonly bytes: number;
@@ -84,12 +91,15 @@ export interface PrefetchFacts {
 	readonly triggers: Readonly<Partial<Record<Trigger, TriggerEvidence>>>;
 	/** The most navigational requests in flight at once before any click. */
 	readonly concurrency: number;
-	/** Every same-origin byte fetched after the load went quiet and before the first click. */
-	readonly bytesBeforeClick: number;
+	/**
+	 * Every same-origin byte fetched after the load went quiet and before the first click. Only on a fresh recording, for its
+	 * own reading: not kept with it, since nothing convert decides reads it and it differs from one visit to the next.
+	 */
+	readonly bytesBeforeClick?: number;
 	/** A click on a target fetched ahead: whether its data was asked for again, and from where. */
 	readonly prefetchedClick?: { readonly target: string; readonly refetched: boolean; readonly fromCache: boolean };
-	/** The page left and come back to by a link: whether its data was asked for again. */
-	readonly revisit?: { readonly target: string; readonly by: 'link' | 'back'; readonly refetched: boolean; readonly fromCache: boolean; readonly afterMs: number };
+	/** The page left and come back to by a link: whether its data was asked for again. `afterMs`, a time measured on this visit, is not kept, as `delayMs`. */
+	readonly revisit?: { readonly target: string; readonly by: 'link' | 'back'; readonly refetched: boolean; readonly fromCache: boolean; readonly afterMs?: number };
 	/** Prefetch hints the page itself declares: `<link rel=prefetch|prerender|modulepreload>` and Speculation Rules. */
 	readonly hints: { readonly links: readonly { readonly rel: string; readonly href: string }[]; readonly speculationRules: readonly unknown[] };
 	readonly conditions?: Readonly<Partial<Record<Condition, ConditionResult>>>;
@@ -97,7 +107,45 @@ export interface PrefetchFacts {
 	readonly unobserved?: string;
 	/** A press probe that should never activate anything did (the page navigated): the intent probes stopped there. */
 	readonly pressActivated?: string;
-	readonly requests: readonly PrefetchRequest[];
+	/**
+	 * The requests the recording saw, with when each started and ended: only on a fresh recording, for its own reading (the
+	 * recorder's tests). Not kept with it: convert reads none of them (`concurrency`, worked out from them, is kept), and
+	 * their times differ from one visit to the next (two recordings of one route: 80 start and end times apart, scratch run
+	 * 48678995032), so a kept copy would make two recordings of an unchanged page differ.
+	 */
+	readonly requests?: readonly PrefetchRequest[];
+	readonly error?: string;
+}
+
+/** Under one network condition, whether each trigger still fired, as decided (the majority of the runs). */
+export type ConditionDecision = Omit<ConditionResult, 'runs' | 'disagreed'>;
+
+/**
+ * What is kept of a recording, and all convert decides from: whether each trigger fires, how many fetches ahead run at
+ * once, whether a revisit asks again, and whether each trigger still fires under each network condition. The counts,
+ * targets, bytes and times a recording measured to decide them are not kept: which links a page fetched at load and how
+ * many bytes it fetched ahead differ from one visit to the next (two recordings of /docs/ai-elements/radix/test-results
+ * made from nothing fired load on 7 and on 14 of about 110 links, scratch run 48979819409), while what they decide does
+ * not. They are printed in convert's log when recorded (`measuredLine`).
+ */
+export interface PrefetchDecisions {
+	readonly route: string;
+	readonly browser: string;
+	/**
+	 * Each trigger the recording could tell about: load, visible and timer fire when they fetched at least half the links
+	 * tested, the others when they fetched any. A page whose declared hints no request showed (`unobserved`) fires each
+	 * trigger its hints declare. A trigger the recording could not tell about is absent. In view and on a first scroll are
+	 * one (`inView`): the setting reads only whether either fired, and which of the two a fetch during a probe counted for
+	 * followed which links the page had fetched at load (scroll fired in 189 of 192 recordings of one page, viewport in all).
+	 */
+	readonly fires: Readonly<Partial<Record<DecidedTrigger, boolean>>>;
+	/** The most fetches ahead in flight at once on the probes (`probeConcurrency`). */
+	readonly concurrency: number;
+	/** The page left and come back to by a link: whether its data was asked for again, and from where. */
+	readonly revisit?: { readonly refetched: boolean; readonly fromCache: boolean };
+	readonly conditions?: Readonly<Partial<Record<Condition, ConditionDecision>>>;
+	/** The page declares prefetch hints but no trigger was seen fetching ahead. */
+	readonly unobserved?: true;
 	readonly error?: string;
 }
 
