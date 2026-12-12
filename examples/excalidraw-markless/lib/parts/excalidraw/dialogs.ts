@@ -105,6 +105,8 @@ function closeError(ed: Editor): boolean {
 	showDeclared(ed, EXPORT_ERROR, false);
 	ed.container.focus();
 	ed.repaint();
+	// setErrorMessage("") renders ExcalidrawApp again, and with it the editor: its componentDidUpdate's onChange saves.
+	ed.save?.();
 	return true;
 }
 
@@ -117,6 +119,9 @@ function exportLinkClick(ed: Editor, target: Element): { readonly close: boolean
 	erroring.add(ed);
 	showDeclared(ed, EXPORT_ERROR, true);
 	ed.repaint();
+	// setErrorMessage renders ExcalidrawApp again, and with it the editor (its props are new functions on every render): its
+	// componentDidUpdate's onChange saves, though the editor's own state did not change.
+	ed.save?.();
 	return { close: true };
 }
 
@@ -166,6 +171,11 @@ async function startSession(ed: Editor): Promise<void> {
 	socket.addEventListener('error', fail, { once: true });
 	socket.addEventListener('close', fail, { once: true });
 	sessions.set(ed, { socket, link, name });
+	// A new room: the scene's elements again through updateScene (saved images marked pending, not an undo step). The scene's nonce
+	// moves, so the interactive canvas renders again, its label in the language now chosen with it.
+	const elements = ed.scene.getElementsIncludingDeleted().map((element: El) => (ed.e.isImageElement(element) && element.status === 'saved' ? ed.e.newElementWith(element, { status: 'pending' }) : element));
+	ed.store.scheduleAction(ed.e.CaptureUpdateAction.NEVER);
+	ed.scene.replaceAllElements(elements);
 	const picker = shareShown.get(ed);
 	shareShown.set(ed, SESSION);
 	// ShareDialog stays mounted and only its content changes: the room's dialog comes in at rest, not fading in as a new Modal.

@@ -228,12 +228,28 @@ export function followDropdownFocus(ed: Editor): void {
 	// with the menu closing, one from before it was the visitor's own (the trigger focused, then Escape) and stays.
 	let focusedAt = 0;
 	let inputAt = 0;
+	// What the pointer last went down on: a trigger pressed to close its menu takes the focus as a pressed button does, and keeps it.
+	let pressed: Element | null = null;
+	const TRIGGERS = '.dropdown-menu-button[aria-haspopup="menu"], .App-toolbar__extra-tools-trigger[aria-haspopup="menu"]';
 	document.addEventListener('focusin', (event) => {
 		before = now;
 		now = event.target as Element;
 		focusedAt = performance.now();
+		// The dropdown part gives the focus back to the trigger a moment after the menu closed (Escape, an item chosen), when the
+		// observer below has already looked: focus that comes back so from inside the menu goes too.
+		const trigger = now.closest<HTMLElement>(TRIGGERS);
+		if (trigger && trigger === now && trigger.getAttribute('aria-expanded') === 'false' && before?.closest('[role="menu"]') && !trigger.contains(before) && !(pressed && trigger.contains(pressed))) queueMicrotask(() => {
+			if (document.activeElement === trigger) trigger.blur();
+		});
 	}, true);
-	for (const type of ['keydown', 'pointerdown']) document.addEventListener(type, () => void (inputAt = performance.now()), true);
+	document.addEventListener('keydown', () => {
+		inputAt = performance.now();
+		pressed = null;
+	}, true);
+	document.addEventListener('pointerdown', (event) => {
+		inputAt = performance.now();
+		pressed = event.target as Element;
+	}, true);
 	const observer = new MutationObserver((changes) => {
 		for (const change of changes) {
 			const trigger = change.target as HTMLElement;
@@ -241,7 +257,7 @@ export function followDropdownFocus(ed: Editor): void {
 			if (before?.closest('[role="menu"]') && !trigger.contains(before) && focusedAt >= inputAt) trigger.blur();
 		}
 	});
-	for (const trigger of ed.container.querySelectorAll('.dropdown-menu-button[aria-haspopup="menu"], .App-toolbar__extra-tools-trigger[aria-haspopup="menu"]')) observer.observe(trigger, { attributes: true, attributeFilter: ['aria-expanded'] });
+	for (const trigger of ed.container.querySelectorAll(TRIGGERS)) observer.observe(trigger, { attributes: true, attributeFilter: ['aria-expanded'] });
 }
 
 /** ColorPicker's and FontPickerTrigger's onToggle and onClose: the app's openPopup follows the panel popover the popover port opens and closes. */
