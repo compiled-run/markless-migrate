@@ -265,12 +265,19 @@ function loadRoomScene(roomId: string): void {
 }
 
 /** ActiveRoomDialog's fields: the user's name and the room's link. */
+/** ActiveRoomDialog's fields: the name and the room's link are this session's, in the attribute too, as React writes a controlled input's value. */
 function showSession(ed: Editor): void {
 	const session = sessions.get(ed);
 	if (!session) return;
 	const [nameField, linkField] = [...document.querySelectorAll<HTMLInputElement>('.ShareDialog input')].filter((input) => input.checkVisibility());
-	if (nameField && nameField !== document.activeElement) nameField.value = session.name;
-	if (linkField) linkField.value = session.link;
+	if (nameField && nameField !== document.activeElement) {
+		nameField.value = session.name;
+		nameField.setAttribute('value', session.name);
+	}
+	if (linkField) {
+		linkField.value = session.link;
+		linkField.setAttribute('value', session.link);
+	}
 }
 
 /** ActiveRoomDialog's name field: Collab.setUsername, saved as saveUsernameToLocalStorage saves it. */
@@ -278,6 +285,7 @@ export function sessionInput(ed: Editor, target: Element): boolean {
 	const session = sessions.get(ed);
 	if (!session || !(target instanceof HTMLInputElement) || target.readOnly || !target.closest('.ShareDialog')) return false;
 	session.name = target.value;
+	target.setAttribute('value', target.value);
 	try {
 		localStorage.setItem(ed.e.STORAGE_KEYS.LOCAL_STORAGE_COLLAB, JSON.stringify({ username: target.value }));
 	} catch {}
