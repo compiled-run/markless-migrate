@@ -366,7 +366,10 @@ export async function captureChoices(browser: Browser, origin: string, route: st
 					const m = new Map<string, string>();
 					dbgPrio.set(page, m);
 					const cdp = await page.context().newCDPSession(page);
-					cdp.on('Network.requestWillBeSent', (e: { request: { url: string; initialPriority: string } }) => m.set(e.request.url, e.request.initialPriority));
+					const ids = new Map<string, string>();
+					cdp.on('Network.requestWillBeSent', (e: { requestId: string; request: { url: string; initialPriority: string } }) => { ids.set(e.requestId, e.request.url); m.set(e.request.url, `${e.request.initialPriority} queued`); });
+					cdp.on('Network.requestWillBeSentExtraInfo', (e: { requestId: string }) => { const u = ids.get(e.requestId); if (u) m.set(u, (m.get(u) ?? '').replace('queued', 'sent')); });
+					cdp.on('Network.responseReceived', (e: { requestId: string }) => { const u = ids.get(e.requestId); if (u) m.set(u, (m.get(u) ?? '').replace(/queued|sent/, 'answered')); ids.delete(e.requestId); });
 					await cdp.send('Network.enable');
 				}
 				const dbgOnReq = (r: Request) => dbgReqs.push(`${Date.now() - dbgT0}ms ${r.resourceType()} ${r.url().slice(0, 90)}`);
@@ -397,8 +400,6 @@ export async function captureChoices(browser: Browser, origin: string, route: st
 				if (process.env.SCRATCH_DEBUG) {
 					const dbg = await page.evaluate(() => (window as unknown as { __dbgClick?: string[] }).__dbgClick).catch(() => undefined);
 					console.error(`SCRATCH choice ${key} ms=${Date.now() - dbgT0} before=${before} after=${after} went=${went} copied=${copied} events=${JSON.stringify(dbg)} moved=${moved}`);
-					const pm = dbgPrio.get(page);
-					console.error(`SCRATCH prio ${key} reqs=${JSON.stringify(dbgReqs.map((x) => { const u = x.split(' ')[2] ?? ''; const full = [...(pm?.keys() ?? [])].find((k) => k.startsWith(u)); return `${x} prio=${full ? pm?.get(full) : '?'}`; }))}`);
 					if (!moved && copied === undefined && key.includes(' ')) {
 						await sleep(5000);
 						const late = await page.evaluate(() => (window as unknown as { __mmWent?: string[] }).__mmWent).catch(() => undefined);
