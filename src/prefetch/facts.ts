@@ -48,7 +48,11 @@ export interface TriggerEvidence {
 	/** Of those, the ones whose target's data was fetched. */
 	readonly fired: number;
 	readonly targets: readonly string[];
-	/** Median ms from the action to the first request for its target. */
+	/**
+	 * Median ms from the action to the first request for its target. Only on a fresh recording, for its own reading: not
+	 * kept with it, since nothing convert decides reads it and it differs from one visit to the next (two recordings of one
+	 * route made from nothing: 466 and 100 ms, run 48911506289).
+	 */
 	readonly delayMs?: number;
 	/** Bytes those requests fetched (data and the code fetched in the same phase). */
 	readonly bytes: number;
@@ -91,8 +95,8 @@ export interface PrefetchFacts {
 	readonly bytesBeforeClick?: number;
 	/** A click on a target fetched ahead: whether its data was asked for again, and from where. */
 	readonly prefetchedClick?: { readonly target: string; readonly refetched: boolean; readonly fromCache: boolean };
-	/** The page left and come back to by a link: whether its data was asked for again. */
-	readonly revisit?: { readonly target: string; readonly by: 'link' | 'back'; readonly refetched: boolean; readonly fromCache: boolean; readonly afterMs: number };
+	/** The page left and come back to by a link: whether its data was asked for again. `afterMs`, a time measured on this visit, is not kept, as `delayMs`. */
+	readonly revisit?: { readonly target: string; readonly by: 'link' | 'back'; readonly refetched: boolean; readonly fromCache: boolean; readonly afterMs?: number };
 	/** Prefetch hints the page itself declares: `<link rel=prefetch|prerender|modulepreload>` and Speculation Rules. */
 	readonly hints: { readonly links: readonly { readonly rel: string; readonly href: string }[]; readonly speculationRules: readonly unknown[] };
 	readonly conditions?: Readonly<Partial<Record<Condition, ConditionResult>>>;
