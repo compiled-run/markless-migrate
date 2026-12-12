@@ -155,6 +155,30 @@ function showRows(ed: Editor, search: Search): void {
 	ed.container.dispatchEvent(new CustomEvent('mmlist', { bubbles: true, detail: { name: LIST, items } }));
 }
 
+/**
+ * SearchMenu's count line: with matches, "<focused> / <n> results" (or the count alone with none focused); with a query searched
+ * and nothing found, search.noMatch. The next and previous buttons beside the count are not ported.
+ */
+function showCount(ed: Editor, search: Search): void {
+	const { t } = ed.e;
+	const query = search.input.trim();
+	const n = search.items.length;
+	const count = `${n} ${n === 1 ? t('search.singleResult') : t('search.multipleResults')}`;
+	const text = n > 0 ? (search.focusIndex !== null && search.focusIndex > -1 ? `${search.focusIndex + 1} / ${count}` : count) : query && search.searchedQuery ? t('search.noMatch') : '';
+	for (const holder of document.querySelectorAll<HTMLElement>('.layer-ui__search .layer-ui__search-count')) {
+		const shown = holder.firstElementChild as HTMLElement | null;
+		if (!text) {
+			holder.replaceChildren();
+			continue;
+		}
+		if (shown?.textContent === text) continue;
+		const line = document.createElement('div');
+		if (n === 0) line.style.margin = '1rem auto';
+		line.textContent = text;
+		holder.replaceChildren(line);
+	}
+}
+
 /** The focus effect: a match out of view, or too small to read, is brought into view. */
 function focusMatch(ed: Editor, search: Search): void {
 	const { e } = ed;
@@ -180,6 +204,7 @@ function setFocus(ed: Editor, search: Search, index: number | null): void {
 	search.focusIndex = index;
 	syncSearchMatches(ed, search);
 	showRows(ed, search);
+	showCount(ed, search);
 	focusMatch(ed, search);
 	ed.repaint();
 }
@@ -195,6 +220,7 @@ function search(ed: Editor, query: string, focus: boolean): void {
 		if (withFocus) state.focusIndex = found.focusIndex;
 		syncSearchMatches(ed, state);
 		showRows(ed, state);
+		showCount(ed, state);
 		if (withFocus) focusMatch(ed, state);
 		ed.repaint();
 	}, SEARCH_DEBOUNCE);
@@ -210,6 +236,7 @@ export function startSearch(ed: Editor): void {
 	const found = findMatches(ed, state.input.trim());
 	state.items = found.items;
 	showRows(ed, state);
+	showCount(ed, state);
 	search(ed, state.input.trim(), false);
 }
 
@@ -227,6 +254,8 @@ export function stopSearch(ed: Editor): void {
 export function searchInput(ed: Editor, target: Element): boolean {
 	if (!(target instanceof HTMLInputElement) || !target.matches(INPUT) || !isOpen(ed)) return false;
 	searchOf(ed).input = target.value;
+	// TextField is a controlled input: React writes its value attribute with each change, before the search's debounce.
+	target.setAttribute('value', target.value);
 	search(ed, target.value.trim(), true);
 	return true;
 }

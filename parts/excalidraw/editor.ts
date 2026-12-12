@@ -11,7 +11,7 @@ import { dropFile, exportClick, exportInput, fileKey, showExport } from './files
 import type { Part } from '../index.ts';
 import { arrangeActions, arrangeForButton, showArrange } from './arrange.ts';
 import { contextMenuClick, contextMenuPointerDown, followContextMenu, openContextMenu, pointerRemovedForMenu, resetMenuTimer, showContextMenu, touchDownForMenu, touchMovedForMenu } from './context-menu.ts';
-import { dialogClick, dialogKey, searchAction, sessionInput, showBrowseLink, showSavedMenu, showSavedSidebar, showSidebar, showSidebarDock, followSidebarTabFocus, sidebarPointerDown, sidebarTabKey } from './dialogs.ts';
+import { dialogClick, dialogKey, searchAction, sessionInput, showBrowseLink, showSavedMenu, showSavedSidebar, showSidebar, showSidebarDock, followSidebarTabFocus, followMainMenuEscape, sidebarPointerDown, sidebarTabKey } from './dialogs.ts';
 import { eraserDown } from './eraser.ts';
 import { applyForTool, keepCursor, setCursor } from './cursor.ts';
 import { finalize } from './finalize.ts';
@@ -735,6 +735,7 @@ async function start(container: HTMLElement, canvas: HTMLCanvasElement, interact
 	followMainMenu(ed);
 	followDropdownFocus(ed);
 	followSidebarTabFocus(ed);
+	followMainMenuEscape(ed);
 	followPopups(ed);
 	keepFocusInPicker(ed);
 	followContextMenu(ed);
@@ -890,8 +891,8 @@ export function editor(load: () => Promise<Engine>): Part {
 			if (popoverEditor && exportClick(popoverEditor, target)) return true;
 			if (popoverEditor && popoverToggleClick(popoverEditor, target)) return true;
 			if (popoverEditor && fontRowClick(popoverEditor, target)) return true;
-			// actionToggleMinimap's onSelect hides the tooltip.
-			if (popoverEditor && target.closest('.minimap-toggle')) hideTooltip();
+			// actionToggleMinimap's onSelect hides the tooltip only as the minimap opens (it would cover it); closing it leaves the tooltip.
+			if (popoverEditor && target.closest('.minimap-toggle') && !popoverEditor.state.minimapEnabled) hideTooltip();
 			if (popoverEditor && minimapClick(popoverEditor, target)) return true;
 			if (popoverEditor && moreOptionsClick(popoverEditor, target)) return true;
 			if (popoverEditor && popoverClick(popoverEditor, target)) return true;
