@@ -1,0 +1,81 @@
+name: scratch excalidraw responsiveness by build
+# Scratch (not for main): the responsiveness stage's measurement of round 18's red controls on /, the old page against four
+# builds of the port taken in turn on one runner: the ports rounds 16 and 17 checked (938ff7ac, c9c6534c), the current port on
+# Markless 0.16.0, and the current port on Markless built from compiled-run/markless#1523.
+on:
+  push:
+    branches: [scratch/excal-resp]
+permissions:
+  contents: read
+env:
+  MM_UPSTREAMS: ${{ github.workspace }}/../mm-upstreams
+  BLOCK: >-
+    --block scripts.simpleanalyticscdn.com --block json.excalidraw.com --block oss-collab.excalidraw.com
+    --block oss-ai.excalidraw.com --block libraries.excalidraw.com --block plus.excalidraw.com --block app.excalidraw.com
+    --block excalidraw-room-persistence.firebaseio.com --block excalidraw-room-persistence.firebaseapp.com
+    --block excalidraw-room-persistence.appspot.com --block us-central1-excalidraw-room-persistence.cloudfunctions.net
+    --block firebasestorage.googleapis.com --block firestore.googleapis.com --block firebaseinstallations.googleapis.com
+    --block firebase.googleapis.com
+jobs:
+  resp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: compiled-run/markless
+          ref: 1d2338b7300573ce36bcb83133f97fa6770993e7
+          path: .markless
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          browsers: chromium
+      - name: Build Markless at #1523 and pack its packages
+        working-directory: .markless
+        run: |
+          git log --oneline -1
+          corepack enable || true
+          pnpm install --frozen-lockfile > "$RUNNER_TEMP/mk-install.log" 2>&1 || { tail -n 60 "$RUNNER_TEMP/mk-install.log"; exit 1; }
+          pnpm build > "$RUNNER_TEMP/mk-build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/mk-build.log"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/mk"
+          for p in packages/*; do (cd "$p" && pnpm pack --pack-destination "$RUNNER_TEMP/mk" > /dev/null); done
+      - name: Build and serve the original (Excalidraw at the frozen commit, offline)
+        run: |
+          deploy/excalidraw/fetch-old.sh > "$RUNNER_TEMP/old-build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/old-build.log"; exit 1; }
+          nohup node deploy/excalidraw/serve-old.ts 4560 > "$RUNNER_TEMP/old-serve.log" 2>&1 &
+          until curl -s -o /dev/null http://127.0.0.1:4560/; do sleep 0.5; done
+      - name: Build the four ports and serve them
+        run: |
+          build() { # name, commit (or HEAD), port, markless tarballs (yes/no)
+            dir="$RUNNER_TEMP/port-$1"; mkdir -p "$dir"
+            git archive "$2" examples/excalidraw-markless | tar -x -C "$dir" --strip-components=2
+            (cd "$dir" && npm ci --no-audit --no-fund > "$RUNNER_TEMP/npm-$1.log" 2>&1) || { tail -n 60 "$RUNNER_TEMP/npm-$1.log"; exit 1; }
+            if [ "$4" = yes ]; then
+              used=$(ls "$dir/node_modules/@markless")
+              tarballs=$(for u in $used; do ls "$RUNNER_TEMP"/mk/markless-$u-*.tgz 2>/dev/null; done)
+              (cd "$dir" && npm install --no-save --no-audit --no-fund $tarballs > "$RUNNER_TEMP/npm-mk.log" 2>&1) || { tail -n 60 "$RUNNER_TEMP/npm-mk.log"; exit 1; }
+            fi
+            echo "$1 @markless/core $(node -p "JSON.parse(require('fs').readFileSync('$dir/node_modules/@markless/core/package.json','utf8')).version")"
+            (cd "$dir" && npx vp build > "$RUNNER_TEMP/build-$1.log" 2>&1) || { tail -n 80 "$RUNNER_TEMP/build-$1.log"; exit 1; }
+            (cd "$dir" && PORT=$3 HOST=127.0.0.1 nohup node .output/server/index.mjs > "$RUNNER_TEMP/serve-$1.log" 2>&1 &)
+            until curl -s -o /dev/null http://127.0.0.1:$3/; do sleep 0.5; done
+            curl -s -o /dev/null -w "$1 $3: %{http_code} %{size_download} B\n" http://127.0.0.1:$3/
+          }
+          build r16 938ff7ac 4562 no
+          build r17 c9c6534c 4563 no
+          build cur HEAD 4561 no
+          build cur1523 HEAD 4564 yes
+      - name: Responsiveness of round 18's red controls, the four builds in turn, three rounds
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          ROUNDS=3 node .github/scratch/resp.ts r16=http://127.0.0.1:4562 r17=http://127.0.0.1:4563 cur=http://127.0.0.1:4561 cur1523=http://127.0.0.1:4564 2>&1 | tee "$RUNNER_TEMP/out/resp.txt"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-resp
+          path: ${{ runner.temp }}/out
