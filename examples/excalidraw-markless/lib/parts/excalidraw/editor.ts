@@ -891,8 +891,8 @@ export function editor(load: () => Promise<Engine>): Part {
 			if (popoverEditor && exportClick(popoverEditor, target)) return true;
 			if (popoverEditor && popoverToggleClick(popoverEditor, target)) return true;
 			if (popoverEditor && fontRowClick(popoverEditor, target)) return true;
-			// actionToggleMinimap's onSelect hides the tooltip.
-			if (popoverEditor && target.closest('.minimap-toggle')) hideTooltip();
+			// actionToggleMinimap's onSelect hides the tooltip only as the minimap opens (it would cover it); closing it leaves the tooltip.
+			if (popoverEditor && target.closest('.minimap-toggle') && !popoverEditor.state.minimapEnabled) hideTooltip();
 			if (popoverEditor && minimapClick(popoverEditor, target)) return true;
 			if (popoverEditor && moreOptionsClick(popoverEditor, target)) return true;
 			if (popoverEditor && popoverClick(popoverEditor, target)) return true;
