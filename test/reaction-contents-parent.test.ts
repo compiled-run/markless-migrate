@@ -7,7 +7,7 @@ import { LAUNCH } from '../src/check/browser.ts';
 import { readReaction, watchReaction } from '../src/check/journeys.ts';
 
 const page = (close: 'remove' | 'hide') => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Contents</title></head><body>
-<main><section aria-label="Shapes"><div class="wrapper" style="display: contents"><button id="more" type="button" aria-expanded="true">More tools</button><div id="layer"><div role="menu"><div role="menuitem">Frame</div></div></div></div></section></main>
+<main><section aria-label="Shapes"><div class="wrapper" style="display: contents"><button id="more" type="button" aria-expanded="true" data-markless-migrate-used="">More tools</button><div id="layer"><div role="menu"><div role="menuitem">Frame</div></div></div></div></section></main>
 <script>document.getElementById('more').onclick = (e) => { e.currentTarget.setAttribute('aria-expanded', 'false'); const l = document.getElementById('layer'); ${close === 'remove' ? 'l.remove();' : "l.setAttribute('hidden', '');"} };</script>
 </body></html>`;
 
@@ -28,7 +28,8 @@ for (const close of ['remove', 'hide'] as const) {
 			await tab.click('#more');
 			await tab.waitForTimeout(300);
 			const read = await tab.evaluate(readReaction);
-			assert.ok(read.affected.includes('region "Shapes"'), JSON.stringify(read.affected));
+			// The button is the control the step used (the check marks it): what it changed on itself is not the answer.
+			assert.deepEqual(read.affected, ['region "Shapes" in main']);
 		} finally {
 			await tab.close();
 		}
