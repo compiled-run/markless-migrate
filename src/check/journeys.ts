@@ -1026,7 +1026,7 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 		return [s.transform, s.translate, s.left, s.top, s.right, s.bottom, s.marginLeft, s.marginTop, s.scale, s.rotate].join('|');
 	};
 	const out = new Set<string>();
-	// A list whose children end the step as the same nodes in the same order (cmdk re-appending every item to sort) shows and reads as it did.
+	// A list whose children end the step as the same nodes in the same order (cmdk re-appending every item to sort), or as equal copies of them, shows and reads as it did.
 	const settled = new Set<Node>();
 	const byTarget = new Map<Node, MutationRecord[]>();
 	for (const r of watch.lists) (byTarget.get(r.target) ?? byTarget.set(r.target, []).get(r.target)!).push(r);
@@ -1049,7 +1049,16 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 			if ((r.previousSibling || r.nextSibling) && at < (r.previousSibling ? 1 : 0)) known = false;
 			was.splice(at, 0, ...r.removedNodes);
 		}
-		if (watch.spilled.has(target) || records.some((r) => [...r.addedNodes].some((n) => watch.detached.has(n))) || !known || was.length !== now.length || new Set(was).size !== was.length || was.some((n) => n.parentNode !== target)) continue;
+		// A child taken out in the step and put back may have changed while out; one that came and went stood there for a moment,
+		// and unless it was an equal copy of one the list held (a framework rendering the same markup twice), something else showed.
+		const passing = records.flatMap((r) => [...r.addedNodes]).filter((n) => watch.detached.has(n));
+		if (watch.spilled.has(target) || passing.some((n) => n.isConnected || !was.some((w) => w !== n && w.isEqualNode(n))) || !known || was.length !== now.length || new Set(was).size !== was.length) continue;
+		// A child swapped for an equal copy where it stood (a framework setting the same inner HTML again as it renders) shows and reads as it did.
+		if (was.every((n, i) => n === now[i] || (n.parentNode === null && n.isEqualNode(now[i]!)))) {
+			settled.add(target);
+			continue;
+		}
+		if (was.some((n) => n.parentNode !== target)) continue;
 		const order = (nodes: Node[]) => nodes.filter(shown);
 		const [before, after] = [order(was), order(now)];
 		if (before.length === after.length && before.every((n, i) => n === after[i])) settled.add(target);
