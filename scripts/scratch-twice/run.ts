@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import { captureChoices } from '../../src/convert/choices.ts';
 import type { Reveal } from '../../src/convert/reveal.ts';
 import { recordPrefetch } from '../../src/prefetch/record.ts';
+import { limiter } from '../../src/convert/limit.ts';
 
 const [mode, origin, route] = process.argv.slice(2) as [string, string, string];
 const browser = await chromium.launch();
@@ -15,7 +16,7 @@ const once = async (n: number) => {
 	else {
 		const kept = JSON.parse(await readFile(new URL('./reveals-root.json', import.meta.url), 'utf8')) as { reveals: Reveal[] };
 		const reveal = kept.reveals.find((r) => r.key === 'radix-_R_3mbr6lb_')!;
-		await captureChoices(browser, origin, route, reveal, dir, (l) => console.error(`[${n}] ${l}`));
+		await captureChoices(browser, origin, route, reveal, dir, (l) => console.error(`[${n}] ${l}`), limiter(3));
 	}
 	const [file] = (await readdir(dir, { recursive: true, withFileTypes: true })).filter((d) => d.isFile());
 	return JSON.parse(await readFile(join(file!.parentPath, file!.name), 'utf8')) as unknown;
