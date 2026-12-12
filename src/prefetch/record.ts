@@ -230,6 +230,26 @@ async function newContext(browser: Browser, condition: Condition | undefined, he
 			Object.defineProperty(Navigator.prototype, 'connection', { get: () => value, configurable: true });
 		}, info[condition] ?? null);
 	await context.addInitScript(trackScrolls);
+	if (process.env.SCRATCH_DEBUG)
+		await context.addInitScript(() => {
+			const w = window as unknown as { __dbgScrolls: string[] };
+			w.__dbgScrolls = [];
+			const note = (what: string) => w.__dbgScrolls.push(`${Math.round(performance.now())} ${what} ${(new Error().stack ?? '').split('\n').slice(2, 6).map((l) => l.trim().slice(0, 90)).join(' < ')}`);
+			const wrap = (proto: object, name: string) => {
+				const orig = (proto as Record<string, (...a: unknown[]) => unknown>)[name]!;
+				(proto as Record<string, unknown>)[name] = function (this: Element, ...a: unknown[]) {
+					note(`${name}(${JSON.stringify(a).slice(0, 60)}) on ${this.localName ?? 'window'}.${(this as Element).className?.toString?.().slice(0, 30) ?? ''}`);
+					return orig.apply(this, a);
+				};
+			};
+			wrap(Element.prototype, 'scrollIntoView');
+			wrap(Element.prototype, 'scrollTo');
+			wrap(Element.prototype, 'scrollBy');
+			wrap(window, 'scrollTo');
+			const d = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!;
+			Object.defineProperty(Element.prototype, 'scrollTop', { ...d, set(v: number) { note(`scrollTop=${v} on ${this.localName}.${this.className?.toString?.().slice(0, 30)}`); d.set!.call(this, v); } });
+			addEventListener('scrollend', (e) => note(`scrollend on ${(e.target as Element).localName ?? 'document'} at ${(e.target as Element).scrollTop ?? scrollY}`), { capture: true });
+		});
 	return context;
 }
 
@@ -252,6 +272,7 @@ async function open(browser: Browser, origin: string, route: string, condition: 
 	if (process.env.SCRATCH_DEBUG) {
 		const scrolls = () => page.evaluate(() => [document.scrollingElement, ...document.querySelectorAll('*')].filter((el): el is Element => !!el && (el.scrollTop > 0 || el.scrollLeft > 0)).map((el) => `${el.localName}.${(el.getAttribute('data-slot') ?? el.className.toString()).slice(0, 30)}=${Math.round(el.scrollTop)}`).join(' ')).catch(() => '?');
 		const t = Date.now() - log.t0;
+		console.error(`SCRATCH calls ${route} readAt=${await page.evaluate(() => Math.round(performance.now())).catch(() => -1)} ${JSON.stringify(await page.evaluate(() => (window as unknown as { __dbgScrolls?: string[] }).__dbgScrolls).catch(() => []))}`);
 		console.error(`SCRATCH scroll ${route} vis=${links.filter((l) => l.visibleAtLoad).length} at ${t}ms: ${await scrolls()}`);
 	}
 	return { page, log, links, close: () => context.close().catch(() => {}) };

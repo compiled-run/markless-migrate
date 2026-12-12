@@ -82,8 +82,6 @@ jobs:
             cp "$RUNNER_TEMP/old-serve.log" "$RUNNER_TEMP/old-serve-$rec.log"
             if [ "$rec" = B ]; then
               grep "static-front: kept" "$RUNNER_TEMP/old-serve-B.log" || true
-              echo "front misses on static files: $(grep -c 'static-front: miss' "$RUNNER_TEMP/old-serve-B.log" || true)"
-              grep 'static-front: miss' "$RUNNER_TEMP/old-serve-B.log" | sed 's/.* ae=/ae=/' | sort | uniq -c | head
               # Header and byte diff, front against the server, on every 25th static file and each of the first 5.
               cd deploy/$SITE/old/apps/v4/.next/static
               { find . -type f | sort | head -5; find . -type f | sort | awk 'NR % 25 == 0'; } | sort -u > "$RUNNER_TEMP/sample.txt"
