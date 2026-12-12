@@ -501,13 +501,17 @@ function hoverables({ frameworkMarkup, kept }: { frameworkMarkup: string; kept: 
 		const name = label(el);
 		let nth = 0;
 		if (name) {
+			// Counted among the namesakes shown: a hidden one (a closed submenu one page keeps and the other mounts only when open) is no
+			// occurrence a visitor meets, and the replay counts the same way (locate).
 			const found = document.evaluate(xpathFor(name), document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+			let shown = 0;
 			for (let i = 0; i < found.snapshotLength; i++) {
 				const node = found.snapshotItem(i)!;
 				if (node === el || el.contains(node)) {
-					nth = i;
+					nth = shown;
 					break;
 				}
+				if (!(node instanceof Element) || node.checkVisibility()) shown++;
 			}
 		}
 		const scope = scopeOf(el);
@@ -1671,7 +1675,15 @@ export async function boxNow(control: Pick<Locator, 'count' | 'boundingBox'>): P
 
 async function stepTarget(page: Page, step: Step): Promise<Locator> {
 	const marked = page.locator(`[${WIDGET}]`).first();
-	return (step.action === 'key' || step.action === 'outside') && (await marked.count().catch(() => 0)) ? marked : locate(page, step.target);
+	if ((step.action === 'key' || step.action === 'outside') && (await marked.count().catch(() => 0))) return marked;
+	// A clickable is the nth of its namesakes shown, as exploration counted it (a hidden copy one page keeps is none a visitor
+	// meets); with none shown at that place (one a hover reveals), the nth of them all, which the step's remedies then try to show.
+	const t = step.target;
+	if (t.role === CLICKABLE && !t.structure) {
+		const shown = page.locator(`xpath=${labelled(t.name)}`).filter({ visible: true }).nth(t.nth);
+		if (await shown.count().catch(() => 0)) return shown;
+	}
+	return locate(page, t);
 }
 
 export async function perform(page: Page, step: Step, patience = QUICK): Promise<void> {
