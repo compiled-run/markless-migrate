@@ -114,6 +114,36 @@ export interface PrefetchFacts {
 	readonly error?: string;
 }
 
+/** Under one network condition, whether each trigger still fired, as decided (the majority of the runs). */
+export type ConditionDecision = Omit<ConditionResult, 'runs' | 'disagreed'>;
+
+/**
+ * What is kept of a recording, and all convert decides from: whether each trigger fires, how many fetches ahead run at
+ * once, whether a revisit asks again, and whether each trigger still fires under each network condition. The counts,
+ * targets, bytes and times a recording measured to decide them are not kept: which links a page fetched at load and how
+ * many bytes it fetched ahead differ from one visit to the next (two recordings of /docs/ai-elements/radix/test-results
+ * made from nothing fired load on 7 and on 14 of about 110 links, scratch run 48979819409), while what they decide does
+ * not. They are printed in convert's log when recorded (`measuredLine`).
+ */
+export interface PrefetchDecisions {
+	readonly route: string;
+	readonly browser: string;
+	/**
+	 * Each trigger the recording could tell about: load, visible and timer fire when they fetched at least half the links
+	 * tested, the others when they fetched any. A page whose declared hints no request showed (`unobserved`) fires each
+	 * trigger its hints declare. A trigger the recording could not tell about is absent.
+	 */
+	readonly fires: Readonly<Partial<Record<Trigger, boolean>>>;
+	/** The most fetches ahead in flight at once on the probes (`probeConcurrency`). */
+	readonly concurrency: number;
+	/** The page left and come back to by a link: whether its data was asked for again, and from where. */
+	readonly revisit?: { readonly refetched: boolean; readonly fromCache: boolean };
+	readonly conditions?: Readonly<Partial<Record<Condition, ConditionDecision>>>;
+	/** The page declares prefetch hints but no trigger was seen fetching ahead. */
+	readonly unobserved?: true;
+	readonly error?: string;
+}
+
 /** A target's path as links are compared: no trailing slash (but `/`). */
 export function targetOf(path: string): string {
 	const [pathname = '/', query] = path.split('?', 2) as [string, string | undefined];

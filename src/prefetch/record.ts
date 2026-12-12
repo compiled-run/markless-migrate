@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Request } from 'playwright';
 import { closedOnExit } from '../check/close-on-exit.ts';
 import { NETWORK_PROFILES, startThrottle } from '../check/throttle.ts';
-import { CONDITIONS, learnShapes, maxInFlight, median, mayCarryPage, pageOf, shapeOf, targetOf, type Condition, type ConditionResult, type PrefetchFacts, type PrefetchLink, type PrefetchRequest, type Trigger, type TriggerEvidence } from './facts.ts';
+import { CONDITIONS, learnShapes, maxInFlight, median, mayCarryPage, pageOf, shapeOf, targetOf, TRIGGERS, type Condition, type ConditionResult, type PrefetchDecisions, type PrefetchFacts, type PrefetchLink, type PrefetchRequest, type Trigger, type TriggerEvidence } from './facts.ts';
+import { decisionsOf } from './decide.ts';
 import { DESTRUCTIVE } from '../check/destructive.ts';
 import { loadPage } from '../check/infrastructure.ts';
 import { writeRecording } from '../convert/recording-file.ts';
@@ -618,13 +619,13 @@ function fileOf(dir: string, route: string): string {
 }
 
 /**
- * The route's prefetch facts: read back from `dir` (one per version of this recorder) when recorded there from the same
- * old page (`options.page`, its key), else recorded now and kept there.
+ * The route's prefetch facts: what it decides read back from `dir` (one per version of this recorder) when recorded there
+ * from the same old page (`options.page`, its key), else recorded now, everything measured, and what it decides kept there.
  */
-export async function recordPrefetch(browser: Browser, origin: string, route: string, dir: string, options: RecordOptions = {}): Promise<PrefetchFacts> {
+export async function recordPrefetch(browser: Browser, origin: string, route: string, dir: string, options: RecordOptions = {}): Promise<PrefetchFacts | PrefetchDecisions> {
 	const file = fileOf(dir, route);
-	const kept = await readFile(file, 'utf8').then((t) => JSON.parse(t) as PrefetchFacts & { page?: string }, () => undefined);
-	if (kept && kept.route === route && kept.page === options.page && Boolean(kept.conditions) === Boolean(options.full)) {
+	const kept = await readFile(file, 'utf8').then((t) => JSON.parse(t) as PrefetchDecisions & { page?: string }, () => undefined);
+	if (kept && kept.route === route && typeof kept.fires === 'object' && kept.page === options.page && Boolean(kept.conditions) === Boolean(options.full)) {
 		const { page: _, ...facts } = kept;
 		return facts;
 	}
@@ -648,21 +649,22 @@ export async function recordPrefetch(browser: Browser, origin: string, route: st
 	return facts;
 }
 
+/** What is kept of a recording: what it decides (PrefetchDecisions), and no more. */
+export function keptOf(facts: PrefetchFacts): PrefetchDecisions {
+	return decisionsOf(facts);
+}
+
 /**
- * What is kept of a recording: what convert reads, and no more. The raw requests, the bytes before the first click and the
- * times measured on this visit (each trigger's `delayMs`, the revisit's `afterMs`) are left out (PrefetchFacts): they
- * differ from one visit to the next, so two recordings of an unchanged page would differ.
+ * What a fresh recording measured, in one line for convert's log: for a person to read, never kept nor written into the
+ * converted app, since it differs from one visit to the next.
  */
-export function keptOf(facts: PrefetchFacts): PrefetchFacts {
-	const { requests: _requests, bytesBeforeClick: _bytes, triggers, revisit, ...rest } = facts;
-	const kept: Partial<Record<Trigger, TriggerEvidence>> = {};
-	for (const [trigger, evidence] of Object.entries(triggers) as [Trigger, TriggerEvidence][]) {
-		const { delayMs: _delay, ...timeless } = evidence;
-		kept[trigger] = timeless;
-	}
-	if (!revisit) return { ...rest, triggers: kept };
-	const { afterMs: _after, ...revisitKept } = revisit;
-	return { ...rest, triggers: kept, revisit: revisitKept };
+export function measuredLine(facts: PrefetchFacts): string {
+	const told = TRIGGERS.flatMap((t) => {
+		const e = facts.triggers[t];
+		return e ? [`${t} ${e.fired} of ${e.tested}${e.bytes ? `, ${e.bytes} bytes` : ''}${e.targets.length ? ` (${e.targets.slice(0, 4).join(', ')}${e.targets.length > 4 ? ', ...' : ''})` : ''}`] : [];
+	});
+	const disagreed = Object.entries(facts.conditions ?? {}).flatMap(([c, r]) => (r?.disagreed ?? []).map((k) => `${k} on ${c}`));
+	return `prefetch measured on ${facts.route}: ${told.join('; ') || 'no trigger told'}; ${facts.concurrency} in flight at most${disagreed.length ? `; runs disagreed on ${disagreed.join(', ')}` : ''}`;
 }
 
 const CONDITION_KEYS = ['load', 'visible', 'viewport', 'hover'] as const;

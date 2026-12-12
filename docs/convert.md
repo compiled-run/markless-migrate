@@ -581,16 +581,21 @@ network does during experiments in Chromium (`src/prefetch/record.ts`), never fr
   one hovered are repeated with no connection information (as Firefox and Safari give), as 4g, 3g, 2g and slow-2g,
   with Save-Data, and over a real 1.6 Mbit/s, 150 ms link (`conditions`). When a run says a trigger that fired without
   the condition did not fire, or the run fails, two more runs are taken and the majority decides; the triggers they
-  disagreed on are kept (`disagreed`). A condition every run of which failed is not kept: the next convert tries again.
+  disagreed on are printed in convert's log. A condition every run of which failed is not kept: the next convert tries again.
 - **Declared hints.** `<link rel=prefetch|prerender|modulepreload>` and Speculation Rules are read from the page. Chromium
   shows the fetches they start as requests (`Sec-Purpose: prefetch`), which the triggers above then count; Firefox
   shows only `<link rel=prefetch>` and WebKit neither. A page that declares hints while no trigger was seen fetching
   ahead is recorded as not observed (`unobserved`), never as fetching nothing.
 
-Each trigger records how many links it could tell about, how many it fetched, how long after the action, its bytes and
-how many of its requests were cancelled; with the most speculative fetches in flight at once (a request still open when
-its phase ended counts until then) and every byte fetched before the first click. The site's facts are in
-`.migrate/prefetch.json`. Recordings are kept in `.migrate/convert/prefetch/v-<recorder>/`, one folder per version of
+Each trigger measures how many links it could tell about, how many it fetched, which, how long after the action, its
+bytes and how many of its requests were cancelled; with the most speculative fetches in flight at once on the probes (a
+request still open when its probe ended counts until then; what the recorder's own moves set off between probes does
+not count) and every byte fetched before the first click. What is kept is only what those decide (`PrefetchDecisions`):
+whether each trigger fires (load, visible and timer on at least half the links tested, the others on any; an
+unobserved page's declared hints stand for it), the concurrency, whether a revisit asks again, and whether each trigger
+still fires under each condition. Which links fired and the bytes differ from one visit to the next while what they
+decide does not, so they are printed in convert's log (`prefetch measured on ...`) and kept nowhere, neither in the
+recordings nor in the converted app. The site's decisions are in `.migrate/prefetch.json`. Recordings are kept in `.migrate/convert/prefetch/v-<recorder>/`, one folder per version of
 the recorder's own code: a change anywhere else in convert records none of them again, and a page records again only
 when its old page changes. Links that end a session or delete are never hovered, pressed or followed (the same words
 journeys and widget probes hold back, `src/check/destructive.ts`). The recorder has slots of its own beside the

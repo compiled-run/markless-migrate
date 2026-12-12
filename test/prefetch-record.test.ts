@@ -7,8 +7,15 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 import { expectedStatus } from '../src/check/expected-status.ts';
-import { agreed, keptOf, probeConcurrency, recordPrefetch } from '../src/prefetch/record.ts';
-import type { PrefetchRequest } from '../src/prefetch/facts.ts';
+import { agreed, keptOf, probeConcurrency, recordPrefetch as record } from '../src/prefetch/record.ts';
+import type { PrefetchFacts, PrefetchRequest } from '../src/prefetch/facts.ts';
+
+// Recorded now, with everything it measured: what each test reads. Read back, a recording is only what it decides.
+const recordPrefetch = async (...args: Parameters<typeof record>): Promise<PrefetchFacts> => {
+	const facts = await record(...args);
+	assert.ok('triggers' in facts, 'recorded now, not read back');
+	return facts;
+};
 
 // Each site is a prefix with its own way of fetching pages ahead, written as plain scripts so no framework is named.
 const ROUTER = `
@@ -99,10 +106,11 @@ test('a site that fetches each link as it scrolls into view: viewport fires and 
 	assert.equal(kept.requests, undefined);
 	assert.equal(kept.bytesBeforeClick, undefined);
 	assert.equal(kept.concurrency, facts.concurrency);
-	const again = await recordPrefetch(browser, origin, '/viewport/p5', join(dir, 'viewport'), { full: true, conditions: [] });
-	// Read back, a trigger holds no time measured on the visit (delayMs): what is kept (keptOf).
-	assert.deepEqual(again.triggers, keptOf(facts).triggers, 'read back, not recorded again');
-	assert.equal(again.requests, undefined);
+	const again = await record(browser, origin, '/viewport/p5', join(dir, 'viewport'), { full: true, conditions: [] });
+	// Read back, a recording is what it decides (keptOf): no count, target, byte or time it measured.
+	assert.deepEqual(again, keptOf(facts), 'read back, not recorded again');
+	assert.ok(Object.keys(again).every((k) => ['route', 'browser', 'fires', 'concurrency', 'revisit', 'conditions'].includes(k)), JSON.stringify(again));
+	assert.ok('fires' in again && again.fires.viewport === true && again.fires.load === false, JSON.stringify(again));
 });
 
 test('which links are on screen at load is read once a smooth scroll the page began has ended, though the network went quiet before it did', async () => {
@@ -159,10 +167,11 @@ test('a site that prefetches only on a fast connection: the conditions say on wh
 });
 
 test('a recording is read back from its directory instead of recorded again', async () => {
-	const first = await recordPrefetch(browser, origin, '/load/p5', join(dir, 'load'), { conditions: [] });
+	const first = await record(browser, origin, '/load/p5', join(dir, 'load'), { conditions: [] });
 	const started = Date.now();
-	const again = await recordPrefetch(browser, origin, '/load/p5', join(dir, 'load'), { conditions: [] });
-	assert.deepEqual(again, first);
+	const again = await record(browser, origin, '/load/p5', join(dir, 'load'), { conditions: [] });
+	assert.deepEqual(again, 'triggers' in first ? keptOf(first) : first);
+	assert.ok('fires' in again);
 	assert.ok(Date.now() - started < 200);
 });
 
