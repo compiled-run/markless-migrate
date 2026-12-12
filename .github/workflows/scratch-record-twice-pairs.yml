@@ -37,3 +37,84 @@ jobs:
         with:
           name: debug-${{ matrix.mode }}-${{ matrix.pair }}
           path: debug.txt
+
+  # The 5 record-twice routes recorded once served as main serves them (A) and once behind static-front.ts (B), converted
+  # and compared as record-twice does; then static files' answers through the front against the server's own.
+  serving:
+    name: serving A plain B front
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      APP: examples/shadcn-ui-markless
+      MIGRATE_ORIGINAL_ID: cdfdad623a718e30e8277b058c47184c6aaece52124eae31dfea1116d87b75d4
+      GH_TOKEN: ${{ github.token }}
+      SCRATCH_DEBUG: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/download-artifact@v4
+        with:
+          name: pl-inputs
+          path: ${{ runner.temp }}/inputs
+          run-id: 48950563781
+          github-token: ${{ github.token }}
+      - uses: ./.github/actions/old-site
+        with:
+          site: shadcn-ui
+          step: restore
+          id: cdfdad623a718e30e8277b058c47184c6aaece52124eae31dfea1116d87b75d4
+          token: ${{ github.token }}
+      - name: Record A (plain) then B (front), convert each, compare
+        run: |
+          set -euo pipefail
+          routes="$PWD/deploy/$SITE/record-twice-routes.txt"
+          mkdir -p "$APP/.migrate" && cp "$RUNNER_TEMP"/inputs/state/*.json "$APP/.migrate/"
+          for rec in A B; do
+            if [ "$rec" = A ]; then bash "deploy/$SITE/ci-serve-plain.sh" old; else bash "deploy/$SITE/ci-serve.sh" old; fi
+            rm -rf "$APP/.migrate/convert" && mkdir -p "$APP/.migrate/convert"
+            start=$SECONDS
+            env CAPTURE_ONLY=1 CONCURRENCY=3 ONLY="$routes" bash "$APP/scripts/convert.sh" > "$RUNNER_TEMP/record-$rec.txt" 2>&1 || { tail -n 80 "$RUNNER_TEMP/record-$rec.txt"; exit 1; }
+            echo "record $rec took $((SECONDS - start)) s"
+            mv "$APP/.migrate/convert" "$RUNNER_TEMP/store-$rec"
+            cp "$RUNNER_TEMP/old-serve.log" "$RUNNER_TEMP/old-serve-$rec.log"
+            if [ "$rec" = B ]; then
+              grep "static-front: kept" "$RUNNER_TEMP/old-serve-B.log" || true
+              echo "front misses on static files: $(grep -c 'static-front: miss' "$RUNNER_TEMP/old-serve-B.log" || true)"
+              grep 'static-front: miss' "$RUNNER_TEMP/old-serve-B.log" | sed 's/.* ae=/ae=/' | sort | uniq -c | head
+              # Header and byte diff, front against the server, on every 25th static file and each of the first 5.
+              cd deploy/$SITE/old/apps/v4/.next/static
+              { find . -type f | sort | head -5; find . -type f | sort | awk 'NR % 25 == 0'; } | sort -u > "$RUNNER_TEMP/sample.txt"
+              cd - > /dev/null
+              same=0; diff=0
+              while read -r f; do
+                p="/_next/static/${f#./}"
+                for ae in 'gzip, deflate, br, zstd' ''; do
+                  for port in 4000 4002; do
+                    curl -s -D "$RUNNER_TEMP/h-$port" -o "$RUNNER_TEMP/b-$port" ${ae:+-H "Accept-Encoding: $ae"} "http://127.0.0.1:$port$(node -p 'encodeURI(process.argv[1])' "$p")"
+                    grep -viE '^(date|connection|keep-alive):' "$RUNNER_TEMP/h-$port" > "$RUNNER_TEMP/hh-$port"
+                  done
+                  if cmp -s "$RUNNER_TEMP/hh-4000" "$RUNNER_TEMP/hh-4002" && cmp -s "$RUNNER_TEMP/b-4000" "$RUNNER_TEMP/b-4002"; then same=$((same + 1)); else diff=$((diff + 1)); echo "DIFFERS $p ae=[$ae]"; diff "$RUNNER_TEMP/hh-4002" "$RUNNER_TEMP/hh-4000" || true; fi
+                done
+              done < "$RUNNER_TEMP/sample.txt"
+              echo "HEADER DIFF: $(wc -l < "$RUNNER_TEMP/sample.txt") files x 2 encodings: same $same, different $diff"
+              echo "one answer, front:"; cat "$RUNNER_TEMP/hh-4000"
+            fi
+            for pid in $(lsof -ti tcp:4000 -sTCP:LISTEN) $(lsof -ti tcp:4002 -sTCP:LISTEN); do kill "$pid" || true; done
+            sleep 2
+          done
+          node scripts/pipeline.ts audit-compare "$RUNNER_TEMP/store-B" "$RUNNER_TEMP/store-A" "$RUNNER_TEMP/inputs/record-keys.json" "$routes" > "$RUNNER_TEMP/twice-recordings.txt" 2>&1 || true
+          mv "$RUNNER_TEMP/store-A" "$APP/.migrate/convert"
+          other=$(bash scripts/convert-kept.sh "$APP" "$RUNNER_TEMP/store-B" "$routes" "$RUNNER_TEMP/convert-twice.txt")
+          status=0
+          node scripts/convert-diff.ts "$APP" "$other" > "$RUNNER_TEMP/twice.txt" 2>&1 || status=$?
+          echo "SERVING A against B: $([ "$status" -eq 0 ] && echo the same || echo DIFFERENT)"
+          tail -n 60 "$RUNNER_TEMP/twice.txt"; head -n 80 "$RUNNER_TEMP/twice-recordings.txt"
+          mkdir -p "$RUNNER_TEMP/out" && cp "$RUNNER_TEMP"/twice*.txt "$RUNNER_TEMP"/old-serve-*.log "$RUNNER_TEMP"/record-*.txt "$RUNNER_TEMP/out/"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: serving
+          path: ${{ runner.temp }}/out
