@@ -13,7 +13,7 @@ import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 import { body, outer, parseDocument } from '../src/convert/dom.ts';
 import type { DeclaredState } from '../src/convert/declared-states.ts';
-import { holdsPlatformText, platformHead, platformText, platformValues, platformWriting, textByClass, writePlatformText, type PlatformText } from '../src/convert/platform-text.ts';
+import { aligned, holdsPlatformText, platformHead, platformText, platformValues, platformWriting, textByClass, writePlatformText, type PlatformText } from '../src/convert/platform-text.ts';
 import { capturePlatforms, pinPlatform, type PlatformCapture } from '../src/convert/platforms.ts';
 
 const PAGE = `<!doctype html><html><head><title>Editor</title></head><body><main><p id="open"></p><p id="export"></p><p>Save your work</p><button type="button" id="shape">Shape</button><section id="panel"></section></main><script>
@@ -97,7 +97,7 @@ test('a text-bearing attribute the platforms write otherwise carries every class
 	assert.equal(platformValues([{ name: 'title', value: 'Open — Cmd+O' }]), undefined, 'outside a convert writing platform text, nothing');
 });
 
-test('the head script marks <html> with the visitor\'s class before the first paint: only that class\'s text shows, and attributes take its value, also on markup inserted later', async () => {
+test('the head script shows only the visitor\'s class\'s text from the first paint, and attributes take its value, also on markup inserted later; <html> carries no mark the original\'s does not', async () => {
 	const known: PlatformText = platformText(MAC_HOST, ['Open Cmd+O', 'Help ?'])!;
 	const { script } = platformHead(known);
 	const values = JSON.stringify([['title', ['Open — Cmd+O', 'Open — Ctrl+O']]]).replace(/"/g, '&quot;');
@@ -108,6 +108,7 @@ test('the head script marks <html> with the visitor\'s class before the first pa
 			const page = await context.newPage();
 			await page.setContent(`<!doctype html><html><head><script>${script}</script></head><body><kbd><span data-mm-platform="0">Cmd+O</span><span data-mm-platform="1">Ctrl+O</span></kbd><button title="Open — Cmd+O" data-mm-platform-values="${values}">Open</button></body></html>`);
 			assert.equal(await page.innerText('kbd'), shown, platform);
+			assert.deepEqual(await page.evaluate(() => document.documentElement.getAttributeNames()), [], `${platform}: <html> as the page wrote it`);
 			assert.equal(await page.getAttribute('button', 'title'), title, `${platform}: the parsed button`);
 			await page.evaluate((v) => document.body.insertAdjacentHTML('beforeend', `<div><button id="late" title="Open — Cmd+O" data-mm-platform-values='${v}'>Open</button></div>`), JSON.stringify([['title', ['Open — Cmd+O', 'Open — Ctrl+O']]]));
 			await page.waitForFunction((t) => document.getElementById('late')!.title === t, title, { timeout: 2000 });
@@ -154,4 +155,75 @@ test("the head script gives an attribute the visitor's platform value only where
 	} finally {
 		await context.close();
 	}
+});
+
+// A Mac names a modifier "Option" where other platforms name two different keys: "Cmd+Option+[" is "Ctrl+Shift+[" elsewhere
+// (another shortcut), while "Shift+Option+C" and "Distribute horizontally — Option+H" are "Shift+Alt+C" and "... Alt+H".
+const OPTION_HOST: PlatformCapture = {
+	route: '/',
+	pinned: [
+		{ platform: 'MacIntel', texts: ['Open Cmd+O', 'Send to back — Cmd+Option+[', 'Copy styles Shift+Option+C', 'Distribute horizontally — Option+H', 'Option'] },
+		{ platform: 'Win32', texts: ['Open Ctrl+O', 'Send to back — Ctrl+Shift+[', 'Copy styles Shift+Alt+C', 'Distribute horizontally — Alt+H', 'Alt'] },
+		{ platform: 'Linux x86_64', texts: ['Open Ctrl+O', 'Send to back — Ctrl+Shift+[', 'Copy styles Shift+Alt+C', 'Distribute horizontally — Alt+H', 'Alt'] },
+		{ platform: 'iPhone', texts: ['Open Cmd+O', 'Send to back — Cmd+Option+[', 'Copy styles Shift+Option+C', 'Distribute horizontally — Option+H', 'Option'] },
+	],
+	states: [],
+};
+
+test('a word that changes otherwise in different texts is learned with the words beside it, where it always changed alike beside them', () => {
+	const known = platformText(OPTION_HOST, OPTION_HOST.pinned[0]!.texts)!;
+	assert.deepEqual(known.words, [['Cmd', 'Ctrl']], 'Option alone is not one word on the other platforms');
+	// A text no capture held (the theme choice in a menu no capture opened under each platform) takes the pair seen before.
+	assert.deepEqual(textByClass('Light mode - Shift+Option+D', known), ['Light mode - Shift+Option+D', 'Light mode - Shift+Alt+D']);
+	assert.deepEqual(textByClass('Bring to front — Cmd+Option+]', known), ['Bring to front — Cmd+Option+]', 'Bring to front — Ctrl+Shift+]']);
+	assert.equal(textByClass('Paste Option+Q', known), undefined, 'after a word never seen before it, Option is left as it is');
+	const doc = parseDocument('<!doctype html><html><head></head><body><input type="radio" aria-label="Dark mode - Shift+Option+D"></body></html>');
+	const values = platformWriting.run(known, () => platformValues(body(doc).childNodes.flatMap((n) => ('attrs' in n ? n.attrs : []))));
+	assert.deepEqual(JSON.parse(values!), [['aria-label', ['Dark mode - Shift+Option+D', 'Dark mode - Shift+Alt+D']]]);
+});
+
+// A help dialog lists each key of a shortcut in a <kbd> of its own: "Cmd", "Option", "[" on a Mac and "Ctrl", "Shift", "[" elsewhere
+// for one shortcut, "Cmd", "Option", "C" and "Ctrl", "Alt", "C" for another.
+const KEYS_HOST: PlatformCapture = {
+	route: '/',
+	pinned: [
+		{ platform: 'MacIntel', texts: ['Send to back', 'Cmd', 'Option', '[', 'Copy styles', 'Cmd', 'Option', 'C', 'Zen mode', 'Option', 'Z'] },
+		{ platform: 'Win32', texts: ['Send to back', 'Ctrl', 'Shift', '[', 'Copy styles', 'Ctrl', 'Alt', 'C', 'Zen mode', 'Alt', 'Z'] },
+		{ platform: 'Linux x86_64', texts: ['Send to back', 'Ctrl', 'Shift', '[', 'Copy styles', 'Ctrl', 'Alt', 'C', 'Zen mode', 'Alt', 'Z'] },
+		{ platform: 'iPhone', texts: ['Send to back', 'Cmd', 'Option', '[', 'Copy styles', 'Cmd', 'Option', 'C', 'Zen mode', 'Option', 'Z'] },
+	],
+	states: [],
+};
+
+test('a text that changes otherwise in different places is written beside the texts around it where it stands', () => {
+	const known = platformText(KEYS_HOST, KEYS_HOST.pinned[0]!.texts)!;
+	assert.deepEqual(known.exact, [['Cmd', 'Ctrl']], '"Option" alone is two different keys elsewhere');
+	const doc = parseDocument('<!doctype html><html><head></head><body><p>Send to back<kbd>Cmd</kbd><kbd>Option</kbd><kbd>[</kbd></p><p>Copy styles<kbd>Cmd</kbd><kbd>Option</kbd><kbd>C</kbd></p><p>Zen mode<kbd>Option</kbd><kbd>Z</kbd></p><p>Paste<kbd>Option</kbd><kbd>Q</kbd></p></body></html>');
+	assert.equal(writePlatformText(body(doc), known), 5);
+	const span = (mac: string, other: string) => `<kbd><span data-mm-platform="0">${mac}</span><span data-mm-platform="1">${other}</span></kbd>`;
+	assert.equal(
+		outer(body(doc)),
+		`<body><p>Send to back${span('Cmd', 'Ctrl')}${span('Option', 'Shift')}<kbd>[</kbd></p><p>Copy styles${span('Cmd', 'Ctrl')}${span('Option', 'Alt')}<kbd>C</kbd></p><p>Zen mode${span('Option', 'Alt')}<kbd>Z</kbd></p><p>Paste<kbd>Option</kbd><kbd>Q</kbd></p></body>`,
+		'beside a text never seen beside it, "Option" is left as it is',
+	);
+});
+
+test('captures of different lengths (one platform lists one more key) are paired along what they share, so the keys of every other shortcut are still learned', () => {
+	const mac = ['Flip', 'Shift', 'H', 'Send to back', 'Cmd', 'Option', '[', 'Copy styles', 'Cmd', 'Option', 'C'];
+	const other = ['Flip', 'Shift', 'H', 'Extra', 'Send to back', 'Ctrl', 'Shift', '[', 'Copy styles', 'Ctrl', 'Alt', 'C'];
+	assert.deepEqual(aligned(mac, other), [[0, 0], [1, 1], [2, 2], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11]]);
+	assert.deepEqual(aligned(['a', 'x', 'b'], ['a', 'y', 'z', 'b']), [[0, 0], [2, 3]], 'a stretch of another length on each side pairs nothing');
+	const capture: PlatformCapture = {
+		route: '/',
+		pinned: [
+			{ platform: 'MacIntel', texts: mac },
+			{ platform: 'Win32', texts: other },
+			{ platform: 'Linux x86_64', texts: other },
+			{ platform: 'iPhone', texts: mac },
+		],
+		states: [],
+	};
+	const known = platformText(capture, mac)!;
+	assert.deepEqual(textByClass('Option', known, { before: 'Cmd', after: '[' }), ['Option', 'Shift']);
+	assert.deepEqual(textByClass('Option', known, { before: 'Cmd', after: 'C' }), ['Option', 'Alt']);
 });
