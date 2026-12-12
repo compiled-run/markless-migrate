@@ -6,7 +6,7 @@ import { openPage } from '../check/browser.ts';
 import { captureEnv } from './capture-env.ts';
 import { finishAnimations } from '../check/capture.ts';
 import { loadPage } from '../check/infrastructure.ts';
-import { documentWords, htmlWords, reachedWords } from './reached-words.ts';
+import { documentWords, reachedWords } from './reached-words.ts';
 import { LATE_MARKS_MS, type InsideAt } from './reveal.ts';
 import { VIEWPORTS, type Viewport } from '../check/types.ts';
 import { attr, elementChildren, setAttr, walk, type Element as Tree } from './dom.ts';
@@ -738,7 +738,7 @@ export async function captureToggles(browser: Browser, origin: string, route: st
 	} finally {
 		await context.close().catch(() => {});
 	}
-	const reached = reachedWords(atLoad, seen, settled === undefined ? undefined : htmlWords(settled));
+	const reached = reachedWords(atLoad, seen, settled);
 	if (unrecorded.length) return { route, groups, skipped, unrecorded, ...(reached.length ? { reached } : {}) };
 	const capture: ToggleCapture = { route, groups, skipped, ...(reached.length ? { reached } : {}) };
 	await mkdir(dir, { recursive: true });
