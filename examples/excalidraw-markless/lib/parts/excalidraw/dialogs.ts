@@ -265,12 +265,19 @@ function loadRoomScene(roomId: string): void {
 }
 
 /** ActiveRoomDialog's fields: the user's name and the room's link. */
+/** ActiveRoomDialog's fields: the name and the room's link are this session's, in the attribute too, as React writes a controlled input's value. */
 function showSession(ed: Editor): void {
 	const session = sessions.get(ed);
 	if (!session) return;
 	const [nameField, linkField] = [...document.querySelectorAll<HTMLInputElement>('.ShareDialog input')].filter((input) => input.checkVisibility());
-	if (nameField && nameField !== document.activeElement) nameField.value = session.name;
-	if (linkField) linkField.value = session.link;
+	if (nameField && nameField !== document.activeElement) {
+		nameField.value = session.name;
+		nameField.setAttribute('value', session.name);
+	}
+	if (linkField) {
+		linkField.value = session.link;
+		linkField.setAttribute('value', session.link);
+	}
 }
 
 /** ActiveRoomDialog's name field: Collab.setUsername, saved as saveUsernameToLocalStorage saves it. */
@@ -278,6 +285,7 @@ export function sessionInput(ed: Editor, target: Element): boolean {
 	const session = sessions.get(ed);
 	if (!session || !(target instanceof HTMLInputElement) || target.readOnly || !target.closest('.ShareDialog')) return false;
 	session.name = target.value;
+	target.setAttribute('value', target.value);
 	try {
 		localStorage.setItem(ed.e.STORAGE_KEYS.LOCAL_STORAGE_COLLAB, JSON.stringify({ username: target.value }));
 	} catch {}
@@ -780,9 +788,11 @@ export function followMainMenuEscape(ed: Editor): void {
 	document.addEventListener('keydown', (event) => {
 		if (event.key !== 'Escape') return;
 		const open = [...ed.container.querySelectorAll<HTMLElement>('[data-testid="main-menu-trigger"][aria-expanded="true"]')];
-		// With the focus in the menu itself the dropdown part's own Escape does this; here it is elsewhere (a picker the menu opened).
+		// With nothing open from inside it, the dropdown part's own Escape closes it; with a picker it opened, wherever the focus is (in
+		// the picker or back in the menu), the menu goes with the picker.
+		const inner = open.flatMap((trigger) => [...(document.getElementById(trigger.getAttribute('aria-controls') ?? '')?.querySelectorAll('[data-mm-key][aria-expanded="true"]') ?? [])]);
 		const inMenu = open.some((trigger) => trigger.contains(document.activeElement) || document.getElementById(trigger.getAttribute('aria-controls') ?? '')?.contains(document.activeElement));
-		if (!open.length || inMenu) return;
+		if (!open.length || (inMenu && !inner.length)) return;
 		event.preventDefault();
 		event.stopImmediatePropagation();
 		for (const trigger of open) {
