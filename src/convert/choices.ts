@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Browser, Page, Request } from 'playwright';
 import { openPage } from '../check/browser.ts';
 import { captureEnv } from './capture-env.ts';
@@ -228,10 +229,14 @@ export const CHOICE_SETTLE_MS = 15_000;
  * 48678995032). Returns undefined once at rest, or, when it is still moving or loading after CHOICE_SETTLE_MS, what was:
  * the address it stood at and each request still open, with its kind and how long it had been open.
  */
-async function afterChoosing(page: Page, requests: ReturnType<typeof requestsOf>, earlier: ReadonlySet<Request>): Promise<string | undefined> {
+async function afterChoosing(page: Page, before: string, requests: ReturnType<typeof requestsOf>, earlier: ReadonlySet<Request>): Promise<string | undefined> {
 	await settle(page, 500);
 	const deadline = Date.now() + CHOICE_SETTLE_MS;
 	const busy = () => [...requests.open].some((r) => !earlier.has(r) && LOADS_NEXT.has(r.resourceType())) || Date.now() - requests.ended < 150;
+	// An option that has not moved the page and left nothing loading is at rest already: most of a palette's options on a
+	// page that does not answer them, or a menu's. Waiting 300 ms more for each (as #1021 did) cost the convert budget's
+	// fixture, a palette of 1500 options, 14 percent more CPU (116 s against 102, merge queue runs 48805911688, 48805614476).
+	if (page.url() === before && !busy()) return undefined;
 	let url = page.url();
 	let since = Date.now();
 	while (Date.now() < deadline) {
@@ -240,7 +245,8 @@ async function afterChoosing(page: Page, requests: ReturnType<typeof requestsOf>
 			since = Date.now();
 		}
 		if (!busy() && Date.now() - since >= 300) return undefined;
-		await page.waitForTimeout(50);
+		// The address and the requests are read from events this process already has: no call to the browser is needed to wait.
+		await sleep(50);
 	}
 	const now = Date.now();
 	const open = [...requests.open].filter((r) => !earlier.has(r) && LOADS_NEXT.has(r.resourceType())).map((r) => `${r.resourceType()} ${r.url()} open ${now - (requests.started.get(r) ?? now)} ms`);
@@ -344,7 +350,7 @@ export async function captureChoices(browser: Browser, origin: string, route: st
 				const early = scrollers ? await page.waitForTimeout(40).then(() => page.evaluate(scrollTops)) : [];
 				// An option still on its way after CHOICE_SETTLE_MS fails the recording, which is then not kept: a choice recorded
 				// before it arrived would name no address, or one it only passed through.
-				const unrested = await afterChoosing(page, requests, earlier);
+				const unrested = await afterChoosing(page, before, requests, earlier);
 				if (unrested) throw new Error(`choosing ${key} on ${route}: still moving or loading after ${CHOICE_SETTLE_MS / 1000} s (${unrested})`);
 				const scrolled = scrollers ? await page.evaluate(scrolledTo, { tops, early }) : undefined;
 				const { copied, went } = await page.evaluate(() => {
