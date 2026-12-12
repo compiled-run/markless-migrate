@@ -1,6 +1,8 @@
 // The dialogs App.tsx opens through appState.openDialog, as convert recorded them for the declared states of lib/site/states.json;
 // Modal and Dialog's own behaviour: Escape or a press on the backdrop closes, focus moves in on open and goes back on close.
+import { closeLayer, layerOf } from '../layer.ts';
 import { loadScene, saveToDisk } from './files.ts';
+import { closePopover } from './properties.ts';
 import { runAction, type Action } from './menus.ts';
 import { paletteKey, startPalette } from './palette.ts';
 import { startSearch, stopSearch } from './search.ts';
@@ -49,6 +51,7 @@ export function openDialog(ed: Editor, name: string): void {
 	returnTo.set(ed, document.activeElement);
 	if (name === 'commandPalette') startPalette(ed);
 	setState(ed, { openDialog: { name }, openMenu: null });
+	closeMainMenu(ed);
 	shownDialog.set(ed, declared);
 	showDeclared(ed, declared, true);
 	focusOnMount();
@@ -180,6 +183,9 @@ async function startSession(ed: Editor): Promise<void> {
 	const elements = ed.scene.getElementsIncludingDeleted().map((element: El) => (ed.e.isImageElement(element) && element.status === 'saved' ? ed.e.newElementWith(element, { status: 'pending' }) : element));
 	ed.store.scheduleAction(ed.e.CaptureUpdateAction.NEVER);
 	ed.scene.replaceAllElements(elements);
+	// setActiveRoomLink, which swaps ShareDialog to the room, runs only after startCollaboration's `await import("socket.io-client")`:
+	// never in the frame of the press, so the start view stays under the pointer (its hover transition running) at least a frame.
+	await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
 	const picker = shareShown.get(ed);
 	const room = sessionState(ed);
 	shareShown.set(ed, room);
@@ -480,6 +486,7 @@ function setSidebar(ed: Editor, sidebar: OpenSidebar, extra: Partial<Editor['sta
 	if (search && !isSearch(ed, before)) startSearch(ed);
 	else if (!search && isSearch(ed, before)) stopSearch(ed);
 	setState(ed, { openSidebar: sidebar, ...extra });
+	if (extra.openMenu === null) closeMainMenu(ed);
 	const inTabs = search && searchInTabs.has(ed);
 	showDeclared(ed, SEARCH, search && !inTabs);
 	const tab = sidebar?.name === ed.e.DEFAULT_SIDEBAR.name ? (inTabs ? TAB_SEARCH : !search ? TABS[sidebar?.tab ?? ''] : undefined) : undefined;
@@ -747,6 +754,45 @@ export function dialogClick(ed: Editor, target: Element): { readonly close: bool
 	if (!name) return undefined;
 	openDialog(ed, name);
 	return { close: true };
+}
+
+/**
+ * appState.openMenu cleared while the main menu shows (SidebarTrigger's onClick sets it to null): MainMenu renders its content only
+ * for openMenu "canvas", so it goes, the focus left where it is. A pointer press outside closes it anyway; this is the keyboard's way.
+ */
+function closeMainMenu(ed: Editor): void {
+	for (const trigger of ed.container.querySelectorAll<HTMLElement>('[data-testid="main-menu-trigger"][aria-expanded="true"]')) {
+		const content = document.getElementById(trigger.getAttribute('aria-controls') ?? '');
+		const layer = content ? layerOf(content) : undefined;
+		if (!layer) continue;
+		trigger.setAttribute('aria-expanded', 'false');
+		trigger.setAttribute('data-state', 'closed');
+		closeLayer(layer, true);
+	}
+}
+
+/**
+ * DropdownMenuContent's document keydown, in the capture phase while the menu is open: Escape closes the main menu wherever the
+ * focus is (onClickOutside, openMenu cleared), before anything else sees the key. A popover opened from inside it (the canvas
+ * background's colour picker) unmounts with it.
+ */
+export function followMainMenuEscape(ed: Editor): void {
+	document.addEventListener('keydown', (event) => {
+		if (event.key !== 'Escape') return;
+		const open = [...ed.container.querySelectorAll<HTMLElement>('[data-testid="main-menu-trigger"][aria-expanded="true"]')];
+		// With the focus in the menu itself the dropdown part's own Escape does this; here it is elsewhere (a picker the menu opened).
+		const inMenu = open.some((trigger) => trigger.contains(document.activeElement) || document.getElementById(trigger.getAttribute('aria-controls') ?? '')?.contains(document.activeElement));
+		if (!open.length || inMenu) return;
+		event.preventDefault();
+		event.stopImmediatePropagation();
+		for (const trigger of open) {
+			const content = document.getElementById(trigger.getAttribute('aria-controls') ?? '');
+			for (const inner of content?.querySelectorAll('[data-mm-key][aria-expanded="true"]') ?? []) closePopover(ed, inner);
+		}
+		setState(ed, { openMenu: null });
+		closeMainMenu(ed);
+		ed.repaint();
+	}, { capture: true });
 }
 
 /** A reload's restored appState.openMenu (clearAppStateForLocalStorage keeps it for the browser): the main menu shows open as it was left. */
