@@ -385,6 +385,10 @@ async function candidates(page: Page, origin: string): Promise<Candidate[]> {
 	for (const c of await page.evaluate(clickables, { frameworkMarkup: FRAMEWORK_MARKUP_SELECTOR, kept: NAME_KEPT }).catch(() => [])) {
 		const target = { role: CLICKABLE, name: c.name, nth: c.name ? c.nth : unnamed++, ...(c.name ? {} : { structure: c.structure }) };
 		const base = { target, region: c.region, importance: importance(c), ...(c.name ? { kind: `${c.region || 'page'}|${CLICKABLE}|${c.name}|${c.structure.tag}` } : {}), ...(c.focusable ? { focusable: true } : {}) };
+		if (c.backdrop) {
+			add({ ...base, covered: "it is the dialog's backdrop under its content: a press on it is the click outside the dialog's own journeys make" });
+			continue;
+		}
 		add(c.name && DESTRUCTIVE.test(c.name) ? { ...base, destructive: true } : base);
 	}
 	// Three or more parts of one kind with one name in one region (each demo's "Copy" and "View Code") are alike: a few of them stand for the rest.
@@ -569,6 +573,16 @@ function clickables({ frameworkMarkup, kept }: { frameworkMarkup: string; kept: 
 	// A framework's own markup (Next.js's route announcer) is no control of the page's.
 	const hits = [...(document.body?.querySelectorAll('*') ?? [])].filter((el) => handlers.has(el) && !el.closest(frameworkMarkup) && !el.matches(control) && !el.closest(control) && !el.querySelector(control) && !el.matches(cell) && !(label(el) && ownLabel(el)) && el.querySelectorAll('*').length <= 40 && el.checkVisibility({ visibilityProperty: true }));
 	const outer = hits.filter((el) => !hits.some((other) => other !== el && other.contains(el)));
+	// A dialog's backdrop: unnamed, as large as the window, with its own dialog's content over its centre. A press on it is the click
+	// outside the dialog, which the dialog's own journeys make. (Declared here: this function runs in the page.)
+	const backdrop = (el: Element): boolean => {
+		const dialog = el.closest('dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"]');
+		if (!dialog || (el.textContent ?? '').trim()) return false;
+		const r = el.getBoundingClientRect();
+		if (r.width < innerWidth * 0.95 || r.height < innerHeight * 0.95) return false;
+		const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+		return Boolean(top && !el.contains(top) && dialog.contains(top));
+	};
 	return outer.map((el) => {
 		const name = label(el);
 		let nth = 0;
@@ -595,9 +609,11 @@ function clickables({ frameworkMarkup, kept }: { frameworkMarkup: string; kept: 
 			form: Boolean(el.closest('form')),
 			dialog: Boolean(el.closest('dialog, [role="dialog"], [role="alertdialog"]')),
 			focusable: el.hasAttribute('tabindex') && (el as HTMLElement).tabIndex >= 0,
+			backdrop: backdrop(el),
 		};
 	});
 }
+
 
 async function forms(page: Page, origin: string, found: readonly Candidate[]): Promise<Step[]> {
 	const steps: Step[] = [];
