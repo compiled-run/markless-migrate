@@ -676,6 +676,13 @@ async function captureAt(browser: Browser, origin: string, route: string, viewpo
 		await loadPage(page, new URL(route, origin).href);
 		await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
 		await page.waitForTimeout(2200);
+		// recharts slides its tooltip to each point (a transform transition) and measures the tooltip's box to place it beside
+		// the point: measured while sliding, the width is 150 px on one visit and 150.00001 on the next, and a tooltip placed
+		// left of its point (x = point - width - offset) lands on either side of the thousandth it is recorded at (162.994 and
+		// 162.995: two recordings of /view/new-york-v4/chart-bar-interactive made from nothing, run 48911506289). Unslid, it
+		// is measured where it stands: 8 pairs of recordings from nothing came out identical with this and 3 of 3 differed
+		// without it (scratch run 48932012453). The recording reads where recharts puts the tooltip, not the slide.
+		await page.addStyleTag({ content: '.recharts-tooltip-wrapper { transition: none !important; }' });
 		await page.evaluate(installProbe);
 		await page.evaluate(`window.markGeometry = ${markGeometry.toString()}; window.chartModel = ${chartModel.toString()}`);
 	};

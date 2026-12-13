@@ -23,8 +23,9 @@ test('convert CPU time is not judged on one reading: the same tree reads 79 s on
 	assert.deepEqual(overBudget(measure(144, 251, 158)), []);
 });
 
-// A tree whose convert gives the next of `readings` (CPU s, or null: the convert fails), and notes the fixture it was given.
-async function tree(root: string, name: string, readings: readonly (number | null)[], liveMb = 144): Promise<string> {
+// A tree whose convert gives the next of `readings` (CPU s, or [CPU s, of which the sampler's collections took s], or null: the
+// convert fails), and notes the fixture it was given.
+async function tree(root: string, name: string, readings: readonly (number | readonly [number, number] | null)[], liveMb = 144): Promise<string> {
 	const dir = join(root, name);
 	await mkdir(join(dir, 'scripts'), { recursive: true });
 	await writeFile(join(dir, 'readings.json'), JSON.stringify(readings));
@@ -34,12 +35,13 @@ async function tree(root: string, name: string, readings: readonly (number | nul
 const at = (f) => new URL('../' + f, import.meta.url);
 const n = existsSync(at('n')) ? Number(readFileSync(at('n'), 'utf8')) : 0;
 writeFileSync(at('n'), String(n + 1));
-const cpu = JSON.parse(readFileSync(at('readings.json'), 'utf8'))[n];
+const reading = JSON.parse(readFileSync(at('readings.json'), 'utf8'))[n];
+const [cpu, sampler] = Array.isArray(reading) ? reading : [reading, undefined];
 const [what, app, origin] = process.argv.slice(2);
 if (what !== 'convert' || cpu === null || cpu === undefined) process.exit(1);
 const sheet = await (await fetch(origin + '/site.css')).text();
 appendFileSync(at('seen'), JSON.stringify([sheet, readFileSync(app + '/.migrate/inventory.json', 'utf8')]) + '\\n');
-process.on('exit', () => writeFileSync(process.env.BUDGET_PEAK_FILE, JSON.stringify({ live: ${liveMb} * 2 ** 20, heap: 251 * 2 ** 20, rss: 600 * 2 ** 20, cpu })));
+process.on('exit', () => writeFileSync(process.env.BUDGET_PEAK_FILE, JSON.stringify({ live: ${liveMb} * 2 ** 20, heap: 251 * 2 ** 20, rss: 600 * 2 ** 20, cpu, ...(sampler === undefined ? {} : { sampler }) })));
 `,
 	);
 	return dir;
@@ -68,7 +70,7 @@ export async function writeFixture(dir) {
 	return file;
 }
 
-async function judged(refs: readonly (number | null)[], heads: readonly (number | null)[], options: { headLiveMb?: number; limits?: object } = {}) {
+async function judged(refs: readonly (number | readonly [number, number] | null)[], heads: readonly (number | readonly [number, number] | null)[], options: { headLiveMb?: number; limits?: object } = {}) {
 	const root = await mkdtemp(join(tmpdir(), 'convert-budget-judge-test-'));
 	try {
 		const ref = await tree(root, 'reference', refs);
@@ -87,13 +89,28 @@ test('the job judges a change at the reference\'s speed: its CPU time over the r
 	const fast = await judged([60, 61], [66]);
 	assert.equal(fast.code, 0, fast.out);
 	assert.match(fast.out, /\| this tree over the reference \| 1\.1 \|/);
-	assert.match(fast.out, /\| convert CPU time at the reference's speed \| 101 s \| 120 s \|/);
+	assert.match(fast.out, /\| convert CPU time at the reference's speed \| 101 s \| 112 s \|/);
 	assert.deepEqual([fast.refReads, fast.headReads], [2, 1], 'the reference twice around the change');
 	const slow = await judged([95, 96], [104]);
 	assert.match(slow.out, /at the reference's speed \| 101 s/, 'a runner 1.6 times slower gives the same figure');
 	const heavy = await judged([60, 60], [80, 80]);
 	assert.equal(heavy.code, 1);
-	assert.match(heavy.out, /convert CPU time at the reference's speed: 123 s, over 120 s/);
+	assert.match(heavy.out, /convert CPU time at the reference's speed: 123 s, over 112 s/);
+});
+
+test('the sampler\'s forced collections are not the convert\'s CPU time: a change that only waits longer is not charged for it, one that works more is', async () => {
+	assert.equal(BUDGET.cpuSeconds, 112, '96 s of main before #1021, times the old bound\'s headroom over it (120 s over 103 s)');
+	// Main before #1021 and after it (scratch run 48926464921, at the reference's speed): 103 s and 119 s with the sampler's
+	// collections, which grow with the wall clock, 96 s and 96 s without.
+	const waited = await judged([[68, 22], [68, 22]], [[88, 42]]);
+	assert.equal(waited.code, 0, waited.out);
+	assert.match(waited.out, /\| convert CPU time at the reference's speed \| 92 s \| 112 s \|/);
+	assert.match(waited.out, /\| the sampler's collections, reference \/ this tree \(left out above\) \| 22 s, 22 s \/ 42 s \| \|/);
+	assert.match(waited.out, /the sampler's collections counted, as this check read them until it left those out \| 119 s \| not judged \|/);
+	// The seeded defect: 500 ms of the convert's own CPU per page capture (scratch run 48926464921: 280 s at the reference's speed).
+	const worked = await judged([[75, 26], [75, 26]], [[207, 58]]);
+	assert.equal(worked.code, 1);
+	assert.match(worked.out, /convert CPU time at the reference's speed: 280 s, over 112 s/);
 });
 
 test('the summary counts the work each tree did beside its CPU time, judging none of it', async () => {

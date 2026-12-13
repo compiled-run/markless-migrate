@@ -16,7 +16,7 @@ import type { DeclaredState } from '../src/convert/declared-states.ts';
 import { aligned, holdsPlatformText, platformHead, platformText, platformValues, platformWriting, textByClass, writePlatformText, type PlatformText } from '../src/convert/platform-text.ts';
 import { capturePlatforms, pinPlatform, type PlatformCapture } from '../src/convert/platforms.ts';
 
-const PAGE = `<!doctype html><html><head><title>Editor</title></head><body><main><p id="open"></p><p id="export"></p><p>Save your work</p><button type="button" id="shape">Shape</button><section id="panel"></section></main><script>
+const PAGE = `<!doctype html><html><head><title>Editor</title></head><body><main><p id="open"></p><p id="export"></p><p>Save your work</p><button type="button" id="shape">Shape</button><section id="panel"></section><button type="button" id="color">Color</button><div id="popover"></div></main><script>
 const mac = /Mac|iPod|iPhone|iPad/.test(navigator.platform);
 const key = mac ? 'Cmd' : 'Ctrl';
 document.getElementById('open').textContent = 'Open ' + key + '+O';
@@ -24,9 +24,19 @@ document.getElementById('export').textContent = 'Export ' + key + '+Shift+E';
 document.getElementById('shape').addEventListener('click', () => {
 	document.getElementById('panel').innerHTML = '<button type="button" title="Send to back — ' + (mac ? 'Cmd+Option+[' : 'Ctrl+Shift+[') + '">Back</button>';
 });
+document.getElementById('color').addEventListener('click', () => {
+	document.getElementById('popover').innerHTML = '<button type="button" id="shade">Shade</button>';
+	document.getElementById('shade').addEventListener('click', () => {
+		document.getElementById('popover').insertAdjacentHTML('beforeend', '<button type="button" title="Pick color from canvas — ' + key + '+I">Pick</button>');
+	});
+});
 </script></body></html>`;
 
-const STATES: DeclaredState[] = [{ name: 'shape-chosen', routes: '^/$', steps: [{ action: 'click', target: { role: 'button', name: 'Shape', nth: 0 } }] }];
+const STATES: DeclaredState[] = [
+	{ name: 'shape-chosen', routes: '^/$', steps: [{ action: 'click', target: { role: 'button', name: 'Shape', nth: 0 } }] },
+	// Reached with its popover open first: the steps act inside what `open` shows.
+	{ name: 'shade-chosen', routes: '^/$', open: { role: 'button', name: 'Color', nth: 0 }, steps: [{ action: 'click', target: { role: 'button', name: 'Shade', nth: 0 } }] },
+];
 
 let site: Server;
 let browser: Browser;
@@ -48,8 +58,8 @@ after(async () => {
 const loadOf = (platform: string) => capture.pinned.find((p) => p.platform === platform)!.texts;
 
 test('loaded and its declared state reached as each pinned platform, the page falls into a Mac class and an other class, the revealed title included', () => {
-	assert.deepEqual(loadOf('MacIntel'), ['Open Cmd+O', 'Export Cmd+Shift+E', 'Save your work', 'Shape']);
-	assert.deepEqual(loadOf('Win32'), ['Open Ctrl+O', 'Export Ctrl+Shift+E', 'Save your work', 'Shape']);
+	assert.deepEqual(loadOf('MacIntel'), ['Open Cmd+O', 'Export Cmd+Shift+E', 'Save your work', 'Shape', 'Color']);
+	assert.deepEqual(loadOf('Win32'), ['Open Ctrl+O', 'Export Ctrl+Shift+E', 'Save your work', 'Shape', 'Color']);
 	const mac = capture.states.find((s) => s.platform === 'MacIntel')!.states.find((s) => s.name === 'shape-chosen')!.texts;
 	assert.ok(mac.includes('Send to back — Cmd+Option+['), JSON.stringify(mac));
 	assert.deepEqual(capture.states.map((s) => s.platform).sort(), ['MacIntel', 'Win32'], 'one platform of each class, a Mac and Windows among them');
@@ -226,4 +236,10 @@ test('captures of different lengths (one platform lists one more key) are paired
 	const known = platformText(capture, mac)!;
 	assert.deepEqual(textByClass('Option', known, { before: 'Cmd', after: '[' }), ['Option', 'Shift']);
 	assert.deepEqual(textByClass('Option', known, { before: 'Cmd', after: 'C' }), ['Option', 'Alt']);
+});
+
+test("a declared state reached with a popover open is recorded by platform too: its popover is opened before its steps", () => {
+	const of = (platform: string) => capture.states.find((s) => s.platform === platform)!.states.find((s) => s.name === 'shade-chosen')?.texts ?? [];
+	assert.ok(of('MacIntel').includes('Pick color from canvas — Cmd+I'), JSON.stringify(of('MacIntel')));
+	assert.ok(of('Win32').includes('Pick color from canvas — Ctrl+I'), JSON.stringify(of('Win32')));
 });
