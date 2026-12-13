@@ -1,6 +1,7 @@
 // actionProperties.tsx without its React panels: each action's `perform` as upstream writes it, on the engine's functions, and the
 // captured panel's controls read as the value their PanelComponent passes, with the panel showing the state as it renders it.
 import { bucketFillColor } from './bucket-fill.ts';
+import { activeEyeDropper, setActiveEyeDropper } from './eyedropper.ts';
 import { closeLayer, layerOf, top } from '../layer.ts';
 import { runAction, type Action } from './menus.ts';
 import { afterDeclared, isLive, showDeclared, type AppState, type Editor, type El, type Engine } from './state.ts';
@@ -488,7 +489,22 @@ export function moreOptionsClick(ed: Editor, target: Element): boolean {
 export function popoverClick(ed: Editor, target: Element): boolean {
 	const trigger = popoverTrigger(target);
 	if (!trigger) return false;
-	const color = COLOR_ACTION[trigger.getAttribute('data-openpopup') ?? ''];
+	const type = trigger.getAttribute('data-openpopup') ?? '';
+	const color = COLOR_ACTION[type];
+	// ColorInput's eye dropper trigger: it opens the eye dropper, or closes the one open; the pick is the picker's onChange.
+	if (target.closest('.excalidraw-eye-dropper-trigger') && (color || type === 'canvasBackground')) {
+		if (activeEyeDropper(ed)) setActiveEyeDropper(ed, null);
+		else
+			setActiveEyeDropper(ed, {
+				keepOpenOnAlt: false,
+				colorPickerType: color ? (type as 'elementStroke' | 'elementBackground') : 'canvasBackground',
+				onSelect: (picked) => {
+					if (color) runAction(ed, ed.properties[color.action]!, { color: picked });
+					else runAction(ed, { name: 'changeViewBackgroundColor', perform: (_, appState, v) => ({ appState: { ...appState, ...(v as AppState) }, captureUpdate: ed.e.CaptureUpdateAction.IMMEDIATELY }) }, { viewBackgroundColor: picked });
+				},
+			});
+		return true;
+	}
 	const swatch = color && target.closest(PALETTE);
 	if (color && swatch) {
 		const { keys, colors } = paletteColors(ed, color.property, currentColor(ed, color.property));
