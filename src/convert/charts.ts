@@ -450,18 +450,15 @@ class States {
 }
 
 /**
- * Runs in the page: moves the probe's pointer to (x, y), inside the plot, and waits until recharts shows its tooltip, at
- * most `frames` frames. A sweep starts with the tooltip shown: its first probes then read where the tooltip is, not how
- * long recharts took to show it the first time (the first segment's start differed between recordings by that time).
+ * Runs in the page: moves the probe's pointer to (x, y) and lets `frames` animation frames pass, so what the page does
+ * about the move, however late, is done before the probe reads it (captureVariant's leading misses).
  */
-export async function showTooltip(root: Element, [x, y, frames]: readonly [number, number, number]): Promise<boolean> {
+export async function moveAndWait(_root: Element, [x, y, frames]: readonly [number, number, number]): Promise<void> {
 	window.__mmc!.move(x, y);
 	for (let i = 0; i < frames; i++) {
 		await new Promise((done) => requestAnimationFrame(done));
 		await new Promise((done) => setTimeout(done, 0));
-		if (window.__mmc!.read(root).visible) return true;
 	}
-	return false;
 }
 
 /** Frames, at most, a probe that shows no tooltip waits while the page still runs the move's work, before it counts as a miss. */
@@ -559,8 +556,27 @@ async function captureVariant(page: Page, wrapper: Locator, view: readonly [numb
 	let span: [number, number] | undefined;
 	let center: [number, number] | undefined;
 	const [vx, vy, vw, vh] = view;
-	// Before each sweep, the tooltip shown from the middle of the plot (showTooltip), at most a second.
-	const shown = () => wrapper.evaluate(showTooltip, [box.x + vx + vw / 2, box.y + vy + vh / 2, 60] as const);
+	// A probe read once the page has had time to answer it (moveAndWait), then as `at` reads it.
+	const patientAt = async (px: number, py: number) => {
+		await wrapper.evaluate(moveAndWait, [box.x + px, box.y + py, 8] as const);
+		return at(px, py);
+	};
+	// A sweep's first probes read nothing where the page had not yet answered the pointer: the first segment started 0.25
+	// to 15.75 px into the same chart on recordings of /preview/aria/preview-02 (record-twice, runs 49050149353 and
+	// 49061262315), at most one probe's answer sooner or later. The misses before the first hit are read again, each with
+	// time to answer, from the first hit back until one is still a miss.
+	// Returns the probe sharpen uses: patient up to the first hit, so the first boundary is found the same way.
+	const lead = async (sweep: { at: number; state: number }[], quick: (at: number) => Promise<number>, patient: (at: number) => Promise<number>) => {
+		const first = sweep.findIndex((s) => s.state >= 0);
+		let i = first - 1;
+		for (; i >= 0; i--) {
+			const state = await patient(sweep[i]!.at);
+			if (state < 0) break;
+			sweep[i]!.state = state;
+		}
+		const until = first < 0 ? Number.NEGATIVE_INFINITY : sweep[i + 1]!.at;
+		return (at: number) => (at < until ? patient(at) : quick(at));
+	};
 	if (kind.mode === 'i') {
 		mode = 'i';
 		const inside = await surface.evaluate((svg) =>
@@ -595,26 +611,23 @@ async function captureVariant(page: Page, wrapper: Locator, view: readonly [numb
 		const [cx, cy] = center;
 		const reach = Math.max(cy, box.height - cy, cx, box.width - cx);
 		const dir = [[0, -1], [0, 1], [-1, 0], [1, 0]][[cy, box.height - cy, cx, box.width - cx].indexOf(reach)]!;
-		await shown();
 		const sweep: { at: number; state: number }[] = [];
 		const probe = (r: number) => at(cx + dir[0]! * r, cy + dir[1]! * r);
 		for (let r = 0; r < reach; r += 1) sweep.push({ at: r, state: await probe(r) });
-		segments = await sharpen(sweep, probe, 1);
+		segments = await sharpen(sweep, await lead(sweep, probe, (r) => patientAt(cx + dir[0]! * r, cy + dir[1]! * r)), 1);
 	} else if (kind.mode === 'a') {
 		mode = 'a';
 		center = kind.center ?? [vx + vw / 2, vy + vh / 2];
 		const [cx, cy] = center;
 		const radius = Math.min(vw, vh) / 2;
-		await shown();
 		const sweep: { at: number; state: number }[] = [];
 		const probe = (a: number) => at(cx + Math.cos((a * Math.PI) / 180) * radius * 0.5, cy - Math.sin((a * Math.PI) / 180) * radius * 0.5);
 		for (let a = 0; a < 360; a += 1) sweep.push({ at: a, state: await probe(a) });
-		segments = await sharpen(sweep, probe, 1);
+		segments = await sharpen(sweep, await lead(sweep, probe, (a) => patientAt(cx + Math.cos((a * Math.PI) / 180) * radius * 0.5, cy - Math.sin((a * Math.PI) / 180) * radius * 0.5)), 1);
 		const first = segments[0];
 		if (first) {
 			const a = (((first[0] + first[1]) / 2) * Math.PI) / 180;
-			await shown();
-			const ray: { at: number; state: number }[] = [];
+				const ray: { at: number; state: number }[] = [];
 			for (let r = 0; r <= radius * 1.3; r += 1) ray.push({ at: r, state: await at(cx + Math.cos(a) * r, cy - Math.sin(a) * r) });
 			const hits = ray.filter((s) => s.state >= 0);
 			if (hits.length) span = [hits[0]!.at - 0.5, hits.at(-1)!.at + 0.5];
@@ -622,12 +635,11 @@ async function captureVariant(page: Page, wrapper: Locator, view: readonly [numb
 	} else {
 		const step = 2;
 		const along = async (axis: 'x' | 'y', cross: number) => {
-			await shown();
-			const sweep: { at: number; state: number }[] = [];
+				const sweep: { at: number; state: number }[] = [];
 			const length = axis === 'x' ? box.width : box.height;
 			const probe = (p: number) => (axis === 'x' ? at(p, cross) : at(cross, p));
 			for (let p = 0; p <= length; p += step) sweep.push({ at: p, state: await probe(p) });
-			return sharpen(sweep, probe, step);
+			return sharpen(sweep, await lead(sweep, probe, (p) => (axis === 'x' ? patientAt(p, cross) : patientAt(cross, p))), step);
 		};
 
 		const byX = await along('x', vy + vh / 2);

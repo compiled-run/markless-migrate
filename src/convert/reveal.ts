@@ -272,6 +272,7 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 		const w = window as unknown as { __mmAdded?: { parent: Element; node: Element; next: Element | null }[]; __mmObserver?: MutationObserver };
 		w.__mmAdded = [];
 		(w as unknown as { __mmChanged: Element[] }).__mmChanged = [];
+		(w as unknown as { __mmRemoved: unknown[] }).__mmRemoved = [];
 		const tab = w as unknown as { __mmTab?: Element; __mmAttrs: { el: Element; name: string; old: string | null }[] };
 		tab.__mmTab = undefined;
 		tab.__mmAttrs = [];
@@ -280,6 +281,7 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 				if (r.type === 'attributes' && tab.__mmTab && r.target instanceof Element) tab.__mmAttrs.push({ el: r.target, name: r.attributeName!, old: r.oldValue });
 				if (r.target instanceof Element && (r.addedNodes.length || r.removedNodes.length)) (w as unknown as { __mmChanged: Element[] }).__mmChanged.push(r.target);
 				for (const n of r.addedNodes) if (n instanceof Element && r.target instanceof Element) w.__mmAdded!.push({ parent: r.target, node: n, next: n.nextElementSibling });
+				for (const n of r.removedNodes) if (n instanceof Element && r.target instanceof Element) (w as unknown as { __mmRemoved: { parent: Element; html: string }[] }).__mmRemoved.push({ parent: r.target, html: n.outerHTML });
 			}
 		});
 		w.__mmObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeOldValue: true });
@@ -372,9 +374,10 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 		await settleScroll(page);
 		// What changed while scrolling to the control (a late header update) is not the gesture's doing.
 		await page.evaluate(() => {
-			const w = window as unknown as { __mmAdded: unknown[]; __mmChanged: unknown[]; __mmAttrs: unknown[] };
+			const w = window as unknown as { __mmAdded: unknown[]; __mmChanged: unknown[]; __mmAttrs: unknown[]; __mmRemoved: unknown[] };
 			w.__mmAdded = [];
 			w.__mmChanged = [];
+			w.__mmRemoved = [];
 			w.__mmAttrs = [];
 		});
 	};
@@ -449,7 +452,18 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 			for (let node: Element | null = el; node && node !== document.body; node = node.parentElement) out.unshift([...node.parentElement!.children].indexOf(node));
 			return out;
 		};
-		const added = (w.__mmAdded ?? []).filter((a) => a.node.isConnected && !(w.__mmAdded ?? []).some((b) => b !== a && b.node.contains(a.node)));
+		// A node the page took out and put back the same, in the same place, is not what the use revealed: a chart that redraws
+		// when a menu locks the page's scroll put its sectors back as they were on some uses of /preview/aria/preview-02 and
+		// not on others (record-twice, run 49061262315). The recorders' own marks aside.
+		const removed = (w as unknown as { __mmRemoved?: { parent: Element; html: string }[] }).__mmRemoved ?? [];
+		const unmarked = (html: string) => {
+			const t = document.createElement('template');
+			t.innerHTML = html;
+			for (const el of t.content.querySelectorAll('*')) for (const at of [...el.attributes]) if (at.name.startsWith('data-mm-')) el.removeAttribute(at.name);
+			return t.innerHTML;
+		};
+		const putBack = (a: { parent: Element; node: Element }) => removed.some((r) => r.parent === a.parent && unmarked(r.html) === unmarked(a.node.outerHTML));
+		const added = (w.__mmAdded ?? []).filter((a) => a.node.isConnected && !(w.__mmAdded ?? []).some((b) => b !== a && b.node.contains(a.node)) && !putBack(a));
 		// Radix's modal menu turns outside pointer events off, hides the rest of the body and locks its scroll; modal={false} does none.
 		const body = document.body;
 		const modal = body.style.pointerEvents === 'none' || body.hasAttribute('data-scroll-locked') || [...body.children].some((c) => c.getAttribute('data-aria-hidden') === 'true');
