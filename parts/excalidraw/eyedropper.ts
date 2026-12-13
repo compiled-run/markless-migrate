@@ -52,6 +52,7 @@ export function setActiveEyeDropper(ed: Editor, props: EyeDropperProperties | nu
 	const dropper: Open = { props, selected: ed.scene.getSelectedElements(ed.state), holding: false };
 	open.set(ed, dropper);
 	showDeclared(ed, STATE, true);
+	selectTriggers(true);
 	// The effect once the backdrop is on the page: its cursor, the focus for Escape, the preview at the last pointer, and its listeners.
 	const mounted = (frames: number) => requestAnimationFrame(() => {
 		const backdrop = backdropOf(ed);
@@ -111,7 +112,13 @@ function close(ed: Editor): void {
 	const backdrop = backdropOf(ed);
 	if (backdrop) backdrop.style.cursor = '';
 	showDeclared(ed, STATE, false);
+	selectTriggers(false);
 	ed.repaint();
+}
+
+/** ColorInput's eye dropper trigger is `selected` while an eye dropper is open (the eyeDropperState atom), however it was opened. */
+function selectTriggers(on: boolean): void {
+	for (const trigger of document.querySelectorAll('.excalidraw-eye-dropper-trigger')) trigger.classList.toggle('selected', on);
 }
 
 /** The canvas color under the pointer, as a hex string. */

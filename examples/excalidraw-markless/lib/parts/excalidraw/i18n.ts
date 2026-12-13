@@ -103,7 +103,7 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 
 /**
  * The labels the original composes from several strings, as their components compose them: Tools.tsx's tool buttons (getToolShortcut),
- * LockButton, the theme choices of MainMenu's DefaultItems.ToggleTheme and PickerColorList's swatches. Undefined for any other element.
+ * LockButton, the theme choices of MainMenu's DefaultItems.ToggleTheme, PickerColorList's swatches and ColorInput's eye dropper trigger. Undefined for any other element.
  */
 function composed(ed: Editor, element: Element, name: string, english: string): string | undefined {
 	const { e } = ed;
@@ -129,6 +129,8 @@ function composed(ed: Editor, element: Element, name: string, english: string): 
 		const key = ['hachure', 'zigzag'].find((k) => english === `${labels[k]}${click}`);
 		if (key) return `${e.t(`labels.${key}`)}${click}`;
 	}
+	// ColorInput's eye dropper trigger: labels.eyeDropper, then the shortcuts with an English "or".
+	if (element.matches('.excalidraw-eye-dropper-trigger') && name === 'title') return `${e.t('labels.eyeDropper')} — ${e.KEYS.I.toLocaleUpperCase()} or ${e.getShortcutKey('Alt')} `;
 	if (element.matches('.zIndexButton') && name === 'title') {
 		const layer = LAYERS[[...element.parentElement!.querySelectorAll('.zIndexButton')].indexOf(element)];
 		return layer && `${e.t(layer[0])} — ${e.getShortcutKey(e.isDarwin ? layer[1] : layer[2])}`;
