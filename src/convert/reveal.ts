@@ -287,11 +287,14 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 		// placing a tooltip from its trigger in a sheet still sliding in) measures it where it comes to rest, not at the frame
 		// the measure happened to fall on (232 px on one recording of /view/new-york-v4/dashboard-01's phone sidebar and
 		// 239 px on the other, reuse audit run 49036467520). The read finished every animation anyway; this ends them first.
-		const ends = window as unknown as { __mmEndAnimations?: () => void };
+		// Ended once the change that starts them is made (a mutation's callback, before the next frame lays the page out and
+		// calls its ResizeObservers), and again as any starts later.
+		const ends = window as unknown as { __mmEndAnimations?: () => void; __mmEndObserver?: MutationObserver };
 		if (ends.__mmEndAnimations) {
 			document.removeEventListener('animationstart', ends.__mmEndAnimations, true);
 			document.removeEventListener('transitionrun', ends.__mmEndAnimations, true);
 		}
+		ends.__mmEndObserver?.disconnect();
 		ends.__mmEndAnimations = () => {
 			for (const a of document.getAnimations()) {
 				const end = a.effect?.getComputedTiming().endTime;
@@ -300,6 +303,8 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 		};
 		document.addEventListener('animationstart', ends.__mmEndAnimations, true);
 		document.addEventListener('transitionrun', ends.__mmEndAnimations, true);
+		ends.__mmEndObserver = new MutationObserver(ends.__mmEndAnimations);
+		ends.__mmEndObserver.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
 	});
 	const target = await page.evaluateHandle((path) => {
 		let el: Element = document.body;
@@ -421,6 +426,7 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 			const w = window as unknown as { __mmObserver?: MutationObserver; __mmChain?: Element[] };
 			w.__mmObserver?.disconnect();
 			const stop = (window as unknown as { __mmEndAnimations?: () => void }).__mmEndAnimations;
+			(window as unknown as { __mmEndObserver?: MutationObserver }).__mmEndObserver?.disconnect();
 			if (stop) (document.removeEventListener('animationstart', stop, true), document.removeEventListener('transitionrun', stop, true));
 			const chain = w.__mmChain ?? [];
 			// The nearest ancestor holding every place the swap changed: the framework may keep the control's own parent and
@@ -436,6 +442,7 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 		const w = window as unknown as { __mmAdded?: { parent: Element; node: Element; next: Element | null }[]; __mmObserver?: MutationObserver };
 		w.__mmObserver?.disconnect();
 		const stop = (window as unknown as { __mmEndAnimations?: () => void }).__mmEndAnimations;
+		(window as unknown as { __mmEndObserver?: MutationObserver }).__mmEndObserver?.disconnect();
 		if (stop) (document.removeEventListener('animationstart', stop, true), document.removeEventListener('transitionrun', stop, true));
 		const pathOf = (el: Element): number[] => {
 			const out: number[] = [];
