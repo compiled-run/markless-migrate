@@ -222,6 +222,18 @@ export function canonicalDocument(): string {
 	const comments: Node[] = [];
 	while (walker.nextNode()) comments.push(walker.currentNode);
 	for (const c of comments) c.parentNode?.removeChild(c);
+	// The recorders' own marks (data-mm-*) come after the page's attributes, in the order they were put: a mark lands
+	// wherever the element's attributes stood when the recorder wrote it, and a script that gave the element its first
+	// style just before or just after that put the mark on either side of it (recharts' measuring span on
+	// /examples/dashboard, the reuse audit of run 49036467520), which changed what every later recorder was handed.
+	for (const el of [root, ...root.querySelectorAll('*')]) {
+		const attrs = [...el.attributes];
+		const own = attrs.filter((a) => a.name.startsWith('data-mm-'));
+		if (!own.length || attrs.slice(attrs.length - own.length).every((a, i) => a === own[i])) continue;
+		const kept = own.map((a) => [a.name, a.value] as const);
+		for (const [name] of kept) el.removeAttribute(name);
+		for (const [name, value] of kept) el.setAttribute(name, value);
+	}
 	const copy = [...root.children].find((el) => el.localName === 'head');
 	if (!copy) return `<!DOCTYPE html>${root.outerHTML}`;
 	const loads = (el: Element) => (el.localName === 'script' && el.hasAttribute('src')) || (el.localName === 'link' && ['preload', 'modulepreload', 'prefetch', 'preconnect', 'dns-prefetch'].some((rel) => (el as HTMLLinkElement).relList.contains(rel)));

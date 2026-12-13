@@ -15,7 +15,7 @@ import { attr, childrenOf, elementChildren, outer, setAttr, type Element as Tree
 import { insideOf, markLoaded } from './inside.ts';
 import { documentWords, newWords } from './reached-words.ts';
 import { writeRecording } from './recording-file.ts';
-import { bodyHash, CONTROLS, quiet, reveal, undo, type InsideAt, type Revealed, type Reveal, type StateOwner } from './reveal.ts';
+import { bodyHash, CONTROLS, press, quiet, reveal, undo, type InsideAt, type Revealed, type Reveal, type StateOwner } from './reveal.ts';
 import { trackSettling } from './settle.ts';
 import type { Limit } from './limit.ts';
 import type { Dependent, ToggleGroup } from './toggles.ts';
@@ -112,7 +112,8 @@ export function insertedOwners(groups: readonly ToggleGroup[], states: readonly 
 	return out.map(({ owner, roots }) => ({ owner, roots: roots.map(({ also, ...root }) => (also.length ? { ...root, also } : root)) }));
 }
 
-async function choose(page: Page, control: { readonly sig: string; readonly nth: number }): Promise<void> {
+/** Presses a control the page held as loaded, found by its signature, and waits for what it started. */
+export async function choose(page: Page, control: { readonly sig: string; readonly nth: number }): Promise<void> {
 	const handle = await page.evaluateHandle(([sig, nth]) => {
 		const w = window as unknown as { __mmLoadSig: Map<Element, [string, number]> };
 		for (const [el, [s, n]] of w.__mmLoadSig) if (s === sig && n === nth) return el;
@@ -120,7 +121,9 @@ async function choose(page: Page, control: { readonly sig: string; readonly nth:
 	}, [control.sig, control.nth] as const);
 	const el = handle.asElement();
 	if (!el) throw new Error(`${control.sig}#${control.nth} is not on the page as loaded`);
-	await el.click({ timeout: 2000 });
+	// The page's handling of the press is not timed against finding the control: /examples/dashboard took over 2 s to
+	// redraw a chart for "Last 3 months" on one of two recordings (record-twice, run 49092863529).
+	await press(el);
 	await page.waitForTimeout(150);
 	await finishAnimations(page).catch(() => {});
 }

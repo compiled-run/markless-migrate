@@ -11,6 +11,7 @@ import { attr, childrenOf, elementChildren, inner, isElement, outer, setAttr, te
 import { emitChildren, emitElement, lit, type Binding } from './tsrx.ts';
 import type { Limit } from './limit.ts';
 import { writeRecording } from './recording-file.ts';
+import { atRest, trackSettling } from './settle.ts';
 
 /** What a recharts chart shows for one active data point, as the old page drew it with that point active. */
 export interface ChartState {
@@ -448,9 +449,64 @@ class States {
 	}
 }
 
+/**
+ * Runs in the page: moves the probe's pointer to (x, y) and lets `frames` animation frames pass, so what the page does
+ * about the move, however late, is done before the probe reads it (captureVariant's leading misses).
+ */
+export async function moveAndWait(_root: Element, [x, y, frames]: readonly [number, number, number]): Promise<void> {
+	window.__mmc!.move(x, y);
+	for (let i = 0; i < frames; i++) {
+		await new Promise((done) => requestAnimationFrame(done));
+		await new Promise((done) => setTimeout(done, 0));
+	}
+}
+
+/** Frames, at most, a probe that shows no tooltip waits while the page still runs the move's work, before it counts as a miss. */
+const MISS_FRAMES = 12;
+
+/**
+ * Runs in the page: moves the probe's pointer to (x, y) and reads the chart once the page answered. No tooltip yet may be
+ * one recharts has not drawn yet: the pointer's first move into the chart is answered some frames later, more on a busy
+ * machine, and the sweep's first probes read nothing on one recording and the tooltip on another (the first segment
+ * started at 3.75 px and 6.75 px on two recordings of /preview/aria/preview-02, reuse audit run 49036467520). While the
+ * page still has work the move started (a frame, a scheduler slice or a timer due within 50 ms, settle.ts's tracker), a
+ * probe that shows nothing is read again, at most `frames` frames.
+ */
+export async function readAfterMove(root: Element, [x, y, frames]: readonly [number, number, number]): Promise<ReturnType<NonNullable<Window['__mmc']>['read']>> {
+	window.__mmc!.move(x, y);
+	await new Promise((done) => setTimeout(done, 0));
+	await new Promise((done) => requestAnimationFrame(done));
+	const busy = () => ((globalThis as { __mmSettle__?: (within: number) => { busy: number } }).__mmSettle__?.(50).busy ?? 0) > 0;
+	let read = window.__mmc!.read(root);
+	for (let i = 0; i < frames && !read.visible && busy(); i++) {
+		await new Promise((done) => requestAnimationFrame(done));
+		await new Promise((done) => setTimeout(done, 0));
+		read = window.__mmc!.read(root);
+	}
+	return read;
+}
+
+/**
+ * Brings a chart's surface wholly into the window, centred, where part of it is outside: a probe outside the window reaches
+ * no element and reads as a miss. On /preview/aria/preview-02 a chart in a row of cards that scrolls sideways was cut off
+ * 23 px on the left on one page and 33 px on another, and its first segment started there (local record-twice of the
+ * original, and record-twice runs 49061262315 and 49068446608: 0.25 px to 36.75 px).
+ */
+export async function inView(surface: Locator): Promise<void> {
+	await surface
+		.evaluate(async (el) => {
+			const r = el.getBoundingClientRect();
+			if (r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight) return;
+			el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+			await new Promise((done) => requestAnimationFrame(done));
+		})
+		.catch(() => {});
+}
+
 async function captureVariant(page: Page, wrapper: Locator, view: readonly [number, number, number, number]): Promise<Omit<ChartVariant, 'svg' | 'legend'>> {
 	const elements = await wrapper.evaluate((root) => window.__mmc!.mark(root));
 	const surface = wrapper.locator('svg.recharts-surface').first();
+	await inView(surface);
 	const box = await surface.boundingBox();
 	if (!box || !(await wrapper.locator('.recharts-tooltip-wrapper').count())) return { mode: 'x', segments: [], states: [], points: {}, elements };
 	const kind = await surface.evaluate((svg) => {
@@ -476,12 +532,7 @@ async function captureVariant(page: Page, wrapper: Locator, view: readonly [numb
 	const samples: Sample[] = [];
 	let last = '';
 	const at = async (px: number, py: number): Promise<number> => {
-		let seen = await wrapper.evaluate(async (root, [x, y]) => {
-			window.__mmc!.move(x, y);
-			await new Promise((done) => setTimeout(done, 0));
-			await new Promise((done) => requestAnimationFrame(done));
-			return window.__mmc!.read(root);
-		}, [box.x + px, box.y + py] as const);
+		let seen = await wrapper.evaluate(readAfterMove, [box.x + px, box.y + py, MISS_FRAMES] as const);
 		// recharts adds a point's active dots a frame after its tooltip: a reading not seen before is read again until it holds.
 		for (let i = 0; i < 6 && seen.visible && !states.knows(seen) && JSON.stringify([seen.tooltip, seen.added, seen.changed]) !== last; i++) {
 			last = JSON.stringify([seen.tooltip, seen.added, seen.changed]);
@@ -523,6 +574,27 @@ async function captureVariant(page: Page, wrapper: Locator, view: readonly [numb
 	let span: [number, number] | undefined;
 	let center: [number, number] | undefined;
 	const [vx, vy, vw, vh] = view;
+	// A probe read once the page has had time to answer it (moveAndWait), then as `at` reads it.
+	const patientAt = async (px: number, py: number) => {
+		await wrapper.evaluate(moveAndWait, [box.x + px, box.y + py, 8] as const);
+		return at(px, py);
+	};
+	// A sweep's first probes read nothing where the page had not yet answered the pointer: the first segment started 0.25
+	// to 15.75 px into the same chart on recordings of /preview/aria/preview-02 (record-twice, runs 49050149353 and
+	// 49061262315), at most one probe's answer sooner or later. The misses before the first hit are read again, each with
+	// time to answer, from the first hit back until one is still a miss.
+	// Returns the probe sharpen uses: patient up to the first hit, so the first boundary is found the same way.
+	const lead = async (sweep: { at: number; state: number }[], quick: (at: number) => Promise<number>, patient: (at: number) => Promise<number>) => {
+		const first = sweep.findIndex((s) => s.state >= 0);
+		let i = first - 1;
+		for (; i >= 0; i--) {
+			const state = await patient(sweep[i]!.at);
+			if (state < 0) break;
+			sweep[i]!.state = state;
+		}
+		const until = first < 0 ? Number.NEGATIVE_INFINITY : sweep[i + 1]!.at;
+		return (at: number) => (at < until ? patient(at) : quick(at));
+	};
 	if (kind.mode === 'i') {
 		mode = 'i';
 		const inside = await surface.evaluate((svg) =>
@@ -560,7 +632,7 @@ async function captureVariant(page: Page, wrapper: Locator, view: readonly [numb
 		const sweep: { at: number; state: number }[] = [];
 		const probe = (r: number) => at(cx + dir[0]! * r, cy + dir[1]! * r);
 		for (let r = 0; r < reach; r += 1) sweep.push({ at: r, state: await probe(r) });
-		segments = await sharpen(sweep, probe, 1);
+		segments = await sharpen(sweep, await lead(sweep, probe, (r) => patientAt(cx + dir[0]! * r, cy + dir[1]! * r)), 1);
 	} else if (kind.mode === 'a') {
 		mode = 'a';
 		center = kind.center ?? [vx + vw / 2, vy + vh / 2];
@@ -569,11 +641,11 @@ async function captureVariant(page: Page, wrapper: Locator, view: readonly [numb
 		const sweep: { at: number; state: number }[] = [];
 		const probe = (a: number) => at(cx + Math.cos((a * Math.PI) / 180) * radius * 0.5, cy - Math.sin((a * Math.PI) / 180) * radius * 0.5);
 		for (let a = 0; a < 360; a += 1) sweep.push({ at: a, state: await probe(a) });
-		segments = await sharpen(sweep, probe, 1);
+		segments = await sharpen(sweep, await lead(sweep, probe, (a) => patientAt(cx + Math.cos((a * Math.PI) / 180) * radius * 0.5, cy - Math.sin((a * Math.PI) / 180) * radius * 0.5)), 1);
 		const first = segments[0];
 		if (first) {
 			const a = (((first[0] + first[1]) / 2) * Math.PI) / 180;
-			const ray: { at: number; state: number }[] = [];
+				const ray: { at: number; state: number }[] = [];
 			for (let r = 0; r <= radius * 1.3; r += 1) ray.push({ at: r, state: await at(cx + Math.cos(a) * r, cy - Math.sin(a) * r) });
 			const hits = ray.filter((s) => s.state >= 0);
 			if (hits.length) span = [hits[0]!.at - 0.5, hits.at(-1)!.at + 0.5];
@@ -581,11 +653,11 @@ async function captureVariant(page: Page, wrapper: Locator, view: readonly [numb
 	} else {
 		const step = 2;
 		const along = async (axis: 'x' | 'y', cross: number) => {
-			const sweep: { at: number; state: number }[] = [];
+				const sweep: { at: number; state: number }[] = [];
 			const length = axis === 'x' ? box.width : box.height;
 			const probe = (p: number) => (axis === 'x' ? at(p, cross) : at(cross, p));
 			for (let p = 0; p <= length; p += step) sweep.push({ at: p, state: await probe(p) });
-			return sharpen(sweep, probe, step);
+			return sharpen(sweep, await lead(sweep, probe, (p) => (axis === 'x' ? patientAt(p, cross) : patientAt(cross, p))), step);
 		};
 
 		const byX = await along('x', vy + vh / 2);
@@ -671,11 +743,16 @@ const CONTROLS = '[data-slot="card-header"] button, [data-slot="card-action"] bu
  */
 async function captureAt(browser: Browser, origin: string, route: string, viewport: Viewport): Promise<ChartFacts[]> {
 	const { context, page } = await openPage(browser, captureEnv(origin), viewport);
+	// What the page still has to run after a probe's move (captureVariant).
+	await trackSettling(context);
 	const charts: ChartFacts[] = [];
 	const load = async () => {
 		await loadPage(page, new URL(route, origin).href);
 		await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
 		await page.waitForTimeout(2200);
+		// And until it has come to rest: on a busy machine a chart drew its data on load past those 2.2 s, and one recording
+		// of /examples/dashboard read its resting drawing mid-draw (record-twice, run 49050149353).
+		await atRest(page);
 		// recharts slides its tooltip to each point (a transform transition) and measures the tooltip's box to place it beside
 		// the point: measured while sliding, the width is 150 px on one visit and 150.00001 on the next, and a tooltip placed
 		// left of its point (x = point - width - offset) lands on either side of the thousandth it is recorded at (162.994 and

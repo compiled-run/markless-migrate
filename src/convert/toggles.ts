@@ -5,6 +5,7 @@ import type { Browser, Page } from 'playwright';
 import { openPage } from '../check/browser.ts';
 import { captureEnv } from './capture-env.ts';
 import { finishAnimations } from '../check/capture.ts';
+import { atRest } from './settle.ts';
 import { loadPage } from '../check/infrastructure.ts';
 import { documentWords, reachedWords } from './reached-words.ts';
 import { LATE_MARKS_MS, type InsideAt } from './reveal.ts';
@@ -418,6 +419,7 @@ async function use(page: Page, id: number, scripted?: ReadonlySet<number>): Prom
 		await el.evaluate((e) => (e as HTMLElement).click());
 		await page.waitForTimeout(150);
 		await finishAnimations(page).catch(() => {});
+		await atRest(page);
 		return undefined;
 	}
 	let labelled = throughLabel.get(page);
@@ -433,6 +435,9 @@ async function use(page: Page, id: number, scripted?: ReadonlySet<number>): Prom
 	}
 	await page.waitForTimeout(150);
 	await finishAnimations(page).catch(() => {});
+	// What the use changed is read once it has come to rest: which elements a toggle changed, taken while a chart it gave
+	// other data was redrawing, were 10 on one recording of /examples/dashboard and 4 on the other (reuse audit, run 49036467520).
+	await atRest(page);
 	return undefined;
 }
 
@@ -789,11 +794,21 @@ export interface SwitchCapture {
 	readonly skipped: readonly string[];
 }
 
+/**
+ * The seconds a cookie was written to live, from its expiry (seconds since the epoch) read at `readAt`, after the page
+ * wrote it: the whole second at or above what is left. Rounded, a cookie read more than half a second after it was written
+ * lost a second (604799 for a week, one of two recordings of /view/new-york-v4/dashboard-01, reuse audit run 49036467520).
+ * The millisecond allowed under it keeps a cookie read in the second it was written from counting one more.
+ */
+export function cookieMaxAge(expires: number, readAt: number): number {
+	return Math.ceil(expires - readAt - 0.001);
+}
+
 async function written(page: Page, before: Map<string, string>): Promise<CookieWrite[]> {
 	const now = Date.now() / 1000;
 	return (await page.context().cookies())
 		.filter((c) => before.get(c.name) !== c.value)
-		.map((c) => ({ name: c.name, value: c.value, path: c.path, ...(c.expires > 0 ? { maxAge: Math.round(c.expires - now) } : {}), ...(c.sameSite && c.sameSite !== 'None' ? { sameSite: c.sameSite } : {}) }));
+		.map((c) => ({ name: c.name, value: c.value, path: c.path, ...(c.expires > 0 ? { maxAge: cookieMaxAge(c.expires, now) } : {}), ...(c.sameSite && c.sameSite !== 'None' ? { sameSite: c.sameSite } : {}) }));
 }
 
 /** Uses each control the site lists as switching attributes in place and records every attribute and cookie one use changes. */

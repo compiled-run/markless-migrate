@@ -257,6 +257,24 @@ test('the reuse audit names each recording made again from nothing that differs 
 	}
 });
 
+test("the reuse audit compares a palette's choices recorded here alone with the copy the whole-site convert made on another route, and names what it cannot compare apart", async () => {
+	const visitFile = (route: string) => `${route.replace(/\W/g, '_')}.json`;
+	const store = async (files: Record<string, string>, visits: ReturnType<typeof visit>[]) => tree({ ...files, ...Object.fromEntries(visits.map((v) => [`visits/${visitFile(v.route)}`, JSON.stringify(v)])) });
+	// The whole-site convert chose the palette (KEY_B) on /a, the first route by path that shows it; /b shows it too, and
+	// its own palette (KEY_A) was chosen on /b. /c's palette (KEY_C) was chosen on a route the store holds under its key only.
+	const kept = await store({ [`choices/${KEY_A}/o.json`]: '{"a":1}', [`choices/${KEY_B}/o.json`]: '{"b":1}' }, [visit('/a', 'p', { choices: ['v1', [KEY_B]] }), visit('/b', 'p', { choices: ['v1', [KEY_A]] }), visit('/c', 'p', { captures: ['c1', [KEY_D]] })]);
+	const fresh = await store({ [`choices/${KEY_A}/o.json`]: '{"a":1}', [`choices/${KEY_B}/o.json`]: '{"b":2}', [`choices/${KEY_C}/o.json`]: '{"c":1}' }, [visit('/b', 'p', { choices: ['v1', [KEY_A, KEY_B]] }), visit('/c', 'p', { choices: ['v1', [KEY_C]] }), visit('/a', 'p', { choices: ['v1', []] })]);
+	try {
+		const notes: string[] = [];
+		// Run 49036467520 counted /c "not kept at this version" and /b "handed other data", though neither key missed anything.
+		assert.deepEqual(await auditCompare(fresh, kept, ['/b', '/c'], visitFile, notes), [`/b choices ${KEY_B}/o.json differs`]);
+		assert.deepEqual(notes, [`/c choices ${KEY_C}: recorded here alone; a whole-site convert records it on the first route by path that shows it, so the kept store holds it there, under that route's key`]);
+		assert.deepEqual(await auditCompare(fresh, kept, ['/a'], visitFile), [`/a choices handed other data: directories ${KEY_B} kept and not made again`]);
+	} finally {
+		for (const d of [kept, fresh]) await rm(d, { recursive: true, force: true });
+	}
+});
+
 test('carrying: a kind whose shared helpers alone changed is pending; its stratified sample decides; a carried recording is counted apart and paid down', () => {
 	const routes = Array.from({ length: 60 }, (_, i) => `/r${String(i).padStart(2, '0')}`);
 	const pages = new Map(routes.map((r) => [r, 'p']));

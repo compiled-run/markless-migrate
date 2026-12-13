@@ -236,3 +236,76 @@ export async function requestsDone(page: Page, capMs: number): Promise<void> {
 	const start = Date.now();
 	while (Date.now() - start < capMs && (net.open.size || Date.now() - net.ended < STILL_MS)) await page.waitForTimeout(POLL_MS);
 }
+
+/** The longest `atRest` waits for what a step started to stop drawing: recharts draws a chart's new data for 1.5 s. */
+export const REST_CAP_MS = 3000;
+/** Animation frames with no change to the document that make a page at rest (at least this many frames pass first). */
+const REST_FRAMES = 3;
+/** The most one frame adds to the time `atRest` counts against its cap: a frame held longer was a script holding the main thread. */
+const FRAME_COUNTED_MS = 100;
+
+/**
+ * Waits, at most `capMs`, until what a step started has come to rest: at least REST_FRAMES animation frames pass, and the
+ * document did not change during the last REST_FRAMES of them. A frame's work is then done (Base UI takes a popup's
+ * data-starting-style off a frame after mounting it) and a script's animation has ended (recharts redraws a chart whose
+ * data a use changed for 1.5 s, past the use's settle, which ends at its cap while the chart still changes): read at
+ * once, two recordings of one route caught a chart's clip at 83.6 px and 109.4 px and a menu with and without its
+ * starting style (reuse audit, run 49036467520). Where the page is tracked (trackSettling), no scheduler slice may have run
+ * during those frames either: recharts animates by frames that change nothing for 1.4 s before it swaps its plain layer in, and
+ * that swap, read in the next use, was what one recording of /examples/dashboard revealed and the other not (record-twice,
+ * run 49068446608). Without the tracker it waits on the document alone. A page still changing at the cap is
+ * marked, and later steps on that document wait only the frames: its changes never end, so waiting for them buys nothing.
+ * The cap counts the time the page spent drawing, a frame held past FRAME_COUNTED_MS counted as that: a script holding the
+ * main thread is not the page changing. Counted by the clock, a client hydrating for 2.5 s (/examples/dashboard with the
+ * CPU slowed 4 times) took most of the cap, the cap came while the chart still drew, and its swap landed in a later use on
+ * one recording and not the other (record-twice, run 49108657627).
+ * Returns false where the cap was reached.
+ */
+export async function atRest(page: Page, capMs = REST_CAP_MS): Promise<boolean> {
+	return page
+		.evaluate(
+			({ capMs, frames, frameMs }) =>
+				new Promise<boolean>((done) => {
+					const w = window as unknown as { __mmNeverRests?: boolean };
+					// The time counted against the cap: each frame's, at most FRAME_COUNTED_MS.
+					let counted = 0;
+					let changedAt = 0;
+					let frame = 0;
+					// When each frame began: the frames the rest is measured over.
+					const at: number[] = [performance.now()];
+					const observer = new MutationObserver(() => (changedAt = frame));
+					observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+					let over = false;
+					// A document that draws no frames (one being left) ends once none has come for longer than the cap.
+					let late = setTimeout(() => end(false), capMs + 500);
+					const end = (rested: boolean) => {
+						if (over) return;
+						over = true;
+						clearTimeout(late);
+						observer.disconnect();
+						if (!rested) w.__mmNeverRests = true;
+						done(rested);
+					};
+					const tick = () => {
+						if (over) return;
+						frame++;
+						at[frame] = performance.now();
+						counted += Math.min(frameMs, at[frame]! - at[frame - 1]!);
+						clearTimeout(late);
+						late = setTimeout(() => end(false), capMs + 500);
+						// A script animating with no change to the document (recharts between its first frames and the swap that ends
+						// its animation) still runs a scheduler slice each frame: where the page is tracked, none may have run during
+						// the same last frames either. Measured over those frames, not a fixed STILL_MS: an idle page still rests in
+						// REST_FRAMES frames (the choices recorder waits once per option, thousands of times a route).
+						const scripts = (window as unknown as { __mmSettle__?: (within: number) => { still: number } }).__mmSettle__?.(0);
+						const quiet = frame - changedAt >= frames && (!scripts || scripts.still >= at[frame]! - at[frame - frames]!);
+						if (frame >= frames && (w.__mmNeverRests || quiet)) return end(true);
+						if (counted >= capMs) return end(false);
+						requestAnimationFrame(tick);
+					};
+					requestAnimationFrame(tick);
+				}),
+			{ capMs, frames: REST_FRAMES, frameMs: FRAME_COUNTED_MS },
+		)
+		.catch(() => true);
+}

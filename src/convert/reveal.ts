@@ -9,7 +9,7 @@ import { loadPage } from '../check/infrastructure.ts';
 import { commandEmptyMark, keepCommandEmpty, markedOf } from './capture.ts';
 import { VIEWPORTS, type Viewport } from '../check/types.ts';
 import { markTextValues } from './rac-text.ts';
-import { requestsDone, settle, trackSettling } from './settle.ts';
+import { atRest, requestsDone, settle, trackSettling } from './settle.ts';
 import { instancePropMarks, instanceSpecs, markInstanceProps } from './instance-props.ts';
 import { marksOf, missingMarks, type Mark, type Marked } from './marks.ts';
 import type { Limit } from './limit.ts';
@@ -232,6 +232,16 @@ export async function bodyHash(page: Page): Promise<string> {
 // A cap against a page that never handles the event, not a wait for it: the page's acknowledgement ends it.
 const INPUT_MS = 30_000;
 
+/**
+ * Clicks a control. It has 2 s to be visible, stable and the target of the pointer; the event is then dispatched apart
+ * from that budget, since a busy page acknowledges it only once its main thread has handled it: one 2 s budget for both
+ * refused a press the page took longer than that to handle, on a slow machine and not on a fast one.
+ */
+export async function press(el: ElementHandle<Element>, options: { readonly button?: 'left' | 'right'; readonly position?: { readonly x: number; readonly y: number } } = {}): Promise<void> {
+	await el.click({ ...options, trial: true, timeout: 2000 });
+	await el.click({ ...options, force: true, timeout: INPUT_MS });
+}
+
 /** The control the page holds now in place of one a render replaced: by its id, else by its tag, slot, text and order. */
 async function refind(page: Page, candidate: Candidate): Promise<ElementHandle<Element> | undefined> {
 	const handle = await page.evaluateHandle(
@@ -272,6 +282,7 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 		const w = window as unknown as { __mmAdded?: { parent: Element; node: Element; next: Element | null }[]; __mmObserver?: MutationObserver };
 		w.__mmAdded = [];
 		(w as unknown as { __mmChanged: Element[] }).__mmChanged = [];
+		(w as unknown as { __mmRemoved: unknown[] }).__mmRemoved = [];
 		const tab = w as unknown as { __mmTab?: Element; __mmAttrs: { el: Element; name: string; old: string | null }[] };
 		tab.__mmTab = undefined;
 		tab.__mmAttrs = [];
@@ -280,9 +291,32 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 				if (r.type === 'attributes' && tab.__mmTab && r.target instanceof Element) tab.__mmAttrs.push({ el: r.target, name: r.attributeName!, old: r.oldValue });
 				if (r.target instanceof Element && (r.addedNodes.length || r.removedNodes.length)) (w as unknown as { __mmChanged: Element[] }).__mmChanged.push(r.target);
 				for (const n of r.addedNodes) if (n instanceof Element && r.target instanceof Element) w.__mmAdded!.push({ parent: r.target, node: n, next: n.nextElementSibling });
+				for (const n of r.removedNodes) if (n instanceof Element && r.target instanceof Element) (w as unknown as { __mmRemoved: { parent: Element; html: string }[] }).__mmRemoved.push({ parent: r.target, html: n.outerHTML });
 			}
 		});
 		w.__mmObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeOldValue: true });
+		// What the use starts animating in CSS ends as it starts: a script that measures the page as it draws (floating-ui
+		// placing a tooltip from its trigger in a sheet still sliding in) measures it where it comes to rest, not at the frame
+		// the measure happened to fall on (232 px on one recording of /view/new-york-v4/dashboard-01's phone sidebar and
+		// 239 px on the other, reuse audit run 49036467520). The read finished every animation anyway; this ends them first.
+		// Ended once the change that starts them is made (a mutation's callback, before the next frame lays the page out and
+		// calls its ResizeObservers), and again as any starts later.
+		const ends = window as unknown as { __mmEndAnimations?: () => void; __mmEndObserver?: MutationObserver };
+		if (ends.__mmEndAnimations) {
+			document.removeEventListener('animationstart', ends.__mmEndAnimations, true);
+			document.removeEventListener('transitionrun', ends.__mmEndAnimations, true);
+		}
+		ends.__mmEndObserver?.disconnect();
+		ends.__mmEndAnimations = () => {
+			for (const a of document.getAnimations()) {
+				const end = a.effect?.getComputedTiming().endTime;
+				if (a.playState === 'running' && typeof end === 'number' && Number.isFinite(end) && a.timeline === document.timeline) a.finish();
+			}
+		};
+		document.addEventListener('animationstart', ends.__mmEndAnimations, true);
+		document.addEventListener('transitionrun', ends.__mmEndAnimations, true);
+		ends.__mmEndObserver = new MutationObserver(ends.__mmEndAnimations);
+		ends.__mmEndObserver.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
 	});
 	const target = await page.evaluateHandle((path) => {
 		let el: Element = document.body;
@@ -350,14 +384,13 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 		await settleScroll(page);
 		// What changed while scrolling to the control (a late header update) is not the gesture's doing.
 		await page.evaluate(() => {
-			const w = window as unknown as { __mmAdded: unknown[]; __mmChanged: unknown[]; __mmAttrs: unknown[] };
+			const w = window as unknown as { __mmAdded: unknown[]; __mmChanged: unknown[]; __mmAttrs: unknown[]; __mmRemoved: unknown[] };
 			w.__mmAdded = [];
 			w.__mmChanged = [];
+			w.__mmRemoved = [];
 			w.__mmAttrs = [];
 		});
 	};
-	// The control has 2 s to be visible, stable and the target of the pointer; the event is then dispatched apart from that
-	// budget, since a busy page acknowledges it only once its main thread has handled it.
 	const act = async (el: ElementHandle<Element>) => {
 		if (candidate.action === 'hover') {
 			await el.hover({ trial: true, timeout: 2000 });
@@ -366,9 +399,7 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 			return;
 		}
 		const button = candidate.action === 'click' ? 'left' : 'right';
-		const at = await reachable(el);
-		await el.click({ button, trial: true, timeout: 2000, ...at });
-		await el.click({ button, force: true, timeout: INPUT_MS, ...at });
+		await press(el, { button, ...(await reachable(el)) });
 	};
 	await ready(el);
 	try {
@@ -395,12 +426,17 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 		await el.evaluate((e) => (e as HTMLElement).click()).catch(() => {});
 		await quiet(page, 300);
 	}
+	// Read once what the use started has come to rest (a chart it gave other data redraws past the settle's cap).
+	await atRest(page);
 	const replaced = await el.evaluate((e) => !e.isConnected).catch(() => true);
 	if (replaced) {
 		// A control that takes itself away (a "View Code" button swapping in the full source): what its container holds now.
 		const kept = await page.evaluate(() => {
 			const w = window as unknown as { __mmObserver?: MutationObserver; __mmChain?: Element[] };
 			w.__mmObserver?.disconnect();
+			const stop = (window as unknown as { __mmEndAnimations?: () => void }).__mmEndAnimations;
+			(window as unknown as { __mmEndObserver?: MutationObserver }).__mmEndObserver?.disconnect();
+			if (stop) (document.removeEventListener('animationstart', stop, true), document.removeEventListener('transitionrun', stop, true));
 			const chain = w.__mmChain ?? [];
 			// The nearest ancestor holding every place the swap changed: the framework may keep the control's own parent and
 			// change its siblings too (shadcn's View Code keeps the button's wrapper for the comment and swaps the figure).
@@ -414,12 +450,26 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 	return page.evaluate((key) => {
 		const w = window as unknown as { __mmAdded?: { parent: Element; node: Element; next: Element | null }[]; __mmObserver?: MutationObserver };
 		w.__mmObserver?.disconnect();
+		const stop = (window as unknown as { __mmEndAnimations?: () => void }).__mmEndAnimations;
+		(window as unknown as { __mmEndObserver?: MutationObserver }).__mmEndObserver?.disconnect();
+		if (stop) (document.removeEventListener('animationstart', stop, true), document.removeEventListener('transitionrun', stop, true));
 		const pathOf = (el: Element): number[] => {
 			const out: number[] = [];
 			for (let node: Element | null = el; node && node !== document.body; node = node.parentElement) out.unshift([...node.parentElement!.children].indexOf(node));
 			return out;
 		};
-		const added = (w.__mmAdded ?? []).filter((a) => a.node.isConnected && !(w.__mmAdded ?? []).some((b) => b !== a && b.node.contains(a.node)));
+		// A node the page took out and put back the same, in the same place, is not what the use revealed: a chart that redraws
+		// when a menu locks the page's scroll put its sectors back as they were on some uses of /preview/aria/preview-02 and
+		// not on others (record-twice, run 49061262315). The recorders' own marks aside.
+		const removed = (w as unknown as { __mmRemoved?: { parent: Element; html: string }[] }).__mmRemoved ?? [];
+		const unmarked = (html: string) => {
+			const t = document.createElement('template');
+			t.innerHTML = html;
+			for (const el of t.content.querySelectorAll('*')) for (const at of [...el.attributes]) if (at.name.startsWith('data-mm-')) el.removeAttribute(at.name);
+			return t.innerHTML;
+		};
+		const putBack = (a: { parent: Element; node: Element }) => removed.some((r) => r.parent === a.parent && unmarked(r.html) === unmarked(a.node.outerHTML));
+		const added = (w.__mmAdded ?? []).filter((a) => a.node.isConnected && !(w.__mmAdded ?? []).some((b) => b !== a && b.node.contains(a.node)) && !putBack(a));
 		// Radix's modal menu turns outside pointer events off, hides the rest of the body and locks its scroll; modal={false} does none.
 		const body = document.body;
 		const modal = body.style.pointerEvents === 'none' || body.hasAttribute('data-scroll-locked') || [...body.children].some((c) => c.getAttribute('data-aria-hidden') === 'true');
@@ -557,6 +607,11 @@ export async function undo(page: Page, previous: number[] | undefined, baseline:
 		await page.mouse.move(1, 1).catch(() => {});
 	}
 	await quiet(page, 250);
+	if ((await bodyHash(page)) === baseline) return true;
+	// Judged once its closing has come to rest: judged mid-close, the page was loaded again on one recording and not on the
+	// other, and the client's generated ids that follow restarted on one alone (/docs/components/base/navigation-menu, reuse
+	// audit run 49036467520).
+	await atRest(page);
 	return (await bodyHash(page)) === baseline;
 }
 
@@ -570,6 +625,10 @@ async function fresh(browser: Browser, origin: string, route: string, viewport: 
 	await quiet(page, 300);
 	// What the load still fetches (a router's prefetches) ends first, at most 2 s.
 	await requestsDone(page, 2000);
+	// The page as loaded comes to rest before its first use: a chart drawing its data on load for 1.5 s, still drawing when
+	// the first use began, was recorded as part of what that use revealed on one recording of /examples/dashboard and not
+	// on the other (record-twice, run 49050149353).
+	await atRest(page);
 	for (let i = 0; dismiss && i < 3 && (await page.evaluate(() => [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some((d) => d.checkVisibility()))); i++) {
 		await page.keyboard.press('Escape');
 		await quiet(page, 300);
