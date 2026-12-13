@@ -486,9 +486,27 @@ export async function readAfterMove(root: Element, [x, y, frames]: readonly [num
 	return read;
 }
 
+/**
+ * Brings a chart's surface wholly into the window, centred, where part of it is outside: a probe outside the window reaches
+ * no element and reads as a miss. On /preview/aria/preview-02 a chart in a row of cards that scrolls sideways was cut off
+ * 23 px on the left on one page and 33 px on another, and its first segment started there (local record-twice of the
+ * original, and record-twice runs 49061262315 and 49068446608: 0.25 px to 36.75 px).
+ */
+export async function inView(surface: Locator): Promise<void> {
+	await surface
+		.evaluate(async (el) => {
+			const r = el.getBoundingClientRect();
+			if (r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight) return;
+			el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+			await new Promise((done) => requestAnimationFrame(done));
+		})
+		.catch(() => {});
+}
+
 async function captureVariant(page: Page, wrapper: Locator, view: readonly [number, number, number, number]): Promise<Omit<ChartVariant, 'svg' | 'legend'>> {
 	const elements = await wrapper.evaluate((root) => window.__mmc!.mark(root));
 	const surface = wrapper.locator('svg.recharts-surface').first();
+	await inView(surface);
 	const box = await surface.boundingBox();
 	if (!box || !(await wrapper.locator('.recharts-tooltip-wrapper').count())) return { mode: 'x', segments: [], states: [], points: {}, elements };
 	const kind = await surface.evaluate((svg) => {

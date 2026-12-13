@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 import { VIEWPORTS } from '../src/check/types.ts';
-import { readAfterMove } from '../src/convert/charts.ts';
+import { inView, readAfterMove } from '../src/convert/charts.ts';
 import { bodyHash, captureReveals, undo } from '../src/convert/reveal.ts';
 import { atRest, trackSettle } from '../src/convert/settle.ts';
 
@@ -120,6 +120,9 @@ const step = (now) => {
 };
 requestAnimationFrame(step);
 </script></body></html>`,
+	// A row of cards that scrolls sideways, scrolled so the chart's surface is cut off 30 px on the left.
+	'/scroller': `<!doctype html><html><body style="margin:0"><div id="row" style="width:400px;overflow-x:auto;overflow-y:hidden"><div style="width:1600px;height:120px;position:relative"><svg class="recharts-surface" width="285" height="100" style="position:absolute;left:600px;top:10px;background:#eee"></svg></div></div>
+<script>document.getElementById('row').scrollLeft = 630;</script></body></html>`,
 	// A chart probe whose tooltip shows 30 ms after the pointer's first move, a timer and a frame later.
 	'/probe': `<!doctype html><html><body><div id="chart"></div>
 <script>
@@ -224,6 +227,23 @@ test("a chart probe reads the tooltip the pointer's first move shows a timer and
 		await page.goto(`${origin}/probe`);
 		const read = await page.locator('#chart').evaluate(readAfterMove, [5, 5, 12] as const);
 		assert.equal(read.visible, true);
+	} finally {
+		await context.close();
+	}
+});
+
+test('a chart cut off by a row that scrolls sideways is brought wholly into the window before it is probed', async () => {
+	const context = await browser.newContext({ viewport: { width: 400, height: 300 } });
+	try {
+		const page = await context.newPage();
+		await page.goto(`${origin}/scroller`);
+		const surface = page.locator('svg.recharts-surface');
+		const hit = () => surface.evaluate((el) => { const r = el.getBoundingClientRect(); return document.elementFromPoint(r.left + 2, r.top + 50) === el; });
+		assert.equal(await hit(), false, 'the fixture starts cut off');
+		await inView(surface);
+		const box = await surface.evaluate((el) => { const r = el.getBoundingClientRect(); return [r.left, r.right, innerWidth]; });
+		assert.ok(box[0]! >= 0 && box[1]! <= box[2]!, `wholly in the window: ${box}`);
+		assert.equal(await hit(), true);
 	} finally {
 		await context.close();
 	}
