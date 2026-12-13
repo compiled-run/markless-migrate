@@ -264,7 +264,8 @@ const MEASURED = `<!doctype html><html><body style="margin:0"><main>
 <script>
 const code = document.getElementById('code');
 const spacer = document.getElementById('spacer');
-new ResizeObserver(() => (spacer.style.height = (300 - code.offsetHeight) + 'px')).observe(code);
+// As a scroller does, the size is set two frames after the observer runs.
+new ResizeObserver(() => requestAnimationFrame(() => requestAnimationFrame(() => (spacer.style.height = (300 - code.offsetHeight) + 'px')))).observe(code);
 document.getElementById('send').addEventListener('click', () => {
 	let n = 0;
 	const tick = () => {

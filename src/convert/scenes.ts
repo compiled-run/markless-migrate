@@ -208,12 +208,23 @@ export function trackWork(): void {
 			});
 	}
 	const raf = g.requestAnimationFrame.bind(g);
-	// What a handler changed in layout is worked in by the observers of the frame that follows (a message scroller's spacer
-	// sized by a ResizeObserver): a held handler waits until a second frame has begun since the last one ran, the first
-	// frame's observers done by then. One recording of /docs/ai-elements/radix/chat sized the spacer a tick later than the other.
-	let runs = 0;
-	let rendered = 0;
-	const afterFrames = (run: number, left: number) => raf(() => (left > 1 ? afterFrames(run, left - 1) : void (rendered = Math.max(rendered, run))));
+	// What a handler changed is worked in over the frames that follow, and not only by scheduler slices: a ResizeObserver
+	// sizes a message scroller's spacer, a frame callback moves its scroll. A held handler waits until the page has been at
+	// rest for REST frames since the last one ran (no change to the document in them). Two recordings of
+	// /docs/ai-elements/radix/chat on the original served locally had the spacer sized and the scroller at its end a tick
+	// apart, with a wait of two frames. A page that changes on every frame (a running animation) is at rest after the
+	// frames alone, once a hold has waited a second for it.
+	const REST = 3;
+	let frame = 0;
+	let ranAt = 0;
+	let changedAt = 0;
+	let restless = false;
+	const frames = () => {
+		frame++;
+		if (holding) raf(frames);
+	};
+	new MutationObserver(() => void (changedAt = frame)).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+	const resting = () => frame - (restless ? ranAt : Math.max(ranAt, changedAt)) >= REST;
 	// A scroll a tick started (a message scroller following a reply, smoothly) runs in real time: until it ends, and what
 	// the page does once it has (the scroller's state), is the tick's work too. One recording of /docs/ai-elements/radix/chat
 	// had its scroller at the end a tick before the other. Without a scrollend, 200 ms with no scroll ends it.
@@ -222,7 +233,7 @@ export function trackWork(): void {
 	addEventListener('scroll', () => ((scrolling = true), (scrolled = clock())), { capture: true, passive: true });
 	addEventListener('scrollend', () => void (scrolling = false), { capture: true, passive: true });
 	// A message to a port nobody listens on through onmessage is never counted as run: it holds a second at most.
-	const busy = () => open > 0 || (posted > delivered && clock() - lastPost < 1000) || rendered < runs || (scrolling && clock() - scrolled < 200);
+	const busy = () => open > 0 || (posted > delivered && clock() - lastPost < 1000) || !resting() || (scrolling && clock() - scrolled < 200);
 	// The handlers held, in the order the clock fired them, each with the time it was due (the clock reads it as it fires).
 	const queue: { id: unknown; at: number; run: () => void }[] = [];
 	let holding = false;
@@ -230,6 +241,7 @@ export function trackWork(): void {
 	let since = 0;
 	const flush = () => {
 		// Work that never ends (a socket's fetch left open) holds the handlers 5 s at most.
+		if (holding && !restless && !resting() && clock() - since >= 1000) restless = true;
 		while (queue.length && (!holding || !busy() || clock() - since >= 5000)) queue.shift()!.run();
 		if (queue.length) raf(flush);
 	};
@@ -238,7 +250,7 @@ export function trackWork(): void {
 			const at = Date.now();
 			const run = () => {
 				lastRun = at;
-				if (holding) afterFrames(++runs, 2);
+				ranAt = frame;
 				fn.apply(this, rest);
 			};
 			if (!holding || (!queue.length && !busy())) return void run();
@@ -271,7 +283,9 @@ export function trackWork(): void {
 	const hold: Hold = {
 		on: () => {
 			holding = true;
+			restless = false;
 			lastRun = Date.now();
+			raf(frames);
 		},
 		off: () => {
 			holding = false;
