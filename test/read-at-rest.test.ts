@@ -75,6 +75,21 @@ document.addEventListener('keydown', (e) => {
 	requestAnimationFrame(step);
 });
 </script></body></html>`,
+	// A menu whose opening locks the page's scroll, and a chart that redraws its sectors as they were.
+	'/redraw-same': `<!doctype html><html><body><main><button aria-expanded="false" id="open">Currency</button><svg id="chart"><g class="sector"><path d="M0 0L5 5"></path></g></svg></main>
+<script>
+document.getElementById('open').addEventListener('click', (e) => {
+	e.target.setAttribute('aria-expanded', 'true');
+	const menu = document.createElement('div');
+	menu.setAttribute('role', 'menu');
+	menu.textContent = 'USD';
+	document.body.append(menu);
+	const chart = document.getElementById('chart');
+	const sector = chart.firstElementChild;
+	sector.remove();
+	setTimeout(() => chart.append(sector.cloneNode(true)), 50);
+});
+</script></body></html>`,
 	// A chart probe whose tooltip shows 30 ms after the pointer's first move, a timer and a frame later.
 	'/probe': `<!doctype html><html><body><div id="chart"></div>
 <script>
@@ -133,6 +148,10 @@ test("a tooltip placed from a trigger in a sheet sliding in is placed where the 
 	})();
 	assert.ok(tip, `a tooltip was revealed: ${JSON.stringify(html)}`);
 	assert.ok(tip.includes(`translate(${rest}px, 0px)`), `placed at ${rest} px: ${tip}`);
+});
+
+test('a chart that redraws its sectors unchanged during a use is not what the use revealed', async () => {
+	assert.deepEqual(await revealed('/redraw-same'), ['<div role="menu">USD</div>']);
 });
 
 test('a page whose closing runs past the undo\'s settle is judged put back once its closing comes to rest', async () => {
