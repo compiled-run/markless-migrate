@@ -8,7 +8,7 @@ import { captureEnv } from './capture-env.ts';
 import { finishAnimations } from '../check/capture.ts';
 import { loadPage } from '../check/infrastructure.ts';
 import { VIEWPORTS } from '../check/types.ts';
-import { settle, trackSettling } from './settle.ts';
+import { atRest, settle, trackSettling } from './settle.ts';
 import { attr, body, parseDocument, setAttr, textContent, walk, type Element as Tree } from './dom.ts';
 import type { Reveal } from './reveal.ts';
 import { lit, type Binding } from './tsrx.ts';
@@ -90,6 +90,10 @@ const loaded = new WeakMap<Page, { state: number; doc: string; selected?: string
 async function openOn(page: Page, origin: string, route: string, path: readonly number[]): Promise<boolean> {
 	await loadPage(page, new URL(route, origin).href);
 	await settle(page, 400);
+	// The load comes to rest before an option is chosen: a client router writes the address it is at once more after its
+	// first renders, and that write, landing while an option was chosen, recorded the option as going to the page itself
+	// (/preview/aria/preview-02, on one of two recordings; record-twice, run 49108657627).
+	await atRest(page);
 	const doc = await page.evaluate((token) => {
 		const w = window as unknown as { __mmCopied?: string[]; __mmWent?: string[]; __mmDoc?: string };
 		w.__mmCopied = [];

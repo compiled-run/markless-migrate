@@ -134,6 +134,26 @@ document.getElementById('range').addEventListener('click', (e) => {
 	e.target.setAttribute('aria-pressed', 'true');
 });
 </script></body></html>`,
+	// A chart that draws by frames from load, and a script that holds the main thread 2.5 s 100 ms in (a client hydrating on a
+	// slow machine): the chart draws 1 s more after it, then its drawn layer is swapped in.
+	'/busy-draw': `<!doctype html><html><body><svg id="chart"><g id="layer"><rect width="0" height="10"></rect></g></svg>
+<script>
+const rect = document.querySelector('rect');
+let drawn = 0;
+const step = () => {
+	drawn += 16;
+	rect.setAttribute('width', String(drawn % 200));
+	if (drawn < 1600) return requestAnimationFrame(step);
+	const plain = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+	plain.id = 'plain';
+	document.getElementById('layer').replaceWith(plain);
+};
+requestAnimationFrame(step);
+setTimeout(() => {
+	const end = performance.now() + 2500;
+	while (performance.now() < end);
+}, 100);
+</script></body></html>`,
 	// A chart probe whose tooltip shows 30 ms after the pointer's first move, a timer and a frame later.
 	'/probe': `<!doctype html><html><body><div id="chart"></div>
 <script>
@@ -296,6 +316,22 @@ test("a control whose page is slow to handle the press is used, not refused at t
 		// /examples/dashboard's "Last 3 months" was refused this way on one of two recordings (record-twice, run 49092863529).
 		await choose(page, { sig: 'button|Last 3 months', nth: 0 });
 		assert.equal(await page.getAttribute('#range', 'aria-pressed'), 'true');
+	} finally {
+		await context.close();
+	}
+});
+
+test('a page whose main thread a script holds past the cap is at rest once it has drawn, not at the cap', async () => {
+	const context = await browser.newContext();
+	try {
+		await context.addInitScript(trackSettle);
+		const page = await context.newPage();
+		await page.goto(`${origin}/busy-draw`);
+		// /examples/dashboard with the CPU slowed 4 times: hydrating held the page 2.5 s, atRest reached its 3 s cap while the
+		// chart still drew, and the chart's swap landed in a later use on one recording and not the other (record-twice,
+		// run 49108657627).
+		assert.equal(await atRest(page), true);
+		assert.equal(await page.locator('#plain').count(), 1);
 	} finally {
 		await context.close();
 	}

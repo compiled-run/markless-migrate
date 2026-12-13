@@ -128,6 +128,26 @@ document.getElementById('open').addEventListener('click', () => {
 </script></body></html>`;
 
 // A menu that closes on each choice: one item marks the page (state a fresh load would not have), one copies, one does nothing.
+// A menu whose items change nothing, on a page whose client router writes the address it is at once more 900 ms after
+// load, after scheduler slices that change nothing in the document (a Next.js router syncing its history entry).
+const LATE = `<!doctype html><html><body><button id="open" aria-expanded="false">Ticker</button><script>
+document.getElementById('open').addEventListener('click', () => {
+	const menu = document.createElement('div');
+	menu.setAttribute('role', 'menu');
+	for (const name of ['VOO', 'VIG', 'AAPL', 'MSFT', 'GOOGL', 'AMZN', 'TSLA']) {
+		const item = document.createElement('div');
+		item.setAttribute('role', 'menuitem');
+		item.textContent = name;
+		item.addEventListener('click', () => menu.remove());
+		menu.append(item);
+	}
+	document.body.append(menu);
+});
+const channel = new MessageChannel();
+const until = performance.now() + 900;
+channel.port1.onmessage = () => (performance.now() < until ? channel.port2.postMessage(0) : history.replaceState({}, '', location.pathname));
+channel.port2.postMessage(0);
+</script></body></html>`;
 const MENU = `<!doctype html><html><body><button id="open" aria-expanded="false">Actions</button><script>
 document.getElementById('open').addEventListener('click', () => {
 	const menu = document.createElement('div');
@@ -254,7 +274,7 @@ before(async () => {
 		if (request.url === '/data/quick') return void res.writeHead(200).end('{}');
 		if (request.url === '/data/slower') return void setTimeout(() => res.writeHead(200).end('{}'), 6000);
 		loads.set(request.url!, (loads.get(request.url!) ?? 0) + 1);
-		res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(request.url === '/router' ? ROUTER : request.url === '/works' ? WORKS : request.url === '/slower' ? SLOWER : request.url === '/redirect' ? REDIRECT : request.url === '/home' ? HOME : request.url === '/menu' ? MENU : request.url === '/client' ? CLIENT : request.url === '/select' ? SELECT : request.url === '/draw' ? DRAW : request.url === '/trace' ? TRACE : request.url === '/leave' ? LEAVE : PAGE);
+		res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(request.url === '/router' ? ROUTER : request.url === '/works' ? WORKS : request.url === '/slower' ? SLOWER : request.url === '/redirect' ? REDIRECT : request.url === '/home' ? HOME : request.url === '/menu' ? MENU : request.url === '/late' ? LATE : request.url === '/client' ? CLIENT : request.url === '/select' ? SELECT : request.url === '/draw' ? DRAW : request.url === '/trace' ? TRACE : request.url === '/leave' ? LEAVE : PAGE);
 	});
 	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 	origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -412,6 +432,19 @@ test("captureChoices stops taking a page back once Back left it different, and l
 		assert.deepEqual(await captureChoices(browser, origin, '/trace', reveal, dir), { a: { href: '/docs/a' }, b: { href: '/docs/b' }, c: { href: '/docs/c' } });
 		assert.equal(loads.get('/back-seen'), 1, 'Back is tried once');
 		assert.equal(loads.get('/trace'), 4, 'the first load and one after each option');
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test("captureChoices records no move for an option chosen while the page's router writes the address it is at by itself", async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'choices-late-'));
+	try {
+		// /preview/aria/preview-02: the router's last write after load landed while one recording chose AMZN, which was then
+		// recorded as going to the page itself (record-twice, run 49108657627).
+		const reveal: Reveal = { key: 'late', path: [0], sig: 'button||Ticker', nth: 0, action: 'click', viewport: 'desktop', added: [{ into: 'body', before: -1, html: '<div role="menu"><div role="menuitem">VOO</div></div>' }] };
+		const found = await captureChoices(browser, origin, '/late', reveal, dir);
+		assert.deepEqual(found, { VOO: {}, VIG: {}, AAPL: {}, MSFT: {}, GOOGL: {}, AMZN: {}, TSLA: {} });
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
