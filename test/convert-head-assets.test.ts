@@ -34,6 +34,10 @@ test('a build whose page head names a stylesheet, script or preload the output d
 		{ tag: 'link', attrs: { rel: 'stylesheet', href: 'https://fonts.example/css' } },
 		{ tag: 'link', attrs: { rel: 'stylesheet', href: '//cdn.example/x.css' } },
 		{ tag: 'script', attrs: {} },
+		// What the platform serves itself, never the build: Vercel's Web Analytics and Speed Insights (a subset run of
+		// pull request #1043 failed its build on the old site's analytics script, run 49020486399).
+		{ tag: 'script', attrs: { src: '/_vercel/insights/script.js' } },
+		{ tag: 'script', attrs: { src: '/_vercel/speed-insights/script.js' } },
 	];
 	assert.doesNotThrow(built(present, publicDir));
 	const missing = [...present, { tag: 'link', attrs: { rel: 'stylesheet', href: '/assets/app.used-1.css' } }, { tag: 'script', attrs: { src: '/build/gone.js' } }];

@@ -193,14 +193,15 @@ const cloudflareRedirects = (lines: readonly string[]) => `(nitro) => {
 }`;
 // A head tag naming a file the build makes (a stylesheet, a script, a preload) that the build output does not hold fails the
 // build: the page would load without it, unstyled or inert, and every check of it would read that page. Icons, manifests and
-// the like are left out, as a route of the app may answer them.
+// the like are left out, as a route of the app may answer them, and so is what the platform serves itself under /_vercel/
+// (Web Analytics, Speed Insights: never the build's, as check's ship key counts it).
 export const BUILT_RELS = ['stylesheet', 'modulepreload', 'preload'];
 export const HEAD_ASSETS = `(nitro) => {
 	nitro.hooks.hook('compiled', () => {
 		const missing = TAGS.map((tag) => {
 			const rels = String(tag.attrs.rel ?? '').split(' ');
 			const path = (tag.tag === 'script' ? tag.attrs.src : tag.tag === 'link' && rels.some((rel) => ${JSON.stringify(BUILT_RELS)}.includes(rel)) ? tag.attrs.href : undefined) ?? '';
-			if (!path.startsWith('/') || path.startsWith('//')) return '';
+			if (!path.startsWith('/') || path.startsWith('//') || path.startsWith('/_vercel/')) return '';
 			return existsSync(join(nitro.options.output.publicDir, decodeURIComponent(new URL(path, 'http://app.invalid').pathname))) ? '' : path;
 		}).filter((path) => path);
 		if (missing.length) throw new Error(\`the pages' heads name \${missing.length === 1 ? 'a file' : 'files'} the build output does not hold: \${missing.join(', ')} (commit what convert wrote under public/)\`);
