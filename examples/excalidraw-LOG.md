@@ -3531,3 +3531,36 @@ Load on that runner: TBT 246 -> 341, 266 -> 355, 258 -> 343 ms (waits on a Markl
 - More tools closed by Escape (4): replayed locally, the port "changes the page" and not region "Shapes". The written focus guards
   (`data-mm-guards-for`, at the start and end of the page's markup) are hidden again on close and count as the page; the original's
   body-level guards are removed (not connected, not counted).
+
+## 2026-12-12/13: excal-port-7, rounds 24 to 26: only the Markless rows left
+
+### Round 24 (hosted run 49029821298, scratch 4df46936), read by stage and cause
+'/' red with 25 open rows, 2 accepted automatically: responsiveness 10 (Markless), 450/451 px 5 (4 css icon paths, the visual row,
+117 px), Pick colour 2 (English, id-ID), canvas background keys 1 (#1044, not in this round). The id-ID save timing row was not in it.
+The hosted 450 px screenshots (run 49029937576) are byte-identical: they load at 450 px, where both sites show undo, redo, duplicate
+and delete. The check's width state resizes the desktop page instead, and there the original shows undo and redo only.
+
+### Causes and port fixes
+- 450 px (b29d01bf) and 451 px (3b232786): CompactShapeActions reads the island's width from a ref, empty on the render that mounts the
+  island, so an island a resize mounts shows no delete or duplicate until it renders again (a state change or another resize). The
+  island the desktop width hides is unmounted on the original; shown again it mounts again. Measured locally: direct 450, desktop to
+  450, then 451, a tool chosen, back to desktop and to 450, and desktop to 451 all show the same buttons on both sites.
+- id-ID save timing (a6ea2730): InitializeApp sets the detected language before the app first renders, so its first save after a
+  reload is at load + 300 ms. The port rendered first and ran App.updateLanguage's setAppState({}) when the locale chunk came, a
+  second save when the chunk came after the clock passed 300 ms (round 23's ...600, absent in round 24). Measured with the chunk held
+  back 800 ms: original ...400300, port ...400800 before, ...400300 after.
+- Pick colour (0c12af2d, 8a1c9c3a): the part never handled a click on ColorInput's eye dropper trigger (only I, Shift+S, Shift+G
+  opened the dropper). It now opens or closes the dropper, its pick the picker's onChange, the trigger `selected` while a dropper is
+  open. In id-ID the trigger's title is composed as ColorInput composes it (labels.eyeDropper, then "I or Alt").
+- Reconverted on main (296b0af1, with #1023, #1037, #1044).
+
+### Round 25 (hosted run 49055243191, scratch e7e2cfda)
+26 open: Markless 19 (18 responsiveness, the load row), 451 px css 2, Pick colour 2, drawing 3 ("the canvas changes alike, but
+nothing is stored"). The drawing rows were a race in the check: it counted writes a few frames after the canvas held still, before a
+debounced save (300 ms after the release on both sites, measured) could land. Fixed in the migrator, #1048 (the count waits for the
+page's timers of up to a second), with a red test on main (CI run 49063420415, Unit 1/5).
+
+### Round 26 (hosted run 49063837431, scratch afc6c091: port 8a1c9c3a, main, #1015 and #1048 on scratch only)
+'/' red on load and responsiveness only: 18 responsiveness rows and the load row (TBT 301 -> 458 ms), 2 accepted automatically
+(the laser pointer under the share dialog's backdrop on both sites). Every one waits on a Markless release with #1523 and #1542
+(one-runner comparison run 49029814792: 0 responsiveness rows and the load row green on #1523 plus #1542, 3 of 3 rounds).
