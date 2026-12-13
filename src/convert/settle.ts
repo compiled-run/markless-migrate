@@ -248,14 +248,17 @@ const REST_FRAMES = 3;
  * data-starting-style off a frame after mounting it) and a script's animation has ended (recharts redraws a chart whose
  * data a use changed for 1.5 s, past the use's settle, which ends at its cap while the chart still changes): read at
  * once, two recordings of one route caught a chart's clip at 83.6 px and 109.4 px and a menu with and without its
- * starting style (reuse audit, run 49036467520). Needs no tracker in the page. A page still changing at the cap is
+ * starting style (reuse audit, run 49036467520). Where the page is tracked (trackSettling), no scheduler slice may have run
+ * for STILL_MS either: recharts animates by frames that change nothing for 1.4 s before it swaps its plain layer in, and
+ * that swap, read in the next use, was what one recording of /examples/dashboard revealed and the other not (record-twice,
+ * run 49068446608). Without the tracker it waits on the document alone. A page still changing at the cap is
  * marked, and later steps on that document wait only the frames: its changes never end, so waiting for them buys nothing.
  * Returns false where the cap was reached.
  */
 export async function atRest(page: Page, capMs = REST_CAP_MS): Promise<boolean> {
 	return page
 		.evaluate(
-			({ capMs, frames }) =>
+			({ capMs, frames, still }) =>
 				new Promise<boolean>((done) => {
 					const w = window as unknown as { __mmNeverRests?: boolean };
 					const start = performance.now();
@@ -277,13 +280,16 @@ export async function atRest(page: Page, capMs = REST_CAP_MS): Promise<boolean> 
 					const tick = () => {
 						if (over) return;
 						frame++;
-						if (frame >= frames && (w.__mmNeverRests || frame - changedAt >= frames)) return end(true);
+						// A script animating with no change to the document (recharts between its first frames and the swap that ends
+						// its animation) still runs a scheduler slice each frame: where the page is tracked, those end first.
+						const scripts = (window as unknown as { __mmSettle__?: (within: number) => { still: number } }).__mmSettle__?.(0);
+						if (frame >= frames && (w.__mmNeverRests || (frame - changedAt >= frames && (!scripts || scripts.still >= still)))) return end(true);
 						if (performance.now() - start >= capMs) return end(false);
 						requestAnimationFrame(tick);
 					};
 					requestAnimationFrame(tick);
 				}),
-			{ capMs, frames: REST_FRAMES },
+			{ capMs, frames: REST_FRAMES, still: STILL_MS },
 		)
 		.catch(() => true);
 }

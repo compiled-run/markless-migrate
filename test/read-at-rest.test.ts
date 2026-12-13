@@ -13,7 +13,7 @@ import { chromium, type Browser } from 'playwright';
 import { VIEWPORTS } from '../src/check/types.ts';
 import { readAfterMove } from '../src/convert/charts.ts';
 import { bodyHash, captureReveals, undo } from '../src/convert/reveal.ts';
-import { trackSettle } from '../src/convert/settle.ts';
+import { atRest, trackSettle } from '../src/convert/settle.ts';
 
 const pages: Record<string, string> = {
 	// A chart whose data the use changes redraws for 1.2 s, by animation frames, as recharts does.
@@ -90,6 +90,36 @@ document.getElementById('open').addEventListener('click', (e) => {
 	setTimeout(() => chart.append(sector.cloneNode(true)), 50);
 });
 </script></body></html>`,
+	// A chart that draws its clip for a few frames on load, then runs its animation in script for 1.2 s, each frame a
+	// scheduler slice (a MessageChannel message, as React's) that leaves the document as it is, and then puts its plain
+	// layer in place of the animated one: recharts on /examples/dashboard, still 1.4 s with no change before the swap.
+	'/load-swap': `<!doctype html><html><body><main><button aria-expanded="false" id="open">Theme</button><svg id="chart"><g id="layer" clip-path="url(#c)"><path d="M0 0L5 5"></path></g><clipPath id="c"><rect width="0" height="10"></rect></clipPath></svg></main>
+<script>
+document.getElementById('open').addEventListener('click', (e) => {
+	e.target.setAttribute('aria-expanded', 'true');
+	const menu = document.createElement('div');
+	menu.setAttribute('role', 'menu');
+	menu.textContent = 'Neutral';
+	document.body.append(menu);
+});
+const channel = new MessageChannel();
+channel.port1.onmessage = () => {};
+const rect = document.querySelector('#c rect');
+const start = performance.now();
+const step = (now) => {
+	const t = now - start;
+	if (t < 100) rect.setAttribute('width', String(Math.round(t)));
+	if (t < 1300) {
+		channel.port2.postMessage(null);
+		return void requestAnimationFrame(step);
+	}
+	const layer = document.getElementById('layer');
+	const plain = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+	plain.append(...layer.childNodes);
+	layer.replaceWith(plain);
+};
+requestAnimationFrame(step);
+</script></body></html>`,
 	// A chart probe whose tooltip shows 30 ms after the pointer's first move, a timer and a frame later.
 	'/probe': `<!doctype html><html><body><div id="chart"></div>
 <script>
@@ -152,6 +182,20 @@ test("a tooltip placed from a trigger in a sheet sliding in is placed where the 
 
 test('a chart that redraws its sectors unchanged during a use is not what the use revealed', async () => {
 	assert.deepEqual(await revealed('/redraw-same'), ['<div role="menu">USD</div>']);
+});
+
+test('a page whose script still animates with no change to the document is not at rest until the animation ends', async () => {
+	const context = await browser.newContext();
+	try {
+		await context.addInitScript(trackSettle);
+		const page = await context.newPage();
+		await page.goto(`${origin}/load-swap`);
+		await page.waitForFunction(() => document.querySelector('#c rect')?.getAttribute('width') !== '0');
+		assert.equal(await atRest(page), true);
+		assert.equal(await page.evaluate(() => document.getElementById('layer') === null), true, 'the plain layer is in place once at rest');
+	} finally {
+		await context.close();
+	}
 });
 
 test('a page whose closing runs past the undo\'s settle is judged put back once its closing comes to rest', async () => {
