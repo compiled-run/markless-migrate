@@ -22,12 +22,13 @@
 //   receipt <file> <stage> k=v...       appends a stage's receipt (seconds, cache hit, counts)
 //   report <receipts dir> <jobs.json>   the run's table: per stage wall time and cache hits, and end to end
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream, existsSync } from 'node:fs';
 import { appendFile, copyFile, cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { pipeline as streamTo } from 'node:stream/promises';
+import { pathToFileURL } from 'node:url';
 import { packByCost } from './probe/pack.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -666,15 +667,38 @@ export function report(receipts: readonly Receipt[], jobs: readonly Job[]): stri
 	return [`End to end: ${Number.isFinite(first) ? mmss(last - first) : '–'} (first job start to last job end)`, '', '| Stage | Wall | Runner time | Result | Receipts |', '|---|---:|---:|---|---|', ...rows, ''].join('\n');
 }
 
-/** What `plan` runs: the command (src/cli.ts only hands it its arguments) and the usage scan convert.sh runs when plan wrote none. */
+/** The modules `plan` runs (the command, and the usage scan convert.sh runs when plan wrote none): what the plan's key held, every file they import, before it held their declarations (PLAN_DECLARATIONS). */
 export const PLAN_ENTRIES = ['src/plan/command.ts', 'src/usage/index.ts'];
+
+/**
+ * The same, as the declarations they run: plan's command, and what cli.ts's usage command calls when convert.sh runs it.
+ * The plan's key holds their declaration closure (the analyzer's, as a recording kind's key does), not every file their
+ * imports reach: through src/check/capture.ts those reach most of check and prefetch, and a change there that the plan
+ * never runs (#1023's prefetch recorder, #1042's journeys) made the whole-site run 49020514624 plan again, 1,394 s.
+ */
+export const PLAN_DECLARATIONS: readonly { readonly file: string; readonly names: readonly string[] }[] = [
+	{ file: 'src/plan/command.ts', names: ['planCommand'] },
+	{ file: 'src/usage/index.ts', names: ['usagePages'] },
+	{ file: 'src/usage/scan.ts', names: ['readUsage', 'scanUsage', 'writeUsage'] },
+	{ file: 'src/usage/implement.ts', names: ['implementations', 'readUsageMap'] },
+	{ file: 'src/usage/summary.ts', names: ['summarizeUsage'] },
+	{ file: 'src/status.ts', names: ['readInventory'] },
+	{ file: 'src/library/summary.ts', names: ['readLibraries'] },
+];
+
+/** The plan's code, as key parts: its declaration closure. A closure with a load no file was found for keys new every time. */
+export async function planCodeParts(root = ROOT): Promise<KeyPart[]> {
+	const { declarationClosure } = (await import(pathToFileURL(join(root, 'src/declaration-closure.ts')).href)) as typeof import('../src/declaration-closure.ts');
+	const closure = await declarationClosure(PLAN_DECLARATIONS.map((e) => ({ file: join(root, e.file), names: e.names })));
+	return [...closure.parts.map(([name, value]) => [`code ${name}`, value] as const), ...(closure.unresolved.length ? [['unresolved', `${closure.unresolved.join('\n')}\n${randomUUID()}`] as const] : [])];
+}
 
 const STAGE_KEYS = ['plan', 'emit', 'emit-base', 'build'] as const;
 type Stage = (typeof STAGE_KEYS)[number];
 
 /**
  * A stage's key from the files and values it reads. The app's checked-in files, the pinned old site (fetch-old.sh, its old-fixtures.json and samples.json) and
- * the code of the commands each stage runs (their import closures, cli.ts itself included) go into every key that reads them.
+ * the code of the commands each stage runs (their import closures, cli.ts itself included; the plan's by declaration, planCodeParts) go into every key that reads them.
  */
 export async function stageKey(stage: Stage, o: { readonly site: string; readonly app: string; readonly values: Readonly<Record<string, string>>; readonly files?: readonly string[] }): Promise<string> {
 	const parts: KeyPart[] = [['stage', stage], ...Object.entries(o.values).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [`value ${k}`, v] as const)];
@@ -683,7 +707,7 @@ export async function stageKey(stage: Stage, o: { readonly site: string; readonl
 	if (stage === 'plan') {
 		await add(pinned.slice(0, 2), 'pinned');
 		await add([join(ROOT, 'deploy', o.site, 'samples.json')].filter((f) => existsSync(f)), 'pinned');
-		await add(await codeClosure(PLAN_ENTRIES.map((f) => join(ROOT, f))), 'code');
+		parts.push(...(await planCodeParts()));
 	} else if (stage === 'emit' || stage === 'emit-base') {
 		await add(pinned, 'pinned');
 		// What convert.sh runs into the app: the convert, the handler ledger it writes after the pages, and the cache rules.

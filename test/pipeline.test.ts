@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { accountLines, auditCompare, auditKeptSide, isRecordingEntry, auditPick, captureCosts, carryDecision, carrySample, discardCarried, gatherStores, helpersChange, LINEAGE, mergeStore, paydownPick, splitRoutes, codeClosure, copiedParts, deal, importsOf, partsKeys, PLAN_ENTRIES, pruneStore, recordHits, refreshParts, report, reuseAccount, type SavedStore, storeKeeps } from '../scripts/pipeline.ts';
+import { accountLines, auditCompare, auditKeptSide, isRecordingEntry, auditPick, captureCosts, carryDecision, carrySample, discardCarried, gatherStores, helpersChange, LINEAGE, mergeStore, paydownPick, splitRoutes, codeClosure, copiedParts, deal, importsOf, partsKeys, planCodeParts, pruneStore, recordHits, refreshParts, report, reuseAccount, type SavedStore, storeKeeps } from '../scripts/pipeline.ts';
 
 async function tree(files: Record<string, string>): Promise<string> {
 	const root = await mkdtemp(join(tmpdir(), 'pipeline-'));
@@ -174,11 +174,11 @@ test('the report gives each stage its wall time from first start to last end, it
 });
 
 test("the plan's key reads the planner's code, not the CLI that hands it its arguments", async () => {
-	const root = join(import.meta.dirname, '..');
-	const files = (await codeClosure(PLAN_ENTRIES.map((f) => join(root, f)))).map((f) => f.slice(root.length + 1));
-	assert.ok(files.includes('src/plan/inventory.ts') && files.includes('src/cache/cli.ts') && files.includes('src/usage/index.ts'));
-	assert.ok(!files.includes('src/cli.ts'));
-	assert.ok(!files.includes('src/convert/index.ts') && !files.includes('src/convert/reveal.ts'), 'a change to the emit or the recorder keeps the plan');
+	const files = new Set((await planCodeParts()).map(([name]) => name.split(' ')[2]));
+	assert.ok(files.has('src/plan/inventory.ts') && files.has('src/cache/cli.ts') && files.has('src/usage/scan.ts'));
+	assert.ok(!files.has('src/cli.ts'));
+	assert.ok(!files.has('src/convert/index.ts') && !files.has('src/convert/reveal.ts'), 'a change to the emit or the recorder keeps the plan');
+	assert.ok(!(await planCodeParts()).some(([name]) => name === 'unresolved'), 'every load the plan makes is found');
 });
 
 test("a convert's reuse account: per kind reused N of M and why each other was made again; a lost or rewritten recording under an unchanged key is a defect", () => {
