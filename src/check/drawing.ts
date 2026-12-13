@@ -4,7 +4,7 @@
 import type { Browser, Page } from 'playwright';
 import type { SideEnv } from './browser.ts';
 import { describeTarget } from './journeys-compare.ts';
-import { openSession, perform, snapshotName, type Target } from './journeys.ts';
+import { openSession, perform, quiet, snapshotName, type Target } from './journeys.ts';
 import { changedPixels, followUpGestures, MIN_CANVAS_SHARE, type DrawingJourney, type DrawingRow, type DrawingSide, type FollowSide, type FollowUp, type Point } from './drawing-compare.ts';
 import type { Box, Viewport } from './types.ts';
 import { compareScreenshots } from './visual.ts';
@@ -112,6 +112,12 @@ async function readCanvases(page: Page, box: Box): Promise<{ png: Buffer; settle
 	return 'failed' in read ? read : { png: Buffer.from(read.png, 'base64'), settled: read.settled };
 }
 
+/** The writes the page has made so far, once the timers of up to a second it has pending (a debounced save) have run. */
+async function settledWrites(page: Page): Promise<number> {
+	await quiet(page, () => 0);
+	return writesSoFar(page);
+}
+
 async function drag(page: Page, journey: Pick<DrawingJourney, 'from' | 'to' | 'steps'>): Promise<void> {
 	await page.mouse.move(journey.from.x, journey.from.y);
 	await page.mouse.down();
@@ -181,12 +187,12 @@ async function exploreDrawing(browser: Browser, env: SideEnv, route: string, vie
 			}
 			const before = await readCanvases(page, box);
 			if ('failed' in before) return { tried: [...tried, `${what}: ${before.failed}`] };
-			const writes = await writesSoFar(page);
+			const writes = await settledWrites(page);
 			await drag(page, { ...points, steps: DRAG_STEPS });
 			const after = await readCanvases(page, box);
 			if ('failed' in after) return { tried: [...tried, `${what}: ${after.failed}`] };
 			if (changed(before.png, after.png)) {
-				const stored = (await writesSoFar(page)) > writes;
+				const stored = (await settledWrites(page)) > writes;
 				tried.push(`${what}: the canvas changed${stored ? ', and the page stored it' : ''}`);
 				const drawn: DrawingJourney = { box, ...(tool ? { tool } : {}), ...points, steps: DRAG_STEPS, ...(stored ? { reload: true as const } : {}) };
 				const selection = await selectionOf(page, drawn, before.png, after.png);
@@ -247,12 +253,13 @@ async function followOnce(browser: Browser, env: SideEnv, route: string, viewpor
 		if ('failed' in drawn) return { failed: drawn.failed };
 		const at = await page.evaluate(pointerAt, { box: journey.box, point: gesture.from });
 		if (at !== 'canvas') return { failed: `the pointer reaches ${at} where the gesture starts, not the canvas` };
-		const writes = await writesSoFar(page);
+		// The drawing's own save lands before the count the gesture's is told by, and the gesture's before it is read.
+		const writes = await settledWrites(page);
 		if (gesture.kind === 'double-click') await page.mouse.dblclick(gesture.from.x, gesture.from.y);
 		else await drag(page, { from: gesture.from, to: gesture.to!, steps: FOLLOW_STEPS });
 		const after = await readCanvases(page, journey.box);
 		if ('failed' in after) return { failed: after.failed };
-		const stored = (await writesSoFar(page)) > writes;
+		const stored = (await settledWrites(page)) > writes;
 		return { drawn: drawn.png, after: after.png, ...(stored ? { stored: true as const } : {}), ...(drawn.settled && after.settled ? {} : { unsettled: true as const }) };
 	} finally {
 		await session.close();
