@@ -1822,6 +1822,9 @@ export async function perform(page: Page, step: Step, patience = QUICK): Promise
 
 /** A keyboard pattern step's widget state: a read that is only slow is read again with more patience, so a busy machine never reads as a widget that is gone. */
 async function readWidget(page: Page, step: Step): Promise<string[]> {
+	// A widget kept in the page but hidden (a closed menu's content one page keeps and another removes) is gone for a visitor.
+	const target = await stepTarget(page, step);
+	if ((await target.count().catch(() => 0)) && !(await target.isVisible().catch(() => true))) return ['the widget is gone'];
 	const read = async (patience: number) => (await stepTarget(page, step)).evaluate(widgetState, undefined, { timeout: patience });
 	try {
 		return await read(QUICK);
