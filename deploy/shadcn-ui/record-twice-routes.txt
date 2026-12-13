@@ -3,3 +3,8 @@
 /docs/components/base/hover-card
 /view/new-york-v4/chart-bar-interactive
 /docs/ai-elements/radix/test-results
+/examples/dashboard
+/view/new-york-v4/dashboard-01
+/docs/components/base/data-table
+/preview/aria/preview-02
+/docs/components/base/navigation-menu

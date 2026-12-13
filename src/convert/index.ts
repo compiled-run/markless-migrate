@@ -1849,6 +1849,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		const status = pageStatus(await pageKeyOf(route));
 		const visitor = options.visitor;
 		const run = visitor ? () => visiting.run(visitor, () => recorder(browser, options.old, route, target.dir, ...given)) : () => recorder(browser, options.old, route, target.dir, ...given);
+		const began = performance.now();
 		try {
 			// A redirect's key holds the redirect; the browser follows it, so its answer is not compared.
 			const got = status !== undefined && (status < 300 || status >= 400) ? await expectedStatus.run({ url: new URL(route, options.old).href, status }, run) : await run();
@@ -1857,8 +1858,12 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 		} catch (error) {
 			await target.abandon();
 			throw error;
+		} finally {
+			kindSeconds.set(keyed, (kindSeconds.get(keyed) ?? 0) + (performance.now() - began) / 1000);
 		}
 	};
+	// Seconds each kind's recorders took, summed over routes (they run side by side, so the sum is runner time, not wall time).
+	const kindSeconds = new Map<string, number>();
 	// Chromium's last lines of output, said in the log if it dies.
 	const said: string[] = [];
 	const browsers = await new Relauncher<Browser>(() => chromium.launch({ logger: { isEnabled: (name) => name === 'browser', log: (_name, _severity, message) => void (said.push(String(message)) > 8 && said.shift()) } }), log, () => said.slice(-3).join(' / ')).start();
@@ -2403,6 +2408,7 @@ export async function convert(options: ConvertOptions): Promise<ConvertReport> {
 			for (const f of forms) if (f && !failed.has(f.route)) submitted.set(f.route, f.forms);
 		}
 		await dirs.save();
+		log(`recording seconds by kind, summed over routes: ${[...kindSeconds].sort((a, b) => b[1] - a[1]).map(([kind, seconds]) => `${kind} ${Math.round(seconds)}`).join(', ') || 'none'}`);
 		if (options.captureOnly) {
 			await mkdir(join(state, 'convert', 'costs'), { recursive: true });
 			for (const [route, seconds] of spent) await writeFile(join(state, 'convert', 'costs', `${createHash('sha256').update(route).digest('hex').slice(0, 16)}.json`), JSON.stringify({ route, seconds: Math.round(seconds) }));

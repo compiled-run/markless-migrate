@@ -9,7 +9,7 @@ import { loadPage } from '../check/infrastructure.ts';
 import { commandEmptyMark, keepCommandEmpty, markedOf } from './capture.ts';
 import { VIEWPORTS, type Viewport } from '../check/types.ts';
 import { markTextValues } from './rac-text.ts';
-import { requestsDone, settle, trackSettling } from './settle.ts';
+import { atRest, requestsDone, settle, trackSettling } from './settle.ts';
 import { instancePropMarks, instanceSpecs, markInstanceProps } from './instance-props.ts';
 import { marksOf, missingMarks, type Mark, type Marked } from './marks.ts';
 import type { Limit } from './limit.ts';
@@ -283,6 +283,23 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 			}
 		});
 		w.__mmObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeOldValue: true });
+		// What the use starts animating in CSS ends as it starts: a script that measures the page as it draws (floating-ui
+		// placing a tooltip from its trigger in a sheet still sliding in) measures it where it comes to rest, not at the frame
+		// the measure happened to fall on (232 px on one recording of /view/new-york-v4/dashboard-01's phone sidebar and
+		// 239 px on the other, reuse audit run 49036467520). The read finished every animation anyway; this ends them first.
+		const ends = window as unknown as { __mmEndAnimations?: () => void };
+		if (ends.__mmEndAnimations) {
+			document.removeEventListener('animationstart', ends.__mmEndAnimations, true);
+			document.removeEventListener('transitionrun', ends.__mmEndAnimations, true);
+		}
+		ends.__mmEndAnimations = () => {
+			for (const a of document.getAnimations()) {
+				const end = a.effect?.getComputedTiming().endTime;
+				if (a.playState === 'running' && typeof end === 'number' && Number.isFinite(end) && a.timeline === document.timeline) a.finish();
+			}
+		};
+		document.addEventListener('animationstart', ends.__mmEndAnimations, true);
+		document.addEventListener('transitionrun', ends.__mmEndAnimations, true);
 	});
 	const target = await page.evaluateHandle((path) => {
 		let el: Element = document.body;
@@ -395,12 +412,16 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 		await el.evaluate((e) => (e as HTMLElement).click()).catch(() => {});
 		await quiet(page, 300);
 	}
+	// Read once what the use started has come to rest (a chart it gave other data redraws past the settle's cap).
+	await atRest(page);
 	const replaced = await el.evaluate((e) => !e.isConnected).catch(() => true);
 	if (replaced) {
 		// A control that takes itself away (a "View Code" button swapping in the full source): what its container holds now.
 		const kept = await page.evaluate(() => {
 			const w = window as unknown as { __mmObserver?: MutationObserver; __mmChain?: Element[] };
 			w.__mmObserver?.disconnect();
+			const stop = (window as unknown as { __mmEndAnimations?: () => void }).__mmEndAnimations;
+			if (stop) (document.removeEventListener('animationstart', stop, true), document.removeEventListener('transitionrun', stop, true));
 			const chain = w.__mmChain ?? [];
 			// The nearest ancestor holding every place the swap changed: the framework may keep the control's own parent and
 			// change its siblings too (shadcn's View Code keeps the button's wrapper for the comment and swaps the figure).
@@ -414,6 +435,8 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 	return page.evaluate((key) => {
 		const w = window as unknown as { __mmAdded?: { parent: Element; node: Element; next: Element | null }[]; __mmObserver?: MutationObserver };
 		w.__mmObserver?.disconnect();
+		const stop = (window as unknown as { __mmEndAnimations?: () => void }).__mmEndAnimations;
+		if (stop) (document.removeEventListener('animationstart', stop, true), document.removeEventListener('transitionrun', stop, true));
 		const pathOf = (el: Element): number[] => {
 			const out: number[] = [];
 			for (let node: Element | null = el; node && node !== document.body; node = node.parentElement) out.unshift([...node.parentElement!.children].indexOf(node));
@@ -557,6 +580,11 @@ export async function undo(page: Page, previous: number[] | undefined, baseline:
 		await page.mouse.move(1, 1).catch(() => {});
 	}
 	await quiet(page, 250);
+	if ((await bodyHash(page)) === baseline) return true;
+	// Judged once its closing has come to rest: judged mid-close, the page was loaded again on one recording and not on the
+	// other, and the client's generated ids that follow restarted on one alone (/docs/components/base/navigation-menu, reuse
+	// audit run 49036467520).
+	await atRest(page);
 	return (await bodyHash(page)) === baseline;
 }
 

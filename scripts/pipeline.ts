@@ -530,9 +530,15 @@ export function auditPick(routes: readonly string[], seed: string, share = AUDIT
  * kind the kept visit holds at the version the fresh one was made at must name the same directories (the same key: the same
  * page, code and data handed), each holding the same files byte for byte. Each difference, as `<route> <kind> <what>`.
  */
-export async function auditCompare(fresh: string, kept: string, routes: readonly string[], visitFile: (route: string) => string): Promise<string[]> {
+export async function auditCompare(fresh: string, kept: string, routes: readonly string[], visitFile: (route: string) => string, notes: string[] = []): Promise<string[]> {
 	const read = (store: string, route: string) => readFile(join(store, 'visits', visitFile(route)), 'utf8').then((t) => JSON.parse(t) as Visit, () => undefined);
 	const out: string[] = [];
+	const same = async (route: string, kind: string, d: string) => {
+		const files = async (store: string) => (await readdir(join(store, kind, d), { recursive: true }).catch(() => [] as string[])).sort();
+		const [fa, fb] = [await files(fresh), await files(kept)];
+		if (fa.join('\0') !== fb.join('\0')) out.push(`${route} ${kind} ${d}: files ${fa.join(',')} now, ${fb.join(',')} kept`);
+		else for (const f of fa) if (!(await stat(join(fresh, kind, d, f))).isDirectory() && !(await readFile(join(fresh, kind, d, f))).equals(await readFile(join(kept, kind, d, f)))) out.push(`${route} ${kind} ${d}/${f} differs`);
+	};
 	for (const route of routes) {
 		const now = await read(fresh, route);
 		const was = await read(kept, route);
@@ -541,7 +547,20 @@ export async function auditCompare(fresh: string, kept: string, routes: readonly
 			continue;
 		}
 		for (const [kind, k] of Object.entries(now.kinds)) {
-			const dirs = dirsAt(was?.page === now.page ? was : undefined, kind, k.version);
+			const at = was?.page === now.page ? was : undefined;
+			const dirs = dirsAt(at, kind, k.version);
+			if (ONCE_FOR_MANY.has(kind) && at) {
+				// Recorded once for every route that shows the same control and options, on the first of them by path: the
+				// audit converts its routes alone, so it records here what the kept store holds under the route that came first.
+				const held = new Set(dirs ?? []);
+				for (const d of [...k.dirs].sort()) {
+					if (held.has(d) || existsSync(join(kept, kind, d))) await same(route, kind, d);
+					else notes.push(`${route} ${kind} ${d}: recorded here alone; a whole-site convert records it on the first route by path that shows it, so the kept store holds it there, under that route's key`);
+				}
+				const lost = [...held].filter((d) => !k.dirs.includes(d)).sort();
+				if (lost.length) out.push(`${route} ${kind} handed other data: directories ${lost.join(' ')} kept and not made again`);
+				continue;
+			}
 			if (!dirs) {
 				out.push(`${route} ${kind} not kept at this version (the page or the code changed: not a reused recording)`);
 				continue;
@@ -552,16 +571,17 @@ export async function auditCompare(fresh: string, kept: string, routes: readonly
 				out.push(`${route} ${kind} handed other data: directories ${a} now, ${b} kept`);
 				continue;
 			}
-			for (const d of k.dirs) {
-				const files = async (store: string) => (await readdir(join(store, kind, d), { recursive: true }).catch(() => [] as string[])).sort();
-				const [fa, fb] = [await files(fresh), await files(kept)];
-				if (fa.join('\0') !== fb.join('\0')) out.push(`${route} ${kind} ${d}: files ${fa.join(',')} now, ${fb.join(',')} kept`);
-				else for (const f of fa) if (!(await stat(join(fresh, kind, d, f))).isDirectory() && !(await readFile(join(fresh, kind, d, f))).equals(await readFile(join(kept, kind, d, f)))) out.push(`${route} ${kind} ${d}/${f} differs`);
-			}
+			for (const d of k.dirs) await same(route, kind, d);
 		}
 	}
 	return out;
 }
+
+/**
+ * The kinds a whole-site convert records once for many routes (convert's index.ts: a palette's choices, once per control
+ * and options shown, on the first route by path that shows them), each under the key of the route it was recorded on.
+ */
+export const ONCE_FOR_MANY: ReadonlySet<string> = new Set(['choices']);
 
 /** The recording directories the current pages' visits name, at each kind's current version (`<kind>/<key>`): what prune keeps. */
 export function storeKeeps(pages: ReadonlyMap<string, string>, versions: Readonly<Record<string, string>>, visits: readonly Visit[]): Set<string> {
@@ -944,9 +964,11 @@ async function main(): Promise<void> {
 		if (!fresh || !kept || !keysFile || !list) throw new Error('usage: pipeline.ts audit-compare <fresh store> <kept store> <record-keys.json> <routes.txt>');
 		const recording = (await import('../src/convert/record-key.ts' as string)) as { visitFile: (route: string) => string };
 		const routes = (await readFile(list, 'utf8')).split('\n').map((s) => s.trim()).filter(Boolean);
-		const differ = await auditCompare(fresh, kept, routes, recording.visitFile);
+		const notes: string[] = [];
+		const differ = await auditCompare(fresh, kept, routes, recording.visitFile, notes);
 		console.log(`reuse audit: ${routes.length} reused routes recorded again from nothing, ${differ.length ? `${differ.length} differences` : 'every recording the same'}`);
 		for (const d of differ) console.log(`  ${d}`);
+		for (const n of notes) console.log(`  note: ${n}`);
 		if (differ.length) {
 			console.log(`::error::The reuse audit found recordings that differ from the kept ones under the same key (CLAUDE.md, rule 1): the key misses something these recordings depend on. ${differ.slice(0, 5).join('; ')}`);
 			process.exitCode = 1;

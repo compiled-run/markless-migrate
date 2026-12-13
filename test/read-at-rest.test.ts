@@ -1,0 +1,167 @@
+// A use's result is read once what it started has come to rest, so two recordings of one route from nothing hold the
+// same thing whatever the machine's speed: the reuse audit of run 49036467520 found charts read mid-redraw, a tooltip
+// placed from a trigger still sliding in, a page loaded again because its closing was judged mid-close, and a chart's
+// first tooltip read before recharts drew it.
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { chromium, type Browser } from 'playwright';
+import { VIEWPORTS } from '../src/check/types.ts';
+import { readAfterMove } from '../src/convert/charts.ts';
+import { bodyHash, captureReveals, undo } from '../src/convert/reveal.ts';
+import { trackSettle } from '../src/convert/settle.ts';
+
+const pages: Record<string, string> = {
+	// A chart whose data the use changes redraws for 1.2 s, by animation frames, as recharts does.
+	'/redraw': `<!doctype html><html><body><main><button aria-expanded="false" id="open">Last 7 days</button></main>
+<script>
+document.getElementById('open').addEventListener('click', (e) => {
+	e.target.setAttribute('aria-expanded', 'true');
+	const card = document.createElement('div');
+	card.setAttribute('role', 'dialog');
+	card.innerHTML = '<svg width="200" height="20"><rect width="0" height="10"></rect></svg>';
+	document.body.append(card);
+	const rect = card.querySelector('rect');
+	const start = performance.now();
+	const step = (now) => {
+		const t = Math.min(1, (now - start) / 1200);
+		rect.setAttribute('width', String(Math.round(120 * t)));
+		if (t < 1) requestAnimationFrame(step);
+	};
+	requestAnimationFrame(step);
+});
+</script></body></html>`,
+	// A sheet that slides in, and a tooltip a script places beside its trigger when the trigger is first laid out, as
+	// floating-ui does from its first ResizeObserver call.
+	'/slide': `<!doctype html><html><head><style>
+@keyframes in { from { transform: translateX(-300px); } to { transform: none; } }
+.sheet { position: fixed; left: 40px; top: 0; width: 200px; animation: in 800ms linear; }
+.tip { position: fixed; left: 0; top: 0; }
+</style></head><body><main><button aria-expanded="false" id="open">Menu</button></main>
+<script>
+document.getElementById('open').addEventListener('click', (e) => {
+	e.target.setAttribute('aria-expanded', 'true');
+	const sheet = document.createElement('div');
+	sheet.setAttribute('role', 'dialog');
+	sheet.className = 'sheet';
+	sheet.innerHTML = '<a id="item" href="#a">Dashboard</a>';
+	const tip = document.createElement('div');
+	tip.className = 'tip';
+	tip.setAttribute('role', 'tooltip');
+	tip.textContent = 'Dashboard';
+	document.body.append(sheet, tip);
+	new ResizeObserver(() => {
+		tip.style.transform = 'translate(' + Math.round(document.getElementById('item').getBoundingClientRect().right) + 'px, 0px)';
+	}).observe(document.getElementById('item'));
+});
+</script></body></html>`,
+	// A panel that Escape closes by fading it out for 500 ms in script, then taking it away.
+	'/close': `<!doctype html><html><body><main><p>Page</p></main>
+<script>
+document.addEventListener('keydown', (e) => {
+	const panel = document.getElementById('panel');
+	if (e.key !== 'Escape' || !panel) return;
+	const start = performance.now();
+	const step = (now) => {
+		const t = Math.min(1, (now - start) / 500);
+		panel.style.opacity = String(1 - t);
+		if (t < 1) requestAnimationFrame(step);
+		else panel.remove();
+	};
+	requestAnimationFrame(step);
+});
+</script></body></html>`,
+	// A chart probe whose tooltip shows 30 ms after the pointer's first move, a timer and a frame later.
+	'/probe': `<!doctype html><html><body><div id="chart"></div>
+<script>
+let visible = false;
+window.__mmc = {
+	move() {
+		if (!visible) setTimeout(() => requestAnimationFrame(() => (visible = true)), 30);
+	},
+	read() {
+		return { visible };
+	},
+};
+</script></body></html>`,
+};
+
+let browser: Browser;
+let server: Server;
+let origin: string;
+before(async () => {
+	browser = await chromium.launch();
+	server = createServer((request, res) => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(pages[new URL(request.url ?? '/', 'http://x').pathname] ?? ''));
+	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+	origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+after(async () => {
+	await browser.close();
+	server.close();
+});
+
+const revealed = async (route: string) => {
+	const dir = await mkdtemp(join(tmpdir(), 'read-at-rest-'));
+	try {
+		return (await captureReveals(browser, origin, route, join(dir, route.slice(1)), [VIEWPORTS[0]!])).reveals.flatMap((r) => r.added.map((a) => a.html));
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+};
+
+test('a chart the use gave other data is read once it is drawn, not part way', async () => {
+	const html = await revealed('/redraw');
+	assert.deepEqual(html, ['<div role="dialog"><svg width="200" height="20"><rect width="120" height="10"></rect></svg></div>']);
+});
+
+test("a tooltip placed from a trigger in a sheet sliding in is placed where the trigger comes to rest", async () => {
+	const html = await revealed('/slide');
+	const tip = html.find((h) => h.includes('role="tooltip"'));
+	// The trigger at rest: the sheet at 40 px, the link as wide as its text; measured mid-slide it is left of that.
+	const rest = await (async () => {
+		const page = await browser.newPage();
+		try {
+			await page.setContent('<div style="position: fixed; left: 40px; top: 0; width: 200px"><a id="item" href="#a">Dashboard</a></div>');
+			return Math.round(await page.evaluate(() => document.getElementById('item')!.getBoundingClientRect().right));
+		} finally {
+			await page.close();
+		}
+	})();
+	assert.ok(tip, `a tooltip was revealed: ${JSON.stringify(html)}`);
+	assert.ok(tip.includes(`translate(${rest}px, 0px)`), `placed at ${rest} px: ${tip}`);
+});
+
+test('a page whose closing runs past the undo\'s settle is judged put back once its closing comes to rest', async () => {
+	const context = await browser.newContext();
+	try {
+		const page = await context.newPage();
+		await page.goto(`${origin}/close`);
+		const baseline = await bodyHash(page);
+		await page.evaluate(() => {
+			const panel = document.createElement('div');
+			panel.id = 'panel';
+			panel.textContent = 'Open';
+			document.body.append(panel);
+		});
+		assert.equal(await undo(page, undefined, baseline), true);
+	} finally {
+		await context.close();
+	}
+});
+
+test("a chart probe reads the tooltip the pointer's first move shows a timer and a frame later", async () => {
+	const context = await browser.newContext();
+	try {
+		await context.addInitScript(trackSettle);
+		const page = await context.newPage();
+		await page.goto(`${origin}/probe`);
+		const read = await page.locator('#chart').evaluate(readAfterMove, [5, 5, 12] as const);
+		assert.equal(read.visible, true);
+	} finally {
+		await context.close();
+	}
+});

@@ -7,6 +7,7 @@ import { captureEnv } from './capture-env.ts';
 import { finishAnimations } from '../check/capture.ts';
 import { loadPage } from '../check/infrastructure.ts';
 import { framesInPage } from '../check/settle.ts';
+import { atRest } from './settle.ts';
 import { VIEWPORTS } from '../check/types.ts';
 import { parseFragment } from 'parse5';
 import { parse } from 'yuku';
@@ -398,6 +399,9 @@ function openedMenu(): { html: string; items: string[] } | undefined {
 const settle = async (page: Page) => {
 	await page.waitForTimeout(120);
 	await finishAnimations(page).catch(() => {});
+	// Base UI takes a menu's data-starting-style off a frame after mounting it: one recording of
+	// /docs/components/base/data-table read its column menu before that frame and the other after (reuse audit, run 49036467520).
+	await atRest(page);
 };
 
 async function set(page: Page, i: number, state: Record<string, unknown> | 'initial'): Promise<void> {

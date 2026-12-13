@@ -11,6 +11,7 @@ import { attr, childrenOf, elementChildren, inner, isElement, outer, setAttr, te
 import { emitChildren, emitElement, lit, type Binding } from './tsrx.ts';
 import type { Limit } from './limit.ts';
 import { writeRecording } from './recording-file.ts';
+import { trackSettling } from './settle.ts';
 
 /** What a recharts chart shows for one active data point, as the old page drew it with that point active. */
 export interface ChartState {
@@ -448,6 +449,31 @@ class States {
 	}
 }
 
+/** Frames, at most, a probe that shows no tooltip waits while the page still runs the move's work, before it counts as a miss. */
+const MISS_FRAMES = 12;
+
+/**
+ * Runs in the page: moves the probe's pointer to (x, y) and reads the chart once the page answered. No tooltip yet may be
+ * one recharts has not drawn yet: the pointer's first move into the chart is answered some frames later, more on a busy
+ * machine, and the sweep's first probes read nothing on one recording and the tooltip on another (the first segment
+ * started at 3.75 px and 6.75 px on two recordings of /preview/aria/preview-02, reuse audit run 49036467520). While the
+ * page still has work the move started (a frame, a scheduler slice or a timer due within 50 ms, settle.ts's tracker), a
+ * probe that shows nothing is read again, at most `frames` frames.
+ */
+export async function readAfterMove(root: Element, [x, y, frames]: readonly [number, number, number]): Promise<ReturnType<NonNullable<Window['__mmc']>['read']>> {
+	window.__mmc!.move(x, y);
+	await new Promise((done) => setTimeout(done, 0));
+	await new Promise((done) => requestAnimationFrame(done));
+	const busy = () => ((globalThis as { __mmSettle__?: (within: number) => { busy: number } }).__mmSettle__?.(50).busy ?? 0) > 0;
+	let read = window.__mmc!.read(root);
+	for (let i = 0; i < frames && !read.visible && busy(); i++) {
+		await new Promise((done) => requestAnimationFrame(done));
+		await new Promise((done) => setTimeout(done, 0));
+		read = window.__mmc!.read(root);
+	}
+	return read;
+}
+
 async function captureVariant(page: Page, wrapper: Locator, view: readonly [number, number, number, number]): Promise<Omit<ChartVariant, 'svg' | 'legend'>> {
 	const elements = await wrapper.evaluate((root) => window.__mmc!.mark(root));
 	const surface = wrapper.locator('svg.recharts-surface').first();
@@ -476,12 +502,7 @@ async function captureVariant(page: Page, wrapper: Locator, view: readonly [numb
 	const samples: Sample[] = [];
 	let last = '';
 	const at = async (px: number, py: number): Promise<number> => {
-		let seen = await wrapper.evaluate(async (root, [x, y]) => {
-			window.__mmc!.move(x, y);
-			await new Promise((done) => setTimeout(done, 0));
-			await new Promise((done) => requestAnimationFrame(done));
-			return window.__mmc!.read(root);
-		}, [box.x + px, box.y + py] as const);
+		let seen = await wrapper.evaluate(readAfterMove, [box.x + px, box.y + py, MISS_FRAMES] as const);
 		// recharts adds a point's active dots a frame after its tooltip: a reading not seen before is read again until it holds.
 		for (let i = 0; i < 6 && seen.visible && !states.knows(seen) && JSON.stringify([seen.tooltip, seen.added, seen.changed]) !== last; i++) {
 			last = JSON.stringify([seen.tooltip, seen.added, seen.changed]);
@@ -671,6 +692,8 @@ const CONTROLS = '[data-slot="card-header"] button, [data-slot="card-action"] bu
  */
 async function captureAt(browser: Browser, origin: string, route: string, viewport: Viewport): Promise<ChartFacts[]> {
 	const { context, page } = await openPage(browser, captureEnv(origin), viewport);
+	// What the page still has to run after a probe's move (captureVariant).
+	await trackSettling(context);
 	const charts: ChartFacts[] = [];
 	const load = async () => {
 		await loadPage(page, new URL(route, origin).href);
