@@ -605,6 +605,10 @@ async function fresh(browser: Browser, origin: string, route: string, viewport: 
 	await quiet(page, 300);
 	// What the load still fetches (a router's prefetches) ends first, at most 2 s.
 	await requestsDone(page, 2000);
+	// The page as loaded comes to rest before its first use: a chart drawing its data on load for 1.5 s, still drawing when
+	// the first use began, was recorded as part of what that use revealed on one recording of /examples/dashboard and not
+	// on the other (record-twice, run 49050149353).
+	await atRest(page);
 	for (let i = 0; dismiss && i < 3 && (await page.evaluate(() => [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some((d) => d.checkVisibility()))); i++) {
 		await page.keyboard.press('Escape');
 		await quiet(page, 300);

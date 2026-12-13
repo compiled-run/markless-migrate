@@ -11,7 +11,7 @@ import { attr, childrenOf, elementChildren, inner, isElement, outer, setAttr, te
 import { emitChildren, emitElement, lit, type Binding } from './tsrx.ts';
 import type { Limit } from './limit.ts';
 import { writeRecording } from './recording-file.ts';
-import { trackSettling } from './settle.ts';
+import { atRest, trackSettling } from './settle.ts';
 
 /** What a recharts chart shows for one active data point, as the old page drew it with that point active. */
 export interface ChartState {
@@ -449,6 +449,21 @@ class States {
 	}
 }
 
+/**
+ * Runs in the page: moves the probe's pointer to (x, y), inside the plot, and waits until recharts shows its tooltip, at
+ * most `frames` frames. A sweep starts with the tooltip shown: its first probes then read where the tooltip is, not how
+ * long recharts took to show it the first time (the first segment's start differed between recordings by that time).
+ */
+export async function showTooltip(root: Element, [x, y, frames]: readonly [number, number, number]): Promise<boolean> {
+	window.__mmc!.move(x, y);
+	for (let i = 0; i < frames; i++) {
+		await new Promise((done) => requestAnimationFrame(done));
+		await new Promise((done) => setTimeout(done, 0));
+		if (window.__mmc!.read(root).visible) return true;
+	}
+	return false;
+}
+
 /** Frames, at most, a probe that shows no tooltip waits while the page still runs the move's work, before it counts as a miss. */
 const MISS_FRAMES = 12;
 
@@ -544,6 +559,8 @@ async function captureVariant(page: Page, wrapper: Locator, view: readonly [numb
 	let span: [number, number] | undefined;
 	let center: [number, number] | undefined;
 	const [vx, vy, vw, vh] = view;
+	// Before each sweep, the tooltip shown from the middle of the plot (showTooltip), at most a second.
+	const shown = () => wrapper.evaluate(showTooltip, [box.x + vx + vw / 2, box.y + vy + vh / 2, 60] as const);
 	if (kind.mode === 'i') {
 		mode = 'i';
 		const inside = await surface.evaluate((svg) =>
@@ -578,6 +595,7 @@ async function captureVariant(page: Page, wrapper: Locator, view: readonly [numb
 		const [cx, cy] = center;
 		const reach = Math.max(cy, box.height - cy, cx, box.width - cx);
 		const dir = [[0, -1], [0, 1], [-1, 0], [1, 0]][[cy, box.height - cy, cx, box.width - cx].indexOf(reach)]!;
+		await shown();
 		const sweep: { at: number; state: number }[] = [];
 		const probe = (r: number) => at(cx + dir[0]! * r, cy + dir[1]! * r);
 		for (let r = 0; r < reach; r += 1) sweep.push({ at: r, state: await probe(r) });
@@ -587,6 +605,7 @@ async function captureVariant(page: Page, wrapper: Locator, view: readonly [numb
 		center = kind.center ?? [vx + vw / 2, vy + vh / 2];
 		const [cx, cy] = center;
 		const radius = Math.min(vw, vh) / 2;
+		await shown();
 		const sweep: { at: number; state: number }[] = [];
 		const probe = (a: number) => at(cx + Math.cos((a * Math.PI) / 180) * radius * 0.5, cy - Math.sin((a * Math.PI) / 180) * radius * 0.5);
 		for (let a = 0; a < 360; a += 1) sweep.push({ at: a, state: await probe(a) });
@@ -594,6 +613,7 @@ async function captureVariant(page: Page, wrapper: Locator, view: readonly [numb
 		const first = segments[0];
 		if (first) {
 			const a = (((first[0] + first[1]) / 2) * Math.PI) / 180;
+			await shown();
 			const ray: { at: number; state: number }[] = [];
 			for (let r = 0; r <= radius * 1.3; r += 1) ray.push({ at: r, state: await at(cx + Math.cos(a) * r, cy - Math.sin(a) * r) });
 			const hits = ray.filter((s) => s.state >= 0);
@@ -602,6 +622,7 @@ async function captureVariant(page: Page, wrapper: Locator, view: readonly [numb
 	} else {
 		const step = 2;
 		const along = async (axis: 'x' | 'y', cross: number) => {
+			await shown();
 			const sweep: { at: number; state: number }[] = [];
 			const length = axis === 'x' ? box.width : box.height;
 			const probe = (p: number) => (axis === 'x' ? at(p, cross) : at(cross, p));
@@ -699,6 +720,9 @@ async function captureAt(browser: Browser, origin: string, route: string, viewpo
 		await loadPage(page, new URL(route, origin).href);
 		await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
 		await page.waitForTimeout(2200);
+		// And until it has come to rest: on a busy machine a chart drew its data on load past those 2.2 s, and one recording
+		// of /examples/dashboard read its resting drawing mid-draw (record-twice, run 49050149353).
+		await atRest(page);
 		// recharts slides its tooltip to each point (a transform transition) and measures the tooltip's box to place it beside
 		// the point: measured while sliding, the width is 150 px on one visit and 150.00001 on the next, and a tooltip placed
 		// left of its point (x = point - width - offset) lands on either side of the thousandth it is recorded at (162.994 and
