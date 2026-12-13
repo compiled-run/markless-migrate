@@ -186,8 +186,11 @@ function follow(): void {
 	observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: [...ATTRIBUTES] });
 }
 
-/** InitializeApp's setLanguage, then the whole interface again in that language; the list shows it as chosen. */
-export async function applyLanguage(ed: Editor, code: string): Promise<void> {
+/**
+ * InitializeApp's setLanguage, then the whole interface again in that language; the list shows it as chosen. A language chosen in the
+ * list is App.updateLanguage's update; the one the app starts in is set before the app first renders, so it is no update of the state.
+ */
+export async function applyLanguage(ed: Editor, code: string, atStart = false): Promise<void> {
 	const { e } = ed;
 	const language: Language = e.languages.find((lang: Language) => lang.code === code) || e.defaultLang;
 	await e.setLanguage(language);
@@ -195,8 +198,8 @@ export async function applyLanguage(ed: Editor, code: string): Promise<void> {
 	if (language.code !== e.defaultLang.code) follow();
 	setAll(ed, document.body);
 	for (const select of document.querySelectorAll<HTMLSelectElement>(SELECT)) select.value = language.code;
-	// App.updateLanguage's setAppState({}).
-	setState(ed, {});
+	// App.updateLanguage's setAppState({}): an update, so a save; at start the app renders in the language with its first state.
+	if (!atStart) setState(ed, {});
 	ed.toolChanged();
 	ed.repaint();
 }
@@ -226,7 +229,7 @@ export async function startLanguage(ed: Editor): Promise<void> {
 			if (translations.size === 1) atStart.set(english, [...translations][0]!);
 		}
 	}
-	await applyLanguage(ed, code);
+	await applyLanguage(ed, code, true);
 	// InitializeApp renders the app once the detected language is set: the canvas is first rendered in it.
 	writeCanvasLabel(ed);
 }
