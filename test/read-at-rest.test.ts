@@ -248,3 +248,28 @@ test('a chart cut off by a row that scrolls sideways is brought wholly into the 
 		await context.close();
 	}
 });
+
+test('an idle page is at rest after the rest frames alone, however often a recorder asks', async () => {
+	const context = await browser.newContext();
+	try {
+		await context.addInitScript(trackSettle);
+		const page = await context.newPage();
+		await page.goto(`${origin}/close`);
+		await page.evaluate(() => {
+			const w = window as unknown as { __frames: number };
+			w.__frames = 0;
+			const tick = () => {
+				w.__frames++;
+				requestAnimationFrame(tick);
+			};
+			requestAnimationFrame(tick);
+		});
+		const before = await page.evaluate(() => (window as unknown as { __frames: number }).__frames);
+		assert.equal(await atRest(page), true);
+		const frames = (await page.evaluate(() => (window as unknown as { __frames: number }).__frames)) - before;
+		// The choices recorder asks once per option: a wait of 100 ms (6 frames) each was 15 % more time over two routes.
+		assert.ok(frames <= 5, `${frames} frames`);
+	} finally {
+		await context.close();
+	}
+});
