@@ -120,6 +120,169 @@ async function snapshot(page: Page): Promise<SceneNode> {
 	return (await page.evaluate(snapshotIn)) as SceneNode;
 }
 
+/** What trackWork gives the page: the hold turned on and off, how many timers it holds, and the time a frame is filmed at. */
+type Hold = { on: () => void; off: () => void; held: () => number; now: () => number };
+
+/**
+ * Init script (self-contained), run after the still clock (check/freeze.ts) is installed: what the page has under way
+ * that it started itself and will finish without a timer (a fetch, a script or stylesheet it added still loading, as a
+ * lazily loaded module does, a scheduler slice posted and not yet run, as React's render is), and a hold on the page's
+ * timers while it has. With the hold on, a timer the still clock fires while that work is under way has its handler wait
+ * until the work is done, in the order they fired; a frame is filmed at the due time of the last handler that ran. So
+ * what a tick started is filmed at that tick on any machine: a highlighter's grammar, loading while a stream ticked
+ * every 16 ms, was filmed at whichever tick real time reached (/docs/ai-elements/radix/chat, reuse audit run 49151154639).
+ * It wraps the still clock's own setTimeout and setInterval, so the clock itself is unchanged.
+ */
+export function trackWork(): void {
+	const g = globalThis as typeof globalThis & { __mmHold__?: Hold };
+	if (g.__mmHold__) return;
+	const clock = performance.now.bind(performance);
+	let open = 0;
+	const started = () => {
+		open++;
+		let ended = false;
+		return () => {
+			if (ended) return;
+			ended = true;
+			open--;
+		};
+	};
+	const realFetch = g.fetch;
+	if (typeof realFetch === 'function')
+		g.fetch = function (this: unknown, ...args: Parameters<typeof fetch>) {
+			const end = started();
+			try {
+				const p = realFetch.apply(this, args);
+				p.then(end, end);
+				return p;
+			} catch (error) {
+				end();
+				throw error;
+			}
+		} as typeof fetch;
+	const loads = (el: Element) => (el instanceof HTMLScriptElement && el.src !== '') || (el instanceof HTMLLinkElement && ['stylesheet', 'preload', 'modulepreload'].includes(el.rel) && el.href !== '');
+	const watch = () =>
+		new MutationObserver((records) => {
+			for (const r of records)
+				for (const node of r.addedNodes) {
+					if (!(node instanceof Element) || !loads(node)) continue;
+					const end = started();
+					node.addEventListener('load', end, { once: true });
+					node.addEventListener('error', end, { once: true });
+				}
+		}).observe(document, { subtree: true, childList: true });
+	if (document.readyState === 'loading') addEventListener('DOMContentLoaded', watch, { once: true });
+	else watch();
+	// A framework scheduler (React's) posts to a MessageChannel for each slice of work: a slice posted and not yet run is under way.
+	let posted = 0;
+	let delivered = 0;
+	let lastPost = Number.NEGATIVE_INFINITY;
+	if (typeof MessagePort === 'function') {
+		const post = MessagePort.prototype.postMessage;
+		MessagePort.prototype.postMessage = function (this: MessagePort, ...args: unknown[]) {
+			posted++;
+			lastPost = clock();
+			return (post as (...a: unknown[]) => void).apply(this, args);
+		} as MessagePort['postMessage'];
+		const own = Object.getOwnPropertyDescriptor(MessagePort.prototype, 'onmessage');
+		const handlers = new WeakMap<MessagePort, unknown>();
+		if (own?.set && own.get)
+			Object.defineProperty(MessagePort.prototype, 'onmessage', {
+				configurable: true,
+				enumerable: own.enumerable ?? true,
+				get(this: MessagePort) {
+					return handlers.has(this) ? handlers.get(this) : own.get!.call(this);
+				},
+				set(this: MessagePort, fn: unknown) {
+					handlers.set(this, fn);
+					own.set!.call(
+						this,
+						typeof fn === 'function'
+							? function (this: MessagePort, event: MessageEvent) {
+									delivered++;
+									return (fn as (e: MessageEvent) => unknown).call(this, event);
+								}
+							: fn,
+					);
+				},
+			});
+	}
+	const raf = g.requestAnimationFrame.bind(g);
+	// What a handler changed in layout is worked in by the observers of the frame that follows (a message scroller's spacer
+	// sized by a ResizeObserver): a held handler waits until a second frame has begun since the last one ran, the first
+	// frame's observers done by then. One recording of /docs/ai-elements/radix/chat sized the spacer a tick later than the other.
+	let runs = 0;
+	let rendered = 0;
+	const afterFrames = (run: number, left: number) => raf(() => (left > 1 ? afterFrames(run, left - 1) : void (rendered = Math.max(rendered, run))));
+	// A scroll a tick started (a message scroller following a reply, smoothly) runs in real time: until it ends, and what
+	// the page does once it has (the scroller's state), is the tick's work too. One recording of /docs/ai-elements/radix/chat
+	// had its scroller at the end a tick before the other. Without a scrollend, 200 ms with no scroll ends it.
+	let scrolled = Number.NEGATIVE_INFINITY;
+	let scrolling = false;
+	addEventListener('scroll', () => ((scrolling = true), (scrolled = clock())), { capture: true, passive: true });
+	addEventListener('scrollend', () => void (scrolling = false), { capture: true, passive: true });
+	// A message to a port nobody listens on through onmessage is never counted as run: it holds a second at most.
+	const busy = () => open > 0 || (posted > delivered && clock() - lastPost < 1000) || rendered < runs || (scrolling && clock() - scrolled < 200);
+	// The handlers held, in the order the clock fired them, each with the time it was due (the clock reads it as it fires).
+	const queue: { id: unknown; at: number; run: () => void }[] = [];
+	let holding = false;
+	let lastRun = 0;
+	let since = 0;
+	const flush = () => {
+		// Work that never ends (a socket's fetch left open) holds the handlers 5 s at most.
+		while (queue.length && (!holding || !busy() || clock() - since >= 5000)) queue.shift()!.run();
+		if (queue.length) raf(flush);
+	};
+	const handle = (id: { current?: unknown }, fn: (...a: unknown[]) => unknown, rest: unknown[]) =>
+		function (this: unknown) {
+			const at = Date.now();
+			const run = () => {
+				lastRun = at;
+				if (holding) afterFrames(++runs, 2);
+				fn.apply(this, rest);
+			};
+			if (!holding || (!queue.length && !busy())) return void run();
+			if (!queue.length) {
+				since = clock();
+				raf(flush);
+			}
+			queue.push({ id: id.current, at, run });
+		};
+	const setT = g.setTimeout;
+	const setI = g.setInterval;
+	const clear = g.clearTimeout;
+	g.setTimeout = function (handler: TimerHandler, ms?: number, ...rest: unknown[]) {
+		if (typeof handler !== 'function') return setT(handler, ms, ...rest);
+		const id: { current?: unknown } = {};
+		id.current = setT(handle(id, handler as (...a: unknown[]) => unknown, rest), ms);
+		return id.current as ReturnType<typeof setTimeout>;
+	} as typeof setTimeout;
+	g.setInterval = function (handler: TimerHandler, ms?: number, ...rest: unknown[]) {
+		if (typeof handler !== 'function') return setI(handler, ms, ...rest);
+		const id: { current?: unknown } = {};
+		id.current = setI(handle(id, handler as (...a: unknown[]) => unknown, rest), ms);
+		return id.current as ReturnType<typeof setInterval>;
+	} as typeof setInterval;
+	g.clearTimeout = function (id?: Parameters<typeof clearTimeout>[0]) {
+		for (let i = queue.length - 1; i >= 0; i--) if (queue[i]!.id === id) queue.splice(i, 1);
+		return clear(id);
+	} as typeof clearTimeout;
+	g.clearInterval = g.clearTimeout as typeof clearInterval;
+	const hold: Hold = {
+		on: () => {
+			holding = true;
+			lastRun = Date.now();
+		},
+		off: () => {
+			holding = false;
+			flush();
+		},
+		held: () => queue.length,
+		now: () => (holding ? lastRun : Date.now()),
+	};
+	Object.defineProperty(g, '__mmHold__', { value: hold });
+}
+
 async function startRecording(page: Page): Promise<void> {
 	await page.evaluate(() => {
 		const w = window as unknown as { __mmScene: { root: Element; frames: { t: number; tree: unknown }[]; t0: number; last: number; observer?: MutationObserver; pending: boolean }; __mmSnap: () => unknown };
@@ -135,7 +298,9 @@ async function startRecording(page: Page): Promise<void> {
 		// "One " and at "One test " (scratch run 48678995032). So each change is taken as the task that made it ends, and a
 		// later change at the same time replaces it: a frame per time the demo's own program moved to. A field's use starts
 		// as it is given text or a key. (`last`, in real time, only tells when the demo went still.)
-		const still = () => Date.now();
+		const hold = (globalThis as { __mmHold__?: Hold }).__mmHold__;
+		hold?.on();
+		const still = () => hold?.now() ?? Date.now();
 		for (const type of ['click', 'input', 'keydown'])
 			document.addEventListener(
 				type,
@@ -170,7 +335,9 @@ async function untilUseEnds(page: Page, settle: number, max: number): Promise<vo
 		const { quiet, busy } = await page.evaluate((within) => {
 			const s = (window as unknown as { __mmScene: { last: number } }).__mmScene;
 			const settle = (globalThis as { __mmSettle__?: (within: number) => { busy: number } }).__mmSettle__;
-			return { quiet: performance.now() - s.last, busy: settle?.(within).busy ?? 0 };
+			// A handler the hold keeps waiting is a timer still to run.
+			const held = (globalThis as { __mmHold__?: Hold }).__mmHold__?.held() ?? 0;
+			return { quiet: performance.now() - s.last, busy: (settle?.(within).busy ?? 0) + held };
 		}, Math.min(PAUSE_MS, Math.max(0, left)));
 		if ((quiet >= settle && busy === 0) || left < 0) return;
 	}
@@ -181,6 +348,7 @@ async function stopRecording(page: Page, settle: number, max: number): Promise<F
 	return page.evaluate(() => {
 		const s = (window as unknown as { __mmScene: { frames: { t: number; tree: unknown }[]; observer?: MutationObserver } }).__mmScene;
 		s.observer?.disconnect();
+		(globalThis as { __mmHold__?: Hold }).__mmHold__?.off();
 		return s.frames;
 	}) as Promise<Frame[]>;
 }
@@ -293,6 +461,7 @@ export async function captureScenes(browser: Browser, origin: string, route: str
 	try {
 		await page.addInitScript(`globalThis.__mmSnapshot = ${snapshotIn.toString()};`);
 		await page.addInitScript(trackSettle);
+		await page.addInitScript(trackWork);
 		await loadPage(page, url);
 		await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
 		const demos = await page.evaluate(([selector, listed, text]) => {
