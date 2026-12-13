@@ -648,10 +648,10 @@ jobs:
 
   capture-audit:
     needs: [prepare, original]
-    # Only when the run converts, for now: run on a pull request's subset run, two recordings of the same route still differ
-    # (the choices recorder misses an option's address now and then: PR #1013's run 48681188432, route /), so every pull request
-    # would be red. Running it on every pull request lands after the recorder noise is fixed (#1017).
-    if: needs.prepare.outputs.emit-run == '' && needs.prepare.outputs.audit != '[]' && needs.prepare.outputs.audit != '' && needs.prepare.outputs.store-run != '' && !inputs.fresh
+    # On every run that reuses recordings, a pull request's subset run whose emit is kept included, so a break in the audit's
+    # path cannot ship unrun (run 48630810829: all ten shards failed on a path no pull request took). It waited for the
+    # recorder noise: two recordings of the same route made from nothing now convert the same (record-twice, #1023; #1017).
+    if: needs.prepare.outputs.audit != '[]' && needs.prepare.outputs.audit != '' && needs.prepare.outputs.store-run != '' && !inputs.fresh
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     env:
