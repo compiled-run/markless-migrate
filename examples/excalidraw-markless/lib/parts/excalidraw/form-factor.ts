@@ -74,8 +74,9 @@ const fits = (sizes: { readonly width: number; readonly gap: number; readonly mi
 // The duplicate icon (DuplicateIcon), which the page holds nowhere else at rest; the delete icon is the trash icon the menu's reset item draws.
 const DUPLICATE_ICON = '<svg aria-hidden="true" focusable="false" role="img" viewBox="0 0 20 20" class="" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><g stroke-width="1.25"><path d="M14.375 6.458H8.958a2.5 2.5 0 0 0-2.5 2.5v5.417a2.5 2.5 0 0 0 2.5 2.5h5.417a2.5 2.5 0 0 0 2.5-2.5V8.958a2.5 2.5 0 0 0-2.5-2.5Z"></path><path clip-rule="evenodd" d="M11.667 3.125c.517 0 .986.21 1.325.55.34.338.55.807.55 1.325v1.458H8.333c-.485 0-.927.185-1.26.487-.343.312-.57.75-.609 1.24l-.005 5.357H5a1.87 1.87 0 0 1-1.326-.55 1.87 1.87 0 0 1-.549-1.325V5c0-.518.21-.987.55-1.326.338-.34.807-.549 1.325-.549h6.667Z"></path></g></svg>';
 const made = new WeakMap<Element, Map<string, HTMLElement>>();
-// The app state and editor size each actions island was first shown with: until either changes, the island has not rendered again.
-const islandMount = new WeakMap<Element, { readonly state: Editor['state']; readonly width: number; readonly height: number }>();
+// By editor: the actions island shown, with the app state and editor size it was first shown with; until either changes, the island
+// has not rendered again. An island hidden (the editor no longer a phone) is unmounted on the original: shown again, it mounts again.
+const islandMount = new WeakMap<Element, { readonly island: Element; readonly state: Editor['state']; readonly width: number; readonly height: number }>();
 const RESIZE_KEYS = new Set(['width', 'height', 'offsetTop', 'offsetLeft']);
 
 function iconNode(markup: string): Node {
@@ -152,13 +153,17 @@ function showPhoneOverflow(ed: Editor): void {
 	}
 	const island = [...ed.container.querySelectorAll<HTMLElement>('.mobile-shape-actions')].find((el) => el.checkVisibility());
 	const row = island && [...island.children].find((child) => child.querySelector(':scope > .compact-action-item [data-testid="button-undo"], :scope > .compact-action-item [aria-label]'));
-	if (!island || !row) return;
+	if (!island || !row) {
+		islandMount.delete(ed.container);
+		return;
+	}
 	// CompactShapeActions reads the island's width from its ref while it renders: the render that mounts the island reads none, and
 	// the width counts only from the next render, which a state change brings (a resize alone does not render it again).
 	// The editor's size and offsets come with the resize that mounts it on the original, in that same render (here the state takes
 	// them a moment later, so they are read from the container); a later resize renders it again.
 	const box = ed.container.getBoundingClientRect();
-	const mount = islandMount.get(island) ?? islandMount.set(island, { state: ed.state, width: box.width, height: box.height }).get(island)!;
+	const known = islandMount.get(ed.container);
+	const mount = known?.island === island ? known : islandMount.set(ed.container, { island, state: ed.state, width: box.width, height: box.height }).get(ed.container)!;
 	const changed = Object.keys(ed.state).some((key) => !RESIZE_KEYS.has(key) && (ed.state as Record<string, unknown>)[key] !== (mount.state as Record<string, unknown>)[key]);
 	const rendered = changed || box.width !== mount.width || box.height !== mount.height;
 	const width = rendered ? island.getBoundingClientRect().width : 0;
