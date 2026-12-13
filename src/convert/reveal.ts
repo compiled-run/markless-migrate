@@ -232,6 +232,16 @@ export async function bodyHash(page: Page): Promise<string> {
 // A cap against a page that never handles the event, not a wait for it: the page's acknowledgement ends it.
 const INPUT_MS = 30_000;
 
+/**
+ * Clicks a control. It has 2 s to be visible, stable and the target of the pointer; the event is then dispatched apart
+ * from that budget, since a busy page acknowledges it only once its main thread has handled it: one 2 s budget for both
+ * refused a press the page took longer than that to handle, on a slow machine and not on a fast one.
+ */
+export async function press(el: ElementHandle<Element>, options: { readonly button?: 'left' | 'right'; readonly position?: { readonly x: number; readonly y: number } } = {}): Promise<void> {
+	await el.click({ ...options, trial: true, timeout: 2000 });
+	await el.click({ ...options, force: true, timeout: INPUT_MS });
+}
+
 /** The control the page holds now in place of one a render replaced: by its id, else by its tag, slot, text and order. */
 async function refind(page: Page, candidate: Candidate): Promise<ElementHandle<Element> | undefined> {
 	const handle = await page.evaluateHandle(
@@ -381,8 +391,6 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 			w.__mmAttrs = [];
 		});
 	};
-	// The control has 2 s to be visible, stable and the target of the pointer; the event is then dispatched apart from that
-	// budget, since a busy page acknowledges it only once its main thread has handled it.
 	const act = async (el: ElementHandle<Element>) => {
 		if (candidate.action === 'hover') {
 			await el.hover({ trial: true, timeout: 2000 });
@@ -391,9 +399,7 @@ export async function reveal(page: Page, candidate: Candidate): Promise<Revealed
 			return;
 		}
 		const button = candidate.action === 'click' ? 'left' : 'right';
-		const at = await reachable(el);
-		await el.click({ button, trial: true, timeout: 2000, ...at });
-		await el.click({ button, force: true, timeout: INPUT_MS, ...at });
+		await press(el, { button, ...(await reachable(el)) });
 	};
 	await ready(el);
 	try {

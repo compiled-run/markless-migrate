@@ -14,6 +14,7 @@ import { VIEWPORTS } from '../src/check/types.ts';
 import { inView, readAfterMove } from '../src/convert/charts.ts';
 import { bodyHash, captureReveals, undo } from '../src/convert/reveal.ts';
 import { atRest, trackSettle } from '../src/convert/settle.ts';
+import { choose } from '../src/convert/inserted.ts';
 
 const pages: Record<string, string> = {
 	// A chart whose data the use changes redraws for 1.2 s, by animation frames, as recharts does.
@@ -123,6 +124,16 @@ requestAnimationFrame(step);
 	// A row of cards that scrolls sideways, scrolled so the chart's surface is cut off 30 px on the left.
 	'/scroller': `<!doctype html><html><body style="margin:0"><div id="row" style="width:400px;overflow-x:auto;overflow-y:hidden"><div style="width:1600px;height:120px;position:relative"><svg class="recharts-surface" width="285" height="100" style="position:absolute;left:600px;top:10px;background:#eee"></svg></div></div>
 <script>document.getElementById('row').scrollLeft = 630;</script></body></html>`,
+	// A control whose page takes 2.5 s of its main thread to handle the press, as a chart given 90 days of data does on a
+	// slow machine.
+	'/busy-press': `<!doctype html><html><body><button id="range">Last 3 months</button>
+<script>
+document.getElementById('range').addEventListener('click', (e) => {
+	const end = performance.now() + 2500;
+	while (performance.now() < end);
+	e.target.setAttribute('aria-pressed', 'true');
+});
+</script></body></html>`,
 	// A chart probe whose tooltip shows 30 ms after the pointer's first move, a timer and a frame later.
 	'/probe': `<!doctype html><html><body><div id="chart"></div>
 <script>
@@ -269,6 +280,22 @@ test('an idle page is at rest after the rest frames alone, however often a recor
 		const frames = (await page.evaluate(() => (window as unknown as { __frames: number }).__frames)) - before;
 		// The choices recorder asks once per option: a wait of 100 ms (6 frames) each was 15 % more time over two routes.
 		assert.ok(frames <= 5, `${frames} frames`);
+	} finally {
+		await context.close();
+	}
+});
+
+test("a control whose page is slow to handle the press is used, not refused at the 2 s budget for finding it", async () => {
+	const context = await browser.newContext();
+	try {
+		const page = await context.newPage();
+		await page.goto(`${origin}/busy-press`);
+		await page.evaluate(() => {
+			(window as unknown as { __mmLoadSig: Map<Element, [string, number]> }).__mmLoadSig = new Map([[document.getElementById('range')!, ['button|Last 3 months', 0]]]);
+		});
+		// /examples/dashboard's "Last 3 months" was refused this way on one of two recordings (record-twice, run 49092863529).
+		await choose(page, { sig: 'button|Last 3 months', nth: 0 });
+		assert.equal(await page.getAttribute('#range', 'aria-pressed'), 'true');
 	} finally {
 		await context.close();
 	}
