@@ -8,8 +8,8 @@ import { followUpGestures, judgeDrawing } from '../src/check/drawing-compare.ts'
 import { observeDrawing } from '../src/check/drawing.ts';
 import { VIEWPORTS } from '../src/check/types.ts';
 
-// A line editor on a canvas: a drag draws a line of many points, which is then selected with handles on its first, middle and last point and a dashed box with corner handles; a handle drags its point, the line drags it whole, Escape lets go, and the scene is stored. `dead` paints the same handles but a press on one does nothing.
-const lines = (dead: boolean) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Lines</title><style>body{margin:0}canvas{display:block}</style></head><body><main><canvas id="c" width="1280" height="720" aria-label="Lines"></canvas></main>
+// A line editor on a canvas (`saveAfterMs`: the scene is stored that long after the gesture, a debounced save; below 0, never): a drag draws a line of many points, which is then selected with handles on its first, middle and last point and a dashed box with corner handles; a handle drags its point, the line drags it whole, Escape lets go, and the scene is stored. `dead` paints the same handles but a press on one does nothing.
+const lines = (dead: boolean, saveAfterMs = 0) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Lines</title><style>body{margin:0}canvas{display:block}</style></head><body><main><canvas id="c" width="1280" height="720" aria-label="Lines"></canvas></main>
 <script>
 const g = c.getContext('2d');
 const scene = JSON.parse(localStorage.getItem('lines') ?? '[]');
@@ -53,7 +53,7 @@ c.onpointermove = (e) => {
 };
 c.onpointerup = () => {
 	if (mode === 'draw') { if (scene[scene.length - 1].length > 1) selected = scene.length - 1; else scene.pop(); }
-	if (mode && moved) localStorage.setItem('lines', JSON.stringify(scene));
+	if (mode && moved) ${saveAfterMs < 0 ? '' : saveAfterMs ? `{ clearTimeout(window.saving); window.saving = setTimeout(() => localStorage.setItem('lines', JSON.stringify(scene)), ${saveAfterMs}); }` : `localStorage.setItem('lines', JSON.stringify(scene));`}
 	mode = null; render();
 };
 addEventListener('keydown', (e) => { if (e.key === 'Escape') { selected = -1; render(); } });
@@ -102,6 +102,17 @@ test('the same line editor on both sides is no difference, with every gesture th
 	const { failures, drawing: verdict } = await drawing(lines(false), lines(false));
 	assert.deepEqual(failures.map((f) => `${f.check}: ${f.actual}`), []);
 	assert.ok(verdict!.followUps!.compared >= 3, JSON.stringify(verdict!.followUps));
+});
+
+test('a port that stores the scene 700 ms after each gesture (a debounced save) stores it as the old page does: the timers the gesture set are waited for', async () => {
+	const { failures, drawing: verdict } = await drawing(lines(false), lines(false, 700));
+	assert.deepEqual(failures.map((f) => `${f.check}: ${f.actual}`), []);
+	assert.ok(verdict!.followUps!.compared >= 3, JSON.stringify(verdict!.followUps));
+});
+
+test('a port that never stores the scene stays red on the gestures the old page stores, after the timers are waited for', async () => {
+	const { failures } = await drawing(lines(false), lines(false, -1));
+	assert.ok(failures.length >= 3 && failures.every((f) => f.actual === 'new: the canvas changes alike, but nothing is stored'), JSON.stringify(failures.map((f) => f.actual)));
 });
 
 test("the gestures come from the drag and the selection's pixels: a handle near a drag end is pressed at its middle, and a drag stays on the canvas", () => {
