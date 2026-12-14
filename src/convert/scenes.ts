@@ -173,6 +173,15 @@ export function trackWork(): void {
 		}).observe(document, { subtree: true, childList: true });
 	if (document.readyState === 'loading') addEventListener('DOMContentLoaded', watch, { once: true });
 	else watch();
+	// Held handlers are let go once a frame has been drawn, in a task of their own, never among a frame's callbacks: there, one
+	// ran before a callback the page asked for a frame earlier (a scroller sizing its spacer two frames after its
+	// ResizeObserver) and that size was filmed at the next tick (unit tests on CI, merge queue run 49190159601). The port is
+	// the hold's own, posted to and listened on past the wraps below, so it is not counted as the page's work.
+	const realPost = MessagePort.prototype.postMessage;
+	const drawn = new MessageChannel();
+	drawn.port1.addEventListener('message', () => flush());
+	drawn.port1.start();
+	const afterFrame = () => raf(() => realPost.call(drawn.port2, null));
 	// A framework scheduler (React's) posts to a MessageChannel for each slice of work: a slice posted and not yet run is under way.
 	let posted = 0;
 	let delivered = 0;
@@ -243,7 +252,7 @@ export function trackWork(): void {
 		// Work that never ends (a socket's fetch left open) holds the handlers 5 s at most.
 		if (holding && !restless && !resting() && clock() - since >= 1000) restless = true;
 		while (queue.length && (!holding || !busy() || clock() - since >= 5000)) queue.shift()!.run();
-		if (queue.length) raf(flush);
+		if (queue.length) afterFrame();
 	};
 	const handle = (id: { current?: unknown }, fn: (...a: unknown[]) => unknown, rest: unknown[]) =>
 		function (this: unknown) {
@@ -256,7 +265,7 @@ export function trackWork(): void {
 			if (!holding || (!queue.length && !busy())) return void run();
 			if (!queue.length) {
 				since = clock();
-				raf(flush);
+				afterFrame();
 			}
 			queue.push({ id: id.current, at, run });
 		};

@@ -272,7 +272,9 @@ document.getElementById('send').addEventListener('click', () => {
 		code.textContent = Array.from({ length: ++n }, () => 'x').join('\\n');
 		if (n < 20) setTimeout(tick, 5);
 	};
-	setTimeout(tick, 5);
+	// The first tick comes once the page has rested, so it runs as it fires and its observer is a frame behind it, as on a
+	// slow machine (the merge queue's unit tests, run 49190159601); the next tick is held.
+	setTimeout(tick, 100);
 });
 </script></main></body></html>`;
 
