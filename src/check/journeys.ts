@@ -944,8 +944,12 @@ export function watchReaction(): void {
 	frame = requestAnimationFrame(sampleFrame);
 	// The document's head is no region a visitor sees: a bundler's preload links for a lazy module, a title or a style element come
 	// and go there, and what a stylesheet changes shows on the elements it styles.
+	// React puts a `javascript:` placeholder into a form's action (a button's formaction) and rewrites its text on a later
+	// render: no address a visitor can reach, so no change of the page.
+	const placeholder = (r: MutationRecord) =>
+		(r.attributeName === 'action' || r.attributeName === 'formaction') && r.target instanceof Element && /^javascript:/i.test(r.oldValue ?? '') && /^javascript:/i.test(r.target.getAttribute(r.attributeName) ?? '');
 	const seen = (all: MutationRecord[]) => {
-		const records = all.filter((r) => !document.head?.contains(r.target));
+		const records = all.filter((r) => !document.head?.contains(r.target) && !placeholder(r));
 		if (!records.length) return;
 		dirty = true;
 		if (timing.first === undefined && timing.input !== undefined && records.some((r) => !(r.target instanceof Element && r.attributeName?.startsWith('data-markless-migrate')))) timing.first = performance.now();
