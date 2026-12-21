@@ -195,6 +195,29 @@ Names from the Markless goal note `notes/T002-server-split.md`, used only here:
 8. In `/settings/profile` "sign out of other sessions" with a second browser signed in: the second one is signed out on its
    next navigation.
 
+### Scenario results (2026-12-21)
+
+Run in Chromium by a script (`.dbg/scenarios.mjs`, not committed: it signs in as kody and edits), against a third
+instance of the port on :47360 with its own copy of the seed (`manual.db` for SQLite, database `epic_manual` for
+Postgres), so the check's two servers are not touched. Same result on both databases:
+
+1. Pass. After the edit the list beside the note shows the new title, no document reload happened (a marker set on
+   `window` survived), and `/users?search=k` lists kody first.
+2. Pass. The header's user menu, `/users/kody` and the search card all read "Kody Koala" after Save.
+3. Pass. The header links `/users/kodyk`; `/users/kody` answers 404.
+4. Pass. The list drops from 13 to 12 links, the toast "Your note has been deleted." shows, the page is the notes index.
+5. Pass. Save, then three note clicks 250 ms apart: the title is saved once, no list shows the old title, no page
+   error; the last click's note is shown.
+6. Pass, and the same order on both databases after two edits: Basic Koala Facts, Onewheel Tricks, Coding Dilemma,
+   Coding Mentorship, Koala Fun Facts, Skiing Adventure, Code Jam Success, Koala Conservation Efforts, Game day, then
+   the two edited notes last (see "Both databases", row 5: this is the original's own order on SQLite).
+7. Pass. Back from a user to `/users?search=a` shows "a" in the box and the same 6 results. The note list's own scroll
+   (scrolled to 120 px, then "Game day" clicked) is not reset by opening a note and is kept on Back, as in the original
+   (the original: 120, 480 after the click scrolls the link into view, 480 after Back; the port: 120, 346, 346; the
+   difference is how far the click scrolls the link into view).
+8. Pass. "Sign out of 1 other sessions", then "Are you sure?": the second browser's next navigation lands on `/` signed
+   out (the original's `getUserId` sends a visitor whose session is gone to `/`).
+
 ## Plan command
 
 Not run in this preparation. `plan` needs the original running (`plan needs --old <origin>`, `src/plan/command.ts:17`) and
