@@ -323,6 +323,12 @@ All commands from the repository root unless a `cd` says otherwise.
    shows its preview, but Submit does not store a new file (image upload is out of scope).
 4. **A click on a link to the page already shown (the logo on `/`) fetches nothing on the port**; the original's
    router reloads that page's data (`GET /_root.data`). Markless keeps the page shown by design.
+5. **Data requests have the framework's own addresses**: the original's router asks for `/<route>.data` (single fetch:
+   `GET /login.data` after the theme switch, `POST /auth/github.data`, `GET /auth/github/callback.data?code&state`);
+   the port posts to the original's own addresses (`POST /resources/theme-switch`, `POST /auth/github`, the same
+   fields and values) and reads a page's data from `GET /api/load/<page>?url&params`. check reports these as
+   `requests:` differences on every control that saves or reloads. Same requests, same bodies, same answers; only the
+   router's address scheme differs.
 
 ## Markless limitations hit
 
@@ -367,6 +373,14 @@ All commands from the repository root unless a `cd` says otherwise.
    `/signup` -> `/login`). A Lighthouse `LanternError: missing metric scores` stack in the same log is Lighthouse's own
    logged error, not fatal. Route iterations therefore run with `--no-nav-timing --no-slow-network --no-psi`, one route
    at a time under a time limit (`~/.mm-pg/epic-stack/route-runner.sh`, see Set-up); the final `--all` runs keep both.
+4. **React's `javascript:` form-action placeholder read as a change of the form**: React writes
+   `action="javascript:throw new Error('React form unexpectedly submitted.')"` into a form and rewrites the text when
+   the form renders again. On `/login` the only lasting change "Remember me" makes in the original, outside the
+   checkbox itself, is that rewrite, so check reported the port's checkbox (which changes only itself, as the
+   original's does) as a dead control: "changes form #3 on the original; nothing changed on the port". Fix on its own
+   branch: `fix/react-form-action-placeholder` (899d5339; the reaction watcher skips an `action`/`formaction` change
+   from one `javascript:` URL to another), with a failing-then-passing test in
+   `test/reaction-form-action-placeholder.test.ts`. The port is not changed for it.
 
 ### Route reader: routes built by `autoRoutes()` (fixed 2026-12-21)
 
