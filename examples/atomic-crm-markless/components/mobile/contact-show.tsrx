@@ -101,7 +101,7 @@ export function MobileContactShow({ contactId, search, name, first, last, avatar
 					<InfinitePagination more={false} />
 				</div>
 				<div data-orientation="horizontal" role="tabpanel" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none mt-4" hidden={tab !== 'tasks'}>
-					<TasksByDueDate saleId={null} contactId={contactId} perPage={1000} empty="" />
+					<TasksByDueDate saleId={null} contactId={contactId} perPage={10} empty="" />
 				</div>
 				<div data-orientation="horizontal" role="tabpanel" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none mt-4" hidden={tab !== 'details'}>
 					<div class="space-y-6">

@@ -374,6 +374,25 @@ the board, the dashboard. The seven Playwright specs create rows and expect to s
 Asked of the planner; the server half (schema, PostgREST-grammar translator, auth) is the same either way.
 **Answer (2026-12-21): A.** The pages are written in Markless by hand; convert's output is the reference.
 
+## Where convert could not write a data-bound page
+
+Input for a later migrator feature (the planner's answer: record, do not build). `convert` writes the document each
+crawled path showed, data included. Measured on `/login` and `/contacts` (the trial convert, 2026-12-20; the other
+rows follow from the same capture model and the plan's 76 listed paths, and were not converted one by one).
+
+| Route | What the page needs | What convert writes | Why it cannot bind |
+| --- | --- | --- | --- |
+| `/contacts` (and `?filter`, sort, page, perPage) | `contacts_summary` rows for the address, 25 a page; tags, companies, sales for the filters | the seed's first 25 rows written into the markup, twice (desktop and phone copies), 277 kB; no row, count or filter follows the data | the rows come from `dataProvider.getList` in the browser (supabase-js `fetch`); convert keeps the DOM it saw, not the read |
+| `/contacts/:id/show`, `/contacts/:id` | one contact, its notes (25), tasks, tags, company; the form's initial values | one static page per crawled id (`/contacts/101/show`, ...), none for an id it did not crawl | a dynamic segment becomes crawled copies, not one page reading its record |
+| `/contacts/create`, `/companies/create` | active sales, companies (autocomplete) | the empty form with the options as they were | autocomplete options are fetched as typed |
+| `/companies`, `/companies/:id/show`, `/companies/:id` | `companies_summary` page; a company, its contacts and deals, its activity | as `/contacts` and `/contacts/:id/show` | as above |
+| `/deals` and its dialogs (`create`, `:id`, `:id/show`) | deals by stage, companies; one deal with contacts and notes | the board as seen, with every card | as above; the board's order also changes by drag |
+| `/` | totals, hot contacts, the chart's deals, activity log, my tasks | the dashboard as seen | each panel is its own browser read |
+| `/sales`, `/sales/:id` | sales page; one sale | as `/contacts` | as above |
+| `/settings`, `/profile` | the configuration row; my sale | the form with the seed's values | as above |
+| header search | `global_search` RPC as typed | nothing (the dialog is closed when captured) | the results exist only after typing |
+| `/login`, `/sign-up`, `/forgot-password`, `/set-password` | no data before submit (`init_state` aside) | a usable static form | (none: these converted) |
+
 ## markless-migrate problems found
 
 Each is fixed on its own branch of this repository from `main` (or stacked where it needs the one before), with a

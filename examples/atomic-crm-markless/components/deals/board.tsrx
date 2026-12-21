@@ -7,6 +7,8 @@ import { navigate } from '@markless/router';
 import { Avatar } from '../avatar.tsrx';
 import { ChevronsUpDownIcon, DownloadIcon, FunnelIcon, PlusIcon, SearchIcon, UploadIcon, XIcon } from '../icons.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
+import { dragDeals, updateDealStage } from '../../lib/deal-drag.ts';
+import { refresh } from '../../lib/refresh.ts';
 import { dealsBoard, DEAL_DEFAULTS } from '../../lib/deals.ts';
 import { debounce } from '../../lib/debounce.ts';
 import { goTo, readParams } from '../../lib/list-params.ts';
@@ -139,7 +141,10 @@ export function DealsBoard({ search }: { search: string }) @{
 						</p>
 					</div>
 				</div>
-				<div class="w-full" hidden={page.board.empty}>
+				<div class="w-full" hidden={page.board.empty} attach={dragDeals} onDealmove={(event: Event) => {
+					const d = (event as CustomEvent<{ deal: number; from: string; to: string; at: number | null }>).detail;
+					void updateDealStage(d.deal, d.from, d.to, d.at).then(() => refresh());
+				}}>
 					<div class="flex gap-4">
 						@for (const column of page.board.columns; key column.stage) {
 							<div class="flex-1 pb-8">

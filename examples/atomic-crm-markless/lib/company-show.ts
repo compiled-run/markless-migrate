@@ -13,10 +13,10 @@ const longDate = (v: string) => new Intl.DateTimeFormat('en', { year: 'numeric',
 const baseUrl = (url: string) => new URL(url.startsWith('http') ? url : `https://${url}`).hostname;
 const money = (n: number) => n.toLocaleString('en-US', { notation: 'compact', style: 'currency', currency: CURRENCY, currencyDisplay: 'narrowSymbol', minimumSignificantDigits: 3 });
 
-export async function companyPage(id: number, meId: number, tab: string, contactSort: { field: string; order: 'ASC' | 'DESC' }) {
+export async function companyPage(id: number, meId: number, tab: string, contactSort: { field: string; order: 'ASC' | 'DESC' }, perPage = 25) {
 	const company = await getOne('companies', id);
 	const [contacts, deals, sale] = await Promise.all([
-		tab === 'contacts' && company.nb_contacts ? getList('contacts_summary', { filter: { company_id: id }, sort: contactSort, pagination: { page: 1, perPage: 25 } }) : Promise.resolve({ data: [] as Row[], total: 0 }),
+		tab === 'contacts' && company.nb_contacts ? getList('contacts_summary', { filter: { company_id: id }, sort: contactSort, pagination: { page: 1, perPage } }) : Promise.resolve({ data: [] as Row[], total: 0 }),
 		tab === 'deals' && company.nb_deals ? getList('deals', { filter: { company_id: id }, sort: { field: 'name', order: 'ASC' }, pagination: { page: 1, perPage: 25 } }) : Promise.resolve({ data: [] as Row[], total: 0 }),
 		company.sales_id != null && company.sales_id !== meId ? getOne('sales', company.sales_id).catch(() => null) : Promise.resolve(null),
 	]);
@@ -42,6 +42,7 @@ export async function companyPage(id: number, meId: number, tab: string, contact
 				first: String(c.first_name ?? '').charAt(0).toUpperCase(),
 				last: String(c.last_name ?? '').charAt(0).toUpperCase(),
 				avatar: (c.avatar?.src as string | undefined) ?? null,
+				title: c.title ?? '',
 				subtitle: `${c.title ?? ''}${c.nb_tasks ? ` - ${t('crm.common.task_count', { smart_count: c.nb_tasks })}` : ''}`,
 				tags: [...(c.tags ?? [])].sort((a: number, b: number) => a - b).flatMap((tid: number) => {
 					const tag = tagById.get(tid);
