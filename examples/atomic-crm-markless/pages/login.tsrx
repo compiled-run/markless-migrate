@@ -49,7 +49,7 @@ export default function Login() @{
 						<form class="space-y-8" onSubmit={submit}>
 							<div data-slot="form-item" class="grid gap-2" role="group">
 								<label data-slot="form-label" class={formLabel()} data-error={emailError ? 'true' : 'false'} for="_r_0_">
-									<span>Email<span aria-hidden="true"> *</span></span>
+									<span>Email<span aria-hidden="true">{'\u2009*'}</span></span>
 								</label>
 								<input id="_r_0_" data-slot="form-control" aria-describedby="_r_0_-description" aria-invalid={emailError ? 'true' : 'false'} class={input()} type="email" value="" name="email" />
 								@if (emailError) {
@@ -58,7 +58,7 @@ export default function Login() @{
 							</div>
 							<div data-slot="form-item" class="grid gap-2" role="group">
 								<label data-slot="form-label" class={formLabel()} data-error={passwordError ? 'true' : 'false'} for="_r_2_">
-									<span>Password<span aria-hidden="true"> *</span></span>
+									<span>Password<span aria-hidden="true">{'\u2009*'}</span></span>
 								</label>
 								<input id="_r_2_" data-slot="form-control" aria-describedby="_r_2_-description" aria-invalid={passwordError ? 'true' : 'false'} class={input()} type="password" value="" name="password" />
 								@if (passwordError) {

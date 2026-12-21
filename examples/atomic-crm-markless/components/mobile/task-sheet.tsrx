@@ -52,13 +52,13 @@ function TaskSheetDrawer({ meId, contactId, title, due }: { meId: number; contac
 						<div class="flex-1 overflow-y-auto flex flex-col gap-3 p-4 pb-4!">
 							<div class="flex flex-col gap-4">
 								<div data-slot="form-item" class="grid gap-2 m-0" role="group">
-									<label data-slot="form-label" class={formLabel()} data-error={error ? 'true' : 'false'} for="task-sheet-text"><span>Description<span aria-hidden="true">{' *'}</span></span></label>
+									<label data-slot="form-label" class={formLabel()} data-error={error ? 'true' : 'false'} for="task-sheet-text"><span>Description<span aria-hidden="true">{'\u2009*'}</span></span></label>
 									<textarea id="task-sheet-text" data-slot="form-control" class={textarea()} data-autofocus="true" name="text" aria-invalid={error ? 'true' : 'false'}></textarea>
 									<p class="text-sm text-destructive" hidden={!error}>Required</p>
 								</div>
 								<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 									<div data-slot="form-item" class="grid gap-2" role="group">
-										<label data-slot="form-label" class={formLabel()} data-error="false" for="task-sheet-due"><span>Due date<span aria-hidden="true">{' *'}</span></span></label>
+										<label data-slot="form-label" class={formLabel()} data-error="false" for="task-sheet-due"><span>Due date<span aria-hidden="true">{'\u2009*'}</span></span></label>
 										<input id="task-sheet-due" data-slot="form-control" aria-invalid="false" class={input(DATE)} type="datetime-local" value={due} name="due_date" />
 									</div>
 									<SelectField id="task-sheet-type" name="type" text="Type" required={true} options={TASK_TYPES} initial="none" cls="grid gap-2 w-full min-w-20" clearable={true} />

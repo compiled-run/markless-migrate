@@ -5,10 +5,11 @@ import { computed, state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { ActivityLog } from '../activity-log.tsrx';
 import { Avatar } from '../avatar.tsrx';
-import { ArrowUpDownIcon, ChevronDownIcon, GlobeIcon, LinkedinIcon, PencilIcon, PhoneIcon, UserPlusIcon } from '../icons.tsrx';
+import { CompanyAside } from './company-aside.tsrx';
+import { ArrowUpDownIcon, ChevronDownIcon, UserPlusIcon } from '../icons.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { companyPage } from '../../lib/company-show.ts';
-import { badge, button, card, cardContent, menu, separator } from '../../lib/ui.ts';
+import { badge, button, card, cardContent, menu } from '../../lib/ui.ts';
 
 const TAB = "relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-disabled:pointer-events-none aria-disabled:opacity-50 dark:text-muted-foreground dark:hover:text-foreground group-data-[variant=default]/tabs-list:data-active:shadow-sm group-data-[variant=line]/tabs-list:data-active:shadow-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-active:bg-transparent dark:group-data-[variant=line]/tabs-list:data-active:border-transparent dark:group-data-[variant=line]/tabs-list:data-active:bg-transparent data-active:bg-background data-active:text-foreground dark:data-active:border-input dark:data-active:bg-input/30 dark:data-active:text-foreground after:absolute after:bg-foreground after:opacity-0 after:transition-opacity group-data-horizontal/tabs:after:inset-x-0 group-data-horizontal/tabs:after:bottom-[-5px] group-data-horizontal/tabs:after:h-0.5 group-data-vertical/tabs:after:inset-y-0 group-data-vertical/tabs:after:-right-1 group-data-vertical/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-active:after:opacity-100";
 const TABS_LIST = 'group/tabs-list items-center justify-center rounded-lg p-[3px] text-muted-foreground group-data-horizontal/tabs:h-9 group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col data-[variant=line]:rounded-none bg-muted grid w-full grid-cols-3';
@@ -140,67 +141,7 @@ export function CompanyShowView({ companyId, tab, search, meId }: { companyId: s
 					</div>
 				</div>
 			</div>
-			<div class="hidden sm:block w-92 min-w-92 space-y-4">
-				<div class="flex flex-row space-x-1">
-					<a class={button('outline')} aria-label="Edit company" href={`/companies/${id}`}>
-						<PencilIcon />
-						Edit company
-					</a>
-				</div>
-				<div class="mb-6 text-sm" hidden={!page.view.hasInfo}>
-					<h3 class="font-medium pb-1">Contact details</h3>
-					<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
-					<div class="pt-2 flex flex-col gap-1">
-						<div class="flex flex-row items-center gap-1 min-h-[24px]" hidden={!page.view.hasWebsite}>
-							<GlobeIcon cls="w-4 h-4" />
-							<a class="underline hover:no-underline" href={page.view.websiteHref} target="_blank" rel="noopener">{page.view.website}</a>
-						</div>
-						<div class="flex flex-row items-center gap-1 min-h-[24px]" hidden={!page.view.linkedin}>
-							<LinkedinIcon cls="w-4 h-4" />
-							<a class="underline hover:no-underline" href={page.view.linkedin} target="_blank" rel="noopener noreferrer" title={page.view.linkedin}>LinkedIn</a>
-						</div>
-						<div class="flex flex-row items-center gap-1 min-h-[24px]" hidden={!page.view.phone}>
-							<PhoneIcon cls="w-4 h-4" />
-							<span>{page.view.phone}</span>
-						</div>
-					</div>
-				</div>
-				<div class="mb-6 text-sm" hidden={!page.view.hasAddress}>
-					<h3 class="font-medium pb-1">Address</h3>
-					<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
-					<div class="pt-2 flex flex-col">
-						<span>{page.view.address}</span>
-						<span>{page.view.city}</span>
-						<span>{page.view.zipcode}</span>
-						<span>{page.view.stateAbbr}</span>
-						<span>{page.view.country}</span>
-					</div>
-				</div>
-				<div class="mb-6 text-sm">
-					<h3 class="font-medium pb-1">Context</h3>
-					<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
-					<div class="pt-2 flex flex-col gap-1">
-						<span hidden={!page.view.sector}>Sector: {page.view.sector}</span>
-						<span hidden={!page.view.hasSize}>Size:{' '}<span>{page.view.size}</span></span>
-						<span hidden={!page.view.revenue}>Revenue:{' '}<span>{page.view.revenue}</span></span>
-						<span hidden={!page.view.taxIdentifier}>Tax Identifier: <span>{page.view.taxIdentifier}</span></span>
-					</div>
-				</div>
-				<div class="mb-6 text-sm">
-					<h3 class="font-medium pb-1">Additional information</h3>
-					<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
-					<div class="pt-2 flex flex-col gap-1">
-						<p class="text-sm  mb-1" hidden={!page.view.description}>{page.view.description}</p>
-						<div class="flex flex-col" hidden={!page.view.hasLinks}>
-							@for (const l of page.view.links; key l.key) {
-								<a class="text-sm underline hover:no-underline mb-1" href={l.href} target="_blank" rel="noopener noreferrer" title={l.title}>{l.text}</a>
-							}
-						</div>
-						<div class="inline-flex text-sm text-muted-foreground mb-1" hidden={!page.view.followedBy}>{page.view.followedBy}</div>
-						<p class="text-sm text-muted-foreground mb-1" hidden={!page.view.addedOn}>{page.view.addedOn}</p>
-					</div>
-				</div>
-			</div>
+			<CompanyAside link="edit" view={page.view} />
 			<div data-base-ui-portal="" hidden={!sortOpen}>
 				<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (sortOpen = false)}></div>
 				<div role="presentation" class="isolate z-50 outline-none" id="company-contacts-sort-pos">

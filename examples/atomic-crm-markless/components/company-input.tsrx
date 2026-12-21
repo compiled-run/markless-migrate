@@ -49,7 +49,7 @@ export function CompanyInput({ id, name, text, initialId, initialName, required 
 		value = d ? d.id : null;
 		label = d ? d.name : '';
 	}}>
-		<label data-slot="form-label" class={formLabel()} data-error="false" for={`${id}-trigger`}><span>{text}<span aria-hidden="true" hidden={!required}>{' *'}</span></span></label>
+		<label data-slot="form-label" class={formLabel()} data-error="false" for={`${id}-trigger`}><span>{text}<span aria-hidden="true" hidden={!required}>{'\u2009*'}</span></span></label>
 		<div class="relative">
 			<button type="button" tabindex="0" data-slot="form-control" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} data-base-ui-click-trigger="" aria-haspopup="dialog" aria-invalid="false" class={button('outline', 'default', TRIGGER)} onClick={() => {
 				open = !open;

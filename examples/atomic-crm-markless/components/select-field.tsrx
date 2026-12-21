@@ -9,7 +9,8 @@ import type { Labeled } from '../lib/config.ts';
 
 const TRIGGER = "flex items-center justify-between gap-1.5 rounded-md border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 w-full transition-all hover:bg-accent";
 const ITEM = "relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground hover:bg-accent [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
-const label = (options: readonly Labeled[], value: string) => options.find((o) => o.value === value)?.label ?? '';
+// An empty select shows an em space, as the kit's SelectInput (its placeholder)
+const label = (options: readonly Labeled[], value: string) => options.find((o) => o.value === value)?.label ?? '\u2003';
 const dot = (options: readonly Labeled[], value: string) => {
 	const color = (options.find((o) => o.value === value) as { color?: string } | undefined)?.color;
 	return color ? `background-color: ${hexToRgb(color)};` : '';
@@ -27,14 +28,14 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 
 	<div data-slot="form-item" class={cls ?? 'grid gap-2 w-full min-w-20'} role="group" data-select-field={id} onSelectset={(event: Event) => (value = String((event as CustomEvent<string>).detail ?? ''))}>
 		<label hidden={!text} data-slot="form-label" class={formLabel()} data-error="false" id={`${id}-label`} for={`${id}-trigger`}>
-			<span>{text}<span aria-hidden="true" hidden={!required}>{' *'}</span></span>
+			<span>{text}<span aria-hidden="true" hidden={!required}>{'\u2009*'}</span></span>
 		</label>
 		<div class="relative">
 			<button type="button" tabindex="0" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} aria-haspopup="listbox" aria-labelledby={`${id}-label`} data-slot="select-trigger" data-size="default" class={TRIGGER} onClick={() => {
 				open = !open;
 				if (open) placePopup(`${id}-trigger`, `${id}-pos`, 'bottom', 'start');
 			}}>
-				<span data-slot="select-value" class="flex flex-1 text-left pr-6">
+				<span data-slot="select-value" data-placeholder={value ? undefined : ''} class={value ? 'flex flex-1 text-left pr-6' : 'flex flex-1 text-left'}>
 					<span hidden={!dot(options, value)}>
 						<div class="group relative inline-block mr-2">
 							<span class="inline-block w-2.5 h-2.5 rounded-full" style={dot(options, value)}></span>

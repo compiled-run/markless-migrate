@@ -60,7 +60,7 @@ export function DealCreate({ meId, sales }: { meId: number; sales: { value: stri
 				<div class="flex flex-col gap-10 p-1">
 					<div class="flex flex-col gap-4 flex-1">
 						<div data-slot="form-item" class="grid gap-2" role="group">
-							<label data-slot="form-label" class={formLabel()} data-error={errors.includes('name') ? 'true' : 'false'} for="deal-name"><span>Name<span aria-hidden="true">{' *'}</span></span></label>
+							<label data-slot="form-label" class={formLabel()} data-error={errors.includes('name') ? 'true' : 'false'} for="deal-name"><span>Name<span aria-hidden="true">{'\u2009*'}</span></span></label>
 							<input id="deal-name" data-slot="form-control" aria-invalid={errors.includes('name') ? 'true' : 'false'} class={input()} name="name" />
 							<p class="text-sm text-destructive" hidden={!errors.includes('name')}>Required</p>
 						</div>
@@ -81,7 +81,7 @@ export function DealCreate({ meId, sales }: { meId: number; sales: { value: stri
 							<h6 class="text-lg font-semibold">Misc</h6>
 							<ChoicesInput id="deal-categories" name="categories" text="Categories" choices={DEAL_CATEGORIES} initial={[]} />
 							<div data-slot="form-item" class="grid gap-2" role="group">
-								<label data-slot="form-label" class={formLabel()} data-error={errors.includes('amount') ? 'true' : 'false'} for="deal-amount"><span>Budget<span aria-hidden="true">{' *'}</span></span></label>
+								<label data-slot="form-label" class={formLabel()} data-error={errors.includes('amount') ? 'true' : 'false'} for="deal-amount"><span>Budget<span aria-hidden="true">{'\u2009*'}</span></span></label>
 								<input id="deal-amount" data-slot="form-control" aria-invalid={errors.includes('amount') ? 'true' : 'false'} class={input()} type="number" step="any" name="amount" value="0" />
 							</div>
 							<div data-slot="form-item" class="grid gap-2" role="group">

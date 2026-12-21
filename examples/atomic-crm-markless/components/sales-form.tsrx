@@ -32,15 +32,15 @@ export function SalesForm({ title, sale, self }: { title: string; sale: Row; sel
 				<form class="flex flex-col gap-4 w-full max-w-lg" onSubmit={submit}>
 					<div class="space-y-4 w-full">
 						<div data-slot="form-item" class="grid gap-2" role="group">
-							<label data-slot="form-label" class={formLabel()} data-error={errors.includes('first_name') ? 'true' : 'false'} for="sale-first_name"><span>First name<span aria-hidden="true">{' *'}</span></span></label>
+							<label data-slot="form-label" class={formLabel()} data-error={errors.includes('first_name') ? 'true' : 'false'} for="sale-first_name"><span>First name<span aria-hidden="true">{'\u2009*'}</span></span></label>
 							<input id="sale-first_name" data-slot="form-control" aria-invalid={errors.includes('first_name') ? 'true' : 'false'} class={input()} value={sale.first_name ?? ''} name="first_name" />
 						</div>
 						<div data-slot="form-item" class="grid gap-2" role="group">
-							<label data-slot="form-label" class={formLabel()} data-error={errors.includes('last_name') ? 'true' : 'false'} for="sale-last_name"><span>Last name<span aria-hidden="true">{' *'}</span></span></label>
+							<label data-slot="form-label" class={formLabel()} data-error={errors.includes('last_name') ? 'true' : 'false'} for="sale-last_name"><span>Last name<span aria-hidden="true">{'\u2009*'}</span></span></label>
 							<input id="sale-last_name" data-slot="form-control" aria-invalid={errors.includes('last_name') ? 'true' : 'false'} class={input()} value={sale.last_name ?? ''} name="last_name" />
 						</div>
 						<div data-slot="form-item" class="grid gap-2" role="group">
-							<label data-slot="form-label" class={formLabel()} data-error={errors.includes('email') ? 'true' : 'false'} for="sale-email"><span>Email<span aria-hidden="true">{' *'}</span></span></label>
+							<label data-slot="form-label" class={formLabel()} data-error={errors.includes('email') ? 'true' : 'false'} for="sale-email"><span>Email<span aria-hidden="true">{'\u2009*'}</span></span></label>
 							<input id="sale-email" data-slot="form-control" aria-invalid={errors.includes('email') ? 'true' : 'false'} class={input()} value={sale.email ?? ''} name="email" />
 						</div>
 						<div data-slot="form-item" class="grid gap-2" role="group">

@@ -26,6 +26,7 @@ export async function companyPage(id: number, meId: number, tab: string, contact
 	const nbDeals = Number(company.nb_deals ?? 0);
 	const website = company.website ? String(company.website) : '';
 	return {
+		id: company.id as number,
 		name: company.name ?? '',
 		logo: (company.logo?.src as string | undefined) ?? null,
 		initial: String(company.name ?? '').charAt(0),

@@ -64,7 +64,7 @@ export function AddTask({ meId }: { meId: number }) @{
 					<div class="flex flex-col gap-4">
 						<div data-slot="form-item" class="grid gap-2 m-0" role="group">
 							<label data-slot="form-label" class={formLabel()} data-error={error ? 'true' : 'false'} for="add-task-text">
-								<span>Description<span aria-hidden="true">{' *'}</span></span>
+								<span>Description<span aria-hidden="true">{'\u2009*'}</span></span>
 							</label>
 							<textarea id="add-task-text" data-slot="form-control" class={textarea()} data-autofocus="true" name="text" aria-invalid={error ? 'true' : 'false'}></textarea>
 							<p class="text-sm text-destructive" hidden={!error}>{error}</p>
@@ -72,7 +72,7 @@ export function AddTask({ meId }: { meId: number }) @{
 						<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 							<div data-slot="form-item" class="grid gap-2" role="group">
 								<label data-slot="form-label" class={formLabel()} data-error="false" for="add-task-due">
-									<span>Due date<span aria-hidden="true">{' *'}</span></span>
+									<span>Due date<span aria-hidden="true">{'\u2009*'}</span></span>
 								</label>
 								<input id="add-task-due" data-slot="form-control" aria-invalid="false" class={input(DATE)} type="datetime-local" value={due} name="due_date" />
 							</div>
