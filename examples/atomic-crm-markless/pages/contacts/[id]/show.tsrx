@@ -10,6 +10,7 @@ import { ContactAside } from '../../../components/contacts/contact-aside.tsrx';
 import { Layout } from '../../../components/layout.tsrx';
 import { MobileContactShow } from '../../../components/mobile/contact-show.tsrx';
 import { MobileLayout } from '../../../components/mobile/layout.tsrx';
+import { NoteItem } from '../../../components/note-item.tsrx';
 import { SelectField } from '../../../components/select-field.tsrx';
 import { TasksByDueDate } from '../../../components/tasks-by-due-date.tsrx';
 import { contactPage } from '../../../lib/contact-show.ts';
@@ -19,7 +20,7 @@ import { field, fromLocalInput, toLocalInput } from '../../../lib/forms.ts';
 import { notify } from '../../../lib/notify.ts';
 import { refresh } from '../../../lib/refresh.ts';
 import { placePopup } from '../../../lib/behaviors.ts';
-import { DATE, MARKDOWN, NOTE_TEXTAREA, SEP } from '../../../lib/notes-ui.ts';
+import { DATE, NOTE_TEXTAREA, SEP } from '../../../lib/notes-ui.ts';
 import { button, card, cardContent, menu, textarea, input } from '../../../lib/ui.ts';
 
 
@@ -32,7 +33,6 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 	let options = state(false);
 	let noteDate = state(toLocalInput(new Date()));
 	let saving = state(false);
-	let expanded = state<number[]>([]);
 	let tagMenu = state(false);
 	const contactId = Number(params.id);
 
@@ -117,7 +117,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 												</div>
 												<div class="flex justify-end items-center gap-2">
 													<button type="button" tabindex="0" data-slot="button" class={button('link', 'sm', 'text-sm text-muted-foreground cursor-pointer px-0')} onClick={() => (options = !options)}>Show options</button>
-													<span class="text-sm text-muted-foreground">(attach files, or change details)</span>
+													<span class="text-sm text-muted-foreground">(change details)</span>
 												</div>
 												<div class={options ? 'space-y-3 mt-3 overflow-hidden origin-top transition-transform ease-in-out duration-300 scale-y-100 max-h-[1000px]' : 'space-y-3 mt-3 overflow-hidden origin-top transition-transform ease-in-out duration-300 scale-y-0 max-h-0 h-0'}>
 													<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -126,14 +126,6 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 															<label data-slot="form-label" class="flex items-center gap-2 text-sm leading-none font-medium text-muted-foreground select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-data-disabled:cursor-not-allowed peer-data-disabled:opacity-50 data-[error=true]:text-destructive" data-error="false" for="note-date"><span>Date</span></label>
 															<input id="note-date" data-slot="form-control" aria-invalid="false" class={input(DATE)} type="datetime-local" value={noteDate} name="date" />
 														</div>
-													</div>
-													<div data-slot="form-item" class="grid gap-2 w-full" role="group">
-														<label data-slot="form-label" class="flex items-center gap-2 text-sm leading-none font-medium text-muted-foreground select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-data-disabled:cursor-not-allowed peer-data-disabled:opacity-50 data-[error=true]:text-destructive cursor-pointer" data-error="false" for="note-attachments"><span>Attachments</span></label>
-														<div role="presentation" tabindex="0" class="border-2 border-dashed border-muted rounded-lg p-6 text-center transition-colors hover:border-sidebar-ring focus:outline-none bg-muted text-muted-foreground cursor-pointer">
-															<input id="note-attachments" multiple="" tabindex="-1" type="file" name="attachments" style="border: 0px; clip: rect(0px, 0px, 0px, 0px); clip-path: inset(50%); height: 1px; margin: 0px -1px -1px 0px; overflow: hidden; padding: 0px; position: absolute; width: 1px; white-space: nowrap;" />
-															<p class="text-sm">Drop some files to upload, or click to select one.</p>
-														</div>
-														<div class="previews flex flex-col gap-1"></div>
 													</div>
 												</div>
 											</div>
@@ -145,47 +137,11 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 											</div>
 										</div>
 									</form>
-									<div class="mt-4 space-y-4">
+									<div class="mt-4 space-y-4" onNotedelete={(event: Event) => deleteNote((event as CustomEvent<number>).detail)}>
 										@for (const note of page.view.notes; key note.id) {
 											<div class="space-y-4">
 												<div hidden={note.first} data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>
-												<div class="mb-4">
-													<div class="flex items-center space-x-4 w-full">
-														<span hidden={!page.view.hasCompany}>
-															<a href={`/companies/${page.view.companyId}/show`}>
-																<Avatar src={page.view.companyLogo} first={page.view.companyInitial} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
-															</a>
-														</span>
-														<div class="inline-flex h-full items-center text-sm text-muted-foreground">
-															{note.who}{' '}
-															<div class="group relative inline-block mr-2 ml-2" hidden={!note.hasStatus}>
-																<span class="inline-block w-2.5 h-2.5 rounded-full" style={note.statusColor}></span>
-																<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{note.statusLabel}</div>
-															</div>
-														</div>
-														<span class="invisible">
-															<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Edit note" data-base-ui-tooltip-trigger="" class={button('ghost', 'icon-sm', 'p-1 h-auto cursor-pointer')}>
-																<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-square-pen w-4 h-4" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" /></svg>
-															</button>
-															<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Delete note" data-base-ui-tooltip-trigger="" class={button('ghost', 'icon-sm', 'p-1 h-auto cursor-pointer')} onClick={() => deleteNote(note.id)}>
-																<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-trash2 lucide-trash-2 w-4 h-4" aria-hidden="true"><path d="M10 11v6" /><path d="M14 11v6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>
-															</button>
-														</span>
-														<div class="flex-1"></div>
-														<span class="text-sm text-muted-foreground">{note.date}</span>
-													</div>
-													<div class="pt-2 text-sm max-w-150">
-														<div class="overflow-hidden max-h-[70vh]" hidden={!note.first}>
-															<div class={MARKDOWN}>
-																@for (const p of note.paragraphs; key p.key) {
-																	<p>{p.text}</p>
-																}
-															</div>
-														</div>
-														<p class={expanded.includes(note.id) ? '' : 'line-clamp-2'} hidden={note.first}>{note.compact}</p>
-														<button hidden={note.first || note.compact.length < 180} class="text-primary text-sm mt-1 underline hover:no-underline cursor-pointer" onClick={() => (expanded = expanded.includes(note.id) ? expanded.filter((n) => n !== note.id) : [...expanded, note.id])}>{expanded.includes(note.id) ? 'Show less' : 'Read more'}</button>
-													</div>
-												</div>
+												<NoteItem note={note} resource="contact_notes" hasCompany={page.view.hasCompany} companyId={page.view.companyId} companyLogo={page.view.companyLogo} companyInitial={page.view.companyInitial} />
 											</div>
 										}
 									</div>

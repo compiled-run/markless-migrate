@@ -6,6 +6,7 @@ import { ArrowDownAZIcon, ArrowUpZAIcon, DownloadIcon, PlusIcon, SearchIcon } fr
 import { Layout } from '../../components/layout.tsrx';
 import { Pagination } from '../../components/pagination.tsrx';
 import { getList, identity } from '../../lib/data.ts';
+import { exportList } from '../../lib/export.ts';
 import { goTo, pageInfo, readParams } from '../../lib/list-params.ts';
 import { badge, button, input, table } from '../../lib/ui.ts';
 
@@ -42,7 +43,7 @@ export default function Sales({ url }: PageProps) @{
 			<div class="flex justify-between items-start flex-wrap gap-2 my-2">
 				<h2 class="text-2xl font-bold tracking-tight mb-2">Users</h2>
 				<div class="flex flex-auto justify-end items-end gap-2 whitespace-nowrap">
-					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')}>
+					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} onClick={() => void exportList('sales', current())}>
 						<DownloadIcon />
 						Export
 					</button>

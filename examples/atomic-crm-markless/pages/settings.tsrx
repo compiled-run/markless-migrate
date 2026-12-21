@@ -5,6 +5,7 @@
 import { computed, state } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
 import { PencilIcon, RotateCcwIcon, SaveIcon, TrashIcon, XIcon } from '../components/icons.tsrx';
+import { ImageEditor } from '../components/image-editor.tsrx';
 import { Layout } from '../components/layout.tsrx';
 import { MobileLayout } from '../components/mobile/layout.tsrx';
 import { MobileSettings } from '../components/mobile/settings.tsrx';
@@ -15,6 +16,7 @@ import { PipelineToggle } from '../components/settings/pipeline-toggle.tsrx';
 import { getList, identity, isMobile, remove, update, updateConfiguration } from '../lib/data.ts';
 import { field } from '../lib/forms.ts';
 import { notify } from '../lib/notify.ts';
+import { pictureFromForm } from '../lib/picture.ts';
 import { refresh } from '../lib/refresh.ts';
 import { inUseError, readItems } from '../lib/settings-form.ts';
 import { settingsView } from '../lib/settings-view.ts';
@@ -33,8 +35,6 @@ const NAV_BUTTON = 'block w-full text-left px-3 py-1 text-sm rounded-md hover:te
 const H2 = 'text-xl font-semibold text-muted-foreground';
 const H3 = 'text-lg font-medium text-muted-foreground';
 const TRIGGER = 'w-full justify-between h-auto py-1.75 font-normal';
-const LIGHT_BG = 'background-color: rgb(245, 245, 245);';
-const DARK_BG = 'background-color: rgb(26, 26, 26);';
 
 export default function Settings({ url }: PageProps) @{
 	const page = computed(async () => {
@@ -56,10 +56,11 @@ export default function Settings({ url }: PageProps) @{
 		if (error) return;
 		saving = true;
 		try {
+			const [lightLogo, darkLogo] = await Promise.all([pictureFromForm(form, 'lightModeLogo'), pictureFromForm(form, 'darkModeLogo')]);
 			await updateConfiguration({
 				title: field(form, 'title'),
-				lightModeLogo: page.view.config.lightModeLogo,
-				darkModeLogo: page.view.config.darkModeLogo,
+				lightModeLogo: lightLogo === undefined ? page.view.config.lightModeLogo : (lightLogo?.src ?? ''),
+				darkModeLogo: darkLogo === undefined ? page.view.config.darkModeLogo : (darkLogo?.src ?? ''),
 				currency: field(form, 'currency'),
 				companySectors: readItems(form, 'companySectors'),
 				dealCategories,
@@ -119,17 +120,11 @@ export default function Settings({ url }: PageProps) @{
 								<div class="flex gap-8">
 									<div class="flex flex-col items-center gap-1">
 										<p class="text-sm text-muted-foreground">Light Mode Logo</p>
-										<button type="button" aria-label="Change" class="flex flex-col items-center gap-1 cursor-pointer rounded outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-											<div class="rounded p-4" style={LIGHT_BG}><img class="object-cover" alt="" src={page.view.config.lightModeLogo} width="100" height="100" /></div>
-											<span class="text-xs underline hover:no-underline text-center">Change</span>
-										</button>
+										<ImageEditor id="settings-lightModeLogo" name="lightModeLogo" src={page.view.config.lightModeLogo} round={false} first="" second="" size="width: 100px; height: 100px;" link="bottom" linkCls="text-xs underline hover:no-underline text-center" background="#f5f5f5" />
 									</div>
 									<div class="flex flex-col items-center gap-1">
 										<p class="text-sm text-muted-foreground">Dark Mode Logo</p>
-										<button type="button" aria-label="Change" class="flex flex-col items-center gap-1 cursor-pointer rounded outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-											<div class="rounded p-4" style={DARK_BG}><img class="object-cover" alt="" src={page.view.config.darkModeLogo} width="100" height="100" /></div>
-											<span class="text-xs underline hover:no-underline text-center">Change</span>
-										</button>
+										<ImageEditor id="settings-darkModeLogo" name="darkModeLogo" src={page.view.config.darkModeLogo} round={false} first="" second="" size="width: 100px; height: 100px;" link="bottom" linkCls="text-xs underline hover:no-underline text-center" background="#1a1a1a" />
 									</div>
 								</div>
 							</div>

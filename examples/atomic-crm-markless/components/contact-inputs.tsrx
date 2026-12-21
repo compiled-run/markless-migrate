@@ -2,7 +2,7 @@
 // each, added and removed in place), LinkedIn, background, newsletter, account manager. Used by the contact card form
 // (components/contact-form.tsrx) and the contact sheet (components/contact-sheet.tsrx).
 import { state } from '@markless/core';
-import { Avatar } from './avatar.tsrx';
+import { ImageEditor } from './image-editor.tsrx';
 import { CompanyInput } from './company-input.tsrx';
 import { CirclePlusIcon, CircleXIcon } from './icons.tsrx';
 import { SelectField } from './select-field.tsrx';
@@ -52,12 +52,7 @@ export function ContactInputs({ contact, sales, companyName, meId, formId }: { c
 
 	<div class="flex flex-col gap-2 p-1 relative md:static" data-contact-inputs={formId} onContactcheck={(event: Event) => (errors = (event as CustomEvent<string[]>).detail)}>
 		<div class="absolute top-0 right-1 md:static md:w-fit">
-			<button type="button" aria-label="Change" class="flex flex-col items-center gap-1 cursor-pointer">
-				<div class="rounded p-0" style="background-color: transparent;">
-					<Avatar src={contact.avatar?.src ?? null} first={(contact.first_name ?? '').charAt(0).toUpperCase()} second={(contact.last_name ?? '').charAt(0).toUpperCase()} cls="" />
-				</div>
-				<span class="text-xs underline hover:no-underline text-muted-foreground">Change</span>
-			</button>
+			<ImageEditor id={`${formId}-avatar`} name="avatar" src={contact.avatar?.src ?? ''} round={true} first={(contact.first_name ?? '').charAt(0).toUpperCase()} second={(contact.last_name ?? '').charAt(0).toUpperCase()} size="width: 40px; height: 40px;" link="bottom" linkCls="text-xs underline hover:no-underline text-center" background="" />
 		</div>
 		<div class="flex gap-10 md:gap-6 flex-col md:flex-row">
 			<div class="flex flex-col gap-10 flex-1">

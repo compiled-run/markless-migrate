@@ -4,11 +4,11 @@ import { state } from '@markless/core';
 import { loadImage } from '../lib/behaviors.ts';
 import { avatar, avatarFallback, avatarImage } from '../lib/ui.ts';
 
-export function Avatar({ src, first, second, cls, fallbackCls, title }: { src?: string | null; first?: string; second?: string; cls?: string; fallbackCls?: string; title?: string }) @{
+export function Avatar({ src, first, second, cls, fallbackCls, title, size }: { src?: string | null; first?: string; second?: string; cls?: string; fallbackCls?: string; title?: string; size?: string }) @{
 	let loaded = state(false);
 	const text = `${first ?? ''}${second ?? ''}`;
 
-	<span data-slot="avatar" data-size="default" class={avatar(cls)} title={title} data-src={src ?? undefined} attach={loadImage} onAvatarload={() => (loaded = true)}>
+	<span data-slot="avatar" data-size="default" class={avatar(cls)} title={title} style={size} data-src={src ?? undefined} attach={loadImage} onAvatarload={() => (loaded = true)}>
 		@if (loaded) {
 			<img alt="" data-slot="avatar-image" role="presentation" class={avatarImage()} src={src ?? ''} />
 		} @else {

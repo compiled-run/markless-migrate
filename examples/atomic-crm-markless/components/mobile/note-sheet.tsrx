@@ -4,7 +4,7 @@
 // closes the drawer and opens the note (/contacts/:id/notes/:noteId).
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
-import { PaperclipIcon, SaveIcon, XIcon } from '../icons.tsrx';
+import { SaveIcon, XIcon } from '../icons.tsrx';
 import { create, getOne, update } from '../../lib/data.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
 import { field } from '../../lib/forms.ts';
@@ -54,13 +54,6 @@ function NoteSheetDrawer({ meId, contactId, title }: { meId: number; contactId: 
 								<div class="flex-1 flex flex-col">
 									<textarea name="text" data-autofocus="true" placeholder="Add a note" class="flex-1 min-h-0 resize-none bg-background p-4 outline-none text-base"></textarea>
 									<p class="px-4 text-sm text-destructive" hidden={!error}>Required</p>
-								</div>
-								<div class="px-4">
-									<button type="button" class="flex items-center gap-2 py-3 text-sm text-muted-foreground">
-										<PaperclipIcon cls="size-4" />
-										Attach document
-									</button>
-									<input multiple="" class="hidden" type="file" />
 								</div>
 							</div>
 						</div>

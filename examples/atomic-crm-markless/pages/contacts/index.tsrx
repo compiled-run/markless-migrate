@@ -6,13 +6,14 @@ import type { PageProps } from '@markless/router';
 import { Avatar } from '../../components/avatar.tsrx';
 import { ContactFilters } from '../../components/contact-filters.tsrx';
 import { RowCheckbox } from '../../components/row-checkbox.tsrx';
-import { ArrowUpDownIcon, SquareCheckBigIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleXIcon, ClockIcon, DownloadIcon, EllipsisIcon, PlusIcon, SearchIcon, TagIcon, TrashIcon, TrendingUpIcon, UploadIcon, UsersIcon, XIcon, SaveIcon } from '../../components/icons.tsrx';
+import { ArrowUpDownIcon, SquareCheckBigIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleXIcon, ClockIcon, DownloadIcon, EllipsisIcon, PlusIcon, SearchIcon, TagIcon, TrashIcon, TrendingUpIcon, UsersIcon, XIcon, SaveIcon } from '../../components/icons.tsrx';
 import { Layout } from '../../components/layout.tsrx';
 import { MobileContactFilterSheet, MobileContactsList } from '../../components/mobile/contacts-list.tsrx';
 import { MobileLayout } from '../../components/mobile/layout.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { contactsPage, CONTACT_DEFAULTS } from '../../lib/contacts.ts';
-import { identity, isMobile, removeMany } from '../../lib/data.ts';
+import { getMany, identity, isMobile, removeMany } from '../../lib/data.ts';
+import { exportList, exportRecords } from '../../lib/export.ts';
 import { activeSales } from '../../lib/sales.ts';
 import { goTo, paramsSearch, readParams, toggled } from '../../lib/list-params.ts';
 import { notify } from '../../lib/notify.ts';
@@ -52,6 +53,9 @@ export default function Contacts({ url }: PageProps) @{
 	let tagName = state('');
 	let tagColor = state(TAG_COLORS[0]!);
 	let tagBusy = state(false);
+	const exportSelected = async () => {
+		await exportRecords('contacts', await getMany('contacts', selected));
+	};
 	const closeTag = () => {
 		tagOpen = false;
 		tagMode = 'select';
@@ -141,11 +145,7 @@ export default function Contacts({ url }: PageProps) @{
 							<span class="ml-2">{page.list.sortLabel}</span>
 							<ChevronDownIcon cls="ml-2 h-4 w-4" />
 						</button>
-						<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'flex items-center gap-2 cursor-pointer')}>
-							<UploadIcon />
-							Import CSV
-						</button>
-						<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')}>
+						<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} onClick={() => void exportList('contacts', current())}>
 							<DownloadIcon />
 							Export
 						</button>
@@ -270,7 +270,7 @@ export default function Contacts({ url }: PageProps) @{
 						<TagIcon />
 						Tag
 					</button>
-					<button type="button" tabindex="0" data-slot="button" role="button" aria-label="Export" class={button('outline', 'sm', 'h-9 cursor-pointer')}>
+					<button type="button" tabindex="0" data-slot="button" role="button" aria-label="Export" class={button('outline', 'sm', 'h-9 cursor-pointer')} onClick={exportSelected}>
 						<DownloadIcon cls="h-4 w-4" />
 						Export
 					</button>

@@ -1,6 +1,8 @@
 // acrm/dashboard/DashboardStepper.tsx: the onboarding card shown while there is no contact (step 1) or no note (step 2).
+// Import is out of scope (LOG Scope): "Import data", which onboarding.spec.ts looks for, says so.
 // On mobile "Add contact" and "Add note" are buttons opening the contact and note sheets (components/mobile/layout.tsrx).
 import { CircleCheckIcon, CircleIcon, ImportIcon, PlusIcon } from '../icons.tsrx';
+import { notify } from '../../lib/notify.ts';
 import { button, card, cardContent, cn } from '../../lib/ui.ts';
 
 export function Stepper({ step, contactId, contactName, mobile }: { step: number; contactId: number; contactName: string; mobile: boolean }) @{
@@ -13,7 +15,7 @@ export function Stepper({ step, contactId, contactName, mobile }: { step: number
 				<div class="flex flex-wrap items-center justify-between gap-y-4 mb-8">
 					<div class="flex items-center gap-4">
 						<h3 class="text-lg font-bold">What's next?</h3>
-						<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')}>
+						<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} onClick={() => notify('Importing data is not part of this version', { type: 'info' })}>
 							<ImportIcon />
 							Import data
 						</button>

@@ -5,12 +5,13 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import { Avatar } from '../../components/avatar.tsrx';
-import { ArrowUpDownIcon, BuildingIcon, CircleXIcon, ChevronDownIcon, DownloadIcon, HandshakeIcon, PlusIcon, SearchIcon, TruckIcon, UploadIcon, UsersIcon } from '../../components/icons.tsrx';
+import { ArrowUpDownIcon, BuildingIcon, CircleXIcon, ChevronDownIcon, DownloadIcon, HandshakeIcon, PlusIcon, SearchIcon, TruckIcon, UsersIcon } from '../../components/icons.tsrx';
 import { Layout } from '../../components/layout.tsrx';
 import { Pagination } from '../../components/pagination.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { companiesPage, COMPANY_DEFAULTS } from '../../lib/companies.ts';
 import { identity } from '../../lib/data.ts';
+import { exportList } from '../../lib/export.ts';
 import { goTo, readParams, toggled } from '../../lib/list-params.ts';
 import { button, card, cn, input, menu } from '../../lib/ui.ts';
 
@@ -64,11 +65,7 @@ export default function Companies({ url }: PageProps) @{
 						<span class="ml-2">{page.list.sortLabel}</span>
 						<ChevronDownIcon cls="ml-2 h-4 w-4" />
 					</button>
-					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'flex items-center gap-2 cursor-pointer')}>
-						<UploadIcon />
-						Import CSV
-					</button>
-					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')}>
+					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} onClick={() => void exportList('companies', current())}>
 						<DownloadIcon />
 						Export
 					</button>

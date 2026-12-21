@@ -5,7 +5,7 @@
 import { computed, state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { Avatar } from '../avatar.tsrx';
-import { CheckIcon, ChevronsUpDownIcon, CircleMinusIcon, DownloadIcon, FunnelIcon, PlusIcon, SearchIcon, UploadIcon, XIcon } from '../icons.tsrx';
+import { CheckIcon, ChevronsUpDownIcon, CircleMinusIcon, DownloadIcon, FunnelIcon, PlusIcon, SearchIcon, XIcon } from '../icons.tsrx';
 import { FilterCategories } from './filter-categories.tsrx';
 import { FilterCompany } from './filter-company.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
@@ -13,6 +13,7 @@ import { dragDeals, updateDealStage } from '../../lib/deal-drag.ts';
 import { refresh } from '../../lib/refresh.ts';
 import { dealsBoard, DEAL_DEFAULTS } from '../../lib/deals.ts';
 import { debounce } from '../../lib/debounce.ts';
+import { exportList } from '../../lib/export.ts';
 import { goTo, readParams } from '../../lib/list-params.ts';
 import { activeSales } from '../../lib/sales.ts';
 import { button, cn, command, dialog, input, menu } from '../../lib/ui.ts';
@@ -87,12 +88,7 @@ export function DealsBoard({ search }: { search: string }) @{
 							Add filter
 						</button>
 					</div>
-					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'flex items-center gap-2 cursor-pointer')}>
-						<UploadIcon />
-						{' '}
-						Import CSV
-					</button>
-					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')}>
+					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} onClick={() => void exportList('deals', current(), { 'archived_at@is': null })}>
 						<DownloadIcon />
 						Export
 					</button>

@@ -37,7 +37,10 @@ export function placePopup(anchor: string, positioner: string, side: 'bottom' | 
 		const availableHeight = side === 'bottom' ? vh - a.bottom - offset - 5 : side === 'top' ? a.top - offset - 5 : vh - 10;
 		const originX = align === 'end' ? '100%' : align === 'start' ? '0px' : '50%';
 		const originY = side === 'bottom' ? `-${offset}px` : side === 'top' ? `calc(100% + ${offset}px)` : '0px';
-		el.setAttribute('style', `position: absolute; top: 0px; left: 0px; --available-width: ${vw - 10}px; --available-height: ${Math.round(availableHeight)}px; --anchor-width: ${Math.round(a.width)}px; --anchor-height: ${Math.round(a.height)}px; --transform-origin: ${originX} ${originY}; transform: translate(${Math.round(x + scrollX)}px, ${Math.round(y + scrollY)}px);`);
+		// From the positioner's containing block: the page, unless its portal is lifted over a drawer.
+		const parent = el.offsetParent;
+		const from = parent && parent !== document.body ? parent.getBoundingClientRect() : { left: -scrollX, top: -scrollY };
+		el.setAttribute('style', `position: absolute; top: 0px; left: 0px; --available-width: ${vw - 10}px; --available-height: ${Math.round(availableHeight)}px; --anchor-width: ${Math.round(a.width)}px; --anchor-height: ${Math.round(a.height)}px; --transform-origin: ${originX} ${originY}; transform: translate(${Math.round(x - from.left)}px, ${Math.round(y - from.top)}px);`);
 		if (!popup.contains(document.activeElement)) popup.focus({ preventScroll: true });
 		return true;
 	};

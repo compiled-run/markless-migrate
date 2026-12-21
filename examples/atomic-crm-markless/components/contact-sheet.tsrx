@@ -13,6 +13,7 @@ import { create, getOne, type Row } from '../lib/data.ts';
 import { contactPosition } from '../lib/deals.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../lib/drawer.ts';
 import { notify } from '../lib/notify.ts';
+import { pictureFromForm } from '../lib/picture.ts';
 
 const FORM_ID = 'contact-sheet';
 const GUARD = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
@@ -35,7 +36,8 @@ function ContactSheetDrawer({ sales, meId, initial, companyName, target }: { sal
 		saving = true;
 		try {
 			const now = new Date().toISOString();
-			const contact = await create('contacts', { ...record, first_name: record.first_name.trim(), last_name: record.last_name.trim(), first_seen: now, last_seen: now, tags: [] });
+			const avatar = await pictureFromForm(form, 'avatar');
+			const contact = await create('contacts', { ...record, ...(avatar === undefined ? {} : { avatar }), first_name: record.first_name.trim(), last_name: record.last_name.trim(), first_seen: now, last_seen: now, tags: [] });
 			const summary = await getOne('contacts_summary', contact.id).catch(() => contact);
 			notify('ra.notification.created', { messageArgs: { smart_count: 1 } });
 			close();

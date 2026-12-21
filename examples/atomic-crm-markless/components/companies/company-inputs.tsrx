@@ -3,7 +3,7 @@
 // around it checks the fields (lib/company-form.ts) and sends `companycheck` (the errors) to
 // `[data-company-inputs=formId]`.
 import { state } from '@markless/core';
-import { Avatar } from '../avatar.tsrx';
+import { ImageEditor } from '../image-editor.tsrx';
 import { CirclePlusIcon, CircleXIcon } from '../icons.tsrx';
 import { SelectField } from '../select-field.tsrx';
 import { SIZES, type Labeled } from '../../lib/config.ts';
@@ -36,12 +36,7 @@ export function CompanyInputs({ company, sales, sectors, formId }: { company: Ro
 
 	<div class="flex flex-col gap-4 p-1" data-company-inputs={formId} onCompanycheck={(event: Event) => (errors = (event as CustomEvent<Record<string, string>>).detail)}>
 		<div class="flex gap-4 flex-1 flex-row">
-			<button type="button" aria-label="Change" class="flex flex-col items-center gap-1 cursor-pointer rounded outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-				<div class="rounded p-0" style="background-color: transparent;">
-					<Avatar src={logoOf(company)} first={initialOf(company)} cls="" fallbackCls="text-sm" />
-				</div>
-				<span class="text-xs underline hover:no-underline text-center">Change</span>
-			</button>
+			<ImageEditor id={`${formId}-logo`} name="logo" src={logoOf(company) ?? ''} round={true} first={initialOf(company)} second="" size="width: 60px; height: 60px;" link="bottom" linkCls="text-xs underline hover:no-underline text-center" background="" />
 			<div data-slot="form-item" class="grid gap-2 w-full h-fit" role="group">
 				<label data-slot="form-label" class={formLabel()} data-error={errors.name ? 'true' : 'false'} for={`${formId}-name`}><span>Company name<span aria-hidden="true">{'\u2009*'}</span></span></label>
 				<input id={`${formId}-name`} data-slot="form-control" placeholder="Company name" aria-invalid={errors.name ? 'true' : 'false'} class={input()} name="name" value={company.name ?? ''} />

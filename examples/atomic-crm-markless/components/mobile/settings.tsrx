@@ -3,11 +3,12 @@
 // pages/profile.tsrx), About (Changelog), then Change password and Logout.
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
-import { Avatar } from '../avatar.tsrx';
+import { ImageEditor } from '../image-editor.tsrx';
 import { ChevronRightIcon, CopyIcon, KeyRoundIcon, LogOutIcon, MoonIcon, SmartphoneIcon, SunIcon } from '../icons.tsrx';
 import { SelectField } from '../select-field.tsrx';
 import { MobileHeader } from './header.tsrx';
 import { logout, updatePassword } from '../../lib/data.ts';
+import { saveMyPicture } from '../../lib/my-picture.ts';
 import { notify } from '../../lib/notify.ts';
 import { setTheme, storedTheme } from '../../lib/theme.ts';
 import { button } from '../../lib/ui.ts';
@@ -59,15 +60,10 @@ export function MobileSettings({ avatar, firstName, lastName, email }: { avatar:
 					<div>
 						<p class={GROUP_LABEL}>Profile</p>
 						<div role="list" data-slot="item-group" class={GROUP}>
-							<form>
+							<form onPicturechange={saveMyPicture} onSubmit={(event: SubmitEvent) => event.preventDefault()}>
 								<div data-slot="item" data-variant="default" data-size="sm" class={ITEM}>
 									<div data-slot="item-content" class={CONTENT}>
-										<button type="button" aria-label="Change" class="flex flex-row items-center gap-2 cursor-pointer rounded outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-											<div class="rounded p-0" style="background-color: transparent;">
-												<Avatar src={avatar} first={firstName.charAt(0)} second={lastName.charAt(0)} cls="" />
-											</div>
-											<span class="text-xs underline hover:no-underline text-center">Change</span>
-										</button>
+										<ImageEditor id="settings-avatar" name="avatar" src={avatar ?? ''} round={true} first={firstName.charAt(0)} second={lastName.charAt(0)} size="width: 50px; height: 50px;" link="right" linkCls="text-xs underline hover:no-underline text-center" background="" />
 									</div>
 								</div>
 							</form>

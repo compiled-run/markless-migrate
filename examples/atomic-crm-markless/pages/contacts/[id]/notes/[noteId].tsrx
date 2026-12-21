@@ -1,10 +1,11 @@
 // /contacts/:id/notes/:noteId: acrm/notes/NoteShowPage.tsx, a route of the mobile admin only: the header (back to the
 // contact, "Note for <contact>"), who wrote the note ("Me" for oneself), its status and date, then its text. The
 // desktop admin has no such route: its NotFound page (admin/not-found.tsx).
-import { computed } from '@markless/core';
+import { computed, state } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
 import { Layout } from '../../../../components/layout.tsrx';
 import { ChevronLeftIcon, HistoryIcon, PencilIcon, SearchXIcon } from '../../../../components/icons.tsrx';
+import { NoteEditDrawer } from '../../../../components/mobile/edit-drawer.tsrx';
 import { MobileHeader } from '../../../../components/mobile/header.tsrx';
 import { MobileLayout } from '../../../../components/mobile/layout.tsrx';
 import { NOTE_STATUSES } from '../../../../lib/config.ts';
@@ -23,6 +24,9 @@ async function notePage(contactId: number, noteId: number, meId: number) {
 	const sale = note.sales_id != null && note.sales_id !== meId ? await getOne('sales', note.sales_id).catch(() => null) : null;
 	const status = NOTE_STATUSES.find((s) => s.value === note.status);
 	return {
+		id: noteId,
+		text: (note.text ?? '') as string,
+		editTitle: `Edit note for ${contact.first_name} ${contact.last_name}`,
 		title: `Note for ${contact.first_name} ${contact.last_name}`,
 		who: note.sales_id === meId ? 'Me' : sale ? `${sale.first_name} ${sale.last_name}` : '',
 		hasStatus: Boolean(status),
@@ -36,10 +40,12 @@ async function notePage(contactId: number, noteId: number, meId: number) {
 export default function NoteShow({ url, params }: PageProps<{ id: string; noteId: string }>) @{
 	const page = computed(async () => {
 		const [me, mobile] = await Promise.all([identity(), isMobile()]);
-		if (!mobile) return { me: me!, mobile, sales: [], contactId: Number(params.id), note: null };
+		if (!mobile) return { me: me!, mobile, sales: [], contactId: Number(params.id), note: null, edit: { id: 0, text: '', title: '' } };
 		const [note, sales] = await Promise.all([notePage(Number(params.id), Number(params.noteId), me!.id), activeSales()]);
-		return { me: me!, mobile, sales, contactId: Number(params.id), note };
+		return { me: me!, mobile, sales, contactId: Number(params.id), note, edit: { id: note.id, text: note.text, title: note.editTitle } };
 	});
+
+	let editing = state(false);
 
 	@try {
 		@if (page.mobile) {
@@ -54,7 +60,7 @@ export default function NoteShow({ url, params }: PageProps<{ id: string; noteId
 							<h1 class="truncate text-xl font-semibold">{page.note!.title}</h1>
 						</a>
 					</div>
-					<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'icon', 'rounded-full')}>
+					<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'icon', 'rounded-full')} onClick={() => (editing = true)}>
 						<PencilIcon cls="size-5" />
 						<span class="sr-only">Edit note</span>
 					</button>
@@ -74,6 +80,11 @@ export default function NoteShow({ url, params }: PageProps<{ id: string; noteId
 					<div class={TEXT}>
 						@for (const p of page.note!.paragraphs; key p.key) {
 							<p>{p.text}</p>
+						}
+					</div>
+					<div onEditorclose={() => (editing = false)}>
+						@if (editing) {
+							<NoteEditDrawer noteId={page.edit.id} contactId={page.contactId} text={page.edit.text} title={page.edit.title} />
 						}
 					</div>
 				</main>

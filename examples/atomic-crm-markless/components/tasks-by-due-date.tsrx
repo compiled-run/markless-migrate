@@ -5,7 +5,7 @@ import { computed, state } from '@markless/core';
 import { EllipsisVerticalIcon, CheckIcon } from './icons.tsrx';
 import { TaskEditor } from './task-editor.tsrx';
 import { placePopup } from '../lib/behaviors.ts';
-import { getList, getMany, remove, update, type Row } from '../lib/data.ts';
+import { getList, getMany, remove, update, type Row, isMobile } from '../lib/data.ts';
 import { dateTime } from '../lib/dates.ts';
 import { refresh } from '../lib/refresh.ts';
 import { notify } from '../lib/notify.ts';
@@ -21,7 +21,6 @@ const ITEM = 'cursor-pointer h-12 md:h-8 px-4 md:px-2 text-base md:text-sm';
 
 async function loadTasks(saleId: number | null, contactId: number | null): Promise<Row[]> {
 	const tasks = (await getList('tasks', { pagination: { page: 1, perPage: 1000 }, sort: { field: 'due_date', order: 'ASC' }, filter: contactId !== null ? { contact_id: contactId } : { sales_id: saleId } })).data;
-	if (contactId !== null) return tasks;
 	const contacts = await getMany('contacts', [...new Set(tasks.map((t) => t.contact_id))]);
 	const names = new Map(contacts.map((c) => [c.id, `${c.first_name} ${c.last_name}`]));
 	return tasks.map((t) => ({ ...t, contact_name: names.get(t.contact_id) ?? '' }));
@@ -34,9 +33,9 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty }: { saleId: 
 	let gone = state<number[]>([]);
 	let pending = state<number[]>([]);
 	const data = computed(async () => {
-		const [loaded, cfg] = await Promise.all([loadTasks(saleId, contactId), configuration()]);
+		const [loaded, cfg, phone] = await Promise.all([loadTasks(saleId, contactId), configuration(), isMobile()]);
 		const tasks = loaded.map((t) => ({ ...t, typeLabel: cfg.taskTypes.find((x) => x.value === t.type)?.label ?? t.type }));
-		return { tasks, taskTypes: cfg.taskTypes, groups: groupTasks(tasks.filter((t) => !gone.includes(t.id)), byContact, shown, perPage) };
+		return { tasks, phone, taskTypes: cfg.taskTypes, groups: groupTasks(tasks.filter((t) => !gone.includes(t.id)), byContact, shown, perPage) };
 	});
 	const limit = (key: string) => shown[key] ?? perPage;
 	const toggle = async (task: Row) => {
@@ -129,7 +128,7 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty }: { saleId: 
 					</div>
 				</div>
 			</div>
-			<TaskEditor taskTypes={data.taskTypes} />
+			<TaskEditor taskTypes={data.taskTypes} phone={data.phone} />
 		</div>
 	} @pending {
 		<div class="flex flex-col gap-4"></div>

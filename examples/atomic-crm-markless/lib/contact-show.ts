@@ -65,6 +65,9 @@ export async function contactPage(id: number, meId: number) {
 				statusColor: s ? `background-color: ${hexToRgb(s.color)};` : '',
 				date: formatRelativeDate(n.date),
 				text: n.text ?? '',
+				statusValue: n.status ?? '',
+				dateValue: n.date as string,
+				statuses: cfg.noteStatuses,
 				compact: i === 0 ? '' : String(n.text ?? '').replace(/\s+/g, ' ').trim(),
 				paragraphs: i === 0 ? paragraphs(n.text) : [],
 			};

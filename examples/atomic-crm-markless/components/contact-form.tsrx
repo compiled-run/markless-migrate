@@ -4,16 +4,19 @@ import { ContactInputs } from './contact-inputs.tsrx';
 import { CircleXIcon, SaveIcon } from './icons.tsrx';
 import { checkContact } from '../lib/contact-form.ts';
 import type { Row } from '../lib/data.ts';
+import { pictureFromForm } from '../lib/picture.ts';
 import { button, card, cardContent } from '../lib/ui.ts';
 
 const TOOLBAR = 'sticky flex pt-4 pb-4 md:pb-0 bottom-0 bg-linear-to-b from-transparent to-card to-10% flex-row justify-end gap-2';
 
 export function ContactForm({ contact, sales, companyName, meId, formId }: { contact: Row; sales: { value: string; label: string }[]; companyName: string; meId: number; formId: string }) @{
-	const validate = (event: SubmitEvent) => {
+	const validate = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const record = checkContact(form, formId);
-		if (record) form.dispatchEvent(new CustomEvent('contactsave', { bubbles: true, detail: record }));
+		if (!record) return;
+		const avatar = await pictureFromForm(form, 'avatar');
+		form.dispatchEvent(new CustomEvent('contactsave', { bubbles: true, detail: avatar === undefined ? record : { ...record, avatar } }));
 	};
 
 	<form id={formId} onSubmit={validate}>

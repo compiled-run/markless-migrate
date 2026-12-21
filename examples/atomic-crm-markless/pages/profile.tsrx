@@ -4,11 +4,12 @@
 // the original shows with its local settings, and the language selector lists the original's languages.
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { Avatar } from '../components/avatar.tsrx';
+import { ImageEditor } from '../components/image-editor.tsrx';
 import { CirclePlusIcon, CircleXIcon, CopyIcon, PencilIcon, SaveIcon } from '../components/icons.tsrx';
 import { Layout } from '../components/layout.tsrx';
 import { SelectField } from '../components/select-field.tsrx';
 import { getOne, identity, salesUpdate, updatePassword } from '../lib/data.ts';
+import { roleOf, saveMyPicture } from '../lib/my-picture.ts';
 import { field } from '../lib/forms.ts';
 import { notify } from '../lib/notify.ts';
 import { refresh } from '../lib/refresh.ts';
@@ -24,7 +25,7 @@ const SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => ({ i, name: `secondary_e
 const COPY = 'normal-case justify-between w-full';
 
 function emailAt(sale: { secondary_emails?: string[] }, i: number): string {
-	return (sale.secondary_emails ?? [])[i] ?? '';
+	return (sale?.secondary_emails ?? [])[i] ?? '';
 }
 
 export default function Profile({ url }: PageProps) @{
@@ -45,7 +46,7 @@ export default function Profile({ url }: PageProps) @{
 		const form = event.target as HTMLFormElement;
 		const secondary = SLOTS.slice(0, rows).map((s) => field(form, s.name).trim()).filter(Boolean);
 		try {
-			await salesUpdate(page.me.id, { first_name: field(form, 'first_name'), last_name: field(form, 'last_name'), email: field(form, 'email'), secondary_emails: secondary });
+			await salesUpdate(page.me.id, { ...roleOf(page.sale), first_name: field(form, 'first_name'), last_name: field(form, 'last_name'), email: field(form, 'email'), secondary_emails: secondary });
 			editing = false;
 			notify('crm.profile.updated');
 			await refresh();
@@ -66,7 +67,7 @@ export default function Profile({ url }: PageProps) @{
 	@try {
 		<Layout path={url.pathname} me={page.me}>
 			<div class="max-w-lg mx-auto mt-8">
-				<form onSubmit={save}>
+				<form onSubmit={save} onPicturechange={saveMyPicture}>
 					<div class="space-y-4">
 						<div data-slot="card" data-size="default" class={card()}>
 							<div data-slot="card-content" class={cardContent()}>
@@ -74,12 +75,7 @@ export default function Profile({ url }: PageProps) @{
 									<h2 class="text-xl font-semibold text-muted-foreground">Profile</h2>
 								</div>
 								<div class="space-y-4 mb-4">
-									<button type="button" aria-label="Change" class="flex flex-row items-center gap-2 cursor-pointer rounded outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-										<div class="rounded p-0" style="background-color: transparent;">
-											<Avatar src={page.me.avatar?.src ?? null} first={page.me.first_name.charAt(0)} second={page.me.last_name.charAt(0)} cls="" />
-										</div>
-										<span class="text-xs underline hover:no-underline text-center">Change</span>
-									</button>
+									<ImageEditor id="profile-avatar" name="avatar" src={page.me.avatar?.src ?? ''} round={true} first={page.me.first_name.charAt(0)} second={page.me.last_name.charAt(0)} size="width: 50px; height: 50px;" link="right" linkCls="text-xs underline hover:no-underline text-center" background="" />
 									<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 										<div hidden={editing}>
 											<div class="flex flex-col">

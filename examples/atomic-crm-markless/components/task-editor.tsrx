@@ -4,6 +4,7 @@
 import { state } from '@markless/core';
 import { SaveIcon, TrashIcon, XIcon } from './icons.tsrx';
 import { SelectField } from './select-field.tsrx';
+import { TaskEditDrawer } from './mobile/edit-drawer.tsrx';
 import type { Labeled } from '../lib/config.ts';
 import { update, type Row } from '../lib/data.ts';
 import { field, fromLocalInput, toLocalInput } from '../lib/forms.ts';
@@ -90,16 +91,25 @@ function TaskEditorDialog({ task, taskTypes }: { task: Row; taskTypes: Labeled[]
 		</div>
 }
 
-export function TaskEditor({ taskTypes }: { taskTypes: Labeled[] }) @{
+export function TaskEditor({ taskTypes, phone }: { taskTypes: Labeled[]; phone: boolean }) @{
 	let task = state<Row | null>(null);
+	let drawer = state<Row | null>(null);
 	const show = (event: Event) => {
-		task = (event as CustomEvent<Row | undefined>).detail ?? null;
+		const found = (event as CustomEvent<Row | undefined>).detail ?? null;
+		if (phone) drawer = found;
+		else task = found;
 		requestAnimationFrame(() => requestAnimationFrame(() => (document.querySelector('#edit-task-form textarea') as HTMLTextAreaElement | null)?.focus()));
 	};
 
-	<div data-task-editor="" onTaskedit={show} onEditorclose={() => (task = null)}>
+	<div data-task-editor="" onTaskedit={show} onEditorclose={() => {
+		task = null;
+		drawer = null;
+	}}>
 		@if (task) {
 			<TaskEditorDialog task={task} taskTypes={taskTypes} />
+		}
+		@if (drawer) {
+			<TaskEditDrawer task={drawer} taskTypes={taskTypes} />
 		}
 	</div>
 }

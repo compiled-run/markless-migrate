@@ -185,8 +185,15 @@ Run: `ATOMIC_E2E=1 deploy/atomic-crm/local.sh new sqlite|pg && deploy/atomic-crm
 | signup (2) | pass | pass | 1 pass, 1 skipped by the spec | 1 pass, 1 skipped by the spec |
 | userAddingATask (1) | pass | pass | pass | pass |
 
-The three red are Markless defect M21 (a layout's children lose their attribute updates); with its fix
-(`fix/arm-child-class-children-bindings`) applied to the installed package for one run, Desktop Chrome passed 9/9.
+The red ones are Markless defect M21 (a layout's children lose their attribute updates). Which specs it hits moves with
+small changes of the page (`globalSearch` was red again for one build that drew one button less).
+
+2026-12-21 15:40, side by side, both projects together, the same on SQLite and Postgres:
+
+| | Passed | Failed | Skipped by the specs |
+| --- | --- | --- | --- |
+| Markless 0.25.0 as released | 13 | 2 (`createContactFromDeal`, `onboarding`, Desktop Chrome) | 3 |
+| with the M21 fix put into the installed package for the run (not committed, restored after) | 15 | 0 | 3 |
 
 ## Server read and write shapes this port exercises
 
@@ -228,7 +235,7 @@ Names from the Markless goal note `notes/T002-server-split.md`, used only here:
 | 4 | pass | pass | pass | back to `/contacts?filter={"status":"cold"}&order=ASC&page=1&perPage=25&sort=last_name` (the filter "cold" has under 3 pages, so the page step did not run) |
 | 5 | pass | pass | **fail** | the port writes an edit at Save; the original's edit is undoable, written when its toast goes, so the page opened right after still shows the old title. The port's contact and company edits now show the same "Element updated" toast with Undo (Undo writes the fields back; `lib/undo-edit.ts`, checked on both databases: title and company name back after Undo); the write itself still goes at Save, because the port's pages are read on the server. Proposed acceptance |
 | 6 | pass | pass | pass | Undo after switching sections keeps the contact |
-| 7 | **fail** on 0.25.0; pass with the M21 fix | **fail** on 0.25.0 (same cause); with the fix: to run | not run (the original's database is not to be touched in this stage) | on released 0.25.0 the target picker's popover never shows: its `hidden` and `aria-expanded` bindings in the dialog body (mounted by an `@if` arm) do not update, Markless M21. With the M21 fix put into `node_modules` for one run (restored after): Laura Labadie (17) merged into Nettie Bins (319), the dialog listed "3 notes will be reassigned, 1 email address will be added, 2 phone numbers will be added", her notes show on /contacts/319/show, /contacts/17/show no longer shows her |
+| 7 | **fail** on 0.25.0; pass with the M21 fix | **fail** on 0.25.0 (same cause); pass with the M21 fix | not run (the original's database is not to be touched in this stage) | on released 0.25.0 the target picker's popover never shows: its `hidden` and `aria-expanded` bindings in the dialog body (mounted by an `@if` arm) do not update, Markless M21. With the M21 fix put into `node_modules` for one run (restored after): Laura Labadie (17) merged into Nettie Bins (319), the dialog listed "3 notes will be reassigned, 1 email address will be added, 2 phone numbers will be added", her notes show on /contacts/319/show, /contacts/17/show no longer shows her |
 | 8 | pass | pass | **fail** | the port refuses a disabled sale's session on the next request (a server rule written for it); the original keeps it until the token expires. To list for acceptance or align |
 | 9 | same list | same list | same list | 16 names, the same order on all three |
 
@@ -303,19 +310,30 @@ Supabase CLI 2.122.0 through `npx supabase` in the original's folder; Postgres 1
    favicon.show`): 71 s, 2 pages, 28 assets, 6 layers. `/contacts` is a 277 kB snapshot with the seed's first 25 rows written
    into the markup (both the desktop and the phone copy). See "Open question" below.
 
-## Not working yet (found 2026-12-21 14:44)
+## Controls that did nothing (found 2026-12-21 14:44, done 15:40)
 
-Controls that look right and do nothing when clicked (`deploy/atomic-crm/tools/dead-controls.mjs`). The text comparisons
-did not show them, so the earlier note that every in-scope page was done was wrong: the pages are there, these parts
-are not.
+Text comparisons had not shown that some controls looked right and did nothing. Now working on both databases, driven by
+`deploy/atomic-crm/tools/features.mjs`; `dead-controls.mjs` clicks them and reports one that does nothing.
 
-| Control | Where | What the original does |
+| Control | Where | Now |
 | --- | --- | --- |
-| Import CSV | `/contacts`, `/companies`, `/deals` | opens the import dialog, reads the file, creates the rows |
-| Export | `/contacts`, `/companies`, `/deals`, `/sales` | downloads the filtered list as CSV |
-| Change (picture) | `/contacts/:id`, `/companies/:id`, `/profile`, `/settings` (two logos) | picks, crops and uploads an image |
-| Edit note | `/contacts/:id/show`, `/deals/:id/show`, the phone note page | edits the note in place; no handler in the source, not clicked yet |
-| Task edit on a phone | `/tasks`, a contact's tasks | the original uses a drawer; the port opens the desktop dialog |
+| Export | `/contacts` (list and selected rows), `/companies`, `/deals`, `/sales` | the filtered, sorted list as CSV (`lib/export.ts`, `lib/csv.ts`); the formatter gives the same bytes as jsonexport 3.2.0, the original's library, on all rows of the four lists (`scripts/csv-check.mjs`). Not compared yet with files downloaded from the original |
+| Change (picture) | contact, company, profile (desktop, phone), settings (two logos), the New Contact drawer | drop or pick, crop with the original's Cropper.js, upload to the port's file store (`components/image-editor.tsrx`) |
+| Edit note, Delete note | contact and deal notes; the phone note page | shown on hover or focus (they were invisible before), edited in place, in a drawer on phones (`components/note-item.tsrx`, `components/mobile/edit-drawer.tsrx`) |
+| Task edit on a phone | `/tasks`, a contact's tasks | the drawer |
+
+Also found on the way and fixed: an administrator saving their own profile lost the administrator right (the page sent
+only names and emails, and the server clears what is left out).
+
+### Left out on purpose
+
+Out of scope (Scope section, owner 2026-12-20). A control that does nothing is worse than a red check, so these are not
+drawn, and the check reports them missing:
+
+- **Import CSV** on `/contacts`, `/companies`, `/deals`, and **Import from JSON** (`/import`) in the user menu.
+- **Import data** in the dashboard's first-steps card is drawn, because the original's `onboarding.spec.ts` looks for it;
+  it says "Importing data is not part of this version".
+- **Attachments**: the drop zone in the note forms and "Attach document" on phones.
 
 ## Iterations
 
@@ -325,6 +343,7 @@ are not.
 | 2 | 2026-12-21 12:15 | not run | stopped | The first whole run; stopped after a few minutes because `local.sh stop` (run for a dev restart) also stopped the check's server. `stop` now leaves a running check alone. |
 | 3 | 2026-12-21 12:20, 33 min | not run | stopped, 20 admin routes judged, 0 green | Most routes stopped with "Execution context was destroyed": the boot script reloaded the document when the check resized the page. |
 | 4 | 2026-12-21 13:33, 45 min | not run | stopped after the anonymous pass and one signed-in route, `/` as admin: 517 failures | The first signed-in page judged to its end. Mostly shared causes, so the run was stopped to fix them before the other routes. The check ran without `--server-clock` (now in `local.sh`), so the port drew the real date. Port defects found and fixed: dates in the server's time zone; the dashboard's "Create task" button did nothing (wrong event name) and its dialog had no Contact picker; the phone activity log linked to desktop pages; menus and selects did not answer the arrow keys, Home, End or letters; a save reloaded the document; the layout did not follow a resize. Still red: closing animations, first-save update (M24), script weight, spacing in the activity and task columns. |
+| 5 | 2026-12-21 14:33, stopped after 55 min | not run | `/` only, build 4ba4e0e5: anonymous red (the redirect), admin 447 failures (was 517), member not reached | The dates, zones and phone layout are right now: text differences 68 to 7. No route stopped part way. Left: the chart's month labels, the menus' names and highlighted item, closing animations (fixed after this build), JavaScript weight and first-interaction time, network (server-rendered). |
 
 ## Accepted differences
 
@@ -398,7 +417,9 @@ Markless 0.25.0. Each one names the build or runtime message and what the port d
 | M19 | No build message. At run time, on every page using the component: `Error: Unknown async symbol symbol:22` (`MARKLESS_SYMBOL_UNKNOWN`, phase resume), and the component's handlers never run | `attach={drawCompanies(options, createText)}` where `drawCompanies` is a module `const` of the same `.tsrx`, made by calling a factory | the factory moved to a plain `.ts` module (`lib/company-render.ts`). A Markless defect: to report with a repro |
 | M20 | (follows from M1: no conditional mount) | dialogs and popups stay in the page while closed, hidden; their text and placeholders were matched by the original's specs (`getByText("Tasks")` found the hidden search dialog's "...tasks and notes...", `getByPlaceholder("Search")` two inputs) | a closed dialog or popup holds no text: its description and placeholder are set from state only while open |
 | M23 | (no call for it) The 0.25.0 router cannot draw the page shown again: `navigate()` to its address does nothing and `navigation.reload()` is left to the browser | after a save that adds rows (M11); the layout switch at 768 px | `lib/refresh.ts` asks for the same page with an empty parameter (`?&`), which the router takes as another address, then puts the address back. A public "render this page again" would replace it |
-| M24 | No message. The first save after a page load: the async values reload, the answer has the change, but the page never shows it and three regions keep `aria-busy="true"`; the next save shows both | ticking a task on the dashboard (6 of 6 runs) | Not worked around: the box stays unticked until the next change. Same symptom as M9, so handed to port-silent-updates; steps in `~/.mm-pg/atomic-crm/markless-repro-first-save-busy/` |
+| M24 | No message. The first save after a page load: the async values reload, the answer has the change, but the page never shows it and three regions keep `aria-busy="true"`; the next save shows both | ticking a task on the dashboard (6 of 6 runs) | Not worked around: the box stays unticked until the next change. Resembles M9, not shown to be the same; owned by fleet task first-save-stale; one-command repro: `~/.mm-pg/atomic-crm/markless-repro-first-save-busy/repro.sh` |
+| M25 | `MARKLESS_NODE_IN_BROWSER ... uses \`global\` ...: var globalScope = typeof window === "undefined" ? global : window;` for a guarded read that a browser never makes | `jsonexport` (Export); it reaches Node's `stream` too, so it could not have been used anyway | own formatter, checked against the library |
+| M26 | No build message. At run time `Unknown async symbol c3:c0:c0:c1:symbol:9`, and the popups of the same form stop opening | an `@if` inside an `@if`'s `@else` in a component drawn by an arm that itself renders in the browser (`ImageEditor` in the New Contact drawer) | shown and hidden with `hidden`; to report, no minimal repro yet |
 | M21 | No message. In the browser the attribute bindings (`hidden`, `aria-expanded`, `placeholder`) of every component passed as `children` to `Layout` stop updating (handlers and behaviours still run): the deal dialog's company popup never opened, so `createContactFromDeal` failed | `Layout`'s header holds `GlobalSearch`, whose `@if (icon)` arms (condition: a prop) hold `<SearchIcon>`, whose `class` is `cls ? '...' + cls : '...'` | A Markless defect, not worked around: minimal repro in `~/.mm-pg/atomic-crm/markless-repro-children-bindings/` (a layout whose header holds such an `@if`; `<Toggle>` passed as children never shows its panel); fixed on branch `fix/arm-child-class-children-bindings` (891570a4e, pushed, no PR) in compiled-run/markless: in `packages/web/src/resume-branches.ts` a branch decided at render (here by an absent prop) kept its arm-component list without an owner, so its gate matched the layout children's paths (`c0:…`) and blocked their attribute writes; test `packages/vitest-browser/browser/arm-child-class-children.test.ts`. Desktop `createContactFromDeal`, `globalSearch` and `onboarding` are red until then (all three pass with that `@if` taken out; 2026-12-21). Since the header's title moved into its own component (`components/brand.tsrx`, for the configuration), `globalSearch` passes: which children lose their updates depends on the components' numbering, so that is chance, not a fix; `createContactFromDeal` and `onboarding` stay red. It also keeps other popups in pages' content shut on the released build: the deals board's "Add filter" menu does not open (with the fix applied for one run it opens, and the Company and Categories filters narrow the board and keep `displayedFilters` in the address, 2026-12-21). |
 
 ## Open question (2026-12-21)
@@ -452,7 +473,7 @@ opened.
 
 ## Markless problems found
 
-Ownership (planner, 2026-12-21): fleet task port-behaviour-args turns M10, M19 and M21 into draft PRs; port-silent-updates owns M8, M9, M13; this port keeps M22. Branches, commits and repro paths: `~/fleet/notes/port-markless-fix-branches.md`. The port stays on released Markless 0.25.0: reds from these defects are recorded, and the specs and checks are also run once with the M21 fix put into the installed package (not committed), both results side by side.
+Ownership (planner, 2026-12-21): fleet task port-behaviour-args turns M10, M19 and M21 into draft PRs; port-silent-updates (since ended) had M8, M9, M13; first-save-stale owns M22 and M24. Branches, commits and repro paths: `~/fleet/notes/port-markless-fix-branches.md`. The port stays on released Markless 0.25.0: reds from these defects are recorded, and the specs and checks are also run once with the M21 fix put into the installed package (not committed), both results side by side.
 
 Each one is reported as its own fix in compiled-run/markless (a neutral repro, a failing test, the fix on its own
 branch; no pull request opened), not worked around in the port.
@@ -461,4 +482,4 @@ branch; no pull request opened), not worked around in the port.
 | --- | --- | --- |
 | M21 | Attribute bindings of a layout's `children` stop updating when the layout, before `{children}`, holds a component whose `@if` is decided by an absent prop and whose arms hold a component with a conditional `class` (no build message). | Fixed on `fix/arm-child-class-children-bindings`, `891570a4e`: `packages/web/src/resume-branches.ts` gates an arm only for a branch that can switch; test `packages/vitest-browser/browser/arm-child-class-children.test.ts` fails without it in client and server render. `pnpm run typecheck` and `pnpm ci:local --fast` pass; the heavy CI jobs run only on a pull request. Checked on the port (2026-12-21, SQLite): with the same one-line change put into the installed `@markless/web` 0.25.0 for one run (then restored), the original's specs pass 9/9 on Desktop Chrome and 6/6 on Mobile Chrome (3 skipped by the specs); without it Desktop Chrome is 6/9. The port stays on the released 0.25.0 until a release carries the fix. |
 | M19 | A behaviour defined as a module `const` of a `.tsrx` and used in `attach=` builds clean and fails at resume with `Unknown async symbol` (seen twice: a factory's result, `const drawCompanies = drawHtml(...)`, in a component; a plain arrow, `const go = (el) => {...}`, in a page, `pages/auth-callback.tsrx`, 2026-12-21). The port keeps behaviours in `lib/*.ts`. | Repro handed to fleet task port-behaviour-args (it owns M10, M19, M21 PRs); this port's work-in-progress branch `fix/module-const-attach-factory`. |
-| M22 | Build passes; then server render of every page holding `ContactAside` fails: `ReferenceError: __marklessSsrComponent6 is not defined`. Cause found by the repro: the port's own slip, a `<MergeIcon>` tag left in the aside after its import was removed; Markless compiled the unbound tag as a same-file component instead of refusing it. The Markless part (no build message for a component tag that is neither imported nor declared) is fixed on `fix/undeclared-component-tag`, `6747567e5` (new error `MARKLESS_COMPONENT_TAG_UNRESOLVED`; test `packages/compiler/test/component-tag-unresolved.test.ts`). The port's aside now imports and renders `<MergeButton>`; the merge dialog is mounted. | Fixed on its branch (kept by this port; no PR opened). |
+| M22 | Build passes; then server render of every page holding `ContactAside` fails: `ReferenceError: __marklessSsrComponent6 is not defined`. Cause found by the repro: the port's own slip, a `<MergeIcon>` tag left in the aside after its import was removed; Markless compiled the unbound tag as a same-file component instead of refusing it. The Markless part (no build message for a component tag that is neither imported nor declared) is fixed on `fix/undeclared-component-tag`, `6747567e5` (new error `MARKLESS_COMPONENT_TAG_UNRESOLVED`; test `packages/compiler/test/component-tag-unresolved.test.ts`). The port's aside now imports and renders `<MergeButton>`; the merge dialog is mounted. | Fixed on its branch; owned by first-save-stale; no PR opened. |

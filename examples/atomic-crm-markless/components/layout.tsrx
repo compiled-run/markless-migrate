@@ -126,10 +126,6 @@ export function Layout({ path, me, children }: { path: string; me: Identity; chi
 							<SettingsIcon />
 							Settings
 						</a>
-						<a class={LINK_ITEM} role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" href="/import" onClick={() => (userOpen = false)}>
-							<ImportIcon />
-							Import from JSON
-						</a>
 						<a class={LINK_ITEM} role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" href="/changelog" onClick={() => (userOpen = false)}>
 							<FileTextIcon />
 							Changelog
