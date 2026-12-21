@@ -44,7 +44,7 @@ export function Layout({ path, me, children }: { path: string; me: Identity; chi
 			<header class="bg-secondary">
 				<div class="px-4">
 					<div class="flex justify-between items-center flex-1">
-						<Brand cls="flex items-center gap-2 text-secondary-foreground no-underline" />
+						<Brand variant="header" cls="flex items-center gap-2 text-secondary-foreground no-underline" />
 						<div>
 							<nav class="flex">
 								<a class={current === '/' ? TAB_ACTIVE : TAB} href="/">Dashboard</a>

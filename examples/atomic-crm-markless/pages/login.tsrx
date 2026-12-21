@@ -3,7 +3,7 @@
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { login } from '../lib/data.ts';
-import { DARK_MODE_LOGO } from '../lib/logos.ts';
+import { Brand } from '../components/brand.tsrx';
 import { notify } from '../lib/notify.ts';
 import { button, formLabel, input } from '../lib/ui.ts';
 import { Toaster } from '../components/toaster.tsrx';
@@ -36,10 +36,7 @@ export default function Login() @{
 			<div class="relative grid w-full lg:grid-cols-2">
 				<div class="relative hidden h-full flex-col bg-muted p-10 text-white dark:border-r lg:flex">
 					<div class="absolute inset-0 bg-zinc-900"></div>
-					<div class="relative z-20 flex items-center text-lg font-medium">
-						<img class="h-6 mr-2" alt="Atomic CRM" src={DARK_MODE_LOGO} />
-						Atomic CRM
-					</div>
+					<Brand variant="panel" />
 				</div>
 				<div class="flex flex-col justify-center w-full p-4 lg:p-8">
 					<div class="w-full space-y-6 lg:mx-auto lg:w-[350px]">

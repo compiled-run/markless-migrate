@@ -9,7 +9,7 @@ import { Stepper } from '../components/dashboard/stepper.tsrx';
 import { Layout } from '../components/layout.tsrx';
 import { MobileHeader } from '../components/mobile/header.tsrx';
 import { MobileLayout } from '../components/mobile/layout.tsrx';
-import { DARK_MODE_LOGO, LIGHT_MODE_LOGO } from '../lib/logos.ts';
+import { Brand } from '../components/brand.tsrx';
 import { activeSales } from '../lib/sales.ts';
 import { getList, identity, isMobile } from '../lib/data.ts';
 
@@ -29,11 +29,7 @@ export default function Dashboard({ url }: PageProps) @{
 		@if (page.mobile) {
 			<MobileLayout path={url.pathname} meId={page.me.id} sales={page.sales} contactId={0} contactName="">
 				<MobileHeader>
-					<div class="flex items-center gap-2 text-secondary-foreground no-underline py-3">
-						<img class="[.light_&]:hidden h-6" src={DARK_MODE_LOGO} alt="Atomic CRM" />
-						<img class="[.dark_&]:hidden h-6" src={LIGHT_MODE_LOGO} alt="Atomic CRM" />
-						<h1 class="text-xl font-semibold">Atomic CRM</h1>
-					</div>
+					<Brand variant="mobile" />
 				</MobileHeader>
 				<main class="max-w-screen-xl mx-auto pt-18 px-4 pb-24 min-h-screen overflow-y-auto" id="main-content">
 					@if (page.contacts > 0 && page.notes > 0) {

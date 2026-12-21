@@ -5,7 +5,7 @@ import { navigate } from '@markless/router';
 import { Toaster } from '../../components/toaster.tsrx';
 import { signUp } from '../../lib/data.ts';
 import { field } from '../../lib/forms.ts';
-import { DARK_MODE_LOGO } from '../../lib/logos.ts';
+import { Brand } from '../../components/brand.tsrx';
 import { notify } from '../../lib/notify.ts';
 import { button, input, label } from '../../lib/ui.ts';
 
@@ -33,10 +33,7 @@ export default function SignUp() @{
 
 	<div id="root">
 		<div class="h-screen p-8">
-			<div class="flex items-center gap-4">
-				<img src={DARK_MODE_LOGO} alt="Atomic CRM" width="24" class="filter brightness-0 dark:invert" />
-				<h1 class="text-xl font-semibold">Atomic CRM</h1>
-			</div>
+			<Brand variant="signup" />
 			<div class="h-full">
 				<div class="max-w-sm mx-auto h-full flex flex-col justify-center gap-4">
 					<h1 class="text-2xl font-bold mb-4">Welcome to Atomic CRM</h1>
