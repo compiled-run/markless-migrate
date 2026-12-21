@@ -7,7 +7,9 @@ const verbose = process.argv.includes('-v');
 const filter = process.argv.find((a) => a.startsWith('--route='))?.slice(8);
 const dirs = readdirSync(root).map((d) => join(root, d)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
 const pick = process.argv.find((a) => a.startsWith('--dir='))?.slice(6);
-const dir = pick ? join(root, pick) : dirs[0];
+// With --route, the newest run that holds that route (each run of its own routes has a folder of its own).
+const holds = (d) => readdirSync(d).some((f) => { try { return JSON.parse(readFileSync(join(d, f), 'utf8')).route === filter; } catch { return false; } });
+const dir = pick ? join(root, pick) : (filter && dirs.find(holds)) || dirs[0];
 let ok = 0, red = 0;
 for (const file of readdirSync(dir)) {
 	const { route, role, result } = JSON.parse(readFileSync(join(dir, file), 'utf8'));

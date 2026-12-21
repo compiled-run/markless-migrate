@@ -275,7 +275,7 @@ All commands from the repository root unless a `cd` says otherwise.
 8. Route iterations: `deploy/epic-stack/check-routes.sh sqlite|postgres <group>:<route>...` checks one route at a
    time: it stops both servers, resets both databases from the seed, starts old and new (`local.sh new` builds first
    when a source is newer than the build), and runs `check --route <route>` with `--no-nav-timing --no-slow-network
-   --no-psi` under `timeout 1200` (`ROUTE_LIMIT` to change it). One line per route is appended to
+   --no-psi` under `timeout 2400` (40 min; `ROUTE_LIMIT` to change it). One line per route is appended to
    `~/.mm-pg/epic-stack/routes-<db>.log` as it ends; the check output and the route's findings
    (`deploy/epic-stack/progress.mjs --route=<route> -v`) go to `~/.mm-pg/epic-stack/route-logs/<db>/`. The final
    `check --all` runs, once per database, keep navigation timing and the slow-network table.

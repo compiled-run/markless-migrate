@@ -5,7 +5,7 @@
 # run up to hours a route by design); the final --all runs keep them.
 set -uo pipefail
 db=$1; shift
-LIMIT=${ROUTE_LIMIT:-1200}
+LIMIT=${ROUTE_LIMIT:-2400}
 D=~/.mm-pg/epic-stack
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; ROOT="$(cd "$DIR/../.." && pwd)"
 L="$DIR/local.sh"
