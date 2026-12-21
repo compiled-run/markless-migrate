@@ -5,7 +5,9 @@
 import { computed, state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { Avatar } from '../avatar.tsrx';
-import { ChevronsUpDownIcon, DownloadIcon, FunnelIcon, PlusIcon, SearchIcon, UploadIcon, XIcon } from '../icons.tsrx';
+import { CheckIcon, ChevronsUpDownIcon, CircleMinusIcon, DownloadIcon, FunnelIcon, PlusIcon, SearchIcon, UploadIcon, XIcon } from '../icons.tsrx';
+import { FilterCategories } from './filter-categories.tsrx';
+import { FilterCompany } from './filter-company.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { dragDeals, updateDealStage } from '../../lib/deal-drag.ts';
 import { refresh } from '../../lib/refresh.ts';
@@ -13,10 +15,12 @@ import { dealsBoard, DEAL_DEFAULTS } from '../../lib/deals.ts';
 import { debounce } from '../../lib/debounce.ts';
 import { goTo, readParams } from '../../lib/list-params.ts';
 import { activeSales } from '../../lib/sales.ts';
-import { button, cn, command, dialog, input } from '../../lib/ui.ts';
+import { button, cn, command, dialog, input, menu } from '../../lib/ui.ts';
 
 const CARD = 'group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(6)] has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(4)] *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl py-3 transition-all duration-200 shadow-sm hover:shadow-md';
 const TRIGGER = 'w-full justify-between h-auto py-1.75 font-normal';
+const HIDE = 'hide-filter h-9 w-9 cursor-pointer mt-auto';
+const FILTER_ITEM = 'new-filter-item flex items-center px-2 py-1.5 text-sm cursor-pointer hover:bg-accent rounded-sm';
 const EMPTY_STYLE = 'height: calc(100dvh - 48px);';
 
 export function DealsBoard({ search }: { search: string }) @{
@@ -28,6 +32,27 @@ export function DealsBoard({ search }: { search: string }) @{
 	let managerOpen = state(false);
 	let managerQuery = state('');
 	let archivedOpen = state(false);
+	let filterMenu = state(false);
+	// FilterButton: showing a filter adds it to `displayedFilters`; hiding it also drops its value
+	const toggleFilter = (key: string) => {
+		filterMenu = false;
+		const p = current();
+		const shown = { ...(p.displayedFilters ?? {}) };
+		const filter = { ...p.filter };
+		if (shown[key]) {
+			delete shown[key];
+			delete filter[key];
+		} else shown[key] = true;
+		void goTo('/deals', { ...p, displayedFilters: shown, filter, page: 1 });
+	};
+	const hideFilter = (key: string) => {
+		const p = current();
+		const shown = { ...(p.displayedFilters ?? {}) };
+		const filter = { ...p.filter };
+		delete shown[key];
+		delete filter[key];
+		void goTo('/deals', { ...p, displayedFilters: shown, filter, page: 1 });
+	};
 	const current = () => readParams(search, DEAL_DEFAULTS);
 	const setFilter = (key: string, value: unknown) => {
 		const p = current();
@@ -54,7 +79,10 @@ export function DealsBoard({ search }: { search: string }) @{
 				<h2 class="text-2xl font-bold tracking-tight mb-2"></h2>
 				<div class="flex flex-auto justify-end items-end gap-2 whitespace-nowrap">
 					<div class="inline-block">
-						<button type="button" tabindex="0" data-slot="dropdown-menu-trigger" aria-haspopup="true" aria-expanded="false" class={button('outline', 'default', 'add-filter')}>
+						<button type="button" tabindex="0" data-slot="dropdown-menu-trigger" aria-haspopup="true" aria-expanded={filterMenu ? 'true' : 'false'} id="deals-add-filter" class={button('outline', 'default', 'add-filter')} onClick={() => {
+							filterMenu = !filterMenu;
+							if (filterMenu) placePopup('deals-add-filter', 'deals-add-filter-pos', 'bottom', 'start');
+						}}>
 							<FunnelIcon cls="h-4 w-4" />
 							Add filter
 						</button>
@@ -74,7 +102,10 @@ export function DealsBoard({ search }: { search: string }) @{
 					</a>
 				</div>
 			</div>
-			<form class="flex flex-row justify-start items-end gap-x-2 gap-y-3 pointer-events-none flex-wrap [&_.form-helper-text]:hidden" onSubmit={(event: SubmitEvent) => event.preventDefault()}>
+			<form class="flex flex-row justify-start items-end gap-x-2 gap-y-3 pointer-events-none flex-wrap [&_.form-helper-text]:hidden" onSubmit={(event: SubmitEvent) => event.preventDefault()} onFilterset={(event: Event) => {
+				const d = (event as CustomEvent<{ key: string; value: unknown }>).detail;
+				setFilter(d.key, d.value);
+			}}>
 				<div data-source="q" class="filter-field flex flex-row pointer-events-auto gap-2 relative">
 					<div class="flex flex-grow relative mt-auto">
 						<div data-slot="form-item" class="grid gap-2 flex-grow" role="group">
@@ -83,6 +114,22 @@ export function DealsBoard({ search }: { search: string }) @{
 						<SearchIcon cls="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
 					</div>
 				</div>
+				@if (page.board.showCompany) {
+					<div data-source="company_id" class="filter-field flex flex-row pointer-events-auto gap-2 relative">
+						<FilterCompany selectedName={page.board.companyFilterName} />
+						<button type="button" tabindex="0" data-slot="button" data-key="company_id" title="Remove this filter" class={button('ghost', 'sm', HIDE)} onClick={() => hideFilter('company_id')}>
+							<CircleMinusIcon cls="h-4 w-4" />
+						</button>
+					</div>
+				}
+				@if (page.board.showCategories) {
+					<div data-source="categories@ov" class="filter-field flex flex-row pointer-events-auto gap-2 relative">
+						<FilterCategories choices={page.board.categoryChoices} selected={page.board.categoriesFilter} />
+						<button type="button" tabindex="0" data-slot="button" data-key="categories@ov" title="Remove this filter" class={button('ghost', 'sm', HIDE)} onClick={() => hideFilter('categories@ov')}>
+							<CircleMinusIcon cls="h-4 w-4" />
+						</button>
+					</div>
+				}
 				<div data-source="sales_id" class="filter-field flex flex-row pointer-events-auto gap-2 relative">
 					<div data-slot="form-item" class="grid gap-2" role="group">
 						<div class="relative">
@@ -118,6 +165,21 @@ export function DealsBoard({ search }: { search: string }) @{
 					</div>
 				</div>
 			</form>
+			<div data-base-ui-portal="" hidden={!filterMenu}>
+				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (filterMenu = false)}></div>
+				<div role="presentation" class="isolate z-50 outline-none" id="deals-add-filter-pos">
+					<div data-side="bottom" data-align="start" data-open="" tabindex="-1" role="menu" aria-labelledby="deals-add-filter" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (filterMenu = false)}>
+						<div class={FILTER_ITEM} data-key="company_id" role="menuitemcheckbox" aria-checked={page.board.showCompany ? 'true' : 'false'} onClick={() => toggleFilter('company_id')}>
+							<div class="flex items-center justify-center w-4 h-4 mr-2"><span hidden={!page.board.showCompany}><CheckIcon cls="h-4 w-4" /></span></div>
+							<div><span>Company</span></div>
+						</div>
+						<div class={FILTER_ITEM} data-key="categories@ov" role="menuitemcheckbox" aria-checked={page.board.showCategories ? 'true' : 'false'} onClick={() => toggleFilter('categories@ov')}>
+							<div class="flex items-center justify-center w-4 h-4 mr-2"><span hidden={!page.board.showCategories}><CheckIcon cls="h-4 w-4" /></span></div>
+							<div><span>Categories</span></div>
+						</div>
+					</div>
+				</div>
+			</div>
 			<div class="my-2">
 				<div class="flex flex-col justify-center items-center gap-12" style={EMPTY_STYLE} hidden={!page.board.empty}>
 					<img src="/img/empty.svg" alt="No deals found" />

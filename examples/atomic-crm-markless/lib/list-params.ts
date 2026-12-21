@@ -5,6 +5,8 @@ import { navigate } from '@markless/router';
 
 export interface ListParams {
 	readonly filter: Record<string, unknown>;
+	/** ra-core's `displayedFilters`: the filter fields shown in the bar (only in the address while any is). */
+	readonly displayedFilters?: Record<string, boolean>;
 	readonly sort: string;
 	readonly order: 'ASC' | 'DESC';
 	readonly page: number;
@@ -19,8 +21,15 @@ export function readParams(search: string, defaults: { sort: string; order: 'ASC
 	} catch {
 		filter = {};
 	}
+	let displayedFilters: Record<string, boolean> | undefined;
+	try {
+		displayedFilters = q.get('displayedFilters') ? JSON.parse(q.get('displayedFilters')!) : undefined;
+	} catch {
+		displayedFilters = undefined;
+	}
 	return {
 		filter,
+		displayedFilters,
 		sort: q.get('sort') ?? defaults.sort,
 		order: (q.get('order') as 'ASC' | 'DESC' | null) ?? defaults.order,
 		page: Math.max(1, Number(q.get('page') ?? 1) || 1),
@@ -31,6 +40,7 @@ export function readParams(search: string, defaults: { sort: string; order: 'ASC
 /** query-string's stringify of ra-core's params: keys sorted, filter as JSON. */
 export function paramsSearch(p: ListParams): string {
 	const q = new URLSearchParams();
+	if (p.displayedFilters && Object.keys(p.displayedFilters).length) q.set('displayedFilters', JSON.stringify(p.displayedFilters));
 	q.set('filter', JSON.stringify(p.filter));
 	q.set('order', p.order);
 	q.set('page', String(p.page));

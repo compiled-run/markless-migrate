@@ -75,12 +75,21 @@ export async function dealsBoard(search: string) {
 		return { stage: s.value, label: s.label, total: compactMoney(list.reduce((sum, d) => sum + Number(d.amount ?? 0), 0), cfg.currency), deals: list.map(card) };
 	});
 	const hasFilters = Object.keys(params.filter).length > 0;
+	const shown = params.displayedFilters ?? {};
+	const companyFilter = params.filter.company_id != null ? Number(params.filter.company_id) : null;
+	const filterCompany = companyFilter != null ? await getOne('companies', companyFilter).catch(() => null) : null;
+	const categoriesFilter = String(params.filter['categories@ov'] ?? '').match(/[^{}",]+/g) ?? [];
 	return {
 		params,
 		columns,
 		empty: !deals.data.length && !hasFilters,
 		hasContacts: contacts.data.length > 0,
 		archivedCount: archived.total,
+		showCompany: Boolean(shown.company_id),
+		showCategories: Boolean(shown['categories@ov']),
+		companyFilterName: filterCompany ? String(filterCompany.name) : '',
+		categoriesFilter,
+		categoryChoices: cfg.dealCategories,
 		archived: archivedGroups(archived.data).map((g) => ({ ...g, deals: g.deals.map(card) })),
 	};
 }
