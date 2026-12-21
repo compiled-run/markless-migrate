@@ -5,6 +5,7 @@ import { state, type Children } from '@markless/core';
 import { ContactSheet } from '../contact-sheet.tsrx';
 import { HouseIcon, ListTodoIcon, PlusIcon, SettingsIcon, StickyNoteIcon, UserPlusIcon, UsersIcon } from '../icons.tsrx';
 import { Toaster } from '../toaster.tsrx';
+import { MobileSearch } from './search.tsrx';
 import { NoteSheet } from './note-sheet.tsrx';
 import { TaskSheet } from './task-sheet.tsrx';
 import { layoutRoot } from '../../lib/layout-root.ts';
@@ -81,6 +82,7 @@ export function MobileLayout({ path, meId, sales, contactId, contactName, childr
 			</div>
 		</div>
 		<ContactSheet sales={sales} meId={meId} />
+		<MobileSearch />
 		<NoteSheet meId={meId} />
 		<TaskSheet meId={meId} />
 	</div>

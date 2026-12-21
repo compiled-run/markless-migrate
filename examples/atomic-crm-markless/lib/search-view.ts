@@ -85,12 +85,24 @@ export function recentGroup(contacts: Row[]): SearchGroup {
 	};
 }
 
-export function searchResults(results: Result[], query: string, expanded: Set<string>): SearchGroup[] {
+export interface SearchAnswer {
+	readonly results: Result[];
+	readonly q: string;
+}
+/** Asks the server's global_search; a phone only for what it has pages for (searchModel.ts, MOBILE_SEARCH_RESOURCES). */
+export async function askSearch(q: string, phone: boolean): Promise<SearchAnswer> {
+	const resources = GROUPS.map((g) => g.name).filter((name) => !phone || (name !== 'deals' && name !== 'deal_notes'));
+	const res = await fetch('/api/rpc/global_search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: q, resources, max_results: 10 }) });
+	if (!res.ok) throw new Error(String(res.status));
+	return { results: await res.json(), q };
+}
+
+export function searchResults(results: Result[], query: string, expanded: Set<string>, phone = false): SearchGroup[] {
 	const terms = getSearchTerms(query);
 	return GROUPS.map((g) => {
 		const linked = results.flatMap((r) => {
 			if (r.resource !== g.name) return [];
-			const url = getSearchResultUrl(r, false);
+			const url = getSearchResultUrl(r, phone);
 			return url ? [{ r, url }] : [];
 		});
 		const hidden = expanded.has(g.name) ? 0 : Math.max(0, linked.length - PREVIEW);
@@ -104,7 +116,7 @@ export function searchResults(results: Result[], query: string, expanded: Set<st
 			items: SLOTS.map((slot) => {
 				const entry = shown[slot];
 				if (!entry) return { slot, shown: false, url: '', titleClass: 'truncate', t0: '', m0: '', t1: '', m1: '', t2: '', m2: '', t3: '', subtitle: '', second: '' };
-				const title = entry.r.title || 'Untitled';
+				const title = entry.r.title || '(no title)';
 				const fromContent = !!entry.r.content && entry.r.content.startsWith(title);
 				const snippet = entry.r.content ? getSnippet(title, entry.r.content, terms, fromContent ? 25 : undefined) : null;
 				const displayed = fromContent && snippet ? snippet : title;

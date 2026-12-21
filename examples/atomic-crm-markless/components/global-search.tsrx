@@ -1,4 +1,4 @@
-// acrm/search/GlobalSearchButton.tsx: the header's search button (an icon on mobile), Ctrl/Cmd+K, and the dialog that asks
+// acrm/search/GlobalSearchButton.tsx: the header's search button, Ctrl/Cmd+K, and the dialog (a phone's drawer: mobile/search.tsrx) that asks
 // the server's global_search (300 ms after typing stops, from 2 characters) and shows the results by group, three
 // per group until "Show more". Groups and rows are fixed slots filled from each answer (LOG M11).
 import { state } from '@markless/core';
@@ -6,7 +6,7 @@ import { navigate } from '@markless/router';
 import { SearchIcon, XIcon } from './icons.tsrx';
 import { recentContacts } from '../lib/recent-contacts.ts';
 import { searchShortcut } from '../lib/search-shortcut.ts';
-import { recentGroup, searchResults, type SearchGroup } from '../lib/search-view.ts';
+import { askSearch, recentGroup, searchResults, type SearchAnswer, type SearchGroup } from '../lib/search-view.ts';
 import { drawSearch } from '../lib/search-render.ts';
 import { drawSearchHeader } from '../lib/sheet-title.ts';
 import { debounce } from '../lib/debounce.ts';
@@ -19,13 +19,13 @@ const COMMAND = "flex size-full flex-col overflow-hidden rounded-xl! bg-popover 
 const PLACEHOLDER = 'Search contacts, companies, deals, tasks and notes...';
 const EMPTY: SearchGroup[] = searchResults([], '', new Set());
 
-export function GlobalSearch({ icon }: { icon?: boolean }) @{
+export function GlobalSearch() @{
 	let open = state(false);
 	let query = state('');
 	let groups = state<SearchGroup[]>(EMPTY);
 	let status = state<'hint' | 'recent' | 'loading' | 'results' | 'empty' | 'error'>('hint');
 	let expanded = state<string[]>([]);
-	let answered = state<{ results: never[]; q: string }>({ results: [], q: '' });
+	let answered = state<SearchAnswer>({ results: [], q: '' });
 	const offerRecent = async () => {
 		const contacts = await recentContacts().catch(() => []);
 		if (query.trim() || !contacts.length) return;
@@ -53,9 +53,7 @@ export function GlobalSearch({ icon }: { icon?: boolean }) @{
 		}
 		status = 'loading';
 		try {
-			const res = await fetch('/api/rpc/global_search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: q, resources: ['contacts', 'companies', 'deals', 'tasks', 'contact_notes', 'deal_notes'], max_results: 10 }) });
-			if (!res.ok) throw new Error(String(res.status));
-			const results = await res.json();
+			const { results } = await askSearch(q, false);
 			if (q !== query.trim()) return;
 			answered = { results, q };
 			groups = searchResults(results, q, new Set(expanded));
@@ -85,17 +83,11 @@ export function GlobalSearch({ icon }: { icon?: boolean }) @{
 	};
 
 	<span style="display: contents;" attach={searchShortcut} onOpensearch={show}>
-		@if (icon) {
-			<button type="button" tabindex="0" data-slot="button" aria-label="Search" class={button('ghost', 'icon', 'rounded-full')} onClick={show}>
-				<SearchIcon cls="size-5" />
-			</button>
-		} @else {
-			<button type="button" tabindex="0" data-slot="button" aria-label="Search" aria-keyshortcuts="Control+K Meta+K" class={button('outline', 'default', 'mr-2 w-40 justify-start bg-background px-3 font-normal text-muted-foreground lg:w-64')} onClick={show}>
-				<SearchIcon />
-				<span class="flex-1 text-left">Search</span>
-				<kbd class="pointer-events-none hidden rounded border bg-muted px-1.5 font-sans text-[10px] font-medium lg:inline">⌘K</kbd>
-			</button>
-		}
+		<button type="button" tabindex="0" data-slot="button" aria-label="Search" aria-keyshortcuts="Control+K Meta+K" class={button('outline', 'default', 'mr-2 w-40 justify-start bg-background px-3 font-normal text-muted-foreground lg:w-64')} onClick={show}>
+			<SearchIcon />
+			<span class="flex-1 text-left">Search</span>
+			<kbd class="pointer-events-none hidden rounded border bg-muted px-1.5 font-sans text-[10px] font-medium lg:inline">⌘K</kbd>
+		</button>
 		<div data-base-ui-portal="" data-slot="dialog-portal" hidden={!open}>
 			<div role="presentation" data-base-ui-inert="" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
 			<div data-open="" role="presentation" data-slot="dialog-overlay" class={dialog.backdrop} aria-hidden="true" data-base-ui-inert="" style="user-select: none;" onClick={close}></div>

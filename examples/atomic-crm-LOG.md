@@ -195,6 +195,13 @@ small changes of the page (`globalSearch` was red again for one build that drew 
 | Markless 0.25.0 as released | 13 | 2 (`createContactFromDeal`, `onboarding`, Desktop Chrome) | 3 |
 | with the M21 fix put into the installed package for the run (not committed, restored after) | 15 | 0 | 3 |
 
+**Since the evening of 2026-12-21, 0.25.0 as released: 15 passed, 0 failed, 3 skipped by the specs, on SQLite and on
+Postgres, nothing patched.** M21 is not fixed in Markless; the port no longer sets it off. Its trigger here was the
+search button's `@if (icon)` on a prop that never changes. The original's search is a drawer on phones, with its own
+sources and links, so the phone search became a component of its own (`components/mobile/search.tsrx`) and the desktop one
+lost that `@if`. That was done for the phone, not to go round the defect, but it does go round it: the last commit that
+shows M21 is `f9a400ae`. Anything that puts such an `@if` before a layout's children would bring it back.
+
 ## Server read and write shapes this port exercises
 
 Names from the Markless goal note `notes/T002-server-split.md`, used only here:
@@ -235,7 +242,7 @@ Names from the Markless goal note `notes/T002-server-split.md`, used only here:
 | 4 | pass | pass | pass | back to `/contacts?filter={"status":"cold"}&order=ASC&page=1&perPage=25&sort=last_name` (the filter "cold" has under 3 pages, so the page step did not run) |
 | 5 | pass | pass | **fail** | the port writes an edit at Save; the original's edit is undoable, written when its toast goes, so the page opened right after still shows the old title. The port's contact and company edits now show the same "Element updated" toast with Undo (Undo writes the fields back; `lib/undo-edit.ts`, checked on both databases: title and company name back after Undo); the write itself still goes at Save, because the port's pages are read on the server. Proposed acceptance |
 | 6 | pass | pass | pass | Undo after switching sections keeps the contact |
-| 7 | **fail** on 0.25.0; pass with the M21 fix | **fail** on 0.25.0 (same cause); pass with the M21 fix | not run (the original's database is not to be touched in this stage) | on released 0.25.0 the target picker's popover never shows: its `hidden` and `aria-expanded` bindings in the dialog body (mounted by an `@if` arm) do not update, Markless M21. With the M21 fix put into `node_modules` for one run (restored after): Laura Labadie (17) merged into Nettie Bins (319), the dialog listed "3 notes will be reassigned, 1 email address will be added, 2 phone numbers will be added", her notes show on /contacts/319/show, /contacts/17/show no longer shows her |
+| 7 | pass on 0.25.0 since the phone search is a component of its own (failed before, from M21) | pass (same) | not run (the original's database is not to be touched in this stage) | on released 0.25.0 the target picker's popover never shows: its `hidden` and `aria-expanded` bindings in the dialog body (mounted by an `@if` arm) do not update, Markless M21. With the M21 fix put into `node_modules` for one run (restored after): Laura Labadie (17) merged into Nettie Bins (319), the dialog listed "3 notes will be reassigned, 1 email address will be added, 2 phone numbers will be added", her notes show on /contacts/319/show, /contacts/17/show no longer shows her |
 | 8 | pass | pass | **fail** | the port refuses a disabled sale's session on the next request (a server rule written for it); the original keeps it until the token expires. To list for acceptance or align |
 | 9 | same list | same list | same list | 16 names, the same order on all three |
 
@@ -324,8 +331,6 @@ Text comparisons had not shown that some controls looked right and did nothing. 
 
 Also found on the way and fixed: an administrator saving their own profile lost the administrator right (the page sent
 only names and emails, and the server clears what is left out).
-
-Still different, to do: the search opens in a dialog on phones, where the original uses a drawer.
 
 ### Left out on purpose
 
