@@ -1,5 +1,6 @@
 // Element behaviours (`attach`) shared by components. A behaviour never writes state: it dispatches a DOM event on
 // its element, and the component's own handler for that event (`on<Event>`) updates state.
+import { navigate } from '@markless/router';
 
 /** Base UI's Avatar shows its image only once it has loaded: try the source, and tell the element (`avatarload`). */
 export const loadImage = (el: HTMLElement) => {
@@ -73,4 +74,12 @@ export const markFilterSheet = (open: boolean) => {
 };
 export const reopenFilterSheet = (el: HTMLElement) => {
 	if (sessionStorage.getItem(FILTER_SHEET)) requestAnimationFrame(() => el.dispatchEvent(new CustomEvent('reopensheet')));
+};
+
+/** /auth-callback (ra-supabase's AuthCallback): an invite or recovery goes on to /set-password with the same query,
+ * anything else to the dashboard. */
+export const authCallback = (_el: HTMLElement) => {
+	const type = new URLSearchParams(location.search).get('type');
+	void navigate(type === 'invite' || type === 'recovery' ? `/set-password${location.search}` : '/');
+	return {};
 };
