@@ -15,6 +15,14 @@ const items = logos.map((logo, i) => ({
 	style: `animation-delay:${i * 0.07}s`,
 }));
 
+// The original's shadcn TooltipContent (Radix, not portalled: it goes in after the trigger, in the logo's list item).
+const wrapperStyle = 'position:fixed;left:0px;top:0px;min-width:max-content;z-index:50;--radix-popper-available-width:1280px;--radix-popper-anchor-width:96px;--radix-popper-anchor-height:96px';
+const contentClass =
+	'bg-popover text-popover-foreground animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 overflow-hidden rounded-md border px-3 py-1.5 text-sm shadow-md';
+const contentStyle =
+	'--radix-tooltip-content-transform-origin:var(--radix-popper-transform-origin);--radix-tooltip-content-available-width:var(--radix-popper-available-width);--radix-tooltip-content-available-height:var(--radix-popper-available-height);--radix-tooltip-trigger-width:var(--radix-popper-anchor-width);--radix-tooltip-trigger-height:var(--radix-popper-anchor-height)';
+const hiddenStyle = 'position:absolute;border:0px;width:1px;height:1px;padding:0px;margin:-1px;overflow:hidden;clip:rect(0px, 0px, 0px, 0px);white-space:nowrap;overflow-wrap:normal';
+
 /** The original's app/routes/_marketing/index.tsx. */
 export default function Index({ url, http }: PageProps) @{
 	const page = computed(async () => load('root', url));
@@ -82,6 +90,14 @@ export default function Index({ url, http }: PageProps) @{
 									>
 										<img src={logo.src} alt="" />
 									</a>
+									@if (tip === logo.href) {
+										<div data-radix-popper-content-wrapper="" style={wrapperStyle} attach={placeTooltip(logo.href)}>
+											<div data-side="top" data-align="center" data-state={tipState} data-slot="tooltip-content" class={contentClass} style={contentStyle}>
+												{logo.alt}
+												<span id="logo-tooltip" role="tooltip" style={hiddenStyle}>{logo.alt}</span>
+											</div>
+										</div>
+									}
 								</li>
 							}
 						</ul>

@@ -4,7 +4,8 @@ import { SearchBar } from './search-bar.tsrx';
 import { ThemeSwitch } from './theme-switch.tsrx';
 import { Toaster } from './toaster.tsrx';
 import { imgSet, userImgSrc } from '../lib/img.ts';
-import { focusItem, menuKeys, placeMenu } from '../lib/menu.ts';
+import { blockPage, focusItem, menuKeys, placeMenu } from '../lib/menu.ts';
+import { postInPlace } from '../lib/forms.ts';
 import { buttonClass } from '../lib/ui.ts';
 import type { RootData } from '../server/root.ts';
 
@@ -32,7 +33,8 @@ export function Layout({ root, searchBar = true, children }: {
 	readonly searchBar?: boolean;
 	readonly children?: Children;
 }) @{
-	let open = state(false);
+	// 'closed' while the exit animation runs, then 'gone'.
+	let shown = state<'gone' | 'open' | 'closed'>('gone');
 	const trigger = element<HTMLAnchorElement | undefined>();
 	const menu = element<HTMLDivElement | undefined>();
 	const avatar = imgSet(userImgSrc(root.user?.image?.objectKey), 256, 256);
@@ -59,21 +61,28 @@ export function Layout({ root, searchBar = true, children }: {
 								type="button"
 								id="user-menu-trigger"
 								aria-haspopup="menu"
-								aria-expanded={open ? 'true' : 'false'}
-								aria-controls={open ? 'user-menu' : undefined}
-								data-state={open ? 'open' : 'closed'}
+								aria-expanded={shown === 'open' ? 'true' : 'false'}
+								aria-controls={shown === 'open' ? 'user-menu' : undefined}
+								data-state={shown === 'open' ? 'open' : 'closed'}
 								href={`/users/${username}`}
 								onClick={(event) => event.preventDefault()}
 								onPointerDown={(event) => {
 									if (event.button !== 0 || event.ctrlKey) return;
 									event.preventDefault();
-									open = !open;
-									if (open) requestAnimationFrame(() => menu?.focus());
+									if (shown === 'open') {
+										shown = 'closed';
+										blockPage(false);
+										return;
+									}
+									shown = 'open';
+									blockPage(true);
+									requestAnimationFrame(() => menu?.focus());
 								}}
 								onKeyDown={(event) => {
 									if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') {
 										event.preventDefault();
-										open = true;
+										shown = 'open';
+										blockPage(true);
 										requestAnimationFrame(() => focusItem(menu, 'first'));
 									}
 								}}
@@ -117,12 +126,16 @@ export function Layout({ root, searchBar = true, children }: {
 		<div role="progressbar" aria-hidden="true" class="fixed inset-x-0 top-0 z-50 h-[0.20rem] animate-pulse">
 			<div class="bg-foreground h-full w-0 duration-500 ease-in-out transition-none"></div>
 		</div>
-		@if (open && root.user) {
+		@if (shown !== 'gone' && root.user) {
 			<div
 				data-radix-popper-content-wrapper=""
 				dir="ltr"
 				style="position: fixed; left: 0px; top: 0px; min-width: max-content; z-index: 50;"
-				attach={placeMenu(trigger, () => (open = false))}
+				attach={(wrapper) =>
+					placeMenu(wrapper, trigger, () => {
+						shown = 'closed';
+						blockPage(false);
+					})}
 			>
 				<div
 					el={menu}
@@ -130,7 +143,7 @@ export function Layout({ root, searchBar = true, children }: {
 					data-align="end"
 					role="menu"
 					aria-orientation="vertical"
-					data-state="open"
+					data-state={shown === 'open' ? 'open' : 'closed'}
 					data-radix-menu-content=""
 					dir="ltr"
 					id="user-menu"
@@ -140,10 +153,14 @@ export function Layout({ root, searchBar = true, children }: {
 					tabindex="-1"
 					data-orientation="vertical"
 					style="outline: none; pointer-events: auto;"
+					onAnimationEnd={(event) => {
+						if (event.target === event.currentTarget && shown === 'closed') shown = 'gone';
+					}}
 					onKeyDown={(event) => {
 						if (event.key === 'Escape') {
 							event.preventDefault();
-							open = false;
+							shown = 'closed';
+							blockPage(false);
 							trigger?.focus();
 						} else if (event.key === 'Tab') {
 							event.preventDefault();
@@ -161,7 +178,7 @@ export function Layout({ root, searchBar = true, children }: {
 						data-radix-collection-item=""
 						href={`/users/${username}`}
 						onPointerMove={(event) => (event.target as HTMLElement).closest('a')?.focus()}
-						onClick={() => (open = false)}
+						onClick={() => (shown = 'gone')}
 					>
 						<span class="inline-flex items-center gap-1.5">
 							<svg class="size-[1em] inline self-center text-body-md">
@@ -179,7 +196,7 @@ export function Layout({ root, searchBar = true, children }: {
 						data-radix-collection-item=""
 						href={`/users/${username}/notes`}
 						onPointerMove={(event) => (event.target as HTMLElement).closest('a')?.focus()}
-						onClick={() => (open = false)}
+						onClick={() => (shown = 'gone')}
 					>
 						<span class="inline-flex items-center gap-1.5">
 							<svg class="size-[1em] inline self-center text-body-md">
@@ -188,7 +205,7 @@ export function Layout({ root, searchBar = true, children }: {
 							Notes
 						</span>
 					</a>
-					<form method="post" action="/logout">
+					<form method="post" action="/logout" onSubmit={(event) => postInPlace(event)}>
 						<button
 							type="submit"
 							class={`${itemClass} w-full`}

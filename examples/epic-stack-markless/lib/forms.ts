@@ -57,6 +57,12 @@ export async function send(form: HTMLFormElement, submitter: HTMLElement | null)
 	return errors;
 }
 
+/** A plain form of the original's router (sign out): posted in place, then the page its redirect names. */
+export async function postInPlace(event: SubmitEvent) {
+	event.preventDefault();
+	await send(event.target as HTMLFormElement, event.submitter);
+}
+
 export type FormState = { readonly errors: FieldErrors; readonly status: 'idle' | 'pending' | 'error' };
 
 /**

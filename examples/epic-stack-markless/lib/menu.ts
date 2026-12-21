@@ -29,7 +29,33 @@ export function menuKeys(menu: HTMLElement | undefined, event: KeyboardEvent) {
 	}
 }
 
-export const placeMenu = (trigger: HTMLElement | undefined, close: () => void) => (wrapper: HTMLElement) => {
+/** Radix's modal menu: while it is open the page behind it takes no pointer; given back as the menu starts to close. */
+export const blockPage = (blocked: boolean) => (document.body.style.pointerEvents = blocked ? 'none' : '');
+
+/** Radix's modal menu: from opening until its exit animation ends, the rest of the page is hidden from assistive technology and does not scroll. */
+function isolate(wrapper: HTMLElement) {
+	const hidden = Array.from(document.body.children).filter(
+		(el) => el !== wrapper && !['SCRIPT', 'MARKLESS-ROUTE-ANNOUNCER'].includes(el.tagName) && !el.hasAttribute('aria-live') && el.getAttribute('aria-hidden') !== 'true',
+	);
+	for (const el of hidden) el.setAttribute('aria-hidden', 'true');
+	const scrollbar = innerWidth - document.documentElement.clientWidth;
+	document.body.setAttribute('data-scroll-locked', '1');
+	if (scrollbar > 0) document.body.style.marginRight = `${scrollbar}px`;
+	const still = (event: Event) => {
+		if (!wrapper.contains(event.target as Node)) event.preventDefault();
+	};
+	document.addEventListener('wheel', still, { passive: false });
+	document.addEventListener('touchmove', still, { passive: false });
+	return () => {
+		for (const el of hidden) el.removeAttribute('aria-hidden');
+		document.body.removeAttribute('data-scroll-locked');
+		document.body.style.marginRight = '';
+		document.removeEventListener('wheel', still);
+		document.removeEventListener('touchmove', still);
+	};
+}
+
+export const placeMenu = (wrapper: HTMLElement, trigger: HTMLElement | undefined, close: () => void) => {
 	const place = () => {
 		if (!trigger) return;
 		const anchor = trigger.getBoundingClientRect();
@@ -40,6 +66,8 @@ export const placeMenu = (trigger: HTMLElement | undefined, close: () => void) =
 		wrapper.style.setProperty('--radix-popper-transform-origin', '100% 0px');
 	};
 	place();
+	blockPage(true);
+	const release = isolate(wrapper);
 	const outside = (event: PointerEvent) => {
 		const target = event.target as Node;
 		if (!wrapper.contains(target) && !trigger?.contains(target)) close();
@@ -48,6 +76,8 @@ export const placeMenu = (trigger: HTMLElement | undefined, close: () => void) =
 	addEventListener('scroll', place, true);
 	document.addEventListener('pointerdown', outside, true);
 	return () => {
+		blockPage(false);
+		release();
 		removeEventListener('resize', place);
 		removeEventListener('scroll', place, true);
 		document.removeEventListener('pointerdown', outside, true);

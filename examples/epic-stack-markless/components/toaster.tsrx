@@ -41,7 +41,7 @@ export function Toaster({ toast }: { readonly toast: Toast | null }) @{
 					data-swipe-out="false"
 					data-expanded="false"
 					style="--index: 0; --toasts-before: 0; --z-index: 1; --offset: 0px; --initial-height: 74px;"
-					attach={showToast(toast.id, () => (closed = toast.id))}
+					attach={(li) => showToast(li, () => (closed = toast.id))}
 				>
 					<button aria-label="Close toast" data-disabled="false" data-close-button="true" class="" onClick={() => (closed = toast.id)}>
 						<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">

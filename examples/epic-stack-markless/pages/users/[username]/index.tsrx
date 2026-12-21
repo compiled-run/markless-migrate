@@ -4,6 +4,7 @@ import sprite from '../../../assets/sprite.svg?url';
 import { Img } from '../../../components/img.tsrx';
 import { Layout } from '../../../components/layout.tsrx';
 import { answer } from '../../../lib/answer.ts';
+import { postInPlace } from '../../../lib/forms.ts';
 import { userImgSrc } from '../../../lib/img.ts';
 import { load } from '../../../lib/load.ts';
 import { buttonClass } from '../../../lib/ui.ts';
@@ -33,7 +34,7 @@ export default function Profile({ url, params, http }: PageProps<{ username: str
 							</div>
 							<p class="text-muted-foreground mt-2 text-center">Joined {page.data.userJoinedDisplay}</p>
 							@if (page.data.user.id === page.root.user?.id) {
-								<form action="/logout" method="post" class="mt-3">
+								<form action="/logout" method="post" class="mt-3" onSubmit={(event) => postInPlace(event)}>
 									<button data-slot="button" class={buttonClass('link', 'pill')} type="submit">
 										<span class="inline-flex items-center gap-1.5">
 											<svg class="size-[1em] inline self-center scale-125 max-md:scale-150">

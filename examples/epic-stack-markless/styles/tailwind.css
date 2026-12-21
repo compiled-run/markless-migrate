@@ -223,3 +223,10 @@
 .__honeypot_inputs {
 	display: none;
 }
+
+/* An open menu holds the page still, as react-remove-scroll does for the original's Radix menu. */
+body[data-scroll-locked] {
+	overflow: hidden !important;
+	overscroll-behavior: contain;
+	position: relative !important;
+}
