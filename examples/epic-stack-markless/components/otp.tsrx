@@ -108,9 +108,14 @@ export function OTPField({ form, name, label, initial, errors }: {
 					}}
 					onInput={(event) => {
 						const input = event.target as HTMLInputElement;
-						const next = input.value.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6);
-						value = next;
-						caret = input.selectionStart ?? next.length;
+						// As input-otp: an edit that would put in any other character is refused whole, the caret then at the end.
+						if (input.value && !/^[a-zA-Z0-9]+$/.test(input.value)) {
+							input.value = value;
+							caret = value.length;
+							return;
+						}
+						value = input.value.slice(0, 6);
+						caret = input.selectionStart ?? value.length;
 					}}
 					onFocus={(event) => {
 						focused = true;

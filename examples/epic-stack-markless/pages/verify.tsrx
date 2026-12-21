@@ -13,6 +13,8 @@ export default function Verify({ url, http }: PageProps) @{
 	const page = computed(async () => load('verify', url));
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let errors = state<FieldErrors>({});
+	const typeInvalid = computed(() => Boolean(errors.type?.length));
+	const targetInvalid = computed(() => Boolean(errors.target?.length));
 	let status = state<'idle' | 'pending' | 'error'>('idle');
 
 	@try {
@@ -59,8 +61,8 @@ export default function Verify({ url, http }: PageProps) @{
 							<div class="flex items-center justify-center">
 								<OTPField form="verify-form" name="code" label="Code" initial={page.data?.code ?? ''} errors={errors.code ?? []} />
 							</div>
-							<input required id="verify-form-type" aria-invalid={(errors.type ?? []).length ? 'true' : undefined} aria-describedby={(errors.type ?? []).length ? 'verify-form-type-error' : undefined} form="verify-form" type="hidden" pattern="onboarding|reset\x2dpassword|change\x2demail|2fa" name="type" value={page.data?.type ?? undefined} />
-							<input required id="verify-form-target" aria-invalid={(errors.target ?? []).length ? 'true' : undefined} aria-describedby={(errors.target ?? []).length ? 'verify-form-target-error' : undefined} form="verify-form" type="hidden" name="target" value={page.data?.target ?? undefined} />
+							<input required id="verify-form-type" aria-invalid={typeInvalid ? 'true' : undefined} aria-describedby={typeInvalid ? 'verify-form-type-error' : undefined} form="verify-form" type="hidden" pattern="onboarding|reset\x2dpassword|change\x2demail|2fa" name="type" value={page.data?.type ?? undefined} />
+							<input required id="verify-form-target" aria-invalid={targetInvalid ? 'true' : undefined} aria-describedby={targetInvalid ? 'verify-form-target-error' : undefined} form="verify-form" type="hidden" name="target" value={page.data?.target ?? undefined} />
 							<input id="verify-form-redirectTo" form="verify-form" type="hidden" name="redirectTo" value={page.data?.redirectTo ?? undefined} />
 							<StatusButton class="w-full" status={status} label="Submit" />
 						</form>

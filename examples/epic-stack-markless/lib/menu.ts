@@ -13,6 +13,12 @@ export function menuKeys(menu: HTMLElement | undefined, event: KeyboardEvent) {
 	const list = items(menu);
 	if (!list.length) return;
 	const index = list.indexOf(document.activeElement as HTMLElement);
+	// Radix chooses the focused item on Space too; a link answers only Enter by itself.
+	if (event.key === ' ') {
+		event.preventDefault();
+		list[index]?.click();
+		return;
+	}
 	let next: HTMLElement | undefined;
 	if (event.key === 'ArrowDown') next = list[index < 0 ? 0 : Math.min(index + 1, list.length - 1)];
 	else if (event.key === 'ArrowUp') next = list[index < 0 ? list.length - 1 : Math.max(index - 1, 0)];
