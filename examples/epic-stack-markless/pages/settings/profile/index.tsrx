@@ -50,10 +50,16 @@ export default function ProfileSettings({ url, http }: PageProps) @{
 							action="/settings/profile?index"
 							method="post"
 							onSubmit={async (event) => {
-								await submitForm(event, ProfileFormSchema, (next) => {
-									errors = next.errors;
-									status = next.status;
-								});
+								await submitForm(
+									event,
+									ProfileFormSchema,
+									(next) => {
+										errors = next.errors;
+										status = next.status;
+									},
+									[],
+									{ fetcher: true },
+								);
 								if (status === 'idle' && !Object.keys(errors).length) status = 'success';
 							}}
 						>
@@ -145,7 +151,7 @@ export default function ProfileSettings({ url, http }: PageProps) @{
 										onSubmit={async (event) => {
 											event.preventDefault();
 											signOutStatus = 'pending';
-											await send(event.target as HTMLFormElement, event.submitter);
+											await send(event.target as HTMLFormElement, event.submitter, { fetcher: true });
 											signOutStatus = 'success';
 										}}
 									>
@@ -201,7 +207,7 @@ export default function ProfileSettings({ url, http }: PageProps) @{
 										event.preventDefault();
 										deleteStatus = 'pending';
 										try {
-											await send(event.target as HTMLFormElement, event.submitter);
+											await send(event.target as HTMLFormElement, event.submitter, { fetcher: true });
 										} finally {
 											deleteStatus = 'idle';
 										}

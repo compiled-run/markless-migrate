@@ -36,7 +36,7 @@ export default function ForgotPassword({ url, http }: PageProps) @{
 								submitForm(event, ForgotPasswordSchema, (next) => {
 									errors = next.errors;
 									status = next.status;
-								})}
+								}, [], { fetcher: true })}
 						>
 							<HoneypotInputs
 								nameFieldName={page.root.honeyProps.nameFieldName}

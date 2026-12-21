@@ -1,8 +1,8 @@
 // How the original's Conform forms behave in the browser, for the port's forms: validate with the same zod schema
 // on submit and, after the first submit, on every blur; send the form as a POST to its own address; on a redirect
 // go there in place, otherwise show the server's errors.
-import { navigate } from '@markless/router';
 import type { z } from 'zod';
+import { go, submitting } from './progress.ts';
 
 /** Each field's messages by name; the form's own (Conform's "") under `form`. */
 export type FieldErrors = Record<string, string[]>;
@@ -39,16 +39,20 @@ export function validate(form: HTMLFormElement, schema: z.ZodTypeAny): FieldErro
 
 export const hasErrors = (errors: FieldErrors) => Object.values(errors).some((list) => list.length > 0);
 
+/** `fetcher`: the original sends this form with a fetcher, which its progress bar does not follow. */
+export type SendOptions = { readonly fetcher?: boolean };
+
 /** Sends the form; resolves with the server's errors, or with null once it has moved to the page a redirect named. */
-export async function send(form: HTMLFormElement, submitter: HTMLElement | null): Promise<FieldErrors | null> {
+export async function send(form: HTMLFormElement, submitter: HTMLElement | null, { fetcher = false }: SendOptions = {}): Promise<FieldErrors | null> {
 	const formData = new FormData(form, submitter as HTMLButtonElement | null);
 	// As the original's router: urlencoded unless the form asks for multipart.
 	const body = form.enctype === 'multipart/form-data' ? formData : new URLSearchParams(formData as unknown as Record<string, string>);
 	const action = form.getAttribute('action') ?? location.pathname + location.search;
-	const response = await fetch(action, { method: 'POST', body, headers: { accept: 'application/json' } });
+	const sent = fetch(action, { method: 'POST', body, headers: { accept: 'application/json' } });
+	const response = await (fetcher ? sent : submitting(sent));
 	const json = (await response.json().catch(() => null)) as { redirect?: string; result?: Reply } | null;
 	if (json?.redirect) {
-		await navigate(json.redirect);
+		await go(json.redirect);
 		return null;
 	}
 	if (!response.ok && !json?.result) throw new Error(response.statusText || `Request failed with ${response.status}`);
@@ -74,6 +78,7 @@ export async function submitForm(
 	schema: z.ZodTypeAny | null,
 	update: (next: FormState) => void,
 	clear: readonly string[] = [],
+	options: SendOptions = {},
 ) {
 	event.preventDefault();
 	const form = event.target as HTMLFormElement;
@@ -87,7 +92,7 @@ export async function submitForm(
 		}
 	}
 	update({ errors: {}, status: 'pending' });
-	const result = await send(form, event.submitter);
+	const result = await send(form, event.submitter, options);
 	if (!result) return;
 	update({ errors: result, status: hasErrors(result) ? 'error' : 'idle' });
 	focusFirstInvalid(form, result);

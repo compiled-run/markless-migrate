@@ -311,6 +311,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 4 | 13:41-14:19 | `/login` red, 38 min | - | Signed in, `/login` is the home page: logo tooltips were never rendered, the user menu had no closing animation and did not hold the page behind it, sign-out loaded a new document (all fixed in 4585df09). The menu link "is not on the page" for part of the run: cause not found yet. By hand: a press outside the menu threw and left it open (fixed), and a toast never leaves the page (Markless limitation 6, open). From here sign-in pages are checked signed out and `/` once signed in. |
 | 5 | 14:29-14:59 | `/login` (18 min), `/signup` (12 min), signed out: red | - | Nothing new to fix in the port. What is left is the checker's (problems 4-6), GitHub's 500 (Markless limitation 5), and proposed differences 2, 4, 5 and 6. From here the measuring stages (Lighthouse, first interaction, navigation, slow network) wait for the final `--all`. |
 | 6 | 15:00-15:19 | `/verify` (19 min, both roles): red | - | Space did not choose a user menu item; the hidden `type` and `target` fields were not marked invalid (the build had warned: `MARKLESS_TEMPLATE_EXPRESSION_STATIC`; no such warning is left); the code field kept refused characters. All fixed in feb1e821. Ran before the checker's React Router fix, so its request addresses still show. |
+| 7 | 15:19-15:42 | `/forgot-password` (10 min), `/reset-password` (7), `/onboarding` (6), signed out: red | - | The checker's React Router fix removed every `.data` address difference. Found while reading them: the port never showed the original's progress bar on slow navigations and submits; it does now (`lib/progress.ts`), by hand the same steps at the same times as the original for links, search, sign-in, and none for `/forgot-password` (a fetcher there). Its 0.3 s fade-out is missing when the whole page changes. Left: checker problem 4 (script rewrites), controls the checker loses on the original, proposed differences 2, 4, 5, 6. |
 
 ## Accepted differences
 
@@ -385,12 +386,15 @@ All commands from the repository root unless a `cd` says otherwise.
 8. **A prop read inside an inline `attach` function is undefined in the browser**: the toaster's
    `attach={(li) => showToast(li, () => (closed = toast.id))}` reads `toast.id` as undefined although the same prop fills
    the toast's text and works in its Close button, so a toast never closes by itself. Seen when the toast arrives after
-   an in-place save and a navigation. Not worked around in the port; being fixed on its own branch.
+   an in-place save and a navigation. Not worked around in the port. Cause: when an
+   `@if`'s content is set up from its compiled description, the instance's props are never tied to the parent's value, and
+   `attach` reads a saved copy. Fix: `fix/attach-reads-props` (19373b93a, no PR, not through CI, not released). Not
+   fixed there: an `attach` outside any `@if` keeps reading a prop's first value after it changes.
 
-**Tried against the port (2026-12-21 15:25)**: a scratch copy of the port built on v0.25.0 plus the fixes for 5, 6 and 7
-(not released; the port's own `package.json` stays on 0.25.0). GitHub sign-in reaches `/onboarding/github` ("Welcome
-aboard"), where the published version answers 500; the toast's Close button removes it. The toast's automatic close still
-fails, on 8.
+**Tried against the port (2026-12-21 15:52)**: a scratch copy of the port built on v0.25.0 plus the fixes for 5, 6, 7 and 8
+(none released; the port's own `package.json` stays on 0.25.0). GitHub sign-in reaches `/onboarding/github` ("Welcome
+aboard"), where the published version answers 500; toasts close by themselves after the same time as the original's, and
+by their Close button.
 
 ## markless-migrate problems found
 
@@ -417,7 +421,9 @@ fails, on 8.
    original's does) as a dead control: "changes form #3 on the original; nothing changed on the port". Fix on its own
    branch: `fix/react-form-action-placeholder` (899d5339; the reaction watcher skips an `action`/`formaction` change
    from one `javascript:` URL to another), with a failing-then-passing test in
-   `test/reaction-form-action-placeholder.test.ts`. The port is not changed for it.
+   `test/reaction-form-action-placeholder.test.ts`. The port is not changed for it. The same branch (c3eba74c) also stops
+   counting a script's rewritten text or a removed script as "changes the page" (React does both when it renders the
+   document again after a save), test `test/reaction-script-rewrites.test.ts`.
 5. **An endless animation read as scroll-linked motion**: the page's progress bar pulses for ever (`animate-pulse`); the
    check finishes animations that end before each reading but left endless ones running, and tells them apart only by
    two loads of the original disagreeing, which a slow pulse often does not. Red on most routes with different numbers

@@ -43,7 +43,7 @@ export default function Connections({ url, http }: PageProps) @{
 														event.preventDefault();
 														deleting = c.id;
 														try {
-															await send(event.target as HTMLFormElement, event.submitter);
+															await send(event.target as HTMLFormElement, event.submitter, { fetcher: true });
 														} finally {
 															deleting = '';
 														}

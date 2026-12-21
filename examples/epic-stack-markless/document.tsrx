@@ -38,6 +38,11 @@ export default function Document({ children, http }: { readonly children?: Child
 			<link rel="manifest" href="/site.webmanifest" crossorigin="use-credentials" />
 			<script>{hintsScript}</script>
 		</head>
-		<body class="bg-background text-foreground" aria-live="off">{children}</body>
+		<body class="bg-background text-foreground" aria-live="off">
+			{children}
+			<div role="progressbar" aria-hidden="true" class="fixed inset-x-0 top-0 z-50 h-[0.20rem] animate-pulse">
+				<div class="bg-foreground h-full w-0 duration-500 ease-in-out transition-none"></div>
+			</div>
+		</body>
 	</Html>
 }

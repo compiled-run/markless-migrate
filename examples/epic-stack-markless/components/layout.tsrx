@@ -6,6 +6,7 @@ import { Toaster } from './toaster.tsrx';
 import { imgSet, userImgSrc } from '../lib/img.ts';
 import { blockPage, focusItem, menuKeys, placeMenu } from '../lib/menu.ts';
 import { postInPlace } from '../lib/forms.ts';
+import { watchNavigation } from '../lib/progress.ts';
 import { buttonClass } from '../lib/ui.ts';
 import type { RootData } from '../server/root.ts';
 
@@ -42,7 +43,7 @@ export function Layout({ root, searchBar = true, children }: {
 	const username = root.user?.username ?? '';
 
 	<>
-		<div class="flex min-h-screen flex-col justify-between">
+		<div class="flex min-h-screen flex-col justify-between" attach={() => watchNavigation()}>
 			<header class="container py-6">
 				<nav class="flex flex-wrap items-center justify-between gap-4 sm:flex-nowrap md:gap-8">
 					<Logo />
@@ -123,9 +124,6 @@ export function Layout({ root, searchBar = true, children }: {
 			</div>
 		</div>
 		<Toaster toast={root.toast} />
-		<div role="progressbar" aria-hidden="true" class="fixed inset-x-0 top-0 z-50 h-[0.20rem] animate-pulse">
-			<div class="bg-foreground h-full w-0 duration-500 ease-in-out transition-none"></div>
-		</div>
 		@if (shown !== 'gone' && root.user) {
 			<div
 				data-radix-popper-content-wrapper=""
