@@ -11,7 +11,7 @@ export const ICONS = [
 	'ellipsis', 'ellipsis-vertical', 'eye', 'file-text', 'funnel', 'globe', 'handshake', 'house', 'image', 'import', 'info', 'link', 'linkedin',
 	'list-todo', 'loader-circle', 'log-out', 'mail', 'map-pin', 'merge', 'moon', 'pencil', 'phone', 'plus', 'refresh-cw', 'rotate-cw',
 	'search', 'settings', 'square-check-big', 'star', 'sticky-note', 'sun', 'tag', 'tags', 'trash', 'trash-2', 'trending-up', 'upload',
-	'user', 'user-plus', 'user-round', 'users', 'x', 'archive', 'archive-restore', 'send', 'contact-round', 'notebook-pen', 'square-pen',
+	'save', 'user', 'user-plus', 'user-round', 'users', 'x', 'archive', 'archive-restore', 'send', 'contact-round', 'notebook-pen', 'square-pen',
 	'circle-check', 'circle-plus', 'circle-user-round', 'grip-vertical', 'list-filter', 'eye-off', 'factory', 'briefcase', 'bell',
 ];
 

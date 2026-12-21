@@ -116,6 +116,13 @@ function orderSql(r: Resource, q: Query): string {
 	return terms.length ? ` order by ${terms.join(', ')}` : '';
 }
 
+/** A timestamp as PostgREST writes a timestamptz: `2026-12-18T10:34:16.27+00:00` (fraction without trailing zeros). */
+export function pgTime(value: string | Date): string {
+	const iso = new Date(value).toISOString();
+	const [whole, ms] = [iso.slice(0, 19), iso.slice(20, 23).replace(/0+$/, '')];
+	return `${whole}${ms ? `.${ms}` : ''}+00:00`;
+}
+
 /** A row of the database as the front end reads it: booleans as booleans, JSON parsed, times in ISO 8601. */
 export function shapeRow(r: Resource, row: Row): Row {
 	const out: Row = {};
@@ -129,7 +136,7 @@ export function shapeRow(r: Resource, row: Row): Row {
 		else if (def.type === 'bool') out[name] = value === true || value === 1 || value === '1' || value === 't';
 		else if (def.type === 'json') out[name] = typeof value === 'string' ? JSON.parse(value) : value;
 		else if (def.type === 'count' || def.type === 'id' || def.type === 'bigint' || def.type === 'int') out[name] = Number(value);
-		else if (def.type === 'time') out[name] = new Date(value as string).toISOString();
+		else if (def.type === 'time') out[name] = pgTime(value as string);
 		else out[name] = value;
 	}
 	return out;
