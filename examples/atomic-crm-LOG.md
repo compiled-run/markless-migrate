@@ -169,6 +169,25 @@ exported fixtures and helpers, talking to the port's database or a test-only res
 still match the pinned commit. Specs are never edited. This is a decision for the owner to confirm; until then it is the
 working plan. Specs open `page.goto("/#/sales")`, so the port must accept hash URLs.
 
+### Results
+
+Run: `ATOMIC_E2E=1 deploy/atomic-crm/local.sh new sqlite|pg && deploy/atomic-crm/e2e/run.sh` (both projects,
+`--retries=0`; `run.sh` copies the seven specs from the pin and checks their bytes; the port's `fixtures.ts` is
+`deploy/atomic-crm/e2e/fixtures.ts`). On Markless 0.25.0 as released, 2026-12-21, commit 1917914a:
+
+| Spec (tests) | Desktop Chrome, SQLite | Desktop Chrome, Postgres | Mobile Chrome, SQLite | Mobile Chrome, Postgres |
+| --- | --- | --- | --- | --- |
+| adminAccountManagerFilter (2) | pass | pass | pass | pass |
+| bulkContactTags (1) | pass | pass | skipped by the spec | skipped by the spec |
+| createContactFromDeal (1) | **fail** (M21) | **fail** (M21) | skipped by the spec | skipped by the spec |
+| globalSearch (1) | **fail** (M21) | **fail** (M21) | pass | pass |
+| onboarding (1) | **fail** (M21) | **fail** (M21) | pass | pass |
+| signup (2) | pass | pass | 1 pass, 1 skipped by the spec | 1 pass, 1 skipped by the spec |
+| userAddingATask (1) | pass | pass | pass | pass |
+
+The three red are Markless defect M21 (a layout's children lose their attribute updates); with its fix
+(`fix/arm-child-class-children-bindings`) applied to the installed package for one run, Desktop Chrome passed 9/9.
+
 ## Server read and write shapes this port exercises
 
 Names from the Markless goal note `notes/T002-server-split.md`, used only here:
