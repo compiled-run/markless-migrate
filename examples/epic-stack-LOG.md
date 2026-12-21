@@ -301,7 +301,22 @@ All commands from the repository root unless a `cd` says otherwise.
 
 ## Accepted differences
 
-(Only the owner accepts.)
+(Only the owner accepts.) None accepted yet. Proposed, with the reason, for the owner to accept or refuse:
+
+1. **Out-of-scope routes answer 404 on the port**: `/settings/profile/two-factor`, `/two-factor/disable`,
+   `/two-factor/verify`, `/settings/profile/passkeys`, `/settings/profile/photo`, `/settings/profile/connections`,
+   `/admin/cache`, `/webauthn/*`, `/auth/github`, `/auth/github/callback`, `/onboarding/github`. The owner put
+   two-factor, passkeys, image upload and the admin cache out of scope; GitHub sign-in waits on a ruling (left out,
+   as the brief says, when there is no ruling). check reports each as `http`/`auth` red (the original redirects an
+   anonymous visitor to `/login`).
+2. **The "Login with a passkey" and "Login/Signup with GitHub" buttons stay on `/login` and `/signup` but do not work**:
+   the passkey button reports a failure in the original's own words but with a different reason (the port has no
+   `/webauthn/authentication`), and the GitHub form posts to an address the port does not answer. Kept so the pages
+   look the same; the alternative is to remove them, which check would report as missing controls.
+3. **The note editor's image controls work except the upload**: adding, removing and alt text work, a chosen file
+   shows its preview, but Submit does not store a new file (image upload is out of scope).
+4. **A click on a link to the page already shown (the logo on `/`) fetches nothing on the port**; the original's
+   router reloads that page's data (`GET /_root.data`). Markless keeps the page shown by design.
 
 ## Markless limitations hit
 
