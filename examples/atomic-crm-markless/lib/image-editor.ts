@@ -14,9 +14,12 @@ export const imageEditor = (el: HTMLElement) => {
 	const area = el.querySelector<HTMLElement>('[data-crop]')!;
 	let url = '';
 	let gone = false;
+	let turn = 0;
 	const show = async (src: string) => {
+		// The last picture asked for wins: the first one can still wait for the library when a file is picked.
+		const mine = ++turn;
 		const { default: Cropper } = await import('cropperjs');
-		if (gone) return;
+		if (gone || mine !== turn) return;
 		editor.cropper?.destroy();
 		area.hidden = false;
 		area.replaceChildren(Object.assign(document.createElement('img'), { alt: 'picture', src, style: 'opacity: 0; max-width: 100%;' }));

@@ -87,10 +87,12 @@ function nice(d0: number, d1: number, count = 10): [number, number] {
 
 /** The chart's SVG for a container `width` px wide (nivo's ResponsiveBar measures it). */
 export function dealsChartSvg(months: readonly ChartMonth[], width: number, labels: { won: string; lost: string }): string {
+	// nivo's bars are indexed by the month's name alone: the same month of two years shares one band.
+	const names = [...new Set(months.map((m) => m.date))];
 	const height = 400;
 	const innerWidth = width - MARGIN.left - MARGIN.right;
 	const innerHeight = height - MARGIN.top - MARGIN.bottom;
-	const n = months.length;
+	const n = names.length;
 	// d3 scaleBand().range([0, innerWidth]).round(true).padding(0.3)
 	const paddingInner = 0.3;
 	const paddingOuter = 0.3;
@@ -118,7 +120,7 @@ export function dealsChartSvg(months: readonly ChartMonth[], width: number, labe
 	const monthTicks = (dy: number, baseline: string) => {
 		for (let i = 0; i < n; i++) {
 			const cx = x(i) + bandwidth / 2;
-			parts.push(`<g transform="translate(${cx},0)" style="opacity: 1;"><line x1="0" x2="0" y1="0" y2="0" style="${TICK_LINE}"></line><text dominant-baseline="${baseline}" text-anchor="middle" transform="translate(0,${dy}) rotate(0)" style="${TEXT}">${months[i]!.date}</text></g>`);
+			parts.push(`<g transform="translate(${cx},0)" style="opacity: 1;"><line x1="0" x2="0" y1="0" y2="0" style="${TICK_LINE}"></line><text dominant-baseline="${baseline}" text-anchor="middle" transform="translate(0,${dy}) rotate(0)" style="${TEXT}">${names[i]}</text></g>`);
 		}
 		parts.push(`<line x1="0" x2="${innerWidth}" y1="0" y2="0" style="stroke: transparent; stroke-width: 1;"></line>`);
 	};
@@ -138,7 +140,7 @@ export function dealsChartSvg(months: readonly ChartMonth[], width: number, labe
 	parts.push('</g>');
 	// Bars, stacked: won from 0 up, pending on top of won, lost from 0 down.
 	const bar = (key: keyof typeof COLORS, i: number, top: number, bottom: number) =>
-		`<g transform="translate(${x(i)}, ${top})"><rect width="${bandwidth}" height="${bottom - top}" rx="0" ry="0" fill="${COLORS[key]}" stroke-width="0" stroke="${COLORS[key]}" focusable="false" data-testid="bar.item.${key}.${i}"></rect></g>`;
+		`<g transform="translate(${x(names.indexOf(months[i]!.date))}, ${top})"><rect width="${bandwidth}" height="${bottom - top}" rx="0" ry="0" fill="${COLORS[key]}" stroke-width="0" stroke="${COLORS[key]}" focusable="false" data-testid="bar.item.${key}.${i}"></rect></g>`;
 	months.forEach((m, i) => parts.push(bar('won', i, y(m.won), y(0))));
 	months.forEach((m, i) => parts.push(bar('pending', i, y(m.won + m.pending), y(m.won))));
 	months.forEach((m, i) => parts.push(bar('lost', i, y(0), y(m.lost))));
@@ -169,20 +171,65 @@ export function dealsChartData(deals: readonly { created_at: string; stage: stri
 	}));
 }
 
+export interface DealsChartData {
+	readonly months: readonly ChartMonth[];
+	readonly won: string;
+	readonly lost: string;
+	readonly currency: string;
+}
+
+/** nivo's tooltip over a bar: the month and the bar's amount, above the pointer. */
+function chartTooltip(el: HTMLElement, chart: () => DealsChartData): () => void {
+	let tip: HTMLElement | undefined;
+	const hide = () => {
+		tip?.remove();
+		tip = undefined;
+	};
+	const move = (event: MouseEvent) => {
+		const found = /^bar\.item\.(won|pending|lost)\.(\d+)$/.exec((event.target as Element).getAttribute('data-testid') ?? '');
+		const box = el.querySelector<HTMLElement>('svg')?.parentElement;
+		if (!found || !box) return hide();
+		const { months, currency } = chart();
+		const month = months[Number(found[2])]!;
+		const value = month[found[1] as 'won' | 'pending' | 'lost'];
+		if (!tip?.isConnected) {
+			tip = document.createElement('div');
+			tip.style.cssText = 'pointer-events: none; position: absolute; z-index: 10; top: 0px; left: 0px;';
+			tip.innerHTML = '<div class="p-2 bg-secondary rounded shadow inline-flex items-center gap-1 text-secondary-foreground"><strong></strong><span style="display: contents;"></span></div>';
+			box.append(tip);
+		}
+		tip.querySelector('strong')!.textContent = `${month.date}: `;
+		tip.querySelector('span')!.textContent = `\u00a0${value > 0 ? '+' : ''}${value.toLocaleString(navigator.languages[0] ?? 'en-US', { style: 'currency', currency })}`;
+		const at = box.getBoundingClientRect();
+		tip.style.transform = `translate(${Math.round(event.clientX - at.left - tip.offsetWidth / 2)}px, ${Math.round(event.clientY - at.top - tip.offsetHeight - 14)}px)`;
+	};
+	el.addEventListener('mousemove', move);
+	el.addEventListener('mouseleave', hide);
+	return () => {
+		el.removeEventListener('mousemove', move);
+		el.removeEventListener('mouseleave', hide);
+		hide();
+	};
+}
+
 /** The attach that draws the chart into its element at the element's width, and again on resize or new data. */
-export const drawDealsChart = (months: readonly ChartMonth[], won: string, lost: string) => (el: HTMLElement) => {
-	let current = months;
+export const drawDealsChart = (chart: DealsChartData) => (el: HTMLElement) => {
+	let current = chart;
 	const draw = () => {
-		el.innerHTML = dealsChartSvg(current, Math.round(el.getBoundingClientRect().width), { won, lost });
+		el.innerHTML = dealsChartSvg(current.months, Math.round(el.getBoundingClientRect().width), current);
 	};
 	draw();
 	const observer = new ResizeObserver(draw);
 	observer.observe(el);
+	const stopTooltip = chartTooltip(el, () => current);
 	return {
-		update(next: readonly ChartMonth[]) {
+		update(next: DealsChartData) {
 			current = next;
 			draw();
 		},
-		cleanup: () => observer.disconnect(),
+		cleanup() {
+			observer.disconnect();
+			stopTooltip();
+		},
 	};
 };

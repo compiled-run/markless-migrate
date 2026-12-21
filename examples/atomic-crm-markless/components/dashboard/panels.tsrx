@@ -4,15 +4,13 @@ import { ActivityLog } from '../activity-log.tsrx';
 import { ClockIcon, PlusIcon, SquareCheckBigIcon, TrendingUpIcon } from '../icons.tsrx';
 import { AddTask } from '../add-task.tsrx';
 import { TasksByDueDate } from '../tasks-by-due-date.tsrx';
-import { dealsChartData, drawDealsChart } from '../../lib/chart.ts';
-import { getList } from '../../lib/data.ts';
+import { drawDealsChart } from '../../lib/chart.ts';
+import { dealsChart } from '../../lib/deals.ts';
 import type { Labeled } from '../../lib/config.ts';
 import { button, card } from '../../lib/ui.ts';
 
-const sixMonthsAgo = () => new Date(new Date().setMonth(new Date().getMonth() - 6)).toISOString();
-
 export function DealsChart() @{
-	const months = computed(async () => dealsChartData((await getList('deals', { pagination: { page: 1, perPage: 100 }, sort: { field: 'created_at', order: 'ASC' }, filter: { 'created_at@gte': sixMonthsAgo() } })).data as never));
+	const chart = computed(async () => dealsChart());
 
 	<div class="flex flex-col">
 		<div class="flex items-center mb-4">
@@ -22,7 +20,7 @@ export function DealsChart() @{
 			<h2 class="text-xl font-semibold text-muted-foreground">Upcoming Deal Revenue</h2>
 		</div>
 		@try {
-			<div class="h-[400px]" attach={drawDealsChart(months, 'Won', 'Lost')}></div>
+			<div class="h-[400px]" attach={drawDealsChart(chart)}></div>
 		} @pending {
 			<div class="h-[400px]"></div>
 		}

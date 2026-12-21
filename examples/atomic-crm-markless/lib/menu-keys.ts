@@ -65,10 +65,26 @@ export const menuKeys = (_el: HTMLElement) => {
 			order.find((i) => (i.textContent ?? '').trim().toLowerCase().startsWith(typed))?.focus();
 		}
 	};
+	// Base UI's highlight: on the item with the focus, which the pointer brings with it.
+	const highlight = (event: Event) => {
+		const item = (event.target as Element).closest?.<HTMLElement>(ITEM);
+		for (const other of document.querySelectorAll('[data-highlighted]')) if (other !== item) other.removeAttribute('data-highlighted');
+		if (item?.closest(POPUP) && document.activeElement === item) item.setAttribute('data-highlighted', '');
+	};
+	const point = (event: PointerEvent) => {
+		if (event.pointerType === 'touch') return;
+		const item = (event.target as Element).closest<HTMLElement>(ITEM);
+		const popup = item?.closest<HTMLElement>(POPUP);
+		if (item && popup && document.activeElement !== item) item.focus({ preventScroll: true });
+	};
+	document.addEventListener('focusin', highlight);
+	document.addEventListener('pointermove', point);
 	document.addEventListener('click', click, true);
 	document.addEventListener('keydown', key);
 	return () => {
 		clearTimeout(clear);
+		document.removeEventListener('focusin', highlight);
+		document.removeEventListener('pointermove', point);
 		document.removeEventListener('click', click, true);
 		document.removeEventListener('keydown', key);
 	};

@@ -3,6 +3,7 @@
 import { getList, getMany, getOne, type Row } from './data.ts';
 import { CURRENCY, DEAL_CATEGORIES, type Labeled } from './config.ts';
 import { configuration } from './configuration.ts';
+import { dealsChartData, type DealsChartData } from './chart.ts';
 import { formatRelativeDate } from './dates.ts';
 import { wall } from './zone.ts';
 import { paragraphs } from './contact-show.ts';
@@ -215,4 +216,15 @@ export async function dealEditView(id: number) {
 			position: contactPosition(c),
 		})),
 	};
+}
+
+const sixMonthsAgo = () => new Date(new Date().setMonth(new Date().getMonth() - 6)).toISOString();
+
+/** The dashboard's chart (dashboard/DealsChart.tsx): the last six months' deals, the stages' labels and the currency. */
+export async function dealsChart(): Promise<DealsChartData> {
+	const [deals, cfg] = await Promise.all([
+		getList('deals', { pagination: { page: 1, perPage: 100 }, sort: { field: 'created_at', order: 'ASC' }, filter: { 'created_at@gte': sixMonthsAgo() } }),
+		configuration(),
+	]);
+	return { months: dealsChartData(deals.data as never), won: stageLabel('won', cfg.dealStages) || 'Won', lost: stageLabel('lost', cfg.dealStages) || 'Lost', currency: cfg.currency };
 }

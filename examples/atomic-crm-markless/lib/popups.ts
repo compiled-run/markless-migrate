@@ -2,11 +2,15 @@
 // the page and are shown and hidden by their `hidden` attribute.
 //  - opening: the popup is placed against its trigger before the first paint, so its opening animation starts there;
 //  - closing: the portal stays on screen as `data-closed` until the closing animation of the kit's classes is over, and
-//    the focus goes back to what had it before.
+//    the focus goes back to what had it before;
+//  - open: the trigger says so (`aria-expanded`, `data-popup-open`, `data-pressed`), the page does not scroll under a
+//    menu, a select or a dialog, and what is behind a dialog is hidden from assistive technology.
 const PORTAL = '[data-base-ui-portal]';
 
 /** Popups asked to open and not placed yet. */
 const waiting = new Set<() => boolean>();
+/** The trigger each open popup was placed against. */
+const triggers = new WeakMap<Element, HTMLElement>();
 const placeWaiting = () => {
 	for (const place of waiting) if (place()) waiting.delete(place);
 };
@@ -41,6 +45,13 @@ export function placePopup(anchor: string, positioner: string, side: 'bottom' | 
 		const parent = el.offsetParent;
 		const from = parent && parent !== document.body ? parent.getBoundingClientRect() : { left: -scrollX, top: -scrollY };
 		el.setAttribute('style', `position: absolute; top: 0px; left: 0px; --available-width: ${vw - 10}px; --available-height: ${Math.round(availableHeight)}px; --anchor-width: ${Math.round(a.width)}px; --anchor-height: ${Math.round(a.height)}px; --transform-origin: ${originX} ${originY}; transform: translate(${Math.round(x - from.left)}px, ${Math.round(y - from.top)}px);`);
+		const portal = el.closest(PORTAL);
+		if (portal) triggers.set(portal, target);
+		// Written here too: a trigger in a list's row cannot follow the state of its component (Markless keeps a row's
+		// expressions as first drawn).
+		target.setAttribute('aria-expanded', 'true');
+		target.setAttribute('data-popup-open', '');
+		target.setAttribute('data-pressed', '');
 		if (!popup.contains(document.activeElement)) popup.focus({ preventScroll: true });
 		return true;
 	};
@@ -55,11 +66,39 @@ export function placePopup(anchor: string, positioner: string, side: 'bottom' | 
 	requestAnimationFrame(look);
 }
 
+const MODAL = '[data-slot="dialog-content"], [data-slot="drawer-popup"], [data-slot="sheet-content"]';
+const LOCKS = `${MODAL}, [data-slot="dropdown-menu-content"], [data-slot="select-content"]`;
+const isOpen = (el: Element) => el.getClientRects().length > 0 && !el.closest('[data-closed]');
+let hidden: Element[] = [];
+
+/** Locks the page's scroll and hides what is behind the last open dialog, as the popups shown now ask for. */
+function settlePage(): void {
+	document.body.style.overflow = [...document.querySelectorAll(LOCKS)].some(isOpen) ? 'hidden' : '';
+	const dialog = [...document.querySelectorAll(MODAL)].filter(isOpen).at(-1);
+	const behind: Element[] = [];
+	const portal = dialog?.closest(PORTAL);
+	// Everything beside the way to the dialog, but the notifications.
+	const hide = (el: Element) => {
+		if (el.matches('script, style, [data-atomic-toaster]') || el.contains(portal!)) return;
+		if (el.querySelector('[data-atomic-toaster]')) for (const child of el.children) hide(child);
+		else behind.push(el);
+	};
+	for (let at: Element | null | undefined = portal; at && at !== document.body; at = at.parentElement) for (const other of at.parentElement!.children) if (other !== at) hide(other);
+	for (const el of hidden) if (!behind.includes(el)) el.removeAttribute('aria-hidden');
+	hidden = behind.filter((el) => hidden.includes(el) || !el.hasAttribute('aria-hidden'));
+	for (const el of hidden) el.setAttribute('aria-hidden', 'true');
+}
+
 export const popups = (_el: HTMLElement) => {
 	/** Portals on their way out, with what puts them back as they were. */
 	const closing = new Map<HTMLElement, () => void>();
 	const openers = new WeakMap<HTMLElement, Element | null>();
 	const close = (portal: HTMLElement) => {
+		const trigger = triggers.get(portal);
+		triggers.delete(portal);
+		trigger?.setAttribute('aria-expanded', 'false');
+		trigger?.removeAttribute('data-popup-open');
+		trigger?.removeAttribute('data-pressed');
 		const opener = openers.get(portal);
 		const focused = document.activeElement;
 		if (opener instanceof HTMLElement && opener.isConnected && (!focused || focused === document.body || portal.contains(focused))) opener.focus({ preventScroll: true });
@@ -88,9 +127,15 @@ export const popups = (_el: HTMLElement) => {
 		void Promise.allSettled(running.map((a) => a.finished)).then(done);
 	};
 	const observer = new MutationObserver((changes) => {
-		for (const { target, oldValue } of changes) {
+		let popupsChanged = false;
+		for (const { type, target, oldValue, addedNodes, removedNodes } of changes) {
+			if (type === 'childList') {
+				popupsChanged ||= [...addedNodes, ...removedNodes].some((n) => n instanceof Element && (n.matches(PORTAL) || n.querySelector(PORTAL) !== null));
+				continue;
+			}
 			const portal = target as HTMLElement;
 			if (!portal.matches(PORTAL)) continue;
+			popupsChanged = true;
 			if (portal.hidden) {
 				if (oldValue === null) close(portal);
 			} else {
@@ -99,10 +144,14 @@ export const popups = (_el: HTMLElement) => {
 			}
 		}
 		if (waiting.size) placeWaiting();
+		if (popupsChanged) settlePage();
 	});
-	observer.observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['hidden'] });
+	observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeOldValue: true, attributeFilter: ['hidden'] });
 	return () => {
 		observer.disconnect();
+		document.body.style.overflow = '';
+		for (const el of hidden) el.removeAttribute('aria-hidden');
+		hidden = [];
 		for (const done of [...closing.values()]) done();
 	};
 };

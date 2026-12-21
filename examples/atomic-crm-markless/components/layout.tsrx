@@ -106,8 +106,8 @@ export function Layout({ path, me, children }: { path: string; me: Identity; chi
 				<div data-open="" data-side="bottom" data-align="end" role="presentation" class="isolate z-50 outline-none" id="pos-user">
 					<span data-type="inside" aria-hidden="true" tabindex="0" data-base-ui-focus-guard="" style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;"></span>
 					<div data-side="bottom" data-align="end" data-open="" tabindex="-1" data-base-ui-focusable="" id="base-ui-_r_b_" role="menu" aria-labelledby="base-ui-_r_d_" data-slot="dropdown-menu-content" class={menu.content('w-56')} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (userOpen = false)}>
-						<div role="group" data-slot="dropdown-menu-group">
-							<div aria-hidden="true" data-slot="dropdown-menu-label" class={cn(menu.label, 'font-normal')}>
+						<div role="group" data-slot="dropdown-menu-group" aria-labelledby="user-menu-name">
+							<div aria-hidden="true" id="user-menu-name" data-slot="dropdown-menu-label" class={cn(menu.label, 'font-normal')}>
 								<div class="flex flex-col space-y-1">
 									<p class="text-sm font-medium leading-none">{`${me.first_name} ${me.last_name}`}</p>
 								</div>
