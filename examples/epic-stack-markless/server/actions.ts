@@ -1,5 +1,6 @@
 // The original's route actions (form posts), by path. Filled in page by page.
 import { forgotPasswordAction, onboardingAction, resetPasswordAction, signupAction, verifyAction } from './pages/auth.ts';
+import { authGithubAction, connectionsAction, onboardingProviderAction } from './github.ts';
 import { loginAction } from './pages/login.ts';
 import { changeEmailAction, createPasswordAction, passwordAction, profileSettingsAction } from './pages/settings.ts';
 import { deleteNoteAction, noteEditorAction } from './pages/notes.ts';
@@ -7,6 +8,9 @@ import { deleteNoteAction, noteEditorAction } from './pages/notes.ts';
 type Handler = (request: Request, params: Record<string, string>) => Promise<Response> | Response;
 export const actions: Array<[string, Handler]> = [
 	['/login', loginAction],
+	['/auth/github', authGithubAction],
+	['/onboarding/:provider', onboardingProviderAction],
+	['/settings/profile/connections', connectionsAction],
 	['/settings/profile', profileSettingsAction],
 	['/settings/profile/password', passwordAction],
 	['/settings/profile/password/create', createPasswordAction],

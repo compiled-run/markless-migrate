@@ -1,6 +1,7 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import sprite from '../assets/sprite.svg?url';
+import { GitHubButton } from '../components/github-button.tsrx';
 import { CheckboxField, Field, FormErrors, HoneypotInputs, StatusButton } from '../components/forms.tsrx';
 import { Layout } from '../components/layout.tsrx';
 import { answer } from '../lib/answer.ts';
@@ -114,18 +115,7 @@ export default function Login({ url, http }: PageProps) @{
 							<hr class="my-4" />
 							<ul class="flex flex-col gap-5">
 								<li>
-									<form class="flex items-center justify-center gap-2" action="/auth/github" method="post">
-										<button data-slot="button" class={buttonClass(undefined, undefined, cn('flex justify-center gap-4', 'w-full'))} type="submit">
-											<div>
-												<span class="inline-flex items-center gap-1.5">
-													<svg class="size-[1em] inline self-center">
-														<use href={`${sprite}#github-logo`} />
-													</svg>
-													<span>{'Login'} with {'GitHub'}</span>
-												</span>
-											</div>
-										</button>
-									</form>
+									<GitHubButton type="Login" redirectTo={page.data?.redirectTo ?? ''} />
 								</li>
 							</ul>
 							<div class="flex items-center justify-center gap-2 pt-6">

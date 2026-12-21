@@ -1,12 +1,12 @@
 import sprite from '../assets/sprite.svg?url';
 import { buttonClass, cn } from '../lib/ui.ts';
 
-/**
- * The original's ProviderConnectionForm for GitHub. GitHub sign-in waits on the owner's ruling, so this port shows
- * the button, and its form posts to /auth/github, which the port does not answer.
- */
-export function GitHubButton({ type }: { readonly type: string }) @{
+/** The original's ProviderConnectionForm for GitHub (app/utils/connections.tsx): a form posting to /auth/github. */
+export function GitHubButton({ type, redirectTo }: { readonly type: string; readonly redirectTo: string }) @{
 	<form class="flex items-center justify-center gap-2" action="/auth/github" method="post">
+		@if (redirectTo) {
+			<input type="hidden" name="redirectTo" value={redirectTo} />
+		}
 		<button data-slot="button" class={buttonClass(undefined, undefined, cn('flex justify-center gap-4', 'w-full'))} type="submit">
 			<div>
 				<span class="inline-flex items-center gap-1.5">

@@ -50,7 +50,7 @@ export default function Signup({ url, http }: PageProps) @{
 					<ul class="flex flex-col gap-4 py-4">
 						<hr />
 						<li>
-							<GitHubButton type="Signup" />
+							<GitHubButton type="Signup" redirectTo={page.data?.redirectTo ?? ''} />
 						</li>
 					</ul>
 				</div>

@@ -29,7 +29,7 @@ Out (owner, 2026-12-20): two-factor sign-in, passkeys, image upload (note images
 Fly and LiteFS. Images already in the seed are still shown where the original shows them (profile, notes, search
 results), because that is reading, not uploading.
 
-Undecided, needs the owner: **GitHub sign-in** (`/auth/github`, `/auth/github/callback`, `/onboarding/github`,
+GitHub sign-in (decided 2026-12-21 by the planner: port it last, mocked): **GitHub sign-in** (`/auth/github`, `/auth/github/callback`, `/onboarding/github`,
 `/settings/profile/connections`). It is fully mocked (MSW serves GitHub; no credentials), and three tests in
 `tests/e2e/onboarding.test.ts` cover it. Recommendation: port it last, because its tests are in a spec that is otherwise in
 scope; if there is no ruling by then, leave it out and list those three tests as excluded.
@@ -331,6 +331,12 @@ All commands from the repository root unless a `cd` says otherwise.
 3. A keyed `@for` row that holds an `@if` and handlers cannot be added after the page loads
    (`MARKLESS_KEYED_REPEAT_ROW_MINT_UNSUPPORTED`): the note editor's image rows are a component of their own so
    "Add image" works.
+5. **An `@if` whose test is a bare optional chain on an async value crashes the server render**:
+   `@if (page.data?.imageUrl)` compiles to `page.data?.imageUrl` inside the server's `selectBranchArm`, where `page`
+   is not in scope (`ReferenceError: page is not defined`, the router's 500 page). Neutral repro: an async
+   `computed` `item` and `@if (item.data?.picture)`; `@if (item.picture)` and comparisons (`item.data?.type === 'x'`)
+   compile correctly. Hits `/onboarding/github` and `/settings/profile/connections`. Not worked around in the port;
+   fix on its own branch in compiled-run/markless: `fix/ssr-branch-test-optional-chain` (in progress).
 4. A `<style>` element is a scoped style block in `.tsrx`, so remix-utils' honeypot rule (`.__honeypot_inputs {
    display: none }`, a `<style>` inside the honeypot wrapper in the original) lives in `styles/tailwind.css`.
 

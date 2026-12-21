@@ -2,6 +2,7 @@
 // /api/load/<name>. Each answer carries the root data (the header's user, the toast) and the page's own data; a
 // loader throws a Response for a redirect or an error page, as the original's loaders do.
 import { forgotPasswordLoader, onboardingLoader, resetPasswordLoader, signupLoader, verifyLoader } from './pages/auth.ts';
+import { connectionsLoader, onboardingProviderLoader } from './github.ts';
 import { loginLoader } from './pages/login.ts';
 import { changeEmailLoader, createPasswordLoader, passwordLoader, profileSettingsLoader } from './pages/settings.ts';
 import { noteEditLoader, noteLoader, noteNewLoader, notesLoader } from './pages/notes.ts';
@@ -24,6 +25,8 @@ const loaders = {
 	users: searchUsers,
 	profile,
 	login: loginLoader,
+	onboardingProvider: onboardingProviderLoader,
+	connections: connectionsLoader,
 	settings: profileSettingsLoader,
 	password: passwordLoader,
 	createPassword: createPasswordLoader,

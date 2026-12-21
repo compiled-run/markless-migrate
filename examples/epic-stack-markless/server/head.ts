@@ -19,6 +19,7 @@ const fixed: Record<string, { title: string; description?: string }> = {
 	'/login': { title: 'Login to Epic Notes' },
 	'/signup': { title: 'Sign Up | Epic Notes' },
 	'/onboarding': { title: 'Setup Epic Notes Account' },
+	'/onboarding/github': { title: 'Setup Epic Notes Account' },
 	'/reset-password': { title: 'Reset Password | Epic Notes' },
 	'/forgot-password': { title: 'Password Recovery for Epic Notes' },
 };

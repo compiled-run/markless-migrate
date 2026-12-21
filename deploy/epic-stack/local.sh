@@ -39,6 +39,7 @@ case "${1:-}" in
 			*) echo "usage: $0 new [sqlite|postgres]" >&2; exit 1 ;;
 		esac
 		(cd "$NEW"; DATABASE_URL="$url" PORT=47350 EMAIL_FIXTURES_DIR="$OLD/tests/fixtures/email" IMAGE_FIXTURES_DIR="$OLD/tests/fixtures/images" \
+			GITHUB_FIXTURES_DIR="$OLD/tests/fixtures/github" UPLOAD_DIR="$DATA/uploaded" \
 			IMAGE_CACHE_DIR="$DATA/openimg" nohup node .output/server/index.mjs > "$DATA/new.log" 2>&1 & echo $! > "$DATA/new.pid")
 		wait_for http://localhost:47350/
 		;;

@@ -60,3 +60,13 @@ export const ChangePasswordSchema = z
 export const CreatePasswordSchema = PasswordAndConfirmPasswordSchema;
 
 export const ChangeEmailSchema = z.object({ email: EmailSchema });
+
+export const OnboardingProviderSchema = z.object({
+	username: UsernameSchema,
+	name: NameSchema,
+	agreeToTermsOfServiceAndPrivacyPolicy: z.boolean({
+		required_error: 'You must agree to the terms of service and privacy policy',
+	}),
+	remember: z.boolean().optional(),
+	redirectTo: z.string().optional(),
+});
