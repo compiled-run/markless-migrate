@@ -36,7 +36,13 @@ export async function sampleScrollPage({ steps, max, want }: { steps: number; ma
 		for (let i = 0, still = 0; i < 30 && still < 2; i++) {
 			for (const a of document.getAnimations()) {
 				const end = a.effect?.getComputedTiming().endTime;
-				if (a.playState === 'running' && a.timeline === document.timeline && typeof end === 'number' && Number.isFinite(end)) a.finish();
+				if (a.playState !== 'running' || a.timeline !== document.timeline || typeof end !== 'number') continue;
+				if (Number.isFinite(end)) a.finish();
+				else {
+					// One that never ends (a pulse, a spinner) moves with the time, not the scroll: it is held at its start.
+					a.currentTime = 0;
+					a.pause();
+				}
 			}
 			const before = writes;
 			await frame();
