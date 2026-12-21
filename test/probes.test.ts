@@ -217,3 +217,37 @@ test('toasts stay for their lifetime once the probe lets its held timeouts go: a
 	assert.match(left(short!)[0]!.expected, /toasts left: after 3\d{3} ms/);
 	assert.match(left(short!)[0]!.actual, /toasts left: after 1\d{3} ms/);
 });
+
+// A button naming the mode it is in, cycling system, light, dark, and saving the choice in a cookie the server renders it from; and
+// a page whose "Start" saves a cookie and leaves for another page, the route then rendering a form a fresh visitor never sees.
+function serveSaved(): Promise<{ server: Server; origin: string }> {
+	const NEXT: Record<string, string> = { system: 'light', light: 'dark', dark: 'system' };
+	const named = (m: string) => m[0]!.toUpperCase() + m.slice(1);
+	const server = createServer((req, res) => {
+		const url = new URL(req.url ?? '/', 'http://x');
+		const cookie = (name: string) => new RegExp(`(?:^|; )${name}=(\\w+)`).exec(req.headers.cookie ?? '')?.[1];
+		if (req.method === 'POST') return void res.writeHead(204, { 'set-cookie': `${url.pathname.slice(1)}=${url.searchParams.get('v')}; Path=/` }).end();
+		const mode = cookie('mode') ?? 'system';
+		const body =
+			url.pathname === '/mode'
+				? `<button id="b" data-mode="${mode}">${named(mode)}</button><script>const N = ${JSON.stringify(NEXT)}; b.onclick = () => { const m = N[b.dataset.mode]; b.dataset.mode = m; b.textContent = m[0].toUpperCase() + m.slice(1); fetch('/mode?v=' + m, { method: 'POST' }); };</script>`
+				: url.pathname === '/gate'
+					? cookie('started')
+						? '<label>Username <input name="username"></label>'
+						: `<button id="s">Start</button><script>s.onclick = async () => { await fetch('/started?v=yes', { method: 'POST' }); location.href = '/elsewhere'; };</script>`
+					: '<p>Elsewhere</p>';
+		res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(`<!doctype html><html lang="en"><title>Saved</title><main><h1>Saved</h1>${body}</main></html>`);
+	});
+	return new Promise((done) => server.listen(0, '127.0.0.1', () => done({ server, origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}` })));
+}
+
+test('what the scan\'s clicks save in the browser is not carried into the controls it lists: each is one a fresh page shows, so none is lost on the old page', async () => {
+	const { server, origin } = await serveSaved();
+	servers.push(server);
+	const sides = { old: defaultEnv(origin), new: defaultEnv(origin) };
+	const [mode, gate] = await Promise.all(['/mode', '/gate'].map((route) => checkProbes(browser, sides, route, VIEWPORTS[0]!)));
+	assert.deepEqual(mode!.failures.map((f) => `${f.check}: ${f.actual}`), []);
+	assert.ok(mode!.controls.some((c) => c.control === 'button "System"' && c.state === 'probed'), JSON.stringify(mode!.controls));
+	assert.deepEqual(gate!.failures.map((f) => `${f.check}: ${f.actual}`), []);
+	assert.ok(!gate!.controls.some((c) => c.control.startsWith('textbox')), JSON.stringify(gate!.controls));
+});

@@ -359,14 +359,24 @@ export function kindsOf(found: readonly ProbeControl[]): { readonly control: Pro
 	);
 }
 
-/** The old page's controls: those the scan sees, with what clicking each unlabelled button showed it opens, and each one's widget print. */
+/**
+ * The old page's controls: those the scan sees, with what clicking each unlabelled button showed it opens, and each one's widget
+ * print. The clicks run in a browser of their own: what they saved (a cookie naming a theme, a session a sign-up started) is never
+ * in the page the controls are listed from, which is a fresh page as every sequence's is.
+ */
 async function scanOld(browser: Browser, env: SideEnv, route: string, viewport: Viewport, notify: readonly string[]): Promise<OldScan> {
+	const clicks = await openSide(browser, env, viewport);
+	let opened: Record<string, string[]>;
+	try {
+		await loadPage(clicks.page, new URL(route, env.origin).href);
+		await settle(clicks);
+		await markHandlers(clicks.page);
+		opened = await discover(clicks, env.origin, route, await clicks.page.evaluate(probeControls, { notify: [...notify] }));
+	} finally {
+		await clicks.close();
+	}
 	const scan = await openSide(browser, env, viewport);
 	try {
-		await loadPage(scan.page, new URL(route, env.origin).href);
-		await settle(scan);
-		await markHandlers(scan.page);
-		const opened = await discover(scan, env.origin, route, await scan.page.evaluate(probeControls, { notify: [...notify] }));
 		await loadPage(scan.page, new URL(route, env.origin).href);
 		await settle(scan);
 		await markHandlers(scan.page);

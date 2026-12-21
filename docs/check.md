@@ -464,7 +464,10 @@ find again on the old page, is red as `not exercised`; the controls an alike one
 controls driven (205 alike stood for by one of their kind)`). On 20 routes of ui.shadcn.com's docs the
 probes add 37 s a route on average (6 to 148 s; 85 s before a widget was probed once a run), with the
 default two pairs at once. Each sequence starts on a fresh page of each side (its own browser context), so what one
-sequence left in a page's storage is never what the next starts from.
+sequence left in a page's storage is never what the next starts from. The old scan's clicks (what each unlabelled button
+opens) run in a context of their own too, and the controls are listed from a fresh page: a button named by a choice the
+clicks saved in a cookie (a theme) or a page a click's session unlocked is never listed, then looked for on a fresh page
+and not found.
 
 With the original's dataset (`--original`), the probes' old half is read from its `probes` table and only the new page
 is driven: the old scan (the controls found, what clicking each unlabelled button opened, each widget's print), and for
