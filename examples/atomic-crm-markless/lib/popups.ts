@@ -28,6 +28,8 @@ export function placePopup(anchor: string, positioner: string, side: 'bottom' | 
 		if (!target || !el) return false;
 		const popup = (el.querySelector('[role=menu],[role=dialog],[role=listbox],[data-slot$=content]') ?? el) as HTMLElement;
 		if (!popup.getClientRects().length) return false;
+		// Measured with no transition: the kit's `transition` would run the origin from where it was before.
+		popup.style.transition = 'none';
 		const a = target.getBoundingClientRect();
 		// The size without the opening animation's scale, which has begun.
 		const p = { width: popup.offsetWidth, height: popup.offsetHeight };
@@ -45,6 +47,8 @@ export function placePopup(anchor: string, positioner: string, side: 'bottom' | 
 		const parent = el.offsetParent;
 		const from = parent && parent !== document.body ? parent.getBoundingClientRect() : { left: -scrollX, top: -scrollY };
 		el.setAttribute('style', `position: absolute; top: 0px; left: 0px; --available-width: ${vw - 10}px; --available-height: ${Math.round(availableHeight)}px; --anchor-width: ${Math.round(a.width)}px; --anchor-height: ${Math.round(a.height)}px; --transform-origin: ${originX} ${originY}; transform: translate(${Math.round(x - from.left)}px, ${Math.round(y - from.top)}px);`);
+		void popup.offsetWidth;
+		popup.style.removeProperty('transition');
 		const portal = el.closest(PORTAL);
 		if (portal) triggers.set(portal, target);
 		// Written here too: a trigger in a list's row cannot follow the state of its component (Markless keeps a row's

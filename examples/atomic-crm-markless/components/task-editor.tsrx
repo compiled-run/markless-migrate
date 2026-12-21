@@ -101,7 +101,7 @@ export function TaskEditor({ taskTypes, phone }: { taskTypes: Labeled[]; phone: 
 		requestAnimationFrame(() => requestAnimationFrame(() => (document.querySelector('#edit-task-form textarea') as HTMLTextAreaElement | null)?.focus()));
 	};
 
-	<div data-task-editor="" onTaskedit={show} onEditorclose={() => {
+	<div data-task-editor="" style="display: contents;" onTaskedit={show} onEditorclose={() => {
 		task = null;
 		drawer = null;
 	}}>

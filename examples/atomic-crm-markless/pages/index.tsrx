@@ -44,27 +44,28 @@ export default function Dashboard({ url }: PageProps) @{
 			</MobileLayout>
 		} @else {
 			<Layout path={url.pathname} me={page.me}>
-				<div hidden={page.contacts > 0 && page.notes > 0}>
-					<Stepper step={page.contacts ? 2 : 1} contactId={page.firstContact ?? 0} contactName={page.firstName} mobile={false} />
-				</div>
-				<div class="grid grid-cols-1 md:grid-cols-12 gap-6 mt-1" hidden={!page.contacts || !page.notes}>
-					<div class="md:col-span-3">
-						<div class="flex flex-col gap-4">
-							<HotContacts saleId={page.me.id} />
-						</div>
-					</div>
-					<div class="md:col-span-6">
-						<div class="flex flex-col gap-6">
-							<div hidden={!page.deals}>
-								<DealsChart />
+				@if (page.contacts > 0 && page.notes > 0) {
+					<div class="grid grid-cols-1 md:grid-cols-12 gap-6 mt-1">
+						<div class="md:col-span-3">
+							<div class="flex flex-col gap-4">
+								<HotContacts saleId={page.me.id} />
 							</div>
-							<LatestActivity meId={page.me.id} />
+						</div>
+						<div class="md:col-span-6">
+							<div class="flex flex-col gap-6">
+								@if (page.deals > 0) {
+									<DealsChart />
+								}
+								<LatestActivity meId={page.me.id} />
+							</div>
+						</div>
+						<div class="md:col-span-3">
+							<UpcomingTasks meId={page.me.id} taskTypes={page.taskTypes} />
 						</div>
 					</div>
-					<div class="md:col-span-3">
-						<UpcomingTasks meId={page.me.id} taskTypes={page.taskTypes} />
-					</div>
-				</div>
+				} @else {
+					<Stepper step={page.contacts ? 2 : 1} contactId={page.firstContact ?? 0} contactName={page.firstName} mobile={false} />
+				}
 			</Layout>		}
 	} @pending {
 		<div id="root"></div>

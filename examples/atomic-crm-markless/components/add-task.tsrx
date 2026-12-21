@@ -62,7 +62,7 @@ export function AddTask({ meId, taskTypes, pickContact }: { meId: number; taskTy
 		}
 	};
 
-	<div data-task-creator="" onOpentask={show}>
+	<div data-task-creator="" style="display: contents;" onOpentask={show}>
 		<div data-base-ui-portal="" data-slot="dialog-portal" hidden={!open}>
 			<div role="presentation" data-base-ui-inert="" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
 			<div data-open="" role="presentation" data-slot="dialog-overlay" class="fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" aria-hidden="true" data-base-ui-inert="" style="user-select: none;" onClick={() => (open = false)}></div>
