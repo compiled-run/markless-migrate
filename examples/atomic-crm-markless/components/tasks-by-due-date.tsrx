@@ -69,7 +69,7 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty }: { saleId: 
 			<div class="flex flex-col gap-4" hidden={!anyTasks(data.groups)}>
 				@for (const group of data.groups; key group.key) {
 					<div class="flex flex-col gap-2" hidden={!group.tasks.length}>
-						<p class="text-xs uppercase tracking-wider text-muted-foreground font-medium mb-2">{group.title}</p>
+						<p class="text-xs uppercase tracking-wider text-muted-foreground font-medium mb-2" hidden={!group.title}>{group.title}</p>
 						<div class="space-y-4 md:space-y-2 ">
 							@for (const task of group.visible; key task.id) {
 								<div class="flex items-start justify-between">

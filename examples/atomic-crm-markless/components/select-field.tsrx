@@ -1,0 +1,66 @@
+// admin/select-input.tsx over Base UI's Select: a labelled trigger (role combobox), the chosen option's label, a
+// hidden input holding the value (read by the form on submit), "Clear value", and a listbox of the choices.
+import { state } from '@markless/core';
+import { ChevronDownIcon, XIcon } from './icons.tsrx';
+import { placePopup } from '../lib/behaviors.ts';
+import { formLabel } from '../lib/ui.ts';
+import { hexToRgb } from '../lib/contacts.ts';
+import type { Labeled } from '../lib/config.ts';
+
+const TRIGGER = "flex items-center justify-between gap-1.5 rounded-md border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 w-full transition-all hover:bg-accent";
+const ITEM = "relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground hover:bg-accent [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
+const label = (options: readonly Labeled[], value: string) => options.find((o) => o.value === value)?.label ?? '';
+const dot = (options: readonly Labeled[], value: string) => {
+	const color = (options.find((o) => o.value === value) as { color?: string } | undefined)?.color;
+	return color ? `background-color: ${hexToRgb(color)};` : '';
+};
+
+export function SelectField({ id, name, text, required, options, initial }: { id: string; name: string; text: string; required: boolean; options: Labeled[]; initial: string }) @{
+	let value = state(initial);
+	let open = state(false);
+	const choose = (v: string) => {
+		value = v;
+		open = false;
+		document.getElementById(`${id}-trigger`)?.focus();
+	};
+
+	<div data-slot="form-item" class="grid gap-2 w-full min-w-20" role="group">
+		<label data-slot="form-label" class={formLabel()} data-error="false" id={`${id}-label`} for={`${id}-trigger`}>
+			<span>{text}<span aria-hidden="true" hidden={!required}>{' *'}</span></span>
+		</label>
+		<div class="relative">
+			<button type="button" tabindex="0" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} aria-haspopup="listbox" aria-labelledby={`${id}-label`} data-slot="select-trigger" data-size="default" class={TRIGGER} onClick={() => {
+				open = !open;
+				if (open) placePopup(`${id}-trigger`, `${id}-pos`, 'bottom', 'start');
+			}}>
+				<span data-slot="select-value" class="flex flex-1 text-left pr-6">
+					<span hidden={!dot(options, value)}>
+						<div class="group relative inline-block mr-2">
+							<span class="inline-block w-2.5 h-2.5 rounded-full" style={dot(options, value)}></span>
+							<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{label(options, value)}</div>
+						</div>
+						{' '}
+					</span>
+					{label(options, value)}
+				</span>
+				<span aria-hidden="true" class="pointer-events-none flex text-muted-foreground"><ChevronDownIcon cls="size-4" /></span>
+			</button>
+			<input tabindex="-1" aria-hidden="true" name={name} value={value} style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;" />
+			<button type="button" aria-label="Clear value" hidden={!value} class="absolute top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground opacity-50 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 right-7" onClick={() => (value = '')}>
+				<XIcon cls="h-4 w-4" />
+			</button>
+		</div>
+		<div data-base-ui-portal="" hidden={!open}>
+			<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (open = false)}></div>
+			<div role="presentation" class="isolate z-50 outline-none" id={`${id}-pos`}>
+				<div role="listbox" tabindex="-1" data-slot="select-content" class="relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 p-1" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
+					@for (const o of options; key o.value) {
+						<div role="option" tabindex="-1" aria-selected={o.value === value ? 'true' : 'false'} data-slot="select-item" class={ITEM} onClick={() => choose(o.value)}>
+							<span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{o.label}</span>
+						</div>
+					}
+				</div>
+			</div>
+		</div>
+	</div>
+}

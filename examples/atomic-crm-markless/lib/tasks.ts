@@ -38,11 +38,11 @@ export function groupTasks(tasks: readonly Row[], byContact: boolean, limits: Re
 	const today1 = endOfToday().getTime();
 	const tomorrow1 = endOfTomorrow();
 	const week1 = endOfWeek();
-	const groups: Omit<TaskGroup, 'visible' | 'more'>[] = [
+	const groups: Omit<TaskGroup, 'visible' | 'more'>[] = byContact ? [{ key: 'later', title: '', tasks: ongoing }] : [
 		{ key: 'overdue', title: TITLES.overdue, tasks: ongoing.filter((t) => due(t) < today0) },
 		{ key: 'today', title: TITLES.today, tasks: ongoing.filter((t) => due(t) >= today0 && due(t) < today1) },
 		{ key: 'tomorrow', title: TITLES.tomorrow, tasks: ongoing.filter((t) => due(t) >= today1 && due(t) < tomorrow1) },
-		{ key: 'this_week', title: TITLES.this_week, tasks: !byContact || isBeforeFriday() ? ongoing.filter((t) => due(t) >= tomorrow1 && due(t) < week1) : [] },
+		{ key: 'this_week', title: TITLES.this_week, tasks: ongoing.filter((t) => due(t) >= tomorrow1 && due(t) < week1) },
 		{ key: 'later', title: TITLES.later, tasks: ongoing.filter((t) => due(t) >= week1) },
 	];
 	return groups.map((g) => {
