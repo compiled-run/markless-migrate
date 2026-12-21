@@ -26,12 +26,24 @@ export function concrete(pattern: string, union: readonly RouteUnionEntry[], pre
 	return pattern;
 }
 
+/**
+ * Where the guards send a visitor who is not signed in. Guards can disagree (an onboarding guard that sends to the sign-up page
+ * while every other guard sends to the login page): a target named like a login page wins, then the one guarding the most routes,
+ * then the first seen.
+ */
+function loginTarget(guards: readonly AuthGuard[]): string | undefined {
+	const weight = new Map<string, number>();
+	for (const g of guards) if (g.redirectTo) weight.set(g.redirectTo, (weight.get(g.redirectTo) ?? 0) + Math.max(1, g.routes.length));
+	const named = (to: string) => (LOGIN.test(to) ? 1 : 0);
+	return [...weight].sort(([a, x], [b, y]) => named(b) - named(a) || y - x)[0]?.[0];
+}
+
 /** Roles and the login route from the source scan's auth guards; undefined when it found none. */
 export function proposeAuth(guards: readonly AuthGuard[], routes: readonly SourceRoute[], union: readonly RouteUnionEntry[], home?: string): ProposedAuth | undefined {
 	if (!guards.length) return undefined;
 	const named = [...new Set(guards.map((g) => g.role).filter((r): r is string => Boolean(r)))].sort();
 	const roles = [SIGNED_IN, ...named.filter((r) => r !== SIGNED_IN)];
-	const target = guards.find((g) => g.redirectTo)?.redirectTo ?? routes.find((r) => r.kind === 'page' && LOGIN.test(r.path))?.path;
+	const target = loginTarget(guards) ?? routes.find((r) => r.kind === 'page' && LOGIN.test(r.path))?.path;
 	const loginRoute = target ? concrete(target, union, home) : undefined;
 	const guarded = guards.flatMap((g) => g.routes.map((r) => `${concrete(r, union, home)}: ${g.role ?? SIGNED_IN} (${g.file}:${g.line})`));
 	const env = (role: string) => role.toUpperCase().replace(/\W+/g, '_');
@@ -53,7 +65,9 @@ export async function readLoginForm(browser: Browser, url: string, open?: (brows
 			const fields = 'input:not([type="hidden"]):not([type="password"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"])';
 			const password = document.querySelector<HTMLInputElement>('input[type="password"]');
 			// A sign-in that asks only for a name (a demo's "Username" and "Login"): the one form on the page with a field and a submit button.
-			const form = password?.form ?? [...document.forms].find((f) => f.querySelector(fields) && f.querySelector('button:not([type="button"]), input[type="submit"]'));
+			// A form declared GET (a header's search box) never signs anyone in.
+			const declaredGet = (f: HTMLFormElement) => (f.getAttribute('method') ?? '').toLowerCase() === 'get' || Boolean(f.querySelector('input[type="search"]'));
+			const form = password?.form ?? [...document.forms].find((f) => !declaredGet(f) && f.querySelector(fields) && f.querySelector('button:not([type="button"]), input[type="submit"]'));
 			if (!form) return undefined;
 			const name = (el: HTMLInputElement | HTMLButtonElement) => (el.labels?.[0]?.textContent ?? '').replace(/\s+/g, ' ').trim() || el.getAttribute('aria-label') || '';
 			const inputs = [...form.querySelectorAll<HTMLInputElement>(fields)];

@@ -39,3 +39,20 @@ test('a form with a password keeps the email and password steps, fitted to its l
 	const login = withLoginForm(starter(), await readLoginForm(browser, url)).roles['signed-in']!.login!;
 	assert.deepEqual(login.slice(1, 4), [{ fill: { label: 'Work email' }, value: '${SIGNED_IN_EMAIL}' }, { fill: { label: 'Secret' }, value: '${SIGNED_IN_PASSWORD}' }, { click: { role: 'button', name: 'Continue' } }]);
 });
+
+test('the login route is where most guards send a visitor, not the first guard that redirects somewhere else', () => {
+	const guards = [
+		{ role: undefined, routes: ['/onboarding'], file: 'app/utils/onboarding.server.ts', line: 4, redirectTo: '/signup' },
+		{ role: undefined, routes: ['/settings', '/notes/new', '/notes/:id/edit'], file: 'app/utils/session.server.ts', line: 20, redirectTo: '/login' },
+	];
+	assert.equal(proposeAuth(guards as never, [], [])!.loginRoute, '/login');
+});
+
+test('a page whose header holds a GET search form reads the POST form with the password field, and never the search form', async () => {
+	const search = '<header><form method="GET" action="/users"><label for="q">Search</label><input id="q" name="search" type="search"><button type="submit">Search</button></form></header>';
+	const url = await serve(`<!doctype html><title>Login</title>${search}<main><form method="POST"><label>Username <input name="username"></label><label>Password <input name="password" type="password"></label><label><input type="checkbox" name="remember"> Remember me</label><button type="submit">Log in</button></form></main>`);
+	const login = withLoginForm(starter(), await readLoginForm(browser, url)).roles['signed-in']!.login!;
+	assert.deepEqual(login.slice(1, 4), [{ fill: { label: 'Username' }, value: '${SIGNED_IN_EMAIL}' }, { fill: { label: 'Password' }, value: '${SIGNED_IN_PASSWORD}' }, { click: { role: 'button', name: 'Log in' } }]);
+	const signup = await serve(`<!doctype html><title>Sign up</title>${search}<main><p>Enter your email</p></main>`);
+	assert.equal(await readLoginForm(browser, signup), undefined, 'a page with only a GET search form has no login form');
+});
