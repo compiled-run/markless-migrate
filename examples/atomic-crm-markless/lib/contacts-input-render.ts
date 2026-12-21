@@ -46,3 +46,13 @@ export const drawOptions = drawHtml((view: { open: boolean; options: ContactChoi
 	if (!rows.length) return '';
 	return `<div class="absolute top-2 z-10 w-full rounded-md border bg-popover text-popover-foreground shadow-md outline-none animate-in"><div data-slot="command-group" class="${GROUP}" cmdk-group="" role="presentation"><div cmdk-group-items="" role="group">${rows.join('')}</div></div></div>`;
 });
+
+/** misc/ContactOption.tsx as HTML (the merge dialog's chosen target), or the picker's "Search" when none. */
+export const contactOptionHtml = (c: ContactChoice) =>
+	`<div class="flex flex-row gap-4 items-center justify-start whitespace-normal text-left">${avatarHtml(c.avatar, c.first, c.last, 'w-10 h-10', 'text-sm')}<div class="flex flex-col items-start gap-1"><span>${esc(c.name)}</span><span class="text-xs text-muted-foreground">${esc(c.position)}</span></div></div>`;
+export const drawChosen = drawHtml((chosen: ContactChoice | null, _unused: number) => (chosen ? contactOptionHtml(chosen) : '<span class="text-muted-foreground">Search</span>'));
+
+/** What a merge moves (ContactMergeButton.tsx), as the dialog lists it. */
+export const drawMergeSummary = drawHtml((lines: string[], _unused: number) =>
+	(lines ?? []).length ? lines.map((l) => `<li>• ${esc(l)}</li>`).join('') : '<li class="text-muted-foreground/60">No additional data to merge</li>',
+);

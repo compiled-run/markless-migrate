@@ -4,7 +4,8 @@
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { AddTask } from '../add-task.tsrx';
-import { DownloadIcon, EyeIcon, MergeIcon, PencilIcon, PlusIcon, TrashIcon } from '../icons.tsrx';
+import { DownloadIcon, EyeIcon, PencilIcon, PlusIcon, TrashIcon } from '../icons.tsrx';
+import { MergeButton } from './merge-dialog.tsrx';
 import { SelectField } from '../select-field.tsrx';
 import { TasksByDueDate } from '../tasks-by-due-date.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';

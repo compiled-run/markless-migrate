@@ -66,6 +66,21 @@ export async function contactPage(id: number, meId: number) {
 			};
 		}),
 		notesTotal: notes.total,
+		mergeLoser: {
+			id: contact.id as number,
+			firstName: contact.first_name ?? '',
+			lastName: contact.last_name ?? '',
+			emails: ((contact.email_jsonb ?? []) as unknown[]).length,
+			phones: ((contact.phone_jsonb ?? []) as unknown[]).length,
+			option: {
+				id: contact.id as number,
+				name: `${contact.first_name ?? ''} ${contact.last_name ?? ''}`,
+				first: (contact.first_name ?? '').charAt(0).toUpperCase(),
+				last: (contact.last_name ?? '').charAt(0).toUpperCase(),
+				avatar: (contact.avatar?.src as string | undefined) ?? null,
+				position: contact.title && company ? `${contact.title} at ${company.name}` : (contact.title || (company ? String(company.name) : '')),
+			},
+		},
 		taskCount: `${contact.nb_tasks ?? 0} ${(contact.nb_tasks ?? 0) === 1 ? 'task' : 'tasks'}`,
 		mobileNotes: notes.data.map((n) => {
 			const s = NOTE_STATUSES.find((x) => x.value === n.status);
