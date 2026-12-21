@@ -381,6 +381,15 @@ All commands from the repository root unless a `cd` says otherwise.
    browser and arrived as `undefined`; `fix/attach-call-callback` (b77569c49, no PR, not through CI) makes it a build
    error that names the inline form. Still silent, not fixed: an element handle or an imported function passed the same
    way also arrives as `undefined`; whether that should be an error too is a question for Markless.
+8. **A prop read inside an inline `attach` function is undefined in the browser**: the toaster's
+   `attach={(li) => showToast(li, () => (closed = toast.id))}` reads `toast.id` as undefined although the same prop fills
+   the toast's text and works in its Close button, so a toast never closes by itself. Seen when the toast arrives after
+   an in-place save and a navigation. Not worked around in the port; being fixed on its own branch.
+
+**Tried against the port (2026-12-21 15:30)**: a scratch copy of the port built on v0.25.0 plus the fixes for 5, 6 and 7
+(not released; the port's own `package.json` stays on 0.25.0). GitHub sign-in reaches `/onboarding/github` ("Welcome
+aboard"), where the published version answers 500; the toast's Close button removes it. The toast's automatic close still
+fails, on 8.
 
 ## markless-migrate problems found
 
