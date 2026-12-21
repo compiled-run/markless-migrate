@@ -39,3 +39,16 @@ test('a form with a password keeps the email and password steps, fitted to its l
 	const login = withLoginForm(starter(), await readLoginForm(browser, url)).roles['signed-in']!.login!;
 	assert.deepEqual(login.slice(1, 4), [{ fill: { label: 'Work email' }, value: '${SIGNED_IN_EMAIL}' }, { fill: { label: 'Secret' }, value: '${SIGNED_IN_PASSWORD}' }, { click: { role: 'button', name: 'Continue' } }]);
 });
+
+test("a single-page app's sign-in form, drawn after load at its hash route, is read with its labels' own text", async () => {
+	// The shell answers `/`; its router draws the form at `/#/login` a moment after load, with a required mark in each label.
+	const html = `<!doctype html><title>Desk</title><div id="app"></div><script>
+setTimeout(() => {
+	if (location.hash !== '#/login') return;
+	document.getElementById('app').innerHTML = '<form><label for="e"><span>Email<span aria-hidden="true"> *</span></span></label><input id="e"><label for="p"><span>Password<span aria-hidden="true"> *</span></span></label><input id="p" type="password"><button type="submit">Sign in</button></form>';
+}, 300);
+</script>`;
+	const url = (await serve(html)).replace(/\/login$/, '/#/login');
+	const login = withLoginForm(starter(), await readLoginForm(browser, url)).roles['signed-in']!.login!;
+	assert.deepEqual(login.slice(1, 4), [{ fill: { label: 'Email *' }, value: '${SIGNED_IN_EMAIL}' }, { fill: { label: 'Password *' }, value: '${SIGNED_IN_PASSWORD}' }, { click: { role: 'button', name: 'Sign in' } }]);
+});

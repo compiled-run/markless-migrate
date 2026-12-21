@@ -12,7 +12,7 @@ import { defaultEnv } from '../check/browser.ts';
 import { discoverEndpoints } from '../check/endpoints.ts';
 import { DEFAULT_CRAWL_BOUND, enumerateRoutes, routesToPort, type Enumeration, type PlannedRoute, type RouteSource } from './enumerate.ts';
 import { routeTargets, samplePaths, type Samples } from './routes.ts';
-import { signIn, type AuthConfig } from '../check/auth.ts';
+import { signIn, stepUrl, type AuthConfig } from '../check/auth.ts';
 import { ANONYMOUS } from '../check/types.ts';
 import { routePath, shellRoute, type OldRouting } from '../check/hash-routes.ts';
 import type { StorageState } from '../check/browser.ts';
@@ -392,7 +392,7 @@ export async function plan(options: PlanOptions): Promise<Inventory> {
 	if (auth?.loginRoute) {
 		const formBrowser = options.browser ?? (await chromium.launch());
 		try {
-			auth = withLoginForm(auth, await readLoginForm(formBrowser, new URL(auth.loginRoute, origin).href, (b) => bypassContext(b, origin, options)));
+			auth = withLoginForm(auth, await readLoginForm(formBrowser, stepUrl(auth.loginRoute, origin, source?.routing), (b) => bypassContext(b, origin, options)));
 		} finally {
 			if (!options.browser) await formBrowser.close();
 		}
