@@ -16,7 +16,7 @@ const dot = (options: readonly Labeled[], value: string) => {
 	return color ? `background-color: ${hexToRgb(color)};` : '';
 };
 
-export function SelectField({ id, name, text, required, options, initial, cls, clearable }: { id: string; name: string; text: string; required: boolean; options: Labeled[]; initial: string; cls?: string; clearable?: boolean }) @{
+export function SelectField({ id, name, text, required, options, initial, cls, clearable, swatch }: { id: string; name: string; text: string; required: boolean; options: Labeled[]; initial: string; cls?: string; clearable?: boolean; swatch?: boolean }) @{
 	let value = state(initial);
 	let open = state(false);
 	const choose = (v: string) => {
@@ -36,14 +36,15 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 				if (open) placePopup(`${id}-trigger`, `${id}-pos`, 'bottom', 'start');
 			}}>
 				<span data-slot="select-value" data-placeholder={value ? undefined : ''} class={value ? 'flex flex-1 text-left pr-6' : 'flex flex-1 text-left'}>
-					<span hidden={!dot(options, value)}>
-						<div class="group relative inline-block mr-2">
+					<div class={swatch ? 'flex items-center gap-2' : undefined}>
+						<div class="group relative inline-block mr-2" hidden={swatch || !dot(options, value)}>
 							<span class="inline-block w-2.5 h-2.5 rounded-full" style={dot(options, value)}></span>
-							<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{dot(options, value) ? label(options, value) : ''}</div>
+							<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{dot(options, value) && !swatch ? label(options, value) : ''}</div>
 						</div>
-						{dot(options, value) ? ' ' : ''}
-					</span>
-					{label(options, value)}
+						<span class="inline-block w-2.5 h-2.5 rounded-full" style={dot(options, value)} hidden={!swatch || !dot(options, value)}></span>
+						{dot(options, value) && !swatch ? ' ' : ''}
+						{label(options, value)}
+					</div>
 				</span>
 				<span aria-hidden="true" class="pointer-events-none flex text-muted-foreground"><ChevronDownIcon cls="size-4" /></span>
 			</button>

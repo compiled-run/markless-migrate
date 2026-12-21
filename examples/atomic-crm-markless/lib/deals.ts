@@ -154,7 +154,9 @@ export async function dealView(id: number, meId: number) {
 				position: contactPosition(c),
 			};
 		}),
-		description: deal.description ?? '',
+		// The original sets this text from the browser, where a lone CR in `whitespace-pre-line` ends no extra line; in
+		// server HTML the parser turns it into a newline, so `\n \r` (faker's paragraph break) would show a blank line.
+		description: String(deal.description ?? '').replace(/\n[ \t]*\r/g, '\n'),
 		notes: notes.data.map((n, i) => ({
 			id: n.id as number,
 			first: i === 0,
@@ -162,6 +164,33 @@ export async function dealView(id: number, meId: number) {
 			date: formatRelativeDate(n.date),
 			compact: i === 0 ? '' : String(n.text ?? '').replace(/\s+/g, ' ').trim(),
 			paragraphs: i === 0 ? paragraphs(n.text) : [],
+		})),
+	};
+}
+
+/** What the edit dialog (DealEdit.tsx) starts from: the deal, its company, its contacts as the autocomplete's badges. */
+export async function dealEditView(id: number) {
+	const deal = await getOne('deals', id);
+	const [company, contacts] = await Promise.all([
+		deal.company_id != null ? getOne('companies', deal.company_id).catch(() => null) : Promise.resolve(null),
+		(deal.contact_ids ?? []).length ? getMany('contacts_summary', deal.contact_ids) : Promise.resolve([] as Row[]),
+	]);
+	return {
+		deal,
+		id: deal.id as number,
+		title: `Deal ${deal.name ?? ''}`,
+		hasCompany: Boolean(company),
+		companyId: company ? (company.id as number) : 0,
+		companyName: company ? String(company.name) : '',
+		companyLogo: company ? ((company.logo?.src as string | undefined) ?? null) : null,
+		companyInitial: company ? String(company.name ?? '').charAt(0) : '',
+		contacts: contacts.map((c: Row) => ({
+			id: c.id as number,
+			name: `${c.first_name ?? ''} ${c.last_name ?? ''}`,
+			first: String(c.first_name ?? '').charAt(0).toUpperCase(),
+			last: String(c.last_name ?? '').charAt(0).toUpperCase(),
+			avatar: (c.avatar?.src as string | undefined) ?? null,
+			position: contactPosition(c),
 		})),
 	};
 }

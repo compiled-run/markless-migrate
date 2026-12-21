@@ -4,6 +4,7 @@
 import { computed, state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { Avatar } from '../avatar.tsrx';
+import { InfinitePagination } from '../infinite-pagination.tsrx';
 import { ArchiveIcon, ArchiveRestoreIcon, PencilIcon, SaveIcon, TrashIcon, XIcon } from '../icons.tsrx';
 import { create, getList, remove, update } from '../../lib/data.ts';
 import { dealView } from '../../lib/deals.ts';
@@ -232,6 +233,7 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 									</div>
 								}
 							</div>
+							<InfinitePagination more={false} />
 							</div>
 						</div>
 					</div>

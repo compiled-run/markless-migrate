@@ -36,7 +36,7 @@ export function LatestActivity({ meId, mobile }: { meId: number; mobile?: boolea
 			<h2 class="text-xl font-semibold text-muted-foreground">Latest Activity</h2>
 		</div>
 		@if (mobile) {
-			<ActivityLog meId={meId} pageSize={10} />
+			<ActivityLog meId={meId} pageSize={10} mobile={true} />
 		} @else {
 			<div data-slot="card" data-size="default" class={card('mb-2 p-6')}>
 				<ActivityLog meId={meId} pageSize={10} />

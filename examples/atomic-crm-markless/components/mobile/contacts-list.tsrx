@@ -5,6 +5,7 @@
 // (lib/behaviors.ts `reopenFilterSheet`); Confirm closes it.
 import { state } from '@markless/core';
 import { Avatar } from '../avatar.tsrx';
+import { InfinitePagination } from '../infinite-pagination.tsrx';
 import { ContactFilters } from '../contact-filters.tsrx';
 import { CircleXIcon, FunnelIcon, XIcon } from '../icons.tsrx';
 import { MobileHeader } from './header.tsrx';
@@ -24,7 +25,7 @@ export function MobileContactsList({ rows, hasNext, perPage, activeCount, active
 		const p = readParams(location.search, CONTACT_DEFAULTS);
 		void goTo('/contacts', { ...p, filter: toggled(value, p.filter), page: 1 });
 	};
-	const more = () => {
+	const growList = () => {
 		const p = readParams(location.search, CONTACT_DEFAULTS);
 		void goTo('/contacts', { ...p, perPage: p.perPage + 25, page: 1 });
 	};
@@ -88,8 +89,8 @@ export function MobileContactsList({ rows, hasNext, perPage, activeCount, active
 					<div class="text-muted-foreground">No contacts found</div>
 				</div>
 			</div>
-			<div class="flex justify-center" hidden={!hasNext}>
-				<div class="py-2 text-center" data-more={String(perPage)} attach={loadMore} onLoadmore={more}></div>
+			<div class="flex justify-center" onLoadmore={growList}>
+				<InfinitePagination more={hasNext} />
 			</div>
 		</main>
 	</div>

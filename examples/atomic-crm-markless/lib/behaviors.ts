@@ -51,13 +51,14 @@ export const focusOnOpen = (el: HTMLElement) => {
 	el.focus({ preventScroll: true });
 };
 
-/** InfinitePagination: sends `loadmore` once when the element comes into view (the list grows by navigating). */
+/** InfinitePagination: sends `loadmore` each time the element comes into view (the list then grows). */
 export const loadMore = (el: HTMLElement) => {
-	let sent = false;
+	if (!el.dataset.more) return {};
+	let inView = false;
 	const observer = new IntersectionObserver((entries) => {
-		if (sent || !entries.some((e) => e.isIntersecting)) return;
-		sent = true;
-		el.dispatchEvent(new CustomEvent('loadmore'));
+		const now = entries.some((e) => e.isIntersecting);
+		if (now && !inView) el.dispatchEvent(new CustomEvent('loadmore', { bubbles: true }));
+		inView = now;
 	});
 	observer.observe(el);
 	return { cleanup: () => observer.disconnect() };

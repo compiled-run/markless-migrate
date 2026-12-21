@@ -4,6 +4,7 @@
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { Avatar } from '../avatar.tsrx';
+import { InfinitePagination } from '../infinite-pagination.tsrx';
 import { ChevronLeftIcon, PencilIcon } from '../icons.tsrx';
 import { TasksByDueDate } from '../tasks-by-due-date.tsrx';
 import { MobileHeader } from './header.tsrx';
@@ -97,6 +98,7 @@ export function MobileContactShow({ contactId, search, name, first, last, avatar
 							</a>
 						}
 					</div>
+					<InfinitePagination more={false} />
 				</div>
 				<div data-orientation="horizontal" role="tabpanel" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none mt-4" hidden={tab !== 'tasks'}>
 					<TasksByDueDate saleId={null} contactId={contactId} perPage={1000} empty="" />

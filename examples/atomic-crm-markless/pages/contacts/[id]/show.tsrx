@@ -4,6 +4,7 @@ import { computed, state } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
 import { AddTask } from '../../../components/add-task.tsrx';
 import { Avatar } from '../../../components/avatar.tsrx';
+import { InfinitePagination } from '../../../components/infinite-pagination.tsrx';
 import { PencilIcon, PlusIcon, SaveIcon } from '../../../components/icons.tsrx';
 import { Layout } from '../../../components/layout.tsrx';
 import { MobileContactShow } from '../../../components/mobile/contact-show.tsrx';
@@ -95,7 +96,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 										<div class="inline-flex text-sm text-muted-foreground">
 											{page.view.position}
 											<span hidden={!page.view.hasCompany}>
-												<a href={`/companies/${page.view.companyId}/show`}><span>{page.view.companyName}</span></a>
+												<a href={`/companies/${page.view.companyId}/show`}>{'\u00a0'}<span>{page.view.companyName}</span></a>
 											</span>
 										</div>
 									</div>
@@ -188,6 +189,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 											</div>
 										}
 									</div>
+									<InfinitePagination more={false} />
 								</div>
 							</div>
 						</div>
@@ -204,7 +206,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 							<div data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>
 							<div class="pt-2 flex flex-col gap-1">
 								<div class="[&_button]:w-auto" onSelectchange={setStatus}>
-									<SelectField id="aside-status" name="aside_status" text="" required={false} options={NOTE_STATUSES} initial={page.view.statusValue} />
+									<SelectField id="aside-status" name="aside_status" text="" required={false} options={NOTE_STATUSES} initial={page.view.statusValue} swatch={true} />
 								</div>
 							</div>
 						</div>

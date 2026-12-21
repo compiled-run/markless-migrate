@@ -2,10 +2,11 @@
 // "Load more activity". On a company page (`companyId`) the date sits apart at the line's end.
 import { computed, state } from '@markless/core';
 import { Avatar } from './avatar.tsrx';
+import { InfinitePagination } from './infinite-pagination.tsrx';
 import { activityPage } from '../lib/activity.ts';
 import { separator, skeleton } from '../lib/ui.ts';
 
-export function ActivityLog({ meId, pageSize, companyId }: { meId: number; pageSize: number; companyId?: number }) @{
+export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: number; pageSize: number; companyId?: number; mobile?: boolean }) @{
 	let shown = state(pageSize);
 	const page = computed(async () => activityPage(meId, shown, companyId));
 	const inCompany = companyId !== undefined;
@@ -130,10 +131,15 @@ export function ActivityLog({ meId, pageSize, companyId }: { meId: number; pageS
 					}
 				</div>
 			}
-			<a hidden={page.total <= shown} href="#" class="flex w-full justify-center text-sm underline hover:no-underline" onClick={(event: MouseEvent) => {
+			<a hidden={mobile || page.total <= shown} href="#" class="flex w-full justify-center text-sm underline hover:no-underline" onClick={(event: MouseEvent) => {
 				event.preventDefault();
 				shown = shown + pageSize;
 			}}>Load more activity</a>
+			<div class="flex justify-center" hidden={!mobile} onLoadmore={() => {
+				if (page.total > shown) shown = shown + pageSize;
+			}}>
+				<InfinitePagination more={true} />
+			</div>
 		</div>
 	} @pending {
 		<div class="mt-1">
