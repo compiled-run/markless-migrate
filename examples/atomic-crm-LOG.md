@@ -307,6 +307,9 @@ Supabase CLI 2.122.0 through `npx supabase` in the original's folder; Postgres 1
 
 | # | Time | Green (Postgres) | Green (SQLite) | What the check caught, and what changed |
 | --- | --- | --- | --- | --- |
+| 1 | 2026-12-21 11:53, 7 min | not run | 0 of 3 (`/sales`: anonymous red, admin and member not checked) | `local.sh` and `check.sh`, `--route /sales`, both roles. Red: anonymous access (the original's shell answers 200 and redirects in the browser; the port 302s) and the cookies and storage keys of signing in (all in "Accepted differences", proposed). Admin and member stopped at `page.screenshot: Timeout 30000ms` (an infrastructure failure: load average over 30 on the shared machine). |
+| 2 | 2026-12-21 12:15 | not run | stopped | The first whole run; stopped after a few minutes because `local.sh stop` (run for a dev restart) also stopped the check's server. `stop` now leaves a running check alone. |
+| 3 | 2026-12-21 12:20 | | | Whole run on SQLite (`local.sh check sqlite <log> --all`, the build frozen at 4b41abe8). |
 
 ## Accepted differences
 
