@@ -121,13 +121,20 @@ export function watchNavigation() {
 		else if (url.origin === location.origin && !url.hash && anchor.dataset.marklessRouterScroll !== 'manual') scrollTo(0, 0);
 	});
 	const { navigation } = window as unknown as { navigation?: EventTarget & { transition: { finished: Promise<unknown> } | null } };
-	navigation?.addEventListener('navigate', () =>
+	let focused: Element | null = null;
+	navigation?.addEventListener('navigate', () => {
+		focused = document.activeElement;
 		// The transition is there once every listener has run.
 		setTimeout(() => {
 			if (navigation.transition) loading(navigation.transition.finished);
-		}),
-	);
+		});
+	});
 	document.addEventListener(MARKLESS_ROUTER_RENDERED_EVENT, () => {
+		// The router moves the focus to the page's autofocus field; the original leaves it on a control that is still on
+		// the page (the search button after a search).
+		const kept = focused as HTMLElement | null;
+		focused = null;
+		if (kept?.isConnected && kept !== document.body && document.activeElement !== kept && document.activeElement?.hasAttribute('autofocus')) kept.focus({ preventScroll: true });
 		if (phase !== 'loading') return;
 		run++;
 		setPhase('idle');

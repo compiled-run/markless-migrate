@@ -7,6 +7,8 @@ type Mode = 'system' | 'light' | 'dark';
 /** The original's ThemeSwitch (app/routes/resources/theme-switch.tsx): cycles system, light, dark. */
 export function ThemeSwitch({ userPreference, path }: { readonly userPreference: 'light' | 'dark' | null; readonly path: string }) @{
 	let chosen = state<Mode | ''>('');
+	// The page to come back to is sent only without scripts (the original's ServerOnly).
+	let scripted = state(false);
 	const mode = computed<Mode>(() => chosen || (userPreference ?? 'system'));
 
 	<form
@@ -14,14 +16,21 @@ export function ThemeSwitch({ userPreference, path }: { readonly userPreference:
 		novalidate
 		action="/resources/theme-switch"
 		method="post"
-		onSubmit={(event) => {
+		attach={() => {
+			scripted = true;
+		}}
+		onSubmit={async (event) => {
 			event.preventDefault();
 			const next: Mode = mode === 'system' ? 'light' : mode === 'light' ? 'dark' : 'system';
 			chosen = next;
-			return switchTheme(next);
+			await switchTheme(next);
+			// From here on the button shows what the server has, read again after the save.
+			chosen = '';
 		}}
 	>
-		<input type="hidden" name="redirectTo" value={path} />
+		@if (!scripted) {
+			<input type="hidden" name="redirectTo" value={path} />
+		}
 		<input type="hidden" name="theme" value={mode === 'system' ? 'light' : mode === 'light' ? 'dark' : 'system'} />
 		<div class="flex gap-2">
 			<button type="submit" class="flex size-8 cursor-pointer items-center justify-center">
