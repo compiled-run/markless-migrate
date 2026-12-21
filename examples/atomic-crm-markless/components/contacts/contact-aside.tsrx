@@ -1,11 +1,11 @@
 // acrm/contacts/ContactAside.tsx: Edit (on the contact's page) or Show (on its edit page); status, personal info,
 // background, tags (added and removed in place), tasks with "Add task"; on the edit page, Export to vCard, Merge and
-// Delete.
+// Delete. The Merge button opens nothing yet: its dialog (components/contacts/merge-dialog.tsrx) waits on Markless
+// defect M22 (LOG), which takes the contact pages down when the aside renders it.
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { AddTask } from '../add-task.tsrx';
-import { DownloadIcon, EyeIcon, PencilIcon, PlusIcon, TrashIcon } from '../icons.tsrx';
-import { MergeButton } from './merge-dialog.tsrx';
+import { DownloadIcon, EyeIcon, MergeIcon, PencilIcon, PlusIcon, TrashIcon } from '../icons.tsrx';
 import { SelectField } from '../select-field.tsrx';
 import { TasksByDueDate } from '../tasks-by-due-date.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
