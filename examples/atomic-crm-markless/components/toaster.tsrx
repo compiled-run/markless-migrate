@@ -1,7 +1,7 @@
 // The original's <Notification> (shadcn-admin-kit over sonner, bottom-center, rich colors, close button): toasts
 // stack at the bottom, go after 4 s (an undoable one sends its change then), and close by their button.
 import { state } from '@markless/core';
-import { settle, undo, type Toast } from '../lib/notify.ts';
+import { replayToasts, settle, undo, type Toast } from '../lib/notify.ts';
 import { t } from '../lib/i18n.ts';
 
 const DURATION = 4000;
@@ -14,6 +14,7 @@ export function Toaster() @{
 		void settle(id);
 	};
 	const add = (toast: Toast) => {
+		if (toasts.some((x) => x.id === toast.id)) return;
 		toasts = [toast, ...toasts];
 		setTimeout(() => {
 			if (toasts.some((x) => x.id === toast.id)) close(toast.id);
@@ -24,7 +25,7 @@ export function Toaster() @{
 		undo(id);
 	};
 
-	<section aria-label="Notifications alt+T" tabindex="-1" aria-live="polite" aria-relevant="additions text" aria-atomic="false" data-react-aria-top-layer="true" data-atomic-toaster="" onAtomictoast={(event: Event) => add((event as CustomEvent<Toast>).detail)}>
+	<section aria-label="Notifications alt+T" tabindex="-1" aria-live="polite" aria-relevant="additions text" aria-atomic="false" data-react-aria-top-layer="true" data-atomic-toaster="" attach={replayToasts} onAtomictoast={(event: Event) => add((event as CustomEvent<Toast>).detail)}>
 		@if (toasts.length) {
 			<ol dir="ltr" tabindex="-1" data-sonner-toaster="true" data-sonner-theme="light" data-y-position="bottom" data-x-position="center" style={STYLE}>
 				@for (const toast of toasts; key toast.id) {

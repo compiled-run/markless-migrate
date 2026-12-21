@@ -60,8 +60,8 @@ export async function contactPage(id: number, meId: number) {
 				statusColor: s ? `background-color: ${hexToRgb(s.color)};` : '',
 				date: formatRelativeDate(n.date),
 				text: n.text ?? '',
-				compact: String(n.text ?? '').replace(/\s+/g, ' ').trim(),
-				paragraphs: paragraphs(n.text),
+				compact: i === 0 ? '' : String(n.text ?? '').replace(/\s+/g, ' ').trim(),
+				paragraphs: i === 0 ? paragraphs(n.text) : [],
 			};
 		}),
 		notesTotal: notes.total,

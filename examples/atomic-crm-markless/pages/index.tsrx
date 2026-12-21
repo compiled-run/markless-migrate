@@ -4,6 +4,7 @@ import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import { HotContacts } from '../components/dashboard/hot-contacts.tsrx';
 import { DealsChart, LatestActivity, UpcomingTasks } from '../components/dashboard/panels.tsrx';
+import { Stepper } from '../components/dashboard/stepper.tsrx';
 import { Layout } from '../components/layout.tsrx';
 import { getList, identity } from '../lib/data.ts';
 
@@ -20,7 +21,10 @@ export default function Dashboard({ url }: PageProps) @{
 
 	@try {
 		<Layout path={url.pathname} me={page.me}>
-			<div class="grid grid-cols-1 md:grid-cols-12 gap-6 mt-1">
+			<div hidden={page.contacts > 0 && page.notes > 0}>
+				<Stepper step={page.contacts ? 2 : 1} contactId={page.firstContact ?? 0} />
+			</div>
+			<div class="grid grid-cols-1 md:grid-cols-12 gap-6 mt-1" hidden={!page.contacts || !page.notes}>
 				<div class="md:col-span-3">
 					<div class="flex flex-col gap-4">
 						<HotContacts saleId={page.me.id} />

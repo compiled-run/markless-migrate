@@ -20,3 +20,8 @@ export function field(form: HTMLFormElement, name: string): string {
 	const el = form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null;
 	return el?.value ?? '';
 }
+
+/** Sets a SelectField's value from outside (a form reset, a row moved up). */
+export function setSelect(id: string, value: string): void {
+	document.querySelector(`[data-select-field="${id}"]`)?.dispatchEvent(new CustomEvent('selectset', { detail: value }));
+}

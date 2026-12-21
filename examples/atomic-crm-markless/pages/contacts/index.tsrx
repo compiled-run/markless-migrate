@@ -4,6 +4,7 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import { Avatar } from '../../components/avatar.tsrx';
+import { RowCheckbox } from '../../components/row-checkbox.tsrx';
 import { ArrowUpDownIcon, SquareCheckBigIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleXIcon, ClockIcon, DownloadIcon, EllipsisIcon, PlusIcon, SearchIcon, TagIcon, TrashIcon, TrendingUpIcon, UploadIcon, UsersIcon, XIcon, SaveIcon } from '../../components/icons.tsrx';
 import { Layout } from '../../components/layout.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
@@ -11,13 +12,12 @@ import { contactsPage, CONTACT_DEFAULTS } from '../../lib/contacts.ts';
 import { identity, removeMany } from '../../lib/data.ts';
 import { goTo, readParams, toggled } from '../../lib/list-params.ts';
 import { notify } from '../../lib/notify.ts';
-import { badge, button, card, checkbox, checkboxIndicator, cn, input, menu } from '../../lib/ui.ts';
+import { badge, button, card, cn, input, menu } from '../../lib/ui.ts';
 import { refresh } from '../../lib/refresh.ts';
 import { applyTag, createTag, TAG_COLORS } from '../../lib/tags.ts';
 import { hexToRgb } from '../../lib/contacts.ts';
 
 const TOGGLE = 'cursor-pointer flex flex-row items-center justify-between gap-2 px-2.5 w-full w-auto md:w-full justify-between h-10 md:h-8';
-const HIDDEN_INPUT = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
 const toggleClass = (active: boolean, extra = '') => button(active ? 'secondary' : 'ghost', 'sm', cn(TOGGLE, extra));
 const PAGE_LINK = (active: boolean) => button(active ? 'outline' : 'ghost', 'icon');
 const SORT_FIELDS = [
@@ -51,6 +51,7 @@ export default function Contacts({ url }: PageProps) @{
 			await applyTag(tagId, selected);
 			closeTag();
 			selected = [];
+			setAll(false);
 			await refresh();
 		} finally {
 			tagBusy = false;
@@ -89,10 +90,17 @@ export default function Contacts({ url }: PageProps) @{
 		perPageOpen = false;
 		void goTo('/contacts', { ...current(), perPage: n, page: 1 });
 	};
-	const toggle = (id: number) => (selected = selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id]);
+	const onSelect = (event: Event) => {
+		const { id, checked } = (event as CustomEvent<{ id: number; checked: boolean }>).detail;
+		selected = checked ? [...new Set([...selected, id])] : selected.filter((s) => s !== id);
+	};
+	const setAll = (on: boolean) => {
+		for (const el of document.querySelectorAll('[data-row-checkbox]')) el.dispatchEvent(new CustomEvent('rowset', { detail: on }));
+	};
 	const deleteSelected = () => {
 		const ids = selected;
 		selected = [];
+		setAll(false);
 		notify('ra.notification.deleted', { messageArgs: { smart_count: ids.length }, undoable: true, commit: async () => {
 			await removeMany('contacts', ids);
 			await refresh();
@@ -199,17 +207,10 @@ export default function Contacts({ url }: PageProps) @{
 					</div>
 					<div class="w-full flex flex-col gap-4">
 						<div data-slot="card" data-size="default" class={card('py-0')}>
-							<div class="md:divide-y">
+							<div class="md:divide-y" onRowselect={onSelect}>
 								@for (const row of page.list.rows; key row.id) {
 									<div class="flex flex-row items-center pl-2 pr-4 py-2 hover:bg-muted transition-colors first:rounded-t-xl last:rounded-b-xl">
-										<div class="px-4 py-3 flex items-center cursor-pointer" onClick={() => toggle(row.id)}>
-											<span data-checked={selected.includes(row.id) ? '' : undefined} data-unchecked={selected.includes(row.id) ? undefined : ''} role="checkbox" tabindex="0" aria-checked={selected.includes(row.id) ? 'true' : 'false'} data-slot="checkbox" class={checkbox('cursor-pointer')}>
-												<span data-checked="" data-slot="checkbox-indicator" class={checkboxIndicator} hidden={!selected.includes(row.id)}>
-													<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-												</span>
-											</span>
-											<input tabindex="-1" aria-hidden="true" type="checkbox" style={HIDDEN_INPUT} />
-										</div>
+										<RowCheckbox id={row.id} />
 										<a class="flex-1 flex flex-row gap-4 items-center" href={`/contacts/${row.id}/show`}>
 											<Avatar src={row.avatar} first={row.first} second={row.last} cls="w-10 h-10" fallbackCls="text-sm" />
 											<div class="flex-1 min-w-0">
@@ -300,12 +301,18 @@ export default function Contacts({ url }: PageProps) @{
 			</div>
 			<div hidden={!selected.length} data-slot="card" data-size="default" class={card('flex flex-col gap-2 md:gap-6 md:flex-row items-stretch sm:items-center p-2 px-4 w-[90%] sm:w-fit mx-auto fixed bottom-2 left-0 right-0 z-10 bg-zinc-100 dark:bg-zinc-900')}>
 				<div class="flex items-center gap-2">
-					<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'icon-sm')} onClick={() => (selected = [])}>
+					<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'icon-sm')} onClick={() => {
+						selected = [];
+						setAll(false);
+					}}>
 						<XIcon />
 					</button>
 					<span class="text-sm text-muted-foreground">{selected.length === 1 ? '1 item selected' : `${selected.length} items selected`}</span>
 				</div>
-				<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', 'h-9')} onClick={() => (selected = [...new Set([...selected, ...page.list.rows.map((r) => r.id)])])}>Select all</button>
+				<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', 'h-9')} onClick={() => {
+					selected = [...new Set([...selected, ...page.list.rows.map((r) => r.id)])];
+					setAll(true);
+				}}>Select all</button>
 				<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', 'h-9')} onClick={() => (tagOpen = true)}>
 					<TagIcon />
 					Tag

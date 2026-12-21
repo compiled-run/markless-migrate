@@ -15,17 +15,18 @@ const dot = (options: readonly Labeled[], value: string) => {
 	return color ? `background-color: ${hexToRgb(color)};` : '';
 };
 
-export function SelectField({ id, name, text, required, options, initial }: { id: string; name: string; text: string; required: boolean; options: Labeled[]; initial: string }) @{
+export function SelectField({ id, name, text, required, options, initial, cls, clearable }: { id: string; name: string; text: string; required: boolean; options: Labeled[]; initial: string; cls?: string; clearable?: boolean }) @{
 	let value = state(initial);
 	let open = state(false);
 	const choose = (v: string) => {
 		value = v;
 		open = false;
+		document.getElementById(`${id}-trigger`)?.dispatchEvent(new CustomEvent('selectchange', { bubbles: true, detail: v }));
 		document.getElementById(`${id}-trigger`)?.focus();
 	};
 
-	<div data-slot="form-item" class="grid gap-2 w-full min-w-20" role="group">
-		<label data-slot="form-label" class={formLabel()} data-error="false" id={`${id}-label`} for={`${id}-trigger`}>
+	<div data-slot="form-item" class={cls ?? 'grid gap-2 w-full min-w-20'} role="group" data-select-field={id} onSelectset={(event: Event) => (value = String((event as CustomEvent<string>).detail ?? ''))}>
+		<label hidden={!text} data-slot="form-label" class={formLabel()} data-error="false" id={`${id}-label`} for={`${id}-trigger`}>
 			<span>{text}<span aria-hidden="true" hidden={!required}>{' *'}</span></span>
 		</label>
 		<div class="relative">
@@ -37,16 +38,16 @@ export function SelectField({ id, name, text, required, options, initial }: { id
 					<span hidden={!dot(options, value)}>
 						<div class="group relative inline-block mr-2">
 							<span class="inline-block w-2.5 h-2.5 rounded-full" style={dot(options, value)}></span>
-							<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{label(options, value)}</div>
+							<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{dot(options, value) ? label(options, value) : ''}</div>
 						</div>
-						{' '}
+						{dot(options, value) ? ' ' : ''}
 					</span>
 					{label(options, value)}
 				</span>
 				<span aria-hidden="true" class="pointer-events-none flex text-muted-foreground"><ChevronDownIcon cls="size-4" /></span>
 			</button>
 			<input tabindex="-1" aria-hidden="true" name={name} value={value} style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;" />
-			<button type="button" aria-label="Clear value" hidden={!value} class="absolute top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground opacity-50 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 right-7" onClick={() => (value = '')}>
+			<button type="button" aria-label="Clear value" hidden={!value || clearable === false} class="absolute top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground opacity-50 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 right-7" onClick={() => (value = '')}>
 				<XIcon cls="h-4 w-4" />
 			</button>
 		</div>

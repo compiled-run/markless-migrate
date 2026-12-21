@@ -59,7 +59,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 		} });
 	};
 	const setStatus = async (event: Event) => {
-		const value = (event.target as HTMLInputElement).value;
+		const value = String((event as CustomEvent<string>).detail ?? '');
 		await update('contacts', contactId, { status: value || null });
 	};
 	const removeTag = async (tagId: number) => {
@@ -197,7 +197,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 						<h3 class="font-medium pb-1">Status</h3>
 						<div data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>
 						<div class="pt-2 flex flex-col gap-1">
-							<div class="[&_button]:w-auto" onChange={setStatus}>
+							<div class="[&_button]:w-auto" onSelectchange={setStatus}>
 								<SelectField id="aside-status" name="aside_status" text="" required={false} options={NOTE_STATUSES} initial={page.view.statusValue} />
 							</div>
 						</div>
