@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { scanSource } from '../src/source/index.ts';
+import { folderRoutes } from '../src/source/routes/folders.ts';
 import { view } from './source/view.ts';
 
 const fixture = (name: string) => join(import.meta.dirname, 'source-fixtures', name);
@@ -582,3 +585,113 @@ for (const [name, expected] of Object.entries(EXPECTED)) {
 		assert.deepEqual(view(await scanSource(fixture(name))), expected);
 	});
 }
+
+const fixtures = join(import.meta.dirname, 'source-fixtures');
+const EPIC_IGNORED = ['.*', '**/*.css', '**/*.test.{js,jsx,ts,tsx}', '**/__*.*', '**/*.server.*', '**/*.client.*'];
+
+const line = (r: { path: string | undefined; file: string; index: boolean; layouts: string[] }) => `${r.index ? 'index ' : ''}${r.path ?? '(pathless)'} ${r.file}${r.layouts.length ? ` in ${r.layouts.join(' > ')}` : ''}`;
+
+test('a routes module whose default export is an imported folder generator lists the folder\'s routes, nested under their _layout files', async () => {
+	const facts = await scanSource(join(fixtures, 'auto-routes'));
+	assert.equal(facts.framework, 'react-router');
+	assert.deepEqual(
+		facts.routes.map((r) => `${r.kind} ${r.path} ${r.file.replace('app/routes/', '')}:${r.line}${r.layouts ? ` in ${r.layouts.map((l) => l.replace('app/routes/', '')).join(' > ')}` : ''}`),
+		[
+			'page / _marketing/index.tsx:1',
+			'page /:lang?/pricing ($lang)/pricing.tsx:1',
+			'page /*splat $.tsx:1',
+			'page /about _marketing/about.tsx:1',
+			'endpoint /admin/cache/lru/:cacheKey admin/cache/lru.$cacheKey.ts:1',
+			'endpoint /auth/:provider _auth/auth.$provider/index.ts:1 in _auth/_layout.tsx',
+			'endpoint /auth/:provider/callback _auth/auth.$provider/callback.ts:1 in _auth/_layout.tsx',
+			'page /login _auth/login.tsx:1 in _auth/_layout.tsx',
+			'endpoint /robots.txt _seo/robots[.]txt.ts:1',
+			'page /settings/profile settings/profile/index.tsx:1 in settings/profile/_layout.tsx',
+			'page /settings/profile/password settings/profile/password.tsx:1 in settings/profile/_layout.tsx',
+			'page /settings/profile/password/create settings/profile/password_.create.tsx:1 in settings/profile/_layout.tsx',
+			'page /settings/profile/two-factor settings/profile/two-factor/index.tsx:1 in settings/profile/_layout.tsx > settings/profile/two-factor/_layout.tsx',
+			'page /settings/profile/two-factor/verify settings/profile/two-factor/verify.tsx:1 in settings/profile/_layout.tsx > settings/profile/two-factor/_layout.tsx',
+			'page /users users/index.tsx:1',
+			'page /users/:username users/$username/index.tsx:1',
+			'page /users/:username/notes users/$username/notes/index.tsx:1 in users/$username/notes/_layout.tsx',
+			'page /users/:username/notes/:noteId users/$username/notes/$noteId.tsx:1 in users/$username/notes/_layout.tsx',
+			'page /users/:username/notes/:noteId/edit users/$username/notes/$noteId_.edit.tsx:1 in users/$username/notes/_layout.tsx',
+			'page /users/:username/notes/new users/$username/notes/new.tsx:1 in users/$username/notes/_layout.tsx',
+		],
+	);
+	assert.deepEqual(facts.limits, []);
+});
+
+test('the folder convention: _layout is the only file that nests, _ folders add no segment, + entries and ignored globs are not routes', () => {
+	const files = ['index.tsx', '_auth/_layout.tsx', '_auth/login.tsx', 'blog/_layout.tsx', 'blog/index.tsx', 'blog/$slug.tsx', 'blog/+card.tsx', 'blog/$slug.route.tsx', 'docs/($lang).intro.tsx', 'files/$.tsx', 'api.users/route.ts', 'notes.test.ts', 'jobs/run.server.ts', 'feed[.]xml.ts', 'archive_/x.tsx'];
+	assert.deepEqual(folderRoutes(files, { paramChar: '$', colocationChar: '+', ignored: ['**/*.test.{js,jsx,ts,tsx}'] }).map(line).sort(), [
+		'(pathless) _auth/_layout.tsx',
+		'/docs/:lang?/intro docs/($lang).intro.tsx',
+		'/api/users api.users/route.ts',
+		'/archive/x archive_/x.tsx',
+		'/blog blog/_layout.tsx',
+		'/blog/:slug blog/$slug.route.tsx in blog/_layout.tsx',
+		'/blog/:slug blog/$slug.tsx in blog/_layout.tsx',
+		'/feed.xml feed[.]xml.ts',
+		'/files/*splat files/$.tsx',
+		'/login _auth/login.tsx in _auth/_layout.tsx',
+		'index / index.tsx',
+		'index /blog blog/index.tsx in blog/_layout.tsx',
+	].sort());
+	assert.deepEqual(folderRoutes(['index.tsx', 'users/index.tsx'], undefined, '/admin').map(line), ['index /admin index.tsx', 'index /admin/users users/index.tsx']);
+});
+
+test('Epic Stack\'s routes folder at its pinned commit yields the 48 routes its generator builds, 45 of them pages or endpoints', async () => {
+	const listing = (await readFile(join(fixtures, 'epic-stack-routes.txt'), 'utf8')).split('\n').filter(Boolean);
+	assert.equal(listing.length, 88);
+	const table = folderRoutes(listing, { paramChar: '$', colocationChar: '+', ignored: EPIC_IGNORED });
+	assert.equal(table.length, 48);
+	const lines = table.map(line);
+	for (const expected of [
+		'index / _marketing/index.tsx',
+		'/*splat $.tsx',
+		'/robots.txt _seo/robots[.]txt.ts',
+		'/auth/:provider/callback _auth/auth.$provider/callback.ts',
+		'index /auth/:provider _auth/auth.$provider/index.ts',
+		'/onboarding/:provider _auth/onboarding/$provider.tsx',
+		'/admin/cache/sqlite/:cacheKey admin/cache/sqlite.$cacheKey.ts',
+		'/users/:username/notes users/$username/notes/_layout.tsx',
+		'index /users/:username/notes users/$username/notes/index.tsx in users/$username/notes/_layout.tsx',
+		'/users/:username/notes/:noteId/edit users/$username/notes/$noteId_.edit.tsx in users/$username/notes/_layout.tsx',
+		'/settings/profile/password/create settings/profile/password_.create.tsx in settings/profile/_layout.tsx',
+		'/settings/profile/two-factor/verify settings/profile/two-factor/verify.tsx in settings/profile/_layout.tsx > settings/profile/two-factor/_layout.tsx',
+	]) assert.ok(lines.includes(expected), expected);
+	for (const file of ['_auth/login.server.ts', '_auth/verify.test.ts', 'users/$username/notes/+shared/note-editor.tsx', '_marketing/+logos/logos.ts']) assert.ok(!table.some((r) => r.file === file), file);
+
+	const dir = await mkdtemp(join(tmpdir(), 'auto-routes-epic-'));
+	try {
+		await writeFile(join(dir, 'package.json'), JSON.stringify({ dependencies: { 'react-router': '7.16.0', '@react-router/dev': '7.16.0', 'react-router-auto-routes': '0.8.4' } }));
+		await mkdir(join(dir, 'app'), { recursive: true });
+		await writeFile(join(dir, 'app/routes.ts'), await readFile(join(fixtures, 'auto-routes/app/routes.ts'), 'utf8'));
+		for (const file of listing) {
+			await mkdir(dirname(join(dir, 'app/routes', file)), { recursive: true });
+			await writeFile(join(dir, 'app/routes', file), '');
+		}
+		const facts = await scanSource(dir);
+		assert.equal(facts.routes.length, 45);
+		assert.ok(facts.routes.some((r) => r.path === '/users/:username/notes' && r.file === 'app/routes/users/$username/notes/index.tsx'));
+		assert.ok(!facts.routes.some((r) => r.file.endsWith('_layout.tsx')));
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test('a routes module built by a generator the migrator does not know says so at plan time instead of listing nothing silently', async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'auto-routes-unknown-'));
+	try {
+		await writeFile(join(dir, 'package.json'), JSON.stringify({ dependencies: { 'react-router': '7.16.0', '@react-router/dev': '7.16.0' } }));
+		await mkdir(join(dir, 'app/routes'), { recursive: true });
+		await writeFile(join(dir, 'app/routes.ts'), "import { folderRoutes } from 'some-route-generator';\n\nexport default folderRoutes({ dir: 'routes' });\n");
+		await writeFile(join(dir, 'app/routes/about.tsx'), 'export default function About() {\n\treturn null;\n}\n');
+		const facts = await scanSource(dir);
+		assert.deepEqual(facts.routes, []);
+		assert.deepEqual(facts.limits, ["app/routes.ts:3: routes come from folderRoutes of 'some-route-generator', a route generator the migrator does not read; its routes are not listed"]);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
