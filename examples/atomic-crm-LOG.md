@@ -188,7 +188,7 @@ Run: `ATOMIC_E2E=1 deploy/atomic-crm/local.sh new sqlite|pg && deploy/atomic-crm
 The red ones are Markless defect M21 (a layout's children lose their attribute updates). Which specs it hits moves with
 small changes of the page (`globalSearch` was red again for one build that drew one button less).
 
-2026-12-21 15:40, side by side, both projects together, the same on SQLite and Postgres:
+2026-12-21 15:30, side by side, both projects together, the same on SQLite and Postgres:
 
 | | Passed | Failed | Skipped by the specs |
 | --- | --- | --- | --- |
@@ -310,7 +310,7 @@ Supabase CLI 2.122.0 through `npx supabase` in the original's folder; Postgres 1
    favicon.show`): 71 s, 2 pages, 28 assets, 6 layers. `/contacts` is a 277 kB snapshot with the seed's first 25 rows written
    into the markup (both the desktop and the phone copy). See "Open question" below.
 
-## Controls that did nothing (found 2026-12-21 14:44, done 15:40)
+## Controls that did nothing (found 2026-12-21 14:44, done 15:35)
 
 Text comparisons had not shown that some controls looked right and did nothing. Now working on both databases, driven by
 `deploy/atomic-crm/tools/features.mjs`; `dead-controls.mjs` clicks them and reports one that does nothing.
