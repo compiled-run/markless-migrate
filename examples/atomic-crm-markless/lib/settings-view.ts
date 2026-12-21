@@ -19,9 +19,10 @@ export const DEFAULTS = {
 	noteStatuses: NOTE_STATUSES as Item[],
 };
 
-export async function settingsView() {
+/** `defaults`: the form filled with the default configuration ("Reset to Defaults", not saved until Save). */
+export async function settingsView(defaults = false) {
 	const [stored, tags] = await Promise.all([getConfiguration(), getList('tags', { pagination: { page: 1, perPage: 1000 }, sort: { field: 'name', order: 'ASC' } })]);
-	const config = { ...DEFAULTS, ...(stored as Row) };
+	const config = defaults ? { ...DEFAULTS } : { ...DEFAULTS, ...(stored as Row) };
 	return {
 		config,
 		pipeline: (config.dealStages as Item[]).map((s) => ({ key: s.value, value: s.value, label: s.label || s.value, on: (config.dealPipelineStatuses as string[]).includes(s.value) })),

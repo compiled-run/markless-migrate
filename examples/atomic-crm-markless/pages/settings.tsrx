@@ -3,7 +3,7 @@
 // types, tags (edit, delete), and the bottom bar (reset to defaults, cancel, save). Saving writes the configuration
 // row (`transformFormValues`); a stage or category a deal still uses cannot be removed.
 import { computed, state } from '@markless/core';
-import type { PageProps } from '@markless/router';
+import { navigate, type PageProps } from '@markless/router';
 import { PencilIcon, RotateCcwIcon, SaveIcon, TrashIcon, XIcon } from '../components/icons.tsrx';
 import { Layout } from '../components/layout.tsrx';
 import { MobileLayout } from '../components/mobile/layout.tsrx';
@@ -39,7 +39,7 @@ const DARK_BG = 'background-color: rgb(26, 26, 26);';
 export default function Settings({ url }: PageProps) @{
 	const page = computed(async () => {
 		const [me, mobile] = await Promise.all([identity(), isMobile()]);
-		const [sales, view] = await Promise.all([mobile ? activeSales() : Promise.resolve([]), settingsView()]);
+		const [sales, view] = await Promise.all([mobile ? activeSales() : Promise.resolve([]), settingsView(new URLSearchParams(url.search).has('defaults'))]);
 		return { me: me!, mobile, sales, view };
 	});
 	let saving = state(false);
@@ -203,7 +203,7 @@ export default function Settings({ url }: PageProps) @{
 						<div class="max-w-screen-xl mx-auto flex gap-8 px-4">
 							<div class="hidden md:block w-48 shrink-0"></div>
 							<div class="flex-1 min-w-0 max-w-2xl flex justify-between">
-								<button type="button" tabindex="0" data-slot="button" class={button('ghost')} onClick={() => location.reload()}>
+								<button type="button" tabindex="0" data-slot="button" class={button('ghost')} onClick={() => void navigate('/settings?defaults', { scroll: false })}>
 									<RotateCcwIcon cls="h-4 w-4 mr-1" />
 									Reset to Defaults
 								</button>
