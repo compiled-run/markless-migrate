@@ -1,6 +1,9 @@
 // Every page's data, by name. A page loads it through lib/load.ts: on the server directly, in the browser through
 // /api/load/<name>. Each answer carries the root data (the header's user, the toast) and the page's own data; a
 // loader throws a Response for a redirect or an error page, as the original's loaders do.
+import { loginLoader } from './pages/login.ts';
+import { noteEditLoader, noteLoader, noteNewLoader, notesLoader } from './pages/notes.ts';
+import { profile, searchUsers } from './pages/users.ts';
 import { rootData, type RootData } from './root.ts';
 
 export type Context = {
@@ -10,10 +13,19 @@ export type Context = {
 	readonly params: Readonly<Record<string, string>>;
 	/** Set-Cookie values the page answer carries (a toast shown once is cleared this way). */
 	readonly cookies: string[];
+	/** The page answer's status when the page still renders (a note that is not found inside its owner's list). */
+	status: number;
 };
 
 const loaders = {
 	root: async () => ({}),
+	users: searchUsers,
+	profile,
+	login: loginLoader,
+	notes: notesLoader,
+	note: noteLoader,
+	noteNew: noteNewLoader,
+	noteEdit: noteEditLoader,
 } satisfies Record<string, (context: Context) => Promise<unknown>>;
 
 export type LoaderName = keyof typeof loaders;
@@ -21,6 +33,7 @@ export type LoaderData<Name extends LoaderName> = Awaited<ReturnType<(typeof loa
 
 export type Loaded<T> = {
 	readonly status: number;
+	readonly params: Readonly<Record<string, string>>;
 	readonly redirect: string | null;
 	readonly cookies: readonly string[];
 	readonly root: RootData;
@@ -57,21 +70,21 @@ export async function runLoader<Name extends LoaderName>(
 	url: string,
 	params: Record<string, string>,
 ): Promise<Loaded<LoaderData<Name>>> {
-	const context: Context = { request, url, params, cookies: [] };
+	const context: Context = { request, url, params, cookies: [], status: 200 };
 	let root: RootData;
 	try {
 		root = await rootData(context);
 	} catch (thrown) {
 		const settled = await settle(thrown, context);
-		return { ...settled, cookies: context.cookies, root: emptyRoot(url), data: null };
+		return { ...settled, params, cookies: context.cookies, root: emptyRoot(url), data: null };
 	}
 	const loader = (loaders as Record<string, (context: Context) => Promise<unknown>>)[name];
-	if (!loader) return { status: 404, redirect: null, error: 'Not found', cookies: context.cookies, root, data: null };
+	if (!loader) return { status: 404, params, redirect: null, error: 'Not found', cookies: context.cookies, root, data: null };
 	try {
 		const data = (await loader(context)) as LoaderData<Name>;
-		return { status: 200, redirect: null, error: null, cookies: context.cookies, root, data };
+		return { status: context.status, params, redirect: null, error: null, cookies: context.cookies, root, data };
 	} catch (thrown) {
 		const settled = await settle(thrown, context);
-		return { ...settled, cookies: context.cookies, root, data: null };
+		return { ...settled, params, cookies: context.cookies, root, data: null };
 	}
 }

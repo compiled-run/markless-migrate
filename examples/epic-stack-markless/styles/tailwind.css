@@ -218,3 +218,8 @@
 		border-color: hsl(var(--border));
 	}
 }
+
+/* remix-utils writes this rule in a <style> inside its honeypot inputs; here it lives with the other styles. */
+.__honeypot_inputs {
+	display: none;
+}

@@ -1,0 +1,56 @@
+// How the original's Conform forms behave in the browser, for the port's forms: validate with the same zod schema
+// on submit and, after the first submit, on every blur; send the form as a POST to its own address; on a redirect
+// go there in place, otherwise show the server's errors.
+import { navigate } from '@markless/router';
+import type { z } from 'zod';
+
+/** Each field's messages by name; the form's own (Conform's "") under `form`. */
+export type FieldErrors = Record<string, string[]>;
+const keyOf = (path: string) => (path === '' ? 'form' : path);
+export type Reply = { status: 'error' | 'success'; error?: Record<string, string[] | null> | null };
+
+export function errorsOf(error: z.ZodError | undefined): FieldErrors {
+	const errors: FieldErrors = {};
+	for (const issue of error?.issues ?? []) {
+		const key = keyOf(issue.path.join('.'));
+		(errors[key] ??= []).push(issue.message);
+	}
+	return errors;
+}
+
+/** The form's fields as Conform reads them: empty strings as missing, checkboxes as booleans when `on`. */
+export function valuesOf(form: HTMLFormElement): Record<string, unknown> {
+	const values: Record<string, unknown> = {};
+	for (const [name, value] of new FormData(form)) {
+		if (typeof value !== 'string' || value === '') continue;
+		values[name] = value;
+	}
+	for (const input of Array.from(form.querySelectorAll<HTMLInputElement>('input[type=checkbox][name]'))) {
+		if (input.checked) values[input.name] = true;
+		else delete values[input.name];
+	}
+	return values;
+}
+
+export function validate(form: HTMLFormElement, schema: z.ZodTypeAny): FieldErrors {
+	const result = schema.safeParse(valuesOf(form));
+	return result.success ? {} : errorsOf(result.error);
+}
+
+export const hasErrors = (errors: FieldErrors) => Object.values(errors).some((list) => list.length > 0);
+
+/** Sends the form; resolves with the server's errors, or with null once it has moved to the page a redirect named. */
+export async function send(form: HTMLFormElement, submitter: HTMLElement | null): Promise<FieldErrors | null> {
+	const body = new FormData(form, submitter as HTMLButtonElement | null);
+	const action = form.getAttribute('action') ?? location.pathname + location.search;
+	const response = await fetch(action, { method: 'POST', body, headers: { accept: 'application/json' } });
+	const json = (await response.json().catch(() => null)) as { redirect?: string; result?: Reply } | null;
+	if (json?.redirect) {
+		await navigate(json.redirect);
+		return null;
+	}
+	if (!response.ok && !json?.result) throw new Error(response.statusText || `Request failed with ${response.status}`);
+	const errors: FieldErrors = {};
+	for (const [key, list] of Object.entries(json?.result?.error ?? {})) if (list?.length) errors[keyOf(key)] = list;
+	return errors;
+}

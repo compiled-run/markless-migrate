@@ -1,5 +1,20 @@
-export default function NotFound() @{
-	<main>
-		<h1>Not found</h1>
-	</main>
+import { computed } from '@markless/core';
+import type { PageProps } from '@markless/router';
+import { ErrorBoundary } from '../components/error-boundary.tsrx';
+import { Layout } from '../components/layout.tsrx';
+import { answer } from '../lib/answer.ts';
+import { load } from '../lib/load.ts';
+
+/** The original's catch-all route (app/routes/$.tsx): a 404 naming the path. */
+export default function NotFound({ url, http }: PageProps) @{
+	const page = computed(async () => load('root', url));
+	if (page.status !== 200 || page.cookies.length) answer(http, page);
+
+	@try {
+		<Layout root={page.root}>
+			<ErrorBoundary status={404} message="Not found" pathname={url.pathname} />
+		</Layout>
+	} @catch (error) {
+		<p>{error.message}</p>
+	}
 }
