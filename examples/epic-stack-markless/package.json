@@ -20,8 +20,8 @@
 		"@epic-web/client-hints": "1.3.8",
 		"@epic-web/totp": "4.0.1",
 		"@faker-js/faker": "10.2.0",
-		"@markless/core": "0.25.0",
-		"@markless/router": "0.25.0",
+		"@markless/core": "file:./vendor/markless/markless-core-0.25.0.tgz",
+		"@markless/router": "file:./vendor/markless/markless-router-0.25.0.tgz",
 		"@mjackson/headers": "0.11.1",
 		"@oslojs/crypto": "1.0.1",
 		"@oslojs/encoding": "1.1.0",
@@ -42,7 +42,7 @@
 		"zod": "3.25.76"
 	},
 	"devDependencies": {
-		"@markless/compiler": "0.25.0",
+		"@markless/compiler": "file:./vendor/markless/markless-compiler-0.25.0.tgz",
 		"@tailwindcss/vite": "4.1.18",
 		"@tsrx/content-mapper": "0.1.2",
 		"@tsrx/oxc": "0.25.0",
@@ -54,6 +54,15 @@
 	},
 	"overrides": {
 		"vite": "$vite",
-		"typescript": "$typescript"
+		"typescript": "$typescript",
+		"@markless/analyzer": "file:./vendor/markless/markless-analyzer-0.25.0.tgz",
+		"@markless/bundler": "file:./vendor/markless/markless-bundler-0.25.0.tgz",
+		"@markless/runtime": "file:./vendor/markless/markless-runtime-0.25.0.tgz",
+		"@markless/serializer": "file:./vendor/markless/markless-serializer-0.25.0.tgz",
+		"@markless/web": "file:./vendor/markless/markless-web-0.25.0.tgz",
+		"@markless/typescript-plugin": "file:./vendor/markless/markless-typescript-plugin-0.25.0.tgz",
+		"@markless/core": "$@markless/core",
+		"@markless/router": "$@markless/router",
+		"@markless/compiler": "$@markless/compiler"
 	}
 }
