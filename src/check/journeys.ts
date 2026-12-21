@@ -948,8 +948,15 @@ export function watchReaction(): void {
 	// render: no address a visitor can reach, so no change of the page.
 	const placeholder = (r: MutationRecord) =>
 		(r.attributeName === 'action' || r.attributeName === 'formaction') && r.target instanceof Element && /^javascript:/i.test(r.oldValue ?? '') && /^javascript:/i.test(r.target.getAttribute(r.attributeName) ?? '');
+	// A script's own text or attributes, and a script put in or taken out of the page: nothing a visitor sees
+	// (React writes its inline scripts anew, and drops its loader scripts, as it renders the document again).
+	const unseen = (n: Node) => n instanceof HTMLScriptElement;
+	const scripted = (r: MutationRecord) => {
+		if (unseen(r.target) || (r.target.parentNode && unseen(r.target.parentNode))) return true;
+		return r.type === 'childList' && r.addedNodes.length + r.removedNodes.length > 0 && [...r.addedNodes, ...r.removedNodes].every(unseen);
+	};
 	const seen = (all: MutationRecord[]) => {
-		const records = all.filter((r) => !document.head?.contains(r.target) && !placeholder(r));
+		const records = all.filter((r) => !document.head?.contains(r.target) && !placeholder(r) && !scripted(r));
 		if (!records.length) return;
 		dirty = true;
 		if (timing.first === undefined && timing.input !== undefined && records.some((r) => !(r.target instanceof Element && r.attributeName?.startsWith('data-markless-migrate')))) timing.first = performance.now();
