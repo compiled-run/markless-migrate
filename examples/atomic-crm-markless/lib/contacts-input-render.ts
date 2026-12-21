@@ -1,0 +1,48 @@
+// The contacts multi autocomplete's chips and option list (acrm/contacts/AutocompleteContactInput.tsx over the kit's
+// AutocompleteArrayInput, options drawn by misc/ContactOption.tsx), drawn as cmdk draws them (see lib/render.ts).
+import { drawHtml, esc } from './render.ts';
+import { avatar, avatarFallback, avatarImage, badge, command } from './ui.ts';
+
+export interface ContactChoice {
+	readonly id: number;
+	readonly name: string;
+	readonly first: string;
+	readonly last: string;
+	readonly avatar: string | null;
+	readonly position: string;
+}
+
+const X = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x h-3 w-3" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>';
+const ITEM = `${command.item.replace('cursor-default ', '')} cursor-pointer`;
+const GROUP = 'p-1 text-foreground **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1.5 **:[[cmdk-group-heading]]:text-xs **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:text-muted-foreground h-full overflow-auto';
+
+export const avatarHtml = (src: string | null, first: string, second: string, cls: string, fallbackCls: string) =>
+	`<span data-slot="avatar" data-size="default" class="${esc(avatar(cls))}">${
+		src ? `<img alt="" data-slot="avatar-image" role="presentation" class="${esc(avatarImage())}" src="${esc(src)}">` : `<span data-slot="avatar-fallback" class="${esc(avatarFallback(first + second, fallbackCls))}">${esc(first)}${esc(second)}</span>`
+	}</span>`;
+
+/** The chosen items, as outline badges with a remove button (`data-remove` holds the id). */
+export const drawChips = drawHtml((chosen: { id: number | string; name: string }[], _unused: number) =>
+	(chosen ?? [])
+		.map((c) => `<span data-slot="badge" data-variant="outline" class="${esc(badge('outline'))}">${esc(c.name)}<button type="button" data-remove="${esc(c.id)}" class="ml-1 rounded-full outline-none ring-offset-background focus:ring-2 focus:ring-ring focus:ring-offset-2"><span class="sr-only">Remove</span>${X}</button></span>`)
+		.join(''),
+);
+
+/** A plain option list (`data-id` on each), as the kit's AutocompleteArrayInput draws choices. */
+export const drawChoices = drawHtml((view: { open: boolean; options: { id: string; name: string }[] }, _unused: number) => {
+	if (!view?.open || !view.options.length) return '';
+	const rows = view.options.map((c) => `<div data-slot="command-item" class="${esc(ITEM)}" cmdk-item="" role="option" aria-disabled="false" aria-selected="false" data-disabled="false" data-selected="false" data-id="${esc(c.id)}">${esc(c.name)}</div>`);
+	return `<div class="absolute top-2 z-10 w-full rounded-md border bg-popover text-popover-foreground shadow-md outline-none animate-in"><div data-slot="command-group" class="${GROUP}" cmdk-group="" role="presentation"><div cmdk-group-items="" role="group">${rows.join('')}</div></div></div>`;
+});
+
+/** The options under the input (`data-id` on a contact, `data-create` on "Create <text>"), or nothing when closed. */
+export const drawOptions = drawHtml((view: { open: boolean; options: ContactChoice[]; query: string }, _unused: number) => {
+	if (!view?.open) return '';
+	const rows = view.options.map(
+		(c) =>
+			`<div data-slot="command-item" class="${esc(ITEM)}" cmdk-item="" role="option" aria-disabled="false" aria-selected="false" data-disabled="false" data-selected="false" data-id="${c.id}"><div class="flex flex-row gap-4 items-center justify-start whitespace-normal text-left">${avatarHtml(c.avatar, c.first, c.last, 'w-10 h-10', 'text-sm')}<div class="flex flex-col items-start gap-1"><span>${esc(c.name)}</span><span class="text-xs text-muted-foreground">${esc(c.position)}</span></div></div></div>`,
+	);
+	if (view.query.trim()) rows.push(`<div data-slot="command-item" class="${esc(ITEM)}" cmdk-item="" role="option" aria-disabled="false" aria-selected="false" data-disabled="false" data-selected="false" data-create="">Create ${esc(view.query.trim())}</div>`);
+	if (!rows.length) return '';
+	return `<div class="absolute top-2 z-10 w-full rounded-md border bg-popover text-popover-foreground shadow-md outline-none animate-in"><div data-slot="command-group" class="${GROUP}" cmdk-group="" role="presentation"><div cmdk-group-items="" role="group">${rows.join('')}</div></div></div>`;
+});

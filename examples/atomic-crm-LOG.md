@@ -303,6 +303,8 @@ Markless 0.25.0. Each one names the build or runtime message and what the port d
 | M16 | `MARKLESS_CAPTURE_OPAQUE_PROP: "SelectField" reads its prop "id" ... but this <SelectField> passes \`${formId}-email_jsonb-${i}\`: code that runs only while the page renders` | email and phone rows | the slot ids precomputed in a module constant |
 | M17 | `MARKLESS_COMPONENT_PROP_EXPRESSION_UNSUPPORTED: Prop src on <Avatar> is written as page.view.contact.avatar?.src` (optional chaining) | everywhere | view models with flat fields |
 | M18 | `MARKLESS_STATE_HELPER_RETURN_UNSUPPORTED: Cannot call imported helper "contactFromForm" from "../../../components/contact-form.tsrx"` | a helper exported beside a component | helpers in plain `.ts` modules |
+| M19 | No build message. At run time, on every page using the component: `Error: Unknown async symbol symbol:22` (`MARKLESS_SYMBOL_UNKNOWN`, phase resume), and the component's handlers never run | `attach={drawCompanies(options, createText)}` where `drawCompanies` is a module `const` of the same `.tsrx`, made by calling a factory | the factory moved to a plain `.ts` module (`lib/company-render.ts`). A Markless defect: to report with a repro |
+| M20 | (follows from M1: no conditional mount) | dialogs and popups stay in the page while closed, hidden; their text and placeholders were matched by the original's specs (`getByText("Tasks")` found the hidden search dialog's "...tasks and notes...", `getByPlaceholder("Search")` two inputs) | a closed dialog or popup holds no text: its description and placeholder are set from state only while open |
 
 ## Open question (2026-12-21)
 

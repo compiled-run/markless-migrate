@@ -11,6 +11,9 @@ import { button, dialog } from '../lib/ui.ts';
 
 const DIALOG = 'fixed left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 gap-6 rounded-xl bg-popover text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 overflow-hidden p-0 top-[12vh] translate-y-0 sm:max-w-xl';
 const COMMAND = "flex size-full flex-col overflow-hidden rounded-xl! bg-popover p-1 text-popover-foreground [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5 **:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-input]]:h-12";
+// While closed the dialog stays in the page, hidden: it holds no text a page's own text could be confused with (the
+// original mounts the dialog only while open).
+const PLACEHOLDER = 'Search contacts, companies, deals, tasks and notes...';
 const EMPTY: SearchGroup[] = searchResults([], '', new Set());
 
 export function GlobalSearch() @{
@@ -82,12 +85,12 @@ export function GlobalSearch() @{
 			<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={DIALOG} aria-labelledby="global-search-title" style="--nested-dialogs: 0;" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>
 				<div data-slot="dialog-header" class="flex flex-col gap-2 sr-only">
 					<h2 id="global-search-title" data-slot="dialog-title" class="leading-none font-medium">Search</h2>
-					<p data-slot="dialog-description" class={dialog.description}>Search contacts, companies, deals, tasks and notes...</p>
+					<p data-slot="dialog-description" class={dialog.description}>{open ? PLACEHOLDER : ''}</p>
 				</div>
 				<div tabindex="-1" data-slot="command" class={COMMAND} cmdk-root="">
 					<div data-slot="command-input-wrapper" class="p-1 pb-0">
 						<div data-slot="input-group" role="group" class="group/input-group relative flex h-9 w-full min-w-0 items-center rounded-lg! border border-input/30 bg-input/30 shadow-none! transition-[color,box-shadow] outline-none *:data-[slot=input-group-addon]:pl-2!">
-							<input id="global-search-input" data-slot="command-input" class="w-full outline-hidden disabled:cursor-not-allowed disabled:opacity-50 text-base pr-8 flex-1 rounded-none border-0 bg-transparent shadow-none ring-0 focus-visible:ring-0 dark:bg-transparent" placeholder="Search contacts, companies, deals, tasks and notes..." cmdk-input="" autocomplete="off" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" value={query} onInput={type} />
+							<input id="global-search-input" data-slot="command-input" class="w-full outline-hidden disabled:cursor-not-allowed disabled:opacity-50 text-base pr-8 flex-1 rounded-none border-0 bg-transparent shadow-none ring-0 focus-visible:ring-0 dark:bg-transparent" placeholder={open ? PLACEHOLDER : undefined} cmdk-input="" autocomplete="off" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" value={query} onInput={type} />
 							<div role="group" data-slot="input-group-addon" data-align="inline-start" class="flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-sm font-medium text-muted-foreground select-none order-first pl-2">
 								<SearchIcon cls="size-4 shrink-0 opacity-50" />
 							</div>

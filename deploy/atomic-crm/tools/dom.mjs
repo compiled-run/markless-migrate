@@ -1,5 +1,5 @@
 // Dumps what a page of an app shows, as indented HTML, for writing the port's markup from the original's:
-//   node deploy/atomic-crm/tools/dom.mjs <url> <out.html> [--as admin|member] [--mobile] [--click <text>]...
+//   node deploy/atomic-crm/tools/dom.mjs <url> <out.html> [--as admin|member] [--mobile] [--click <text>] [--clicksel <css>] [--fill <css>::<text>]...
 // Signs in through /#/login (old) or /login (port) first when --as is given. Outside hosts are blocked.
 import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -11,7 +11,7 @@ const args = process.argv.slice(2);
 const [url, out] = args;
 const as = args.includes('--as') ? args[args.indexOf('--as') + 1] : undefined;
 const mobile = args.includes('--mobile');
-const clicks = args.flatMap((a, i) => (a === '--click' ? [{ text: args[i + 1] }] : a === '--clicksel' ? [{ sel: args[i + 1] }] : []));
+const clicks = args.flatMap((a, i) => (a === '--click' ? [{ text: args[i + 1] }] : a === '--clicksel' ? [{ sel: args[i + 1] }] : a === '--fill' ? [{ fill: args[i + 1] }] : []));
 const users = { admin: ['janedoe@atomic.dev', 'atomic-crm-demo'], member: ['anibal.corkery37@hotmail.com', 'atomic-crm-demo'] };
 
 const browser = await chromium.launch();
@@ -32,7 +32,11 @@ await page.goto(url);
 await page.waitForLoadState('networkidle');
 await page.waitForTimeout(1500);
 for (const c of clicks) {
-	await (c.sel ? page.locator(c.sel).first() : page.getByText(c.text, { exact: true }).first()).click();
+	if (c.fill) {
+		const [sel, text] = c.fill.split('::');
+		await page.locator(sel).first().click();
+		await page.locator(sel).first().fill(text);
+	} else await (c.sel ? page.locator(c.sel).first() : page.getByText(c.text, { exact: true }).first()).click();
 	await page.waitForTimeout(800);
 }
 const html = await page.evaluate(() => {

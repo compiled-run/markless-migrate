@@ -1,0 +1,167 @@
+// What the deals board (acrm/deals/DealList.tsx, DealListContent.tsx, DealColumn.tsx, DealCard.tsx) and a deal's
+// dialog (DealShow.tsx) show, read on the server.
+import { getList, getMany, getOne, type Row } from './data.ts';
+import { CURRENCY, DEAL_CATEGORIES, DEAL_STAGES } from './config.ts';
+import { formatRelativeDate } from './dates.ts';
+import { paragraphs } from './contact-show.ts';
+import { readParams } from './list-params.ts';
+
+export const DEAL_DEFAULTS = { sort: 'index', order: 'DESC' as const, perPage: 100 };
+
+/** NumberField's compact currency: `$50.3K`. */
+export const compactMoney = (amount: number) =>
+	amount.toLocaleString('en-US', { notation: 'compact', style: 'currency', currency: CURRENCY, currencyDisplay: 'narrowSymbol', minimumSignificantDigits: 3 });
+
+/** dealUtils.formatDealCategories. */
+export const categoryLabels = (categories: readonly string[] | null | undefined) =>
+	(categories ?? []).map((v) => DEAL_CATEGORIES.find((c) => c.value === v)?.label ?? v).join(', ');
+
+/** The contact option and list line: "CEO at Smith Corp", or either alone. */
+export const contactPosition = (c: Row): string => (c.title && c.company_name ? `${c.title} at ${c.company_name}` : (c.title || c.company_name || ''));
+
+const stageLabel = (value: string) => DEAL_STAGES.find((s) => s.value === value)?.label ?? '';
+
+export interface DealCard {
+	readonly id: number;
+	readonly title: string;
+	readonly hasCompany: boolean;
+	readonly companyName: string;
+	readonly companyLogo: string | null;
+	readonly companyInitial: string;
+	readonly line: string;
+	readonly amount: string;
+	readonly separator: string;
+	readonly categories: string;
+}
+export interface DealColumn {
+	readonly stage: string;
+	readonly label: string;
+	readonly total: string;
+	readonly deals: DealCard[];
+}
+
+export async function dealsBoard(search: string) {
+	const params = readParams(search, DEAL_DEFAULTS);
+	const filter = { ...params.filter, 'archived_at@is': null };
+	const [deals, contacts, archived] = await Promise.all([
+		getList('deals', { filter, sort: { field: params.sort, order: params.order }, pagination: { page: 1, perPage: params.perPage } }),
+		getList('contacts', { pagination: { page: 1, perPage: 1 } }),
+		getList('deals', { filter: { 'archived_at@not.is': null }, sort: { field: 'archived_at', order: 'DESC' }, pagination: { page: 1, perPage: 1000 } }),
+	]);
+	const companyIds = [...new Set([...deals.data, ...archived.data].map((d) => d.company_id).filter((c) => c != null))];
+	const companies = new Map((await getMany('companies', companyIds)).map((c: Row) => [c.id, c]));
+	const card = (d: Row): DealCard => {
+		const company = d.company_id != null ? companies.get(d.company_id) : undefined;
+		const categories = categoryLabels(d.categories);
+		return {
+			id: d.id,
+			title: d.name ?? '',
+			hasCompany: d.company_id != null,
+			companyName: company?.name ?? '',
+			companyLogo: (company?.logo?.src as string | undefined) ?? null,
+			companyInitial: String(company?.name ?? '').charAt(0),
+			line: d.company_id != null ? ' - ' : '',
+			amount: d.amount != null ? compactMoney(Number(d.amount)) : '',
+			separator: d.amount != null && (d.categories ?? []).length ? ', ' : '',
+			categories,
+		};
+	};
+	const byStage = new Map<string, Row[]>(DEAL_STAGES.map((s) => [s.value, []]));
+	for (const d of deals.data) (byStage.get(d.stage) ?? byStage.get(DEAL_STAGES[0]!.value)!).push(d);
+	const columns: DealColumn[] = DEAL_STAGES.map((s) => {
+		const list = byStage.get(s.value)!.slice().sort((a, b) => a.index - b.index);
+		return { stage: s.value, label: s.label, total: compactMoney(list.reduce((sum, d) => sum + Number(d.amount ?? 0), 0)), deals: list.map(card) };
+	});
+	const hasFilters = Object.keys(params.filter).length > 0;
+	return {
+		params,
+		columns,
+		empty: !deals.data.length && !hasFilters,
+		hasContacts: contacts.data.length > 0,
+		archivedCount: archived.total,
+		archived: archivedGroups(archived.data).map((g) => ({ ...g, deals: g.deals.map(card) })),
+	};
+}
+
+/** DealArchivedList: archived deals grouped by the day they were archived, newest first. */
+function archivedGroups(deals: Row[]): { key: string; title: string; deals: Row[] }[] {
+	const groups = new Map<string, Row[]>();
+	for (const d of deals) {
+		const key = new Date(d.archived_at).toDateString();
+		groups.set(key, [...(groups.get(key) ?? []), d]);
+	}
+	return [...groups].map(([key, list]) => ({ key, title: relativeDay(key), deals: list }));
+}
+
+/** dealUtils.getRelativeTimeString. */
+function relativeDay(dateString: string): string {
+	const date = new Date(dateString);
+	date.setHours(0, 0, 0, 0);
+	const today = new Date();
+	today.setHours(0, 0, 0, 0);
+	const days = Math.round((date.getTime() - today.getTime()) / 86400000);
+	if (Math.abs(days) > 7) return new Intl.DateTimeFormat('en', { day: 'numeric', month: 'long' }).format(date);
+	const text = new Intl.RelativeTimeFormat('en', { numeric: 'auto' }).format(days, 'day');
+	return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** dealUtils.formatISODateString and isPastISODateString. */
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+function closingDate(value: unknown): { text: string; past: boolean } {
+	if (value == null) return { text: 'No closing date', past: false };
+	if (typeof value !== 'string' || !ISO.test(value)) return { text: 'Invalid date', past: false };
+	const [y, m, d] = value.split('-').map(Number) as [number, number, number];
+	const date = new Date(y, m - 1, d);
+	const today = new Date();
+	today.setHours(0, 0, 0, 0);
+	return { text: new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(date), past: date < today };
+}
+
+export async function dealView(id: number, meId: number) {
+	const deal = await getOne('deals', id);
+	const [company, contacts, notes] = await Promise.all([
+		deal.company_id != null ? getOne('companies', deal.company_id).catch(() => null) : Promise.resolve(null),
+		(deal.contact_ids ?? []).length ? getMany('contacts_summary', deal.contact_ids) : Promise.resolve([] as Row[]),
+		getList('deal_notes', { filter: { deal_id: id }, sort: { field: 'date', order: 'DESC' }, pagination: { page: 1, perPage: 25 } }),
+	]);
+	const sales = await getMany('sales', [...new Set(notes.data.map((n) => n.sales_id).filter((s) => s != null && s !== meId))]);
+	const saleName = new Map(sales.map((s: Row) => [s.id, `${s.first_name} ${s.last_name}`]));
+	const closing = closingDate(deal.expected_closing_date);
+	return {
+		deal,
+		name: deal.name ?? '',
+		archived: Boolean(deal.archived_at),
+		hasCompany: Boolean(company),
+		companyId: company ? (company.id as number) : 0,
+		companyLogo: company ? ((company.logo?.src as string | undefined) ?? null) : null,
+		companyInitial: company ? String(company.name ?? '').charAt(0) : '',
+		closing: closing.text,
+		past: closing.past,
+		hasAmount: deal.amount != null,
+		amount: deal.amount != null ? compactMoney(Number(deal.amount)) : '',
+		hasCategories: Boolean((deal.categories ?? []).length),
+		categories: categoryLabels(deal.categories),
+		stage: stageLabel(deal.stage),
+		hasContacts: Boolean((deal.contact_ids ?? []).length),
+		contacts: contacts.map((c: Row) => {
+			return {
+				id: c.id as number,
+				first: String(c.first_name ?? '').charAt(0).toUpperCase(),
+				last: String(c.last_name ?? '').charAt(0).toUpperCase(),
+				firstName: c.first_name ?? '',
+				lastName: c.last_name ?? '',
+				avatar: (c.avatar?.src as string | undefined) ?? null,
+				position: contactPosition(c),
+			};
+		}),
+		description: deal.description ?? '',
+		notes: notes.data.map((n, i) => ({
+			id: n.id as number,
+			first: i === 0,
+			who: n.sales_id === meId ? 'You added a note' : `${saleName.get(n.sales_id) ?? ''} added a note`,
+			date: formatRelativeDate(n.date),
+			compact: i === 0 ? '' : String(n.text ?? '').replace(/\s+/g, ' ').trim(),
+			paragraphs: i === 0 ? paragraphs(n.text) : [],
+		})),
+	};
+}

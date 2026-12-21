@@ -1,0 +1,231 @@
+// /deals: acrm/deals/DealList.tsx (desktop): the list toolbar, the search and account manager filters, then the
+// board (DealListContent.tsx: one column per stage, cards in index order) or, with no deal and no filter, DealEmpty.
+// The board follows its address: a filter navigates and the server renders the columns (LOG M11). A card opens
+// the deal's dialog. The pages for /deals/create and /deals/:id/show draw their dialog over this board.
+import { computed, state } from '@markless/core';
+import { navigate } from '@markless/router';
+import { Avatar } from '../avatar.tsrx';
+import { ChevronsUpDownIcon, DownloadIcon, FunnelIcon, PlusIcon, SearchIcon, UploadIcon, XIcon } from '../icons.tsrx';
+import { placePopup } from '../../lib/behaviors.ts';
+import { dealsBoard, DEAL_DEFAULTS } from '../../lib/deals.ts';
+import { debounce } from '../../lib/debounce.ts';
+import { goTo, readParams } from '../../lib/list-params.ts';
+import { activeSales } from '../../lib/sales.ts';
+import { button, cn, command, dialog, input } from '../../lib/ui.ts';
+
+const CARD = 'group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(6)] has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(4)] *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl py-3 transition-all duration-200 shadow-sm hover:shadow-md';
+const TRIGGER = 'w-full justify-between h-auto py-1.75 font-normal';
+const EMPTY_STYLE = 'height: calc(100dvh - 48px);';
+
+export function DealsBoard({ search }: { search: string }) @{
+	const page = computed(async () => {
+		const [board, sales] = await Promise.all([dealsBoard(search), activeSales()]);
+		const manager = sales.find((s) => s.value === String(board.params.filter.sales_id ?? ''));
+		return { board, sales, managerLabel: manager?.label ?? '', hasManager: Boolean(manager), q: String(board.params.filter.q ?? '') };
+	});
+	let managerOpen = state(false);
+	let managerQuery = state('');
+	let archivedOpen = state(false);
+	const current = () => readParams(search, DEAL_DEFAULTS);
+	const setFilter = (key: string, value: unknown) => {
+		const p = current();
+		const filter = { ...p.filter };
+		if (value === undefined || value === '') delete filter[key];
+		else filter[key] = value;
+		void goTo('/deals', { ...p, filter, page: 1 });
+	};
+	const type = (event: Event) => {
+		const value = (event.target as HTMLInputElement).value;
+		debounce('deals-q', 500, () => setFilter('q', value));
+	};
+	const pickManager = (event: MouseEvent) => {
+		const item = (event.target as HTMLElement).closest<HTMLElement>('[data-value]');
+		if (!item) return;
+		managerOpen = false;
+		setFilter('sales_id', item.dataset.value ? Number(item.dataset.value) : undefined);
+	};
+	const open = (id: number) => void navigate(`/deals/${id}/show`, { scroll: false });
+
+	@try {
+		<span style="display: contents;">
+			<div class="flex justify-between items-start flex-wrap gap-2 my-2">
+				<h2 class="text-2xl font-bold tracking-tight mb-2"></h2>
+				<div class="flex flex-auto justify-end items-end gap-2 whitespace-nowrap">
+					<div class="inline-block">
+						<button type="button" tabindex="0" data-slot="dropdown-menu-trigger" aria-haspopup="true" aria-expanded="false" class={button('outline', 'default', 'add-filter')}>
+							<FunnelIcon cls="h-4 w-4" />
+							Add filter
+						</button>
+					</div>
+					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'flex items-center gap-2 cursor-pointer')}>
+						<UploadIcon />
+						{' '}
+						Import CSV
+					</button>
+					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')}>
+						<DownloadIcon />
+						Export
+					</button>
+					<a class={button('outline')} aria-label="New Deal" href="/deals/create">
+						<PlusIcon />
+						New Deal
+					</a>
+				</div>
+			</div>
+			<form class="flex flex-row justify-start items-end gap-x-2 gap-y-3 pointer-events-none flex-wrap [&_.form-helper-text]:hidden" onSubmit={(event: SubmitEvent) => event.preventDefault()}>
+				<div data-source="q" class="filter-field flex flex-row pointer-events-auto gap-2 relative">
+					<div class="flex flex-grow relative mt-auto">
+						<div data-slot="form-item" class="grid gap-2 flex-grow" role="group">
+							<input data-slot="form-control" placeholder="Search" aria-invalid="false" class={input('pr-8')} name="q" value={page.q} onInput={type} />
+						</div>
+						<SearchIcon cls="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+					</div>
+				</div>
+				<div data-source="sales_id" class="filter-field flex flex-row pointer-events-auto gap-2 relative">
+					<div data-slot="form-item" class="grid gap-2" role="group">
+						<div class="relative">
+							<button type="button" tabindex="0" data-slot="form-control" id="deals-manager" role="combobox" aria-expanded={managerOpen ? 'true' : 'false'} aria-label="Account manager" data-base-ui-click-trigger="" aria-haspopup="dialog" aria-invalid="false" class={button('outline', 'default', TRIGGER)} onClick={() => {
+								managerOpen = !managerOpen;
+								if (managerOpen) placePopup('deals-manager', 'deals-manager-pos', 'bottom', 'start');
+							}}>
+								<div class="min-w-0 flex flex-1 items-center gap-2 overflow-hidden text-left">
+									<span class="text-muted-foreground" hidden={page.hasManager}>Account manager</span>
+									<span class="truncate" hidden={!page.hasManager}>{page.managerLabel}</span>
+								</div>
+								<ChevronsUpDownIcon cls="ml-2 h-4 w-4 shrink-0 opacity-50" />
+							</button>
+						</div>
+					</div>
+					<div data-base-ui-portal="" hidden={!managerOpen}>
+						<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (managerOpen = false)}></div>
+						<div role="presentation" class="isolate z-50 outline-none" id="deals-manager-pos">
+							<div role="dialog" data-slot="popover-content" class="z-50 flex w-(--anchor-width) origin-(--transform-origin) flex-col gap-4 rounded-md bg-popover p-0 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden">
+								<div data-slot="command" class={command.root}>
+									<div data-slot="command-input-wrapper" class="p-1 pb-0">
+										<input data-slot="command-input" class={input('h-8')} placeholder="Search" value={managerQuery} onInput={(event: InputEvent) => (managerQuery = (event.target as HTMLInputElement).value)} />
+									</div>
+									<div data-slot="command-list" role="listbox" class={command.list} onClick={pickManager}>
+										<div role="option" data-slot="command-item" class={command.item} data-value="" hidden={!page.hasManager}>Clear</div>
+										@for (const s of page.sales; key s.value) {
+											<div role="option" data-slot="command-item" class={command.item} data-value={s.value} hidden={!s.label.toLowerCase().includes(managerQuery.toLowerCase())}>{s.label}</div>
+										}
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+			</form>
+			<div class="my-2">
+				<div class="flex flex-col justify-center items-center gap-12" style={EMPTY_STYLE} hidden={!page.board.empty}>
+					<img src="/img/empty.svg" alt="No deals found" />
+					<div class="flex flex-col items-center gap-0" hidden={!page.board.hasContacts}>
+						<h3 class="text-lg font-bold">No deals found</h3>
+						<p class="text-sm text-center text-muted-foreground mb-4">It seems your deal list is empty.</p>
+					</div>
+					<div class="flex space-x-8" hidden={!page.board.hasContacts}>
+						<a class={button('outline')} aria-label="Create deal" href="/deals/create">
+							<PlusIcon />
+							Create deal
+						</a>
+					</div>
+					<div class="flex flex-col items-center gap-0" hidden={page.board.hasContacts}>
+						<h3 class="text-lg font-bold">No deals found</h3>
+						<p class="text-sm text-center text-muted-foreground mb-4">
+							It seems your contact list is empty.
+							<br />
+							<a href="/contacts/create" class="hover:underline">Add your first contact</a>{' '}
+							before creating a deal.
+						</p>
+					</div>
+				</div>
+				<div class="w-full" hidden={page.board.empty}>
+					<div class="flex gap-4">
+						@for (const column of page.board.columns; key column.stage) {
+							<div class="flex-1 pb-8">
+								<div class="flex flex-col items-center">
+									<h3 class="text-base font-medium">{column.label}</h3>
+									<p class="text-sm text-muted-foreground">{column.total}</p>
+								</div>
+								<div data-rfd-droppable-id={column.stage} class="flex flex-col rounded-2xl mt-2 gap-2 ">
+									@for (const deal of column.deals; key deal.id) {
+										<div class="cursor-pointer" data-rfd-draggable-id={String(deal.id)} tabindex="0" role="button" draggable="false" onClick={() => open(deal.id)}>
+											<div data-slot="card" data-size="default" class={CARD}>
+												<div data-slot="card-content" class="gap-3 px-3 flex flex-col">
+													<div class="flex-1 flex">
+														<p class="flex-1 text-sm font-medium mb-2">
+															<span hidden={!deal.hasCompany}>{deal.companyName}</span>
+															{deal.line}
+															{deal.title}
+														</p>
+														<span hidden={!deal.hasCompany}>
+															<Avatar src={deal.companyLogo} first={deal.companyInitial} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
+														</span>
+													</div>
+													<p class="text-xs text-muted-foreground">
+														<span>{deal.amount}</span>
+														{deal.separator}
+														{deal.categories}
+													</p>
+												</div>
+											</div>
+										</div>
+									}
+								</div>
+							</div>
+						}
+					</div>
+				</div>
+				<div class="w-full flex flex-row items-center justify-center" hidden={!page.board.archivedCount}>
+					<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'default', 'my-4')} onClick={() => (archivedOpen = true)}>View archived deals</button>
+					<div data-base-ui-portal="" data-slot="dialog-portal" hidden={!archivedOpen}>
+						<div data-open="" role="presentation" data-slot="dialog-overlay" class={dialog.backdrop} aria-hidden="true" onClick={() => (archivedOpen = false)}></div>
+						<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={dialog.content('lg:max-w-4xl overflow-y-auto max-h-9/10 top-1/20 translate-y-0')} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (archivedOpen = false)}>
+							<h2 data-slot="dialog-title" class={dialog.title}>Archived Deals</h2>
+							<div class="flex flex-col gap-8">
+								@for (const group of page.board.archived; key group.key) {
+									<div class="flex flex-col gap-4">
+										<h4 class="font-bold">{group.title}</h4>
+										<div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-8">
+											@for (const deal of group.deals; key deal.id) {
+												<div>
+													<div class="cursor-pointer" onClick={() => open(deal.id)}>
+														<div data-slot="card" data-size="default" class={CARD}>
+															<div data-slot="card-content" class="gap-3 px-3 flex flex-col">
+																<div class="flex-1 flex">
+																	<p class="flex-1 text-sm font-medium mb-2">
+																		<span hidden={!deal.hasCompany}>{deal.companyName}</span>
+																		{deal.line}
+																		{deal.title}
+																	</p>
+																	<span hidden={!deal.hasCompany}>
+																		<Avatar src={deal.companyLogo} first={deal.companyInitial} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
+																	</span>
+																</div>
+																<p class="text-xs text-muted-foreground">
+																	<span>{deal.amount}</span>
+																	{deal.separator}
+																	{deal.categories}
+																</p>
+															</div>
+														</div>
+													</div>
+												</div>
+											}
+										</div>
+									</div>
+								}
+							</div>
+							<button type="button" tabindex="0" data-slot="dialog-close" class={button('ghost', 'icon-sm', 'absolute top-4 right-4')} onClick={() => (archivedOpen = false)}>
+								<XIcon />
+								<span class="sr-only">Close</span>
+							</button>
+						</div>
+					</div>
+				</div>
+			</div>
+		</span>
+	} @pending {
+		<span></span>
+	}
+}
