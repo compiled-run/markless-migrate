@@ -1,5 +1,7 @@
 // The contacts multi autocomplete's chips and option list (acrm/contacts/AutocompleteContactInput.tsx over the kit's
 // AutocompleteArrayInput, options drawn by misc/ContactOption.tsx), drawn as cmdk draws them (see lib/render.ts).
+import type { Row } from './data.ts';
+import { contactPosition } from './deals.ts';
 import { drawHtml, esc } from './render.ts';
 import { avatar, avatarFallback, avatarImage, badge, command } from './ui.ts';
 
@@ -11,6 +13,16 @@ export interface ContactChoice {
 	readonly avatar: string | null;
 	readonly position: string;
 }
+
+/** A contact row as the pickers show it. */
+export const contactChoice = (c: Row): ContactChoice => ({
+	id: c.id,
+	name: `${c.first_name ?? ''} ${c.last_name ?? ''}`,
+	first: String(c.first_name ?? '').charAt(0).toUpperCase(),
+	last: String(c.last_name ?? '').charAt(0).toUpperCase(),
+	avatar: (c.avatar?.src as string | undefined) ?? null,
+	position: contactPosition(c),
+});
 
 const X = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x h-3 w-3" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>';
 const ITEM = `${command.item.replace('cursor-default ', '')} cursor-pointer`;

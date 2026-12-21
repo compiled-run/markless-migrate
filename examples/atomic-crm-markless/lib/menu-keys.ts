@@ -1,0 +1,85 @@
+// Base UI's keyboard for menus and selects, for every one on the page (behaviour on the layouts' root). A trigger
+// pressed with Enter, Space or ArrowDown opens with its first item focused (a select: its chosen one), ArrowUp with the
+// last; inside, the arrows go round, Home and End jump, letters find an item, Enter and Space choose it; Escape and
+// choosing give the focus back to the trigger. Opening and closing stay with each menu's own handlers.
+const TRIGGER = '[data-slot="dropdown-menu-trigger"], [data-slot="select-trigger"]';
+const POPUP = '[data-slot="dropdown-menu-content"], [data-slot="select-content"]';
+const ITEM = '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"]';
+
+const shown = (el: HTMLElement) => el.getClientRects().length > 0;
+const itemsOf = (popup: HTMLElement) => [...popup.querySelectorAll<HTMLElement>(ITEM)].filter((i) => shown(i) && i.getAttribute('aria-disabled') !== 'true');
+
+export const menuKeys = (_el: HTMLElement) => {
+	let trigger: HTMLElement | null = null;
+	let typed = '';
+	let clear: ReturnType<typeof setTimeout> | undefined;
+	const focusItem = (which: 'first' | 'last') => {
+		let tries = 10;
+		const look = () => {
+			const popup = [...document.querySelectorAll<HTMLElement>(POPUP)].find(shown);
+			const items = popup ? itemsOf(popup) : [];
+			if (items.length) (which === 'last' ? items.at(-1)! : (items.find((i) => i.getAttribute('aria-selected') === 'true') ?? items[0]!)).focus();
+			else if (tries--) requestAnimationFrame(look);
+		};
+		// After the menu's own opening has placed and focused it.
+		requestAnimationFrame(() => requestAnimationFrame(look));
+	};
+	const back = () => {
+		const to = trigger;
+		requestAnimationFrame(() => {
+			if (to?.isConnected && ![...document.querySelectorAll<HTMLElement>(POPUP)].some(shown)) to.focus();
+		});
+	};
+	const click = (event: MouseEvent) => {
+		const on = (event.target as Element).closest<HTMLElement>(TRIGGER);
+		if (!on) return;
+		trigger = on;
+		if (event.detail === 0 && on.getAttribute('aria-expanded') !== 'true') focusItem(opening);
+		opening = 'first';
+	};
+	let opening: 'first' | 'last' = 'first';
+	const key = (event: KeyboardEvent) => {
+		const target = event.target as HTMLElement;
+		const on = target.closest<HTMLElement>(TRIGGER);
+		if (on) {
+			if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && on.getAttribute('aria-expanded') !== 'true') {
+				event.preventDefault();
+				opening = event.key === 'ArrowUp' ? 'last' : 'first';
+				on.click();
+			}
+			return;
+		}
+		const popup = target.closest<HTMLElement>(POPUP);
+		if (!popup) return;
+		if (event.key === 'Escape') return back();
+		const items = itemsOf(popup);
+		const at = items.indexOf(target.closest<HTMLElement>(ITEM)!);
+		const go = (i: number) => {
+			event.preventDefault();
+			items[(i + items.length) % items.length]?.focus();
+		};
+		if (event.key === 'ArrowDown') go(at + 1);
+		else if (event.key === 'ArrowUp') go(at < 0 ? -1 : at - 1);
+		else if (event.key === 'Home') go(0);
+		else if (event.key === 'End') go(-1);
+		else if ((event.key === 'Enter' || (event.key === ' ' && !typed)) && at >= 0) {
+			event.preventDefault();
+			items[at]!.click();
+			back();
+		} else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+			typed += event.key.toLowerCase();
+			clearTimeout(clear);
+			clear = setTimeout(() => (typed = ''), 750);
+			const from = typed.length > 1 ? at : at + 1;
+			const order = items.map((_, i) => items[(Math.max(from, 0) + i) % items.length]!);
+			order.find((i) => (i.textContent ?? '').trim().toLowerCase().startsWith(typed))?.focus();
+		}
+	};
+	document.addEventListener('click', click, true);
+	document.addEventListener('keydown', key);
+	return () => {
+		clearTimeout(clear);
+		document.removeEventListener('click', click, true);
+		document.removeEventListener('keydown', key);
+	};
+};

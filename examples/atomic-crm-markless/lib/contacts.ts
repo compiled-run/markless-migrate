@@ -5,25 +5,23 @@ import { formatRelativeDate } from './dates.ts';
 import { configuration } from './configuration.ts';
 import { isSelected, pageItems, readParams, type ListParams } from './list-params.ts';
 import { t } from './i18n.ts';
+import { instant, wall } from './zone.ts';
 
 export const CONTACT_DEFAULTS = { sort: 'last_seen', order: 'DESC', perPage: 25 } as const;
 
 const endOfYesterday = () => {
-	const d = new Date();
-	return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - 1;
+	const d = wall();
+	return instant(new Date(d.getFullYear(), d.getMonth(), d.getDate())).getTime() - 1;
 };
 const startOfWeek = () => {
-	const d = new Date();
-	return new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay());
+	const d = wall();
+	return instant(new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay()));
 };
-const startOfMonth = () => {
-	const d = new Date();
-	return new Date(d.getFullYear(), d.getMonth(), 1);
+const startOfMonth = (back = 0) => {
+	const d = wall();
+	return instant(new Date(d.getFullYear(), d.getMonth() - back, 1));
 };
-const startOfLastMonth = () => {
-	const d = startOfMonth();
-	return new Date(d.getFullYear(), d.getMonth() - 1, 1);
-};
+const startOfLastMonth = () => startOfMonth(1);
 
 export interface FilterButton {
 	readonly key: string;

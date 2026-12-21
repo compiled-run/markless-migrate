@@ -1,11 +1,12 @@
 // What a contact's page (acrm/contacts/ContactShow.tsx, ContactAside.tsx, notes/Note.tsx) shows, read on the server.
 import { getList, getMany, getOne, type Row } from './data.ts';
 import { formatRelativeDate } from './dates.ts';
+import { wall } from './zone.ts';
 import { configuration } from './configuration.ts';
 import { hexToRgb, tagStyle } from './contacts.ts';
 
 const GENDERS: Record<string, string> = { male: 'He/Him', female: 'She/Her', nonbinary: 'They/Them' };
-const longDate = (v: string) => new Intl.DateTimeFormat('en', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(v));
+const longDate = (v: string) => new Intl.DateTimeFormat('en', { year: 'numeric', month: 'long', day: 'numeric' }).format(wall(v));
 
 /** react-markdown's paragraphs for the faker text the notes hold: a line of only spaces ends a paragraph. */
 export function paragraphs(text: string | null | undefined): { key: number; text: string }[] {

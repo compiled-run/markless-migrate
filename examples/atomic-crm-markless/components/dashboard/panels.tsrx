@@ -2,9 +2,11 @@
 import { computed } from '@markless/core';
 import { ActivityLog } from '../activity-log.tsrx';
 import { ClockIcon, PlusIcon, SquareCheckBigIcon, TrendingUpIcon } from '../icons.tsrx';
+import { AddTask } from '../add-task.tsrx';
 import { TasksByDueDate } from '../tasks-by-due-date.tsrx';
 import { dealsChartData, drawDealsChart } from '../../lib/chart.ts';
 import { getList } from '../../lib/data.ts';
+import type { Labeled } from '../../lib/config.ts';
 import { button, card } from '../../lib/ui.ts';
 
 const sixMonthsAgo = () => new Date(new Date().setMonth(new Date().getMonth() - 6)).toISOString();
@@ -45,14 +47,14 @@ export function LatestActivity({ meId, mobile }: { meId: number; mobile?: boolea
 	</div>
 }
 
-export function UpcomingTasks({ meId }: { meId: number }) @{
+export function UpcomingTasks({ meId, taskTypes }: { meId: number; taskTypes: Labeled[] }) @{
 	<div class="flex flex-col gap-2">
 		<div class="flex items-center">
 			<div class="mr-3 flex">
 				<SquareCheckBigIcon cls="text-muted-foreground w-6 h-6" />
 			</div>
 			<h2 class="text-xl font-semibold text-muted-foreground flex-1">Upcoming Tasks</h2>
-			<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Create task" id="base-ui-_r_j_" data-base-ui-tooltip-trigger="" class={button('ghost', 'sm', 'p-2 cursor-pointer')} onClick={() => document.querySelector<HTMLElement>('[data-task-creator]')?.dispatchEvent(new CustomEvent('taskcreate', { detail: {} }))}>
+			<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Create task" id="base-ui-_r_j_" data-base-ui-tooltip-trigger="" class={button('ghost', 'sm', 'p-2 cursor-pointer')} onClick={() => document.querySelector<HTMLElement>('[data-task-creator]')?.dispatchEvent(new CustomEvent('opentask', { detail: {} }))}>
 				<PlusIcon cls="w-4 h-4" />
 			</button>
 		</div>
@@ -61,5 +63,6 @@ export function UpcomingTasks({ meId }: { meId: number }) @{
 				<TasksByDueDate saleId={meId} contactId={null} perPage={5} empty="Tasks added to your contacts will appear here." />
 			</div>
 		</div>
+		<AddTask meId={meId} taskTypes={taskTypes} pickContact={true} />
 	</div>
 }

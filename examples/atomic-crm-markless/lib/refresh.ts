@@ -1,10 +1,29 @@
-// ra-core's useRefresh, for the port's server-rendered lists: the page is rendered again by the server at its
-// address, so rows a change added come from the server (Markless cannot add rows in the browser that the server did
-// not send; LOG M11). `navigate()` to the address already shown does nothing and the router does not take a reload
-// (Markless 0.25.0 router: `navigationType === "reload"` is left to the browser), so this reloads the document.
+// ra-core's useRefresh, for the port's server-rendered pages: the page shown is drawn again by the server, in place
+// (the document, its scripts and the toasts stay), so rows a change added come from the server (Markless cannot add
+// rows in the browser that the server did not send; LOG M11). The 0.25.0 router has no call for this: `navigate()` to
+// the address already shown does nothing and it leaves `navigation.reload()` to the browser (LOG M23). An empty
+// parameter (`?&`) makes the address another one to the router and the same one to every reader of its parameters;
+// the address is put back once the page is in place.
+import { navigate } from '@markless/router';
+
+let running: Promise<void> | undefined;
+let again = false;
+
 export function refresh(): Promise<void> {
-	const nav = (globalThis as { navigation?: { reload(): { finished: Promise<unknown> } } }).navigation;
-	if (nav) return nav.reload().finished.then(() => undefined, () => undefined);
-	location.reload();
-	return new Promise(() => {});
+	again = true;
+	running ??= (async () => {
+		try {
+			while (again) {
+				again = false;
+				const shown = location.pathname + location.search + location.hash;
+				const asked = `${location.pathname}${location.search || '?'}&${location.hash}`;
+				await navigate(asked, { replace: true, scroll: false });
+				// Only when the visitor has not gone elsewhere meanwhile.
+				if (location.pathname + location.search + location.hash === asked) history.replaceState(history.state, '', shown);
+			}
+		} finally {
+			running = undefined;
+		}
+	})();
+	return running;
 }

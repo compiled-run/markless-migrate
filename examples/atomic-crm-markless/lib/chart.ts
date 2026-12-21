@@ -8,6 +8,8 @@ export interface ChartMonth {
 	readonly lost: number;
 }
 
+import { wall } from './zone.ts';
+
 const MARGIN = { top: 30, right: 50, bottom: 30, left: 0 };
 const COLORS = { won: '#61cdbb', pending: '#97e3d5', lost: '#e25c3b' } as const;
 const TEXT = 'font-family: sans-serif; font-size: 11px; fill: var(--color-muted-foreground);';
@@ -155,7 +157,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export function dealsChartData(deals: readonly { created_at: string; stage: string; amount: number }[]): ChartMonth[] {
 	const byMonth = new Map<string, typeof deals[number][]>();
 	for (const deal of deals) {
-		const d = new Date(deal.created_at);
+		const d = wall(deal.created_at);
 		const month = new Date(d.getFullYear(), d.getMonth(), 1).toISOString();
 		byMonth.set(month, [...(byMonth.get(month) ?? []), deal]);
 	}

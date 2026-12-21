@@ -7,6 +7,7 @@ import { HouseIcon, ListTodoIcon, PlusIcon, SettingsIcon, StickyNoteIcon, UserPl
 import { Toaster } from '../toaster.tsrx';
 import { NoteSheet } from './note-sheet.tsrx';
 import { TaskSheet } from './task-sheet.tsrx';
+import { layoutRoot } from '../../lib/layout-root.ts';
 import { placePopup } from '../../lib/behaviors.ts';
 import { button, menu } from '../../lib/ui.ts';
 
@@ -30,7 +31,7 @@ export function MobileLayout({ path, meId, sales, contactId, contactName, childr
 		document.querySelector(selector)?.dispatchEvent(new CustomEvent(type, { detail: contactId ? { contactId, contactName } : null }));
 	};
 
-	<div id="root">
+	<div id="root" attach={layoutRoot}>
 		{children}
 		<nav aria-label="CRM navigation" class="fixed bottom-0 left-0 right-0 z-50 bg-secondary h-14" style={NAV_STYLE}>
 			<div class="flex justify-center">

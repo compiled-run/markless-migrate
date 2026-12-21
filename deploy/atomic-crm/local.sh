@@ -99,7 +99,7 @@ case "${1:-}" in
 		wait_for http://localhost:47361/login
 		(cd "$APP" && HEAVY_MAX_WAIT=0 ~/.claude/bin/heavy node "$ROOT/src/cli.ts" check --old http://localhost:47350 --new http://localhost:47361 \
 			--source "$OLD" --new-source . --auth .migrate/auth.json --block marmelab.com --block www.gravatar.com --block favicon.show \
-			--concurrency 1 "$@" > "$LOG" 2>&1; echo "exit $?" >> "$LOG")
+			--concurrency 1 --server-clock "$@" > "$LOG" 2>&1; echo "exit $?" >> "$LOG")
 		stop check
 		echo "frozen build and data kept for this run: $FROZEN ($DB)" >> "$LOG"
 		;;

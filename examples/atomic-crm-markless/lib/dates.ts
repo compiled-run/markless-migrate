@@ -1,5 +1,6 @@
 // Date texts the original writes: date-fns formatRelative (en-US) as acrm/misc/RelativeDate.tsx uses it, and the
-// Intl formats of ra-core's DateField.
+// Intl formats of ra-core's DateField, in the visitor's time zone (lib/zone.ts).
+import { wall } from './zone.ts';
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const time = (d: Date) => new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(d);
@@ -18,8 +19,9 @@ function differenceInDays(left: Date, right: Date): number {
 }
 
 /** formatRelative(date, now, enUS): last Friday at 5:46 AM, yesterday at…, today at…, tomorrow at…, Monday at…, else 12/11/2026. */
-export function formatRelativeDate(value: string, now = new Date()): string {
-	const date = new Date(value);
+export function formatRelativeDate(value: string): string {
+	const now = wall();
+	const date = wall(value);
 	if (differenceInDays(now, date) > 6) return new Intl.DateTimeFormat('en').format(date);
 	const diff = Math.round((startOfDay(date).getTime() - startOfDay(now).getTime()) / 864e5);
 	const pad = (n: number) => String(n).padStart(2, '0');
@@ -34,6 +36,6 @@ export function formatRelativeDate(value: string, now = new Date()): string {
 }
 
 /** ra-core DateField with showTime: toLocaleString. */
-export const dateTime = (value: string) => new Date(value).toLocaleString('en-US');
+export const dateTime = (value: string) => wall(value).toLocaleString('en-US');
 /** ra-core DateField: toLocaleDateString. */
-export const dateOnly = (value: string) => new Date(value).toLocaleDateString('en-US');
+export const dateOnly = (value: string) => wall(value).toLocaleDateString('en-US');

@@ -6,6 +6,7 @@ import { EllipsisVerticalIcon, CheckIcon } from './icons.tsrx';
 import { placePopup } from '../lib/behaviors.ts';
 import { getList, getMany, remove, update, type Row } from '../lib/data.ts';
 import { dateTime } from '../lib/dates.ts';
+import { refresh } from '../lib/refresh.ts';
 import { notify } from '../lib/notify.ts';
 import { groupTasks, postponed } from '../lib/tasks.ts';
 import { configuration } from '../lib/configuration.ts';
@@ -48,7 +49,10 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty }: { saleId: 
 	const postpone = async (days: number) => {
 		const id = menuFor;
 		menuFor = null;
-		if (id !== null) await update('tasks', id, { due_date: postponed(days) });
+		if (id === null) return;
+		await update('tasks', id, { due_date: postponed(days) });
+		// The task can move to another group, whose rows only the server can add (LOG M11).
+		await refresh();
 	};
 	const destroy = () => {
 		const id = menuFor;

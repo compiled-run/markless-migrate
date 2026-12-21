@@ -8,6 +8,7 @@ import { Brand } from './brand.tsrx';
 import { GlobalSearch } from './global-search.tsrx';
 import { CheckIcon, FileTextIcon, ImportIcon, LogOutIcon, MoonIcon, RotateCwIcon, SettingsIcon, SunIcon, UserIcon, UsersIcon } from './icons.tsrx';
 import { Toaster } from './toaster.tsrx';
+import { layoutRoot } from '../lib/layout-root.ts';
 import { placePopup } from '../lib/behaviors.ts';
 import { logout, type Identity } from '../lib/data.ts';
 import { setTheme, storedTheme } from '../lib/theme.ts';
@@ -39,7 +40,7 @@ export function Layout({ path, me, children }: { path: string; me: Identity; chi
 		await navigate('/login');
 	};
 
-	<div id="root">
+	<div id="root" attach={layoutRoot}>
 		<nav class="grow">
 			<header class="bg-secondary">
 				<div class="px-4">

@@ -8,7 +8,7 @@ import { separator, skeleton } from '../lib/ui.ts';
 
 export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: number; pageSize: number; companyId?: number; mobile?: boolean }) @{
 	let shown = state(pageSize);
-	const page = computed(async () => activityPage(meId, shown, companyId));
+	const page = computed(async () => activityPage(meId, shown, companyId, mobile));
 	const inCompany = companyId !== undefined;
 
 	@try {
@@ -38,7 +38,7 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 										</div>
 									</div>
 									<div class="md:max-w-150 [&_p]:my-auto">
-										<a class="hover:bg-muted rounded transition-colors" href={`/contacts/${line.contactId}/show`}>
+										<a class="hover:bg-muted rounded transition-colors" href={line.noteHref}>
 											<p class="text-sm line-clamp-3 overflow-hidden">{line.text}</p>
 										</a>
 									</div>
@@ -54,7 +54,11 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 											<span class="text-muted-foreground text-sm flex-grow">
 												{line.lead}{' '}
 												<span>
-													<a href={`/deals/${line.dealId}/show`}><span>{line.dealName}</span></a>
+													@if (line.phone) {
+														<span>{line.dealName}</span>
+													} @else {
+														<a href={`/deals/${line.dealId}/show`}><span>{line.dealName}</span></a>
+													}
 												</span>
 												<span hidden={inCompany}>
 													{' at '}
@@ -68,9 +72,13 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 										</div>
 									</div>
 									<div class="md:max-w-150 [&_p]:my-auto">
-										<a class="hover:bg-muted rounded transition-colors" href={`/deals/${line.dealId}/show`}>
+										@if (line.phone) {
 											<p class="text-sm line-clamp-3 overflow-hidden">{line.text}</p>
-										</a>
+										} @else {
+											<a class="hover:bg-muted rounded transition-colors" href={`/deals/${line.dealId}/show`}>
+												<p class="text-sm line-clamp-3 overflow-hidden">{line.text}</p>
+											</a>
+										}
 									</div>
 								</div>
 							</div>
@@ -115,7 +123,12 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 									<div class="w-[20px] h-[20px] bg-gray-300 rounded-full shrink-0"></div>
 									<span class="text-muted-foreground text-sm flex-grow">
 										{line.lead}{' '}
-										<a href={`/deals/${line.dealId}/show`}>{line.dealName}</a>{' '}
+										@if (line.phone) {
+											<span>{line.dealName}</span>
+										} @else {
+											<a href={`/deals/${line.dealId}/show`}>{line.dealName}</a>
+										}
+										{' '}
 										<span hidden={inCompany}>
 											{'to '}
 											<span>

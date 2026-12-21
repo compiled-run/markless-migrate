@@ -4,6 +4,7 @@ import { getList, getMany, getOne, type Row } from './data.ts';
 import { CURRENCY, DEAL_CATEGORIES, type Labeled } from './config.ts';
 import { configuration } from './configuration.ts';
 import { formatRelativeDate } from './dates.ts';
+import { wall } from './zone.ts';
 import { paragraphs } from './contact-show.ts';
 import { readParams } from './list-params.ts';
 
@@ -98,7 +99,7 @@ export async function dealsBoard(search: string) {
 function archivedGroups(deals: Row[]): { key: string; title: string; deals: Row[] }[] {
 	const groups = new Map<string, Row[]>();
 	for (const d of deals) {
-		const key = new Date(d.archived_at).toDateString();
+		const key = wall(d.archived_at).toDateString();
 		groups.set(key, [...(groups.get(key) ?? []), d]);
 	}
 	return [...groups].map(([key, list]) => ({ key, title: relativeDay(key), deals: list }));
@@ -108,7 +109,7 @@ function archivedGroups(deals: Row[]): { key: string; title: string; deals: Row[
 function relativeDay(dateString: string): string {
 	const date = new Date(dateString);
 	date.setHours(0, 0, 0, 0);
-	const today = new Date();
+	const today = wall();
 	today.setHours(0, 0, 0, 0);
 	const days = Math.round((date.getTime() - today.getTime()) / 86400000);
 	if (Math.abs(days) > 7) return new Intl.DateTimeFormat('en', { day: 'numeric', month: 'long' }).format(date);
@@ -123,7 +124,7 @@ function closingDate(value: unknown): { text: string; past: boolean } {
 	if (typeof value !== 'string' || !ISO.test(value)) return { text: 'Invalid date', past: false };
 	const [y, m, d] = value.split('-').map(Number) as [number, number, number];
 	const date = new Date(y, m - 1, d);
-	const today = new Date();
+	const today = wall();
 	today.setHours(0, 0, 0, 0);
 	return { text: new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(date), past: date < today };
 }

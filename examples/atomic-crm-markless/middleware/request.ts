@@ -4,6 +4,7 @@
 import type { MiddlewareHttpContext } from '@markless/router';
 import { AuthError, currentSale, isInitialized, signUp } from '../server/auth.ts';
 import { db } from '../server/db.ts';
+import '../server/zone.ts';
 
 const OPEN = /^\/(login|sign-up|sign-up\/confirm|forgot-password|set-password|auth-callback)\/?$/;
 const NOT_PAGES = /^\/(api|assets|_markless|@|node_modules|favicons|logos|img)\b|\.[a-z0-9]+$/i;

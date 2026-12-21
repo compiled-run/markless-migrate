@@ -21,11 +21,14 @@ export interface ActivityLine {
 	readonly companyName: string;
 	readonly companyLogo: string | null;
 	readonly hasCompany: boolean;
+	/** The mobile admin opens a contact's note on its own page and does not link deals. */
+	readonly phone: boolean;
+	readonly noteHref: string;
 }
 
 const plain = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
 
-export async function activityPage(meId: number, perPage: number, companyId?: number) {
+export async function activityPage(meId: number, perPage: number, companyId?: number, phone = false) {
 	const page = await getList('activity_log', { pagination: { page: 1, perPage }, sort: { field: 'date', order: 'DESC' }, filter: companyId ? { company_id: companyId } : {} });
 	const rows = page.data;
 	const saleIds = [...new Set(rows.map((r) => r.sales_id).filter((id) => id != null && id !== meId))];
@@ -46,11 +49,11 @@ export async function activityPage(meId: number, perPage: number, companyId?: nu
 		const name = sale ? `${sale.first_name} ${sale.last_name}` : '';
 		const KEY: Record<string, string> = { 'contactNote.created': 'note', 'dealNote.created': 'note_about_deal', 'company.created': 'company', 'contact.created': 'contact', 'deal.created': 'deal' };
 		const lead = t(`crm.activity.${mine ? 'you_added' : 'added'}_${KEY[r.type]}`, { name });
-		const base = { key: r.id as string, lead, date: formatRelativeDate(r.date), contactId: null, contactFirst: '', contactLast: '', contactAvatar: null, dealId: null, dealName: '', companyId: r.company_id ?? null, companyName: companyById.get(r.company_id)?.name ?? '', companyLogo: companyById.get(r.company_id)?.logo?.src ?? null, hasCompany: r.company_id != null, text: '' };
+		const base = { key: r.id as string, lead, date: formatRelativeDate(r.date), contactId: null, contactFirst: '', contactLast: '', contactAvatar: null, dealId: null, dealName: '', companyId: r.company_id ?? null, companyName: companyById.get(r.company_id)?.name ?? '', companyLogo: companyById.get(r.company_id)?.logo?.src ?? null, hasCompany: r.company_id != null, text: '', phone, noteHref: '' };
 		if (r.type === 'contactNote.created' && r.contact_note) {
 			const c = contactById.get(r.contact_note.contact_id);
 			if (!plain(r.contact_note.text)) continue;
-			lines.push({ ...base, kind: 'contactNote', text: plain(r.contact_note.text), contactId: r.contact_note.contact_id, contactFirst: c?.first_name ?? '', contactLast: c?.last_name ?? '', contactAvatar: c?.avatar?.src ?? null });
+			lines.push({ ...base, kind: 'contactNote', text: plain(r.contact_note.text), noteHref: phone ? `/contacts/${r.contact_note.contact_id}/notes/${r.contact_note.id}` : `/contacts/${r.contact_note.contact_id}/show`, contactId: r.contact_note.contact_id, contactFirst: c?.first_name ?? '', contactLast: c?.last_name ?? '', contactAvatar: c?.avatar?.src ?? null });
 		} else if (r.type === 'dealNote.created' && r.deal_note) {
 			const d = dealById.get(r.deal_note.deal_id);
 			const company = d ? companyById.get(d.company_id) : undefined;

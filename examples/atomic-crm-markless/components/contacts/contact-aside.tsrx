@@ -162,7 +162,7 @@ export function ContactAside({ link, view, meId }: { link: string; view: Awaited
 				</button>
 			</div>
 		</div>
-		<AddTask meId={meId} taskTypes={view.taskTypes} />
+		<AddTask meId={meId} taskTypes={view.taskTypes} pickContact={false} />
 		<div data-base-ui-portal="" hidden={!tagMenu}>
 			<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (tagMenu = false)}></div>
 			<div role="presentation" class="isolate z-50 outline-none" id="add-tag-pos">

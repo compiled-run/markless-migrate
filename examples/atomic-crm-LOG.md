@@ -309,7 +309,8 @@ Supabase CLI 2.122.0 through `npx supabase` in the original's folder; Postgres 1
 | --- | --- | --- | --- | --- |
 | 1 | 2026-12-21 11:53, 7 min | not run | 0 of 3 (`/sales`: anonymous red, admin and member not checked) | `local.sh` and `check.sh`, `--route /sales`, both roles. Red: anonymous access (the original's shell answers 200 and redirects in the browser; the port 302s) and the cookies and storage keys of signing in (all in "Accepted differences", proposed). Admin and member stopped at `page.screenshot: Timeout 30000ms` (an infrastructure failure: load average over 30 on the shared machine). |
 | 2 | 2026-12-21 12:15 | not run | stopped | The first whole run; stopped after a few minutes because `local.sh stop` (run for a dev restart) also stopped the check's server. `stop` now leaves a running check alone. |
-| 3 | 2026-12-21 12:20 | | | Whole run on SQLite (`local.sh check sqlite <log> --all`, the build frozen at 4b41abe8). |
+| 3 | 2026-12-21 12:20, 33 min | not run | stopped, 20 admin routes judged, 0 green | Most routes stopped with "Execution context was destroyed": the boot script reloaded the document when the check resized the page. |
+| 4 | 2026-12-21 13:33, 45 min | not run | stopped after the anonymous pass and one signed-in route, `/` as admin: 517 failures | The first signed-in page judged to its end. Mostly shared causes, so the run was stopped to fix them before the other routes. The check ran without `--server-clock` (now in `local.sh`), so the port drew the real date. Port defects found and fixed: dates in the server's time zone; the dashboard's "Create task" button did nothing (wrong event name) and its dialog had no Contact picker; the phone activity log linked to desktop pages; menus and selects did not answer the arrow keys, Home, End or letters; a save reloaded the document; the layout did not follow a resize. Still red: closing animations, first-save update (M24), script weight, spacing in the activity and task columns. |
 
 ## Accepted differences
 
@@ -323,19 +324,24 @@ Supabase CLI 2.122.0 through `npx supabase` in the original's folder; Postgres 1
 | `auth` browser storage: `RaStore.auth.current_sale`, `RaStore.auth.is_initialized`, `RaStoreCRM.app.configuration`, `RaStoreCRM.version`, supabase-js's token | kept | absent | ra-core's caches of the identity and configuration, and Supabase's token; the port reads each from the server on every page. `RaStore.theme` (the one a user sets) is kept under the same name. |
 | order of rows tied on a sort key (`/companies` by number of contacts) | Postgres's order for equal keys | equal keys by id | The original's PostgREST query has no tie-breaker, so its order for equal keys is whatever the plan gives; the port breaks ties by id so both of its databases agree. |
 | network: every list and show page | supabase-js requests to PostgREST from the browser after load | the page arrives rendered; requests only for what the user does | The expected `network` difference of a server-rendered port (brief). |
-| resizing across 768 px while a page is shown | desktop and mobile admin swap at once | the layout follows at the next page (the cookie is set at once) | The server draws the layout; the 0.25.0 router has no in-place redraw of the page shown, and a reload would lose typed input and stop the check's width states (LOG "Desktop and mobile"). |
+| `assets` `/config.js` | 200 | 404 | The original's script that tells its browser code where Supabase is (address, publishable key). The port's browser code talks to its own origin and has nothing to read from it. |
 
 ## Desktop and mobile
 
 The original picks its whole admin by viewport (`hooks/use-mobile.ts`: under 768 px, `CRM.tsx` renders `MobileAdmin`
 with `MobileLayout`, a bottom navigation and its own screens; otherwise `DesktopAdmin`). It decides in the browser
 after load. The port renders on the server, so the server decides: the boot script in `document.tsrx` writes the
-viewport to the cookie `atomic_mobile` on every load and whenever the viewport crosses 768 px; before the cookie exists the user agent decides (`Mobi|Android`); when a page was drawn for the other
-layout the boot script reloads once (`sessionStorage` guard). A window that crosses 768 px while a page is shown keeps that page's layout until the next
-page: the original switches at once. An earlier version reloaded there, and the check's width states (it resizes the
-page it measures) then stopped with "Execution context was destroyed" on every route; the 0.25.0 router leaves a
-`navigation.reload()` to the browser (`navigationType === "reload"`), so there is no in-place redraw to use instead.
-Proposed acceptance: "layout switches at the next page, not on resize". Each page that the mobile admin has reads `isMobile()`
+viewport to the cookie `atomic_mobile`, and the browser's time zone to `atomic_zone`, on every load; before the cookies
+exist the user agent decides the layout. When the window crosses 768 px, or a page was drawn before the cookies were
+right, the layout (`lib/layout-root.ts`) has the server draw the page again in place (`lib/refresh.ts`), with no
+document reload, as the original swaps its admins. Checked on `/`, `/contacts` (plain and filtered),
+`/contacts/17/show`, `/companies/52/show`, `/settings` and `/changelog`: the document stays, the address stays, the
+text after the switch equals a fresh load at that width, and going back gives the desktop page again. (Two earlier
+versions, a document reload and a cookie-only change, each failed the check's width states.)
+
+Dates are written in the visitor's zone through `lib/zone.ts` (`wall`, `instant`); before 2026-12-21 14:30 the port used
+the server's own zone, a real defect the check found. Checked with browsers in UTC, Pacific/Auckland and
+America/Chicago against a server in Chicago. Each page that the mobile admin has reads `isMobile()`
 (`lib/data.ts`) in its async computed and draws `MobileLayout` or `Layout` with an `@if` on it (Markless builds an
 `@if` on a server value with a `MARKLESS_BRANCH_ARM_RENDERS_IN_BROWSER` warning only; the value never changes in the
 browser). Mobile pages so far: `/` (MobileDashboard), `/contacts` (ContactListMobile with the "Add filter" sheet),
@@ -377,6 +383,8 @@ Markless 0.25.0. Each one names the build or runtime message and what the port d
 | M18 | `MARKLESS_STATE_HELPER_RETURN_UNSUPPORTED: Cannot call imported helper "contactFromForm" from "../../../components/contact-form.tsrx"` | a helper exported beside a component | helpers in plain `.ts` modules |
 | M19 | No build message. At run time, on every page using the component: `Error: Unknown async symbol symbol:22` (`MARKLESS_SYMBOL_UNKNOWN`, phase resume), and the component's handlers never run | `attach={drawCompanies(options, createText)}` where `drawCompanies` is a module `const` of the same `.tsrx`, made by calling a factory | the factory moved to a plain `.ts` module (`lib/company-render.ts`). A Markless defect: to report with a repro |
 | M20 | (follows from M1: no conditional mount) | dialogs and popups stay in the page while closed, hidden; their text and placeholders were matched by the original's specs (`getByText("Tasks")` found the hidden search dialog's "...tasks and notes...", `getByPlaceholder("Search")` two inputs) | a closed dialog or popup holds no text: its description and placeholder are set from state only while open |
+| M23 | (no call for it) The 0.25.0 router cannot draw the page shown again: `navigate()` to its address does nothing and `navigation.reload()` is left to the browser | after a save that adds rows (M11); the layout switch at 768 px | `lib/refresh.ts` asks for the same page with an empty parameter (`?&`), which the router takes as another address, then puts the address back. A public "render this page again" would replace it |
+| M24 | No message. The first save after a page load: the async values reload, the answer has the change, but the page never shows it and three regions keep `aria-busy="true"`; the next save shows both | ticking a task on the dashboard (6 of 6 runs) | Not worked around: the box stays unticked until the next change. Same symptom as M9, so handed to port-silent-updates; steps in `~/.mm-pg/atomic-crm/markless-repro-first-save-busy/` |
 | M21 | No message. In the browser the attribute bindings (`hidden`, `aria-expanded`, `placeholder`) of every component passed as `children` to `Layout` stop updating (handlers and behaviours still run): the deal dialog's company popup never opened, so `createContactFromDeal` failed | `Layout`'s header holds `GlobalSearch`, whose `@if (icon)` arms (condition: a prop) hold `<SearchIcon>`, whose `class` is `cls ? '...' + cls : '...'` | A Markless defect, not worked around: minimal repro in `~/.mm-pg/atomic-crm/markless-repro-children-bindings/` (a layout whose header holds such an `@if`; `<Toggle>` passed as children never shows its panel); fixed on branch `fix/arm-child-class-children-bindings` (891570a4e, pushed, no PR) in compiled-run/markless: in `packages/web/src/resume-branches.ts` a branch decided at render (here by an absent prop) kept its arm-component list without an owner, so its gate matched the layout children's paths (`c0:…`) and blocked their attribute writes; test `packages/vitest-browser/browser/arm-child-class-children.test.ts`. Desktop `createContactFromDeal`, `globalSearch` and `onboarding` are red until then (all three pass with that `@if` taken out; 2026-12-21). Since the header's title moved into its own component (`components/brand.tsrx`, for the configuration), `globalSearch` passes: which children lose their updates depends on the components' numbering, so that is chance, not a fix; `createContactFromDeal` and `onboarding` stay red. It also keeps other popups in pages' content shut on the released build: the deals board's "Add filter" menu does not open (with the fix applied for one run it opens, and the Company and Categories filters narrow the board and keep `displayedFilters` in the address, 2026-12-21). |
 
 ## Open question (2026-12-21)

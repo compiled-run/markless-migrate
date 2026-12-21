@@ -11,18 +11,19 @@ import { MobileHeader } from '../components/mobile/header.tsrx';
 import { MobileLayout } from '../components/mobile/layout.tsrx';
 import { Brand } from '../components/brand.tsrx';
 import { activeSales } from '../lib/sales.ts';
+import { configuration } from '../lib/configuration.ts';
 import { getList, identity, isMobile } from '../lib/data.ts';
 
 export default function Dashboard({ url }: PageProps) @{
 	const page = computed(async () => {
-		const [me, mobile, sales] = await Promise.all([identity(), isMobile(), activeSales()]);
+		const [me, mobile, sales, cfg] = await Promise.all([identity(), isMobile(), activeSales(), configuration()]);
 		const [contacts, notes, deals] = await Promise.all([
 			getList('contacts', { pagination: { page: 1, perPage: 1 } }),
 			getList('contact_notes', { pagination: { page: 1, perPage: 1 } }),
 			getList('deals', { pagination: { page: 1, perPage: 1 } }),
 		]);
 		const first = contacts.data[0];
-		return { me: me!, mobile, sales, contacts: contacts.total, firstContact: first?.id ?? null, firstName: first ? `${first.first_name} ${first.last_name}` : '', notes: notes.total, deals: deals.total };
+		return { me: me!, mobile, sales, taskTypes: cfg.taskTypes, contacts: contacts.total, firstContact: first?.id ?? null, firstName: first ? `${first.first_name} ${first.last_name}` : '', notes: notes.total, deals: deals.total };
 	});
 
 	@try {
@@ -61,7 +62,7 @@ export default function Dashboard({ url }: PageProps) @{
 						</div>
 					</div>
 					<div class="md:col-span-3">
-						<UpcomingTasks meId={page.me.id} />
+						<UpcomingTasks meId={page.me.id} taskTypes={page.taskTypes} />
 					</div>
 				</div>
 			</Layout>		}

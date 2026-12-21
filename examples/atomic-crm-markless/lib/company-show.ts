@@ -4,12 +4,13 @@ import { SIZES } from './config.ts';
 import { configuration } from './configuration.ts';
 import { getList, getOne, type Row } from './data.ts';
 import { formatRelativeDate } from './dates.ts';
+import { wall } from './zone.ts';
 import { categoryLabels } from './deals.ts';
 import { hexToRgb, tagStyle } from './contacts.ts';
 import { getMany } from './data.ts';
 import { t } from './i18n.ts';
 
-const longDate = (v: string) => new Intl.DateTimeFormat('en', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(v));
+const longDate = (v: string) => new Intl.DateTimeFormat('en', { year: 'numeric', month: 'long', day: 'numeric' }).format(wall(v));
 const baseUrl = (url: string) => new URL(url.startsWith('http') ? url : `https://${url}`).hostname;
 const money = (n: number, currency: string) => n.toLocaleString('en-US', { notation: 'compact', style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumSignificantDigits: 3 });
 

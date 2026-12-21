@@ -3,6 +3,7 @@
 // now, says "Task added" and shows the page again.
 import { state } from '@markless/core';
 import { SaveIcon, XIcon } from './icons.tsrx';
+import { ContactPicker } from './contact-picker.tsrx';
 import { SelectField } from './select-field.tsrx';
 import { create, update } from '../lib/data.ts';
 import { field, fromLocalInput, toLocalInput } from '../lib/forms.ts';
@@ -14,7 +15,7 @@ import { button, formLabel, textarea, input } from '../lib/ui.ts';
 const DIALOG = 'fixed left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 gap-6 rounded-xl bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 lg:max-w-xl overflow-y-auto max-h-9/10 top-1/20 translate-y-0';
 const DATE = 'ra-input ra-input-due_date scheme-light dark:scheme-dark relative [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:opacity-100 appearance-none';
 
-export function AddTask({ meId, taskTypes }: { meId: number; taskTypes: Labeled[] }) @{
+export function AddTask({ meId, taskTypes, pickContact }: { meId: number; taskTypes: Labeled[]; pickContact: boolean }) @{
 	let open = state(false);
 	let contactId = state(0);
 	let title = state('Create task');
@@ -30,19 +31,20 @@ export function AddTask({ meId, taskTypes }: { meId: number; taskTypes: Labeled[
 		open = true;
 		const form = document.getElementById('add-task-form') as HTMLFormElement | null;
 		form?.reset();
+		document.querySelector('[data-contact-picker="add-task-contact"]')?.dispatchEvent(new CustomEvent('pickerreset'));
 		requestAnimationFrame(() => (document.querySelector('#add-task-form textarea') as HTMLTextAreaElement | null)?.focus());
 	};
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const text = field(form, 'text').trim();
-		if (!text) {
-			error = 'Required';
-			return;
-		}
+		const contact = pickContact ? Number(field(form, 'contact_id')) : contactId;
+		error = text ? '' : 'Required';
+		if (!contact) document.querySelector('[data-contact-picker="add-task-contact"]')?.dispatchEvent(new CustomEvent('pickererror'));
+		if (!text || !contact) return;
 		saving = true;
 		try {
-			const task = await create('tasks', { text, due_date: fromLocalInput(field(form, 'due_date')), type: field(form, 'type') || 'none', contact_id: contactId, sales_id: meId });
+			const task = await create('tasks', { text, due_date: fromLocalInput(field(form, 'due_date')), type: field(form, 'type') || 'none', contact_id: contact, sales_id: meId });
 			open = false;
 			await update('contacts', task.contact_id, { last_seen: new Date().toISOString() });
 			notify('resources.tasks.added');
@@ -69,6 +71,9 @@ export function AddTask({ meId, taskTypes }: { meId: number; taskTypes: Labeled[
 							<textarea id="add-task-text" data-slot="form-control" class={textarea()} data-autofocus="true" name="text" aria-invalid={error ? 'true' : 'false'}></textarea>
 							<p class="text-sm text-destructive" hidden={!error}>{error}</p>
 						</div>
+						@if (pickContact) {
+							<ContactPicker id="add-task-contact" name="contact_id" text="Contact" />
+						}
 						<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 							<div data-slot="form-item" class="grid gap-2" role="group">
 								<label data-slot="form-label" class={formLabel()} data-error="false" for="add-task-due">
