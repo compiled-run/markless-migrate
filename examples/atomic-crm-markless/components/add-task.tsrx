@@ -8,13 +8,13 @@ import { create, update } from '../lib/data.ts';
 import { field, fromLocalInput, toLocalInput } from '../lib/forms.ts';
 import { notify } from '../lib/notify.ts';
 import { refresh } from '../lib/refresh.ts';
-import { TASK_TYPES } from '../lib/config.ts';
+import type { Labeled } from '../lib/config.ts';
 import { button, formLabel, textarea, input } from '../lib/ui.ts';
 
 const DIALOG = 'fixed left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 gap-6 rounded-xl bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 lg:max-w-xl overflow-y-auto max-h-9/10 top-1/20 translate-y-0';
 const DATE = 'ra-input ra-input-due_date scheme-light dark:scheme-dark relative [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:opacity-100 appearance-none';
 
-export function AddTask({ meId }: { meId: number }) @{
+export function AddTask({ meId, taskTypes }: { meId: number; taskTypes: Labeled[] }) @{
 	let open = state(false);
 	let contactId = state(0);
 	let title = state('Create task');
@@ -76,7 +76,7 @@ export function AddTask({ meId }: { meId: number }) @{
 								</label>
 								<input id="add-task-due" data-slot="form-control" aria-invalid="false" class={input(DATE)} type="datetime-local" value={due} name="due_date" />
 							</div>
-							<SelectField id="add-task-type" name="type" text="Type" required={true} options={TASK_TYPES} initial="none" />
+							<SelectField id="add-task-type" name="type" text="Type" required={true} options={taskTypes} initial="none" />
 						</div>
 					</div>
 					<div data-slot="dialog-footer" class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end w-full justify-end">

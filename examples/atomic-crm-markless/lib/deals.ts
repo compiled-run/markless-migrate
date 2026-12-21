@@ -1,7 +1,8 @@
 // What the deals board (acrm/deals/DealList.tsx, DealListContent.tsx, DealColumn.tsx, DealCard.tsx) and a deal's
 // dialog (DealShow.tsx) show, read on the server.
 import { getList, getMany, getOne, type Row } from './data.ts';
-import { CURRENCY, DEAL_CATEGORIES, DEAL_STAGES } from './config.ts';
+import { CURRENCY, DEAL_CATEGORIES, type Labeled } from './config.ts';
+import { configuration } from './configuration.ts';
 import { formatRelativeDate } from './dates.ts';
 import { paragraphs } from './contact-show.ts';
 import { readParams } from './list-params.ts';
@@ -9,17 +10,17 @@ import { readParams } from './list-params.ts';
 export const DEAL_DEFAULTS = { sort: 'index', order: 'DESC' as const, perPage: 100 };
 
 /** NumberField's compact currency: `$50.3K`. */
-export const compactMoney = (amount: number) =>
-	amount.toLocaleString('en-US', { notation: 'compact', style: 'currency', currency: CURRENCY, currencyDisplay: 'narrowSymbol', minimumSignificantDigits: 3 });
+export const compactMoney = (amount: number, currency = CURRENCY) =>
+	amount.toLocaleString('en-US', { notation: 'compact', style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumSignificantDigits: 3 });
 
 /** dealUtils.formatDealCategories. */
-export const categoryLabels = (categories: readonly string[] | null | undefined) =>
-	(categories ?? []).map((v) => DEAL_CATEGORIES.find((c) => c.value === v)?.label ?? v).join(', ');
+export const categoryLabels = (categories: readonly string[] | null | undefined, choices: readonly Labeled[] = DEAL_CATEGORIES) =>
+	(categories ?? []).map((v) => choices.find((c) => c.value === v)?.label ?? v).join(', ');
 
 /** The contact option and list line: "CEO at Smith Corp", or either alone. */
 export const contactPosition = (c: Row): string => (c.title && c.company_name ? `${c.title} at ${c.company_name}` : (c.title || c.company_name || ''));
 
-const stageLabel = (value: string) => DEAL_STAGES.find((s) => s.value === value)?.label ?? '';
+const stageLabel = (value: string, stages: readonly Labeled[]) => stages.find((s) => s.value === value)?.label ?? '';
 
 export interface DealCard {
 	readonly id: number;
@@ -41,6 +42,7 @@ export interface DealColumn {
 }
 
 export async function dealsBoard(search: string) {
+	const cfg = await configuration();
 	const params = readParams(search, DEAL_DEFAULTS);
 	const filter = { ...params.filter, 'archived_at@is': null };
 	const [deals, contacts, archived] = await Promise.all([
@@ -52,7 +54,7 @@ export async function dealsBoard(search: string) {
 	const companies = new Map((await getMany('companies', companyIds)).map((c: Row) => [c.id, c]));
 	const card = (d: Row): DealCard => {
 		const company = d.company_id != null ? companies.get(d.company_id) : undefined;
-		const categories = categoryLabels(d.categories);
+		const categories = categoryLabels(d.categories, cfg.dealCategories);
 		return {
 			id: d.id,
 			title: d.name ?? '',
@@ -61,16 +63,16 @@ export async function dealsBoard(search: string) {
 			companyLogo: (company?.logo?.src as string | undefined) ?? null,
 			companyInitial: String(company?.name ?? '').charAt(0),
 			line: d.company_id != null ? ' - ' : '',
-			amount: d.amount != null ? compactMoney(Number(d.amount)) : '',
+			amount: d.amount != null ? compactMoney(Number(d.amount), cfg.currency) : '',
 			separator: d.amount != null && (d.categories ?? []).length ? ', ' : '',
 			categories,
 		};
 	};
-	const byStage = new Map<string, Row[]>(DEAL_STAGES.map((s) => [s.value, []]));
-	for (const d of deals.data) (byStage.get(d.stage) ?? byStage.get(DEAL_STAGES[0]!.value)!).push(d);
-	const columns: DealColumn[] = DEAL_STAGES.map((s) => {
+	const byStage = new Map<string, Row[]>(cfg.dealStages.map((s) => [s.value, []]));
+	for (const d of deals.data) (byStage.get(d.stage) ?? byStage.get(cfg.dealStages[0]!.value)!).push(d);
+	const columns: DealColumn[] = cfg.dealStages.map((s) => {
 		const list = byStage.get(s.value)!.slice().sort((a, b) => a.index - b.index);
-		return { stage: s.value, label: s.label, total: compactMoney(list.reduce((sum, d) => sum + Number(d.amount ?? 0), 0)), deals: list.map(card) };
+		return { stage: s.value, label: s.label, total: compactMoney(list.reduce((sum, d) => sum + Number(d.amount ?? 0), 0), cfg.currency), deals: list.map(card) };
 	});
 	const hasFilters = Object.keys(params.filter).length > 0;
 	return {
@@ -118,6 +120,7 @@ function closingDate(value: unknown): { text: string; past: boolean } {
 }
 
 export async function dealView(id: number, meId: number) {
+	const cfg = await configuration();
 	const deal = await getOne('deals', id);
 	const [company, contacts, notes] = await Promise.all([
 		deal.company_id != null ? getOne('companies', deal.company_id).catch(() => null) : Promise.resolve(null),
@@ -138,10 +141,10 @@ export async function dealView(id: number, meId: number) {
 		closing: closing.text,
 		past: closing.past,
 		hasAmount: deal.amount != null,
-		amount: deal.amount != null ? compactMoney(Number(deal.amount)) : '',
+		amount: deal.amount != null ? compactMoney(Number(deal.amount), cfg.currency) : '',
 		hasCategories: Boolean((deal.categories ?? []).length),
-		categories: categoryLabels(deal.categories),
-		stage: stageLabel(deal.stage),
+		categories: categoryLabels(deal.categories, cfg.dealCategories),
+		stage: stageLabel(deal.stage, cfg.dealStages),
 		hasContacts: Boolean((deal.contact_ids ?? []).length),
 		contacts: contacts.map((c: Row) => {
 			return {
@@ -170,7 +173,7 @@ export async function dealView(id: number, meId: number) {
 
 /** What the edit dialog (DealEdit.tsx) starts from: the deal, its company, its contacts as the autocomplete's badges. */
 export async function dealEditView(id: number) {
-	const deal = await getOne('deals', id);
+	const [deal, cfg] = await Promise.all([getOne('deals', id), configuration()]);
 	const [company, contacts] = await Promise.all([
 		deal.company_id != null ? getOne('companies', deal.company_id).catch(() => null) : Promise.resolve(null),
 		(deal.contact_ids ?? []).length ? getMany('contacts_summary', deal.contact_ids) : Promise.resolve([] as Row[]),
@@ -179,6 +182,8 @@ export async function dealEditView(id: number) {
 		deal,
 		id: deal.id as number,
 		title: `Deal ${deal.name ?? ''}`,
+		stages: cfg.dealStages,
+		categories: cfg.dealCategories,
 		hasCompany: Boolean(company),
 		companyId: company ? (company.id as number) : 0,
 		companyName: company ? String(company.name) : '',

@@ -1,19 +1,20 @@
 // What a company's page (acrm/companies/CompanyShow.tsx, CompanyAside.tsx) shows, read on the server: the tab counts,
 // the contacts (contacts_summary by company, sorted by the address) and deals (by name) tabs, and the aside.
-import { COMPANY_SECTORS, CURRENCY, DEAL_STAGES, SIZES } from './config.ts';
+import { SIZES } from './config.ts';
+import { configuration } from './configuration.ts';
 import { getList, getOne, type Row } from './data.ts';
 import { formatRelativeDate } from './dates.ts';
 import { categoryLabels } from './deals.ts';
 import { hexToRgb, tagStyle } from './contacts.ts';
-import { NOTE_STATUSES } from './config.ts';
 import { getMany } from './data.ts';
 import { t } from './i18n.ts';
 
 const longDate = (v: string) => new Intl.DateTimeFormat('en', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(v));
 const baseUrl = (url: string) => new URL(url.startsWith('http') ? url : `https://${url}`).hostname;
-const money = (n: number) => n.toLocaleString('en-US', { notation: 'compact', style: 'currency', currency: CURRENCY, currencyDisplay: 'narrowSymbol', minimumSignificantDigits: 3 });
+const money = (n: number, currency: string) => n.toLocaleString('en-US', { notation: 'compact', style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumSignificantDigits: 3 });
 
 export async function companyPage(id: number, meId: number, tab: string, contactSort: { field: string; order: 'ASC' | 'DESC' }, perPage = 25) {
+	const cfg = await configuration();
 	const company = await getOne('companies', id);
 	const [contacts, deals, sale] = await Promise.all([
 		tab === 'contacts' && company.nb_contacts ? getList('contacts_summary', { filter: { company_id: id }, sort: contactSort, pagination: { page: 1, perPage } }) : Promise.resolve({ data: [] as Row[], total: 0 }),
@@ -35,7 +36,7 @@ export async function companyPage(id: number, meId: number, tab: string, contact
 		dealsTab: t('resources.companies.nb_deals', { smart_count: nbDeals }),
 		hasDeals: nbDeals > 0,
 		contacts: contacts.data.map((c) => {
-			const status = NOTE_STATUSES.find((s) => s.value === c.status);
+			const status = cfg.noteStatuses.find((s) => s.value === c.status);
 			return {
 				id: c.id as number,
 				name: `${c.first_name} ${c.last_name}`,
@@ -58,7 +59,7 @@ export async function companyPage(id: number, meId: number, tab: string, contact
 		deals: deals.data.map((d) => ({
 			id: d.id as number,
 			name: d.name ?? '',
-			line: `${DEAL_STAGES.find((s) => s.value === d.stage)?.label ?? ''}${d.amount != null ? `, ${money(Number(d.amount))}` : ''}${(d.categories ?? []).length ? `, ${categoryLabels(d.categories)}` : ''}`,
+			line: `${cfg.dealStages.find((s) => s.value === d.stage)?.label ?? ''}${d.amount != null ? `, ${money(Number(d.amount), cfg.currency)}` : ''}${(d.categories ?? []).length ? `, ${categoryLabels(d.categories, cfg.dealCategories)}` : ''}`,
 			lastActivity: t('crm.common.last_activity_with_date', { date: formatRelativeDate(d.updated_at) }),
 		})),
 		// CompanyInfo
@@ -76,7 +77,7 @@ export async function companyPage(id: number, meId: number, tab: string, contact
 		stateAbbr: company.state_abbr ?? '',
 		country: company.country ?? '',
 		// ContextInfo
-		sector: COMPANY_SECTORS.find((s) => s.value === company.sector)?.label ?? '',
+		sector: cfg.companySectors.find((s) => s.value === company.sector)?.label ?? '',
 		size: SIZES.find((s) => s.value === company.size)?.label ?? '',
 		hasSize: Boolean(company.size),
 		revenue: company.revenue ?? '',

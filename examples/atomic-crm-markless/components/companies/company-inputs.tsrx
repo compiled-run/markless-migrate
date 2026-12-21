@@ -6,7 +6,7 @@ import { state } from '@markless/core';
 import { Avatar } from '../avatar.tsrx';
 import { CirclePlusIcon, CircleXIcon } from '../icons.tsrx';
 import { SelectField } from '../select-field.tsrx';
-import { COMPANY_SECTORS, SIZES } from '../../lib/config.ts';
+import { SIZES, type Labeled } from '../../lib/config.ts';
 import { LINK_SLOTS } from '../../lib/company-form.ts';
 import type { Row } from '../../lib/data.ts';
 import { field } from '../../lib/forms.ts';
@@ -25,7 +25,7 @@ function linkValue(company: Row, i: number): string {
 	return ((company.context_links ?? []) as string[])[i] ?? '';
 }
 
-export function CompanyInputs({ company, sales, formId }: { company: Row; sales: { value: string; label: string }[]; formId: string }) @{
+export function CompanyInputs({ company, sales, sectors, formId }: { company: Row; sales: { value: string; label: string }[]; sectors: Labeled[]; formId: string }) @{
 	let links = state(((company.context_links ?? []) as string[]).length);
 	let errors = state<Record<string, string>>({});
 	const removeLink = (i: number, count: number) => {
@@ -69,7 +69,7 @@ export function CompanyInputs({ company, sales, formId }: { company: Row; sales:
 				</div>
 				<div class="flex flex-col gap-4">
 					<h6 class="text-lg font-semibold">Context</h6>
-					<SelectField id={`${formId}-sector`} name="sector" text="Sector" required={false} options={COMPANY_SECTORS} initial={company.sector ?? ''} cls="grid gap-2 w-full min-w-20" />
+					<SelectField id={`${formId}-sector`} name="sector" text="Sector" required={false} options={sectors} initial={company.sector ?? ''} cls="grid gap-2 w-full min-w-20" />
 					<SelectField id={`${formId}-size`} name="size" text="Size" required={false} options={SIZE_OPTIONS} initial={company.size != null ? String(company.size) : ''} cls="grid gap-2 w-full min-w-20" />
 					<div data-slot="form-item" class="grid gap-2" role="group">
 						<label data-slot="form-label" class={formLabel()} data-error="false" for={`${formId}-revenue`}><span>Revenue</span></label>

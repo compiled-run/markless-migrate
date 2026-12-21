@@ -6,14 +6,18 @@ import { DealCreate } from '../../components/deals/deal-create.tsrx';
 import { Layout } from '../../components/layout.tsrx';
 import { identity } from '../../lib/data.ts';
 import { activeSales } from '../../lib/sales.ts';
+import { configuration } from '../../lib/configuration.ts';
 
 export default function DealsCreate({ url }: PageProps) @{
-	const page = computed(async () => ({ me: (await identity())!, sales: await activeSales() }));
+	const page = computed(async () => {
+		const [me, sales, cfg] = await Promise.all([identity(), activeSales(), configuration()]);
+		return { me: me!, sales, stages: cfg.dealStages, categories: cfg.dealCategories };
+	});
 
 	@try {
 		<Layout path={url.pathname} me={page.me}>
 			<DealsBoard search={url.search} />
-			<DealCreate meId={page.me.id} sales={page.sales} />
+			<DealCreate meId={page.me.id} sales={page.sales} stages={page.stages} categories={page.categories} />
 		</Layout>
 	} @pending {
 		<div id="root"></div>

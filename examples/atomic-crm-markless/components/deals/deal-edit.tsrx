@@ -64,7 +64,7 @@ export function DealEdit({ dealId }: { dealId: string }) @{
 					</div>
 				</h2>
 				<form onSubmit={save}>
-					<DealInputs deal={page.view.deal} companyName={page.view.companyName} contacts={page.view.contacts} />
+					<DealInputs deal={page.view.deal} companyName={page.view.companyName} contacts={page.view.contacts} stages={page.view.stages} categories={page.view.categories} />
 					<div role="toolbar" class={TOOLBAR}>
 						<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'default', 'cursor-pointer')} onClick={close}>
 							<CircleXIcon />

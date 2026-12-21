@@ -9,6 +9,7 @@ import { companyErrors, companyFromForm } from '../../lib/company-form.ts';
 import { create, identity } from '../../lib/data.ts';
 import { notify } from '../../lib/notify.ts';
 import { activeSales } from '../../lib/sales.ts';
+import { configuration } from '../../lib/configuration.ts';
 import { button, card, cardContent } from '../../lib/ui.ts';
 
 const TOOLBAR = 'sticky flex pt-4 pb-4 md:pb-0 bottom-0 bg-linear-to-b from-transparent to-card to-10% flex-row justify-end gap-2';
@@ -17,7 +18,8 @@ const FORM_ID = 'company-create';
 export default function CompanyCreate({ url }: PageProps) @{
 	const page = computed(async () => {
 		const me = (await identity())!;
-		return { me, sales: await activeSales(), company: { sales_id: me.id } };
+		const [sales, cfg] = await Promise.all([activeSales(), configuration()]);
+		return { me, sales, sectors: cfg.companySectors, company: { sales_id: me.id } };
 	});
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
@@ -37,7 +39,7 @@ export default function CompanyCreate({ url }: PageProps) @{
 					<form id={FORM_ID} onSubmit={save}>
 						<div data-slot="card" data-size="default" class={card()}>
 							<div data-slot="card-content" class={cardContent()}>
-								<CompanyInputs company={page.company} sales={page.sales} formId={FORM_ID} />
+								<CompanyInputs company={page.company} sales={page.sales} sectors={page.sectors} formId={FORM_ID} />
 								<div role="toolbar" class={TOOLBAR}>
 									<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'default', 'cursor-pointer')} onClick={() => history.back()}>
 										<CircleXIcon />

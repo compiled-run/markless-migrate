@@ -6,7 +6,7 @@ import { ChoicesInput } from '../choices-input.tsrx';
 import { CompanyInput } from '../company-input.tsrx';
 import { ContactsInput } from '../contacts-input.tsrx';
 import { SelectField } from '../select-field.tsrx';
-import { DEAL_CATEGORIES, DEAL_STAGES } from '../../lib/config.ts';
+import type { Labeled } from '../../lib/config.ts';
 import type { ContactChoice } from '../../lib/contacts-input-render.ts';
 import type { Row } from '../../lib/data.ts';
 import { formLabel, input, separator, textarea } from '../../lib/ui.ts';
@@ -20,7 +20,7 @@ function amountOf(deal: Row): string {
 	return deal.amount != null ? String(deal.amount) : '0';
 }
 
-export function DealInputs({ deal, companyName, contacts }: { deal: Row; companyName: string; contacts: ContactChoice[] }) @{
+export function DealInputs({ deal, companyName, contacts, stages, categories }: { deal: Row; companyName: string; contacts: ContactChoice[]; stages: Labeled[]; categories: Labeled[] }) @{
 	let errors = state<string[]>([]);
 
 	<div class="flex flex-col gap-10 p-1" data-deal-inputs="" onDealcheck={(event: Event) => (errors = (event as CustomEvent<string[]>).detail)}>
@@ -45,7 +45,7 @@ export function DealInputs({ deal, companyName, contacts }: { deal: Row; company
 			<div data-orientation="vertical" role="none" data-slot="separator" class={separator()}></div>
 			<div class="flex flex-col gap-4 flex-1">
 				<h6 class="text-lg font-semibold">Misc</h6>
-				<ChoicesInput id="deal-categories" name="categories" text="Categories" choices={DEAL_CATEGORIES} initial={categoriesOf(deal)} />
+				<ChoicesInput id="deal-categories" name="categories" text="Categories" choices={categories} initial={categoriesOf(deal)} />
 				<div data-slot="form-item" class="grid gap-2" role="group">
 					<label data-slot="form-label" class={formLabel()} data-error={errors.includes('amount') ? 'true' : 'false'} for="deal-amount"><span>Budget<span aria-hidden="true">{'\u2009*'}</span></span></label>
 					<input id="deal-amount" data-slot="form-control" aria-invalid={errors.includes('amount') ? 'true' : 'false'} class={input()} type="number" step="any" name="amount" value={amountOf(deal)} />
@@ -54,7 +54,7 @@ export function DealInputs({ deal, companyName, contacts }: { deal: Row; company
 					<label data-slot="form-label" class={formLabel()} data-error="false" for="deal-closing"><span>Expected closing date</span></label>
 					<input id="deal-closing" data-slot="form-control" aria-invalid="false" class={input(DATE)} type="date" name="expected_closing_date" value={deal.expected_closing_date ?? ''} />
 				</div>
-				<SelectField id="deal-stage" name="stage" text="Stage" required={true} options={DEAL_STAGES} initial={deal.stage ?? 'opportunity'} cls="grid gap-2 w-full min-w-20" clearable={true} />
+				<SelectField id="deal-stage" name="stage" text="Stage" required={true} options={stages} initial={deal.stage ?? 'opportunity'} cls="grid gap-2 w-full min-w-20" clearable={true} />
 			</div>
 		</div>
 	</div>

@@ -11,6 +11,7 @@ import { companyPage } from '../../../lib/company-show.ts';
 import { getOne, identity, update } from '../../../lib/data.ts';
 import { notify } from '../../../lib/notify.ts';
 import { activeSales } from '../../../lib/sales.ts';
+import { configuration } from '../../../lib/configuration.ts';
 import { button, card, cardContent } from '../../../lib/ui.ts';
 
 const TOOLBAR = 'sticky flex pt-4 pb-4 md:pb-0 bottom-0 bg-linear-to-b from-transparent to-card to-10% flex-row justify-end gap-2';
@@ -20,8 +21,8 @@ export default function CompanyEdit({ url, params }: PageProps<{ id: string }>) 
 	const page = computed(async () => {
 		const me = (await identity())!;
 		const id = Number(params.id);
-		const [company, sales, view] = await Promise.all([getOne('companies', id), activeSales(), companyPage(id, me.id, 'none', { field: 'last_name', order: 'ASC' })]);
-		return { me, company, sales, view };
+		const [company, sales, view, cfg] = await Promise.all([getOne('companies', id), activeSales(), companyPage(id, me.id, 'none', { field: 'last_name', order: 'ASC' }), configuration()]);
+		return { me, company, sales, view, sectors: cfg.companySectors };
 	});
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
@@ -40,7 +41,7 @@ export default function CompanyEdit({ url, params }: PageProps<{ id: string }>) 
 				<form id={FORM_ID} class="flex flex-1 flex-col gap-4 pb-2" onSubmit={save}>
 					<div data-slot="card" data-size="default" class={card()}>
 						<div data-slot="card-content" class={cardContent()}>
-							<CompanyInputs company={page.company} sales={page.sales} formId={FORM_ID} />
+							<CompanyInputs company={page.company} sales={page.sales} sectors={page.sectors} formId={FORM_ID} />
 							<div role="toolbar" class={TOOLBAR}>
 								<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'default', 'cursor-pointer')} onClick={() => history.back()}>
 									<CircleXIcon />

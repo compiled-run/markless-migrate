@@ -2,11 +2,11 @@
 // contact's id and name, from the mobile Create menu on a contact's page): description, due date (now), type.
 // Saving creates the task, marks the contact seen, closes the drawer and shows the contact's tasks
 // (/contacts/:id/show?tab=tasks). Mobile shows no notification.
-import { state } from '@markless/core';
+import { computed, state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { SaveIcon, XIcon } from '../icons.tsrx';
 import { SelectField } from '../select-field.tsrx';
-import { TASK_TYPES } from '../../lib/config.ts';
+import { configuration } from '../../lib/configuration.ts';
 import { create, update } from '../../lib/data.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
 import { field, fromLocalInput, toLocalInput } from '../../lib/forms.ts';
@@ -17,6 +17,7 @@ const DATE = 'ra-input ra-input-due_date scheme-light dark:scheme-dark relative 
 
 /** The drawer itself, mounted while the sheet is open (the original mounts it only then); the due date is now. */
 function TaskSheetDrawer({ meId, contactId, title, due }: { meId: number; contactId: number; title: string; due: string }) @{
+	const cfg = computed(async () => configuration());
 	let error = state(false);
 	let saving = state(false);
 	const close = () => document.querySelector('[data-task-sheet]')?.dispatchEvent(new CustomEvent('sheetclose'));
@@ -37,49 +38,53 @@ function TaskSheetDrawer({ meId, contactId, title, due }: { meId: number; contac
 		}
 	};
 
-	<div data-base-ui-portal="" data-slot="drawer-portal">
-		<div role="presentation" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
-		<div data-open="" data-nested="" role="presentation" data-slot="drawer-viewport" data-modal="true" class="pointer-events-none fixed inset-0 z-50 select-none data-[modal=true]:pointer-events-auto">
-			<span data-type="inside" aria-hidden="true" tabindex="0" style={GUARD}></span>
-			<div data-open="" data-nested="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" class={DRAWER_POPUP} aria-labelledby="task-sheet-heading" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>
-				<div data-drawer-content="" data-slot="drawer-content" class="flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain rounded-[inherit] transition-opacity duration-300 ease-[cubic-bezier(0.45,1.005,0,1.005)] select-text group-data-nested-drawer-open/drawer-popup:opacity-0 group-data-nested-drawer-swiping/drawer-popup:opacity-100 group-data-swiping/drawer-popup:select-none">
-					<form id="task-sheet-form" class="min-h-0 flex-1 flex flex-col" onSubmit={save}>
-						<div class="box-content h-14 shrink-0 flex items-center pl-4 pr-13 border-b">
-							<h2 id="task-sheet-heading" data-slot="drawer-title" class="font-medium text-foreground min-w-0 flex-1 truncate">
-								<span class="text-xl font-semibold truncate">{title}</span>
-							</h2>
-						</div>
-						<div class="flex-1 overflow-y-auto flex flex-col gap-3 p-4 pb-4!">
-							<div class="flex flex-col gap-4">
-								<div data-slot="form-item" class="grid gap-2 m-0" role="group">
-									<label data-slot="form-label" class={formLabel()} data-error={error ? 'true' : 'false'} for="task-sheet-text"><span>Description<span aria-hidden="true">{'\u2009*'}</span></span></label>
-									<textarea id="task-sheet-text" data-slot="form-control" class={textarea()} data-autofocus="true" name="text" aria-invalid={error ? 'true' : 'false'}></textarea>
-									<p class="text-sm text-destructive" hidden={!error}>Required</p>
-								</div>
-								<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-									<div data-slot="form-item" class="grid gap-2" role="group">
-										<label data-slot="form-label" class={formLabel()} data-error="false" for="task-sheet-due"><span>Due date<span aria-hidden="true">{'\u2009*'}</span></span></label>
-										<input id="task-sheet-due" data-slot="form-control" aria-invalid="false" class={input(DATE)} type="datetime-local" value={due} name="due_date" />
+	@try {
+		<div data-base-ui-portal="" data-slot="drawer-portal">
+			<div role="presentation" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
+			<div data-open="" data-nested="" role="presentation" data-slot="drawer-viewport" data-modal="true" class="pointer-events-none fixed inset-0 z-50 select-none data-[modal=true]:pointer-events-auto">
+				<span data-type="inside" aria-hidden="true" tabindex="0" style={GUARD}></span>
+				<div data-open="" data-nested="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" class={DRAWER_POPUP} aria-labelledby="task-sheet-heading" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>
+					<div data-drawer-content="" data-slot="drawer-content" class="flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain rounded-[inherit] transition-opacity duration-300 ease-[cubic-bezier(0.45,1.005,0,1.005)] select-text group-data-nested-drawer-open/drawer-popup:opacity-0 group-data-nested-drawer-swiping/drawer-popup:opacity-100 group-data-swiping/drawer-popup:select-none">
+						<form id="task-sheet-form" class="min-h-0 flex-1 flex flex-col" onSubmit={save}>
+							<div class="box-content h-14 shrink-0 flex items-center pl-4 pr-13 border-b">
+								<h2 id="task-sheet-heading" data-slot="drawer-title" class="font-medium text-foreground min-w-0 flex-1 truncate">
+									<span class="text-xl font-semibold truncate">{title}</span>
+								</h2>
+							</div>
+							<div class="flex-1 overflow-y-auto flex flex-col gap-3 p-4 pb-4!">
+								<div class="flex flex-col gap-4">
+									<div data-slot="form-item" class="grid gap-2 m-0" role="group">
+										<label data-slot="form-label" class={formLabel()} data-error={error ? 'true' : 'false'} for="task-sheet-text"><span>Description<span aria-hidden="true">{'\u2009*'}</span></span></label>
+										<textarea id="task-sheet-text" data-slot="form-control" class={textarea()} data-autofocus="true" name="text" aria-invalid={error ? 'true' : 'false'}></textarea>
+										<p class="text-sm text-destructive" hidden={!error}>Required</p>
 									</div>
-									<SelectField id="task-sheet-type" name="type" text="Type" required={true} options={TASK_TYPES} initial="none" cls="grid gap-2 w-full min-w-20" clearable={true} />
+									<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+										<div data-slot="form-item" class="grid gap-2" role="group">
+											<label data-slot="form-label" class={formLabel()} data-error="false" for="task-sheet-due"><span>Due date<span aria-hidden="true">{'\u2009*'}</span></span></label>
+											<input id="task-sheet-due" data-slot="form-control" aria-invalid="false" class={input(DATE)} type="datetime-local" value={due} name="due_date" />
+										</div>
+										<SelectField id="task-sheet-type" name="type" text="Type" required={true} options={cfg.taskTypes} initial="none" cls="grid gap-2 w-full min-w-20" clearable={true} />
+									</div>
 								</div>
 							</div>
-						</div>
-						<div class="mt-auto border-t flex flex-row w-full gap-4 p-4">
-							<button type="submit" tabindex="0" data-slot="button" class={DRAWER_SAVE} disabled={saving}>
-								<SaveIcon cls="h-4 w-4" />
-								Save
-							</button>
-						</div>
-					</form>
-					<button type="button" tabindex="0" data-slot="drawer-close" class={DRAWER_CLOSE} onClick={close}>
-						<XIcon cls="size-5" />
-						<span class="sr-only">Close</span>
-					</button>
+							<div class="mt-auto border-t flex flex-row w-full gap-4 p-4">
+								<button type="submit" tabindex="0" data-slot="button" class={DRAWER_SAVE} disabled={saving}>
+									<SaveIcon cls="h-4 w-4" />
+									Save
+								</button>
+							</div>
+						</form>
+						<button type="button" tabindex="0" data-slot="drawer-close" class={DRAWER_CLOSE} onClick={close}>
+							<XIcon cls="size-5" />
+							<span class="sr-only">Close</span>
+						</button>
+					</div>
 				</div>
 			</div>
 		</div>
-	</div>
+	} @pending {
+		<span></span>
+	}
 }
 
 export function TaskSheet({ meId }: { meId: number }) @{

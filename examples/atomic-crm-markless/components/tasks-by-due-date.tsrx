@@ -8,10 +8,9 @@ import { getList, getMany, remove, update, type Row } from '../lib/data.ts';
 import { dateTime } from '../lib/dates.ts';
 import { notify } from '../lib/notify.ts';
 import { groupTasks, postponed } from '../lib/tasks.ts';
-import { TASK_TYPES } from '../lib/config.ts';
+import { configuration } from '../lib/configuration.ts';
 import { button, checkbox, checkboxIndicator, cn, menu } from '../lib/ui.ts';
 
-const typeLabel = (type: string) => TASK_TYPES.find((t) => t.value === type)?.label ?? type;
 const HIDDEN_INPUT = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
 function anyTasks(groups: { tasks: Row[] }[]): boolean {
 	return groups.some((g) => g.tasks.length > 0);
@@ -33,7 +32,8 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty }: { saleId: 
 	let gone = state<number[]>([]);
 	let pending = state<number[]>([]);
 	const data = computed(async () => {
-		const tasks = await loadTasks(saleId, contactId);
+		const [loaded, cfg] = await Promise.all([loadTasks(saleId, contactId), configuration()]);
+		const tasks = loaded.map((t) => ({ ...t, typeLabel: cfg.taskTypes.find((x) => x.value === t.type)?.label ?? t.type }));
 		return { tasks, groups: groupTasks(tasks.filter((t) => !gone.includes(t.id)), byContact, shown, perPage) };
 	});
 	const limit = (key: string) => shown[key] ?? perPage;
@@ -80,7 +80,7 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty }: { saleId: 
 										<input id={`checkbox-list-label-${task.id}`} tabindex="-1" aria-hidden="true" type="checkbox" checked={Boolean(task.done_date)} style={HIDDEN_INPUT} />
 										<div class={`flex-grow ${task.done_date ? 'line-through' : ''}`}>
 											<div class="text-sm">
-												<span class="font-semibold text-sm" hidden={!task.type || task.type === 'none'}>{typeLabel(task.type)}</span>
+												<span class="font-semibold text-sm" hidden={!task.type || task.type === 'none'}>{task.typeLabel}</span>
 												{task.type && task.type !== 'none' ? ' ' : ''}
 												{task.text}
 											</div>

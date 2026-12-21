@@ -9,7 +9,6 @@ import { DownloadIcon, EyeIcon, MergeIcon, PencilIcon, PlusIcon, TrashIcon } fro
 import { SelectField } from '../select-field.tsrx';
 import { TasksByDueDate } from '../tasks-by-due-date.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
-import { NOTE_STATUSES } from '../../lib/config.ts';
 import type { contactPage } from '../../lib/contact-show.ts';
 import { remove, update } from '../../lib/data.ts';
 import { notify } from '../../lib/notify.ts';
@@ -58,7 +57,7 @@ export function ContactAside({ link, view, meId }: { link: string; view: Awaited
 				<div data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>
 				<div class="pt-2 flex flex-col gap-1">
 					<div class="[&_button]:w-auto" onSelectchange={setStatus}>
-						<SelectField id="aside-status" name="aside_status" text="" required={false} options={NOTE_STATUSES} initial={view.statusValue} swatch={true} />
+						<SelectField id="aside-status" name="aside_status" text="" required={false} options={view.noteStatuses} initial={view.statusValue} swatch={true} />
 					</div>
 				</div>
 			</div>
@@ -166,7 +165,7 @@ export function ContactAside({ link, view, meId }: { link: string; view: Awaited
 				</button>
 			</div>
 		</div>
-		<AddTask meId={meId} />
+		<AddTask meId={meId} taskTypes={view.taskTypes} />
 		<div data-base-ui-portal="" hidden={!tagMenu}>
 			<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (tagMenu = false)}></div>
 			<div role="presentation" class="isolate z-50 outline-none" id="add-tag-pos">

@@ -18,7 +18,6 @@ import { activeSales } from '../../../lib/sales.ts';
 import { field, fromLocalInput, toLocalInput } from '../../../lib/forms.ts';
 import { notify } from '../../../lib/notify.ts';
 import { refresh } from '../../../lib/refresh.ts';
-import { NOTE_STATUSES } from '../../../lib/config.ts';
 import { placePopup } from '../../../lib/behaviors.ts';
 import { DATE, MARKDOWN, NOTE_TEXTAREA, SEP } from '../../../lib/notes-ui.ts';
 import { button, card, cardContent, menu, textarea, input } from '../../../lib/ui.ts';
@@ -122,7 +121,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 												</div>
 												<div class={options ? 'space-y-3 mt-3 overflow-hidden origin-top transition-transform ease-in-out duration-300 scale-y-100 max-h-[1000px]' : 'space-y-3 mt-3 overflow-hidden origin-top transition-transform ease-in-out duration-300 scale-y-0 max-h-0 h-0'}>
 													<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-														<SelectField id="note-status" name="status" text="Status" required={false} options={NOTE_STATUSES} initial={page.view.statusValue} />
+														<SelectField id="note-status" name="status" text="Status" required={false} options={page.view.noteStatuses} initial={page.view.statusValue} />
 														<div data-slot="form-item" class="grid gap-2 text-primary" role="group">
 															<label data-slot="form-label" class="flex items-center gap-2 text-sm leading-none font-medium text-muted-foreground select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-data-disabled:cursor-not-allowed peer-data-disabled:opacity-50 data-[error=true]:text-destructive" data-error="false" for="note-date"><span>Date</span></label>
 															<input id="note-date" data-slot="form-control" aria-invalid="false" class={input(DATE)} type="datetime-local" value={noteDate} name="date" />

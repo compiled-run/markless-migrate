@@ -1,7 +1,7 @@
 // What a contact's page (acrm/contacts/ContactShow.tsx, ContactAside.tsx, notes/Note.tsx) shows, read on the server.
 import { getList, getMany, getOne, type Row } from './data.ts';
 import { formatRelativeDate } from './dates.ts';
-import { NOTE_STATUSES } from './config.ts';
+import { configuration } from './configuration.ts';
 import { hexToRgb, tagStyle } from './contacts.ts';
 
 const GENDERS: Record<string, string> = { male: 'He/Him', female: 'She/Her', nonbinary: 'They/Them' };
@@ -13,6 +13,7 @@ export function paragraphs(text: string | null | undefined): { key: number; text
 }
 
 export async function contactPage(id: number, meId: number) {
+	const cfg = await configuration();
 	const contact = await getOne('contacts', id);
 	const [company, notes, tags] = await Promise.all([
 		contact.company_id != null ? getOne('companies', contact.company_id).catch(() => null) : Promise.resolve(null),
@@ -21,9 +22,11 @@ export async function contactPage(id: number, meId: number) {
 	]);
 	const sales = await getMany('sales', [...new Set([contact.sales_id, ...notes.data.map((n) => n.sales_id)].filter((s) => s != null && s !== meId))]);
 	const saleName = new Map(sales.map((s: Row) => [s.id, `${s.first_name} ${s.last_name}`]));
-	const status = NOTE_STATUSES.find((s) => s.value === contact.status);
+	const status = cfg.noteStatuses.find((s) => s.value === contact.status);
 	const mine = new Set((contact.tags ?? []) as number[]);
 	return {
+		noteStatuses: cfg.noteStatuses,
+		taskTypes: cfg.taskTypes,
 		contact,
 		name: `${contact.first_name} ${contact.last_name}`,
 		first: (contact.first_name ?? '').charAt(0).toUpperCase(),
@@ -50,7 +53,7 @@ export async function contactPage(id: number, meId: number) {
 		tags: tags.data.filter((t) => mine.has(t.id)).map((t) => ({ id: t.id as number, name: t.name as string, style: tagStyle(t.color) })),
 		otherTags: tags.data.filter((t) => !mine.has(t.id)).map((t) => ({ id: t.id as number, name: t.name as string, style: tagStyle(t.color) })),
 		notes: notes.data.map((n, i) => {
-			const s = NOTE_STATUSES.find((x) => x.value === n.status);
+			const s = cfg.noteStatuses.find((x) => x.value === n.status);
 			return {
 				id: n.id as number,
 				first: i === 0,
@@ -83,7 +86,7 @@ export async function contactPage(id: number, meId: number) {
 		},
 		taskCount: `${contact.nb_tasks ?? 0} ${(contact.nb_tasks ?? 0) === 1 ? 'task' : 'tasks'}`,
 		mobileNotes: notes.data.map((n) => {
-			const s = NOTE_STATUSES.find((x) => x.value === n.status);
+			const s = cfg.noteStatuses.find((x) => x.value === n.status);
 			return {
 				id: n.id as number,
 				who: n.sales_id === meId ? 'Me' : (saleName.get(n.sales_id) ?? ''),

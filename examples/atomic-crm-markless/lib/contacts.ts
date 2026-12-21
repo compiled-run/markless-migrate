@@ -2,7 +2,7 @@
 // values, the rows, the tag badges; built on the server for each address (lib/list-params.ts).
 import { getList, getMany, type Row } from './data.ts';
 import { formatRelativeDate } from './dates.ts';
-import { NOTE_STATUSES } from './config.ts';
+import { configuration } from './configuration.ts';
 import { isSelected, pageItems, readParams, type ListParams } from './list-params.ts';
 import { t } from './i18n.ts';
 
@@ -69,6 +69,7 @@ export interface ContactRow {
 }
 
 export async function contactsPage(search: string, meId: number) {
+	const cfg = await configuration();
 	const params: ListParams = readParams(search, CONTACT_DEFAULTS);
 	const [page, tags, sales] = await Promise.all([
 		getList('contacts', { filter: params.filter, sort: { field: params.sort, order: params.order }, pagination: { page: params.page, perPage: params.perPage } }),
@@ -80,7 +81,7 @@ export async function contactsPage(search: string, meId: number) {
 	const companyName = new Map(companies.map((c) => [c.id, c.name as string]));
 	const tagById = new Map(contactTags.map((tag) => [tag.id, tag]));
 	const rows: ContactRow[] = page.data.map((c: Row) => {
-		const status = NOTE_STATUSES.find((s) => s.value === c.status);
+		const status = cfg.noteStatuses.find((s) => s.value === c.status);
 		return {
 			id: c.id,
 			name: `${c.first_name} ${c.last_name ?? ''}`,
@@ -102,7 +103,7 @@ export async function contactsPage(search: string, meId: number) {
 		};
 	});
 	const f = params.filter;
-	const statusButtons: FilterButton[] = NOTE_STATUSES.map((s) => ({ key: s.value, label: s.label, value: { status: s.value }, active: isSelected({ status: s.value }, f), color: hexToRgb(s.color) }));
+	const statusButtons: FilterButton[] = cfg.noteStatuses.map((s) => ({ key: s.value, label: s.label, value: { status: s.value }, active: isSelected({ status: s.value }, f), color: hexToRgb(s.color) }));
 	const tagButtons: FilterButton[] = tags.data.map((tag) => ({ key: String(tag.id), label: tag.name, value: { 'tags@cs': `{${tag.id}}` }, active: isSelected({ 'tags@cs': `{${tag.id}}` }, f), tagStyle: tagStyle(tag.color) }));
 	const others = sales.data.filter((s) => s.id !== meId);
 	const managerButtons: FilterButton[] = [

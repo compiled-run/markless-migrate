@@ -8,12 +8,13 @@ import { CircleXIcon, SaveIcon, XIcon } from '../icons.tsrx';
 import { DealInputs } from './deal-inputs.tsrx';
 import { create, getList, update } from '../../lib/data.ts';
 import { dealFromForm, dealMissing } from '../../lib/deal-form.ts';
+import type { Labeled } from '../../lib/config.ts';
 import { button, dialog } from '../../lib/ui.ts';
 
 const CONTENT = 'lg:max-w-4xl overflow-y-auto max-h-9/10 top-1/20 translate-y-0';
 const TOOLBAR = 'sticky flex pt-4 pb-4 md:pb-0 bottom-0 bg-linear-to-b from-transparent to-card to-10% flex-row justify-end gap-2';
 
-export function DealCreate({ meId, sales }: { meId: number; sales: { value: string; label: string }[] }) @{
+export function DealCreate({ meId, sales, stages, categories }: { meId: number; sales: { value: string; label: string }[]; stages: Labeled[]; categories: Labeled[] }) @{
 	let saving = state(false);
 	const close = () => void navigate('/deals', { scroll: false });
 	const save = async (event: SubmitEvent) => {
@@ -38,7 +39,7 @@ export function DealCreate({ meId, sales }: { meId: number; sales: { value: stri
 		<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={dialog.content(CONTENT)} aria-labelledby="deal-create-title" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>
 			<h2 id="deal-create-title" data-slot="dialog-title" class="text-xl font-semibold">Create Deal</h2>
 			<form onSubmit={save}>
-				<DealInputs deal={{}} companyName="" contacts={[]} />
+				<DealInputs deal={{}} companyName="" contacts={[]} stages={stages} categories={categories} />
 				<div role="toolbar" class={TOOLBAR}>
 					<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'default', 'cursor-pointer')} onClick={close}>
 						<CircleXIcon />

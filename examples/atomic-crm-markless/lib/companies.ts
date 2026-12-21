@@ -1,6 +1,7 @@
 // What the companies list (acrm/companies/CompanyList.tsx, CompanyListFilter.tsx, GridList.tsx, CompanyCard.tsx)
 // shows for its parameters, read on the server for each address (lib/list-params.ts).
-import { COMPANY_SECTORS, SIZES } from './config.ts';
+import { SIZES } from './config.ts';
+import { configuration } from './configuration.ts';
 import { getList, type Row } from './data.ts';
 import { isSelected, pageInfo, readParams } from './list-params.ts';
 import type { FilterButton } from './contacts.ts';
@@ -23,6 +24,7 @@ export interface CompanyCardView {
 }
 
 export async function companiesPage(search: string, meId: number) {
+	const cfg = await configuration();
 	const params = readParams(search, COMPANY_DEFAULTS);
 	const [page, sales] = await Promise.all([
 		getList('companies', { filter: params.filter, sort: { field: params.sort, order: params.order }, pagination: { page: params.page, perPage: params.perPage } }),
@@ -39,7 +41,7 @@ export async function companiesPage(search: string, meId: number) {
 		return {
 			id: c.id,
 			name: c.name ?? '',
-			sector: COMPANY_SECTORS.find((s) => s.value === c.sector)?.label ?? '',
+			sector: cfg.companySectors.find((s) => s.value === c.sector)?.label ?? '',
 			logo: (c.logo?.src as string | undefined) ?? null,
 			initial: String(c.name ?? '').charAt(0),
 			contacts: shown.map((p) => ({ id: p.id, first: String(p.first_name ?? '').charAt(0).toUpperCase(), last: String(p.last_name ?? '').charAt(0).toUpperCase(), avatar: (p.avatar?.src as string | undefined) ?? null, title: `${p.first_name} ${p.last_name}` })),
@@ -51,7 +53,7 @@ export async function companiesPage(search: string, meId: number) {
 	});
 	const f = params.filter;
 	const sizeButtons: FilterButton[] = SIZES.map((s) => ({ key: String(s.value), label: s.label, value: { size: s.value }, active: isSelected({ size: s.value }, f) }));
-	const sectorButtons: FilterButton[] = COMPANY_SECTORS.map((s) => ({ key: s.value, label: s.label, value: { sector: s.value }, active: isSelected({ sector: s.value }, f) }));
+	const sectorButtons: FilterButton[] = cfg.companySectors.map((s) => ({ key: s.value, label: s.label, value: { sector: s.value }, active: isSelected({ sector: s.value }, f) }));
 	const managerButtons: FilterButton[] = [
 		{ key: 'me', label: 'Me', value: { sales_id: meId }, active: isSelected({ sales_id: meId }, f) },
 		...sales.data.filter((s) => s.id !== meId).map((s) => ({ key: String(s.id), label: `${s.first_name} ${s.last_name}`, value: { sales_id: s.id }, active: isSelected({ sales_id: s.id }, f) })),

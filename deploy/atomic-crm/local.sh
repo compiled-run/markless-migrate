@@ -103,7 +103,7 @@ case "${1:-}" in
 		stop check
 		echo "frozen build and data kept for this run: $FROZEN ($DB)" >> "$LOG"
 		;;
-	stop) stop old; stop new; stop check ;;
+	stop) stop old; stop new ;;   # a running `check` stops its own server
 	db-stop)
 		"$PGBIN/pg_ctl" -D "$DATA/pg" stop || true
 		(cd "$OLD" && npx supabase stop) || true
