@@ -862,7 +862,8 @@ async function convertVisitor(old: string, values: { auth?: string; role?: strin
 	const userAgent = values['user-agent'];
 	const plain = { ...bypass, ...(userAgent ? { userAgent } : {}) };
 	const blocked = values.block?.length ? { block: values.block } : {};
-	if (!values.auth) return Object.keys(plain).length || values.block?.length ? { ...plain, ...blocked } : undefined;
+	const routed = routing ? { routing } : {};
+	if (!values.auth) return Object.keys(plain).length || values.block?.length || routing ? { ...plain, ...blocked, ...routed } : undefined;
 	const auth = await readAuthFile(values.auth).catch((error: Error) => fail(error.message));
 	const roles = Object.keys(auth.roles);
 	const role = values.role ?? (roles.length === 1 ? roles[0]! : fail(`--auth ${values.auth} names ${roles.length} roles (${roles.join(', ')}): pass --role <name>, the one convert visits the old site as`));
@@ -870,7 +871,7 @@ async function convertVisitor(old: string, values: { auth?: string; role?: strin
 	const browser = await chromium.launch();
 	try {
 		const storageState = await signIn(browser, defaultEnv(old, { ...plain, ...(values.block?.length ? { block: blocker({ add: values.block }) } : {}), ...(routing ? { routing } : {}) }), 'old', role, spec, auth.dir).catch((error: Error) => fail(`signing in as ${role} on ${old}: ${error.message.split('\n')[0]}`));
-		return { role, storageState, ...plain, ...blocked };
+		return { role, storageState, ...plain, ...blocked, ...routed };
 	} finally {
 		await browser.close();
 	}
