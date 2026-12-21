@@ -329,6 +329,14 @@ All commands from the repository root unless a `cd` says otherwise.
    fields and values) and reads a page's data from `GET /api/load/<page>?url&params`. check reports these as
    `requests:` differences on every control that saves or reloads. Same requests, same bodies, same answers; only the
    router's address scheme differs.
+6. **The port shows the next page as soon as a link is pressed**: Markless's router commits the address and shows the
+   next page at once when it needs nothing it does not have (`/forgot-password`, `/signup` have no server data); the
+   original's router keeps the current page, and the current address, until the next page's code and data have
+   arrived. check's "click a link, then another (or go back) before the first one's page has arrived" steps therefore
+   end elsewhere: on `/login`, pressing "Forgot password?" then "Create an account" ends on `/signup` in the original
+   and on `/forgot-password` in the port (the second link is gone before it can be pressed), and going back ends on the
+   page before `/login` in the original and on `/login` in the port. Reproduced with requests held as the check holds
+   them (2026-12-21).
 
 ## Markless limitations hit
 
