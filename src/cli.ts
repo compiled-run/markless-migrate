@@ -851,7 +851,7 @@ async function setup(args: string[]): Promise<number> {
  * Who convert visits the old site as: the auth file's role (`--role`, or its only role), signed in once from its storage
  * state or login steps, and the --header, --cookie and --user-agent values, which also reach the sign-in.
  */
-async function convertVisitor(old: string, values: { auth?: string; role?: string; header?: string[]; cookie?: string[]; 'user-agent'?: string; block?: string[] }): Promise<Visitor | undefined> {
+async function convertVisitor(old: string, values: { auth?: string; role?: string; header?: string[]; cookie?: string[]; 'user-agent'?: string; block?: string[] }, routing?: 'hash'): Promise<Visitor | undefined> {
 	if (values.role && !values.auth) fail('--role names a role of the --auth file: pass --auth <file> too');
 	let bypass: ReturnType<typeof bypassOptions> = {};
 	try {
@@ -869,7 +869,7 @@ async function convertVisitor(old: string, values: { auth?: string; role?: strin
 	const spec = auth.roles[role] ?? fail(`--auth ${values.auth} has no role "${role}" (it has ${roles.join(', ')})`);
 	const browser = await chromium.launch();
 	try {
-		const storageState = await signIn(browser, defaultEnv(old, { ...plain, ...(values.block?.length ? { block: blocker({ add: values.block }) } : {}) }), 'old', role, spec, auth.dir).catch((error: Error) => fail(`signing in as ${role} on ${old}: ${error.message.split('\n')[0]}`));
+		const storageState = await signIn(browser, defaultEnv(old, { ...plain, ...(values.block?.length ? { block: blocker({ add: values.block }) } : {}), ...(routing ? { routing } : {}) }), 'old', role, spec, auth.dir).catch((error: Error) => fail(`signing in as ${role} on ${old}: ${error.message.split('\n')[0]}`));
 		return { role, storageState, ...plain, ...blocked };
 	} finally {
 		await browser.close();
@@ -1482,7 +1482,7 @@ async function main(argv: string[]): Promise<number> {
 			const { values } = parseArgs({ args: rest, options: { old: { type: 'string' }, source: { type: 'string' }, only: { type: 'string' }, fallthrough: { type: 'string' }, 'page-order-from': { type: 'string' }, 'no-reveal': { type: 'boolean' }, concurrency: { type: 'string' }, 'capture-only': { type: 'boolean' }, reuse: { type: 'boolean' }, ledger: { type: 'string' }, 'record-keys': { type: 'string' }, auth: { type: 'string' }, role: { type: 'string' }, header: { type: 'string', multiple: true }, cookie: { type: 'string', multiple: true }, 'user-agent': { type: 'string' }, block: { type: 'string', multiple: true } } });
 			if (values.ledger && !['fail', 'report', 'off'].includes(values.ledger)) fail('--ledger is fail, report or off');
 			if (!values.old) fail('convert needs --old <origin>');
-			const visitor = await convertVisitor(values.old, values);
+			const visitor = await convertVisitor(values.old, values, (await readInventory(cwd))?.source?.routing);
 			const recordKeys = values['record-keys'] ? new Map(Object.entries(JSON.parse(await readFile(resolve(values['record-keys']), 'utf8')) as Record<string, string>)) : undefined;
 			const only = values.only ? (await readFile(resolve(values.only), 'utf8')).split('\n').map((l) => l.trim()).filter(Boolean) : undefined;
 			const report = await convert({ old: values.old, app: cwd, ...(values.source ? { source: resolve(values.source) } : {}), ...(only ? { only } : {}), ...(values.fallthrough ? { fallthrough: values.fallthrough } : {}), ...(values['page-order-from'] ? { pageOrderFrom: values['page-order-from'] } : {}), reveal: !values['no-reveal'], ...(values.concurrency ? { concurrency: Number(values.concurrency) } : {}), ...(values['capture-only'] ? { captureOnly: true } : {}), ...(values.reuse ? { reuse: true } : {}), ...(recordKeys ? { recordKeys } : {}), ...(visitor ? { visitor } : {}), log: (line) => out(`${line}\n`) });
