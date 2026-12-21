@@ -329,9 +329,12 @@ Supabase CLI 2.122.0 through `npx supabase` in the original's folder; Postgres 1
 The original picks its whole admin by viewport (`hooks/use-mobile.ts`: under 768 px, `CRM.tsx` renders `MobileAdmin`
 with `MobileLayout`, a bottom navigation and its own screens; otherwise `DesktopAdmin`). It decides in the browser
 after load. The port renders on the server, so the server decides: the boot script in `document.tsrx` writes the
-viewport to the cookie `atomic_mobile` on every load (and reloads when the viewport crosses 768 px, as the original
-re-renders); before the cookie exists the user agent decides (`Mobi|Android`); when a page was drawn for the other
-layout the boot script reloads once (`sessionStorage` guard). Each page that the mobile admin has reads `isMobile()`
+viewport to the cookie `atomic_mobile` on every load and whenever the viewport crosses 768 px; before the cookie exists the user agent decides (`Mobi|Android`); when a page was drawn for the other
+layout the boot script reloads once (`sessionStorage` guard). A window that crosses 768 px while a page is shown keeps that page's layout until the next
+page: the original switches at once. An earlier version reloaded there, and the check's width states (it resizes the
+page it measures) then stopped with "Execution context was destroyed" on every route; the 0.25.0 router leaves a
+`navigation.reload()` to the browser (`navigationType === "reload"`), so there is no in-place redraw to use instead.
+Proposed acceptance: "layout switches at the next page, not on resize". Each page that the mobile admin has reads `isMobile()`
 (`lib/data.ts`) in its async computed and draws `MobileLayout` or `Layout` with an `@if` on it (Markless builds an
 `@if` on a server value with a `MARKLESS_BRANCH_ARM_RENDERS_IN_BROWSER` warning only; the value never changes in the
 browser). Mobile pages so far: `/` (MobileDashboard), `/contacts` (ContactListMobile with the "Add filter" sheet),
