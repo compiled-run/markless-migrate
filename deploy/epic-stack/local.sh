@@ -26,6 +26,8 @@ case "${1:-}" in
 	reset)
 		cp "$DATA/seed.db" "$OLD/prisma/data.db"
 		cp "$DATA/seed.db" "$DATA/new.db"
+		# The mocked GitHub's user the seed connects kody to; the original's specs replace the file with users of their own.
+		cp "$DATA/seed.github.json" "$OLD/tests/fixtures/github/users.0.local.json"
 		if "$PG/pg_ctl" -D "$DATA/pg" status >/dev/null 2>&1; then
 			"$PG/pg_restore" -h localhost -p 55442 -U postgres -d epic_new --clean --if-exists "$DATA/seed.dump"
 		fi

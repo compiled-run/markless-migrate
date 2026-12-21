@@ -279,6 +279,11 @@ All commands from the repository root unless a `cd` says otherwise.
    `~/.mm-pg/epic-stack/routes-<db>.log` as it ends; the check output and the route's findings
    (`deploy/epic-stack/progress.mjs --route=<route> -v`) go to `~/.mm-pg/epic-stack/route-logs/<db>/`. The final
    `check --all` runs, once per database, keep navigation timing and the slow-network table.
+9. The mocked GitHub's users live in `deploy/epic-stack/old/tests/fixtures/github/users.0.local.json`, which the
+   original's specs delete and write anew. The seed connects kody to one of them, so `reset` puts that user back
+   (`~/.mm-pg/epic-stack/seed.github.json`: the file as last written, with the seeded connection's id). Until 17:35 on
+   2026-12-21 it was missing: the original answered `/settings/profile/connections` with a 500, and every "Login with
+   GitHub" press in iterations 1-12 met a user unknown to both apps, so it went to onboarding instead of signing kody in.
 
 ### How the port is built
 
@@ -314,6 +319,9 @@ All commands from the repository root unless a `cd` says otherwise.
 | 7 | 15:19-15:42 | `/forgot-password` (10 min), `/reset-password` (7), `/onboarding` (6), signed out: red | - | The checker's React Router fix removed every `.data` address difference. Found while reading them: the port never showed the original's progress bar on slow navigations and submits; it does now (`lib/progress.ts`), by hand the same steps at the same times as the original for links, search, sign-in, and none for `/forgot-password` (a fetcher there). Its 0.3 s fade-out is missing when the whole page changes. Left: checker problem 4 (script rewrites), controls the checker loses on the original, proposed differences 2, 4, 5, 6. |
 | 8 | 15:42-16:05 | `/` (23 min, both roles): red | - | The "User menu is not on the page" findings of iteration 4 are gone, now that sign-out happens in place. New: a link to the page already shown did not go back to the top (fixed), and by hand: opening a note sent the window to the top where the original keeps it (fixed, `<Link scroll={false}>`). Left: the `/api/load` reads (the checker's fix 38874f3a came after this run started), a lost control on the original, one logo measured mid-animation (81 px against 80; both 80 once settled), proposed differences 4 and 7. |
 | 9 | 16:05-16:34 | `/users` (29 min, both roles): red | - | Pressing Search moved the focus to the box (Markless's router focuses the page's autofocus field; the port gives the focus back), the theme button kept its own idea of the theme after a save, and its form kept a `redirectTo` field the original drops once scripts run. All fixed in fde63572. Left: "first change 1 ms" on typing (checker problem 4, React writing the same values again), a lost control (checker problem 7), proposed difference 6. |
+| 10 | 16:34-16:53 | `/users?search=kody` (19 min, both roles): red | - | Signed in, the port was signed out for the whole click-through stage; the original was not. Cause not found; session rows are recorded from iteration 11 on. Else only checker problem 4. |
+| 11 | 16:53-17:13 | `/users/kody` (20 min, both roles): red | - | Nothing to fix in the port. Left: proposed difference 6, checker problems 4 and 7, and a new one (8): the check signed its own session out, on both sides, after the "moved clock" stage. |
+| 12 | 17:13-17:33 | `/about` (21 min, both roles): one red each | - | Both are checker problem 4 in the control parity stage ("changes form, the page"). Nothing to fix in the port. |
 
 ## Accepted differences
 
@@ -448,6 +456,10 @@ by their Close button.
    GitHub button's sign-up session on `/onboarding`) left controls there that a fresh visitor never sees. Fix on its own
    branch: `fix-check-lost-control-cookie` (117db146), test in `test/probes.test.ts` fails before it. It changes how
    the original's recorded probes are made, so their version is bumped in `datasets.lock`.
+8. **The check signs its own session out**: on a page with a Logout button some stage presses it in the session every
+   later stage of that role uses; the app deletes the session, and the rest compares signed-out pages without saying so.
+   Seen in both apps' session tables on `/users/kody`. Signed-in results of the stages after it, on pages with a
+   visible Logout button, do not count until this is fixed. Being fixed on its own branch.
 
 Route iterations from number 6 on run a local checkout of the checker (`CHECK_TOOL`): this branch plus problems 4 and
 5, 6 from the route after `/verify` on, and 7 from the route after `/users?search=kody` on. None of these fixes is merged, so a `check` from this branch still shows them.
