@@ -14,13 +14,14 @@ import { DEFAULT_CRAWL_BOUND, enumerateRoutes, routesToPort, type Enumeration, t
 import { routeTargets, samplePaths, type Samples } from './routes.ts';
 import { signIn, type AuthConfig } from '../check/auth.ts';
 import { ANONYMOUS } from '../check/types.ts';
+import { routePath, shellRoute, type OldRouting } from '../check/hash-routes.ts';
 import type { StorageState } from '../check/browser.ts';
 
 export interface InventoryRoute {
 	readonly route: string;
 	readonly status: number;
 	readonly redirectsTo?: string;
-	readonly foundIn: readonly ('sitemap' | 'crawl' | 'hreflang' | 'sample')[];
+	readonly foundIn: readonly ('sitemap' | 'crawl' | 'hreflang' | 'sample' | 'source')[];
 	readonly seo: Readonly<Record<string, string>>;
 	readonly assets: readonly { url: string; type: string; status: number; contentType: string }[];
 }
@@ -111,19 +112,25 @@ function cookieHeader(state: StorageState, origin: string): string {
 }
 
 /** Same-origin links of every page a signed-in visitor reaches from the seeds, loaded in the browser (an app that draws its links on the client shows them only there). */
-async function crawlAs(browser: Browser, origin: string, options: PlanOptions, state: StorageState, seeds: readonly string[], limit: number): Promise<string[]> {
+/** Where a route loads: a hash-routed app's from its shell at `/`, in the hash (`/#/contacts`). */
+const loadUrl = (route: string, origin: string, routing: OldRouting | undefined) => new URL(shellRoute(route, routing) ? `/#${route}` : route, origin).href;
+
+/** The route a link or an address names: on a hash-routed app, the one in its hash (`/#/contacts` is `/contacts`). */
+const linkRoute = (link: string, origin: string, routing: OldRouting | undefined) => routeOf((routing ? routePath(new URL(link, origin).href, routing) : link).split('#')[0]!, origin);
+
+async function crawlAs(browser: Browser, origin: string, options: PlanOptions, state: StorageState, seeds: readonly string[], limit: number, routing?: OldRouting): Promise<string[]> {
 	const found = new Set(seeds);
 	const queue = [...found];
 	const context = await bypassContext(browser, origin, options, state);
 	try {
 		const page = await context.newPage();
 		for (let i = 0; i < queue.length && i < limit; i++) {
-			const navigation = await page.goto(new URL(queue[i]!, origin).href, { waitUntil: 'load' }).catch(() => null);
+			const navigation = await page.goto(loadUrl(queue[i]!, origin, routing), { waitUntil: 'load' }).catch(() => null);
 			if (!navigation) continue;
 			await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
 			const collected = await page.evaluate(collectPage, { origin, full: false }).catch(() => ({ links: [] as string[] }));
 			for (const link of [page.url(), ...collected.links]) {
-				const target = routeOf(link.split('#')[0]!, origin);
+				const target = linkRoute(link, origin, routing);
 				if (target !== undefined && !found.has(target) && !/(log|sign)-?out/i.test(target)) {
 					found.add(target);
 					queue.push(target);
@@ -218,7 +225,13 @@ export async function plan(options: PlanOptions): Promise<Inventory> {
 		found.set(route, set);
 	};
 	const own = ownHeaders(options);
+	const source = options.source ? await readSource(options.source) : undefined;
+	// A hash-routed app serves one page, its shell at `/`, and its routes in the hash: each route is loaded at `/#<route>`
+	// and found in the browser, since no request for a path shows one; the source's static routes are loaded too.
+	const routing = source?.routing;
+	const shell = (route: string) => shellRoute(route, routing);
 	note('/', 'crawl');
+	if (routing) for (const r of source!.routes) if (r.kind === 'page' && !r.dynamic) note(r.path, 'source');
 	for (const route of await sitemapRoutes(origin, own)) note(route, 'sitemap');
 	for (const route of samplePaths(options.samples ?? {})) note(route, 'sample');
 	const routes: InventoryRoute[] = [];
@@ -234,11 +247,11 @@ export async function plan(options: PlanOptions): Promise<Inventory> {
 		const give = (page: Page) => (waiting.length ? waiting.shift()!(page) : free.push(page));
 		// What one route's load shows, read ahead of its turn; nothing it finds is noted until the route's turn comes.
 		type Collected = Awaited<ReturnType<typeof collectPage>>;
-		type Inspected = { readonly route: string; readonly http: Awaited<ReturnType<typeof captureHttp>>; readonly away?: string; readonly assets?: InventoryRoute['assets'][number][]; readonly collected?: Collected };
+		type Inspected = { readonly route: string; readonly http: Awaited<ReturnType<typeof captureHttp>>; readonly away?: string; readonly assets?: InventoryRoute['assets'][number][]; readonly collected?: Collected; readonly routed?: string };
 		const inspect = async (route: string): Promise<Inspected> => {
 			const page = await take();
 			try {
-				const http = await captureHttp(origin, route, own);
+				const http = await captureHttp(origin, shell(route) ? '/' : route, own);
 				const assets: InventoryRoute['assets'][number][] = [];
 				const onResponse = (response: import('playwright').Response) => {
 					const type = response.request().resourceType();
@@ -248,13 +261,16 @@ export async function plan(options: PlanOptions): Promise<Inventory> {
 				};
 				page.on('response', onResponse);
 				try {
-					const navigation = await page.goto(new URL(route, origin).href, { waitUntil: 'load' });
+					const navigation = await page.goto(loadUrl(route, origin, routing), { waitUntil: 'load' });
 					// A route that redirects to another site (/discord -> discord.gg) is the old app's redirect; that site is not the old app.
 					if (new URL(page.url()).origin !== new URL(origin).origin) return { route, http, away: page.url() };
 					const wall = navigation && detectChallenge({ status: navigation.status(), headers: await navigation.allHeaders(), body: (await navigation.text().catch(() => '')).slice(0, 256 * 1024) });
 					if (wall) throw new Error(`plan was stopped by ${wall.vendor} on ${route} (${navigation!.status()}, ${wall.evidence}): plan a staging URL, or pass the bypass with --header, --cookie or --user-agent`);
 					await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
 					page.off('response', onResponse);
+					// The shell's router sends a visitor on in the hash (a signed-out visitor to `/#/login`).
+					const shown = routing ? linkRoute(page.url(), origin, routing) : undefined;
+					if (shown !== undefined && shown !== route) return { route, http, assets, collected: await page.evaluate(collectPage, { origin, full: false }), routed: shown };
 					return { route, http, assets, collected: await page.evaluate(collectPage, { origin, full: false }) };
 				} finally {
 					page.off('response', onResponse);
@@ -295,7 +311,7 @@ export async function plan(options: PlanOptions): Promise<Inventory> {
 			const assets = result.assets!;
 			const last = http.chain.at(-1)!;
 			for (const link of collected.links) {
-				const target = routeOf(link.split('#')[0]!, origin);
+				const target = linkRoute(link, origin, routing);
 				if (target !== undefined) note(target, 'crawl');
 			}
 			for (const [key, href] of Object.entries(collected.seo)) {
@@ -303,11 +319,12 @@ export async function plan(options: PlanOptions): Promise<Inventory> {
 				const target = routeOf(href.replace('{origin}', origin), origin) ?? new URL(href.replace('{origin}', origin)).pathname;
 				note(target, 'hreflang');
 			}
-			if (last.url !== route) note(last.url, 'crawl');
+			if (!shell(route) && last.url !== route) note(last.url, 'crawl');
+			if (result.routed) note(result.routed, 'crawl');
 			routes.push({
 				route,
 				status: http.chain[0]!.status,
-				...(http.chain.length > 1 ? { redirectsTo: last.url } : {}),
+				...(result.routed ? { redirectsTo: result.routed } : !shell(route) && http.chain.length > 1 ? { redirectsTo: last.url } : {}),
 				foundIn: [],
 				seo: collected.seo,
 				assets,
@@ -331,13 +348,16 @@ export async function plan(options: PlanOptions): Promise<Inventory> {
 	const landing: Record<string, string> = {};
 	for (const locale of sortedLocales) landing[locale] = (await captureHttp(origin, '/', { ...own, 'accept-language': locale })).chain.at(-1)!.url;
 	const negotiation = new Set(Object.values(landing)).size > 1 ? landing : {};
-	const source = options.source ? await readSource(options.source) : undefined;
-	const seeds = new Map<string, RouteSource[]>([...found].map(([route, how]) => [route, [...how]]));
+	const seeds = new Map<string, RouteSource[]>([...found].filter(([route]) => !shell(route)).map(([route, how]) => [route, [...how]]));
 	const enumeration = await enumerateRoutes(origin, { headers: own, bound: options.crawlBound ?? DEFAULT_CRAWL_BOUND, seeds });
 	const listed = new Map(enumeration.routes.map((r) => [r.route, r]));
+	// The shell answers every route of a hash-routed app; what the browser found there is listed as the shell's page.
+	const home = enumeration.routes.find((r) => r.route === '/');
+	const shellPage = (route: string, sources: RouteSource[]): PlannedRoute => ({ ...(home ?? { status: 200, contentType: 'text/html' }), route, sources });
+	if (routing) for (const [route, how] of found) if (shell(route) && !listed.has(route)) listed.set(route, shellPage(route, [...how]));
 	const add = (route: string, how: RouteSource) => {
 		const known = listed.get(route);
-		listed.set(route, known ? (known.sources.includes(how) ? known : { ...known, sources: [...known.sources, how].sort() }) : { route, sources: [how] });
+		listed.set(route, known ? (known.sources.includes(how) ? known : { ...known, sources: [...known.sources, how].sort() }) : shell(route) ? shellPage(route, [how]) : { route, sources: [how] });
 	};
 	const crawled = [...found.keys(), ...routesToPort(enumeration.routes).map((r) => r.route)].map((r) => r.split(/[?#]/)[0]!);
 	const union = source ? unionRoutes([...new Set(crawled)], source.routes) : [];
@@ -352,14 +372,14 @@ export async function plan(options: PlanOptions): Promise<Inventory> {
 			for (const [name, spec] of Object.entries(options.auth.roles)) {
 				const state = await signIn(roleBrowser, defaultEnv(origin, { ...(options.headers ? { headers: { ...options.headers } } : {}), ...(options.cookies?.length ? { cookies: options.cookies } : {}), ...(options.userAgent ? { userAgent: options.userAgent } : {}), ...(source?.routing ? { routing: source.routing } : {}) }), 'old', name, spec, options.auth.dir);
 				const seen = new Set<string>();
-				for (const route of await crawlAs(roleBrowser, origin, options, state, [...listed.keys()].filter((r) => !/\.[a-z0-9]+$/i.test(r)), limit)) seen.add(route.split('#')[0]!);
-				const signed = await enumerateRoutes(origin, { headers: { ...own, cookie: [own.cookie, cookieHeader(state, origin)].filter(Boolean).join('; ') }, bound: options.crawlBound ?? DEFAULT_CRAWL_BOUND, seeds: new Map([...seen].map((r) => [r, ['crawl'] as RouteSource[]])) });
+				for (const route of await crawlAs(roleBrowser, origin, options, state, [...listed.keys()].filter((r) => !/\.[a-z0-9]+$/i.test(r)), limit, routing)) seen.add(route.split('#')[0]!);
+				const signed = await enumerateRoutes(origin, { headers: { ...own, cookie: [own.cookie, cookieHeader(state, origin)].filter(Boolean).join('; ') }, bound: options.crawlBound ?? DEFAULT_CRAWL_BOUND, seeds: new Map([...seen].filter((r) => !shell(r)).map((r) => [r, ['crawl'] as RouteSource[]])) });
 				const facts = new Map(signed.routes.map((r) => [r.route, r]));
 				for (const r of routesToPort(signed.routes)) seen.add(r.route);
 				byRole.set(name, seen);
 				for (const route of seen) {
 					const fact = facts.get(route);
-					if (!listed.has(route)) listed.set(route, fact && routesToPort([fact]).length ? { ...fact, sources: ['crawl'] } : { route, sources: ['crawl'] });
+					if (!listed.has(route)) listed.set(route, shell(route) ? shellPage(route, ['crawl']) : fact && routesToPort([fact]).length ? { ...fact, sources: ['crawl'] } : { route, sources: ['crawl'] });
 				}
 			}
 		} finally {
