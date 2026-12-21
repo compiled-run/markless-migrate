@@ -9,6 +9,7 @@ import { Layout } from '../../../components/layout.tsrx';
 import { companyErrors, companyFromForm } from '../../../lib/company-form.ts';
 import { companyPage } from '../../../lib/company-show.ts';
 import { getOne, identity, update } from '../../../lib/data.ts';
+import { undoEdit } from '../../../lib/undo-edit.ts';
 import { notify } from '../../../lib/notify.ts';
 import { activeSales } from '../../../lib/sales.ts';
 import { configuration } from '../../../lib/configuration.ts';
@@ -30,8 +31,10 @@ export default function CompanyEdit({ url, params }: PageProps<{ id: string }>) 
 		const errors = companyErrors(form);
 		document.querySelector(`[data-company-inputs="${FORM_ID}"]`)?.dispatchEvent(new CustomEvent('companycheck', { detail: errors }));
 		if (Object.keys(errors).length) return;
-		await update('companies', page.view.id, companyFromForm(form));
-		notify('ra.notification.updated', { messageArgs: { smart_count: 1 } });
+		const data = companyFromForm(form);
+		const before = await getOne('companies', page.view.id);
+		await update('companies', page.view.id, data);
+		notify('ra.notification.updated', { messageArgs: { smart_count: 1 }, undoable: true, undo: undoEdit('companies', before, data) });
 		await navigate(`/companies/${page.view.id}/show`);
 	};
 

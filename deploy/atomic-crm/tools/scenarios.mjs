@@ -181,6 +181,40 @@ await scenario(6, 'Delete a contact, switch pages before the save completes, und
 	return 'undo kept the contact';
 });
 
+await scenario(7, 'Merge two contacts; their notes, tasks and deals all show under the winner, and the loser\'s page is gone', async () => {
+	const { context, page } = await session(ADMIN);
+	const count = async (id) => {
+		await page.goto(at(`/contacts/${id}/show`));
+		await settle(page);
+		return { notes: await page.locator('[data-note-id], .note-row, [id^="note-"]').count(), text: await page.locator('main').innerText().catch(() => '') };
+	};
+		await page.goto(at('/contacts/17'));
+	await settle(page);
+	await page.getByRole('button', { name: 'Merge with another contact' }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('combobox').click();
+	await page.getByPlaceholder('Search...').fill('Nettie');
+	await page.waitForTimeout(1200);
+	await page.getByRole('option', { name: /Nettie Bins/ }).first().click();
+	await dialog.getByText(/notes? will be reassigned/).waitFor({ timeout: 10000 }).catch(() => {});
+	const summary = (await dialog.innerText()).replace(/\s+/g, ' ');
+	await dialog.getByRole('button', { name: 'Merge Contacts' }).click();
+	await page.waitForURL((u) => !/\/contacts\/17(\/|$)/.test(u.href.replace(origin, '').replace('#', '')), { timeout: 15000 });
+	await settle(page);
+	const landed = page.url().replace(origin, '');
+	await page.goto(at('/contacts/17/show'));
+	await settle(page);
+	const goneText = await page.locator('body').innerText();
+	const gone = !/Laura Labadie/.test(goneText);
+	const winner = await count(319);
+	await context.close();
+	must(gone, 'the loser\'s page still shows Laura Labadie');
+	const merged = summary.match(/What will be merged:(.*?)Warning/)?.[1]?.trim() ?? '';
+	must(/3 notes will be reassigned/.test(merged), `the dialog listed "${merged}"`);
+	must(/Vel non dolores voluptatem/.test(winner.text) && /Asperiores rerum soluta/.test(winner.text), 'the loser\'s notes are not on the winner\'s page');
+	return `landed on ${landed}; dialog listed "${merged}"; Laura Labadie's notes on /contacts/319/show; /contacts/17/show no longer shows her`;
+});
+
 await scenario(8, 'Disable a sale as admin: its open session is refused on the next request; it is gone from the account manager pickers', async () => {
 	const member = await session(MEMBER);
 	const { context, page } = await session(ADMIN);

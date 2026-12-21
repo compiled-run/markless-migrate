@@ -6,12 +6,12 @@ import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { TriangleAlertIcon, ArrowDownIcon, ChevronsUpDownIcon, CircleXIcon, MergeIcon, XIcon } from '../icons.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
-import { drawChosen, drawMergeSummary, drawOptions, type ContactChoice } from '../../lib/contacts-input-render.ts';
+import { drawChosen, drawMergeOptions, drawMergeSummary, type ContactChoice } from '../../lib/contacts-input-render.ts';
 import { getList, getManyReference, mergeContacts, type Row } from '../../lib/data.ts';
 import { contactPosition } from '../../lib/deals.ts';
 import { suggestTarget } from '../../lib/merge.ts';
 import { notify } from '../../lib/notify.ts';
-import { button, dialog, formLabel } from '../../lib/ui.ts';
+import { button, command, dialog, formLabel, input } from '../../lib/ui.ts';
 
 const ALERT = 'group/alert relative grid w-full gap-0.5 rounded-lg border px-2.5 py-2 text-left text-sm has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pr-18 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*=size-])]:size-4 bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current';
 const TRIGGER = 'w-full justify-between h-auto py-1.75 font-normal';
@@ -57,8 +57,10 @@ export function MergeDialogBody({ loser }: { loser: MergeLoser }) @{
 		];
 	};
 	const search = async (q: string) => {
+		picker = { ...picker, open: true, query: q };
 		const found = await getList('contacts', { filter: { 'id@neq': loser.id, ...(q ? { q } : {}) }, pagination: { page: 1, perPage: 25 } });
-		picker = { open: true, options: found.data.map(choice), query: '' };
+		if (q !== picker.query) return;
+		picker = { open: true, options: found.data.map(choice), query: q };
 	};
 	const pick = (event: MouseEvent) => {
 		const item = (event.target as HTMLElement).closest<HTMLElement>('[cmdk-item]');
@@ -108,13 +110,24 @@ export function MergeDialogBody({ loser }: { loser: MergeLoser }) @{
 									else {
 										void search('');
 										placePopup('merge-target', 'merge-target-pos', 'bottom', 'start');
+										requestAnimationFrame(() => (document.getElementById('merge-target-search') as HTMLInputElement | null)?.focus());
 									}
 								}}>
 									<div class="min-w-0 flex flex-1 items-center gap-2 overflow-hidden text-left" attach={drawChosen(winner, 0)}></div>
 									<ChevronsUpDownIcon cls="ml-2 h-4 w-4 shrink-0 opacity-50" />
 								</button>
+							</div>
+							<div data-base-ui-portal="" hidden={!picker.open}>
+								<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (picker = { ...picker, open: false })}></div>
 								<div role="presentation" class="isolate z-50 outline-none" id="merge-target-pos">
-									<div data-slot="command-list" role="listbox" class="no-scrollbar max-h-72 overflow-y-auto" attach={drawOptions(picker, 0)} onClick={pick}></div>
+									<div role="dialog" data-slot="popover-content" class="z-50 flex w-(--anchor-width) origin-(--transform-origin) flex-col gap-4 rounded-md bg-popover p-0 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (picker = { ...picker, open: false })}>
+										<div data-slot="command" class={command.root}>
+											<div data-slot="command-input-wrapper" class="p-1 pb-0">
+												<input id="merge-target-search" data-slot="command-input" class={input('h-8')} placeholder="Search..." value={picker.query} onInput={(event: InputEvent) => void search((event.target as HTMLInputElement).value)} />
+											</div>
+											<div data-slot="command-list" role="listbox" class={command.list} attach={drawMergeOptions(picker, 0)} onClick={pick}></div>
+										</div>
+									</div>
 								</div>
 							</div>
 						</div>

@@ -47,6 +47,15 @@ export const drawOptions = drawHtml((view: { open: boolean; options: ContactChoi
 	return `<div class="absolute top-2 z-10 w-full rounded-md border bg-popover text-popover-foreground shadow-md outline-none animate-in"><div data-slot="command-group" class="${GROUP}" cmdk-group="" role="presentation"><div cmdk-group-items="" role="group">${rows.join('')}</div></div></div>`;
 });
 
+/** The merge dialog's target list (admin/autocomplete-input.tsx's CommandList in its popover): the contacts found, or
+ * "No matching item found." */
+export const drawMergeOptions = drawHtml((view: { open: boolean; options: ContactChoice[]; query: string }, _unused: number) => {
+	if (!view?.open) return '';
+	if (!view.options.length) return '<div data-slot="command-empty" class="py-6 text-center text-sm" role="presentation">No matching item found.</div>';
+	const rows = view.options.map((c) => `<div data-slot="command-item" class="${esc(ITEM)}" cmdk-item="" role="option" aria-disabled="false" aria-selected="false" data-disabled="false" data-selected="false" data-id="${c.id}">${contactOptionHtml(c)}</div>`);
+	return `<div data-slot="command-group" class="${GROUP}" cmdk-group="" role="presentation"><div cmdk-group-items="" role="group">${rows.join('')}</div></div>`;
+});
+
 /** misc/ContactOption.tsx as HTML (the merge dialog's chosen target), or the picker's "Search" when none. */
 export const contactOptionHtml = (c: ContactChoice) =>
 	`<div class="flex flex-row gap-4 items-center justify-start whitespace-normal text-left">${avatarHtml(c.avatar, c.first, c.last, 'w-10 h-10', 'text-sm')}<div class="flex flex-col items-start gap-1"><span>${esc(c.name)}</span><span class="text-xs text-muted-foreground">${esc(c.position)}</span></div></div>`;
