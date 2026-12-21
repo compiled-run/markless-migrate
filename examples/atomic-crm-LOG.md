@@ -1,6 +1,6 @@
 # Migration log: Atomic CRM to Markless
 
-Status: **plan only, nothing ported yet** (2026-12-20). This port is not publicly listed: it stays out of the README's
+Status: **set-up done, front-end approach awaiting a decision** (2026-12-21; plan 2026-12-20). This port is not publicly listed: it stays out of the README's
 "Ports so far" table and every showcase until the owner says otherwise. It will later be deployed unlisted to the owner's
 Cloudflare account behind a spend guard; nothing is deployed from this log yet.
 
@@ -229,7 +229,46 @@ localStorage with `offlineFirst` (`acrm/root/CRM.tsx:283-312`), so replayed writ
 
 ## Set-up
 
-(Filled in by the port.)
+Machine: Docker from Homebrew's free `colima`, `docker`, `docker-compose` (`colima start --cpu 6 --memory 12 --disk 60`);
+Supabase CLI 2.122.0 through `npx supabase` in the original's folder; Postgres 17 client tools from Homebrew.
+
+1. `deploy/atomic-crm/fetch-old.sh`: clone at the pin, `npm ci` (npm 11 blocks install scripts; the build did not need
+   them), `npm run build`, `dist/config.js` from `.env.development`.
+2. `npx supabase start` in `deploy/atomic-crm/old`: 36 migrations, 11 containers. `deploy/atomic-crm/block-outside.sh`
+   then rejects every packet from the Supabase network to a non-private address inside the colima VM. Without it the
+   contact and company triggers call Gravatar and each website from inside Postgres. With it,
+   `get_avatar_for_email()` answers `ERROR` in 30 ms, so a contact saved without an avatar gets `{"src":"ERROR"}` on the
+   old side (the port must do the same; see "Avatars and logos" below when written). Edge functions were started once
+   before blocking (`OPTIONS` to `users`, `merge_contacts`, `update_password`: 204 each).
+3. The original's front end: `npx serve -l 47350 -s dist` (pid in `~/.mm-pg/atomic-crm/old.pid`).
+4. Seed, `deploy/atomic-crm/seed/seed.sh`:
+   - `generate.ts` runs the original's `dataGenerator` bundled by the original's own esbuild, with both faker instances it
+     imports (`faker/locale/en` and `faker/locale/en_US`, separate Mersenne twisters) seeded with 20261218,
+     `Math.random` seeded (faker's address module uses it), and `Date`/`Date.now()` fixed at 2026-12-18T12:00:00Z. Two
+     runs give byte-identical JSON.
+   - `load-old.mjs` makes the 6 users through GoTrue's admin API (`/auth/v1/admin/users`, the local default secret key read
+     from `npx supabase status` at run time), first Jane Doe (the `handle_new_user` trigger makes her sale the admin), the
+     others after a `user_invitations` row each, with fixed user ids `00000000-0000-4000-8000-00000000000n`. Every other row
+     goes in by SQL as `supabase_admin` with `session_replication_role = replica` (no triggers, so no avatar lookups).
+     Ids are the generator's plus one (it counts from 0). Emails lower-cased, as the `lowercase_email_jsonb` trigger would.
+     Password for every user: `atomic-crm-demo` (`seed/common.mjs`; the generator's `demo` is under GoTrue's minimum of 6).
+   - Rows: 6 sales, 6 tags, 55 companies, 500 contacts, 1,200 contact notes, 50 deals, 300 deal notes, 400 tasks.
+   - `pg_dump -Fc --data-only -t 'public.*' -t auth.users -t auth.identities` to `~/.mm-pg/atomic-crm/seed.dump`
+     (`-n public` with `-t` dumps only the `-t` tables, so the schema is given as a table pattern). Restore before each check:
+     `truncate auth.users, public.<11 tables> cascade` then `pg_restore --data-only --disable-triggers`, 0.2 s.
+5. `npm create markless@latest -- atomic-crm-markless --yes --starter minimal --agents claude-code --no-git --no-workspace`
+   (Markless 0.25.0); its own `npm install` failed on a peer range (`@vitejs/devtools`), `npm install --legacy-peer-deps` passed.
+6. `plan --old http://localhost:47350 --source ../../deploy/atomic-crm/old --auth .migrate/auth.json` (after the four tool
+   fixes below): 28 routes loaded at `/#<route>`, 76 listed (46 reached only signed in: the contacts, companies and deals the
+   dashboard and lists link to), hash routing, a `signed-in` guard from `<Admin requireAuth>`, login at `/login`.
+   `deploy/atomic-crm/auth.json` (copied to `.migrate/auth.json`) has two roles, `admin` (Jane Doe) and `member` (sale 2),
+   credentials from `ADMIN_EMAIL`/`ADMIN_PASSWORD`/`MEMBER_EMAIL`/`MEMBER_PASSWORD`. The login form's labels are
+   `Email *` and `Password *` (the required mark is in the label); plan's starter said `Email`, which `getByLabel(exact)`
+   does not find. `deploy/atomic-crm/samples.json`: contact 319 (6 notes, a task, a tag), note 189, company 52 (12
+   contacts, 3 deals), deal 30 (11 notes), sale 2.
+7. First `convert` of `/login` and `/contacts` as admin (`--block marmelab.com --block www.gravatar.com --block
+   favicon.show`): 71 s, 2 pages, 28 assets, 6 layers. `/contacts` is a 277 kB snapshot with the seed's first 25 rows written
+   into the markup (both the desktop and the phone copy). See "Open question" below.
 
 ## Iterations
 
@@ -242,4 +281,30 @@ localStorage with `offlineFirst` (`acrm/root/CRM.tsx:283-312`), so replayed writ
 
 ## Markless limitations hit
 
+## Open question (2026-12-21)
+
+`convert` writes each crawled path as a static page: the document the old page showed, with its data in the markup, and
+one page per crawled id (`/contacts/101/show`, `/contacts/103/show`, ...). It has no data-bound page for a dynamic route
+and no way to fill a list, a show page or a form from the port's server, beyond `lib/site/lists.json` (rows a part
+dispatches with `mmlist`). Every Atomic CRM page is data: lists with filters, sort and paging, show and edit pages per id,
+the board, the dashboard. The seven Playwright specs create rows and expect to see them. Two ways on:
+
+- A. The pages written in Markless by hand (as the hn-graphql, tanstack-query and react-hn ports did), with convert's
+  output as the reference for markup, classes, stylesheets, layers and parts, and `check` proving each route.
+- B. Convert taught to write data-bound pages (a dynamic route as one page reading its record; lists, show pages and
+  forms bound to server reads). A large migrator feature, built as its own branches with neutral fixtures.
+
+Asked of the planner; the server half (schema, PostgREST-grammar translator, auth) is the same either way.
+
 ## markless-migrate problems found
+
+Each is fixed on its own branch of this repository from `main` (or stacked where it needs the one before), with a
+neutral fixture and a test that fails without the fix; the port branch carries them as cherry-picks. No pull request
+opened.
+
+| # | Problem | Branch, commit | Test |
+| --- | --- | --- | --- |
+| 1 | `plan --source` found 3 routes for Atomic CRM, all wrong: ra-core's `<Resource>` views are not `<Route>`s, `<CustomRoutes>` paths are `X.path` static properties set in another module, a `<Route>` inside a `<Resource>` lost its `/contacts` prefix, and routes came from `.stories.tsx` and `.test.tsx` files. ra-core's `<Admin>` with no router around it is hash-routed and was not seen as such, and `requireAuth` (passed through `{...props}`) gave no guard. Now: 28 routes, hash routing, one guard per admin. | `plan/ra-core-resource-routes`, `2f1c020c` | `test/source-ra-core.test.ts` (fixture `test/source-fixtures/ra-core`, a book catalogue) |
+| 2 | Login steps ignored hash routing: `goto /login` loaded `/login#/login` (or a 404 on a host without a fallback), and `wait: "!/login"` read the path, which never leaves `/login`. In check, plan and convert. | `check/hash-routed-login`, `28178f9f` | `test/hash-routes.test.ts` "login steps" |
+| 3 | `plan` on a hash-routed app loaded each route at its path (the shell with the front page in it), read no `#/` link, listed the source's static routes with no status (so convert skipped them), and its HTTP crawl of deep paths listed `/contacts/319/manifest.json` and the like from the shell's relative manifest link. | `plan/hash-routed-pages` (on 2), `adbf3308` | `test/plan-hash-routes.test.ts` (fixture `test/source-fixtures/hash-router`) |
+| 4 | `convert` captured a hash-routed app's routes at their paths: no capture env carried the routing check uses. | `plan/hash-routed-pages`, `f6537794` | `test/record-key.test.ts` "hash-routed" |

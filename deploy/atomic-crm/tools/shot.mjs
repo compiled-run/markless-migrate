@@ -1,0 +1,12 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch();
+const p = await b.newPage();
+p.on('console', (m) => console.log('console', m.type(), m.text().slice(0, 200)));
+await p.route(/marmelab\.com|gravatar|favicon\.show/, (r) => r.abort());
+await p.goto(process.argv[2]);
+await p.waitForTimeout(3000);
+console.log(p.url());
+console.log((await p.locator('body').innerText()).slice(0, 600));
+console.log(await p.locator('label').allInnerTexts());
+await p.screenshot({ path: '/tmp/acrm-shot.png' });
+await b.close();
