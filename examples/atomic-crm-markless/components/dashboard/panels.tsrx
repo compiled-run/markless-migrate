@@ -27,7 +27,7 @@ export function DealsChart() @{
 	</div>
 }
 
-export function LatestActivity({ meId }: { meId: number }) @{
+export function LatestActivity({ meId, mobile }: { meId: number; mobile?: boolean }) @{
 	<div class="flex flex-col">
 		<div class="flex items-center mb-4 md:mb-2">
 			<div class="mr-3 flex">
@@ -35,9 +35,13 @@ export function LatestActivity({ meId }: { meId: number }) @{
 			</div>
 			<h2 class="text-xl font-semibold text-muted-foreground">Latest Activity</h2>
 		</div>
-		<div data-slot="card" data-size="default" class={card('mb-2 p-6')}>
+		@if (mobile) {
 			<ActivityLog meId={meId} pageSize={10} />
-		</div>
+		} @else {
+			<div data-slot="card" data-size="default" class={card('mb-2 p-6')}>
+				<ActivityLog meId={meId} pageSize={10} />
+			</div>
+		}
 	</div>
 }
 

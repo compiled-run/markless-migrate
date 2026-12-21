@@ -199,6 +199,12 @@ export interface Identity {
 	readonly secondary_emails?: string[];
 }
 
+/** Whether the page is drawn as the original's mobile admin (see server/client.ts `mobile`). */
+export async function isMobile(): Promise<boolean> {
+	if (import.meta.env.SSR) return (await import('../server/client.ts')).mobile();
+	return innerWidth < 768;
+}
+
 /** The signed-in sale, or null. */
 export async function identity(): Promise<Identity | null> {
 	if (import.meta.env.SSR) return (await import('../server/client.ts')).identity();

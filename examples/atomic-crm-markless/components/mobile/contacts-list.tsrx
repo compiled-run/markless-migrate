@@ -1,0 +1,135 @@
+// /contacts on mobile: acrm/contacts/ContactList.tsx, ContactListMobile: the header ("Contacts", the "Add filter"
+// sheet of misc/ResponsiveFilters.tsx), the active filters (ContactListFilterSummary, each removing itself), the rows
+// (ContactListContentMobile) and more rows as the end of the list comes into view (InfinitePagination: the address's
+// perPage grows by 25, and the server renders the longer list). A filter navigates while the sheet stays open;
+// Confirm closes it.
+import { state } from '@markless/core';
+import { Avatar } from '../avatar.tsrx';
+import { ContactFilters } from '../contact-filters.tsrx';
+import { CircleXIcon, FunnelIcon, XIcon } from '../icons.tsrx';
+import { MobileHeader } from './header.tsrx';
+import { loadMore } from '../../lib/behaviors.ts';
+import { CONTACT_DEFAULTS, type ContactRow, type FilterButton } from '../../lib/contacts.ts';
+import { goTo, readParams, toggled } from '../../lib/list-params.ts';
+import { drawFilterSheetTitle } from '../../lib/sheet-title.ts';
+import { badge, button, cn, sheet } from '../../lib/ui.ts';
+
+const GUARD = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
+const ACTIVE = button('secondary', 'sm', 'cursor-pointer flex flex-row items-center justify-between gap-2 px-2 w-full h-8 w-auto justify-between h-8');
+const BADGE = 'absolute -top-1 -right-1 h-5 w-5 p-0 text-xs flex items-center justify-center';
+
+export function MobileContactsList({ rows, hasNext, perPage, activeCount, activeFilters, lastSeen, statuses, tags, withTasks, managers, admin }: { rows: ContactRow[]; hasNext: boolean; perPage: number; activeCount: number; activeFilters: (FilterButton & { kind: string })[]; lastSeen: FilterButton[]; statuses: FilterButton[]; tags: FilterButton[]; withTasks: boolean; managers: FilterButton[]; admin: boolean }) @{
+	let open = state(false);
+	const setOpen = (value: boolean) => {
+		open = value;
+		const main = document.getElementById('main-content');
+		if (value) main?.setAttribute('aria-hidden', 'true');
+		else main?.removeAttribute('aria-hidden');
+	};
+	const remove = (value: Record<string, unknown>) => {
+		const p = readParams(location.search, CONTACT_DEFAULTS);
+		void goTo('/contacts', { ...p, filter: toggled(value, p.filter), page: 1 });
+	};
+	const clear = () => {
+		const p = readParams(location.search, CONTACT_DEFAULTS);
+		setOpen(false);
+		void goTo('/contacts', { ...p, filter: {}, page: 1 });
+	};
+	const more = () => {
+		const p = readParams(location.search, CONTACT_DEFAULTS);
+		void goTo('/contacts', { ...p, perPage: p.perPage + 25, page: 1 });
+	};
+
+	<div>
+		<MobileHeader>
+			<div class="flex flex-1 items-center justify-between">
+				<h1 class="text-xl font-semibold">Contacts</h1>
+				<div class="flex">
+					<button type="button" tabindex="0" data-slot="sheet-trigger" aria-label="Add filter" aria-haspopup="dialog" aria-expanded={open ? 'true' : 'false'} class={button('ghost', 'icon', 'relative size-9')} onClick={() => setOpen(true)}>
+						<FunnelIcon cls="size-5" />
+						<span data-slot="badge" data-variant="destructive" class={badge('destructive', BADGE)} hidden={!activeCount}>{activeCount}</span>
+					</button>
+				</div>
+			</div>
+		</MobileHeader>
+		<main class="max-w-screen-xl mx-auto pt-18 px-4 pb-24 min-h-screen overflow-y-auto" id="main-content">
+			<div class="flex flex-wrap items-start mb-4 gap-1" hidden={!activeCount}>
+				@for (const f of activeFilters; key f.key) {
+					<button type="button" tabindex="0" data-slot="button" class={ACTIVE} onClick={() => remove(f.value)}>
+						@switch (f.kind) {
+							@case 'status': {
+								<span>
+									{f.label}{' '}
+									<div class="group relative inline-block mr-2">
+										<span class="inline-block w-2.5 h-2.5 rounded-full" style={`background-color: ${f.color};`}></span>
+										<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{f.label}</div>
+									</div>
+								</span>
+							}
+							@case 'tag': {
+								<span data-slot="badge" data-variant="secondary" class={badge('secondary', 'text-black text-sm md:text-xs font-normal cursor-pointer')} style={f.tagStyle}>{f.label}</span>
+							}
+							@default: {
+								<>{f.label}</>
+							}
+						}
+						<CircleXIcon cls="opacity-50" />
+					</button>
+				}
+			</div>
+			<div class="md:divide-y">
+				@for (const row of rows; key row.id) {
+					<a class="flex flex-row gap-4 items-center py-2 hover:bg-muted transition-colors" href={`/contacts/${row.id}/show`}>
+						<Avatar src={row.avatar} first={row.first} second={row.last} cls="" fallbackCls="text-sm" />
+						<div class="flex flex-col grow justify-between">
+							<div class="flex-1 min-w-0">
+								<div class="flex justify-between">
+									<div class="font-medium">{row.name}</div>
+									<div class="group relative inline-block mr-2" hidden={!row.status}>
+										<span class="inline-block w-2.5 h-2.5 rounded-full" style={`background-color: ${row.status?.color ?? ''};`}></span>
+										<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{row.status?.label ?? ''}</div>
+									</div>
+								</div>
+								<div class="text-sm text-muted-foreground">
+									<div class="flex flex-col gap-1">
+										<span>
+											{row.position}
+											<span hidden={!row.company}>{row.company}</span>
+										</span>
+										<span hidden={!row.taskCount}>{row.taskCount}</span>
+									</div>
+								</div>
+							</div>
+						</div>
+					</a>
+				}
+				<div class="p-4" hidden={rows.length > 0}>
+					<div class="text-muted-foreground">No contacts found</div>
+				</div>
+			</div>
+			<div class="flex justify-center" hidden={!hasNext}>
+				<div class="py-2 text-center" data-more={String(perPage)} attach={loadMore} onLoadmore={more}></div>
+			</div>
+		</main>
+		<div data-base-ui-portal="" data-slot="sheet-portal" hidden={!open}>
+			<div role="presentation" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
+			<div data-open="" role="presentation" data-slot="sheet-overlay" class={sheet.backdrop} aria-hidden="true" onClick={() => setOpen(false)}></div>
+			<span data-type="inside" aria-hidden="true" tabindex="0" style={GUARD}></span>
+			<div data-open="" role="dialog" tabindex="-1" data-slot="sheet-content" data-side="bottom" class={sheet.content('data-[side=bottom]:h-dvh p-4 flex flex-col')} aria-labelledby="filter-sheet-title" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && setOpen(false)}>
+				<div data-slot="sheet-header" class={cn(sheet.header, '-p-4')} attach={drawFilterSheetTitle(open, 0)}></div>
+				<ContactFilters mobile={true} q="" lastSeen={lastSeen} statuses={statuses} tags={tags} withTasks={withTasks} managers={managers} admin={admin} />
+				<div data-slot="sheet-footer" class={cn(sheet.footer, '-p-4 relative')}>
+					<div class="absolute -top-12 left-0 right-0 h-8 bg-gradient-to-t from-background to-transparent pointer-events-none"></div>
+					<div class="flex w-full gap-4">
+						<button type="button" tabindex="0" data-slot="sheet-close" class={button('secondary', 'default', 'flex-1')} onClick={clear}>Clear filters</button>
+						<button type="button" tabindex="0" data-slot="sheet-close" class={button('default', 'default', 'flex-1')} onClick={() => setOpen(false)}>Confirm</button>
+					</div>
+				</div>
+				<button type="button" tabindex="0" data-slot="sheet-close" class={button('ghost', 'icon-sm', 'absolute top-4 right-4')} onClick={() => setOpen(false)}>
+					<XIcon cls="size-6 md:size-4" />
+					<span class="sr-only">Close</span>
+				</button>
+			</div>
+		</div>
+	</div>
+}

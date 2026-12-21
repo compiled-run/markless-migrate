@@ -50,3 +50,15 @@ export function placePopup(anchor: string, positioner: string, side: 'bottom' | 
 export const focusOnOpen = (el: HTMLElement) => {
 	el.focus({ preventScroll: true });
 };
+
+/** InfinitePagination: sends `loadmore` once when the element comes into view (the list grows by navigating). */
+export const loadMore = (el: HTMLElement) => {
+	let sent = false;
+	const observer = new IntersectionObserver((entries) => {
+		if (sent || !entries.some((e) => e.isIntersecting)) return;
+		sent = true;
+		el.dispatchEvent(new CustomEvent('loadmore'));
+	});
+	observer.observe(el);
+	return { cleanup: () => observer.disconnect() };
+};

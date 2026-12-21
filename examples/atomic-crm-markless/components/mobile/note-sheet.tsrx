@@ -1,0 +1,86 @@
+// acrm/notes/NoteCreateSheet.tsx with NoteInputsMobile.tsx: "Create note for <contact>" in a drawer, opened by
+// `opennotesheet` (detail: the contact's id and name, from the mobile Create menu on a contact's page or the
+// stepper). Saving creates the note now, by the signed-in user, with the contact's status, marks the contact seen,
+// closes the drawer and opens the note (/contacts/:id/notes/:noteId).
+import { state } from '@markless/core';
+import { navigate } from '@markless/router';
+import { PaperclipIcon, SaveIcon, XIcon } from '../icons.tsrx';
+import { create, getOne, update } from '../../lib/data.ts';
+import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
+import { field } from '../../lib/forms.ts';
+import { drawNoteSheetTitle } from '../../lib/sheet-title.ts';
+
+const GUARD = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
+
+export function NoteSheet({ meId }: { meId: number }) @{
+	let open = state(false);
+	let title = state('Create note');
+	let contactId = state(0);
+	let error = state(false);
+	let saving = state(false);
+	const show = (event: Event) => {
+		const detail = (event as CustomEvent<{ contactId?: number; contactName?: string } | null>).detail ?? {};
+		contactId = detail.contactId ?? 0;
+		title = detail.contactName ? `Create note for ${detail.contactName}` : 'Create note';
+		error = false;
+		(document.getElementById('note-sheet-form') as HTMLFormElement | null)?.reset();
+		open = true;
+		requestAnimationFrame(() => (document.querySelector('#note-sheet-form textarea') as HTMLTextAreaElement | null)?.focus());
+	};
+	const save = async (event: SubmitEvent) => {
+		event.preventDefault();
+		const form = event.target as HTMLFormElement;
+		const text = field(form, 'text').trim();
+		error = !text;
+		if (!text || !contactId) return;
+		saving = true;
+		try {
+			const contact = await getOne('contacts', contactId);
+			const note = await create('contact_notes', { text: field(form, 'text'), contact_id: contactId, sales_id: meId, date: new Date().toISOString(), status: contact.status ?? null });
+			await update('contacts', contactId, { last_seen: new Date().toISOString(), status: note.status });
+			open = false;
+			await navigate(`/contacts/${contactId}/notes/${note.id}`);
+		} finally {
+			saving = false;
+		}
+	};
+
+	<div data-base-ui-portal="" data-slot="drawer-portal" data-note-sheet="" hidden={!open} onOpennotesheet={show}>
+		<div role="presentation" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
+		<div data-open="" data-nested="" role="presentation" data-slot="drawer-viewport" data-modal="true" class="pointer-events-none fixed inset-0 z-50 select-none data-[modal=true]:pointer-events-auto">
+			<span data-type="inside" aria-hidden="true" tabindex="0" style={GUARD}></span>
+			<div data-open="" data-nested="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" class={DRAWER_POPUP} aria-labelledby="note-sheet-title" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
+				<div data-drawer-content="" data-slot="drawer-content" class="flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain rounded-[inherit] transition-opacity duration-300 ease-[cubic-bezier(0.45,1.005,0,1.005)] select-text group-data-nested-drawer-open/drawer-popup:opacity-0 group-data-nested-drawer-swiping/drawer-popup:opacity-100 group-data-swiping/drawer-popup:select-none">
+					<form id="note-sheet-form" class="min-h-0 flex-1 flex flex-col" onSubmit={save}>
+						<div class="box-content h-14 shrink-0 flex items-center pl-4 pr-13 border-b" attach={drawNoteSheetTitle(open, title)}></div>
+						<div class="flex-1 overflow-y-auto flex flex-col gap-3 p-4 pb-4!">
+							<div class="flex flex-col flex-1 -m-4">
+								<div class="flex-1 flex flex-col">
+									<textarea name="text" data-autofocus="true" placeholder="Add a note" class="flex-1 min-h-0 resize-none bg-background p-4 outline-none text-base"></textarea>
+									<p class="px-4 text-sm text-destructive" hidden={!error}>Required</p>
+								</div>
+								<div class="px-4">
+									<button type="button" class="flex items-center gap-2 py-3 text-sm text-muted-foreground">
+										<PaperclipIcon cls="size-4" />
+										Attach document
+									</button>
+									<input multiple="" class="hidden" type="file" />
+								</div>
+							</div>
+						</div>
+						<div class="mt-auto border-t flex flex-row w-full gap-4 p-4">
+							<button type="submit" tabindex="0" data-slot="button" class={DRAWER_SAVE} disabled={saving}>
+								<SaveIcon cls="h-4 w-4" />
+								Save
+							</button>
+						</div>
+					</form>
+					<button type="button" tabindex="0" data-slot="drawer-close" class={DRAWER_CLOSE} onClick={() => (open = false)}>
+						<XIcon cls="size-5" />
+						<span class="sr-only">Close</span>
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
+}

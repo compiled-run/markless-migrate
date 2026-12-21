@@ -26,3 +26,12 @@ export async function configuration() {
 	const row = await db().get<{ config: string }>('select config from configuration where id = 1');
 	return row ? JSON.parse(row.config) : {};
 }
+
+/** Whether this request gets the original's mobile admin (hooks/use-mobile.ts: viewport under 768 px). The browser
+ * tells it in the `atomic_mobile` cookie (document.tsrx's boot script); before it has, the user agent decides. */
+export function mobile(): boolean {
+	const headers = useRequest().headers;
+	const cookie = /(?:^|;\s*)atomic_mobile=([01])/.exec(headers.get('cookie') ?? '');
+	if (cookie) return cookie[1] === '1';
+	return /Mobi|Android/i.test(headers.get('user-agent') ?? '');
+}

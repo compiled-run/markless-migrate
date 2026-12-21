@@ -1,12 +1,14 @@
 // The original's index.html head, byte for byte where Markless allows: the same meta, icons, manifest, title, inline
-// style and stylesheet (copied from the original's build into public/assets). Two small scripts run before paint:
-// an old `/#/<route>` address (loaded, or set on the page already shown) goes to `/<route>`, and the theme the original keeps in localStorage (ra-core's
-// RaStore.theme: light, dark or system) is put on <html> as the original's ThemeProvider does.
+// style and stylesheet (copied from the original's build into public/assets). A small script runs before paint: an
+// old `/#/<route>` address (loaded, or set on the page already shown) goes to `/<route>`; the theme the original keeps
+// in localStorage (ra-core's RaStore.theme: light, dark or system) is put on <html> as the original's ThemeProvider
+// does; the `atomic_mobile` cookie tells the server whether to draw the desktop or the mobile admin (server/client.ts
+// `mobile`), with one reload when a page was drawn for the other.
 import type { Children } from '@markless/core';
 import { Html } from '@markless/router';
 import { SONNER_CSS } from './lib/sonner-css.ts';
 
-const BOOT = "(function(){function go(){var h=location.hash;if(h.indexOf('#/')===0){location.replace(h.slice(1)||'/');return true}}addEventListener('hashchange',go);if(go())return;var t='system';try{t=JSON.parse(localStorage.getItem('RaStore.theme'))||'system'}catch(e){}if(t==='system')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.classList.add(t)})()";
+const BOOT = "(function(){var m=matchMedia('(max-width: 767px)');function sc(){document.cookie='atomic_mobile='+(m.matches?1:0)+';path=/;samesite=lax'}sc();m.addEventListener('change',function(){sc();location.reload()});addEventListener('DOMContentLoaded',function(){if(!document.getElementById('main-content'))return;var w=!!document.querySelector('nav[aria-label=\"CRM navigation\"]')!==m.matches;if(w&&!sessionStorage.getItem('atomic.relayout')){sessionStorage.setItem('atomic.relayout','1');location.reload()}else sessionStorage.removeItem('atomic.relayout')});function go(){var h=location.hash;if(h.indexOf('#/')===0){location.replace(h.slice(1)||'/');return true}}addEventListener('hashchange',go);if(go())return;var t='system';try{t=JSON.parse(localStorage.getItem('RaStore.theme'))||'system'}catch(e){}if(t==='system')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.classList.add(t)})()";
 const STYLE = "body{margin:0;padding:0;font-family:sans-serif}button,input,select,textarea,a{touch-action:manipulation}.loader-container{background-color:#fafafa;flex-direction:column;justify-content:center;align-items:center;display:flex;position:absolute;inset:0}.loader,.loader:before,.loader:after{border-radius:50%}.loader{color:#283593;text-indent:-99999em;width:10em;height:10em;margin:55px auto;font-size:11px;position:relative;transform:translateZ(0);box-shadow:inset 0 0 0 1em}.loader:before,.loader:after{content:\"\";position:absolute}.loader:before{transform-origin:5.2em 5.1em;background:#fafafa;border-radius:10.2em 0 0 10.2em;width:5.2em;height:10.2em;animation:2s 1.5s infinite load2;top:-.1em;left:-.1em}.loader:after{transform-origin:0 5.1em;background:#fafafa;border-radius:0 10.2em 10.2em 0;width:5.2em;height:10.2em;animation:2s infinite load2;top:-.1em;left:5.1em}@keyframes load2{0%{transform:rotate(0)}to{transform:rotate(360deg)}}";
 
 export default function Document({ children }: { readonly children?: Children }) @{

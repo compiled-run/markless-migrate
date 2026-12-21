@@ -1,4 +1,4 @@
-// acrm/search/GlobalSearchButton.tsx (desktop): the header's search button, Ctrl/Cmd+K, and the dialog that asks
+// acrm/search/GlobalSearchButton.tsx: the header's search button (an icon on mobile), Ctrl/Cmd+K, and the dialog that asks
 // the server's global_search (300 ms after typing stops, from 2 characters) and shows the results by group, three
 // per group until "Show more". Groups and rows are fixed slots filled from each answer (LOG M11).
 import { state } from '@markless/core';
@@ -6,6 +6,7 @@ import { navigate } from '@markless/router';
 import { SearchIcon, XIcon } from './icons.tsrx';
 import { searchResults, type SearchGroup } from '../lib/search-view.ts';
 import { drawSearch } from '../lib/search-render.ts';
+import { drawSearchHeader } from '../lib/sheet-title.ts';
 import { debounce } from '../lib/debounce.ts';
 import { button, dialog } from '../lib/ui.ts';
 
@@ -16,7 +17,7 @@ const COMMAND = "flex size-full flex-col overflow-hidden rounded-xl! bg-popover 
 const PLACEHOLDER = 'Search contacts, companies, deals, tasks and notes...';
 const EMPTY: SearchGroup[] = searchResults([], '', new Set());
 
-export function GlobalSearch() @{
+export function GlobalSearch({ icon }: { icon?: boolean }) @{
 	let open = state(false);
 	let query = state('');
 	let groups = state<SearchGroup[]>(EMPTY);
@@ -74,19 +75,22 @@ export function GlobalSearch() @{
 	};
 
 	<span style="display: contents;">
-		<button type="button" tabindex="0" data-slot="button" aria-label="Search" aria-keyshortcuts="Control+K Meta+K" class={button('outline', 'default', 'mr-2 w-40 justify-start bg-background px-3 font-normal text-muted-foreground lg:w-64')} onClick={show}>
-			<SearchIcon />
-			<span class="flex-1 text-left">Search</span>
-			<kbd class="pointer-events-none hidden rounded border bg-muted px-1.5 font-sans text-[10px] font-medium lg:inline">⌘K</kbd>
-		</button>
+		@if (icon) {
+			<button type="button" tabindex="0" data-slot="button" aria-label="Search" class={button('ghost', 'icon', 'rounded-full')} onClick={show}>
+				<SearchIcon cls="size-5" />
+			</button>
+		} @else {
+			<button type="button" tabindex="0" data-slot="button" aria-label="Search" aria-keyshortcuts="Control+K Meta+K" class={button('outline', 'default', 'mr-2 w-40 justify-start bg-background px-3 font-normal text-muted-foreground lg:w-64')} onClick={show}>
+				<SearchIcon />
+				<span class="flex-1 text-left">Search</span>
+				<kbd class="pointer-events-none hidden rounded border bg-muted px-1.5 font-sans text-[10px] font-medium lg:inline">⌘K</kbd>
+			</button>
+		}
 		<div data-base-ui-portal="" data-slot="dialog-portal" hidden={!open}>
 			<div role="presentation" data-base-ui-inert="" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
 			<div data-open="" role="presentation" data-slot="dialog-overlay" class={dialog.backdrop} aria-hidden="true" data-base-ui-inert="" style="user-select: none;" onClick={close}></div>
 			<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={DIALOG} aria-labelledby="global-search-title" style="--nested-dialogs: 0;" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>
-				<div data-slot="dialog-header" class="flex flex-col gap-2 sr-only">
-					<h2 id="global-search-title" data-slot="dialog-title" class="leading-none font-medium">Search</h2>
-					<p data-slot="dialog-description" class={dialog.description}>{open ? PLACEHOLDER : ''}</p>
-				</div>
+				<div data-slot="dialog-header" class="flex flex-col gap-2 sr-only" attach={drawSearchHeader(open, 0)}></div>
 				<div tabindex="-1" data-slot="command" class={COMMAND} cmdk-root="">
 					<div data-slot="command-input-wrapper" class="p-1 pb-0">
 						<div data-slot="input-group" role="group" class="group/input-group relative flex h-9 w-full min-w-0 items-center rounded-lg! border border-input/30 bg-input/30 shadow-none! transition-[color,box-shadow] outline-none *:data-[slot=input-group-addon]:pl-2!">

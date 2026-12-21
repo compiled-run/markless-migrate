@@ -279,6 +279,57 @@ Supabase CLI 2.122.0 through `npx supabase` in the original's folder; Postgres 1
 
 (Only the owner accepts.)
 
+## Reads a page could not make on the server directly (endpoint + fetch by hand)
+
+A page's first render reads in-process (`lib/data.ts` calls `server/client.ts` inside `import.meta.env.SSR`). Every
+read made in the browser after load, and every write, goes through an endpoint the port wrote (`api/`) and a `fetch`
+in `lib/data.ts`. Importing the server modules from a page instead fails the build:
+
+```
+RolldownError: MARKLESS_NODE_IN_BROWSER: Node-only code is reachable from the browser build ("client").
+  resume-modules.ts -> pages/probe-direct.tsrx -> (symbol module) -> server/db.ts imports "node:sqlite" (and "pg")
+```
+
+(From a probe page that imported `server/db.ts` and read `contacts` in an event handler; the probe was deleted.)
+The same message holds for a helper function that does the `import.meta.env.SSR` split for the page: the split
+has to be written inline in each `lib/data.ts` function.
+
+| Where in the browser | What it reads or writes | Endpoint | `lib/data.ts` function |
+| --- | --- | --- | --- |
+| company autocomplete (contact form, deal form) | companies by name as typed; create company | `GET/POST /api/rest/companies` | `getList`, `create` |
+| contacts autocomplete (deal form) | `contacts_summary` as typed | `GET /api/rest/contacts_summary` | `getList` |
+| contact sheet (deal form, mobile Create) | company to preset; create contact; its summary | `GET /api/rest/companies`, `POST /api/rest/contacts`, `GET /api/rest/contacts_summary` | `getOne`, `create` |
+| global search dialog | search across six resources | `POST /api/rpc/global_search` | `fetch` in `components/global-search.tsrx` |
+| tasks lists (dashboard, contact) | tasks after a check or a save | `GET/PATCH/DELETE /api/rest/tasks` | `getList`, `update`, `remove` |
+| notes (contact, deal, mobile sheet) | create, delete; contact `last_seen`, `status` | `/api/rest/contact_notes`, `/api/rest/deal_notes`, `/api/rest/contacts`, `/api/rest/deals` | `create`, `remove`, `update` |
+| deal create, archive, unarchive | deal; other deals' index | `/api/rest/deals` | `create`, `getList`, `update` |
+| contacts bulk tag and delete | tags, contacts | `/api/rest/tags`, `/api/rest/contacts` | `create`, `update`, `removeMany` |
+| sales create and edit | users | `POST/PATCH /api/functions/v1/users` | `salesCreate`, `salesUpdate` |
+| login, logout, sign-up, recover, set password, identity after load | session | `/api/auth/*` | `login`, `logout`, `signUp`, `recoverPassword`, `setPassword`, `identity` |
+
+## Desktop and mobile
+
+The original picks its whole admin by viewport (`hooks/use-mobile.ts`: under 768 px, `CRM.tsx` renders `MobileAdmin`
+with `MobileLayout`, a bottom navigation and its own screens; otherwise `DesktopAdmin`). It decides in the browser
+after load. The port renders on the server, so the server decides: the boot script in `document.tsrx` writes the
+viewport to the cookie `atomic_mobile` on every load (and reloads when the viewport crosses 768 px, as the original
+re-renders); before the cookie exists the user agent decides (`Mobi|Android`); when a page was drawn for the other
+layout the boot script reloads once (`sessionStorage` guard). Each page that the mobile admin has reads `isMobile()`
+(`lib/data.ts`) in its async computed and draws `MobileLayout` or `Layout` with an `@if` on it (Markless builds an
+`@if` on a server value with a `MARKLESS_BRANCH_ARM_RENDERS_IN_BROWSER` warning only; the value never changes in the
+browser). Mobile pages so far: `/` (MobileDashboard), `/contacts` (ContactListMobile with the "Add filter" sheet),
+`/contacts/:id/show` (ContactShowContentMobile with Notes, tasks and Details tabs), `/contacts/:id/notes/:noteId`
+(NoteShowPage; the desktop admin has no such route and shows NotFound), and the Create menu's contact, note and task
+sheets.
+
+Differences so far, to check and close or list for acceptance:
+- the mobile filter sheet navigates on each toggle and stays open; the original changes the list behind it live
+  (same result after Confirm);
+- the mobile contact's Details tab shows the status and background as text; the original has the status selector,
+  personal info and tag editor there;
+- more rows come by growing `perPage` in the address and rendering the longer list on the server; the original
+  fetches the next page and appends it.
+
 ## Markless limitations hit
 
 Markless 0.25.0. Each one names the build or runtime message and what the port does instead.

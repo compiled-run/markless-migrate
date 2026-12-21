@@ -61,6 +61,7 @@ export interface ContactRow {
 	readonly position: string;
 	readonly company: string;
 	readonly tasks: string;
+	readonly taskCount: string;
 	readonly tags: { id: number; name: string; style: string }[];
 	readonly lastSeen: string | null;
 	readonly lastActivity: string;
@@ -90,6 +91,7 @@ export async function contactsPage(search: string, meId: number) {
 			position: c.title && c.company_id != null ? `${c.title} at ` : (c.title ?? ''),
 			company: c.company_id != null ? (companyName.get(c.company_id) ?? '') : '',
 			tasks: c.nb_tasks ? ` - ${t('crm.common.task_count', { smart_count: c.nb_tasks })}` : '',
+			taskCount: c.nb_tasks ? t('crm.common.task_count', { smart_count: c.nb_tasks }) : '',
 			tags: [...(c.tags ?? [])].sort((a: number, b: number) => a - b).flatMap((id: number) => {
 				const tag = tagById.get(id);
 				return tag ? [{ id, name: tag.name, style: `${tagStyle(tag.color)} border: 0px;` }] : [];
@@ -122,6 +124,16 @@ export async function contactsPage(search: string, meId: number) {
 		tags: tagButtons,
 		withTasks: isSelected({ 'nb_tasks@gt': 0 }, f),
 		managers: managerButtons,
+		managedByMe: isSelected({ sales_id: meId }, f),
+		// ContactListFilterSummary: the filters set, in the sheet's order, each removing itself
+		activeFilters: [
+			...lastSeenFilters(f).map((b) => ({ ...b, kind: 'text' })),
+			...statusButtons.map((b) => ({ ...b, kind: 'status' })),
+			...tagButtons.map((b) => ({ ...b, kind: 'tag' })),
+			{ key: 'tasks', label: 'With pending tasks', value: { 'nb_tasks@gt': 0 }, active: isSelected({ 'nb_tasks@gt': 0 }, f), kind: 'text' },
+			{ key: 'mine', label: 'Managed by me', value: { sales_id: meId }, active: isSelected({ sales_id: meId }, f), kind: 'text' },
+		].filter((b) => b.active) as (FilterButton & { kind: 'text' | 'status' | 'tag' })[],
+		activeCount: Object.keys(f).filter((k) => k !== 'q').length,
 		sortLabel: `Sort by ${({ first_name: 'first name', last_name: 'last name', last_seen: 'last seen' } as Record<string, string>)[params.sort] ?? params.sort} ${params.order === 'ASC' ? 'ascending' : 'descending'}`,
 		q: String(f.q ?? ''),
 	};

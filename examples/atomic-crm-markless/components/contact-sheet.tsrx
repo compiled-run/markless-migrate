@@ -1,8 +1,11 @@
 // acrm/contacts/ContactCreateSheet.tsx in misc/CreateSheet.tsx: "New Contact" in a drawer over the page, opened by
-// `opencontactsheet` (detail: the typed name, the company to preset, the contacts input to add the new contact to).
-// Saving creates the contact (first and last seen now, no tags), closes the drawer and sends `contactadd` to that
-// input. The fields are prefilled through the form, as the form library does it.
+// `opencontactsheet` (detail: the typed name, the company to preset, and the contacts input to add the new contact
+// to, from the deal form; nothing, from the mobile Create menu and stepper). Saving creates the contact (first and
+// last seen now, no tags) and closes the drawer; then the deal form's input gets `contactadd`, or, without one, the
+// contact's page opens (CreateSheet's redirect "show"). The fields are prefilled through the form, as the form
+// library does it.
 import { state } from '@markless/core';
+import { navigate } from '@markless/router';
 import { ContactInputs } from './contact-inputs.tsrx';
 import { checkContact } from '../lib/contact-form.ts';
 import { SaveIcon, XIcon } from './icons.tsrx';
@@ -10,6 +13,7 @@ import { create, getOne } from '../lib/data.ts';
 import { contactPosition } from '../lib/deals.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../lib/drawer.ts';
 import { notify } from '../lib/notify.ts';
+import { drawContactSheetTitle } from '../lib/sheet-title.ts';
 
 const FORM_ID = 'contact-sheet';
 const GUARD = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
@@ -27,14 +31,14 @@ export function ContactSheet({ sales, meId }: { sales: { value: string; label: s
 	const prefill = async (req: Request) => {
 		const form = document.getElementById(FORM_ID) as HTMLFormElement;
 		form.reset();
-		const [first, ...rest] = req.name.trim().split(/\s+/);
+		const [first, ...rest] = (req.name ?? '').trim().split(/\s+/);
 		(form.elements.namedItem('first_name') as HTMLInputElement).value = first ?? '';
 		(form.elements.namedItem('last_name') as HTMLInputElement).value = rest.join(' ');
 		const company = req.companyId != null ? await getOne('companies', req.companyId).catch(() => null) : null;
 		form.querySelector('[data-company-input]')?.dispatchEvent(new CustomEvent('companyset', { detail: company ? { id: company.id, name: company.name } : null }));
 	};
 	const show = (event: Event) => {
-		const req = (event as CustomEvent<Request>).detail;
+		const req: Request = (event as CustomEvent<Request | null>).detail ?? { name: '', companyId: null, target: '' };
 		target = req.target;
 		open = true;
 		void prefill(req);
@@ -51,6 +55,10 @@ export function ContactSheet({ sales, meId }: { sales: { value: string; label: s
 			const summary = await getOne('contacts_summary', contact.id).catch(() => contact);
 			notify('ra.notification.created', { messageArgs: { smart_count: 1 } });
 			open = false;
+			if (!target) {
+				await navigate(`/contacts/${contact.id}/show`);
+				return;
+			}
 			document.querySelector(`[data-contacts-input="${target}"]`)?.dispatchEvent(
 				new CustomEvent('contactadd', {
 					detail: {
@@ -75,11 +83,7 @@ export function ContactSheet({ sales, meId }: { sales: { value: string; label: s
 			<div data-open="" data-nested="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" class={DRAWER_POPUP} aria-labelledby="contact-sheet-title" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
 				<div data-drawer-content="" data-slot="drawer-content" class="flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain rounded-[inherit] transition-opacity duration-300 ease-[cubic-bezier(0.45,1.005,0,1.005)] select-text group-data-nested-drawer-open/drawer-popup:opacity-0 group-data-nested-drawer-swiping/drawer-popup:opacity-100 group-data-swiping/drawer-popup:select-none">
 					<form id={FORM_ID} class="min-h-0 flex-1 flex flex-col" onSubmit={save}>
-						<div class="box-content h-14 shrink-0 flex items-center pl-4 pr-13 border-b">
-							<h2 id="contact-sheet-title" data-slot="drawer-title" class="font-medium text-foreground min-w-0 flex-1 truncate">
-								<span class="text-xl font-semibold">New Contact</span>
-							</h2>
-						</div>
+						<div class="box-content h-14 shrink-0 flex items-center pl-4 pr-13 border-b" attach={drawContactSheetTitle(open, 'New Contact')}></div>
 						<div class="flex-1 overflow-y-auto flex flex-col gap-3 p-4 pb-4!">
 							<ContactInputs contact={{}} sales={sales} companyName="" meId={meId} formId={FORM_ID} />
 						</div>
@@ -91,7 +95,7 @@ export function ContactSheet({ sales, meId }: { sales: { value: string; label: s
 						</div>
 					</form>
 					<button type="button" tabindex="0" data-slot="drawer-close" class={DRAWER_CLOSE} onClick={() => (open = false)}>
-						<XIcon />
+						<XIcon cls="size-5" />
 						<span class="sr-only">Close</span>
 					</button>
 				</div>

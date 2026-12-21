@@ -1,0 +1,92 @@
+// acrm/tasks/TaskCreateSheet.tsx: "Create task for <contact>" in a drawer, opened by `opentasksheet` (detail: the
+// contact's id and name, from the mobile Create menu on a contact's page): description, due date (now), type.
+// Saving creates the task, marks the contact seen, closes the drawer and shows the contact's tasks
+// (/contacts/:id/show?tab=tasks). Mobile shows no notification.
+import { state } from '@markless/core';
+import { navigate } from '@markless/router';
+import { SaveIcon, XIcon } from '../icons.tsrx';
+import { SelectField } from '../select-field.tsrx';
+import { TASK_TYPES } from '../../lib/config.ts';
+import { create, update } from '../../lib/data.ts';
+import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
+import { field, fromLocalInput, setSelect, toLocalInput } from '../../lib/forms.ts';
+import { drawTaskSheetTitle } from '../../lib/sheet-title.ts';
+import { formLabel, input, textarea } from '../../lib/ui.ts';
+
+const GUARD = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
+const DATE = 'ra-input ra-input-due_date scheme-light dark:scheme-dark relative [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:opacity-100 appearance-none';
+
+export function TaskSheet({ meId }: { meId: number }) @{
+	let open = state(false);
+	let title = state('Create task');
+	let contactId = state(0);
+	let due = state('');
+	let error = state(false);
+	let saving = state(false);
+	const show = (event: Event) => {
+		const detail = (event as CustomEvent<{ contactId?: number; contactName?: string } | null>).detail ?? {};
+		contactId = detail.contactId ?? 0;
+		title = detail.contactName ? `Create task for ${detail.contactName}` : 'Create task';
+		(document.getElementById('task-sheet-form') as HTMLFormElement | null)?.reset();
+		setSelect('task-sheet-type', 'none');
+		due = toLocalInput(new Date());
+		error = false;
+		open = true;
+	};
+	const save = async (event: SubmitEvent) => {
+		event.preventDefault();
+		const form = event.target as HTMLFormElement;
+		const text = field(form, 'text').trim();
+		error = !text;
+		if (!text) return;
+		saving = true;
+		try {
+			const task = await create('tasks', { text: field(form, 'text'), due_date: fromLocalInput(field(form, 'due_date')), type: field(form, 'type') || 'none', contact_id: contactId || null, sales_id: meId });
+			if (task.contact_id) await update('contacts', task.contact_id, { last_seen: new Date().toISOString() });
+			open = false;
+			if (contactId) await navigate(`/contacts/${contactId}/show?tab=tasks`);
+		} finally {
+			saving = false;
+		}
+	};
+
+	<div data-base-ui-portal="" data-slot="drawer-portal" data-task-sheet="" hidden={!open} onOpentasksheet={show}>
+		<div role="presentation" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
+		<div data-open="" data-nested="" role="presentation" data-slot="drawer-viewport" data-modal="true" class="pointer-events-none fixed inset-0 z-50 select-none data-[modal=true]:pointer-events-auto">
+			<span data-type="inside" aria-hidden="true" tabindex="0" style={GUARD}></span>
+			<div data-open="" data-nested="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" class={DRAWER_POPUP} aria-labelledby="task-sheet-title" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
+				<div data-drawer-content="" data-slot="drawer-content" class="flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain rounded-[inherit] transition-opacity duration-300 ease-[cubic-bezier(0.45,1.005,0,1.005)] select-text group-data-nested-drawer-open/drawer-popup:opacity-0 group-data-nested-drawer-swiping/drawer-popup:opacity-100 group-data-swiping/drawer-popup:select-none">
+					<form id="task-sheet-form" class="min-h-0 flex-1 flex flex-col" onSubmit={save}>
+						<div class="box-content h-14 shrink-0 flex items-center pl-4 pr-13 border-b" attach={drawTaskSheetTitle(open, title)}></div>
+						<div class="flex-1 overflow-y-auto flex flex-col gap-3 p-4 pb-4!">
+							<div class="flex flex-col gap-4">
+								<div data-slot="form-item" class="grid gap-2 m-0" role="group">
+									<label data-slot="form-label" class={formLabel()} data-error={error ? 'true' : 'false'} for="task-sheet-text"><span>Description<span aria-hidden="true">{' *'}</span></span></label>
+									<textarea id="task-sheet-text" data-slot="form-control" class={textarea()} data-autofocus="true" name="text" aria-invalid={error ? 'true' : 'false'}></textarea>
+									<p class="text-sm text-destructive" hidden={!error}>Required</p>
+								</div>
+								<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+									<div data-slot="form-item" class="grid gap-2" role="group">
+										<label data-slot="form-label" class={formLabel()} data-error="false" for="task-sheet-due"><span>Due date<span aria-hidden="true">{' *'}</span></span></label>
+										<input id="task-sheet-due" data-slot="form-control" aria-invalid="false" class={input(DATE)} type="datetime-local" value={due} name="due_date" />
+									</div>
+									<SelectField id="task-sheet-type" name="type" text="Type" required={true} options={TASK_TYPES} initial="none" cls="grid gap-2 w-full min-w-20" clearable={true} />
+								</div>
+							</div>
+						</div>
+						<div class="mt-auto border-t flex flex-row w-full gap-4 p-4">
+							<button type="submit" tabindex="0" data-slot="button" class={DRAWER_SAVE} disabled={saving}>
+								<SaveIcon cls="h-4 w-4" />
+								Save
+							</button>
+						</div>
+					</form>
+					<button type="button" tabindex="0" data-slot="drawer-close" class={DRAWER_CLOSE} onClick={() => (open = false)}>
+						<XIcon cls="size-5" />
+						<span class="sr-only">Close</span>
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
+}

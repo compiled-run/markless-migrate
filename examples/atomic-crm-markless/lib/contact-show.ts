@@ -36,6 +36,7 @@ export async function contactPage(id: number, meId: number) {
 		companyLogo: company ? ((company.logo?.src as string | undefined) ?? null) : null,
 		companyInitial: company ? String(company.name ?? '').charAt(0) : '',
 		statusValue: contact.status ?? '',
+		statusLabel: status?.label ?? '',
 		company: company ? { id: company.id as number, name: company.name as string, logo: (company.logo?.src as string | undefined) ?? null, initial: String(company.name ?? '').charAt(0) } : null,
 		status: status ? { value: status.value, label: status.label, color: hexToRgb(status.color) } : null,
 		emails: ((contact.email_jsonb ?? []) as { email: string; type: string }[]).map((e, key) => ({ key, ...e })),
@@ -65,5 +66,18 @@ export async function contactPage(id: number, meId: number) {
 			};
 		}),
 		notesTotal: notes.total,
+		taskCount: `${contact.nb_tasks ?? 0} ${(contact.nb_tasks ?? 0) === 1 ? 'task' : 'tasks'}`,
+		mobileNotes: notes.data.map((n) => {
+			const s = NOTE_STATUSES.find((x) => x.value === n.status);
+			return {
+				id: n.id as number,
+				who: n.sales_id === meId ? 'Me' : (saleName.get(n.sales_id) ?? ''),
+				hasStatus: Boolean(s),
+				statusLabel: s?.label ?? '',
+				statusColor: s ? `background-color: ${hexToRgb(s.color)};` : '',
+				date: formatRelativeDate(n.date),
+				text: String(n.text ?? '').replace(/\s+/g, ' ').trim(),
+			};
+		}),
 	};
 }
