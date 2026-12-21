@@ -199,6 +199,20 @@ Names from the Markless goal note `notes/T002-server-split.md`, used only here:
 8. Disable a sale as admin; that user's open session is refused on its next request; it is gone from account manager pickers.
 9. The same steps on Postgres and SQLite give the same lists in the same order (nulls last, case-insensitive search).
 
+### Scenario results (2026-12-21, `deploy/atomic-crm/tools/scenarios.mjs`, on the seed after `local.sh reset`)
+
+| # | Port on SQLite | Port on Postgres | Original | Seen |
+| --- | --- | --- | --- | --- |
+| 1 | pass | pass | pass | "Yundt, Wiegand and Hirthe Renamed" on 1 contact row and 3 deal cards |
+| 2 | pass | pass | pass | deal 5 dragged to Won lands first; the board's order is the same after a reload |
+| 3 | pass | pass | pass | the first upcoming task checked on the dashboard is checked on contact 369 |
+| 4 | pass | pass | pass | back to `/contacts?filter={"status":"cold"}&order=ASC&page=1&perPage=25&sort=last_name` (the filter "cold" has under 3 pages, so the page step did not run) |
+| 5 | pass | pass | **fail** | the port writes an edit at Save; the original's edit is undoable, written when its toast goes, so the page opened right after still shows the old title. A behaviour difference to close: the port should make edits undoable as ra-core does |
+| 6 | pass | pass | pass | Undo after switching sections keeps the contact |
+| 7 | not run | not run | not run | the merge dialog waits on Markless M22 |
+| 8 | pass | pass | **fail** | the port refuses a disabled sale's session on the next request (a server rule written for it); the original keeps it until the token expires. To list for acceptance or align |
+| 9 | same list | same list | same list | 16 names, the same order on all three |
+
 ## Plan command
 
 Not run in this preparation: `plan` needs the original running (`src/plan/command.ts:17`) and a browser. Run it later
