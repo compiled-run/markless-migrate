@@ -313,6 +313,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 6 | 15:00-15:19 | `/verify` (19 min, both roles): red | - | Space did not choose a user menu item; the hidden `type` and `target` fields were not marked invalid (the build had warned: `MARKLESS_TEMPLATE_EXPRESSION_STATIC`; no such warning is left); the code field kept refused characters. All fixed in feb1e821. Ran before the checker's React Router fix, so its request addresses still show. |
 | 7 | 15:19-15:42 | `/forgot-password` (10 min), `/reset-password` (7), `/onboarding` (6), signed out: red | - | The checker's React Router fix removed every `.data` address difference. Found while reading them: the port never showed the original's progress bar on slow navigations and submits; it does now (`lib/progress.ts`), by hand the same steps at the same times as the original for links, search, sign-in, and none for `/forgot-password` (a fetcher there). Its 0.3 s fade-out is missing when the whole page changes. Left: checker problem 4 (script rewrites), controls the checker loses on the original, proposed differences 2, 4, 5, 6. |
 | 8 | 15:42-16:05 | `/` (23 min, both roles): red | - | The "User menu is not on the page" findings of iteration 4 are gone, now that sign-out happens in place. New: a link to the page already shown did not go back to the top (fixed), and by hand: opening a note sent the window to the top where the original keeps it (fixed, `<Link scroll={false}>`). Left: the `/api/load` reads (the checker's fix 38874f3a came after this run started), a lost control on the original, one logo measured mid-animation (81 px against 80; both 80 once settled), proposed differences 4 and 7. |
+| 9 | 16:05-16:34 | `/users` (29 min, both roles): red | - | Pressing Search moved the focus to the box (Markless's router focuses the page's autofocus field; the port gives the focus back), the theme button kept its own idea of the theme after a save, and its form kept a `redirectTo` field the original drops once scripts run. All fixed in fde63572. Left: "first change 1 ms" on typing (checker problem 4, React writing the same values again), a lost control (checker problem 7), proposed difference 6. |
 
 ## Accepted differences
 
@@ -442,9 +443,14 @@ by their Close button.
    before it. Its cost: an app's own GET address ending in `.data` would no longer be compared.
    A second commit (38874f3a) reads "the original fetched its page again after a save, the port read the page's data" as
    the same reload; other writes, and reads with no reload on the original, are still compared.
+7. **Controls "not found again on the old page"**: to learn what a button does, the scan of the original presses it, then
+   listed the controls to probe from the same browser session. A press that saves something (the theme cookie; the
+   GitHub button's sign-up session on `/onboarding`) left controls there that a fresh visitor never sees. Fix on its own
+   branch: `fix-check-lost-control-cookie` (117db146), test in `test/probes.test.ts` fails before it. It changes how
+   the original's recorded probes are made, so their version is bumped in `datasets.lock`.
 
 Route iterations from number 6 on run a local checkout of the checker (`CHECK_TOOL`): this branch plus problems 4 and
-5, and 6 from the route after `/verify` on. None of these fixes is merged, so a `check` from this branch still shows them.
+5, 6 from the route after `/verify` on, and 7 from the route after `/users?search=kody` on. None of these fixes is merged, so a `check` from this branch still shows them.
 
 ### Route reader: routes built by `autoRoutes()` (fixed 2026-12-21)
 
