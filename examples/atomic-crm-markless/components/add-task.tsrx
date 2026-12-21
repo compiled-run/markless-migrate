@@ -7,7 +7,7 @@ import { ContactPicker } from './contact-picker.tsrx';
 import { SelectField } from './select-field.tsrx';
 import { create, update } from '../lib/data.ts';
 import { field, fromLocalInput, setSelect, toLocalInput } from '../lib/forms.ts';
-import { notify } from '../lib/notify.ts';
+import { notify, notifyInvalid } from '../lib/notify.ts';
 import { refresh } from '../lib/refresh.ts';
 import type { Labeled } from '../lib/config.ts';
 import { button, formLabel, textarea, input } from '../lib/ui.ts';
@@ -49,7 +49,10 @@ export function AddTask({ meId, taskTypes, pickContact }: { meId: number; taskTy
 		if (!contact) document.querySelector('[data-contact-picker="add-task-contact"]')?.dispatchEvent(new CustomEvent('pickererror'));
 		const dueDate = fromLocalInput(field(form, 'due_date'));
 		dueError = !dueDate;
-		if (!text || !contact || !dueDate) return;
+		if (!text || !contact || !dueDate) {
+			notifyInvalid();
+			return;
+		}
 		saving = true;
 		try {
 			const task = await create('tasks', { text, due_date: dueDate, type: field(form, 'type') || 'none', contact_id: contact, sales_id: meId });

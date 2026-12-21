@@ -2,6 +2,7 @@
 // Cancel and Save. `contactsave` gets the record to write.
 import { ContactInputs } from './contact-inputs.tsrx';
 import { CircleXIcon, SaveIcon } from './icons.tsrx';
+import { notifyInvalid } from '../lib/notify.ts';
 import { checkContact } from '../lib/contact-form.ts';
 import type { Row } from '../lib/data.ts';
 import { pictureFromForm } from '../lib/picture.ts';
@@ -14,7 +15,10 @@ export function ContactForm({ contact, sales, companyName, meId, formId }: { con
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const record = checkContact(form, formId);
-		if (!record) return;
+		if (!record) {
+			notifyInvalid();
+			return;
+		}
 		const avatar = await pictureFromForm(form, 'avatar');
 		form.dispatchEvent(new CustomEvent('contactsave', { bubbles: true, detail: avatar === undefined ? record : { ...record, avatar } }));
 	};

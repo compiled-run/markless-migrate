@@ -14,7 +14,7 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 	@try {
 		<div class="space-y-4">
 			@for (const line of page.lines; key line.key) {
-				<div class="space-y-4">
+				<div class="space-y-4" style={line.last ? undefined : 'margin-bottom: 0px;'}>
 					@switch (line.kind) {
 						@case 'contactNote': {
 							<div class="p-0">
@@ -142,7 +142,7 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 						}
 					}
 					@if (!line.last) {
-						<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
+						<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()} style="margin-bottom: 16px;"></div>
 					}
 				</div>
 			}

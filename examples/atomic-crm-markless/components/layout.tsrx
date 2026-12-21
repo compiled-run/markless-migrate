@@ -80,7 +80,7 @@ export function Layout({ path, me, children }: { path: string; me: Identity; chi
 		</nav>
 		<main class="max-w-screen-xl mx-auto p-4" id="main-content">{children}</main>
 		<Toaster />
-		<div data-base-ui-portal="" hidden={!themeOpen}>
+		<div data-base-ui-portal="" data-modal="false" hidden={!themeOpen}>
 				<div role="presentation" data-base-ui-inert="" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (themeOpen = false)}></div>
 				<div data-open="" data-side="bottom" data-align="end" role="presentation" class="isolate z-50 outline-none" id="pos-theme">
 					<span data-type="inside" aria-hidden="true" tabindex="0" data-base-ui-focus-guard="" style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;"></span>

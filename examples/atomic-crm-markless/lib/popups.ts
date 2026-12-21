@@ -77,7 +77,7 @@ let hidden: Element[] = [];
 
 /** Locks the page's scroll and hides what is behind the last open dialog, as the popups shown now ask for. */
 function settlePage(): void {
-	document.body.style.overflow = [...document.querySelectorAll(LOCKS)].some(isOpen) ? 'hidden' : '';
+	document.body.style.overflow = [...document.querySelectorAll(LOCKS)].some((el) => isOpen(el) && !el.closest('[data-modal="false"]')) ? 'hidden' : '';
 	const dialog = [...document.querySelectorAll(MODAL)].filter(isOpen).at(-1);
 	const behind: Element[] = [];
 	const portal = dialog?.closest(PORTAL);

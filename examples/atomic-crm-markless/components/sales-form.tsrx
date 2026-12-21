@@ -2,6 +2,7 @@
 // one's own user). Submitting dispatches `salessave` with the values.
 import { state } from '@markless/core';
 import { CircleXIcon, SaveIcon } from './icons.tsrx';
+import { notifyInvalid } from '../lib/notify.ts';
 import { field } from '../lib/forms.ts';
 import type { Row } from '../lib/data.ts';
 import { button, card, cardContent, cardHeader, cardTitle, formLabel, input, switchRoot, switchThumb } from '../lib/ui.ts';
@@ -21,6 +22,7 @@ export function SalesForm({ title, sale, self }: { title: string; sale: Row; sel
 		if (values.email && !EMAIL.test(values.email)) missing.push('email');
 		errors = missing;
 		if (!missing.length) form.dispatchEvent(new CustomEvent('salessave', { bubbles: true, detail: { ...values, administrator: admin, disabled } }));
+		else notifyInvalid();
 	};
 
 	<div class="max-w-lg w-full mx-auto mt-8">

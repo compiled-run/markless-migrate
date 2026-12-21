@@ -5,6 +5,7 @@
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { SaveIcon, XIcon } from '../icons.tsrx';
+import { notifyInvalid } from '../../lib/notify.ts';
 import { create, getOne, update } from '../../lib/data.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
 import { field } from '../../lib/forms.ts';
@@ -24,7 +25,10 @@ function NoteSheetDrawer({ meId, contactId, title }: { meId: number; contactId: 
 		const form = event.target as HTMLFormElement;
 		const text = field(form, 'text').trim();
 		error = !text;
-		if (!text || !contactId) return;
+		if (!text || !contactId) {
+			notifyInvalid();
+			return;
+		}
 		saving = true;
 		try {
 			const contact = await getOne('contacts', contactId);

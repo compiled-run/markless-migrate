@@ -6,6 +6,7 @@ import { navigate } from '@markless/router';
 import { ContactSheet } from '../contact-sheet.tsrx';
 import { CircleXIcon, SaveIcon, XIcon } from '../icons.tsrx';
 import { DealInputs } from './deal-inputs.tsrx';
+import { notifyInvalid } from '../../lib/notify.ts';
 import { create, getList, update } from '../../lib/data.ts';
 import { dealFromForm, dealMissing } from '../../lib/deal-form.ts';
 import type { Labeled } from '../../lib/config.ts';
@@ -22,7 +23,10 @@ export function DealCreate({ meId, sales, stages, categories }: { meId: number; 
 		const form = event.target as HTMLFormElement;
 		const missing = dealMissing(form);
 		document.querySelector('[data-deal-inputs]')?.dispatchEvent(new CustomEvent('dealcheck', { detail: missing }));
-		if (missing.length) return;
+		if (missing.length) {
+			notifyInvalid();
+			return;
+		}
 		saving = true;
 		try {
 			const deal = await create('deals', { ...dealFromForm(form), sales_id: meId, index: 0 });

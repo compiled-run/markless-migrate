@@ -191,7 +191,7 @@ await scenario(7, 'Merge two contacts; their notes, tasks and deals all show und
 		await page.goto(at('/contacts/17'));
 	await settle(page);
 	await page.getByRole('button', { name: 'Merge with another contact' }).click();
-	const dialog = page.getByRole('dialog');
+	const dialog = page.getByRole('dialog', { name: 'Merge Contact' });
 	await dialog.getByRole('combobox').click();
 	await page.getByPlaceholder('Search...').fill('Nettie');
 	await page.waitForTimeout(1200);

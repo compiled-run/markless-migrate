@@ -41,6 +41,13 @@ export const menuKeys = (_el: HTMLElement) => {
 			}
 			return;
 		}
+		const box = target.closest<HTMLElement>('[role="checkbox"], [role="switch"]');
+		if (box && !box.matches('input, button') && (event.key === ' ' || event.key === 'Enter')) {
+			// Base UI's: the space bar toggles, Enter does nothing (a form is not submitted from it).
+			event.preventDefault();
+			if (event.key === ' ') box.click();
+			return;
+		}
 		const popup = target.closest<HTMLElement>(POPUP);
 		if (!popup) return;
 		const items = itemsOf(popup);

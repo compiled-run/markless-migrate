@@ -10,7 +10,7 @@ import type { Labeled } from '../../lib/config.ts';
 import { remove, update, type Row } from '../../lib/data.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
 import { field, fromLocalInput, toLocalInput } from '../../lib/forms.ts';
-import { notify } from '../../lib/notify.ts';
+import { notify, notifyInvalid } from '../../lib/notify.ts';
 import { placePopup } from '../../lib/popups.ts';
 import { refresh } from '../../lib/refresh.ts';
 import { button, formLabel, input, menu, textarea } from '../../lib/ui.ts';
@@ -31,7 +31,10 @@ export function TaskEditDrawer({ task, taskTypes }: { task: Row; taskTypes: Labe
 		const due = fromLocalInput(field(form, 'due_date'));
 		textError = !text.trim();
 		dueError = !due;
-		if (!text.trim() || !due) return;
+		if (!text.trim() || !due) {
+			notifyInvalid();
+			return;
+		}
 		saving = true;
 		try {
 			await update('tasks', task.id, { text, due_date: toLocalInput(task.due_date) === field(form, 'due_date') ? task.due_date : due, type: field(form, 'type') || 'none' });
@@ -96,7 +99,10 @@ export function NoteEditDrawer({ noteId, contactId, text, title }: { noteId: num
 		const form = event.target as HTMLFormElement;
 		const value = field(form, 'text');
 		error = !value.trim();
-		if (!value.trim()) return;
+		if (!value.trim()) {
+			notifyInvalid();
+			return;
+		}
 		saving = true;
 		try {
 			await update('contact_notes', noteId, { text: value });

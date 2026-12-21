@@ -4,6 +4,7 @@ import { state } from '@markless/core';
 import { Avatar } from './avatar.tsrx';
 import { CircleXIcon, SaveIcon } from './icons.tsrx';
 import { SelectField } from './select-field.tsrx';
+import { notifyInvalid } from '../lib/notify.ts';
 import type { Labeled } from '../lib/config.ts';
 import { update } from '../lib/data.ts';
 import { field, fromLocalInput, toLocalInput } from '../lib/forms.ts';
@@ -43,7 +44,10 @@ function NoteEditForm({ note, resource }: { note: NoteView; resource: string }) 
 		const form = event.target as HTMLFormElement;
 		const text = field(form, 'text');
 		error = !text.trim();
-		if (!text.trim()) return;
+		if (!text.trim()) {
+			notifyInvalid();
+			return;
+		}
 		const at = field(form, 'date');
 		saving = true;
 		try {

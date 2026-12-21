@@ -8,7 +8,7 @@ import { DealInputs } from './deal-inputs.tsrx';
 import { remove, update } from '../../lib/data.ts';
 import { dealFromForm, dealMissing } from '../../lib/deal-form.ts';
 import { dealEditView } from '../../lib/deals.ts';
-import { notify } from '../../lib/notify.ts';
+import { notify, notifyInvalid } from '../../lib/notify.ts';
 import { button, dialog } from '../../lib/ui.ts';
 
 const CONTENT = 'lg:max-w-4xl overflow-y-auto max-h-9/10 top-1/20 translate-y-0';
@@ -24,7 +24,10 @@ export function DealEdit({ dealId }: { dealId: string }) @{
 		const form = event.target as HTMLFormElement;
 		const missing = dealMissing(form);
 		document.querySelector('[data-deal-inputs]')?.dispatchEvent(new CustomEvent('dealcheck', { detail: missing }));
-		if (missing.length) return;
+		if (missing.length) {
+			notifyInvalid();
+			return;
+		}
 		saving = true;
 		try {
 			await update('deals', page.view.id, dealFromForm(form));

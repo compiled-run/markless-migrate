@@ -12,7 +12,7 @@ import { SaveIcon, XIcon } from './icons.tsrx';
 import { create, getOne, type Row } from '../lib/data.ts';
 import { contactPosition } from '../lib/deals.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../lib/drawer.ts';
-import { notify } from '../lib/notify.ts';
+import { notify, notifyInvalid } from '../lib/notify.ts';
 import { pictureFromForm } from '../lib/picture.ts';
 
 const FORM_ID = 'contact-sheet';
@@ -32,7 +32,10 @@ function ContactSheetDrawer({ sales, meId, initial, companyName, target }: { sal
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const record = checkContact(form, FORM_ID);
-		if (!record) return;
+		if (!record) {
+			notifyInvalid();
+			return;
+		}
 		saving = true;
 		try {
 			const now = new Date().toISOString();

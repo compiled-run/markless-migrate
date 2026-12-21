@@ -9,7 +9,7 @@ import type { Labeled } from '../lib/config.ts';
 import { update, type Row } from '../lib/data.ts';
 import { field, fromLocalInput, toLocalInput } from '../lib/forms.ts';
 import { t } from '../lib/i18n.ts';
-import { notify } from '../lib/notify.ts';
+import { notify, notifyInvalid } from '../lib/notify.ts';
 import { refresh } from '../lib/refresh.ts';
 import { undoEdit } from '../lib/undo-edit.ts';
 import { button, dialog, formLabel, input, textarea } from '../lib/ui.ts';
@@ -31,7 +31,10 @@ function TaskEditorDialog({ task, taskTypes }: { task: Row; taskTypes: Labeled[]
 		const due = fromLocalInput(field(form, 'due_date'));
 		textError = !text.trim();
 		dueError = !due;
-		if (!text.trim() || !due) return;
+		if (!text.trim() || !due) {
+			notifyInvalid();
+			return;
+		}
 		// The field holds minutes: a date not touched keeps its seconds.
 		const data = { text, due_date: toLocalInput(before.due_date) === field(form, 'due_date') ? before.due_date : due, type: field(form, 'type') || 'none' };
 		saving = true;

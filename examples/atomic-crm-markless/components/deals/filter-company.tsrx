@@ -2,11 +2,11 @@
 // placeholder "Company"): a combobox opening the companies as typed; picking one sends `filterset`
 // {key: 'company_id', value} from the field.
 import { state } from '@markless/core';
-import { ChevronsUpDownIcon } from '../icons.tsrx';
+import { ChevronsUpDownIcon, SearchIcon } from '../icons.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { drawCompanies, type Option } from '../../lib/company-render.ts';
 import { getList } from '../../lib/data.ts';
-import { button, command, input } from '../../lib/ui.ts';
+import { button, command } from '../../lib/ui.ts';
 
 const TRIGGER = 'w-full justify-between h-auto py-1.75 font-normal';
 
@@ -45,12 +45,17 @@ export function FilterCompany({ selectedName }: { selectedName: string }) @{
 		<div data-base-ui-portal="" hidden={!open}>
 			<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (open = false)}></div>
 			<div role="presentation" class="isolate z-50 outline-none" id="deals-filter-company-pos">
-				<div role="dialog" data-slot="popover-content" class="z-50 flex w-(--anchor-width) origin-(--transform-origin) flex-col gap-4 rounded-md bg-popover p-0 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden">
+				<div role="dialog" data-open="" data-side="bottom" data-slot="popover-content" class="z-50 flex w-(--anchor-width) origin-(--transform-origin) flex-col gap-4 rounded-md bg-popover p-0 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
 					<div data-slot="command" class={command.root}>
 						<div data-slot="command-input-wrapper" class="p-1 pb-0">
-							<input data-slot="command-input" class={input('h-8')} placeholder={open ? 'Search' : undefined} value={query} onInput={(event: InputEvent) => void search((event.target as HTMLInputElement).value)} />
+							<div data-slot="input-group" role="group" class={command.field}>
+								<input data-slot="command-input" autocomplete="off" class={command.input} cmdk-input="" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" placeholder={open ? 'Search' : undefined} value={query} onInput={(event: InputEvent) => void search((event.target as HTMLInputElement).value)} />
+								<div role="group" data-slot="input-group-addon" data-align="inline-start" class={command.addon}>
+									<SearchIcon cls="size-4 shrink-0 opacity-50" />
+								</div>
+							</div>
 						</div>
-						<div data-slot="command-list" role="listbox" class={command.list} attach={drawCompanies(options, '')} onClick={pick}></div>
+						<div data-slot="command-list" role="listbox" tabindex="-1" aria-label="Suggestions" cmdk-list="" class={command.list} attach={drawCompanies(options, '')} onClick={pick}></div>
 					</div>
 				</div>
 			</div>

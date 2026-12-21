@@ -7,7 +7,7 @@ import { CircleXIcon, SaveIcon } from '../../components/icons.tsrx';
 import { Layout } from '../../components/layout.tsrx';
 import { companyErrors, companyFromForm } from '../../lib/company-form.ts';
 import { create, identity } from '../../lib/data.ts';
-import { notify } from '../../lib/notify.ts';
+import { notify, notifyInvalid } from '../../lib/notify.ts';
 import { pictureFromForm } from '../../lib/picture.ts';
 import { activeSales } from '../../lib/sales.ts';
 import { configuration } from '../../lib/configuration.ts';
@@ -27,7 +27,10 @@ export default function CompanyCreate({ url }: PageProps) @{
 		const form = event.target as HTMLFormElement;
 		const errors = companyErrors(form);
 		document.querySelector(`[data-company-inputs="${FORM_ID}"]`)?.dispatchEvent(new CustomEvent('companycheck', { detail: errors }));
-		if (Object.keys(errors).length) return;
+		if (Object.keys(errors).length) {
+			notifyInvalid();
+			return;
+		}
 		const logo = await pictureFromForm(form, 'logo');
 		const company = await create('companies', { ...companyFromForm(form), ...(logo === undefined ? {} : { logo }) });
 		notify('ra.notification.created', { messageArgs: { smart_count: 1 } });

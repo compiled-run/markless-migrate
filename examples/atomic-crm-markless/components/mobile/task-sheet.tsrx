@@ -6,6 +6,7 @@ import { computed, state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { SaveIcon, XIcon } from '../icons.tsrx';
 import { SelectField } from '../select-field.tsrx';
+import { notifyInvalid } from '../../lib/notify.ts';
 import { configuration } from '../../lib/configuration.ts';
 import { create, update } from '../../lib/data.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
@@ -29,7 +30,10 @@ function TaskSheetDrawer({ meId, contactId, title, due }: { meId: number; contac
 		error = !text;
 		const dueDate = fromLocalInput(field(form, 'due_date'));
 		dueError = !dueDate;
-		if (!text || !dueDate) return;
+		if (!text || !dueDate) {
+			notifyInvalid();
+			return;
+		}
 		saving = true;
 		try {
 			const task = await create('tasks', { text: field(form, 'text'), due_date: dueDate, type: field(form, 'type') || 'none', contact_id: contactId || null, sales_id: meId });

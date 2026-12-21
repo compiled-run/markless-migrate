@@ -87,12 +87,12 @@ function nice(d0: number, d1: number, count = 10): [number, number] {
 
 /** The chart's SVG for a container `width` px wide (nivo's ResponsiveBar measures it). */
 export function dealsChartSvg(months: readonly ChartMonth[], width: number, labels: { won: string; lost: string }): string {
-	// nivo's bars are indexed by the month's name alone: the same month of two years shares one band.
-	const names = [...new Set(months.map((m) => m.date))];
+	// nivo indexes by the month's name alone: of two months with one name it draws the first.
+	const shown = months.filter((m, i) => months.findIndex((o) => o.date === m.date) === i);
 	const height = 400;
 	const innerWidth = width - MARGIN.left - MARGIN.right;
 	const innerHeight = height - MARGIN.top - MARGIN.bottom;
-	const n = names.length;
+	const n = shown.length;
 	// d3 scaleBand().range([0, innerWidth]).round(true).padding(0.3)
 	const paddingInner = 0.3;
 	const paddingOuter = 0.3;
@@ -120,7 +120,7 @@ export function dealsChartSvg(months: readonly ChartMonth[], width: number, labe
 	const monthTicks = (dy: number, baseline: string) => {
 		for (let i = 0; i < n; i++) {
 			const cx = x(i) + bandwidth / 2;
-			parts.push(`<g transform="translate(${cx},0)" style="opacity: 1;"><line x1="0" x2="0" y1="0" y2="0" style="${TICK_LINE}"></line><text dominant-baseline="${baseline}" text-anchor="middle" transform="translate(0,${dy}) rotate(0)" style="${TEXT}">${names[i]}</text></g>`);
+			parts.push(`<g transform="translate(${cx},0)" style="opacity: 1;"><line x1="0" x2="0" y1="0" y2="0" style="${TICK_LINE}"></line><text dominant-baseline="${baseline}" text-anchor="middle" transform="translate(0,${dy}) rotate(0)" style="${TEXT}">${shown[i]!.date}</text></g>`);
 		}
 		parts.push(`<line x1="0" x2="${innerWidth}" y1="0" y2="0" style="stroke: transparent; stroke-width: 1;"></line>`);
 	};
@@ -140,10 +140,10 @@ export function dealsChartSvg(months: readonly ChartMonth[], width: number, labe
 	parts.push('</g>');
 	// Bars, stacked: won from 0 up, pending on top of won, lost from 0 down.
 	const bar = (key: keyof typeof COLORS, i: number, top: number, bottom: number) =>
-		`<g transform="translate(${x(names.indexOf(months[i]!.date))}, ${top})"><rect width="${bandwidth}" height="${bottom - top}" rx="0" ry="0" fill="${COLORS[key]}" stroke-width="0" stroke="${COLORS[key]}" focusable="false" data-testid="bar.item.${key}.${i}"></rect></g>`;
-	months.forEach((m, i) => parts.push(bar('won', i, y(m.won), y(0))));
-	months.forEach((m, i) => parts.push(bar('pending', i, y(m.won + m.pending), y(m.won))));
-	months.forEach((m, i) => parts.push(bar('lost', i, y(0), y(m.lost))));
+		`<g transform="translate(${x(i)}, ${top})"><rect width="${bandwidth}" height="${bottom - top}" rx="0" ry="0" fill="${COLORS[key]}" stroke-width="0" stroke="${COLORS[key]}" focusable="false" data-testid="bar.item.${key}.${i}"></rect></g>`;
+	shown.forEach((m, i) => parts.push(bar('won', i, y(m.won), y(0))));
+	shown.forEach((m, i) => parts.push(m.pending ? bar('pending', i, y(m.won + m.pending), y(m.won)) : bar('pending', i, y(0), y(0))));
+	shown.forEach((m, i) => parts.push(bar('lost', i, y(0), y(m.lost))));
 	// Markers at 0.
 	const zero = y(0);
 	parts.push(`<g transform="translate(0, ${zero})"><line x1="0" x2="${innerWidth}" y1="0" y2="0" stroke="#000000" stroke-width="1" style="stroke-opacity: 0;"></line><text transform="translate(14, -14) rotate(-90)" text-anchor="start" dominant-baseline="central" style="fill: rgb(46, 188, 166);">${labels.won}</text></g>`);
@@ -190,7 +190,7 @@ function chartTooltip(el: HTMLElement, chart: () => DealsChartData): () => void 
 		const box = el.querySelector<HTMLElement>('svg')?.parentElement;
 		if (!found || !box) return hide();
 		const { months, currency } = chart();
-		const month = months[Number(found[2])]!;
+		const month = months.filter((m, i) => months.findIndex((o) => o.date === m.date) === i)[Number(found[2])]!;
 		const value = month[found[1] as 'won' | 'pending' | 'lost'];
 		if (!tip?.isConnected) {
 			tip = document.createElement('div');
