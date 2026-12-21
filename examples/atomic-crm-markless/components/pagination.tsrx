@@ -1,0 +1,87 @@
+// admin/list-pagination.tsx: rows per page, the range shown, and the page links. It tells the list what was asked
+// with `pagechange` and `perpagechange` events on itself (the list navigates to the new address).
+import { state } from '@markless/core';
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from './icons.tsrx';
+import { placePopup } from '../lib/behaviors.ts';
+import { button } from '../lib/ui.ts';
+
+export interface PageInfo {
+	readonly range: string;
+	readonly pages: { key: string; kind: 'page' | 'ellipsis'; n: number; active: boolean }[];
+	readonly hasPrev: boolean;
+	readonly hasNext: boolean;
+	readonly page: number;
+	readonly perPage: number;
+}
+
+const TRIGGER = "flex items-center justify-between gap-1.5 rounded-md border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 h-8 w-fit";
+const tell = (event: Event, name: string, value: number) => (event.target as HTMLElement).closest('[data-pagination]')?.dispatchEvent(new CustomEvent(name, { bubbles: true, detail: value }));
+
+export function Pagination({ info }: { info: PageInfo }) @{
+	let open = state(false);
+
+	<div class="flex items-center justify-end space-x-2 gap-4 undefined" data-pagination="">
+		<div class="hidden md:flex items-center space-x-2">
+			<p class="text-sm font-medium">Rows per page:</p>
+			<button type="button" tabindex="0" id="per-page" role="combobox" aria-expanded={open ? 'true' : 'false'} aria-haspopup="listbox" data-slot="select-trigger" data-size="default" class={TRIGGER} onClick={() => {
+				open = !open;
+				if (open) placePopup('per-page', 'per-page-pos', 'top', 'start');
+			}}>
+				<span data-slot="select-value" class="flex flex-1 text-left">{String(info.perPage)}</span>
+				<span aria-hidden="true" class="pointer-events-none flex text-muted-foreground"><ChevronDownIcon cls="size-4" /></span>
+			</button>
+		</div>
+		<div class="text-sm text-muted-foreground">{info.range}</div>
+		<nav role="navigation" aria-label="pagination" data-slot="pagination" class="flex justify-center -w-full -mx-auto">
+			<ul data-slot="pagination-content" class="flex items-center gap-1">
+				<li data-slot="pagination-item">
+					<span hidden={info.hasPrev} class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium size-9">
+						<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-left text-muted-foreground" aria-label="Go to previous page"><path d="m15 18-6-6 6-6" /></svg>
+					</span>
+					<a hidden={!info.hasPrev} data-slot="pagination-link" aria-label="Go to previous page" href="#" class={button('ghost', 'icon')} onClick={(event: MouseEvent) => {
+						event.preventDefault();
+						tell(event, 'pagechange', info.page - 1);
+					}}><ChevronLeftIcon /></a>
+				</li>
+				@for (const p of info.pages; key p.key) {
+					<li data-slot="pagination-item">
+						<a hidden={p.kind !== 'page'} aria-current={p.active ? 'page' : undefined} data-slot="pagination-link" data-active={p.active ? 'true' : 'false'} class={button(p.active ? 'outline' : 'ghost', 'icon')} href="#" onClick={(event: MouseEvent) => {
+							event.preventDefault();
+							tell(event, 'pagechange', p.n);
+						}}>{p.kind === 'page' ? String(p.n) : ''}</a>
+						<span hidden={p.kind !== 'ellipsis'} aria-hidden="true" data-slot="pagination-ellipsis" class="flex size-9 items-center justify-center [&_svg:not([class*='size-'])]:size-4">
+							<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-ellipsis" aria-hidden="true"><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /><circle cx="5" cy="12" r="1" /></svg>
+							<span class="sr-only">More pages</span>
+						</span>
+					</li>
+				}
+				<li data-slot="pagination-item">
+					<a hidden={!info.hasNext} data-slot="pagination-link" aria-label="Go to next page" href="#" class={button('ghost', 'default', 'gap-1 px-2.5 sm:pr-2.5')} onClick={(event: MouseEvent) => {
+						event.preventDefault();
+						tell(event, 'pagechange', info.page + 1);
+					}}><ChevronRightIcon /></a>
+					<span hidden={info.hasNext} class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium size-9">
+						<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right text-muted-foreground" aria-label="Go to next page"><path d="m9 18 6-6-6-6" /></svg>
+					</span>
+				</li>
+			</ul>
+		</nav>
+		<div data-base-ui-portal="" hidden={!open}>
+			<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (open = false)}></div>
+			<div role="presentation" class="isolate z-50 outline-none" id="per-page-pos">
+				<div tabindex="-1" role="listbox" data-slot="select-content" class="relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 p-1">
+					@for (const n of [5, 10, 25, 50]; key n) {
+						<div role="option" tabindex="-1" data-slot="select-item" class="relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none hover:bg-accent" onClick={(event: MouseEvent) => {
+							open = false;
+							tell(event, 'perpagechange', n);
+						}}>
+							<span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{String(n)}</span>
+						</div>
+					}
+				</div>
+			</div>
+		</div>
+	</div>
+}
+
+

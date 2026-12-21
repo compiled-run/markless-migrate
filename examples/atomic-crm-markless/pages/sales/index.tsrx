@@ -1,0 +1,109 @@
+// /sales: acrm/sales/SalesList.tsx (administrators): users by first name, searchable, Admin and Disabled badges;
+// a row opens the user's form.
+import { computed } from '@markless/core';
+import { navigate, type PageProps } from '@markless/router';
+import { ArrowDownAZIcon, ArrowUpZAIcon, DownloadIcon, PlusIcon, SearchIcon } from '../../components/icons.tsrx';
+import { Layout } from '../../components/layout.tsrx';
+import { Pagination } from '../../components/pagination.tsrx';
+import { getList, identity } from '../../lib/data.ts';
+import { goTo, pageInfo, readParams } from '../../lib/list-params.ts';
+import { badge, button, input, table } from '../../lib/ui.ts';
+
+const DEFAULTS = { sort: 'first_name', order: 'ASC', perPage: 10 } as const;
+const SORT = '-ml-3 -mr-3 h-8 data-[state=open]:bg-accent cursor-pointer';
+const COLUMNS = [
+	{ field: 'first_name', label: 'First name' },
+	{ field: 'last_name', label: 'Last name' },
+	{ field: 'email', label: 'Email' },
+];
+
+export default function Sales({ url }: PageProps) @{
+	const page = computed(async () => {
+		const params = readParams(url.search, DEFAULTS);
+		const list = await getList('sales', { filter: params.filter, sort: { field: params.sort, order: params.order }, pagination: { page: params.page, perPage: params.perPage } });
+		return { me: (await identity())!, params, rows: list.data, info: pageInfo(params, list.total), q: String(params.filter.q ?? '') };
+	});
+	const current = () => readParams(url.search, DEFAULTS);
+	const sortBy = (field: string) => {
+		const p = current();
+		void goTo('/sales', { ...p, sort: field, order: p.sort === field && p.order === 'ASC' ? 'DESC' : 'ASC', page: 1 });
+	};
+	const search = (event: Event) => {
+		const p = current();
+		const value = (event.target as HTMLInputElement).value;
+		const filter = { ...p.filter };
+		if (value) filter.q = value;
+		else delete filter.q;
+		void goTo('/sales', { ...p, filter, page: 1 });
+	};
+
+	@try {
+		<Layout path={url.pathname} me={page.me}>
+			<div class="flex justify-between items-start flex-wrap gap-2 my-2">
+				<h2 class="text-2xl font-bold tracking-tight mb-2">Users</h2>
+				<div class="flex flex-auto justify-end items-end gap-2 whitespace-nowrap">
+					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')}>
+						<DownloadIcon />
+						Export
+					</button>
+					<a class={button('default', 'default')} aria-label="New user" href="/sales/create">
+						<PlusIcon />
+						New user
+					</a>
+				</div>
+			</div>
+			<form class="flex flex-row justify-start items-end gap-x-2 gap-y-3 pointer-events-none flex-wrap [&_.form-helper-text]:hidden" onSubmit={(event: SubmitEvent) => event.preventDefault()}>
+				<div data-source="q" class="filter-field flex flex-row pointer-events-auto gap-2 relative">
+					<div class="flex flex-grow relative mt-auto">
+						<div data-slot="form-item" class="grid gap-2 flex-grow" role="group">
+							<input data-slot="form-control" placeholder="Search" aria-invalid="false" class={input()} value={page.q} name="q" onChange={search} />
+						</div>
+						<SearchIcon cls="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+					</div>
+				</div>
+			</form>
+			<div class="my-2">
+				<div class="rounded-md border">
+					<div data-slot="table-container" class={table.container}>
+						<table data-slot="table" class={table.table}>
+							<thead data-slot="table-header" class={table.header}>
+								<tr data-slot="table-row" class={table.row}>
+									@for (const c of COLUMNS; key c.field) {
+										<th data-slot="table-head" class={table.head}>
+											<button type="button" tabindex="0" data-slot="tooltip-trigger" data-field={c.field} data-base-ui-tooltip-trigger="" class={button('ghost', 'sm', SORT)} onClick={() => sortBy(c.field)}>
+												<span>{c.label}</span>
+												<span hidden={page.params.sort !== c.field || page.params.order !== 'ASC'}><ArrowDownAZIcon cls="ml-2 h-6 w-6" /></span>
+												<span hidden={page.params.sort !== c.field || page.params.order !== 'DESC'}><ArrowUpZAIcon cls="ml-2 h-6 w-6" /></span>
+											</button>
+										</th>
+									}
+									<th data-slot="table-head" class={table.head}></th>
+								</tr>
+							</thead>
+							<tbody data-slot="table-body" class={table.body}>
+								@for (const s of page.rows; key s.id) {
+									<tr data-slot="table-row" class={`${table.row} cursor-pointer`} onClick={() => navigate(`/sales/${s.id}`)}>
+										<td data-slot="table-cell" class={table.cell}>{s.first_name}</td>
+										<td data-slot="table-cell" class={table.cell}>{s.last_name}</td>
+										<td data-slot="table-cell" class={table.cell}>{s.email}</td>
+										<td data-slot="table-cell" class={table.cell}>
+											<div class="flex flex-row gap-1">
+												<span hidden={!s.administrator} data-slot="badge" data-variant="outline" class={badge('outline', 'border-blue-300 dark:border-blue-700')}>Admin</span>
+												<span hidden={!s.disabled} data-slot="badge" data-variant="outline" class={badge('outline', 'border-orange-300 dark:border-orange-700')}>Disabled</span>
+											</div>
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+			<div onPagechange={(event: Event) => void goTo('/sales', { ...current(), page: Number((event as CustomEvent).detail) })} onPerpagechange={(event: Event) => void goTo('/sales', { ...current(), perPage: Number((event as CustomEvent).detail), page: 1 })}>
+				<Pagination info={page.info} />
+			</div>
+		</Layout>
+	} @pending {
+		<div id="root"></div>
+	}
+}
