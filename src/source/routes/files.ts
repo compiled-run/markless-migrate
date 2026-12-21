@@ -219,6 +219,9 @@ const remixSegments = (name: string): string[] | undefined => {
 	});
 };
 
+/** A React Router route module with no component that answers through its loader or action is an endpoint. */
+export const routeModuleKind = (mod: Module | undefined): 'page' | 'endpoint' => (mod && !mod.exports.has('default') && (mod.exports.has('loader') || mod.exports.has('action')) ? 'endpoint' : 'page');
+
 export async function remixFlatRoutes(ctx: Context, base = 'app/routes'): Promise<SourceRoute[]> {
 	const out: SourceRoute[] = [];
 	for (const file of ctx.project.files) {
@@ -231,9 +234,7 @@ export async function remixFlatRoutes(ctx: Context, base = 'app/routes'): Promis
 		else continue;
 		const segs = remixSegments(name);
 		if (!segs) continue;
-		const mod = await ctx.module(file);
-		const kind = mod && !mod.exports.has('default') && (mod.exports.has('loader') || mod.exports.has('action')) ? 'endpoint' : 'page';
-		out.push(await route(ctx, joinPath(...segs), file, kind));
+		out.push(await route(ctx, joinPath(...segs), file, routeModuleKind(await ctx.module(file))));
 	}
 	return out;
 }

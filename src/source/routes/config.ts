@@ -1,10 +1,11 @@
 import { posix } from 'node:path';
 import type { Context } from '../context.ts';
 import { isScript, resolveImport } from '../files.ts';
-import { memberName, property, str, unwrap, walk, type Module, type N } from '../js.ts';
+import { known, memberName, property, staticValue, str, unwrap, walk, type Module, type N } from '../js.ts';
 import { isDynamic, joinPath } from '../pattern.ts';
 import type { AuthGuard, SourceRoute } from '../types.ts';
 import { remixFlatRoutes } from './files.ts';
+import { FOLDER_DEFAULTS, folderSourceRoutes } from './folders.ts';
 
 export interface Found {
 	/** The source sets up a hash router: its routes are reached at `/#<route>`. */
@@ -26,6 +27,36 @@ export function colonPath(path: string): string {
 		}),
 	);
 }
+
+type Generated = (ctx: Context, mod: Module, appDir: string, options: N | undefined) => Promise<SourceRoute[]>;
+
+const flatFiles: Generated = async (ctx, mod, appDir, options) => remixFlatRoutes(ctx, posix.join(appDir, str(property(options, 'rootDirectory'), mod) ?? 'routes'));
+
+const nestedFolders: Generated = async (ctx, mod, appDir, options) => {
+	const value = options ? staticValue(options, mod) : {};
+	const o = (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<string, unknown>;
+	const unread = options && o === value ? Object.keys(o).filter((k) => !known(o[k]) || k === 'routeRegex' || k === 'visitFiles') : ['options'];
+	if (options && unread.length) ctx.limits.push(`${mod.file}:${mod.line(options.start)}: route generator ${unread.join(', ')} not read as plain data, routes listed with its default conventions there`);
+	const text = (v: unknown, fallback: string) => (typeof v === 'string' ? v : fallback);
+	const conventions = {
+		paramChar: text(o.paramChar, FOLDER_DEFAULTS.paramChar),
+		colocationChar: text(o.colocationChar, FOLDER_DEFAULTS.colocationChar),
+		ignored: Array.isArray(o.ignoredRouteFiles) ? o.ignoredRouteFiles.filter((x): x is string => typeof x === 'string') : [],
+	};
+	const dirs = o.routesDir;
+	// A string folder is relative to the app folder; a mount table's folders are relative to the project.
+	const mounts: [string, string][] = typeof dirs === 'string' ? [['/', posix.join(appDir, dirs)]] : dirs && typeof dirs === 'object' ? Object.entries(dirs as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string') : [['/', posix.join(appDir, 'routes')]];
+	const out: SourceRoute[] = [];
+	for (const [mount, dir] of mounts) out.push(...(await folderSourceRoutes(ctx, posix.normalize(dir).replace(/\/$/, ''), conventions, mount)));
+	return out;
+};
+
+/** Route-generating functions a routes module's default export may call, by the module that exports them and the exported name. */
+const GENERATORS: Record<string, Record<string, Generated>> = {
+	'@react-router/fs-routes': { flatRoutes: flatFiles },
+	'@remix-run/fs-routes': { flatRoutes: flatFiles },
+	'react-router-auto-routes': { autoRoutes: nestedFolders, default: nestedFolders },
+};
 
 /** React Router 7 / Remix `app/routes.ts`. */
 export async function routesConfig(ctx: Context): Promise<SourceRoute[] | undefined> {
@@ -68,10 +99,12 @@ export async function routesConfig(ctx: Context): Promise<SourceRoute[] | undefi
 			if (children) await visit(children, path);
 		} else if (kind === 'layout') await visit(args.at(-1), prefix);
 		else if (kind === 'prefix') await visit(args[1], joinPath(prefix, str(args[0], mod)));
-		else if (memberName(n.callee) === 'flatRoutes') {
-			const options = unwrap(args[0]);
-			const dir = str(property(options, 'rootDirectory'), mod) ?? 'routes';
-			for (const r of await remixFlatRoutes(ctx, posix.join(appDir, dir))) out.push({ ...r, path: joinPath(prefix, r.path) });
+		else {
+			const name = n.callee.type === 'Identifier' ? n.callee.name : undefined;
+			const imported = name ? mod.imports.get(name) : undefined;
+			const generate = (imported && GENERATORS[imported.source]?.[imported.imported]) ?? (memberName(n.callee) === 'flatRoutes' ? flatFiles : undefined);
+			if (generate) for (const r of await generate(ctx, mod, appDir, unwrap(args[0]))) out.push({ ...r, path: joinPath(prefix, r.path) });
+			else if (!kind) ctx.limits.push(`${file}:${mod.line(n.start)}: routes come from ${imported ? `${imported.imported === 'default' ? 'the default export' : imported.imported} of '${imported.source}'` : `${memberName(n.callee) ?? 'a call'}()`}, a route generator the migrator does not read; its routes are not listed`);
 		}
 	};
 	await visit(root, '');

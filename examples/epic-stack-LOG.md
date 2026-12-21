@@ -236,3 +236,77 @@ with a small neutral fixture, before the port relies on `--source` routes.
 ## Markless limitations hit
 
 ## markless-migrate problems found
+
+### Route reader: routes built by `autoRoutes()` (fixed 2026-12-21)
+
+The gap noted under "Plan command" is closed. `app/routes.ts` reads a default export that calls an imported route
+generator: the reader looks the call up by the module it is imported from and the name it exports, in a small table
+(`src/source/routes/config.ts`, `GENERATORS`): `flatRoutes` from `@react-router/fs-routes` and `@remix-run/fs-routes`
+(the existing flat-file reader), and `autoRoutes` (named or default) from `react-router-auto-routes` (the new folder reader,
+`src/source/routes/folders.ts`). A call to any other imported function now leaves a plan-time limit naming the function and
+its module, instead of an empty route list. The generator's options are read as plain data from the parsed call:
+`routesDir` (a folder relative to `app/`, or a table of mount path to folder relative to the project), `paramChar`,
+`colocationChar` and `ignoredRouteFiles` (globs over paths relative to the routes folder). `routeRegex` and `visitFiles`
+are not read and say so.
+
+Conventions, as `react-router-auto-routes` 0.8.4 implements them (Epic Stack asks for `^0.8.4`; read from the tagged
+source, [`src/core/routing/files.ts`](https://github.com/kenn/react-router-auto-routes/blob/v0.8.4/src/core/routing/files.ts),
+[`segments.ts`](https://github.com/kenn/react-router-auto-routes/blob/v0.8.4/src/core/routing/segments.ts),
+[`structure.ts`](https://github.com/kenn/react-router-auto-routes/blob/v0.8.4/src/core/routing/structure.ts),
+[`constants.ts`](https://github.com/kenn/react-router-auto-routes/blob/v0.8.4/src/core/routing/constants.ts) and the
+[README](https://github.com/kenn/react-router-auto-routes/blob/v0.8.4/README.md)):
+
+- Route files end in `.ts`, `.tsx`, `.js`, `.jsx`, `.md` or `.mdx`; `*.server.<ext>` is never a route; a file or folder
+  whose name starts with `+` (the colocation character) is not a route; `ignoredRouteFiles` globs drop files.
+- `/` and `.` both separate segments; `[.]` keeps a literal dot (`robots[.]txt.ts` is `/robots.txt`); `$name` is a
+  parameter, a lone `$` the splat, `(x)` optional (`($lang)` is `:lang?`).
+- A segment starting with `_` adds nothing to the URL (`_auth/`, `_marketing/`); a trailing `_` is dropped from the URL
+  (`$noteId_.edit` is `/:noteId/edit`, `password_.create` is `/password/create`).
+- `index` / `_index` (as a file or a last dotted part) is an index route; a trailing `route` / `_route` part in a folder
+  path is dropped.
+- Only `_layout` files nest: a route renders inside the nearest `_layout` whose folder path is a prefix of its own, an
+  index inside the `_layout` of its own folder. Without a `_layout`, a folder is only organisation (siblings, not
+  children). A trailing `_` does not escape a layout here: `password_.create.tsx` still renders inside
+  `settings/profile/_layout.tsx`.
+
+Checked against the generator itself: version 0.8.4 run (outside the clone, in a throwaway folder) over Epic Stack's file
+list, with Epic Stack's `ignoredRouteFiles`, builds 48 route entries, and the migrator's reader builds the same 48 with the
+same paths, files and layout parents (`test/source-stacks.test.ts`, list at `test/source-fixtures/epic-stack-routes.txt`,
+88 files at commit `1b0bf39`). Three of the 48 are layouts with an index route at their own path
+(`users/$username/notes/_layout.tsx`, `settings/profile/_layout.tsx`, `settings/profile/two-factor/_layout.tsx`), so the
+source scan lists **45 routes**. Each now carries `layouts`, the layout files it renders inside.
+
+| Path | File (under `app/routes/`) | Inside |
+| --- | --- | --- |
+| `/` | `_marketing/index.tsx` | |
+| `/*splat` | `$.tsx` | |
+| `/about`, `/privacy`, `/support`, `/tos` | `_marketing/*.tsx` | |
+| `/admin/cache` | `admin/cache/index.tsx` | |
+| `/admin/cache/lru/:cacheKey` | `admin/cache/lru.$cacheKey.ts` | |
+| `/admin/cache/sqlite` | `admin/cache/sqlite.tsx` | |
+| `/admin/cache/sqlite/:cacheKey` | `admin/cache/sqlite.$cacheKey.ts` | |
+| `/auth/:provider` | `_auth/auth.$provider/index.ts` | |
+| `/auth/:provider/callback` | `_auth/auth.$provider/callback.ts` | |
+| `/forgot-password`, `/login`, `/logout`, `/reset-password`, `/signup`, `/verify` | `_auth/*.tsx` | |
+| `/me` | `me.tsx` | |
+| `/onboarding` | `_auth/onboarding/index.tsx` | |
+| `/onboarding/:provider` | `_auth/onboarding/$provider.tsx` | |
+| `/resources/download-user-data`, `/resources/healthcheck`, `/resources/images`, `/resources/theme-switch` | `resources/*.tsx` | |
+| `/robots.txt`, `/sitemap.xml` | `_seo/robots[.]txt.ts`, `_seo/sitemap[.]xml.ts` | |
+| `/settings/profile` | `settings/profile/index.tsx` | `settings/profile/_layout.tsx` |
+| `/settings/profile/change-email`, `/connections`, `/passkeys`, `/password`, `/photo` | `settings/profile/*.tsx` | `settings/profile/_layout.tsx` |
+| `/settings/profile/password/create` | `settings/profile/password_.create.tsx` | `settings/profile/_layout.tsx` |
+| `/settings/profile/two-factor` | `settings/profile/two-factor/index.tsx` | `settings/profile/_layout.tsx` > `two-factor/_layout.tsx` |
+| `/settings/profile/two-factor/disable`, `/verify` | `settings/profile/two-factor/*.tsx` | `settings/profile/_layout.tsx` > `two-factor/_layout.tsx` |
+| `/users` | `users/index.tsx` | |
+| `/users/:username` | `users/$username/index.tsx` | |
+| `/users/:username/notes` | `users/$username/notes/index.tsx` | `users/$username/notes/_layout.tsx` |
+| `/users/:username/notes/:noteId` | `users/$username/notes/$noteId.tsx` | `users/$username/notes/_layout.tsx` |
+| `/users/:username/notes/:noteId/edit` | `users/$username/notes/$noteId_.edit.tsx` | `users/$username/notes/_layout.tsx` |
+| `/users/:username/notes/new` | `users/$username/notes/new.tsx` | `users/$username/notes/_layout.tsx` |
+| `/webauthn/authentication`, `/webauthn/registration` | `_auth/webauthn/*.ts` | |
+
+Not routes: the `*.server.*` and `*.test.*` files, `users/$username/notes/+shared/*` and `_marketing/+logos/*`.
+Two small differences from the generator, neither affecting Epic Stack: an optional static segment `(en)` is listed
+without its `?` (as the migrator's flat-file reader already does), and a root-level `+` file is skipped where the
+generator throws.

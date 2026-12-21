@@ -15,6 +15,8 @@ export interface SourceRoute {
 	methods?: string[];
 	/** Modules the page loads that a bundler builds from (webpack entries): what they render is this page's. */
 	entries?: string[];
+	/** Layout route files the page renders inside, outermost first, when the route reader knows them. */
+	layouts?: string[];
 }
 
 export type NondeterminismKind = 'time' | 'random' | 'flag' | 'ads' | 'analytics' | 'personalisation';
