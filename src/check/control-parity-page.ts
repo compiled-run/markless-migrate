@@ -253,7 +253,9 @@ export function installParity(): void {
 			const flipped = [...st.checks].filter(([i, was]) => i.isConnected && i.checked !== was).map(([i]) => i.parentElement ?? i);
 			// A style that differs only in animation or transition timing (Radix tabs drop animation-duration: 0s after mount) shows nothing new.
 			const motionless = (v: string | null) => (v ?? '').split(';').map((d) => d.trim()).filter((d) => d && !/^(animation|transition)/.test(d)).sort().join(';');
-			const changedAttrs = new Set([...st.was].filter(([el, m]) => [...m].some(([n, v]) => (n === 'style' ? motionless(el.getAttribute(n)) !== motionless(v) : el.getAttribute(n) !== v))).map(([el]) => el));
+			// React's `javascript:` placeholder in a form's action, its text rewritten when the form renders again: no address a visitor can reach.
+			const placeholder = (name: string, was: string | null, is: string | null) => /^(form)?action$/.test(name) && /^javascript:/i.test(was ?? '') && /^javascript:/i.test(is ?? '');
+			const changedAttrs = new Set([...st.was].filter(([el, m]) => [...m].some(([n, v]) => (n === 'style' ? motionless(el.getAttribute(n)) !== motionless(v) : el.getAttribute(n) !== v && !placeholder(n, v, el.getAttribute(n))))).map(([el]) => el));
 			for (const [e, before] of st.shown) {
 				if (!e.isConnected || e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) === before) continue;
 				if ((st.el !== document.body && (st.el === e || st.el.contains(e))) || [...st.openBefore].some((p) => p.contains(e)) || e.closest(`[${MARK}-prefix]`)) continue;
@@ -275,7 +277,8 @@ export function installParity(): void {
 					continue;
 				}
 				const el = node instanceof Element ? node : node.parentElement;
-				if (!el?.isConnected || el.closest('head')) continue;
+				// A script written anew (React does as it renders the document again) shows nothing.
+				if (!el?.isConnected || el.closest('head, script')) continue;
 				if (el === document.body || el === document.documentElement) {
 					if (node === el && changedAttrs.has(el)) affected.add('the page');
 					continue;
