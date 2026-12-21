@@ -73,7 +73,8 @@ export async function submitForm(
 	if (schema) {
 		const found = validate(form, schema);
 		if (hasErrors(found)) {
-			update({ errors: found, status: 'idle' });
+			update({ errors: found, status: 'error' });
+			focusFirstInvalid(form, found);
 			return;
 		}
 	}
@@ -81,6 +82,7 @@ export async function submitForm(
 	const result = await send(form, event.submitter);
 	if (!result) return;
 	update({ errors: result, status: hasErrors(result) ? 'error' : 'idle' });
+	focusFirstInvalid(form, result);
 	for (const name of clear) {
 		const field = form.elements.namedItem(name) as HTMLInputElement | null;
 		if (field) field.value = '';
@@ -100,4 +102,15 @@ export function revalidate(event: FocusEvent, schema: z.ZodTypeAny, current: Fie
 	if (found[target.name]?.length) next[target.name] = found[target.name]!;
 	else delete next[target.name];
 	return next;
+}
+
+/** Conform moves focus to the first field the errors name, in the form's order. */
+function focusFirstInvalid(form: HTMLFormElement, errors: FieldErrors) {
+	for (const element of Array.from(form.elements) as HTMLElement[]) {
+		const name = (element as HTMLInputElement).name;
+		if (!name || !errors[name]?.length || (element as HTMLInputElement).type === 'hidden') continue;
+		const target = (element as HTMLInputElement).type === 'checkbox' ? form.querySelector<HTMLElement>(`#${CSS.escape(element.id || `${form.id}-${name}`)}`) ?? element : element;
+		target.focus();
+		return;
+	}
 }

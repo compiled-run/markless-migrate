@@ -1,4 +1,4 @@
-import { state } from '@markless/core';
+import { computed, state } from '@markless/core';
 import sprite from '../assets/sprite.svg?url';
 import { switchTheme } from '../lib/theme.ts';
 
@@ -6,7 +6,8 @@ type Mode = 'system' | 'light' | 'dark';
 
 /** The original's ThemeSwitch (app/routes/resources/theme-switch.tsx): cycles system, light, dark. */
 export function ThemeSwitch({ userPreference, path }: { readonly userPreference: 'light' | 'dark' | null; readonly path: string }) @{
-	let mode = state<Mode>(userPreference ?? 'system');
+	let chosen = state<Mode | ''>('');
+	const mode = computed<Mode>(() => chosen || (userPreference ?? 'system'));
 
 	<form
 		id="theme-switch"
@@ -16,7 +17,7 @@ export function ThemeSwitch({ userPreference, path }: { readonly userPreference:
 		onSubmit={(event) => {
 			event.preventDefault();
 			const next: Mode = mode === 'system' ? 'light' : mode === 'light' ? 'dark' : 'system';
-			mode = next;
+			chosen = next;
 			return switchTheme(next);
 		}}
 	>

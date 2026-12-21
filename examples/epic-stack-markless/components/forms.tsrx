@@ -219,7 +219,15 @@ export function CheckboxField({
 				id={fieldId}
 				aria-invalid={errors.length ? 'true' : undefined}
 				aria-describedby={errors.length ? `${fieldId}-error` : undefined}
-				onClick={() => (checked = !checked)}
+				onClick={(event) => {
+					checked = !checked;
+					const input = (event.target as HTMLElement).closest('button')?.nextElementSibling as HTMLInputElement | null;
+					if (input) {
+						input.checked = checked;
+						input.dispatchEvent(new Event('input', { bubbles: true }));
+						input.dispatchEvent(new Event('change', { bubbles: true }));
+					}
+				}}
 				onKeyDown={(event) => {
 					if (event.key === 'Enter') event.preventDefault();
 				}}
