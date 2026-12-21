@@ -310,6 +310,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 3 | 13:19-13:40 | `/login` cut at 20 min | - | Signed out, `/login`: "Remember me" (a check defect, fix branch below), router timing and data addresses (proposed below), passkey (proposed below). |
 | 4 | 13:41-14:19 | `/login` red, 38 min | - | Signed in, `/login` is the home page: logo tooltips were never rendered, the user menu had no closing animation and did not hold the page behind it, sign-out loaded a new document (all fixed in 4585df09). The menu link "is not on the page" for part of the run: cause not found yet. By hand: a press outside the menu threw and left it open (fixed), and a toast never leaves the page (Markless limitation 6, open). From here sign-in pages are checked signed out and `/` once signed in. |
 | 5 | 14:29-14:59 | `/login` (18 min), `/signup` (12 min), signed out: red | - | Nothing new to fix in the port. What is left is the checker's (problems 4-6), GitHub's 500 (Markless limitation 5), and proposed differences 2, 4, 5 and 6. From here the measuring stages (Lighthouse, first interaction, navigation, slow network) wait for the final `--all`. |
+| 6 | 15:00-15:19 | `/verify` (19 min, both roles): red | - | Space did not choose a user menu item; the hidden `type` and `target` fields were not marked invalid (the build had warned: `MARKLESS_TEMPLATE_EXPRESSION_STATIC`; no such warning is left); the code field kept refused characters. All fixed in feb1e821. Ran before the checker's React Router fix, so its request addresses still show. |
 
 ## Accepted differences
 
@@ -386,7 +387,7 @@ All commands from the repository root unless a `cd` says otherwise.
    the toast's text and works in its Close button, so a toast never closes by itself. Seen when the toast arrives after
    an in-place save and a navigation. Not worked around in the port; being fixed on its own branch.
 
-**Tried against the port (2026-12-21 15:30)**: a scratch copy of the port built on v0.25.0 plus the fixes for 5, 6 and 7
+**Tried against the port (2026-12-21 15:25)**: a scratch copy of the port built on v0.25.0 plus the fixes for 5, 6 and 7
 (not released; the port's own `package.json` stays on 0.25.0). GitHub sign-in reaches `/onboarding/github` ("Welcome
 aboard"), where the published version answers 500; the toast's Close button removes it. The toast's automatic close still
 fails, on 8.
