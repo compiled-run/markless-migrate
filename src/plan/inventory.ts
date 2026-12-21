@@ -350,7 +350,7 @@ export async function plan(options: PlanOptions): Promise<Inventory> {
 		const roleBrowser = options.browser ?? (await chromium.launch());
 		try {
 			for (const [name, spec] of Object.entries(options.auth.roles)) {
-				const state = await signIn(roleBrowser, defaultEnv(origin, { ...(options.headers ? { headers: { ...options.headers } } : {}), ...(options.cookies?.length ? { cookies: options.cookies } : {}), ...(options.userAgent ? { userAgent: options.userAgent } : {}) }), 'old', name, spec, options.auth.dir);
+				const state = await signIn(roleBrowser, defaultEnv(origin, { ...(options.headers ? { headers: { ...options.headers } } : {}), ...(options.cookies?.length ? { cookies: options.cookies } : {}), ...(options.userAgent ? { userAgent: options.userAgent } : {}), ...(source?.routing ? { routing: source.routing } : {}) }), 'old', name, spec, options.auth.dir);
 				const seen = new Set<string>();
 				for (const route of await crawlAs(roleBrowser, origin, options, state, [...listed.keys()].filter((r) => !/\.[a-z0-9]+$/i.test(r)), limit)) seen.add(route.split('#')[0]!);
 				const signed = await enumerateRoutes(origin, { headers: { ...own, cookie: [own.cookie, cookieHeader(state, origin)].filter(Boolean).join('; ') }, bound: options.crawlBound ?? DEFAULT_CRAWL_BOUND, seeds: new Map([...seen].map((r) => [r, ['crawl'] as RouteSource[]])) });

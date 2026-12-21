@@ -552,7 +552,8 @@ environment it names, then pass the file to `check --auth` (or `auth` to `check_
 ```
 
 A role signs in by its login steps (`goto`, `fill`, `click`, `press`, `wait` for a path or a selector)
-once per app per run, or uses a Playwright storage state file (`{ "old": ..., "new": ... }` when the apps
+once per app per run (on a hash-routed old app a `goto` path loads from its shell at `/#<path>`, and a `wait` path is
+the route its hash names), or uses a Playwright storage state file (`{ "old": ..., "new": ... }` when the apps
 are on different hosts). Every route is then checked anonymous and once per role, and the report, the
 summary and report.html group the routes by role. `auth` goes red when the new app lets a role see a page
 the old app kept from it (or the reverse), sends a turned-away visitor somewhere else, or sets the
