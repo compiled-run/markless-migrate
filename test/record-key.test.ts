@@ -612,3 +612,11 @@ test("a recording refuses a load of its page that answers another status than th
 		assert.equal(unexpectedStatus('http://localhost:4000/other', 500), undefined, 'a page the recorder goes on to is its own');
 	});
 });
+
+test("a hash-routed old app's captures load its routes from the shell, and are keyed apart from path-routed ones", async () => {
+	const { captureEnv, visiting } = await import('../src/convert/capture-env.ts');
+	assert.equal(visiting.run({ routing: 'hash' }, () => captureEnv('http://old.test').routing), 'hash');
+	assert.equal(captureEnv('http://old.test').routing, undefined);
+	assert.notEqual(visitorKey({ routing: 'hash' }), visitorKey(undefined));
+	assert.equal(visitorKey({ role: 'admin' }), JSON.stringify({ role: 'admin' }), 'a path-routed visit keeps its key');
+});

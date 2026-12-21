@@ -18,6 +18,8 @@ export interface Visitor {
 	readonly userAgent?: string;
 	/** `convert --block`: hosts no capture reaches (a request or a socket to one is stopped and recorded), beside the trackers check blocks. */
 	readonly block?: readonly string[];
+	/** A hash-routed old app (plan's `source.routing`): each route loads from its shell at `/#<route>`, as check loads it. */
+	readonly routing?: 'hash';
 }
 
 /** The visitor of the recording running now: convert's `record` sets it around each recorder, so every capture env takes it. */
@@ -25,7 +27,7 @@ export const visiting = new AsyncLocalStorage<Visitor>();
 
 function visitorEnv(visitor: Visitor | undefined): Partial<SideEnv> {
 	if (!visitor) return {};
-	return { ...(visitor.storageState ? { storageState: visitor.storageState } : {}), ...(visitor.headers ? { headers: visitor.headers } : {}), ...(visitor.cookies?.length ? { cookies: visitor.cookies } : {}), ...(visitor.userAgent ? { userAgent: visitor.userAgent } : {}), ...(visitor.block?.length ? { block: blocker({ add: [...visitor.block] }) } : {}) };
+	return { ...(visitor.storageState ? { storageState: visitor.storageState } : {}), ...(visitor.headers ? { headers: visitor.headers } : {}), ...(visitor.cookies?.length ? { cookies: visitor.cookies } : {}), ...(visitor.userAgent ? { userAgent: visitor.userAgent } : {}), ...(visitor.block?.length ? { block: blocker({ add: [...visitor.block] }) } : {}), ...(visitor.routing ? { routing: visitor.routing } : {}) };
 }
 
 export function captureEnv(origin: string, over: Partial<SideEnv> = {}): SideEnv {
@@ -44,7 +46,7 @@ export function visitorHeaders(origin: string, visitor: Visitor | undefined): Re
  */
 export function visitorKey(visitor: Visitor | undefined): string {
 	if (!visitor) return '';
-	const parts = { ...(visitor.role ? { role: visitor.role } : {}), ...(visitor.headers ? { headers: Object.entries(visitor.headers).sort(([a], [b]) => (a < b ? -1 : 1)) } : {}), ...(visitor.cookies?.length ? { cookies: visitor.cookies.map((c) => [c.name, c.value]) } : {}), ...(visitor.userAgent ? { userAgent: visitor.userAgent } : {}), ...(visitor.block?.length ? { block: [...new Set(visitor.block.map((h) => h.toLowerCase()))].sort() } : {}) };
+	const parts = { ...(visitor.role ? { role: visitor.role } : {}), ...(visitor.headers ? { headers: Object.entries(visitor.headers).sort(([a], [b]) => (a < b ? -1 : 1)) } : {}), ...(visitor.cookies?.length ? { cookies: visitor.cookies.map((c) => [c.name, c.value]) } : {}), ...(visitor.userAgent ? { userAgent: visitor.userAgent } : {}), ...(visitor.block?.length ? { block: [...new Set(visitor.block.map((h) => h.toLowerCase()))].sort() } : {}), ...(visitor.routing ? { routing: visitor.routing } : {}) };
 	return Object.keys(parts).length ? JSON.stringify(parts) : '';
 }
 
