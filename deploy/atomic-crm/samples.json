@@ -1,0 +1,10 @@
+{
+	"/contacts/:id": "/contacts/319",
+	"/contacts/:id/show": "/contacts/319/show",
+	"/contacts/:id/notes/:noteId": "/contacts/319/notes/189",
+	"/companies/:id": "/companies/52",
+	"/companies/:id/show": "/companies/52/show",
+	"/deals/:id": "/deals/30",
+	"/deals/:id/show": "/deals/30/show",
+	"/sales/:id": "/sales/2"
+}
