@@ -4,12 +4,12 @@ import type { Children } from '@markless/core';
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { Avatar } from './avatar.tsrx';
+import { Brand } from './brand.tsrx';
 import { GlobalSearch } from './global-search.tsrx';
 import { CheckIcon, FileTextIcon, ImportIcon, LogOutIcon, MoonIcon, RotateCwIcon, SettingsIcon, SunIcon, UserIcon, UsersIcon } from './icons.tsrx';
 import { Toaster } from './toaster.tsrx';
 import { placePopup } from '../lib/behaviors.ts';
 import { logout, type Identity } from '../lib/data.ts';
-import { DARK_MODE_LOGO, LIGHT_MODE_LOGO } from '../lib/logos.ts';
 import { setTheme, storedTheme } from '../lib/theme.ts';
 import { button, cn, menu } from '../lib/ui.ts';
 
@@ -44,11 +44,7 @@ export function Layout({ path, me, children }: { path: string; me: Identity; chi
 			<header class="bg-secondary">
 				<div class="px-4">
 					<div class="flex justify-between items-center flex-1">
-						<a class="flex items-center gap-2 text-secondary-foreground no-underline" href="/">
-							<img class="[.light_&]:hidden h-6" alt="Atomic CRM" src={DARK_MODE_LOGO} />
-							<img class="[.dark_&]:hidden h-6" alt="Atomic CRM" src={LIGHT_MODE_LOGO} />
-							<h1 class="text-xl font-semibold">Atomic CRM</h1>
-						</a>
+						<Brand cls="flex items-center gap-2 text-secondary-foreground no-underline" />
 						<div>
 							<nav class="flex">
 								<a class={current === '/' ? TAB_ACTIVE : TAB} href="/">Dashboard</a>
