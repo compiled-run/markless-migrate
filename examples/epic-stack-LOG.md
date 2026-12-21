@@ -272,6 +272,13 @@ All commands from the repository root unless a `cd` says otherwise.
    33dbe6dd): 64 routes (crawl and sitemap), source routes from `app/routes`, guards on `/settings/*`, `/me`, the note
    editor and the auth pages. Its starter `auth.json` was wrong (see problems); `migrate-auth.json` is written by hand:
    kody signs in on `/login` (`SIGNED_IN_USERNAME=kody SIGNED_IN_PASSWORD=kodylovesyou`, the seed's public values).
+8. Route iterations: `deploy/epic-stack/check-routes.sh sqlite|postgres <group>:<route>...` checks one route at a
+   time: it stops both servers, resets both databases from the seed, starts old and new (`local.sh new` builds first
+   when a source is newer than the build), and runs `check --route <route>` with `--no-nav-timing --no-slow-network
+   --no-psi` under `timeout 1200` (`ROUTE_LIMIT` to change it). One line per route is appended to
+   `~/.mm-pg/epic-stack/routes-<db>.log` as it ends; the check output and the route's findings
+   (`deploy/epic-stack/progress.mjs --route=<route> -v`) go to `~/.mm-pg/epic-stack/route-logs/<db>/`. The final
+   `check --all` runs, once per database, keep navigation timing and the slow-network table.
 
 ### How the port is built
 
@@ -304,15 +311,14 @@ All commands from the repository root unless a `cd` says otherwise.
 (Only the owner accepts.) None accepted yet. Proposed, with the reason, for the owner to accept or refuse:
 
 1. **Out-of-scope routes answer 404 on the port**: `/settings/profile/two-factor`, `/two-factor/disable`,
-   `/two-factor/verify`, `/settings/profile/passkeys`, `/settings/profile/photo`, `/settings/profile/connections`,
-   `/admin/cache`, `/webauthn/*`, `/auth/github`, `/auth/github/callback`, `/onboarding/github`. The owner put
-   two-factor, passkeys, image upload and the admin cache out of scope; GitHub sign-in waits on a ruling (left out,
-   as the brief says, when there is no ruling). check reports each as `http`/`auth` red (the original redirects an
-   anonymous visitor to `/login`).
-2. **The "Login with a passkey" and "Login/Signup with GitHub" buttons stay on `/login` and `/signup` but do not work**:
-   the passkey button reports a failure in the original's own words but with a different reason (the port has no
-   `/webauthn/authentication`), and the GitHub form posts to an address the port does not answer. Kept so the pages
-   look the same; the alternative is to remove them, which check would report as missing controls.
+   `/two-factor/verify`, `/settings/profile/passkeys`, `/settings/profile/photo`, `/admin/cache`, `/webauthn/*`. The
+   owner put two-factor, passkeys, image upload and the admin cache out of scope (GitHub sign-in is ported, on the
+   planner's ruling "the mocked provider sign-in last"). check reports each as `http`/`auth` red (the original
+   redirects an anonymous visitor to `/login`).
+2. **The "Login with a passkey" button stays on `/login` but does not work**: it reports a failure in the original's
+   own words but with a different reason (the port has no `/webauthn/authentication`). Kept so the page looks the
+   same; the alternative is to remove it, which check would report as a missing control. (The GitHub buttons work:
+   GitHub sign-in is ported against the original's mocked GitHub.)
 3. **The note editor's image controls work except the upload**: adding, removing and alt text work, a chosen file
    shows its preview, but Submit does not store a new file (image upload is out of scope).
 4. **A click on a link to the page already shown (the logo on `/`) fetches nothing on the port**; the original's
@@ -352,6 +358,15 @@ All commands from the repository root unless a `cd` says otherwise.
    no password field it read the page's first form, a GET search form. Fix on its own branch: `fix/plan-login-form`
    (ee15078d; the login route is a login-looking target, else the one most guards send to; a GET or search form is
    never read as the login form), with two tests in `test/login-form.test.ts`.
+
+3. **Not a defect, recorded**: a check run looks hung for an hour or more after its routes' results are written: the
+   navigation-timing stage (link presses old against new, per browser and network profile) runs up to
+   `NAV_DEADLINE_MS` = 3 h a route by design (`src/check/nav-timing.ts`) and writes nothing to the log or to
+   `.migrate/` until it ends; its servers' request logs are the only sign of life. Seen on the sign-in group
+   (2026-12-21 11:28-13:20: route results by 12:15, slow-network table by 12:51, then navigation timing on
+   `/signup` -> `/login`). A Lighthouse `LanternError: missing metric scores` stack in the same log is Lighthouse's own
+   logged error, not fatal. Route iterations therefore run with `--no-nav-timing --no-slow-network --no-psi`, one route
+   at a time under a time limit (`~/.mm-pg/epic-stack/route-runner.sh`, see Set-up); the final `--all` runs keep both.
 
 ### Route reader: routes built by `autoRoutes()` (fixed 2026-12-21)
 
