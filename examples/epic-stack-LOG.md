@@ -1,6 +1,6 @@
 # Migration log: Epic Stack to Markless
 
-Status: **plan only, nothing ported yet** (2026-12-20). This port is not publicly listed: it stays out of the README's
+Status: **every in-scope page ported; the original's 15 in-scope specs pass on SQLite and on Postgres; check runs in progress** (2026-12-21). This port is not publicly listed: it stays out of the README's
 "Ports so far" table and every showcase until the owner says otherwise. It will later be deployed unlisted to the owner's
 Cloudflare account behind a spend guard; nothing is deployed from this log yet.
 
@@ -222,7 +222,54 @@ with a small neutral fixture, before the port relies on `--source` routes.
 
 ## Set-up
 
-(Filled in by the port.)
+All commands from the repository root unless a `cd` says otherwise.
+
+1. `deploy/epic-stack/fetch-old.sh` on Node 24.22 (the original asks for `^22.18.0`; it installs, builds and runs on 24
+   without a change). `npx prisma db seed` once in `deploy/epic-stack/old`, the file kept as `~/.mm-pg/epic-stack/seed.db`
+   (kody plus five faker users, 21 notes, 28 note images).
+2. Postgres 17 (Homebrew) in its own cluster: `initdb -D ~/.mm-pg/epic-stack/pg -U postgres --auth=trust`, port 55442,
+   database `epic_new`. Migrated with `prisma migrate deploy --schema prisma/postgres/schema.prisma` (from
+   `examples/epic-stack-markless`), then filled from the same seed file with `scripts/seed-postgres.mjs` (rows copied
+   in rowid order, so ids and order match) and dumped to `~/.mm-pg/epic-stack/seed.dump`.
+3. `deploy/epic-stack/local.sh db|reset|old|new [sqlite|postgres]|stop`: old on :47340, new on :47350, both
+   `NODE_ENV=production MOCKS=true` with the original's own made-up `.env` values and the request recorder
+   (`src/check/record-server.cjs`). `reset` copies the seed to `old/prisma/data.db` and `~/.mm-pg/epic-stack/new.db` and
+   restores `seed.dump` into `epic_new`.
+4. `PLAYWRIGHT_TEST_BASE_URL=1` on both servers. Without it the original in production allows 10 posts a minute to
+   `/login`, `/signup`, `/verify`, `/onboarding`, `/forgot-password`, `/reset-password` and `/settings/profile`, and its
+   own spec run fails 6 tests with 429s (measured: 13 passed, 6 failed). With it (as its own `webServer` setting
+   `NODE_ENV=test` does) the limits are 10,000 times higher. The port has the same limiter and reads the same variable.
+5. The original's own specs against the original, in scope (`PORT=47340 npx playwright test <6 specs> --retries=0
+   --workers=8`): 18 of 19 pass; the one failure is a GitHub test (`logs user in after GitHub OAuth...`), flaky on
+   the original itself.
+6. The new app: `npm create markless@latest` (create-markless 0.25.0, full-stack starter, node format). Its `npm install`
+   failed with ERESOLVE (see problems below); the app's `package.json` carries `"typescript": "$typescript"` in
+   `overrides` until the Markless fix lands.
+7. `plan --old http://localhost:47340 --source ../../deploy/epic-stack/old` (after the autoRoutes reader fix,
+   33dbe6dd): 64 routes (crawl and sitemap), source routes from `app/routes`, guards on `/settings/*`, `/me`, the note
+   editor and the auth pages. Its starter `auth.json` was wrong (see problems); `migrate-auth.json` is written by hand:
+   kody signs in on `/login` (`SIGNED_IN_USERNAME=kody SIGNED_IN_PASSWORD=kodylovesyou`, the seed's public values).
+
+### How the port is built
+
+- Data: Prisma 6.19 as the original, two schemas with the same models (`prisma/sqlite`, `prisma/postgres`), each
+  generating its own client into `node_modules/@epic-port/prisma-*` (so Nitro traces it as a package instead of
+  bundling it); `server/db.ts` picks the client by `DATABASE_URL` (`file:` or `postgres://`).
+- Postgres differences, each written once: quoted names and real timestamps in the seeded rows of the migration; the
+  user search as raw SQL per database (`ILIKE`, `NULLS LAST`); a `seq` insertion number on `User` and `Note` in the
+  Postgres migration only (models unchanged) so the note list and search ties keep SQLite's insertion order.
+- Sessions: `server/cookies.ts` signs and reads cookies exactly as React Router's `createCookieSessionStorage`, so the
+  original's test fixture `login()` (which signs an `en_session` cookie with the original's code) signs the port in.
+- Pages: each page loads its data with `computed(async () => load(name, url, params))`; `lib/load.ts` runs the loader
+  directly on the server and fetches `/api/load/<name>` in the browser when the page loads again after a save. Every
+  answer carries the root data (user, toast, honeypot) and the page's own, so the header follows a name change.
+- Form posts and resource routes keep the original's addresses: the middleware hands POSTs to `/login`,
+  `/users/:u/notes/:id`, `/settings/profile` and the rest, and GETs to `/resources/*`, `/robots.txt`, `/sitemap.xml`,
+  `/me`, to `server/routes.ts`. A form's browser half asks for JSON and gets a redirect back as `{ redirect }`.
+- MOCKS: `server/mocks.ts` (msw) answers Resend (writing `EMAIL_FIXTURES_DIR/<to>.json`, which local.sh points at the
+  original's `tests/fixtures/email`), the storage GETs (from the original's `tests/fixtures/images`) and Pwned Passwords.
+- Postgres spec runs: the specs' fixtures use the original's Prisma client, so `deploy/epic-stack/test-client.sh
+  postgres` generates it from the Postgres schema copy before the run and `test-client.sh sqlite` restores it after.
 
 ## Iterations
 
@@ -235,7 +282,29 @@ with a small neutral fixture, before the port relies on `--source` routes.
 
 ## Markless limitations hit
 
+1. **`npm create markless` (0.25.0) cannot install** with npm 11: `typescript@7.1.1-rc` (the template's pin) does not
+   satisfy vite-plus-core's optional peer `^7.0.0` under npm's semver, so `npm install` fails with ERESOLVE. Fix on its
+   own branch in compiled-run/markless: `fix/create-npm-typescript-rc-peer` (49561b0ca; the node template overrides
+   typescript like vite, and the toolchain test now checks peers the way npm does). The port carries the override.
+2. An `@if` inside a component whose test reads a prop that changes cannot hold a child component
+   (`MARKLESS_BRANCH_ARM_UPDATE_UNSUPPORTED`), and an attribute built from such a prop (a template literal) does not
+   update (`MARKLESS_TEMPLATE_EXPRESSION_STATIC`). The header's user menu is therefore written out in
+   `components/layout.tsrx`, and each image row of the note editor takes its position as plain strings.
+3. A keyed `@for` row that holds an `@if` and handlers cannot be added after the page loads
+   (`MARKLESS_KEYED_REPEAT_ROW_MINT_UNSUPPORTED`): the note editor's image rows are a component of their own so
+   "Add image" works.
+4. A `<style>` element is a scoped style block in `.tsrx`, so remix-utils' honeypot rule (`.__honeypot_inputs {
+   display: none }`, a `<style>` inside the honeypot wrapper in the original) lives in `styles/tailwind.css`.
+
 ## markless-migrate problems found
+
+1. **`plan --source` found no routes** in an `autoRoutes()` routes module (react-router-auto-routes). Fixed on the
+   base branch before this port used it (33dbe6dd).
+2. **plan's starter `auth.json` named `/signup` and the header's search form**: it took the first guard's redirect as
+   the login route (the onboarding guard's `/signup`, where most guards send visitors to `/login`), and on a page with
+   no password field it read the page's first form, a GET search form. Fix on its own branch: `fix/plan-login-form`
+   (ee15078d; the login route is a login-looking target, else the one most guards send to; a GET or search form is
+   never read as the login form), with two tests in `test/login-form.test.ts`.
 
 ### Route reader: routes built by `autoRoutes()` (fixed 2026-12-21)
 
