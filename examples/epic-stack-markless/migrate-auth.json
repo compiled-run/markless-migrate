@@ -1,0 +1,68 @@
+{
+	"note": "Written by hand: plan's starter named /signup and its header search form (see examples/epic-stack-LOG.md, markless-migrate problems). Kody is the seed's own user; SIGNED_IN_USERNAME=kody SIGNED_IN_PASSWORD=kodylovesyou.",
+	"loginRoute": "/login",
+	"roles": {
+		"signed-in": {
+			"login": [
+				{
+					"goto": "/login"
+				},
+				{
+					"fill": {
+						"label": "Username"
+					},
+					"value": "${SIGNED_IN_USERNAME}"
+				},
+				{
+					"fill": {
+						"label": "Password"
+					},
+					"value": "${SIGNED_IN_PASSWORD}"
+				},
+				{
+					"click": {
+						"role": "button",
+						"name": "Log in"
+					}
+				},
+				{
+					"wait": "!/login"
+				}
+			]
+		}
+	},
+	"guards": [
+		"/auth/:provider/callback: signed-in (app/routes/_auth/auth.$provider/callback.ts:40)",
+		"/auth/:provider: signed-in (app/routes/_auth/auth.$provider/index.ts:18)",
+		"/onboarding/:provider: signed-in (app/routes/_auth/onboarding/$provider.tsx:56)",
+		"/onboarding: signed-in (app/routes/_auth/onboarding/index.tsx:46)",
+		"/reset-password: signed-in (app/routes/_auth/reset-password.tsx:28)",
+		"/webauthn/registration: signed-in (app/routes/_auth/webauthn/registration.ts:17)",
+		"/me: signed-in (app/routes/me.tsx:7)",
+		"/resources/download-user-data: signed-in (app/routes/resources/download-user-data.tsx:7)",
+		"/settings/profile: signed-in (app/routes/settings/profile/_layout.tsx:22)",
+		"/settings/profile/change-email: signed-in (app/routes/settings/profile/_layout.tsx:22)",
+		"/settings/profile/connections: signed-in (app/routes/settings/profile/_layout.tsx:22)",
+		"/settings/profile/passkeys: signed-in (app/routes/settings/profile/_layout.tsx:22)",
+		"/settings/profile/password: signed-in (app/routes/settings/profile/_layout.tsx:22)",
+		"/settings/profile/password/create: signed-in (app/routes/settings/profile/_layout.tsx:22)",
+		"/settings/profile/photo: signed-in (app/routes/settings/profile/_layout.tsx:22)",
+		"/settings/profile/two-factor: signed-in (app/routes/settings/profile/_layout.tsx:22)",
+		"/settings/profile/two-factor/disable: signed-in (app/routes/settings/profile/_layout.tsx:22)",
+		"/settings/profile/two-factor/verify: signed-in (app/routes/settings/profile/_layout.tsx:22)",
+		"/settings/profile/change-email: signed-in (app/routes/settings/profile/change-email.tsx:36)",
+		"/settings/profile/connections: signed-in (app/routes/settings/profile/connections.tsx:49)",
+		"/settings/profile: signed-in (app/routes/settings/profile/index.tsx:31)",
+		"/settings/profile/two-factor: signed-in (app/routes/settings/profile/index.tsx:31)",
+		"/settings/profile/passkeys: signed-in (app/routes/settings/profile/passkeys.tsx:17)",
+		"/settings/profile/password/create: signed-in (app/routes/settings/profile/password_.create.tsx:38)",
+		"/settings/profile/password: signed-in (app/routes/settings/profile/password.tsx:55)",
+		"/settings/profile/photo: signed-in (app/routes/settings/profile/photo.tsx:52)",
+		"/settings/profile/two-factor/disable: signed-in (app/routes/settings/profile/two-factor/disable.tsx:26)",
+		"/settings/profile/two-factor: signed-in (app/routes/settings/profile/two-factor/index.tsx:17)",
+		"/settings/profile/two-factor/verify: signed-in (app/routes/settings/profile/two-factor/verify.tsx:39)",
+		"/users/3x_jamie_powlowski/notes/cmxxequbn000qfp5x097b5oz0/edit: signed-in (app/routes/users/$username/notes/$noteId_.edit.tsx:11)",
+		"/users/:username/notes/:noteId: signed-in (app/routes/users/$username/notes/$noteId.tsx:57)",
+		"/users/3x_jamie_powlowski/notes/new: signed-in (app/routes/users/$username/notes/new.tsx:8)"
+	]
+}

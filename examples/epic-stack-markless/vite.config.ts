@@ -1,9 +1,16 @@
+import tailwindcss from '@tailwindcss/vite';
 import { markless } from '@markless/core/vite';
 import { router } from '@markless/router/vite';
 import { defineConfig } from 'vite-plus';
 
 export default defineConfig({
-	plugins: [markless(), router()],
+	plugins: [tailwindcss(), markless(), router()],
+	nitro: {
+		experimental: { asyncContext: true },
+		// The generated Prisma clients load their query engine from beside their own files, so they stay packages
+		// in node_modules that the build traces and copies instead of bundling.
+		traceDeps: ['@epic-port/prisma-sqlite*', '@epic-port/prisma-postgres*'],
+	},
 	test: {
 		passWithNoTests: true,
 	},
