@@ -281,6 +281,22 @@ Supabase CLI 2.122.0 through `npx supabase` in the original's folder; Postgres 1
 
 ## Markless limitations hit
 
+Markless 0.25.0. Each one names the build or runtime message and what the port does instead.
+
+| # | Message | Where | What the port does |
+| --- | --- | --- | --- |
+| M1 | `MARKLESS_BRANCH_ARM_UPDATE_UNSUPPORTED: this @if (themeOpen) cannot be rebuilt when themeOpen changes because it holds an attribute binding` (also for an arm holding a component, `<UsersIcon> has to run to produce its content`, or rows) | every menu, popover, dialog and empty state | rendered always and hidden with the `hidden` attribute; the original mounts them only while open, so the port's DOM holds hidden layers the original does not |
+| M2 | `MARKLESS_BEHAVIOR_SYMBOL_EMIT_UNSUPPORTED: Cannot emit lazy behavior symbol ... because it reads component-local "add", a local function value that cannot cross a resume boundary` | toasts | the toaster listens for a DOM event on its own element (`onAtomictoast`), dispatched by `notify()` |
+| M3 | `MARKLESS_STYLE_OBJECT_UNSUPPORTED: style={FOCUS_GUARD} uses the import FOCUS_GUARD` | Base UI focus guards | the style string written on each element |
+| M4 | `MARKLESS_KEYED_REPEAT_ROW_NOT_ONE_ELEMENT: Each row of this @for over line renders 2 nodes side by side, and this list has rows that hold an @if or @switch` | activity log (item + separator) | each row wrapped in `<div class="space-y-4">` with the separator first (same spacing, one more element per row) |
+| M5 | `MARKLESS_REPEAT_ROW_HANDLERS_UNWIRED` for a nested `@for` over `group.tasks.slice(...)` | tasks by due date | the slice computed in the data (`group.visible`) |
+| M6 | `MARKLESS_TEMPLATE_EXPRESSION_UNSUPPORTED: Attribute hidden is written as groups.some((g) => ...)` | anywhere an arrow function is called in markup | a module `function` called instead |
+| M7 | `MARKLESS_TEMPLATE_EXPRESSION_STATIC: This text reads contacts, but only plain reads like {contacts} update the page today` (indexed read of a prop) | task contact names | the name joined into each row |
+| M8 | Runtime `MARKLESS_COMPOSED_READ_UNMAPPED: c2:boundary:0` (page 500) for a sync `computed` that reads an async `computed`, read inside `@try` | tasks by due date | one async computed returns both |
+| M9 | No message: a child component's value derived from a prop does not update when the parent's async value reloads after a save (the task stayed unchecked after its PATCH and the page's reload) | tasks | each list component loads its own data from fixed props |
+| M10 | No message: a prop passed to a behaviour factory (`attach={loadImage(src)}`) is `undefined` in the browser after resume | avatars | the source put on the element (`data-src`) and read by the behaviour |
+| M11 | Warning `MARKLESS_KEYED_REPEAT_ROW_MINT_UNSUPPORTED: ... this list will render the rows the server sent, reorder them and remove them` for rows holding `@switch`, a nested `@for` or an icon component | activity log, tasks | to be checked: rows a save adds after load |
+
 ## Open question (2026-12-21)
 
 `convert` writes each crawled path as a static page: the document the old page showed, with its data in the markup, and
@@ -295,6 +311,7 @@ the board, the dashboard. The seven Playwright specs create rows and expect to s
   forms bound to server reads). A large migrator feature, built as its own branches with neutral fixtures.
 
 Asked of the planner; the server half (schema, PostgREST-grammar translator, auth) is the same either way.
+**Answer (2026-12-21): A.** The pages are written in Markless by hand; convert's output is the reference.
 
 ## markless-migrate problems found
 
