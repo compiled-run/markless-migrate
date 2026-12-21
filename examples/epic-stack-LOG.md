@@ -336,7 +336,10 @@ All commands from the repository root unless a `cd` says otherwise.
    is not in scope (`ReferenceError: page is not defined`, the router's 500 page). Neutral repro: an async
    `computed` `item` and `@if (item.data?.picture)`; `@if (item.picture)` and comparisons (`item.data?.type === 'x'`)
    compile correctly. Hits `/onboarding/github` and `/settings/profile/connections`. Not worked around in the port;
-   fix on its own branch in compiled-run/markless: `fix/ssr-branch-test-optional-chain` (in progress).
+   fix on its own branch in compiled-run/markless: `fix/ssr-branch-test-optional-chain` (a7c36d64a: the test's path
+   is taken from the syntax tree, so `?.` chains read through the render state; two failing-then-passing tests in
+   `packages/compiler/test/async-graph-reads.test.ts`). The same cause leaves an `@if` on a state cell's `?.` chain
+   (the note editor's `errors.title?.length`) without a browser state read, so it may not flip after a write.
 4. A `<style>` element is a scoped style block in `.tsrx`, so remix-utils' honeypot rule (`.__honeypot_inputs {
    display: none }`, a `<style>` inside the honeypot wrapper in the original) lives in `styles/tailwind.css`.
 
