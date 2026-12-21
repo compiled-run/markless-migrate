@@ -77,11 +77,37 @@ case "${1:-}" in
 			NODE_OPTIONS="--require $ROOT/src/check/record-server.cjs" nohup node .output/server/index.mjs > "$DATA/new.log" 2>&1 & echo $! > "$DATA/new.pid")
 		wait_for http://localhost:47360/login
 		;;
-	stop) stop old; stop new ;;
+	check)
+		# A whole check without holding the dev server: a frozen copy of the build and of the seed, served on 47361 with
+		# the request recorder; the original's database restored first. local.sh check pg|sqlite <log> [check options]
+		DB="${2:-}"; LOG="${3:?log file}"; shift 3
+		restore_old
+		STAMP=$(date +%s)
+		FROZEN="$DATA/check-output-$STAMP"
+		cp -R "$APP/.output" "$FROZEN"
+		case "$DB" in
+			sqlite) cp "$DATA/port-seed.db" "$DATA/check-$STAMP.db"; URL="file:$DATA/check-$STAMP.db" ;;
+			pg)
+				"$PGBIN/psql" -h localhost -p $PGPORT -U postgres -qc "drop database if exists atomic_crm_check with (force)" -c "create database atomic_crm_check"
+				"$PGBIN/pg_restore" -h localhost -p $PGPORT -U postgres -d atomic_crm_check "$DATA/port-seed.pgdump"
+				URL="postgres://postgres@localhost:$PGPORT/atomic_crm_check" ;;
+			*) echo "usage: $0 check pg|sqlite <log> [check options]" >&2; exit 1 ;;
+		esac
+		stop check
+		(cd "$APP"; DATABASE_URL="$URL" ATOMIC_BLOCK_OUTSIDE=1 PORT=47361 HOST=127.0.0.1 \
+			NODE_OPTIONS="--require $ROOT/src/check/record-server.cjs" nohup node "$FROZEN/server/index.mjs" > "$DATA/check-server.log" 2>&1 & echo $! > "$DATA/check.pid")
+		wait_for http://localhost:47361/login
+		(cd "$APP" && HEAVY_MAX_WAIT=0 ~/.claude/bin/heavy node "$ROOT/src/cli.ts" check --old http://localhost:47350 --new http://localhost:47361 \
+			--source "$OLD" --new-source . --auth .migrate/auth.json --block marmelab.com --block www.gravatar.com --block favicon.show \
+			--concurrency 1 "$@" > "$LOG" 2>&1; echo "exit $?" >> "$LOG")
+		stop check
+		echo "frozen build and data kept for this run: $FROZEN ($DB)" >> "$LOG"
+		;;
+	stop) stop old; stop new; stop check ;;
 	db-stop)
 		"$PGBIN/pg_ctl" -D "$DATA/pg" stop || true
 		(cd "$OLD" && npx supabase stop) || true
 		colima stop || true
 		;;
-	*) echo "usage: $0 db|seed-port|reset|old|new pg|sqlite|build|stop|db-stop" >&2; exit 1 ;;
+	*) echo "usage: $0 db|seed-port|reset|old|new pg|sqlite|build|check pg|sqlite <log>|stop|db-stop" >&2; exit 1 ;;
 esac

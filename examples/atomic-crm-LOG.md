@@ -291,35 +291,16 @@ Supabase CLI 2.122.0 through `npx supabase` in the original's folder; Postgres 1
 
 ## Accepted differences
 
-(Only the owner accepts.)
+(Only the owner accepts.) Proposed, with the reason each needs no port:
 
-## Reads a page could not make on the server directly (endpoint + fetch by hand)
-
-A page's first render reads in-process (`lib/data.ts` calls `server/client.ts` inside `import.meta.env.SSR`). Every
-read made in the browser after load, and every write, goes through an endpoint the port wrote (`api/`) and a `fetch`
-in `lib/data.ts`. Importing the server modules from a page instead fails the build:
-
-```
-RolldownError: MARKLESS_NODE_IN_BROWSER: Node-only code is reachable from the browser build ("client").
-  resume-modules.ts -> pages/probe-direct.tsrx -> (symbol module) -> server/db.ts imports "node:sqlite" (and "pg")
-```
-
-(From a probe page that imported `server/db.ts` and read `contacts` in an event handler; the probe was deleted.)
-The same message holds for a helper function that does the `import.meta.env.SSR` split for the page: the split
-has to be written inline in each `lib/data.ts` function.
-
-| Where in the browser | What it reads or writes | Endpoint | `lib/data.ts` function |
+| Check row | Old | New | Why it differs, and why it should stay |
 | --- | --- | --- | --- |
-| company autocomplete (contact form, deal form) | companies by name as typed; create company | `GET/POST /api/rest/companies` | `getList`, `create` |
-| contacts autocomplete (deal form) | `contacts_summary` as typed | `GET /api/rest/contacts_summary` | `getList` |
-| contact sheet (deal form, mobile Create) | company to preset; create contact; its summary | `GET /api/rest/companies`, `POST /api/rest/contacts`, `GET /api/rest/contacts_summary` | `getOne`, `create` |
-| global search dialog | search across six resources | `POST /api/rpc/global_search` | `fetch` in `components/global-search.tsrx` |
-| tasks lists (dashboard, contact) | tasks after a check or a save | `GET/PATCH/DELETE /api/rest/tasks` | `getList`, `update`, `remove` |
-| notes (contact, deal, mobile sheet) | create, delete; contact `last_seen`, `status` | `/api/rest/contact_notes`, `/api/rest/deal_notes`, `/api/rest/contacts`, `/api/rest/deals` | `create`, `remove`, `update` |
-| deal create, archive, unarchive | deal; other deals' index | `/api/rest/deals` | `create`, `getList`, `update` |
-| contacts bulk tag and delete | tags, contacts | `/api/rest/tags`, `/api/rest/contacts` | `create`, `update`, `removeMany` |
-| sales create and edit | users | `POST/PATCH /api/functions/v1/users` | `salesCreate`, `salesUpdate` |
-| login, logout, sign-up, recover, set password, identity after load | session | `/api/auth/*` | `login`, `logout`, `signUp`, `recoverPassword`, `setPassword`, `identity` |
+| `http` redirect chain, `auth` access as anonymous (every page behind sign-in) | 200 (the one-page app's shell; the browser then goes to `/#/login`) | 302 to `/login` | The original has one HTML page and decides in the browser; the port renders on the server and must not render a signed-in page to a visitor. The visitor lands on the same login page either way. |
+| `auth` cookie `atomic_session` after signing in | not set (the session is supabase-js's tokens in localStorage) | HttpOnly, SameSite=Lax session cookie | The server half replaces Supabase Auth; a server-rendered page needs the session in the request. HttpOnly keeps it from scripts, which the original's localStorage token was not. |
+| `auth` cookie `atomic_mobile` | not set | `0` or `1` | The original picks its desktop or mobile admin from the viewport in the browser; the port renders on the server, which reads this cookie (LOG "Desktop and mobile"). |
+| `auth` browser storage: `RaStore.auth.current_sale`, `RaStore.auth.is_initialized`, `RaStoreCRM.app.configuration`, `RaStoreCRM.version`, supabase-js's token | kept | absent | ra-core's caches of the identity and configuration, and Supabase's token; the port reads each from the server on every page. `RaStore.theme` (the one a user sets) is kept under the same name. |
+| order of rows tied on a sort key (`/companies` by number of contacts) | Postgres's order for equal keys | equal keys by id | The original's PostgREST query has no tie-breaker, so its order for equal keys is whatever the plan gives; the port breaks ties by id so both of its databases agree. |
+| network: every list and show page | supabase-js requests to PostgREST from the browser after load | the page arrives rendered; requests only for what the user does | The expected `network` difference of a server-rendered port (brief). |
 
 ## Desktop and mobile
 
