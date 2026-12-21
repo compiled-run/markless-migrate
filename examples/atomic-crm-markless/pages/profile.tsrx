@@ -1,0 +1,184 @@
+// /profile: acrm/settings/ProfilePage.tsx: the signed-in user's card (avatar, names, email, secondary emails, language)
+// with "Change password" (the reset email) and Edit, which turns the fields into inputs with Cancel and Save; then the
+// inbound email and MCP cards. Inbound email, MCP and translations are out of scope (LOG Scope): those cards show what
+// the original shows with its local settings, and the language selector lists the original's languages.
+import { computed, state } from '@markless/core';
+import type { PageProps } from '@markless/router';
+import { Avatar } from '../components/avatar.tsrx';
+import { CirclePlusIcon, CircleXIcon, CopyIcon, PencilIcon, SaveIcon } from '../components/icons.tsrx';
+import { Layout } from '../components/layout.tsrx';
+import { SelectField } from '../components/select-field.tsrx';
+import { getOne, identity, salesUpdate, updatePassword } from '../lib/data.ts';
+import { field } from '../lib/forms.ts';
+import { notify } from '../lib/notify.ts';
+import { refresh } from '../lib/refresh.ts';
+import { button, card, cardContent, formLabel, input } from '../lib/ui.ts';
+
+const INBOUND_EMAIL = '2aff30e603e54dc3eb556bd9e03ee099@inbound.postmarkapp.com';
+const MCP_URL = 'http://127.0.0.1:54321/functions/v1/mcp';
+const LANGUAGES = [
+	{ value: 'en', label: 'English' },
+	{ value: 'fr', label: 'Français' },
+];
+const SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => ({ i, name: `secondary_emails.${i}` }));
+const COPY = 'normal-case justify-between w-full';
+
+function emailAt(sale: { secondary_emails?: string[] }, i: number): string {
+	return (sale.secondary_emails ?? [])[i] ?? '';
+}
+
+export default function Profile({ url }: PageProps) @{
+	const page = computed(async () => {
+		const me = (await identity())!;
+		const sale = await getOne('sales', me.id);
+		const emails = ((sale.secondary_emails ?? []) as string[]).filter(Boolean);
+		return { me, sale, secondary: emails.length ? emails.join(', ') : 'None', count: emails.length };
+	});
+	let editing = state(false);
+	let rows = state(0);
+	const edit = () => {
+		rows = page.count;
+		editing = !editing;
+	};
+	const save = async (event: SubmitEvent) => {
+		event.preventDefault();
+		const form = event.target as HTMLFormElement;
+		const secondary = SLOTS.slice(0, rows).map((s) => field(form, s.name).trim()).filter(Boolean);
+		try {
+			await salesUpdate(page.me.id, { first_name: field(form, 'first_name'), last_name: field(form, 'last_name'), email: field(form, 'email'), secondary_emails: secondary });
+			editing = false;
+			notify('crm.profile.updated');
+			await refresh();
+		} catch {
+			notify('crm.profile.update_error', { type: 'error' });
+		}
+	};
+	const changePassword = async () => {
+		try {
+			await updatePassword();
+			notify('crm.profile.password_reset_sent');
+		} catch (error) {
+			notify(String(error), { type: 'error' });
+		}
+	};
+	const copy = (text: string) => void navigator.clipboard?.writeText(text);
+
+	@try {
+		<Layout path={url.pathname} me={page.me}>
+			<div class="max-w-lg mx-auto mt-8">
+				<form onSubmit={save}>
+					<div class="space-y-4">
+						<div data-slot="card" data-size="default" class={card()}>
+							<div data-slot="card-content" class={cardContent()}>
+								<div class="mb-4 flex flex-row justify-between">
+									<h2 class="text-xl font-semibold text-muted-foreground">Profile</h2>
+								</div>
+								<div class="space-y-4 mb-4">
+									<button type="button" aria-label="Change" class="flex flex-row items-center gap-2 cursor-pointer rounded outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+										<div class="rounded p-0" style="background-color: transparent;">
+											<Avatar src={page.me.avatar?.src ?? null} first={page.me.first_name.charAt(0)} second={page.me.last_name.charAt(0)} cls="" />
+										</div>
+										<span class="text-xs underline hover:no-underline text-center">Change</span>
+									</button>
+									<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+										<div hidden={editing}>
+											<div class="flex flex-col">
+												<div class="text-xs text-muted-foreground"><span>First name</span></div>
+												<span class="flex-1">{page.sale.first_name}</span>
+											</div>
+										</div>
+										<div data-slot="form-item" class="grid gap-2" role="group" hidden={!editing}>
+											<label data-slot="form-label" class={formLabel()} data-error="false" for="profile-first_name"><span>First name</span></label>
+											<input id="profile-first_name" data-slot="form-control" aria-invalid="false" class={input()} name="first_name" value={page.sale.first_name ?? ''} />
+										</div>
+										<div hidden={editing}>
+											<div class="flex flex-col">
+												<div class="text-xs text-muted-foreground"><span>Last name</span></div>
+												<span class="flex-1">{page.sale.last_name}</span>
+											</div>
+										</div>
+										<div data-slot="form-item" class="grid gap-2" role="group" hidden={!editing}>
+											<label data-slot="form-label" class={formLabel()} data-error="false" for="profile-last_name"><span>Last name</span></label>
+											<input id="profile-last_name" data-slot="form-control" aria-invalid="false" class={input()} name="last_name" value={page.sale.last_name ?? ''} />
+										</div>
+									</div>
+									<div hidden={editing}>
+										<div class="flex flex-col">
+											<div class="text-xs text-muted-foreground"><span>Email</span></div>
+											<span class="flex-1">{page.sale.email}</span>
+										</div>
+									</div>
+									<div data-slot="form-item" class="grid gap-2" role="group" hidden={!editing}>
+										<label data-slot="form-label" class={formLabel()} data-error="false" for="profile-email"><span>Email</span></label>
+										<input id="profile-email" data-slot="form-control" aria-invalid="false" class={input()} name="email" value={page.sale.email ?? ''} />
+									</div>
+									<div class="flex flex-col" hidden={editing}>
+										<div class="text-xs text-muted-foreground"><span>Secondary emails</span></div>
+										<span class="flex-1">{page.secondary}</span>
+									</div>
+									<div data-slot="form-item" class="ra-input ra-input-secondary_emails w-full flex flex-col gap-2" role="group" hidden={!editing}>
+										<label data-slot="label" class={formLabel()}><span>Secondary emails</span></label>
+										<ul class="p-0 m-0 flex flex-col gap-2">
+											@for (const slot of SLOTS; key slot.i) {
+												<li class="flex flex-row items-start justify-between gap-2" hidden={slot.i >= rows}>
+													<input data-slot="form-control" placeholder="Email" aria-invalid="false" class={input()} name={slot.name} value={emailAt(page.sale, slot.i)} />
+												</li>
+											}
+										</ul>
+										<div class="flex flex-row items-center gap-2">
+											<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" class={button('ghost', 'icon-sm', 'cursor-pointer')} onClick={() => (rows = Math.min(SLOTS.length, rows + 1))}>
+												<CirclePlusIcon cls="h-5 w-5" />
+											</button>
+										</div>
+									</div>
+									<div class="space-y-2">
+										<p class="text-xs text-muted-foreground">Language</p>
+										<SelectField id="profile-language" name="language" text="" required={false} options={LANGUAGES} initial="en" cls="w-full" />
+									</div>
+								</div>
+								<div class="flex flex-row justify-end gap-2">
+									<button type="button" tabindex="0" data-slot="button" class={button('outline')} hidden={editing} onClick={changePassword}>Change password</button>
+									<button type="button" tabindex="0" data-slot="button" class={button(editing ? 'ghost' : 'outline', 'default', 'flex items-center')} onClick={edit}>
+										<span hidden={!editing}><CircleXIcon /></span>
+										<span hidden={editing}><PencilIcon /></span>
+										{editing ? 'Cancel' : 'Edit'}
+									</button>
+									<button type="submit" tabindex="0" data-slot="button" class={button('outline')} hidden={!editing}>
+										<SaveIcon />
+										Save
+									</button>
+								</div>
+							</div>
+						</div>
+						<div data-slot="card" data-size="default" class={card()}>
+							<div data-slot="card-content" class={cardContent()}>
+								<div class="space-y-4 justify-between">
+									<h2 class="text-xl font-semibold text-muted-foreground">Inbound email</h2>
+									<p class="text-sm text-muted-foreground">You can start sending emails to your server's inbound email address, e.g. by adding it to the Cc: field. Atomic CRM will process the emails and add notes to the corresponding contacts.</p>
+									<button type="button" tabindex="0" data-slot="tooltip-trigger" class={button('ghost', 'default', COPY)} onClick={() => copy(INBOUND_EMAIL)}>
+										<span class="overflow-hidden text-ellipsis">{INBOUND_EMAIL}</span>
+										<CopyIcon cls="h-4 w-4 ml-2" />
+									</button>
+								</div>
+							</div>
+						</div>
+						<div data-slot="card" data-size="default" class={card()}>
+							<div data-slot="card-content" class={cardContent()}>
+								<div class="space-y-4 justify-between">
+									<h2 class="text-xl font-semibold text-muted-foreground">MCP Server</h2>
+									<p class="text-sm text-muted-foreground">Use this URL to connect your AI assistant to your CRM data via the Model Context Protocol (MCP).</p>
+									<button type="button" tabindex="0" data-slot="tooltip-trigger" class={button('ghost', 'default', COPY)} onClick={() => copy(MCP_URL)}>
+										<span class="overflow-hidden text-ellipsis">{MCP_URL}</span>
+										<CopyIcon cls="h-4 w-4 ml-2" />
+									</button>
+								</div>
+							</div>
+						</div>
+					</div>
+				</form>
+			</div>
+		</Layout>
+	} @pending {
+		<div id="root"></div>
+	}
+}
