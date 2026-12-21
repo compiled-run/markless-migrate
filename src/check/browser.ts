@@ -130,10 +130,17 @@ export function writeReason(method: string, url: URL, origin: string, facts: rea
 	return `${method} request`;
 }
 
+/** The page a React Router 7 data address is for (`/orders.data`, the root's `/_root.data`), or undefined for any other address. */
+export function reactRouterPage(pathname: string): string | undefined {
+	return pathname === '/_root.data' ? '/' : pathname.endsWith('.data') && !pathname.endsWith('/.data') ? pathname.slice(0, -'.data'.length) : undefined;
+}
+
 export function requestLine(method: string, url: URL, origin: string, body: string | null | undefined, contentType: string): string {
 	// Remix v2 names the route module that answers a fetch with ?_data=: framework transport, not part of the app's own URL.
-	const query = [...new Set(url.searchParams.keys())].filter((key) => !(key === '_data' && sameApp(url, origin))).sort();
-	return `${method} ${sameApp(url, origin) ? url.pathname : `${url.origin}${url.pathname}`}${query.length ? `?${query.join('&')}` : ''}${bodyShape(body, contentType)}`;
+	// React Router 7 posts to the page's `.data` address, `_routes` naming the routes that answer: the same.
+	const page = reactRouterPage(url.pathname);
+	const query = [...new Set(url.searchParams.keys())].filter((key) => !((key === '_data' || (key === '_routes' && page !== undefined)) && sameApp(url, origin))).sort();
+	return `${method} ${sameApp(url, origin) ? (page ?? url.pathname) : `${url.origin}${url.pathname}`}${query.length ? `?${query.join('&')}` : ''}${bodyShape(body, contentType)}`;
 }
 
 export interface WriteRecord {
@@ -171,7 +178,7 @@ const mime = (value: string | undefined) => (value ?? '').split(';')[0]!.trim().
 export function frameworkTransport(request: Pick<Request, 'headers' | 'method'>, url: URL): boolean {
 	const headers = request.headers();
 	// htmx's own fetches (hx-boost swapping a page in, its history restore) carry HX-Request: the mechanism, not what the page shows.
-	return url.pathname.startsWith('/_next/') || url.pathname.startsWith('/_markless/fragment/') || url.searchParams.has('_rsc') || Boolean(headers.rsc || headers['next-router-state-tree'] || headers['next-action'] || headers['x-markless-fragment'] || (request.method() === 'GET' && headers['hx-request'] === 'true')) || (request.method() === 'GET' && url.searchParams.has('_data'));
+	return url.pathname.startsWith('/_next/') || url.pathname.startsWith('/_markless/fragment/') || url.searchParams.has('_rsc') || Boolean(headers.rsc || headers['next-router-state-tree'] || headers['next-action'] || headers['x-markless-fragment'] || (request.method() === 'GET' && headers['hx-request'] === 'true')) || (request.method() === 'GET' && (url.searchParams.has('_data') || reactRouterPage(url.pathname) !== undefined));
 }
 
 /** Requests that make up the page's network contract: API calls anywhere, and documents from other origins. */

@@ -3,7 +3,7 @@ import { sessionDatabases, updateCount } from './live-data.ts';
 import { linkUrl, pageRouting, routeLinks, routePath, shownUrl } from './hash-routes.ts';
 import { FRAMEWORK_MARKUP_SELECTOR } from './automatic.ts';
 import type { Browser, BrowserContext, Locator, Page, Request, Route } from 'playwright';
-import { frameworkTransport, openPage, requestLine, type OpenOptions, type SideEnv, databaseFramesReceived } from './browser.ts';
+import { frameworkTransport, openPage, reactRouterPage, requestLine, type OpenOptions, type SideEnv, databaseFramesReceived } from './browser.ts';
 import { clickOnce } from './click.ts';
 import { markHandlers } from './handlers.ts';
 import { originInQuery } from './capture.ts';
@@ -685,11 +685,12 @@ function keyboardSteps(c: Candidate): Step[] {
 	return [];
 }
 
-/** The page a framework fetch is for: Markless's /_markless/fragment/<path>, or the page URL itself without Next's _rsc. */
+/** The page a framework fetch is for: Markless's /_markless/fragment/<path>, React Router's <path>.data, or the page URL itself without Next's _rsc. */
 export function pagePath(url: URL): string {
-	const path = url.pathname.startsWith('/_markless/fragment/') ? url.pathname.slice('/_markless/fragment'.length) : url.pathname;
+	const path = url.pathname.startsWith('/_markless/fragment/') ? url.pathname.slice('/_markless/fragment'.length) : (reactRouterPage(url.pathname) ?? url.pathname);
 	const search = new URLSearchParams(url.search);
 	search.delete('_rsc');
+	if (reactRouterPage(url.pathname) !== undefined) search.delete('_routes');
 	const query = search.toString();
 	return `${path}${query ? `?${query}` : ''}`;
 }
