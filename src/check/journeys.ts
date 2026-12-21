@@ -956,7 +956,16 @@ export function watchReaction(): void {
 		return r.type === 'childList' && r.addedNodes.length + r.removedNodes.length > 0 && [...r.addedNodes, ...r.removedNodes].every(unseen);
 	};
 	const seen = (all: MutationRecord[]) => {
-		const records = all.filter((r) => !document.head?.contains(r.target) && !placeholder(r) && !scripted(r));
+		// An attribute that ends this delivery with the value it began it with (React sets an input's name and type again on
+		// every keystroke) changed nothing: no frame was drawn in between.
+		const began = new Map<Node, Map<string, string | null>>();
+		for (const r of all) {
+			if (r.type !== 'attributes' || !r.attributeName) continue;
+			const attrs = began.get(r.target) ?? began.set(r.target, new Map()).get(r.target)!;
+			if (!attrs.has(r.attributeName)) attrs.set(r.attributeName, r.oldValue);
+		}
+		const rewritten = (r: MutationRecord) => r.type === 'attributes' && r.target instanceof Element && r.target.getAttribute(r.attributeName!) === began.get(r.target)!.get(r.attributeName!);
+		const records = all.filter((r) => !document.head?.contains(r.target) && !placeholder(r) && !scripted(r) && !rewritten(r));
 		if (!records.length) return;
 		dirty = true;
 		if (timing.first === undefined && timing.input !== undefined && records.some((r) => !(r.target instanceof Element && r.attributeName?.startsWith('data-markless-migrate')))) timing.first = performance.now();
