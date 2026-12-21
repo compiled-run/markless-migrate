@@ -9,9 +9,13 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$DIR/../.."
 OLD="$DIR/old"
 NEW="$ROOT/examples/epic-stack-markless"
-DATA="$HOME/.mm-pg/epic-stack"
+# EPIC_DATA, EPIC_OLD_PORT, EPIC_NEW_PORT and EPIC_PG_PORT let a second copy run beside the first.
+DATA="${EPIC_DATA:-$HOME/.mm-pg/epic-stack}"
+OLD_PORT="${EPIC_OLD_PORT:-47340}"
+NEW_PORT="${EPIC_NEW_PORT:-47350}"
+PG_PORT="${EPIC_PG_PORT:-55442}"
 PG=/opt/homebrew/opt/postgresql@17/bin
-PG_URL=postgres://postgres@localhost:55442/epic_new
+PG_URL=postgres://postgres@localhost:$PG_PORT/epic_new
 set -a
 . "$OLD/.env"
 set +a
@@ -27,10 +31,10 @@ case "${1:-}" in
 		cp "$DATA/seed.db" "$OLD/prisma/data.db"
 		cp "$DATA/seed.db" "$DATA/new.db"
 		if "$PG/pg_ctl" -D "$DATA/pg" status >/dev/null 2>&1; then
-			"$PG/pg_restore" -h localhost -p 55442 -U postgres -d epic_new --clean --if-exists "$DATA/seed.dump"
+			"$PG/pg_restore" -h localhost -p "$PG_PORT" -U postgres -d epic_new --clean --if-exists "$DATA/seed.dump"
 		fi
 		;;
-	old) stop old; (cd "$OLD"; PORT=47340 nohup node index.ts > "$DATA/old.log" 2>&1 & echo $! > "$DATA/old.pid"); wait_for http://localhost:47340/ ;;
+	old) stop old; (cd "$OLD"; PORT=$OLD_PORT nohup node index.ts > "$DATA/old.log" 2>&1 & echo $! > "$DATA/old.pid"); wait_for http://localhost:$OLD_PORT/ ;;
 	new)
 		stop new
 		# Build first when any source is newer than the build.
@@ -42,10 +46,10 @@ case "${1:-}" in
 			postgres) url="$PG_URL" ;;
 			*) echo "usage: $0 new [sqlite|postgres]" >&2; exit 1 ;;
 		esac
-		(cd "$NEW"; DATABASE_URL="$url" PORT=47350 EMAIL_FIXTURES_DIR="$OLD/tests/fixtures/email" IMAGE_FIXTURES_DIR="$OLD/tests/fixtures/images" \
+		(cd "$NEW"; DATABASE_URL="$url" PORT=$NEW_PORT EMAIL_FIXTURES_DIR="$OLD/tests/fixtures/email" IMAGE_FIXTURES_DIR="$OLD/tests/fixtures/images" \
 			GITHUB_FIXTURES_DIR="$OLD/tests/fixtures/github" UPLOAD_DIR="$DATA/uploaded" \
 			IMAGE_CACHE_DIR="$DATA/openimg" nohup node .output/server/index.mjs > "$DATA/new.log" 2>&1 & echo $! > "$DATA/new.pid")
-		wait_for http://localhost:47350/
+		wait_for http://localhost:$NEW_PORT/
 		;;
 	stop) stop old; stop new ;;
 	*) echo "usage: $0 db|reset|old|new [sqlite|postgres]|stop" >&2; exit 1 ;;
