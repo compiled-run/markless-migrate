@@ -312,6 +312,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 5 | 14:29-14:59 | `/login` (18 min), `/signup` (12 min), signed out: red | - | Nothing new to fix in the port. What is left is the checker's (problems 4-6), GitHub's 500 (Markless limitation 5), and proposed differences 2, 4, 5 and 6. From here the measuring stages (Lighthouse, first interaction, navigation, slow network) wait for the final `--all`. |
 | 6 | 15:00-15:19 | `/verify` (19 min, both roles): red | - | Space did not choose a user menu item; the hidden `type` and `target` fields were not marked invalid (the build had warned: `MARKLESS_TEMPLATE_EXPRESSION_STATIC`; no such warning is left); the code field kept refused characters. All fixed in feb1e821. Ran before the checker's React Router fix, so its request addresses still show. |
 | 7 | 15:19-15:42 | `/forgot-password` (10 min), `/reset-password` (7), `/onboarding` (6), signed out: red | - | The checker's React Router fix removed every `.data` address difference. Found while reading them: the port never showed the original's progress bar on slow navigations and submits; it does now (`lib/progress.ts`), by hand the same steps at the same times as the original for links, search, sign-in, and none for `/forgot-password` (a fetcher there). Its 0.3 s fade-out is missing when the whole page changes. Left: checker problem 4 (script rewrites), controls the checker loses on the original, proposed differences 2, 4, 5, 6. |
+| 8 | 15:42-16:05 | `/` (23 min, both roles): red | - | The "User menu is not on the page" findings of iteration 4 are gone, now that sign-out happens in place. New: a link to the page already shown did not go back to the top (fixed), and by hand: opening a note sent the window to the top where the original keeps it (fixed, `<Link scroll={false}>`). Left: the `/api/load` reads (the checker's fix 38874f3a came after this run started), a lost control on the original, one logo measured mid-animation (81 px against 80; both 80 once settled), proposed differences 4 and 7. |
 
 ## Accepted differences
 
@@ -344,6 +345,12 @@ All commands from the repository root unless a `cd` says otherwise.
    and on `/forgot-password` in the port (the second link is gone before it can be pressed), and going back ends on the
    page before `/login` in the original and on `/login` in the port. Reproduced with requests held as the check holds
    them (2026-12-21).
+7. **Two presses of the theme button within about 40 ms**: the original usually drops the second (a race with its first
+   save: three runs of four ended one theme on), the port counts both. From 150 ms apart both sides agree on every run.
+8. **Forward after Back to a note** puts the window at the top on the port, where the original returns to the position it
+   had; opening the note and going Back keep the position on both. Not looked into further.
+9. **The progress bar's 0.3 s fade-out** is missing when the whole page changes (it is there when the page stays, as in a
+   typed search).
 
 ## Markless limitations hit
 

@@ -114,7 +114,11 @@ export function watchNavigation() {
 		const anchor = (event.target as Element | null)?.closest?.<HTMLAnchorElement>('a[href]');
 		// The router has taken the press when it is prevented; the user menu's trigger is a link that opens a menu.
 		if (!anchor || !event.defaultPrevented || anchor.hasAttribute('aria-haspopup')) return;
-		if (elsewhere(new URL(anchor.href))) loading();
+		const url = new URL(anchor.href);
+		if (elsewhere(url)) loading();
+		// A link to the page already shown: the router keeps the page, the original's also goes back to its top, but for
+		// a link that keeps the scroll position (<Link scroll={false}>, the original's preventScrollReset).
+		else if (url.origin === location.origin && !url.hash && anchor.dataset.marklessRouterScroll !== 'manual') scrollTo(0, 0);
 	});
 	const { navigation } = window as unknown as { navigation?: EventTarget & { transition: { finished: Promise<unknown> } | null } };
 	navigation?.addEventListener('navigate', () =>
