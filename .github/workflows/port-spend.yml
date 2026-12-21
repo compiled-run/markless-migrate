@@ -1,0 +1,64 @@
+name: Port spend
+
+# Hourly: estimate what the port Workers on Cloudflare cost and take them down at $40 (deploy/spend-guard/README.md).
+# A run goes red at $20 or more, after a take-down, or when spend cannot be read, so GitHub emails the owner.
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'deploy/spend-guard/**'
+      - 'deploy/cloudflare.sh'
+      - '.github/workflows/port-spend.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: port-spend-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Spend guard tests
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test deploy/spend-guard/*.test.ts
+
+  guard:
+    name: Report and enforce
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      SPEND_GUARD_API_TOKEN: ${{ secrets.SPEND_GUARD_API_TOKEN }}
+      SPEND_GUARD_ACCOUNT_ID: ${{ secrets.SPEND_GUARD_ACCOUNT_ID }}
+    steps:
+      - name: Skip when the secrets are absent
+        id: secrets
+        run: |
+          if [ -z "$SPEND_GUARD_API_TOKEN" ] || [ -z "$SPEND_GUARD_ACCOUNT_ID" ]; then
+            echo "SPEND_GUARD_API_TOKEN or SPEND_GUARD_ACCOUNT_ID is not set: nothing read, nothing taken down."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.secrets.outputs.present == 'true'
+        uses: actions/checkout@v4
+      - if: steps.secrets.outputs.present == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Enforce ($40 takes every port Worker down)
+        if: steps.secrets.outputs.present == 'true'
+        run: node deploy/spend-guard/guard.ts enforce
+      - name: Check ($20 means no more port deploys)
+        if: steps.secrets.outputs.present == 'true'
+        run: node deploy/spend-guard/guard.ts check
