@@ -323,6 +323,7 @@ Supabase CLI 2.122.0 through `npx supabase` in the original's folder; Postgres 1
 | `auth` browser storage: `RaStore.auth.current_sale`, `RaStore.auth.is_initialized`, `RaStoreCRM.app.configuration`, `RaStoreCRM.version`, supabase-js's token | kept | absent | ra-core's caches of the identity and configuration, and Supabase's token; the port reads each from the server on every page. `RaStore.theme` (the one a user sets) is kept under the same name. |
 | order of rows tied on a sort key (`/companies` by number of contacts) | Postgres's order for equal keys | equal keys by id | The original's PostgREST query has no tie-breaker, so its order for equal keys is whatever the plan gives; the port breaks ties by id so both of its databases agree. |
 | network: every list and show page | supabase-js requests to PostgREST from the browser after load | the page arrives rendered; requests only for what the user does | The expected `network` difference of a server-rendered port (brief). |
+| resizing across 768 px while a page is shown | desktop and mobile admin swap at once | the layout follows at the next page (the cookie is set at once) | The server draws the layout; the 0.25.0 router has no in-place redraw of the page shown, and a reload would lose typed input and stop the check's width states (LOG "Desktop and mobile"). |
 
 ## Desktop and mobile
 
