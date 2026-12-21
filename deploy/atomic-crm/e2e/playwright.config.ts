@@ -1,0 +1,20 @@
+// The original's playwright.config.ts with the port as the base URL: the same projects (Desktop Chrome, Mobile
+// Chrome on a Pixel 5), one worker, the same action timeout; no retries (run.sh passes --retries=0).
+import { defineConfig, devices } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "./specs",
+  fullyParallel: false,
+  retries: 0,
+  workers: 1,
+  reporter: "list",
+  use: {
+    baseURL: process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:47360",
+    trace: "retain-on-failure",
+    actionTimeout: 5000,
+  },
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    { name: "Mobile Chrome", use: { ...devices["Pixel 5"] } },
+  ],
+});
