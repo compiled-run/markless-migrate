@@ -3,6 +3,7 @@
 import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import { HotContacts } from '../components/dashboard/hot-contacts.tsrx';
+import { DealsChart, LatestActivity, UpcomingTasks } from '../components/dashboard/panels.tsrx';
 import { Layout } from '../components/layout.tsrx';
 import { getList, identity } from '../lib/data.ts';
 
@@ -26,9 +27,16 @@ export default function Dashboard({ url }: PageProps) @{
 					</div>
 				</div>
 				<div class="md:col-span-6">
-					<div class="flex flex-col gap-6"></div>
+					<div class="flex flex-col gap-6">
+						<div hidden={!page.deals}>
+							<DealsChart />
+						</div>
+						<LatestActivity meId={page.me.id} />
+					</div>
 				</div>
-				<div class="md:col-span-3"></div>
+				<div class="md:col-span-3">
+					<UpcomingTasks meId={page.me.id} />
+				</div>
 			</div>
 		</Layout>
 	} @pending {

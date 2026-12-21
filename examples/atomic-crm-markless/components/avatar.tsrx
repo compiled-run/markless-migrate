@@ -8,7 +8,7 @@ export function Avatar({ src, first, second, cls, fallbackCls, title }: { src?: 
 	let loaded = state(false);
 	const text = `${first ?? ''}${second ?? ''}`;
 
-	<span data-slot="avatar" data-size="default" class={avatar(cls)} title={title} attach={loadImage(src ?? undefined)} onAvatarload={() => (loaded = true)}>
+	<span data-slot="avatar" data-size="default" class={avatar(cls)} title={title} data-src={src ?? undefined} attach={loadImage} onAvatarload={() => (loaded = true)}>
 		@if (loaded) {
 			<img alt="" data-slot="avatar-image" role="presentation" class={avatarImage()} src={src ?? ''} />
 		} @else {

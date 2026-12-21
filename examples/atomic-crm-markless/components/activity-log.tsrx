@@ -1,0 +1,152 @@
+// acrm/activity/ActivityLog.tsx and its items: the latest activity, newest first, `pageSize` at a time with
+// "Load more activity". On a company page (`companyId`) the date sits apart at the line's end.
+import { computed, state } from '@markless/core';
+import { Avatar } from './avatar.tsrx';
+import { activityPage } from '../lib/activity.ts';
+import { separator, skeleton } from '../lib/ui.ts';
+
+export function ActivityLog({ meId, pageSize, companyId }: { meId: number; pageSize: number; companyId?: number }) @{
+	let shown = state(pageSize);
+	const page = computed(async () => activityPage(meId, shown, companyId));
+	const inCompany = companyId !== undefined;
+
+	@try {
+		<div class="space-y-4">
+			@for (const line of page.lines; key line.key) {
+				<div class="space-y-4">
+					<div hidden={page.lines.indexOf(line) === 0} data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
+					@switch (line.kind) {
+						@case 'contactNote': {
+							<div class="p-0">
+								<div class="flex flex-col space-y-2 w-full">
+									<div class="flex flex-row space-x-1 items-center w-full">
+										<div class="flex items-start gap-2 w-full">
+											<span>
+												<a href={`/contacts/${line.contactId}/show`}>
+													<Avatar src={line.contactAvatar} first={line.contactFirst.charAt(0).toUpperCase()} second={line.contactLast.charAt(0).toUpperCase()} cls="w-[20px] h-[20px]" fallbackCls="text-[10px]" />
+												</a>
+											</span>
+											<span class="text-muted-foreground text-sm flex-grow">
+												{line.lead}{' '}
+												<span>
+													<a href={`/contacts/${line.contactId}/show`}><span>{line.contactFirst}</span> <span>{line.contactLast}</span></a>
+												</span>
+												<span hidden={inCompany}>{' '}{line.date}</span>
+											</span>
+											<span hidden={!inCompany} class="text-muted-foreground text-sm">{line.date}</span>
+										</div>
+									</div>
+									<div class="md:max-w-150 [&_p]:my-auto">
+										<a class="hover:bg-muted rounded transition-colors" href={`/contacts/${line.contactId}/show`}>
+											<p class="text-sm line-clamp-3 overflow-hidden">{line.text}</p>
+										</a>
+									</div>
+								</div>
+							</div>
+						}
+						@case 'dealNote': {
+							<div class="p-0">
+								<div class="flex flex-col space-y-2 w-full">
+									<div class="flex flex-row space-x-1 items-center w-full">
+										<div class="flex flex-row items-start gap-2 flex-grow">
+											<Avatar src={line.companyLogo} first={line.companyName.charAt(0)} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
+											<span class="text-muted-foreground text-sm flex-grow">
+												{line.lead}{' '}
+												<span>
+													<a href={`/deals/${line.dealId}/show`}><span>{line.dealName}</span></a>
+												</span>
+												<span hidden={inCompany}>
+													{' at '}
+													<span>
+														<a href={`/companies/${line.companyId}/show`}><span>{line.companyName}</span></a>
+													</span>
+													{' '}{line.date}
+												</span>
+											</span>
+											<span hidden={!inCompany} class="text-muted-foreground text-sm">{line.date}</span>
+										</div>
+									</div>
+									<div class="md:max-w-150 [&_p]:my-auto">
+										<a class="hover:bg-muted rounded transition-colors" href={`/deals/${line.dealId}/show`}>
+											<p class="text-sm line-clamp-3 overflow-hidden">{line.text}</p>
+										</a>
+									</div>
+								</div>
+							</div>
+						}
+						@case 'company': {
+							<div class="p-0">
+								<div class="flex flex-row gap-2 items-start w-full">
+									<Avatar src={line.companyLogo} first={line.companyName.charAt(0)} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
+									<span class="text-muted-foreground text-sm flex-grow">
+										{line.lead}{' '}
+										<a href={`/companies/${line.companyId}/show`}>{line.companyName}</a>
+										<span hidden={inCompany}>{' '}{line.date}</span>
+									</span>
+									<span hidden={!inCompany} class="text-muted-foreground text-sm">{line.date}</span>
+								</div>
+							</div>
+						}
+						@case 'contact': {
+							<div class="p-0">
+								<div class="flex flex-row gap-2 items-start w-full">
+									<Avatar src={line.contactAvatar} first={line.contactFirst.charAt(0).toUpperCase()} second={line.contactLast.charAt(0).toUpperCase()} cls="w-[20px] h-[20px]" fallbackCls="text-[10px]" />
+									<span class="text-muted-foreground text-sm flex-grow">
+										{line.lead}{' '}
+										<a href={`/contacts/${line.contactId}/show`}>{line.contactFirst} {line.contactLast}</a>
+										<span hidden={inCompany}>
+											<span hidden={!line.hasCompany}>
+												{' to '}
+												<span>
+													<a href={`/companies/${line.companyId}/show`}><span>{line.companyName}</span></a>
+												</span>
+											</span>
+											{' '}{line.date}
+										</span>
+									</span>
+									<span hidden={!inCompany} class="text-muted-foreground text-sm">{line.date}</span>
+								</div>
+							</div>
+						}
+						@default: {
+							<div class="p-0">
+								<div class="flex flex-row gap-2 items-start w-full">
+									<div class="w-[20px] h-[20px] bg-gray-300 rounded-full shrink-0"></div>
+									<span class="text-muted-foreground text-sm flex-grow">
+										{line.lead}{' '}
+										<a href={`/deals/${line.dealId}/show`}>{line.dealName}</a>{' '}
+										<span hidden={inCompany}>
+											{'to '}
+											<span>
+												<a href={`/companies/${line.companyId}/show`}><span>{line.companyName}</span></a>
+											</span>
+											{' '}{line.date}
+										</span>
+									</span>
+									<span hidden={!inCompany} class="text-muted-foreground text-sm">{line.date}</span>
+								</div>
+							</div>
+						}
+					}
+				</div>
+			}
+			<a hidden={page.total <= shown} href="#" class="flex w-full justify-center text-sm underline hover:no-underline" onClick={(event: MouseEvent) => {
+				event.preventDefault();
+				shown = shown + pageSize;
+			}}>Load more activity</a>
+		</div>
+	} @pending {
+		<div class="mt-1">
+			@for (const i of [0, 1, 2, 3, 4]; key i) {
+				<div class="space-y-2 mt-1">
+					<div class="flex flex-row space-x-2 items-center">
+						<div data-slot="skeleton" class={skeleton('w-5 h-5 rounded-full')}></div>
+						<div data-slot="skeleton" class={skeleton('w-full h-4')}></div>
+					</div>
+					<div data-slot="skeleton" class={skeleton('w-full h-12')}></div>
+					<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
+				</div>
+			}
+		</div>
+	}
+}

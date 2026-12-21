@@ -83,11 +83,6 @@ export function listQuery(params: ListParams): string {
 	return q.toString();
 }
 
-async function serverCall<T>(work: (server: typeof import('../server/client.ts')) => Promise<T>): Promise<T> {
-	const server = await import('../server/client.ts');
-	return work(server);
-}
-
 async function request(path: string, init: RequestInit & { count?: boolean } = {}): Promise<{ body: any; total?: number }> {
 	const headers: Record<string, string> = { ...(init.body ? { 'content-type': 'application/json' } : {}), ...(init.count ? { prefer: 'count=exact' } : {}) };
 	const res = await fetch(path, { ...init, headers: { ...headers, ...(init.headers as Record<string, string>) }, credentials: 'same-origin' });
@@ -101,7 +96,7 @@ async function request(path: string, init: RequestInit & { count?: boolean } = {
 export async function getList<T = Row>(resource: string, params: ListParams = {}): Promise<ListResult<T>> {
 	const target = READ_AS[resource] ?? resource;
 	const query = listQuery({ ...params, filter: withSearch(resource, params.filter ?? {}) });
-	if (import.meta.env.SSR) return serverCall((s) => s.list(target, query)) as Promise<ListResult<T>>;
+	if (import.meta.env.SSR) return (await import('../server/client.ts')).list(target, query) as Promise<ListResult<T>>;
 	const { body, total } = await request(`/api/rest/${target}?${query}`, { count: true });
 	return { data: body, total: total ?? body.length };
 }
@@ -109,7 +104,7 @@ export async function getList<T = Row>(resource: string, params: ListParams = {}
 export async function getOne<T = Row>(resource: string, id: number | string): Promise<T> {
 	const target = READ_AS[resource] ?? resource;
 	const query = `id=eq.${id}`;
-	const rows = import.meta.env.SSR ? (await serverCall((s) => s.list(target, query))).data : (await request(`/api/rest/${target}?${query}`)).body;
+	const rows = import.meta.env.SSR ? (await (await import('../server/client.ts')).list(target, query)).data : (await request(`/api/rest/${target}?${query}`)).body;
 	if (!rows[0]) throw new HttpError('ra.notification.item_doesnt_exist', 404);
 	return rows[0] as T;
 }
@@ -118,7 +113,7 @@ export async function getMany<T = Row>(resource: string, ids: readonly (number |
 	if (!ids.length) return [];
 	const target = READ_AS[resource] ?? resource;
 	const query = `id=in.(${ids.join(',')})`;
-	return import.meta.env.SSR ? ((await serverCall((s) => s.list(target, query))).data as T[]) : (await request(`/api/rest/${target}?${query}`)).body;
+	return import.meta.env.SSR ? ((await (await import('../server/client.ts')).list(target, query)).data as T[]) : (await request(`/api/rest/${target}?${query}`)).body;
 }
 
 export async function getManyReference<T = Row>(resource: string, target: string, id: number | string, params: ListParams = {}): Promise<ListResult<T>> {
@@ -172,7 +167,7 @@ export async function updatePassword(): Promise<void> {
 }
 
 export async function getConfiguration(): Promise<Row> {
-	if (import.meta.env.SSR) return serverCall((s) => s.configuration());
+	if (import.meta.env.SSR) return (await import('../server/client.ts')).configuration();
 	const { body } = await request('/api/rest/configuration?id=eq.1');
 	return body[0]?.config ?? {};
 }
@@ -206,7 +201,7 @@ export interface Identity {
 
 /** The signed-in sale, or null. */
 export async function identity(): Promise<Identity | null> {
-	if (import.meta.env.SSR) return serverCall((s) => s.identity());
+	if (import.meta.env.SSR) return (await import('../server/client.ts')).identity();
 	const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
 	if (!res.ok) return null;
 	return (await res.json()).sale;

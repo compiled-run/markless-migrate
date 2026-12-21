@@ -2,14 +2,17 @@
 // its element, and the component's own handler for that event (`on<Event>`) updates state.
 
 /** Base UI's Avatar shows its image only once it has loaded: try the source, and tell the element (`avatarload`). */
-export const loadImage = (src: string | undefined) => (el: HTMLElement) => {
+export const loadImage = (el: HTMLElement) => {
+	// The source is read off the element: a prop handed to a behaviour is not there after the page resumes.
+	const src = el.dataset.src;
 	if (!src) return;
 	const img = new Image();
-	let live = true;
-	img.onload = () => live && el.dispatchEvent(new CustomEvent('avatarload'));
+	img.onload = () => {
+		if (el.isConnected) el.dispatchEvent(new CustomEvent('avatarload'));
+	};
 	img.src = src;
 	return () => {
-		live = false;
+		img.onload = null;
 	};
 };
 

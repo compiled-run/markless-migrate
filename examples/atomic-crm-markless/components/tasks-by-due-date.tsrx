@@ -1,0 +1,131 @@
+// acrm/tasks/TasksListByDueDate.tsx, TaskListFilter.tsx, TasksIterator.tsx and Task.tsx: open tasks grouped by
+// when they are due, `perPage` a group with "Load more"; each with its done checkbox and its actions menu (postpone to
+// tomorrow or next week, edit, delete with undo). One menu serves every row, placed at the row's trigger.
+import { computed, state } from '@markless/core';
+import { EllipsisVerticalIcon, CheckIcon } from './icons.tsrx';
+import { placePopup } from '../lib/behaviors.ts';
+import { getList, getMany, remove, update, type Row } from '../lib/data.ts';
+import { dateTime } from '../lib/dates.ts';
+import { notify } from '../lib/notify.ts';
+import { groupTasks, postponed } from '../lib/tasks.ts';
+import { TASK_TYPES } from '../lib/config.ts';
+import { button, checkbox, checkboxIndicator, cn, menu } from '../lib/ui.ts';
+
+const typeLabel = (type: string) => TASK_TYPES.find((t) => t.value === type)?.label ?? type;
+const HIDDEN_INPUT = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
+function anyTasks(groups: { tasks: Row[] }[]): boolean {
+	return groups.some((g) => g.tasks.length > 0);
+}
+const ITEM = 'cursor-pointer h-12 md:h-8 px-4 md:px-2 text-base md:text-sm';
+
+async function loadTasks(saleId: number | null, contactId: number | null): Promise<Row[]> {
+	const tasks = (await getList('tasks', { pagination: { page: 1, perPage: 1000 }, sort: { field: 'due_date', order: 'ASC' }, filter: contactId !== null ? { contact_id: contactId } : { sales_id: saleId } })).data;
+	if (contactId !== null) return tasks;
+	const contacts = await getMany('contacts', [...new Set(tasks.map((t) => t.contact_id))]);
+	const names = new Map(contacts.map((c) => [c.id, `${c.first_name} ${c.last_name}`]));
+	return tasks.map((t) => ({ ...t, contact_name: names.get(t.contact_id) ?? '' }));
+}
+
+export function TasksByDueDate({ saleId, contactId, perPage, empty }: { saleId: number | null; contactId: number | null; perPage: number; empty: string }) @{
+	const byContact = contactId !== null;
+	let shown = state<Record<string, number>>({});
+	let menuFor = state<number | null>(null);
+	let gone = state<number[]>([]);
+	let pending = state<number[]>([]);
+	const data = computed(async () => {
+		const tasks = await loadTasks(saleId, contactId);
+		return { tasks, groups: groupTasks(tasks.filter((t) => !gone.includes(t.id)), byContact, shown, perPage) };
+	});
+	const limit = (key: string) => shown[key] ?? perPage;
+	const toggle = async (task: Row) => {
+		pending = [...pending, task.id];
+		try {
+			await update('tasks', task.id, { done_date: task.done_date ? null : new Date().toISOString() });
+		} finally {
+			pending = pending.filter((id) => id !== task.id);
+		}
+	};
+	const postpone = async (days: number) => {
+		const id = menuFor;
+		menuFor = null;
+		if (id !== null) await update('tasks', id, { due_date: postponed(days) });
+	};
+	const destroy = () => {
+		const id = menuFor;
+		menuFor = null;
+		if (id === null) return;
+		gone = [...gone, id];
+		notify('resources.tasks.deleted', { undoable: true, commit: () => remove('tasks', id), undo: () => (gone = gone.filter((g) => g !== id)) });
+	};
+	const edit = () => {
+		const id = menuFor;
+		menuFor = null;
+		document.querySelector<HTMLElement>('[data-task-editor]')?.dispatchEvent(new CustomEvent('taskedit', { detail: data.tasks.find((t) => t.id === id) }));
+	};
+
+	@try {
+		<div class="flex flex-col gap-4">
+			<p class="text-sm" hidden={anyTasks(data.groups)}>{empty}</p>
+			<div class="flex flex-col gap-4" hidden={!anyTasks(data.groups)}>
+				@for (const group of data.groups; key group.key) {
+					<div class="flex flex-col gap-2" hidden={!group.tasks.length}>
+						<p class="text-xs uppercase tracking-wider text-muted-foreground font-medium mb-2">{group.title}</p>
+						<div class="space-y-4 md:space-y-2 ">
+							@for (const task of group.visible; key task.id) {
+								<div class="flex items-start justify-between">
+									<div class="flex items-start gap-2 flex-1">
+										<span data-checked={task.done_date ? '' : undefined} data-unchecked={task.done_date ? undefined : ''} data-disabled={pending.includes(task.id) ? '' : undefined} role="checkbox" tabindex="0" aria-checked={task.done_date ? 'true' : 'false'} data-slot="checkbox" class={checkbox('mt-1')} onClick={() => toggle(task)}>
+											<span data-checked="" data-slot="checkbox-indicator" class={checkboxIndicator} hidden={!task.done_date}><CheckIcon /></span>
+										</span>
+										<input id={`checkbox-list-label-${task.id}`} tabindex="-1" aria-hidden="true" type="checkbox" checked={Boolean(task.done_date)} style={HIDDEN_INPUT} />
+										<div class={`flex-grow ${task.done_date ? 'line-through' : ''}`}>
+											<div class="text-sm">
+												<span class="font-semibold text-sm" hidden={!task.type || task.type === 'none'}>{typeLabel(task.type)}</span>
+												{task.type && task.type !== 'none' ? ' ' : ''}
+												{task.text}
+											</div>
+											<div class="text-sm text-muted-foreground">
+												{'due '}
+												<span>{dateTime(task.due_date)}</span>
+												<span class="inline text-sm text-muted-foreground" hidden={byContact}>
+													<a href={`/contacts/${task.contact_id}/show`}>{` (Re: ${task.contact_name})`}</a>
+												</span>
+											</div>
+										</div>
+									</div>
+									<button type="button" tabindex="0" data-slot="dropdown-menu-trigger" aria-label="task actions" aria-haspopup="menu" aria-expanded={menuFor === task.id ? 'true' : 'false'} id={`task-actions-${task.id}`} class={button('ghost', 'icon', 'h-5 pr-0! size-8 cursor-pointer')} onClick={() => {
+										menuFor = menuFor === task.id ? null : task.id;
+										if (menuFor !== null) placePopup(`task-actions-${task.id}`, 'task-actions-pos', 'bottom', 'end');
+									}}>
+										<EllipsisVerticalIcon cls="size-5 md:size-4" />
+									</button>
+								</div>
+							}
+						</div>
+						<div class="flex justify-center" hidden={!group.more}>
+							<a href="#" class="text-sm underline hover:no-underline" onClick={(event: MouseEvent) => {
+								event.preventDefault();
+								shown = { ...shown, [group.key]: limit(group.key) + 10 };
+							}}>Load more</a>
+						</div>
+					</div>
+				}
+			</div>
+			<div data-base-ui-portal="" hidden={menuFor === null}>
+				<div role="presentation" data-base-ui-inert="" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (menuFor = null)}></div>
+				<div data-open="" data-side="bottom" data-align="end" role="presentation" class="isolate z-50 outline-none" id="task-actions-pos">
+					<div data-side="bottom" data-align="end" data-open="" tabindex="-1" role="menu" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (menuFor = null)}>
+						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item(ITEM)} onClick={() => postpone(1)}>Postpone to tomorrow</div>
+						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item(ITEM)} onClick={() => postpone(7)}>Postpone to next week</div>
+						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item(ITEM)} onClick={edit}>Edit</div>
+						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item(ITEM)} onClick={destroy}>Delete</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	} @pending {
+		<div class="flex flex-col gap-4"></div>
+	}
+}
+
+export { cn };
