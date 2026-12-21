@@ -4,6 +4,8 @@ import { defineConfig } from 'vite-plus';
 
 export default defineConfig({
 	plugins: [markless(), router()],
+	// Pages read data on the server as the visitor whose request they answer (server/client.ts reads nitro's useRequest()).
+	nitro: { experimental: { asyncContext: true } },
 	test: {
 		passWithNoTests: true,
 	},

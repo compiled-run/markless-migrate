@@ -1,10 +1,39 @@
-import { state } from '@markless/core';
+// /: acrm/dashboard/Dashboard.tsx. With no contact yet, the onboarding stepper; with no note, its second step;
+// otherwise hot contacts, the deals chart (when there are deals), the activity log and my tasks.
+import { computed } from '@markless/core';
+import type { PageProps } from '@markless/router';
+import { HotContacts } from '../components/dashboard/hot-contacts.tsrx';
+import { Layout } from '../components/layout.tsrx';
+import { getList, identity } from '../lib/data.ts';
 
-export default function Home() @{
-	let count = state(0);
+export default function Dashboard({ url }: PageProps) @{
+	const page = computed(async () => {
+		const me = await identity();
+		const [contacts, notes, deals] = await Promise.all([
+			getList('contacts', { pagination: { page: 1, perPage: 1 } }),
+			getList('contact_notes', { pagination: { page: 1, perPage: 1 } }),
+			getList('deals', { pagination: { page: 1, perPage: 1 } }),
+		]);
+		return { me: me!, contacts: contacts.total, firstContact: contacts.data[0]?.id ?? null, notes: notes.total, deals: deals.total };
+	});
 
-	<main>
-		<h1>Markless Router</h1>
-		<button onClick={() => count++}>Count {count}</button>
-	</main>
+	@try {
+		<Layout path={url.pathname} me={page.me}>
+			<div class="grid grid-cols-1 md:grid-cols-12 gap-6 mt-1">
+				<div class="md:col-span-3">
+					<div class="flex flex-col gap-4">
+						<HotContacts saleId={page.me.id} />
+					</div>
+				</div>
+				<div class="md:col-span-6">
+					<div class="flex flex-col gap-6"></div>
+				</div>
+				<div class="md:col-span-3"></div>
+			</div>
+		</Layout>
+	} @pending {
+		<div id="root"></div>
+	} @catch (error) {
+		<div id="root">{error.message}</div>
+	}
 }

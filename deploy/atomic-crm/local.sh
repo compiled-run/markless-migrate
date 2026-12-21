@@ -7,6 +7,7 @@
 #   deploy/atomic-crm/local.sh new pg|sqlite   the port's build on :47360 on that database
 #   deploy/atomic-crm/local.sh build       the port's production build
 #   deploy/atomic-crm/local.sh stop        stops the servers this script started (by pid); `db-stop` stops Supabase and colima
+# A Nitro server with an open database pool does not exit on SIGTERM, so a server is stopped with SIGKILL (by its pid).
 # Each side has its own database, so writes one side's journeys make never reach the other's pages.
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -22,7 +23,7 @@ NEW_SQLITE="$DATA/port.db"
 export ADMIN_EMAIL=janedoe@atomic.dev ADMIN_PASSWORD=atomic-crm-demo MEMBER_EMAIL=anibal.corkery37@hotmail.com MEMBER_PASSWORD=atomic-crm-demo
 mkdir -p "$DATA"
 
-stop() { [ -f "$DATA/$1.pid" ] && kill "$(cat "$DATA/$1.pid")" 2>/dev/null || true; rm -f "$DATA/$1.pid"; sleep 0.3; }
+stop() { [ -f "$DATA/$1.pid" ] && kill -9 "$(cat "$DATA/$1.pid")" 2>/dev/null || true; rm -f "$DATA/$1.pid"; sleep 0.3; }
 wait_for() { for _ in $(seq 1 120); do curl -s -o /dev/null "$1" && return 0; sleep 0.5; done; echo "no answer from $1" >&2; return 1; }
 
 restore_old() {
@@ -59,7 +60,7 @@ case "${1:-}" in
 		;;
 	old)
 		stop old
-		(cd "$OLD" && nohup npx serve -l 47350 -s dist > "$DATA/old.log" 2>&1 & echo $! > "$DATA/old.pid")
+		(nohup node "$DIR/serve-old.mjs" 47350 > "$DATA/old.log" 2>&1 & echo $! > "$DATA/old.pid")
 		wait_for http://localhost:47350/
 		;;
 	build)
@@ -72,7 +73,7 @@ case "${1:-}" in
 			sqlite) URL="file:$NEW_SQLITE" ;;
 			*) echo "usage: $0 new pg|sqlite" >&2; exit 1 ;;
 		esac
-		(cd "$APP" && DATABASE_URL="$URL" ATOMIC_BLOCK_OUTSIDE=1 ATOMIC_E2E="${ATOMIC_E2E:-0}" PORT=47360 HOST=127.0.0.1 \
+		(cd "$APP"; DATABASE_URL="$URL" ATOMIC_BLOCK_OUTSIDE=1 ATOMIC_E2E="${ATOMIC_E2E:-0}" PORT=47360 HOST=127.0.0.1 \
 			NODE_OPTIONS="--require $ROOT/src/check/record-server.cjs" nohup node .output/server/index.mjs > "$DATA/new.log" 2>&1 & echo $! > "$DATA/new.pid")
 		wait_for http://localhost:47360/login
 		;;

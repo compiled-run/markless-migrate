@@ -1,13 +1,47 @@
+// The original's index.html head, byte for byte where Markless allows: the same meta, icons, manifest, title, inline
+// style and stylesheet (copied from the original's build into public/assets). Two small scripts run before paint:
+// an old `/#/<route>` address goes to `/<route>`, and the theme the original keeps in localStorage (ra-core's
+// RaStore.theme: light, dark or system) is put on <html> as the original's ThemeProvider does.
 import type { Children } from '@markless/core';
 import { Html } from '@markless/router';
+import { SONNER_CSS } from './lib/sonner-css.ts';
+
+const BOOT = "(function(){var h=location.hash;if(h.indexOf('#/')===0){location.replace(h.slice(1)||'/');return}var t='system';try{t=JSON.parse(localStorage.getItem('RaStore.theme'))||'system'}catch(e){}if(t==='system')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.classList.add(t)})()";
+const STYLE = "body{margin:0;padding:0;font-family:sans-serif}button,input,select,textarea,a{touch-action:manipulation}.loader-container{background-color:#fafafa;flex-direction:column;justify-content:center;align-items:center;display:flex;position:absolute;inset:0}.loader,.loader:before,.loader:after{border-radius:50%}.loader{color:#283593;text-indent:-99999em;width:10em;height:10em;margin:55px auto;font-size:11px;position:relative;transform:translateZ(0);box-shadow:inset 0 0 0 1em}.loader:before,.loader:after{content:\"\";position:absolute}.loader:before{transform-origin:5.2em 5.1em;background:#fafafa;border-radius:10.2em 0 0 10.2em;width:5.2em;height:10.2em;animation:2s 1.5s infinite load2;top:-.1em;left:-.1em}.loader:after{transform-origin:0 5.1em;background:#fafafa;border-radius:0 10.2em 10.2em 0;width:5.2em;height:10.2em;animation:2s infinite load2;top:-.1em;left:5.1em}@keyframes load2{0%{transform:rotate(0)}to{transform:rotate(360deg)}}";
 
 export default function Document({ children }: { readonly children?: Children }) @{
-	<Html>
+	<Html lang="en" translate="no" class="notranslate">
 		<head>
 			<meta charset="utf-8" />
-			<meta name="viewport" content="width=device-width, initial-scale=1" />
-			<title>atomic-crm-markless</title>
+			<meta name="viewport" content="minimum-scale=1,initial-scale=1,width=device-width" />
+			<meta name="theme-color" content="#000000" />
+			<meta name="google" content="notranslate" />
+			<meta name="mobile-web-app-capable" content="yes" />
+			<meta name="apple-mobile-web-app-capable" content="yes" />
+			<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+			<link rel="manifest" href="/manifest.json" />
+			<link rel="icon shortcut" href="/favicon.ico" />
+			<link rel="apple-touch-icon" sizes="40x40" href="/appIcon/40.png" />
+			<link rel="apple-touch-icon" sizes="58x58" href="/appIcon/58.png" />
+			<link rel="apple-touch-icon" sizes="60x60" href="/appIcon/60.png" />
+			<link rel="apple-touch-icon" sizes="76x76" href="/appIcon/76.png" />
+			<link rel="apple-touch-icon" sizes="80x80" href="/appIcon/80.png" />
+			<link rel="apple-touch-icon" sizes="87x87" href="/appIcon/87.png" />
+			<link rel="apple-touch-icon" sizes="114x114" href="/appIcon/114.png" />
+			<link rel="apple-touch-icon" sizes="120x120" href="/appIcon/120.png" />
+			<link rel="apple-touch-icon" sizes="128x128" href="/appIcon/128.png" />
+			<link rel="apple-touch-icon" sizes="136x136" href="/appIcon/136.png" />
+			<link rel="apple-touch-icon" sizes="152x152" href="/appIcon/152.png" />
+			<link rel="apple-touch-icon" sizes="167x167" href="/appIcon/167.png" />
+			<link rel="apple-touch-icon" sizes="180x180" href="/appIcon/180.png" />
+			<link rel="apple-touch-icon" sizes="192x192" href="/appIcon/192.png" />
+			<link rel="apple-touch-icon" sizes="1024x1024" href="/appIcon/1024.png" />
+			<title>Atomic CRM</title>
+			<script>{BOOT}</script>
+			<style>{STYLE}</style>
+			<link rel="stylesheet" crossorigin="" href="/assets/index-5kuxKb3g.css" />
+			<style type="text/css">{SONNER_CSS}</style>
 		</head>
-		<body>{children}</body>
+		<body>{children}<noscript>You need to enable JavaScript to run this app.</noscript></body>
 	</Html>
 }
