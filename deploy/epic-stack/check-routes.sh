@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # deploy/epic-stack/check-routes.sh <db> <group>:<route> ...: check one route at a time against freshly reset servers, each under a time
 # limit, so one stuck page cannot hold the rest. One line per route is appended to routes-<db>.log as it ends; the full
-# check output goes to route-logs/<db>/<slug>.log. Navigation timing and the slow-network table are left out here (they
-# run up to hours a route by design); the final --all runs keep them.
+# check output goes to route-logs/<db>/<slug>.log. The measuring stages are left out here (navigation
+# timing and the slow-network table run up to hours a route by design, Lighthouse and first-interaction timing half of a
+# route's time); the final --all runs keep them. CHECK_TOOL=<checkout> runs that checkout's checker instead of this one's.
 # `<route>@anon` checks the route signed out only: a sign-in page sends a signed-in visitor to the home page, so its
 # signed-in half is the home page's own check over again. The check's stage times are in the output ([profile] lines).
 set -uo pipefail
@@ -11,6 +12,7 @@ LIMIT=${ROUTE_LIMIT:-2400}
 D=~/.mm-pg/epic-stack
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; ROOT="$(cd "$DIR/../.." && pwd)"
 L="$DIR/local.sh"
+TOOL=${CHECK_TOOL:-$ROOT}
 APP="$ROOT/examples/epic-stack-markless"
 mkdir -p "$D/route-logs/$db"
 for item in "$@"; do
@@ -22,9 +24,9 @@ for item in "$@"; do
 	start=$(date +%s)
 	{ $L stop; $L reset; $L old && $L new "$db"; } > "$out.servers" 2>&1 || { echo "$(date +%H:%M) $group $route SERVERS-FAILED (see $out.servers)" >> "$D/routes-$db.log"; continue; }
 	(cd "$APP" && MARKLESS_MIGRATE_PROFILE=1 SIGNED_IN_USERNAME=kody SIGNED_IN_PASSWORD=kodylovesyou HEAVY_MAX_WAIT=0 ~/.claude/bin/heavy \
-		timeout -k 60 "$LIMIT" node ../../src/cli.ts check --route "$route" \
+		timeout -k 60 "$LIMIT" node "$TOOL/src/cli.ts" check --route "$route" \
 		--old http://localhost:47340 --new http://localhost:47350 --source ../../deploy/epic-stack/old --new-source . \
-		${auth[@]+"${auth[@]}"} --concurrency 2 --no-nav-timing --no-slow-network --no-psi) > "$out" 2>&1
+		${auth[@]+"${auth[@]}"} --concurrency 2 --no-nav-timing --no-slow-network --no-psi --no-load --no-responsiveness) > "$out" 2>&1
 	code=$?
 	verdict=$(cd "$ROOT" && node deploy/epic-stack/progress.mjs --route="$route" -v 2>/dev/null | grep -E '^(RED|ok|\?\?)' | tr '\n' ';')
 	(cd "$ROOT" && node deploy/epic-stack/progress.mjs --route="$route" -v) > "$out.findings" 2>&1

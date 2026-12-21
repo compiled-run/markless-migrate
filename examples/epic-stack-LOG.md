@@ -309,6 +309,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 2 | 11:08-13:20 | 0 of 6 | - | Sign-in group on the build before fd07397e. Forms posted multipart (now urlencoded), code field width/clip/ring, GitHub button left the page, `/forgot-password` sent a signed-in user home (2230b755). Stopped in the navigation-timing stage. |
 | 3 | 13:19-13:40 | `/login` cut at 20 min | - | Signed out, `/login`: "Remember me" (a check defect, fix branch below), router timing and data addresses (proposed below), passkey (proposed below). |
 | 4 | 13:41-14:19 | `/login` red, 38 min | - | Signed in, `/login` is the home page: logo tooltips were never rendered, the user menu had no closing animation and did not hold the page behind it, sign-out loaded a new document (all fixed in 4585df09). The menu link "is not on the page" for part of the run: cause not found yet. By hand: a press outside the menu threw and left it open (fixed), and a toast never leaves the page (Markless limitation 6, open). From here sign-in pages are checked signed out and `/` once signed in. |
+| 5 | 14:29-14:59 | `/login` (18 min), `/signup` (12 min), signed out: red | - | Nothing new to fix in the port. What is left is the checker's (problems 4-6), GitHub's 500 (Markless limitation 5), and proposed differences 2, 4, 5 and 6. From here the measuring stages (Lighthouse, first interaction, navigation, slow network) wait for the final `--all`. |
 
 ## Accepted differences
 
@@ -369,13 +370,17 @@ All commands from the repository root unless a `cd` says otherwise.
 6. **An `@if` that turns off in the browser can throw and leave its content on the page**
    (`MARKLESS_BRANCH_ARM_EMPTY: Branch ... resolved arm -1 to an empty fragment`): the toaster's `@if` (its content holds
    further `@if`s). A toast shown after an in-place save never goes away, by itself or by its Close button; it only
-   turns transparent after four seconds (the original's is removed). Not worked around in the port; being fixed on its
-   own branch in compiled-run/markless. (Commit 4585df09's message says "toasts close after four seconds": wrong, that
+   turns transparent after four seconds (the original's is removed). Not worked around in the port. Cause: an
+   `@if … @else if` chain nested in the outer `@if`; its test becomes `undefined` as the outer one turns off, and "no
+   arm" was treated as an arm that failed to resolve. Fix on its own branch in compiled-run/markless, not released:
+   `fix/branch-arm-turns-off` (60cccf9cb; browser and unit tests that fail before it), no PR, so not through CI. (Commit 4585df09's message says "toasts close after four seconds": wrong, that
    change only repaired the callback in 7.)
 7. **A callback passed to a function called in `attach` is not a function in the browser**:
    `attach={place(trigger, () => (open = false))}` builds without a message and throws `t is not a function` when the
-   callback runs. The port writes the call inside an inline `attach` function, which works. Being fixed (or made a build
-   error) on its own branch.
+   callback runs. The port writes the call inside an inline `attach` function, which works. The callback cannot cross to the
+   browser and arrived as `undefined`; `fix/attach-call-callback` (b77569c49, no PR, not through CI) makes it a build
+   error that names the inline form. Still silent, not fixed: an element handle or an imported function passed the same
+   way also arrives as `undefined`; whether that should be an error too is a question for Markless.
 
 ## markless-migrate problems found
 
@@ -403,6 +408,18 @@ All commands from the repository root unless a `cd` says otherwise.
    branch: `fix/react-form-action-placeholder` (899d5339; the reaction watcher skips an `action`/`formaction` change
    from one `javascript:` URL to another), with a failing-then-passing test in
    `test/reaction-form-action-placeholder.test.ts`. The port is not changed for it.
+5. **An endless animation read as scroll-linked motion**: the page's progress bar pulses for ever (`animate-pulse`); the
+   check finishes animations that end before each reading but left endless ones running, and tells them apart only by
+   two loads of the original disagreeing, which a slow pulse often does not. Red on most routes with different numbers
+   each time. Fix on its own branch: `fix/scroll-motion-endless-animation` (5dcead18), test
+   `test/scroll-motion-endless-animation.test.ts` fails before it.
+6. **React Router 7's data requests compared as the app's own**: the check sets aside Next's RSC and Remix v2's
+   `?_data=` fetches, but not `GET /<page>.data`, and read a form posted to `/signup.data` as another address than
+   `/signup`. Fix on its own branch: `fix/react-router-data-requests`, test `test/react-router-data.test.ts` fails
+   before it. Its cost: an app's own GET address ending in `.data` would no longer be compared.
+
+Route iterations from number 6 on run a local checkout of the checker (`CHECK_TOOL`): this branch plus problems 4 and
+5, and 6 from the route after `/verify` on. None of these fixes is merged, so a `check` from this branch still shows them.
 
 ### Route reader: routes built by `autoRoutes()` (fixed 2026-12-21)
 
