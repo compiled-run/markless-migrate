@@ -499,6 +499,14 @@ route handlers, `robots.txt`, sitemaps (including those robots.txt names), feeds
 pages link to, and common `/.well-known` files, whenever the old app serves them as something other than
 HTML. Any `--route` whose old response is not HTML is compared the same way.
 
+An ra-core (react-admin) admin's routes are read from its `<Resource>`s (`list`, `create`, `edit` and `show`, given
+as props or spread from an object, at `/name`, `/name/create`, `/name/:id` and `/name/:id/show`, plus the
+`<Route>`s a resource holds and the views its list page names with `matchPath('/name/...')`), its `<CustomRoutes>`
+(a path may be a static property set where the page is declared, `SignupPage.path = '/sign-up'`), its `dashboard`
+(`/`) and its login page (`/login`); with `requireAuth` every page but the login page and the `noLayout` custom routes
+is behind sign-in. Stories, tests and end-to-end specs are not read for routes: the routes they render around one
+page are not the app's.
+
 A route the plan does not list is never skipped in silence. Each checked page's links to the old app's own
 paths, the pages it shows in a frame, object or embed (query aside), and the pages its journeys reached or
 switched a frame to, are held against `.migrate/inventory.json` (its routes and the
@@ -514,7 +522,8 @@ what an earlier page of the same route shows apart from its numbers and links on
 page is listed, its links are not followed, and plan says so.
 
 A hash-routed old app (its router keeps the route after `#`: React Router's `hashHistory`, `createHashRouter` or
-`<HashRouter>`, Vue Router's hash history, Angular's `useHash`) has one page on the server and its routes at
+`<HashRouter>`, Vue Router's hash history, Angular's `useHash`, an ra-core or react-admin `<Admin>` that no router
+wraps) has one page on the server and its routes at
 `/#/<route>`. `plan --source` records it (`source.routing: "hash"` in the inventory) and `check` then loads each old
 route at `/#<route>`, served by the old app's shell at `/`, and compares it with the new app at `<route>`: the
 addresses the old pages show and their links (`#/item/7`) are read as the routes they name (`/item/7`).
