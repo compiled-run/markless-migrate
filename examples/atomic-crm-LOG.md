@@ -303,6 +303,20 @@ Supabase CLI 2.122.0 through `npx supabase` in the original's folder; Postgres 1
    favicon.show`): 71 s, 2 pages, 28 assets, 6 layers. `/contacts` is a 277 kB snapshot with the seed's first 25 rows written
    into the markup (both the desktop and the phone copy). See "Open question" below.
 
+## Not working yet (found 2026-12-21 14:44)
+
+Controls that look right and do nothing when clicked (`deploy/atomic-crm/tools/dead-controls.mjs`). The text comparisons
+did not show them, so the earlier note that every in-scope page was done was wrong: the pages are there, these parts
+are not.
+
+| Control | Where | What the original does |
+| --- | --- | --- |
+| Import CSV | `/contacts`, `/companies`, `/deals` | opens the import dialog, reads the file, creates the rows |
+| Export | `/contacts`, `/companies`, `/deals`, `/sales` | downloads the filtered list as CSV |
+| Change (picture) | `/contacts/:id`, `/companies/:id`, `/profile`, `/settings` (two logos) | picks, crops and uploads an image |
+| Edit note | `/contacts/:id/show`, `/deals/:id/show`, the phone note page | edits the note in place; no handler in the source, not clicked yet |
+| Task edit on a phone | `/tasks`, a contact's tasks | the original uses a drawer; the port opens the desktop dialog |
+
 ## Iterations
 
 | # | Time | Green (Postgres) | Green (SQLite) | What the check caught, and what changed |

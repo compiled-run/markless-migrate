@@ -19,6 +19,7 @@ const DATE = 'ra-input ra-input-due_date scheme-light dark:scheme-dark relative 
 function TaskSheetDrawer({ meId, contactId, title, due }: { meId: number; contactId: number; title: string; due: string }) @{
 	const cfg = computed(async () => configuration());
 	let error = state(false);
+	let dueError = state(false);
 	let saving = state(false);
 	const close = () => document.querySelector('[data-task-sheet]')?.dispatchEvent(new CustomEvent('sheetclose'));
 	const save = async (event: SubmitEvent) => {
@@ -26,10 +27,12 @@ function TaskSheetDrawer({ meId, contactId, title, due }: { meId: number; contac
 		const form = event.target as HTMLFormElement;
 		const text = field(form, 'text').trim();
 		error = !text;
-		if (!text) return;
+		const dueDate = fromLocalInput(field(form, 'due_date'));
+		dueError = !dueDate;
+		if (!text || !dueDate) return;
 		saving = true;
 		try {
-			const task = await create('tasks', { text: field(form, 'text'), due_date: fromLocalInput(field(form, 'due_date')), type: field(form, 'type') || 'none', contact_id: contactId || null, sales_id: meId });
+			const task = await create('tasks', { text: field(form, 'text'), due_date: dueDate, type: field(form, 'type') || 'none', contact_id: contactId || null, sales_id: meId });
 			if (task.contact_id) await update('contacts', task.contact_id, { last_seen: new Date().toISOString() });
 			close();
 			if (contactId) await navigate(`/contacts/${contactId}/show?tab=tasks`);
@@ -60,8 +63,9 @@ function TaskSheetDrawer({ meId, contactId, title, due }: { meId: number; contac
 									</div>
 									<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 										<div data-slot="form-item" class="grid gap-2" role="group">
-											<label data-slot="form-label" class={formLabel()} data-error="false" for="task-sheet-due"><span>Due date<span aria-hidden="true">{'\u2009*'}</span></span></label>
-											<input id="task-sheet-due" data-slot="form-control" aria-invalid="false" class={input(DATE)} type="datetime-local" value={due} name="due_date" />
+											<label data-slot="form-label" class={formLabel()} data-error={dueError ? 'true' : 'false'} for="task-sheet-due"><span>Due date<span aria-hidden="true">{'\u2009*'}</span></span></label>
+											<input id="task-sheet-due" data-slot="form-control" aria-invalid={dueError ? 'true' : 'false'} class={input(DATE)} type="datetime-local" value={due} name="due_date" />
+											<p class="text-sm text-destructive" hidden={!dueError}>Required</p>
 										</div>
 										<SelectField id="task-sheet-type" name="type" text="Type" required={true} options={cfg.taskTypes} initial="none" cls="grid gap-2 w-full min-w-20" clearable={true} />
 									</div>

@@ -15,7 +15,6 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 		<div class="space-y-4">
 			@for (const line of page.lines; key line.key) {
 				<div class="space-y-4">
-					<div hidden={page.lines.indexOf(line) === 0} data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
 					@switch (line.kind) {
 						@case 'contactNote': {
 							<div class="p-0">
@@ -142,17 +141,23 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 							</div>
 						}
 					}
+					@if (!line.last) {
+						<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
+					}
 				</div>
 			}
-			<a hidden={mobile || page.total <= shown} href="#" class="flex w-full justify-center text-sm underline hover:no-underline" onClick={(event: MouseEvent) => {
-				event.preventDefault();
-				shown = shown + pageSize;
-			}}>Load more activity</a>
-			<div class="flex justify-center" hidden={!mobile} onLoadmore={() => {
-				if (page.total > shown) shown = shown + pageSize;
-			}}>
-				<InfinitePagination more={true} />
-			</div>
+			@if (page.phone) {
+				<div class="flex justify-center" onLoadmore={() => {
+					if (page.total > shown) shown = shown + pageSize;
+				}}>
+					<InfinitePagination more={true} />
+				</div>
+			} @else {
+				<a hidden={page.total <= shown} href="#" class="flex w-full justify-center text-sm underline hover:no-underline" onClick={(event: MouseEvent) => {
+					event.preventDefault();
+					shown = shown + pageSize;
+				}}>Load more activity</a>
+			}
 		</div>
 	} @pending {
 		<div class="mt-1">

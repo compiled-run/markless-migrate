@@ -1,5 +1,6 @@
 // What the layouts' root element does for the whole page (behaviour on <div id="root">).
 import { menuKeys } from './menu-keys.ts';
+import { popups } from './popups.ts';
 import { refresh } from './refresh.ts';
 
 /** The layouts' root: when the window crosses 768 px the page is drawn again for the other admin, as the original's
@@ -15,6 +16,6 @@ const followViewport = () => {
 };
 
 export const layoutRoot = (el: HTMLElement) => {
-	const stops = [followViewport(), menuKeys(el)];
+	const stops = [followViewport(), menuKeys(el), popups(el)];
 	return () => stops.forEach((stop) => stop());
 };

@@ -22,6 +22,7 @@ export interface ActivityLine {
 	readonly companyLogo: string | null;
 	readonly hasCompany: boolean;
 	/** The mobile admin opens a contact's note on its own page and does not link deals. */
+	readonly last: boolean;
 	readonly phone: boolean;
 	readonly noteHref: string;
 }
@@ -49,7 +50,7 @@ export async function activityPage(meId: number, perPage: number, companyId?: nu
 		const name = sale ? `${sale.first_name} ${sale.last_name}` : '';
 		const KEY: Record<string, string> = { 'contactNote.created': 'note', 'dealNote.created': 'note_about_deal', 'company.created': 'company', 'contact.created': 'contact', 'deal.created': 'deal' };
 		const lead = t(`crm.activity.${mine ? 'you_added' : 'added'}_${KEY[r.type]}`, { name });
-		const base = { key: r.id as string, lead, date: formatRelativeDate(r.date), contactId: null, contactFirst: '', contactLast: '', contactAvatar: null, dealId: null, dealName: '', companyId: r.company_id ?? null, companyName: companyById.get(r.company_id)?.name ?? '', companyLogo: companyById.get(r.company_id)?.logo?.src ?? null, hasCompany: r.company_id != null, text: '', phone, noteHref: '' };
+		const base = { key: r.id as string, lead, date: formatRelativeDate(r.date), contactId: null, contactFirst: '', contactLast: '', contactAvatar: null, dealId: null, dealName: '', companyId: r.company_id ?? null, companyName: companyById.get(r.company_id)?.name ?? '', companyLogo: companyById.get(r.company_id)?.logo?.src ?? null, hasCompany: r.company_id != null, text: '', last: false, phone, noteHref: '' };
 		if (r.type === 'contactNote.created' && r.contact_note) {
 			const c = contactById.get(r.contact_note.contact_id);
 			if (!plain(r.contact_note.text)) continue;
@@ -67,5 +68,5 @@ export async function activityPage(meId: number, perPage: number, companyId?: nu
 			lines.push({ ...base, kind: 'deal', dealId: r.deal.id, dealName: r.deal.name });
 		}
 	}
-	return { lines, total: page.total };
+	return { lines: lines.map((line, i) => ({ ...line, last: i === lines.length - 1 })), total: page.total, phone };
 }

@@ -6,7 +6,7 @@ import { SaveIcon, XIcon } from './icons.tsrx';
 import { ContactPicker } from './contact-picker.tsrx';
 import { SelectField } from './select-field.tsrx';
 import { create, update } from '../lib/data.ts';
-import { field, fromLocalInput, toLocalInput } from '../lib/forms.ts';
+import { field, fromLocalInput, setSelect, toLocalInput } from '../lib/forms.ts';
 import { notify } from '../lib/notify.ts';
 import { refresh } from '../lib/refresh.ts';
 import type { Labeled } from '../lib/config.ts';
@@ -21,6 +21,7 @@ export function AddTask({ meId, taskTypes, pickContact }: { meId: number; taskTy
 	let title = state('Create task');
 	let due = state('');
 	let error = state('');
+	let dueError = state(false);
 	let saving = state(false);
 	const show = (event: Event) => {
 		const detail = (event as CustomEvent<{ contactId?: number; contactName?: string }>).detail ?? {};
@@ -28,9 +29,14 @@ export function AddTask({ meId, taskTypes, pickContact }: { meId: number; taskTy
 		title = detail.contactName ? `Create task for ${detail.contactName}` : 'Create task';
 		due = toLocalInput(new Date());
 		error = '';
+		dueError = false;
 		open = true;
 		const form = document.getElementById('add-task-form') as HTMLFormElement | null;
 		form?.reset();
+		// The reset empties the date, and `due` writes it only when it changes: opened twice in a minute, it does not.
+		const date = form?.elements.namedItem('due_date') as HTMLInputElement | null | undefined;
+		if (date) date.value = due;
+		setSelect('add-task-type', 'none');
 		document.querySelector('[data-contact-picker="add-task-contact"]')?.dispatchEvent(new CustomEvent('pickerreset'));
 		requestAnimationFrame(() => (document.querySelector('#add-task-form textarea') as HTMLTextAreaElement | null)?.focus());
 	};
@@ -41,10 +47,12 @@ export function AddTask({ meId, taskTypes, pickContact }: { meId: number; taskTy
 		const contact = pickContact ? Number(field(form, 'contact_id')) : contactId;
 		error = text ? '' : 'Required';
 		if (!contact) document.querySelector('[data-contact-picker="add-task-contact"]')?.dispatchEvent(new CustomEvent('pickererror'));
-		if (!text || !contact) return;
+		const dueDate = fromLocalInput(field(form, 'due_date'));
+		dueError = !dueDate;
+		if (!text || !contact || !dueDate) return;
 		saving = true;
 		try {
-			const task = await create('tasks', { text, due_date: fromLocalInput(field(form, 'due_date')), type: field(form, 'type') || 'none', contact_id: contact, sales_id: meId });
+			const task = await create('tasks', { text, due_date: dueDate, type: field(form, 'type') || 'none', contact_id: contact, sales_id: meId });
 			open = false;
 			await update('contacts', task.contact_id, { last_seen: new Date().toISOString() });
 			notify('resources.tasks.added');
@@ -76,10 +84,11 @@ export function AddTask({ meId, taskTypes, pickContact }: { meId: number; taskTy
 						}
 						<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 							<div data-slot="form-item" class="grid gap-2" role="group">
-								<label data-slot="form-label" class={formLabel()} data-error="false" for="add-task-due">
+								<label data-slot="form-label" class={formLabel()} data-error={dueError ? 'true' : 'false'} for="add-task-due">
 									<span>Due date<span aria-hidden="true">{'\u2009*'}</span></span>
 								</label>
-								<input id="add-task-due" data-slot="form-control" aria-invalid="false" class={input(DATE)} type="datetime-local" value={due} name="due_date" />
+								<input id="add-task-due" data-slot="form-control" aria-invalid={dueError ? 'true' : 'false'} class={input(DATE)} type="datetime-local" value={due} name="due_date" />
+								<p class="text-sm text-destructive" hidden={!dueError}>Required</p>
 							</div>
 							<SelectField id="add-task-type" name="type" text="Type" required={true} options={taskTypes} initial="none" />
 						</div>

@@ -3,6 +3,7 @@
 // tomorrow or next week, edit, delete with undo). One menu serves every row, placed at the row's trigger.
 import { computed, state } from '@markless/core';
 import { EllipsisVerticalIcon, CheckIcon } from './icons.tsrx';
+import { TaskEditor } from './task-editor.tsrx';
 import { placePopup } from '../lib/behaviors.ts';
 import { getList, getMany, remove, update, type Row } from '../lib/data.ts';
 import { dateTime } from '../lib/dates.ts';
@@ -35,7 +36,7 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty }: { saleId: 
 	const data = computed(async () => {
 		const [loaded, cfg] = await Promise.all([loadTasks(saleId, contactId), configuration()]);
 		const tasks = loaded.map((t) => ({ ...t, typeLabel: cfg.taskTypes.find((x) => x.value === t.type)?.label ?? t.type }));
-		return { tasks, groups: groupTasks(tasks.filter((t) => !gone.includes(t.id)), byContact, shown, perPage) };
+		return { tasks, taskTypes: cfg.taskTypes, groups: groupTasks(tasks.filter((t) => !gone.includes(t.id)), byContact, shown, perPage) };
 	});
 	const limit = (key: string) => shown[key] ?? perPage;
 	const toggle = async (task: Row) => {
@@ -54,12 +55,14 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty }: { saleId: 
 		// The task can move to another group, whose rows only the server can add (LOG M11).
 		await refresh();
 	};
+	const drop = (id: number) => {
+		gone = [...gone, id];
+		notify('resources.tasks.deleted', { undoable: true, commit: () => remove('tasks', id), undo: () => (gone = gone.filter((g) => g !== id)) });
+	};
 	const destroy = () => {
 		const id = menuFor;
 		menuFor = null;
-		if (id === null) return;
-		gone = [...gone, id];
-		notify('resources.tasks.deleted', { undoable: true, commit: () => remove('tasks', id), undo: () => (gone = gone.filter((g) => g !== id)) });
+		if (id !== null) drop(id);
 	};
 	const edit = () => {
 		const id = menuFor;
@@ -68,7 +71,7 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty }: { saleId: 
 	};
 
 	@try {
-		<div class="flex flex-col gap-4">
+		<div class="flex flex-col gap-4" onTaskdelete={(event: Event) => drop((event as CustomEvent<number>).detail)}>
 			<p class="text-sm" hidden={anyTasks(data.groups)}>{empty}</p>
 			<div class="flex flex-col gap-4" hidden={!anyTasks(data.groups)}>
 				@for (const group of data.groups; key group.key) {
@@ -118,7 +121,7 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty }: { saleId: 
 			<div data-base-ui-portal="" hidden={menuFor === null}>
 				<div role="presentation" data-base-ui-inert="" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (menuFor = null)}></div>
 				<div data-open="" data-side="bottom" data-align="end" role="presentation" class="isolate z-50 outline-none" id="task-actions-pos">
-					<div data-side="bottom" data-align="end" data-open="" tabindex="-1" role="menu" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (menuFor = null)}>
+					<div data-side="bottom" data-align="end" data-open="" tabindex="-1" role="menu" aria-labelledby={`task-actions-${menuFor}`} data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (menuFor = null)}>
 						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item(ITEM)} onClick={() => postpone(1)}>Postpone to tomorrow</div>
 						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item(ITEM)} onClick={() => postpone(7)}>Postpone to next week</div>
 						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item(ITEM)} onClick={edit}>Edit</div>
@@ -126,6 +129,7 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty }: { saleId: 
 					</div>
 				</div>
 			</div>
+			<TaskEditor taskTypes={data.taskTypes} />
 		</div>
 	} @pending {
 		<div class="flex flex-col gap-4"></div>

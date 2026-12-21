@@ -17,35 +17,7 @@ export const loadImage = (el: HTMLElement) => {
 	};
 };
 
-/**
- * Base UI's positioner (Floating UI): places the positioner with id `positioner` against the element with id `anchor`,
- * on `side` with `align`, `offset` px away, writing the inline style Base UI writes (absolute, translate, the
- * --available-* and --anchor-* variables, --transform-origin), and focuses the popup in it. Called from the handler
- * that opens it, after the page shows it.
- */
-export function placePopup(anchor: string, positioner: string, side: 'bottom' | 'top' | 'right' | 'left' = 'bottom', align: 'start' | 'center' | 'end' = 'start', offset = 4): void {
-	const place = () => {
-		const target = document.getElementById(anchor);
-		const el = document.getElementById(positioner);
-		if (!target || !el || el.hidden) return;
-		const a = target.getBoundingClientRect();
-		const popup = (el.querySelector('[role=menu],[role=dialog],[role=listbox],[data-slot$=content]') ?? el) as HTMLElement;
-		const p = popup.getBoundingClientRect();
-		const vw = document.documentElement.clientWidth;
-		const vh = document.documentElement.clientHeight;
-		let x = align === 'start' ? a.left : align === 'end' ? a.right - p.width : a.left + a.width / 2 - p.width / 2;
-		let y = side === 'bottom' ? a.bottom + offset : side === 'top' ? a.top - offset - p.height : a.top;
-		if (side === 'right') x = a.right + offset;
-		if (side === 'left') x = a.left - offset - p.width;
-		x = Math.max(5, Math.min(x, vw - p.width - 5));
-		const availableHeight = side === 'bottom' ? vh - a.bottom - offset - 5 : side === 'top' ? a.top - offset - 5 : vh - 10;
-		const originX = align === 'end' ? '100%' : align === 'start' ? '0px' : '50%';
-		const originY = side === 'bottom' ? `-${offset}px` : side === 'top' ? `calc(100% + ${offset}px)` : '0px';
-		el.setAttribute('style', `position: absolute; top: 0px; left: 0px; --available-width: ${vw - 10}px; --available-height: ${Math.round(availableHeight)}px; --anchor-width: ${Math.round(a.width)}px; --anchor-height: ${Math.round(a.height)}px; --transform-origin: ${originX} ${originY}; transform: translate(${Math.round(x + scrollX)}px, ${Math.round(y + scrollY)}px);`);
-		if (!popup.contains(document.activeElement)) popup.focus({ preventScroll: true });
-	};
-	requestAnimationFrame(() => requestAnimationFrame(place));
-}
+export { placePopup } from './popups.ts';
 
 /** Moves focus into a popup when it opens (Base UI focuses the popup itself). */
 export const focusOnOpen = (el: HTMLElement) => {

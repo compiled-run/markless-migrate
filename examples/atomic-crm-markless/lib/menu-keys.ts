@@ -1,7 +1,7 @@
 // Base UI's keyboard for menus and selects, for every one on the page (behaviour on the layouts' root). A trigger
 // pressed with Enter, Space or ArrowDown opens with its first item focused (a select: its chosen one), ArrowUp with the
-// last; inside, the arrows go round, Home and End jump, letters find an item, Enter and Space choose it; Escape and
-// choosing give the focus back to the trigger. Opening and closing stay with each menu's own handlers.
+// last; inside, the arrows go round, Home and End jump, letters find an item, Enter and Space choose it. Opening
+// and closing stay with each menu's own handlers, the focus going back to the trigger with lib/popups.ts.
 const TRIGGER = '[data-slot="dropdown-menu-trigger"], [data-slot="select-trigger"]';
 const POPUP = '[data-slot="dropdown-menu-content"], [data-slot="select-content"]';
 const ITEM = '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"]';
@@ -10,13 +10,12 @@ const shown = (el: HTMLElement) => el.getClientRects().length > 0;
 const itemsOf = (popup: HTMLElement) => [...popup.querySelectorAll<HTMLElement>(ITEM)].filter((i) => shown(i) && i.getAttribute('aria-disabled') !== 'true');
 
 export const menuKeys = (_el: HTMLElement) => {
-	let trigger: HTMLElement | null = null;
 	let typed = '';
 	let clear: ReturnType<typeof setTimeout> | undefined;
 	const focusItem = (which: 'first' | 'last') => {
 		let tries = 10;
 		const look = () => {
-			const popup = [...document.querySelectorAll<HTMLElement>(POPUP)].find(shown);
+			const popup = [...document.querySelectorAll<HTMLElement>(POPUP)].find((popup) => shown(popup) && !popup.hasAttribute('data-closed'));
 			const items = popup ? itemsOf(popup) : [];
 			if (items.length) (which === 'last' ? items.at(-1)! : (items.find((i) => i.getAttribute('aria-selected') === 'true') ?? items[0]!)).focus();
 			else if (tries--) requestAnimationFrame(look);
@@ -24,16 +23,9 @@ export const menuKeys = (_el: HTMLElement) => {
 		// After the menu's own opening has placed and focused it.
 		requestAnimationFrame(() => requestAnimationFrame(look));
 	};
-	const back = () => {
-		const to = trigger;
-		requestAnimationFrame(() => {
-			if (to?.isConnected && ![...document.querySelectorAll<HTMLElement>(POPUP)].some(shown)) to.focus();
-		});
-	};
 	const click = (event: MouseEvent) => {
 		const on = (event.target as Element).closest<HTMLElement>(TRIGGER);
 		if (!on) return;
-		trigger = on;
 		if (event.detail === 0 && on.getAttribute('aria-expanded') !== 'true') focusItem(opening);
 		opening = 'first';
 	};
@@ -51,7 +43,6 @@ export const menuKeys = (_el: HTMLElement) => {
 		}
 		const popup = target.closest<HTMLElement>(POPUP);
 		if (!popup) return;
-		if (event.key === 'Escape') return back();
 		const items = itemsOf(popup);
 		const at = items.indexOf(target.closest<HTMLElement>(ITEM)!);
 		const go = (i: number) => {
@@ -65,7 +56,6 @@ export const menuKeys = (_el: HTMLElement) => {
 		else if ((event.key === 'Enter' || (event.key === ' ' && !typed)) && at >= 0) {
 			event.preventDefault();
 			items[at]!.click();
-			back();
 		} else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
 			typed += event.key.toLowerCase();
 			clearTimeout(clear);
