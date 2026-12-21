@@ -5,13 +5,13 @@ import { Layout } from '../components/layout.tsrx';
 import { OTPField } from '../components/otp.tsrx';
 import { answer } from '../lib/answer.ts';
 import { submitForm, type FieldErrors } from '../lib/forms.ts';
-import { load } from '../lib/load.ts';
+import { pageData } from '../server/page-data.ts';
 import { VerifySchema } from '../lib/schemas.ts';
 
 /** The original's app/routes/_auth/verify.tsx: the emailed code, typed or arrived with the link. */
 export default function Verify({ url, http }: PageProps) @{
-	const page = computed(async () => load('verify', url));
-	if (page.status !== 200 || page.cookies.length) answer(http, page);
+	const page = computed(async () => pageData('verify', url));
+	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 	let errors = state<FieldErrors>({});
 	let status = state<'idle' | 'pending' | 'error'>('idle');
 

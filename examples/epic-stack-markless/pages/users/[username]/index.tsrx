@@ -5,13 +5,13 @@ import { Img } from '../../../components/img.tsrx';
 import { Layout } from '../../../components/layout.tsrx';
 import { answer } from '../../../lib/answer.ts';
 import { userImgSrc } from '../../../lib/img.ts';
-import { load } from '../../../lib/load.ts';
+import { pageData } from '../../../server/page-data.ts';
 import { buttonClass } from '../../../lib/ui.ts';
 
 /** The original's app/routes/users/$username/index.tsx: a user's profile. */
 export default function Profile({ url, params, http }: PageProps<{ username: string }>) @{
-	const page = computed(async () => load('profile', url, params));
-	if (page.status !== 200 || page.cookies.length) answer(http, page);
+	const page = computed(async () => pageData('profile', url, params));
+	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 
 	@try {
 		<Layout root={page.root}>

@@ -3,12 +3,12 @@ import type { PageProps } from '@markless/router';
 import { Layout } from '../../../../components/layout.tsrx';
 import { NotesLayout } from '../../../../components/notes-layout.tsrx';
 import { answer } from '../../../../lib/answer.ts';
-import { load } from '../../../../lib/load.ts';
+import { pageData } from '../../../../server/page-data.ts';
 
 /** The original's app/routes/users/$username/notes/index.tsx inside its notes layout. */
 export default function NotesIndex({ url, params, http }: PageProps<{ username: string }>) @{
-	const page = computed(async () => load('notes', url, params));
-	if (page.status !== 200 || page.cookies.length) answer(http, page);
+	const page = computed(async () => pageData('notes', url, params));
+	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 
 	@try {
 		<Layout root={page.root}>

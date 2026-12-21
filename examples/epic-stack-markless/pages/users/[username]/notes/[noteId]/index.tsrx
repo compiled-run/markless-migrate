@@ -6,7 +6,7 @@ import { NotesLayout } from '../../../../../components/notes-layout.tsrx';
 import { answer } from '../../../../../lib/answer.ts';
 import { send } from '../../../../../lib/forms.ts';
 import { imgSet, noteImgSrc } from '../../../../../lib/img.ts';
-import { load } from '../../../../../lib/load.ts';
+import { pageData } from '../../../../../server/page-data.ts';
 import { buttonClass } from '../../../../../lib/ui.ts';
 import { userHasPermission } from '../../../../../lib/user.ts';
 
@@ -15,8 +15,8 @@ const toolbarClass =
 
 /** The original's app/routes/users/$username/notes/$noteId.tsx inside its notes layout. */
 export default function Note({ url, params, http }: PageProps<{ username: string; noteId: string }>) @{
-	const page = computed(async () => load('note', url, params));
-	if (page.status !== 200 || page.cookies.length) answer(http, page);
+	const page = computed(async () => pageData('note', url, params));
+	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 	let deleting = state<'idle' | 'pending'>('idle');
 
 	@try {

@@ -5,13 +5,13 @@ import { Layout } from '../../../components/layout.tsrx';
 import { SettingsLayout } from '../../../components/settings-layout.tsrx';
 import { answer } from '../../../lib/answer.ts';
 import { submitForm, type FieldErrors } from '../../../lib/forms.ts';
-import { load } from '../../../lib/load.ts';
+import { pageData } from '../../../server/page-data.ts';
 import { ChangeEmailSchema } from '../../../lib/schemas.ts';
 
 /** The original's app/routes/settings/profile/change-email.tsx. */
 export default function ChangeEmail({ url, http }: PageProps) @{
-	const page = computed(async () => load('changeEmail', url));
-	if (page.status !== 200 || page.cookies.length) answer(http, page);
+	const page = computed(async () => pageData('changeEmail', url));
+	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 	let errors = state<FieldErrors>({});
 	let status = state<'idle' | 'pending' | 'error'>('idle');
 

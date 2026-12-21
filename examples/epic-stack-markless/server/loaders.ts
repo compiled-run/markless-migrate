@@ -1,5 +1,5 @@
-// Every page's data, by name. A page loads it through lib/load.ts: on the server directly, in the browser through
-// /api/load/<name>. Each answer carries the root data (the header's user, the toast) and the page's own data; a
+// Every page's data, by name. A page reads it through server/page-data.ts in an async computed; the browser never runs
+// it and asks the page's own address for the value again (after a save, or when the address changes). Each answer carries the root data (the header's user, the toast) and the page's own data; a
 // loader throws a Response for a redirect or an error page, as the original's loaders do.
 import { forgotPasswordLoader, onboardingLoader, resetPasswordLoader, signupLoader, verifyLoader } from './pages/auth.ts';
 import { connectionsLoader, onboardingProviderLoader } from './github.ts';
@@ -11,7 +11,7 @@ import { rootData, type RootData } from './root.ts';
 
 export type Context = {
 	readonly request: Request;
-	/** The page's own address (the request's, when the browser asks through /api/load). */
+	/** The page's own address. */
 	readonly url: string;
 	readonly params: Readonly<Record<string, string>>;
 	/** Set-Cookie values the page answer carries (a toast shown once is cleared this way). */

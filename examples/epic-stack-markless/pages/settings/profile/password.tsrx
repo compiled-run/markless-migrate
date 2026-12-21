@@ -5,14 +5,14 @@ import { Layout } from '../../../components/layout.tsrx';
 import { SettingsLayout } from '../../../components/settings-layout.tsrx';
 import { answer } from '../../../lib/answer.ts';
 import { revalidate, submitForm, type FieldErrors } from '../../../lib/forms.ts';
-import { load } from '../../../lib/load.ts';
+import { pageData } from '../../../server/page-data.ts';
 import { ChangePasswordSchema } from '../../../lib/schemas.ts';
 import { buttonClass } from '../../../lib/ui.ts';
 
 /** The original's app/routes/settings/profile/password.tsx. */
 export default function ChangePassword({ url, http }: PageProps) @{
-	const page = computed(async () => load('password', url));
-	if (page.status !== 200 || page.cookies.length) answer(http, page);
+	const page = computed(async () => pageData('password', url));
+	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 	let errors = state<FieldErrors>({});
 	let status = state<'idle' | 'pending' | 'error'>('idle');
 

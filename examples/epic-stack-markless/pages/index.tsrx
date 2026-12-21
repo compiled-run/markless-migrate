@@ -3,7 +3,7 @@ import type { PageProps } from '@markless/router';
 import { Layout } from '../components/layout.tsrx';
 import { logos } from '../components/logos/logos.ts';
 import { cn } from '../lib/ui.ts';
-import { load } from '../lib/load.ts';
+import { pageData } from '../server/page-data.ts';
 import { answer } from '../lib/answer.ts';
 import { cancelHover, hoverSoon, placeTooltip } from '../lib/tooltip.ts';
 
@@ -17,8 +17,8 @@ const items = logos.map((logo, i) => ({
 
 /** The original's app/routes/_marketing/index.tsx. */
 export default function Index({ url, http }: PageProps) @{
-	const page = computed(async () => load('root', url));
-	if (page.status !== 200 || page.cookies.length) answer(http, page);
+	const page = computed(async () => pageData('root', url));
+	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 	let tip = state('');
 	let tipState = state<'closed' | 'delayed-open' | 'instant-open'>('closed');
 

@@ -4,13 +4,13 @@ import { CheckboxField, Field, FormErrors, HoneypotInputs, StatusButton } from '
 import { Layout } from '../../components/layout.tsrx';
 import { answer } from '../../lib/answer.ts';
 import { revalidate, submitForm, type FieldErrors } from '../../lib/forms.ts';
-import { load } from '../../lib/load.ts';
+import { pageData } from '../../server/page-data.ts';
 import { OnboardingSchema } from '../../lib/schemas.ts';
 
 /** The original's app/routes/_auth/onboarding/index.tsx: the new account's details after the email is verified. */
 export default function Onboarding({ url, http }: PageProps) @{
-	const page = computed(async () => load('onboarding', url));
-	if (page.status !== 200 || page.cookies.length) answer(http, page);
+	const page = computed(async () => pageData('onboarding', url));
+	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 	let errors = state<FieldErrors>({});
 	let status = state<'idle' | 'pending' | 'error'>('idle');
 

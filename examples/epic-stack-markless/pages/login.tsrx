@@ -6,15 +6,15 @@ import { CheckboxField, Field, FormErrors, HoneypotInputs, StatusButton } from '
 import { Layout } from '../components/layout.tsrx';
 import { answer } from '../lib/answer.ts';
 import { revalidate, submitForm, type FieldErrors } from '../lib/forms.ts';
-import { load } from '../lib/load.ts';
+import { pageData } from '../server/page-data.ts';
 import { passkeyLogin } from '../lib/passkey.ts';
 import { LoginFormSchema } from '../lib/schemas.ts';
 import { buttonClass, cn } from '../lib/ui.ts';
 
 /** The original's app/routes/_auth/login.tsx. */
 export default function Login({ url, http }: PageProps) @{
-	const page = computed(async () => load('login', url));
-	if (page.status !== 200 || page.cookies.length) answer(http, page);
+	const page = computed(async () => pageData('login', url));
+	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 	let errors = state<FieldErrors>({});
 	let status = state<'idle' | 'pending' | 'error'>('idle');
 	let passkeyMessage = state('Login with a passkey');

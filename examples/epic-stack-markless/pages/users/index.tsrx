@@ -5,12 +5,12 @@ import { Layout } from '../../components/layout.tsrx';
 import { SearchBar } from '../../components/search-bar.tsrx';
 import { answer } from '../../lib/answer.ts';
 import { imgSet, userImgSrc } from '../../lib/img.ts';
-import { load } from '../../lib/load.ts';
+import { pageData } from '../../server/page-data.ts';
 
 /** The original's app/routes/users/index.tsx: user search, re-run as the box is typed in. */
 export default function Users({ url, http }: PageProps) @{
-	const page = computed(async () => load('users', url));
-	if (page.status !== 200 || page.cookies.length) answer(http, page);
+	const page = computed(async () => pageData('users', url));
+	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 
 	@try {
 		<Layout root={page.root} searchBar={false}>

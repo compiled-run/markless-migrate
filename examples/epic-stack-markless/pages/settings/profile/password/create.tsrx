@@ -5,14 +5,14 @@ import { Layout } from '../../../../components/layout.tsrx';
 import { SettingsLayout } from '../../../../components/settings-layout.tsrx';
 import { answer } from '../../../../lib/answer.ts';
 import { revalidate, submitForm, type FieldErrors } from '../../../../lib/forms.ts';
-import { load } from '../../../../lib/load.ts';
+import { pageData } from '../../../../server/page-data.ts';
 import { CreatePasswordSchema } from '../../../../lib/schemas.ts';
 import { buttonClass } from '../../../../lib/ui.ts';
 
 /** The original's app/routes/settings/profile/password_.create.tsx. */
 export default function CreatePassword({ url, http }: PageProps) @{
-	const page = computed(async () => load('createPassword', url));
-	if (page.status !== 200 || page.cookies.length) answer(http, page);
+	const page = computed(async () => pageData('createPassword', url));
+	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 	let errors = state<FieldErrors>({});
 	let status = state<'idle' | 'pending' | 'error'>('idle');
 

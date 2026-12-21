@@ -4,12 +4,12 @@ import { Layout } from '../../../../../components/layout.tsrx';
 import { NoteEditor } from '../../../../../components/note-editor.tsrx';
 import { NotesLayout } from '../../../../../components/notes-layout.tsrx';
 import { answer } from '../../../../../lib/answer.ts';
-import { load } from '../../../../../lib/load.ts';
+import { pageData } from '../../../../../server/page-data.ts';
 
 /** The original's app/routes/users/$username/notes/$noteId_.edit.tsx inside its notes layout. */
 export default function NoteEdit({ url, params, http }: PageProps<{ username: string; noteId: string }>) @{
-	const page = computed(async () => load('noteEdit', url, params));
-	if (page.status !== 200 || page.cookies.length) answer(http, page);
+	const page = computed(async () => pageData('noteEdit', url, params));
+	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 
 	@try {
 		<Layout root={page.root}>
