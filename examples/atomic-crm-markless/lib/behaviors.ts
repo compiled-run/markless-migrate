@@ -62,3 +62,14 @@ export const loadMore = (el: HTMLElement) => {
 	observer.observe(el);
 	return { cleanup: () => observer.disconnect() };
 };
+
+const FILTER_SHEET = 'atomic.filtersheet';
+/** The mobile "Add filter" sheet stays open while a filter in it navigates (the original changes the list behind
+ * it): the sheet notes it is open, and the list drawn for the new address reopens it (event `reopensheet`). */
+export const markFilterSheet = (open: boolean) => {
+	if (open) sessionStorage.setItem(FILTER_SHEET, '1');
+	else sessionStorage.removeItem(FILTER_SHEET);
+};
+export const reopenFilterSheet = (el: HTMLElement) => {
+	if (sessionStorage.getItem(FILTER_SHEET)) requestAnimationFrame(() => el.dispatchEvent(new CustomEvent('reopensheet')));
+};

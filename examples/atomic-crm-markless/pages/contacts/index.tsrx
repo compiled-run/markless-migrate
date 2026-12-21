@@ -8,7 +8,7 @@ import { ContactFilters } from '../../components/contact-filters.tsrx';
 import { RowCheckbox } from '../../components/row-checkbox.tsrx';
 import { ArrowUpDownIcon, SquareCheckBigIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleXIcon, ClockIcon, DownloadIcon, EllipsisIcon, PlusIcon, SearchIcon, TagIcon, TrashIcon, TrendingUpIcon, UploadIcon, UsersIcon, XIcon, SaveIcon } from '../../components/icons.tsrx';
 import { Layout } from '../../components/layout.tsrx';
-import { MobileContactsList } from '../../components/mobile/contacts-list.tsrx';
+import { MobileContactFilterSheet, MobileContactsList } from '../../components/mobile/contacts-list.tsrx';
 import { MobileLayout } from '../../components/mobile/layout.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { contactsPage, CONTACT_DEFAULTS } from '../../lib/contacts.ts';
@@ -122,9 +122,12 @@ export default function Contacts({ url }: PageProps) @{
 
 	@try {
 		@if (page.mobile) {
-			<MobileLayout path={url.pathname} meId={page.me.id} sales={page.sales} contactId={0} contactName="">
-				<MobileContactsList rows={page.list.rows} hasNext={page.list.hasNext} perPage={page.list.params.perPage} activeCount={page.list.activeCount} activeFilters={page.list.activeFilters} lastSeen={page.list.lastSeen} statuses={page.list.statuses} tags={page.list.tags} withTasks={page.list.withTasks} managers={page.list.managers} admin={page.me.administrator} />
-			</MobileLayout>
+			<>
+				<MobileLayout path={url.pathname} meId={page.me.id} sales={page.sales} contactId={0} contactName="">
+					<MobileContactsList rows={page.list.rows} hasNext={page.list.hasNext} perPage={page.list.params.perPage} activeCount={page.list.activeCount} activeFilters={page.list.activeFilters} lastSeen={page.list.lastSeen} statuses={page.list.statuses} tags={page.list.tags} withTasks={page.list.withTasks} managers={page.list.managers} admin={page.me.administrator} />
+				</MobileLayout>
+				<MobileContactFilterSheet lastSeen={page.list.lastSeen} statuses={page.list.statuses} tags={page.list.tags} withTasks={page.list.withTasks} managers={page.list.managers} admin={page.me.administrator} />
+			</>
 		} @else {
 			<Layout path={url.pathname} me={page.me}>
 				<div class="flex justify-between items-start flex-wrap gap-2 my-2">

@@ -9,30 +9,17 @@ import { SelectField } from '../select-field.tsrx';
 import { TASK_TYPES } from '../../lib/config.ts';
 import { create, update } from '../../lib/data.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
-import { field, fromLocalInput, setSelect, toLocalInput } from '../../lib/forms.ts';
-import { drawTaskSheetTitle } from '../../lib/sheet-title.ts';
+import { field, fromLocalInput, toLocalInput } from '../../lib/forms.ts';
 import { formLabel, input, textarea } from '../../lib/ui.ts';
 
 const GUARD = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
 const DATE = 'ra-input ra-input-due_date scheme-light dark:scheme-dark relative [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:opacity-100 appearance-none';
 
-export function TaskSheet({ meId }: { meId: number }) @{
-	let open = state(false);
-	let title = state('Create task');
-	let contactId = state(0);
-	let due = state('');
+/** The drawer itself, mounted while the sheet is open (the original mounts it only then); the due date is now. */
+function TaskSheetDrawer({ meId, contactId, title, due }: { meId: number; contactId: number; title: string; due: string }) @{
 	let error = state(false);
 	let saving = state(false);
-	const show = (event: Event) => {
-		const detail = (event as CustomEvent<{ contactId?: number; contactName?: string } | null>).detail ?? {};
-		contactId = detail.contactId ?? 0;
-		title = detail.contactName ? `Create task for ${detail.contactName}` : 'Create task';
-		(document.getElementById('task-sheet-form') as HTMLFormElement | null)?.reset();
-		setSelect('task-sheet-type', 'none');
-		due = toLocalInput(new Date());
-		error = false;
-		open = true;
-	};
+	const close = () => document.querySelector('[data-task-sheet]')?.dispatchEvent(new CustomEvent('sheetclose'));
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
@@ -43,21 +30,25 @@ export function TaskSheet({ meId }: { meId: number }) @{
 		try {
 			const task = await create('tasks', { text: field(form, 'text'), due_date: fromLocalInput(field(form, 'due_date')), type: field(form, 'type') || 'none', contact_id: contactId || null, sales_id: meId });
 			if (task.contact_id) await update('contacts', task.contact_id, { last_seen: new Date().toISOString() });
-			open = false;
+			close();
 			if (contactId) await navigate(`/contacts/${contactId}/show?tab=tasks`);
 		} finally {
 			saving = false;
 		}
 	};
 
-	<div data-base-ui-portal="" data-slot="drawer-portal" data-task-sheet="" hidden={!open} onOpentasksheet={show}>
+	<div data-base-ui-portal="" data-slot="drawer-portal">
 		<div role="presentation" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
 		<div data-open="" data-nested="" role="presentation" data-slot="drawer-viewport" data-modal="true" class="pointer-events-none fixed inset-0 z-50 select-none data-[modal=true]:pointer-events-auto">
 			<span data-type="inside" aria-hidden="true" tabindex="0" style={GUARD}></span>
-			<div data-open="" data-nested="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" class={DRAWER_POPUP} aria-labelledby="task-sheet-title" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
+			<div data-open="" data-nested="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" class={DRAWER_POPUP} aria-labelledby="task-sheet-heading" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>
 				<div data-drawer-content="" data-slot="drawer-content" class="flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain rounded-[inherit] transition-opacity duration-300 ease-[cubic-bezier(0.45,1.005,0,1.005)] select-text group-data-nested-drawer-open/drawer-popup:opacity-0 group-data-nested-drawer-swiping/drawer-popup:opacity-100 group-data-swiping/drawer-popup:select-none">
 					<form id="task-sheet-form" class="min-h-0 flex-1 flex flex-col" onSubmit={save}>
-						<div class="box-content h-14 shrink-0 flex items-center pl-4 pr-13 border-b" attach={drawTaskSheetTitle(open, title)}></div>
+						<div class="box-content h-14 shrink-0 flex items-center pl-4 pr-13 border-b">
+							<h2 id="task-sheet-heading" data-slot="drawer-title" class="font-medium text-foreground min-w-0 flex-1 truncate">
+								<span class="text-xl font-semibold truncate">{title}</span>
+							</h2>
+						</div>
 						<div class="flex-1 overflow-y-auto flex flex-col gap-3 p-4 pb-4!">
 							<div class="flex flex-col gap-4">
 								<div data-slot="form-item" class="grid gap-2 m-0" role="group">
@@ -81,7 +72,7 @@ export function TaskSheet({ meId }: { meId: number }) @{
 							</button>
 						</div>
 					</form>
-					<button type="button" tabindex="0" data-slot="drawer-close" class={DRAWER_CLOSE} onClick={() => (open = false)}>
+					<button type="button" tabindex="0" data-slot="drawer-close" class={DRAWER_CLOSE} onClick={close}>
 						<XIcon cls="size-5" />
 						<span class="sr-only">Close</span>
 					</button>
@@ -89,4 +80,24 @@ export function TaskSheet({ meId }: { meId: number }) @{
 			</div>
 		</div>
 	</div>
+}
+
+export function TaskSheet({ meId }: { meId: number }) @{
+	let open = state(false);
+	let title = state('Create task');
+	let contactId = state(0);
+	let due = state('');
+	const show = (event: Event) => {
+		const detail = (event as CustomEvent<{ contactId?: number; contactName?: string } | null>).detail ?? {};
+		contactId = detail.contactId ?? 0;
+		title = detail.contactName ? `Create task for ${detail.contactName}` : 'Create task';
+		due = toLocalInput(new Date());
+		open = true;
+	};
+
+	<span style="display: contents;" data-task-sheet="" onOpentasksheet={show} onSheetclose={() => (open = false)}>
+		@if (open) {
+			<TaskSheetDrawer meId={meId} contactId={contactId} title={title} due={due} />
+		}
+	</span>
 }

@@ -125,14 +125,25 @@ export async function contactsPage(search: string, meId: number) {
 		withTasks: isSelected({ 'nb_tasks@gt': 0 }, f),
 		managers: managerButtons,
 		managedByMe: isSelected({ sales_id: meId }, f),
-		// ContactListFilterSummary: the filters set, in the sheet's order, each removing itself
+		// ContactListFilterSummary: the filters set, in the sheet's order, each removing itself; one field per kind of
+		// label, the others empty
 		activeFilters: [
 			...lastSeenFilters(f).map((b) => ({ ...b, kind: 'text' })),
 			...statusButtons.map((b) => ({ ...b, kind: 'status' })),
 			...tagButtons.map((b) => ({ ...b, kind: 'tag' })),
 			{ key: 'tasks', label: 'With pending tasks', value: { 'nb_tasks@gt': 0 }, active: isSelected({ 'nb_tasks@gt': 0 }, f), kind: 'text' },
 			{ key: 'mine', label: 'Managed by me', value: { sales_id: meId }, active: isSelected({ sales_id: meId }, f), kind: 'text' },
-		].filter((b) => b.active) as (FilterButton & { kind: 'text' | 'status' | 'tag' })[],
+		]
+			.filter((b) => b.active)
+			.map((b: FilterButton & { kind: string }) => ({
+				key: b.key,
+				value: b.value,
+				text: b.kind === 'text' ? b.label : '',
+				status: b.kind === 'status' ? b.label : '',
+				statusStyle: b.kind === 'status' ? `background-color: ${b.color};` : '',
+				tag: b.kind === 'tag' ? b.label : '',
+				tagStyle: b.kind === 'tag' ? (b.tagStyle ?? '') : '',
+			})),
 		activeCount: Object.keys(f).filter((k) => k !== 'q').length,
 		sortLabel: `Sort by ${({ first_name: 'first name', last_name: 'last name', last_seen: 'last seen' } as Record<string, string>)[params.sort] ?? params.sort} ${params.order === 'ASC' ? 'ascending' : 'descending'}`,
 		q: String(f.q ?? ''),
