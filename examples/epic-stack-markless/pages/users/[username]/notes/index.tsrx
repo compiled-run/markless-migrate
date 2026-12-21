@@ -4,10 +4,11 @@ import { Layout } from '../../../../components/layout.tsrx';
 import { NotesLayout } from '../../../../components/notes-layout.tsrx';
 import { answer } from '../../../../lib/answer.ts';
 import { pageData } from '../../../../server/page-data.ts';
+import { notesLoader } from '../../../../server/pages/notes.ts';
 
 /** The original's app/routes/users/$username/notes/index.tsx inside its notes layout. */
 export default function NotesIndex({ url, params, http }: PageProps<{ username: string }>) @{
-	const page = computed(async () => pageData('notes', url, params));
+	const page = computed(async () => pageData(notesLoader, url, params));
 	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 
 	@try {

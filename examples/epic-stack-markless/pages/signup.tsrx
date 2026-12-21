@@ -6,11 +6,12 @@ import { Layout } from '../components/layout.tsrx';
 import { answer } from '../lib/answer.ts';
 import { revalidate, submitForm, type FieldErrors } from '../lib/forms.ts';
 import { pageData } from '../server/page-data.ts';
+import { signupLoader } from '../server/pages/auth.ts';
 import { SignupSchema } from '../lib/schemas.ts';
 
 /** The original's app/routes/_auth/signup.tsx. */
 export default function Signup({ url, http }: PageProps) @{
-	const page = computed(async () => pageData('signup', url));
+	const page = computed(async () => pageData(signupLoader, url));
 	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 	let errors = state<FieldErrors>({});
 	let status = state<'idle' | 'pending' | 'error'>('idle');

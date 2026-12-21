@@ -6,12 +6,13 @@ import { SettingsLayout } from '../../../components/settings-layout.tsrx';
 import { answer } from '../../../lib/answer.ts';
 import { revalidate, submitForm, type FieldErrors } from '../../../lib/forms.ts';
 import { pageData } from '../../../server/page-data.ts';
+import { passwordLoader } from '../../../server/pages/settings.ts';
 import { ChangePasswordSchema } from '../../../lib/schemas.ts';
 import { buttonClass } from '../../../lib/ui.ts';
 
 /** The original's app/routes/settings/profile/password.tsx. */
 export default function ChangePassword({ url, http }: PageProps) @{
-	const page = computed(async () => pageData('password', url));
+	const page = computed(async () => pageData(passwordLoader, url));
 	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 	let errors = state<FieldErrors>({});
 	let status = state<'idle' | 'pending' | 'error'>('idle');

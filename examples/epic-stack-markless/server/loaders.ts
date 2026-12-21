@@ -1,12 +1,6 @@
-// Every page's data, by name. A page reads it through server/page-data.ts in an async computed; the browser never runs
-// it and asks the page's own address for the value again (after a save, or when the address changes). Each answer carries the root data (the header's user, the toast) and the page's own data; a
-// loader throws a Response for a redirect or an error page, as the original's loaders do.
-import { forgotPasswordLoader, onboardingLoader, resetPasswordLoader, signupLoader, verifyLoader } from './pages/auth.ts';
-import { connectionsLoader, onboardingProviderLoader } from './github.ts';
-import { loginLoader } from './pages/login.ts';
-import { changeEmailLoader, createPasswordLoader, passwordLoader, profileSettingsLoader } from './pages/settings.ts';
-import { noteEditLoader, noteLoader, noteNewLoader, notesLoader } from './pages/notes.ts';
-import { profile, searchUsers } from './pages/users.ts';
+// A page's data: the page names its loader in an async computed through server/page-data.ts. Each answer carries the
+// root data (the header's user, the toast) and the page's own data; a loader throws a Response for a redirect or an
+// error page, as the original's loaders do.
 import { rootData, type RootData } from './root.ts';
 
 export type Context = {
@@ -20,30 +14,10 @@ export type Context = {
 	status: number;
 };
 
-const loaders = {
-	root: async () => ({}),
-	users: searchUsers,
-	profile,
-	login: loginLoader,
-	onboardingProvider: onboardingProviderLoader,
-	connections: connectionsLoader,
-	settings: profileSettingsLoader,
-	password: passwordLoader,
-	createPassword: createPasswordLoader,
-	changeEmail: changeEmailLoader,
-	signup: signupLoader,
-	verify: verifyLoader,
-	onboarding: onboardingLoader,
-	forgotPassword: forgotPasswordLoader,
-	resetPassword: resetPasswordLoader,
-	notes: notesLoader,
-	note: noteLoader,
-	noteNew: noteNewLoader,
-	noteEdit: noteEditLoader,
-} satisfies Record<string, (context: Context) => Promise<unknown>>;
+export type Loader<T> = (context: Context) => Promise<T>;
 
-export type LoaderName = keyof typeof loaders;
-export type LoaderData<Name extends LoaderName> = Awaited<ReturnType<(typeof loaders)[Name]>>;
+/** The pages that show only the root data (the header's user, the toast). */
+export const rootOnly: Loader<Record<string, never>> = async () => ({});
 
 export type Loaded<T> = {
 	readonly status: number;
@@ -78,12 +52,12 @@ async function settle(thrown: unknown, context: Context) {
 	return { status: thrown.status, redirect: null, error: message };
 }
 
-export async function runLoader<Name extends LoaderName>(
-	name: Name,
+export async function runLoader<T>(
+	loader: Loader<T>,
 	request: Request,
 	url: string,
 	params: Record<string, string>,
-): Promise<Loaded<LoaderData<Name>>> {
+): Promise<Loaded<T>> {
 	const context: Context = { request, url, params, cookies: [], status: 200 };
 	let root: RootData;
 	try {
@@ -92,10 +66,8 @@ export async function runLoader<Name extends LoaderName>(
 		const settled = await settle(thrown, context);
 		return { ...settled, params, cookies: context.cookies, root: emptyRoot(url), data: null };
 	}
-	const loader = (loaders as Record<string, (context: Context) => Promise<unknown>>)[name];
-	if (!loader) return { status: 404, params, redirect: null, error: 'Not found', cookies: context.cookies, root, data: null };
 	try {
-		const data = (await loader(context)) as LoaderData<Name>;
+		const data = await loader(context);
 		return { status: context.status, params, redirect: null, error: null, cookies: context.cookies, root, data };
 	} catch (thrown) {
 		const settled = await settle(thrown, context);

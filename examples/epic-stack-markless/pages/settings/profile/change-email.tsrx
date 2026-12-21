@@ -6,11 +6,12 @@ import { SettingsLayout } from '../../../components/settings-layout.tsrx';
 import { answer } from '../../../lib/answer.ts';
 import { submitForm, type FieldErrors } from '../../../lib/forms.ts';
 import { pageData } from '../../../server/page-data.ts';
+import { changeEmailLoader } from '../../../server/pages/settings.ts';
 import { ChangeEmailSchema } from '../../../lib/schemas.ts';
 
 /** The original's app/routes/settings/profile/change-email.tsx. */
 export default function ChangeEmail({ url, http }: PageProps) @{
-	const page = computed(async () => pageData('changeEmail', url));
+	const page = computed(async () => pageData(changeEmailLoader, url));
 	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 	let errors = state<FieldErrors>({});
 	let status = state<'idle' | 'pending' | 'error'>('idle');

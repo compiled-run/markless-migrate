@@ -5,10 +5,11 @@ import { NoteEditor } from '../../../../components/note-editor.tsrx';
 import { NotesLayout } from '../../../../components/notes-layout.tsrx';
 import { answer } from '../../../../lib/answer.ts';
 import { pageData } from '../../../../server/page-data.ts';
+import { noteNewLoader } from '../../../../server/pages/notes.ts';
 
 /** The original's app/routes/users/$username/notes/new.tsx inside its notes layout. */
 export default function NoteNew({ url, params, http }: PageProps<{ username: string }>) @{
-	const page = computed(async () => pageData('noteNew', url, params));
+	const page = computed(async () => pageData(noteNewLoader, url, params));
 	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 
 	@try {

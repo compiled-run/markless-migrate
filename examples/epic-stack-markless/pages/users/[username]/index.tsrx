@@ -6,11 +6,12 @@ import { Layout } from '../../../components/layout.tsrx';
 import { answer } from '../../../lib/answer.ts';
 import { userImgSrc } from '../../../lib/img.ts';
 import { pageData } from '../../../server/page-data.ts';
+import { profile } from '../../../server/pages/users.ts';
 import { buttonClass } from '../../../lib/ui.ts';
 
 /** The original's app/routes/users/$username/index.tsx: a user's profile. */
 export default function Profile({ url, params, http }: PageProps<{ username: string }>) @{
-	const page = computed(async () => pageData('profile', url, params));
+	const page = computed(async () => pageData(profile, url, params));
 	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 
 	@try {

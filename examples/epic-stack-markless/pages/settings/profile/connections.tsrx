@@ -7,11 +7,12 @@ import { SettingsLayout } from '../../../components/settings-layout.tsrx';
 import { answer } from '../../../lib/answer.ts';
 import { send } from '../../../lib/forms.ts';
 import { pageData } from '../../../server/page-data.ts';
+import { connectionsLoader } from '../../../server/github.ts';
 import { buttonClass } from '../../../lib/ui.ts';
 
 /** The original's app/routes/settings/profile/connections.tsx. */
 export default function Connections({ url, http }: PageProps) @{
-	const page = computed(async () => pageData('connections', url));
+	const page = computed(async () => pageData(connectionsLoader, url));
 	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 	let deleting = state('');
 	let infoOpen = state(false);

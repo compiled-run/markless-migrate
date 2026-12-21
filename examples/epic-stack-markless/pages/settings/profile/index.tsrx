@@ -9,12 +9,13 @@ import { answer } from '../../../lib/answer.ts';
 import { send, submitForm, type FieldErrors } from '../../../lib/forms.ts';
 import { userImgSrc } from '../../../lib/img.ts';
 import { pageData } from '../../../server/page-data.ts';
+import { profileSettingsLoader } from '../../../server/pages/settings.ts';
 import { ProfileFormSchema } from '../../../lib/schemas.ts';
 import { buttonClass, cn } from '../../../lib/ui.ts';
 
 /** The original's app/routes/settings/profile/index.tsx inside the settings layout. */
 export default function ProfileSettings({ url, http }: PageProps) @{
-	const page = computed(async () => pageData('settings', url));
+	const page = computed(async () => pageData(profileSettingsLoader, url));
 	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 	let errors = state<FieldErrors>({});
 	let status = state<'idle' | 'pending' | 'error' | 'success'>('idle');

@@ -5,11 +5,12 @@ import { Layout } from '../components/layout.tsrx';
 import { answer } from '../lib/answer.ts';
 import { revalidate, submitForm, type FieldErrors } from '../lib/forms.ts';
 import { pageData } from '../server/page-data.ts';
+import { resetPasswordLoader } from '../server/pages/auth.ts';
 import { ResetPasswordSchema } from '../lib/schemas.ts';
 
 /** The original's app/routes/_auth/reset-password.tsx. */
 export default function ResetPassword({ url, http }: PageProps) @{
-	const page = computed(async () => pageData('resetPassword', url));
+	const page = computed(async () => pageData(resetPasswordLoader, url));
 	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 	let errors = state<FieldErrors>({});
 	let status = state<'idle' | 'pending' | 'error'>('idle');

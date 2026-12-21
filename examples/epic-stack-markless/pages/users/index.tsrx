@@ -6,10 +6,11 @@ import { SearchBar } from '../../components/search-bar.tsrx';
 import { answer } from '../../lib/answer.ts';
 import { imgSet, userImgSrc } from '../../lib/img.ts';
 import { pageData } from '../../server/page-data.ts';
+import { searchUsers } from '../../server/pages/users.ts';
 
 /** The original's app/routes/users/index.tsx: user search, re-run as the box is typed in. */
 export default function Users({ url, http }: PageProps) @{
-	const page = computed(async () => pageData('users', url));
+	const page = computed(async () => pageData(searchUsers, url));
 	if (page.status !== 200 || page.cookies.length) answer(http.response, page);
 
 	@try {
