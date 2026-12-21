@@ -49,6 +49,8 @@ export async function readLoginForm(browser: Browser, url: string, open?: (brows
 	try {
 		const response = await page.goto(url, { waitUntil: 'load', timeout: 15_000 });
 		if (!response?.ok()) return undefined;
+		// A single-page app draws its form after load (and after its router has read the hash): wait for a field to show.
+		await page.locator('form input:not([type="hidden"])').first().waitFor({ timeout: 10_000 }).catch(() => {});
 		return await page.evaluate(() => {
 			const fields = 'input:not([type="hidden"]):not([type="password"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"])';
 			const password = document.querySelector<HTMLInputElement>('input[type="password"]');
