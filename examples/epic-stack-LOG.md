@@ -433,6 +433,8 @@ by their Close button.
    `?_data=` fetches, but not `GET /<page>.data`, and read a form posted to `/signup.data` as another address than
    `/signup`. Fix on its own branch: `fix/react-router-data-requests`, test `test/react-router-data.test.ts` fails
    before it. Its cost: an app's own GET address ending in `.data` would no longer be compared.
+   A second commit (38874f3a) reads "the original fetched its page again after a save, the port read the page's data" as
+   the same reload; other writes, and reads with no reload on the original, are still compared.
 
 Route iterations from number 6 on run a local checkout of the checker (`CHECK_TOOL`): this branch plus problems 4 and
 5, and 6 from the route after `/verify` on. None of these fixes is merged, so a `check` from this branch still shows them.
