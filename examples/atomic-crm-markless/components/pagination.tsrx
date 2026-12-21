@@ -17,7 +17,9 @@ export interface PageInfo {
 const TRIGGER = "flex items-center justify-between gap-1.5 rounded-md border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 h-8 w-fit";
 const tell = (event: Event, name: string, value: number) => (event.target as HTMLElement).closest('[data-pagination]')?.dispatchEvent(new CustomEvent(name, { bubbles: true, detail: value }));
 
-export function Pagination({ info }: { info: PageInfo }) @{
+const PER_PAGE = [5, 10, 25, 50];
+
+export function Pagination({ info, options }: { info: PageInfo; options?: number[] }) @{
 	let open = state(false);
 
 	<div class="flex items-center justify-end space-x-2 gap-4 undefined" data-pagination="">
@@ -70,7 +72,7 @@ export function Pagination({ info }: { info: PageInfo }) @{
 			<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (open = false)}></div>
 			<div role="presentation" class="isolate z-50 outline-none" id="per-page-pos">
 				<div tabindex="-1" role="listbox" data-slot="select-content" class="relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 p-1">
-					@for (const n of [5, 10, 25, 50]; key n) {
+					@for (const n of options ?? PER_PAGE; key n) {
 						<div role="option" tabindex="-1" data-slot="select-item" class="relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none hover:bg-accent" onClick={(event: MouseEvent) => {
 							open = false;
 							tell(event, 'perpagechange', n);
