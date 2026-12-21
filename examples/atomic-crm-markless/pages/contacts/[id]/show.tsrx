@@ -18,6 +18,7 @@ import { create, identity, isMobile, remove, update } from '../../../lib/data.ts
 import { activeSales } from '../../../lib/sales.ts';
 import { field, fromLocalInput, toLocalInput } from '../../../lib/forms.ts';
 import { notify } from '../../../lib/notify.ts';
+import { trackContact } from '../../../lib/recent-contacts.ts';
 import { refresh } from '../../../lib/refresh.ts';
 import { placePopup } from '../../../lib/behaviors.ts';
 import { DATE, NOTE_TEXTAREA, SEP } from '../../../lib/notes-ui.ts';
@@ -85,7 +86,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 			</MobileLayout>
 		} @else {
 			<Layout path={url.pathname} me={page.me}>
-				<div class="mt-2 mb-2 flex gap-8">
+				<div class="mt-2 mb-2 flex gap-8" data-contact-viewed={String(page.view.contact.id)} attach={trackContact}>
 					<div class="flex-1">
 						<div data-slot="card" data-size="default" class={card()}>
 							<div data-slot="card-content" class={cardContent()}>

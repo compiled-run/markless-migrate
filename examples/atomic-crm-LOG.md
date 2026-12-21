@@ -325,6 +325,8 @@ Text comparisons had not shown that some controls looked right and did nothing. 
 Also found on the way and fixed: an administrator saving their own profile lost the administrator right (the page sent
 only names and emails, and the server clears what is left out).
 
+Still different, to do: the search opens in a dialog on phones, where the original uses a drawer.
+
 ### Left out on purpose
 
 Out of scope (Scope section, owner 2026-12-20). A control that does nothing is worse than a red check, so these are not
@@ -344,7 +346,7 @@ drawn, and the check reports them missing:
 | 3 | 2026-12-21 12:20, 33 min | not run | stopped, 20 admin routes judged, 0 green | Most routes stopped with "Execution context was destroyed": the boot script reloaded the document when the check resized the page. |
 | 4 | 2026-12-21 13:33, 45 min | not run | stopped after the anonymous pass and one signed-in route, `/` as admin: 517 failures | The first signed-in page judged to its end. Mostly shared causes, so the run was stopped to fix them before the other routes. The check ran without `--server-clock` (now in `local.sh`), so the port drew the real date. Port defects found and fixed: dates in the server's time zone; the dashboard's "Create task" button did nothing (wrong event name) and its dialog had no Contact picker; the phone activity log linked to desktop pages; menus and selects did not answer the arrow keys, Home, End or letters; a save reloaded the document; the layout did not follow a resize. Still red: closing animations, first-save update (M24), script weight, spacing in the activity and task columns. |
 | 5 | 2026-12-21 14:33, stopped after 55 min | not run | `/` only, build 4ba4e0e5: anonymous red (the redirect), admin 447 failures (was 517), member not reached | The dates, zones and phone layout are right now: text differences 68 to 7. No route stopped part way. Left: the chart's month labels, the menus' names and highlighted item, closing animations (fixed after this build), JavaScript weight and first-interaction time, network (server-rendered). |
-| 6 | 2026-12-21 15:36, running | not run | `/` only, build bce30c73 | From iteration 5's list, fixed after this build: the chart (one band per month name, as nivo; the amount on pointing at a bar; stage labels and currency from the settings), menus (highlighted item, pressed trigger, names), scroll lock, the page behind a dialog hidden from assistive technology. |
+| 6 | 2026-12-21 15:36, stopped after the admin result | not run | `/` only, build bce30c73: admin 423 failures | From iteration 5's list, fixed after this build: the chart (one band per month name, as nivo; the amount on pointing at a bar; stage labels and currency from the settings), menus (highlighted item, pressed trigger, names), scroll lock, the page behind a dialog hidden from assistive technology. After it, also: page 16 px too tall (closed dialogs took a gap), blocks hidden instead of not drawn, menus' origin animated on opening. Found by reading its list, not by it: Ctrl+K and Cmd+K, the arrow keys and Enter in every search list, and "Recently viewed" in the search dialog were missing; added. |
 
 ## Accepted differences
 
@@ -358,6 +360,7 @@ drawn, and the check reports them missing:
 | `auth` browser storage: `RaStore.auth.current_sale`, `RaStore.auth.is_initialized`, `RaStoreCRM.app.configuration`, `RaStoreCRM.version`, supabase-js's token | kept | absent | ra-core's caches of the identity and configuration, and Supabase's token; the port reads each from the server on every page. `RaStore.theme` (the one a user sets) is kept under the same name. |
 | order of rows tied on a sort key (`/companies` by number of contacts) | Postgres's order for equal keys | equal keys by id | The original's PostgREST query has no tie-breaker, so its order for equal keys is whatever the plan gives; the port breaks ties by id so both of its databases agree. |
 | network: every list and show page | supabase-js requests to PostgREST from the browser after load | the page arrives rendered; requests only for what the user does | The expected `network` difference of a server-rendered port (brief). |
+| `a11y`, `behaviour`: a status "Updating…", then "Updated" after a save | nothing | announced to screen readers | Markless announces its own reload of a page's data after a save; the app does not write it. |
 | `assets` `/config.js` | 200 | 404 | The original's script that tells its browser code where Supabase is (address, publishable key). The port's browser code talks to its own origin and has nothing to read from it. |
 
 ## Desktop and mobile

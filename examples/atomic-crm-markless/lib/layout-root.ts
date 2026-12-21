@@ -1,4 +1,5 @@
 // What the layouts' root element does for the whole page (behaviour on <div id="root">).
+import { commandKeys } from './command-keys.ts';
 import { menuKeys } from './menu-keys.ts';
 import { popups } from './popups.ts';
 import { refresh } from './refresh.ts';
@@ -16,6 +17,6 @@ const followViewport = () => {
 };
 
 export const layoutRoot = (el: HTMLElement) => {
-	const stops = [followViewport(), menuKeys(el), popups(el)];
+	const stops = [followViewport(), menuKeys(el), commandKeys(el), popups(el)];
 	return () => stops.forEach((stop) => stop());
 };

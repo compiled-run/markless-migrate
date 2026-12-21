@@ -1,0 +1,69 @@
+// cmdk's keyboard for every searchable list on the page (behaviour on the layouts' root): the first item is selected as
+// a list is drawn, ArrowDown and ArrowUp move the selection, Home and End jump, the pointer brings it along, Enter
+// chooses it. The lists are drawn by lib/render.ts behaviours; choosing stays with their own click handlers.
+const ROOT = '[data-slot="command"], [cmdk-root]';
+const ITEM = '[cmdk-item], [data-slot="command-item"]';
+
+const shown = (el: Element) => el.getClientRects().length > 0;
+const itemsOf = (root: Element) => [...root.querySelectorAll<HTMLElement>(ITEM)].filter((i) => shown(i) && i.getAttribute('aria-disabled') !== 'true');
+
+function select(root: Element, item: HTMLElement | undefined): void {
+	for (const other of root.querySelectorAll<HTMLElement>(ITEM)) {
+		const chosen = other === item;
+		if (other.getAttribute('data-selected') === String(chosen)) continue;
+		other.setAttribute('data-selected', String(chosen));
+		other.setAttribute('aria-selected', String(chosen));
+	}
+}
+
+export const commandKeys = (_el: HTMLElement) => {
+	const key = (event: KeyboardEvent) => {
+		if (event.isComposing || event.defaultPrevented) return;
+		const root = (event.target as Element).closest(ROOT);
+		if (!root || !(event.target instanceof HTMLInputElement)) return;
+		const items = itemsOf(root);
+		if (!items.length) return;
+		const at = items.findIndex((i) => i.getAttribute('data-selected') === 'true');
+		const go = (i: number) => {
+			event.preventDefault();
+			const item = items[Math.max(0, Math.min(i, items.length - 1))]!;
+			select(root, item);
+			item.scrollIntoView({ block: 'nearest' });
+		};
+		if (event.key === 'ArrowDown') go(at + 1);
+		else if (event.key === 'ArrowUp') go(at - 1);
+		else if (event.key === 'Home') go(0);
+		else if (event.key === 'End') go(items.length - 1);
+		else if (event.key === 'Enter' && at >= 0) {
+			// Not the form's submit: the list is open.
+			event.preventDefault();
+			items[at]!.click();
+		}
+	};
+	const point = (event: PointerEvent) => {
+		const item = (event.target as Element).closest<HTMLElement>(ITEM);
+		const root = item?.closest(ROOT);
+		if (item && root && item.getAttribute('data-selected') !== 'true') select(root, item);
+	};
+	// A list just drawn: its first item, unless the selection is still there.
+	const observer = new MutationObserver((changes) => {
+		const roots = new Set<Element>();
+		for (const { target } of changes) {
+			const root = (target as Element).closest?.(ROOT);
+			if (root) roots.add(root);
+		}
+		for (const root of roots) {
+			const items = itemsOf(root);
+			// A phone has no Enter key to preselect for: the original shows no selection there.
+			if (innerWidth >= 768 && items.length && !items.some((i) => i.getAttribute('data-selected') === 'true')) select(root, items[0]);
+		}
+	});
+	document.addEventListener('keydown', key);
+	document.addEventListener('pointermove', point);
+	observer.observe(document.body, { subtree: true, childList: true });
+	return () => {
+		document.removeEventListener('keydown', key);
+		document.removeEventListener('pointermove', point);
+		observer.disconnect();
+	};
+};

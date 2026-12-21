@@ -1,5 +1,6 @@
 // The search dialog's groups as fixed slots (six groups of ten results), each slot the text pieces it shows:
 // the title (up to three highlighted terms), the subtitle and the second line, and the page it opens.
+import type { Row } from './data.ts';
 import { getSearchResultUrl, getSearchTerms, getSnippet, highlight } from './search-model.ts';
 
 const GROUPS = [
@@ -27,6 +28,8 @@ export interface SearchItem {
 	readonly t3: string;
 	readonly subtitle: string;
 	readonly second: string;
+	/** A recently viewed contact's picture or initials, in place of the group's icon. */
+	readonly avatar?: { readonly src: string | null; readonly first: string; readonly last: string };
 }
 export interface SearchGroup {
 	readonly name: string;
@@ -59,6 +62,27 @@ function pieces(text: string, terms: string[]) {
 		out[key] += part.text;
 	}
 	return out;
+}
+
+/** The contacts lately viewed, as a group (search/RecentContactsGroup.tsx). */
+export function recentGroup(contacts: Row[]): SearchGroup {
+	return {
+		name: 'recent_contacts',
+		label: 'Recently viewed',
+		headingId: 'search-recent-contacts',
+		count: contacts.length,
+		more: false,
+		items: contacts.map((c, slot) => ({
+			slot,
+			shown: true,
+			url: `/contacts/${c.id}/show`,
+			titleClass: 'truncate',
+			...pieces(`${c.first_name ?? ''} ${c.last_name ?? ''}`, []),
+			subtitle: c.company_name ?? '',
+			second: '',
+			avatar: { src: (c.avatar?.src as string | undefined) ?? null, first: String(c.first_name ?? '').charAt(0).toUpperCase(), last: String(c.last_name ?? '').charAt(0).toUpperCase() },
+		})),
+	};
 }
 
 export function searchResults(results: Result[], query: string, expanded: Set<string>): SearchGroup[] {

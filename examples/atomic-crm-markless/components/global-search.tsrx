@@ -4,7 +4,9 @@
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { SearchIcon, XIcon } from './icons.tsrx';
-import { searchResults, type SearchGroup } from '../lib/search-view.ts';
+import { recentContacts } from '../lib/recent-contacts.ts';
+import { searchShortcut } from '../lib/search-shortcut.ts';
+import { recentGroup, searchResults, type SearchGroup } from '../lib/search-view.ts';
 import { drawSearch } from '../lib/search-render.ts';
 import { drawSearchHeader } from '../lib/sheet-title.ts';
 import { debounce } from '../lib/debounce.ts';
@@ -21,11 +23,18 @@ export function GlobalSearch({ icon }: { icon?: boolean }) @{
 	let open = state(false);
 	let query = state('');
 	let groups = state<SearchGroup[]>(EMPTY);
-	let status = state<'hint' | 'loading' | 'results' | 'empty' | 'error'>('hint');
+	let status = state<'hint' | 'recent' | 'loading' | 'results' | 'empty' | 'error'>('hint');
 	let expanded = state<string[]>([]);
 	let answered = state<{ results: never[]; q: string }>({ results: [], q: '' });
+	const offerRecent = async () => {
+		const contacts = await recentContacts().catch(() => []);
+		if (query.trim() || !contacts.length) return;
+		groups = [recentGroup(contacts)];
+		status = 'recent';
+	};
 	const show = () => {
 		open = true;
+		void offerRecent();
 		requestAnimationFrame(() => (document.getElementById('global-search-input') as HTMLInputElement | null)?.focus());
 	};
 	const close = () => {
@@ -39,6 +48,7 @@ export function GlobalSearch({ icon }: { icon?: boolean }) @{
 		if (q.length < 2) {
 			status = 'hint';
 			groups = EMPTY;
+			if (!q) void offerRecent();
 			return;
 		}
 		status = 'loading';
@@ -74,7 +84,7 @@ export function GlobalSearch({ icon }: { icon?: boolean }) @{
 		}
 	};
 
-	<span style="display: contents;">
+	<span style="display: contents;" attach={searchShortcut} onOpensearch={show}>
 		@if (icon) {
 			<button type="button" tabindex="0" data-slot="button" aria-label="Search" class={button('ghost', 'icon', 'rounded-full')} onClick={show}>
 				<SearchIcon cls="size-5" />

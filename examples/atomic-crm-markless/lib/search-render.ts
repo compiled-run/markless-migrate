@@ -1,4 +1,5 @@
 // The search dialog's result list (acrm/search/GlobalSearchButton.tsx), drawn as cmdk draws it.
+import { avatarHtml } from './contacts-input-render.ts';
 import { drawHtml, esc } from './render.ts';
 import type { SearchGroup } from './search-view.ts';
 
@@ -16,7 +17,7 @@ const ICONS: Record<string, string> = {
 const CHEVRON = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down shrink-0" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>';
 
 export interface SearchView {
-	readonly status: 'hint' | 'loading' | 'results' | 'empty' | 'error';
+	readonly status: 'hint' | 'recent' | 'loading' | 'results' | 'empty' | 'error';
 	readonly groups: SearchGroup[];
 }
 
@@ -24,8 +25,8 @@ function html(status: SearchView['status'], groups: SearchGroup[]): string {
 	const view: SearchView = { status, groups: groups ?? [] };
 	if (view.status === 'hint') return '<div class="px-4 py-6 text-center text-sm text-muted-foreground">Type at least 2 characters to search</div>';
 	if (view.status === 'loading') return '<div class="px-4 py-6 text-center text-sm text-muted-foreground">Loading...</div>';
-	if (view.status === 'error') return '<div role="alert" class="px-4 py-6 text-center text-sm text-destructive">An error occurred while searching</div>';
-	if (view.status === 'empty') return '<div cmdk-empty="" role="presentation" class="px-4 py-6 text-center text-sm">No results found</div>';
+	if (view.status === 'error') return '<div role="alert" class="px-4 py-6 text-center text-sm text-destructive">Search is unavailable right now. Please try again.</div>';
+	if (view.status === 'empty') return '<div cmdk-empty="" role="presentation" class="px-4 py-6 text-center text-sm">No result found</div>';
 	return view.groups
 		.filter((g) => g.count)
 		.map((g) => {
@@ -34,6 +35,7 @@ function html(status: SearchView['status'], groups: SearchGroup[]): string {
 				.map((i) => {
 					const mark = (m: string) => (m ? `<mark class="${MARK}">${esc(m)}</mark>` : '');
 					const title = `${esc(i.t0)}${mark(i.m0)}${esc(i.t1)}${mark(i.m1)}${esc(i.t2)}${mark(i.m2)}${esc(i.t3)}`;
+					if (i.avatar) return `<div cmdk-item="" role="option" data-slot="command-item" data-url="${esc(i.url)}" class="${ITEM} text-base">${avatarHtml(i.avatar.src, i.avatar.first, i.avatar.last, '', 'text-[10px]').replace('<span ', '<span style="width: 25px; height: 25px;" ')}<span class="truncate">${title}</span>${i.subtitle ? `<span class="ml-auto shrink-0 text-sm text-muted-foreground">${esc(i.subtitle)}</span>` : ''}</div>`;
 					return `<div cmdk-item="" role="option" data-slot="command-item" data-url="${esc(i.url)}" class="${ITEM} items-start text-base">${ICONS[g.name] ?? ICONS.notes}<div class="flex min-w-0 flex-1 flex-col gap-0.5"><div class="flex items-baseline gap-2"><span class="${i.titleClass}">${title}</span>${i.subtitle ? `<span class="ml-auto shrink-0 text-sm text-muted-foreground">${esc(i.subtitle)}</span>` : ''}</div>${i.second ? `<span class="line-clamp-2 text-sm text-muted-foreground">${esc(i.second)}</span>` : ''}</div></div>`;
 				})
 				.join('');
