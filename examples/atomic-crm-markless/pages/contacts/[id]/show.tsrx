@@ -6,6 +6,7 @@ import { AddTask } from '../../../components/add-task.tsrx';
 import { Avatar } from '../../../components/avatar.tsrx';
 import { InfinitePagination } from '../../../components/infinite-pagination.tsrx';
 import { PencilIcon, PlusIcon, SaveIcon } from '../../../components/icons.tsrx';
+import { ContactAside } from '../../../components/contacts/contact-aside.tsrx';
 import { Layout } from '../../../components/layout.tsrx';
 import { MobileContactShow } from '../../../components/mobile/contact-show.tsrx';
 import { MobileLayout } from '../../../components/mobile/layout.tsrx';
@@ -194,123 +195,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 							</div>
 						</div>
 					</div>
-					<div class="hidden sm:block w-92 min-w-92 text-sm">
-						<div class="mb-4 -ml-1">
-							<a class={button('outline', 'default')} aria-label="Edit contact" href={`/contacts/${params.id}`}>
-								<PencilIcon />
-								Edit contact
-							</a>
-						</div>
-						<div class="mb-6 text-sm">
-							<h3 class="font-medium pb-1">Status</h3>
-							<div data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>
-							<div class="pt-2 flex flex-col gap-1">
-								<div class="[&_button]:w-auto" onSelectchange={setStatus}>
-									<SelectField id="aside-status" name="aside_status" text="" required={false} options={NOTE_STATUSES} initial={page.view.statusValue} swatch={true} />
-								</div>
-							</div>
-						</div>
-						<div class="mb-6 text-sm">
-							<h3 class="font-medium pb-1">Personal info</h3>
-							<div data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>
-							<div class="pt-2 flex flex-col gap-1">
-								<div>
-									<div class="flex gap-2 flex-col gap-y-0">
-										@for (const e of page.view.emails; key e.key) {
-											<div class="flex flex-row items-center gap-x-2 py-1 min-h-6">
-												<button type="button" title="Copy" class="text-muted-foreground hover:text-foreground transition-colors cursor-pointer" onClick={() => navigator.clipboard?.writeText(e.email)}>
-													<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-mail w-4 h-4" aria-hidden="true"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /><rect x="2" y="4" width="20" height="16" rx="2" /></svg>
-												</button>
-												<div class="flex flex-wrap gap-x-2 gap-y-0 text-sm">
-													<a class="underline hover:no-underline" href={`mailto:${e.email}`}>{e.email}</a>
-												</div>
-											</div>
-										}
-									</div>
-									<div class="flex gap-2 flex-col gap-y-0">
-										@for (const p of page.view.phones; key p.key) {
-											<div class="flex flex-row items-center gap-x-2 py-1 min-h-6">
-												<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-phone w-4 h-4 text-muted-foreground" aria-hidden="true"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></svg>
-												<div class="flex flex-wrap gap-x-2 gap-y-0 text-sm">
-													<a class="underline hover:no-underline" href={p.href}>{p.number}</a>
-												</div>
-											</div>
-										}
-									</div>
-									<div class="flex flex-row items-center gap-x-2 py-1 min-h-6" hidden={!page.view.gender}>
-										<div class="flex flex-wrap gap-x-2 gap-y-0 text-sm">
-											<div>{page.view.gender}</div>
-										</div>
-									</div>
-								</div>
-							</div>
-						</div>
-						<div class="mb-6 text-sm">
-							<h3 class="font-medium pb-1">Background info</h3>
-							<div data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>
-							<div class="pt-2 flex flex-col gap-1">
-								<div>
-									<div class="pb-2 text-sm" hidden={!page.view.background}><span>{page.view.background}</span></div>
-									<div class="text-muted-foreground md:py-0.5"><span class="text-sm">{page.view.addedOn}</span></div>
-									<div class="text-muted-foreground md:py-0.5"><span class="text-sm">{page.view.lastActivity}</span></div>
-									<div class="inline-flex text-muted-foreground text-sm md:py-0.5">{page.view.followedBy}</div>
-								</div>
-							</div>
-						</div>
-						<div class="mb-6 text-sm">
-							<h3 class="font-medium pb-1">Tags</h3>
-							<div data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>
-							<div class="pt-2 flex flex-col gap-1">
-								<div class="flex flex-wrap gap-2">
-									@for (const tag of page.view.tags; key tag.id) {
-										<div>
-											<div class="text-black inline-flex items-center gap-1 px-4 md:px-2 py-2 md:py-1 rounded-full text-sm md:text-xs" style={tag.style}>
-												{tag.name}
-												<button class="transition-colors p-0 ml-1 cursor-pointer" onClick={() => removeTag(tag.id)}>
-													<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x w-4 h-4 md:w-3 md:h-3" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
-												</button>
-											</div>
-										</div>
-									}
-									<div>
-										<button type="button" tabindex="0" data-slot="dropdown-menu-trigger" aria-haspopup="menu" aria-expanded={tagMenu ? 'true' : 'false'} id="add-tag-trigger" class={button('outline', 'sm', 'h-6 cursor-pointer')} onClick={() => {
-											tagMenu = !tagMenu;
-											if (tagMenu) placePopup('add-tag-trigger', 'add-tag-pos', 'bottom', 'start');
-										}}>
-											<PlusIcon cls="w-4 h-4 md:w-3 md:h-3 mr-1" />
-											Add tag
-										</button>
-									</div>
-								</div>
-							</div>
-						</div>
-						<div class="mb-6 text-sm">
-							<h3 class="font-medium pb-1">Tasks</h3>
-							<div data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>
-							<div class="pt-2 flex flex-col gap-1">
-								<TasksByDueDate saleId={null} contactId={contactId} perPage={1000} empty="" />
-								<div class="my-2">
-									<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', 'h-6 cursor-pointer')} onClick={() => document.querySelector<HTMLElement>('[data-task-creator]')?.dispatchEvent(new CustomEvent('opentask', { detail: { contactId, contactName: page.view.name } }))}>
-										<PlusIcon cls="w-4 h-4" />
-										Add task
-									</button>
-								</div>
-							</div>
-						</div>
-					</div>
-				</div>
-				<AddTask meId={page.me.id} />
-				<div data-base-ui-portal="" hidden={!tagMenu}>
-					<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (tagMenu = false)}></div>
-					<div role="presentation" class="isolate z-50 outline-none" id="add-tag-pos">
-						<div tabindex="-1" role="menu" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (tagMenu = false)}>
-							@for (const tag of page.view.otherTags; key tag.id) {
-								<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} onClick={() => addTag(tag.id)}>
-									<span class="text-black inline-flex items-center px-2 py-1 rounded-full text-xs" style={tag.style}>{tag.name}</span>
-								</div>
-							}
-						</div>
-					</div>
+					<ContactAside link="edit" view={page.view} meId={page.me.id} />
 				</div>
 			</Layout>
 		}

@@ -3,16 +3,20 @@
 import { computed } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
 import { ContactForm } from '../../../components/contact-form.tsrx';
+import { ContactAside } from '../../../components/contacts/contact-aside.tsrx';
 import { Layout } from '../../../components/layout.tsrx';
+import { contactPage } from '../../../lib/contact-show.ts';
 import { getOne, identity, update } from '../../../lib/data.ts';
 import { notify } from '../../../lib/notify.ts';
 import { activeSales } from '../../../lib/sales.ts';
 
 export default function ContactEdit({ url, params }: PageProps<{ id: string }>) @{
 	const page = computed(async () => {
+		const me = (await identity())!;
 		const contact = await getOne('contacts', Number(params.id));
 		const company = contact.company_id != null ? await getOne('companies', contact.company_id).catch(() => null) : null;
-		return { me: (await identity())!, sales: await activeSales(), contact, companyName: (company?.name as string | undefined) ?? '' };
+		const [sales, view] = await Promise.all([activeSales(), contactPage(Number(params.id), me.id)]);
+		return { me, sales, contact, companyName: (company?.name as string | undefined) ?? '', view };
 	});
 	const save = async (event: Event) => {
 		const data = (event as CustomEvent<Record<string, unknown>>).detail;
@@ -23,10 +27,11 @@ export default function ContactEdit({ url, params }: PageProps<{ id: string }>) 
 
 	@try {
 		<Layout path={url.pathname} me={page.me}>
-			<div class="mt-2 flex lg:mr-72" onContactsave={save}>
-				<div class="flex-1">
+			<div class="mt-2 flex gap-8">
+				<div class="flex flex-1 flex-col gap-4" onContactsave={save}>
 					<ContactForm contact={page.contact} sales={page.sales} companyName={page.companyName} meId={page.me.id} formId="contact-edit" />
 				</div>
+				<ContactAside link="show" view={page.view} meId={page.me.id} />
 			</div>
 		</Layout>
 	} @pending {
