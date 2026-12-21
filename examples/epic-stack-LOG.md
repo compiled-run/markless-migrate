@@ -305,6 +305,10 @@ All commands from the repository root unless a `cd` says otherwise.
 
 | # | Time | Green (SQLite) | Green (Postgres) | What the check caught, and what changed |
 | --- | --- | --- | --- | --- |
+| 1 | 2026-12-21 09:50-10:57 | 0 of 41 results, stopped | - | First `--all`, stopped by the planner: most pages were not written yet. Showed the Markless "Updated" announcer, focus and error status after an invalid submit, the checkbox, the theme switch (all fixed). |
+| 2 | 11:08-13:20 | 0 of 6 | - | Sign-in group on the build before fd07397e. Forms posted multipart (now urlencoded), code field width/clip/ring, GitHub button left the page, `/forgot-password` sent a signed-in user home (2230b755). Stopped in the navigation-timing stage. |
+| 3 | 13:19-13:40 | `/login` cut at 20 min | - | Signed out, `/login`: "Remember me" (a check defect, fix branch below), router timing and data addresses (proposed below), passkey (proposed below). |
+| 4 | 13:41-14:19 | `/login` red, 38 min | - | Signed in, `/login` is the home page: logo tooltips were never rendered, the user menu had no closing animation and did not hold the page behind it, sign-out loaded a new document (all fixed in 4585df09). The menu link "is not on the page" for part of the run: cause not found yet. By hand: a press outside the menu threw and left it open (fixed), and a toast never leaves the page (Markless limitation 6, open). From here sign-in pages are checked signed out and `/` once signed in. |
 
 ## Accepted differences
 
@@ -362,6 +366,16 @@ All commands from the repository root unless a `cd` says otherwise.
    (the note editor's `errors.title?.length`) without a browser state read, so it may not flip after a write.
 4. A `<style>` element is a scoped style block in `.tsrx`, so remix-utils' honeypot rule (`.__honeypot_inputs {
    display: none }`, a `<style>` inside the honeypot wrapper in the original) lives in `styles/tailwind.css`.
+6. **An `@if` that turns off in the browser can throw and leave its content on the page**
+   (`MARKLESS_BRANCH_ARM_EMPTY: Branch ... resolved arm -1 to an empty fragment`): the toaster's `@if` (its content holds
+   further `@if`s). A toast shown after an in-place save never goes away, by itself or by its Close button; it only
+   turns transparent after four seconds (the original's is removed). Not worked around in the port; being fixed on its
+   own branch in compiled-run/markless. (Commit 4585df09's message says "toasts close after four seconds": wrong, that
+   change only repaired the callback in 7.)
+7. **A callback passed to a function called in `attach` is not a function in the browser**:
+   `attach={place(trigger, () => (open = false))}` builds without a message and throws `t is not a function` when the
+   callback runs. The port writes the call inside an inline `attach` function, which works. Being fixed (or made a build
+   error) on its own branch.
 
 ## markless-migrate problems found
 
