@@ -193,8 +193,11 @@ export function jsxAttr(el: N, name: string): N | undefined | null {
 export const jsxValue = (v: N | undefined | null, mod: Module) => (v ? str(v.type === 'JSXExpressionContainer' ? v.expression : v, mod) : undefined);
 
 function jsxRoutes(mod: Module, found: Found): void {
+	const raCore = new Set([...mod.imports].filter(([, i]) => RA_CORE.test(i.source) && /^(Resource|CustomRoutes)$/.test(i.imported)).map(([local]) => local));
 	const visitEl = (el: N, prefix: string) => {
 		const name = jsxName(el.openingElement.name);
+		// An ra-core resource's or custom routes' `<Route>`s are read with the admin (raCoreRoutes).
+		if (name && raCore.has(name)) return;
 		let next = prefix;
 		if (name === 'Route') {
 			const raw = jsxValue(jsxAttr(el, 'path'), mod);
@@ -208,6 +211,7 @@ function jsxRoutes(mod: Module, found: Found): void {
 		}
 	};
 	walk(mod.program, (n) => {
+		if (n.type === 'JSXElement' && raCore.has(jsxName(n.openingElement.name) ?? '')) return false;
 		if (n.type === 'JSXElement' && /^(Routes|Switch|Router|BrowserRouter|HashRouter|MemoryRouter|Route)$/.test(jsxName(n.openingElement.name) ?? '')) {
 			visitEl(n, '');
 			return false;
@@ -247,13 +251,17 @@ export async function codeRoutes(ctx: Context): Promise<Found> {
 	const found = empty();
 	const seen = new Set<N>();
 	const typed: Target[] = [];
-	const files = ctx.project.files.filter((f) => isScript(f) && !/\.d\.ts$/.test(f));
+	const files = ctx.project.files.filter((f) => isScript(f) && !/\.d\.ts$/.test(f) && !NOT_APP_CODE.test(f));
+	let admins = 0;
+	let ownRouter = false;
 	for (const file of files) {
 		const text = await ctx.project.read(file);
-		if (!/vue-router|react-router|@angular\/router|@tanstack\/(react|solid)-router|Routes|createRoute/.test(text)) continue;
+		if (!/vue-router|react-router|@angular\/router|@tanstack\/(react|solid)-router|Routes|createRoute|ra-core|react-admin/.test(text)) continue;
 		if (hashRouted(text)) found.hash = true;
+		if (/<BrowserRouter\b|\bcreateBrowserRouter\s*\(/.test(text)) ownRouter = true;
 		const mod = await ctx.module(file);
 		if (!mod) continue;
+		admins += await raCoreRoutes(ctx, mod, found);
 		const roots: N[] = [];
 		walk(mod.program, (n) => {
 			if (n.type === 'CallExpression' || n.type === 'NewExpression') {
@@ -280,7 +288,177 @@ export async function codeRoutes(ctx: Context): Promise<Found> {
 	const named = (t: Target) => [...t.mod.bindings].find(([, v]) => v === t.node)?.[0] ?? '';
 	for (const t of typed) if (!lazyNames.has(named(t))) await routeObjects(ctx, t, '', found, seen, undefined);
 	for (const t of typed) await routeObjects(ctx, t, '', found, seen, undefined);
+	// ra-core's admin mounts a hash router of its own unless the app renders it inside a router.
+	if (admins && !ownRouter) found.hash = true;
 	return found;
+}
+
+/** Stories, tests and end-to-end specs render routes of their own (a `MemoryRouter` around one page); they are not the app's. */
+const NOT_APP_CODE = /\.(stories|story|test|spec)\.[cm]?[jt]sx?$|(^|\/)(__tests__|__mocks__|__stories__|e2e)\//;
+
+const RA_CORE = /^(ra-core|react-admin)$/;
+const RESOURCE_VIEWS: [string, (name: string) => string][] = [
+	['list', (name) => `/${name}`],
+	['create', (name) => `/${name}/create`],
+	['edit', (name) => `/${name}/:id`],
+	['show', (name) => `/${name}/:id/show`],
+];
+
+/** `X.path = '/register'` (or `static path = ...`) in the module that declares X: how ra-core apps name a custom route's path. */
+async function staticMember(ctx: Context, mod: Module, node: N | undefined): Promise<string | undefined> {
+	const n = unwrap(node);
+	if (!n) return undefined;
+	const direct = str(n, mod);
+	if (direct !== undefined) return direct;
+	if (n.type !== 'MemberExpression' || n.computed || n.object.type !== 'Identifier') return undefined;
+	return memberAssigned(ctx, mod, n.object.name, n.property.name, 0);
+}
+
+async function memberAssigned(ctx: Context, mod: Module, owner: string, member: string, depth: number): Promise<string | undefined> {
+	if (depth > 4) return undefined;
+	const imported = mod.imports.get(owner);
+	if (imported) {
+		const file = resolveImport(ctx.project, mod.file, imported.source);
+		const other = file ? await ctx.module(file) : undefined;
+		const local = other?.exports.get(imported.imported);
+		const localName = local && [...other!.bindings].find(([, v]) => v === local)?.[0];
+		return localName ? memberAssigned(ctx, other!, localName, member, depth + 1) : undefined;
+	}
+	let value: string | undefined;
+	walk(mod.program, (m) => {
+		if (value !== undefined) return false;
+		if (m.type === 'AssignmentExpression' && m.left.type === 'MemberExpression' && !m.left.computed && m.left.object.type === 'Identifier' && m.left.object.name === owner && m.left.property.name === member) value = str(m.right, mod);
+		if (m.type === 'ClassDeclaration' && m.id?.name === owner) {
+			for (const el of m.body.body as N[]) if (el.static && el.key?.name === member) value = str(el.value, mod);
+		}
+	});
+	return value;
+}
+
+/** The module that defines a resource view: the component's own module, or the one `lazy(() => import('./X'))` loads. */
+async function viewModule(ctx: Context, view: Target): Promise<Module | undefined> {
+	const resolved = await resolveValue(ctx, view.mod, view.node);
+	if (!resolved) return undefined;
+	let spec: string | undefined;
+	walk(resolved.node, (n) => {
+		if (!spec && n.type === 'ImportExpression') spec = str(n.source, resolved.mod);
+	});
+	if (!spec) return resolved.mod;
+	const file = resolveImport(ctx.project, resolved.mod.file, spec);
+	return file ? ctx.module(file) : undefined;
+}
+
+/**
+ * The props an element gets by spreading its component's own props (`<Admin {...props}>` inside `DesktopAdmin`): the
+ * attributes given where this module renders that component, directly or through a binding that picks it
+ * (`const Responsive = mobile ? MobileAdmin : DesktopAdmin`).
+ */
+function passedProps(mod: Module, el: N): Map<string, N | null> {
+	const out = new Map<string, N | null>();
+	if (!(el.openingElement.attributes as N[]).some((a) => a.type === 'JSXSpreadAttribute')) return out;
+	const owner = [...mod.bindings].find(([, node]) => node.start <= el.start && el.end <= node.end)?.[0];
+	if (!owner) return out;
+	const renders = new Set([owner]);
+	walk(mod.program, (d) => {
+		const init = d.type === 'VariableDeclarator' && d.id.type === 'Identifier' ? unwrap(d.init) : undefined;
+		if (!init || /Function/.test(init.type)) return;
+		walk(init, (n) => {
+			if (n.type === 'Identifier' && n.name === owner) renders.add(d.id.name);
+		});
+	});
+	walk(mod.program, (n) => {
+		if (n.type !== 'JSXElement' || !renders.has(jsxName(n.openingElement.name) ?? '')) return;
+		for (const a of n.openingElement.attributes as N[]) if (a.type === 'JSXAttribute' && !out.has(a.name.name)) out.set(a.name.name, a.value ?? null);
+	});
+	return out;
+}
+
+/**
+ * ra-core (and react-admin) admins: each `<Resource name>` serves its `list`, `create`, `edit` and `show` views (given
+ * as props or spread from an object such as a module's default export) at `/name`, `/name/create`, `/name/:id` and
+ * `/name/:id/show`, and the `<Route>`s it holds under `/name`. `<CustomRoutes>` hold plain routes, `dashboard` is `/`
+ * and the login page `/login`. With `requireAuth`, every page but the login page and `noLayout` custom routes is
+ * behind sign-in; with only an `authProvider`, the resource pages and the dashboard are. Returns the admins found.
+ */
+async function raCoreRoutes(ctx: Context, mod: Module, found: Found): Promise<number> {
+	const resourceName = [...mod.imports].find(([, i]) => RA_CORE.test(i.source) && i.imported === 'Resource')?.[0];
+	if (!resourceName) return 0;
+	const customName = [...mod.imports].find(([, i]) => RA_CORE.test(i.source) && i.imported === 'CustomRoutes')?.[0];
+	const admins = new Set<N>();
+	walk(mod.program, (n) => {
+		if (n.type !== 'JSXElement') return;
+		if ((n.children as N[]).some((c) => c.type === 'JSXElement' && jsxName(c.openingElement.name) === resourceName)) admins.add(n);
+	});
+	const add = (path: string, line: number, guarded: boolean, guard: { role: string | null; how: string; file: string; line: number; routes: string[]; redirectTo?: string } | undefined) => {
+		found.routes.push({ path, file: mod.file, line, dynamic: isDynamic(path), kind: 'page' });
+		if (guarded && guard) guard.routes.push(path);
+	};
+	const nested = (el: N, prefix: string, guarded: boolean, guard: Parameters<typeof add>[3]) => {
+		for (const child of el.children as N[]) {
+			if (child.type !== 'JSXElement') continue;
+			if (jsxName(child.openingElement.name) === 'Route') {
+				const raw = jsxValue(jsxAttr(child, 'path'), mod);
+				if (raw !== undefined) add(raw.startsWith('/') ? colonPath(raw) : colonPath(joinPath(prefix, raw)), mod.line(child.start), guarded, guard);
+			}
+			nested(child, prefix, guarded, guard);
+		}
+	};
+	for (const admin of admins) {
+		const line = mod.line(admin.start);
+		const name = jsxName(admin.openingElement.name) ?? 'Admin';
+		const passed = passedProps(mod, admin);
+		const prop = (key: string) => (jsxAttr(admin, key) !== undefined ? jsxAttr(admin, key) : passed.get(key));
+		const requireAuth = prop('requireAuth') !== undefined;
+		const authProvider = prop('authProvider') !== undefined;
+		const loginPage = prop('loginPage');
+		const noLogin = loginPage?.type === 'JSXExpressionContainer' && loginPage.expression.type === 'Literal' && loginPage.expression.value === false;
+		const guard = requireAuth || authProvider ? { role: null, how: `<${name}${requireAuth ? ' requireAuth' : ' authProvider'}>`, file: mod.file, line, routes: [] as string[], ...(noLogin ? {} : { redirectTo: '/login' }) } : undefined;
+		if (jsxAttr(admin, 'dashboard') !== undefined) add('/', line, true, guard);
+		if (authProvider && !noLogin) add('/login', line, false, guard);
+		for (const child of admin.children as N[]) {
+			if (child.type !== 'JSXElement') continue;
+			const tag = jsxName(child.openingElement.name);
+			const childLine = mod.line(child.start);
+			if (tag === customName) {
+				const guarded = requireAuth && jsxAttr(child, 'noLayout') === undefined;
+				for (const route of child.children as N[]) {
+					if (route.type !== 'JSXElement' || jsxName(route.openingElement.name) !== 'Route') continue;
+					const attr = jsxAttr(route, 'path');
+					const raw = attr ? await staticMember(ctx, mod, attr.type === 'JSXExpressionContainer' ? attr.expression : attr) : undefined;
+					if (raw !== undefined) add(colonPath(raw.startsWith('/') ? raw : `/${raw}`), mod.line(route.start), guarded, guard);
+				}
+				continue;
+			}
+			if (tag !== resourceName) continue;
+			const resource = jsxValue(jsxAttr(child, 'name'), mod);
+			if (!resource) continue;
+			const views = new Map<string, Target>();
+			for (const a of child.openingElement.attributes as N[]) {
+				if (a.type === 'JSXAttribute' && RESOURCE_VIEWS.some(([v]) => v === a.name.name) && a.value?.type === 'JSXExpressionContainer') views.set(a.name.name, { mod, node: a.value.expression });
+				if (a.type === 'JSXSpreadAttribute') {
+					const spread = await resolveValue(ctx, mod, a.argument);
+					for (const [v] of RESOURCE_VIEWS) {
+						const value = spread && property(spread.node, v);
+						if (value) views.set(v, { mod: spread.mod, node: value });
+					}
+				}
+			}
+			for (const [v, path] of RESOURCE_VIEWS) if (views.has(v)) add(path(resource), childLine, true, guard);
+			// The list is served at `/name/*`: a list page that shows other views over itself names them with matchPath.
+			const list = views.get('list');
+			const listModule = list && (await viewModule(ctx, list));
+			if (listModule) {
+				walk(listModule.program, (n) => {
+					if (n.type !== 'CallExpression' || memberName(n.callee) !== 'matchPath') return;
+					const pattern = str(n.arguments[0], listModule);
+					if (pattern?.startsWith(`/${resource}/`)) add(colonPath(pattern), childLine, true, guard);
+				});
+			}
+			nested(child, `/${resource}`, true, guard);
+		}
+		if (guard?.routes.length) found.guards.push(guard);
+	}
+	return admins.size;
 }
 
 
