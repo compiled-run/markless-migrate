@@ -22,40 +22,63 @@ export function OTPField({ form, name, label, initial, errors }: {
 	let focused = state(false);
 	let caret = state(initial.length);
 	const fieldId = `${form}-${name}`;
-	const slots = computed(() =>
-		[0, 1, 2, 3, 4, 5].map((index) => {
-			const active = focused && Math.min(caret, 5) === index;
-			return { index, char: value[index] ?? '', active, fakeCaret: active && !value[index] };
-		}),
-	);
+	const active = computed(() => (focused ? Math.min(caret, 5) : -1));
 
 	<div>
 		<label data-slot="label" class={labelClass()} for={fieldId}>{label}</label>
 		<div data-input-otp-container="true" style="position:relative;cursor:text;user-select:none;-webkit-user-select:none;pointer-events:none;--root-height:40px" class="flex items-center gap-2 has-disabled:opacity-50">
 			<div data-slot="input-otp-group" class="flex items-center">
-				@for (const slot of slots.slice(0, 3); key slot.index) {
-					<div data-slot="input-otp-slot" class={slot.active ? activeClass : slotClass}>
-						{slot.char}
-						@if (slot.fakeCaret) {
-							<div class="pointer-events-none absolute inset-0 flex items-center justify-center">
-								<div class="animate-caret-blink bg-foreground h-4 w-px duration-1000"></div>
-							</div>
-						}
-					</div>
-				}
+				<div data-slot="input-otp-slot" class={active === 0 ? activeClass : slotClass}>
+					{value[0] ?? ''}
+					@if (active === 0 && !value[0]) {
+						<div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+							<div class="animate-caret-blink bg-foreground h-4 w-px duration-1000"></div>
+						</div>
+					}
+				</div>
+				<div data-slot="input-otp-slot" class={active === 1 ? activeClass : slotClass}>
+					{value[1] ?? ''}
+					@if (active === 1 && !value[1]) {
+						<div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+							<div class="animate-caret-blink bg-foreground h-4 w-px duration-1000"></div>
+						</div>
+					}
+				</div>
+				<div data-slot="input-otp-slot" class={active === 2 ? activeClass : slotClass}>
+					{value[2] ?? ''}
+					@if (active === 2 && !value[2]) {
+						<div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+							<div class="animate-caret-blink bg-foreground h-4 w-px duration-1000"></div>
+						</div>
+					}
+				</div>
 			</div>
 			<div data-slot="input-otp-separator" class="flex-1"></div>
 			<div data-slot="input-otp-group" class="flex items-center">
-				@for (const slot of slots.slice(3); key slot.index) {
-					<div data-slot="input-otp-slot" class={slot.active ? activeClass : slotClass}>
-						{slot.char}
-						@if (slot.fakeCaret) {
-							<div class="pointer-events-none absolute inset-0 flex items-center justify-center">
-								<div class="animate-caret-blink bg-foreground h-4 w-px duration-1000"></div>
-							</div>
-						}
-					</div>
-				}
+				<div data-slot="input-otp-slot" class={active === 3 ? activeClass : slotClass}>
+					{value[3] ?? ''}
+					@if (active === 3 && !value[3]) {
+						<div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+							<div class="animate-caret-blink bg-foreground h-4 w-px duration-1000"></div>
+						</div>
+					}
+				</div>
+				<div data-slot="input-otp-slot" class={active === 4 ? activeClass : slotClass}>
+					{value[4] ?? ''}
+					@if (active === 4 && !value[4]) {
+						<div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+							<div class="animate-caret-blink bg-foreground h-4 w-px duration-1000"></div>
+						</div>
+					}
+				</div>
+				<div data-slot="input-otp-slot" class={active === 5 ? activeClass : slotClass}>
+					{value[5] ?? ''}
+					@if (active === 5 && !value[5]) {
+						<div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+							<div class="animate-caret-blink bg-foreground h-4 w-px duration-1000"></div>
+						</div>
+					}
+				</div>
 			</div>
 			<div style="position:absolute;inset:0;pointer-events:none">
 				<input
@@ -77,11 +100,15 @@ export function OTPField({ form, name, label, initial, errors }: {
 					style={inputStyle}
 					maxlength="6"
 					name={name}
-					value={value}
+					value={initial}
+					attach={(input) => {
+						// input-otp widens the input past the last slot and clips that part once it runs.
+						input.style.width = 'calc(100% + 40px)';
+						input.style.clipPath = 'inset(0px 40px 0px 0px)';
+					}}
 					onInput={(event) => {
 						const input = event.target as HTMLInputElement;
 						const next = input.value.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6);
-						if (next !== input.value) input.value = next;
 						value = next;
 						caret = input.selectionStart ?? next.length;
 					}}

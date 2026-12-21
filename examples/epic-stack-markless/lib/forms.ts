@@ -41,7 +41,9 @@ export const hasErrors = (errors: FieldErrors) => Object.values(errors).some((li
 
 /** Sends the form; resolves with the server's errors, or with null once it has moved to the page a redirect named. */
 export async function send(form: HTMLFormElement, submitter: HTMLElement | null): Promise<FieldErrors | null> {
-	const body = new FormData(form, submitter as HTMLButtonElement | null);
+	const formData = new FormData(form, submitter as HTMLButtonElement | null);
+	// As the original's router: urlencoded unless the form asks for multipart.
+	const body = form.enctype === 'multipart/form-data' ? formData : new URLSearchParams(formData as unknown as Record<string, string>);
 	const action = form.getAttribute('action') ?? location.pathname + location.search;
 	const response = await fetch(action, { method: 'POST', body, headers: { accept: 'application/json' } });
 	const json = (await response.json().catch(() => null)) as { redirect?: string; result?: Reply } | null;

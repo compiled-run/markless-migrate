@@ -4,7 +4,6 @@ export async function switchTheme(mode: 'system' | 'light' | 'dark') {
 	const theme = mode === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : mode;
 	const root = document.documentElement;
 	root.className = `${theme} h-full overflow-x-hidden`;
-	const body = new FormData();
-	body.set('theme', mode);
+	const body = new URLSearchParams({ theme: mode });
 	await fetch('/resources/theme-switch', { method: 'POST', body, headers: { accept: 'application/json' } });
 }

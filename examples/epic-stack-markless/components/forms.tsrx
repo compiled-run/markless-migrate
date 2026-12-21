@@ -224,8 +224,8 @@ export function CheckboxField({
 					const input = (event.target as HTMLElement).closest('button')?.nextElementSibling as HTMLInputElement | null;
 					if (input) {
 						input.checked = checked;
-						input.dispatchEvent(new Event('input', { bubbles: true }));
-						input.dispatchEvent(new Event('change', { bubbles: true }));
+						// Radix's hidden "bubble input" announces the change with a plain (non-activating) click event.
+						input.dispatchEvent(new Event('click', { bubbles: true }));
 					}
 				}}
 				onKeyDown={(event) => {

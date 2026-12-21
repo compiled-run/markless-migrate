@@ -1,9 +1,16 @@
 import sprite from '../assets/sprite.svg?url';
+import { githubSignIn } from '../lib/github.ts';
 import { buttonClass, cn } from '../lib/ui.ts';
 
 /** The original's ProviderConnectionForm for GitHub (app/utils/connections.tsx): a form posting to /auth/github. */
 export function GitHubButton({ type, redirectTo }: { readonly type: string; readonly redirectTo: string }) @{
-	<form class="flex items-center justify-center gap-2" action="/auth/github" method="post">
+	<form class="flex items-center justify-center gap-2" action="/auth/github"
+		method="post"
+		onSubmit={(event) => {
+			event.preventDefault();
+			return githubSignIn(event.target as HTMLFormElement);
+		}}
+	>
 		@if (redirectTo) {
 			<input type="hidden" name="redirectTo" value={redirectTo} />
 		}
