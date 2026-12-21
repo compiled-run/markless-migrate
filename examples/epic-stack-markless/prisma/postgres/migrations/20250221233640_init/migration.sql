@@ -267,8 +267,9 @@ INSERT INTO "_PermissionToRole" VALUES('clnf2zvlq000apcouxnspejs9','clnf2zvlx000
 INSERT INTO "_PermissionToRole" VALUES('clnf2zvlr000cpcouy1vp6oeg','clnf2zvlx000hpcou5dfrbegs');
 INSERT INTO "_PermissionToRole" VALUES('clnf2zvls000epcou4ts5ui8f','clnf2zvlx000hpcou5dfrbegs');
 
--- SQLite reads rows it was not asked to order in the order they were inserted (their rowid): the original lists a
--- user's notes that way, and breaks ties in its user search that way. Postgres keeps no such order, so each of these
--- tables gets an insertion number that the port's Postgres queries order by. Prisma's models do not name it.
+-- SQLite breaks ties between rows it was not asked to order by their insertion order (rowid): the original's note
+-- list (read through the (ownerId, updatedAt) index) and its user search both do. Postgres keeps no such order, so
+-- each of these tables gets an insertion number that the port's Postgres queries order by. Prisma's models do not
+-- name it.
 ALTER TABLE "User" ADD COLUMN "seq" BIGSERIAL NOT NULL;
 ALTER TABLE "Note" ADD COLUMN "seq" BIGSERIAL NOT NULL;

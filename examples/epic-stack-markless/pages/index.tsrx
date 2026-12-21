@@ -1,10 +1,11 @@
-import { computed } from '@markless/core';
+import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import { Layout } from '../components/layout.tsrx';
 import { logos } from '../components/logos/logos.ts';
 import { cn } from '../lib/ui.ts';
 import { load } from '../lib/load.ts';
 import { answer } from '../lib/answer.ts';
+import { cancelHover, hoverSoon, placeTooltip } from '../lib/tooltip.ts';
 
 const columnClasses: Record<number, string> = { 1: 'xl:col-start-1', 2: 'xl:col-start-2', 3: 'xl:col-start-3', 4: 'xl:col-start-4', 5: 'xl:col-start-5' };
 const rowClasses: Record<number, string> = { 1: 'xl:row-start-1', 2: 'xl:row-start-2', 3: 'xl:row-start-3', 4: 'xl:row-start-4', 5: 'xl:row-start-5', 6: 'xl:row-start-6' };
@@ -18,6 +19,8 @@ const items = logos.map((logo, i) => ({
 export default function Index({ url, http }: PageProps) @{
 	const page = computed(async () => load('root', url));
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
+	let tip = state('');
+	let tipState = state<'closed' | 'delayed-open' | 'instant-open'>('closed');
 
 	@try {
 		<Layout root={page.root}>
@@ -41,7 +44,42 @@ export default function Index({ url, http }: PageProps) @{
 						<ul class="mt-16 flex max-w-3xl flex-wrap justify-center gap-2 sm:gap-4 xl:mt-0 xl:grid xl:grid-flow-col xl:grid-cols-5 xl:grid-rows-6">
 							@for (const logo of items; key logo.href) {
 								<li class={logo.class} style={logo.style}>
-									<a href={logo.href} class="grid size-20 place-items-center rounded-2xl bg-violet-600/10 p-4 transition hover:-rotate-6 hover:bg-violet-600/15 sm:size-24 dark:bg-violet-200 dark:hover:bg-violet-100" data-state="closed" data-slot="tooltip-trigger">
+									<a
+										href={logo.href}
+										class="grid size-20 place-items-center rounded-2xl bg-violet-600/10 p-4 transition hover:-rotate-6 hover:bg-violet-600/15 sm:size-24 dark:bg-violet-200 dark:hover:bg-violet-100"
+										data-state={tip === logo.href ? tipState : 'closed'}
+										aria-describedby={tip === logo.href ? 'logo-tooltip' : undefined}
+										data-slot="tooltip-trigger"
+										onPointerEnter={() =>
+											hoverSoon(() => {
+												tip = logo.href;
+												tipState = 'delayed-open';
+											})}
+										onPointerLeave={() => {
+											cancelHover();
+											tip = '';
+											tipState = 'closed';
+										}}
+										onFocus={() => {
+											tip = logo.href;
+											tipState = 'instant-open';
+										}}
+										onBlur={() => {
+											tip = '';
+											tipState = 'closed';
+										}}
+										onKeyDown={(event) => {
+											if (event.key === 'Escape') {
+												tip = '';
+												tipState = 'closed';
+											}
+										}}
+										onPointerDown={() => {
+											cancelHover();
+											tip = '';
+											tipState = 'closed';
+										}}
+									>
 										<img src={logo.src} alt="" />
 									</a>
 								</li>

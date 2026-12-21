@@ -16,11 +16,13 @@ async function owner(username: string) {
 		where: { username },
 	});
 	if (!found) throw new Response('Owner not found', { status: 404 });
-	// SQLite answers the original's unordered query in insertion order; on Postgres that order is the seq column
-	// (see prisma/postgres/migrations), so a note that is edited keeps its place in the list.
+	// The original asks for the notes in no order. SQLite answers through its (ownerId, updatedAt) index, so the list
+	// runs from the least to the most recently updated, ties in insertion (rowid) order: an edited note moves to the
+	// end. Postgres promises no order, so the port asks it for that one (seq is the insertion number, see
+	// prisma/postgres/migrations).
 	if (isPostgres) {
 		found.notes = await prisma.$queryRawUnsafe<Array<{ id: string; title: string }>>(
-			'SELECT "id", "title" FROM "Note" WHERE "ownerId" = $1 ORDER BY "seq"',
+			'SELECT "id", "title" FROM "Note" WHERE "ownerId" = $1 ORDER BY "updatedAt", "seq"',
 			found.id,
 		);
 	}

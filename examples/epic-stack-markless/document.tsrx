@@ -7,7 +7,11 @@ import './styles/tailwind.css';
 import './styles/sonner.css';
 import type { Head } from './server/head.ts';
 
-/** The original's root document (app/root.tsx `Document`): theme class, head links, the client hints check. */
+/**
+ * The original's root document (app/root.tsx `Document`): theme class, head links, the client hints check.
+ * The original announces nothing when its data loads again after a save; `aria-live="off"` on the body tells Markless
+ * the page owns its announcements, so it adds no "Updated" status region of its own.
+ */
 export default function Document({ children, http }: { readonly children?: Children; readonly http: HttpContext }) @{
 	const head = (http.locals as { head?: Head }).head;
 	const theme = head?.theme ?? 'light';
@@ -34,6 +38,6 @@ export default function Document({ children, http }: { readonly children?: Child
 			<link rel="manifest" href="/site.webmanifest" crossorigin="use-credentials" />
 			<script>{hintsScript}</script>
 		</head>
-		<body class="bg-background text-foreground">{children}</body>
+		<body class="bg-background text-foreground" aria-live="off">{children}</body>
 	</Html>
 }
