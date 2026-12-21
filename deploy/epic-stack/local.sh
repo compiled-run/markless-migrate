@@ -33,6 +33,10 @@ case "${1:-}" in
 	old) stop old; (cd "$OLD"; PORT=47340 nohup node index.ts > "$DATA/old.log" 2>&1 & echo $! > "$DATA/old.pid"); wait_for http://localhost:47340/ ;;
 	new)
 		stop new
+		# Build first when any source is newer than the build.
+		if [ ! -f "$NEW/.output/server/index.mjs" ] || [ -n "$(find "$NEW" -path "$NEW/node_modules" -prune -o -path "$NEW/.output" -prune -o -path "$NEW/.migrate" -prune -o -type f -newer "$NEW/.output/server/index.mjs" -print -quit)" ]; then
+			(cd "$NEW" && NODE_OPTIONS= HEAVY_MAX_WAIT=0 ~/.claude/bin/heavy npm run build > "$DATA/build.log" 2>&1) || { echo "build failed: $DATA/build.log" >&2; exit 1; }
+		fi
 		case "${2:-sqlite}" in
 			sqlite) url="file:$DATA/new.db" ;;
 			postgres) url="$PG_URL" ;;
