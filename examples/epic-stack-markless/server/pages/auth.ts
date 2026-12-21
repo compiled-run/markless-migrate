@@ -84,8 +84,8 @@ export async function onboardingAction(request: Request) {
 	return redirectWithToast(safeRedirect(value.redirectTo), { title: 'Welcome', description: 'Thanks for signing up!' }, { headers });
 }
 
-export async function forgotPasswordLoader(context: Context) {
-	await requireAnonymous(context.request);
+// The original's forgot-password route has no loader: a signed-in user is shown the form too.
+export async function forgotPasswordLoader(_context: Context) {
 	return {};
 }
 
