@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { frameworkTransport, requestLine } from '../src/check/browser.ts';
-import { pagePath } from '../src/check/journeys.ts';
+import { compareJourneys } from '../src/check/journeys-compare.ts';
+import { pagePath, type Journey, type StepResult } from '../src/check/journeys.ts';
 
 // React Router 7's single fetch asks for a page's loader data at `<page>.data` (the root's at `/_root.data`), and posts a
 // form to its page's `.data` address.
@@ -30,4 +31,15 @@ test('a React Router form post reads as a plain post of the same fields to the p
 test("a fetched .data address counts for the page it is", () => {
 	assert.equal(pagePath(new URL(`${APP}/orders.data?page=2&_routes=routes%2Forders`)), '/orders?page=2');
 	assert.equal(pagePath(new URL(`${APP}/_root.data`)), '/');
+});
+
+test("a page fetched again after a save on one side and its data read by a plain GET on the other are the same reload", () => {
+	const save: Journey[] = [{ name: 'press "Save"', steps: [{ action: 'click', target: { role: 'button', name: 'Save', nth: 0 } }] }];
+	const step = (more: Partial<StepResult>): StepResult[][] => [[{ url: '/settings', navigated: false, added: [], removed: [], moved: [], requests: ['POST /settings {name}'], announcements: [], errors: [], focus: '', state: [], storage: [], dialogs: [], downloads: [], ...more } as StepResult]];
+	const old = step({ paged: true });
+	const compare = (o: StepResult[][], n: StepResult[][]) => compareJourneys('/settings', [o, o], save, n);
+	assert.deepEqual(compare(old, step({ requests: ['POST /settings {name}', 'GET /api/settings'] })), []);
+	assert.equal(compare(old, step({ requests: ['POST /settings {name}', 'POST /audit {name}'] })).length, 1, 'another write is still compared');
+	assert.equal(compare(step({}), step({ requests: ['POST /settings {name}', 'GET /api/settings'] })).length, 1, 'a read the original has no reload for is still compared');
+	assert.equal(compare(old, step({ paged: true, requests: ['POST /settings {name}', 'GET /api/settings'] })).length, 1, 'with both pages fetched again, an extra read is a difference');
 });

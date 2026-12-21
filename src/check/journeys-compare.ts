@@ -430,7 +430,9 @@ export function compareJourneys(route: string, olds: readonly Run[], journeys: r
 			const reloaded = n.reloaded || oldSteps.some((x) => x!.reloaded);
 			let automatic: Failure['automatic'];
 			// One side read the next page's data in the browser, the other fetched that page from its server: the reads are that route's own check.
-			const paged = navigated && (n.paged || oldSteps.some((x) => x!.paged));
+			// The same when the page stays: one side fetched it again from its server after a save (React Router's revalidation), the other read its data.
+			const again = !navigated && !reloaded && oldSteps.every((x) => x!.paged) !== Boolean(n.paged);
+			const paged = again || (navigated && (n.paged || oldSteps.some((x) => x!.paged)));
 			const shown = (r: StepResult): StepResult => (paged ? { ...r, requests: r.requests.filter((line) => !readLine(line)) } : r);
 			const fields = navigated ? (following ? (['requests', 'state', 'storage', 'dialogs', 'downloads'] as const) : (['requests', 'storage', 'dialogs', 'downloads'] as const)) : reloaded ? (['added', 'removed', 'state', 'storage'] as const) : (['added', 'removed', 'moved', 'requests', 'announcements', 'state', 'storage', 'dialogs', 'downloads', 'widget'] as const);
 			for (const field of fields.filter((f) => !(f === 'storage' && n.door))) {
