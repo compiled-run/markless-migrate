@@ -54,3 +54,50 @@ export async function send(form: HTMLFormElement, submitter: HTMLElement | null)
 	for (const [key, list] of Object.entries(json?.result?.error ?? {})) if (list?.length) errors[keyOf(key)] = list;
 	return errors;
 }
+
+export type FormState = { readonly errors: FieldErrors; readonly status: 'idle' | 'pending' | 'error' };
+
+/**
+ * A Conform form's submit: validate, send, show the server's answer. `clear` names fields the original's reply
+ * hides (passwords), which are emptied after a failed submit.
+ */
+export async function submitForm(
+	event: SubmitEvent,
+	schema: z.ZodTypeAny | null,
+	update: (next: FormState) => void,
+	clear: readonly string[] = [],
+) {
+	event.preventDefault();
+	const form = event.target as HTMLFormElement;
+	form.dataset.submitted = 'true';
+	if (schema) {
+		const found = validate(form, schema);
+		if (hasErrors(found)) {
+			update({ errors: found, status: 'idle' });
+			return;
+		}
+	}
+	update({ errors: {}, status: 'pending' });
+	const result = await send(form, event.submitter);
+	if (!result) return;
+	update({ errors: result, status: hasErrors(result) ? 'error' : 'idle' });
+	for (const name of clear) {
+		const field = form.elements.namedItem(name) as HTMLInputElement | null;
+		if (field) field.value = '';
+	}
+}
+
+/**
+ * Conform's shouldRevalidate 'onBlur': once a form has been submitted, the field leaving focus is validated again
+ * and only its own messages change. Returns the form's errors with that field's replaced, or null when nothing changes.
+ */
+export function revalidate(event: FocusEvent, schema: z.ZodTypeAny, current: FieldErrors): FieldErrors | null {
+	const target = event.target as HTMLInputElement;
+	const form = target.form ?? target.closest('form');
+	if (!form?.dataset.submitted || !target.name) return null;
+	const found = validate(form, schema);
+	const next = { ...current };
+	if (found[target.name]?.length) next[target.name] = found[target.name]!;
+	else delete next[target.name];
+	return next;
+}

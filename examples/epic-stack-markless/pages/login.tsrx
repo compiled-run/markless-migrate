@@ -1,10 +1,10 @@
-import { computed, element, state } from '@markless/core';
+import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import sprite from '../assets/sprite.svg?url';
 import { CheckboxField, Field, FormErrors, HoneypotInputs, StatusButton } from '../components/forms.tsrx';
 import { Layout } from '../components/layout.tsrx';
 import { answer } from '../lib/answer.ts';
-import { hasErrors, send, validate, type FieldErrors } from '../lib/forms.ts';
+import { revalidate, submitForm, type FieldErrors } from '../lib/forms.ts';
 import { load } from '../lib/load.ts';
 import { passkeyLogin } from '../lib/passkey.ts';
 import { LoginFormSchema } from '../lib/schemas.ts';
@@ -15,11 +15,9 @@ export default function Login({ url, http }: PageProps) @{
 	const page = computed(async () => load('login', url));
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let errors = state<FieldErrors>({});
-	let submitted = state(false);
 	let status = state<'idle' | 'pending' | 'error'>('idle');
 	let passkeyMessage = state('Login with a passkey');
 	let passkeyError = state('');
-	const form = element<HTMLFormElement | undefined>();
 
 	@try {
 		<Layout root={page.root}>
@@ -33,30 +31,24 @@ export default function Login({ url, http }: PageProps) @{
 					<div>
 						<div class="mx-auto w-full max-w-md px-8">
 							<form
-								el={form}
 								id="login-form"
 								novalidate
 								action={url.search ? `/login${url.search}` : '/login'}
 								method="post"
-								onFocusOut={() => {
-									if (submitted && form) errors = validate(form, LoginFormSchema);
+								onFocusOut={(event) => {
+									const found = revalidate(event, LoginFormSchema, errors);
+									if (found) errors = found;
 								}}
-								onSubmit={async (event) => {
-									event.preventDefault();
-									submitted = true;
-									const target = event.target as HTMLFormElement;
-									const found = validate(target, LoginFormSchema);
-									errors = found;
-									if (hasErrors(found)) return;
-									status = 'pending';
-									const result = await send(target, event.submitter);
-									if (result) {
-										errors = result;
-										status = hasErrors(result) ? 'error' : 'idle';
-										const password = target.elements.namedItem('password') as HTMLInputElement | null;
-										if (password) password.value = '';
-									}
-								}}
+								onSubmit={(event) =>
+									submitForm(
+										event,
+										LoginFormSchema,
+										(next) => {
+											errors = next.errors;
+											status = next.status;
+										},
+										['password'],
+									)}
 							>
 								<HoneypotInputs
 									nameFieldName={page.root.honeyProps.nameFieldName}

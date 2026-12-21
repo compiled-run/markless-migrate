@@ -1,7 +1,9 @@
 // Every page's data, by name. A page loads it through lib/load.ts: on the server directly, in the browser through
 // /api/load/<name>. Each answer carries the root data (the header's user, the toast) and the page's own data; a
 // loader throws a Response for a redirect or an error page, as the original's loaders do.
+import { forgotPasswordLoader, onboardingLoader, resetPasswordLoader, signupLoader, verifyLoader } from './pages/auth.ts';
 import { loginLoader } from './pages/login.ts';
+import { changeEmailLoader, createPasswordLoader, passwordLoader, profileSettingsLoader } from './pages/settings.ts';
 import { noteEditLoader, noteLoader, noteNewLoader, notesLoader } from './pages/notes.ts';
 import { profile, searchUsers } from './pages/users.ts';
 import { rootData, type RootData } from './root.ts';
@@ -22,6 +24,15 @@ const loaders = {
 	users: searchUsers,
 	profile,
 	login: loginLoader,
+	settings: profileSettingsLoader,
+	password: passwordLoader,
+	createPassword: createPasswordLoader,
+	changeEmail: changeEmailLoader,
+	signup: signupLoader,
+	verify: verifyLoader,
+	onboarding: onboardingLoader,
+	forgotPassword: forgotPasswordLoader,
+	resetPassword: resetPasswordLoader,
 	notes: notesLoader,
 	note: noteLoader,
 	noteNew: noteNewLoader,

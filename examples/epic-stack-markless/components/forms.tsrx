@@ -1,6 +1,6 @@
 import { state } from '@markless/core';
 import sprite from '../assets/sprite.svg?url';
-import { buttonClass, cn, inputClass, labelClass, textareaClass, type ButtonVariant } from '../lib/ui.ts';
+import { buttonClass, cn, inputClass, labelClass, textareaClass, type ButtonSize, type ButtonVariant } from '../lib/ui.ts';
 
 /**
  * The original's form parts (app/components/forms.tsx with Conform's field props, ui/status-button.tsx,
@@ -9,6 +9,70 @@ import { buttonClass, cn, inputClass, labelClass, textareaClass, type ButtonVari
  */
 
 export function Field({
+	form,
+	name,
+	label,
+	type = 'text',
+	errors,
+	class: className,
+	inputClass: extraInputClass,
+	required = false,
+	minlength,
+	maxlength,
+	autofocus = false,
+	autocomplete,
+	readonly = false,
+	id,
+}: {
+	readonly form: string;
+	readonly name: string;
+	readonly label: string;
+	readonly type?: string;
+	readonly errors: readonly string[];
+	readonly class?: string;
+	readonly inputClass?: string;
+	readonly required?: boolean;
+	readonly minlength?: number;
+	readonly maxlength?: number;
+	readonly autofocus?: boolean;
+	readonly autocomplete?: string;
+	readonly readonly?: boolean;
+	readonly id?: string;
+}) @{
+	const fieldId = id ?? `${form}-${name}`;
+
+	<div class={className}>
+		<label data-slot="label" class={labelClass()} for={fieldId}>{label}</label>
+		<input
+			data-slot="input"
+			type={type}
+			class={inputClass(extraInputClass)}
+			id={fieldId}
+			aria-invalid={errors.length ? 'true' : undefined}
+			aria-describedby={errors.length ? `${fieldId}-error` : undefined}
+			required={required}
+			form={form}
+			minlength={minlength}
+			maxlength={maxlength}
+			autofocus={autofocus}
+			autocomplete={autocomplete}
+			readonly={readonly}
+			name={name}
+		/>
+		<div class="min-h-[32px] px-4 pt-1 pb-3">
+			@if (errors.length) {
+				<ul id={`${fieldId}-error`} class="flex flex-col gap-1">
+					@for (const error of errors; key error) {
+						<li class="text-foreground-destructive text-[10px]">{error}</li>
+					}
+				</ul>
+			}
+		</div>
+	</div>
+}
+
+/** A Field the page fills in (the settings forms' current values). */
+export function ValueField({
 	form,
 	name,
 	label,
@@ -212,6 +276,7 @@ export function StatusButton({
 	label,
 	class: className,
 	variant,
+	size,
 	type = 'submit',
 	name,
 	value,
@@ -222,6 +287,7 @@ export function StatusButton({
 	readonly label: string;
 	readonly class?: string;
 	readonly variant?: ButtonVariant;
+	readonly size?: ButtonSize;
 	readonly type?: string;
 	readonly name?: string;
 	readonly value?: string;
@@ -230,7 +296,7 @@ export function StatusButton({
 }) @{
 	<button
 		data-slot="button"
-		class={buttonClass(variant, undefined, cn('flex justify-center gap-4', className))}
+		class={buttonClass(variant, size, cn('flex justify-center gap-4', className))}
 		type={type}
 		name={name}
 		value={value}
