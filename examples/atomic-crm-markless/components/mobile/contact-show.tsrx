@@ -87,6 +87,12 @@ export function MobileContactShow({ contactId, meId, search, name, first, last, 
 				</div>
 				@if (tab === 'notes') {
 					<div data-orientation="horizontal" role="tabpanel" id="contact-tab-panel" aria-labelledby="contact-tab-notes" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none mt-2">
+						@if (!notes.length) {
+							<div class="flex flex-col items-center justify-center py-8 text-center">
+								<p class="text-muted-foreground mb-4">No notes yet</p>
+								<button type="button" tabindex="0" data-slot="button" class={button('outline')} onClick={() => document.querySelector('[data-note-sheet]')?.dispatchEvent(new CustomEvent('opennotesheet', { detail: { contactId, contactName: name } }))}>Add note</button>
+							</div>
+						}
 						<div class="divide-y">
 							@for (const note of notes; key note.id) {
 								<a class="block active:bg-accent/50 -mx-2 px-2 py-2 rounded-md" href={`/contacts/${contactId}/notes/${note.id}`}>
@@ -112,6 +118,12 @@ export function MobileContactShow({ contactId, meId, search, name, first, last, 
 				}
 				@if (tab === 'tasks') {
 					<div data-orientation="horizontal" role="tabpanel" id="contact-tab-panel" aria-labelledby="contact-tab-tasks" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none mt-4">
+						@if (taskCount.startsWith('0 ')) {
+							<div class="flex flex-col items-center justify-center py-8 text-center">
+									<p class="text-muted-foreground mb-4">No tasks yet</p>
+									<button type="button" tabindex="0" data-slot="button" class={button('outline')} onClick={() => document.querySelector('[data-task-sheet]')?.dispatchEvent(new CustomEvent('opentasksheet', { detail: { contactId, contactName: name } }))}>Add task</button>
+								</div>
+						}
 						<TasksByDueDate saleId={null} contactId={contactId} perPage={10} empty="" grouped={true} />
 					</div>
 				}

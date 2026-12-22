@@ -23,6 +23,7 @@ import { refresh } from '../../lib/refresh.ts';
 import { applyTag, createTag, TAG_COLORS } from '../../lib/tags.ts';
 import { hexToRgb } from '../../lib/contacts.ts';
 import { keepSelected, restoreSelection } from '../../lib/list-memory.ts';
+import { ListEmpty } from '../../components/list-empty.tsrx';
 
 const TOGGLE = 'cursor-pointer flex flex-row items-center justify-between gap-2 px-2.5 w-full w-auto md:w-full justify-between h-10 md:h-8';
 const toggleClass = (active: boolean, extra = '') => button(active ? 'secondary' : 'ghost', 'sm', cn(TOGGLE, extra));
@@ -144,7 +145,7 @@ export default function Contacts({ url }: PageProps) @{
 							<span class="ml-2">{page.list.sortLabel}</span>
 							<ChevronDownIcon cls="ml-2 h-4 w-4" />
 						</button>
-						<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} onClick={() => void exportList('contacts', current())}>
+						<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} disabled={page.list.info.total === 0} onClick={() => void exportList('contacts', current())}>
 							<DownloadIcon />
 							Export
 						</button>
@@ -156,7 +157,10 @@ export default function Contacts({ url }: PageProps) @{
 				</div>
 				<form class="flex flex-row justify-start items-end gap-x-2 gap-y-3 pointer-events-none flex-wrap [&_.form-helper-text]:hidden"></form>
 				<div class="my-2">
-					<div class="flex flex-row gap-8">
+					<div hidden={!page.list.empty}>
+						<ListEmpty title="No contacts found" text="It seems your contact list is empty." label="New Contact" href="/contacts/create" gap="gap-3" />
+					</div>
+					<div hidden={page.list.empty} class="flex flex-row gap-8">
 						<ContactFilters mobile={false} q={page.list.q} lastSeen={page.list.lastSeen} statuses={page.list.statuses} tags={page.list.tags} withTasks={page.list.withTasks} managers={page.list.managers} admin={page.me.administrator} />
 						<div class="w-full flex flex-col gap-4">
 							<div data-slot="card" data-size="default" class={card('py-0')}>
@@ -194,6 +198,11 @@ export default function Contacts({ url }: PageProps) @{
 													</div>
 												</div>
 											</a>
+										</div>
+									}
+									@if (!page.list.rows.length) {
+										<div class="p-4">
+											<div class="text-muted-foreground">No contacts found</div>
 										</div>
 									}
 								</div>

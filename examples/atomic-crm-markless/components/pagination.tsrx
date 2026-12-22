@@ -7,6 +7,7 @@ import { button } from '../lib/ui.ts';
 
 export interface PageInfo {
 	readonly range: string;
+	readonly total: number;
 	readonly pages: { key: string; kind: 'page' | 'ellipsis'; n: number; active: boolean }[];
 	readonly hasPrev: boolean;
 	readonly hasNext: boolean;

@@ -44,7 +44,7 @@ export default function Sales({ url }: PageProps) @{
 			<div class="flex justify-between items-start flex-wrap gap-2 my-2">
 				<h2 class="text-2xl font-bold tracking-tight mb-2">Users</h2>
 				<div class="flex flex-auto justify-end items-end gap-2 whitespace-nowrap">
-					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} onClick={() => void exportList('sales', current())}>
+					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} disabled={page.info.total === 0} onClick={() => void exportList('sales', current())}>
 						<DownloadIcon />
 						Export
 					</button>
@@ -60,14 +60,17 @@ export default function Sales({ url }: PageProps) @{
 				</div>
 			</form>
 			<div class="my-2">
-				<div class="rounded-md border">
-					<div data-slot="table-container" class={table.container}>
+				<div class={page.info.total ? 'rounded-md border' : undefined}>
+					<div hidden={page.info.total > 0} data-slot="alert" role="alert" class="group/alert relative grid w-full gap-0.5 rounded-lg border px-4 py-3 text-left text-sm bg-card text-card-foreground">
+						<div data-slot="alert-description" class="text-sm text-balance text-muted-foreground md:text-pretty">No results found.</div>
+					</div>
+					<div hidden={page.info.total === 0} data-slot="table-container" class={table.container}>
 						<table data-slot="table" class={table.table}>
 							<thead data-slot="table-header" class={table.header}>
 								<tr data-slot="table-row" class={table.row}>
 									@for (const c of COLUMNS; key c.field) {
 										<th data-slot="table-head" class={table.head}>
-											<button type="button" tabindex="0" data-slot="tooltip-trigger" data-field={c.field} data-base-ui-tooltip-trigger="" class={button('ghost', 'sm', SORT)} onClick={() => sortBy(c.field)}>
+											<button type="button" tabindex="0" data-slot="tooltip-trigger" data-tip={`Sort by ${c.label.charAt(0).toLowerCase()}${c.label.slice(1)} ${page.params.sort === c.field && page.params.order === 'ASC' ? 'descending' : 'ascending'}`} data-field={c.field} data-base-ui-tooltip-trigger="" class={button('ghost', 'sm', SORT)} onClick={() => sortBy(c.field)}>
 												<span>{c.label}</span>
 												<span hidden={page.params.sort !== c.field || page.params.order !== 'ASC'}><ArrowDownAZIcon cls="ml-2 h-6 w-6" /></span>
 												<span hidden={page.params.sort !== c.field || page.params.order !== 'DESC'}><ArrowUpZAIcon cls="ml-2 h-6 w-6" /></span>

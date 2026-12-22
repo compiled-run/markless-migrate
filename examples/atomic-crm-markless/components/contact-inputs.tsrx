@@ -120,7 +120,7 @@ export function ContactInputs({ contact, sales, companyName, meId, formId }: { c
 											<SelectField id={slot.select} name={slot.type} text="" required={false} options={TYPES} initial={emailType(slot.i)} cls="grid gap-2 w-24 min-w-24" />
 										</div>
 										<div class="simple-form-iterator-item-actions flex flex-row items-center">
-											<button type="button" tabindex="0" data-slot="tooltip-trigger" class={button('ghost', 'icon', 'button-remove')} onClick={() => {
+											<button type="button" tabindex="0" data-slot="tooltip-trigger" data-tip="Remove" class={button('ghost', 'icon', 'button-remove')} onClick={() => {
 												removeRow('email_jsonb', 'email', slot.i, emails);
 												emails = Math.max(0, emails - 1);
 											}}>
@@ -150,7 +150,7 @@ export function ContactInputs({ contact, sales, companyName, meId, formId }: { c
 											<SelectField id={slot.select} name={slot.type} text="" required={false} options={TYPES} initial={phoneType(slot.i)} cls="grid gap-2 w-24 min-w-24" />
 										</div>
 										<div class="simple-form-iterator-item-actions flex flex-row items-center">
-											<button type="button" tabindex="0" data-slot="tooltip-trigger" class={button('ghost', 'icon', 'button-remove')} onClick={() => {
+											<button type="button" tabindex="0" data-slot="tooltip-trigger" data-tip="Remove" class={button('ghost', 'icon', 'button-remove')} onClick={() => {
 												removeRow('phone_jsonb', 'number', slot.i, phones);
 												phones = Math.max(0, phones - 1);
 											}}>

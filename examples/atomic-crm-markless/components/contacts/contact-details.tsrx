@@ -158,12 +158,13 @@ export function ContactTags({ view }: { view: ContactView }) @{
 	</span>
 }
 
-const labelOf = (choices: ContactView['noteStatuses'], value: string) => choices.find((s) => s.value === value)?.label ?? 'None';
-const dotOf = (choices: ContactView['noteStatuses'], value: string) => `background-color: ${hexToRgb(choices.find((s) => s.value === value)?.color ?? '#000000')};`;
+const labelOf = (choices: ContactView['noteStatuses'], value: string) => choices?.find((s) => s.value === value)?.label ?? 'None';
+const dotOf = (choices: ContactView['noteStatuses'], value: string) => `background-color: ${hexToRgb(choices?.find((s) => s.value === value)?.color ?? '#000000')};`;
 
 export function ContactStatusSelect({ view }: { view: ContactView }) @{
 	let value = state(view.statusValue);
-	const choices = view.noteStatuses;
+	// State, not the prop: after the page is read again a change finds it gone (LOG M28).
+	let choices = state(view.noteStatuses);
 	const change = async (event: Event) => {
 		value = (event.target as HTMLSelectElement).value;
 		await update('contacts', view.contact.id, { status: value || null });

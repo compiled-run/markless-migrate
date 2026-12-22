@@ -395,6 +395,33 @@ await check('phone: pulling the page down reads it again; a short pull does not'
 	const during = await pull(200, mark);
 	return `short ${short}, mark ${during}, then ${await shown()}, mark ${await mark()}`;
 });
+await check('tooltips say what a control does, over it, and go', /^Sort by last name ascending above\|Edit note above\|Remove above\|gone$/, async () => {
+	const tip = page.locator('[data-slot="tooltip-content"]:not([data-closed])');
+	const over = async (control) => {
+		await control.hover();
+		await page.waitForTimeout(250);
+		const [a, b] = [await control.boundingBox(), await tip.boundingBox()];
+		return `${(await tip.innerText()).trim()} ${b.y + b.height <= a.y ? 'above' : 'elsewhere'}`;
+	};
+	await go(page, '/sales?filter=%7B%7D&order=ASC&page=1&perPage=10&sort=first_name');
+	const out = [await over(page.locator('[data-slot="tooltip-trigger"]').nth(1))];
+	await go(page, '/contacts/17/show');
+	await page.locator('[data-note]').first().hover();
+	out.push(await over(page.getByRole('button', { name: 'Edit note' }).first()));
+	await go(page, '/contacts/17');
+	out.push(await over(page.locator('.button-remove:visible').first()));
+	await page.mouse.move(2, 2);
+	await page.waitForTimeout(400);
+	return [...out, (await page.locator('[data-slot="tooltip-content"]').count()) ? 'still there' : 'gone'].join('|');
+});
+await check('nothing found: said so, and Export is off', /^No contacts found true 1-0 of 0\|No results found. true 1-0 of 0$/, async () => {
+	const out = [];
+	for (const [route, words] of [['/contacts', 'No contacts found'], ['/sales', 'No results found.']]) {
+		await go(page, `${route}?filter=%7B%22q%22%3A%22zzzz%22%7D&order=ASC&page=1&perPage=25&sort=first_name`);
+		out.push(`${await page.getByText(words, { exact: true }).filter({ visible: true }).first().innerText()} ${await page.getByRole('button', { name: 'Export' }).isDisabled()} ${(await page.locator('main').innerText()).match(/\d+-\d+ of \d+/)[0]}`);
+	}
+	return out.join('|');
+});
 const row = (label) => phone.locator('[data-edit-row]').filter({ hasText: label }).first();
 const retype = async (label, text, key = 'Enter') => {
 	await row(label).click();

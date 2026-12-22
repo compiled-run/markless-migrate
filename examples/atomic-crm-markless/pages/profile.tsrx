@@ -15,6 +15,7 @@ import { notifySalesError } from '../lib/my-profile.ts';
 import { notify } from '../lib/notify.ts';
 import { refresh } from '../lib/refresh.ts';
 import { button, card, cardContent, formLabel, input } from '../lib/ui.ts';
+import { copyText } from '../lib/tooltips.ts';
 
 const INBOUND_EMAIL = '2aff30e603e54dc3eb556bd9e03ee099@inbound.postmarkapp.com';
 const MCP_URL = 'http://127.0.0.1:54321/functions/v1/mcp';
@@ -63,7 +64,6 @@ export default function Profile({ url }: PageProps) @{
 			notify(String(error), { type: 'error' });
 		}
 	};
-	const copy = (text: string) => void navigator.clipboard?.writeText(text);
 
 	@try {
 		<Layout path={url.pathname} me={page.me}>
@@ -178,9 +178,9 @@ export default function Profile({ url }: PageProps) @{
 								<div class="space-y-4 justify-between">
 									<h2 class="text-xl font-semibold text-muted-foreground">Inbound email</h2>
 									<p class="text-sm text-muted-foreground">You can start sending emails to your server's inbound email address, e.g. by adding it to the Cc: field. Atomic CRM will process the emails and add notes to the corresponding contacts.</p>
-									<button type="button" tabindex="0" data-slot="tooltip-trigger" class={button('ghost', 'default', COPY)} onClick={() => copy(INBOUND_EMAIL)}>
+									<button type="button" tabindex="0" data-slot="tooltip-trigger" data-tip="Copy" data-tip-stays="" class={button('ghost', 'default', COPY)} onClick={(event: MouseEvent) => copyText(event, INBOUND_EMAIL)}>
 										<span class="overflow-hidden text-ellipsis">{INBOUND_EMAIL}</span>
-										<CopyIcon cls="h-4 w-4 ml-2" />
+										<CopyIcon cls="h-4 w-4 ml-2" /><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check h-4 w-4 ml-2" aria-hidden="true" hidden={true}><path d="M20 6 9 17l-5-5" /></svg>
 									</button>
 								</div>
 							</div>
@@ -190,9 +190,9 @@ export default function Profile({ url }: PageProps) @{
 								<div class="space-y-4 justify-between">
 									<h2 class="text-xl font-semibold text-muted-foreground">MCP Server</h2>
 									<p class="text-sm text-muted-foreground">Use this URL to connect your AI assistant to your CRM data via the Model Context Protocol (MCP).</p>
-									<button type="button" tabindex="0" data-slot="tooltip-trigger" class={button('ghost', 'default', COPY)} onClick={() => copy(MCP_URL)}>
+									<button type="button" tabindex="0" data-slot="tooltip-trigger" data-tip="Copy" data-tip-stays="" class={button('ghost', 'default', COPY)} onClick={(event: MouseEvent) => copyText(event, MCP_URL)}>
 										<span class="overflow-hidden text-ellipsis">{MCP_URL}</span>
-										<CopyIcon cls="h-4 w-4 ml-2" />
+										<CopyIcon cls="h-4 w-4 ml-2" /><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check h-4 w-4 ml-2" aria-hidden="true" hidden={true}><path d="M20 6 9 17l-5-5" /></svg>
 									</button>
 								</div>
 							</div>

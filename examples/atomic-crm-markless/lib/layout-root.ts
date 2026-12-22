@@ -6,6 +6,7 @@ import { menuKeys } from './menu-keys.ts';
 import { notify, replayToasts } from './notify.ts';
 import { popups } from './popups.ts';
 import { refresh } from './refresh.ts';
+import { tooltips } from './tooltips.ts';
 
 /** The layouts' root: when the window crosses 768 px the page is drawn again for the other admin, as the original's
  * useIsMobile swaps them; once, too, when it was drawn before the cookies were right. The boot script (document.tsrx), listening first, has set the cookies. */
@@ -21,7 +22,8 @@ const followViewport = () => {
 
 /** What the server had to say of the address asked for: it names a record that is not there (middleware/request.ts). */
 const serverNotice = () => {
-	if (!/(?:^|; )atomic_notice=missing/.test(document.cookie)) return;
+	// It names the list it is for: a page being left, still starting, would take it otherwise.
+	if (`/${/(?:^|; )atomic_notice=missing\.(\w+)/.exec(document.cookie)?.[1]}` !== location.pathname) return;
 	document.cookie = 'atomic_notice=; Path=/; Max-Age=0';
 	notify('ra.notification.item_doesnt_exist', { type: 'error' });
 	// Said as the page starts: the toaster may not listen yet. It takes a toast it has only once, and none that is closed.
@@ -34,6 +36,6 @@ const serverNotice = () => {
 
 export const layoutRoot = (el: HTMLElement) => {
 	serverNotice();
-	const stops = [followViewport(), listMemory(el), markdown(el), menuKeys(el), commandKeys(el), popups(el)];
+	const stops = [followViewport(), listMemory(el), markdown(el), tooltips(el), menuKeys(el), commandKeys(el), popups(el)];
 	return () => stops.forEach((stop) => stop());
 };

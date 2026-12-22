@@ -87,6 +87,7 @@ export async function dealsBoard(search: string) {
 		empty: !deals.data.length && !hasFilters,
 		hasContacts: contacts.data.length > 0,
 		archivedCount: archived.total,
+		total: deals.data.length,
 		showCompany: Boolean(shown.company_id),
 		showCategories: Boolean(shown['categories@ov']),
 		companyFilterName: filterCompany ? String(filterCompany.name) : '',

@@ -15,6 +15,7 @@ import { identity } from '../../lib/data.ts';
 import { exportList } from '../../lib/export.ts';
 import { goTo, readParams, toggled } from '../../lib/list-params.ts';
 import { button, card, cn, menu } from '../../lib/ui.ts';
+import { ListEmpty } from '../../components/list-empty.tsrx';
 
 const TOGGLE = 'cursor-pointer flex flex-row items-center gap-2 px-2.5 w-full justify-between';
 const toggleClass = (active: boolean) => button(active ? 'secondary' : 'ghost', 'sm', TOGGLE);
@@ -66,7 +67,7 @@ export default function Companies({ url }: PageProps) @{
 						<span class="ml-2">{page.list.sortLabel}</span>
 						<ChevronDownIcon cls="ml-2 h-4 w-4" />
 					</button>
-					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} onClick={() => void exportList('companies', current())}>
+					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} disabled={page.list.info.total === 0} onClick={() => void exportList('companies', current())}>
 						<DownloadIcon />
 						Export
 					</button>
@@ -78,7 +79,10 @@ export default function Companies({ url }: PageProps) @{
 			</div>
 			<form class="flex flex-row justify-start items-end gap-x-2 gap-y-3 pointer-events-none flex-wrap [&_.form-helper-text]:hidden"></form>
 			<div class="my-2">
-				<div class="w-full flex flex-row gap-8">
+				<div hidden={!page.list.empty}>
+					<ListEmpty title="No companies found" text="It seems your company list is empty." label="Create Company" href="/companies/create" gap="gap-6" />
+				</div>
+				<div hidden={page.list.empty} class="w-full flex flex-row gap-8">
 					<div class="w-52 min-w-52 flex flex-col gap-8">
 						<form onSubmit={(event: SubmitEvent) => event.preventDefault()} onListsearch={search}>
 							<ListSearch id="companies-q" q={page.list.q} placeholder="Search" />

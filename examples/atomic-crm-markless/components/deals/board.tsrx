@@ -87,7 +87,7 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 							Add filter
 						</button>
 					</div>
-					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} onClick={() => void exportList('deals', current(), { 'archived_at@is': null })}>
+					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} disabled={page.board.total === 0} onClick={() => void exportList('deals', current(), { 'archived_at@is': null })}>
 						<DownloadIcon />
 						Export
 					</button>

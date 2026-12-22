@@ -97,7 +97,8 @@ export function pageInfo(params: ListParams, total: number) {
 	const start = (params.page - 1) * params.perPage + 1;
 	const end = Math.min(params.page * params.perPage, total);
 	return {
-		range: total ? `${start}-${end} of ${total}` : '',
+		range: `${start}-${end} of ${total}`,
+		total,
 		pages: pageItems(params.page, total, params.perPage).map((p) => ({ ...p, active: p.n === params.page })),
 		hasPrev: params.page > 1,
 		hasNext: params.page * params.perPage < total,

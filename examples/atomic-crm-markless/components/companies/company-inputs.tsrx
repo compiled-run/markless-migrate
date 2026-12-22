@@ -125,7 +125,7 @@ export function CompanyInputs({ company, sales, sectors, formId }: { company: Ro
 											</div>
 										</div>
 										<div class="simple-form-iterator-item-actions flex flex-row items-center">
-											<button type="button" tabindex="0" data-slot="tooltip-trigger" class={button('ghost', 'icon', 'button-remove')} onClick={() => {
+											<button type="button" tabindex="0" data-slot="tooltip-trigger" data-tip="Remove" class={button('ghost', 'icon', 'button-remove')} onClick={() => {
 												removeLink(slot.i, links);
 												links = Math.max(0, links - 1);
 											}}>

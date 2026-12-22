@@ -113,6 +113,7 @@ export async function contactsPage(search: string, meId: number) {
 		rows,
 		total: page.total,
 		info: pageInfo(params, page.total),
+		empty: !page.total && !Object.keys(f).length,
 		hasNext: params.page * params.perPage < page.total,
 		lastSeen: lastSeenFilters(f),
 		statuses: statusButtons,

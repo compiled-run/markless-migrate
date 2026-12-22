@@ -41,7 +41,7 @@ async function whereTo(path: string, sale: { administrator: boolean }, request: 
 	if (!record || record[2] === 'create') return;
 	const id = Number(record[2]);
 	if (Number.isInteger(id) && Math.abs(id) < 2 ** 31 && (await db().get(`select id from ${record[1]} where id = ?`, [id]))) return;
-	return goTo(`/${record[1]}`, 'atomic_notice=missing; Path=/; Max-Age=20; SameSite=Lax');
+	return goTo(`/${record[1]}`, `atomic_notice=missing.${record[1]}; Path=/; Max-Age=20; SameSite=Lax`);
 }
 
 async function gotrueSignUp(request: Request): Promise<Response> {
