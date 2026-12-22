@@ -141,7 +141,7 @@ try {
 
 		const column = (stage) => page.locator(`[data-rfd-droppable-id="${stage}"]`);
 		for (const [from, to] of [['opportunity', 'won'], ['won', 'opportunity']]) {
-			// A board of its own for each move: after one, the port lifts no second card until the board is opened again (LOG).
+			// A board of its own for each move, so that every one starts from the same state.
 			await page.goto(`${origin}/deals`);
 			await column(to).waitFor();
 			await pause(1500);

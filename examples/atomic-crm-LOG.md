@@ -800,8 +800,13 @@ With 835d8a68 merged:
 - `speed.mjs`: no request refused with `RATE=600`. A page view asks the Worker about 7 times (6.6 over eight views); the board asks 7 times for records
   on each visit since 835d8a68, so its dialogs open in 30 to 200 ms.
 
-### Found on the way, on Node as on Workers, not fixed here
+With df6dd0b9 merged after that: server tests, specs (15 passed, 3 skipped) and scenarios (9 of 9) again the same; `board-moves.mjs` all well; 141 controls
+clicked again (`/`, `/deals`, `/contacts/17/show`, the phone's pages). Processor time was not measured again.
 
-- **A second card cannot be dragged** (still so with 835d8a68). Open `/deals`, move a card, wait, move any card: it is not lifted until the board is opened again.
-  A press on Refresh before the first move does no harm. `lib/deal-drag.ts` lifts nothing while `drag` is set, and only `settle` clears it, which waits for
-  `updateDealStage().then(refresh)`; so that promise seems not to end. Whether that is the port's or the router's `navigate()` is not settled.
+Page changes on this machine, medians of five runs of `speed.mjs` this day: after a pause 88 ms before 835d8a68, then 211, 172, 169, and 282 with
+df6dd0b9; at once 134, then 200, 152, 72, 245. Why they became slower after 835d8a68 was not looked into.
+
+### Found on the way
+
+After one card was moved no second one could be dragged, on Node as on Workers: `settle` in `lib/deal-drag.ts` waited for a promise that did not end.
+Gone with df6dd0b9: three cards one after another, and `board-moves.mjs`. No Markless fault was proven.
