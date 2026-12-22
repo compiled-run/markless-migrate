@@ -43,7 +43,9 @@ const intended = (f) => {
 	const kept = f.role === 'signed-in' ? [''] : ['', '; kept in the browser: (no change)'];
 	const first = f.role === 'signed-in' ? [''] : ['', '; against a fresh load of where it ended: shows + - button "Light": | + - text: Light | - - button "System": | - - text: System'];
 	const hover = ['', `; moves while the page changes: ${pressed} background-color`];
-	return kept.some((k) => first.some((l) => hover.some((h) => f.actual === `URL ${f.route}${k}${l}${h}`)));
+	// A guarded page checked signed out is the sign-in page its visitor was sent to, which check names so.
+	const here = [f.route, 'the page the route redirected to'];
+	return here.some((page) => kept.some((k) => first.some((l) => hover.some((h) => f.actual === `URL ${page}${k}${l}${h}`))));
 };
 
 let added = 0;
