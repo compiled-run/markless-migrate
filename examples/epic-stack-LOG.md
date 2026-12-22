@@ -325,7 +325,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 13 | 17:33-17:56 | **`/does-not-exist` signed in: green** (the first), signed out one red | - | The red is checker problem 4 in the control parity stage, fixed after this run started (f0d32590). |
 | 14 | 17:56-18:12 | `/users/kody/notes` cut 14 min in, no result | - | Stopped with the rest of the round: the machine's queue is shared, one job at a time for now. |
 
-**By hand, 17:35-18:50, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
+**By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
 and settings pages. Found and fixed in the port:
 
@@ -338,6 +338,10 @@ and settings pages. Found and fixed in the port:
 
 Left: the note editor's error text does not show on published Markless (limitation 5: an `@if` on `errors.title?.length`);
 on the scratch build with the fix it does. All 8 scenarios pass on SQLite after these changes.
+
+**By hand, 18:30, the port on Postgres against the original**: the same 23 form uses (only the note editor's error text
+differs), and 20 steps of sign-up, verification, onboarding, forgotten and reset password with the emailed codes: 19 the
+same (proposed difference 10).
 
 ## Accepted differences
 
@@ -376,6 +380,8 @@ on the scratch build with the fix it does. All 8 scenarios pass on SQLite after 
    had; opening the note and going Back keep the position on both. Not looked into further.
 9. **The progress bar's 0.3 s fade-out** is missing when the whole page changes (it is there when the page stays, as in a
    typed search).
+10. **`/onboarding` after a refused submit**: the original's address becomes `/onboarding?index` (its router posts to the
+   index route by that name), the port's stays `/onboarding`. The page and its messages are the same.
 
 ## Markless limitations hit
 
@@ -475,10 +481,13 @@ by their Close button.
 8. **The check signs its own session out**: on a page with a Logout button some stage presses it in the session every
    later stage of that role uses; the app deletes the session, and the rest compares signed-out pages without saying so.
    Seen in both apps' session tables on `/users/kody`. Signed-in results of the stages after it, on pages with a
-   visible Logout button, do not count until this is fixed. Being fixed on its own branch.
+   visible Logout button, do not count (iterations 4-12 and `/`). Fix on its own branch: `check-shared-session`
+   (79f357df): the probes and control parity pressed it; they now leave it to the journeys, which use a session each, and
+   say so, and a role signed out during a route's check is a failure. `test/shared-session.test.ts` fails before it. It
+   does not explain iteration 10, where only the port was signed out, before those stages.
 
 Route iterations from number 6 on run a local checkout of the checker (`CHECK_TOOL`): this branch plus problems 4 and
-5, 6 from the route after `/verify` on, and 7 from the route after `/users?search=kody` on. None of these fixes is merged, so a `check` from this branch still shows them.
+5, 6 from the route after `/verify` on, 7 from the route after `/users?search=kody` on, and 8 from iteration 15 on. None of these fixes is merged, so a `check` from this branch still shows them.
 
 ### Route reader: routes built by `autoRoutes()` (fixed 2026-12-21)
 
