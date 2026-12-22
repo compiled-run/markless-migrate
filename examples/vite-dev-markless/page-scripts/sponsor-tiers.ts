@@ -1,8 +1,6 @@
-interface Sponsor {
-	readonly name: string | null;
-	readonly url: string;
-	readonly img: string;
-}
+import { loadSponsors, type Sponsors } from './site.ts';
+
+type Sponsor = Sponsors['main'][number];
 
 type Size = 'big' | 'medium';
 
@@ -75,7 +73,6 @@ const render = (tiers: readonly Tier[]) =>
 
 // The home page shows every tier but "Brought to you by", which the hero's VoidZero card already credits.
 export async function loadSponsorTiers(after: Element): Promise<void> {
-	const response = await fetch('https://sponsors.vite.dev/sponsors.json');
-	const sponsors = (await response.json()) as Record<'partnership' | 'platinum' | 'gold', Sponsor[]>;
+	const sponsors = await loadSponsors();
 	after.after(render([tier('In partnership with', 'big', sponsors.partnership), tier('Platinum Sponsors', 'big', sponsors.platinum), tier('Gold Sponsors', 'medium', sponsors.gold)]));
 }

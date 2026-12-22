@@ -3,7 +3,7 @@
 // sponsors and Carbon, and the twoslash popups.
 import './docs-header.ts';
 import { installTwoslash } from './twoslash.ts';
-import { onPage, scrollToHash } from './site.ts';
+import { loadSponsors, onPage, scrollToHash, type Sponsors } from './site.ts';
 
 const STORAGE = 'vitepress-theme-appearance';
 const html = document.documentElement;
@@ -367,21 +367,7 @@ window.addEventListener('click', (event) => {
 });
 
 // --- aside: AsideSponsors.vue's grid (sponsors.json, fetched once) and VPCarbonAds.vue -------------------------------
-interface Sponsor {
-	readonly name: string;
-	readonly img: string;
-	readonly url: string;
-}
-// useSponsor(): sponsors.json, shared by every grid on the site once it has arrived; each grid that mounts before then
-// fetches it itself, as each useSponsor() does (the acknowledgements page's aside and body grids fetch it twice).
-type Sponsors = Record<'main' | 'partnership' | 'platinum' | 'gold', Sponsor[]>;
-let sponsors: Sponsors | undefined;
-const loadSponsors = (): Promise<Sponsors> =>
-	sponsors
-		? Promise.resolve(sponsors)
-		: fetch('https://sponsors.vite.dev/sponsors.json')
-				.then((response) => response.json())
-				.then((data: Sponsors) => (sponsors = data));
+type Sponsor = Sponsors['main'][number];
 // [screen width (rem), columns], as VitePress's GridSettings.
 const GRID: Record<string, [number, number][]> = {
 	xmini: [[0, 2]],
@@ -474,23 +460,35 @@ function sponsorSection(tier: { readonly tier?: string; readonly size: string; r
 	return section;
 }
 // AsideSponsors.vue renders once the data is there: the first tier small, the big ones mini, the rest xmini.
+// The sections are kept for the session, as Vue keeps the grid, so its pictures are not drawn again on each page. The box
+// around them is new each time: the router turns the old one into the next page's own element.
+let asideSections: HTMLElement[] | undefined;
+function showAsideSponsors(card: Element, sections: readonly HTMLElement[]): void {
+	const wrap = document.createElement('div');
+	wrap.className = 'VPDocAsideSponsors';
+	wrap.setAttribute('data-v-ff42876e', '');
+	const root = document.createElement('div');
+	root.className = 'VPSponsors vp-sponsor aside';
+	root.append(...sections);
+	wrap.append(root);
+	card.after(wrap);
+}
 function renderAsideSponsors(card: Element): void {
+	if (asideSections?.every((section) => section.className === 'vp-sponsor-section' && section.firstElementChild)) {
+		showAsideSponsors(card, asideSections);
+		for (const grid of card.parentElement!.querySelectorAll<HTMLElement>('.VPDocAsideSponsors .VPSponsorsGrid')) sponsorGrids.set(grid, grid.classList[2]!);
+		return;
+	}
 	void loadSponsors().then(
 		(data) => {
 			if (!card.isConnected || card.nextElementSibling?.classList.contains('VPDocAsideSponsors')) return;
-			const wrap = document.createElement('div');
-			wrap.className = 'VPDocAsideSponsors';
-			wrap.setAttribute('data-v-ff42876e', '');
-			const root = document.createElement('div');
-			root.className = 'VPSponsors vp-sponsor aside';
-			root.append(
+			asideSections = [
 				sponsorSection({ size: 'small', items: data.main }),
 				sponsorSection({ size: 'mini', items: data.partnership }),
 				sponsorSection({ size: 'mini', items: data.platinum }),
 				sponsorSection({ size: 'xmini', items: data.gold }),
-			);
-			wrap.append(root);
-			card.after(wrap);
+			];
+			showAsideSponsors(card, asideSections);
 		},
 		() => {},
 	);

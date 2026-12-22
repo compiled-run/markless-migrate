@@ -340,13 +340,14 @@ export function openSearch(): void {
 	document.body.style.overflow = 'hidden';
 	trap = createFocusTrap(root, { allowOutsideClick: true, clickOutsideDeactivates: true, escapeDeactivates: true, fallbackFocus: () => root, onDeactivate: () => closeSearch() });
 
+	// VPLocalSearchBox.vue shows the field as soon as it knows where the index is, and searches once the index has come.
+	shell.replaceChildren(form, list, footer);
+	syncState();
+	trap.activate();
+	focusInput();
 	void loadIndex().then((loaded) => {
 		if (!open) return;
 		search = loaded;
-		shell.replaceChildren(form, list, footer);
-		syncState();
-		trap?.activate();
-		focusInput();
 		void runSearch();
 	});
 }
