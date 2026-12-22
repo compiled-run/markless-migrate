@@ -15,8 +15,7 @@ const baseUrl = (url: string) => new URL(url.startsWith('http') ? url : `https:/
 const money = (n: number, currency: string) => n.toLocaleString('en-US', { notation: 'compact', style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumSignificantDigits: 3 });
 
 export async function companyPage(id: number, meId: number, tab: string, contactSort: { field: string; order: 'ASC' | 'DESC' }, perPage = 25) {
-	const cfg = await configuration();
-	const company = await getOne('companies', id);
+	const [cfg, company] = await Promise.all([configuration(), getOne('companies', id)]);
 	const [contacts, deals, sale] = await Promise.all([
 		tab === 'contacts' && company.nb_contacts ? getList('contacts_summary', { filter: { company_id: id }, sort: contactSort, pagination: { page: 1, perPage } }) : Promise.resolve({ data: [] as Row[], total: 0 }),
 		tab === 'deals' && company.nb_deals ? getList('deals', { filter: { company_id: id }, sort: { field: 'name', order: 'ASC' }, pagination: { page: 1, perPage: 25 } }) : Promise.resolve({ data: [] as Row[], total: 0 }),

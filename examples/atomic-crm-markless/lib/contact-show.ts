@@ -12,14 +12,16 @@ const GENDERS: Record<string, string> = { male: 'He/Him', female: 'She/Her', non
 const longDate = (v: string) => new Intl.DateTimeFormat('en', { year: 'numeric', month: 'long', day: 'numeric' }).format(wall(v));
 
 export async function contactPage(id: number, meId: number) {
-	const cfg = await configuration();
-	const contact = await getOne('contacts', id);
-	const [company, notes, tags] = await Promise.all([
-		contact.company_id != null ? getOne('companies', contact.company_id).catch(() => null) : Promise.resolve(null),
+	const [cfg, contact, notes, tags] = await Promise.all([
+		configuration(),
+		getOne('contacts', id),
 		getList('contact_notes', { filter: { contact_id: id }, sort: { field: 'date', order: 'DESC' }, pagination: { page: 1, perPage: 25 } }),
 		getList('tags', { pagination: { page: 1, perPage: 100 }, sort: { field: 'name', order: 'ASC' } }),
 	]);
-	const sales = await getMany('sales', [...new Set([contact.sales_id, ...notes.data.map((n) => n.sales_id)].filter((s) => s != null && s !== meId))]);
+	const [company, sales] = await Promise.all([
+		contact.company_id != null ? getOne('companies', contact.company_id).catch(() => null) : Promise.resolve(null),
+		getMany('sales', [...new Set([contact.sales_id, ...notes.data.map((n) => n.sales_id)].filter((s) => s != null && s !== meId))]),
+	]);
 	const saleName = new Map(sales.map((s: Row) => [s.id, `${s.first_name} ${s.last_name}`]));
 	const status = cfg.noteStatuses.find((s) => s.value === contact.status);
 	const mine = new Set((contact.tags ?? []) as number[]);

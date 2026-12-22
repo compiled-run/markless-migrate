@@ -30,7 +30,11 @@ export async function activityLog(db: Db, search: URLSearchParams | string, coun
 		wanted.set(resource, [...(wanted.get(resource) ?? []), row.ref_id as number]);
 	}
 	const records = new Map<string, Row>();
-	for (const [resource, ids] of wanted) for (const record of await rowsById(db, resource, ids)) records.set(`${resource}.${record.id}`, record);
+	const read = async (resource: string, ids: number[]) => {
+		for (const record of await rowsById(db, resource, ids)) records.set(`${resource}.${record.id}`, record);
+	};
+	if (db.together) await Promise.all([...wanted].map(([resource, ids]) => read(resource, ids)));
+	else for (const [resource, ids] of wanted) await read(resource, ids);
 	for (const row of page.rows) {
 		const [resource, key] = ACTIVITY_RESOURCE[row.type as string]!;
 		for (const k of Object.values(ACTIVITY_RESOURCE)) row[k[1]] = null;

@@ -1,7 +1,8 @@
 // Puts what the port needs as a Worker into the wrangler.json Nitro wrote: its D1 database and its settings.
 //   node deploy/atomic-crm/configure.mjs <wrangler.json> <worker name> <D1 database name> <D1 database id>
 // The guard's limits, rate limits, password gate and noindex are added after it, by deploy/spend-guard (`guard.ts prepare`).
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { WORKERS_COMPATIBILITY_DATE } from '../../src/convert/workers.ts';
 
 const [, , file, name, database, id] = process.argv;
@@ -26,5 +27,13 @@ if (process.env.RATE) {
 	const limit = Number(process.env.RATE);
 	if (!Number.isInteger(limit) || limit < 1 || limit > 1200) throw new Error(`RATE must be 1 to 1200, not ${process.env.RATE}`);
 	config.ratelimits = [{ name: 'PORT_RATE_LIMIT', namespace_id: '947101', simple: { limit, period: 60 } }];
+}
+// Behind the gate, before the app: each answer says how long it took and what its calls to D1 did (Server-Timing).
+if (config.main !== 'timing-entry.mjs') {
+	const dir = dirname(file);
+	copyFileSync(new URL('./timing.mjs', import.meta.url), join(dir, 'timing.mjs'));
+	const app = JSON.stringify(`./${config.main.replace(/^\.\//, '')}`);
+	writeFileSync(join(dir, 'timing-entry.mjs'), `import app from ${app};\nimport { timed } from './timing.mjs';\nexport * from ${app};\nexport default timed(app);\n`);
+	config.main = 'timing-entry.mjs';
 }
 writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);

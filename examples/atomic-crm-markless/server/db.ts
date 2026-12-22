@@ -12,6 +12,8 @@ export interface Db {
 	readonly dialect: Dialect;
 	/** The most bytes a row's blob may have, where the engine sets a limit. */
 	readonly maxBlob?: number;
+	/** Reads made at the same moment go to the database as one call (D1): then it pays to ask for all that may be needed. */
+	readonly together?: boolean;
 	all<T = Row>(sql: string, params?: readonly Param[]): Promise<T[]>;
 	get<T = Row>(sql: string, params?: readonly Param[]): Promise<T | undefined>;
 	run(sql: string, params?: readonly Param[]): Promise<void>;

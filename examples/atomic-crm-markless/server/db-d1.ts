@@ -82,13 +82,34 @@ export class D1Db implements Db {
 	readonly dialect = 'sqlite' as const;
 	/** A row holds 2,000,000 bytes, its other columns with it. */
 	readonly maxBlob = 1_990_000;
+	readonly together = true;
 	private readonly d1: D1Binding;
+	/** The reads of this moment, on their way as one batch: each call to D1 is a trip over the network. */
+	private waiting: { made: D1Statement; done: (result: D1Result) => void; failed: (error: unknown) => void }[] = [];
 	constructor(d1: D1Binding) {
 		this.d1 = d1;
 	}
+	private read(made: D1Statement): Promise<D1Result> {
+		return new Promise((done, failed) => {
+			if (this.waiting.push({ made, done, failed }) === 1) setTimeout(() => void this.send());
+		});
+	}
+	private async send(): Promise<void> {
+		const reads = this.waiting;
+		this.waiting = [];
+		try {
+			if (reads.length === 1) return reads[0]!.done(await reads[0]!.made.all());
+			const results = await this.d1.batch(reads.map((r) => r.made));
+			reads.forEach((r, i) => r.done(results[i]!));
+		} catch (error) {
+			if (reads.length === 1) return reads[0]!.failed(error);
+			// One that fails fails the batch: each answers for itself.
+			for (const r of reads) r.made.all().then(r.done, r.failed);
+		}
+	}
 	async all<T>(sql: string, params: readonly Param[] = []) {
 		const made = statement(this.d1, sql, params);
-		return rowsOf<T>(READS.test(sql) ? await made.all() : (await this.d1.batch([statement(this.d1, MOVE_ON), made]))[1]!);
+		return rowsOf<T>(READS.test(sql) ? await this.read(made) : (await this.d1.batch([statement(this.d1, MOVE_ON), made]))[1]!);
 	}
 	async get<T>(sql: string, params: readonly Param[] = []) {
 		return (await this.all<T>(sql, params))[0];

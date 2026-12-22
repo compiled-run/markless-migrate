@@ -156,22 +156,28 @@ export function shapeRow(r: Resource, row: Row): Row {
 	return out;
 }
 
+type ArrayRow = { k: number; v: unknown };
+function putArray(rows: Row[], name: string, type: 'bigint' | 'text', found: readonly ArrayRow[]): void {
+	const byKey = new Map<number, unknown[]>();
+	for (const f of found) {
+		const list = byKey.get(Number(f.k)) ?? [];
+		list.push(type === 'bigint' ? Number(f.v) : f.v);
+		byKey.set(Number(f.k), list);
+	}
+	for (const row of rows) row[name] = byKey.get(row.id as number) ?? [];
+}
+
 async function attachArrays(db: Db, r: Resource, rows: Row[], wanted: (name: string) => boolean): Promise<void> {
 	if (!r.arrays || !rows.length) return;
 	const ids = rows.map((row) => Number(row.id));
 	for (const [name, a] of Object.entries(r.arrays)) {
 		if (!wanted(name)) continue;
-		const byKey = new Map<number, unknown[]>();
+		const found: ArrayRow[] = [];
 		for (let i = 0; i < ids.length; i += 500) {
 			const chunk = ids.slice(i, i + 500);
-			const found = await db.all<{ k: number; v: unknown }>(`select ${a.key} as k, ${a.value} as v from ${a.table} where ${a.key} in (${inList(chunk, [])}) order by ${a.key}, position`);
-			for (const f of found) {
-				const list = byKey.get(Number(f.k)) ?? [];
-				list.push(a.type === 'bigint' ? Number(f.v) : f.v);
-				byKey.set(Number(f.k), list);
-			}
+			found.push(...(await db.all<ArrayRow>(`select ${a.key} as k, ${a.value} as v from ${a.table} where ${a.key} in (${inList(chunk, [])}) order by ${a.key}, position`)));
 		}
-		for (const row of rows) row[name] = byKey.get(row.id as number) ?? [];
+		putArray(rows, name, a.type, found);
 	}
 }
 
@@ -192,9 +198,22 @@ export async function list(db: Db, resource: string, search: URLSearchParams | s
 	}
 	const cols = names.map((n) => `${r.columns[n]!.sql} as "${n}"`).join(', ');
 	const page = `${q.limit !== undefined ? ` limit ${q.limit}` : ''}${q.offset !== undefined ? `${q.limit === undefined ? ' limit -1' : ''} offset ${q.offset}` : ''}`;
-	const raw = await db.all(`select ${cols} from ${r.from}${where}${orderSql(r, q)}${db.dialect === 'postgres' ? page.replace(' limit -1', ' limit all') : page}`, params);
-	const rows = raw.map((row) => shapeRow(r, row));
 	const wantedArray = (name: string) => q.select === '*' || q.select.includes(name);
+	const read = `select ${cols} from ${r.from}${where}${orderSql(r, q)}${db.dialect === 'postgres' ? page.replace(' limit -1', ' limit all') : page}`;
+	if (db.together) {
+		// The rows, their arrays (by the same filter, as their ids are not known yet) and their count in one call.
+		const arrays = Object.entries(r.arrays ?? {}).filter(([name]) => wantedArray(name));
+		const [raw, counted, ...found] = await Promise.all([
+			db.all(read, params),
+			options.count && q.limit !== undefined ? db.get<{ n: number }>(`select count(*) as n from ${r.from}${where}`, params) : undefined,
+			...arrays.map(([, a]) => db.all<ArrayRow>(`select a.${a.key} as k, a.${a.value} as v from ${a.table} a where a.${a.key} in (select t.id from ${r.from}${where}${page ? `${orderSql(r, q)}${page}` : ''}) order by a.${a.key}, a.position`, params)),
+		]);
+		const rows = raw.map((row) => shapeRow(r, row));
+		arrays.forEach(([name, a], i) => putArray(rows, name, a.type, found[i]!));
+		return { rows, total: counted ? Number(counted.n) : rows.length + (q.offset ?? 0) };
+	}
+	const raw = await db.all(read, params);
+	const rows = raw.map((row) => shapeRow(r, row));
 	await attachArrays(db, r, rows, wantedArray);
 	let total = rows.length + (q.offset ?? 0);
 	// A page that is not full ends the list: only a full one, or one past the end, needs the rows counted.

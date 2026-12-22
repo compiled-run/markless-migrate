@@ -4,7 +4,8 @@
 #   deploy/atomic-crm/cloudflare-local.sh build          the port's Cloudflare build, kept in $DATA/output
 #   deploy/atomic-crm/cloudflare-local.sh seed           the made-up data as one SQL script (from old/, fetch-old.sh)
 #   deploy/atomic-crm/cloudflare-local.sh start [n]      a fresh seeded copy on port 47380+n (n: 0 by default); E2E=1 opens the specs' own endpoint,
-#                                                        OPEN_RATES=1 lifts the gate's rate limits
+#                                                        OPEN_RATES=1 lifts the gate's rate limits,
+#                                                        D1_DELAY=<ms> FAR=<ms> make each call to D1 and each request take longer
 #   deploy/atomic-crm/cloudflare-local.sh restart [n]    the same copy and data in a new process
 #   deploy/atomic-crm/cloudflare-local.sh stop [n]
 # Local mode enforces neither the CPU limit nor the subrequest limit. The entry put in front (measure-entry.mjs) counts the

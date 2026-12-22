@@ -3,7 +3,7 @@
 // the sign-up rule of the original's handle_new_user trigger, and the ban of a disabled sale at sign-in and on every
 // request. Emails the original sends through GoTrue's mailer go to `sent_emails` (and the server log).
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import type { Db } from './db.ts';
+import type { Db, Row } from './db.ts';
 import { hashPassword, passwordMatches } from './password.ts';
 import { shapeRow } from './rest.ts';
 import { RESOURCES } from './resources.ts';
@@ -76,10 +76,17 @@ export function tokenFromCookie(header: string | null | undefined): string | und
 export async function currentSale(db: Db, cookieHeader: string | null | undefined): Promise<Sale | undefined> {
 	const token = tokenFromCookie(cookieHeader);
 	if (!token) return undefined;
-	const session = await db.get<{ user_id: string; expires_at: string }>('select user_id, expires_at from sessions where id = ?', [sha(token)]);
-	if (!session || new Date(session.expires_at) < new Date()) return undefined;
-	const sale = await saleOfUser(db, session.user_id);
-	return sale && !sale.disabled ? sale : undefined;
+	const id = sha(token);
+	// Asked for at once: every page and every read begins with this, and a database far away is one wait, not three.
+	const [found, emails] = await Promise.all([
+		db.get<Row & { session_expires_at: string }>('select t.*, s.expires_at as session_expires_at from sessions s join sales t on t.user_id = s.user_id where s.id = ?', [id]),
+		db.all<{ email: string }>('select e.email from sessions s join sales t on t.user_id = s.user_id join sale_emails e on e.sale_id = t.id where s.id = ? order by e.position', [id]),
+	]);
+	if (!found) return undefined;
+	const { session_expires_at, ...row } = found;
+	if (new Date(session_expires_at) < new Date()) return undefined;
+	const sale = shapeRow(RESOURCES.sales!, row) as unknown as Sale;
+	return sale.disabled ? undefined : { ...sale, secondary_emails: emails.map((e) => e.email) };
 }
 
 export async function signIn(db: Db, email: string, password: string): Promise<{ token: string; sale: Sale }> {

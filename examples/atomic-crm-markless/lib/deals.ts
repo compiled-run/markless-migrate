@@ -51,10 +51,10 @@ export interface DealColumn {
 }
 
 export async function dealsBoard(search: string) {
-	const cfg = await configuration();
 	const params = readParams(search, DEAL_DEFAULTS);
 	const filter = { ...params.filter, 'archived_at@is': null };
-	const [deals, contacts, archived] = await Promise.all([
+	const [cfg, deals, contacts, archived] = await Promise.all([
+		configuration(),
 		getList('deals', { filter, sort: { field: params.sort, order: params.order }, pagination: { page: 1, perPage: params.perPage } }),
 		getList('contacts', { pagination: { page: 1, perPage: 1 } }),
 		getList('deals', { filter: { 'archived_at@not.is': null }, sort: { field: 'archived_at', order: 'DESC' }, pagination: { page: 1, perPage: 1000 } }),
@@ -145,12 +145,14 @@ function closingDate(value: unknown): { text: string; past: boolean } {
 }
 
 export async function dealView(id: number, meId: number) {
-	const cfg = await configuration();
-	const deal = await getOne('deals', id);
-	const [company, contacts, notes] = await Promise.all([
+	const [cfg, deal, notes] = await Promise.all([
+		configuration(),
+		getOne('deals', id),
+		getList('deal_notes', { filter: { deal_id: id }, sort: { field: 'date', order: 'DESC' }, pagination: { page: 1, perPage: 25 } }),
+	]);
+	const [company, contacts] = await Promise.all([
 		deal.company_id != null ? getOne('companies', deal.company_id).catch(() => null) : Promise.resolve(null),
 		(deal.contact_ids ?? []).length ? getMany('contacts_summary', deal.contact_ids) : Promise.resolve([] as Row[]),
-		getList('deal_notes', { filter: { deal_id: id }, sort: { field: 'date', order: 'DESC' }, pagination: { page: 1, perPage: 25 } }),
 	]);
 	const sales = await getMany('sales', [...new Set(notes.data.map((n) => n.sales_id).filter((s) => s != null && s !== meId))]);
 	const saleName = new Map(sales.map((s: Row) => [s.id, `${s.first_name} ${s.last_name}`]));

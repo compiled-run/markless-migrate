@@ -4,7 +4,7 @@
 import type { MiddlewareHttpContext } from '@markless/router';
 import { serverFetch } from 'nitro/app';
 import { AuthError, isInitialized, signUp } from '../server/auth.ts';
-import { mobileRequest, saleOf } from '../server/client.ts';
+import { configurationOf, mobileRequest, saleOf } from '../server/client.ts';
 import { db } from '#db';
 import '../server/zone.ts';
 
@@ -19,8 +19,12 @@ export default async function request(http: MiddlewareHttpContext) {
 	const guesses = guessed(request.headers);
 	if (guesses.length) return firstVisit(request, guesses);
 	if (OPEN.test(path)) return;
+	// Every page needs the configuration: it comes with the session, and is only shown to who has one.
+	if (db().together) configurationOf(request).catch(() => {});
+	const record = db().together ? recordThere(path) : undefined;
+	record?.catch(() => {});
 	const sale = await saleOf(request);
-	if (sale) return whereTo(path, sale, request);
+	if (sale) return whereTo(path, sale, request, record);
 	const to = (await isInitialized(db())) ? '/login' : '/sign-up';
 	return new Response(null, { status: 302, headers: { location: to, 'cache-control': 'no-store' } });
 }
@@ -62,18 +66,25 @@ const drawn = async (page: string, request: Request) => {
 };
 
 /** What the original's admins decide in the browser before they draw a page: who may see it, and whether it is there. */
-async function whereTo(path: string, sale: { administrator: boolean }, request: Request): Promise<Response | undefined> {
+async function whereTo(path: string, sale: { administrator: boolean }, request: Request, there?: Promise<boolean | undefined>): Promise<Response | undefined> {
 	const phone = mobileRequest(request.headers);
 	// canAccess.ts: the users' pages and the configuration are for administrators; a phone's settings are one's own.
 	if (!phone && !sale.administrator && /^\/(sales|settings)(\/|$)/.test(path)) return goTo('/access-denied');
 	if (phone && /^\/contacts\/(create|\d+)\/?$/.test(path)) return goTo('/contacts');
 	if (phone && DESKTOP_ONLY.test(path) && !ON_PHONES.test(path)) return drawn(path.startsWith('/companies') ? '/404?bare' : '/404', request);
 	if (phone && /^\/tasks\/./.test(path)) return drawn('/tasks', request);
+	const found = await (there ?? recordThere(path));
+	if (found !== false) return;
+	const list = RECORD.exec(path)![1];
+	return goTo(`/${list}`, `atomic_notice=missing.${list}; Path=/; Max-Age=20; SameSite=Lax`);
+}
+
+/** Whether the record a page is about is there; undefined for a page of no record. */
+async function recordThere(path: string): Promise<boolean | undefined> {
 	const record = RECORD.exec(path);
-	if (!record || record[2] === 'create') return;
+	if (!record || record[2] === 'create') return undefined;
 	const id = Number(record[2]);
-	if (Number.isInteger(id) && Math.abs(id) < 2 ** 31 && (await db().get(`select id from ${record[1]} where id = ?`, [id]))) return;
-	return goTo(`/${record[1]}`, `atomic_notice=missing.${record[1]}; Path=/; Max-Age=20; SameSite=Lax`);
+	return Number.isInteger(id) && Math.abs(id) < 2 ** 31 && Boolean(await db().get(`select id from ${record[1]} where id = ?`, [id]));
 }
 
 async function gotrueSignUp(request: Request): Promise<Response> {

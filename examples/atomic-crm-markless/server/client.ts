@@ -34,11 +34,13 @@ export async function identity() {
 
 /** The configuration, read once a request too; each reader gets an object of its own. */
 const configurations = new WeakMap<Request, Promise<{ config: string } | undefined>>();
-export async function configuration() {
-	const request = useRequest() as Request;
+export function configurationOf(request: Request) {
 	let found = configurations.get(request);
 	if (!found) configurations.set(request, (found = db().get<{ config: string }>('select config from configuration where id = 1')));
-	const row = await found;
+	return found;
+}
+export async function configuration() {
+	const row = await configurationOf(useRequest() as Request);
 	return row ? JSON.parse(row.config) : {};
 }
 
