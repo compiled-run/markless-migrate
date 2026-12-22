@@ -54,6 +54,15 @@ test('what the old page varies between two taps is not held against the port', (
 	assert.deepEqual(judgeTouch('/', nested).map((f) => f.check), ['tap button "Roll", then tap menuitem "Archive" on an Android phone (Chromium)']);
 });
 
+test("a tap that answers with one line other than the original's is red naming that line, also past the lines the report prints", () => {
+	const target = { role: 'link', name: 'Back', nth: 0 };
+	const removed = ['- heading "A"', '- heading "B"', '- heading "C"', '- heading "D"', '- text: 3 devices'];
+	const tap = (last: string): Tap => ({ url: '/home', navigated: true, added: [], removed: [...removed.slice(0, -1), last] });
+	const row = { profiles: [{ profile: 'android' as const, controls: [{ targets: [target], old: [[tap('- text: 3 devices')], [tap('- text: 3 devices')]], new: [tap('- text: 7 devices')] }] }] };
+	const [failure] = judgeTouch('/', row);
+	assert.match(failure!.actual, /\(and 2 more\); without - - text: 3 devices/);
+});
+
 test('tappedControls: a journey of clicks the old page answered on the desktop is tapped; one it answered with nothing is not, as a tap there is held to nothing too', () => {
 	const result = (added: string[]): StepResult => ({ url: '/', added, removed: [], requests: [], errors: [], announcements: [], focus: 'body', navigated: false });
 	const journey = (name: string, added: string[]): RecordedJourney => ({ name, steps: [{ action: 'click', target: { role: 'button', name, nth: 0 } }], expected: [result(added)] });

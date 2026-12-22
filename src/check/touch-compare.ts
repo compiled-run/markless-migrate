@@ -110,6 +110,8 @@ export function judgeTouch(route: string, row: TouchRow): Failure[] {
 				const lines = (side: 'added' | 'removed') => lineTemplates(answering[0]![side], ...answering.slice(1).map((t) => t[side])).filter((m) => !m.optional);
 				const held = { added: lines('added'), removed: lines('removed') };
 				const has = (n: Tap) => (['added', 'removed'] as const).every((side) => held[side].every((m) => n[side].some((l) => m.test(l))));
+				// What the port's tap lacks of what the original's answers with: the lists printed are cut short, and can read alike up to there.
+				const lacks = (n: Tap) => (n.failed || !answered(n) ? [] : (['added', 'removed'] as const).flatMap((side) => held[side].filter((m) => !n[side].some((l) => m.test(l))).flatMap((m) => answering[0]![side].find((l) => m.test(l)) ?? []).map((l) => `${side === 'added' ? '+' : '-'} ${l}`)));
 				const matches = (n: Tap | undefined) => Boolean(n && !n.failed && answered(n) && has(n) && !(steady.url !== '' && steady.navigated && (n.url !== steady.url || !n.navigated)));
 				const taps = news.map((run) => run[k]);
 				// NEW's first round is taken with the drawn seed too: a value the original draws that the port writes the same under
@@ -128,7 +130,8 @@ export function judgeTouch(route: string, row: TouchRow): Failure[] {
 				if (p0 >= SIGNIFICANCE) continue;
 				const rounds = news.length > 1 ? `; in turn under the same load, the old page answered ${answering.length} of ${olds.length} taps, the new page ${taps.length - missed} of ${taps.length} (p = ${p0.toFixed(3)})` : '';
 				const why = first.evidence || answering[0]!.evidence ? `; inside the new page: ${inside(first)}; inside the old page: ${inside(answering[0])}` : '';
-				failures.push({ route, dimension: 'behaviour', check: `${tapping(c.targets.slice(0, k + 1))} on ${p.label}`, viewport: p.name, expected: describe(answering[0]!), actual: `${first.failed ? `it could not be tapped: ${first.failed}` : !answered(first) ? `nothing changes: ${describeTarget(target)} answers a mouse click but not a tap` : describe(first)}${rounds}${why}`, hint: HINTS.touch });
+				const lacking = lacks(first);
+				failures.push({ route, dimension: 'behaviour', check: `${tapping(c.targets.slice(0, k + 1))} on ${p.label}`, viewport: p.name, expected: describe(answering[0]!), actual: `${first.failed ? `it could not be tapped: ${first.failed}` : !answered(first) ? `nothing changes: ${describeTarget(target)} answers a mouse click but not a tap` : describe(first)}${lacking.length ? `; without ${lacking.slice(0, 3).join(' | ')}${lacking.length > 3 ? ` (and ${lacking.length - 3} more)` : ''}` : ''}${rounds}${why}`, hint: HINTS.touch });
 				break;
 			}
 		}
