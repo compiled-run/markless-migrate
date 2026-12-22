@@ -169,7 +169,7 @@ export default function Companies({ url }: PageProps) @{
 							@for (const s of SORT_FIELDS; key s.field) {
 								<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} onClick={() => sortBy(s.field)}>
 									{s.label}{' '}
-									{page.list.params.sort === s.field ? (page.list.params.order === 'ASC' ? 'descending' : 'ascending') : 'ascending'}
+									{page.list?.params.sort === s.field && page.list?.params.order === 'ASC' ? 'descending' : 'ascending'}
 								</div>
 							}
 						</div>

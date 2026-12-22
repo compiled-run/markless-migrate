@@ -3,6 +3,7 @@
 // The options are drawn by a behaviour from each search (Markless cannot add rows in the browser, LOG M11, M13).
 import { state } from '@markless/core';
 import { ChevronsUpDownIcon, SearchIcon } from './icons.tsrx';
+import { focusSoon } from '../lib/popups.ts';
 import { placePopup } from '../lib/behaviors.ts';
 import { drawCompanies, type Option } from '../lib/company-render.ts';
 import { create, getList } from '../lib/data.ts';
@@ -11,6 +12,8 @@ import { button, command, formLabel } from '../lib/ui.ts';
 const TRIGGER = 'w-full justify-between h-auto py-1.75 font-normal';
 
 export function CompanyInput({ id, name, text, initialId, initialName, required }: { id: string; name: string; text: string; initialId: number | null; initialName: string; required?: boolean }) @{
+	// State, not the prop: where the browser draws the popup, a prop made of others is not there (LOG M28).
+	let key = state(id);
 	let open = state(false);
 	let value = state<number | null>(initialId);
 	let label = state(initialName);
@@ -55,8 +58,8 @@ export function CompanyInput({ id, name, text, initialId, initialName, required 
 				open = !open;
 				if (open) {
 					void search('');
-					placePopup(`${id}-trigger`, `${id}-pos`, 'bottom', 'start');
-					requestAnimationFrame(() => (document.getElementById(`${id}-search`) as HTMLInputElement | null)?.focus());
+					placePopup(`${key}-trigger`, `${key}-pos`, 'bottom', 'start');
+					focusSoon(`#${key}-search`);
 				}
 			}}>
 				<div class="min-w-0 flex flex-1 items-center gap-2 overflow-hidden">
@@ -70,12 +73,12 @@ export function CompanyInput({ id, name, text, initialId, initialName, required 
 		@if (open) {
 			<div data-base-ui-portal="">
 				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (open = false)}></div>
-				<div role="presentation" class="isolate z-50 outline-none" id={`${id}-pos`}>
+				<div role="presentation" class="isolate z-50 outline-none" id={`${key}-pos`}>
 					<div role="dialog" data-open="" data-side="bottom" data-slot="popover-content" class="z-50 flex w-(--anchor-width) origin-(--transform-origin) flex-col gap-4 rounded-md bg-popover p-0 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
 						<div data-slot="command" class={command.root}>
 							<div data-slot="command-input-wrapper" class="p-1 pb-0">
 								<div data-slot="input-group" role="group" class={command.field}>
-									<input id={`${id}-search`} data-slot="command-input" autocomplete="off" class={command.input} cmdk-input="" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" placeholder="Search" value={query} onInput={(event: InputEvent) => void search((event.target as HTMLInputElement).value)} />
+									<input id={`${key}-search`} data-slot="command-input" autocomplete="off" class={command.input} cmdk-input="" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" placeholder="Search" value={query} onInput={(event: InputEvent) => void search((event.target as HTMLInputElement).value)} />
 									<div role="group" data-slot="input-group-addon" data-align="inline-start" class={command.addon}>
 										<SearchIcon cls="size-4 shrink-0 opacity-50" />
 									</div>

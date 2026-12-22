@@ -13,12 +13,12 @@ export const menuKeys = (_el: HTMLElement) => {
 	let typed = '';
 	let clear: ReturnType<typeof setTimeout> | undefined;
 	const focusItem = (which: 'first' | 'last') => {
-		let tries = 10;
+		const until = performance.now() + 10_000;
 		const look = () => {
 			const popup = [...document.querySelectorAll<HTMLElement>(POPUP)].find((popup) => shown(popup) && !popup.hasAttribute('data-closed'));
 			const items = popup ? itemsOf(popup) : [];
 			if (items.length) (which === 'last' ? items.at(-1)! : (items.find((i) => i.getAttribute('aria-selected') === 'true') ?? items[0]!)).focus();
-			else if (tries--) requestAnimationFrame(look);
+			else if (performance.now() < until) requestAnimationFrame(look);
 		};
 		// After the menu's own opening has placed and focused it.
 		requestAnimationFrame(() => requestAnimationFrame(look));

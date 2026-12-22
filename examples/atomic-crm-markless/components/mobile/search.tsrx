@@ -4,6 +4,7 @@
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { SearchIcon, XIcon } from '../icons.tsrx';
+import { focusSoon } from '../../lib/popups.ts';
 import { debounce } from '../../lib/debounce.ts';
 import { DRAWER_POPUP } from '../../lib/drawer.ts';
 import { recentContacts } from '../../lib/recent-contacts.ts';
@@ -110,7 +111,7 @@ export function MobileSearch() @{
 
 	<span style="display: contents;" data-mobile-search="" onOpensearch={() => {
 		open = true;
-		requestAnimationFrame(() => requestAnimationFrame(() => (document.getElementById('mobile-search-input') as HTMLInputElement | null)?.focus({ preventScroll: true })));
+		focusSoon('#mobile-search-input');
 	}} onSearchclose={() => (open = false)}>
 		@if (open) {
 			<MobileSearchDrawer />

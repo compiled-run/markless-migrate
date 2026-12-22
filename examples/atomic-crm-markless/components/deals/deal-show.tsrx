@@ -168,7 +168,7 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 											<button type="button" tabindex="0" data-slot="button" class={button('link', 'sm', 'text-sm text-muted-foreground cursor-pointer px-0')} onClick={() => (options = !options)}>Show options</button>
 											<span class="text-sm text-muted-foreground">(change details)</span>
 										</div>
-										<div class={options ? 'space-y-3 mt-3 overflow-hidden origin-top transition-transform ease-in-out duration-300 scale-y-100 max-h-[1000px]' : 'space-y-3 mt-3 overflow-hidden origin-top transition-transform ease-in-out duration-300 scale-y-0 max-h-0 h-0'}>
+										<div class={options ? 'space-y-3 mt-3 overflow-hidden origin-top transition-transform ease-in-out duration-300 scale-y-100 max-h-[1000px]' : 'space-y-3 mt-3 overflow-hidden origin-top transition-transform ease-in-out duration-300 scale-y-0 max-h-0 h-0'} style={options ? 'overflow: visible;' : undefined}>
 											<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 												<div data-slot="form-item" class="grid gap-2 text-primary" role="group">
 													<label data-slot="form-label" class="flex items-center gap-2 text-sm leading-none font-medium text-muted-foreground select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-data-disabled:cursor-not-allowed peer-data-disabled:opacity-50 data-[error=true]:text-destructive" data-error="false" for="note-date"><span>Date</span></label>

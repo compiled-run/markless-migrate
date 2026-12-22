@@ -205,7 +205,7 @@ export default function Contacts({ url }: PageProps) @{
 										perPageOpen = !perPageOpen;
 										if (perPageOpen) placePopup('contacts-per-page', 'contacts-per-page-pos', 'top', 'start');
 									}}>
-										<span data-slot="select-value" class="flex flex-1 text-left">{String(page.list.params.perPage)}</span>
+										<span data-slot="select-value" class="flex flex-1 text-left">{String(page.list?.params.perPage ?? '')}</span>
 										<ChevronDownIcon cls="pointer-events-none size-4 text-muted-foreground" />
 									</button>
 								</div>
@@ -279,56 +279,58 @@ export default function Contacts({ url }: PageProps) @{
 						Delete
 					</button>
 				</div>
-				<div data-base-ui-portal="" data-slot="dialog-portal" hidden={!tagOpen}>
-					<div role="presentation" data-base-ui-inert="" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
-					<div data-open="" role="presentation" data-slot="dialog-overlay" class="fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" aria-hidden="true" data-base-ui-inert="" style="user-select: none;" onClick={closeTag}></div>
-					<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class="fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-xl bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 sm:max-w-lg" aria-labelledby="bulk-tag-title" aria-describedby="bulk-tag-description" style="--nested-dialogs: 0;" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && closeTag()}>
-						<div data-slot="dialog-header" class="flex flex-col gap-2">
-							<h2 id="bulk-tag-title" data-slot="dialog-title" class="leading-none font-medium">{tagMode === 'select' ? 'Add tag to contacts' : 'Create a new tag'}</h2>
-							<p id="bulk-tag-description" data-slot="dialog-description" class="text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground">{tagMode === 'select' ? 'Choose an existing tag or create a new one for the selected contacts.' : 'Create a new tag and apply it to the selected contacts.'}</p>
-						</div>
-						<div class="flex flex-col space-y-2 items-start" hidden={tagMode !== 'select'}>
-							@for (const f of page.list.tags; key f.key) {
-								<button type="button" tabindex="0" data-slot="button" disabled={tagBusy} class={button('ghost', 'default', 'px-0 py-0 hover:bg-default dark:hover:bg-default mb-0')} onClick={() => tagWith(Number(f.key))}>
-									<span data-slot="badge" data-variant="secondary" class={badge('secondary', 'font-normal text-black cursor-pointer hover:opacity-80 transition-opacity')} style={f.tagStyle}>{f.label}</span>
+				@if (tagOpen) {
+					<div data-base-ui-portal="" data-slot="dialog-portal">
+						<div role="presentation" data-base-ui-inert="" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
+						<div data-open="" role="presentation" data-slot="dialog-overlay" class="fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" aria-hidden="true" data-base-ui-inert="" style="user-select: none;" onClick={closeTag}></div>
+						<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class="fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-xl bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 sm:max-w-lg" aria-labelledby="bulk-tag-title" aria-describedby="bulk-tag-description" style="--nested-dialogs: 0;" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && closeTag()}>
+							<div data-slot="dialog-header" class="flex flex-col gap-2">
+								<h2 id="bulk-tag-title" data-slot="dialog-title" class="leading-none font-medium">{tagMode === 'select' ? 'Add tag to contacts' : 'Create a new tag'}</h2>
+								<p id="bulk-tag-description" data-slot="dialog-description" class="text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground">{tagMode === 'select' ? 'Choose an existing tag or create a new one for the selected contacts.' : 'Create a new tag and apply it to the selected contacts.'}</p>
+							</div>
+							<div class="flex flex-col space-y-2 items-start" hidden={tagMode !== 'select'}>
+								@for (const f of page.list.tags; key f.key) {
+									<button type="button" tabindex="0" data-slot="button" disabled={tagBusy} class={button('ghost', 'default', 'px-0 py-0 hover:bg-default dark:hover:bg-default mb-0')} onClick={() => tagWith(Number(f.key))}>
+										<span data-slot="badge" data-variant="secondary" class={badge('secondary', 'font-normal text-black cursor-pointer hover:opacity-80 transition-opacity')} style={f.tagStyle}>{f.label}</span>
+									</button>
+								}
+							</div>
+							<div class="flex justify-start" hidden={tagMode !== 'select'}>
+								<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} onClick={() => (tagMode = 'create')}>
+									<PlusIcon />
+									Create new tag
 								</button>
-							}
-						</div>
-						<div class="flex justify-start" hidden={tagMode !== 'select'}>
-							<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} onClick={() => (tagMode = 'create')}>
-								<PlusIcon />
-								Create new tag
-							</button>
-						</div>
-						<form hidden={tagMode !== 'create'} onSubmit={saveTag}>
-							<div class="space-y-4 py-4">
-								<div class="space-y-2">
-									<label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium text-muted-foreground select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-data-disabled:cursor-not-allowed peer-data-disabled:opacity-50" for="tag-name">Tag name</label>
-									<input id="tag-name" data-slot="input" placeholder="Enter tag name" class={input()} value={tagName} onInput={(event: InputEvent) => (tagName = (event.target as HTMLInputElement).value)} />
-								</div>
-								<div class="space-y-2">
-									<label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium text-muted-foreground select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-data-disabled:cursor-not-allowed peer-data-disabled:opacity-50">Color</label>
-									<div class="flex flex-wrap">
-										@for (const color of TAG_COLORS; key color) {
-											<button type="button" class={`w-8 h-8 rounded-full inline-block m-1 transition-all ${tagColor === color ? 'ring-2 ring-gray-500 ring-offset-1' : ''}`} style={`background-color: ${hexToRgb(color)};`} onClick={() => (tagColor = color)}></button>
-										}
+							</div>
+							<form hidden={tagMode !== 'create'} onSubmit={saveTag}>
+								<div class="space-y-4 py-4">
+									<div class="space-y-2">
+										<label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium text-muted-foreground select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-data-disabled:cursor-not-allowed peer-data-disabled:opacity-50" for="tag-name">Tag name</label>
+										<input id="tag-name" data-slot="input" placeholder="Enter tag name" class={input()} value={tagName} onInput={(event: InputEvent) => (tagName = (event.target as HTMLInputElement).value)} />
+									</div>
+									<div class="space-y-2">
+										<label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium text-muted-foreground select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-data-disabled:cursor-not-allowed peer-data-disabled:opacity-50">Color</label>
+										<div class="flex flex-wrap">
+											@for (const color of TAG_COLORS; key color) {
+												<button type="button" class={`w-8 h-8 rounded-full inline-block m-1 transition-all ${tagColor === color ? 'ring-2 ring-gray-500 ring-offset-1' : ''}`} style={`background-color: ${hexToRgb(color)};`} onClick={() => (tagColor = color)}></button>
+											}
+										</div>
 									</div>
 								</div>
-							</div>
-							<div class="flex justify-end gap-2 pt-4">
-								<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'default', 'cursor-pointer')} onClick={() => (tagMode = 'select')}>Back to tags</button>
-								<button type="submit" tabindex="0" disabled={!tagName.trim() || tagBusy} data-slot="button" class={button('outline', 'default', 'text-primary cursor-pointer')}>
-									<SaveIcon />
-									Save
-								</button>
-							</div>
-						</form>
-						<button type="button" tabindex="0" data-slot="dialog-close" class={button('ghost', 'icon-sm', 'absolute top-4 right-4')} onClick={closeTag}>
-							<XIcon />
-							<span class="sr-only">Close</span>
-						</button>
+								<div class="flex justify-end gap-2 pt-4">
+									<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'default', 'cursor-pointer')} onClick={() => (tagMode = 'select')}>Back to tags</button>
+									<button type="submit" tabindex="0" disabled={!tagName.trim() || tagBusy} data-slot="button" class={button('outline', 'default', 'text-primary cursor-pointer')}>
+										<SaveIcon />
+										Save
+									</button>
+								</div>
+							</form>
+							<button type="button" tabindex="0" data-slot="dialog-close" class={button('ghost', 'icon-sm', 'absolute top-4 right-4')} onClick={closeTag}>
+								<XIcon />
+								<span class="sr-only">Close</span>
+							</button>
+						</div>
 					</div>
-				</div>
+				}
 				@if (sortOpen) {
 					<div data-base-ui-portal="">
 						<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (sortOpen = false)}></div>
@@ -337,7 +339,7 @@ export default function Contacts({ url }: PageProps) @{
 								@for (const s of SORT_FIELDS; key s.field) {
 									<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} onClick={() => sortBy(s.field)}>
 										{s.label}{' '}
-										{page.list.params.sort === s.field ? (page.list.params.order === 'ASC' ? 'descending' : 'ascending') : 'ascending'}
+										{page.list?.params.sort === s.field && page.list?.params.order === 'ASC' ? 'descending' : 'ascending'}
 									</div>
 								}
 							</div>
@@ -348,9 +350,9 @@ export default function Contacts({ url }: PageProps) @{
 					<div data-base-ui-portal="">
 						<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (perPageOpen = false)}></div>
 						<div role="presentation" class="isolate z-50 outline-none" id="contacts-per-page-pos">
-							<div tabindex="-1" role="listbox" data-slot="select-content" class="relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 p-1">
+							<div tabindex="-1" role="listbox" data-slot="select-content" class="relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 p-1" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (perPageOpen = false)}>
 								@for (const n of [5, 10, 25, 50]; key n) {
-									<div role="option" tabindex="-1" aria-selected={page.list.params.perPage === n ? 'true' : 'false'} data-slot="select-item" class="relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none hover:bg-accent" onClick={() => setPerPage(n)}>
+									<div role="option" tabindex="-1" aria-selected={page.list?.params.perPage === n ? 'true' : 'false'} data-slot="select-item" class="relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none hover:bg-accent" onClick={() => setPerPage(n)}>
 										<span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{String(n)}</span>
 									</div>
 								}

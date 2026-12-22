@@ -17,13 +17,21 @@ const dot = (options: readonly Labeled[], value: string) => {
 };
 
 export function SelectField({ id, name, text, required, options, initial, cls, clearable, swatch }: { id: string; name: string; text: string; required: boolean; options: Labeled[]; initial: string; cls?: string; clearable?: boolean; swatch?: boolean }) @{
+	// State, not the prop: where the browser draws the popup, a prop made of others is not there (LOG M28).
+	let key = state(id);
 	let value = state(initial);
 	let open = state(false);
-	const choose = (v: string) => {
+	// The value is read off the option: where the browser draws the field (a dialog, a note being edited), a row's own
+	// handler does not get its item (LOG M28).
+	const pick = (event: MouseEvent) => {
+		const option = (event.target as Element).closest<HTMLElement>('[role="option"]');
+		if (!option) return;
+		const v = option.dataset.value ?? '';
+		const trigger = option.closest('[data-select-field]')!.querySelector<HTMLElement>('[data-slot="select-trigger"]')!;
 		value = v;
 		open = false;
-		document.getElementById(`${id}-trigger`)?.dispatchEvent(new CustomEvent('selectchange', { bubbles: true, detail: v }));
-		document.getElementById(`${id}-trigger`)?.focus();
+		trigger.dispatchEvent(new CustomEvent('selectchange', { bubbles: true, detail: v }));
+		trigger.focus();
 	};
 
 	<div data-slot="form-item" class={cls ?? 'grid gap-2 w-full min-w-20'} role="group" data-select-field={id} onSelectset={(event: Event) => (value = String((event as CustomEvent<string>).detail ?? ''))}>
@@ -33,7 +41,7 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 		<div class="relative">
 			<button type="button" tabindex="0" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} aria-haspopup="listbox" aria-labelledby={`${id}-label`} data-slot="select-trigger" data-size="default" class={TRIGGER} onClick={() => {
 				open = !open;
-				if (open) placePopup(`${id}-trigger`, `${id}-pos`, 'bottom', 'start');
+				if (open) placePopup(`${key}-trigger`, `${key}-pos`, 'bottom', 'start');
 			}}>
 				<span data-slot="select-value" data-placeholder={value ? undefined : ''} class={value ? 'flex flex-1 text-left pr-6' : 'flex flex-1 text-left'}>
 					<div class={swatch ? 'flex items-center gap-2' : undefined}>
@@ -56,10 +64,10 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 		@if (open) {
 			<div data-base-ui-portal="">
 				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (open = false)}></div>
-				<div role="presentation" class="isolate z-50 outline-none" id={`${id}-pos`}>
-					<div role="listbox" tabindex="-1" data-slot="select-content" class="relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 p-1" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
+				<div role="presentation" class="isolate z-50 outline-none" id={`${key}-pos`}>
+					<div role="listbox" onClick={pick} tabindex="-1" data-slot="select-content" class="relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 p-1" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
 						@for (const o of options; key o.value) {
-							<div role="option" tabindex="-1" aria-selected={o.value === value ? 'true' : 'false'} data-slot="select-item" class={ITEM} onClick={() => choose(o.value)}>
+							<div role="option" tabindex="-1" aria-selected={o.value === value ? 'true' : 'false'} data-slot="select-item" class={ITEM} data-value={o.value}>
 								<span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{o.label}</span>
 							</div>
 						}

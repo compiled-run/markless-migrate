@@ -5,6 +5,7 @@
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { TriangleAlertIcon, ArrowDownIcon, ChevronsUpDownIcon, CircleXIcon, MergeIcon, XIcon, SearchIcon } from '../icons.tsrx';
+import { focusSoon } from '../../lib/popups.ts';
 import { placePopup } from '../../lib/behaviors.ts';
 import { drawChosen, drawMergeOptions, drawMergeSummary, type ContactChoice } from '../../lib/contacts-input-render.ts';
 import { getList, getManyReference, mergeContacts, type Row } from '../../lib/data.ts';
@@ -110,7 +111,7 @@ export function MergeDialogBody({ loser }: { loser: MergeLoser }) @{
 									else {
 										void search('');
 										placePopup('merge-target', 'merge-target-pos', 'bottom', 'start');
-										requestAnimationFrame(() => (document.getElementById('merge-target-search') as HTMLInputElement | null)?.focus());
+										focusSoon('#merge-target-search');
 									}
 								}}>
 									<div class="min-w-0 flex flex-1 items-center gap-2 overflow-hidden text-left" attach={drawChosen(winner, 0)}></div>

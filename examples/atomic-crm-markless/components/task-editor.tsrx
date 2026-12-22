@@ -5,6 +5,7 @@ import { state } from '@markless/core';
 import { SaveIcon, TrashIcon, XIcon } from './icons.tsrx';
 import { SelectField } from './select-field.tsrx';
 import { TaskEditDrawer } from './mobile/edit-drawer.tsrx';
+import { focusSoon } from '../lib/popups.ts';
 import type { Labeled } from '../lib/config.ts';
 import { update, type Row } from '../lib/data.ts';
 import { field, fromLocalInput, toLocalInput } from '../lib/forms.ts';
@@ -101,7 +102,7 @@ export function TaskEditor({ taskTypes, phone }: { taskTypes: Labeled[]; phone: 
 		const found = (event as CustomEvent<Row | undefined>).detail ?? null;
 		if (phone) drawer = found;
 		else task = found;
-		requestAnimationFrame(() => requestAnimationFrame(() => (document.querySelector('#edit-task-form textarea') as HTMLTextAreaElement | null)?.focus()));
+		focusSoon('#edit-task-form textarea');
 	};
 
 	<div data-task-editor="" style="display: contents;" onTaskedit={show} onEditorclose={() => {

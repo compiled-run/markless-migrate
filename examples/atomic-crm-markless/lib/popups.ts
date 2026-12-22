@@ -8,6 +8,8 @@
 //    menu, a select or a dialog, and what is behind a dialog is hidden from assistive technology.
 const PORTAL = '[data-base-ui-portal]';
 
+/** How long a popup may take to come (its code is fetched the first time), in ms. */
+const PATIENCE = 10_000;
 /** Popups asked to open and not placed yet. */
 const waiting = new Set<() => boolean>();
 /** The trigger each open popup was placed against. */
@@ -64,11 +66,12 @@ export function placePopup(anchor: string, positioner: string, side: 'bottom' | 
 		return true;
 	};
 	waiting.add(place);
-	// Where no portal reports its opening (a popup mounted by an `@if`), look again for a few frames.
-	let frames = 10;
+	// The observer places it as it comes into the page: the first time, once its code is there. This is for a popup that
+	// was in the page already, and gives up on one that never comes.
+	const until = performance.now() + PATIENCE;
 	const look = () => {
 		if (!waiting.has(place)) return;
-		if (place() || !frames--) waiting.delete(place);
+		if (place() || performance.now() > until) waiting.delete(place);
 		else requestAnimationFrame(look);
 	};
 	requestAnimationFrame(look);
@@ -97,6 +100,30 @@ function settlePage(): void {
 	for (const el of hidden) if (!behind.includes(el)) el.removeAttribute('aria-hidden');
 	hidden = behind.filter((el) => hidden.includes(el) || !el.hasAttribute('aria-hidden'));
 	for (const el of hidden) el.setAttribute('aria-hidden', 'true');
+}
+
+/** Focuses `selector` once a popup just asked to open shows it (its component is put into the page a little later). */
+export function focusSoon(selector: string): void {
+	const until = performance.now() + PATIENCE;
+	const look = () => {
+		const el = document.querySelector<HTMLElement>(selector);
+		if (el?.getClientRects().length) el.focus({ preventScroll: true });
+		else if (performance.now() < until) requestAnimationFrame(look);
+	};
+	requestAnimationFrame(look);
+}
+
+/** A dialog takes the focus as it opens, its first control, unless its own code has put it somewhere in it by then. */
+function focusInside(portal: HTMLElement): void {
+	let frames = 4;
+	const look = () => {
+		if (!portal.isConnected || portal.contains(document.activeElement)) return;
+		if (frames--) return void requestAnimationFrame(look);
+		const dialog = [...portal.querySelectorAll<HTMLElement>(MODAL)].find(isOpen);
+		const first = dialog && [...dialog.querySelectorAll<HTMLElement>('a[href], button, input:not([type="hidden"]), textarea, select, [tabindex="0"]')].find((el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length > 0);
+		(first ?? dialog)?.focus({ preventScroll: true });
+	};
+	requestAnimationFrame(look);
 }
 
 export const popups = (_el: HTMLElement) => {
@@ -151,7 +178,9 @@ export const popups = (_el: HTMLElement) => {
 	/** A popup an `@if` put into the page. */
 	const enter = (portal: HTMLElement) => {
 		openers.set(portal, document.activeElement);
-		if (!portal.querySelector(SLIDES)) return;
+		if (portal.querySelector(MODAL)) focusInside(portal);
+		// The phone's filter sheet, drawn again with the list behind it, was open already.
+		if (!portal.querySelector(SLIDES) || portal.hasAttribute('data-reopened')) return;
 		const parts = [...portal.querySelectorAll<HTMLElement>('[data-open]')];
 		for (const part of parts) part.setAttribute('data-starting-style', '');
 		void portal.offsetWidth;
@@ -210,9 +239,17 @@ export const popups = (_el: HTMLElement) => {
 		if (waiting.size) placeWaiting();
 		if (popupsChanged) settlePage();
 	});
+	// Escape closes the last open dialog before the focus has reached it, too.
+	const escape = (event: KeyboardEvent) => {
+		if (event.key !== 'Escape' || event.defaultPrevented) return;
+		const dialog = [...document.querySelectorAll<HTMLElement>(MODAL)].filter(isOpen).at(-1);
+		if (dialog && !dialog.contains(event.target as Node) && !(event.target as Element).closest?.(PORTAL)) dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
+	};
+	document.addEventListener('keydown', escape);
 	observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeOldValue: true, attributeFilter: ['hidden'] });
 	return () => {
 		observer.disconnect();
+		document.removeEventListener('keydown', escape);
 		document.body.style.overflow = '';
 		for (const el of hidden) el.removeAttribute('aria-hidden');
 		hidden = [];

@@ -12,7 +12,6 @@ import { MobileHeader } from './header.tsrx';
 import { loadMore, markFilterSheet, reopenFilterSheet } from '../../lib/behaviors.ts';
 import { CONTACT_DEFAULTS, type ContactRow, type FilterButton } from '../../lib/contacts.ts';
 import { goTo, readParams, toggled } from '../../lib/list-params.ts';
-import { drawFilterSheetTitle } from '../../lib/sheet-title.ts';
 import { badge, button, cn, sheet } from '../../lib/ui.ts';
 
 const GUARD = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
@@ -100,12 +99,10 @@ export function MobileContactsList({ rows, hasNext, perPage, activeCount, active
  * `opensheet` from the list's header button. */
 export function MobileContactFilterSheet({ lastSeen, statuses, tags, withTasks, managers, admin }: { lastSeen: FilterButton[]; statuses: FilterButton[]; tags: FilterButton[]; withTasks: boolean; managers: FilterButton[]; admin: boolean }) @{
 	let open = state(false);
+	let again = state(false);
 	const setOpen = (value: boolean) => {
 		open = value;
 		markFilterSheet(value);
-		const root = document.getElementById('root');
-		if (value) root?.setAttribute('aria-hidden', 'true');
-		else root?.removeAttribute('aria-hidden');
 	};
 	const clear = () => {
 		const p = readParams(location.search, CONTACT_DEFAULTS);
@@ -113,24 +110,33 @@ export function MobileContactFilterSheet({ lastSeen, statuses, tags, withTasks, 
 		void goTo('/contacts', { ...p, filter: {}, page: 1 });
 	};
 
-	<div data-base-ui-portal="" data-slot="sheet-portal" data-filter-sheet="" hidden={!open} attach={reopenFilterSheet} onReopensheet={() => setOpen(true)} onOpensheet={() => setOpen(true)}>
-		<div role="presentation" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
-		<div data-open="" role="presentation" data-slot="sheet-overlay" class={sheet.backdrop} aria-hidden="true" onClick={() => setOpen(false)}></div>
-		<span data-type="inside" aria-hidden="true" tabindex="0" style={GUARD}></span>
-		<div data-open="" role="dialog" tabindex="-1" data-slot="sheet-content" data-side="bottom" class={sheet.content('data-[side=bottom]:h-dvh p-4 flex flex-col')} aria-labelledby="filter-sheet-title" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && setOpen(false)}>
-			<div data-slot="sheet-header" class={cn(sheet.header, '-p-4')} attach={drawFilterSheetTitle(open, 0)}></div>
-			<ContactFilters mobile={true} q="" lastSeen={lastSeen} statuses={statuses} tags={tags} withTasks={withTasks} managers={managers} admin={admin} />
-			<div data-slot="sheet-footer" class={cn(sheet.footer, '-p-4 relative')}>
-				<div class="absolute -top-12 left-0 right-0 h-8 bg-gradient-to-t from-background to-transparent pointer-events-none"></div>
-				<div class="flex w-full gap-4">
-					<button type="button" tabindex="0" data-slot="sheet-close" class={button('secondary', 'default', 'flex-1')} onClick={clear}>Clear filters</button>
-					<button type="button" tabindex="0" data-slot="sheet-close" class={button('default', 'default', 'flex-1')} onClick={() => setOpen(false)}>Confirm</button>
+	<span style="display: contents;" data-filter-sheet="" attach={reopenFilterSheet} onReopensheet={() => {
+		again = true;
+		setOpen(true);
+	}} onOpensheet={() => setOpen(true)}>
+		@if (open) {
+			<div data-base-ui-portal="" data-slot="sheet-portal" data-reopened={again ? '' : undefined}>
+				<div role="presentation" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>
+				<div data-open="" role="presentation" data-slot="sheet-overlay" class={sheet.backdrop} aria-hidden="true" onClick={() => setOpen(false)}></div>
+				<span data-type="inside" aria-hidden="true" tabindex="0" style={GUARD}></span>
+				<div data-open="" role="dialog" tabindex="-1" data-slot="sheet-content" data-side="bottom" class={sheet.content('data-[side=bottom]:h-dvh p-4 flex flex-col')} aria-labelledby="filter-sheet-title" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && setOpen(false)}>
+					<div data-slot="sheet-header" class={cn(sheet.header, '-p-4')}>
+							<h2 id="filter-sheet-title" data-slot="sheet-title" class="font-medium text-foreground text-xl">Add filter</h2>
+						</div>
+					<ContactFilters mobile={true} q="" lastSeen={lastSeen} statuses={statuses} tags={tags} withTasks={withTasks} managers={managers} admin={admin} />
+					<div data-slot="sheet-footer" class={cn(sheet.footer, '-p-4 relative')}>
+						<div class="absolute -top-12 left-0 right-0 h-8 bg-gradient-to-t from-background to-transparent pointer-events-none"></div>
+						<div class="flex w-full gap-4">
+							<button type="button" tabindex="0" data-slot="sheet-close" class={button('secondary', 'default', 'flex-1')} onClick={clear}>Clear filters</button>
+							<button type="button" tabindex="0" data-slot="sheet-close" class={button('default', 'default', 'flex-1')} onClick={() => setOpen(false)}>Confirm</button>
+						</div>
+					</div>
+					<button type="button" tabindex="0" data-slot="sheet-close" class={button('ghost', 'icon-sm', 'absolute top-4 right-4')} onClick={() => setOpen(false)}>
+						<XIcon cls="size-6 md:size-4" />
+						<span class="sr-only">Close</span>
+					</button>
 				</div>
 			</div>
-			<button type="button" tabindex="0" data-slot="sheet-close" class={button('ghost', 'icon-sm', 'absolute top-4 right-4')} onClick={() => setOpen(false)}>
-				<XIcon cls="size-6 md:size-4" />
-				<span class="sr-only">Close</span>
-			</button>
-		</div>
-	</div>
+		}
+	</span>
 }

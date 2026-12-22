@@ -71,7 +71,7 @@ function NoteEditForm({ note, resource }: { note: NoteView; resource: string }) 
 				<button type="button" tabindex="0" data-slot="button" class={button('link', 'sm', 'text-sm text-muted-foreground underline hover:no-underline p-0 h-auto cursor-pointer')} onClick={() => (options = true)}>Show options</button>
 				<span class="text-sm text-muted-foreground">(change details)</span>
 			</div>
-			<div class={options ? `${MORE} scale-y-100` : `${MORE} scale-y-0 max-h-0 h-0`}>
+			<div class={options ? `${MORE} scale-y-100` : `${MORE} scale-y-0 max-h-0 h-0`} style={options ? 'overflow: visible;' : undefined}>
 				<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 					<div hidden={!note.statuses.length}>
 						<SelectField id={`note-${note.id}-status`} name="status" text="Status" required={false} options={note.statuses} initial={note.statusValue} />

@@ -214,35 +214,37 @@ export default function Settings({ url }: PageProps) @{
 					</div>
 				</div>
 			</form>
-			<div data-base-ui-portal="" data-slot="dialog-portal" hidden={!editing}>
-				<div data-open="" role="presentation" data-slot="dialog-overlay" class={dialog.backdrop} aria-hidden="true" onClick={() => (editing = null)}></div>
-				<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={dialog.content()}>
-					<form class="flex flex-col gap-4" onSubmit={saveTag}>
-						<div data-slot="form-item" class="grid gap-2" role="group">
-							<label data-slot="form-label" class={formLabel()} data-error="false" for="tag-edit-name"><span>Tag name</span></label>
-							<input id="tag-edit-name" data-slot="form-control" class={input()} name="tag_name" value={editing ? editing.name : ''} />
-						</div>
-						<div data-slot="form-item" class="grid gap-2" role="group">
-							<label data-slot="form-label" class={formLabel()} data-error="false" for="tag-edit-color"><span>Color</span></label>
-							<select id="tag-edit-color" class={input()} name="tag_color">
-								@for (const c of TAG_COLORS; key c) {
-									<option value={c} selected={editing ? editing.color === c : false}>{c}</option>
-								}
-							</select>
-						</div>
-						<div data-slot="dialog-footer" class={dialog.footer}>
-							<button type="submit" tabindex="0" data-slot="button" class={button('default')}>
-								<SaveIcon />
-								Save
-							</button>
-						</div>
-					</form>
-					<button type="button" tabindex="0" data-slot="dialog-close" class={button('ghost', 'icon-sm', 'absolute top-4 right-4')} onClick={() => (editing = null)}>
-						<XIcon />
-						<span class="sr-only">Close</span>
-					</button>
+			@if (editing) {
+				<div data-base-ui-portal="" data-slot="dialog-portal">
+					<div data-open="" role="presentation" data-slot="dialog-overlay" class={dialog.backdrop} aria-hidden="true" onClick={() => (editing = null)}></div>
+					<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={dialog.content()}>
+						<form class="flex flex-col gap-4" onSubmit={saveTag}>
+							<div data-slot="form-item" class="grid gap-2" role="group">
+								<label data-slot="form-label" class={formLabel()} data-error="false" for="tag-edit-name"><span>Tag name</span></label>
+								<input id="tag-edit-name" data-slot="form-control" class={input()} name="tag_name" value={editing ? editing.name : ''} />
+							</div>
+							<div data-slot="form-item" class="grid gap-2" role="group">
+								<label data-slot="form-label" class={formLabel()} data-error="false" for="tag-edit-color"><span>Color</span></label>
+								<select id="tag-edit-color" class={input()} name="tag_color">
+									@for (const c of TAG_COLORS; key c) {
+										<option value={c} selected={editing ? editing.color === c : false}>{c}</option>
+									}
+								</select>
+							</div>
+							<div data-slot="dialog-footer" class={dialog.footer}>
+								<button type="submit" tabindex="0" data-slot="button" class={button('default')}>
+									<SaveIcon />
+									Save
+								</button>
+							</div>
+						</form>
+						<button type="button" tabindex="0" data-slot="dialog-close" class={button('ghost', 'icon-sm', 'absolute top-4 right-4')} onClick={() => (editing = null)}>
+							<XIcon />
+							<span class="sr-only">Close</span>
+						</button>
+					</div>
 				</div>
-			</div>
+			}
 		</Layout>
 		}
 	} @pending {
