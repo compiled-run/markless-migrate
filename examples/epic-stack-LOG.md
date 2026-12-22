@@ -361,6 +361,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 48 | 06:37-07:02 | `/users/kody/notes/d27a197e/edit`, no iPhone taps (24 min, both roles): red | - | Signed out: proposed difference 2 only. Signed in: Reset on an untouched form, five ways, alone is left ("Add image" is gone, the larger painted area with it): the original builds equal rows anew, which differ in a style's spacing, a comment and a random mark of its form library; checker problem 4, one more commit. Typing first, by hand, showed two faults of the port that no check had reported, both fixed: Reset left a typed-over image description as it was (the rows are new ones now, as the original's), and a chosen file showed no preview (Markless limitation 10). Four cases by hand alike on both; the editor's other scripts and the eight scenarios again. |
 | 49 | 07:24-08:02 | `/users/kody/notes/d27a197e/edit`, no iPhone taps (39 min, 10 of them in the queue; both roles): red | - | Signed out: proposed difference 2 only. Signed in: Reset is gone; one finding, the set-up's: `restore.sh` put a deleted note back at the end of the table, and the note list shows rows as stored, so "Basic Koala Facts" stood last on the original and first on the port. Rows go back with their row ids now. To be checked again. |
 | 50 | 08:02-08:35 | `/users/kody/notes/new`, no iPhone taps (32 min, both roles): red | - | Signed out: proposed difference 2 only. Signed in: Reset and "Remove image 2" of iteration 37 are gone. Left: "Required" missing under the two fields after an empty Submit (two findings; Markless limitation 5, fixed on its branch, not released), and a 16 px strip at the form's right edge after a press: the form's own scrollbar fading on a Mac, checker problem 12 for a part that scrolls by itself. Nothing left to fix in the port. |
+| 51 | 08:35-08:52 | **`/users/kody/notes`: green, signed in and signed out**, no iPhone taps (17 min) | - | Script run at load 132 kB signed out (268 at iteration 35; the original 253). |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -577,6 +578,7 @@ by their Close button.
    fades out after, so now and then it is in one picture and not the next (16 px at the right edge). Only on a Mac; the
    Linux runners' scrollbars take room and were left out already. Fix on its own branch: `fix/overlay-scrollbar-fade`
    (eb7b41a9); `test/reaction-overlay-scrollbar.test.ts` fails before it in about one run of three.
+   A second commit (babdb328) does the same for a part of the page that scrolls by itself.
 13. **What a step deletes stays deleted for the stages after it**: a "Delete" button is pressed for real where writes are sent,
    and nothing puts the note back, so the probes, motion, touch, menu and later stages compare two "not found" pages and find
    them alike. Fix on its own branch: `fix/restore-after-deleting-steps` (edc0ff74): `--restore-old` and `--restore-new <command>`
