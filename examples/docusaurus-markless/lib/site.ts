@@ -72,7 +72,7 @@ function themeDict(dark: boolean, language: string): Dict {
 	const key = `${dark}:${language}`;
 	let dict = themeDicts.get(key);
 	if (!dict) {
-		const theme = (prismThemes as Record<string, PrismTheme>)[dark ? 'dark' : 'light']!;
+		const theme = (prismThemes as unknown as Record<string, PrismTheme>)[dark ? 'dark' : 'light']!;
 		dict = {};
 		for (const entry of theme.styles) {
 			if (entry.languages && !entry.languages.includes(language)) continue;
@@ -93,7 +93,7 @@ function applyStyle(el: HTMLElement, style: Record<string, string> | undefined):
 	if (!el.getAttribute('style')) el.removeAttribute('style');
 }
 function applyCodeTheme(dark: boolean): void {
-	const theme = (prismThemes as Record<string, PrismTheme>)[dark ? 'dark' : 'light']!;
+	const theme = (prismThemes as unknown as Record<string, PrismTheme>)[dark ? 'dark' : 'light']!;
 	for (const block of document.querySelectorAll<HTMLElement>('.theme-code-block')) {
 		const vars: Record<string, string> = {};
 		if (theme.plain.color) vars['--prism-color'] = theme.plain.color;

@@ -138,7 +138,9 @@ export async function writeHeads(pages, staticHead, bodyPrefix, staticPages = []
 	await writeFile(join(app, 'lib/head-slots.json'), `${JSON.stringify(perRoute)}\n`);
 	const slotLines = slots
 		.map((slot, index) => {
-			const attrs = [...slot.attrs].map((name) => ` ${name}={s[${index}]?.[${JSON.stringify(name)}]}`).join('');
+			// `value` on a <meta> is the old site's own; Markless 0.25.0's types know only `content` there.
+			const refused = (name) => (slot.tag === 'meta' && name === 'value' ? '\n\t\t\t\t\t// @ts-expect-error not an attribute Markless types on <meta>\n\t\t\t\t\t' : ' ');
+			const attrs = [...slot.attrs].map((name) => `${refused(name)}${name}={s[${index}]?.[${JSON.stringify(name)}]}`).join('');
 			return slot.tag === 'script' ? `\t\t\t<script${attrs}>{head.ld}</script>` : `\t\t\t<${slot.tag}${attrs} />`;
 		})
 		.join('\n');
