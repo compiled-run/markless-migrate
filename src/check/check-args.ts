@@ -25,6 +25,8 @@ export const TIMING_FLAGS = {
 	'no-reentry': { type: 'boolean' },
 	'no-layer-drag': { type: 'boolean' },
 	'no-touch': { type: 'boolean' },
+	'restore-old': { type: 'string' },
+	'restore-new': { type: 'string' },
 	touch: { type: 'string' },
 	'no-navigation': { type: 'boolean' },
 	'no-load': { type: 'boolean' },

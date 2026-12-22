@@ -175,7 +175,7 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           [--auth <file>] [--header <name:value>]... [--cookie <name=value>]... [--user-agent <ua>]
           [--all] [--allow-unchecked] [--new-source <path>] [--concurrency <n>] [--changed] [--reuse <dir> [--closures <file>]]
           [--journey-budget <seconds>] [--max-journeys <n>] [--journey-depth <steps>] [--timeout <seconds>]
-          [--no-responsiveness] [--interaction-budget <ms>] [--cpu-throttle <rate>] [--network-latency <ms>] [--interaction-controls <n>] [--no-motion] [--no-embeds] [--no-probes] [--no-control-parity] [--control-webkit] [--behaviour-engine firefox|webkit] [--no-behaviour-engines] [--busy-cpu] [--no-behaviours] [--no-media] [--no-shortcuts] [--no-long-press] [--no-reentry] [--no-layer-drag] [--no-touch] [--touch iphone,android] [--no-cache] [--resume]
+          [--restore-old <command>] [--restore-new <command>] [--no-responsiveness] [--interaction-budget <ms>] [--cpu-throttle <rate>] [--network-latency <ms>] [--interaction-controls <n>] [--no-motion] [--no-embeds] [--no-probes] [--no-control-parity] [--control-webkit] [--behaviour-engine firefox|webkit] [--no-behaviour-engines] [--busy-cpu] [--no-behaviours] [--no-media] [--no-shortcuts] [--no-long-press] [--no-reentry] [--no-layer-drag] [--no-touch] [--touch iphone,android] [--no-cache] [--resume]
           [--no-navigation] [--nav-entries <n>] [--nav-destinations <n>] [--no-load] [--load-runs <n>] [--load-cpu calibrated|<n>]
           [--psi-key <key>] [--psi-runs <n>] [--no-psi] [--no-waste] [--waste-profile <name>] [--js-budget <kB>] [--waste-maps <dir>] [--reference <url>]...
           [--observations <dir>] [--original <dir> [--original-build <file>]]
@@ -302,6 +302,9 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           page, on an iPhone in WebKit and an Android phone in Chromium (touch input, phone width), old
           and new; a tap the original answers that the port answers with nothing, or with other content
           or another page, is red. --touch iphone|android keeps one phone; --no-touch leaves it out.
+          A control that ends the session or deletes is pressed for real where writes are sent. --restore-old
+          and --restore-new <shell command> put that side's data back after each such step; without them the
+          stages after it see the page as the step left it (a deleted note's page is "not found").
           Shortcuts the original declares in its page (aria-keyshortcuts, kbd text) are pressed on both
           apps; one the original answers that the port does not is red. --no-shortcuts leaves them out.
           Each element the original opens a menu or popover on with a right click (at most 4) is held with
@@ -1321,6 +1324,7 @@ async function main(argv: string[]): Promise<number> {
 				...bypass,
 				...(values['user-agent'] ? { userAgent: values['user-agent'] } : {}),
 				...(auth ? { auth, authStateDir: join(cwd, STATE_DIR, 'auth') } : {}),
+				...(values['restore-old'] || values['restore-new'] ? { restore: { ...(values['restore-old'] ? { old: values['restore-old'] } : {}), ...(values['restore-new'] ? { new: values['restore-new'] } : {}) } } : {}),
 				...(targets ? { endpoints: targets.endpoints, unchecked: targets.unchecked, redirects: targets.redirects } : {}),
 				...(values.source || values['new-source'] ? { sourceDirs: { ...(values.source ? { old: resolve(values.source) } : {}), ...(values['new-source'] ? { new: resolve(values['new-source']) } : {}) } } : {}),
 				accepted: await readAccepted(join(cwd, STATE_DIR, ACCEPTED_FILE)).catch((error: Error) => fail(error.message)),

@@ -2116,7 +2116,11 @@ export async function destructiveEnv(env: SideEnv): Promise<SideEnv> {
 /** Journeys that end the session or delete, one at a time, each in a fresh session. */
 export async function replayDestructive(browser: Browser, env: SideEnv, route: string, viewport: Viewport, journeys: readonly Journey[]): Promise<Run> {
 	const out: StepResult[][] = [];
-	for (const journey of journeys) out.push(await replay(browser, await destructiveEnv(env), route, viewport, journey));
+	for (const journey of journeys) {
+		out.push(await replay(browser, await destructiveEnv(env), route, viewport, journey));
+		// What it deleted is gone for every visitor: the journeys and stages after it need the page as it was.
+		if (env.sendWrites) await env.restore?.();
+	}
 	return out;
 }
 

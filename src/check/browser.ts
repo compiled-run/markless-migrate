@@ -49,6 +49,8 @@ export interface SideEnv {
 	readonly scope?: Scope;
 	/** Signs the role in afresh from its login steps, for a journey that ends the session. */
 	readonly signIn?: () => Promise<StorageState>;
+	/** Puts the app's data back after a journey that ends the session or deletes (`--restore-old`, `--restore-new`). */
+	readonly restore?: () => Promise<void>;
 	/** What the visitor's prefers-reduced-motion says; `reduce` unless motion is being recorded. */
 	readonly reducedMotion?: 'reduce' | 'no-preference';
 	/** Timeouts a capture of the page held as loops, by hash (`PageCapture.timers`): never run in this side's pages. */
