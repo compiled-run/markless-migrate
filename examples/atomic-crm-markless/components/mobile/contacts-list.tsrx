@@ -55,7 +55,7 @@ export function MobileContactsList({ rows, hasNext, perPage, activeCount, active
 								<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{f.status}</div>
 							</div>
 						</span>
-						<span data-slot="badge" data-variant="secondary" class={badge('secondary', 'text-black text-sm md:text-xs font-normal cursor-pointer')} style={f.tagStyle} hidden={!f.tag}>{f.tag}</span>
+						<span hidden={!f.tag} data-slot="badge" data-variant="secondary" class={badge('secondary', 'text-black text-sm md:text-xs font-normal cursor-pointer')} style={f.tagStyle}>{f.tag}</span>
 						<CircleXIcon cls="opacity-50" />
 					</button>
 				}
@@ -68,18 +68,24 @@ export function MobileContactsList({ rows, hasNext, perPage, activeCount, active
 							<div class="flex-1 min-w-0">
 								<div class="flex justify-between">
 									<div class="font-medium">{row.name}</div>
-									<div class="group relative inline-block mr-2" hidden={!row.status}>
-										<span class="inline-block w-2.5 h-2.5 rounded-full" style={`background-color: ${row.status?.color ?? ''};`}></span>
-										<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{row.status?.label ?? ''}</div>
-									</div>
+									@if (row.status) {
+										<div class="group relative inline-block mr-2">
+											<span class="inline-block w-2.5 h-2.5 rounded-full" style={`background-color: ${row.status?.color ?? ''};`}></span>
+											<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{row.status?.label ?? ''}</div>
+										</div>
+									}
 								</div>
 								<div class="text-sm text-muted-foreground">
 									<div class="flex flex-col gap-1">
 										<span>
 											{row.position}
-											<span hidden={!row.company}>{row.company}</span>
+											@if (row.company) {
+												<span>{row.company}</span>
+											}
 										</span>
-										<span hidden={!row.taskCount}>{row.taskCount}</span>
+										@if (row.taskCount) {
+											<span>{row.taskCount}</span>
+										}
 									</div>
 								</div>
 							</div>

@@ -208,7 +208,9 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 							<div class="mt-4 space-y-4" onNotedelete={(event: Event) => deleteNote((event as CustomEvent<number>).detail)}>
 								@for (const note of page.view.notes; key note.id) {
 									<div class="space-y-4">
-										<div hidden={note.first} data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>
+										@if (!note.first) {
+											<div data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>
+										}
 										<NoteItem note={note} resource="deal_notes" hasCompany={page.view.hasCompany} companyId={page.view.companyId} companyLogo={page.view.companyLogo} companyInitial={page.view.companyInitial} />
 									</div>
 								}

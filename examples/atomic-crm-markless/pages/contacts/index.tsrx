@@ -168,7 +168,7 @@ export default function Contacts({ url }: PageProps) @{
 												<Avatar src={row.avatar} first={row.first} second={row.last} cls="w-10 h-10" fallbackCls="text-sm" />
 												<div class="flex-1 min-w-0">
 													<div class="font-medium">{row.name}</div>
-													<div class="text-sm text-muted-foreground" hidden={!row.hasSubtitle}>
+													<div hidden={!row.hasSubtitle} class="text-sm text-muted-foreground">
 														{row.position}
 														<span hidden={!row.company}>{row.company}</span>
 														{row.tasks}
@@ -184,10 +184,10 @@ export default function Contacts({ url }: PageProps) @{
 														</div>
 													</div>
 												</div>
-												<div class="text-right ml-4" hidden={!row.lastSeen}>
+												<div hidden={!row.lastSeen} class="text-right ml-4">
 													<div class="text-sm text-muted-foreground" title={row.lastSeen ?? ''}>
 														{row.lastActivity}{' '}
-														<div class="group relative inline-block mr-2" hidden={!row.status}>
+														<div hidden={!row.status} class="group relative inline-block mr-2">
 															<span class="inline-block w-2.5 h-2.5 rounded-full" style={`background-color: ${row.status?.color ?? ''};`}></span>
 															<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{row.status?.label ?? ''}</div>
 														</div>
@@ -229,14 +229,18 @@ export default function Contacts({ url }: PageProps) @{
 										</li>
 										@for (const p of page.list.pages; key p.key) {
 											<li data-slot="pagination-item">
-												<a hidden={p.kind !== 'page'} aria-current={p.active ? 'page' : undefined} data-slot="pagination-link" data-active={p.active ? 'true' : 'false'} class={PAGE_LINK(p.active)} href="#" onClick={(event: MouseEvent) => {
-													event.preventDefault();
-													toPage(p.n);
-												}}>{String(p.n)}</a>
-												<span hidden={p.kind !== 'ellipsis'} aria-hidden="true" data-slot="pagination-ellipsis" class="flex size-9 items-center justify-center [&_svg:not([class*='size-'])]:size-4">
-													<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-ellipsis" aria-hidden="true"><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /><circle cx="5" cy="12" r="1" /></svg>
-													<span class="sr-only">More pages</span>
-												</span>
+												@if (p.kind === 'page') {
+													<a aria-current={p.active ? 'page' : undefined} data-slot="pagination-link" data-active={p.active ? 'true' : 'false'} class={PAGE_LINK(p.active)} href="#" onClick={(event: MouseEvent) => {
+														event.preventDefault();
+														toPage(p.n);
+													}}>{String(p.n)}</a>
+												}
+												@if (p.kind === 'ellipsis') {
+													<span aria-hidden="true" data-slot="pagination-ellipsis" class="flex size-9 items-center justify-center [&_svg:not([class*='size-'])]:size-4">
+														<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-ellipsis" aria-hidden="true"><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /><circle cx="5" cy="12" r="1" /></svg>
+														<span class="sr-only">More pages</span>
+													</span>
+												}
 											</li>
 										}
 										<li data-slot="pagination-item">

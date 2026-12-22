@@ -89,8 +89,12 @@ export default function Sales({ url }: PageProps) @{
 										<td data-slot="table-cell" class={table.cell}>{s.email}</td>
 										<td data-slot="table-cell" class={table.cell}>
 											<div class="flex flex-row gap-1">
-												<span hidden={!s.administrator} data-slot="badge" data-variant="outline" class={badge('outline', 'border-blue-300 dark:border-blue-700')}>Admin</span>
-												<span hidden={!s.disabled} data-slot="badge" data-variant="outline" class={badge('outline', 'border-orange-300 dark:border-orange-700')}>Disabled</span>
+												@if (s.administrator) {
+													<span data-slot="badge" data-variant="outline" class={badge('outline', 'border-blue-300 dark:border-blue-700')}>Admin</span>
+												}
+												@if (s.disabled) {
+													<span data-slot="badge" data-variant="outline" class={badge('outline', 'border-orange-300 dark:border-orange-700')}>Disabled</span>
+												}
 											</div>
 										</td>
 									</tr>

@@ -158,6 +158,30 @@ await check('deals: company filter names its choice', /^Company → (?!Company$)
 	await settle(page);
 	return `${before} → ${(await page.locator(`[id="${id}"]`).innerText()).trim()}`;
 });
+await check('contacts: a filter carries its mark while it is on', /^0, 1, 2, 0 marks$/, async () => {
+	await go(page, '/contacts');
+	const filter = (name) => page.getByRole('button', { name, exact: true });
+	const marks = () => page.locator('button:has(svg.lucide-circle-x)').count();
+	const seen = [await marks()];
+	for (const names of [['Hot Hot'], ['vip'], ['Hot Hot', 'vip']]) {
+		for (const name of names) {
+			await filter(name).first().click();
+			await settle(page);
+		}
+		seen.push(await marks());
+	}
+	return `${seen.join(', ')} marks`;
+});
+await check('contacts: the pager follows the page', /^1:1 2:2 3:3$/, async () => {
+	await go(page, '/contacts');
+	const seen = [];
+	for (const n of [1, 2, 3]) {
+		if (n > 1) await page.getByRole('link', { name: String(n), exact: true }).or(page.getByRole('button', { name: String(n), exact: true })).first().click();
+		await settle(page);
+		seen.push(`${n}:${(await page.locator('[aria-current="page"]:visible').filter({ hasText: /^\s*\d+\s*$/ }).first().innerText()).trim()}`);
+	}
+	return seen.join(' ');
+});
 await check('settings: a tag is edited and deleted', /^(.+) had \1, shown 1, then 0$/, async () => {
 	await go(page, '/settings');
 	const row = page.locator('#tags .flex.items-center.gap-2').first();

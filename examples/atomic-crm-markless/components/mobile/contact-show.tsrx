@@ -90,10 +90,12 @@ export function MobileContactShow({ contactId, search, name, first, last, avatar
 									<div class="flex items-center space-x-2 w-full">
 										<div class="inline-flex h-full items-center text-sm text-muted-foreground">
 											{note.who}{' '}
-											<div class="group relative inline-block mr-2 ml-2" hidden={!note.hasStatus}>
-												<span class="inline-block w-2.5 h-2.5 rounded-full" style={note.statusColor}></span>
-												<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{note.statusLabel}</div>
-											</div>
+											@if (note.hasStatus) {
+												<div class="group relative inline-block mr-2 ml-2">
+													<span class="inline-block w-2.5 h-2.5 rounded-full" style={note.statusColor}></span>
+													<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{note.statusLabel}</div>
+												</div>
+											}
 										</div>
 										<div class="flex-1"></div>
 										<span class="text-sm text-muted-foreground">{note.date}</span>

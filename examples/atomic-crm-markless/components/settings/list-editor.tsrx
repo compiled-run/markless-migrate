@@ -28,17 +28,21 @@ export function ListEditor({ name, items, reorder, color }: { name: string; item
 								<input data-slot="form-control" aria-invalid="false" class={input()} name={`${name}.${i}.label`} value={at(items, i, 'label')} />
 							</div>
 							<input type="hidden" name={`${name}.${i}.value`} value={at(items, i, 'value')} />
-							<input class={COLOR} type="color" name={`${name}.${i}.color`} value={at(items, i, 'color')} hidden={!color} />
+							@if (color) {
+								<input class={COLOR} type="color" name={`${name}.${i}.color`} value={at(items, i, 'color')} />
+							}
 						</div>
 						<div class="simple-form-iterator-item-actions flex flex-row h-9 items-center gap-1">
-							<span class={`button-reorder button-reorder-${name}-${i}`} hidden={!reorder}>
-								<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Move up" disabled={i === 0} class={button('ghost', 'icon-sm', 'cursor-pointer')} onClick={(event: MouseEvent) => moveRow(event, -1)}>
-									<CircleArrowUpIcon cls="h-4 w-4" />
-								</button>
-								<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Move down" disabled={i >= count - 1} class={button('ghost', 'icon-sm', 'cursor-pointer')} onClick={(event: MouseEvent) => moveRow(event, 1)}>
-									<CircleArrowDownIcon cls="h-4 w-4" />
-								</button>
-							</span>
+							@if (reorder) {
+								<span class={`button-reorder button-reorder-${name}-${i}`}>
+									<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Move up" disabled={i === 0} class={button('ghost', 'icon-sm', 'cursor-pointer')} onClick={(event: MouseEvent) => moveRow(event, -1)}>
+										<CircleArrowUpIcon cls="h-4 w-4" />
+									</button>
+									<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Move down" disabled={i >= count - 1} class={button('ghost', 'icon-sm', 'cursor-pointer')} onClick={(event: MouseEvent) => moveRow(event, 1)}>
+										<CircleArrowDownIcon cls="h-4 w-4" />
+									</button>
+								</span>
+							}
 							<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Remove" class={button('ghost', 'icon-sm', 'cursor-pointer')} onClick={(event: MouseEvent) => {
 								count = removeRow(event);
 							}}>

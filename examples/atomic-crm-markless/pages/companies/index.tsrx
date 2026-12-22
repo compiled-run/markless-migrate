@@ -112,8 +112,8 @@ export default function Companies({ url }: PageProps) @{
 						<div class="flex flex-col gap-2">
 							<h3 class="flex flex-row items-center gap-2 font-bold text-sm"><UsersIcon cls="h-4 w-4" />Account manager</h3>
 							<div class="flex md:flex-col flex-wrap items-start pl-4">
-								@for (const f of page.list.managers; key f.key) {
-									<button hidden={f.key !== 'me' && !page.me.administrator} type="button" tabindex="0" data-slot="button" class={toggleClass(f.active)} onClick={() => setFilter(f.value)}>
+								@for (const f of page.list.managers.filter((f) => f.key === 'me' || page.me.administrator); key f.key) {
+									<button type="button" tabindex="0" data-slot="button" class={toggleClass(f.active)} onClick={() => setFilter(f.value)}>
 										<span class="min-w-0 truncate">{f.label}</span>
 										<span hidden={!f.active}><CircleXIcon cls="opacity-50" /></span>
 									</button>

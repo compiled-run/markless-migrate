@@ -58,12 +58,16 @@ export function MobileCompanyShow({ view }: { view: Awaited<ReturnType<typeof co
 							<div class="flex-1 min-w-0">
 								<div class="flex justify-between gap-2">
 									<div class="font-medium truncate">{c.name}</div>
-									<div class="group relative inline-block mr-2" hidden={!c.hasStatus}>
-										<span class="inline-block w-2.5 h-2.5 rounded-full" style={c.statusStyle}></span>
-										<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{c.statusLabel}</div>
-									</div>
+									@if (c.hasStatus) {
+										<div class="group relative inline-block mr-2">
+											<span class="inline-block w-2.5 h-2.5 rounded-full" style={c.statusStyle}></span>
+											<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{c.statusLabel}</div>
+										</div>
+									}
 								</div>
-								<div class="text-muted-foreground truncate" hidden={!c.title}>{c.title}</div>
+								@if (c.title) {
+									<div class="text-muted-foreground truncate">{c.title}</div>
+								}
 							</div>
 						</a>
 					}

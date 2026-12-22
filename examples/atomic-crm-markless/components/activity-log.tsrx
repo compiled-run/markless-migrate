@@ -31,9 +31,13 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 												<span>
 													<a href={`/contacts/${line.contactId}/show`}><span>{line.contactFirst}</span> <span>{line.contactLast}</span></a>
 												</span>
-												<span hidden={inCompany}>{' '}{line.date}</span>
+												@if (!inCompany) {
+													<span>{' '}{line.date}</span>
+												}
 											</span>
-											<span hidden={!inCompany} class="text-muted-foreground text-sm">{line.date}</span>
+											@if (inCompany) {
+												<span class="text-muted-foreground text-sm">{line.date}</span>
+											}
 										</div>
 									</div>
 									<div class="md:max-w-150 [&_p]:my-auto">
@@ -59,15 +63,19 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 														<a href={`/deals/${line.dealId}/show`}><span>{line.dealName}</span></a>
 													}
 												</span>
-												<span hidden={inCompany}>
-													{' at '}
+												@if (!inCompany) {
 													<span>
-														<a href={`/companies/${line.companyId}/show`}><span>{line.companyName}</span></a>
+														{' at '}
+														<span>
+															<a href={`/companies/${line.companyId}/show`}><span>{line.companyName}</span></a>
+														</span>
+														{' '}{line.date}
 													</span>
-													{' '}{line.date}
-												</span>
+												}
 											</span>
-											<span hidden={!inCompany} class="text-muted-foreground text-sm">{line.date}</span>
+											@if (inCompany) {
+												<span class="text-muted-foreground text-sm">{line.date}</span>
+											}
 										</div>
 									</div>
 									<div class="md:max-w-150 [&_p]:my-auto">
@@ -89,9 +97,13 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 									<span class="text-muted-foreground text-sm flex-grow">
 										{line.lead}{' '}
 										<a href={`/companies/${line.companyId}/show`}>{line.companyName}</a>
-										<span hidden={inCompany}>{' '}{line.date}</span>
+										@if (!inCompany) {
+											<span>{' '}{line.date}</span>
+										}
 									</span>
-									<span hidden={!inCompany} class="text-muted-foreground text-sm">{line.date}</span>
+									@if (inCompany) {
+										<span class="text-muted-foreground text-sm">{line.date}</span>
+									}
 								</div>
 							</div>
 						}
@@ -102,17 +114,23 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 									<span class="text-muted-foreground text-sm flex-grow">
 										{line.lead}{' '}
 										<a href={`/contacts/${line.contactId}/show`}>{line.contactFirst} {line.contactLast}</a>
-										<span hidden={inCompany}>
-											<span hidden={!line.hasCompany}>
-												{' to '}
-												<span>
-													<a href={`/companies/${line.companyId}/show`}><span>{line.companyName}</span></a>
-												</span>
+										@if (!inCompany) {
+											<span>
+												@if (line.hasCompany) {
+													<span>
+														{' to '}
+														<span>
+															<a href={`/companies/${line.companyId}/show`}><span>{line.companyName}</span></a>
+														</span>
+													</span>
+												}
+												{' '}{line.date}
 											</span>
-											{' '}{line.date}
-										</span>
+										}
 									</span>
-									<span hidden={!inCompany} class="text-muted-foreground text-sm">{line.date}</span>
+									@if (inCompany) {
+										<span class="text-muted-foreground text-sm">{line.date}</span>
+									}
 								</div>
 							</div>
 						}
@@ -128,15 +146,19 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 											<a href={`/deals/${line.dealId}/show`}>{line.dealName}</a>
 										}
 										{' '}
-										<span hidden={inCompany}>
-											{'to '}
+										@if (!inCompany) {
 											<span>
-												<a href={`/companies/${line.companyId}/show`}><span>{line.companyName}</span></a>
+												{'to '}
+												<span>
+													<a href={`/companies/${line.companyId}/show`}><span>{line.companyName}</span></a>
+												</span>
+												{' '}{line.date}
 											</span>
-											{' '}{line.date}
-										</span>
+										}
 									</span>
-									<span hidden={!inCompany} class="text-muted-foreground text-sm">{line.date}</span>
+									@if (inCompany) {
+										<span class="text-muted-foreground text-sm">{line.date}</span>
+									}
 								</div>
 							</div>
 						}

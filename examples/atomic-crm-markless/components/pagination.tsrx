@@ -49,14 +49,18 @@ export function Pagination({ info, options }: { info: PageInfo; options?: number
 				</li>
 				@for (const p of info.pages; key p.key) {
 					<li data-slot="pagination-item">
-						<a hidden={p.kind !== 'page'} aria-current={p.active ? 'page' : undefined} data-slot="pagination-link" data-active={p.active ? 'true' : 'false'} class={button(p.active ? 'outline' : 'ghost', 'icon')} href="#" onClick={(event: MouseEvent) => {
-							event.preventDefault();
-							tell(event, 'pagechange', p.n);
-						}}>{p.kind === 'page' ? String(p.n) : ''}</a>
-						<span hidden={p.kind !== 'ellipsis'} aria-hidden="true" data-slot="pagination-ellipsis" class="flex size-9 items-center justify-center [&_svg:not([class*='size-'])]:size-4">
-							<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-ellipsis" aria-hidden="true"><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /><circle cx="5" cy="12" r="1" /></svg>
-							<span class="sr-only">More pages</span>
-						</span>
+						@if (p.kind === 'page') {
+							<a aria-current={p.active ? 'page' : undefined} data-slot="pagination-link" data-active={p.active ? 'true' : 'false'} class={button(p.active ? 'outline' : 'ghost', 'icon')} href="#" onClick={(event: MouseEvent) => {
+								event.preventDefault();
+								tell(event, 'pagechange', p.n);
+							}}>{p.kind === 'page' ? String(p.n) : ''}</a>
+						}
+						@if (p.kind === 'ellipsis') {
+							<span aria-hidden="true" data-slot="pagination-ellipsis" class="flex size-9 items-center justify-center [&_svg:not([class*='size-'])]:size-4">
+								<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-ellipsis" aria-hidden="true"><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /><circle cx="5" cy="12" r="1" /></svg>
+								<span class="sr-only">More pages</span>
+							</span>
+						}
 					</li>
 				}
 				<li data-slot="pagination-item">

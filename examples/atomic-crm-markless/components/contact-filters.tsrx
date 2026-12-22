@@ -43,7 +43,9 @@ export function ContactFilters({ mobile, q, lastSeen, statuses, tags, withTasks,
 				@for (const f of lastSeen; key f.key) {
 					<button type="button" tabindex="0" data-slot="button" class={toggleClass(f.active)} onClick={() => setFilter(f.value)}>
 						{f.label}
-						<svg hidden={!f.active} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x opacity-50" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></svg>
+						@if (f.active) {
+							<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x opacity-50" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></svg>
+						}
 					</button>
 				}
 			</div>
@@ -60,7 +62,9 @@ export function ContactFilters({ mobile, q, lastSeen, statuses, tags, withTasks,
 								<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{f.label}</div>
 							</div>
 						</span>
-						<svg hidden={!f.active} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x opacity-50" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></svg>
+						@if (f.active) {
+							<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x opacity-50" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></svg>
+						}
 					</button>
 				}
 			</div>
@@ -71,7 +75,9 @@ export function ContactFilters({ mobile, q, lastSeen, statuses, tags, withTasks,
 				@for (const f of tags; key f.key) {
 					<button type="button" tabindex="0" data-slot="button" class={toggleClass(f.active)} onClick={() => setFilter(f.value)}>
 						<span data-slot="badge" data-variant="secondary" class={badge('secondary', 'text-black text-sm md:text-xs font-normal cursor-pointer')} style={f.tagStyle}>{f.label}</span>
-						<svg hidden={!f.active} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x opacity-50" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></svg>
+						@if (f.active) {
+							<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x opacity-50" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></svg>
+						}
 					</button>
 				}
 			</div>
@@ -90,10 +96,12 @@ export function ContactFilters({ mobile, q, lastSeen, statuses, tags, withTasks,
 		<div class="flex flex-col gap-2">
 			<h3 class="flex flex-row items-center gap-2 font-bold text-sm"><UsersIcon />Account manager</h3>
 			<div class="flex md:flex-col flex-wrap items-start pl-4">
-				@for (const f of managers; key f.key) {
-					<button hidden={f.key !== 'me' && !admin} type="button" tabindex="0" data-slot="button" class={toggleClass(f.active, 'max-w-full')} onClick={() => setFilter(f.value)}>
+				@for (const f of managers.filter((f) => f.key === 'me' || admin); key f.key) {
+					<button type="button" tabindex="0" data-slot="button" class={toggleClass(f.active, 'max-w-full')} onClick={() => setFilter(f.value)}>
 						<span class="min-w-0 truncate">{f.label}</span>
-						<svg hidden={!f.active} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x opacity-50" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></svg>
+						@if (f.active) {
+							<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x opacity-50" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></svg>
+						}
 					</button>
 				}
 			</div>

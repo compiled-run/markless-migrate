@@ -64,9 +64,11 @@ export function ContactInputs({ contact, sales, companyName, meId, formId }: { c
 							@for (const g of GENDERS; key g.value) {
 								<div class="flex items-center space-x-2">
 									<span id={`${formId}-gender-${g.value}`} data-checked={gender === g.value ? '' : undefined} data-unchecked={gender === g.value ? undefined : ''} role="radio" tabindex={gender === g.value ? '0' : '-1'} aria-checked={gender === g.value ? 'true' : 'false'} aria-labelledby={`${formId}-gender-${g.value}-label`} data-slot="radio-group-item" class={radio()} onClick={() => (gender = g.value)}>
-										<span data-checked="" data-slot="radio-group-indicator" class="flex size-4 items-center justify-center" hidden={gender !== g.value}>
-											<span class="absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary-foreground"></span>
-										</span>
+										@if (gender === g.value) {
+											<span data-checked="" data-slot="radio-group-indicator" class="flex size-4 items-center justify-center">
+												<span class="absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary-foreground"></span>
+											</span>
+										}
 									</span>
 									<input tabindex="-1" aria-hidden="true" type="radio" name="gender" value={g.value} checked={gender === g.value} style={HIDDEN} />
 									<label data-slot="label" class={RADIO_LABEL} id={`${formId}-gender-${g.value}-label`} onClick={() => (gender = g.value)}>{g.label}</label>
