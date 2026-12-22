@@ -354,6 +354,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 41 | 04:08-04:26 | `/settings/profile/password/create`, no iPhone taps (18 min): **signed in green**, signed out red | - | Signed out: proposed difference 2 only. |
 | 42 | 04:29-04:51 | `/settings/profile`, no iPhone taps (22 min, both roles): red | - | The line the taps lacked is "Sign out of 39 other sessions": the set-up's again. The number was made up for on a sign-in and not on a logout, so it stood at 38 until the next sign-in, at another moment on each side (by hand: 39, then 38 after someone else signs in and out, on both apps). `sessions.*.sql` make up for a logout too now; signing out of the others still ends at "This is your only session". That one press of that button, or of "Delete all your data", sends nothing was looked at first: 12 of 12 ways on each app. Left then: proposed differences 2 and 14. |
 | 43 | 04:51-05:12 | `/settings/profile/password`, no iPhone taps (21 min): **signed in green**, signed out red | - | Signed out: proposed difference 2 only. The two taps of iteration 39 are gone. |
+| 44 | 05:12-05:32 | `/settings/profile/change-email`, no iPhone taps (20 min): **signed in green**, signed out red | - | Signed out: proposed difference 2 only. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
