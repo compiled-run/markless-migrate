@@ -25,7 +25,7 @@ export function Toaster() @{
 		undo(id);
 	};
 
-	<section aria-label="Notifications alt+T" tabindex="-1" aria-live="polite" aria-relevant="additions text" aria-atomic="false" data-react-aria-top-layer="true" data-atomic-toaster="" attach={replayToasts} onAtomictoast={(event: Event) => add((event as CustomEvent<Toast>).detail)}>
+	<section aria-label="Notifications alt+T" tabindex="-1" aria-live="polite" aria-relevant="additions text" aria-atomic="false" data-react-aria-top-layer="true" data-atomic-toaster="" attach={replayToasts} onAtomictoast={(event: Event) => add((event as CustomEvent<Toast>).detail)} onAtomictoastgone={(event: Event) => (toasts = toasts.filter((x) => x.id !== (event as CustomEvent<number>).detail))}>
 		@if (toasts.length) {
 			<ol dir="ltr" tabindex="-1" data-sonner-toaster="true" data-sonner-theme="light" data-y-position="bottom" data-x-position="center" style={STYLE}>
 				@for (const toast of toasts; key toast.id) {

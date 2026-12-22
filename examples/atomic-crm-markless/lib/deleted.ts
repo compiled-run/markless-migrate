@@ -27,6 +27,9 @@ export function deleted(resource: string, ids: readonly number[], options: { mes
 		held.delete(mine);
 		write();
 	};
+	// Off the page now, not when it is drawn again without it.
+	if (/_notes$/.test(resource)) for (const id of ids) document.querySelector<HTMLElement>(`[data-note="${id}"]`)?.parentElement?.setAttribute('hidden', '');
+	if (resource === 'tasks') for (const id of ids) document.getElementById(`checkbox-list-label-${id}`)?.parentElement?.parentElement?.setAttribute('hidden', '');
 	if (!options.list) held.set(mine, `${resource}.${ids.join('.')}`);
 	write();
 	notify(options.message ?? 'ra.notification.deleted', {

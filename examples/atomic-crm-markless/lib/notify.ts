@@ -43,6 +43,14 @@ export function notify(message: string, options: { type?: ToastType; messageArgs
 	return id;
 }
 
+/** Takes a message back that turned out not to be so; what it held is not sent. */
+export function withdraw(id: number): void {
+	live.delete(id);
+	pending.delete(id);
+	guardLeaving();
+	document.querySelector('[data-atomic-toaster]')?.dispatchEvent(new CustomEvent('atomictoastgone', { detail: id }));
+}
+
 /** ra-core's word on a form submitted with an error in it (useNotifyIsFormInvalid). */
 export const notifyInvalid = (): void => {
 	notify('ra.message.invalid_form', { type: 'error' });

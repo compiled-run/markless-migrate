@@ -9,7 +9,7 @@ import { SaveIcon } from '../icons/save.tsrx';
 import { XIcon } from '../icons/x.tsrx';
 import { SelectField } from '../select-field.tsrx';
 import { notifyInvalid } from '../../lib/notify.ts';
-import { configuration } from '../../lib/configuration.ts';
+import { configurationSoon } from '../../lib/configuration.ts';
 import { create, update } from '../../lib/data.ts';
 import { readAhead } from '../../lib/first-contacts.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
@@ -24,7 +24,7 @@ const DATE = 'ra-input ra-input-due_date scheme-light dark:scheme-dark relative 
 function TaskSheetDrawer({ meId, contactId, title, due }: { meId: number; contactId: number; title: string; due: string }) @{
 	/** No contact given: the form asks for one. State, not the prop: the build draws a component by a state only (LOG M1). */
 	let asks = state(!contactId);
-	const cfg = computed(async () => configuration());
+	const cfg = computed(async () => configurationSoon());
 	let error = state(false);
 	let dueError = state(false);
 	let saving = state(false);

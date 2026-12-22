@@ -16,6 +16,7 @@ import { NoteSheet } from './note-sheet.tsrx';
 import { TaskSheet } from './task-sheet.tsrx';
 import { layoutRoot } from '../../lib/layout-root.ts';
 import { placePopup } from '../../lib/behaviors.ts';
+import { configurationAhead } from '../../lib/configuration.ts';
 import { button, menu } from '../../lib/ui.ts';
 import { pullToRefresh } from '../../lib/pull-to-refresh.ts';
 
@@ -54,7 +55,9 @@ export function MobileLayout({ path, meId, sales, contactId, contactName, childr
 				</a>
 				<button type="button" tabindex="0" data-slot="dropdown-menu-trigger" aria-label="Create" aria-haspopup="menu" aria-expanded={createOpen ? 'true' : 'false'} id="mobile-create" class={button('default', 'icon', 'h-16 w-16 rounded-full -mt-3')} onClick={() => {
 					createOpen = !createOpen;
-					if (createOpen) placePopup('mobile-create', 'mobile-create-pos', 'top', 'center');
+					if (!createOpen) return;
+					placePopup('mobile-create', 'mobile-create-pos', 'top', 'center');
+					configurationAhead();
 				}}>
 					<PlusIcon cls="size-10" />
 				</button>
@@ -71,7 +74,7 @@ export function MobileLayout({ path, meId, sales, contactId, contactName, childr
 		<Toaster />
 		@if (createOpen) {
 			<div data-base-ui-portal="">
-				<div role="presentation" data-base-ui-inert="" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (createOpen = false)}></div>
+				<div role="presentation" data-base-ui-inert="" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (createOpen = false)}></div>
 				<div data-open="" data-side="top" data-align="center" role="presentation" class="isolate z-50 outline-none" id="mobile-create-pos">
 					<span data-type="inside" aria-hidden="true" tabindex="0" style={GUARD}></span>
 					<div data-side="top" data-align="center" data-open="" tabindex="-1" role="menu" aria-labelledby="mobile-create" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (createOpen = false)}>

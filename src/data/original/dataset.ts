@@ -85,7 +85,7 @@ export interface Conditions {
 	readonly viewports: readonly Viewport[];
 	readonly freeze: FreezeOptions | false;
 	/** The --block and --allow changes to the shipped tracker list. */
-	readonly block: { readonly add: readonly string[]; readonly allow: readonly string[] };
+	readonly block: { readonly add: readonly string[]; readonly allow: readonly string[]; readonly pictures?: true };
 	readonly sendWrites: boolean;
 	readonly serverClock: boolean;
 	readonly journeys: { readonly budgetMs?: number; readonly maxJourneys?: number; readonly maxDepth?: number };

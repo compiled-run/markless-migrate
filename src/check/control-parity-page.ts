@@ -155,7 +155,10 @@ export function installParity(): void {
 				const frame = el.closest('[data-slot=preview], figure, section, [role=dialog], main') ?? document.body;
 				if (!frames.has(frame)) frames.set(frame, frames.size);
 				const f = frame.getBoundingClientRect();
-				const pr = el.parentElement?.getBoundingClientRect() ?? r;
+				// A wrapper with display: contents has no box: the control sits in the one around it.
+				let parent = el.parentElement;
+				while (parent && getComputedStyle(parent).display === 'contents') parent = parent.parentElement;
+				const pr = parent?.getBoundingClientRect() ?? r;
 				const href = el instanceof HTMLAnchorElement ? el.getAttribute('href') : null;
 				let leaves = false;
 				if (href !== null) {
@@ -183,7 +186,7 @@ export function installParity(): void {
 					options: el instanceof HTMLSelectElement ? [...el.options].map((o) => o.value) : undefined,
 					box: { x: Math.round(r.x - f.x), y: Math.round(r.y - f.y), w: Math.round(r.width), h: Math.round(r.height) },
 					pageY: Math.round(r.y + scrollY),
-					parent: !el.parentElement || el.parentElement.matches('main, body') ? undefined : { w: Math.round(pr.width), h: Math.round(pr.height) },
+					parent: !parent || parent.matches('main, body') ? undefined : { w: Math.round(pr.width), h: Math.round(pr.height) },
 					// The page's own height is the screenshots' business, not a control's container.
 					frame: frame.matches('main') || frame === document.body ? undefined : { w: Math.round(f.width), h: Math.round(f.height) },
 					frameId: frames.get(frame)!,

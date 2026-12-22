@@ -5,7 +5,7 @@ import { chromium, webkit, type Browser } from 'playwright';
 import { Relauncher } from '../../convert/relaunch.ts';
 import { defaultEnv, LAUNCH } from '../../check/browser.ts';
 import { layoutOwners, type SurveyRow } from '../../check/layout-survey.ts';
-import { blocker } from '../../check/trackers.ts';
+import { blocker, picturesOf } from '../../check/trackers.ts';
 import { isSwitched } from '../../switch/state.ts';
 import { bucketOf, BUCKETS, conditionsId, groupOf, INPUTS, keys, ownersDigest, producedWith, SITE_TABLES, TABLES, type Conditions, type Table } from './dataset.ts';
 import { drift, readLock } from './lock.ts';
@@ -125,7 +125,8 @@ export async function produceOriginal(options: ProduceOptions): Promise<Part> {
 	if (problem) throw new Error(problem);
 	const log = options.log ?? (() => {});
 	const c = options.conditions;
-	const env = defaultEnv(options.oldOrigin, { freeze: c.freeze, block: blocker(c.block), sendWrites: c.sendWrites, ...(c.serverClock ? { serverClock: true } : {}), ...(c.routing ? { routing: c.routing } : {}) });
+	const pictures = picturesOf(c.block);
+	const env = defaultEnv(options.oldOrigin, { freeze: c.freeze, block: blocker(c.block), ...(pictures ? { pictures } : {}), sendWrites: c.sendWrites, ...(c.serverClock ? { serverClock: true } : {}), ...(c.routing ? { routing: c.routing } : {}) });
 	const owners = layoutOwners(options.survey);
 	const ownersAt = ownersDigest(owners);
 	const versions = options.versions ?? lock.producers;

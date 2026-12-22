@@ -9,10 +9,10 @@ import { SaveIcon } from '../../../components/icons/save.tsrx';
 import { Layout } from '../../../components/layout.tsrx';
 import { companyErrors, companyFromForm } from '../../../lib/company-form.ts';
 import { companyPage } from '../../../lib/company-show.ts';
-import { getOne, identity, update } from '../../../lib/data.ts';
-import { undoEdit } from '../../../lib/undo-edit.ts';
+import { getOne, identity } from '../../../lib/data.ts';
+import { saveEdit } from '../../../lib/undo-edit.ts';
 import { pictureFromForm } from '../../../lib/picture.ts';
-import { notify, notifyInvalid } from '../../../lib/notify.ts';
+import { notifyInvalid } from '../../../lib/notify.ts';
 import { activeSales } from '../../../lib/sales.ts';
 import { configuration } from '../../../lib/configuration.ts';
 import { button, card, cardContent } from '../../../lib/ui.ts';
@@ -38,9 +38,7 @@ export default function CompanyEdit({ url, params }: PageProps<{ id: string }>) 
 		}
 		const logo = await pictureFromForm(form, 'logo');
 		const data = { ...companyFromForm(form), ...(logo === undefined ? {} : { logo }) };
-		const before = await getOne('companies', page.view.id);
-		await update('companies', page.view.id, data);
-		notify('ra.notification.updated', { messageArgs: { smart_count: 1 }, undoable: true, undo: undoEdit('companies', before, data) });
+		await saveEdit('companies', page.company, data);
 		await navigate(`/companies/${page.view.id}/show`);
 	};
 

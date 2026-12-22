@@ -431,6 +431,192 @@ differs there: a record opened from a scrolled list starts at its top in the por
 router leaves the window where it was); and the original forgets a list's place when the page visited next is empty
 while it loads (the dashboard), the port keeps it.
 
+### How it feels beside the original (2026-12-22, owner's finding)
+
+The owner used both versions side by side and found the original faster. `tools/feel.mjs` does what a person does on both
+sides, with 100 ms added to every request of both, and times the first frame that answers a press and the last; saves are
+answered by the tool, as either server would, so neither database is written. The whole table, before and after, is at the end of this section.
+
+What was slow, and why:
+
+| What | Cause | Now |
+| --- | --- | --- |
+| Closing a deal's dialog (outside, X, Escape, Cancel, Save) | the dialog is a page of its own, and went when the next page came | it leaves at once with the original's fade, the address follows (`lib/deal-dialogs.ts`, `takeAway` in `lib/popups.ts`) |
+| Opening a deal | the same, the other way | it opens with what the board knows of it, and the server's page is fitted into it |
+| Tabs, filters, page numbers, "Only deals I manage", Add filter | they changed with the next page | they answer the press (`lib/at-once.ts`), and what they lead to is asked for as the pointer comes to them |
+| Avatars flashed on page changes | the server drew the initials and the browser put the picture in their place, so every page change put the initials back and made a new picture | both are in the page and the document's own script shows the right one (`lib/avatars.ts`): `tools/kept-pictures.mjs` looks at every frame of nine page changes, with 100 and with 800 ms added: no picture is blank, replaced or back to its initials |
+| A dropped deal | it stood lifted until everything was saved and drawn again, and no other could be lifted if that never reported back (found by the Cloudflare worker) | it is put down at once with its columns' sums, moves queue, and the board is drawn again once, when no card is held: `tools/board-moves.mjs` makes three moves in a row, waiting, fast (four times over) and by keyboard, with 0, 40 and 300 ms added. Its first version passed by luck: about one run in two, the board as it was before the last move landed on it, because the move was handed over by an event whose handler runs a moment later, and because a redraw under way was not let go once the board had been drawn again before (`dropRedraw` in `lib/refresh.ts`) |
+| Ticking a task, adding a note, deleting a note, saving a form | each waited for one or two requests more than it had to | the box turns with the answer to its save, a note shows before the contact's own change is written, a deleted note goes at once, a form does not read its record again before saving it |
+
+**Company logos were cropped** to fill the circle, where the original shows them whole (`object-contain`, the company's name
+as their text). Every check had passed: all the demo data's pictures are on hosts that are not asked, so both sides only ever
+showed the initials, and no check ever saw a logo. `tools/pictures.mjs` now answers those addresses with drawn pictures, wide,
+tall or square, on both sides. The check itself can do the same since branch `check/stand-in-pictures` (`--stand-in-pictures`, with a test
+that shows a cropped logo passing without it and failing with it).
+
+**The whole table.** Milliseconds from the press to the first frame that answers it / to the last one that changes, 100 ms added
+to every request of both. "fades": it goes or comes over several frames; "at once": in one. The original and "now" (`df6dd0b9`): the middle of
+three runs; "before" (the last build before `835d8a68`): one run. "none / over 5 s" on both sides: the tool's step does not do what it says
+there, so it says nothing about either.
+
+| What | Original | Port, before | Port, now |
+| --- | --- | --- | --- |
+| /deals New Deal opens | 38 / 114 fades | 21 / 97 fades | 18 / 90 fades |
+| /deals New Deal: outside | 32 / 134 fades | 115 / 115 at once | 8 / 113 fades |
+| /deals New Deal opens again | 34 / 131 fades | 17 / 100 fades | 15 / 95 fades |
+| /deals New Deal: X | 41 / 151 fades | 113 / 113 at once | 11 / 119 fades |
+| /deals New Deal: Escape | 30 / 138 fades | 112 / 112 at once | 11 / 114 fades |
+| /deals a deal opens | 32 / 116 fades | 17 / 110 fades | 15 / 93 fades |
+| /deals a deal: outside | 25 / 134 fades | 121 / 121 at once | 6 / 103 fades |
+| /deals the same deal opens again | 42 / 123 fades | 15 / 100 fades | 13 / 91 fades |
+| /deals a deal: X | 35 / 135 fades | 115 / 115 at once | 13 / 120 fades |
+| /deals another deal opens | 35 / 117 fades | 14 / 103 fades | 13 / 89 fades |
+| /deals a deal: Escape | 28 / 136 fades | 120 / 120 at once | 14 / 119 fades |
+| /deals a deal: Edit | 43 / 187 | 37 / 55 | 27 / 45 |
+| /deals deal edit: outside | 34 / 137 fades | 122 / 122 at once | 11 / 117 fades |
+| /deals deal edit: Escape | 29 / 144 fades | 112 / 112 at once | 10 / 120 fades |
+| /deals Add filter opens | 27 / 89 fades | 13 / 95 fades | 11 / 92 fades |
+| /deals Add filter: Escape | 13 / 121 fades | 13 / 113 fades | 11 / 115 fades |
+| /deals Add filter: Company | 33 / 33 | 14 / 14 | 15 / 15 |
+| /deals Account manager opens | 10 / 90 fades | 10 / 92 fades | 16 / 96 fades |
+| /deals Account manager: outside | 16 / 118 fades | 3 / 104 fades | 4 / 117 fades |
+| /deals Account manager: a choice, the field | 10 / 10 | 11 / 127 | 5 / 114 |
+| /deals Clear value, the board | 522 / 522 | 114 / 114 | 113 / 113 |
+| /deals a deal let go over another column, the board | 346 / 346 | none / over 5 s | 343 / 707 |
+| /deals New Deal: Save, empty | 11 / 11 | 15 / 15 | 9 / 9 |
+| /deals a deal: a note added | none / over 5 s | none / over 5 s | none / over 5 s |
+| /deals a deal: Archive | 177 / 284 fades | 124 / 216 fades | 119 / 233 fades |
+| / tab Contacts | 30 / 280 | 31 / 131 | 10 / 126 |
+| / tab Companies | 28 / 677 | 31 / 131 | 14 / 150 |
+| / tab Deals | 29 / 412 | 111 / 225 | 9 / 125 |
+| / tab Contacts again | 46 / 146 | 24 / 24 | 9 / 26 |
+| / tab Dashboard | 257 / 361 | 29 / 51 | 10 / 40 |
+| / Search opens | 12 / 101 fades | 10 / 98 fades | 11 / 102 fades |
+| / Search: outside | 4 / 119 fades | 6 / 100 fades | 6 / 113 fades |
+| / Search: Escape | 9 / 127 fades | 6 / 140 fades | 18 / 134 fades |
+| / Toggle theme opens | 26 / 92 fades | 10 / 96 fades | 10 / 93 fades |
+| / Toggle theme: outside | 5 / 123 fades | 9 / 109 fades | 3 / 120 fades |
+| / Dark chosen | 11 / 111 fades | 12 / 130 fades | 10 / 111 fades |
+| / user menu opens | 25 / 92 fades | 11 / 91 fades | 10 / 93 fades |
+| / user menu: Escape | 14 / 132 fades | 13 / 113 fades | 14 / 117 fades |
+| / Create task opens | 9 / 98 fades | 11 / 101 fades | 11 / 97 fades |
+| / Create task: type opens | 26 / 26 at once | 11 / 11 at once | 9 / 9 at once |
+| / Create task: a type chosen | 9 / 29 at once | 10 / 10 at once | 8 / 8 at once |
+| / Create task: contact opens | 13 / 96 fades | 15 / 94 fades | 10 / 96 fades |
+| / Create task: contact Escape | 10 / 114 fades | 16 / 142 fades | 11 / 126 fades |
+| / Create task: outside | 14 / 118 fades | 8 / 132 fades | 4 / 129 fades |
+| / Create task: X | 12 / 121 fades | 13 / 123 fades | 14 / 133 fades |
+| / Create task: Escape | 7 / 122 fades | 9 / 108 fades | 5 / 111 fades |
+| / task actions opens | 28 / 93 fades | 15 / 95 fades | 11 / 93 fades |
+| / task actions: Edit | 9 / 93 fades | 11 / 92 fades | 11 / 100 fades |
+| / Edit task: outside | 5 / 5 at once | 6 / 121 fades | 5 / 121 fades |
+| / a task ticked, its box | 127 / 127 | none / over 5 s | 112 / 252 |
+| /contacts Sort menu opens | 24 / 92 fades | 18 / 93 fades | 16 / 91 fades |
+| /contacts Sort menu: outside | 4 / 104 fades | 11 / 107 fades | 11 / 108 fades |
+| /contacts Sort by first name, the list | 10 / 265 | 16 / 248 | 11 / 246 |
+| /contacts filter Warm, its button | 32 / 32 | 10 / 10 | 9 / 9 |
+| /contacts filter Warm off, the list | 29 / 29 | 14 / 113 | 11 / 115 |
+| /contacts page 3 | 25 / 277 | 8 / 224 | 14 / 232 |
+| /contacts rows per page opens | 25 / 110 fades | 10 / 94 fades | 10 / 97 fades |
+| /contacts 50 rows, the list | 10 / 289 | 12 / 227 | 12 / 229 |
+| /contacts a row ticked | 12 / 12 | 17 / 17 | 17 / 17 |
+| /contacts typing in Search, the list | 67 / 817 | 65 / 712 | 64 / 710 |
+| /contacts/17/show Add tag opens | 25 / 92 fades | 13 / 96 fades | 11 / 94 fades |
+| /contacts/17/show Add tag: Escape | 13 / 115 fades | 11 / 112 fades | 12 / 112 fades |
+| /contacts/17/show Add task opens | 10 / 107 fades | 10 / 107 fades | 10 / 107 fades |
+| /contacts/17/show Add task: outside | 4 / 133 fades | 4 / 118 fades | 4 / 103 fades |
+| /contacts/17/show Merge opens | failed / locator.scrollIntoViewIfNeeded: Timeout 6000ms exceeded. | failed / locator.scrollIntoViewIfNeeded: Timeout 6000ms exceeded. | failed / locator.scrollIntoViewIfNeeded: Timeout 6000ms exceeded. |
+| /contacts/17/show Merge: outside | 6 / 6 at once | 4 / 4 at once | 4 / 4 at once |
+| /contacts/17/show Merge: Cancel | failed / locator.scrollIntoViewIfNeeded: Timeout 6000ms exceeded. | failed / locator.scrollIntoViewIfNeeded: Timeout 6000ms exceeded. | failed / locator.scrollIntoViewIfNeeded: Timeout 6000ms exceeded. |
+| /contacts/17/show status opens | 30 / 30 at once | 10 / 10 at once | 10 / 10 at once |
+| /contacts/17/show status: Escape | 8 / 30 at once | 13 / 13 at once | 13 / 13 at once |
+| /contacts/17/show status: Hot chosen, the field | 11 / 11 | 15 / 15 | 11 / 11 |
+| /contacts/17/show a tag added | 8 / 128 | 10 / 10 | 10 / 10 |
+| /contacts/17/show a note added | 242 / 242 | none / over 5 s | none / over 5 s |
+| /contacts/17/show Add task: Save, the dialog | 116 / 227 fades | 119 / 228 fades | 113 / 237 fades |
+| /contacts/17/show Edit contact | 39 / 261 | 28 / 28 | 27 / 27 |
+| /contacts/17/show Cancel edit | none / over 5 s | none / over 5 s | none / over 5 s |
+| /contacts/17/show a note: Edit | 8 / 8 | not measured | 9 / 9 |
+| /contacts/17/show a note: Save, the note | 129 / 129 | not measured | 111 / 111 |
+| /contacts/17/show a note: Delete | 26 / 26 | not measured | 7 / 125 |
+| /contacts/17/show contact form: Save | none / over 5 s | not measured | none / over 5 s |
+| /companies/52/show company form: Save | 39 / 159 | not measured | 234 / 234 |
+| /  a task: Postpone to tomorrow | 12 / 243 | not measured | 11 / 247 |
+| /  a task: Delete | 11 / 30 | not measured | 10 / 144 |
+| /sales a user opens | 29 / 29 | not measured | 126 / 126 |
+| /settings  settings: Save | 139 / 264 | not measured | 126 / 359 |
+| /companies a company opens | 27 / 260 | 23 / 143 | 26 / 126 |
+| /companies tab contacts | 11 / 227 | 11 / 59 | 10 / 62 |
+| /companies tab Activity | 14 / 29 | 14 / 61 | 10 / 59 |
+| /companies Back to the list | 35 / 148 | 32 / 32 | 28 / 28 |
+| /companies filter 1 employee | 27 / 361 | 15 / 231 | 8 / 232 |
+| /settings Edit tag opens | 10 / 120 fades | 10 / 109 fades | 10 / 105 fades |
+| /settings Edit tag: outside | 5 / 5 at once | 4 / 118 fades | 5 / 115 fades |
+| /settings Add tag opens | none / over 5 s | none / over 5 s | none / over 5 s |
+| /settings logo Change opens | 11 / 96 fades | 10 / 99 fades | 13 / 96 fades |
+| /settings logo: X | 11 / 112 fades | 9 / 124 fades | 13 / 143 fades |
+| /settings currency opens | 16 / 94 fades | 11 / 95 fades | 11 / 95 fades |
+| /settings currency: Escape | 9 / 132 fades | 14 / 132 fades | 14 / 130 fades |
+
+Saving a company or a contact: the message comes with the press (11 to 15 ms, the original 27 to 67; before: 234), the write follows, and a
+write that fails takes the message back and leaves the form as it was typed (`tools/save-edits.mjs`; `saveEdit` in `lib/undo-edit.ts`).
+
+**Phones** (`feel.mjs --phone`, by finger, the same delay). "Before" is one run on the build of `a833a78e` and stands only where it was worse:
+
+| What | Original | Port, before | Port, now |
+| --- | --- | --- | --- |
+| / bar: Contacts | 33 / 267 | 233 / 333 | 15 / 331 |
+| / bar: Tasks | 32 / 568 | 118 / 118 | 19 / 115 |
+| / bar: Home | 43 / 155 |  | 16 / 31 |
+| / Create opens | 33 / 100 fades |  | 14 / 99 fades |
+| / Create: outside | 16 / 119 fades | did not close | 18 / 117 fades |
+| / Create: Contact, its drawer | 38 / 66 at once |  | 53 / 500 fades |
+| / new contact: Close | 16 / 419 fades |  | 17 / 422 fades |
+| / Create: Note, its drawer | 14 / 484 fades |  | 23 / 469 fades |
+| / new note: Close | 15 / 416 fades | 17 / 17 at once | 17 / 432 fades |
+| / Create: Task, its drawer | 16 / 484 fades | 133 / 581 fades | 18 / 467 fades |
+| / new task: Close | 17 / 431 fades | 18 / 18 at once | 16 / 433 fades |
+| / Search opens | 15 / 484 fades |  | 15 / 466 fades |
+| / Search: Close | 10 / 415 fades | 12 / 12 at once | 12 / 428 fades |
+| /contacts Add filter opens | 16 / 283 fades |  | 15 / 266 fades |
+| /contacts Add filter: X | 15 / 221 fades |  | 18 / 233 fades |
+| /contacts a contact opens | 41 / 170 |  | 120 / 218 |
+| /contacts/17/show tab Tasks | 33 / 149 |  | 15 / 15 |
+| /contacts/17/show tab Details | 32 / 52 |  | 16 / 16 |
+| /contacts/17/show tab Notes | 32 / 52 |  | 19 / 19 |
+| /contacts/17/show Edit, its drawer | 30 / 501 fades | 280 / 737 fades | 44 / 486 fades |
+| /contacts/17/show Edit: Close | 14 / 434 fades | 21 / 21 at once | 12 / 433 fades |
+| /tasks a task ticked, its box | 134 / 134 |  | 118 / 237 |
+| /tasks a task: Edit, its drawer | 21 / 481 fades |  | 18 / 466 fades |
+| /tasks a task: Close | 17 / 432 fades |  | 19 / 433 fades |
+| /settings bar: Contacts from settings | 39 / 156 | 112 / 218 | 16 / 231 |
+
+What was wrong on phones: a drawer's closing time is counted from a variable Base UI sets (`--drawer-swipe-strength`) and the port did
+not, so every drawer vanished instead of sliding out; a tap on the page's header did not close the Create menu; a contact's Edit asked for
+three things the page already had; a tab of the bar did not show that it was pressed.
+
+Still later than the original: a contact opened by finger from the list (120 ms against 41; the original has the record already, the port asks the
+server, and a finger does not rest on a link first), a user opened in `/sales` (61 against 31), and a note's own line, by about 60 ms.
+
+### Page changes got slower for a while (2026-12-22, found by the Cloudflare worker)
+
+After `835d8a68` and `df6dd0b9` its `speed.mjs` measured 169 to 282 ms for a page change after a pause, where it had been 88. Every page of
+the board asked for all of the board's data again as it woke: seven requests more on each, which compete with the pages fetched ahead
+where one process answers everything. One prop did it: `behind={path !== '/deals'}`, now `path={path}` with the comparison inside (M42).
+Counted with `tools/asks.mjs` on two builds that differ in nothing else: **126 requests with it, in 7 of 19 steps for data the page came
+with; 77 without it, in none.** A header tab is also fetched ahead only after the pointer has rested on it, and only where the list's
+remembered address is not the link's own.
+
+`tools/speed-here.sh` (the worker's script, no outside host asked, three runs), the page changes only:
+
+| Build | after a pause | at once | requests |
+| --- | --- | --- | --- |
+| `835d8a68`, on this machine | 43 to 47 ms | 49 to 55 ms | 57 to 58 |
+| this one, on this machine | 43 to 49 ms | 49 to 55 ms | 35 to 37 |
+
+On this machine the time was never slower, also in the local Workers mode, so **the worker's own measurement has to say whether its 88 ms are back**; what is
+shown here is that the seven requests are gone. From now on both tools run before every commit.
+
 ### Left out on purpose
 
 Out of scope (Scope section, owner 2026-12-20). A control that does nothing is worse than a red check, so these are not
@@ -548,6 +734,8 @@ have no rate limit (GoTrue's has).
 | 27 | 2026-12-22 07:33, SQLite, as iteration 25 with the fourth fix too (M29 and M36) | specs 15 passed, 3 skipped by the specs; scenarios 9 of 9; features 15, forms 47, board filters 14, deletions 11, popups 45 | not run | As on the released version. |
 | 28 | 2026-12-22 08:24, both databases, after the changes from the first page of iteration 26 ("Found by the check of `/deals`") | specs 15 passed, 3 skipped by the specs, both databases; scenarios 9 of 9; features 15, forms 47, board filters 14, deletions 11, exports 7, popups 45; new: 74 steps of dragging a card equal to the original's | as iteration 26, its pages from `/companies/52/show` on are checked with this build | |
 | 29 | 2026-12-22 09:47, both databases, menus, lists and popovers at the end of `body` | specs 15 passed, 3 skipped by the specs, both databases; scenarios 9 of 9; features 15, forms 47, board filters 14, dragging 74, deletions 11, exports 7, popups 47 | iteration 26 goes on, each page with the build of its start: `/companies/52/show` 129 failures, `/tasks` 90, both without this | About 60 of the 129 and 70 of the 90 are what this iteration and the search dialog's place change |
+| 30 | 2026-12-22 13:48, both databases, a card's moves saved without an event, seven requests less on every page of the board (M42) | specs 15 passed, 3 skipped by the specs, both databases; scenarios 9 of 9; features 15, popups 47, board filters 14, dragging 74, deletions 11, exports 7, 18 series of three moves; `asks.mjs` 77 requests, none twice; page changes 47 to 48 ms after a pause, 48 to 53 ms at once | no page check | |
+| 31 | 2026-12-22 14:58, both databases, saves that answer at once, phone drawers and bar | as iteration 30, and rows 6, choices 17, forms 47, moves 108, saved forms 16; `round.sh` now says each tool's count: before, one that crashed or ended with an error in the page said nothing, and `choices` had ended with M43 in every round. `asks.mjs` 77 requests, none twice; page changes 42 to 49 ms after a pause, 49 to 65 ms at once with another project keeping the machine busy | no page check | |
 
 ## Accepted differences
 
@@ -637,6 +825,12 @@ Markless 0.25.0. Each one names the build or runtime message and what the port d
 | M35 | `MARKLESS_CAPTURE_UNSUPPORTED_VALUE: Cannot capture "open" ...` at the parent's line: a child's own state is looked up in the parent, which has a function of that name | the board (`open`) and its manager filter | the parent's function renamed. Repro `~/.mm-pg/atomic-crm/markless-repro-name-clash/`, in `~/fleet/notes/port-markless-fix-branches.md` |
 | M36 | `Unknown async symbol c1:symbol:2` when pressed: a handler on a button inside an `@if` of a component the browser draws | "Clear value" in the select of the task dialog | heard on the element around it; the kin of M29. Repro `~/.mm-pg/atomic-crm/markless-repro-nested-arm/`, in the same notes. **Fix written** for M29 and M36 together (`fix/nested-arm-symbols`), not committed, as M30 |
 | M37 | No message. An attribute whose value is `undefined` for "not there" (`data-disabled={!dirty ? '' : undefined}`), on an element an `@if` draws in the browser, keeps its value the first time it should go: Save on the profile stayed `data-disabled`, and so unusable, after the first keystroke (seen by `tools/forms.mjs` before it was committed) | six buttons that start disabled in a dialog or an opened form | they have `disabled` only, without `data-disabled` (the same look and behaviour). Repro `~/.mm-pg/atomic-crm/markless-repro-arm-attribute/`. **Fix written** (`~/fleet/notes/patches/markless-first-change-to-undefined.patch`), not committed: that repo's hook needs a login at this Mac's screen |
+| M38 | No message. In a row's `@if` on the component's prop, a handler ran only in the first row: "Move up" and "Move down" in the settings' lists did nothing from the second row on. No minimal repro yet | the settings' lists (`tools/row-moves.mjs`) | one handler on the list itself |
+| M39 | No message. A handler that returns `navigate()`'s promise (also by an arrow's implicit return; awaited in an `async` one it is fine) shows none of its state changes until the next page is there | closing every dialog that has an address: 113 to 184 ms late, and no fade | let go of the promise (`void navigate(...)`); the deal dialogs take their own element away. Repro `~/.mm-pg/atomic-crm/markless-repro-close-then-navigate/`, in `~/fleet/notes/port-markless-fix-branches.md` |
+| M40 | At run time `Composed arm-scoped branch ... expected its own comment anchor pair inside this arm`, and the content never comes | a dialog drawn in the browser whose `@try` holds a list of components with `@if`s of their own: a deal with its notes | it opens with what the board knows, and the server's page brings the rest. No minimal repro yet |
+| M41 | No message. What a layout's component changed in the browser (its own `state`) is put back to the server's markup by every page change | the header's avatar flashed on each | both forms in the page, shown by the document's own script (`lib/avatars.ts`). Same repro as M39 |
+| M42 | No message. A prop written as an expression that never changes (`behind={path !== '/deals'}`), read by a `computed` that loads data: the browser runs the load again as the page wakes, though the server sent its result | every page of the board, seven requests each | the plain value as the prop, the comparison inside the component. Shown in the port with nothing else changed (`tools/asks.mjs`: 126 requests against 77); **no minimal repro yet**: 16 small pages with a layout's children, a loading parent, an `attach` and a state of its own do not show it |
+| M43 | `MARKLESS_PRERENDER_BRANCH_MISSING: branch-site:4`, uncaught, though what the visitor sees is right | saving a new tag for the ticked contacts: one handler closed the dialog's `@if` and put back the state a nested `@if` in it tests | the dialog is made as new when it opens, not when it closes. **No minimal repro yet**: the same two lines in a small page do not show it (`~/.mm-pg/atomic-crm/markless-repro-close-and-reset/`) |
 | M21 | No message. In the browser the attribute bindings (`hidden`, `aria-expanded`, `placeholder`) of every component passed as `children` to `Layout` stop updating (handlers and behaviours still run): the deal dialog's company popup never opened, so `createContactFromDeal` failed | `Layout`'s header holds `GlobalSearch`, whose `@if (icon)` arms (condition: a prop) hold `<SearchIcon>`, whose `class` is `cls ? '...' + cls : '...'` | A Markless defect, not worked around: minimal repro in `~/.mm-pg/atomic-crm/markless-repro-children-bindings/` (a layout whose header holds such an `@if`; `<Toggle>` passed as children never shows its panel); fixed on branch `fix/arm-child-class-children-bindings` (891570a4e, pushed, no PR) in compiled-run/markless: in `packages/web/src/resume-branches.ts` a branch decided at render (here by an absent prop) kept its arm-component list without an owner, so its gate matched the layout children's paths (`c0:…`) and blocked their attribute writes; test `packages/vitest-browser/browser/arm-child-class-children.test.ts`. Desktop `createContactFromDeal`, `globalSearch` and `onboarding` are red until then (all three pass with that `@if` taken out; 2026-12-21). Since the header's title moved into its own component (`components/brand.tsrx`, for the configuration), `globalSearch` passes: which children lose their updates depends on the components' numbering, so that is chance, not a fix; `createContactFromDeal` and `onboarding` stay red. It also keeps other popups in pages' content shut on the released build: the deals board's "Add filter" menu does not open (with the fix applied for one run it opens, and the Company and Categories filters narrow the board and keep `displayedFilters` in the address, 2026-12-21). |
 
 ## Open question (2026-12-21)
@@ -691,6 +885,8 @@ opened.
 | 7 | A click on the old page that read data showed "Failed to fetch", and the port was compared with that. After a page's first load the check answers another origin's data only when the load made the same request or the source's API client names the host; Atomic CRM takes its API's address from an environment variable, so none was named. Every comparison after such a click, in all runs up to iteration 12, is worthless. Now a host of this machine counts as the app's own | `check/loopback-data-host`, `9ad1c7cd` (pushed; on the port's branch as a commit of its own) | `test/journey-page-data.test.ts` "an API on this machine" (fails without it); 126 tests of the files that touch it pass |
 | 8 | With both apps on this machine the check sends writes, but a journey aborts requests to other origins: Atomic CRM's writes to its API (another port) never arrived, the port's did, and every later look at the port showed what the check had saved. The branch adds `--hold-writes`, which holds them back on both sides; sending the old page's writes too, as the documentation says, is not done. | `check/hold-writes`, `b1603f74` (pushed) | `test/journey-page-data.test.ts` "--hold-writes" |
 | 9 | The arrow's box in a select's trigger, which has no role and no name, was named by its place among all of the page's `span`s: "span #251 data-popup-open" on the original, "span #254" on a port with three more wrappers elsewhere, counted as a change missing (21 of the 360 failures of `/companies`). | `check/unnamed-part-state`, `53cbd042` | `test/reaction-unnamed-part.test.ts` |
+| 10 | The box a control stands in was measured on a wrapper with `display: contents`, which has none, so the control was "not aligned" with nothing. | `check/contents-parent-box`, `79f7afcc` | `test/parity-contents-parent.test.ts` |
+| 11 | A picture on a host `--block` names is missing on both sides, so both show what stands in its place and a cropped logo passed every check. | `check/stand-in-pictures`, `9cfcea74` (`--stand-in-pictures`; used by `local.sh check`) | `test/stand-in-pictures.test.ts`: the same crop passes without it, and with it is `object-fit: contain` against `cover` |
 
 ## Markless problems found
 

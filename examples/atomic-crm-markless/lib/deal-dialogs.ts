@@ -1,8 +1,9 @@
 // The deals board's dialogs (a deal, its form, a new deal) have addresses of their own, whose pages the server draws.
 // They answer a press at once all the same, and the address follows: closing takes the dialog away, then goes to the
 // board's address; a deal, or a new one, opens with what the board knows of it, and the server's page is fitted into the
-// open dialog when it comes. Closing is not a change of state: Markless holds one back until what the page loaded has been
-// asked for again (LOG M39). (Drawn whole in the browser they fail on 0.25.0: LOG M28, M40.)
+// open dialog when it comes. Closing takes the dialog's own element away
+// rather than changing state, which would show only with the next page where a handler returns its navigation (LOG M39).
+// (Drawn whole in the browser they fail on 0.25.0: LOG M28, M40.)
 import { navigate } from '@markless/router';
 import { listAddress } from './list-memory.ts';
 import { takeAway } from './popups.ts';

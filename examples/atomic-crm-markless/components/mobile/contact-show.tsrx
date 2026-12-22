@@ -29,7 +29,7 @@ export interface MobileNote {
 	readonly text: string;
 }
 
-export function MobileContactShow({ contactId, meId, search, name, first, last, avatarSrc, position, hasCompany, companyId, companyName, companyLogo, companyInitial, taskCount, notes, view }: { contactId: number; meId: number; search: string; name: string; first: string; last: string; avatarSrc: string | null; position: string; hasCompany: boolean; companyId: number; companyName: string; companyLogo: string | null; companyInitial: string; taskCount: string; notes: MobileNote[]; view: ContactView }) @{
+export function MobileContactShow({ contactId, meId, search, name, first, last, avatarSrc, position, hasCompany, companyId, companyName, companyLogo, companyInitial, taskCount, notes, view, sales }: { contactId: number; meId: number; search: string; name: string; first: string; last: string; avatarSrc: string | null; position: string; hasCompany: boolean; companyId: number; companyName: string; companyLogo: string | null; companyInitial: string; taskCount: string; notes: MobileNote[]; view: ContactView; sales: { value: string; label: string }[] }) @{
 	const requested = new URLSearchParams(search).get('tab') ?? '';
 	let tab = state(TABS.includes(requested) ? requested : 'notes');
 	const choose = (value: string) => {
@@ -157,6 +157,6 @@ export function MobileContactShow({ contactId, meId, search, name, first, last, 
 				}
 			</div>
 		</main>
-		<ContactEditSheet contactId={contactId} meId={meId} />
+		<ContactEditSheet view={view} sales={sales} meId={meId} />
 	</span>
 }
