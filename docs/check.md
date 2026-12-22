@@ -424,17 +424,17 @@ At most 12 controls a page and width are used (`--feel-controls`), one of each g
 
 People notice a delay on a mouse press from about 60 ms ([Forch and others, 2017](https://doi.org/10.1007/978-3-319-58475-1_4); 34 to 137 ms from person to person) and on a tap from 69 ms ([Deber and others, 2015](https://www.tactuallabs.com/papers/howMuchFasterIsFastEnoughCHI15.pdf)), so 50 ms is just below what most notice. The limit for the finished change is our own choice, not a measured one.
 
-**Repeats.** Each delay is run once. A control with anything suspicious is run twice more, and what is still red twice more again without delay. The verdict takes medians, and a lateness must also show in 4 pairs of 5, so one slow moment of a busy machine is not red. Times are still best read on an idle machine.
+**Repeats.** Each delay is run once. A control with anything suspicious is run twice more, and what is still red twice more again without delay. The verdict takes medians. A lateness must also show in 4 pairs of 5, and is dropped when the original itself is that late in more than one run of five, so one slow moment of a busy machine is not red. Times are still best read on an idle machine.
 
 **A finding** names the steps to repeat from a freshly loaded page, what a person sees, both times, the delay, the requests asked for after the press, and shows the frames of both sides under each other in `report.html`. Later steps of a control that show the same are listed with it.
 
-**The quick look.** `--feel-quick` runs this stage alone on the first page named, at the first width, with 5 controls and two delays: about a minute.
+**The quick look.** `--feel-quick` runs this stage alone on the first page named, at the first width, with 5 controls and two delays: about half a minute on a page that feels the same, up to a minute and a half on one with many faults, for each role.
 
 ```
 migrate check --old http://localhost:4000 --new http://localhost:5000 --route /deals --feel-quick
 ```
 
-**What it does not see.** Scrolling by wheel or finger, hover, sound, Safari and Firefox, and a fault that shows only in some runs, or only after minutes of use.
+**What it does not see.** Scrolling by wheel or finger, hover, a form filled in and sent, Safari and Firefox, a flash shorter than a frame, and a fault that shows only in some runs or after minutes of use.
 
 ### Tab re-entry: leaving a widget and coming back
 

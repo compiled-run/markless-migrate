@@ -311,7 +311,7 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           and read once a frame. A press answered over 50 ms later than the original's, one that waits for
           the network where the original does not, a missing or cut fade, and a picture or text that
           flashes, jumps or is built again are red. --no-feel leaves it out; --only feel runs it alone;
-          --feel-quick runs it on one page in about a minute.
+          --feel-quick runs it on the first page alone, in about a minute.
           Tab re-entry: each roving-tabindex widget the original renders (up to 4 a route) gets its arrow,
           then PageUp or End, then Shift+Tab and Tab, on fresh pages of both apps; focus landing after
           Shift+Tab or Tab elsewhere than on the original is red. --no-reentry leaves it out.
