@@ -61,7 +61,7 @@ type Act =
 	| { readonly do: 'twice'; readonly target: Target; /** How many presses, two when not said. */ readonly times?: number }
 	| { readonly do: 'key'; readonly key: string }
 	| { readonly do: 'outside'; readonly x: number; readonly y: number }
-	| { readonly do: 'type'; readonly target: Target; readonly text: string; readonly pause?: true }
+	| { readonly do: 'type'; readonly target: Target; readonly text: string; readonly pause?: true; readonly enter?: true }
 	| { readonly do: 'back' | 'forward' }
 	| { readonly do: 'drag'; readonly target: Target; readonly by: readonly [number, number] }
 	| { readonly do: 'empty'; readonly field: Target; readonly target: Target }
@@ -249,7 +249,10 @@ async function perform(v: Visit, act: Act, delay: number, touch: boolean): Promi
 			own = find(page, act.target);
 			await press(await middle(page, own, touch));
 			await atRest(v);
+			if (act.enter) await page.keyboard.insertText(act.text);
 			go = async () => {
+				// Enter is what is timed: the letters are in before the recorder is armed.
+				if (act.enter) return page.keyboard.press('Enter');
 				if (!act.pause) return page.keyboard.type(act.text, { delay: FAST_MS });
 				// The rest comes while the answer to the first letters is on its way.
 				const asked = v.requests.length;
@@ -333,7 +336,9 @@ async function plan(browser: Browser, env: SideEnv, route: string, viewport: Vie
 			const got = await perform(v, step.act, 0, touch);
 			if (got.failed) return got.failed;
 			const asks = got.requests?.some(([, r]) => r.startsWith('GET'));
-			return [{ control: what, steps: [step] }, ...(asks ? [{ control: what, steps: [{ label: `type "${TYPED_ON.slice(0, FIRST_LETTERS)}" in ${what} and "${TYPED_ON.slice(FIRST_LETTERS)}" while its results load`, fast: true, act: { do: 'type', target: c.target, text: TYPED_ON, pause: true } as Act }] }] : [])];
+			// Enter soon after the last letter, before a search that waits for the person to stop has begun. In another field it sends a form.
+			const entered: Plan[] = options.quick || !(c.target.role === 'searchbox' || SEARCH.test(c.target.name)) ? [] : [{ control: what, steps: [{ label: `type "${TYPED}" in ${what} and press Enter`, act: { do: 'type', target: c.target, text: TYPED, enter: true } as Act }] }];
+			return [{ control: what, steps: [step] }, ...entered, ...(asks ? [{ control: what, steps: [{ label: `type "${TYPED_ON.slice(0, FIRST_LETTERS)}" in ${what} and "${TYPED_ON.slice(FIRST_LETTERS)}" while its results load`, fast: true, act: { do: 'type', target: c.target, text: TYPED_ON, pause: true } as Act }] }] : [])];
 		}
 		const start = at(shownUrl(v.page));
 		const got = await perform(v, press.act, 0, touch);

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
 import { defaultEnv, LAUNCH } from '../src/check/browser.ts';
-import { judgeFeel, judgeStep, layerMove, oddities, type FeelRun, type FeelScenario } from '../src/check/feel-compare.ts';
+import { judgeFeel, judgeStep, layerMove, oddities, pieces, type FeelRun, type FeelScenario } from '../src/check/feel-compare.ts';
 import { observeFeel } from '../src/check/feel.ts';
 import type { Viewport } from '../src/check/types.ts';
 
@@ -29,6 +29,9 @@ interface Faults {
 	readonly ticksOnce?: boolean;
 	readonly deafClosing?: boolean;
 	readonly hearsFirst?: boolean;
+	readonly fillsInPieces?: boolean;
+	readonly deafEnter?: boolean;
+	readonly losesOther?: boolean;
 }
 
 const page = (f: Faults, only?: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Desk</title><style>
@@ -37,7 +40,7 @@ body{margin:0;font:16px sans-serif;height:3000px} header{height:48px;background:
 .out{opacity:0} ${f.noFade ? '#shade,[role=dialog]{transition:none!important}' : ''} .spinner{width:20px;height:20px;background:#00f}
 </style></head><body><header><img src="/face.png" alt="Ada"></header><main><h1>Desk</h1>
 ${[['New deal', 'deal'], ['Show more', 'more'], ['Refresh', 'fresh'], ['Next view', 'view'], ['Search', 'find'], ['Rows', 'rows'], ['Form', 'form'], ['Page two', 'two'], ['Account', 'menu']].filter(([name]) => !only || name === only).map(([name, id]) => (id === 'form' ? '<form id="form" novalidate><input aria-label="Title" value="Plans"><button type="button">Add image</button><p id="error"></p></form><button form="form">Save note</button><a href="/other" id="other">Other notes</a>' : id === 'rows' ? '<fieldset id="rows">' + ['Ann', 'Bo', 'Cy', 'Di', 'Ed'].map((x) => `<label><input type="checkbox">${x}</label>`).join('') + '</fieldset>' : id === 'find' ? '<input type="search" aria-label="Search" id="find">' : `<button id="${id}">${name}</button>`)).join('')}
-<p id="out">Nothing yet</p><p id="steady">Always here</p></main>
+<p id="out">Nothing yet</p><p id="steady">Always here</p><p id="far" style="margin-top:1500px">Upcoming tasks</p></main>
 <script>
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -54,7 +57,7 @@ const shut = async () => {
 	layers = [];
 	$('deal').focus();
 };
-on('deal', () => {
+on('deal', async () => {
 	if (layers.length) return;
 	opening = performance.now();
 	const shade = document.createElement('div'); shade.id = 'shade'; shade.onclick = shut;
@@ -63,6 +66,7 @@ on('deal', () => {
 	layers = [shade, d];
 	for (const l of layers) { l.classList.add('out'); document.body.append(l); l.offsetWidth; l.classList.remove('out'); }
 	d.querySelector('button').focus();
+	${f.fillsInPieces ? `for (const x of ['Stage', 'Budget', 'Notes']) { await wait(130); const p = document.createElement('p'); p.textContent = x; d.append(p); }` : `for (const x of ['Stage', 'Budget', 'Notes']) { const p = document.createElement('p'); p.textContent = x; d.append(p); }`}
 });
 addEventListener('keydown', (e) => e.key === 'Escape' && shut());
 let n = 0;
@@ -71,6 +75,7 @@ on('more', async () => {
 	${f.asks ? `await fetch('/more');` : ''}
 	document.querySelector('.spinner')?.remove();
 	$('out').textContent = 'More, ' + ++n;
+	${f.losesOther ? `$('far').remove();` : ''}
 });
 on('fresh', async () => {
 	$('out').textContent = 'Fresh, ' + ++n;
@@ -88,7 +93,7 @@ $('form')?.addEventListener('submit', (e) => {
 	$('error').textContent = empty ${f.mute ? '&& false' : ''} ? 'Required' : '';
 	if (empty) return void (e.target.elements[0].style.borderColor = 'red');
 	document.querySelector('[role=status]')?.remove();
-	const m = document.createElement('div'); m.setAttribute('role', 'status'); m.textContent = 'Note saved'; document.body.append(m);
+	const m = document.createElement('div'); m.setAttribute('role', 'status'); m.textContent = 'Note saved'; m.style.cssText = 'position:fixed;bottom:0;left:0'; document.body.append(m);
 	setTimeout(() => m.remove(), 4000);
 });
 on('two', async () => {
@@ -123,6 +128,12 @@ $('rows')?.addEventListener('click', (e) => {
 	from = i;
 });
 let due, found = false;
+$('find')?.addEventListener('keydown', async (e) => {
+	if (e.key !== 'Enter') return;
+	clearTimeout(due);
+	${f.deafEnter ? 'await wait(500);' : ''}
+	$('out').textContent = 'Found at once ' + $('find').value;
+});
 $('find')?.addEventListener('input', (e) => {
 	clearTimeout(due);
 	due = setTimeout(async () => {
@@ -226,6 +237,21 @@ test('the check presses nothing before the press it times, also on a page that h
 	assert.ok(feel.presses > 2);
 });
 
+test('a dialog that opens at once and fills in late and in pieces is red, with the steps of both sides', async () => {
+	const { told } = await felt({ fillsInPieces: true }, 'New deal');
+	assert.match(told, /press button "New deal"[^>]* -> .*fills in in 4 steps \([\d, ]+ ms; the last thing at \d{3} ms\), the original in 1 step \(\d+ ms;[^)]*\); last comes "Notes"/);
+});
+
+test('a search that answers Enter late is red', async () => {
+	const { told } = await felt({ deafEnter: true }, 'Search', false);
+	assert.match(told, /type "ann" in searchbox "Search" and press Enter -> .*answers [45]\d\d ms later than the original/);
+});
+
+test('content elsewhere on the page, also below the window, that a press takes away is red', async () => {
+	const { told } = await felt({ losesOther: true }, 'Show more');
+	assert.match(told, /press button "Show more"[^>]* -> .*gone from the page, and the original keeps it: "Upcoming tasks"/);
+});
+
 test('a second quick tick that the port ignores is red', async () => {
 	const { told } = await felt({ ticksOnce: true }, 'Rows', false);
 	assert.match(told, /twice in a row -> .*1 more box is ticked by it; the original ticks 0/);
@@ -322,6 +348,22 @@ test('a control only the original can use is red, once; a page of them is told o
 	// Not usable on the original either: nothing to compare with.
 	assert.equal(judged([one('A', no, no)]).failures.length, 0);
 	assert.deepEqual(judged(['A', 'B', 'C'].map((n) => one(n, no)).concat(one('D', run(20)))).failures.map((f) => f.actual), ["new: 3 of the page's 4 controls cannot be used; the original's can"]);
+});
+
+test('content is counted by the moments it comes in: what grows or fades frame by frame is one, and a moment under 50 ms from the last is none', () => {
+	const at = (t: number, h = 20, o = 1): [number, number, number, number, number, number, number] => [t, 1, 5, 5, 90, h, o];
+	const ats = (tracks: FeelRun['tracks']) => pieces({ tracks }).map((p) => p.at);
+	assert.deepEqual(ats({ 'text:A': [at(10)], 'text:B': [at(40)], 'text:C': [at(200)], 'text:Old': [at(-1)] }), [10, 200]);
+	// A dialog that zooms in, its words with it; then a line that makes it taller.
+	assert.deepEqual(ats({ 'layer:dialog': [at(10, 50, 0.1), at(26, 60, 0.4), at(42, 70, 0.8), at(58, 80), at(300, 120)], 'text:A': [at(10, 12, 0.1), at(26, 16, 0.4), at(42, 20)] }), [10, 300]);
+	// Moved or faded only.
+	assert.deepEqual(ats({ 'text:A': [at(-1), [20, 1, 50, 5, 90, 20, 1], [40, 1, 50, 5, 90, 20, 0.5]] }), []);
+	const fills = (times: number[]) => run(times[0]!, times.at(-1)!, { tracks: Object.fromEntries(times.map((t, i) => [`text:${i}`, [at(t)]])) });
+	const both = (old: number[][], next: number[][]) => sees(scenario(old.map(fills), next.map(fills)));
+	assert.deepEqual(both([[20], [22], [21]], [[20, 90], [22, 92], [21, 91]]), ['fills in in 2 steps (21, 91 ms; the last thing at 91 ms), the original in 1 step (21 ms; the last thing at 21 ms); last comes "1"']);
+	// About 50 ms apart on both sides, or in steps now and then on the original too.
+	assert.equal(both([[20, 68], [22, 70], [21, 69]], [[20, 73], [22, 75], [21, 74]]), undefined);
+	assert.equal(both([[20, 90], [22], [21, 95]], [[20, 90], [22, 92], [21, 91]]), undefined);
 });
 
 test('steps of one control that show nothing new are told under the first', () => {

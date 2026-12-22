@@ -403,7 +403,7 @@ A port can pass every picture and still feel slower: a dialog that closes late o
 
 - One that opens a dialog, menu or list is opened, then closed by each way that closes it there: Escape, a press beside it, its X, Cancel, Save, choosing an item.
 - A link is followed, then Back and Forward.
-- A search field is typed in. A tab, filter or checkbox is pressed twice, one press after the other. The first thing that can be dragged is dragged to the next column. In a list of boxes the first is ticked, and the fourth with Shift held.
+- A search field is typed in, and again with Enter after the last letter. A tab, filter or checkbox is pressed twice, one press after the other. The first thing that can be dragged is dragged to the next column. In a list of boxes the first is ticked, and the fourth with Shift held.
 - A form is sent with its first field emptied, and what it says about it is compared. After a press that shows a message, another page is opened while the message shows.
 - Fast hands: two presses 80 ms apart (five on a menu button), Escape, Back or another link 80 ms after the press, typing on in a search field while the first results load.
 
@@ -420,6 +420,8 @@ A control the original has and the port cannot press (none there, another role o
 | The first change comes later than the original's | over 50 ms |
 | The finished change comes later | over 100 ms and over a fifth of the original's own time |
 | The port waits for the network and the original does not | any: its time grows with the added delay by 0.6 round trips more than the original's |
+| What the press opens fills in in more steps than the original's, or its last content comes later: each moment text, a picture, a field or a layer appears or changes size, more than 50 ms after the one before | one step more; over 100 ms and over a fifth of the original's own time |
+| Something on the page before the press, anywhere on it, is gone after, and the original keeps it | any, in 3 runs of 5 |
 | A fade or slide of the original's is missing, cut to under half, or starts late | drawn at once; 50 ms late |
 | A picture or text goes away and comes back, jumps, or is first drawn elsewhere; the page scrolls by itself; a spinner the original does not show | any, in 3 runs of 5, or in every run of one delay |
 | A header, sidebar or picture the original keeps is built again; the page is loaded again; focus or a typed letter is lost; the press ends elsewhere, scrolled elsewhere, or is not answered in 1.5 s | any, in 3 runs of 5, or in every run of one delay |

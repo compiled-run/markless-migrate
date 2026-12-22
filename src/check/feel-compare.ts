@@ -194,6 +194,53 @@ function span(after: readonly Stay[], on: (s: Stay) => boolean, run: FeelRun): n
 	return total;
 }
 
+/** An icon no larger than this is no content of its own. */
+const ICON = 48;
+/** An element whose size changes again within this is still growing: a busy machine draws a zoom in frames 60 to 80 ms apart. */
+const GROWS_MS = 120;
+
+/** One moment at which content came: when, and what came first. */
+export interface Piece {
+	readonly at: number;
+	readonly what: string;
+}
+
+/**
+ * The separate moments after the press at which something appears or changes size, until the page is still. Changes less than
+ * `apart` ms after the one before are one moment; an element that grows frame by frame is one, at its start. Fades and moves
+ * are none.
+ */
+export function pieces(run: FeelRun, apart = FIRST_MS): Piece[] {
+	const came: Piece[] = [];
+	for (const [key, stays] of Object.entries(run.tracks ?? {})) {
+		const [kind, ...rest] = key.split(':');
+		// A box is named by its size, so one that grows is another at each frame; what stands in it tells.
+		if (kind === 'spinner' || kind === 'box' || kind === 'blank') continue;
+		const what = kind === 'text' ? `"${rest.join(':')}"` : kind === 'image' ? pictured(rest.join(':')) : kind === 'icon' ? 'an icon' : kind === 'field' ? `the field "${rest.join(':')}"` : `the ${rest.join(':')}`;
+		// A small icon comes with its words, or is a spinner, whose outline changes at every turn; a chart is large.
+		if (kind === 'icon' && Math.max(...stays.map((s) => Math.min(s[4], s[5]))) <= ICON) continue;
+		let was = startOf(stays);
+		let grew = -Infinity;
+		for (const s of stays) {
+			if (s[0] < 0) continue;
+			if (s[1] > (was?.[1] ?? 0)) came.push({ at: s[0], what });
+			else if (was && s[1] === was[1] && (Math.abs(s[4] - was[4]) > 2 || Math.abs(s[5] - was[5]) > 2)) {
+				if (s[0] - grew > GROWS_MS) came.push({ at: s[0], what });
+				grew = s[0];
+			}
+			// What comes in growing is one moment, not two.
+			if (s[1] > (was?.[1] ?? 0)) grew = s[0];
+			was = s;
+		}
+	}
+	came.sort((a, b) => a.at - b.at);
+	// Told by its words where it has any.
+	const told = (from: Piece) => came.filter((c) => c.at >= from.at && c.at - from.at < 17).find((c) => c.what.startsWith('"')) ?? from;
+	return came.filter((c, i) => !i || c.at - came[i - 1]!.at > apart).map((c) => ({ at: c.at, what: told(c).what }));
+}
+/** When the last of them came. */
+const filled = (run: FeelRun): number => pieces(run, 0).at(-1)?.at ?? 0;
+
 const lasting = new Set(['layer:dialog', 'layer:alertdialog', 'layer:menu', 'layer:listbox', 'layer:backdrop']);
 /** The layers open once the step is over. */
 export const openAtEnd = (run: FeelRun): string => Object.entries(run.tracks ?? {}).filter(([k, s]) => lasting.has(k) && shownAt(s.at(-1))).map(([k]) => k.slice(6)).sort().join(', ');
@@ -205,10 +252,16 @@ export function times(run: FeelRun, own: boolean): { first?: number; last?: numb
 	return { ...(first === undefined ? {} : { first }), ...(last === undefined ? {} : { last }) };
 }
 
-const WEIGHT: Record<string, number> = { 'image blinks': 250, blank: 200, blinks: 250, spinner: 150, jumps: 200, settles: 200, passes: 150, scrolls: 250, network: 200, silent: 400, fade: 180, focus: 60, rebuilt: 20, ends: 400, lost: 400 };
+const WEIGHT: Record<string, number> = { 'image blinks': 250, blank: 200, blinks: 250, spinner: 150, jumps: 200, settles: 200, passes: 150, scrolls: 250, network: 200, silent: 400, gone: 400, pieces: 250, fade: 180, focus: 60, rebuilt: 20, ends: 400, lost: 400 };
 
 /** The words on the page at the end that were not there at the press. */
 export const newWords = (run: FeelRun): string[] => Object.entries(run.tracks ?? {}).filter(([k, s]) => k.startsWith('text:') && shownAt(s.at(-1)) && s.at(-1)![1] > (startOf(s)?.[1] ?? 0)).map(([k]) => k.slice(5));
+/** As the page hashes each thing it keeps. */
+export const hashOf = (s: string): string => {
+	let h = 5381;
+	for (let i = 0; i < s.length; i++) h = (h * 33) ^ s.charCodeAt(i);
+	return (h >>> 0).toString(36);
+};
 /** How many more boxes are ticked than at the press; none to tell when it is not the same list any more. */
 export const ticks = (run: FeelRun): number | undefined => (run.boxes && run.boxes[0] > 0 && run.boxes[0] === run.boxes[2] ? run.boxes[3] - run.boxes[1] : undefined);
 /** The messages (toasts, alerts) still shown at the end. */
@@ -277,7 +330,34 @@ export function judgeStep(scenario: FeelScenario, k: number, strict = true): Fee
 		const base = median(at('new', low, which));
 		if (b - a >= TRIPS && slow.filter((x) => (x - base) / (high - low) - a >= TRIPS * 0.8).length * 5 >= slow.length * 4) waits.push(`${which === 'first' ? 'the first change' : 'the finished change'} waits for the network, about ${Math.max(1, Math.round(b))} round trip${Math.round(b) > 1 ? 's' : ''}; the original waits for ${Math.round(a) < 1 ? 'none' : `${Math.round(a)}`}`);
 	}
-	const delay = worst?.delay ?? (waits.length ? delays.at(-1)! : delays[0]!);
+	// Filled in in more steps than the original, or by a last one that comes later. The original's are counted closer together, so
+	// two changes about FIRST_MS apart on both sides are not one there and two here.
+	let slowest: { delay: number; more: number; late: number } | undefined;
+	for (const d of delays) {
+		const [o, n] = [of('old', d), of('new', d)];
+		if (strict && Math.min(o.length, n.length) < 3) continue;
+		const [a, b] = [o.map((r) => pieces(r, FIRST_MS / 2).length), n.map((r) => pieces(r).length)];
+		const [c, e] = [o.map(filled), n.map(filled)];
+		const more = median(b) - median(a);
+		const late = median(e) - median(c);
+		const limit = Math.max(LAST_MS, median(c) * LAST_SHARE);
+		const most = (test: (i: number) => boolean) => n.filter((_, i) => test(i)).length * 5 >= n.length * 4;
+		// Neither when the original itself does so now and then.
+		const steps = median(a) > 0 && more >= 1 && most((i) => b[i]! > a[i]!) && seldom(a.filter((x) => x >= median(b)).length, a.length);
+		const end = median(a) > 0 && median(b) > 0 && late > limit && most((i) => e[i]! - c[i]! > limit / 2) && seldom(c.filter((x) => x > median(e) - limit / 2).length, c.length);
+		if ((steps || end) && (!slowest || Math.max(more, 0) * 1_000 + late > Math.max(slowest.more, 0) * 1_000 + slowest.late)) slowest = { delay: d, more: steps ? more : 0, late: end ? late : 0 };
+	}
+	if (slowest) {
+		// The run nearest the middle, so the times told are of one run a person could see.
+		const middle = (side: Side, apart: number) => [...of(side, slowest!.delay)].sort((x, y) => pieces(x, apart).length - pieces(y, apart).length || filled(x) - filled(y))[Math.floor((of(side, slowest!.delay).length - 1) / 2)]!;
+		const told = (p: readonly Piece[], r: FeelRun) => `${p.length === 1 ? '1 step' : `${p.length} steps`} (${p.slice(0, 6).map((x) => `${Math.round(x.at)}`).join(', ')}${p.length > 6 ? ', ...' : ''} ms; the last thing at ${Math.round(filled(r))} ms)`;
+		const [x, y] = [middle('old', FIRST_MS / 2), middle('new', FIRST_MS)];
+		const [p, q] = [pieces(x, FIRST_MS / 2), pieces(y)];
+		if (slowest.more) say('pieces', `fills in in ${told(q, y)}, the original in ${told(p, x)}; last comes ${q.at(-1)!.what}`, slowest.more * 50 + (worst ? 0 : slowest.late), k ? 'pieces after' : 'pieces');
+		// A later end alone is told once, by the finished change where that is late already.
+		else if (!worst) say('pieces', `its last content comes ${Math.round(slowest.late)} ms later than the original's: ${q.at(-1)!.what}`, slowest.late - WEIGHT.pieces!, k ? 'pieces after' : 'pieces');
+	}
+	const delay = worst?.delay ?? slowest?.delay ?? (waits.length ? delays.at(-1)! : delays[0]!);
 	const pair = (which: 'first' | 'last'): readonly [number, number] => [Math.round(median(at('old', delay, which))), Math.round(median(at('new', delay, which)))];
 	const [first, last] = [pair('first'), pair('last')];
 	if (worst) sees.push({ kind: 'late', text: first[1] - first[0] > FIRST_MS ? `answers ${first[1] - first[0]} ms later than the original` : `is finished ${last[1] - last[0]} ms later than the original`, weight: worst.late });
@@ -323,6 +403,13 @@ export function judgeStep(scenario: FeelScenario, k: number, strict = true): Fee
 		const gone = of('old').every((r) => noticesAtEnd(r).length > 0) && only((r) => !noticesAtEnd(r).length);
 		if (gone) say('ends', 'the message is gone; the original still shows it');
 		else if (said.length && !of('old').some((r) => noticesAtEnd(r).length)) say('ends', `does not say ${said.slice(0, 3).map((w) => `"${w}"`).join(', ')}; the original does`);
+	}
+	// Anything on the page before the press and gone after it, wherever it stands, that the original keeps. Another page is told by its address.
+	if (addresses.size === 1 && !only((r) => !addresses.has(r.url))) {
+		const kept = of('old').map((r) => new Set(r.whole?.kept.split(' ')));
+		const gone = [...new Set(of('new').flatMap((r) => r.whole?.gone ?? []))].filter((x) => often(of('new').filter((r) => r.whole?.gone.includes(x)).length) && kept.filter((s) => s.has(hashOf(x))).length * 5 >= made.length * 4);
+		const named = gone.map((x) => (x.startsWith('text:') ? `"${x.slice(5)}"` : x.startsWith('image:') ? pictured(x.slice(6)) : `the field "${x.slice(6)}"`));
+		if (gone.length) say('gone', `gone from the page, and the original keeps it: ${named.slice(0, 4).join(', ')}${gone.length > 4 ? ` and ${gone.length - 4} more` : ''}`, Math.min(gone.length, 20) * 20);
 	}
 	const [oldTicks, newTicks] = [of('old').map(ticks), of('new').map(ticks)];
 	if (oldTicks[0] !== undefined && new Set(oldTicks).size === 1 && !newTicks.includes(undefined) && only((r) => ticks(r) !== oldTicks[0])) {

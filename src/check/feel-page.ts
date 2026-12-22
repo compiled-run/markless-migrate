@@ -27,6 +27,8 @@ export interface PageLook {
 	readonly gap: number;
 	readonly frames: number;
 	readonly value?: string;
+	/** The words, pictures and fields of the whole page, also below the window: the ones there at the press and gone at the end, and a short hash of each one still there. */
+	readonly whole: { readonly gone: readonly string[]; readonly kept: string };
 	/** Boxes shown and boxes ticked, at the press and at the end. */
 	readonly boxes: readonly [shown: number, ticked: number, shownEnd: number, tickedEnd: number];
 }
@@ -58,6 +60,7 @@ export function installFeel(): void {
 	let scroll: [number, number, number] = [0, 0, 0];
 	let reloaded = false;
 	let boxed: [number, number] = [0, 0];
+	let held: string[] = [];
 	let gap = 0;
 	let frames = 0;
 	let before = 0;
@@ -158,6 +161,32 @@ export function installFeel(): void {
 		const all = [...document.querySelectorAll('[role="checkbox"], input[type="checkbox"]:not([aria-hidden="true"])')].filter((e) => e.checkVisibility());
 		return [all.length, all.filter((e) => (e instanceof HTMLInputElement ? e.checked : e.getAttribute('aria-checked') === 'true')).length];
 	};
+	// Every one once, however often it is on the page: a list with one row fewer still has its other words.
+	const everything = (): string[] => {
+		const out = new Set<string>();
+		for (const e of document.body?.querySelectorAll('*') ?? []) {
+			const tag = e.localName;
+			let what = '';
+			if (tag === 'script' || tag === 'style' || tag === 'option' || tag === 'title') continue;
+			if (tag === 'img') what = (e as HTMLImageElement).naturalWidth > 0 ? `image:${file(e as HTMLImageElement)}` : '';
+			else if (tag === 'input' || tag === 'textarea' || tag === 'select') what = nameOf(e) || (e as HTMLInputElement).name ? `field:${nameOf(e) || (e as HTMLInputElement).name}` : '';
+			else {
+				let text = '';
+				for (const n of e.childNodes) if (n.nodeType === 3) text += n.nodeValue;
+				what = words(text) ? `text:${words(text)}` : '';
+			}
+			if (!what || out.has(what) || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+			const r = e.getBoundingClientRect();
+			if (r.width >= 1 && r.height >= 1) out.add(what);
+			if (out.size >= 1_500) break;
+		}
+		return [...out];
+	};
+	const hash = (s: string) => {
+		let h = 5381;
+		for (let i = 0; i < s.length; i++) h = (h * 33) ^ s.charCodeAt(i);
+		return (h >>> 0).toString(36);
+	};
 	const round = (n: number) => Math.round(n * 10) / 10;
 	const take = () => {
 		const at = pressed ? round(clock() - pressed) : -1;
@@ -230,7 +259,7 @@ export function installFeel(): void {
 	addEventListener('pagehide', () => {
 		if (!armed || !pressed) return;
 		try {
-			sessionStorage.setItem(KEY, JSON.stringify({ pressed, tracks, seen: [...seen], noisy: [...noisy], first, last, ownFirst, ownLast, marks: marks.map(([l]) => l), boxed, scroll, gap, frames }));
+			sessionStorage.setItem(KEY, JSON.stringify({ pressed, tracks, seen: [...seen], noisy: [...noisy], first, last, ownFirst, ownLast, marks: marks.map(([l]) => l), held, boxed, scroll, gap, frames }));
 		} catch {}
 	});
 	g.__mmFeel = {
@@ -247,6 +276,7 @@ export function installFeel(): void {
 			dirty = true;
 			marks = landmarks();
 			boxed = boxes();
+			held = everything();
 			scroll = [scrollY, scrollY, scrollY];
 			take();
 			noisy = new Set();
@@ -265,16 +295,18 @@ export function installFeel(): void {
 			const a = document.activeElement;
 			const focus = !a || a === document.body || a === document.documentElement ? '' : `${a.getAttribute('role') ?? a.localName}${nameOf(a) || words(a.textContent, 40) ? ` "${nameOf(a) || words(a.textContent, 40)}"` : ''}`;
 			const value = a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement ? a.value : undefined;
+			const there = new Set(everything());
+			const whole = { gone: held.filter((x) => !there.has(x)), kept: held.filter((x) => there.has(x)).map(hash).join(' ') };
 			const opt = (k: string, v: number | undefined) => (v === undefined ? {} : { [k]: v });
-			return { pressedAt: pressed, tracks, ...opt('first', first), ...opt('last', last), ...opt('own', ownFirst), ...opt('ownLast', ownLast), kept, rebuilt, scroll: [scroll[0], scroll[1], scrollY], focus, reloaded, gap: Math.round(gap), frames, boxes: [...boxed, ...boxes()], ...(value === undefined ? {} : { value }) };
+			return { pressedAt: pressed, tracks, ...opt('first', first), ...opt('last', last), ...opt('own', ownFirst), ...opt('ownLast', ownLast), kept, rebuilt, scroll: [scroll[0], scroll[1], scrollY], focus, reloaded, gap: Math.round(gap), frames, whole, boxes: [...boxed, ...boxes()], ...(value === undefined ? {} : { value }) };
 		},
 	};
 	try {
-		const held = sessionStorage.getItem(KEY);
-		if (held) {
+		const stored = sessionStorage.getItem(KEY);
+		if (stored) {
 			sessionStorage.removeItem(KEY);
-			const h = JSON.parse(held);
-			({ pressed, tracks, first, last, ownFirst, ownLast, boxed, scroll, gap, frames } = h);
+			const h = JSON.parse(stored);
+			({ pressed, tracks, first, last, ownFirst, ownLast, held, boxed, scroll, gap, frames } = h);
 			seen = new Map(h.seen);
 			noisy = new Set(h.noisy);
 			marks = h.marks.map((l: string) => [l, null]);
