@@ -46,7 +46,7 @@ import { HINTS } from './hints.ts';
 import { renderHtmlParts } from './html.ts';
 import { classify, InfrastructureError, Scope } from './infrastructure.ts';
 import { drawnJourneys, themed } from './journeys-compare.ts';
-import { DEFAULT_JOURNEY_BUDGET_MS, doorPageErrors, explore, replay, replayAll, replayDestructive, survey, type Exploration, type ExploreOptions, type Journey, type KeepReplay, type Run as RunResults } from './journeys.ts';
+import { DEFAULT_JOURNEY_BUDGET_MS, destructiveEnv, doorPageErrors, explore, replay, replayAll, replayDestructive, survey, type Exploration, type ExploreOptions, type Journey, type KeepReplay, type Run as RunResults } from './journeys.ts';
 import { learnLiveCounts, pinnedCounts } from './live-counts.ts';
 import { mergeRecordings, recordLive, restRecords } from './live-record.ts';
 import { measureLoad, type LoadOptions } from './load.ts';
@@ -89,6 +89,7 @@ import { blocker, type BlockList } from './trackers.ts';
 import { ANONYMOUS, VIEWPORTS, type Failure, type HttpCapture, type LoginResult, type PageCapture, type Report, type RouteCapture, type RouteCoverage, type RouteResult, type Viewport } from './types.ts';
 import { measureWaste, type WasteReport } from './waste.ts';
 import { observeBehaviours } from './inventory-page.ts';
+import { sessionLost, sessionMarks } from './session-kept.ts';
 import { observeMedia } from './media.ts';
 import { observeTouch } from './touch.ts';
 import type { TouchOptions } from './touch-compare.ts';
@@ -536,9 +537,11 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 			const other = set === 'main' ? frontOf(sides.new) : sides.new;
 			const on = engineOf(engine);
 			const rounds: { old: RunResults[number]; next: RunResults[number] }[] = [];
+			// A journey that ends the session or deletes is timed again as it ran, each round in a session of its own.
+			const own = (env: SideEnv) => (journey.destructive ? destructiveEnv(env) : env);
 			for (let i = 0; i < RETIMES; i++) {
-				const old = await replay(on, sides.old, route, viewport, journey).catch(() => []);
-				rounds.push({ old, next: await replay(on, other, route, viewport, journey).catch(() => []) });
+				const old = await replay(on, await own(sides.old), route, viewport, journey).catch(() => []);
+				rounds.push({ old, next: await replay(on, await own(other), route, viewport, journey).catch(() => []) });
 			}
 			return rounds.map((r) => ({ old: [...r.old], next: [...r.next] }));
 		}),
@@ -579,6 +582,14 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 		media: ({ viewports: names }) => observeMedia(browser, later(), route, viewports.filter((v) => names.includes(v.name))),
 		served: ({ paths }) => servedPaths(watched.old, paths),
 		walls: async () => ({ ...(walls.old[0] ? { old: walls.old[0] } : {}), ...(walls.new[0] ? { new: walls.new[0] } : {}) }),
+		sessionMarks: async () => {
+			const [old, next] = await Promise.all([sessionMarks(watched.old, route), sessionMarks(watched.new, route)]);
+			return { old, new: next };
+		},
+		sessionKept: async (marks) => {
+			const [old, next] = await Promise.all([sessionLost(watched.old, route, marks.old), sessionLost(watched.new, route, marks.new)]);
+			return { ...(old ? { old } : {}), ...(next ? { new: next } : {}) };
+		},
 	};
 }
 

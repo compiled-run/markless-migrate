@@ -18,8 +18,8 @@ import type { RouteStages, Stage } from './route-judge.ts';
 import { touch, type Closures } from './ship-key.ts';
 import type { RouteResult } from './types.ts';
 
-/** Stages observed afresh every check: what the run itself met (bot walls) and where failures sit in the source, which reads the source folders. */
-export const LIVE_STAGES: ReadonlySet<string> = new Set(['wall', 'walls', 'locate']);
+/** Stages observed afresh every check: what the run itself met (bot walls, the role's session), and where failures sit in the source, which reads the source folders. */
+export const LIVE_STAGES: ReadonlySet<string> = new Set(['wall', 'walls', 'locate', 'sessionMarks', 'sessionKept']);
 
 export interface StageReuseOptions {
 	/** Where stage rows are kept. */

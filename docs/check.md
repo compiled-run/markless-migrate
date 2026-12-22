@@ -620,7 +620,13 @@ role signs in again from its login steps for each of them, so ending that sessio
 journey's; a role that has only a saved storage state has their requests held back instead. Where writes
 are held back, every request such a control makes to the app is held back too, page loads and GETs
 included (`would GET /logout`). Either way the control counts as exercised, with what it sent or would
-have sent. The login steps of the `--auth` file are the person's own sign-in for this check: they are
+have sent. No other stage uses them in the role's shared session: the widget probes list such a control
+as left alone, control parity lists it as held back, and a journey of them timed again runs each round
+signed in afresh. As a guard, a signed-in role's route reads the page the server sends the role at the
+start and at the end of its check: the words it shows the role and not a visitor. Where fewer than half
+are still there at the end on a side, the route is red for that side ("the member session on the old app
+through the route's check"): its later stages compared signed-out pages. A page the server renders alike
+for the role and a visitor gives no words, and nothing is said. The login steps of the `--auth` file are the person's own sign-in for this check: they are
 always sent, on any origin, and a login the network fails (a deployment's cold start) is run again once.
 
 A page load that times out or cannot connect is tried again once, 2 s later; when it fails again, and

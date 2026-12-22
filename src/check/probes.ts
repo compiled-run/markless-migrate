@@ -346,12 +346,20 @@ export interface StoredProbes {
 	sequence(control: ProbeControl, sequence: Sequence): OldSequence;
 }
 
-/** Each class of each control found, in order, and whether it is the first of its kind: only the first of a kind is driven. */
-export function kindsOf(found: readonly ProbeControl[]): { readonly control: ProbeControl; readonly cls: ProbeClass; readonly kind: string; readonly first: boolean }[] {
+/** What a control that ends the session or deletes is listed as: the probes never drive it, so the role's shared session lives on. */
+export const ENDS_SESSION = 'left alone: it ends the session or deletes, so it is never driven in the role\'s shared session; the journeys press it, each in a session of its own';
+
+/**
+ * Each class of each control found, in order, and whether it is the first of its kind: only the first of a kind is driven.
+ * A control that ends the session or deletes is `held` and never the first of its kind: a probe's click on it would end the
+ * session every later stage of the role signs in with.
+ */
+export function kindsOf(found: readonly ProbeControl[]): { readonly control: ProbeControl; readonly cls: ProbeClass; readonly kind: string; readonly first: boolean; readonly held?: true }[] {
 	const kinds = new Map<string, number>();
 	return found.flatMap((control) =>
 		(control.classes as ProbeClass[]).map((cls) => {
 			const kind = `${cls}|${control.kind}`;
+			if (DESTRUCTIVE.test(control.name)) return { control, cls, kind, first: false, held: true as const };
 			const seen = kinds.get(kind) ?? 0;
 			kinds.set(kind, seen + 1);
 			return { control, cls, kind, first: seen < SAMPLES };
@@ -453,8 +461,12 @@ export async function observeProbes(browser: Browser, sides: { readonly old: Sid
 	const probed = new Set<string>();
 	const owned = new Map<string, (result: { state: string; failures: readonly Failure[] }) => void>();
 	const borrowing: { control: ProbeControl; cls: ProbeClass; from: SharedProbe }[] = [];
-	for (const { control, cls, kind, first } of kindsOf(found)) {
+	for (const { control, cls, kind, first, held } of kindsOf(found)) {
 		const named = describeControl(control);
+		if (held) {
+			listed.push({ control: named, cls, state: ENDS_SESSION });
+			continue;
+		}
 		const print = prints.get(controlKey(control));
 		const widget = print?.old && print.new ? `${kind}|${control.role}|${control.name}|${print.old}|${print.new}` : undefined;
 		const owner = widget ? options.shared?.get(widget) : undefined;

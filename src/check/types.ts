@@ -290,7 +290,8 @@ export interface RouteResult {
 	/** Each control the widget probes drove, alike controls they let one of their kind stand for, and why any was not driven; how long they took. */
 	readonly probes?: { readonly controls: readonly { readonly control: string; readonly cls: string; readonly state: string; readonly ms?: number }[]; readonly ms: number; readonly stateMs?: number; readonly stateSpread?: Readonly<Record<string, number>> };
 	/** How many uses, keys and typed values control parity tried, how many its budget left out, and how long it took. */
-	readonly controlParity?: { readonly tried: number; readonly leftOut: number; readonly ms: number };
+	/** `heldBack`: the controls never used because they end the session or delete (the journeys press them, each in a session of its own). */
+	readonly controlParity?: { readonly tried: number; readonly leftOut: number; readonly heldBack?: readonly string[]; readonly ms: number };
 	/** How long the route's check took, and each of its steps: what the next run packs its shards by. */
 	readonly timing?: { readonly ms: number; readonly steps: readonly { readonly name: string; readonly ms: number }[] };
 	/** A route checked in more than one part of a run (`--continue-dir`, continuation.ts): each part's seconds and what it kept, and the stages split by their own units of work. */

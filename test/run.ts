@@ -6,7 +6,7 @@ import { spec } from 'node:test/reporters';
 
 // Files of 90 s or more on an 18-core Mac (2026-11-09), longest first, so none starts near the end; a stale order costs only wall time.
 const LONGEST = [
-	'e2e/next-app', 'e2e/corpus', 'e2e/vite-site', 'e2e/page-load', 'checker-noise', 'e2e/judge-offline', 'cycles', 'e2e/control-parity', 'e2e/slow-network', 'interaction-quality', 'e2e/original-dataset', 'coverage',
+	'e2e/next-app', 'e2e/corpus', 'e2e/vite-site', 'e2e/page-load', 'checker-noise', 'shared-session', 'e2e/judge-offline', 'cycles', 'e2e/control-parity', 'e2e/slow-network', 'interaction-quality', 'e2e/original-dataset', 'coverage',
 	'e2e/journey-slices', 'e2e/motion', 'e2e/nav-parity', 'e2e/embeds', 'interim-views', 'slow-click', 'memory', 'rapid-journeys', 'dead-controls', 'probes', 'dependent-content', 'keyboard-patterns',
 	'e2e/radix-dialog-port', 'e2e/waste', 'journey-cap-revealed', 'journey-keyboard-budget', 'route-coverage', 'unreachable', 'e2e/scroll-and-dialogs', 'state-probe', 'e2e/responsiveness', 'e2e/busy-cpu',
 ].map((f) => `test/${f}.test.ts`);

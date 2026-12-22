@@ -121,6 +121,8 @@ export function probesLine(p: NonNullable<RouteResult['probes']>): string {
 	const driven = p.controls.filter((c) => c.state === 'probed').length;
 	const alike = p.controls.filter((c) => c.state.startsWith('alike')).length;
 	const shared = p.controls.filter((c) => c.state.startsWith('probed on ')).length;
-	const not = p.controls.length - driven - alike - shared;
-	return `widget probes: ${driven} control${driven === 1 ? '' : 's'} driven${alike ? ` (${alike} alike stood for by one of their kind)` : ''}${shared ? `, ${shared} driven on another route that renders the same widget` : ''}${not ? `, ${not} not driven` : ''}, ${Math.round(p.ms / 1000)} s`;
+	const left = p.controls.filter((c) => c.state.startsWith('left alone: it ends the session'));
+	const held = new Set(left.map((c) => c.control));
+	const not = p.controls.length - driven - alike - shared - left.length;
+	return `widget probes: ${driven} control${driven === 1 ? '' : 's'} driven${alike ? ` (${alike} alike stood for by one of their kind)` : ''}${shared ? `, ${shared} driven on another route that renders the same widget` : ''}${not ? `, ${not} not driven` : ''}${held.size ? `, ${[...held].join(', ')} left alone as ${held.size === 1 ? 'it ends' : 'they end'} the session or delete${held.size === 1 ? 's' : ''}` : ''}, ${Math.round(p.ms / 1000)} s`;
 }

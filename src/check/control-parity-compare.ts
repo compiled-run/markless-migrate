@@ -1,5 +1,6 @@
 // Control parity, judged from what control-parity.ts read of each control on the original and the port: nothing here opens a page.
 import { PNG } from 'pngjs';
+import { DESTRUCTIVE } from './destructive.ts';
 import type { Failure, Shot } from './types.ts';
 
 /** One visible control of a page, as the page lists it (control-parity-page.ts). */
@@ -71,6 +72,8 @@ export interface ControlParityResult {
 	readonly tried: number;
 	/** Uses, keys and typed values left out once the budget ran out. */
 	readonly leftOut: number;
+	/** Controls never used because they end the session or delete; the journeys press them, each in a session of its own. */
+	readonly heldBack: readonly string[];
 	readonly ms: number;
 }
 
@@ -251,9 +254,13 @@ export function steadyPoints(a: readonly GridPoint[], b: readonly GridPoint[]): 
 
 /** The controls control parity uses: those the original shows at the first width on both loads, that neither leave nor are disabled. */
 export function usedControls(first: WidthRead, usesOnly: boolean): ParityControl[] {
-	const list = usesOnly ? first.a.list : stableControls(first.a.list, first.b!.list);
-	return list.filter((c) => !c.leaves && !c.disabled);
+	return candidates(first, usesOnly).filter((c) => !DESTRUCTIVE.test(c.name));
 }
+
+const candidates = (first: WidthRead, usesOnly: boolean) => (usesOnly ? first.a.list : stableControls(first.a.list, first.b!.list)).filter((c) => !c.leaves && !c.disabled);
+
+/** The controls left unused because they end the session or delete: a use of one would end the session every later stage of the role signs in with. */
+export const heldControls = (first: WidthRead, usesOnly: boolean): string[] => candidates(first, usesOnly).filter((c) => DESTRUCTIVE.test(c.name)).map((c) => c.key);
 
 const hitOff = (o: Use, p: Use) => {
 	const off = (o.hits ?? []).map((h, i) => (h !== p.hits?.[i] ? `${['centre', 'left quarter', 'right quarter', 'top quarter', 'bottom quarter'][i]}: ${p.hits?.[i] ?? 'nothing'}` : '')).filter(Boolean);
@@ -432,5 +439,5 @@ export function judgeControlParity(route: string, row: ParityRow): ControlParity
 			if (threw) fail('behaviour', 'errors after typing', `${named} throws ${first.old.errors?.join('; ') || 'nothing'}`, `throws ${threw}`, HINTS.error);
 		}
 	}
-	return { failures, shots, tried: tried + keyTrials + inputTrials, leftOut, ms: row.ms };
+	return { failures, shots, tried: tried + keyTrials + inputTrials, leftOut, heldBack: row.reads[0] ? heldControls(row.reads[0], row.usesOnly) : [], ms: row.ms };
 }

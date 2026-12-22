@@ -120,6 +120,10 @@ export interface RouteStages {
 	readonly served: { readonly request: { readonly paths: readonly string[] }; readonly value: readonly Served[] };
 	/** The first bot wall each side hit while the route was checked. */
 	readonly walls: { readonly request: Record<string, never>; readonly value: { readonly old?: WallHit; readonly new?: WallHit } };
+	/** A signed-in role's: the words the route's page shows the role and not a visitor, on each side, as its check starts (session-kept.ts). */
+	readonly sessionMarks: { readonly request: Record<string, never>; readonly value: { readonly old: readonly string[]; readonly new: readonly string[] } };
+	/** Whether each side's page still shows those words once the route's stages ran: why the role's shared session looks ended, where it does. */
+	readonly sessionKept: { readonly request: { readonly old: readonly string[]; readonly new: readonly string[] }; readonly value: { readonly old?: string; readonly new?: string } };
 }
 
 export interface LocatePatch {
@@ -222,6 +226,18 @@ export async function statesAndJourneys(run: RouteContext['writes'], result: Rou
 	return withFailures(stated.value, [...stated.value.failures, ...j.failures.slice(result.failures.length)], { journeys: j.journeys, coverage: j.coverage, writes: j.writes });
 }
 
+/**
+ * A signed-in role's session that looks ended once the route's stages ran, on either side: something but a session-ending
+ * journey (each runs signed in afresh) ended the session the role's stages share, and what they compared after it was a
+ * signed-out page. Said as a failure of the route, so a check that lost its session is never green.
+ */
+function sessionCheck(route: string, role: string, result: RouteResult, lost: RouteStages['sessionKept']['value']): RouteResult {
+	const sides = (['old', 'new'] as const).filter((side) => lost[side]);
+	if (!sides.length) return result;
+	const failures: Failure[] = sides.map((side) => ({ route, role, dimension: 'auth', check: `the ${role} session on the ${side} app through the route's check`, expected: 'signed in from the first stage to the last: only the session-ending journeys end a session, each one of its own', actual: `signed out by the end: ${lost[side]}`, hint: HINTS.sessionEnded }));
+	return withFailures(result, [...result.failures, ...failures]);
+}
+
 /** Every check of one route as one role, from the bot-wall probe to where each failure's element is in the source. */
 export async function roleCheck(o: Observe, ctx: RouteContext): Promise<RouteResult> {
 	const { route } = ctx;
@@ -229,13 +245,16 @@ export async function roleCheck(o: Observe, ctx: RouteContext): Promise<RouteRes
 	const wall = walls.old ?? walls.new;
 	if (wall) return partialResult(route, [], [], wall);
 	const gate: Failure[] = [];
+	let marks: RouteStages['sessionMarks']['value'] | undefined;
 	if (ctx.role) {
 		const decided = await o('gate', { role: ctx.role });
 		if (!decided.comparable) return partialResult(route, decided.failures, ['http', 'auth']);
 		gate.push(...decided.failures);
+		marks = await o('sessionMarks', {});
 	}
 	try {
-		const checked = ctx.stages.enginePass ? await enginePassCheck(o, ctx) : ctx.light ? await lightCheck(o, ctx) : await routeCheck(o, ctx);
+		const ran = ctx.stages.enginePass ? await enginePassCheck(o, ctx) : ctx.light ? await lightCheck(o, ctx) : await routeCheck(o, ctx);
+		const checked = marks && ctx.role ? sessionCheck(route, ctx.role, ran, await o('sessionKept', marks)) : ran;
 		// The old app's hash links are Chromium's to compare: an engine's own pass checks its behaviour stages alone.
 		const links = shellRoute(route, ctx.oldRouting) && !ctx.stages.enginePass ? await o('hashLinks', {}) : [];
 		const result = links.length ? withFailures(checked, [...checked.failures, ...links]) : checked;
@@ -494,12 +513,12 @@ export async function probeCheck(o: Observe, ctx: RouteContext, result: RouteRes
 				if (error instanceof Unobserved) throw error;
 				// The original's dataset lacks what it should hold: the route is not checked, as for any stage reading it.
 				if (error instanceof InfrastructureError && error.infrastructure.cause === 'not in the original dataset') throw error;
-				return { failures: [{ route, dimension: 'behaviour' as const, check: 'control parity', expected: 'control parity runs', actual: error.message.split('\n')[0]!, hint: 'Control parity could not load the route on one side.' }], shots: [], tried: 0, leftOut: 0, ms: 0 };
+				return { failures: [{ route, dimension: 'behaviour' as const, check: 'control parity', expected: 'control parity runs', actual: error.message.split('\n')[0]!, hint: 'Control parity could not load the route on one side.' }], shots: [], tried: 0, leftOut: 0, heldBack: [], ms: 0 };
 			})
 		: undefined;
 	const failures = [...clock, ...out.failures, ...(parity?.failures ?? [])];
 	const shots = parity?.shots.length ? { shots: [...result.shots, ...parity.shots] } : {};
-	return { ...(failures.length ? withFailures(result, [...result.failures, ...failures], shots) : { ...result, ...shots }), probes: { controls: out.controls, ms: out.ms, stateMs: out.stateMs, stateSpread: out.stateSpread }, ...(parity ? { controlParity: { tried: parity.tried, leftOut: parity.leftOut, ms: parity.ms } } : {}) };
+	return { ...(failures.length ? withFailures(result, [...result.failures, ...failures], shots) : { ...result, ...shots }), probes: { controls: out.controls, ms: out.ms, stateMs: out.stateMs, stateSpread: out.stateSpread }, ...(parity ? { controlParity: { tried: parity.tried, leftOut: parity.leftOut, ...(parity.heldBack.length ? { heldBack: parity.heldBack } : {}), ms: parity.ms } } : {}) };
 }
 
 /** `check --only probes`: the widget probes alone, on a result that compares nothing else. */
