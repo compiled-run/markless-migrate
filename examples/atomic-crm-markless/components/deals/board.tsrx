@@ -35,10 +35,10 @@ const HIDE = 'hide-filter h-9 w-9 cursor-pointer mt-auto';
 const FILTER_ITEM = 'new-filter-item flex items-center px-2 py-1.5 text-sm cursor-pointer hover:bg-accent rounded-sm';
 const EMPTY_STYLE = 'height: calc(100dvh - 48px);';
 
-/** `behind`: under a deal's dialog, whose address says nothing of the board; it stays as it was left. */
+/** `behind`: under a deal's dialog; where the dialog's address says nothing of the board, it stays as it was left. */
 export function DealsBoard({ search, behind }: { search: string; behind?: boolean }) @{
 	const page = computed(async () => {
-		const address = behind ? await boardAddress() : search;
+		const address = behind && !new URLSearchParams(search).has('filter') ? await boardAddress() : search;
 		const [board, sales, me] = await Promise.all([dealsBoard(address), activeSales(), identity()]);
 		const manager = sales.find((s) => s.value === String(board.params.filter.sales_id ?? ''));
 		return { board, sales, managerLabel: manager?.label ?? '', managerValue: manager?.value ?? '', admin: Boolean(me?.administrator), meId: me!.id, mine: board.params.filter.sales_id !== undefined, companyId: board.params.filter.company_id === undefined ? null : Number(board.params.filter.company_id), q: String(board.params.filter.q ?? '') };
@@ -66,14 +66,14 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 		void goTo('/deals', { ...p, displayedFilters: shown, filter, page: 1 });
 	};
 	const current = () => readParams(search, DEAL_DEFAULTS);
-	const setFilter = (key: string, value: unknown) => {
+	const setFilter = (key: string, value: unknown, more: { displayedFilters?: Record<string, boolean> } = {}) => {
 		const p = current();
 		const filter = { ...p.filter };
 		if (value === undefined || value === '') delete filter[key];
 		else filter[key] = value;
-		void goTo('/deals', { ...p, filter, page: 1 });
+		void goTo('/deals', { ...p, ...more, filter, page: 1 });
 	};
-	const openDeal = (id: number) => void navigate(`/deals/${id}/show`, { scroll: false });
+	const openDeal = (id: number) => void navigate(`/deals/${id}/show${location.search}`, { scroll: false });
 
 	@try {
 		<span style="display: contents;">
@@ -101,7 +101,7 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 			</div>
 			<form class="flex flex-row justify-start items-end gap-x-2 gap-y-3 pointer-events-none flex-wrap [&_.form-helper-text]:hidden" onSubmit={(event: SubmitEvent) => event.preventDefault()} onListsearch={(event: Event) => setFilter('q', (event as CustomEvent<string>).detail)} onFilterset={(event: Event) => {
 				const d = (event as CustomEvent<{ key: string; value: unknown }>).detail;
-				setFilter(d.key, d.value);
+				setFilter(d.key, d.value, page.admin ? {} : { displayedFilters: current().displayedFilters ?? {} });
 			}}>
 				<div data-source="q" class="filter-field flex flex-row pointer-events-auto gap-2 relative">
 					<ListSearch id="deals-q" q={page.q} placeholder="Search" />
