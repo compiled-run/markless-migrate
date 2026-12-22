@@ -73,7 +73,10 @@ const minus = (a, b) => {
 };
 const settle = async (page) => {
 	await page.waitForLoadState('networkidle').catch(() => {});
-	await page.waitForTimeout(450);
+	// longer than the half second the original's filters wait before they act
+	await page.waitForTimeout(700);
+	await page.waitForLoadState('networkidle').catch(() => {});
+	await page.waitForTimeout(150);
 };
 
 async function walk(side, route, path) {

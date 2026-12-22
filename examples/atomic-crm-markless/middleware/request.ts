@@ -30,13 +30,21 @@ const DESKTOP_ONLY = /^\/(companies|companies\/(create|\d+)|deals(\/.*)?|sales(\
 const RECORD = /^\/(contacts|companies|deals|sales)\/([^/]+)(\/show)?\/?$/;
 const goTo = (location: string, cookie?: string) => new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store', ...(cookie ? { 'set-cookie': cookie } : {}) } });
 
+/** Another page under the address asked for. The original answers every address with 200; with any other status the router
+ * loads a document instead of swapping the page in place. */
+const drawn = async (page: string, request: Request) => {
+	const res = await serverFetch(new Request(new URL(page, request.url), { headers: request.headers }));
+	return new Response(res.body, { status: 200, headers: res.headers });
+};
+
 /** What the original's admins decide in the browser before they draw a page: who may see it, and whether it is there. */
 async function whereTo(path: string, sale: { administrator: boolean }, request: Request): Promise<Response | undefined> {
 	const phone = mobileRequest(request.headers);
 	// canAccess.ts: the users' pages and the configuration are for administrators; a phone's settings are one's own.
 	if (!phone && !sale.administrator && /^\/(sales|settings)(\/|$)/.test(path)) return goTo('/access-denied');
 	if (phone && /^\/contacts\/(create|\d+)\/?$/.test(path)) return goTo('/contacts');
-	if (phone && DESKTOP_ONLY.test(path) && !ON_PHONES.test(path)) return serverFetch(new Request(new URL('/404', request.url), { headers: request.headers }));
+	if (phone && DESKTOP_ONLY.test(path) && !ON_PHONES.test(path)) return drawn(path.startsWith('/companies') ? '/404?bare' : '/404', request);
+	if (phone && /^\/tasks\/./.test(path)) return drawn('/tasks', request);
 	const record = RECORD.exec(path);
 	if (!record || record[2] === 'create') return;
 	const id = Number(record[2]);

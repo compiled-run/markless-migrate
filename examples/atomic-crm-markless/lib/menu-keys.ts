@@ -85,11 +85,19 @@ export const menuKeys = (_el: HTMLElement) => {
 		for (const other of document.querySelectorAll('[data-highlighted]')) if (other !== item) other.removeAttribute('data-highlighted');
 		if (item?.closest(POPUP) && document.activeElement === item) item.setAttribute('data-highlighted', '');
 	};
+	/** The item the pointer brought the focus to: as it leaves, the focus goes to the list and nothing is highlighted. */
+	let pointed: HTMLElement | undefined;
 	const point = (event: PointerEvent) => {
 		if (event.pointerType === 'touch') return;
 		const item = (event.target as Element).closest<HTMLElement>(ITEM);
 		const popup = item?.closest<HTMLElement>(POPUP);
-		if (item && popup && document.activeElement !== item) item.focus({ preventScroll: true });
+		if (item && popup) {
+			if (document.activeElement !== item) item.focus({ preventScroll: true });
+			pointed = item;
+		} else if (pointed) {
+			if (document.activeElement === pointed) pointed.closest<HTMLElement>(POPUP)?.focus({ preventScroll: true });
+			pointed = undefined;
+		}
 	};
 	document.addEventListener('focusin', highlight);
 	document.addEventListener('pointermove', point);
