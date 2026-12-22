@@ -2,6 +2,7 @@
 // will show it, as the original's does while its data is on the way: the tab of the bars, a filter, a page number, a
 // company's tab. What it leads to is asked for from the moment the pointer rests on it (`data-ahead`: its address), as
 // the router does for links. The page that comes draws the same again.
+import { listAddress } from './list-memory.ts';
 import { button } from './ui.ts';
 
 const tokens = (of: string, not: string) => of.split(' ').filter((t) => !not.split(' ').includes(t));
@@ -75,6 +76,9 @@ export const atOnce = (_root: HTMLElement) => {
 	let resting: ReturnType<typeof setTimeout> | undefined;
 	const over = (event: PointerEvent) => {
 		clearTimeout(resting);
+		// The bars' own tabs without a rest: a person going to one presses it soon after reaching it.
+		const tab = (event.target as Element).closest<HTMLAnchorElement>('header nav a[href]');
+		if (tab && event.pointerType === 'mouse') return ahead(listAddress(tab.pathname));
 		const el = (event.target as Element).closest<HTMLElement>('[data-ahead]');
 		if (el && event.pointerType === 'mouse') resting = setTimeout(() => ahead(el.dataset.ahead!), 65);
 	};

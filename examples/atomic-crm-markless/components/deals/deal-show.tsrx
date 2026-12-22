@@ -95,10 +95,10 @@ export function DealShow({ dealId, meId, card }: { dealId: number; meId: number;
 		try {
 			const date = fromLocalInput(field(form, 'date')) ?? new Date().toISOString();
 			await create('deal_notes', { deal_id: dealId, text, date, sales_id: meId, attachments: [] });
-			await update('deals', dealId, {});
 			form.reset();
 			notify('resources.notes.added');
 			await refresh();
+			await update('deals', dealId, {});
 		} finally {
 			saving = false;
 		}

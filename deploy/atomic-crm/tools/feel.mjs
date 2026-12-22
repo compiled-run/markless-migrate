@@ -22,7 +22,7 @@ const arm = ([kind, sel, quiet]) => {
 		const all = () => [...document.querySelectorAll(sel)];
 		const shown = (el) => el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().width > 0;
 		const opacity = (el) => { let o = 1; for (let at = el; at; at = at.parentElement) o *= Number(getComputedStyle(at).opacity); return o; };
-		const look = () => all().map((el) => `${el.innerText}|${[...el.querySelectorAll('*'), el].map((x) => ['aria-checked', 'aria-selected', 'aria-pressed', 'data-checked', 'aria-expanded', 'data-active'].map((a) => x.getAttribute(a) ?? '').join('') + (x.matches('button') ? x.className.includes('bg-secondary') : '')).join('')}`).join('#');
+		const look = () => all().map((el) => `${el.innerText}|${[...el.querySelectorAll('*'), el].map((x) => ['aria-checked', 'aria-selected', 'aria-pressed', 'data-checked', 'aria-expanded', 'data-active'].map((a) => x.getAttribute(a) ?? '').join('') + (x.matches('button, a') ? /bg-secondary|border-secondary/.test(x.className) : '')).join('')}`).join('#');
 		const was = kind === 'change' ? look() : '';
 		const held = new Set(all().filter(shown));
 		let first, last, faded = 0, seen = was;
@@ -111,7 +111,7 @@ const SETS = [
 		[, 'open', DIALOG, card(1)], ['a deal: a note added', 'change', DIALOG, async (page) => { await page.locator(DIALOG).locator('textarea').first().fill('A note from the tools'); await again(page); await inDialog('Add this note')(page); }], ['a deal: Archive', 'close', DIALOG, inDialog('Archive')],
 	]],
 	['/', [
-		['tab Contacts', 'change', 'main', link('Contacts')], ['tab Companies', 'change', 'main', link('Companies')], ['tab Deals', 'change', 'main', link('Deals')], ['tab Contacts again', 'change', 'main', link('Contacts')], ['tab Dashboard', 'change', 'main', link('Dashboard')],
+		['tab Contacts', 'change', 'header nav, main', link('Contacts')], ['tab Companies', 'change', 'header nav, main', link('Companies')], ['tab Deals', 'change', 'header nav, main', link('Deals')], ['tab Contacts again', 'change', 'header nav, main', link('Contacts')], ['tab Dashboard', 'change', 'header nav, main', link('Dashboard')],
 		['Search opens', 'open', DIALOG, button('Search')], ['Search: outside', 'close', DIALOG, outside], [, 'open', DIALOG, button('Search')], ['Search: Escape', 'close', DIALOG, key('Escape')],
 		['Toggle theme opens', 'open', MENU, button('Toggle theme')], ['Toggle theme: outside', 'close', MENU, outside], [, 'open', MENU, button('Toggle theme')], ['Dark chosen', 'close', MENU, item('Dark')],
 		['user menu opens', 'open', MENU, press((p) => p.locator('header button[aria-haspopup="menu"]').last())], ['user menu: Escape', 'close', MENU, key('Escape')],
@@ -132,13 +132,32 @@ const SETS = [
 	['/contacts/17/show', [
 		['Add tag opens', 'open', MENU, button('Add tag')], ['Add tag: Escape', 'close', MENU, key('Escape')],
 		['Add task opens', 'open', DIALOG, button('Add task')], ['Add task: outside', 'close', DIALOG, outside],
-		['Merge opens', 'open', DIALOG, button('Merge with another contact')], ['Merge: outside', 'close', DIALOG, outside], [, 'open', DIALOG, button('Merge with another contact')], ['Merge: Cancel', 'close', DIALOG, inDialog('Cancel')],
+		['Merge opens', 'open', DIALOG, button(/^\s*Merge with/, false)], ['Merge: outside', 'close', DIALOG, outside], [, 'open', DIALOG, button(/^\s*Merge with/, false)], ['Merge: Cancel', 'close', DIALOG, inDialog('Cancel')],
 		['status opens', 'open', LIST, press((p) => p.locator('main [data-slot="select-trigger"]').last())], ['status: Escape', 'close', LIST, key('Escape')],
 		['status: Hot chosen, the field', 'change', 'main [data-slot="select-trigger"]', async (page) => { await press((p) => p.locator('main [data-slot="select-trigger"]').last())(page); await page.waitForTimeout(350); await again(page); await press((p) => p.getByRole('option', { name: 'Hot', exact: true }))(page); }],
 		[, 'open', MENU, button('Add tag')], ['a tag added', 'change', 'main', item('vip')],
 		['a note added', 'change', 'main', async (page) => { await page.locator('main textarea').first().fill('A note from the tools'); await again(page); await button('Add this note')(page); }],
 		[, 'open', DIALOG, button('Add task')], ['Add task: Save, the dialog', 'close', DIALOG, async (page) => { await page.locator(DIALOG).locator('textarea, input[name="text"]').first().fill('From the tools'); await again(page); await inDialog('Save')(page); }],
 		['Edit contact', 'change', 'main', press((p) => p.getByRole('link', { name: /Edit contact/ }).first())], ['Cancel edit', 'change', 'main', button('Cancel')],
+	]],
+	['/contacts/17/show', [
+		['a note: Edit', 'change', 'main', async (page) => { await page.locator('main textarea').first().scrollIntoViewIfNeeded(); await page.getByText(/added a note/).nth(1).hover(); await page.waitForTimeout(300); await again(page); await button('Edit note')(page); }],
+		['a note: Save, the note', 'change', 'main', async (page) => { const box = page.locator('main form textarea').last(); await box.fill('Changed by the tools'); await again(page); await press((p) => p.locator('main form').last().getByRole('button', { name: /Save|Update note/ }))(page); }],
+		['a note: Delete', 'change', 'main', async (page) => { await page.getByText(/added a note/).nth(1).hover(); await page.waitForTimeout(300); await again(page); await button('Delete note')(page); }],
+		[, 'change', 'main', press((p) => p.getByRole('link', { name: /Edit contact/ }).first())], ['contact form: Save', 'change', 'main', async (page) => { await page.waitForTimeout(500); await page.getByLabel('Title').first().fill('Changed'); await again(page); await button('Save')(page); }],
+	]],
+	['/companies/52/show', [
+		[, 'change', 'main', press((p) => p.getByRole('link', { name: /Edit company|Edit/ }).first())], ['company form: Save', 'change', 'main', async (page) => { await page.waitForTimeout(500); await page.getByLabel('Website').first().fill('https://example.com'); await again(page); await button('Save')(page); }],
+	]],
+	['/ ', [
+		[, 'open', MENU, button('task actions')], ['a task: Postpone to tomorrow', 'change', 'main', item(/tomorrow/)],
+		[, 'open', MENU, button('task actions')], ['a task: Delete', 'change', 'main', item(/Delete/)],
+	]],
+	['/sales', [
+		['a user opens', 'change', 'main', press((p) => p.locator('main tbody tr').nth(1).locator('td').nth(1))],
+	]],
+	['/settings ', [
+		['settings: Save', 'change', 'main, [data-sonner-toaster]', async (page) => { await page.getByLabel('App Title').fill('Another'); await again(page); await button('Save')(page); }],
 	]],
 	['/companies', [
 		['a company opens', 'change', 'main', press((p) => p.locator('main a[href*="/companies/"][href*="/show"]').nth(2))], ['tab contacts', 'change', 'main', press((p) => p.getByRole('tab', { name: /contacts/ }))], ['tab Activity', 'change', 'main', press((p) => p.getByRole('tab', { name: 'Activity' }))],
@@ -190,7 +209,7 @@ for (const [side, origin] of SIDES) for (let run = 0; run < RUNS; run++) {
 	for (const [route, steps] of SETS) {
 		if (only && !steps.some(([name]) => name?.includes(only)) && !route.includes(only)) continue;
 		await page.goto('about:blank');
-		await page.goto(origin + route);
+		await page.goto(origin + route.trim());
 		await page.waitForTimeout(2500 + DELAY * 6);
 		for (const [name, kind, sel, act, quiet] of steps) {
 			const row = name && `${route} ${name}`;

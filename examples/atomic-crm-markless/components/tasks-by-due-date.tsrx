@@ -20,6 +20,17 @@ const HIDDEN_INPUT = 'clip-path: inset(50%); overflow: hidden; white-space: nowr
 function anyTasks(groups: { tasks: Row[] }[]): boolean {
 	return groups.some((g) => g.tasks.length > 0);
 }
+/** Saved: the box and the line say so now, not when the page with the task's new place comes. */
+function showDone(id: number, done: boolean): void {
+	const row = document.getElementById(`checkbox-list-label-${id}`)?.parentElement;
+	const box = row?.querySelector('[role="checkbox"]');
+	if (!row || !box) return;
+	box.setAttribute('aria-checked', String(done));
+	box.toggleAttribute('data-checked', done);
+	box.toggleAttribute('data-unchecked', !done);
+	box.querySelector('[data-slot="checkbox-indicator"]')?.toggleAttribute('hidden', !done);
+	row.querySelector('.flex-grow')?.classList.toggle('line-through', done);
+}
 const ITEM = 'cursor-pointer h-12 md:h-8 px-4 md:px-2 text-base md:text-sm';
 
 async function loadTasks(saleId: number | null, contactId: number | null): Promise<Row[]> {
@@ -56,6 +67,7 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty, grouped }: {
 		pending = [...pending, task.id];
 		try {
 			await update('tasks', task.id, { done_date: task.done_date ? null : new Date().toISOString() });
+			showDone(task.id, !task.done_date);
 		} finally {
 			pending = pending.filter((id) => id !== task.id);
 		}
