@@ -26,6 +26,13 @@ async function related(records: Row[], field: string, resource: string): Promise
 	return new Map((await getMany(resource, ids)).map((r: Row) => [r.id, r]));
 }
 
+/** The row with `moved` right after `key`: where the original's table has the column (the port joins it on at the end). */
+function placed(row: Row, moved: string, key: string): Row {
+	if (!(moved in row)) return row;
+	const { [moved]: value, ...rest } = row;
+	return Object.fromEntries(Object.entries(rest).flatMap((entry) => (entry[0] === key ? [entry, [moved, value]] : [entry])));
+}
+
 async function contactRows(records: Row[]): Promise<Row[]> {
 	const [companies, sales, tags] = await Promise.all([related(records, 'company_id', 'companies'), related(records, 'sales_id', 'sales'), related(records, 'tags', 'tags')]);
 	const of = (list: Row[] | null, type: string, key: string) => list?.find((x) => x.type === type)?.[key];
@@ -47,14 +54,21 @@ async function contactRows(records: Row[]): Promise<Row[]> {
 		};
 		delete row.email_fts;
 		delete row.phone_fts;
-		return row;
+		return placed(row, 'tags', 'status');
 	});
 }
 
 export async function exportRecords(resource: string, records: Row[]): Promise<void> {
-	const rows = resource === 'contacts' ? await contactRows(records) : records;
+	const rows = resource === 'contacts' ? await contactRows(records) : resource === 'deals' ? records.map((deal) => placed(deal, 'contact_ids', 'company_id')) : records;
 	downloadCSV(toCsv(rows), resource);
 }
+
+/** Ticked contacts are read from their table, without what the list's view adds to it (ra-core's getMany). */
+export const exportTicked = async (ids: number[]): Promise<void> =>
+	exportRecords(
+		'contacts',
+		(await getMany('contacts', ids)).map(({ company_name: _company, nb_tasks: _tasks, ...contact }: Row) => contact),
+	);
 
 /** Exports the list the address describes; `permanent` is a filter the list always has. */
 export async function exportList(resource: string, params: ListParams, permanent: Record<string, unknown> = {}): Promise<void> {

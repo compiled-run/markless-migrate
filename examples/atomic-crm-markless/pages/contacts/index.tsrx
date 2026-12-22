@@ -13,8 +13,8 @@ import { MobileContactFilterSheet, MobileContactsList } from '../../components/m
 import { MobileLayout } from '../../components/mobile/layout.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { contactsPage, CONTACT_DEFAULTS } from '../../lib/contacts.ts';
-import { getMany, identity, isMobile, removeMany } from '../../lib/data.ts';
-import { exportList, exportRecords } from '../../lib/export.ts';
+import { identity, isMobile, removeMany } from '../../lib/data.ts';
+import { exportList, exportTicked } from '../../lib/export.ts';
 import { activeSales } from '../../lib/sales.ts';
 import { goTo, paramsSearch, readParams, toggled } from '../../lib/list-params.ts';
 import { notify } from '../../lib/notify.ts';
@@ -56,7 +56,7 @@ export default function Contacts({ url }: PageProps) @{
 	let tagColor = state(TAG_COLORS[0]!);
 	let tagBusy = state(false);
 	const exportSelected = async () => {
-		await exportRecords('contacts', await getMany('contacts', selected));
+		await exportTicked(selected);
 	};
 	const closeTag = () => {
 		tagOpen = false;

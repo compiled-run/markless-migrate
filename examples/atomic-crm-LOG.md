@@ -324,7 +324,7 @@ Text comparisons had not shown that some controls looked right and did nothing. 
 
 | Control | Where | Now |
 | --- | --- | --- |
-| Export | `/contacts` (list and selected rows), `/companies`, `/deals`, `/sales` | the filtered, sorted list as CSV (`lib/export.ts`, `lib/csv.ts`); the formatter gives the same bytes as jsonexport 3.2.0, the original's library, on all rows of the four lists (`scripts/csv-check.mjs`). Not compared yet with files downloaded from the original |
+| Export | `/contacts` (list and selected rows), `/companies`, `/deals`, `/sales` | the filtered, sorted list as CSV (`lib/export.ts`, `lib/csv.ts`); the formatter gives the same bytes as jsonexport 3.2.0, the original's library, on all rows of the four lists (`scripts/csv-check.mjs`). The files downloaded from both sides were compared in 7 cases on both databases (2026-12-22, `deploy/atomic-crm/tools/exports.mjs`): 5 identical; ticked contacts and deals differ only by the original's internal `fts` column, left out here, and in deals by the order of rows that tie on `index` |
 | Change (picture) | contact, company, profile (desktop, phone), settings (two logos), the New Contact drawer | drop or pick, crop with the original's Cropper.js, upload to the port's file store (`components/image-editor.tsrx`) |
 | Edit note, Delete note | contact and deal notes; the phone note page | shown on hover or focus (they were invisible before), edited in place, in a drawer on phones (`components/note-item.tsrx`, `components/mobile/edit-drawer.tsrx`) |
 | Task edit on a phone | `/tasks`, a contact's tasks | the drawer |
@@ -359,11 +359,12 @@ Each was missing or wrong until now, on both databases; `tools/forms.mjs` checks
 | From a phone's Create menu on the dashboard a note could not be saved at all and a task was saved for nobody: neither asked for its contact | the phone's Create note, Create task |
 | Opening a menu or a dialog moved the page by up to 32 px (it stands in the page, and its parent made room for it) | many |
 | The global search listed names first, then the newest; now by `ts_rank` as the original, computed in the app for both databases (`server/rank.ts`: 1,369 ranks, none different from Postgres's) | search |
+| The exported CSV had `tags` and `contact_ids` in another place, and ticked contacts had two columns more (`company_name`, `nb_tasks`) | Export |
 | The company picker listed by name, not the newest, without a tick on the one chosen | contact, deal, the board's filter |
 | A form with something wrong in it left the focus on its button; the user form did not say which field was wrong | every form |
 | A popup without room below opened out of sight; now on the other side, and again when its results arrive. A select lies over its button, as Base UI has it, but not its scroll arrows, nor its growing while it is scrolled | every menu, select and picker |
 
-Deviations kept: a contact's page for a missing contact goes to the list like its siblings (the original stays on an empty
+Deviations kept: the exported deals and ticked contacts leave out `fts`, the original's search index, which its export takes along by accident; a contact's page for a missing contact goes to the list like its siblings (the original stays on an empty
 page); on a phone `/contacts/create` and `/contacts/:id` go to `/contacts` (the original shows the list there under the old
 address) and `/companies` is not found (the original shows an empty page).
 
