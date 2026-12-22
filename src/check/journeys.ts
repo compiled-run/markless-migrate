@@ -1873,13 +1873,13 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 	let requests: Request[] = [];
 	let errors: string[] = [];
 	const pending = new Set<Request>();
-	// Pages the framework fetched from the server (a router fragment, an RSC payload), prefetched ahead of a click included.
-	const fetchedPages = new Set<string>();
+	// Pages the framework fetched from the server (a router fragment, an RSC payload), prefetched ahead of a click included, and how often.
+	const fetchedPages = new Map<string, number>();
 	page.on('request', (request) => {
 		pending.add(request);
 		requests.push(request);
 		const url = new URL(request.url());
-		if (request.method() === 'GET' && hosts.some((o) => url.origin === o) && frameworkTransport(request, url)) fetchedPages.add(pagePath(url));
+		if (request.method() === 'GET' && hosts.some((o) => url.origin === o) && frameworkTransport(request, url)) fetchedPages.set(pagePath(url), (fetchedPages.get(pagePath(url)) ?? 0) + 1);
 	});
 	page.on('requestfinished', (request) => pending.delete(request));
 	page.on('requestfailed', (request) => pending.delete(request));
@@ -1909,6 +1909,8 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 	const redirected = landing !== localUrl(new URL(route, origin).href, origin);
 	const observe = async (act: () => Promise<void>, what: string, step: Step | undefined, destructive: boolean, reload: boolean, last = false): Promise<StepResult> => {
 		const startPath = new URL(shownUrl(page)).pathname;
+		const startPage = pagePath(new URL(page.url()));
+		const startFetches = fetchedPages.get(startPage) ?? 0;
 		const href = step?.target.role === 'link' ? await locate(page, step.target).getAttribute('href', { timeout: STEP_TIMEOUT }).catch(() => null) : null;
 		const used = step && !reload && step.action !== 'scroll' && step.action !== 'live' ? await stepTarget(page, step) : undefined;
 		// The control is brought into view first, so the frames before and after the step show what it answers with, not a scroll.
@@ -2004,6 +2006,11 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 			const own = read ? read.changes.filter((c) => ambient.changes.includes(c)).flatMap((c) => (read.boxes[c] ? [read.boxes[c]!] : [])) : [];
 			if (read && frameAfter) reaction = { regions: read.scrolled ? [] : changedRegions(frameBefore, frameAfter, [boxBefore, boxAfter, ...ambient.regions, ...own].filter((b): b is Box => Boolean(b)), [...guttersBefore, ...guttersAfter]), changes: read.changes.filter((c) => !ambient.changes.includes(c)), affected: read.affected.filter((a) => !ambient.affected.includes(a)), ...(read.scrolled ? { scrolled: true } : {}), ...(read.answeredMs !== undefined ? { answeredMs: read.answeredMs } : {}), ...(read.shift.score || read.shift.x || read.shift.y ? { shift: read.shift } : {}), ...(read.transitions.length ? { transitions: read.transitions } : {}), ...(read.views ? { views: read.views } : {}), ...(read.tweened.length ? { tweened: read.tweened } : {}), ...(flashes ? { flashes } : {}) };
 		}
+		// A page the step went to may have been fetched ahead, by an earlier step; the page it stayed on counts only when this step fetched it.
+		const pageFetched = () => {
+			const at = pagePath(new URL(page.url()));
+			return (fetchedPages.get(at) ?? 0) > (at === startPage ? startFetches : 0);
+		};
 		const done: StepResult = {
 			url: redirected && here(page.url()) === landing ? 'the page the route redirected to' : here(page.url()),
 			navigated: reload ? new URL(shownUrl(page)).pathname !== startPath : documentLoaded || new URL(shownUrl(page)).pathname !== startPath || (href !== null && linkUrl(href, page.url(), page).href === shownUrl(page)),
@@ -2016,7 +2023,7 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 				const line = writeOf.get(r) ?? appRequest(r, hosts);
 				return line ? [line] : [];
 			}),
-			...(!documentLoaded && fetchedPages.has(pagePath(new URL(page.url()))) ? { paged: true } : {}),
+			...(!documentLoaded && pageFetched() ? { paged: true } : {}),
 			...(writes.length ? { writes: writes.map((w) => ({ line: w.line, reason: w.reason, sent: w.sent })) } : {}),
 			errors: [...errors],
 			announcements: liveAfter.filter((line) => !liveBefore.includes(line)),
