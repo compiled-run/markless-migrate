@@ -105,7 +105,7 @@ case "${1:-}" in
 			NODE_OPTIONS="--require $ROOT/src/check/record-server.cjs" nohup node "$FROZEN/server/index.mjs" > "$DATA/check-server.log" 2>&1 & echo $! > "$DATA/check.pid")
 		wait_for http://localhost:47361/login
 		(cd "$APP" && HEAVY_MAX_WAIT=0 ~/.claude/bin/heavy node "$ROOT/src/cli.ts" check --old "http://localhost:$([ -n "${LEFT_OUT_HIDDEN:-}" ] && echo 47351 || echo 47350)" --new http://localhost:47361 \
-			--source "$OLD" --new-source . --auth .migrate/auth.json --block marmelab.com --block www.gravatar.com --block favicon.show \
+			--source "$OLD" --new-source . --auth .migrate/auth.json --block marmelab.com --block www.gravatar.com --block favicon.show --stand-in-pictures \
 			--concurrency 1 --server-clock --hold-writes "$@" > "$LOG" 2>&1; echo "exit $?" >> "$LOG")
 		stop check
 		echo "frozen build and data kept for this run: $FROZEN ($DB)" >> "$LOG"

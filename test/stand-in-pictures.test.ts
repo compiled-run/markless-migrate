@@ -38,13 +38,14 @@ after(async () => {
 const failuresOf = async (block: BlockList) => {
 	const [old, port] = [await serve(() => page('contain')), await serve(() => page('cover'))];
 	const report = await runCheck({ oldOrigin: `http://127.0.0.1:${old}`, newOrigin: `http://127.0.0.1:${port}`, routes: ['/'], viewports: [VIEWPORTS[0]!], browser, block, journeys: { maxJourneys: 5 } });
-	return report.routes[0]!.failures.filter((f) => !f.accepted);
+	// How it is drawn; a busy machine's times are not this test's.
+	return report.routes[0]!.failures.filter((f) => !f.accepted && (f.dimension === 'css' || f.dimension === 'visual')).map((f) => `${f.actual}`);
 };
 
 test('a cropped logo on a blocked host is seen only with stand-in pictures', async () => {
 	assert.deepEqual(await failuresOf({ add: ['localhost'] }), [], 'without them both sides show the initials');
 	const found = await failuresOf({ add: ['localhost'], pictures: true });
-	assert.ok(found.length > 0, 'the crop is a difference');
+	assert.ok(found.includes('object-fit: cover'), `the crop is a difference: ${found.join(' | ')}`);
 	assert.deepEqual(reached, [], 'the host itself is asked for nothing');
 });
 
