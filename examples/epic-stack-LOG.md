@@ -386,6 +386,8 @@ All commands from the repository root unless a `cd` says otherwise.
 | - | 16:05 | - | - | From the speed comparison (`bench/epic-navigation`, port at 3f8bba61): after a switch to a note loaded ahead, the port asked `/api/load/note` for the **new note's address with the old note's id**. The port's fault, not Markless's. Markless writes the next page's address at the press, while the old page is still shown for a moment. The port's own listener for "a link to the page already shown" compared with that new address and asked the old page to load again (gone since 1f3eeadf, 11:06), and `lib/load.ts` took the address from the address bar and the id from the page. The second half was still there: it takes both from the page now, so they cannot differ. Nothing could be saved to the wrong note: `/api/load` only reads, and every form names its own address and note. The answer went to the page that was leaving. Reproduced by putting the old comparison back, with the old page still the only one listening. Tests: `test/load.test.ts`, and `deploy/epic-stack/note-loads.mjs` in a browser (13 orders of presses, Back, Forward and theme, three speeds of pressing, answers held 0 and 600 ms: no load that mixes two notes, the right note shown each time). |
 | 70 | 15:52-16:22 | `/verify`, with iPhone taps (30 min, the machine busy): red, two findings | - | Neither happens by hand: at 767 px both apps give `main` the same 63.5 px margins, and Escape in the code box changes nothing on either. To be checked again. |
 | 71 | 16:22-17:07 | `/reset-password`, with iPhone taps (45 min, much of it waiting for the machine): signed in **green**; signed out, where both apps show `/login`, red | - | The page itself has nothing left. On `/login`: the passkey button (difference 2), difference 6 (two findings, recorded; Back to "the page the route redirected to" is that same sign-in page), and the callback sent as a POST, which this build still had and b2adfc2b does not. |
+| - | 17:25 | the loop is paused on the owner's word: the machine is needed elsewhere | - | `/settings/profile` was only queued. To do when it goes on: `/login@anon`, `/verify`, `/forgot-password@anon` again; `/settings/profile` and its three pages, edit, new, `/users?search=kody`, `/users`, `/onboarding@anon`, `/about`, `/does-not-exist`; then Postgres. |
+| - | 17:30-18:00 | fast hands, by hand on SQLite: presses 80 ms apart, answers 100 ms late | - | From what the feel worker's check looks at (`check/feel`); its findings are not on this machine. **One real fault: letters typed in the search box while results are on their way are lost** (type "ko", then "dy" as the results load: the original has "kody", the port "ko"). It is Markless's: limitation 13. The same on both: theme twice, two notes, clearing the search, opening the menu and pressing Escape or an item. Two differences to propose: 15 and 16. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -464,6 +466,11 @@ same (proposed difference 10).
 14. **"Change profile photo" on `/settings/profile`** leads to a page that is not ported (image upload is out of scope): the
    port answers it with its 404, by a full page load where the original's router stays in place. Three findings: the tap on
    a phone, and "press it, then another link / go back, before its page has arrived".
+15. **The user menu pressed again while it is closing** (within about 0.2 s: three quick presses, or press, Escape, press): the
+   original drops that press and the menu stays closed; the port opens it again (12 series of 4, the same nearly every time). And Back
+   within 0.1 s of opening it: the original keeps the menu open over the page before, the port closes it.
+16. **Search, then another link at once** (Enter, and "epic notes" 0.1 s later): the original ends on the search results, as the timer
+   the typing set still sends its form after the page has changed; the port ends on the page that was pressed.
 
 ## Markless limitations hit
 
@@ -539,6 +546,11 @@ same (proposed difference 10).
 (none released; the port's own `package.json` stays on 0.25.0). GitHub sign-in reaches `/onboarding/github` ("Welcome
 aboard"), where the published version answers 500; toasts close by themselves after the same time as the original's, and
 by their Close button.
+13. **What is typed in a field while the next page is on its way is lost** when both pages have the field: the router keeps the field and
+   puts the server's value in it (`resetControl`), and the server had not seen those letters. With a search that runs as it is typed
+   anyone who types on meets it. Not worked around in the port. Fix written: `fix/swap-keeps-typing`: a field edited after the
+   navigation was asked for keeps what it holds, and its caret; one edited before still shows the server's value, as Markless means
+   it. With a browser test. Not run yet.
 
 ## markless-migrate problems found
 
