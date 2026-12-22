@@ -31,6 +31,9 @@ export function placePopup(anchor: string, positioner: string, side: 'bottom' | 
 		// Measured with no transition: the kit's `transition` would run the origin from where it was before.
 		popup.style.transition = 'none';
 		const a = target.getBoundingClientRect();
+		// Off the page's flow before it is measured: in it, the popup is as wide as what holds it, and would be moved to
+		// the left edge to fit.
+		el.setAttribute('style', `position: absolute; top: 0px; left: 0px; width: max-content; --anchor-width: ${Math.round(a.width)}px;`);
 		// The size without the opening animation's scale, which has begun.
 		const p = { width: popup.offsetWidth, height: popup.offsetHeight };
 		const vw = document.documentElement.clientWidth;
