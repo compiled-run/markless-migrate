@@ -1850,6 +1850,30 @@ export interface Session {
 	close(): Promise<void>;
 }
 
+/** The view, with every animation that never ends (a blinking caret, a spinner) at its start: how far into its turn it is at that moment is no answer to a step. They go on after. */
+async function heldShot(page: Page): Promise<Buffer | undefined> {
+	const held = await page.evaluateHandle(() => {
+		const endless = document.getAnimations().filter((a) => a.playState === 'running' && a.timeline === document.timeline && a.effect?.getComputedTiming().endTime === Infinity);
+		return endless.map((a) => {
+			const at = a.currentTime;
+			a.currentTime = 0;
+			a.pause();
+			return { a, at };
+		});
+	}).catch(() => undefined);
+	try {
+		return await page.screenshot({ timeout: 10_000 }).catch(() => undefined);
+	} finally {
+		await held?.evaluate((all) => {
+			for (const { a, at } of all) {
+				a.currentTime = at;
+				a.play();
+			}
+		}).catch(() => {});
+		await held?.dispose().catch(() => {});
+	}
+}
+
 /** `loops`: track loops so the caller can hold them (motion records what an interaction starts, not what a loop keeps doing). */
 export async function openSession(browser: Browser, env: SideEnv, route: string, viewport: Viewport, options: Pick<OpenOptions, 'loops'> & { readonly initScripts?: readonly (() => void)[] } = {}): Promise<Session> {
 	const origin = env.origin;
@@ -1938,7 +1962,7 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		// What a surface shows where it is pointed at (a chart's tooltip) is inside its own box, so that box is not left out for a hover.
 		const ownBox = async () => (used && step?.action !== 'hover' ? await boxNow(used) : null);
 		const boxBefore = await ownBox();
-		const frameBefore = reload ? undefined : await page.screenshot({ timeout: 10_000 }).catch(() => undefined);
+		const frameBefore = reload ? undefined : await heldShot(page);
 		// However long reading the result takes on a slow machine, what the step set going for later has not happened yet on either side.
 		const marked = await together(page, [
 			[timerMarkInPage, undefined, 0],
@@ -1996,7 +2020,7 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 		}
 		if (frameBefore && stayed) {
 			const read = reacted;
-			const frameAfter = await page.screenshot({ timeout: 10_000 }).catch(() => undefined);
+			const frameAfter = await heldShot(page);
 			const boxAfter = await ownBox();
 			// What the page changes on its own (an autoplaying carousel, a ticking counter) is no step's answer.
 			// Where those widgets sit now is left out too: what moves on its own changes different pixels every second.

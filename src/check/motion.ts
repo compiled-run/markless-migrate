@@ -95,7 +95,8 @@ export function armMotion(pause: boolean): void {
 			}
 		}
 		// A scroll-driven animation moves with the scroll position, not the clock: it is neither paused nor seeked.
-		if (pausing && end(a) !== undefined && a.playState === 'running' && a.timeline === document.timeline) {
+		// One that never ends (a blinking caret, a spinner) is held too: how far into its turn it is at a moment follows when it started.
+		if (pausing && a.playState === 'running' && a.timeline === document.timeline) {
 			a.pause();
 			paused.push(a);
 			heldAt.set(a, clock);
@@ -253,7 +254,7 @@ export function armMotion(pause: boolean): void {
 			return Math.max(0, ...paused.map((a) => end(a) ?? 0));
 		},
 		clip() {
-			const boxes = [...paused.map((a) => (a.effect as KeyframeEffect | null)?.target), ...[...styled].filter(([, s]) => [...s.props.values()].some((f) => f.size >= SCRIPT_FRAMES)).map(([el]) => el)].flatMap((el) => (el?.isConnected ? [el.getBoundingClientRect()] : [])).filter((r) => r.width > 0 || r.height > 0);
+			const boxes = [...paused.filter((a) => end(a) !== undefined).map((a) => (a.effect as KeyframeEffect | null)?.target), ...[...styled].filter(([, s]) => [...s.props.values()].some((f) => f.size >= SCRIPT_FRAMES)).map(([el]) => el)].flatMap((el) => (el?.isConnected ? [el.getBoundingClientRect()] : [])).filter((r) => r.width > 0 || r.height > 0);
 			if (!boxes.length) return null;
 			const pad = 12;
 			const x = Math.max(0, Math.min(...boxes.map((r) => r.left)) - pad);
