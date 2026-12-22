@@ -102,7 +102,12 @@ export function installParity(): void {
 			// A pop-up's first frame is read as the page shows it, before its animations have run a frame: read on the next
 			// animation frame instead, it was one frame into a fade on some loads (opacity 0.11) and not on others (0).
 			if (!st.frames.length) sample();
+			// What went in and came out again before this delivery was never shown: React puts a stand-in for the pressed button
+			// into its form while it reads the form's data.
+			const put = new Set(records.flatMap((rec) => [...rec.addedNodes]));
+			const passing = (rec: MutationRecord) => rec.addedNodes.length + rec.removedNodes.length > 0 && [...rec.addedNodes].every((n) => !n.isConnected) && [...rec.removedNodes].every((n) => put.has(n) && !n.isConnected);
 			for (const rec of records) {
+				if (rec.type === 'childList' && passing(rec)) continue;
 				if (rec.type === 'attributes') {
 					if (rec.attributeName?.startsWith(MARK)) continue;
 					// React writes a hidden native input's checked and value as attributes, a port as properties: properties are read instead.

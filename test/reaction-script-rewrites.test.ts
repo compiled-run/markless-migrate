@@ -8,7 +8,7 @@ import { readReaction, watchReaction } from '../src/check/journeys.ts';
 // nothing a visitor sees. The control's own state is the step's only visible change.
 const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Script rewrites</title></head><body>
 <main><button id="save" type="button" aria-pressed="false" data-markless-migrate-used>Save</button>
-<button id="add" type="button">Add</button></main>
+<button id="add" type="button">Add</button><span><button id="send" type="button">Send</button></span></main>
 <script id="env">window.ENV = { mode: 'one' }</script><script id="loader">window.loaded = true</script>
 <script>
 document.getElementById('save').onclick = (e) => {
@@ -16,6 +16,7 @@ document.getElementById('save').onclick = (e) => {
 	document.getElementById('env').textContent = "window.ENV = { mode: 'two' }";
 	document.getElementById('loader').remove();
 };
+document.getElementById('send').onclick = (e) => { const input = document.createElement('input'); e.currentTarget.before(input); input.remove(); };
 document.getElementById('add').onclick = () => {
 	document.getElementById('loader')?.remove();
 	document.body.append(Object.assign(document.createElement('p'), { textContent: 'Added' }));
@@ -46,6 +47,10 @@ const step = async (button: string) => {
 
 test("a script's text rewritten and a script taken out during a step change no region of the page", async () => {
 	assert.deepEqual((await step('#save')).affected, []);
+});
+
+test('an input put in and taken out within a step changes no region of the page', async () => {
+	assert.deepEqual((await step('#send')).affected, []);
 });
 
 test('content put in beside a script taken out is still a change of the page', async () => {

@@ -965,7 +965,11 @@ export function watchReaction(): void {
 			if (!attrs.has(r.attributeName)) attrs.set(r.attributeName, r.oldValue);
 		}
 		const rewritten = (r: MutationRecord) => r.type === 'attributes' && r.target instanceof Element && r.target.getAttribute(r.attributeName!) === began.get(r.target)!.get(r.attributeName!);
-		const records = all.filter((r) => !document.head?.contains(r.target) && !placeholder(r) && !scripted(r) && !rewritten(r));
+		// What went in and came out again before this delivery was never shown: React puts a stand-in for the pressed button
+		// into its form while it reads the form's data.
+		const put = new Set(all.flatMap((r) => [...r.addedNodes]));
+		const passing = (r: MutationRecord) => r.type === 'childList' && r.addedNodes.length + r.removedNodes.length > 0 && [...r.addedNodes].every((n) => !n.isConnected) && [...r.removedNodes].every((n) => put.has(n) && !n.isConnected);
+		const records = all.filter((r) => !document.head?.contains(r.target) && !placeholder(r) && !scripted(r) && !rewritten(r) && !passing(r));
 		if (!records.length) return;
 		dirty = true;
 		if (timing.first === undefined && timing.input !== undefined && records.some((r) => !(r.target instanceof Element && r.attributeName?.startsWith('data-markless-migrate')))) timing.first = performance.now();
