@@ -19,6 +19,7 @@ import type { Scope } from './infrastructure.ts';
 import { FIREBASE_SOCKET, restAnswer, serveDatabases, type FakeDatabase, type LiveRecording, type SocketLog } from './live-data.ts';
 import { setRouting, shellRoute, type OldRouting } from './hash-routes.ts';
 import { trackFontFaces } from './fonts.ts';
+import { lastSession, sessionNow } from './session.ts';
 
 /** How the checker treats one app: what it freezes and blocks, whether writes are sent, and which recorded data it serves. */
 export interface SideEnv {
@@ -83,7 +84,7 @@ function cookieMatches(domain: string, host: string): boolean {
 export function appHeaders(env: SideEnv | undefined): Record<string, string> {
 	if (!env) return {};
 	const host = new URL(env.origin).hostname;
-	const cookies = [...(env.storageState?.cookies ?? []).filter((c) => cookieMatches(c.domain, host)), ...(env.cookies ?? [])].map((c) => `${c.name}=${c.value}`);
+	const cookies = [...(lastSession(env.storageState)?.cookies ?? []).filter((c) => cookieMatches(c.domain, host)), ...(env.cookies ?? [])].map((c) => `${c.name}=${c.value}`);
 	return { ...env.headers, ...(cookies.length ? { cookie: cookies.join('; ') } : {}), ...(env.userAgent ? { 'user-agent': env.userAgent } : {}) };
 }
 
@@ -409,7 +410,8 @@ export function routedRequests(env: SideEnv, options: OpenOptions): string | Reg
 /** A fresh context with the clock and randomness frozen, trackers blocked, writes held back unless allowed, and recorded data served. */
 export async function openPage(browser: Browser, env: SideEnv, viewport: Viewport, options: OpenOptions = {}): Promise<OpenPage> {
 	await registerStructure();
-	const storageState = env.frontDoor ? withOldSession(env.storageState, env.frontDoor.storageState) : env.storageState;
+	const own = await sessionNow(env.storageState);
+	const storageState = env.frontDoor ? withOldSession(own, await sessionNow(env.frontDoor.storageState)) : own;
 	// A visitor's browser lets a click write to the clipboard; headless Linux refuses unless asked, so both sides get the same grant.
 	// WebKit and Firefox know no clipboard permissions and refuse a context that asks for them.
 	const clipboard = browser.browserType().name() === 'chromium' ? ['clipboard-read', 'clipboard-write'] : [];

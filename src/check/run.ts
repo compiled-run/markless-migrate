@@ -85,6 +85,7 @@ import { stateNoise, type StatesRequest, type StatesRow, type StatesViewportRow 
 import { explainDefaults, observeStates, observeStatesAgainst } from './states.ts';
 import { discoverStates, parseRules } from './stylesheet.ts';
 import { groupTemplates, TEMPLATE_THRESHOLD, type TemplateGroup } from './templates.ts';
+import { renewable } from './session.ts';
 import { blocker, type BlockList } from './trackers.ts';
 import { ANONYMOUS, VIEWPORTS, type Failure, type HttpCapture, type LoginResult, type PageCapture, type Report, type RouteCapture, type RouteCoverage, type RouteResult, type Viewport } from './types.ts';
 import { measureWaste, type WasteReport } from './waste.ts';
@@ -1086,6 +1087,10 @@ async function signInAs(browser: Browser, base: Run, role: string, spec: RoleSpe
 	if (!states.old) return { login: { role, ok: false, failures, cookies: { old: [], new: [] } } };
 	const saved = (side: 'old' | 'new') => (typeof spec.storageState === 'string' ? spec.storageState : spec.storageState?.[side]);
 	const fresh = (side: 'old' | 'new') => (spec.login?.length && !saved(side) ? { signIn: () => signIn(browser, base[side], side, role, spec, auth.dir) } : {});
+	for (const side of ['old', 'new'] as const) {
+		const { signIn: again } = fresh(side) as { signIn?: () => Promise<StorageState> };
+		if (again && states[side]) renewable(states[side], again);
+	}
 	const compared = states.new ? compareLogin(role, route, states.old, states.new, base.old.origin, base.new.origin) : undefined;
 	const all = [...failures, ...(compared?.failures ?? [])];
 	return {
