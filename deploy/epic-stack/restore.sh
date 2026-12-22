@@ -4,7 +4,19 @@
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; DATA="${EPIC_DATA:-$HOME/.mm-pg/epic-stack}"
 TABLES="User UserImage Password Connection Note NoteImage _RoleToUser"
-sqlite() { { echo ".timeout 5000"; echo "ATTACH '$DATA/seed.db' AS seed; BEGIN IMMEDIATE;"; for t in $TABLES; do echo "INSERT OR IGNORE INTO main.\"$t\" SELECT * FROM seed.\"$t\";"; done; echo "COMMIT;"; } | sqlite3 -bail "$1"; }
+# With their row ids: the note lists have no order of their own and show the rows as they are stored. A row whose id was taken
+# meanwhile goes in at the end.
+sqlite() {
+	{
+		echo ".timeout 5000"; echo "ATTACH '$DATA/seed.db' AS seed; BEGIN IMMEDIATE;"
+		for t in $TABLES; do
+			columns=$(sqlite3 "file:$DATA/seed.db?mode=ro" "SELECT group_concat('\"' || name || '\"', ', ') FROM pragma_table_info('$t')")
+			echo "INSERT OR IGNORE INTO main.\"$t\" (rowid, $columns) SELECT rowid, $columns FROM seed.\"$t\";"
+			echo "INSERT OR IGNORE INTO main.\"$t\" SELECT * FROM seed.\"$t\";"
+		done
+		echo "COMMIT;"
+	} | sqlite3 -bail "$1"
+}
 case "${1:-}" in
 	old) sqlite "${2:-$DIR/old/prisma/data.db}" ;;
 	new-sqlite) sqlite "${2:-$DATA/new.db}" ;;
