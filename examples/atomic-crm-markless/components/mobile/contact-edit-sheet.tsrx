@@ -58,8 +58,8 @@ function ContactEditDrawer({ sales, meId, contact, companyName, title }: { sales
 	};
 
 	<div data-base-ui-portal="" data-slot="drawer-portal">
-		<div role="presentation" aria-hidden="true" class="fixed inset-0 z-50 bg-black/10" style="z-index: 51;" onClick={() => close()}></div>
-		<div data-open="" data-nested="" role="presentation" data-slot="drawer-viewport" data-modal="true" style="z-index: 51;" class="pointer-events-none fixed inset-0 z-50 select-none data-[modal=true]:pointer-events-auto">
+		<div role="presentation" aria-hidden="true" class="fixed inset-0 z-50 bg-black/10" onClick={() => close()}></div>
+		<div data-open="" data-nested="" role="presentation" data-slot="drawer-viewport" data-modal="true" class="pointer-events-none fixed inset-0 z-50 select-none data-[modal=true]:pointer-events-auto">
 			<span data-type="inside" aria-hidden="true" tabindex="0" style={GUARD}></span>
 			<div data-open="" data-nested="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" class={DRAWER_POPUP} aria-labelledby="contact-edit-heading" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>
 				<div data-drawer-content="" data-slot="drawer-content" class="flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain rounded-[inherit] transition-opacity duration-300 ease-[cubic-bezier(0.45,1.005,0,1.005)] select-text group-data-nested-drawer-open/drawer-popup:opacity-0 group-data-nested-drawer-swiping/drawer-popup:opacity-100 group-data-swiping/drawer-popup:select-none">
@@ -96,8 +96,8 @@ function ContactEditDrawer({ sales, meId, contact, companyName, title }: { sales
 			</div>
 		</div>
 		@if (menuOpen) {
-			<div data-base-ui-portal="" style="position: fixed; top: 0px; left: 0px; z-index: 52;">
-				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 1;" onClick={() => (menuOpen = false)}></div>
+			<div data-base-ui-portal="">
+				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (menuOpen = false)}></div>
 				<div role="presentation" class="isolate z-50 outline-none" id="contact-edit-menu-pos">
 					<div data-open="" tabindex="-1" role="menu" aria-labelledby="contact-edit-menu" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (menuOpen = false)}>
 						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="destructive" class={menu.item('text-destructive h-12 md:h-8 px-4 md:px-2 text-base md:text-sm')} onClick={destroy}>

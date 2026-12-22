@@ -6,6 +6,12 @@ export function OnlyMine({ on, me }: { on: boolean; me: number }) @{
 	const toggle = (event: Event) => {
 		const field = (event.target as HTMLElement).closest('[data-me]') as HTMLElement;
 		const checked = field.querySelector('[role="switch"]')!.getAttribute('aria-checked') === 'true';
+		// Turned at once; the server's page draws it so too.
+		for (const part of field.querySelectorAll('[role="switch"], [data-slot="switch-thumb"]')) {
+			part.toggleAttribute('data-checked', !checked);
+			part.toggleAttribute('data-unchecked', checked);
+		}
+		field.querySelector('[role="switch"]')!.setAttribute('aria-checked', String(!checked));
 		field.dispatchEvent(new CustomEvent('filterset', { bubbles: true, detail: { key: 'sales_id', value: checked ? undefined : Number(field.dataset.me) } }));
 	};
 

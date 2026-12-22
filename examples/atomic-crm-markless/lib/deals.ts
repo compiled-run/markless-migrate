@@ -35,6 +35,11 @@ export interface DealCard {
 	readonly amount: string;
 	readonly separator: string;
 	readonly categories: string;
+	/** For its dialog, until the rest is there. */
+	readonly companyId: number;
+	readonly closing: string;
+	readonly past: boolean;
+	readonly stage: string;
 }
 export interface DealColumn {
 	readonly stage: string;
@@ -68,6 +73,10 @@ export async function dealsBoard(search: string) {
 			amount: d.amount != null ? compactMoney(Number(d.amount), cfg.currency) : '',
 			separator: d.amount != null && (d.categories ?? []).length ? ', ' : '',
 			categories,
+			companyId: company ? (company.id as number) : 0,
+			closing: closingDate(d.expected_closing_date).text,
+			past: closingDate(d.expected_closing_date).past,
+			stage: stageLabel(d.stage, cfg.dealStages),
 		};
 	};
 	const byStage = new Map<string, Row[]>(cfg.dealStages.map((s) => [s.value, []]));
@@ -148,6 +157,7 @@ export async function dealView(id: number, meId: number) {
 		archived: Boolean(deal.archived_at),
 		hasCompany: Boolean(company),
 		companyId: company ? (company.id as number) : 0,
+		companyName: company ? String(company.name ?? '') : '',
 		companyLogo: company ? ((company.logo?.src as string | undefined) ?? null) : null,
 		companyInitial: company ? String(company.name ?? '').charAt(0) : '',
 		closing: closing.text,

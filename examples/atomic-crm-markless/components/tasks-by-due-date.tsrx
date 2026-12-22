@@ -107,7 +107,7 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty, grouped }: {
 												<div class="text-sm">
 													<span class="font-semibold text-sm" hidden={!task.type || task.type === 'none'}>{task.typeLabel}</span>
 													{task.type && task.type !== 'none' ? ' ' : ''}
-													<span>{task.text}</span>
+													{task.text}
 												</div>
 												<div class="text-sm text-muted-foreground">
 													<span>due</span>{' '}

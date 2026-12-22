@@ -1,4 +1,5 @@
 // What the layouts' root element does for the whole page (behaviour on <div id="root">).
+import { atOnce } from './at-once.ts';
 import { commandKeys } from './command-keys.ts';
 import { HttpError } from './data.ts';
 import { listMemory } from './list-memory.ts';
@@ -67,6 +68,6 @@ const serverNotice = () => {
 
 export const layoutRoot = (el: HTMLElement) => {
 	serverNotice();
-	const stops = [sayFailures(), followViewport(), keepFocus(el), listMemory(el), scrollMemory(el), markdown(el), tooltips(el), menuKeys(el), tabKeys(el), commandKeys(el), popups(el)];
+	const stops = [sayFailures(), followViewport(), keepFocus(el), atOnce(el), listMemory(el), scrollMemory(el), markdown(el), tooltips(el), menuKeys(el), tabKeys(el), commandKeys(el), popups(el)];
 	return () => stops.forEach((stop) => stop());
 };

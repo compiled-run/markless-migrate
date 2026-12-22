@@ -75,7 +75,7 @@ export function MobileContactShow({ contactId, meId, search, name, first, last, 
 					<div hidden={!hasCompany}>
 						<span class="no-underline">
 							<a href={`/companies/${companyId}/show`}>
-								<Avatar src={companyLogo} first={companyInitial} cls="w-10 h-10" fallbackCls="text-sm" />
+								<Avatar src={companyLogo} logoOf={companyName} first={companyInitial} cls="w-10 h-10" fallbackCls="text-sm" />
 							</a>
 						</span>
 					</div>

@@ -87,7 +87,7 @@ export function Layout({ path, me, children }: { path: string; me: Identity; chi
 								userOpen = !userOpen;
 								if (userOpen) placePopup('base-ui-_r_d_', 'pos-user', 'bottom', 'end');
 							}}>
-								<Avatar src={me.avatar?.src} first={me.first_name?.charAt(0)} cls="h-8 w-8" />
+								<Avatar user={true} src={me.avatar?.src} first={me.first_name?.charAt(0)} cls="h-8 w-8" />
 							</button>
 							<span aria-owns={userOpen ? 'portal-user' : undefined} style={OWNS}></span>
 						</div>

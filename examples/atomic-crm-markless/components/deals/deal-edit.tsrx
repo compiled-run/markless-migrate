@@ -14,16 +14,16 @@ import { dealFromForm, dealMissing } from '../../lib/deal-form.ts';
 import { dealEditView } from '../../lib/deals.ts';
 import { notify, notifyInvalid } from '../../lib/notify.ts';
 import { button, dialog } from '../../lib/ui.ts';
-import { listAddress } from '../../lib/list-memory.ts';
+import { closeDealDialog } from '../../lib/deal-dialogs.ts';
 
 const CONTENT = 'lg:max-w-4xl overflow-y-auto max-h-9/10 top-1/20 translate-y-0';
 const TOOLBAR = 'sticky flex pt-4 pb-4 md:pb-0 bottom-0 bg-linear-to-b from-transparent to-card to-10% flex-row justify-end gap-2';
 const DELETE = 'h-9 cursor-pointer hover:bg-destructive/10! text-destructive! border-destructive! focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40';
 
-export function DealEdit({ dealId }: { dealId: string }) @{
-	const page = computed(async () => ({ view: await dealEditView(Number(dealId)) }));
+export function DealEdit({ dealId }: { dealId: number }) @{
+	const page = computed(async () => ({ view: await dealEditView(dealId) }));
 	let saving = state(false);
-	const close = () => void navigate(listAddress('/deals'), { scroll: false });
+	const close = () => closeDealDialog();
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
@@ -44,7 +44,7 @@ export function DealEdit({ dealId }: { dealId: string }) @{
 	};
 	const deleteDeal = () => {
 		deleted('deals', [page.view.id]);
-		void navigate(listAddress('/deals'), { scroll: false });
+		void closeDealDialog();
 	};
 
 	<div data-base-ui-portal="" data-slot="dialog-portal">
@@ -58,7 +58,7 @@ export function DealEdit({ dealId }: { dealId: string }) @{
 							@if (page.view.hasCompany) {
 								<span>
 									<a href={`/companies/${page.view.companyId}/show`}>
-										<Avatar src={page.view.companyLogo} first={page.view.companyInitial} cls="w-10 h-10" fallbackCls="text-sm" />
+										<Avatar src={page.view.companyLogo} logoOf={page.view.companyName} first={page.view.companyInitial} cls="w-10 h-10" fallbackCls="text-sm" />
 									</a>
 								</span>
 							}

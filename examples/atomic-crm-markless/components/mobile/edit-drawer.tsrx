@@ -52,8 +52,8 @@ export function TaskEditDrawer({ task, taskTypes }: { task: Row; taskTypes: Labe
 	};
 
 	<div data-base-ui-portal="" data-slot="drawer-portal">
-		<div role="presentation" aria-hidden="true" class="fixed inset-0 z-50 bg-black/10" style="z-index: 51;" onClick={(event: MouseEvent) => close(event)}></div>
-		<div data-open="" role="presentation" data-slot="drawer-viewport" data-modal="true" class={VIEWPORT} style="z-index: 51;">
+		<div role="presentation" aria-hidden="true" class="fixed inset-0 z-50 bg-black/10" onClick={(event: MouseEvent) => close(event)}></div>
+		<div data-open="" role="presentation" data-slot="drawer-viewport" data-modal="true" class={VIEWPORT}>
 			<div data-open="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" data-focus-self="" class={DRAWER_POPUP} aria-labelledby="task-edit-heading" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close(event)}>
 				<div data-drawer-content="" data-slot="drawer-content" class={CONTENT}>
 					<form id="edit-task-form" class="min-h-0 flex-1 flex flex-col" onSubmit={save}>
@@ -131,8 +131,8 @@ export function NoteEditDrawer({ noteId, contactId, text, title }: { noteId: num
 	};
 
 	<div data-base-ui-portal="" data-slot="drawer-portal">
-		<div role="presentation" aria-hidden="true" class="fixed inset-0 z-50 bg-black/10" style="z-index: 51;" onClick={(event: MouseEvent) => close(event)}></div>
-		<div data-open="" role="presentation" data-slot="drawer-viewport" data-modal="true" class={VIEWPORT} style="z-index: 51;">
+		<div role="presentation" aria-hidden="true" class="fixed inset-0 z-50 bg-black/10" onClick={(event: MouseEvent) => close(event)}></div>
+		<div data-open="" role="presentation" data-slot="drawer-viewport" data-modal="true" class={VIEWPORT}>
 			<div data-open="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" class={DRAWER_POPUP} aria-labelledby="note-edit-heading" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close(event)}>
 				<div data-drawer-content="" data-slot="drawer-content" class={CONTENT}>
 					<form id="note-edit-form" class="min-h-0 flex-1 flex flex-col" onSubmit={save}>
@@ -175,8 +175,8 @@ export function NoteEditDrawer({ noteId, contactId, text, title }: { noteId: num
 			</div>
 		</div>
 		@if (menuOpen) {
-			<div data-base-ui-portal="" style="position: fixed; top: 0px; left: 0px; z-index: 52;">
-				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 1;" onClick={() => (menuOpen = false)}></div>
+			<div data-base-ui-portal="">
+				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (menuOpen = false)}></div>
 				<div role="presentation" class="isolate z-50 outline-none" id="note-edit-menu-pos">
 					<div data-open="" tabindex="-1" role="menu" aria-labelledby="note-edit-menu" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (menuOpen = false)}>
 						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="destructive" class={menu.item('text-destructive h-12 md:h-8 px-4 md:px-2 text-base md:text-sm')} onClick={destroy}>

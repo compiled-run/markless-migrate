@@ -120,11 +120,11 @@ export default function Settings({ url }: PageProps) @{
 								<div class="flex gap-8">
 									<div class="flex flex-col items-center gap-1">
 										<p class="text-sm text-muted-foreground">Light Mode Logo</p>
-										<ImageEditor id="settings-lightModeLogo" name="lightModeLogo" src={page.view.config.lightModeLogo} round={false} first="" second="" size="width: 100px; height: 100px;" link="bottom" linkCls="text-xs underline hover:no-underline text-center" background="#f5f5f5" />
+										<ImageEditor fresh={true} id="settings-lightModeLogo" name="lightModeLogo" src={page.view.config.lightModeLogo} round={false} first="" second="" size="width: 100px; height: 100px;" link="bottom" linkCls="text-xs underline hover:no-underline text-center" background="#f5f5f5" />
 									</div>
 									<div class="flex flex-col items-center gap-1">
 										<p class="text-sm text-muted-foreground">Dark Mode Logo</p>
-										<ImageEditor id="settings-darkModeLogo" name="darkModeLogo" src={page.view.config.darkModeLogo} round={false} first="" second="" size="width: 100px; height: 100px;" link="bottom" linkCls="text-xs underline hover:no-underline text-center" background="#1a1a1a" />
+										<ImageEditor fresh={true} id="settings-darkModeLogo" name="darkModeLogo" src={page.view.config.darkModeLogo} round={false} first="" second="" size="width: 100px; height: 100px;" link="bottom" linkCls="text-xs underline hover:no-underline text-center" background="#1a1a1a" />
 									</div>
 								</div>
 							</div>

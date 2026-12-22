@@ -4,7 +4,6 @@
 // the deal's dialog. The pages for /deals/create and /deals/:id/show draw their dialog over this board.
 import { computed, state } from '@markless/core';
 import { InBrowser } from '../in-browser.tsrx';
-import { navigate } from '@markless/router';
 import { Avatar } from '../avatar.tsrx';
 import { CheckIcon } from '../icons/check.tsrx';
 import { ChevronsUpDownIcon } from '../icons/chevrons-up-down.tsrx';
@@ -19,7 +18,9 @@ import { FilterCompany } from './filter-company.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { DRAG_HELP_ID, dragDeals, updateDealStage } from '../../lib/deal-drag.ts';
 import { refresh } from '../../lib/refresh.ts';
-import { dealsBoard, DEAL_DEFAULTS } from '../../lib/deals.ts';
+import { dealsBoard, DEAL_DEFAULTS, } from '../../lib/deals.ts';
+import { openDeal } from '../../lib/deal-dialogs.ts';
+import { listAddress } from '../../lib/list-memory.ts';
 import { ListSearch } from '../list-search.tsrx';
 import { exportList } from '../../lib/export.ts';
 import { FilterManager } from './filter-manager.tsrx';
@@ -49,6 +50,8 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 	let archivedOpen = state(false);
 	let filterMenu = state(false);
 	// FilterButton: showing a filter adds it to `displayedFilters`; hiding it also drops its value
+	/** A filter just asked for, there before the server's page with it. */
+	let added = state('');
 	const toggleFilter = (key: string) => {
 		filterMenu = false;
 		const p = current();
@@ -57,10 +60,15 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 		if (shown[key]) {
 			delete shown[key];
 			delete filter[key];
-		} else shown[key] = true;
+			document.querySelector<HTMLElement>(`.filter-field[data-source="${key}"]`)?.setAttribute('hidden', '');
+		} else {
+			shown[key] = true;
+			added = key;
+		}
 		void goTo('/deals', { ...p, displayedFilters: shown, filter, page: 1 });
 	};
 	const hideFilter = (key: string) => {
+		document.querySelector<HTMLElement>(`.filter-field[data-source="${key}"]`)?.setAttribute('hidden', '');
 		const p = current();
 		const shown = { ...(p.displayedFilters ?? {}) };
 		const filter = { ...p.filter };
@@ -68,7 +76,8 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 		delete filter[key];
 		void goTo('/deals', { ...p, displayedFilters: shown, filter, page: 1 });
 	};
-	const current = () => readParams(search, DEAL_DEFAULTS);
+	/** The board's own parameters, under a dialog too, whose address does not say them. */
+	const current = () => readParams(new URL(location.pathname === '/deals' ? location.href : listAddress('/deals'), location.href).search, DEAL_DEFAULTS);
 	const setFilter = (key: string, value: unknown, more: { displayedFilters?: Record<string, boolean> } = {}) => {
 		const p = current();
 		const filter = { ...p.filter };
@@ -76,7 +85,6 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 		else filter[key] = value;
 		void goTo('/deals', { ...p, ...more, filter, page: 1 });
 	};
-	const openDeal = (id: number) => void navigate(`/deals/${id}/show${location.search}`, { scroll: false });
 
 	@try {
 		<span style="display: contents;">
@@ -123,6 +131,18 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 						<button type="button" tabindex="0" data-slot="button" data-key="categories@ov" title="Remove this filter" class={button('ghost', 'sm', HIDE)} onClick={() => hideFilter('categories@ov')}>
 							<CircleMinusIcon cls="h-4 w-4" />
 						</button>
+					</div>
+				}
+				@if (added === 'company_id') {
+					<div class="filter-field flex flex-row pointer-events-auto gap-2 relative">
+						<FilterCompany selectedName="" selectedId={null} />
+						<button type="button" tabindex="0" data-slot="button" title="Remove this filter" class={button('ghost', 'sm', HIDE)}><CircleMinusIcon cls="h-4 w-4" /></button>
+					</div>
+				}
+				@if (added === 'categories@ov') {
+					<div class="filter-field flex flex-row pointer-events-auto gap-2 relative">
+						<FilterCategories choices={page.board.categoryChoices} selected={[]} />
+						<button type="button" tabindex="0" data-slot="button" title="Remove this filter" class={button('ghost', 'sm', HIDE)}><CircleMinusIcon cls="h-4 w-4" /></button>
 					</div>
 				}
 				@if (page.admin) {
@@ -199,7 +219,7 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 									</div>
 									<div data-rfd-droppable-id={column.stage} style="overflow-anchor: none;" class="flex flex-col rounded-2xl mt-2 gap-2 ">
 										@for (const deal of column.deals; key deal.id) {
-											<div class="cursor-pointer" style={HANDLE_STYLE} data-rfd-draggable-id={String(deal.id)} aria-describedby={DRAG_HELP_ID} tabindex="0" role="button" draggable="false" onClick={() => openDeal(deal.id)}>
+											<div class="cursor-pointer" style={HANDLE_STYLE} data-rfd-draggable-id={String(deal.id)} aria-describedby={DRAG_HELP_ID} tabindex="0" role="button" draggable="false" onClick={() => openDeal(deal)}>
 												<div data-slot="card" data-size="default" class={CARD}>
 													<div data-slot="card-content" class="gap-3 px-3 flex flex-col">
 														<div class="flex-1 flex">
@@ -209,7 +229,7 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 																<span>{deal.title}</span>
 															</p>
 															<span style={deal.hasCompany ? 'display: contents;' : 'display: none;'}>
-																<Avatar src={deal.companyLogo} first={deal.companyInitial} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
+																<Avatar src={deal.companyLogo} logoOf={deal.companyName} first={deal.companyInitial} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
 															</span>
 														</div>
 														<p class="text-xs text-muted-foreground">
@@ -242,7 +262,7 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 												<div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-8">
 													@for (const deal of group.deals; key deal.id) {
 														<div>
-															<div class="cursor-pointer" onClick={() => openDeal(deal.id)}>
+															<div class="cursor-pointer" onClick={() => openDeal(deal)}>
 																<div data-slot="card" data-size="default" class={CARD}>
 																	<div data-slot="card-content" class="gap-3 px-3 flex flex-col">
 																		<div class="flex-1 flex">
@@ -252,7 +272,7 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 																				<span>{deal.title}</span>
 																			</p>
 																			<span style={deal.hasCompany ? 'display: contents;' : 'display: none;'}>
-																				<Avatar src={deal.companyLogo} first={deal.companyInitial} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
+																				<Avatar src={deal.companyLogo} logoOf={deal.companyName} first={deal.companyInitial} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
 																			</span>
 																		</div>
 																		<p class="text-xs text-muted-foreground">

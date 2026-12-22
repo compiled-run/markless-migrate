@@ -38,7 +38,7 @@ export function Pagination({ info, options }: { info: PageInfo; options?: number
 				<span aria-hidden="true" class="pointer-events-none flex text-muted-foreground"><ChevronDownIcon cls="size-4" /></span>
 			</button>
 			@if (open) {
-				<div data-base-ui-portal="" style="position: absolute;">
+				<div data-base-ui-portal="">
 					<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (open = false)}></div>
 					<div role="presentation" class="isolate z-50 outline-none" id="per-page-pos">
 						<div data-side="top" data-align="center" data-open="" tabindex="-1" role="listbox" data-slot="select-content" data-align-trigger="false" class={select.content('p-1')} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>

@@ -48,10 +48,12 @@ function ImageEditorDialog({ id, src, round }: { id: string; src: string; round:
 	</div>
 }
 
-export function ImageEditor({ id, name, src, round, first, second, size, link, linkCls, background }: { id: string; name: string; src: string; round: boolean; first: string; second: string; size: string; link: 'right' | 'bottom' | 'none'; linkCls: string; background: string }) @{
+export function ImageEditor({ id, name, src, round, first, second, size, link, linkCls, background, fresh }: { id: string; name: string; src: string; round: boolean; first: string; second: string; size: string; link: 'right' | 'bottom' | 'none'; linkCls: string; background: string; fresh?: boolean }) @{
 	let open = state(false);
 	let changed = state(false);
 	let shown = state(src);
+	/** What the dialog starts with: `fresh`, on the settings' logos, nothing until one is chosen (the original looks for a picture where only its address is). */
+	let editing = state(fresh ? '' : src);
 	// Shown and hidden, not `@if`s: in the contact drawer, itself drawn in the browser, a nested `@if` here failed at
 	// run time with `Unknown async symbol` (LOG M26).
 	let circle = state(round);
@@ -59,6 +61,7 @@ export function ImageEditor({ id, name, src, round, first, second, size, link, l
 		const picture = (event as CustomEvent<Picture | null>).detail ?? null;
 		changed = true;
 		shown = picture?.src ?? '';
+		editing = shown;
 		open = false;
 		const el = document.getElementById(id)!;
 		el.querySelector<HTMLInputElement>('input[data-picture]')!.value = JSON.stringify(picture);
@@ -70,13 +73,13 @@ export function ImageEditor({ id, name, src, round, first, second, size, link, l
 			<div class={background ? 'rounded p-4' : 'rounded p-0'} style={`background-color: ${background || 'transparent'};`}>
 				<img hidden={circle} class="object-cover" alt="" src={shown || undefined} style={size} />
 				<span hidden={!circle || changed}><Avatar src={src || null} first={first} second={second} size={size} /></span>
-				<span hidden={!circle || !changed} data-slot="avatar" data-size="default" class={avatar()} style={size}><img alt="" data-slot="avatar-image" role="presentation" class={avatarImage()} src={shown || undefined} /></span>
+				<span hidden={!circle || !changed} data-slot="avatar" data-size="default" class={avatar()} style={size}><img data-slot="avatar-image" class={avatarImage()} src={shown || undefined} /></span>
 			</div>
 			<span hidden={link === 'none'} class={linkCls}>Change</span>
 		</button>
 		<input type="hidden" name={name} data-picture="" />
 		@if (open) {
-			<ImageEditorDialog id={id} src={shown} round={circle} />
+			<ImageEditorDialog id={id} src={editing} round={circle} />
 		}
 	</div>
 }

@@ -1,7 +1,7 @@
 // What Base UI does as a popup opens and closes, for the port's popups: portals (`data-base-ui-portal`) that an `@if`
 // puts into the page while they are open, or, where they cannot be one, that stay and are shown by `hidden`.
 //  - opening: the popup is placed against its trigger before the first paint, so its opening animation starts there;
-//  - open: a menu, a list or a popover stands at the end of the body or of its dialog, as in React's portal (`carry`);
+//  - open: a popup stands at the end of the body or of its dialog, as in React's portal (`carry`);
 //  - closing: the popup stays on screen as `data-closed` until the closing animation of the kit's classes is over (one
 //    already out of the page is put back for it, at the end of the body), and
 //    the focus goes back to what had it before;
@@ -10,7 +10,7 @@
 const PORTAL = '[data-base-ui-portal]';
 
 /** What stands in the place of each popup carried to the end of the body. */
-const placeOf = new WeakMap<Element, HTMLElement>();
+const placeOf = new WeakMap<Element, Comment>();
 /** What a popup says by an event of its own to the elements around its component. */
 const TOLD = ['contactsave', 'editorclose', 'filterset', 'pagechange', 'perpagechange', 'picturechange', 'rowsave', 'selectchange', 'tagsaved', 'taskdelete'];
 
@@ -19,7 +19,7 @@ export function closestHome(el: Element, selector: string): HTMLElement | null {
 	for (let at: Element | null | undefined = el; at; ) {
 		const found = at.closest<HTMLElement>(selector);
 		if (found) return found;
-		at = placeOf.get(at.closest(PORTAL)!);
+		at = placeOf.get(at.closest(PORTAL)!)?.parentElement;
 	}
 	return null;
 }
@@ -188,7 +188,7 @@ const openMarks = (trigger: HTMLElement): Element[] => [trigger, ...(trigger.mat
 const MODAL = '[data-slot="dialog-content"], [data-slot="drawer-popup"], [data-slot="sheet-content"]';
 /** Popups that come and go by a transition from and to the edge (ui/drawer.tsx, ui/sheet.tsx). */
 const SLIDES = '[data-slot="drawer-popup"], [data-slot="sheet-content"]';
-const LOCKS = `${MODAL}, [data-slot="dropdown-menu-content"], [data-slot="select-content"]`;
+const LOCKS = `${MODAL}, [data-slot="dropdown-menu-content"], [data-slot="select-content"], [data-modal="true"] [data-slot="popover-content"]`;
 /** What closes before the dialog it was opened from. */
 const LIGHT = '[data-slot="dropdown-menu-content"], [data-slot="select-content"], [data-slot="popover-content"]';
 const isOpen = (el: Element) => el.getClientRects().length > 0 && !el.closest('[data-closed]');
@@ -245,6 +245,12 @@ function focusInside(portal: HTMLElement, first?: HTMLElement | null): void {
 	requestAnimationFrame(look);
 }
 
+/** What had the focus as each popup opened. Kept through page changes: a dialog's own page can come while it is open. */
+const openers = new WeakMap<HTMLElement, Element | null>();
+/** Closes an open popup at once, whatever its component waits for: the element itself leaves the page's part of the body
+ * and fades. For a dialog that is a page of its own, whose going away is the next page's, still to come. */
+export let takeAway: (portal: HTMLElement) => void = (portal) => portal.remove();
+
 let documentLoaded = true;
 export const popups = (_el: HTMLElement) => {
 	/** The first page of the document; the next ones come by the app's own navigation. */
@@ -252,7 +258,6 @@ export const popups = (_el: HTMLElement) => {
 	documentLoaded = false;
 	/** Portals on their way out, with what puts them back as they were. */
 	const closing = new Map<HTMLElement, () => void>();
-	const openers = new WeakMap<HTMLElement, Element | null>();
 	/** The trigger no longer says it is open, and the focus goes back to it if it was in the popup. */
 	const leave = (portal: HTMLElement) => {
 		const trigger = triggers.get(portal);
@@ -269,10 +274,10 @@ export const popups = (_el: HTMLElement) => {
 	const leavers = new Set<HTMLElement>();
 	const playExit = (portal: HTMLElement) => {
 		const parts = [...portal.querySelectorAll<HTMLElement>('[data-open]')];
-		if (!parts.length) return portal.remove();
+		if (!parts.length) return remove(portal);
 		portal.style.setProperty('pointer-events', 'none');
 		// It was placed from the element that held it; now it is from the body.
-		for (const el of portal.isConnected ? [] : portal.querySelectorAll<HTMLElement>('[role="presentation"]')) {
+		for (const el of portal.isConnected && !portal.hasAttribute('data-taken') ? [] : portal.querySelectorAll<HTMLElement>('[role="presentation"]')) {
 			const spot = spots.get(el);
 			if (spot?.fixed) Object.assign(el.style, { left: `${spot.x}px`, top: `${spot.y}px` });
 			else if (spot) el.style.transform = `translate(${spot.x}px, ${spot.y}px)`;
@@ -288,33 +293,48 @@ export const popups = (_el: HTMLElement) => {
 		};
 		if (!slides) ending();
 		leavers.add(portal);
-		if (!portal.isConnected) document.body.append(portal);
+		if (!portal.isConnected || portal.hasAttribute('data-taken')) document.body.append(portal);
 		if (slides) {
 			void portal.offsetWidth;
 			ending();
 		}
 		const running = parts.flatMap((part) => part.getAnimations());
 		void Promise.allSettled(running.map((a) => a.finished)).then(() => {
-			portal.remove();
+			remove(portal);
 			leavers.delete(portal);
 		});
 	};
-	/** An open menu, list or popover stands at the end of the body or of the dialog it was opened from, as the original's
-	 * (React's portal), with this in its place. Its handlers go with it; what it says to the elements around its component is
-	 * said from there (`TOLD`). Dialogs stay where they are: an `@if` in one that is elsewhere never opens (LOG M34). */
+	takeAway = (portal) => {
+		if (leavers.has(portal)) return;
+		portal.setAttribute('data-taken', '');
+		leave(portal);
+		playExit(portal);
+		settlePage();
+	};
+	/** An open popup stands at the end of the body, or of the dialog it was opened from, as the original's (React's portal),
+	 * with this in its place. The marks Markless finds an `@if`'s content by, from an event up, go with it, so its handlers and
+	 * its own `@if`s work there (LOG M34); what it says to the elements around its component is said from its place (`TOLD`). */
 	const places = new Map<Node, HTMLElement>();
 	const carry = (portal: HTMLElement) => {
 		const to = portal.parentElement?.closest(PORTAL) ?? document.body;
-		if (portal.parentElement === to || portal.parentElement?.id === 'root' || !portal.querySelector(LIGHT)) return;
-		const place = document.createElement('span');
-		place.hidden = true;
+		// Beside the page already: the layout's own, and the board's dialogs (which load in place: an `@try` moved away never settles).
+		if (portal.parentElement === to || portal.parentElement?.id === 'root' || (to === document.body && !portal.closest('#root'))) return;
+		const place = document.createComment('popup');
 		places.set(place, portal);
 		placeOf.set(portal, place);
 		for (const name of TOLD) portal.addEventListener(name, tell);
 		const focused = portal.contains(document.activeElement) ? (document.activeElement as HTMLElement) : undefined;
+		const mark = (n: Node | null) => (n?.nodeType === Node.COMMENT_NODE ? [n.cloneNode()] : []);
+		const [before, after] = [mark(portal.previousSibling), mark(portal.nextSibling)];
+		marks.set(portal, [...before, ...after]);
 		portal.replaceWith(place);
-		to.append(portal);
+		to.append(...before, portal, ...after);
 		focused?.focus({ preventScroll: true });
+	};
+	const marks = new WeakMap<Element, Node[]>();
+	const remove = (portal: HTMLElement) => {
+		for (const mark of marks.get(portal) ?? []) mark.parentNode?.removeChild(mark);
+		portal.remove();
 	};
 	const tell = (event: Event) => {
 		if (event.bubbles) placeOf.get(event.currentTarget as Element)?.dispatchEvent(new CustomEvent(event.type, { bubbles: true, detail: (event as CustomEvent).detail }));
@@ -322,11 +342,11 @@ export const popups = (_el: HTMLElement) => {
 	/** Popups whose place has gone: closed by itself, or with what it was in, and then at once. */
 	const closeCarried = (removed: Node) => {
 		for (const [place, portal] of places) {
-			if (place.isConnected && document.contains(place)) continue;
+			if (place.isConnected) continue;
 			places.delete(place);
 			leave(portal);
 			if (place === removed) playExit(portal);
-			else portal.remove();
+			else remove(portal);
 		}
 	};
 	/** A popup an `@if` put into the page. */
@@ -425,6 +445,7 @@ export const popups = (_el: HTMLElement) => {
 	// A page that comes with its dialog open (a deal's address): the page behind is hidden, the focus goes in.
 	const open = [...document.querySelectorAll<HTMLElement>(PORTAL)].filter((portal) => portal.querySelector(MODAL) && portal.getClientRects().length + (portal.querySelector(MODAL)?.getClientRects().length ?? 0)).at(-1);
 	if (open) {
+		carry(open);
 		settlePage();
 		// The original's deal dialogs, loaded by their address, come before their company's link, and focus the button after it.
 		focusInside(open, firstPage ? open.querySelector<HTMLElement>('[data-load-focus]') : undefined);
@@ -439,7 +460,7 @@ export const popups = (_el: HTMLElement) => {
 		for (const el of hidden) el.removeAttribute('aria-hidden');
 		hidden = [];
 		for (const done of [...closing.values()]) done();
-		for (const portal of leavers) portal.remove();
-		for (const portal of places.values()) portal.remove();
+		for (const portal of leavers) remove(portal);
+		for (const portal of places.values()) remove(portal);
 	};
 };

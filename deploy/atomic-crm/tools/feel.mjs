@@ -1,0 +1,218 @@
+// How soon each side answers what a person does, with the same delay added to every request of both (100 ms unless told):
+// from the press to the first frame that shows a reaction, and to the last. Nothing is saved on the original.
+//   node deploy/atomic-crm/tools/feel.mjs [--delay=100] [--runs=3] [--only=text] [--old|--new]
+import { launch } from './browser.mjs';
+import { showPictures } from './pictures.mjs';
+
+const arg = (name, or) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? or;
+const DELAY = Number(arg('delay', 100));
+const RUNS = Number(arg('runs', 3));
+const only = arg('only');
+const SIDES = [['old', process.env.OLD ?? 'http://localhost:47351/#'], ['new', process.env.NEW ?? 'http://127.0.0.1:47360']].filter(([side]) => !process.argv.includes('--old') && !process.argv.includes('--new') || process.argv.includes(`--${side}`));
+const DIALOG = '[data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-popup"]';
+const MENU = '[data-slot="dropdown-menu-content"]';
+const LIST = '[data-slot="select-content"]';
+const POPOVER = '[data-slot="popover-content"]';
+
+/** In the page: from the next press or key, each frame's look at what `sel` finds (`open`, `close`), or at its text and states (`change`). */
+const arm = ([kind, sel, quiet]) => {
+	window.__feel = new Promise((done) => {
+		let t0;
+		for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => (t0 ??= performance.now()), { capture: true, once: true });
+		const all = () => [...document.querySelectorAll(sel)];
+		const shown = (el) => el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().width > 0;
+		const opacity = (el) => { let o = 1; for (let at = el; at; at = at.parentElement) o *= Number(getComputedStyle(at).opacity); return o; };
+		const look = () => all().map((el) => `${el.innerText}|${[...el.querySelectorAll('*'), el].map((x) => ['aria-checked', 'aria-selected', 'aria-pressed', 'data-checked', 'aria-expanded', 'data-active'].map((a) => x.getAttribute(a) ?? '').join('') + (x.matches('button') ? x.className.includes('bg-secondary') : '')).join('')}`).join('#');
+		const was = kind === 'change' ? look() : '';
+		const held = new Set(all().filter(shown));
+		let first, last, faded = 0, seen = was;
+		window.__again = () => {
+			t0 = first = last = undefined;
+			seen = kind === 'change' ? look() : '';
+			held.clear();
+			for (const el of all().filter(shown)) held.add(el);
+			for (const type of ['pointerdown', 'keydown', 'pointerup']) addEventListener(type, () => (t0 ??= performance.now()), { capture: true, once: true });
+		};
+		const frame = () => {
+			if (t0 === undefined) return void requestAnimationFrame(frame);
+			const now = Math.round(performance.now() - t0);
+			if (kind === 'close') {
+				const el = [...held].find((e) => e.isConnected && shown(e)) ?? all().find((e) => shown(e) && !e.closest('[data-starting-style]'));
+				const o = el ? opacity(el) : 0;
+				if (first === undefined && (!el || o < 0.98 || el.hasAttribute('data-closed'))) first = now;
+				if (el && o < 0.97 && o > 0.03) faded++;
+				if (!el) return done({ first, last: now, faded: faded > 1 });
+			} else if (kind === 'open') {
+				const el = all().find((e) => shown(e) && !held.has(e));
+				if (el && first === undefined) first = now;
+				if (el && opacity(el) < 0.97) faded++;
+				if (el && opacity(el) >= 0.97) return done({ first, last: now, faded: faded > 1 });
+			} else {
+				const at = look();
+				if (at !== seen) { first ??= now; last = now; seen = at; }
+				if (last !== undefined && now - last > (quiet ?? 700)) return done({ first, last });
+			}
+			if (now > 5000) return done({ first: first ?? 'none', last: 'over 5 s' });
+			requestAnimationFrame(frame);
+		};
+		requestAnimationFrame(frame);
+	});
+};
+
+/** What a step does before its own press is not timed: from here on it is. */
+const again = (page) => page.evaluate(() => window.__again());
+const press = (locator) => async (page) => {
+	const el = locator(page);
+	await el.scrollIntoViewIfNeeded();
+	const b = await el.boundingBox();
+	await page.mouse.move(b.x + Math.min(b.width / 2, 60), b.y + b.height / 2);
+	// a person's pointer rests before it presses
+	await page.waitForTimeout(120);
+	await page.mouse.down();
+	await page.mouse.up();
+};
+const outside = async (page) => { await page.mouse.move(12, 560); await page.waitForTimeout(60); await page.mouse.down(); await page.mouse.up(); };
+const key = (k) => (page) => page.keyboard.press(k);
+const button = (name, exact = true) => press((p) => p.getByRole('button', { name, exact }).first());
+const inDialog = (name) => press((p) => p.locator(DIALOG).last().getByRole('button', { name, exact: true }).first());
+const X = press((p) => p.locator(DIALOG).last().getByRole('button', { name: 'Close', exact: true }).last());
+const card = (n) => press((p) => p.locator('[data-rfd-draggable-id]').nth(n));
+const link = (name) => press((p) => p.locator('header').getByRole('link', { name, exact: true }).first());
+const item = (name) => press((p) => p.locator(`${MENU}`).getByRole('menuitem', { name }).first());
+
+/** route, then steps: [what, kind, selector, act, quiet?]; a step without a name only sets the scene. */
+const SETS = [
+	['/deals', [
+		['New Deal opens', 'open', DIALOG, press((p) => p.getByRole('link', { name: 'New Deal' }))], ['New Deal: outside', 'close', DIALOG, outside],
+		['New Deal opens again', 'open', DIALOG, press((p) => p.getByRole('link', { name: 'New Deal' }))], ['New Deal: X', 'close', DIALOG, X],
+		[, 'open', DIALOG, press((p) => p.getByRole('link', { name: 'New Deal' }))], ['New Deal: Escape', 'close', DIALOG, key('Escape')],
+		['a deal opens', 'open', DIALOG, card(0)], ['a deal: outside', 'close', DIALOG, outside],
+		['the same deal opens again', 'open', DIALOG, card(0)], ['a deal: X', 'close', DIALOG, X],
+		['another deal opens', 'open', DIALOG, card(3)], ['a deal: Escape', 'close', DIALOG, key('Escape')],
+		[, 'open', DIALOG, card(1)], ['a deal: Edit', 'change', DIALOG, press((p) => p.locator(DIALOG).getByRole('link', { name: 'Edit' }))], ['deal edit: outside', 'close', DIALOG, outside],
+		[, 'open', DIALOG, card(1)], [, 'change', DIALOG, press((p) => p.locator(DIALOG).getByRole('link', { name: 'Edit' }))], ['deal edit: Escape', 'close', DIALOG, key('Escape')],
+		['Add filter opens', 'open', MENU, button('Add filter')], ['Add filter: Escape', 'close', MENU, key('Escape')],
+		[, 'open', MENU, button('Add filter')], ['Add filter: Company', 'change', 'main form', press((p) => p.getByRole('menuitemcheckbox', { name: 'Company' }))],
+		['Account manager opens', 'open', POPOVER, press((p) => p.getByRole('combobox', { name: 'Account manager' }))], ['Account manager: outside', 'close', POPOVER, outside],
+		[, 'open', POPOVER, press((p) => p.getByRole('combobox', { name: 'Account manager' }))], ['Account manager: a choice, the field', 'change', 'main form', press((p) => p.getByRole('option', { name: 'Lori Feest' }))],
+		['Clear value, the board', 'change', '[data-rfd-droppable-id]', button('Clear value')],
+		['a deal let go over another column, the board', 'change', '[data-rfd-droppable-id]', async (page) => {
+			const from = await page.locator('[data-rfd-droppable-id="opportunity"] [data-rfd-draggable-id]').first().boundingBox();
+			const to = await page.locator('[data-rfd-droppable-id="won"]').boundingBox();
+			await page.mouse.move(from.x + 40, from.y + 30);
+			await page.mouse.down();
+			await page.mouse.move(from.x + 80, from.y + 60, { steps: 4 });
+			await page.mouse.move(to.x + 60, to.y + 60, { steps: 8 });
+			await page.waitForTimeout(300);
+			await again(page);
+			await page.mouse.up();
+		}],
+		[, 'open', DIALOG, press((p) => p.getByRole('link', { name: 'New Deal' }))], ['New Deal: Save, empty', 'change', DIALOG, inDialog('Save')], [, 'close', DIALOG, key('Escape')],
+		[, 'open', DIALOG, card(1)], ['a deal: a note added', 'change', DIALOG, async (page) => { await page.locator(DIALOG).locator('textarea').first().fill('A note from the tools'); await again(page); await inDialog('Add this note')(page); }], ['a deal: Archive', 'close', DIALOG, inDialog('Archive')],
+	]],
+	['/', [
+		['tab Contacts', 'change', 'main', link('Contacts')], ['tab Companies', 'change', 'main', link('Companies')], ['tab Deals', 'change', 'main', link('Deals')], ['tab Contacts again', 'change', 'main', link('Contacts')], ['tab Dashboard', 'change', 'main', link('Dashboard')],
+		['Search opens', 'open', DIALOG, button('Search')], ['Search: outside', 'close', DIALOG, outside], [, 'open', DIALOG, button('Search')], ['Search: Escape', 'close', DIALOG, key('Escape')],
+		['Toggle theme opens', 'open', MENU, button('Toggle theme')], ['Toggle theme: outside', 'close', MENU, outside], [, 'open', MENU, button('Toggle theme')], ['Dark chosen', 'close', MENU, item('Dark')],
+		['user menu opens', 'open', MENU, press((p) => p.locator('header button[aria-haspopup="menu"]').last())], ['user menu: Escape', 'close', MENU, key('Escape')],
+		['Create task opens', 'open', DIALOG, button('Create task')], ['Create task: type opens', 'open', LIST, press((p) => p.locator(DIALOG).locator('[data-slot="select-trigger"]').first())], ['Create task: a type chosen', 'close', LIST, press((p) => p.getByRole('option', { name: 'Demo', exact: true }))],
+		['Create task: contact opens', 'open', POPOVER, press((p) => p.locator(DIALOG).locator('button[aria-haspopup="dialog"]').first())], ['Create task: contact Escape', 'close', POPOVER, key('Escape')],
+		['Create task: outside', 'close', DIALOG, outside], [, 'open', DIALOG, button('Create task')], ['Create task: X', 'close', DIALOG, X], [, 'open', DIALOG, button('Create task')], ['Create task: Escape', 'close', DIALOG, key('Escape')],
+		['task actions opens', 'open', MENU, button('task actions')], ['task actions: Edit', 'open', DIALOG, item('Edit')], ['Edit task: outside', 'close', DIALOG, outside],
+['a task ticked, its box', 'change', 'main [role="checkbox"]', press((p) => p.locator('main [role="checkbox"]').first())],
+	]],
+	['/contacts', [
+		['Sort menu opens', 'open', MENU, button('Sort by', false)], ['Sort menu: outside', 'close', MENU, outside], [, 'open', MENU, button('Sort by', false)], ['Sort by first name, the list', 'change', 'main', item(/First name/)],
+		['filter Warm, its button', 'change', 'main button:has-text("Warm")', button('Warm', false)], ['filter Warm off, the list', 'change', 'main', button('Warm', false)],
+		['page 3', 'change', 'main', press((p) => p.locator('nav[aria-label="pagination"]').getByText('3', { exact: true }))],
+		['rows per page opens', 'open', LIST, press((p) => p.locator('main [data-slot="select-trigger"]').first())], ['50 rows, the list', 'change', 'main', press((p) => p.getByRole('option', { name: '50', exact: true }))],
+		['a row ticked', 'change', 'main', press((p) => p.locator('main [role="checkbox"]').nth(2))],
+		['typing in Search, the list', 'change', 'main', async (page) => { await page.getByPlaceholder(/Search name/).click(); await page.waitForTimeout(50); await page.keyboard.type('Ma'); }],
+	]],
+	['/contacts/17/show', [
+		['Add tag opens', 'open', MENU, button('Add tag')], ['Add tag: Escape', 'close', MENU, key('Escape')],
+		['Add task opens', 'open', DIALOG, button('Add task')], ['Add task: outside', 'close', DIALOG, outside],
+		['Merge opens', 'open', DIALOG, button('Merge with another contact')], ['Merge: outside', 'close', DIALOG, outside], [, 'open', DIALOG, button('Merge with another contact')], ['Merge: Cancel', 'close', DIALOG, inDialog('Cancel')],
+		['status opens', 'open', LIST, press((p) => p.locator('main [data-slot="select-trigger"]').last())], ['status: Escape', 'close', LIST, key('Escape')],
+		['status: Hot chosen, the field', 'change', 'main [data-slot="select-trigger"]', async (page) => { await press((p) => p.locator('main [data-slot="select-trigger"]').last())(page); await page.waitForTimeout(350); await again(page); await press((p) => p.getByRole('option', { name: 'Hot', exact: true }))(page); }],
+		[, 'open', MENU, button('Add tag')], ['a tag added', 'change', 'main', item('vip')],
+		['a note added', 'change', 'main', async (page) => { await page.locator('main textarea').first().fill('A note from the tools'); await again(page); await button('Add this note')(page); }],
+		[, 'open', DIALOG, button('Add task')], ['Add task: Save, the dialog', 'close', DIALOG, async (page) => { await page.locator(DIALOG).locator('textarea, input[name="text"]').first().fill('From the tools'); await again(page); await inDialog('Save')(page); }],
+		['Edit contact', 'change', 'main', press((p) => p.getByRole('link', { name: /Edit contact/ }).first())], ['Cancel edit', 'change', 'main', button('Cancel')],
+	]],
+	['/companies', [
+		['a company opens', 'change', 'main', press((p) => p.locator('main a[href*="/companies/"][href*="/show"]').nth(2))], ['tab contacts', 'change', 'main', press((p) => p.getByRole('tab', { name: /contacts/ }))], ['tab Activity', 'change', 'main', press((p) => p.getByRole('tab', { name: 'Activity' }))],
+		['Back to the list', 'change', 'main', link('Companies')], ['filter 1 employee', 'change', 'main', button('1 employee', false)],
+	]],
+	['/settings', [
+		['Edit tag opens', 'open', DIALOG, button('Edit')], ['Edit tag: outside', 'close', DIALOG, outside], ['Add tag opens', 'open', DIALOG, button('Add', false)],
+		['logo Change opens', 'open', DIALOG, button('Change')], ['logo: X', 'close', DIALOG, X], ['currency opens', 'open', POPOVER, press((p) => p.locator('main [role="combobox"]').first())], ['currency: Escape', 'close', POPOVER, key('Escape')],
+	]],
+];
+
+/** A save is answered here, as either side's server would answer it, after the same wait; neither database is written. */
+async function answerWrites(route) {
+	const request = route.request();
+	const method = request.method();
+	if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return route.fallback();
+	await new Promise((ok) => setTimeout(ok, DELAY));
+	const url = new URL(request.url());
+	const sent = JSON.parse(request.postData() || '{}');
+	const one = /vnd\.pgrst\.object/.test(request.headers().accept ?? '');
+	let row = { id: 99999, created_at: new Date().toISOString(), ...(Array.isArray(sent) ? sent[0] : sent) };
+	if (method === 'PATCH' && url.searchParams.get('id')) {
+		const read = new URL(url);
+		read.search = `?id=${url.searchParams.get('id')}`;
+		const headers = Object.fromEntries(Object.entries(request.headers()).filter(([h]) => !['content-type', 'content-length', 'prefer', 'content-profile', 'accept'].includes(h)));
+		const got = await route.fetch({ url: read.href, method: 'GET', headers, postData: undefined }).then((r) => r.json()).catch(() => []);
+		row = { ...(Array.isArray(got) ? got[0] : got), ...sent };
+	}
+	await route.fulfill({ status: method === 'POST' ? 201 : 200, headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': '*' }, contentType: 'application/json', body: JSON.stringify(one ? row : [row]) }).catch(() => {});
+}
+
+const out = new Map();
+const browser = await launch();
+for (const [side, origin] of SIDES) for (let run = 0; run < RUNS; run++) {
+	const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, timezoneId: 'America/Chicago' });
+	await showPictures(context, DELAY);
+	const page = await context.newPage();
+	page.setDefaultTimeout(6000);
+	await page.goto(`${origin}/login`);
+	await page.getByLabel('Email').fill('janedoe@atomic.dev');
+	await page.getByLabel('Password').fill('atomic-crm-demo');
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await page.waitForURL((u) => !/login/.test(u.href));
+	await page.waitForTimeout(1500);
+	await context.route(/\/(rest\/v1|api\/rest)\//, answerWrites);
+	const cdp = await context.newCDPSession(page);
+	await cdp.send('Network.enable');
+	await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: DELAY, downloadThroughput: -1, uploadThroughput: -1 });
+	for (const [route, steps] of SETS) {
+		if (only && !steps.some(([name]) => name?.includes(only)) && !route.includes(only)) continue;
+		await page.goto('about:blank');
+		await page.goto(origin + route);
+		await page.waitForTimeout(2500 + DELAY * 6);
+		for (const [name, kind, sel, act, quiet] of steps) {
+			const row = name && `${route} ${name}`;
+			try {
+				await page.evaluate(arm, [kind, sel.replace(/:has-text.*| >> nth.*/, ''), quiet]);
+				await act(page);
+				const r = await Promise.race([page.evaluate(() => window.__feel), page.waitForTimeout(7000).then(() => ({ first: 'none', last: 'over 5 s' }))]);
+				if (row) ((out.get(row) ?? out.set(row, { kind }).get(row))[side] ??= []).push(r);
+			} catch (error) {
+				if (row) ((out.get(row) ?? out.set(row, { kind }).get(row))[side] ??= []).push({ first: 'failed', last: error.message.split('\n')[0].slice(0, 60) });
+			}
+			await page.waitForTimeout(450);
+		}
+	}
+	await context.close();
+}
+await browser.close();
+const mid = (list) => { const n = list.filter((x) => typeof x === 'number').sort((a, b) => a - b); return n.length * 2 > list.length ? n[Math.floor(n.length / 2)] : (list.find((x) => typeof x !== 'number') ?? '-'); };
+const cell = (rs) => (rs ? `${mid(rs.map((r) => r.first))} / ${mid(rs.map((r) => r.last))}${rs.some((r) => 'faded' in r) ? (rs.filter((r) => r.faded).length * 2 > rs.length ? ' fades' : ' at once') : ''}` : '-');
+console.log(`first reaction / done in ms, middle of ${RUNS}, ${DELAY} ms added to every request\n| what | original | port | |\n| --- | --- | --- | --- |`);
+for (const [name, { old, new: neu }] of out) {
+	const [a, b] = [old, neu].map((rs) => rs && mid(rs.map((r) => r.first)));
+	const late = typeof a === 'number' && (typeof b !== 'number' || b > a + 34);
+	console.log(`| ${name} | ${cell(old)} | ${cell(neu)} | ${late ? 'LATER' : old?.some((r) => r.faded) && !neu?.some((r) => r.faded) ? 'NO FADE' : ''} |`);
+}
