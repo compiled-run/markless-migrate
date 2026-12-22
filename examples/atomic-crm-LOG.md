@@ -737,7 +737,7 @@ Not transactions before and not now: the board's move is one save per card (as t
 D1's other limits: 100 parameters (numbers in lists are written out), 50 bytes of LIKE pattern (a longer word uses `instr`), 2 MB a
 row (a larger picture is refused with 413; 5 MB elsewhere). The guard's 50 calls a request count D1 too and local mode does not
 check them: `/` made 54, and pages over the limit came back 200 with parts missing. The session and the configuration are now read once a request,
-the activity log's records once a kind, and a count only when a page is full: 36 for `/`, 4 to 23 for the desktop's others.
+the activity log's records once a kind, and a count only when a page is full: 36 for `/`, 4 to 24 for the desktop's others.
 
 Postgres through Hyperdrive: not built. It needs a Postgres reachable from Cloudflare (none is set up), a Hyperdrive configuration made
 in the account, `nodejs_compat` (on), a client made and closed in each request in place of the pool shared by all (a Worker may not
@@ -758,42 +758,50 @@ use one request's connection in another), and `PgDb` in a file without `node:sql
 ### Processor time (`deploy/atomic-crm/tools/cpu.mjs`)
 
 Milliseconds of the app's workerd process on an Apple M5 Pro, the local D1's own share included. Cold: first page of a new process, median of 3.
+Taken with 835d8a68 merged. Two runs before it, on the build without it, were higher all over (`/login`, hardly changed, 54 against 27), so most of the
+difference is the machine: the slowest cold page took 290, 233 and 142 ms in the three.
 
 ```
 page                     status     bytes  cold ms  (worst)  second    warm  of it D1
-/contacts?perPage=100    200     1089654    232.6    239.7   164.3    72.9       1.0
-/                        200      488676    230.3    243.2   132.7    63.3       5.2
-/contacts/319            200      533078    203.4    251.4    98.6    58.5       0.5
-/deals/30/show           200      629699    183.5    233.3    76.6    43.1       0.5
-/contacts/319/show       200      403331    155.8    182.4    64.7    37.9       0.5
-/contacts                200      443525    137.2    185.0    78.3    57.4       0.5
-/deals                   200      369167    134.8    147.6    58.8    34.3       0.7
-/companies/52/show       200      292139    129.7    153.4    57.0    39.6       0.8
-/deals/create            200      424527    128.6    142.4    52.1    31.9       0.6
-/companies               200      529882    121.3    171.5    83.1    39.9       1.5
-/companies/52            200      257324    116.4    141.8    48.0    26.2       0.3
-/contacts/create         200      403429    114.1    132.5    43.0    39.0       0.2
-/settings                200      615912    104.2    105.5    50.2    25.2       0.2
-/changelog               200      148610     68.7     94.3    37.3    20.8       0.1
-/profile                 200      183102     67.9     95.8    34.4    22.2       0.1
-/sales                   200      162688     65.4     66.9    21.3    12.7       0.1
-/login                   200       62156     53.9     56.4    19.5    10.6       0.1
-POST /api/auth/login     200        4956     38.3     39.9    24.2    19.9       0.2
+/contacts?perPage=100    200     1015414    141.6    145.7    92.2    48.4       0.7
+/deals/30/show           200      618056    132.4    138.1    60.3    42.0       0.8
+/contacts/319            200      531018    127.7    130.9    62.5    43.8       0.5
+/                        200      529445    118.7    124.5    64.2    40.0       2.7
+/deals/create            200      420450    114.0    115.1    48.1    34.3       0.6
+/deals                   200      360596    106.0    122.0    53.4    32.7       0.6
+/companies               200      476855    102.4    106.3    46.2    31.8       1.2
+/contacts/319/show       200      397219    101.5    103.6    39.2    27.6       0.2
+/companies/52/show       200      273804     96.4     96.6    39.3    27.3       0.1
+/settings                200      614579     94.3     96.0    41.2    23.9       0.2
+/contacts                200      420662     93.2    100.1    39.4    30.0       0.3
+/contacts/create         200      402016     91.7     96.0    42.6    27.6       0.1
+/companies/52            200      255521     82.0     87.8    32.1    18.9       0.0
+/profile                 200      186113     57.7     58.0    19.7    14.3       0.1
+/sales                   200      162886     55.3     55.6    19.5    12.8       0.1
+/changelog               200      148388     53.4     55.2    21.4    12.6       0.1
+/login                   200       63206     27.0     27.1    10.8     5.0       0.0
+POST /api/auth/login     200        4956     20.6     25.5    14.5     8.8       0.1
 ```
 
-No single cause. Cold, `/` and `/contacts/319`: the port's pages and components 34 %, Markless rendering and its router 35 to 46 %, the
+No single cause. By the profiler, before that merge: cold, `/` and `/contacts/319`: the port's pages and components 34 %, Markless rendering and its router 35 to 46 %, the
 port's queries and rows 8 to 11 %, garbage collection 4 to 7 %. Warm, Markless rendering and router are about half: documents of 0.4 to 1 MB, whose
 data is written into them a second time as state. Each page view also makes the Worker draw about six more, for the links on it.
 
 ### Results in the Workers runtime
 
-- The original's specs behind the gate: 14 passed, 3 skipped by the specs, 1 failed. `userAddingATask` (desktop) fails the same on the Node build:
-  since ba335b53 the task's text stands in a `<span>`, and the spec reads the text's parent, which no longer holds the due date.
-- The nine scenarios: 9 of 9. With the guard's real rate limit (120 a minute a visitor) 3 and 7 failed: pages fetched ahead were refused.
-- `click-all.mjs`: every page, 305 controls; what it reports as blocked on `/contacts` and `/companies` it reports on Node too.
+With 835d8a68 merged:
+
+- The original's specs behind the gate: 15 passed, 3 skipped by the specs.
+- The nine scenarios: 9 of 9, the guard's rate limit lifted. Before the merge, with its real limit (120 a minute a visitor), 3 and 7 failed: pages
+  fetched ahead were refused.
+- `click-all.mjs`: every page, 394 controls, the deal dialogs with `--dialog` (without it the board's covered cards each wait 4 s). It calls page links
+  on `/contacts` and `/companies` and Save and Cancel on `/settings` blocked: it finds a control by its number, and that changes between two loads.
+  Pressed by name, the next-page link, Save and Cancel answer. On `/settings` it says the same of the Node build.
+- `speed.mjs`: no request refused with `RATE=600`. A page view asks the Worker about 7 times (6.6 over eight views); the board asks 7 times for records
+  on each visit since 835d8a68, so its dialogs open in 30 to 200 ms.
 
 ### Found on the way, on Node as on Workers, not fixed here
 
-- **A second card cannot be dragged.** Open `/deals`, move a card, wait, move any card: it is not lifted until the board is opened again.
+- **A second card cannot be dragged** (still so with 835d8a68). Open `/deals`, move a card, wait, move any card: it is not lifted until the board is opened again.
   A press on Refresh before the first move does no harm. `lib/deal-drag.ts` lifts nothing while `drag` is set, and only `settle` clears it, which waits for
   `updateDealStage().then(refresh)`; so that promise seems not to end. Whether that is the port's or the router's `navigate()` is not settled.
