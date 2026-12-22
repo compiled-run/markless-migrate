@@ -328,6 +328,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 16 | 18:48-19:01 | **`/does-not-exist`: green, signed in and signed out** (13 min) | - | With the checker fixes of problems 4-8 (local checkout) and without the measuring stages. check exits 4: all it checked is green, but one route is never an overall green. |
 | 17 | 19:01-19:16 | **`/about`: green, signed in and signed out** (15 min) | - | Same checker and stages as 16. |
 | 18 | 19:16-19:34 | `/users/kody` (18 min, both roles): red | - | The role stays signed in now, and Logout is said to be left alone. Nothing to fix in the port. Left: proposed difference 6 (one step per role), and tapping "Edit profile" on a phone, which lands on the same page but for the number of other sessions (checker problem 9). |
+| 19 | 19:34-20:03 | `/users?search=kody` (29 min, both roles): red | - | Signed in: checker problem 10, the click-through stage ran against the original. Signed out: "changes form" on five key presses in the search form, which the checker's own detection does not show by hand; to be seen again. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -502,7 +503,14 @@ by their Close button.
    (`destructiveEnv`, `src/check/journeys.ts`), and never uses or ends it. `/settings/profile` then says "Sign out of 1
    other sessions" on the original and "This is your only session" on the port. Read from the code and from both apps'
    session tables (`/about`, iteration 12: two sign-ins on the original, one on the port, one left over); by hand every
-   way of signing out ends the session on both sides. Not fixed yet.
+   way of signing out ends the session on both sides. With both apps on one host that sign-in is never used at all (the
+   port's cookies win). Fix on its own branch: `fix/front-door-query-and-session`, which leaves it out there; between
+   two hosts one session still stays behind.
+10. **A route checked with a query was measured on the original**: the check asks whether the port serves a path by
+   comparing it with the route's text; a path has no query, so on `/users?search=kody` every click-through step sent
+   "the port's" visitor to the original, where the port's session means nothing. This is the cause of iteration 10's
+   signed-out stage, and that stage's results for this route in iterations 10 and 19 say nothing about the port. Fix on
+   the same branch; `test/front-door-query-session.test.ts` fails before both.
 
 Route iterations from number 6 on run a local checkout of the checker (`CHECK_TOOL`): this branch plus problems 4 and
 5, 6 from the route after `/verify` on, 7 from the route after `/users?search=kody` on, and 8 from iteration 15 on. None of these fixes is merged, so a `check` from this branch still shows them.
