@@ -5,7 +5,7 @@ import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { chromium, firefox, webkit, type Browser } from 'playwright';
-import { Relauncher } from '../convert/relaunch.ts';
+import { Relauncher, type Retried } from '../convert/relaunch.ts';
 import { digest } from '../data/codec.ts';
 import { recording, RouteLog, type Producers } from '../data/rows.ts';
 import { conditionsId, ownersDigest, type Conditions } from '../data/original/dataset.ts';
@@ -1104,6 +1104,18 @@ async function surveyLayout(browser: Browser, run: Run, routes: readonly string[
 	);
 }
 
+/** `run` with `one` wherever it uses the shared WebKit, so that work can tell whether that browser died under it. */
+function withWebkit(run: Run, shared: Browser, one: Browser): Run {
+	const same = (browser: Browser | undefined) => (browser === shared ? one : browser);
+	return {
+		...run,
+		...(run.controls ? { controls: { ...run.controls, webkit: same(run.controls.webkit) } } : {}),
+		...(run.touch ? { touch: { ...run.touch, webkit: same(run.touch.webkit) } } : {}),
+		...(run.engines?.webkit ? { engines: { ...run.engines, webkit: same(run.engines.webkit) } } : {}),
+		...(run.busyCpu ? { busyCpu: { ...run.busyCpu, browsers: { ...run.busyCpu.browsers, webkit: same(run.busyCpu.browsers.webkit)! } } } : {}),
+	};
+}
+
 async function launchedTogether(launches: [Promise<Browser>, Promise<Browser>], kept?: Browser): Promise<[Browser, Browser]> {
 	const settled = await Promise.allSettled(launches);
 	const failed = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
@@ -1127,6 +1139,9 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 	// A browser of the check's own is launched again if it dies, and the route it died under checked once more; a given one is the caller's.
 	const relaunched = options.browser ? undefined : await new Relauncher<Browser>(() => chromium.launch({ ...LAUNCH, ignoreDefaultArgs: [...LAUNCH.ignoreDefaultArgs] }).then(closedOnExit), (line) => void process.stderr.write(`${line}\n`)).start();
 	const browser = options.browser ?? relaunched!.shared;
+	// WebKit, for the taps on an iPhone and the pop-up places, is launched again in the same way: one that died would stop every route after it.
+	const webkitAgain = new Relauncher<Browser>(() => webkit.launch().then(closedOnExit), (line) => void process.stderr.write(`WebKit: ${line}\n`));
+	const webkitShared = webkitAgain.shared;
 	const freeze: FreezeOptions | false = options.freeze === false ? false : { ...DEFAULT_FREEZE, ...options.freeze };
 	// What the frozen pages read from Date.now is the clock's, not a value the seed draws (noise.ts).
 	stillClock(freeze ? freeze.time : undefined);
@@ -1145,10 +1160,10 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 	// An engine's own pass runs none of Chromium's stages, so it starts only that engine's browser.
 	const pass = options.enginePass;
 	try {
-		webkitBrowser = options.controls?.webkit && !options.writeLayoutSurvey && !pass ? await webkit.launch().then(closedOnExit, (error: Error) => {
+		webkitBrowser = options.controls?.webkit && !options.writeLayoutSurvey && !pass ? await webkitAgain.start().then(() => webkitShared, (error: Error) => {
 			throw new Error(`control parity compares pop-up places in WebKit, which did not start (${error.message.split('\n')[0]}): install it with \`npx playwright install webkit\`, or leave out --control-webkit`);
 		}) : undefined;
-		touchWebkit = options.touch && (options.touch.profiles ?? ['iphone']).includes('iphone') && !options.writeLayoutSurvey && !pass ? (webkitBrowser ?? (await webkit.launch().then(closedOnExit, (error: Error) => {
+		touchWebkit = options.touch && (options.touch.profiles ?? ['iphone']).includes('iphone') && !options.writeLayoutSurvey && !pass ? (webkitBrowser ?? (await webkitAgain.start().then(() => webkitShared, (error: Error) => {
 			throw new Error(`taps are checked on an iPhone in WebKit, which did not start (${error.message.split('\n')[0]}): install it with \`npx playwright install webkit\`, or leave out the iPhone with --touch android`);
 		}))) : undefined;
 		laneBrowsers = options.busyCpu && !options.writeLayoutSurvey && !pass ? await launchedTogether([firefox.launch().then(closedOnExit), webkitBrowser ? Promise.resolve(webkitBrowser) : webkit.launch().then(closedOnExit)], webkitBrowser).catch((error: Error) => {
@@ -1158,8 +1173,7 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 		engines = asked?.length && !options.writeLayoutSurvey && !options.only ? await launchEngines(asked, { firefox: laneBrowsers?.[0], webkit: webkitBrowser ?? laneBrowsers?.[1] ?? touchWebkit }) : undefined;
 	} catch (error) {
 		await relaunched?.close();
-		await webkitBrowser?.close();
-		if (touchWebkit !== webkitBrowser) await touchWebkit?.close();
+		await webkitAgain.close();
 		await laneBrowsers?.[0].close();
 		if (!webkitBrowser) await laneBrowsers?.[1].close();
 		throw error;
@@ -1326,19 +1340,18 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 				const { run, failures } = data?.mode === 'replay' ? await replayRoute(roleRun, data.dir, route, sharedData!) : { run: roleRun, failures: [] };
 				const newLog = () => new RouteLog(observed && ((row) => observed.row(row)));
 				let log = newLog();
-				const checkOn = (browser: Browser) => {
+				const checkWith = (browser: Browser, onWebkit: Run) => {
 					const mine = (log = newLog());
-					return withDeadline(route, run, routeTimeout(options), (scoped) => liveRouteCheck(browser, scoped, route, role, loginPaths, options, light(route), mine), mine);
+					return withDeadline(route, onWebkit, routeTimeout(options), (scoped) => liveRouteCheck(browser, scoped, route, role, loginPaths, options, light(route), mine), mine);
 				};
-				const done = await (relaunched
-					? relaunched.retried(route, checkOn, async () => {}).then((got) => {
-							if ('value' in got) return got.value;
-							log = newLog();
-							log.record({ stage: 'outcome', req: '', value: got.failed });
-							return stopped(route, new Error(`${got.failed}, on both tries`), [options.oldOrigin, options.newOrigin]);
-						})
-					: checkOn(browser)
-				).catch(unreachable(route));
+				const settledOn = (got: Retried<RouteResult>): RouteResult => {
+					if ('value' in got) return got.value;
+					log = newLog();
+					log.record({ stage: 'outcome', req: '', value: got.failed });
+					return stopped(route, new Error(`${got.failed}, on both tries`), [options.oldOrigin, options.newOrigin]);
+				};
+				const checkOn = (browser: Browser) => (webkitBrowser || touchWebkit ? webkitAgain.retried(`${route} (WebKit)`, (one) => checkWith(browser, withWebkit(run, webkitShared, one)), async () => {}).then(settledOn) : checkWith(browser, run));
+				const done = await (relaunched ? relaunched.retried(route, checkOn, async () => {}).then(settledOn) : checkOn(browser)).catch(unreachable(route));
 				const audit = options.audit && (!role || role === ANONYMOUS) ? options.audit : undefined;
 				if (audit?.stages.has(route) && !audit.whole.has(route) && stageTallies.get(done)?.reused.length) {
 					// Checked again with nothing reused, its rows kept nowhere: what the run reports stays the reusing check's.
@@ -1465,10 +1478,9 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 		return finishReport(header, routes, logins, coverages, navigation, groups, allPages, footer);
 	} finally {
 		await relaunched?.close();
-		await webkitBrowser?.close();
+		await webkitAgain.close();
 		await laneBrowsers?.[0].close();
 		if (!webkitBrowser) await laneBrowsers?.[1].close();
-		if (touchWebkit !== webkitBrowser) await touchWebkit?.close();
 		await Promise.all((engines?.own ?? []).map((b) => b.close()));
 	}
 }
