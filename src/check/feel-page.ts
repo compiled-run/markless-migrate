@@ -27,6 +27,8 @@ export interface PageLook {
 	readonly gap: number;
 	readonly frames: number;
 	readonly value?: string;
+	/** Boxes ticked on the page at the end. */
+	readonly ticked: number;
 }
 
 export interface FeelWindow {
@@ -258,7 +260,7 @@ export function installFeel(): void {
 			const focus = !a || a === document.body || a === document.documentElement ? '' : `${a.getAttribute('role') ?? a.localName}${nameOf(a) || words(a.textContent, 40) ? ` "${nameOf(a) || words(a.textContent, 40)}"` : ''}`;
 			const value = a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement ? a.value : undefined;
 			const opt = (k: string, v: number | undefined) => (v === undefined ? {} : { [k]: v });
-			return { pressedAt: pressed, tracks, ...opt('first', first), ...opt('last', last), ...opt('own', ownFirst), ...opt('ownLast', ownLast), kept, rebuilt, scroll: [scroll[0], scroll[1], scrollY], focus, reloaded, gap: Math.round(gap), frames, ...(value === undefined ? {} : { value }) };
+			return { pressedAt: pressed, tracks, ...opt('first', first), ...opt('last', last), ...opt('own', ownFirst), ...opt('ownLast', ownLast), kept, rebuilt, scroll: [scroll[0], scroll[1], scrollY], focus, reloaded, gap: Math.round(gap), frames, ticked: [...document.querySelectorAll('[role="checkbox"][aria-checked="true"], input[type="checkbox"]:checked:not([aria-hidden="true"])')].filter((e) => e.checkVisibility()).length, ...(value === undefined ? {} : { value }) };
 		},
 	};
 	try {

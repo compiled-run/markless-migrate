@@ -21,6 +21,8 @@ interface Faults {
 	readonly scrolls?: boolean;
 	readonly dropsFast?: boolean;
 	readonly reloads?: boolean;
+	readonly drops?: boolean;
+	readonly noRange?: boolean;
 }
 
 const page = (f: Faults, only?: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Desk</title><style>
@@ -28,7 +30,7 @@ body{margin:0;font:16px sans-serif;height:3000px} header{height:48px;background:
 #shade{position:fixed;inset:0;background:#0008;transition:opacity .2s} [role=dialog]{position:fixed;left:300px;top:150px;width:300px;height:200px;background:#fff;transition:opacity .2s}
 .out{opacity:0} ${f.noFade ? '#shade,[role=dialog]{transition:none!important}' : ''} .spinner{width:20px;height:20px;background:#00f}
 </style></head><body><header><img src="/face.png" alt="Ada"></header><main><h1>Desk</h1>
-${[['New deal', 'deal'], ['Show more', 'more'], ['Refresh', 'fresh'], ['Next view', 'view']].filter(([name]) => !only || name === only).map(([name, id]) => `<button id="${id}">${name}</button>`).join('')}
+${[['New deal', 'deal'], ['Show more', 'more'], ['Refresh', 'fresh'], ['Next view', 'view'], ['Search', 'find'], ['Rows', 'rows']].filter(([name]) => !only || name === only).map(([name, id]) => (id === 'rows' ? '<fieldset id="rows">' + ['Ann', 'Bo', 'Cy', 'Di', 'Ed'].map((x) => `<label><input type="checkbox">${x}</label>`).join('') + '</fieldset>' : id === 'find' ? '<input type="search" aria-label="Search" id="find">' : `<button id="${id}">${name}</button>`)).join('')}
 <p id="out">Nothing yet</p><p id="steady">Always here</p></main>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -74,6 +76,23 @@ on('view', async () => {
 	${f.blinks ? `$('steady').hidden = true; await wait(60); $('steady').hidden = false;` : ''}
 	${f.scrolls ? `scrollTo(0, 400); await wait(60); scrollTo(0, 0);` : ''}
 });
+let from = 0;
+$('rows')?.addEventListener('click', (e) => {
+	const all = [...document.querySelectorAll('#rows input')], i = all.indexOf(e.target);
+	if (i < 0) return;
+	${f.noRange ? '' : 'if (e.shiftKey) for (let k = Math.min(from, i); k <= Math.max(from, i); k++) all[k].checked = e.target.checked;'}
+	from = i;
+});
+let due, found = false;
+$('find')?.addEventListener('input', (e) => {
+	clearTimeout(due);
+	due = setTimeout(async () => {
+		const asked = $('find').value;
+		await fetch('/find?q=' + asked);
+		${f.drops ? `if (found) return; found = true; $('find').value = asked;` : ''}
+		$('out').textContent = 'Found ' + asked;
+	}, 150);
+});
 </script></body></html>`;
 
 let browser: Browser;
@@ -113,7 +132,7 @@ test('the original beside itself is quiet, whatever is pressed', async () => {
 	const { failures, feel, told } = await felt({}, undefined, false);
 	assert.equal(failures.length, 0, told);
 	assert.deepEqual(feel.notCompared, []);
-	// Four controls, and the dialog's ways to close, each pressed again and pressed fast.
+	// Six controls, and the dialog's ways to close, each pressed again and pressed fast.
 	assert.ok(feel.presses >= 14, JSON.stringify(feel));
 });
 
@@ -148,6 +167,17 @@ test('fast hands: Escape pressed before the dialog has finished opening is dropp
 	const { told } = await felt({ dropsFast: true }, 'New deal', false);
 	assert.match(told, /Escape before it has opened -> .*ends with backdrop, dialog open; the original with nothing/);
 	assert.doesNotMatch(told, /then press Escape ->/);
+});
+
+test('letters typed while the first results load and thrown away when they come are red, also when only a slow answer shows it', async () => {
+	const { told } = await felt({ drops: true }, 'Search');
+	assert.match(told, /while its results load -> .*what was typed is not all there: "an\w*", the original's "annabel"/);
+	assert.doesNotMatch(told, /type "ann"/);
+});
+
+test('a range of boxes ticked with Shift on the original alone is red', async () => {
+	const { told } = await felt({ noRange: true }, 'Rows');
+	assert.match(told, /tick the first box, then the fourth with Shift held -> ends with 2 boxes ticked; the original with 4/);
 });
 
 // The judge alone, on runs written by hand.
@@ -187,6 +217,15 @@ test('a layer\'s fade is read from the steps it is drawn in, and an image away f
 	assert.equal(layerMove([[-1, 1, 0, 0, 9, 9, 1], [16, 1, 0, 0, 9, 9, 0.8], [33, 1, 0, 0, 9, 9, 1]]), undefined);
 	const blink = oddities({ tracks: { 'image:ada.png': [[-1, 1, 5, 5, 9, 9, 1], [16, 0, 0, 0, 0, 0, 0], [50, 1, 5, 5, 9, 9, 1]] } });
 	assert.deepEqual([...blink.values()], ['picture "ada.png" goes away and comes back (34 ms)']);
+});
+
+test('after Back the port may be nearer the place the person left than the original, not further; a range of boxes ticked on fewer rows is red', () => {
+	const steps = [{ label: 'press link "Ann"' }, { label: 'go Back' }];
+	const back = (old: number, next: number): FeelScenario => ({ control: 'link "Ann"', steps, runs: [0, 0, 0].map((delay) => ({ delay, old: [run(20, 20, { scroll: [800, 0, 0] }), run(20, 20, { scroll: [0, old, old] })], new: [run(20, 20, { scroll: [800, 0, 0] }), run(20, 20, { scroll: [0, next, next] })] })) });
+	assert.equal(judgeStep(back(400, 800), 1), undefined);
+	const far = judgeStep(back(800, 0), 1);
+	assert.deepEqual(typeof far === 'object' && far.sees, ['ends scrolled to 0 px; the original to 800']);
+	assert.deepEqual(sees(scenario([0, 0, 0].map(() => run(20, 20, { ticked: 4 })), [0, 0, 0].map(() => run(20, 20, { ticked: 2 })))), ['ends with 2 boxes ticked; the original with 4']);
 });
 
 test('steps of one control that show nothing new are told under the first', () => {

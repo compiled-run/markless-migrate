@@ -220,7 +220,11 @@ export function judgeStep(scenario: FeelScenario, k: number, strict = true): Fee
 	if (!answered('old')) return undefined;
 	// Enough runs show it on the port, and next to none on the original.
 	const often = (n: number, all = made.length) => (strict ? n * 5 >= all * 3 : n > 0);
-	const seldom = (n: number) => n * 5 <= made.length;
+	const seldom = (n: number, all = made.length) => n * 5 <= all;
+	/** On the port in most runs and on the original in next to none: over all runs, or in every run of one delay, as what shows only on a slow connection does. */
+	const only = (test: (r: FeelRun) => boolean, old: (r: FeelRun) => boolean = test) =>
+		(often(of('new').filter(test).length) && seldom(of('old').filter(old).length)) ||
+		delays.some((d) => of('new', d).length >= (strict ? 3 : 1) && of('new', d).every(test) && !of('old', d).some(old));
 	if (answered('old') === made.length && often(made.length - answered('new'))) say('silent', `nothing answers the press within ${PATIENCE / 1000} s; the original answers`);
 
 	let worst: { delay: number; late: number } | undefined;
@@ -262,27 +266,34 @@ export function judgeStep(scenario: FeelScenario, k: number, strict = true): Fee
 		else if (!worst && often(same.filter((m) => m.start - median(o.map((x) => x.start)) > FIRST_MS).length, same.length)) say('fade', `${name} starts to ${o[0]!.way === 'opens' ? 'open' : 'close'} ${Math.round(median(same.map((m) => m.start)) - median(o.map((m) => m.start)))} ms later than the original's`, 0, `fade ${o[0]!.way}`);
 	}
 
-	const [oldOdd, newOdd] = [of('old').map(oddities), of('new').map(oddities)];
+	const newOdd = of('new').map(oddities);
 	for (const key of new Set(newOdd.flatMap((m) => [...m.keys()]))) {
 		const hits = newOdd.filter((m) => m.has(key));
-		if (often(hits.length) && seldom(oldOdd.filter((m) => m.has(key)).length)) say(key, hits[Math.floor(hits.length / 2)]!.get(key)!);
+		if (only((r) => oddities(r).has(key))) say(key, hits[Math.floor(hits.length / 2)]!.get(key)!);
 	}
 	// A page the original keeps and the port loads anew is one finding, not one for each part of it.
-	const reloaded = of('new').filter((r) => r.reloaded).length;
-	if (often(reloaded) && seldom(of('old').filter((r) => r.reloaded).length)) say('rebuilt', 'the whole page is loaded again; the original stays in the page', 180);
+	if (only((r) => r.reloaded === true)) say('rebuilt', 'the whole page is loaded again; the original stays in the page', 180);
 	else {
 		const rebuilt = [...new Set(of('new').flatMap((r) => r.rebuilt ?? []))].filter((l) => often(of('new').filter((r) => r.rebuilt?.includes(l)).length) && of('old').filter((r) => r.kept?.includes(l)).length * 5 >= made.length * 4);
 		if (rebuilt.length) say('rebuilt', `built again where the original keeps it: ${rebuilt.slice(0, 4).join(', ')}${rebuilt.length > 4 ? ` and ${rebuilt.length - 4} more` : ''}`, rebuilt.some((l) => l.startsWith('image')) ? 40 : 0);
 	}
 	const lost = (r: FeelRun) => r.focus === '';
-	if (often(of('new').filter(lost).length) && seldom(of('old').filter(lost).length)) say('focus', `the keyboard's place is lost: focus ends on nothing, the original's on ${of('old')[0]!.focus}`);
+	if (only(lost)) say('focus', `the keyboard's place is lost: focus ends on nothing, the original's on ${of('old')[0]!.focus}`);
 	const ends = (side: Side) => new Set(of(side).map(openAtEnd));
 	const [oldEnd, newEnd] = [ends('old'), ends('new')];
-	if (oldEnd.size === 1 && often(of('new').filter((r) => openAtEnd(r) !== [...oldEnd][0]).length)) say('ends', `ends with ${[...newEnd].find((e) => !oldEnd.has(e)) || 'nothing'} open; the original with ${[...oldEnd][0] || 'nothing'}`);
+	if (oldEnd.size === 1 && only((r) => openAtEnd(r) !== [...oldEnd][0])) say('ends', `ends with ${[...newEnd].find((e) => !oldEnd.has(e)) || 'nothing'} open; the original with ${[...oldEnd][0] || 'nothing'}`);
 	const typed = new Set(of('old').map((r) => r.value));
-	if (step.label.startsWith('type') && typed.size === 1 && often(of('new').filter((r) => !typed.has(r.value)).length)) say('lost', `what was typed is not all there: "${of('new').find((r) => !typed.has(r.value))!.value ?? ''}", the original's "${[...typed][0] ?? ''}"`);
+	if (step.label.startsWith('type') && typed.size === 1 && only((r) => !typed.has(r.value))) say('lost', `what was typed is not all there: "${of('new').find((r) => !typed.has(r.value))!.value ?? ''}", the original's "${[...typed][0] ?? ''}"`);
 	const addresses = new Set(of('old').map((r) => r.url));
-	if (addresses.size === 1 && often(of('new').filter((r) => !addresses.has(r.url)).length)) say('ends', `ends at ${of('new').find((r) => !addresses.has(r.url))!.url}; the original at ${[...addresses][0]}`);
+	if (addresses.size === 1 && only((r) => !addresses.has(r.url))) say('ends', `ends at ${of('new').find((r) => !addresses.has(r.url))!.url}; the original at ${[...addresses][0]}`);
+	const boxes = new Set(of('old').map((r) => r.ticked ?? 0));
+	if (boxes.size === 1 && only((r) => (r.ticked ?? 0) !== [...boxes][0])) say('ends', `ends with ${of('new').find((r) => !boxes.has(r.ticked ?? 0))!.ticked ?? 0} boxes ticked; the original with ${[...boxes][0]}`);
+	// Where the page is scrolled to in the end. After Back, only a port further from the place the person left than the original is worse.
+	const rests = of('old').map((r) => r.scroll?.[2] ?? 0);
+	const rest = median(rests);
+	const left = step.label === 'go Back' ? median(made.map((r) => r.old[k - 1]?.scroll?.[0] ?? 0)) : rest;
+	const off = (r: FeelRun) => Math.abs((r.scroll?.[2] ?? 0) - left);
+	if (addresses.size === 1 && rests.every((y) => Math.abs(y - rest) <= 8) && only((r) => off(r) > Math.abs(rest - left) + 40 && addresses.has(r.url), () => false)) say('scrolls', `ends scrolled to ${Math.round(median(of('new').map((r) => r.scroll?.[2] ?? 0)))} px; the original to ${Math.round(rest)}`);
 	if (!sees.length) return undefined;
 	sees.sort((a, b) => b.weight - a.weight);
 	const asked = waits.length || worst ? of('new', delay).find((r) => r.requests?.length)?.requests?.slice(0, 4).map(([ms, what]) => `${what} at ${Math.round(ms)} ms`) : undefined;

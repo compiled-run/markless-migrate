@@ -403,8 +403,8 @@ A port can pass every picture and still feel slower: a dialog that closes late o
 
 - One that opens a dialog, menu or list is opened, then closed by each way that closes it there: Escape, a press beside it, its X, Cancel, Save, choosing an item.
 - A link is followed, then Back and Forward.
-- A search field is typed in. A tab, filter or checkbox is pressed twice, one press after the other. The first thing that can be dragged is dragged to the next column.
-- Fast hands: two presses 80 ms apart, Escape or another link 80 ms after the press.
+- A search field is typed in. A tab, filter or checkbox is pressed twice, one press after the other. The first thing that can be dragged is dragged to the next column. In a list of boxes the first is ticked, and the fourth with Shift held.
+- Fast hands: two presses 80 ms apart, Escape or another link 80 ms after the press, typing on in a search field while the first results load.
 
 At most 12 controls a page and width are used (`--feel-controls`), one of each group of alike ones; a control of the header or sidebar once a run. Controls that delete or sign out are left out. Save is pressed only where writes are sent (an app on this machine); elsewhere they are held. `report.json` lists under `feel` what was left out and why.
 
@@ -418,8 +418,8 @@ At most 12 controls a page and width are used (`--feel-controls`), one of each g
 | The finished change comes later | over 100 ms and over a fifth of the original's own time |
 | The port waits for the network and the original does not | any: its time grows with the added delay by 0.6 round trips more than the original's |
 | A fade or slide of the original's is missing, cut to under half, or starts late | drawn at once; 50 ms late |
-| A picture or text goes away and comes back, jumps, or is first drawn elsewhere; the page scrolls by itself; a spinner the original does not show | any, in 3 runs of 5 |
-| A header, sidebar or picture the original keeps is built again; the page is loaded again; focus is lost; the press ends elsewhere or is not answered in 1.5 s | any, in 3 runs of 5 |
+| A picture or text goes away and comes back, jumps, or is first drawn elsewhere; the page scrolls by itself; a spinner the original does not show | any, in 3 runs of 5, or in every run of one delay |
+| A header, sidebar or picture the original keeps is built again; the page is loaded again; focus or a typed letter is lost; the press ends elsewhere, scrolled elsewhere, or is not answered in 1.5 s | any, in 3 runs of 5, or in every run of one delay |
 
 People notice a delay on a mouse press from about 60 ms ([Forch and others, 2017](https://doi.org/10.1007/978-3-319-58475-1_4); 34 to 137 ms from person to person) and on a tap from 69 ms ([Deber and others, 2015](https://www.tactuallabs.com/papers/howMuchFasterIsFastEnoughCHI15.pdf)), so 50 ms is just below what most notice. The limit for the finished change is our own choice, not a measured one.
 

@@ -1352,7 +1352,7 @@ async function main(argv: string[]): Promise<number> {
 				...(values['no-media'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { media: true }),
 				...(values['no-shortcuts'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { shortcuts: true }),
 				...(values['no-long-press'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { longPress: true }),
-				...(values['no-feel'] || (values.only !== undefined && !feelOnly) ? {} : { feel: { ...(values['feel-quick'] ? { quick: true } : {}), ...(feelControls ? { controls: feelControls } : {}) } }),
+				...(values['no-feel'] || (values.only !== undefined && !feelOnly) ? {} : { feel: { ...(values['feel-quick'] ? { quick: true } : {}), ...(feelControls ? { controls: feelControls } : {}), ...(feelOnly ? { log: (line: string) => void process.stderr.write(`${line}\n`) } : {}) } }),
 				...(values['no-reentry'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { reentry: true }),
 				...(values['no-layer-drag'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { layerDrag: true }),
 				...(values['no-touch'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { touch: touchOptions(values.touch) }),

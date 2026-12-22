@@ -25,8 +25,10 @@ export interface FeelOptions {
 	readonly lanes?: number;
 	/** Hosts kept from loading. */
 	readonly blocked?: readonly string[];
-	/** Told each part as it ends, for timing the stage itself. */
+	/** Told each page and width as it ends. */
 	readonly log?: (line: string) => void;
+	/** Told each round as it ends, for timing the stage itself. */
+	readonly trace?: (line: string) => void;
 	/** Shared header and sidebar controls an earlier route of the run already used, by width and role. */
 	readonly shared?: Set<string>;
 }
@@ -40,10 +42,18 @@ const MORE_ROUNDS = 5;
 const ACT_MS = 2_500;
 /** A step is over once nothing has changed and nothing was asked for this long. */
 const STILL_MS = 350;
+/** A search field asks a while after the last letter: half a second is common. */
+const TYPED_STILL_MS = 750;
 const STEP_CAP_MS = 6_000;
 /** What a person does without waiting for an answer: about as fast as two presses in a row come. */
 const FAST_MS = 80;
 const TYPED = 'ann';
+/** Typed on without waiting: the first letters, and once their results are asked for the rest, a letter every TYPING_MS, so the answer comes between two. */
+const TYPED_ON = 'annabel';
+const FIRST_LETTERS = 2;
+const TYPING_MS = 120;
+/** The longest a search field is waited for to ask for its results before typing goes on. */
+const PAUSE_MS = 1_000;
 const LAYERS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], dialog[open]';
 
 type Act =
@@ -51,9 +61,10 @@ type Act =
 	| { readonly do: 'twice'; readonly target: Target }
 	| { readonly do: 'key'; readonly key: string }
 	| { readonly do: 'outside'; readonly x: number; readonly y: number }
-	| { readonly do: 'type'; readonly target: Target; readonly text: string }
+	| { readonly do: 'type'; readonly target: Target; readonly text: string; readonly pause?: true }
 	| { readonly do: 'back' | 'forward' }
 	| { readonly do: 'drag'; readonly target: Target; readonly by: readonly [number, number] }
+	| { readonly do: 'range'; readonly to: number }
 	| { readonly do: 'then'; readonly target: Target; readonly next: Target | 'Escape' };
 
 interface Step extends FeelStep {
@@ -182,6 +193,13 @@ async function perform(v: Visit, act: Act, delay: number, touch: boolean): Promi
 			const second = act.next === 'Escape' ? undefined : await middle(page, find(page, act.next), touch);
 			const p = await middle(page, own, touch);
 			go = async () => (await press(p), await sleep(FAST_MS), await (second ? press(second) : page.keyboard.press('Escape')));
+		} else if (act.do === 'range') {
+			const boxes = page.getByRole('checkbox').filter({ visible: true });
+			await boxes.first().click({ timeout: ACT_MS });
+			await atRest(v);
+			own = boxes.nth(act.to);
+			const p = await middle(page, own, false);
+			go = async () => (await page.keyboard.down('Shift'), await press(p), await page.keyboard.up('Shift'));
 		} else if (act.do === 'key') go = () => page.keyboard.press(act.key);
 		else if (act.do === 'outside') {
 			if (!touch) await page.mouse.move(act.x, act.y);
@@ -190,7 +208,14 @@ async function perform(v: Visit, act: Act, delay: number, touch: boolean): Promi
 			own = find(page, act.target);
 			await press(await middle(page, own, touch));
 			await atRest(v);
-			go = () => page.keyboard.type(act.text, { delay: FAST_MS });
+			go = async () => {
+				if (!act.pause) return page.keyboard.type(act.text, { delay: FAST_MS });
+				// The rest comes while the answer to the first letters is on its way.
+				const asked = v.requests.length;
+				await page.keyboard.type(act.text.slice(0, FIRST_LETTERS), { delay: FAST_MS });
+				for (const until = Date.now() + PAUSE_MS; Date.now() < until && v.requests.length === asked; ) await sleep(10);
+				await page.keyboard.type(act.text.slice(FIRST_LETTERS), { delay: TYPING_MS });
+			};
 		} else if (act.do === 'drag') {
 			own = find(page, act.target);
 			const p = await middle(page, own, false);
@@ -218,8 +243,8 @@ async function perform(v: Visit, act: Act, delay: number, touch: boolean): Promi
 		while (Date.now() - from < STEP_CAP_MS + pressedFor) {
 			await sleep(40);
 			const s = await page.evaluate(() => (window as unknown as FeelWindow).__mmFeel?.state()).catch(() => undefined);
-			if (!s?.pressed || v.inflight() || Date.now() - v.asked() < 200) continue;
-			if (s.changed ? s.since >= STILL_MS : s.elapsed >= PATIENCE) break;
+			if (!s?.pressed || v.inflight() || Date.now() - v.asked() < (act.do === 'type' ? TYPED_STILL_MS : 200)) continue;
+			if (s.changed ? s.since >= (act.do === 'type' ? TYPED_STILL_MS : STILL_MS) : s.elapsed >= PATIENCE) break;
 		}
 		const look = await page.evaluate(() => (window as unknown as FeelWindow).__mmFeel!.read());
 		const requests = v.requests.filter((r) => r.at >= look.pressedAt - 1).slice(0, 8).map((r) => [Math.round(r.at - look.pressedAt), r.what] as const);
@@ -259,7 +284,9 @@ async function plan(browser: Browser, env: SideEnv, route: string, viewport: Vie
 		if (TEXT.has(c.target.role) || (c.target.role === 'combobox' && SEARCH.test(c.target.name) && c.type !== undefined)) {
 			const step: Step = { label: `type "${TYPED}" in ${what}`, act: { do: 'type', target: c.target, text: TYPED } };
 			const got = await perform(v, step.act, 0, touch);
-			return got.failed ?? [{ control: what, steps: [step] }];
+			if (got.failed) return got.failed;
+			const asks = got.requests?.some(([, r]) => r.startsWith('GET'));
+			return [{ control: what, steps: [step] }, ...(asks ? [{ control: what, steps: [{ label: `type "${TYPED_ON.slice(0, FIRST_LETTERS)}" in ${what} and "${TYPED_ON.slice(FIRST_LETTERS)}" while its results load`, fast: true, act: { do: 'type', target: c.target, text: TYPED_ON, pause: true } as Act }] }] : [])];
 		}
 		const start = at(shownUrl(v.page));
 		const got = await perform(v, press.act, 0, touch);
@@ -371,6 +398,22 @@ function byTurns(all: readonly Candidate[]): Candidate[] {
 	return placed.sort((a, b) => a.n - b.n).map(({ c }) => c);
 }
 
+const RANGE = 3;
+
+/** A list of boxes that ticks a run of them on Shift: the first and the fourth are pressed. */
+async function rangePlan(browser: Browser, env: SideEnv, route: string, viewport: Viewport, options: FeelOptions): Promise<Plan[]> {
+	if (viewport.isMobile) return [];
+	const v = await visit(browser, env, route, viewport, options);
+	try {
+		if ((await v.page.getByRole('checkbox').filter({ visible: true }).count()) <= RANGE) return [];
+		const step: Step = { label: 'tick the first box, then the fourth with Shift held', act: { do: 'range', to: RANGE } };
+		const got = await perform(v, step.act, 0, false);
+		return got.failed || (got.ticked ?? 0) <= 2 ? [] : [{ control: 'the list of boxes', steps: [step] }];
+	} finally {
+		await v.close();
+	}
+}
+
 /** The controls of a page a person meets, one of each group of alike ones, its own before the shared header's. */
 function picked(all: readonly Candidate[], viewport: Viewport, options: FeelOptions, role: string): { take: Candidate[]; leftOut: string[] } {
 	const leftOut: string[] = [];
@@ -446,6 +489,7 @@ export async function observeFeel(browser: Browser, sides: { readonly old: SideE
 	const lanes = options.lanes ?? LANES;
 	const delays = options.quick ? [DELAYS[0]!, DELAYS.at(-1)!] : DELAYS;
 	for (const viewport of options.quick ? viewports.slice(0, 1) : viewports) {
+		const began = Date.now();
 		const v = await visit(browser, sides.old, route, viewport, options);
 		const landed = at(shownUrl(v.page));
 		const known = `page|${viewport.name}|${role}|${landed}`;
@@ -457,22 +501,23 @@ export async function observeFeel(browser: Browser, sides: { readonly old: SideE
 		}
 		options.shared?.add(known);
 		const all = await candidates(v.page, new URL(sides.old.origin).origin).finally(() => v.close());
-		options.log?.(`${all.length} controls found at ${viewport.name}`);
+		options.trace?.(`${all.length} controls found at ${viewport.name}`);
 		const { take, leftOut } = picked(all, viewport, options, role);
 		const links = all.filter((c) => c.target.role === 'link' && !c.covered && !c.destructive);
 		const beside = (c: Candidate) => links.find((l) => l.region === c.region && l.href !== c.href && l.target.name !== c.target.name)?.target;
 		const planned = await Promise.all([
 			pool(take, lanes, (c) => plan(browser, sides.old, route, viewport, c, beside(c), options).then((p) => (typeof p === 'string' ? (leftOut.push(`${describeTarget(c.target)}: ${p}`), []) : p), (e: unknown) => (leftOut.push(`${describeTarget(c.target)}: ${short(e)}`), []))),
 			dragPlan(browser, sides.old, route, viewport, options).catch(() => []),
+			rangePlan(browser, sides.old, route, viewport, options).catch(() => []),
 		]);
-		const plans = [...planned[1], ...planned[0].flat()];
-		options.log?.(`${plans.length} plans of ${take.length} controls`);
+		const plans = [...planned[1], ...planned[2], ...planned[0].flat()];
+		options.trace?.(`${plans.length} plans of ${take.length} controls`);
 		const scenarios = await pool(plans, lanes, async (p): Promise<FeelScenario> => {
 			const runs: FeelScenario['runs'][number][] = [];
 			const round = async (delay: number) => {
 				const [old, next] = await Promise.all([once(browser, sides.old, route, viewport, p.steps, delay, options), once(browser, sides.new, route, viewport, p.steps, delay, options)]);
 				runs.push({ delay, old: old.runs, new: next.runs });
-				options.log?.(`${p.steps[0]!.label} (${p.steps.length} steps) at ${delay} ms`);
+				options.trace?.(`${p.steps[0]!.label} (${p.steps.length} steps) at ${delay} ms`);
 			};
 			const now = (): FeelScenario => ({ control: p.control, steps: p.steps.map(({ label, fast }) => ({ label, ...(fast ? { fast } : {}) })), runs });
 			const suspect = (strict: boolean) => p.steps.some((_, k) => typeof judgeStep(now(), k, strict) === 'object');
@@ -490,6 +535,8 @@ export async function observeFeel(browser: Browser, sides: { readonly old: SideE
 			return { ...now(), frames: [{ step: found.step, delay: found.delay, offsets: when, old: pick(filmed[0]!.shots), new: pick(filmed[1]!.shots) }] };
 		});
 		rows.push({ viewport: viewport.name, scenarios, leftOut });
+		const red = scenarios.filter((s) => s.steps.some((_, k) => typeof judgeStep(s, k) === 'object')).length;
+		options.log?.(`feel ${route} ${viewport.name}: ${plans.length} controls and fast presses, ${red} worse, ${Math.round((Date.now() - began) / 1000)} s`);
 	}
 	return rows;
 }
