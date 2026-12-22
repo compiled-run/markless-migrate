@@ -207,6 +207,80 @@
 			"by": "the owner",
 			"date": "2026-12-22",
 			"id": "72f55ce353"
+		},
+		{
+			"route": "/login",
+			"dimension": "behaviour",
+			"check": "click link \"Forgot password?\", then link \"Create an account\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Forgot password?\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "9973d7c5ca"
+		},
+		{
+			"route": "/login",
+			"dimension": "behaviour",
+			"check": "click link \"Forgot password?\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /login; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "edc68cba7f"
+		},
+		{
+			"route": "/login",
+			"dimension": "behaviour",
+			"check": "click link \"Forgot password?\", then link \"Create an account\" before the first one's page has arrived, after arriving from / by link \"Log In\" (step 2)",
+			"match": {
+				"actual": "link \"Forgot password?\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "1397754c16"
+		},
+		{
+			"route": "/forgot-password",
+			"dimension": "behaviour",
+			"check": "click link \"Back to Login\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /forgot-password; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "f093d5665f"
+		},
+		{
+			"route": "/forgot-password",
+			"dimension": "behaviour",
+			"check": "click link \"Back to Login\", then link \"epic notes\" #2 before the first one's page has arrived",
+			"match": {
+				"expected": "on screen until the result: goes straight to the result",
+				"actual": "/^on screen until the result: shows 1 view in between for \\d+ ms \\(\"Welcome back! Please enter details\\. Remember me password\\? …\"\\) before the result(?:; timed again one side at a time: the new page showed it in \\d of \\d runs, the old in 0 of \\d \\(p = [\\d.]+\\))?$/"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "9830e85431"
+		},
+		{
+			"route": "/forgot-password",
+			"dimension": "behaviour",
+			"check": "click link \"Back to Login\", then link \"epic notes\" #2 before the first one's page has arrived, after arriving from /login by link \"Forgot password?\" (step 2)",
+			"match": {
+				"expected": "on screen until the result: goes straight to the result",
+				"actual": "/^on screen until the result: shows 1 view in between for \\d+ ms \\(\"Welcome back! Please enter details\\. Remember me password\\? …\"\\) before the result(?:; timed again one side at a time: the new page showed it in \\d of \\d runs, the old in 0 of \\d \\(p = [\\d.]+\\))?$/"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "c468f979a4"
 		}
 	]
 }

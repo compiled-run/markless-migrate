@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // accept-intended.mjs: records the last check's findings of difference 6 (linked pages load ahead, the owner's choice of 2026-12-22;
 // examples/epic-stack-LOG.md, proposed differences) in deploy/epic-stack/accepted.json, one entry a finding: its route, role, viewport,
-// step and result as they were, no pattern. Only two shapes are taken:
+// step and result as they were, no pattern but for the measured times. Only these shapes are taken:
 //   - press a link, then a second one before the first one's page has arrived: the first link is gone, as its page is on the screen;
+//   - the same where the second link is on both pages: the first link's page (named below by its first words) is seen on the way;
 //   - press a link, then go back before its page has arrived: back on the page checked, where the original skips it. Two things
 //     may come with it, being on that page still: the pressed link's own hover colour fades (the mouse is on it), and a signed-out
 //     visitor's first page says "Light" where a reload says "System" (the original's getTheme does so without any cookie).
@@ -20,7 +21,21 @@ const REASON = "Difference 6: linked pages load ahead and show at the press, so 
 
 const second = /^(?:click|press \w+ on) (link "[^"]*"(?: #\d+)?), then link "[^"]*"(?: #\d+)? before the first one's page has arrived(?:, after arriving .*)?$/;
 const back = /^(?:click|press \w+ on) (link "[^"]*"(?: #\d+)?), then go back before its page has arrived(?:, after arriving .*)?$/;
+const PAGE_OF = { 'link "Back to Login"': 'Welcome back! Please enter details.' };
+const onTheWay = /^on screen until the result: shows 1 view in between for \d+ ms \("(.*)"\) before the result(?:; timed again one side at a time: the new page showed it in \d of \d runs, the old in 0 of \d \(p = [\d.]+\))?$/;
+const seenOnTheWay = (f) => {
+	const page = PAGE_OF[second.exec(f.check)?.[1]];
+	const view = onTheWay.exec(f.actual)?.[1];
+	return page && view?.startsWith(page) && f.expected === 'on screen until the result: goes straight to the result' ? view : undefined;
+};
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+// Exact, but the times and counts of a "seen on the way" line are measured anew on every run.
+const exactly = (f) => {
+	const view = seenOnTheWay(f);
+	return view ? { expected: f.expected, actual: `/${onTheWay.source.replace('(.*)', () => escape(view))}/` } : { actual: f.actual };
+};
 const intended = (f) => {
+	if (seenOnTheWay(f)) return true;
 	const link = second.exec(f.check)?.[1];
 	if (link) return f.actual === `${link} could not be used: missing: it is not on the page`;
 	const pressed = back.exec(f.check)?.[1];
@@ -34,7 +49,7 @@ const intended = (f) => {
 let added = 0;
 for (const f of report.routes.flatMap((r) => r.failures.map((x) => ({ ...x, route: x.route ?? r.route, role: x.role ?? r.role })))) {
 	if (f.accepted || !intended(f)) continue;
-	const entry = { route: f.route, ...(f.role ? { role: f.role } : {}), dimension: f.dimension, check: f.check, ...(f.viewport ? { viewport: f.viewport } : {}), match: { actual: f.actual }, reason: REASON, by: 'the owner', date: '2026-12-22', ...(f.id ? { id: f.id } : {}) };
+	const entry = { route: f.route, ...(f.role ? { role: f.role } : {}), dimension: f.dimension, check: f.check, ...(f.viewport ? { viewport: f.viewport } : {}), match: exactly(f), reason: REASON, by: 'the owner', date: '2026-12-22', ...(f.id ? { id: f.id } : {}) };
 	const same = (a) => ['route', 'role', 'dimension', 'check', 'viewport'].every((k) => a[k] === entry[k]) && a.match.actual === entry.match.actual;
 	if (accepted.some(same)) continue;
 	accepted.push(entry);

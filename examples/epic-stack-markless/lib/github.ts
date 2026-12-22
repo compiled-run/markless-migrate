@@ -7,7 +7,8 @@ export async function githubSignIn(form: HTMLFormElement) {
 	let response = await submitting(fetch(form.getAttribute('action') ?? '/auth/github', { method: 'POST', body, headers: { accept: 'application/json' } }));
 	let next = ((await response.json().catch(() => null)) as { redirect?: string } | null)?.redirect;
 	for (let hops = 0; next?.startsWith('/auth/') && hops < 3; hops++) {
-		response = await fetch(next, { headers: { accept: 'application/json' } });
+		// The callback starts a session, so it is sent as the write it is: the router then drops the pages it fetched signed out.
+		response = await fetch(next, { method: 'POST', headers: { accept: 'application/json' } });
 		next = ((await response.json().catch(() => null)) as { redirect?: string } | null)?.redirect;
 	}
 	if (next) await go(next);

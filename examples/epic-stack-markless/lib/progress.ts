@@ -169,6 +169,7 @@ export function watchNavigation() {
 		setTimeout(() => {
 			if (navigation.transition && rendered !== location.pathname + location.search) loading(navigation.transition.finished);
 		});
+	});
 	// A press called off by Back or Forward shows no new page: the bar ends with the navigation. One called off by another press
 	// goes on, for that one.
 	const over = () =>
@@ -179,7 +180,6 @@ export function watchNavigation() {
 		});
 	navigation?.addEventListener('navigatesuccess', over);
 	navigation?.addEventListener('navigateerror', () => traversing && over());
-	});
 	document.addEventListener(MARKLESS_ROUTER_RENDERED_EVENT, () => {
 		// The router moves the focus to the page's autofocus field. The original does so for a field that is new on the page;
 		// one that was there already (the box of a search) leaves the focus where it was, on the button pressed.
