@@ -1,7 +1,8 @@
-// What Base UI does as a popup opens and closes, for the port's popups: portals (`data-base-ui-portal`) that stay in
-// the page and are shown and hidden by their `hidden` attribute.
+// What Base UI does as a popup opens and closes, for the port's popups: portals (`data-base-ui-portal`) that an `@if`
+// puts into the page while they are open, or, where they cannot be one, that stay and are shown by `hidden`.
 //  - opening: the popup is placed against its trigger before the first paint, so its opening animation starts there;
-//  - closing: the portal stays on screen as `data-closed` until the closing animation of the kit's classes is over, and
+//  - closing: the popup stays on screen as `data-closed` until the closing animation of the kit's classes is over (one
+//    already out of the page, as a copy at the end of the body), and
 //    the focus goes back to what had it before;
 //  - open: the trigger says so (`aria-expanded`, `data-popup-open`, `data-pressed`), the page does not scroll under a
 //    menu, a select or a dialog, and what is behind a dialog is hidden from assistive technology.
@@ -74,6 +75,8 @@ export function placePopup(anchor: string, positioner: string, side: 'bottom' | 
 }
 
 const MODAL = '[data-slot="dialog-content"], [data-slot="drawer-popup"], [data-slot="sheet-content"]';
+/** Popups that come and go by a transition from and to the edge (ui/drawer.tsx, ui/sheet.tsx). */
+const SLIDES = '[data-slot="drawer-popup"], [data-slot="sheet-content"]';
 const LOCKS = `${MODAL}, [data-slot="dropdown-menu-content"], [data-slot="select-content"]`;
 const isOpen = (el: Element) => el.getClientRects().length > 0 && !el.closest('[data-closed]');
 let hidden: Element[] = [];
@@ -100,7 +103,8 @@ export const popups = (_el: HTMLElement) => {
 	/** Portals on their way out, with what puts them back as they were. */
 	const closing = new Map<HTMLElement, () => void>();
 	const openers = new WeakMap<HTMLElement, Element | null>();
-	const close = (portal: HTMLElement) => {
+	/** The trigger no longer says it is open, and the focus goes back to it if it was in the popup. */
+	const leave = (portal: HTMLElement) => {
 		const trigger = triggers.get(portal);
 		triggers.delete(portal);
 		trigger?.setAttribute('aria-expanded', 'false');
@@ -109,6 +113,52 @@ export const popups = (_el: HTMLElement) => {
 		const opener = openers.get(portal);
 		const focused = document.activeElement;
 		if (opener instanceof HTMLElement && opener.isConnected && (!focused || focused === document.body || portal.contains(focused))) opener.focus({ preventScroll: true });
+	};
+	/** A popup an `@if` took out of the page leaves as a copy at the end of the body, where the original has its popups. */
+	const leavers = new Set<HTMLElement>();
+	const playExit = (portal: HTMLElement) => {
+		const copy = portal.cloneNode(true) as HTMLElement;
+		const parts = [...copy.querySelectorAll<HTMLElement>('[data-open]')];
+		if (!parts.length) return;
+		const typed = portal.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
+		copy.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea').forEach((field, i) => {
+			if (field.type !== 'file') field.value = typed[i]!.value;
+			field.removeAttribute('name');
+		});
+		copy.style.setProperty('pointer-events', 'none');
+		// A drawer leaves by a transition, which needs a place to start from; the others by an animation of their own.
+		const slides = copy.querySelector(SLIDES) !== null;
+		const ending = () => {
+			for (const part of parts) {
+				part.removeAttribute('data-open');
+				part.setAttribute('data-closed', '');
+				part.setAttribute('data-ending-style', '');
+			}
+		};
+		if (!slides) ending();
+		leavers.add(copy);
+		document.body.append(copy);
+		if (slides) {
+			void copy.offsetWidth;
+			ending();
+		}
+		const running = parts.flatMap((part) => part.getAnimations());
+		void Promise.allSettled(running.map((a) => a.finished)).then(() => {
+			copy.remove();
+			leavers.delete(copy);
+		});
+	};
+	/** A popup an `@if` put into the page. */
+	const enter = (portal: HTMLElement) => {
+		openers.set(portal, document.activeElement);
+		if (!portal.querySelector(SLIDES)) return;
+		const parts = [...portal.querySelectorAll<HTMLElement>('[data-open]')];
+		for (const part of parts) part.setAttribute('data-starting-style', '');
+		void portal.offsetWidth;
+		for (const part of parts) part.removeAttribute('data-starting-style');
+	};
+	const close = (portal: HTMLElement) => {
+		leave(portal);
 		const parts = [...portal.querySelectorAll<HTMLElement>('[data-open]')];
 		if (!parts.length || closing.has(portal)) return;
 		portal.style.setProperty('display', 'block', 'important');
@@ -137,6 +187,13 @@ export const popups = (_el: HTMLElement) => {
 		let popupsChanged = false;
 		for (const { type, target, oldValue, addedNodes, removedNodes } of changes) {
 			if (type === 'childList') {
+				for (const node of addedNodes) if (node instanceof HTMLElement && node.matches(PORTAL) && !leavers.has(node)) enter(node);
+				// Only a popup taken out by itself: one that goes with its page goes at once.
+				for (const node of removedNodes)
+					if (node instanceof HTMLElement && node.matches(PORTAL) && !leavers.has(node) && !node.isConnected && !node.hidden) {
+						leave(node);
+						playExit(node);
+					}
 				popupsChanged ||= [...addedNodes, ...removedNodes].some((n) => n instanceof Element && (n.matches(PORTAL) || n.querySelector(PORTAL) !== null));
 				continue;
 			}
@@ -160,5 +217,6 @@ export const popups = (_el: HTMLElement) => {
 		for (const el of hidden) el.removeAttribute('aria-hidden');
 		hidden = [];
 		for (const done of [...closing.values()]) done();
+		for (const copy of leavers) copy.remove();
 	};
 };

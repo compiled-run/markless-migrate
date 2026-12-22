@@ -164,16 +164,18 @@ export function NoteEditDrawer({ noteId, contactId, text, title }: { noteId: num
 				</div>
 			</div>
 		</div>
-		<div data-base-ui-portal="" hidden={!menuOpen} style="position: fixed; top: 0px; left: 0px; z-index: 52;">
-			<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 1;" onClick={() => (menuOpen = false)}></div>
-			<div role="presentation" class="isolate z-50 outline-none" id="note-edit-menu-pos">
-				<div data-open="" tabindex="-1" role="menu" aria-labelledby="note-edit-menu" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (menuOpen = false)}>
-					<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="destructive" class={menu.item('text-destructive h-12 md:h-8 px-4 md:px-2 text-base md:text-sm')} onClick={destroy}>
-						<TrashIcon />
-						Delete
+		@if (menuOpen) {
+			<div data-base-ui-portal="" style="position: fixed; top: 0px; left: 0px; z-index: 52;">
+				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 1;" onClick={() => (menuOpen = false)}></div>
+				<div role="presentation" class="isolate z-50 outline-none" id="note-edit-menu-pos">
+					<div data-open="" tabindex="-1" role="menu" aria-labelledby="note-edit-menu" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (menuOpen = false)}>
+						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="destructive" class={menu.item('text-destructive h-12 md:h-8 px-4 md:px-2 text-base md:text-sm')} onClick={destroy}>
+							<TrashIcon />
+							Delete
+						</div>
 					</div>
 				</div>
 			</div>
-		</div>
+		}
 	</div>
 }

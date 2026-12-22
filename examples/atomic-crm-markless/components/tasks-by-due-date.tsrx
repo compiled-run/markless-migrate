@@ -117,17 +117,19 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty }: { saleId: 
 					</div>
 				}
 			</div>
-			<div data-base-ui-portal="" hidden={menuFor === null}>
-				<div role="presentation" data-base-ui-inert="" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (menuFor = null)}></div>
-				<div data-open="" data-side="bottom" data-align="end" role="presentation" class="isolate z-50 outline-none" id="task-actions-pos">
-					<div data-side="bottom" data-align="end" data-open="" tabindex="-1" role="menu" aria-labelledby={`task-actions-${menuFor}`} data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (menuFor = null)}>
-						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item(ITEM)} onClick={() => postpone(1)}>Postpone to tomorrow</div>
-						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item(ITEM)} onClick={() => postpone(7)}>Postpone to next week</div>
-						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item(ITEM)} onClick={edit}>Edit</div>
-						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item(ITEM)} onClick={destroy}>Delete</div>
+			@if (menuFor !== null) {
+				<div data-base-ui-portal="">
+					<div role="presentation" data-base-ui-inert="" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (menuFor = null)}></div>
+					<div data-open="" data-side="bottom" data-align="end" role="presentation" class="isolate z-50 outline-none" id="task-actions-pos">
+						<div data-side="bottom" data-align="end" data-open="" tabindex="-1" role="menu" aria-labelledby={`task-actions-${menuFor}`} data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (menuFor = null)}>
+							<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item(ITEM)} onClick={() => postpone(1)}>Postpone to tomorrow</div>
+							<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item(ITEM)} onClick={() => postpone(7)}>Postpone to next week</div>
+							<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item(ITEM)} onClick={edit}>Edit</div>
+							<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item(ITEM)} onClick={destroy}>Delete</div>
+						</div>
 					</div>
 				</div>
-			</div>
+			}
 			<TaskEditor taskTypes={data.taskTypes} phone={data.phone} />
 		</div>
 	} @pending {

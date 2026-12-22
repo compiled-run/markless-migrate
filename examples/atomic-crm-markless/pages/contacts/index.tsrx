@@ -329,31 +329,35 @@ export default function Contacts({ url }: PageProps) @{
 						</button>
 					</div>
 				</div>
-				<div data-base-ui-portal="" hidden={!sortOpen}>
-					<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (sortOpen = false)}></div>
-					<div role="presentation" class="isolate z-50 outline-none" id="contacts-sort-pos">
-						<div tabindex="-1" role="menu" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (sortOpen = false)}>
-							@for (const s of SORT_FIELDS; key s.field) {
-								<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} onClick={() => sortBy(s.field)}>
-									{s.label}{' '}
-									{page.list.params.sort === s.field ? (page.list.params.order === 'ASC' ? 'descending' : 'ascending') : 'ascending'}
-								</div>
-							}
+				@if (sortOpen) {
+					<div data-base-ui-portal="">
+						<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (sortOpen = false)}></div>
+						<div role="presentation" class="isolate z-50 outline-none" id="contacts-sort-pos">
+							<div tabindex="-1" role="menu" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (sortOpen = false)}>
+								@for (const s of SORT_FIELDS; key s.field) {
+									<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} onClick={() => sortBy(s.field)}>
+										{s.label}{' '}
+										{page.list.params.sort === s.field ? (page.list.params.order === 'ASC' ? 'descending' : 'ascending') : 'ascending'}
+									</div>
+								}
+							</div>
 						</div>
 					</div>
-				</div>
-				<div data-base-ui-portal="" hidden={!perPageOpen}>
-					<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (perPageOpen = false)}></div>
-					<div role="presentation" class="isolate z-50 outline-none" id="contacts-per-page-pos">
-						<div tabindex="-1" role="listbox" data-slot="select-content" class="relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 p-1">
-							@for (const n of [5, 10, 25, 50]; key n) {
-								<div role="option" tabindex="-1" aria-selected={page.list.params.perPage === n ? 'true' : 'false'} data-slot="select-item" class="relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none hover:bg-accent" onClick={() => setPerPage(n)}>
-									<span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{String(n)}</span>
-								</div>
-							}
+				}
+				@if (perPageOpen) {
+					<div data-base-ui-portal="">
+						<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (perPageOpen = false)}></div>
+						<div role="presentation" class="isolate z-50 outline-none" id="contacts-per-page-pos">
+							<div tabindex="-1" role="listbox" data-slot="select-content" class="relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 p-1">
+								@for (const n of [5, 10, 25, 50]; key n) {
+									<div role="option" tabindex="-1" aria-selected={page.list.params.perPage === n ? 'true' : 'false'} data-slot="select-item" class="relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none hover:bg-accent" onClick={() => setPerPage(n)}>
+										<span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{String(n)}</span>
+									</div>
+								}
+							</div>
 						</div>
 					</div>
-				</div>
+				}
 			</Layout>
 		}
 	} @pending {

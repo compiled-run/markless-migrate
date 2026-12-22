@@ -161,19 +161,21 @@ export default function Companies({ url }: PageProps) @{
 			<div onPagechange={(event: Event) => void goTo('/companies', { ...current(), page: Number((event as CustomEvent).detail) })} onPerpagechange={(event: Event) => void goTo('/companies', { ...current(), perPage: Number((event as CustomEvent).detail), page: 1 })}>
 				<Pagination info={page.list.info} options={PER_PAGE} />
 			</div>
-			<div data-base-ui-portal="" hidden={!sortOpen}>
-				<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (sortOpen = false)}></div>
-				<div role="presentation" class="isolate z-50 outline-none" id="companies-sort-pos">
-					<div tabindex="-1" role="menu" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (sortOpen = false)}>
-						@for (const s of SORT_FIELDS; key s.field) {
-							<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} onClick={() => sortBy(s.field)}>
-								{s.label}{' '}
-								{page.list.params.sort === s.field ? (page.list.params.order === 'ASC' ? 'descending' : 'ascending') : 'ascending'}
-							</div>
-						}
+			@if (sortOpen) {
+				<div data-base-ui-portal="">
+					<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (sortOpen = false)}></div>
+					<div role="presentation" class="isolate z-50 outline-none" id="companies-sort-pos">
+						<div tabindex="-1" role="menu" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (sortOpen = false)}>
+							@for (const s of SORT_FIELDS; key s.field) {
+								<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} onClick={() => sortBy(s.field)}>
+									{s.label}{' '}
+									{page.list.params.sort === s.field ? (page.list.params.order === 'ASC' ? 'descending' : 'ascending') : 'ascending'}
+								</div>
+							}
+						</div>
 					</div>
 				</div>
-			</div>
+			}
 		</Layout>
 	} @pending {
 		<div id="root"></div>

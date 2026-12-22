@@ -61,26 +61,28 @@ export function MobileLayout({ path, meId, sales, contactId, contactName, childr
 			</div>
 		</nav>
 		<Toaster />
-		<div data-base-ui-portal="" hidden={!createOpen}>
-			<div role="presentation" data-base-ui-inert="" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (createOpen = false)}></div>
-			<div data-open="" data-side="top" data-align="center" role="presentation" class="isolate z-50 outline-none" id="mobile-create-pos">
-				<span data-type="inside" aria-hidden="true" tabindex="0" style={GUARD}></span>
-				<div data-side="top" data-align="center" data-open="" tabindex="-1" role="menu" aria-labelledby="mobile-create" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (createOpen = false)}>
-					<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={ITEM} onClick={() => openSheet('[data-contact-sheet]', 'opencontactsheet')}>
-						<UserPlusIcon cls="size-5" />
-						Contact
-					</div>
-					<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={ITEM} onClick={() => openSheet('[data-note-sheet]', 'opennotesheet')}>
-						<StickyNoteIcon cls="size-5" />
-						Note
-					</div>
-					<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={ITEM} onClick={() => openSheet('[data-task-sheet]', 'opentasksheet')}>
-						<ListTodoIcon cls="size-5" />
-						Task
+		@if (createOpen) {
+			<div data-base-ui-portal="">
+				<div role="presentation" data-base-ui-inert="" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (createOpen = false)}></div>
+				<div data-open="" data-side="top" data-align="center" role="presentation" class="isolate z-50 outline-none" id="mobile-create-pos">
+					<span data-type="inside" aria-hidden="true" tabindex="0" style={GUARD}></span>
+					<div data-side="top" data-align="center" data-open="" tabindex="-1" role="menu" aria-labelledby="mobile-create" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (createOpen = false)}>
+						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={ITEM} onClick={() => openSheet('[data-contact-sheet]', 'opencontactsheet')}>
+							<UserPlusIcon cls="size-5" />
+							Contact
+						</div>
+						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={ITEM} onClick={() => openSheet('[data-note-sheet]', 'opennotesheet')}>
+							<StickyNoteIcon cls="size-5" />
+							Note
+						</div>
+						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={ITEM} onClick={() => openSheet('[data-task-sheet]', 'opentasksheet')}>
+							<ListTodoIcon cls="size-5" />
+							Task
+						</div>
 					</div>
 				</div>
 			</div>
-		</div>
+		}
 		<ContactSheet sales={sales} meId={meId} />
 		<MobileSearch />
 		<NoteSheet meId={meId} />

@@ -166,21 +166,23 @@ export function DealsBoard({ search }: { search: string }) @{
 					</div>
 				</div>
 			</form>
-			<div data-base-ui-portal="" hidden={!filterMenu}>
-				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (filterMenu = false)}></div>
-				<div role="presentation" class="isolate z-50 outline-none" id="deals-add-filter-pos">
-					<div data-side="bottom" data-align="start" data-open="" tabindex="-1" role="menu" aria-labelledby="deals-add-filter" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (filterMenu = false)}>
-						<div class={FILTER_ITEM} data-key="company_id" role="menuitemcheckbox" aria-checked={page.board.showCompany ? 'true' : 'false'} onClick={() => toggleFilter('company_id')}>
-							<div class="flex items-center justify-center w-4 h-4 mr-2"><span hidden={!page.board.showCompany}><CheckIcon cls="h-4 w-4" /></span></div>
-							<div><span>Company</span></div>
-						</div>
-						<div class={FILTER_ITEM} data-key="categories@ov" role="menuitemcheckbox" aria-checked={page.board.showCategories ? 'true' : 'false'} onClick={() => toggleFilter('categories@ov')}>
-							<div class="flex items-center justify-center w-4 h-4 mr-2"><span hidden={!page.board.showCategories}><CheckIcon cls="h-4 w-4" /></span></div>
-							<div><span>Categories</span></div>
+			@if (filterMenu) {
+				<div data-base-ui-portal="">
+					<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (filterMenu = false)}></div>
+					<div role="presentation" class="isolate z-50 outline-none" id="deals-add-filter-pos">
+						<div data-side="bottom" data-align="start" data-open="" tabindex="-1" role="menu" aria-labelledby="deals-add-filter" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (filterMenu = false)}>
+							<div class={FILTER_ITEM} data-key="company_id" role="menuitemcheckbox" aria-checked={page.board.showCompany ? 'true' : 'false'} onClick={() => toggleFilter('company_id')}>
+								<div class="flex items-center justify-center w-4 h-4 mr-2"><span hidden={!page.board.showCompany}><CheckIcon cls="h-4 w-4" /></span></div>
+								<div><span>Company</span></div>
+							</div>
+							<div class={FILTER_ITEM} data-key="categories@ov" role="menuitemcheckbox" aria-checked={page.board.showCategories ? 'true' : 'false'} onClick={() => toggleFilter('categories@ov')}>
+								<div class="flex items-center justify-center w-4 h-4 mr-2"><span hidden={!page.board.showCategories}><CheckIcon cls="h-4 w-4" /></span></div>
+								<div><span>Categories</span></div>
+							</div>
 						</div>
 					</div>
 				</div>
-			</div>
+			}
 			<div class="my-2">
 				<div class="flex flex-col justify-center items-center gap-12" style={EMPTY_STYLE} hidden={!page.board.empty}>
 					<img src="/img/empty.svg" alt="No deals found" />
