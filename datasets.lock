@@ -19,19 +19,19 @@
 		},
 		"layout_survey": {
 			"version": 13,
-			"closure": "0RQWy57MBC01ipNYzNF1ns"
+			"closure": "trdb4jR2X0413bPM6Bvaog"
 		},
 		"controls": {
 			"version": 9,
-			"closure": "M93OgO7usYAGsIemTV6Zuf"
+			"closure": "PhjtxXiPLTS50FIzr_4vkq"
 		},
 		"journeys": {
 			"version": 11,
-			"closure": "M93OgO7usYAGsIemTV6Zuf"
+			"closure": "PhjtxXiPLTS50FIzr_4vkq"
 		},
 		"replays": {
 			"version": 12,
-			"closure": "M93OgO7usYAGsIemTV6Zuf"
+			"closure": "PhjtxXiPLTS50FIzr_4vkq"
 		},
 		"forced_states": {
 			"version": 5,
@@ -43,7 +43,7 @@
 		},
 		"control_parity": {
 			"version": 5,
-			"closure": "BwRdAUWfOW_EnkIoIc13qr"
+			"closure": "wmZUbL0oB4k5QYSEsE4ItJ"
 		},
 		"probes": {
 			"version": 4,
