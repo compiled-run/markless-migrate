@@ -1,10 +1,8 @@
 import { state } from '@markless/core';
 import { enter, type Credentials } from '../lib/api.ts';
 import { fieldClass, ghostButton, solidButton } from '../lib/ui.ts';
-import { visitor } from '../lib/visitor.tsrx';
 
 export function LoginForm({ onEntered }: { readonly onEntered?: () => void }) @{
-	const me = visitor();
 	let pending = state(false);
 	let error = state('');
 
@@ -19,11 +17,8 @@ export function LoginForm({ onEntered }: { readonly onEntered?: () => void }) @{
 			pending = true;
 			try {
 				const answer = await enter(how, String(fields.get('username')), String(fields.get('password')));
-				if (answer.error === undefined) {
-					error = '';
-					me.learn(answer);
-					onEntered?.();
-				} else error = answer.error;
+				error = 'error' in answer ? answer.error : '';
+				if (!error) onEntered?.();
 			} catch {
 				error = 'Something went wrong. Please try again.';
 			} finally {

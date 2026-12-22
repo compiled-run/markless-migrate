@@ -88,7 +88,8 @@ if (process.env.LOCAL_FONTS) {
 	const { Server } = require('node:http');
 	const { emit } = Server.prototype;
 	Server.prototype.emit = function (name, request, ...rest) {
-		if (name === 'request' && request.url.startsWith('/media/')) request.url = `/_next/static${request.url}`;
+		const font = name === 'request' && !request.url.startsWith('/_next/') && /\/media\/[^/?]+\.woff2$/.exec(request.url);
+		if (font) request.url = `/_next/static${font[0]}`;
 		return emit.call(this, name, request, ...rest);
 	};
 }

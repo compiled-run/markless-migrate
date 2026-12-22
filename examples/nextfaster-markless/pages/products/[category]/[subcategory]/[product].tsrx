@@ -11,7 +11,7 @@ export default function ProductPage({ params, http }: PageProps<{ category: stri
 	const page = computed(async () => loadProduct(params.product, params.subcategory));
 	if (page === null) http.response.status = 404;
 
-	<Shop path={`/products/${params.category}/${params.subcategory}/${params.product}`} words={undefined}>
+	<Shop path={`/products/${params.category}/${params.subcategory}/${params.product}`} words={null}>
 		@try {
 			@if (page === null) {
 				<div>404 - Not Found</div>

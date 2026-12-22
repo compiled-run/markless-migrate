@@ -4,15 +4,15 @@ import { find } from '../lib/api.ts';
 import { pictureSet, pictureSrc } from '../lib/pictures.ts';
 import { searching } from '../lib/searching.tsrx';
 
-/** `words`: what the page puts in the box; left out on a product's page, where the box keeps what it had. */
-export function Search({ path, words }: { readonly path: string; readonly words?: string }) @{
+/** `words`: what the page puts in the box; null on a product's page, where the box keeps what it had. */
+export function Search({ path, words }: { readonly path: string; readonly words: string | null }) @{
 	const kept = searching();
 	const field = element<HTMLInputElement>();
 	const box = element<HTMLDivElement>();
 	let open = state(false);
 	let asked = state('');
 	let marked = state(-1);
-	const text = computed(() => (kept.at === path || words === undefined ? kept.text : words));
+	const text = computed(() => (kept.at === path || words === null ? kept.text : words));
 	const results = computed(async ({ signal }) => {
 		const term = asked;
 		return { term, items: term ? await find(term, signal) : [] };
@@ -23,7 +23,7 @@ export function Search({ path, words }: { readonly path: string; readonly words?
 		el={box}
 		attach={() => {
 			// A product opened from here keeps these words in the box.
-			if (words !== undefined && kept.at !== location.pathname) kept.write(words, location.pathname);
+			if (words !== null && kept.at !== location.pathname) kept.write(words, location.pathname);
 			const outside = (event: MouseEvent) => {
 				if (box?.contains(event.target as Node)) return;
 				open = false;

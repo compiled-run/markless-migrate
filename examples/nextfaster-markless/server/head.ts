@@ -43,7 +43,10 @@ export async function headFor(pathname: string): Promise<Head> {
 		};
 	}
 	// A shelf and a product keep the title of their category's layout.
-	const [category] = await db.all<{ name: string }>('SELECT name FROM categories WHERE slug = $1', [parts[1]!]);
+	const [category] = await db.all<{ name: string }>(
+		'SELECT name FROM categories WHERE slug = $1',
+		[parts[1]!],
+	);
 	const site = category ? { ...SITE, title: `${category.name} | NextFaster` } : SITE;
 	if (parts.length === 3) {
 		const [shelf] = await db.all<{ name: string; count: number | string }>(

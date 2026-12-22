@@ -1,9 +1,7 @@
 import { state } from '@markless/core';
 import { addToCart } from '../lib/api.ts';
-import { visitor } from '../lib/visitor.tsrx';
 
 export function AddToCart({ slug }: { readonly slug: string }) @{
-	const me = visitor();
 	let sending = state(0);
 	let message = state('');
 
@@ -18,7 +16,6 @@ export function AddToCart({ slug }: { readonly slug: string }) @{
 			void addToCart(slug)
 				.then(
 					(added) => {
-						me.counted(added.count);
 						message = added.message;
 					},
 					() => {

@@ -68,8 +68,10 @@ case "${1:-}" in
 		esac
 		stop "new-$kind" "$port"
 		[ "$kind" = postgres ] || [ -f "$DATA/new.db" ] || cp "$DATA/seed.db" "$DATA/new.db"
-		(cd "$NEW"; DATABASE_URL="$url" PORT="$port" AUTH_SECRET=local-made-up-secret-for-tests-only PICTURES="$LOCAL_PICTURES" PICTURE_CACHE="$DATA/pictures-new" \
-			NODE_ENV=production nohup node .output/server/index.mjs > "$DATA/new-$kind.log" 2>&1 & echo $! > "$DATA/new-$kind.pid")
+		# From a copy, so the next build does not pull files from under a server that is running.
+		rsync -a --delete "$NEW/.output/" "$DATA/build-$kind/"
+		(cd "$DATA/build-$kind"; DATABASE_URL="$url" PORT="$port" AUTH_SECRET=local-made-up-secret-for-tests-only PICTURES="$LOCAL_PICTURES" PICTURE_CACHE="$DATA/pictures-new" \
+			NODE_ENV=production nohup node server/index.mjs > "$DATA/new-$kind.log" 2>&1 & echo $! > "$DATA/new-$kind.pid")
 		wait_for "http://localhost:$port/robots.txt"
 		;;
 	stop) stop old "$OLD_PORT"; stop new-postgres "$NEW_PORT"; stop new-sqlite "$((NEW_PORT + 1))" ;;

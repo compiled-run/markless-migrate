@@ -5,7 +5,7 @@ import { Account } from './account.tsrx';
 import { Search } from './search.tsrx';
 
 /** The original's root layout: the header, the page, the footer and the welcome toast. */
-export function Shell({ path, words, children }: { readonly path: string; readonly words?: string; readonly children?: Children }) @{
+export function Shell({ path, words, children }: { readonly path: string; readonly words: string | null; readonly children?: Children }) @{
 	const me = visitor();
 
 	<>

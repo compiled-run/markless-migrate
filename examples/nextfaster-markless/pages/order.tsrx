@@ -1,17 +1,20 @@
-import { computed } from '@markless/core';
+import { computed, state } from '@markless/core';
 import { LoginForm } from '../components/login-form.tsrx';
 import { Shell } from '../components/shell.tsrx';
-import { removeFromCart } from '../lib/api.ts';
+import { countAfterChanges, removeFromCart } from '../lib/api.ts';
 import { pictureSet, pictureSrc } from '../lib/pictures.ts';
 import { visitor } from '../lib/visitor.tsrx';
-import { loadOrder } from '../server/cart.ts';
+import { readOrder } from '../lib/order.ts';
 
 export default function OrderPage() @{
 	const me = visitor();
-	const order = computed(async () => loadOrder());
+	let asked = state(0);
+	const order = computed(async () => readOrder(asked));
 
 	<Shell path="/order" words="">
-		<main class="min-h-screen sm:p-4">
+		{/* A change sent from the page before this one is answered after this cart was read, and Markless reads again only what the
+		page that sent it shows (nextfaster-LOG, finding 6). */}
+		<main class="min-h-screen sm:p-4" attach={() => void countAfterChanges().then((count) => count !== undefined && count !== order.count && asked++)}>
 			<div class="container mx-auto p-1 sm:p-3">
 				<div class="flex items-center justify-between border-b border-gray-200">
 					<h1 class="text-2xl text-accent1">Order</h1>
@@ -53,7 +56,7 @@ export default function OrderPage() @{
 													action="/api/cart/remove"
 													onSubmit={async (event) => {
 														event.preventDefault();
-														me.counted((await removeFromCart(line.slug)).count);
+														await removeFromCart(line.slug);
 													}}
 												>
 													<button type="submit" aria-label={`Remove ${line.name}`}>

@@ -3,7 +3,7 @@ import { listCollections } from '../server/catalogue.ts';
 import { Shell } from './shell.tsrx';
 
 /** The original's `(category-sidebar)` layout: the collections down the left, the page beside them. */
-export function Shop({ path, words = '', children }: { readonly path: string; readonly words?: string; readonly children?: Children }) @{
+export function Shop({ path, words = '', children }: { readonly path: string; readonly words?: string | null; readonly children?: Children }) @{
 	<Shell path={path} words={words}>
 		<div class="flex flex-grow font-mono">
 			<aside class="fixed left-0 hidden w-64 min-w-64 max-w-64 overflow-y-auto border-r p-4 md:block md:h-full">

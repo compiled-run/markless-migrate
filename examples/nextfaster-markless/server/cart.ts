@@ -13,7 +13,7 @@ export type OrderLine = {
 	quantity: number;
 	href: string;
 };
-export type Order = { lines: OrderLine[]; total: string };
+export type Order = { lines: OrderLine[]; count: number; total: string };
 
 const WEEK = 60 * 60 * 24 * 7;
 
@@ -69,7 +69,7 @@ type Row = {
 /** The visitor's cart with its products. Prices are added in cents, so a long cart never shows a rounding error. */
 export async function loadOrder(request: Request = useRequest()): Promise<Order> {
 	const items = readCart(request);
-	if (items.length === 0) return { lines: [], total: '0.00' };
+	if (items.length === 0) return { lines: [], count: 0, total: '0.00' };
 	const db = await database();
 	const rows = await db.all<Row>(
 		`SELECT p.slug, p.name, p.description, p.image_url, p.price, p.subcategory_slug, s.category_slug
@@ -91,5 +91,5 @@ export async function loadOrder(request: Request = useRequest()): Promise<Order>
 			href: `/products/${category_slug}/${subcategory_slug}/${product.slug}`,
 		};
 	});
-	return { lines, total: (total / 100).toFixed(2) };
+	return { lines, count: countCart(items), total: (total / 100).toFixed(2) };
 }
