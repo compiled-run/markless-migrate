@@ -334,6 +334,30 @@ Text comparisons had not shown that some controls looked right and did nothing. 
 Also found on the way and fixed: an administrator saving their own profile lost the administrator right (the page sent
 only names and emails, and the server clears what is left out).
 
+### Found by comparing page by page (2026-12-21 and 22)
+
+Each was missing or wrong until now, on both databases; `tools/forms.mjs` checks each one by using it.
+
+| What | Where |
+| --- | --- |
+| Someone who is no administrator saw the users' pages and the settings (the server refused their writes). Now "Access denied", as the original | `/sales`, `/sales/create`, `/sales/:id`, `/settings` |
+| An unknown address answered a bare "Not found"; a missing record a blank page. Now the original's Not Found page, and the list with "Element does not exist" | everywhere |
+| Desktop pages opened on a phone, where the original's phone admin has none of them | `/companies`, `/deals`, `/sales`, `/profile` |
+| A list forgot its filter, sort, page and ticked rows on leaving it; now kept as ra-core keeps them, and forgotten on signing out. The deals board also stays filtered behind an open deal | the four lists |
+| Notes showed Markdown as typed; now formatted by the original's `marked` and `dompurify` (loaded only for a note that has any) | contact and deal notes, the phone's note page |
+| No status, addresses, dates or tags | the phone's contact, Details |
+| Edit opened the desktop page; now the original's drawer | the phone's contact |
+| Names and addresses could not be edited | the phone's settings |
+| Tags could not be made or edited from a contact, and the settings' tag form was a plain list of colours | contact, settings |
+| The currency list opened as a line one pixel wide | settings |
+| A long note could not be opened (its length was guessed; now measured) | notes after the first |
+| Phone types, gender icon, newsletter, LinkedIn were not shown | contact aside |
+| A popup without room below opened out of sight; now on the other side, and again when its results arrive. A select lies over its button, as Base UI has it, but not its scroll arrows, nor its growing while it is scrolled | every menu, select and picker |
+
+Deviations kept: a contact's page for a missing contact goes to the list like its siblings (the original stays on an empty
+page); on a phone `/contacts/create` and `/contacts/:id` go to `/contacts` (the original shows the list there under the old
+address) and `/companies` is not found (the original shows an empty page).
+
 ### Left out on purpose
 
 Out of scope (Scope section, owner 2026-12-20). A control that does nothing is worse than a red check, so these are not
@@ -406,15 +430,16 @@ member could store an SVG with a script and have it served as one.
 emails are only stored and logged, links included, so a mailer is needed and that log line must go. Sign-in and recovery
 have no rate limit (GoTrue's has).
 
-### What is still hidden instead of absent (2026-12-21, build a13317d6)
+### What is still hidden instead of absent (2026-12-22, build 4837931e)
 
-61 elements keep `hidden={...}`; the original leaves them out of the page.
+68 elements keep `hidden={...}`; the original leaves them out of the page.
 
 | Elements | Why | Where |
 | --- | --- | --- |
-| 22 | refused by the build (`MARKLESS_BRANCH_ARM_UPDATE_UNSUPPORTED`): the test is decided by a prop the caller fills from page data, and the content holds a component or rows. Draft PR #1802 in compiled-run/markless lifts it | `companies/company-aside` 4, `mobile/company-show` 5, `companies/company-show`, `deals/deal-show`, `dashboard/hot-contacts`, `dashboard/stepper` 2, `pagination` 2, `note-item` 2, `mobile/contact-show`, `mobile/contacts-list`, `layout` 2 (the user menu's Users and Settings) |
+| 24 | refused by the build (`MARKLESS_BRANCH_ARM_UPDATE_UNSUPPORTED`): the test is decided by a prop the caller fills from page data, and the content holds a component or rows. Draft PR #1802 in compiled-run/markless lifts it | `companies/company-aside` 4, `mobile/company-show` 5, `companies/company-show`, `deals/deal-show`, `dashboard/hot-contacts`, `dashboard/stepper` 2, `pagination` 2, `note-item` 2, `mobile/contact-show`, `mobile/contacts-list`, `layout` 2 (the user menu's Users and Settings), `contacts/contact-details` 2 (gender, LinkedIn) |
 | 25 | parts of a list row the build says cannot change after the load (`MARKLESS_ROW_BRANCH_FLIP_UNSUPPORTED`, or `MARKLESS_KEYED_REPEAT_ROW_MINT_UNSUPPORTED`): as `@if`s they would go on showing the old state after a save | `deals/board` 4, `tasks-by-due-date` 5, `pages/companies/index` 6, `pages/contacts/index` 4, `companies/company-show` 2, `mobile/contacts-list` 2, `pages/sales/index` 2 |
 | 7 | the row itself (a row must be one element) | the fixed rows for emails, phones, links, secondary emails and settings lists; the board's managers that do not match what is typed; a task group without tasks |
+| 5 | small marks added on 2026-12-22, hidden rather than absent in rows the browser draws | the tick of a select's chosen option (2), a phone type "Other", the copy button's check mark, the dot of an empty status |
 | 7 | build clean and fail at run time | `image-editor` 4 (M26), `merge-dialog-body` (M29), `pages/settings` "No tags yet" (M30), the phone's note page (M31) |
 
 ## Iterations
@@ -433,7 +458,10 @@ have no rate limit (GoTrue's has).
 | 10 | 2026-12-21 19:53, stopped at 21:39 | not run | nine pages, one check each, build 57230cc9, `--touch android` | WebKit stopped starting on this machine at about 19:40 (its process waits for macOS to say it has launched; Chromium starts). Until it does, the pages are checked without the iPhone taps, which are owed for every page. Stopped with one user on one page done (`/contacts`, member, red): it tested the build from before the `@if` work, and the navigation timing alone took about 43 minutes a page and kept starting WebKit. |
 | 11 | 2026-12-21 18:00 to 21:52, by the original's specs and the port's own tools after each family | specs 15 passed, 3 skipped by the specs; scenarios 9 of 9; features 15 of 15 | the same | Hidden markup turned into `@if`, commits 1351e9bf (12 menus), c3c61fa8 (6 pickers and selects), 1dd30319 (6 dialogs), be10ed0c (required lines, edit states, tabs), b5ff3ac5 (sections decided by page data), a13317d6 (parts of rows): 24 popups and 164 other elements. Two faults were pushed and repaired in the next commit: selects with a composed id opened away from their trigger (c3c61fa8, repaired in 1dd30319), and a tag in the settings could not be edited (be10ed0c, repaired in b5ff3ac5). New tools: `choices.mjs`, `forms.mjs`, `sweep.mjs`; `popup-places.mjs` now reports a popup it cannot open or Escape does not close. |
 | 12 | 2026-12-21 21:39, stopped at 22:07 | not run | nothing judged | Stopped for migrator problem 7: what it would have compared after a click was the original's error message. |
-| 13 | 2026-12-21 22:07, running | not run | `/contacts`, `/`, `/companies`, `/deals`, one check each, build a13317d6, `--touch android --no-nav-timing`, with the fix for problem 7 | From iteration 10's one result (`/contacts` as a member, 515 failures), fixed after this build: the contacts, companies and users lists searched only on Enter, now while one types, with "Clear search"; the header's refresh button did nothing; four menus had no name; the rows-per-page select did not open on its value; two Create links had the wrong style; the user's button showed two initials for one. The navigation timing is owed once at the end with its Chromium and Firefox cells; the iPhone parts are owed for every page. |
+| 13 | 2026-12-21 22:07, stopped at 23:08 | not run | `/contacts`, `/`, `/companies`, `/deals`, one check each, build a13317d6, `--touch android --no-nav-timing`, with the fix for problem 7 | `/contacts` as an administrator judged: 512 failures, none of them the original failing to fetch (problem 7). From iteration 10's one result (`/contacts` as a member, 515 failures), fixed after this build: the contacts, companies and users lists searched only on Enter, now while one types, with "Clear search"; the header's refresh button did nothing; four menus had no name; the rows-per-page select did not open on its value; two Create links had the wrong style; the user's button showed two initials for one. The navigation timing is owed once at the end with its Chromium and Firefox cells; the iPhone parts are owed for every page. |
+| 14 | 2026-12-21 22:25 to 2026-12-22 00:20, `tools/compare.mjs` | specs 15 passed, 3 skipped by the specs; scenarios 9 of 9; features 15 of 15 | the same | A quick comparison of both sides, page by page: the accessibility tree and the place and style of every visible element (it clicks nothing, and is not the check). Before: 7 of 7 phone pages and 13 of 18 desktop pages differed. After: every phone page and every desktop page is equal but for what is left out on purpose (Import CSV, attachments), "+N" avatars 2 px wider on `/companies`, and a label's box inside the company field. What it led to is in "Found by comparing page by page". |
+| 15 | 2026-12-21 23:08, stopped 2026-12-22 00:25 | not run | nothing judged | `/` first, build 4325901e. Stopped to test the build with iteration 14's changes. |
+| 16 | 2026-12-22 00:27, running | not run | ten pages, one check each, build 4837931e, `--touch android --no-nav-timing` | |
 
 ## Accepted differences
 
@@ -517,6 +545,7 @@ Markless 0.25.0. Each one names the build or runtime message and what the port d
 | M30 | No message. The handlers of a `@for`'s rows get no item (`undefined undefined`) when an `@if` stands before the `@for`, inside a component's children. "Nothing here yet" above a list, on any page with a layout, is this shape | the settings' tags: Edit opened an empty dialog | "No tags yet" is hidden, not absent. Repro 1 of the same script |
 | M31 | Build clean; the server answers 500, `ReferenceError: page is not defined` | an `@if` on async page data in a component's children, itself in an `@if` on the same data: the phone's note page | the status dot is hidden, not absent. Repro 2 of the same script |
 | M32 | No message. A form the browser drew, submitted by a script (`form.requestSubmit()`) before anything in it was clicked, is sent by the browser and the page reloads; a click on Save and Enter in a field work | the Create task dialog, seen by a test only | none; no minimal repro |
+| M33 | No message. A row's handler that is a constant of the `.tsrx` module, passed by its name (`onClick={copy}`), never runs; the same from inside the component, or written as an arrow, does | the copy button beside a contact's address | written as an arrow. `/named-module` of `~/.mm-pg/atomic-crm/markless-repro-arms/repro.sh` |
 | M21 | No message. In the browser the attribute bindings (`hidden`, `aria-expanded`, `placeholder`) of every component passed as `children` to `Layout` stop updating (handlers and behaviours still run): the deal dialog's company popup never opened, so `createContactFromDeal` failed | `Layout`'s header holds `GlobalSearch`, whose `@if (icon)` arms (condition: a prop) hold `<SearchIcon>`, whose `class` is `cls ? '...' + cls : '...'` | A Markless defect, not worked around: minimal repro in `~/.mm-pg/atomic-crm/markless-repro-children-bindings/` (a layout whose header holds such an `@if`; `<Toggle>` passed as children never shows its panel); fixed on branch `fix/arm-child-class-children-bindings` (891570a4e, pushed, no PR) in compiled-run/markless: in `packages/web/src/resume-branches.ts` a branch decided at render (here by an absent prop) kept its arm-component list without an owner, so its gate matched the layout children's paths (`c0:…`) and blocked their attribute writes; test `packages/vitest-browser/browser/arm-child-class-children.test.ts`. Desktop `createContactFromDeal`, `globalSearch` and `onboarding` are red until then (all three pass with that `@if` taken out; 2026-12-21). Since the header's title moved into its own component (`components/brand.tsrx`, for the configuration), `globalSearch` passes: which children lose their updates depends on the components' numbering, so that is chance, not a fix; `createContactFromDeal` and `onboarding` stay red. It also keeps other popups in pages' content shut on the released build: the deals board's "Add filter" menu does not open (with the fix applied for one run it opens, and the Company and Categories filters narrow the board and keep `displayedFilters` in the address, 2026-12-21). |
 
 ## Open question (2026-12-21)
