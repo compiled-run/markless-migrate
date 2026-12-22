@@ -1,0 +1,19 @@
+{
+	"limits": {
+		"cpu_ms": 3000,
+		"subrequests": 50
+	},
+	"ratelimits": [
+		{
+			"name": "PORT_RATE_LIMIT",
+			"namespace_id": "947101",
+			"simple": { "limit": 120, "period": 60 }
+		},
+		{
+			"name": "PORT_RATE_LIMIT_ALL",
+			"namespace_id": "947102",
+			"simple": { "limit": 1200, "period": 60 }
+		}
+	],
+	"observability": { "enabled": false }
+}

@@ -1,0 +1,31 @@
+{
+	"graphql": {
+		"data": {
+			"viewer": {
+				"accounts": [
+					{
+						"w0": [
+							{ "sum": { "requests": 600000, "cpuTimeUs": 3000000000 }, "dimensions": { "scriptName": "markless-port-epic-stack-sqlite" } },
+							{ "sum": { "requests": 200000, "cpuTimeUs": 900000000 }, "dimensions": { "scriptName": "markless-port-epic-stack-postgres" } }
+						],
+						"w1": [
+							{ "sum": { "requests": 400000, "cpuTimeUs": 2000000000 }, "dimensions": { "scriptName": "markless-port-epic-stack-sqlite" } },
+							{ "sum": { "requests": 999, "cpuTimeUs": 5000000 }, "dimensions": { "scriptName": "someone-elses-worker" } }
+						],
+						"d0": [{ "sum": { "rowsRead": 2000000000, "rowsWritten": 3000000 }, "dimensions": { "databaseId": "d1-epic" } }],
+						"s0": [{ "max": { "databaseSizeBytes": 600000000 }, "dimensions": { "databaseId": "d1-epic" } }],
+						"s1": [{ "max": { "databaseSizeBytes": 1000000000 }, "dimensions": { "databaseId": "d1-epic" } }],
+						"h0": [{ "count": 50000, "dimensions": { "configId": "hd-epic" } }]
+					}
+				]
+			}
+		}
+	},
+	"billing": {
+		"success": true,
+		"result": [
+			{ "ContractedCost": 1.25, "BillingCurrency": "USD", "ServiceName": "Workers Standard Requests" },
+			{ "ContractedCost": 0.5, "BillingCurrency": "USD", "ServiceName": "D1 Rows Written" }
+		]
+	}
+}
