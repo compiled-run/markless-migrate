@@ -64,3 +64,38 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.SPEND_GUARD_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.SPEND_GUARD_ACCOUNT_ID }}
         run: BUILT=1 bash "deploy/$SITE/deploy.sh" cf-new
+
+  # The port at its address beside the original's own live site, each page alone on a runner (deploy/live-numbers.mjs).
+  numbers:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        page: [0, 1, 2]
+    env:
+      SITE: ${{ github.ref_name == 'preview/vite-dev' && 'vite-dev' || 'docusaurus' }}
+      ORIGINAL: ${{ github.ref_name == 'preview/vite-dev' && 'https://vite.dev' || 'https://docusaurus.io' }}
+      PAGES: ${{ github.ref_name == 'preview/vite-dev' && '/ /guide/ /guide/features' || '/ /docs /docs/installation' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.14.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: |
+          read -ra pages <<< "$PAGES"
+          node deploy/live-numbers.mjs "$ORIGINAL" "https://mm-$SITE-new.long-wildflower-ecf7.workers.dev" "${pages[${{ matrix.page }}]}" "$RUNNER_TEMP/numbers-${{ matrix.page }}.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: numbers-${{ matrix.page }}
+          path: ${{ runner.temp }}/numbers-*.json
+          retention-days: 90
