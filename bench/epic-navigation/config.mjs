@@ -24,12 +24,14 @@ export const VERSIONS = [
 	{ name: 'port-default-again', build: 'port-default', app: 'port', label: 'Port, Markless default (second process)', again: 'port-default' },
 ].map((version, i) => ({ ...version, serverPort: PORTS + 1 + i, proxyPort: PORTS + 51 + i }));
 
-/** rtt in ms; down and up in kilobits a second, 0 for no limit. */
+/** rtt in ms; down and up in kilobits a second, 0 for no limit. `urgentFirst`: the line follows the browser's priorities instead of sharing equally. */
 export const NETWORKS = {
 	none: { label: 'none added', rtt: 0, down: 0, up: 0 },
 	rtt40: { label: '40 ms', rtt: 40, down: 0, up: 0 },
 	'4g': { label: '150 ms, 9 Mbit/s (4G-like)', rtt: 150, down: 9000, up: 9000 },
 	slow3g: { label: '400 ms, 400 kbit/s (slow 3G-like)', rtt: 400, down: 400, up: 400 },
+	'4g-urgent': { label: '150 ms, 9 Mbit/s, urgent files first', rtt: 150, down: 9000, up: 9000, urgentFirst: true },
+	'slow3g-urgent': { label: '400 ms, 400 kbit/s, urgent files first', rtt: 400, down: 400, up: 400, urgentFirst: true },
 };
 
 export const VIEWPORT = { width: 1280, height: 1100 };
@@ -76,6 +78,7 @@ export const PROFILES = {
 			],
 		},
 		{ reps: 6, cells: [cell('switch', { network: 'slow3g' }), cell('first', { network: 'slow3g' })] },
+		{ reps: 10, cells: ['4g-urgent', 'slow3g-urgent'].flatMap((network) => [cell('switch', { network }), cell('first', { network })]) },
 	],
 	// The numbers to quote.
 	full: () => [

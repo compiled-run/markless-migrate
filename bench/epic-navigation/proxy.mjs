@@ -3,7 +3,8 @@
 //
 // Model: a request reaches the server after rtt/2 plus its upload time; a new connection first costs 2 x rtt (TCP and TLS 1.3);
 // answers share one downlink, 4 KB at a time in turn between requests, and arrive rtt/2 after they were sent.
-// Not modelled: TCP slow start, packet loss, HTTP/2 priorities.
+// On a network with `urgentFirst` the most urgent answers go first instead, by the browser's own `priority` header, as some servers and CDNs do.
+// Not modelled: TCP slow start, packet loss.
 import http from 'node:http';
 import http2 from 'node:http2';
 import { readFileSync } from 'node:fs';
@@ -12,12 +13,14 @@ import path from 'node:path';
 const { versions, networks, work } = JSON.parse(process.argv[2]);
 const now = () => performance.timeOrigin + performance.now();
 const PIECE = 4096;
+const urgency = (header) => Number(/u=(\d)/.exec(header ?? '')?.[1] ?? 3);
 const HOP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'proxy-connection', 'http2-settings', 'host']);
 const headerBytes = (raw) => { let n = 0; for (let i = 0; i < raw.length; i += 2) n += String(raw[i]).length + String(raw[i + 1]).length + 4; return n; };
 
 /** One direction of the shared line. */
 class Link {
-	constructor(rate, latency) {
+	constructor(rate, latency, urgentFirst = false) {
+		this.urgentFirst = urgentFirst;
 		this.bytesPerMs = rate ? rate / 8 : Infinity; // kbit/s -> bytes per ms
 		this.latency = latency;
 		this.free = 0;
@@ -40,7 +43,9 @@ class Link {
 				this.sending = setTimeout(() => ((this.sending = null), this.pump()), this.free - t);
 				return;
 			}
-			const queue = this.queues.shift();
+			let first = 0;
+			if (this.urgentFirst) this.queues.forEach((q, i) => { if ((q.urgency ?? 3) < (this.queues[first].urgency ?? 3)) first = i; });
+			const [queue] = this.queues.splice(first, 1);
 			const item = queue.items.shift();
 			if (queue.items.length) this.queues.push(queue);
 			else queue.listed = false;
@@ -74,7 +79,7 @@ function serve(version) {
 		state.active = 0;
 		state.last = now();
 		state.up = new Link(state.network.up, state.network.rtt / 2);
-		state.down = new Link(state.network.down, state.network.rtt / 2);
+		state.down = new Link(state.network.down, state.network.rtt / 2, state.network.urgentFirst);
 	};
 	reset('none');
 
@@ -113,7 +118,7 @@ function serve(version) {
 			upstream = http.request({ port: version.serverPort, host: '127.0.0.1', method: req.method, path: req.url, headers, agent }, (answer) => {
 				entry.answeredAt = now();
 				entry.status = answer.statusCode;
-				const queue = { items: [] };
+				const queue = { items: [], urgency: urgency(req.headers.priority) };
 				const count = (n) => { entry.down += n; entry.pieces.push([now(), n]); state.last = now(); };
 				const head = {};
 				for (const [name, value] of Object.entries(answer.headers)) if (!HOP.has(name)) head[name] = value;

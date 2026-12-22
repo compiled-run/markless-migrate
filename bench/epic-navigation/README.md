@@ -3,8 +3,8 @@
 Measures the time from pressing a link to the new page's heading on the screen, for the [Epic Stack](https://github.com/epicweb-dev/epic-stack) demo app and for its port in `examples/epic-stack-markless`, and what that speed costs in requests and bytes.
 
 ```bash
-./bench.sh full          # everything: builds, measures, writes results/full.md. Many hours; can be stopped and run again
-./bench.sh provisional   # a first look, one to two hours
+./bench.sh full          # everything: builds, measures, writes results/full.md. About 29,000 samples, roughly 40 hours; can be stopped and run again
+./bench.sh provisional   # a first look, about three hours
 ./bench.sh smoke         # does it work, a few minutes
 ```
 
@@ -52,7 +52,7 @@ Presses come as soon as the page appeared, 0.5 s or 3 s later, with and without 
 - **Age of data shown.** From the server's answer that carried it to the paint. Loading ahead shows older data; this is how much older.
 - **Script.** Chromium's `ScriptDuration` for the whole journey, first page included. **Layout shift**: all shifts after the press, including those browsers excuse as caused by input.
 - **Servers alone.** One request at a time, straight to each server, no browser or proxy. This tells the server's share from the network's.
-- **Network.** One proxy (`proxy.mjs`) stands in front of every version and speaks HTTPS and HTTP/2. It delays and limits all of them with the same code, in all browsers: none added; 40 ms round trip; 150 ms and 9 Mbit/s; 400 ms and 400 kbit/s. A new connection costs two extra round trips.
+- **Network.** One proxy (`proxy.mjs`) stands in front of every version and speaks HTTPS and HTTP/2. It delays and limits all of them with the same code, in all browsers: none added; 40 ms round trip; 150 ms and 9 Mbit/s; 400 ms and 400 kbit/s. The two slow ones are measured twice: all files share the line equally, or the files the browser calls urgent go first (`urgent files first`). Real servers do either, and **on a slow line it changes the results more than anything else here**: read both. A new connection costs two extra round trips.
 - **Processor.** Chromium's own throttling, 4x.
 - **Order.** Each repetition goes through all conditions in a new random order. Within a condition the versions follow each other directly, also in random order. The seed is in the results.
 - **Numbers.** Median and 95th percentile, each with a 95% interval (2,000 bootstrap resamples). With 30 to 40 samples the 95th percentile rests on two samples: read its interval, not the number.
@@ -73,7 +73,8 @@ A sample that fails is kept and counted; the report lists each one. Raw samples 
 | Markless keeps what it fetched ahead for 30 s, the "kept" versions for 10 s. No wait here is longer than 3 s | Neither here; Markless on slower visits |
 | All twelve notes fit on the screen (1280 x 1100), so `"viewport"` loads them all, while Markless stops at six links | The original in speed, the port in requests |
 | The server answers within milliseconds and has nothing else to do. Loading ahead asks it for much more work, which only a busy server would show | Versions that load ahead |
-| The proxy answers in turn, 4 KB each, and ignores HTTP/2 priorities. Background loading can slow down what was pressed | Versions that do not load ahead |
+| Where files share the line equally, background loading can slow down what was pressed | Versions that do not load ahead |
+| The same on a first load: the original asks for some 25 script files at once, and its stylesheet, which the page waits for, has to share the line with them. With urgent files first most of the port's lead on slow 3G is gone | Port, where files share equally |
 | The port was written for this comparison by people who work on Markless | Port |
 
 ## What is not compared

@@ -85,7 +85,7 @@ if (provisional) md.push('> These numbers were taken to try the harness, on a po
 const quiet = slices.filter((s) => s.quiet).length;
 const pct = (n) => `${Math.round(n * 100)}%`;
 const range = (list) => { const s = sorted(list); return `median ${pct(quantile(s, 0.5))}, from ${pct(s[0])} to ${pct(s.at(-1))}`; };
-const run = runs.at(-1);
+const run = { ...runs.at(-1), browsers: Object.assign({}, ...runs.map((r) => r.browsers)) };
 md.push(
 	`Taken ${samples[0]?.at.slice(0, 16)} to ${samples.at(-1)?.at.slice(0, 16)} UTC; ${samples.length} samples in ${slices.length} short runs; order seed ${run.seed}.`,
 	`Original at \`${run.built.originalCommit.slice(0, 12)}\`, port at \`${run.built.portCommit.slice(0, 12)}\` (Markless ${run.built.markless}; that commit's own config says \`${run.built.portShips}\`).`,
