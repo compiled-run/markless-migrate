@@ -81,3 +81,14 @@ dns.lookup = function localLookup(host, options, done) {
 	const error = Object.assign(new Error(`local-services: no request leaves this machine (${host})`), { code: 'ENOTFOUND' });
 	process.nextTick(callback, error);
 };
+
+// The original writes its styles into the page, and the font addresses in them (../media/...) then point at nothing: its Geist
+// fonts are fetched and never used. LOCAL_FONTS=1 answers those addresses, for comparing pictures only.
+if (process.env.LOCAL_FONTS) {
+	const { Server } = require('node:http');
+	const { emit } = Server.prototype;
+	Server.prototype.emit = function (name, request, ...rest) {
+		if (name === 'request' && request.url.startsWith('/media/')) request.url = `/_next/static${request.url}`;
+		return emit.call(this, name, request, ...rest);
+	};
+}

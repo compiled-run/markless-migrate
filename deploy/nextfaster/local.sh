@@ -48,8 +48,12 @@ case "${1:-}" in
 		load nextfaster_new & two=$!
 		node "$DIR/sqlite.mjs" "$DATA/catalogue" "$DATA/seed.db" & three=$!
 		wait "$one"; wait "$two"; wait "$three"
+		cp "$DATA/seed.db" "$DATA/new.db"
 		;;
-	old-build) (old_env; cd "$OLD" && ~/.claude/bin/heavy node_modules/.bin/next build > "$DATA/old-build.log" 2>&1) || { tail -40 "$DATA/old-build.log"; exit 1; } ;;
+	old-build)
+		# Its cached queries outlive a build, so new data would not show.
+		[ ! -d "$OLD/.next/cache/fetch-cache" ] || rm -r "$OLD/.next/cache/fetch-cache"
+		(old_env; cd "$OLD" && ~/.claude/bin/heavy node_modules/.bin/next build > "$DATA/old-build.log" 2>&1) || { tail -40 "$DATA/old-build.log"; exit 1; } ;;
 	old)
 		stop old "$OLD_PORT"
 		(old_env; cd "$OLD"; NODE_ENV=production nohup node node_modules/next/dist/bin/next start -p "$OLD_PORT" > "$DATA/old.log" 2>&1 & echo $! > "$DATA/old.pid")

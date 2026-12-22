@@ -14,7 +14,8 @@ export default function CategoryPage({ params, http }: PageProps<{ category: str
 				<div>404 - Not Found</div>
 			} @else {
 				<div class="container p-4">
-					<h1 class="mb-2 border-b-2 text-sm font-bold">{category.products} {category.products === 1 ? 'Product' : 'Products'}</h1>
+					{/* One expression: Markless drops the second of two in one text here (nextfaster-LOG, finding 1). */}
+					<h1 class="mb-2 border-b-2 text-sm font-bold">{`${category.products} ${category.products === 1 ? 'Product' : 'Products'}`}</h1>
 					<div class="space-y-4">
 						@for (const shelf of category.subcollections; key shelf.id) {
 							<div>

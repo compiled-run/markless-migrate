@@ -42,15 +42,18 @@ export async function headFor(pathname: string): Promise<Head> {
 			description: `Choose from our selection of ${name.toLowerCase()}, including ${examples}${rows.length > 1 ? ',' : ''} and more. In stock and ready to ship.`,
 		};
 	}
+	// A shelf and a product keep the title of their category's layout.
+	const [category] = await db.all<{ name: string }>('SELECT name FROM categories WHERE slug = $1', [parts[1]!]);
+	const site = category ? { ...SITE, title: `${category.name} | NextFaster` } : SITE;
 	if (parts.length === 3) {
 		const [shelf] = await db.all<{ name: string; count: number | string }>(
 			'SELECT b.name, (SELECT count(*) FROM products p WHERE p.subcategory_slug = b.slug) AS count FROM subcategories b WHERE b.slug = $1',
 			[parts[2]!],
 		);
-		if (!shelf) return SITE;
+		if (!shelf) return site;
 		const count = Number(shelf.count);
 		return {
-			...SITE,
+			...site,
 			ogTitle: shelf.name,
 			description: count
 				? `Choose from over ${count - 1} products in ${shelf.name}. In stock and ready to ship.`
@@ -62,7 +65,7 @@ export async function headFor(pathname: string): Promise<Head> {
 			'SELECT name, description FROM products WHERE slug = $1',
 			[parts[3]!],
 		);
-		if (product) return { ...SITE, ogTitle: product.name, description: product.description };
+		if (product) return { ...site, ogTitle: product.name, description: product.description };
 	}
-	return SITE;
+	return site;
 }

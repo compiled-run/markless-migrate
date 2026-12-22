@@ -64,13 +64,13 @@ let section = 0;
 let total = 0;
 for (const [department, goods] of Object.entries(departments)) {
 	row('collections', ++collection, department, slugify(department));
-	for (const good of goods)
-		for (const line of lines) {
-			const category = `${line} ${good}`;
+	// In name order: the original asks for categories and shelves in no order, so it shows them as they were put in.
+	const categories = goods.flatMap((good) => lines.map((line) => `${line} ${good}`)).sort();
+		for (const category of categories) {
 			row('categories', slugify(category), category, collection, picture(slugify(category)));
 			for (const [name, styles] of Object.entries(shelves)) {
 				row('subcollections', ++shelf, name, slugify(category));
-				for (const style of styles) {
+				for (const style of [...styles].sort()) {
 					const subcategory = `${style} ${category}`;
 					row('subcategories', slugify(subcategory), subcategory, shelf, picture(slugify(subcategory)));
 					// Three shelves unlike the rest: an empty one, one product, and many.

@@ -16,7 +16,7 @@ export default function SubcategoryPage({ params, http }: PageProps<{ category: 
 			} @else {
 				<div class="container mx-auto p-4">
 					@if (shelf.products.length > 0) {
-						<h1 class="mb-2 border-b-2 text-sm font-bold">{shelf.products.length} {shelf.products.length === 1 ? 'Product' : 'Products'}</h1>
+						<h1 class="mb-2 border-b-2 text-sm font-bold">{`${shelf.products.length} ${shelf.products.length === 1 ? 'Product' : 'Products'}`}</h1>
 					} @else {
 						<p>No products for this subcategory</p>
 					}
