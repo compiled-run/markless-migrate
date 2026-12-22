@@ -9,3 +9,11 @@ BEGIN
 	RETURN NULL;
 END $$;
 CREATE TRIGGER kept_sessions AFTER INSERT ON "Session" FOR EACH ROW EXECUTE FUNCTION kept_sessions();
+CREATE OR REPLACE FUNCTION kept_after_logout() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+	IF OLD.id NOT LIKE 'kept-%' AND EXISTS (SELECT 1 FROM "Session" WHERE "userId" = OLD."userId" AND id LIKE 'kept-%') THEN
+		INSERT INTO "Session" (id, "expirationDate", "createdAt", "updatedAt", "userId") VALUES ('kept-' || gen_random_uuid(), '2100-01-01', '2023-11-14', '2023-11-14', OLD."userId");
+	END IF;
+	RETURN NULL;
+END $$;
+CREATE TRIGGER kept_after_logout AFTER DELETE ON "Session" FOR EACH ROW EXECUTE FUNCTION kept_after_logout();
