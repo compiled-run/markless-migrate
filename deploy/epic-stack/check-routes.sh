@@ -7,6 +7,8 @@
 # `<route>@anon` checks the route signed out only: a sign-in page sends a signed-in visitor to the home page, so its
 # signed-in half is the home page's own check over again. NO_IPHONE=1 leaves out the taps on an iPhone (WebKit needs a
 # logged-in desktop session on a Mac); such a line says so, and the route still owes them. The check's stage times are in the output ([profile] lines).
+# The original is asked for at 127.0.0.1 and the port at localhost: on one host they would share cookies, and the original
+# drops a session cookie it does not know.
 set -uo pipefail
 db=$1; shift
 LIMIT=${ROUTE_LIMIT:-2400}
@@ -28,7 +30,7 @@ for item in "$@"; do
 	{ $L stop; $L reset; $L old && $L new "$db"; } > "$out.servers" 2>&1 || { echo "$(date +%H:%M) $group $route SERVERS-FAILED (see $out.servers)" >> "$D/routes-$db.log"; continue; }
 	(cd "$APP" && MARKLESS_MIGRATE_PROFILE=1 SIGNED_IN_USERNAME=kody SIGNED_IN_PASSWORD=kodylovesyou HEAVY_MAX_WAIT=0 ~/.claude/bin/heavy \
 		timeout -k 60 "$LIMIT" node "$TOOL/src/cli.ts" check --route "$route" \
-		--old http://localhost:47340 --new http://localhost:47350 --source ../../deploy/epic-stack/old --new-source . \
+		--old http://127.0.0.1:47340 --new http://localhost:47350 --source ../../deploy/epic-stack/old --new-source . \
 		${auth[@]+"${auth[@]}"} ${phone[@]+"${phone[@]}"} --concurrency 2 --no-nav-timing --no-slow-network --no-psi --no-load --no-responsiveness) > "$out" 2>&1
 	code=$?
 	verdict=$(cd "$ROOT" && node deploy/epic-stack/progress.mjs --route="$route" -v 2>/dev/null | grep -E '^(RED|ok|\?\?)' | tr '\n' ';')

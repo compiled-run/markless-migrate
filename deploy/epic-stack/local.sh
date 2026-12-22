@@ -26,10 +26,13 @@ case "${1:-}" in
 	reset)
 		cp "$DATA/seed.db" "$OLD/prisma/data.db"
 		cp "$DATA/seed.db" "$DATA/new.db"
+		# The settings page shows how many sessions Kody has: kept at one number on every side. PLAIN=1 leaves the seed as it is.
+		[ -n "${PLAIN:-}" ] || for db in "$OLD/prisma/data.db" "$DATA/new.db"; do sqlite3 "$db" < "$DIR/sessions.sqlite.sql"; done
 		# The mocked GitHub's user the seed connects kody to; the original's specs replace the file with users of their own.
 		cp "$DATA/seed.github.json" "$OLD/tests/fixtures/github/users.0.local.json"
 		if "$PG/pg_ctl" -D "$DATA/pg" status >/dev/null 2>&1; then
 			"$PG/pg_restore" -h localhost -p 55442 -U postgres -d epic_new --clean --if-exists "$DATA/seed.dump"
+			[ -n "${PLAIN:-}" ] || "$PG/psql" -q -v ON_ERROR_STOP=1 -h localhost -p 55442 -U postgres -d epic_new -f "$DIR/sessions.postgres.sql"
 		fi
 		;;
 	old) stop old; (cd "$OLD"; PORT=47340 nohup node index.ts > "$DATA/old.log" 2>&1 & echo $! > "$DATA/old.pid"); wait_for http://localhost:47340/ ;;
