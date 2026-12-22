@@ -40,7 +40,6 @@ export default function Document({ children, http }: { readonly children?: Child
 		</head>
 		<body class="bg-background text-foreground" aria-live="off">
 			{children}
-			<section aria-label="Notifications alt+T" tabindex="-1" aria-live="polite" aria-relevant="additions text" aria-atomic="false"></section>
 			<div role="progressbar" aria-hidden="true" class="fixed inset-x-0 top-0 z-50 h-[0.20rem] animate-pulse">
 				<div class="bg-foreground h-full w-0 duration-500 ease-in-out transition-none"></div>
 			</div>

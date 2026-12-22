@@ -1,5 +1,5 @@
-// The original's toaster (sonner 2.0.7, top-center, with a close button), one for the whole document (document.tsrx), so a
-// toast stays while the page under it changes. A page brings its toast in an attribute (components/toaster.tsrx). As
+// The original's toaster (sonner 2.0.7, top-center, with a close button), one for the whole document, so a toast stays while
+// the page under it changes. Every page has the place for them and brings its toast in an attribute (components/toaster.tsrx). As
 // sonner: it comes in on the next frame, goes after four seconds, waits while the pointer is on it or the tab is hidden,
 // stacks (three in view, spread out under the pointer), goes at its close button or a swipe up, each with its animation.
 import type { Toast } from '../server/toast.ts';
@@ -20,7 +20,7 @@ const icons: Record<string, string> = {
 	success: 'M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z',
 	error: 'M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-8-5a.75.75 0 01.75.75v4.5a.75.75 0 01-1.5 0v-4.5A.75.75 0 0110 5zm0 10a1 1 0 100-2 1 1 0 000 2z',
 };
-const host = () => document.querySelector<HTMLElement>('body > section[aria-label^="Notifications"]');
+const host = () => document.querySelector<HTMLElement>('section[aria-label^="Notifications"]');
 const element = <T extends HTMLElement>(html: string) => {
 	const t = document.createElement('template');
 	t.innerHTML = html;
