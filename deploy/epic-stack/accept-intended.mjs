@@ -3,7 +3,9 @@
 // examples/epic-stack-LOG.md, proposed differences) in deploy/epic-stack/accepted.json, one entry a finding: its route, role, viewport,
 // step and result as they were, no pattern. Only two shapes are taken:
 //   - press a link, then a second one before the first one's page has arrived: the first link is gone, as its page is on the screen;
-//   - press a link, then go back before its page has arrived: back on the page checked, where the original skips it.
+//   - press a link, then go back before its page has arrived: back on the page checked, where the original skips it. Two things
+//     may come with it, being on that page still: the pressed link's own hover colour fades (the mouse is on it), and a signed-out
+//     visitor's first page says "Light" where a reload says "System" (the original's getTheme does so without any cookie).
 // Every other result of those steps (another page, an error) stays red. A link the port lacks is still red where it is pressed alone.
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -17,11 +19,16 @@ const { accepted } = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) :
 const REASON = "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).";
 
 const second = /^(?:click|press \w+ on) (link "[^"]*"(?: #\d+)?), then link "[^"]*"(?: #\d+)? before the first one's page has arrived(?:, after arriving .*)?$/;
-const back = /^(?:click|press \w+ on) link "[^"]*"(?: #\d+)?, then go back before its page has arrived(?:, after arriving .*)?$/;
+const back = /^(?:click|press \w+ on) (link "[^"]*"(?: #\d+)?), then go back before its page has arrived(?:, after arriving .*)?$/;
 const intended = (f) => {
 	const link = second.exec(f.check)?.[1];
 	if (link) return f.actual === `${link} could not be used: missing: it is not on the page`;
-	return back.test(f.check) && (f.actual === `URL ${f.route}` || f.actual === `URL ${f.route}; kept in the browser: (no change)`);
+	const pressed = back.exec(f.check)?.[1];
+	if (!pressed) return false;
+	const kept = f.role === 'signed-in' ? [''] : ['', '; kept in the browser: (no change)'];
+	const first = f.role === 'signed-in' ? [''] : ['', '; against a fresh load of where it ended: shows + - button "Light": | + - text: Light | - - button "System": | - - text: System'];
+	const hover = ['', `; moves while the page changes: ${pressed} background-color`];
+	return kept.some((k) => first.some((l) => hover.some((h) => f.actual === `URL ${f.route}${k}${l}${h}`)));
 };
 
 let added = 0;

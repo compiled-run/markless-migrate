@@ -181,6 +181,32 @@
 			"by": "the owner",
 			"date": "2026-12-22",
 			"id": "d8369728e3"
+		},
+		{
+			"route": "/users/kody",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody's notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody; kept in the browser: (no change); against a fresh load of where it ended: shows + - button \"Light\": | + - text: Light | - - button \"System\": | - - text: System; moves while the page changes: link \"Kody's notes\" background-color"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "3e3a96b5ae"
+		},
+		{
+			"route": "/users/kody",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"My notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody; moves while the page changes: link \"My notes\" background-color"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "72f55ce353"
 		}
 	]
 }
