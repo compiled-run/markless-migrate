@@ -1039,6 +1039,12 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 		for (let at: Element | null = el; at && at !== document.body; at = at.parentElement) if (at.hasAttribute('role') || at.hasAttribute('aria-roledescription') || at.hasAttribute('aria-label') || /^(input|select|textarea|button|a|dialog|details|nav|main|header|footer|aside|form|table|section|ul|ol)$/.test(at.localName)) return at;
 		return undefined;
 	};
+	// Counted over the page instead, a part would change its name with every wrapper elsewhere.
+	const partOf = (el: Element) => {
+		if (roleOf(el) || label(el)) return describe(el);
+		const at = el.parentElement ? anchorOf(el.parentElement) : undefined;
+		return `${el.localName} in ${at ? describe(at) : 'the page'}`;
+	};
 	const boxes: Record<string, { x: number; y: number; width: number; height: number }> = {};
 	const add = (line: string, el: Element | undefined) => {
 		out.add(line);
@@ -1107,7 +1113,12 @@ export function readReaction(): { changes: string[]; affected: string[]; scrolle
 			// A state first set on an element put in during the step (a submenu's trigger told it is collapsed as its menu mounts)
 			// is part of it appearing, as what appears reads it; one it then changes from a value it went in with is a change.
 			if (STATES.includes(attr)) {
-				if (was !== null || !fresh(el)) add(`${describe(el)} ${attr}: ${was ?? '(none)'} → ${now ?? '(none)'}`, el);
+				if (was !== null || !fresh(el)) {
+					const line = (nth: string) => `${partOf(el)}${nth} ${attr}: ${was ?? '(none)'} → ${now ?? '(none)'}`;
+					let n = 1;
+					while (out.has(line(n > 1 ? ` #${n}` : ''))) n++;
+					add(line(n > 1 ? ` #${n}` : ''), el);
+				}
 			} else if (attr === 'style' && moved(was) !== moved(now) && !fresh(el)) anchored(el, 'moved');
 			// A contents list marks its current section by a class or a data attribute on the in-page link.
 			else if (el.matches('a[href^="#"]') && attr === 'class') {
