@@ -955,6 +955,28 @@ export function watchReaction(): void {
 		if (unseen(r.target) || (r.target.parentNode && unseen(r.target.parentNode))) return true;
 		return r.type === 'childList' && r.addedNodes.length + r.removedNodes.length > 0 && [...r.addedNodes, ...r.removedNodes].every(unseen);
 	};
+	// A mark a library keeps for itself: a data attribute that names no state and that no stylesheet reads (Conform writes a new
+	// random one on each field as it resets a form).
+	const STATE = /^data-(state|highlighted|pressed|hovered|selected|checked|open|active|disabled|popup-open|focus-visible)$/;
+	let selectors: string | undefined;
+	const mark = (name: string) => {
+		if (!name.startsWith('data-') || STATE.test(name)) return false;
+		selectors ??= [...document.styleSheets].map((sheet) => {
+			try {
+				return [...sheet.cssRules].map((rule) => rule.cssText).join('\n');
+			} catch {
+				return '';
+			}
+		}).join('\n');
+		return !selectors.includes(`[${name}`);
+	};
+	// How a node reads: its style by what it declares, what is typed or ticked in it, and no comment (React leaves some between texts).
+	const reads = (n: Node): string => {
+		if (!(n instanceof Element)) return n.nodeType === Node.TEXT_NODE ? (n.nodeValue ?? '') : '';
+		const attrs = [...n.attributes].filter((a) => !mark(a.name)).map((a) => `${a.name}=${a.name === 'style' && n instanceof HTMLElement ? n.style.cssText : a.value}`).sort();
+		const typed = n instanceof HTMLInputElement ? `${n.value}|${n.checked}` : n instanceof HTMLTextAreaElement || n instanceof HTMLSelectElement ? n.value : '';
+		return `<${n.localName} ${attrs.join(' ')}>${typed}${[...n.childNodes].map(reads).join('')}</>`;
+	};
 	const seen = (all: MutationRecord[]) => {
 		// An attribute that ends this delivery with the value it began it with (React sets an input's name and type again on
 		// every keystroke) changed nothing: no frame was drawn in between.
@@ -972,8 +994,6 @@ export function watchReaction(): void {
 		// Children taken out and equal ones put in their places before this delivery (React writes a text area's text again, a reset
 		// list's rows are built anew) show what was there: undone from the last write back, the children read as they do now.
 		const alike = new Set<Node>();
-		// What is typed or ticked is in no attribute: a row put in anew without it reads otherwise.
-		const held = (n: Node) => (n instanceof Element ? [n, ...n.querySelectorAll('*')].map((el) => (el instanceof HTMLInputElement ? `${el.value}|${el.checked}` : el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement ? el.value : '')).join('\n') : '');
 		const writesOf = new Map<Node, MutationRecord[]>();
 		for (const r of all) if (r.type === 'childList') (writesOf.get(r.target) ?? writesOf.set(r.target, []).get(r.target)!).push(r);
 		for (const [target, writes] of writesOf) {
@@ -990,10 +1010,12 @@ export function watchReaction(): void {
 				was.splice(r.previousSibling ? was.indexOf(r.previousSibling) + 1 : 0, 0, ...r.removedNodes);
 				if (r.previousSibling && !was.includes(r.previousSibling)) known = false;
 			}
-			if (known && was.length === now.length && was.every((n, i) => n === now[i] || (n.isEqualNode(now[i]!) && held(n) === held(now[i]!)))) alike.add(target);
+			if (known && was.length === now.length && was.every((n, i) => n === now[i] || reads(n) === reads(now[i]!))) alike.add(target);
 		}
-		const replaced = (r: MutationRecord) => r.type === 'childList' && alike.has(r.target);
-		const records = all.filter((r) => !document.head?.contains(r.target) && !placeholder(r) && !scripted(r) && !rewritten(r) && !passing(r) && !replaced(r));
+		// The writes that made the new children what they are go with them.
+		const renewed = [...alike].flatMap((target) => writesOf.get(target)!.flatMap((r) => [...r.addedNodes])).filter((n) => n.isConnected);
+		const replaced = (r: MutationRecord) => (r.type === 'childList' && alike.has(r.target)) || renewed.some((n) => n.contains(r.target));
+		const records = all.filter((r) => !document.head?.contains(r.target) && !placeholder(r) && !scripted(r) && !rewritten(r) && !passing(r) && !replaced(r) && !(r.type === 'attributes' && r.attributeName && mark(r.attributeName)));
 		if (!records.length) return;
 		dirty = true;
 		if (timing.first === undefined && timing.input !== undefined && records.some((r) => !(r.target instanceof Element && r.attributeName?.startsWith('data-markless-migrate')))) timing.first = performance.now();
