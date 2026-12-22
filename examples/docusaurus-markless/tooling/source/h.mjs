@@ -294,6 +294,8 @@ export const isVoid = (tag) => VOID.has(tag);
 
 const escapeText = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const escapeAttr = (text) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+// Markless 0.25.0 serves `<script>{"…&amp;…"}</script>` with its braces and quotes: an entity in the string is taken as markup's.
+export const scriptText = (code) => `{${JSON.stringify(code).replaceAll('&', '\\u0026')}}`;
 const RAW_TEXT = new Set(['script', 'style']);
 
 export function toHtml(nodes) {
@@ -335,8 +337,8 @@ function inline(nodes, options) {
 			if (node.expression !== undefined) return node.expression;
 			const attrs = node.attrs.map(([n, v]) => tsrxAttr(n, v)).join('') + (options.extra?.(node) ?? '');
 			if (VOID.has(node.tag)) return `<${node.tag}${attrs} />`;
-			if (node.tag === 'style') return `<script>{${JSON.stringify(styleScript(node))}}</script>`;
-			if (RAW_TEXT.has(node.tag)) return `<${node.tag}${attrs}>{${JSON.stringify(node.children.join(''))}}</${node.tag}>`;
+			if (node.tag === 'style') return `<script>${scriptText(styleScript(node))}</script>`;
+			if (RAW_TEXT.has(node.tag)) return `<${node.tag}${attrs}>${scriptText(node.children.join(''))}</${node.tag}>`;
 			return `<${node.tag}${attrs}>${inline(node.children, options)}</${node.tag}>`;
 		})
 		.join('');
