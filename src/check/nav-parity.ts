@@ -167,7 +167,9 @@ export function readServed(route: string, html: string, origin: string, known: R
 	const base = new URL(route, origin);
 	const links = new Set<string>();
 	for (const m of html.matchAll(/<a\b([^>]*)>/gi)) {
-		const href = Object.fromEntries(attributes(m[1]!)).href;
+		const { href, 'aria-haspopup': popup } = Object.fromEntries(attributes(m[1]!));
+		// A link that says it opens a menu goes nowhere when pressed.
+		if (popup !== undefined && popup !== 'false') continue;
 		if (!href || /^(#|javascript:|mailto:|tel:)/i.test(href)) continue;
 		let url: URL;
 		try {
@@ -539,6 +541,8 @@ async function follow(tab: Tab, to: string, origin: string, landing: string, pai
 		const links = [...document.querySelectorAll('a[href]')] as HTMLAnchorElement[];
 		const at = links.findIndex((a) => {
 			if (!same(a) || (a.target && a.target !== '_self') || a.hasAttribute('download')) return false;
+			// A user menu's trigger is often a link to the profile that opens a menu instead: the next link, or the checker's own, is followed.
+			if (a.matches('[aria-haspopup]:not([aria-haspopup="false"])')) return false;
 			const r = a.getBoundingClientRect();
 			return r.width > 0 && r.height > 0 && getComputedStyle(a).visibility !== 'hidden';
 		});
