@@ -341,6 +341,11 @@ and settings pages. Found and fixed in the port:
 Left: the note editor's error text does not show on published Markless (limitation 5: an `@if` on `errors.title?.length`);
 on the scratch build with the fix it does. All 8 scenarios pass on SQLite after these changes.
 
+**By hand, 19:03, screenshots, SQLite**: 18 page views (10 signed out, 8 signed in) at 1280 px and on an iPhone 13
+profile, light and dark, animations stopped: 71 of 72 the same (at most 20 px apart). The other, `/signup` in dark at
+1280 px, has two letters of "Signup with GitHub" a fraction of a pixel apart (23 px). Not included: `/settings/profile`
+(the number of sessions differs) and `/settings/profile/connections` (Markless limitation 5).
+
 **By hand, 18:30, the port on Postgres against the original**: the same 23 form uses (only the note editor's error text
 differs), and 20 steps of sign-up, verification, onboarding, forgotten and reset password with the emailed codes: 19 the
 same (proposed difference 10).
