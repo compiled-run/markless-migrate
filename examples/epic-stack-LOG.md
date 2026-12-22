@@ -333,6 +333,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 21 | 21:49-22:10 | `/users?search=kody` (21 min, both roles): red | - | Iteration 20's fix (65cd3db8) broke the search itself: typing new words and pressing Enter or Search at once went nowhere. It used a submit handler in the markup, and Markless follows a GET form in place only when no submit handler is on or around it (by design). The by-hand test had not covered new words sent at once. Now a plain listener (`lib/repeated-search.ts`); 12 ways of searching (new words with Enter, the button, a blur, the typing pause; the same words once and twice; from `/users` and from `/users?search=kody`) end alike on both, with as many loads. Everything iterations 19 and 20 reported is gone; nothing else was red. |
 | 22 | 22:13-22:34 | `/users?search=kody` (20 min, both roles): red, one finding | - | The search works again. Left in both roles: `GET /api/load/users` after "type coffee and press Search". Both sides load the results twice there (the press, then the timer the typing set); the checker leaves out both of the original's as its router's own requests and counted the port's second. Checker problem 6, fourth commit; nothing to change in the port. |
 | 23 | 22:38-22:59 | **`/users?search=kody`: green, signed in and signed out** (20 min) | - | Port a0c8fd80, local checker acf8da06, without the measuring stages (exit 4: green, one route only). |
+| 24 | 22:59-23:17 | `/users` (18 min, both roles): red, the same two findings in each | - | Proposed difference 6, both times: press "Kody profile", then another profile (or go back) before the first page has arrived. The port had fetched the profile ahead and shows it at once. Nothing else is red; nothing to fix in the port. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -390,7 +391,8 @@ same (proposed difference 10).
    end elsewhere: on `/login`, pressing "Forgot password?" then "Create an account" ends on `/signup` in the original
    and on `/forgot-password` in the port (the second link is gone before it can be pressed), and going back ends on the
    page before `/login` in the original and on `/login` in the port. Reproduced with requests held as the check holds
-   them (2026-12-21).
+   them (2026-12-21). Also on `/users/kody` and `/users` (iterations 18 and 24), where the next page has server data but was
+   fetched ahead (difference 11). Whether `router({ prefetch: false })` would bring those two to green is not tried.
 7. **Two presses of the theme button within about 40 ms**: the original usually drops the second (a race with its first
    save: three runs of four ended one theme on), the port counts both. From 150 ms apart both sides agree on every run.
 8. **Forward after Back to a note** puts the window at the top on the port, where the original returns to the position it
