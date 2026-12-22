@@ -457,11 +457,19 @@ const RANGE = 3;
 /** The page's form sent with its first field empty: what it says about it. Compared only where the original says something and stays. */
 async function emptyPlan(browser: Browser, env: SideEnv, route: string, viewport: Viewport, all: readonly Candidate[], options: FeelOptions): Promise<Plan[]> {
 	const field = all.find((c) => c.target.role === 'textbox' && c.target.name && !SEARCH.test(c.target.name) && !isLayout(c) && !c.covered)?.target;
-	const target = all.find((c) => c.target.role === 'button' && SENDS.test(c.target.name) && !isLayout(c) && !c.covered && !c.destructive)?.target;
-	if (!field || !target) return [];
+	const named = all.filter((c) => c.target.role === 'button' && SENDS.test(c.target.name) && !isLayout(c) && !c.covered && !c.destructive).map((c) => c.target);
+	if (!field || !named.length) return [];
 	const v = await visit(browser, env, route, viewport, options);
 	try {
 		const start = at(shownUrl(v.page));
+		// The button that sends the field's own form: Epic Stack's note form has "Add image" in it and its "Submit" outside.
+		const input = await find(v.page, field).elementHandle({ timeout: ACT_MS });
+		let target = named[0]!;
+		for (const t of named) {
+			if (!(await find(v.page, t).evaluate((b, i) => b instanceof HTMLButtonElement && b.type === 'submit' && !!b.form && b.form === (i as HTMLInputElement).form, input, { timeout: ACT_MS }).catch(() => false))) continue;
+			target = t;
+			break;
+		}
 		const step: Step = { label: `empty ${describeTarget(field)} and ${viewport.isMobile ? 'tap' : 'press'} ${describeTarget(target)}`, words: true, act: { do: 'empty', field, target } };
 		const got = await perform(v, step.act, 0, viewport.isMobile);
 		return got.failed || got.url !== start || !newWords(got).length ? [] : [{ control: describeTarget(target), steps: [step] }];
