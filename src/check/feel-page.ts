@@ -27,8 +27,8 @@ export interface PageLook {
 	readonly gap: number;
 	readonly frames: number;
 	readonly value?: string;
-	/** Boxes ticked on the page at the end. */
-	readonly ticked: number;
+	/** Boxes shown and boxes ticked, at the press and at the end. */
+	readonly boxes: readonly [shown: number, ticked: number, shownEnd: number, tickedEnd: number];
 }
 
 export interface FeelWindow {
@@ -57,6 +57,7 @@ export function installFeel(): void {
 	let marks: [string, Element | null][] = [];
 	let scroll: [number, number, number] = [0, 0, 0];
 	let reloaded = false;
+	let boxed: [number, number] = [0, 0];
 	let gap = 0;
 	let frames = 0;
 	let before = 0;
@@ -153,6 +154,10 @@ export function installFeel(): void {
 		}
 		return out;
 	};
+	const boxes = (): [number, number] => {
+		const all = [...document.querySelectorAll('[role="checkbox"], input[type="checkbox"]:not([aria-hidden="true"])')].filter((e) => e.checkVisibility());
+		return [all.length, all.filter((e) => (e instanceof HTMLInputElement ? e.checked : e.getAttribute('aria-checked') === 'true')).length];
+	};
 	const round = (n: number) => Math.round(n * 10) / 10;
 	const take = () => {
 		const at = pressed ? round(clock() - pressed) : -1;
@@ -225,7 +230,7 @@ export function installFeel(): void {
 	addEventListener('pagehide', () => {
 		if (!armed || !pressed) return;
 		try {
-			sessionStorage.setItem(KEY, JSON.stringify({ pressed, tracks, seen: [...seen], noisy: [...noisy], first, last, ownFirst, ownLast, marks: marks.map(([l]) => l), scroll, gap, frames }));
+			sessionStorage.setItem(KEY, JSON.stringify({ pressed, tracks, seen: [...seen], noisy: [...noisy], first, last, ownFirst, ownLast, marks: marks.map(([l]) => l), boxed, scroll, gap, frames }));
 		} catch {}
 	});
 	g.__mmFeel = {
@@ -241,6 +246,7 @@ export function installFeel(): void {
 			reloaded = false;
 			dirty = true;
 			marks = landmarks();
+			boxed = boxes();
 			scroll = [scrollY, scrollY, scrollY];
 			take();
 			noisy = new Set();
@@ -260,7 +266,7 @@ export function installFeel(): void {
 			const focus = !a || a === document.body || a === document.documentElement ? '' : `${a.getAttribute('role') ?? a.localName}${nameOf(a) || words(a.textContent, 40) ? ` "${nameOf(a) || words(a.textContent, 40)}"` : ''}`;
 			const value = a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement ? a.value : undefined;
 			const opt = (k: string, v: number | undefined) => (v === undefined ? {} : { [k]: v });
-			return { pressedAt: pressed, tracks, ...opt('first', first), ...opt('last', last), ...opt('own', ownFirst), ...opt('ownLast', ownLast), kept, rebuilt, scroll: [scroll[0], scroll[1], scrollY], focus, reloaded, gap: Math.round(gap), frames, ticked: [...document.querySelectorAll('[role="checkbox"][aria-checked="true"], input[type="checkbox"]:checked:not([aria-hidden="true"])')].filter((e) => e.checkVisibility()).length, ...(value === undefined ? {} : { value }) };
+			return { pressedAt: pressed, tracks, ...opt('first', first), ...opt('last', last), ...opt('own', ownFirst), ...opt('ownLast', ownLast), kept, rebuilt, scroll: [scroll[0], scroll[1], scrollY], focus, reloaded, gap: Math.round(gap), frames, boxes: [...boxed, ...boxes()], ...(value === undefined ? {} : { value }) };
 		},
 	};
 	try {
@@ -268,7 +274,7 @@ export function installFeel(): void {
 		if (held) {
 			sessionStorage.removeItem(KEY);
 			const h = JSON.parse(held);
-			({ pressed, tracks, first, last, ownFirst, ownLast, scroll, gap, frames } = h);
+			({ pressed, tracks, first, last, ownFirst, ownLast, boxed, scroll, gap, frames } = h);
 			seen = new Map(h.seen);
 			noisy = new Set(h.noisy);
 			marks = h.marks.map((l: string) => [l, null]);

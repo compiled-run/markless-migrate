@@ -201,7 +201,7 @@ test('letters typed while the first results load and thrown away when they come 
 
 test('a range of boxes ticked with Shift on the original alone is red', async () => {
 	const { told } = await felt({ noRange: true }, 'Rows');
-	assert.match(told, /tick the first box, then the fourth with Shift held -> ends with 2 boxes ticked; the original with 4/);
+	assert.match(told, /tick the first box, then the fourth with Shift held -> 1 more box is ticked by it; the original ticks 3/);
 });
 
 test('Back pressed while the next page loads leads out of a port that moves its address late', async () => {
@@ -271,7 +271,11 @@ test('after Back the port may be nearer the place the person left than the origi
 	assert.equal(judgeStep(back(400, 800), 1), undefined);
 	const far = judgeStep(back(800, 0), 1);
 	assert.deepEqual(typeof far === 'object' && far.sees, ['ends scrolled to 0 px; the original to 800']);
-	assert.deepEqual(sees(scenario([0, 0, 0].map(() => run(20, 20, { ticked: 4 })), [0, 0, 0].map(() => run(20, 20, { ticked: 2 })))), ['ends with 2 boxes ticked; the original with 4']);
+	const range = (a: [number, number, number, number], b: [number, number, number, number]) => sees(scenario([0, 0, 0].map(() => run(20, 20, { boxes: a })), [0, 0, 0].map(() => run(20, 20, { boxes: b }))));
+	assert.deepEqual(range([25, 1, 25, 4], [25, 1, 25, 2]), ['1 more box is ticked by it; the original ticks 3']);
+	// Ticked before the press on one side alone, or another list by now: not the press's doing.
+	assert.equal(range([19, 1, 19, 1], [18, 0, 18, 0]), undefined);
+	assert.equal(range([19, 1, 25, 0], [18, 0, 25, 3]), undefined);
 });
 
 test('steps of one control that show nothing new are told under the first', () => {

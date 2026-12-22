@@ -209,6 +209,8 @@ const WEIGHT: Record<string, number> = { 'image blinks': 250, blank: 200, blinks
 
 /** The words on the page at the end that were not there at the press. */
 export const newWords = (run: FeelRun): string[] => Object.entries(run.tracks ?? {}).filter(([k, s]) => k.startsWith('text:') && shownAt(s.at(-1)) && s.at(-1)![1] > (startOf(s)?.[1] ?? 0)).map(([k]) => k.slice(5));
+/** How many more boxes are ticked than at the press; none to tell when it is not the same list any more. */
+export const ticks = (run: FeelRun): number | undefined => (run.boxes && run.boxes[0] > 0 && run.boxes[0] === run.boxes[2] ? run.boxes[3] - run.boxes[1] : undefined);
 /** The messages (toasts, alerts) still shown at the end. */
 export const noticesAtEnd = (run: FeelRun): string[] => Object.entries(run.tracks ?? {}).filter(([k, s]) => /^layer:(status|alert|notice)$/.test(k) && shownAt(s.at(-1))).map(([k]) => k.slice(6));
 
@@ -322,8 +324,11 @@ export function judgeStep(scenario: FeelScenario, k: number, strict = true): Fee
 		if (gone) say('ends', 'the message is gone; the original still shows it');
 		else if (said.length && !of('old').some((r) => noticesAtEnd(r).length)) say('ends', `does not say ${said.slice(0, 3).map((w) => `"${w}"`).join(', ')}; the original does`);
 	}
-	const boxes = new Set(of('old').map((r) => r.ticked ?? 0));
-	if (boxes.size === 1 && only((r) => (r.ticked ?? 0) !== [...boxes][0])) say('ends', `ends with ${of('new').find((r) => !boxes.has(r.ticked ?? 0))!.ticked ?? 0} boxes ticked; the original with ${[...boxes][0]}`);
+	const [oldTicks, newTicks] = [of('old').map(ticks), of('new').map(ticks)];
+	if (oldTicks[0] !== undefined && new Set(oldTicks).size === 1 && !newTicks.includes(undefined) && only((r) => ticks(r) !== oldTicks[0])) {
+		const n = newTicks.find((t) => t !== oldTicks[0])!;
+		say('ends', `${n} more ${n === 1 ? 'box is' : 'boxes are'} ticked by it; the original ticks ${oldTicks[0]}`);
+	}
 	// Where the page is scrolled to in the end. After Back, only a port further from the place the person left than the original is worse.
 	const rests = of('old').map((r) => r.scroll?.[2] ?? 0);
 	const rest = median(rests);

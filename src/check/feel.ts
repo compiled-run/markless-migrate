@@ -5,7 +5,7 @@
 import type { Browser, CDPSession, Locator, Page } from 'playwright';
 import { contextOptions, writeReason, type SideEnv } from './browser.ts';
 import { DESTRUCTIVE } from './destructive.ts';
-import { DELAYS, judgeStep, newWords, noticesAtEnd, PATIENCE, times, type FeelRow, type FeelRun, type FeelScenario, type FeelStep } from './feel-compare.ts';
+import { DELAYS, judgeStep, newWords, noticesAtEnd, PATIENCE, ticks, times, type FeelRow, type FeelRun, type FeelScenario, type FeelStep } from './feel-compare.ts';
 import { installFeel, type FeelWindow, type PageLook } from './feel-page.ts';
 import { setRouting, shellRoute, shownUrl } from './hash-routes.ts';
 import { sleep } from './infrastructure.ts';
@@ -284,10 +284,13 @@ const SENDS = /^(save|submit|update|create|add|send|continue|log ?in|sign ?(in|u
 const SEARCH = /search|filter|find/i;
 const TEXT = new Set(['textbox', 'searchbox']);
 
+/** A control in words; one without a name by its place among its kind. */
+const named = (t: Target) => (t.name ? describeTarget(t) : `${t.role} with no name, number ${t.nth + 1} of the page`);
+
 /** What using the control on the original shows it to be, and so the steps to compare. */
 async function plan(browser: Browser, env: SideEnv, route: string, viewport: Viewport, c: Candidate, beside: Target | undefined, options: FeelOptions): Promise<Plan[] | string> {
 	const touch = viewport.isMobile;
-	const what = describeTarget(c.target);
+	const what = named(c.target);
 	const said = `${touch ? 'tap' : 'press'} ${what}`;
 	const v = await visit(browser, env, route, viewport, options);
 	try {
@@ -440,7 +443,7 @@ async function rangePlan(browser: Browser, env: SideEnv, route: string, viewport
 		if ((await v.page.getByRole('checkbox').filter({ visible: true }).count()) <= RANGE) return [];
 		const step: Step = { label: 'tick the first box, then the fourth with Shift held', act: { do: 'range', to: RANGE } };
 		const got = await perform(v, step.act, 0, false);
-		return got.failed || (got.ticked ?? 0) <= 2 ? [] : [{ control: 'the list of boxes', steps: [step] }];
+		return got.failed || (ticks(got) ?? 0) < 2 ? [] : [{ control: 'the list of boxes', steps: [step] }];
 	} finally {
 		await v.close();
 	}
