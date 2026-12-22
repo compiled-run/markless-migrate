@@ -350,6 +350,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | - | 02:52-02:59 | `/users/kody/notes/d27a197e/edit`, `/settings/profile`: not checked | - | WebKit (the iPhone taps) stopped starting: the Mac's window server restarted at 02:49 and left it at the login screen. The loop goes on without the iPhone (`NO_IPHONE=1`); every such line says so, and those routes still owe the iPhone taps. |
 | 38 | 03:01-03:24 | `/settings/profile`, no iPhone taps (23 min, both roles): red | - | Signed out: proposed difference 2 only. Signed in: two causes in the set-up, none found in the port. "Sign out of 8 other sessions" against 3, in nearly every reading of the page: the signed-out half presses "Login with GitHub", which signs Kody in, oftener on the original. And "Change profile photo" (out of scope, answered by the original) ended signed out: the original drops a session cookie it does not know, and on one host that is the port's too. From iteration 40 on both databases hold Kody at 40 sessions (`sessions.*.sql`, applied by `local.sh reset`), and the original is asked for at 127.0.0.1, the port at localhost. To be checked again. |
 | 39 | 03:24-03:46 | `/settings/profile/password`, no iPhone taps (22 min, both roles): red | - | Signed out: proposed difference 2 only. Signed in: two Android taps ("Cancel", "Edit Profile") that land on `/settings/profile`, whose session count differed as in iteration 38; the readings differ only past the part the report prints, so that cause is likely, not seen. To be checked again on the new set-up. |
+| 40 | 03:46-04:08 | `/settings/profile`, no iPhone taps, new set-up (22 min, both roles): red | - | The rendering, picture, layout and accessibility findings of iteration 38 are gone; 20 of 20 interactions. Signed out: proposed difference 2 only. Signed in: "Change profile photo" (3 findings; the page is out of scope, new proposed difference 14), and Android taps on five other links that end on the same page with a line of the settings page differing past what the report prints. By hand on a phone both apps show the same lines before and after those taps, so something in the data differs by then; the check now names the line (`fix/touch-names-the-missing-line`), to be read at the next run. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -417,6 +418,9 @@ same (proposed difference 10).
    nothing); the port loads the results again and adds none.
 13. **The user menu's exit animation when its item leads to another page**: the original's menu goes on closing over the new
    page (about 0.2 s), the port's is gone with the old page. The focus ends on the menu's button on both.
+14. **"Change profile photo" on `/settings/profile`** leads to a page that is not ported (image upload is out of scope): the
+   port answers it with its 404, by a full page load where the original's router stays in place. Three findings: the tap on
+   a phone, and "press it, then another link / go back, before its page has arrived".
 
 ## Markless limitations hit
 
