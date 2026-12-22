@@ -2,14 +2,22 @@
 // answers (nitro's request context). Imported only from inside `import.meta.env.SSR` branches.
 import { useRequest } from 'nitro/context';
 import { received } from '../lib/page-memory.ts';
-import { currentSale } from './auth.ts';
+import { currentSale, type Sale } from './auth.ts';
 import { db } from '#db';
 import { activityLog } from './functions.ts';
 import { withoutGone } from './gone.ts';
 import { list as listRows } from './rest.ts';
 
+/** The signed-in sale of a request, read once for all of the page's reads. Kept with the request: no other sees it. */
+const sales = new WeakMap<Request, Promise<Sale | undefined>>();
+export function saleOf(request: Request): Promise<Sale | undefined> {
+	let found = sales.get(request);
+	if (!found) sales.set(request, (found = currentSale(db(), request.headers.get('cookie'))));
+	return found;
+}
+
 async function sale() {
-	const found = await currentSale(db(), useRequest().headers.get('cookie'));
+	const found = await saleOf(useRequest() as Request);
 	if (!found) throw Object.assign(new Error('JWT expired'), { status: 401 });
 	return found;
 }
@@ -21,11 +29,16 @@ export async function list(resource: string, query: string) {
 }
 
 export async function identity() {
-	return (await currentSale(db(), useRequest().headers.get('cookie'))) ?? null;
+	return (await saleOf(useRequest() as Request)) ?? null;
 }
 
+/** The configuration, read once a request too; each reader gets an object of its own. */
+const configurations = new WeakMap<Request, Promise<{ config: string } | undefined>>();
 export async function configuration() {
-	const row = await db().get<{ config: string }>('select config from configuration where id = 1');
+	const request = useRequest() as Request;
+	let found = configurations.get(request);
+	if (!found) configurations.set(request, (found = db().get<{ config: string }>('select config from configuration where id = 1')));
+	const row = await found;
 	return row ? JSON.parse(row.config) : {};
 }
 

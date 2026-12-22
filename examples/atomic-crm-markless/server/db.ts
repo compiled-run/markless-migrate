@@ -10,6 +10,8 @@ export type Param = string | number | boolean | null | Uint8Array;
 
 export interface Db {
 	readonly dialect: Dialect;
+	/** The most bytes a row's blob may have, where the engine sets a limit. */
+	readonly maxBlob?: number;
 	all<T = Row>(sql: string, params?: readonly Param[]): Promise<T[]>;
 	get<T = Row>(sql: string, params?: readonly Param[]): Promise<T | undefined>;
 	run(sql: string, params?: readonly Param[]): Promise<void>;
@@ -18,8 +20,9 @@ export interface Db {
 	/**
 	 * Runs `work` in one transaction: on Postgres on one pooled connection, on SQLite under BEGIN IMMEDIATE, on D1
 	 * (db-d1.ts) as one batch at the end. So `work` reads all it needs first and then writes, and may run more than once.
+	 * `row` names the one row (`deals.5`) that `work` is all about, for D1 to let writes to other rows go on beside it.
 	 */
-	tx<T>(work: (db: Db) => Promise<T>): Promise<T>;
+	tx<T>(work: (db: Db) => Promise<T>, row?: string): Promise<T>;
 	exec(script: string): Promise<void>;
 	close(): Promise<void>;
 }

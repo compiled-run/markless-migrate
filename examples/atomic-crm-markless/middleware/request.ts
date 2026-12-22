@@ -3,8 +3,8 @@
 // browser: a signed-out visitor on a page behind sign-in goes to /login, and to /sign-up while no user exists.
 import type { MiddlewareHttpContext } from '@markless/router';
 import { serverFetch } from 'nitro/app';
-import { AuthError, currentSale, isInitialized, signUp } from '../server/auth.ts';
-import { mobileRequest } from '../server/client.ts';
+import { AuthError, isInitialized, signUp } from '../server/auth.ts';
+import { mobileRequest, saleOf } from '../server/client.ts';
 import { db } from '#db';
 import '../server/zone.ts';
 
@@ -19,7 +19,7 @@ export default async function request(http: MiddlewareHttpContext) {
 	const guesses = guessed(request.headers);
 	if (guesses.length) return firstVisit(request, guesses);
 	if (OPEN.test(path)) return;
-	const sale = await currentSale(db(), request.headers.get('cookie'));
+	const sale = await saleOf(request);
 	if (sale) return whereTo(path, sale, request);
 	const to = (await isInitialized(db())) ? '/login' : '/sign-up';
 	return new Response(null, { status: 302, headers: { location: to, 'cache-control': 'no-store' } });
@@ -29,8 +29,12 @@ export default async function request(http: MiddlewareHttpContext) {
  * window's width, by its user agent, and the time zone, the server's own. */
 function guessed(headers: Headers): string[] {
 	const sent = headers.get('cookie') ?? '';
-	const all = [`atomic_mobile=${mobileRequest(headers) ? 1 : 0}`, `atomic_zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`];
-	return all.filter((c) => !new RegExp(`(?:^|;\\s*)${c.split('=')[0]}=`).test(sent));
+	const missing = (name: string) => !new RegExp(`(?:^|;\\s*)${name}=`).test(sent);
+	const out: string[] = [];
+	if (missing('atomic_mobile')) out.push(`atomic_mobile=${mobileRequest(headers) ? 1 : 0}`);
+	// Asked for only when needed: a runtime that just started takes milliseconds to answer.
+	if (missing('atomic_zone')) out.push(`atomic_zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`);
+	return out;
 }
 
 /** The page as drawn for the guesses, which it brings along: where they are right the script finds nothing to do. */

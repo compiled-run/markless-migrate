@@ -10,6 +10,8 @@ export default defineConfig({
   reporter: "list",
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:47360",
+    // GATE=user:password: the password gate of a guarded port (deploy/spend-guard).
+    ...(process.env.GATE ? { httpCredentials: { username: process.env.GATE.split(":")[0]!, password: process.env.GATE.split(":").slice(1).join(":") } } : {}),
     trace: "retain-on-failure",
     actionTimeout: 5000,
     // This machine only: no page asks an outside host for a picture.

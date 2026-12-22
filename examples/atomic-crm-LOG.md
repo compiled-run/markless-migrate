@@ -704,3 +704,96 @@ branch; no pull request opened), not worked around in the port.
 | M21 | Attribute bindings of a layout's `children` stop updating when the layout, before `{children}`, holds a component whose `@if` is decided by an absent prop and whose arms hold a component with a conditional `class` (no build message). | Fixed on `fix/arm-child-class-children-bindings`, `891570a4e`: `packages/web/src/resume-branches.ts` gates an arm only for a branch that can switch; test `packages/vitest-browser/browser/arm-child-class-children.test.ts` fails without it in client and server render. `pnpm run typecheck` and `pnpm ci:local --fast` pass; the heavy CI jobs run only on a pull request. Checked on the port (2026-12-21, SQLite): with the same one-line change put into the installed `@markless/web` 0.25.0 for one run (then restored), the original's specs pass 9/9 on Desktop Chrome and 6/6 on Mobile Chrome (3 skipped by the specs); without it Desktop Chrome is 6/9. The port stays on the released 0.25.0 until a release carries the fix. |
 | M19 | A behaviour defined as a module `const` of a `.tsrx` and used in `attach=` builds clean and fails at resume with `Unknown async symbol` (seen twice: a factory's result, `const drawCompanies = drawHtml(...)`, in a component; a plain arrow, `const go = (el) => {...}`, in a page, `pages/auth-callback.tsrx`, 2026-12-21). The port keeps behaviours in `lib/*.ts`. | Repro handed to fleet task port-behaviour-args (it owns M10, M19, M21 PRs); this port's work-in-progress branch `fix/module-const-attach-factory`. |
 | M22 | Build passes; then server render of every page holding `ContactAside` fails: `ReferenceError: __marklessSsrComponent6 is not defined`. Cause found by the repro: the port's own slip, a `<MergeIcon>` tag left in the aside after its import was removed; Markless compiled the unbound tag as a same-file component instead of refusing it. The Markless part (no build message for a component tag that is neither imported nor declared) is fixed on `fix/undeclared-component-tag`, `6747567e5` (new error `MARKLESS_COMPONENT_TAG_UNRESOLVED`; test `packages/compiler/test/component-tag-unresolved.test.ts`). The port's aside now imports and renders `<MergeButton>`; the merge dialog is mounted. | Fixed on its branch; owned by first-save-stale; no PR opened. |
+
+## On Cloudflare (2026-12-22, branch `port/atomic-crm-cloudflare`; nothing deployed)
+
+The port runs as a Worker on D1. `deploy/atomic-crm/cloudflare-local.sh build|seed|start|stop` runs it here in the real Workers
+runtime behind the guard's own gate; `deploy/atomic-crm/cloudflare.sh deploy|down [--dry-run]` is for the owner. The shared
+`deploy/cloudflare.sh port` cannot take this app: its cache check wants prerendered pages, and this port has none.
+
+### The database
+
+`#db` is `server/db.ts` (node:sqlite, pg) on Node and `server/db-worker.ts` (D1, `server/db-d1.ts`) in a Cloudflare build. The SQL is
+the same. D1 has no interactive transactions, only a batch, so every transaction now reads all it needs first and writes after,
+on all three engines, and on D1 the writes go as one batch whose first statement fails when anything was written since the
+transaction began (`d1_version`); then the work is done again, five times at most, then 503. A read after a write is refused by
+the D1 layer, so a transaction written the old way fails loudly. On Postgres the rows to update are held (`for update`).
+
+| Transaction | Reads first | Then, in one batch | What would go wrong without the check |
+| --- | --- | --- | --- |
+| `insertRows` (every create) | next ids, logo and avatar exclusions | the rows, their join rows, a note's contact's `last_seen` | two creates given one id |
+| `updateRows` (every save) | the rows, a deal's categories | the rows with their search text, join rows | search text made from an older row |
+| `deleteRows` | the rows | the deletes, cascades by foreign keys | an answer that is not what was deleted |
+| `mergeContacts` | both contacts, the loser's deals | deals, winner, tasks, notes, the loser's delete | a deal added to the loser meanwhile lost |
+| `patchSale` | the sale, addresses in use | sale, user, second addresses, sessions | one address on two users |
+| `signUp` | whether a user exists | user, sale, session | two first administrators |
+| `inviteUser` | whether the address is in use | user, sale, token, mail | half a user |
+| `setPassword` | the token, the sale | hash, token used, session | a token used twice |
+
+A save of one row alone conflicts only with that row and with writes that name no row: a dropped card saves a column of deals at once.
+The rows answered are read after the commit, so they can already carry someone's later change. Tests: `TEST_D1=1 npx vp test run`.
+Not transactions before and not now: the board's move is one save per card (as the original's), and sign-in's session and `last_sign_in_at`.
+
+D1's other limits: 100 parameters (numbers in lists are written out), 50 bytes of LIKE pattern (a longer word uses `instr`), 2 MB a
+row (a larger picture is refused with 413; 5 MB elsewhere). The guard's 50 calls a request count D1 too and local mode does not
+check them: `/` made 54, and pages over the limit came back 200 with parts missing. The session and the configuration are now read once a request,
+the activity log's records once a kind, and a count only when a page is full: 36 for `/`, 4 to 23 for the desktop's others.
+
+Postgres through Hyperdrive: not built. It needs a Postgres reachable from Cloudflare (none is set up), a Hyperdrive configuration made
+in the account, `nodejs_compat` (on), a client made and closed in each request in place of the pool shared by all (a Worker may not
+use one request's connection in another), and `PgDb` in a file without `node:sqlite`.
+
+### What else needed Node
+
+| | Now |
+| --- | --- |
+| Password hashes | bcrypt cost 10 in JavaScript took 51 ms of processor here; on Workers PBKDF2-SHA256 by WebCrypto, 100,000 rounds (the most a Worker allows, under OWASP's advice of 600,000), 7 ms. Both are read everywhere |
+| Sessions, undo cookie | in D1 and in cookies; nothing kept in memory between requests |
+| Memory shared by requests | only a memo of time zone names and formats; the session and configuration are kept with their own request |
+| Files | in D1, as in the port's other databases |
+| Timers | none on the server |
+| Outside requests | blocked (`ATOMIC_BLOCK_OUTSIDE=1`): no avatar or logo is looked up |
+| Links in invitations | the Worker's own address (`TRUST_HOST=1`); mails are only stored, none is sent |
+
+### Processor time (`deploy/atomic-crm/tools/cpu.mjs`)
+
+Milliseconds of the app's workerd process on an Apple M5 Pro, the local D1's own share included. Cold: first page of a new process, median of 3.
+
+```
+page                     status     bytes  cold ms  (worst)  second    warm  of it D1
+/contacts?perPage=100    200     1089654    232.6    239.7   164.3    72.9       1.0
+/                        200      488676    230.3    243.2   132.7    63.3       5.2
+/contacts/319            200      533078    203.4    251.4    98.6    58.5       0.5
+/deals/30/show           200      629699    183.5    233.3    76.6    43.1       0.5
+/contacts/319/show       200      403331    155.8    182.4    64.7    37.9       0.5
+/contacts                200      443525    137.2    185.0    78.3    57.4       0.5
+/deals                   200      369167    134.8    147.6    58.8    34.3       0.7
+/companies/52/show       200      292139    129.7    153.4    57.0    39.6       0.8
+/deals/create            200      424527    128.6    142.4    52.1    31.9       0.6
+/companies               200      529882    121.3    171.5    83.1    39.9       1.5
+/companies/52            200      257324    116.4    141.8    48.0    26.2       0.3
+/contacts/create         200      403429    114.1    132.5    43.0    39.0       0.2
+/settings                200      615912    104.2    105.5    50.2    25.2       0.2
+/changelog               200      148610     68.7     94.3    37.3    20.8       0.1
+/profile                 200      183102     67.9     95.8    34.4    22.2       0.1
+/sales                   200      162688     65.4     66.9    21.3    12.7       0.1
+/login                   200       62156     53.9     56.4    19.5    10.6       0.1
+POST /api/auth/login     200        4956     38.3     39.9    24.2    19.9       0.2
+```
+
+No single cause. Cold, `/` and `/contacts/319`: the port's pages and components 34 %, Markless rendering and its router 35 to 46 %, the
+port's queries and rows 8 to 11 %, garbage collection 4 to 7 %. Warm, Markless rendering and router are about half: documents of 0.4 to 1 MB, whose
+data is written into them a second time as state. Each page view also makes the Worker draw about six more, for the links on it.
+
+### Results in the Workers runtime
+
+- The original's specs behind the gate: 14 passed, 3 skipped by the specs, 1 failed. `userAddingATask` (desktop) fails the same on the Node build:
+  since ba335b53 the task's text stands in a `<span>`, and the spec reads the text's parent, which no longer holds the due date.
+- The nine scenarios: 9 of 9. With the guard's real rate limit (120 a minute a visitor) 3 and 7 failed: pages fetched ahead were refused.
+- `click-all.mjs`: every page, 305 controls; what it reports as blocked on `/contacts` and `/companies` it reports on Node too.
+
+### Found on the way, on Node as on Workers, not fixed here
+
+- **A second card cannot be dragged.** Open `/deals`, move a card, wait, move any card: it is not lifted until the board is opened again.
+  A press on Refresh before the first move does no harm. `lib/deal-drag.ts` lifts nothing while `drag` is set, and only `settle` clears it, which waits for
+  `updateDealStage().then(refresh)`; so that promise seems not to end. Whether that is the port's or the router's `navigate()` is not settled.

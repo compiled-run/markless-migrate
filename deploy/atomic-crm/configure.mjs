@@ -20,4 +20,11 @@ Object.assign(config, {
 		PASSWORD_HASH: 'pbkdf2',
 	},
 });
+// RATE: requests a minute one visitor may make, when the owner chose another figure than the guard's 120. `prepare` keeps a
+// limit it finds under the guard's name; the one for all visitors together (1,200) stays the guard's.
+if (process.env.RATE) {
+	const limit = Number(process.env.RATE);
+	if (!Number.isInteger(limit) || limit < 1 || limit > 1200) throw new Error(`RATE must be 1 to 1200, not ${process.env.RATE}`);
+	config.ratelimits = [{ name: 'PORT_RATE_LIMIT', namespace_id: '947101', simple: { limit, period: 60 } }];
+}
 writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);

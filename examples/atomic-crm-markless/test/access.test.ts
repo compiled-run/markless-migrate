@@ -218,3 +218,17 @@ describe('the file store', () => {
 		SAFE(res);
 	});
 });
+
+it.runIf(process.env.TEST_D1)('on D1, a picture larger than a row holds is refused as too large; one that fits is kept whole', async () => {
+	const picture = (size: number) => {
+		const bytes = new Uint8Array(size).fill(7);
+		bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+		return bytes;
+	};
+	expect((await call(upload, 'member', '/api/files', {}, picture(2_100_000))).status).toBe(413);
+	const kept = await call(upload, 'member', '/api/files', {}, picture(1_900_000));
+	expect(kept.status).toBe(201);
+	const { path } = (await kept.json()) as { path: string };
+	const served = new Uint8Array(await (await call(serve, 'nobody', `/api/files/${path}`, { id: path })).arrayBuffer());
+	expect(Buffer.compare(served, picture(1_900_000))).toBe(0);
+});

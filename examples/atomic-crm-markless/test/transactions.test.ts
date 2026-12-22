@@ -85,3 +85,27 @@ it.runIf(process.env.TEST_D1)('on D1, a read after a write is refused, not answe
 	).rejects.toThrow(/read after a write/);
 	expect(await names()).toEqual([]);
 });
+
+it('twenty saves of twenty rows at once all land, as dropping a card on the board makes them', async () => {
+	const rows = Array.from({ length: 20 }, (_, i) => `row ${i}`);
+	for (const name of rows) await db.run(`insert into ${TABLE} (name) values (?)`, [name]);
+	await Promise.all(rows.map((name) => db.tx(async (tx) => {
+		const row = await tx.get<{ name: string }>(`select name from ${TABLE} where name = ?`, [name]);
+		await pause(20);
+		await tx.run(`update ${TABLE} set name = ? where name = ?`, [`${row!.name} moved`, name]);
+	}, `${TABLE}.${name}`)));
+	expect(await names()).toEqual(rows.map((name) => `${name} moved`).sort());
+});
+
+it('a save of one row is done again when that row, or everything, was written meanwhile', async () => {
+	await db.run(`insert into ${TABLE} (name) values (?)`, ['0']);
+	const next = (row?: string) => db.tx(async (tx) => {
+		const found = await tx.get<{ name: string }>(`select name from ${TABLE}${tx.dialect === 'postgres' ? ' for update' : ''}`);
+		await pause(5);
+		await tx.run(`update ${TABLE} set name = ?`, [String(Number(found!.name) + 1)]);
+	}, row);
+	await Promise.all([next(`${TABLE}.a`), next(`${TABLE}.a`)]);
+	expect(await names()).toEqual(['2']);
+	await Promise.all([next(`${TABLE}.a`), next()]);
+	expect(await names()).toEqual(['4']);
+});

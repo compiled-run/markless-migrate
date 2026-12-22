@@ -225,11 +225,12 @@ export async function prepareUpdate(tx: Db, resource: string, search: URLSearchP
 }
 
 export async function updateRows(db: Db, resource: string, search: URLSearchParams, body: Row, sale: Sale | undefined): Promise<Row[]> {
+	const one = search.size === 1 ? /^eq\.(\d+)$/.exec(search.get('id') ?? '')?.[1] : undefined;
 	const ids = await db.tx(async (tx) => {
 		const update = await prepareUpdate(tx, resource, search, body, sale);
 		await update.write();
 		return update.ids;
-	});
+	}, one && `${resource}.${Number(one)}`);
 	return rowsById(db, resource, ids);
 }
 

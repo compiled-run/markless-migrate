@@ -197,7 +197,9 @@ export async function list(db: Db, resource: string, search: URLSearchParams | s
 	const wantedArray = (name: string) => q.select === '*' || q.select.includes(name);
 	await attachArrays(db, r, rows, wantedArray);
 	let total = rows.length + (q.offset ?? 0);
-	if (options.count) {
+	// A page that is not full ends the list: only a full one, or one past the end, needs the rows counted.
+	const whole = (q.limit === undefined || rows.length < q.limit) && (rows.length > 0 || !q.offset);
+	if (options.count && !whole) {
 		const counted = await db.get<{ n: number }>(`select count(*) as n from ${r.from}${where}`, params);
 		total = Number(counted?.n ?? 0);
 	}
