@@ -76,12 +76,15 @@ export const listMemory = (_el: HTMLElement) => {
 	const fill = (event: Event) => {
 		const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>('a[href]');
 		if (!link) return;
-		const path = link.dataset.list ?? (link.search ? '' : link.pathname);
+		const path = link.search ? '' : link.pathname;
 		if (link.origin !== location.origin || !LISTS.includes(path)) return;
-		link.dataset.list = path;
+		// Only for this press: the link itself names the list, as the original's.
+		const own = link.getAttribute('href')!;
 		link.setAttribute('href', listAddress(path));
+		setTimeout(() => link.setAttribute('href', own));
 	};
-	const moments = ['pointerdown', 'focusin', 'click'] as const;
+	// A press with another button or a key opens it elsewhere (`auxclick`).
+	const moments = ['click', 'auxclick'] as const;
 	for (const moment of moments) addEventListener(moment, fill, true);
 	return () => {
 		for (const moment of moments) removeEventListener(moment, fill, true);

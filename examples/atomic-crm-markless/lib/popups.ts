@@ -51,6 +51,7 @@ function alignOver(target: HTMLElement, el: HTMLElement, popup: HTMLElement): bo
 	const cap = `--anchor-width: ${Math.round(t.width)}px; --available-height: ${Math.round(p.height > below && above > below ? above : below)}px;`;
 	el.setAttribute('style', `position: fixed; top: ${top - p.top}px; left: ${Math.max(5, Math.min(left, vw - 5 - p.width)) - p.left}px; height: ${height}px; ${cap}`);
 	popup.style.height = '100%';
+	popup.setAttribute('data-side', 'none');
 	popup.scrollTop = whole ? popup.scrollHeight : scroll;
 	popup.style.setProperty('--transform-origin', `50% ${text ? Math.max(0, Math.min(100, ((text.top + text.height / 2 - p.top) / p.height) * 100)) : 50}%`);
 	return true;
@@ -72,6 +73,7 @@ function beside(target: HTMLElement, el: HTMLElement, popup: HTMLElement, wanted
 	const above = a.top - offset - 5;
 	const below = vh - a.bottom - offset - 5;
 	const side = wanted === 'bottom' && p.height > below && above > below ? 'top' : wanted === 'top' && p.height > above && below > above ? 'bottom' : wanted;
+	popup.setAttribute('data-align', align);
 	if (side !== wanted) for (const part of [popup, ...el.querySelectorAll('[data-side]'), el]) if (part === popup || part.hasAttribute('data-side')) part.setAttribute('data-side', side);
 	// A menu or list longer than the room there is scrolls in it.
 	const height = Math.min(p.height, side === 'top' ? above : side === 'bottom' ? below : p.height);
@@ -86,14 +88,14 @@ function beside(target: HTMLElement, el: HTMLElement, popup: HTMLElement, wanted
 	// From the positioner's containing block: the page, unless its portal is lifted over a drawer.
 	const parent = el.offsetParent;
 	const from = parent && parent !== document.body ? parent.getBoundingClientRect() : { left: -scrollX, top: -scrollY };
-	el.setAttribute('style', `position: absolute; top: 0px; left: 0px; --available-width: ${vw - 10}px; --available-height: ${Math.round(availableHeight)}px; --anchor-width: ${Math.round(a.width)}px; --anchor-height: ${Math.round(a.height)}px; --transform-origin: ${originX} ${originY}; transform: translate(${Math.round(x - from.left)}px, ${Math.round(y - from.top)}px);`);
+	el.setAttribute('style', `position: absolute; top: 0px; left: 0px; --available-width: ${vw - 10}px; --available-height: ${Math.round(availableHeight)}px; --anchor-width: ${Math.round(a.width)}px; --anchor-height: ${Math.round(a.height)}px; --transform-origin: ${originX} ${originY}; transform: translate(${Math.round(x) - from.left}px, ${Math.round(y) - from.top}px);`);
 	void popup.offsetWidth;
 	popup.style.removeProperty('transition');
 }
 
 /**
  * Base UI's positioner (Floating UI): places the positioner with id `positioner` against the element with id `anchor`,
- * on `wanted` side with `align`, `offset` px away, writing the inline style Base UI writes (absolute, translate, the
+ * on `asked` side (`over`: over its trigger, or below where that has no room) with `align`, `offset` px away, writing the inline style Base UI writes (absolute, translate, the
  * --available-* and --anchor-* variables, --transform-origin), and focuses the popup in it. Called from the handler
  * that opens it; done once the page shows the popup.
  */
@@ -104,6 +106,12 @@ export function placePopup(anchor: string, positioner: string, asked: 'bottom' |
 		if (!target || !el) return false;
 		const popup = (el.querySelector('[role=menu],[role=dialog],[role=listbox],[data-slot$=content]') ?? el) as HTMLElement;
 		if (!popup.getClientRects().length) return false;
+		// What catches a press outside leaves the trigger free (Base UI's InternalBackdrop), whose press closes it again.
+		const backdrop = el.previousElementSibling;
+		if (backdrop instanceof HTMLElement && backdrop.style.position === 'fixed') {
+			const { left, right, top, bottom } = target.getBoundingClientRect();
+			backdrop.style.clipPath = `polygon(0% 0%,100% 0%,100% 100%,0% 100%,0% 0%,${left}px ${top}px,${left}px ${bottom}px,${right}px ${bottom}px,${right}px ${top}px,${left}px ${top}px)`;
+		}
 		// Out of the page's flow before anything is measured: in it, it moves its own trigger.
 		el.style.position = 'absolute';
 		if (asked !== 'over' || !alignOver(target, el, popup)) {

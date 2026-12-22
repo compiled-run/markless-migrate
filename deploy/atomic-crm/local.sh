@@ -79,7 +79,8 @@ case "${1:-}" in
 		;;
 	check)
 		# A whole check without holding the dev server: a frozen copy of the build and of the seed, served on 47361 with
-		# the request recorder; the original's database restored first. local.sh check pg|sqlite <log> [check options]
+		# the request recorder; the original's database restored first. Writes are held back on both sides: the check
+		# aborts the original's (its API is another origin) and would send the port's, whose later pages then show them. local.sh check pg|sqlite <log> [check options]
 		DB="${2:-}"; LOG="${3:?log file}"; shift 3
 		restore_old
 		STAMP=$(date +%s)
@@ -99,7 +100,7 @@ case "${1:-}" in
 		wait_for http://localhost:47361/login
 		(cd "$APP" && HEAVY_MAX_WAIT=0 ~/.claude/bin/heavy node "$ROOT/src/cli.ts" check --old http://localhost:47350 --new http://localhost:47361 \
 			--source "$OLD" --new-source . --auth .migrate/auth.json --block marmelab.com --block www.gravatar.com --block favicon.show \
-			--concurrency 1 --server-clock "$@" > "$LOG" 2>&1; echo "exit $?" >> "$LOG")
+			--concurrency 1 --server-clock --hold-writes "$@" > "$LOG" 2>&1; echo "exit $?" >> "$LOG")
 		stop check
 		echo "frozen build and data kept for this run: $FROZEN ($DB)" >> "$LOG"
 		;;

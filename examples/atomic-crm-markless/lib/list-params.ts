@@ -47,7 +47,8 @@ export function paramsSearch(p: ListParams): string {
 	q.set('page', String(p.page));
 	q.set('perPage', String(p.perPage));
 	q.set('sort', p.sort);
-	return `?${q.toString()}`;
+	// query-string encodes a space as %20.
+	return `?${q.toString().replaceAll('+', '%20')}`;
 }
 
 export function goTo(path: string, p: ListParams): Promise<void> {

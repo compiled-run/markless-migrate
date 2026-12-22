@@ -179,7 +179,7 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 				<div data-base-ui-portal="">
 					<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (filterMenu = false)}></div>
 					<div role="presentation" class="isolate z-50 outline-none" id="deals-add-filter-pos">
-						<div data-side="bottom" data-align="start" data-open="" tabindex="-1" role="menu" aria-labelledby="deals-add-filter" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (filterMenu = false)}>
+						<div data-side="bottom" data-align="start" data-open="" tabindex="-1" role="menu" aria-labelledby="deals-add-filter" data-slot="dropdown-menu-content" class={menu.content('w-56')} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (filterMenu = false)}>
 							<div class={FILTER_ITEM} data-key="company_id" role="menuitemcheckbox" aria-checked={page.board.showCompany ? 'true' : 'false'} onClick={() => toggleFilter('company_id')}>
 								<div class="flex items-center justify-center w-4 h-4 mr-2">@if (page.board.showCompany) { <span><CheckIcon cls="h-4 w-4" /></span> }</div>
 								<div><span>Company</span></div>

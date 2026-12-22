@@ -17,7 +17,7 @@ export const menuKeys = (_el: HTMLElement) => {
 		const look = () => {
 			const popup = [...document.querySelectorAll<HTMLElement>(POPUP)].find((popup) => shown(popup) && !popup.hasAttribute('data-closed'));
 			const items = popup ? itemsOf(popup) : [];
-			if (items.length) (which === 'last' ? items.at(-1)! : (items.find((i) => i.getAttribute('aria-selected') === 'true') ?? items[0]!)).focus();
+			if (items.length) (items.find((i) => i.getAttribute('aria-selected') === 'true') ?? items.at(which === 'last' ? -1 : 0)!).focus();
 			else if (performance.now() < until) requestAnimationFrame(look);
 		};
 		// After the menu's own opening has placed and focused it.

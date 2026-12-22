@@ -134,7 +134,7 @@ export function ContactTags({ view }: { view: ContactView }) @{
 			<div data-base-ui-portal="">
 				<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (tagMenu = false)}></div>
 				<div role="presentation" class="isolate z-50 outline-none" id="add-tag-pos">
-					<div tabindex="-1" role="menu" aria-labelledby="add-tag-trigger" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (tagMenu = false)}>
+					<div data-side="bottom" data-align="center" data-open="" tabindex="-1" role="menu" aria-labelledby="add-tag-trigger" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (tagMenu = false)}>
 						<div role="presentation" onClick={add}>
 						@for (const tag of view.otherTags; key tag.id) {
 							<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} data-add={String(tag.id)}>
@@ -146,10 +146,10 @@ export function ContactTags({ view }: { view: ContactView }) @{
 							tagMenu = false;
 							document.querySelector('[data-tag-dialog]')?.dispatchEvent(new CustomEvent('opentag', { detail: null }));
 						}}>
-							<span class={button('ghost', 'sm', 'w-full justify-start p-0 cursor-pointer text-base md:text-sm')}>
+							<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'sm', 'w-full justify-start p-0 cursor-pointer text-base md:text-sm')}>
 								<EditIcon cls="w-4 h-4 md:w-3 md:h-3 mr-2" />
 								Create new tag
-							</span>
+							</button>
 						</div>
 					</div>
 				</div>
