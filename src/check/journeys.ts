@@ -875,8 +875,12 @@ function scrollbarGutters(): { x: number; y: number; width: number; height: numb
 	const root = document.documentElement;
 	const width = root.clientWidth;
 	const height = root.clientHeight;
+	const OVERLAY = 16;
 	const out: { x: number; y: number; width: number; height: number }[] = [];
 	if (innerWidth > width) out.push({ x: width, y: 0, width: innerWidth - width, height: innerHeight });
+	// A scrollbar laid over the page takes no room (a Mac's default): it shows while the page scrolls and fades out after, so
+	// bringing a control into view leaves it in one picture and not the next.
+	else if (root.scrollHeight > height && !/hidden|clip/.test(getComputedStyle(root).overflowY) && getComputedStyle(root).scrollbarWidth !== 'none') out.push({ x: width - OVERLAY, y: 0, width: OVERLAY, height: innerHeight });
 	if (innerHeight > height) out.push({ x: 0, y: height, width: innerWidth, height: innerHeight - height });
 	return out;
 }
