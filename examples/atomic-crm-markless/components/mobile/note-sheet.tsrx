@@ -57,7 +57,9 @@ function NoteSheetDrawer({ meId, contactId, title }: { meId: number; contactId: 
 							<div class="flex flex-col flex-1 -m-4">
 								<div class="flex-1 flex flex-col">
 									<textarea name="text" data-autofocus="true" placeholder="Add a note" class="flex-1 min-h-0 resize-none bg-background p-4 outline-none text-base"></textarea>
-									<p class="px-4 text-sm text-destructive" hidden={!error}>Required</p>
+									@if (error) {
+										<p class="px-4 text-sm text-destructive">Required</p>
+									}
 								</div>
 							</div>
 						</div>

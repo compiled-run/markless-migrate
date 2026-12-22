@@ -77,72 +77,96 @@ export default function Profile({ url }: PageProps) @{
 								<div class="space-y-4 mb-4">
 									<ImageEditor id="profile-avatar" name="avatar" src={page.me.avatar?.src ?? ''} round={true} first={page.me.first_name.charAt(0)} second={page.me.last_name.charAt(0)} size="width: 50px; height: 50px;" link="right" linkCls="text-xs underline hover:no-underline text-center" background="" />
 									<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-										<div hidden={editing}>
-											<div class="flex flex-col">
-												<div class="text-xs text-muted-foreground"><span>First name</span></div>
-												<span class="flex-1">{page.sale.first_name}</span>
+										@if (!editing) {
+											<div>
+												<div class="flex flex-col">
+													<div class="text-xs text-muted-foreground"><span>First name</span></div>
+													<span class="flex-1">{page.sale.first_name}</span>
+												</div>
 											</div>
-										</div>
-										<div data-slot="form-item" class="grid gap-2" role="group" hidden={!editing}>
-											<label data-slot="form-label" class={formLabel()} data-error="false" for="profile-first_name"><span>First name</span></label>
-											<input id="profile-first_name" data-slot="form-control" aria-invalid="false" class={input()} name="first_name" value={page.sale.first_name ?? ''} />
-										</div>
-										<div hidden={editing}>
-											<div class="flex flex-col">
-												<div class="text-xs text-muted-foreground"><span>Last name</span></div>
-												<span class="flex-1">{page.sale.last_name}</span>
+										}
+										@if (editing) {
+											<div data-slot="form-item" class="grid gap-2" role="group">
+												<label data-slot="form-label" class={formLabel()} data-error="false" for="profile-first_name"><span>First name</span></label>
+												<input id="profile-first_name" data-slot="form-control" aria-invalid="false" class={input()} name="first_name" value={page.sale.first_name ?? ''} />
 											</div>
-										</div>
-										<div data-slot="form-item" class="grid gap-2" role="group" hidden={!editing}>
-											<label data-slot="form-label" class={formLabel()} data-error="false" for="profile-last_name"><span>Last name</span></label>
-											<input id="profile-last_name" data-slot="form-control" aria-invalid="false" class={input()} name="last_name" value={page.sale.last_name ?? ''} />
-										</div>
+										}
+										@if (!editing) {
+											<div>
+												<div class="flex flex-col">
+													<div class="text-xs text-muted-foreground"><span>Last name</span></div>
+													<span class="flex-1">{page.sale.last_name}</span>
+												</div>
+											</div>
+										}
+										@if (editing) {
+											<div data-slot="form-item" class="grid gap-2" role="group">
+												<label data-slot="form-label" class={formLabel()} data-error="false" for="profile-last_name"><span>Last name</span></label>
+												<input id="profile-last_name" data-slot="form-control" aria-invalid="false" class={input()} name="last_name" value={page.sale.last_name ?? ''} />
+											</div>
+										}
 									</div>
-									<div hidden={editing}>
+									@if (!editing) {
+										<div>
+											<div class="flex flex-col">
+												<div class="text-xs text-muted-foreground"><span>Email</span></div>
+												<span class="flex-1">{page.sale.email}</span>
+											</div>
+										</div>
+									}
+									@if (editing) {
+										<div data-slot="form-item" class="grid gap-2" role="group">
+											<label data-slot="form-label" class={formLabel()} data-error="false" for="profile-email"><span>Email</span></label>
+											<input id="profile-email" data-slot="form-control" aria-invalid="false" class={input()} name="email" value={page.sale.email ?? ''} />
+										</div>
+									}
+									@if (!editing) {
 										<div class="flex flex-col">
-											<div class="text-xs text-muted-foreground"><span>Email</span></div>
-											<span class="flex-1">{page.sale.email}</span>
+											<div class="text-xs text-muted-foreground"><span>Secondary emails</span></div>
+											<span class="flex-1">{page.secondary}</span>
 										</div>
-									</div>
-									<div data-slot="form-item" class="grid gap-2" role="group" hidden={!editing}>
-										<label data-slot="form-label" class={formLabel()} data-error="false" for="profile-email"><span>Email</span></label>
-										<input id="profile-email" data-slot="form-control" aria-invalid="false" class={input()} name="email" value={page.sale.email ?? ''} />
-									</div>
-									<div class="flex flex-col" hidden={editing}>
-										<div class="text-xs text-muted-foreground"><span>Secondary emails</span></div>
-										<span class="flex-1">{page.secondary}</span>
-									</div>
-									<div data-slot="form-item" class="ra-input ra-input-secondary_emails w-full flex flex-col gap-2" role="group" hidden={!editing}>
-										<label data-slot="label" class={formLabel()}><span>Secondary emails</span></label>
-										<ul class="p-0 m-0 flex flex-col gap-2">
-											@for (const slot of SLOTS; key slot.i) {
-												<li class="flex flex-row items-start justify-between gap-2" hidden={slot.i >= rows}>
-													<input data-slot="form-control" placeholder="Email" aria-invalid="false" class={input()} name={slot.name} value={emailAt(page.sale, slot.i)} />
-												</li>
-											}
-										</ul>
-										<div class="flex flex-row items-center gap-2">
-											<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" class={button('ghost', 'icon-sm', 'cursor-pointer')} onClick={() => (rows = Math.min(SLOTS.length, rows + 1))}>
-												<CirclePlusIcon cls="h-5 w-5" />
-											</button>
+									}
+									@if (editing) {
+										<div data-slot="form-item" class="ra-input ra-input-secondary_emails w-full flex flex-col gap-2" role="group">
+											<label data-slot="label" class={formLabel()}><span>Secondary emails</span></label>
+											<ul class="p-0 m-0 flex flex-col gap-2">
+												@for (const slot of SLOTS; key slot.i) {
+													<li class="flex flex-row items-start justify-between gap-2" hidden={slot.i >= rows}>
+														<input data-slot="form-control" placeholder="Email" aria-invalid="false" class={input()} name={slot.name} value={emailAt(page.sale, slot.i)} />
+													</li>
+												}
+											</ul>
+											<div class="flex flex-row items-center gap-2">
+												<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" class={button('ghost', 'icon-sm', 'cursor-pointer')} onClick={() => (rows = Math.min(SLOTS.length, rows + 1))}>
+													<CirclePlusIcon cls="h-5 w-5" />
+												</button>
+											</div>
 										</div>
-									</div>
+									}
 									<div class="space-y-2">
 										<p class="text-xs text-muted-foreground">Language</p>
 										<SelectField id="profile-language" name="language" text="" required={false} options={LANGUAGES} initial="en" cls="w-full" />
 									</div>
 								</div>
 								<div class="flex flex-row justify-end gap-2">
-									<button type="button" tabindex="0" data-slot="button" class={button('outline')} hidden={editing} onClick={changePassword}>Change password</button>
+									@if (!editing) {
+										<button type="button" tabindex="0" data-slot="button" class={button('outline')} onClick={changePassword}>Change password</button>
+									}
 									<button type="button" tabindex="0" data-slot="button" class={button(editing ? 'ghost' : 'outline', 'default', 'flex items-center')} onClick={edit}>
-										<span hidden={!editing}><CircleXIcon /></span>
-										<span hidden={editing}><PencilIcon /></span>
+										@if (editing) {
+											<span><CircleXIcon /></span>
+										}
+										@if (!editing) {
+											<span><PencilIcon /></span>
+										}
 										{editing ? 'Cancel' : 'Edit'}
 									</button>
-									<button type="submit" tabindex="0" data-slot="button" class={button('outline')} hidden={!editing}>
-										<SaveIcon />
-										Save
-									</button>
+									@if (editing) {
+										<button type="submit" tabindex="0" data-slot="button" class={button('outline')}>
+											<SaveIcon />
+											Save
+										</button>
+									}
 								</div>
 							</div>
 						</div>

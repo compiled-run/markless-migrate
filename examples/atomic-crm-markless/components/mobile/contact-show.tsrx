@@ -58,11 +58,13 @@ export function MobileContactShow({ contactId, search, name, first, last, avatar
 						<h2 class="text-2xl font-bold">{name}</h2>
 						<div class="text-sm text-muted-foreground">
 							{position}
-							<span hidden={!hasCompany}>
-								<a href={`/companies/${companyId}/show`}>
-									<span class="underline">{companyName}</span>
-								</a>
-							</span>
+							@if (hasCompany) {
+								<span>
+									<a href={`/companies/${companyId}/show`}>
+										<span class="underline">{companyName}</span>
+									</a>
+								</span>
+							}
 						</div>
 					</div>
 					<div hidden={!hasCompany}>
@@ -80,44 +82,50 @@ export function MobileContactShow({ contactId, search, name, first, last, avatar
 					<button type="button" data-orientation="horizontal" role="tab" aria-selected={tab === 'tasks' ? 'true' : 'false'} data-active={tab === 'tasks' ? '' : undefined} tabindex={tab === 'tasks' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => choose('tasks')}>{taskCount}</button>
 					<button type="button" data-orientation="horizontal" role="tab" aria-selected={tab === 'details' ? 'true' : 'false'} data-active={tab === 'details' ? '' : undefined} tabindex={tab === 'details' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => choose('details')}>Details</button>
 				</div>
-				<div data-orientation="horizontal" role="tabpanel" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none mt-2" hidden={tab !== 'notes'}>
-					<div class="divide-y">
-						@for (const note of notes; key note.id) {
-							<a class="block active:bg-accent/50 -mx-2 px-2 py-2 rounded-md" href={`/contacts/${contactId}/notes/${note.id}`}>
-								<div class="flex items-center space-x-2 w-full">
-									<div class="inline-flex h-full items-center text-sm text-muted-foreground">
-										{note.who}{' '}
-										<div class="group relative inline-block mr-2 ml-2" hidden={!note.hasStatus}>
-											<span class="inline-block w-2.5 h-2.5 rounded-full" style={note.statusColor}></span>
-											<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{note.statusLabel}</div>
+				@if (tab === 'notes') {
+					<div data-orientation="horizontal" role="tabpanel" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none mt-2">
+						<div class="divide-y">
+							@for (const note of notes; key note.id) {
+								<a class="block active:bg-accent/50 -mx-2 px-2 py-2 rounded-md" href={`/contacts/${contactId}/notes/${note.id}`}>
+									<div class="flex items-center space-x-2 w-full">
+										<div class="inline-flex h-full items-center text-sm text-muted-foreground">
+											{note.who}{' '}
+											<div class="group relative inline-block mr-2 ml-2" hidden={!note.hasStatus}>
+												<span class="inline-block w-2.5 h-2.5 rounded-full" style={note.statusColor}></span>
+												<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{note.statusLabel}</div>
+											</div>
 										</div>
+										<div class="flex-1"></div>
+										<span class="text-sm text-muted-foreground">{note.date}</span>
 									</div>
-									<div class="flex-1"></div>
-									<span class="text-sm text-muted-foreground">{note.date}</span>
-								</div>
-								<p class="pt-2 text-sm line-clamp-3">{note.text}</p>
-							</a>
-						}
-					</div>
-					<InfinitePagination more={false} />
-				</div>
-				<div data-orientation="horizontal" role="tabpanel" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none mt-4" hidden={tab !== 'tasks'}>
-					<TasksByDueDate saleId={null} contactId={contactId} perPage={10} empty="" />
-				</div>
-				<div data-orientation="horizontal" role="tabpanel" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none mt-4" hidden={tab !== 'details'}>
-					<div class="space-y-6">
-						<div>
-							<h3 class="text-lg font-semibold">Status</h3>
-							<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
-							<div class="mt-3">{statusLabel}</div>
+									<p class="pt-2 text-sm line-clamp-3">{note.text}</p>
+								</a>
+							}
 						</div>
-						<div>
-							<h3 class="text-lg font-semibold">Background info</h3>
-							<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
-							<div class="mt-3">{background}</div>
+						<InfinitePagination more={false} />
+					</div>
+				}
+				@if (tab === 'tasks') {
+					<div data-orientation="horizontal" role="tabpanel" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none mt-4">
+						<TasksByDueDate saleId={null} contactId={contactId} perPage={10} empty="" />
+					</div>
+				}
+				@if (tab === 'details') {
+					<div data-orientation="horizontal" role="tabpanel" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none mt-4">
+						<div class="space-y-6">
+							<div>
+								<h3 class="text-lg font-semibold">Status</h3>
+								<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
+								<div class="mt-3">{statusLabel}</div>
+							</div>
+							<div>
+								<h3 class="text-lg font-semibold">Background info</h3>
+								<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
+								<div class="mt-3">{background}</div>
+							</div>
 						</div>
 					</div>
-				</div>
+				}
 			</div>
 		</main>
 	</span>

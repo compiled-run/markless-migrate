@@ -77,7 +77,9 @@ export function AddTask({ meId, taskTypes, pickContact }: { meId: number; taskTy
 									<span>Description<span aria-hidden="true">{'\u2009*'}</span></span>
 								</label>
 								<textarea id="add-task-text" data-slot="form-control" class={textarea()} data-autofocus="true" name="text" aria-invalid={error ? 'true' : 'false'}></textarea>
-								<p class="text-sm text-destructive" hidden={!error}>{error}</p>
+								@if (error) {
+									<p class="text-sm text-destructive">{error}</p>
+								}
 							</div>
 							@if (pickContact) {
 								<ContactPicker id="add-task-contact" name="contact_id" text="Contact" />
@@ -88,7 +90,9 @@ export function AddTask({ meId, taskTypes, pickContact }: { meId: number; taskTy
 										<span>Due date<span aria-hidden="true">{'\u2009*'}</span></span>
 									</label>
 									<input id="add-task-due" data-slot="form-control" aria-invalid={dueError ? 'true' : 'false'} class={input(DATE)} type="datetime-local" value={due} name="due_date" />
-									<p class="text-sm text-destructive" hidden={!dueError}>Required</p>
+									@if (dueError) {
+										<p class="text-sm text-destructive">Required</p>
+									}
 								</div>
 								<SelectField id="add-task-type" name="type" text="Type" required={true} options={types} initial="none" />
 							</div>

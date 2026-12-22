@@ -40,7 +40,9 @@ export function CompanyInputs({ company, sales, sectors, formId }: { company: Ro
 			<div data-slot="form-item" class="grid gap-2 w-full h-fit" role="group">
 				<label data-slot="form-label" class={formLabel()} data-error={errors.name ? 'true' : 'false'} for={`${formId}-name`}><span>Company name<span aria-hidden="true">{'\u2009*'}</span></span></label>
 				<input id={`${formId}-name`} data-slot="form-control" placeholder="Company name" aria-invalid={errors.name ? 'true' : 'false'} class={input()} name="name" value={company.name ?? ''} />
-				<p class="text-sm text-destructive" hidden={!errors.name}>{errors.name ?? ''}</p>
+				@if (errors.name) {
+					<p class="text-sm text-destructive">{errors.name ?? ''}</p>
+				}
 			</div>
 		</div>
 		<div class="flex gap-6 flex-row">
@@ -50,12 +52,16 @@ export function CompanyInputs({ company, sales, sectors, formId }: { company: Ro
 					<div data-slot="form-item" class="grid gap-2" role="group">
 						<label data-slot="form-label" class={formLabel()} data-error={errors.website ? 'true' : 'false'} for={`${formId}-website`}><span>Website</span></label>
 						<input id={`${formId}-website`} data-slot="form-control" aria-invalid={errors.website ? 'true' : 'false'} class={input()} name="website" value={company.website ?? ''} />
-						<p class="text-sm text-destructive" hidden={!errors.website}>{errors.website ?? ''}</p>
+						@if (errors.website) {
+							<p class="text-sm text-destructive">{errors.website ?? ''}</p>
+						}
 					</div>
 					<div data-slot="form-item" class="grid gap-2" role="group">
 						<label data-slot="form-label" class={formLabel()} data-error={errors.linkedin_url ? 'true' : 'false'} for={`${formId}-linkedin_url`}><span>LinkedIn URL</span></label>
 						<input id={`${formId}-linkedin_url`} data-slot="form-control" aria-invalid={errors.linkedin_url ? 'true' : 'false'} class={input()} name="linkedin_url" value={company.linkedin_url ?? ''} />
-						<p class="text-sm text-destructive" hidden={!errors.linkedin_url}>{errors.linkedin_url ?? ''}</p>
+						@if (errors.linkedin_url) {
+							<p class="text-sm text-destructive">{errors.linkedin_url ?? ''}</p>
+						}
 					</div>
 					<div data-slot="form-item" class="grid gap-2" role="group">
 						<label data-slot="form-label" class={formLabel()} data-error="false" for={`${formId}-phone_number`}><span>Phone number</span></label>

@@ -28,7 +28,9 @@ export function DealInputs({ deal, companyName, contacts, stages, categories }: 
 			<div data-slot="form-item" class="grid gap-2" role="group">
 				<label data-slot="form-label" class={formLabel()} data-error={errors.includes('name') ? 'true' : 'false'} for="deal-name"><span>Name<span aria-hidden="true">{'\u2009*'}</span></span></label>
 				<input id="deal-name" data-slot="form-control" aria-invalid={errors.includes('name') ? 'true' : 'false'} class={input()} name="name" value={deal.name ?? ''} />
-				<p class="text-sm text-destructive" hidden={!errors.includes('name')}>Required</p>
+				@if (errors.includes('name')) {
+					<p class="text-sm text-destructive">Required</p>
+				}
 			</div>
 			<div data-slot="form-item" class="grid gap-2" role="group">
 				<label data-slot="form-label" class={formLabel()} data-error="false" for="deal-description"><span>Description</span></label>
@@ -39,7 +41,9 @@ export function DealInputs({ deal, companyName, contacts, stages, categories }: 
 			<div class="flex flex-col gap-4 flex-1">
 				<h6 class="text-lg font-semibold">Linked to</h6>
 				<CompanyInput id="deal-company" name="company_id" text="Company" initialId={deal.company_id ?? null} initialName={companyName} required={true} />
-				<p class="text-sm text-destructive" hidden={!errors.includes('company_id')}>Required</p>
+				@if (errors.includes('company_id')) {
+					<p class="text-sm text-destructive">Required</p>
+				}
 				<ContactsInput id="deal-contacts" name="contact_ids" text="Contacts" initial={contacts} />
 			</div>
 			<div data-orientation="vertical" role="none" data-slot="separator" class={separator()}></div>

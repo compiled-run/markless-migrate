@@ -36,6 +36,8 @@ export interface MergeLoser {
 }
 
 export function MergeDialogBody({ loser }: { loser: MergeLoser }) @{
+	// What will be merged is hidden until a contact is chosen, not in an `@if`: this dialog is drawn in the browser, and an
+	// `@if` in it around an `attach` made from state fails at run time with `Unknown async symbol` (LOG M29).
 	let winner = state<ContactChoice | null>(null);
 	let picker = state<{ open: boolean; options: ContactChoice[]; query: string }>({ open: false, options: [], query: '' });
 	let summary = state<string[]>([]);
@@ -141,15 +143,17 @@ export function MergeDialogBody({ loser }: { loser: MergeLoser }) @{
 						</div>
 					</form>
 				</div>
-				<div class="space-y-2" hidden={!winner}>
+				<div hidden={!winner} class="space-y-2">
 					<p class="font-medium text-sm">What will be merged:</p>
 					<ul class="text-sm text-muted-foreground space-y-1 ml-4" attach={drawMergeSummary(summary, 0)}></ul>
 				</div>
-				<div data-slot="alert" role="alert" data-variant="destructive" class={ALERT} hidden={!winner}>
-					<TriangleAlertIcon cls="h-4 w-4" />
-					<div data-slot="alert-title" class="font-medium group-has-[>svg]/alert:col-start-2 [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground">Warning: Destructive Operation</div>
-					<div data-slot="alert-description" class="text-sm text-balance text-muted-foreground md:text-pretty [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4">All data will be transferred to the second contact. This action cannot be undone.</div>
-				</div>
+				@if (winner) {
+					<div data-slot="alert" role="alert" data-variant="destructive" class={ALERT}>
+						<TriangleAlertIcon cls="h-4 w-4" />
+						<div data-slot="alert-title" class="font-medium group-has-[>svg]/alert:col-start-2 [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground">Warning: Destructive Operation</div>
+						<div data-slot="alert-description" class="text-sm text-balance text-muted-foreground md:text-pretty [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4">All data will be transferred to the second contact. This action cannot be undone.</div>
+					</div>
+				}
 			</div>
 			<div data-slot="dialog-footer" class={dialog.footer}>
 				<button type="button" tabindex="0" data-slot="button" class={button('ghost')} disabled={merging} onClick={close}>

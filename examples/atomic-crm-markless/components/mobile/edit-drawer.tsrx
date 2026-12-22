@@ -61,13 +61,17 @@ export function TaskEditDrawer({ task, taskTypes }: { task: Row; taskTypes: Labe
 								<div data-slot="form-item" class="grid gap-2 m-0" role="group">
 									<label data-slot="form-label" class={formLabel()} data-error={textError ? 'true' : 'false'} for="task-edit-text"><span>Description<span aria-hidden="true">{'\u2009*'}</span></span></label>
 									<textarea id="task-edit-text" data-slot="form-control" class={textarea()} data-autofocus="true" name="text" aria-invalid={textError ? 'true' : 'false'}>{task.text}</textarea>
-									<p class="text-sm text-destructive" hidden={!textError}>Required</p>
+									@if (textError) {
+										<p class="text-sm text-destructive">Required</p>
+									}
 								</div>
 								<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 									<div data-slot="form-item" class="grid gap-2" role="group">
 										<label data-slot="form-label" class={formLabel()} data-error={dueError ? 'true' : 'false'} for="task-edit-due"><span>Due date<span aria-hidden="true">{'\u2009*'}</span></span></label>
 										<input id="task-edit-due" data-slot="form-control" aria-invalid={dueError ? 'true' : 'false'} class={input(DATE)} type="datetime-local" value={toLocalInput(task.due_date)} name="due_date" />
-										<p class="text-sm text-destructive" hidden={!dueError}>Required</p>
+										@if (dueError) {
+											<p class="text-sm text-destructive">Required</p>
+										}
 									</div>
 									<SelectField id="task-edit-type" name="type" text="Type" required={true} options={taskTypes} initial={task.type ?? 'none'} />
 								</div>
@@ -146,7 +150,9 @@ export function NoteEditDrawer({ noteId, contactId, text, title }: { noteId: num
 							<div class="flex flex-col flex-1 -m-4">
 								<div class="flex-1 flex flex-col">
 									<textarea name="text" data-autofocus="true" placeholder="Add a note" class="flex-1 min-h-0 resize-none bg-background p-4 outline-none text-base">{text}</textarea>
-									<p class="px-4 text-sm text-destructive" hidden={!error}>Required</p>
+									@if (error) {
+										<p class="px-4 text-sm text-destructive">Required</p>
+									}
 								</div>
 							</div>
 						</div>

@@ -32,21 +32,29 @@ export default function SetPassword({ url }: PageProps) @{
 	};
 
 	<AuthLayout>
-		<p hidden={Boolean(token)}>Access and refresh tokens are missing</p>
-		<div class="flex flex-col space-y-2 text-center" hidden={!token}>
-			<h1 class="text-2xl font-semibold tracking-tight">Choose your password</h1>
-		</div>
-		<form class="space-y-8" onSubmit={submit} hidden={!token}>
-			<div data-slot="form-item" class="grid gap-2" role="group">
-				<label data-slot="form-label" class={formLabel()} data-error={error ? 'true' : 'false'} for="set-password"><span>Password<span aria-hidden="true">{'\u2009*'}</span></span></label>
-				<input id="set-password" data-slot="form-control" aria-invalid={error ? 'true' : 'false'} class={input()} autocomplete="new-password" type="password" name="password" />
+		@if (!token) {
+			<p>Access and refresh tokens are missing</p>
+		}
+		@if (token) {
+			<div class="flex flex-col space-y-2 text-center">
+				<h1 class="text-2xl font-semibold tracking-tight">Choose your password</h1>
 			</div>
-			<div data-slot="form-item" class="grid gap-2" role="group">
-				<label data-slot="form-label" class={formLabel()} data-error={error ? 'true' : 'false'} for="set-password-confirm"><span>Confirm password<span aria-hidden="true">{'\u2009*'}</span></span></label>
-				<input id="set-password-confirm" data-slot="form-control" aria-invalid={error ? 'true' : 'false'} class={input()} type="password" name="confirmPassword" />
-				<p class="text-sm text-destructive" hidden={!error}>{error}</p>
-			</div>
-			<button type="submit" tabindex="0" data-slot="button" class={button('default', 'default', 'cursor-pointer')} disabled={loading}>Save</button>
-		</form>
+		}
+		@if (token) {
+			<form class="space-y-8" onSubmit={submit}>
+				<div data-slot="form-item" class="grid gap-2" role="group">
+					<label data-slot="form-label" class={formLabel()} data-error={error ? 'true' : 'false'} for="set-password"><span>Password<span aria-hidden="true">{'\u2009*'}</span></span></label>
+					<input id="set-password" data-slot="form-control" aria-invalid={error ? 'true' : 'false'} class={input()} autocomplete="new-password" type="password" name="password" />
+				</div>
+				<div data-slot="form-item" class="grid gap-2" role="group">
+					<label data-slot="form-label" class={formLabel()} data-error={error ? 'true' : 'false'} for="set-password-confirm"><span>Confirm password<span aria-hidden="true">{'\u2009*'}</span></span></label>
+					<input id="set-password-confirm" data-slot="form-control" aria-invalid={error ? 'true' : 'false'} class={input()} type="password" name="confirmPassword" />
+					@if (error) {
+						<p class="text-sm text-destructive">{error}</p>
+					}
+				</div>
+				<button type="submit" tabindex="0" data-slot="button" class={button('default', 'default', 'cursor-pointer')} disabled={loading}>Save</button>
+			</form>
+		}
 	</AuthLayout>
 }

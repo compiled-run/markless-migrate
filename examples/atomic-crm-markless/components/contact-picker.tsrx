@@ -52,7 +52,9 @@ export function ContactPicker({ id, name, text }: { id: string; name: string; te
 			</button>
 			<input type="hidden" name={name} value={chosen === null ? '' : String(chosen.id)} />
 		</div>
-		<p class="text-sm text-destructive" hidden={!error}>Required</p>
+		@if (error) {
+			<p class="text-sm text-destructive">Required</p>
+		}
 		@if (picker.open) {
 			<div data-base-ui-portal="">
 				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={close}></div>

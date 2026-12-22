@@ -65,12 +65,16 @@ function NoteEditForm({ note, resource }: { note: NoteView; resource: string }) 
 		<div class="space-y-2">
 			<div data-slot="form-item" class="grid gap-2" role="group">
 				<textarea data-slot="form-control" class={textarea(`${NOTE_TEXTAREA} min-h-[20rem]`)} placeholder="Add a note" rows="2" name="text" id={`note-${note.id}-text`} aria-invalid={error ? 'true' : 'false'}>{note.text}</textarea>
-				<p class="text-sm text-destructive" hidden={!error}>Required</p>
+				@if (error) {
+					<p class="text-sm text-destructive">Required</p>
+				}
 			</div>
-			<div class="flex justify-end items-center gap-2" hidden={options}>
-				<button type="button" tabindex="0" data-slot="button" class={button('link', 'sm', 'text-sm text-muted-foreground underline hover:no-underline p-0 h-auto cursor-pointer')} onClick={() => (options = true)}>Show options</button>
-				<span class="text-sm text-muted-foreground">(change details)</span>
-			</div>
+			@if (!options) {
+				<div class="flex justify-end items-center gap-2">
+					<button type="button" tabindex="0" data-slot="button" class={button('link', 'sm', 'text-sm text-muted-foreground underline hover:no-underline p-0 h-auto cursor-pointer')} onClick={() => (options = true)}>Show options</button>
+					<span class="text-sm text-muted-foreground">(change details)</span>
+				</div>
+			}
 			<div class={options ? `${MORE} scale-y-100` : `${MORE} scale-y-0 max-h-0 h-0`} style={options ? 'overflow: visible;' : undefined}>
 				<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 					<div hidden={!note.statuses.length}>
@@ -113,10 +117,12 @@ export function NoteItem({ note, resource, hasCompany, companyId, companyLogo, c
 			</span>
 			<div class="inline-flex h-full items-center text-sm text-muted-foreground">
 				{note.who}{' '}
-				<div class="group relative inline-block mr-2 ml-2" hidden={!note.hasStatus}>
-					<span class="inline-block w-2.5 h-2.5 rounded-full" style={note.statusColor}></span>
-					<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{note.statusLabel}</div>
-				</div>
+				@if (note.hasStatus) {
+					<div class="group relative inline-block mr-2 ml-2">
+						<span class="inline-block w-2.5 h-2.5 rounded-full" style={note.statusColor}></span>
+						<div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">{note.statusLabel}</div>
+					</div>
+				}
 			</div>
 			<span class={hover ? 'visible' : 'invisible'}>
 				<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Edit note" title="Edit note" data-base-ui-tooltip-trigger="" class={button('ghost', 'sm', ICON)} onClick={() => (editing = !editing)}>
@@ -132,16 +138,24 @@ export function NoteItem({ note, resource, hasCompany, companyId, companyLogo, c
 		@if (editing) {
 			<NoteEditForm note={note} resource={resource} />
 		}
-		<div class="pt-2 text-sm max-w-150" hidden={editing}>
-			<div class="overflow-hidden max-h-[70vh]" hidden={!note.first}>
-				<div class={MARKDOWN}>
-					@for (const p of note.paragraphs; key p.key) {
-						<p>{p.text}</p>
-					}
-				</div>
+		@if (!editing) {
+			<div class="pt-2 text-sm max-w-150">
+				@if (note.first) {
+					<div class="overflow-hidden max-h-[70vh]">
+						<div class={MARKDOWN}>
+							@for (const p of note.paragraphs; key p.key) {
+								<p>{p.text}</p>
+							}
+						</div>
+					</div>
+				}
+				@if (!note.first) {
+					<p class={expanded ? '' : 'line-clamp-2'}>{note.compact}</p>
+				}
+				@if (!note.first && note.compact.length >= 180) {
+					<button type="button" class="text-primary text-sm mt-1 underline hover:no-underline cursor-pointer" onClick={() => (expanded = !expanded)}>{expanded ? 'Show less' : 'Read more'}</button>
+				}
 			</div>
-			<p class={expanded ? '' : 'line-clamp-2'} hidden={note.first}>{note.compact}</p>
-			<button type="button" hidden={note.first || note.compact.length < 180} class="text-primary text-sm mt-1 underline hover:no-underline cursor-pointer" onClick={() => (expanded = !expanded)}>{expanded ? 'Show less' : 'Read more'}</button>
-		</div>
+		}
 	</div>
 }

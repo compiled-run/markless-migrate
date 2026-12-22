@@ -36,7 +36,9 @@ export default function ForgotPassword() @{
 			<div data-slot="form-item" class="grid gap-2" role="group">
 				<label data-slot="form-label" class={formLabel()} data-error={error ? 'true' : 'false'} for="forgot-email"><span>Email<span aria-hidden="true">{'\u2009*'}</span></span></label>
 				<input id="forgot-email" data-slot="form-control" aria-invalid={error ? 'true' : 'false'} class={input()} autocomplete="email" name="email" />
-				<p class="text-sm text-destructive" hidden={!error}>Required</p>
+				@if (error) {
+					<p class="text-sm text-destructive">Required</p>
+				}
 			</div>
 			<button type="submit" tabindex="0" data-slot="button" class={button('default', 'default', 'cursor-pointer')} disabled={loading}>Reset Password</button>
 		</form>

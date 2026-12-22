@@ -52,7 +52,7 @@ export function CompanyInput({ id, name, text, initialId, initialName, required 
 		value = d ? d.id : null;
 		label = d ? d.name : '';
 	}}>
-		<label data-slot="form-label" class={formLabel()} data-error="false" for={`${id}-trigger`}><span>{text}<span aria-hidden="true" hidden={!required}>{'\u2009*'}</span></span></label>
+		<label data-slot="form-label" class={formLabel()} data-error="false" for={`${id}-trigger`}><span>{text}@if (required) { <span aria-hidden="true">{'\u2009*'}</span> }</span></label>
 		<div class="relative">
 			<button type="button" tabindex="0" data-slot="form-control" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} data-base-ui-click-trigger="" aria-haspopup="dialog" aria-invalid="false" class={button('outline', 'default', TRIGGER)} onClick={() => {
 				open = !open;
@@ -63,8 +63,12 @@ export function CompanyInput({ id, name, text, initialId, initialName, required 
 				}
 			}}>
 				<div class="min-w-0 flex flex-1 items-center gap-2 overflow-hidden">
-					<span class="text-muted-foreground" hidden={value !== null}>Search</span>
-					<span class="truncate" hidden={value === null}>{label}</span>
+					@if (value === null) {
+						<span class="text-muted-foreground">Search</span>
+					}
+					@if (value !== null) {
+						<span class="truncate">{label}</span>
+					}
 				</div>
 				<ChevronsUpDownIcon cls="ml-2 h-4 w-4 shrink-0 opacity-50" />
 			</button>

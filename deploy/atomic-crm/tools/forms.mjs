@@ -1,0 +1,193 @@
+// SLOW=400 delays every script by that many ms.
+// What a form shows only sometimes: its required lines, the profile's edit state, the phone's tabs, a select's clear
+// button, a new picture. It writes: use a fresh copy of the seed.  node deploy/atomic-crm/tools/forms.mjs [origin]
+import { createRequire } from 'node:module';
+
+const { chromium } = createRequire(new URL('../../../package.json', import.meta.url))('playwright');
+const origin = process.argv[2] ?? 'http://127.0.0.1:47360';
+const browser = await chromium.launch();
+const errors = new Set();
+async function open(options = {}) {
+	const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...options });
+	await context.route(/marmelab\.com|gravatar\.com|favicon\.show/, (r) => r.abort()); if (process.env.SLOW) await context.route('**/build/**', async (r) => (await new Promise((done) => setTimeout(done, Number(process.env.SLOW))), r.continue()));
+	const page = await context.newPage();
+	page.setDefaultTimeout(5000);
+	page.on('pageerror', (e) => errors.add(`${page.url().replace(origin, '')} ${e.message.slice(0, 200)}`));
+	await page.goto(`${origin}/login`);
+	await page.getByLabel('Email').fill('janedoe@atomic.dev');
+	await page.getByLabel('Password').fill('atomic-crm-demo');
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await page.waitForURL((u) => !/login/.test(u.href));
+	return page;
+}
+const page = await open();
+const phone = await open({ viewport: { width: 412, height: 823 }, isMobile: true, hasTouch: true });
+const go = async (p, route) => {
+	await p.goto(origin + route);
+	await p.waitForLoadState('networkidle');
+};
+const api = (query) => page.evaluate(async (q) => (await (await fetch(`/api/rest/${q}`)).json())[0], query);
+const at = (p) => decodeURIComponent(p.url().replace(origin, ''));
+const settle = (p) => p.waitForTimeout(1200);
+let failed = 0;
+async function check(name, wanted, run) {
+	try {
+		const got = await run();
+		const ok = wanted.test(String(got));
+		if (!ok) failed++;
+		console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${got}`);
+	} catch (error) {
+		failed++;
+		console.log(`FAIL ${name}: ${error.message.split('\n').slice(0, 4).join(' ').slice(0, 330)}`);
+	}
+}
+const count = (p, selector) => p.locator(selector).count();
+const field = (p, label) => p.getByRole('textbox', { name: label });
+// a 40 by 40 red picture
+const PICTURE = { name: 'red.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAIAAAADnC86AAAAMUlEQVR4nO3NQQ0AAAgEoNN29i9lCx9uUIDMXokSiUQikUgkEolEIpFIJBKJRCJ5sgAXKgFPdeUs3wAAAABJRU5ErkJggg==', 'base64') };
+const setPicture = async (p, scope) => {
+	await scope.getByRole('button', { name: 'Change' }).first().click();
+	const dialog = p.locator('[data-slot="dialog-content"]').filter({ hasText: /Update image/i }).last();
+	await dialog.locator('input[type="file"]').setInputFiles(PICTURE);
+	await p.waitForTimeout(800);
+	await dialog.getByRole('button', { name: /Update image/i }).click();
+	await p.waitForTimeout(800);
+};
+
+await check('profile: fields only while editing', /^0 inputs, 3 inputs, 0 inputs$/, async () => {
+	await go(page, '/profile');
+	const n = async () => `${await count(page, 'main input[name$="_name"], main input[name="email"], form input[name="email"]:not(main *)')} inputs`;
+	const a = await n();
+	await page.getByRole('button', { name: 'Edit' }).click();
+	await page.waitForTimeout(400);
+	const b = await n();
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await page.waitForTimeout(400);
+	return `${a}, ${b}, ${await n()}`;
+});
+await check('profile: what was typed is dropped by Cancel', /^Jane$/, async () => {
+	await page.getByRole('button', { name: 'Edit' }).click();
+	await field(page, 'First name').fill('Dropped');
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await page.getByRole('button', { name: 'Edit' }).click();
+	return await field(page, 'First name').inputValue();
+});
+await check('profile: saved, shown and still an administrator', /^Janet x@y\.zz true Janet$/, async () => {
+	await field(page, 'First name').fill('Janet');
+	await page.getByRole('button', { name: 'Add' }).click();
+	await page.locator('input[name="secondary_emails.0"]').fill('x@y.zz');
+	await page.getByRole('button', { name: 'Save' }).click();
+	await settle(page);
+	const sale = await api('sales?email=eq.janedoe@atomic.dev');
+	return `${sale.first_name} ${sale.secondary_emails} ${sale.administrator} ${(await page.locator('main, form').first().innerText()).match(/Janet/)}`;
+});
+await check('profile: edit again shows what was saved', /^Janet x@y\.zz$/, async () => {
+	await page.getByRole('button', { name: 'Edit' }).click();
+	const got = `${await field(page, 'First name').inputValue()} ${await page.locator('input[name="secondary_emails.0"]').inputValue()}`;
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	return got;
+});
+await check('profile: a new picture is shown', /^blob:|^data:|^\/api/, async () => (await setPicture(page, page.locator('#profile-avatar')), await page.locator('#profile-avatar button img').first().getAttribute('src')));
+const required = async (p, open, submit) => {
+	await open();
+	const before = await p.getByText('Required', { exact: true }).count();
+	await submit();
+	await p.waitForTimeout(600);
+	return `${before} then ${await p.getByText('Required', { exact: true }).count()}`;
+};
+await check('new contact: required names', /^0 then [2-9]/, () => required(page, () => go(page, '/contacts/create'), () => page.getByRole('button', { name: 'Save', exact: true }).click()));
+await check('new company: required name', /^0 then 1/, () => required(page, () => go(page, '/companies/create'), () => page.getByRole('button', { name: /Create Company/ }).click()));
+await check('new deal: required name', /^0 then [1-9]/, () => required(page, () => go(page, '/deals/create'), () => page.getByRole('button', { name: 'Save', exact: true }).click()));
+await check('new company: a wrong address is refused', /url|valid/i, async () => {
+	await go(page, '/companies/create');
+	await field(page, 'Name').first().fill('Some company');
+	await page.locator('input[name="linkedin_url"]').fill('https://example.com/x');
+	await page.getByRole('button', { name: /Create Company/ }).click();
+	await page.waitForTimeout(600);
+	return (await page.locator('.text-destructive:not([data-slot])').allInnerTexts()).join(' | ');
+});
+await check('new contact: with a company, saved', /^Pia Company chosen true$/, async () => {
+	await go(page, '/contacts/create');
+	await field(page, 'First name').fill('Pia');
+	await field(page, 'Last name').fill('Formcheck');
+	await page.locator('[id$="company_id-trigger"], [id*="company"][role="combobox"]').first().click();
+	await page.waitForTimeout(700);
+	await page.getByRole('option').nth(1).click();
+	await page.waitForTimeout(300);
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await settle(page);
+	const contact = await api('contacts?last_name=eq.Formcheck');
+	return `${contact.first_name} Company chosen ${contact.company_id !== null}`;
+});
+await check('a select is cleared', /^1 clear, value ".+" then 0 clear, value ""$/, async () => {
+	await go(page, '/companies/52');
+	const at = page.locator('[data-select-field]').filter({ has: page.getByRole('button', { name: 'Clear value' }) }).first();
+	const id = await at.getAttribute('data-select-field');
+	const box = page.locator(`[data-select-field="${id}"]`);
+	const look = async () => `${await box.getByRole('button', { name: 'Clear value' }).count()} clear, value "${await box.locator('input').inputValue()}"`;
+	const before = await look();
+	await box.getByRole('button', { name: 'Clear value' }).click();
+	await page.waitForTimeout(300);
+	return `${before} then ${await look()}`;
+});
+await check('a task without a text or contact is refused', /^0 then 2$/, () => required(page, async () => (await go(page, '/'), await page.getByRole('button', { name: /create task|add task/i }).first().click(), await page.waitForTimeout(600)), () => page.locator('#add-task-due').press('Enter')));
+await check('merge: the summary comes with the choice', /^0 then 1$/, async () => {
+	await go(page, '/contacts/17');
+	await page.getByRole('button', { name: /Merge with/ }).click();
+	const alert = page.getByText('Warning: Destructive Operation');
+	await page.waitForTimeout(900);
+	const before = await alert.count();
+	await page.locator('#merge-target').click();
+	await page.waitForTimeout(900);
+	const own = await page.locator('[data-slot="command-list"] [role="option"]').count();
+	if (!before) await page.locator('[data-slot="command-list"] [role="option"]').nth(Math.min(1, own - 1)).click();
+	await page.waitForTimeout(900);
+	return `${before} then ${await alert.count()}`;
+});
+await check('deals: company filter names its choice', /^Company → (?!Company$).+/, async () => {
+	await go(page, '/deals');
+	await page.getByRole('button', { name: 'Add filter' }).click();
+	await page.locator('[role^="menuitem"]').filter({ hasText: 'Company' }).click();
+	await page.waitForTimeout(500);
+	const chip = page.locator('button[aria-haspopup]').filter({ hasText: /^\s*Company\s*$/ }).first();
+	const id = await chip.getAttribute('id');
+	const before = (await chip.innerText()).trim();
+	await chip.click();
+	await page.waitForTimeout(900);
+	await page.getByRole('option').nth(1).click();
+	await settle(page);
+	return `${before} → ${(await page.locator(`[id="${id}"]`).innerText()).trim()}`;
+});
+await check('phone: one tab at a time', /^1 tabpanel, 1 tabpanel, 1 tabpanel, 3 different$/, async () => {
+	await go(phone, '/contacts/17/show');
+	const seen = new Set();
+	const n = [];
+	for (const name of [/Details/, /task/, /Notes/]) {
+		await phone.getByRole('tab', { name }).click();
+		await phone.waitForTimeout(400);
+		n.push(`${await count(phone, '[role="tabpanel"]')} tabpanel`);
+		seen.add((await phone.locator('[role="tabpanel"]').innerText()).slice(0, 80));
+	}
+	return `${n.join(', ')}, ${seen.size} different`;
+});
+await check('phone: the edit drawer takes a picture', /^1 (blob:|data:)/, async () => {
+	await phone.getByRole('button', { name: /Edit/ }).first().click();
+	await phone.waitForTimeout(900);
+	await setPicture(phone, phone.locator('body'));
+	const img = phone.locator('button[aria-label="Change"] img').last();
+	return `${await img.count()} ${await img.getAttribute('src')}`;
+});
+const guest = await (await browser.newContext()).newPage();
+guest.setDefaultTimeout(5000);
+await check('set password: without a link', /missing/, async () => (await guest.goto(`${origin}/set-password`), `${await guest.locator('form').count()} form ${await guest.getByText(/tokens are missing/).innerText()}`));
+await check('set password: two different ones', /do not match/, async () => {
+	await guest.goto(`${origin}/set-password?token=x`);
+	await guest.locator('#set-password').fill('a');
+	await guest.locator('#set-password-confirm').fill('b');
+	await guest.getByRole('button', { name: 'Save' }).click();
+	return await guest.locator('p.text-destructive').innerText();
+});
+await check('forgot password: required', /^0 then 1$/, () => required(guest, () => guest.goto(`${origin}/forgot-password`), () => guest.locator('form button[type="submit"]').click()));
+
+console.log(`${failed} failed; page errors: ${[...errors].join(' | ') || 'none'}`);
+await browser.close();

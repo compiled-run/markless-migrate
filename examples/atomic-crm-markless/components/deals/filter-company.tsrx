@@ -36,8 +36,12 @@ export function FilterCompany({ selectedName }: { selectedName: string }) @{
 				}
 			}}>
 				<div class="min-w-0 flex flex-1 items-center gap-2 overflow-hidden text-left">
-					<span class="text-muted-foreground" hidden={Boolean(selectedName)}>Company</span>
-					<span class="truncate" hidden={!selectedName}>{selectedName}</span>
+					@if (!selectedName) {
+						<span class="text-muted-foreground">Company</span>
+					}
+					@if (selectedName) {
+						<span class="truncate">{selectedName}</span>
+					}
 				</div>
 				<ChevronsUpDownIcon cls="ml-2 h-4 w-4 shrink-0 opacity-50" />
 			</button>

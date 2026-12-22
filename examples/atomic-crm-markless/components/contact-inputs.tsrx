@@ -77,12 +77,16 @@ export function ContactInputs({ contact, sales, companyName, meId, formId }: { c
 					<div data-slot="form-item" class="grid gap-2" role="group">
 						<label data-slot="form-label" class={formLabel()} data-error={errors.includes('first_name') ? 'true' : 'false'} for={`${formId}-first_name`}><span>First name<span aria-hidden="true">{'\u2009*'}</span></span></label>
 						<input id={`${formId}-first_name`} data-slot="form-control" aria-invalid={errors.includes('first_name') ? 'true' : 'false'} class={input()} value={contact.first_name ?? ''} name="first_name" />
-						<p class="text-sm text-destructive" hidden={!errors.includes('first_name')}>Required</p>
+						@if (errors.includes('first_name')) {
+							<p class="text-sm text-destructive">Required</p>
+						}
 					</div>
 					<div data-slot="form-item" class="grid gap-2" role="group">
 						<label data-slot="form-label" class={formLabel()} data-error={errors.includes('last_name') ? 'true' : 'false'} for={`${formId}-last_name`}><span>Last name<span aria-hidden="true">{'\u2009*'}</span></span></label>
 						<input id={`${formId}-last_name`} data-slot="form-control" aria-invalid={errors.includes('last_name') ? 'true' : 'false'} class={input()} value={contact.last_name ?? ''} name="last_name" />
-						<p class="text-sm text-destructive" hidden={!errors.includes('last_name')}>Required</p>
+						@if (errors.includes('last_name')) {
+							<p class="text-sm text-destructive">Required</p>
+						}
 					</div>
 				</div>
 				<div class="flex flex-col gap-4">

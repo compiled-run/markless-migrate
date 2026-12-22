@@ -144,7 +144,9 @@ export default function Settings({ url }: PageProps) @{
 								<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
 								<h3 class={H3}>Stages</h3>
 								<ListEditor name="dealStages" items={page.view.config.dealStages} reorder={true} color={false} />
-								<p class="text-sm text-destructive" hidden={!error}>{error}</p>
+								@if (error) {
+									<p class="text-sm text-destructive">{error}</p>
+								}
 								<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
 								<h3 class={H3}>Pipeline Statuses</h3>
 								<p class="text-sm text-muted-foreground">Select which deal stages should count as pipeline deals.</p>
@@ -175,7 +177,9 @@ export default function Settings({ url }: PageProps) @{
 						<div data-slot="card" data-size="default" class={card()} id="tags">
 							<div data-slot="card-content" class={cardContent('space-y-4')}>
 								<h2 class={H2}>Tags</h2>
-								<p class="text-sm text-muted-foreground" hidden={page.view.tags.length > 0}>No tags yet</p>
+								@if (!page.view.tags.length) {
+									<p class="text-sm text-muted-foreground">No tags yet</p>
+								}
 								@for (const tag of page.view.tags; key tag.id) {
 									<div class="flex items-center gap-2">
 										<span class="text-black px-2 py-1 text-sm rounded-md" style={tag.style}>{tag.name}</span>
