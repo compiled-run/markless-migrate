@@ -1,0 +1,312 @@
+Only in versions/original-intent-cached/app/components/ui: icons
+diff -ru original/app/components/user-dropdown.tsx versions/original-intent-cached/app/components/user-dropdown.tsx
+--- original/app/components/user-dropdown.tsx
++++ versions/original-intent-cached/app/components/user-dropdown.tsx
+@@ -20,7 +20,7 @@
+ 		<DropdownMenu>
+ 			<DropdownMenuTrigger asChild>
+ 				<Button asChild variant="secondary">
+-					<Link
++					<Link prefetch="intent"
+ 						to={`/users/${user.username}`}
+ 						// this is for progressive enhancement
+ 						onClick={(e) => e.preventDefault()}
+diff -ru original/app/root.tsx versions/original-intent-cached/app/root.tsx
+--- original/app/root.tsx
++++ versions/original-intent-cached/app/root.tsx
+@@ -211,7 +211,7 @@
+ 								<UserDropdown />
+ 							) : (
+ 								<Button asChild variant="default" size="lg">
+-									<Link to="/login">Log In</Link>
++									<Link prefetch="intent" to="/login">Log In</Link>
+ 								</Button>
+ 							)}
+ 						</div>
+@@ -236,7 +236,7 @@
+ 
+ function Logo() {
+ 	return (
+-		<Link to="/" className="group grid leading-snug">
++		<Link prefetch="intent" to="/" className="group grid leading-snug">
+ 			<span className="font-light transition group-hover:-translate-x-1">
+ 				epic
+ 			</span>
+diff -ru original/app/routes/$.tsx versions/original-intent-cached/app/routes/$.tsx
+--- original/app/routes/$.tsx
++++ versions/original-intent-cached/app/routes/$.tsx
+@@ -36,7 +36,7 @@
+ 								{location.pathname}
+ 							</pre>
+ 						</div>
+-						<Link to="/" className="text-body-md underline">
++						<Link prefetch="intent" to="/" className="text-body-md underline">
+ 							<Icon name="arrow-left">Back to home</Icon>
+ 						</Link>
+ 					</div>
+diff -ru original/app/routes/_auth/forgot-password.tsx versions/original-intent-cached/app/routes/_auth/forgot-password.tsx
+--- original/app/routes/_auth/forgot-password.tsx
++++ versions/original-intent-cached/app/routes/_auth/forgot-password.tsx
+@@ -172,7 +172,7 @@
+ 							</StatusButton>
+ 						</div>
+ 					</forgotPassword.Form>
+-					<Link
++					<Link prefetch="intent"
+ 						to="/login"
+ 						className="text-body-sm mt-11 text-center font-bold"
+ 					>
+diff -ru original/app/routes/_auth/login.tsx versions/original-intent-cached/app/routes/_auth/login.tsx
+--- original/app/routes/_auth/login.tsx
++++ versions/original-intent-cached/app/routes/_auth/login.tsx
+@@ -147,7 +147,7 @@
+ 									errors={fields.remember.errors}
+ 								/>
+ 								<div>
+-									<Link
++									<Link prefetch="intent"
+ 										to="/forgot-password"
+ 										className="text-body-xs font-semibold"
+ 									>
+@@ -193,7 +193,7 @@
+ 						</ul>
+ 						<div className="flex items-center justify-center gap-2 pt-6">
+ 							<span className="text-muted-foreground">New here?</span>
+-							<Link
++							<Link prefetch="intent"
+ 								to={
+ 									redirectTo
+ 										? `/signup?redirectTo=${encodeURIComponent(redirectTo)}`
+diff -ru original/app/routes/admin/cache/index.tsx versions/original-intent-cached/app/routes/admin/cache/index.tsx
+--- original/app/routes/admin/cache/index.tsx
++++ versions/original-intent-cached/app/routes/admin/cache/index.tsx
+@@ -224,7 +224,7 @@
+ 						: 'Deleting...'}
+ 				</Button>
+ 			</fetcher.Form>
+-			<Link reloadDocument to={valuePage}>
++			<Link prefetch="intent" reloadDocument to={valuePage}>
+ 				{cacheKey}
+ 			</Link>
+ 		</div>
+diff -ru original/app/routes/settings/profile/_layout.tsx versions/original-intent-cached/app/routes/settings/profile/_layout.tsx
+--- original/app/routes/settings/profile/_layout.tsx
++++ versions/original-intent-cached/app/routes/settings/profile/_layout.tsx
+@@ -40,7 +40,7 @@
+ 			const result = BreadcrumbHandleMatch.safeParse(m)
+ 			if (!result.success || !result.data.handle.breadcrumb) return null
+ 			return (
+-				<Link key={m.id} to={m.pathname} className="flex items-center">
++				<Link prefetch="intent" key={m.id} to={m.pathname} className="flex items-center">
+ 					{result.data.handle.breadcrumb}
+ 				</Link>
+ 			)
+@@ -52,7 +52,7 @@
+ 			<div className="container">
+ 				<ul className="flex gap-3">
+ 					<li>
+-						<Link
++						<Link prefetch="intent"
+ 							className="text-muted-foreground"
+ 							to={`/users/${user.username}`}
+ 						>
+diff -ru original/app/routes/settings/profile/index.tsx versions/original-intent-cached/app/routes/settings/profile/index.tsx
+--- original/app/routes/settings/profile/index.tsx
++++ versions/original-intent-cached/app/routes/settings/profile/index.tsx
+@@ -115,7 +115,7 @@
+ 						variant="outline"
+ 						className="absolute top-3 -right-3 flex size-10 items-center justify-center rounded-full p-0"
+ 					>
+-						<Link
++						<Link prefetch="intent"
+ 							preventScrollReset
+ 							to="photo"
+ 							title="Change profile photo"
+@@ -131,14 +131,14 @@
+ 			<div className="border-foreground col-span-6 my-6 h-1 border-b-[1.5px]" />
+ 			<div className="col-span-full flex flex-col gap-6">
+ 				<div>
+-					<Link to="change-email">
++					<Link prefetch="intent" to="change-email">
+ 						<Icon name="envelope-closed">
+ 							Change email from {loaderData.user.email}
+ 						</Icon>
+ 					</Link>
+ 				</div>
+ 				<div>
+-					<Link to="two-factor">
++					<Link prefetch="intent" to="two-factor">
+ 						{loaderData.isTwoFactorEnabled ? (
+ 							<Icon name="lock-closed">2FA is enabled</Icon>
+ 						) : (
+@@ -147,24 +147,24 @@
+ 					</Link>
+ 				</div>
+ 				<div>
+-					<Link to={loaderData.hasPassword ? 'password' : 'password/create'}>
++					<Link prefetch="intent" to={loaderData.hasPassword ? 'password' : 'password/create'}>
+ 						<Icon name="dots-horizontal">
+ 							{loaderData.hasPassword ? 'Change Password' : 'Create a Password'}
+ 						</Icon>
+ 					</Link>
+ 				</div>
+ 				<div>
+-					<Link to="connections">
++					<Link prefetch="intent" to="connections">
+ 						<Icon name="link-2">Manage connections</Icon>
+ 					</Link>
+ 				</div>
+ 				<div>
+-					<Link to="passkeys">
++					<Link prefetch="intent" to="passkeys">
+ 						<Icon name="passkey">Manage passkeys</Icon>
+ 					</Link>
+ 				</div>
+ 				<div>
+-					<Link
++					<Link prefetch="intent"
+ 						reloadDocument
+ 						download="my-epic-notes-data.json"
+ 						to="/resources/download-user-data"
+diff -ru original/app/routes/settings/profile/password.tsx versions/original-intent-cached/app/routes/settings/profile/password.tsx
+--- original/app/routes/settings/profile/password.tsx
++++ versions/original-intent-cached/app/routes/settings/profile/password.tsx
+@@ -168,7 +168,7 @@
+ 			<ErrorList id={form.errorId} errors={form.errors} />
+ 			<div className="grid w-full grid-cols-2 gap-6">
+ 				<Button variant="secondary" asChild>
+-					<Link to="..">Cancel</Link>
++					<Link prefetch="intent" to="..">Cancel</Link>
+ 				</Button>
+ 				<StatusButton
+ 					type="submit"
+diff -ru original/app/routes/settings/profile/password_.create.tsx versions/original-intent-cached/app/routes/settings/profile/password_.create.tsx
+--- original/app/routes/settings/profile/password_.create.tsx
++++ versions/original-intent-cached/app/routes/settings/profile/password_.create.tsx
+@@ -123,7 +123,7 @@
+ 			<ErrorList id={form.errorId} errors={form.errors} />
+ 			<div className="grid w-full grid-cols-2 gap-6">
+ 				<Button variant="secondary" asChild>
+-					<Link to="..">Cancel</Link>
++					<Link prefetch="intent" to="..">Cancel</Link>
+ 				</Button>
+ 				<StatusButton
+ 					type="submit"
+diff -ru original/app/routes/settings/profile/two-factor/index.tsx versions/original-intent-cached/app/routes/settings/profile/two-factor/index.tsx
+--- original/app/routes/settings/profile/two-factor/index.tsx
++++ versions/original-intent-cached/app/routes/settings/profile/two-factor/index.tsx
+@@ -52,7 +52,7 @@
+ 							You have enabled two-factor authentication.
+ 						</Icon>
+ 					</p>
+-					<Link to="disable">
++					<Link prefetch="intent" to="disable">
+ 						<Icon name="lock-open-1">Disable 2FA</Icon>
+ 					</Link>
+ 				</>
+diff -ru original/app/routes/users/$username/index.tsx versions/original-intent-cached/app/routes/users/$username/index.tsx
+--- original/app/routes/users/$username/index.tsx
++++ versions/original-intent-cached/app/routes/users/$username/index.tsx
+@@ -82,19 +82,19 @@
+ 						{isLoggedInUser ? (
+ 							<>
+ 								<Button asChild>
+-									<Link to="notes" prefetch="intent">
++									<Link prefetch="intent" to="notes">
+ 										My notes
+ 									</Link>
+ 								</Button>
+ 								<Button asChild>
+-									<Link to="/settings/profile" prefetch="intent">
++									<Link prefetch="intent" to="/settings/profile">
+ 										Edit profile
+ 									</Link>
+ 								</Button>
+ 							</>
+ 						) : (
+ 							<Button asChild>
+-								<Link to="notes" prefetch="intent">
++								<Link prefetch="intent" to="notes">
+ 									{userDisplayName}'s notes
+ 								</Link>
+ 							</Button>
+diff -ru original/app/routes/users/$username/notes/$noteId.tsx versions/original-intent-cached/app/routes/users/$username/notes/$noteId.tsx
+--- original/app/routes/users/$username/notes/$noteId.tsx
++++ versions/original-intent-cached/app/routes/users/$username/notes/$noteId.tsx
+@@ -156,7 +156,7 @@
+ 							asChild
+ 							className="min-[525px]:max-md:aspect-square min-[525px]:max-md:px-0"
+ 						>
+-							<Link to="edit">
++							<Link prefetch="intent" to="edit">
+ 								<Icon name="pencil-1" className="scale-125 max-md:scale-150">
+ 									<span className="max-md:hidden">Edit</span>
+ 								</Icon>
+diff -ru original/app/routes/users/$username/notes/_layout.tsx versions/original-intent-cached/app/routes/users/$username/notes/_layout.tsx
+--- original/app/routes/users/$username/notes/_layout.tsx
++++ versions/original-intent-cached/app/routes/users/$username/notes/_layout.tsx
+@@ -36,7 +36,7 @@
+ 			<div className="bg-muted grid w-full grid-cols-4 pl-2 md:container md:rounded-3xl md:pr-0">
+ 				<div className="relative col-span-1">
+ 					<div className="absolute inset-0 flex flex-col">
+-						<Link
++						<Link prefetch="intent"
+ 							to={`/users/${loaderData.owner.username}`}
+ 							className="bg-muted flex flex-col items-center justify-center gap-2 pt-12 pr-4 pb-4 pl-8 xl:flex-row xl:justify-start xl:gap-4"
+ 						>
+@@ -54,7 +54,7 @@
+ 						<ul className="overflow-x-hidden overflow-y-auto pb-12">
+ 							{isOwner ? (
+ 								<li className="p-1 pr-0">
+-									<NavLink
++									<NavLink prefetch="intent"
+ 										to="new"
+ 										className={({ isActive }) =>
+ 											cn(navLinkDefaultClassName, isActive && 'bg-accent')
+@@ -66,10 +66,9 @@
+ 							) : null}
+ 							{loaderData.owner.notes.map((note) => (
+ 								<li key={note.id} className="p-1 pr-0">
+-									<NavLink
++									<NavLink prefetch="intent"
+ 										to={note.id}
+ 										preventScrollReset
+-										prefetch="intent"
+ 										className={({ isActive }) =>
+ 											cn(navLinkDefaultClassName, isActive && 'bg-accent')
+ 										}
+diff -ru original/app/routes/users/index.tsx versions/original-intent-cached/app/routes/users/index.tsx
+--- original/app/routes/users/index.tsx
++++ versions/original-intent-cached/app/routes/users/index.tsx
+@@ -42,7 +42,7 @@
+ 						>
+ 							{loaderData.users.map((user) => (
+ 								<li key={user.id}>
+-									<Link
++									<Link prefetch="intent"
+ 										to={user.username}
+ 										className="bg-muted flex h-36 w-44 flex-col items-center justify-center rounded-lg px-5 py-3"
+ 										aria-label={`${user.name || user.username} profile`}
+diff -ru original/server/index.ts versions/original-intent-cached/server/index.ts
+--- original/server/index.ts
++++ versions/original-intent-cached/server/index.ts
+@@ -51,6 +51,19 @@
+ 
+ app.use(compression())
+ 
++// Added by the benchmark: see bench/epic-navigation/README.md.
++app.use((req, res, next) => {
++	const purpose = req.get('sec-purpose') ?? req.get('purpose') ?? ''
++	if (req.method === 'GET' && purpose.includes('prefetch')) {
++		const writeHead = res.writeHead
++		res.writeHead = function (...args) {
++			if (!res.getHeader('cache-control')) res.setHeader('cache-control', 'private, max-age=10')
++			return writeHead.apply(res, args)
++		}
++	}
++	next()
++})
++
+ // http://expressjs.com/en/advanced/best-practice-security.html#at-a-minimum-disable-x-powered-by-header
+ app.disable('x-powered-by')
+ 
