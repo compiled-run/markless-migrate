@@ -97,7 +97,7 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 							</div>
 							<div class={page.view.archived ? 'flex gap-2 ' : 'flex gap-2 pr-12'}>
 								@if (!page.view.archived) {
-									<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', ACTION)} onClick={archive}>
+									<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', ACTION)} data-load-focus="" onClick={archive}>
 										<ArchiveIcon cls="w-4 h-4" />
 										Archive
 									</button>
@@ -185,7 +185,7 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 											<textarea data-slot="form-control" class={textarea(NOTE_TEXTAREA)} placeholder="Add a note" rows="2" name="text" id="note-text" aria-invalid="false"></textarea>
 										</div>
 										<div class="flex justify-end items-center gap-2">
-											<button type="button" tabindex="0" data-slot="button" class={button('link', 'sm', 'text-sm text-muted-foreground cursor-pointer px-0')} onClick={() => (options = !options)}>Show options</button>
+											<button type="button" tabindex="0" data-slot="button" class={button('link', 'sm', 'text-sm text-muted-foreground underline hover:no-underline p-0 h-auto cursor-pointer')} onClick={() => (options = !options)}>Show options</button>
 											<span class="text-sm text-muted-foreground">(change details)</span>
 										</div>
 										<div class={options ? 'space-y-3 mt-3 overflow-hidden origin-top transition-transform ease-in-out duration-300 scale-y-100 max-h-[1000px]' : 'space-y-3 mt-3 overflow-hidden origin-top transition-transform ease-in-out duration-300 scale-y-0 max-h-0 h-0'} style={options ? 'overflow: visible;' : undefined}>
@@ -198,7 +198,7 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 										</div>
 									</div>
 									<div class="flex justify-end">
-										<button type="submit" tabindex="0" data-slot="button" disabled={saving} class={button('default', 'default', 'flex items-center gap-2 cursor-pointer')}>
+										<button type="submit" tabindex="0" data-slot="button" disabled={saving} class={button('default', 'default', 'cursor-pointer')}>
 											<SaveIcon cls="h-4 w-4" />
 											Add this note
 										</button>

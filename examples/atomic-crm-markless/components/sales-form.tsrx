@@ -11,6 +11,8 @@ const HIDDEN = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; bo
 const EMAIL = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
 
 export function SalesForm({ title, sale, self }: { title: string; sale: Row; self: boolean }) @{
+	// SalesEdit.tsx puts its title and buttons into the form; SalesCreate.tsx has a card title and the kit's toolbar.
+	const edit = Boolean(sale.id);
 	let admin = state(Boolean(sale.administrator));
 	let disabled = state(Boolean(sale.disabled));
 	let errors = state<string[]>([]);
@@ -27,11 +29,16 @@ export function SalesForm({ title, sale, self }: { title: string; sale: Row; sel
 
 	<div class="max-w-lg w-full mx-auto mt-8">
 		<div data-slot="card" data-size="default" class={card()}>
-			<div data-slot="card-header" class={cardHeader()}>
-				<div data-slot="card-title" class={cardTitle()}>{title}</div>
-			</div>
+			@if (!edit) {
+				<div data-slot="card-header" class={cardHeader()}>
+					<div data-slot="card-title" class={cardTitle()}>{title}</div>
+				</div>
+			}
 			<div data-slot="card-content" class={cardContent()}>
 				<form class="flex flex-col gap-4 w-full max-w-lg" onSubmit={submit}>
+					@if (edit) {
+						<h2 class="text-lg font-semibold mb-4">{title}</h2>
+					}
 					<div class="space-y-4 w-full">
 						<div data-slot="form-item" class="grid gap-2" role="group">
 							<label data-slot="form-label" class={formLabel()} data-error={errors.includes('first_name') ? 'true' : 'false'} for="sale-first_name"><span>First name<span aria-hidden="true">{'\u2009*'}</span></span></label>
@@ -64,8 +71,8 @@ export function SalesForm({ title, sale, self }: { title: string; sale: Row; sel
 							</div>
 						</div>
 					</div>
-					<div class="sticky pt-4 pb-4 md:block md:pt-2 md:pb-0 bottom-0 bg-linear-to-b from-transparent to-background to-10%" role="toolbar">
-						<div class="flex flex-row gap-2 justify-end">
+					<div class={edit ? 'contents' : 'sticky pt-4 pb-4 md:block md:pt-2 md:pb-0 bottom-0 bg-linear-to-b from-transparent to-background to-10%'} role={edit ? undefined : 'toolbar'}>
+						<div class={edit ? 'flex justify-end gap-4' : 'flex flex-row gap-2 justify-end'}>
 							<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'default', 'cursor-pointer')} onClick={() => history.back()}>
 								<CircleXIcon />
 								Cancel

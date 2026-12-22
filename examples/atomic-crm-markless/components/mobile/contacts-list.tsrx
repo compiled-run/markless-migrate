@@ -63,7 +63,7 @@ export function MobileContactsList({ rows, hasNext, perPage, activeCount, active
 			<div class="md:divide-y">
 				@for (const row of rows; key row.id) {
 					<a class="flex flex-row gap-4 items-center py-2 hover:bg-muted transition-colors" href={`/contacts/${row.id}/show`}>
-						<Avatar src={row.avatar} first={row.first} second={row.last} cls="" fallbackCls="text-sm" />
+						<Avatar src={row.avatar} first={row.first} second={row.last} cls="w-10 h-10" fallbackCls="text-sm" />
 						<div class="flex flex-col grow justify-between">
 							<div class="flex-1 min-w-0">
 								<div class="flex justify-between">

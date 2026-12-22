@@ -8,7 +8,7 @@ import { notifyInvalid } from '../lib/notify.ts';
 import type { Labeled } from '../lib/config.ts';
 import { update } from '../lib/data.ts';
 import { field, fromLocalInput, toLocalInput } from '../lib/forms.ts';
-import { DATE, MARKDOWN, NOTE_TEXTAREA } from '../lib/notes-ui.ts';
+import { DATE, MARKDOWN, NOTE_TEXTAREA, noteCut } from '../lib/notes-ui.ts';
 import { refresh } from '../lib/refresh.ts';
 import { button, input, textarea } from '../lib/ui.ts';
 
@@ -104,8 +104,10 @@ export function NoteItem({ note, resource, hasCompany, companyId, companyLogo, c
 	let hover = state(false);
 	let editing = state(false);
 	let expanded = state(false);
+	/** Whether two lines cut the text off; it stays so while expanded, for "Show less". */
+	let cut = state(false);
 
-	<div class="mb-4" data-note={String(note.id)} onMouseEnter={() => (hover = true)} onMouseLeave={() => (hover = false)} onFocusIn={() => (hover = true)} onNoteclose={() => {
+	<div class="mb-4" data-note={String(note.id)} onMouseEnter={() => (hover = true)} onMouseLeave={() => (hover = false)} onFocusIn={() => (hover = true)} onNotecut={(event: Event) => (cut = (event as CustomEvent<boolean>).detail)} attach={noteCut} onNoteclose={() => {
 		editing = false;
 		hover = false;
 	}}>
@@ -140,8 +142,8 @@ export function NoteItem({ note, resource, hasCompany, companyId, companyLogo, c
 		}
 		@if (!editing) {
 			<div class="pt-2 text-sm max-w-150">
-				@if (note.first) {
-					<div class="overflow-hidden max-h-[70vh]">
+				@if (note.first || expanded) {
+					<div class={expanded ? 'overflow-hidden' : 'overflow-hidden max-h-[70vh]'} data-note-text={expanded ? 'expanded' : ''}>
 						<div class={MARKDOWN}>
 							@for (const p of note.paragraphs; key p.key) {
 								<p>{p.text}</p>
@@ -149,10 +151,10 @@ export function NoteItem({ note, resource, hasCompany, companyId, companyLogo, c
 						</div>
 					</div>
 				}
-				@if (!note.first) {
-					<p class={expanded ? '' : 'line-clamp-2'}>{note.compact}</p>
+				@if (!note.first && !expanded) {
+					<p class="line-clamp-2" data-note-text="">{note.compact}</p>
 				}
-				@if (!note.first && note.compact.length >= 180) {
+				@if (cut) {
 					<button type="button" class="text-primary text-sm mt-1 underline hover:no-underline cursor-pointer" onClick={() => (expanded = !expanded)}>{expanded ? 'Show less' : 'Read more'}</button>
 				}
 			</div>

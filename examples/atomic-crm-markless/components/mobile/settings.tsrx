@@ -6,20 +6,24 @@ import { navigate } from '@markless/router';
 import { ImageEditor } from '../image-editor.tsrx';
 import { ChevronRightIcon, CopyIcon, KeyRoundIcon, LogOutIcon, MoonIcon, SmartphoneIcon, SunIcon } from '../icons.tsrx';
 import { SelectField } from '../select-field.tsrx';
+import { EditRow } from './edit-row.tsrx';
 import { MobileHeader } from './header.tsrx';
 import { logout, updatePassword } from '../../lib/data.ts';
 import { saveMyPicture } from '../../lib/my-picture.ts';
+import { saveMyField } from '../../lib/my-profile.ts';
 import { notify } from '../../lib/notify.ts';
 import { setTheme, storedTheme } from '../../lib/theme.ts';
 import { button } from '../../lib/ui.ts';
 
-const GROUP_LABEL = 'text-xs font-medium text-muted-foreground uppercase tracking-wide px-1';
+const GROUP_LABEL = 'text-xs font-medium text-muted-foreground uppercase tracking-wide px-1 mb-1.5';
 const GROUP = 'group/item-group flex w-full flex-col gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2 gap-0! rounded-lg border overflow-hidden *:data-[slot=item-separator]:my-0';
 const ITEM = 'group/item flex w-full flex-wrap items-center rounded-md border text-sm transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [a]:transition-colors [a]:hover:bg-muted border-transparent gap-2.5 px-3 py-2.5';
 const ITEM_STACKED = 'group/item flex w-full flex-wrap rounded-md border text-sm transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [a]:transition-colors [a]:hover:bg-muted border-transparent px-3 py-2.5 flex-col items-stretch gap-2';
 const ITEM_COPY = 'group/item flex w-full items-center rounded-md border text-sm transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [a]:transition-colors [a]:hover:bg-muted border-transparent gap-2.5 px-3 py-2.5 cursor-pointer flex-nowrap';
 const CONTENT = 'flex flex-1 flex-col gap-1 group-data-[size=xs]/item:gap-0 [&+[data-slot=item-content]]:flex-none';
 const TITLE = 'line-clamp-1 flex w-fit items-center gap-2 text-sm leading-snug underline-offset-4 font-normal text-muted-foreground';
+const PLAIN_TITLE = 'line-clamp-1 flex w-fit items-center gap-2 text-sm leading-snug underline-offset-4 font-normal';
+const COPY_TITLE = 'line-clamp-1 flex w-fit items-center gap-2 text-sm leading-snug underline-offset-4 font-normal truncate';
 const SEP = 'shrink-0 bg-border data-horizontal:h-px data-horizontal:w-full data-vertical:w-px data-vertical:self-stretch my-2';
 const TOGGLE_GROUP = 'group/toggle-group flex flex-row items-center gap-[--spacing(var(--gap))] rounded-md data-[spacing=0]:data-[variant=outline]:shadow-xs data-vertical:flex-col data-vertical:items-stretch w-full';
 const TOGGLE = "group-data-[spacing=0]/toggle-group:rounded-none group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:shadow-none focus:z-10 focus-visible:z-10 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-md group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-md group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-md group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-md data-[state=on]:bg-muted group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group/toggle inline-flex items-center justify-center rounded-md text-sm font-medium whitespace-nowrap transition-[color,box-shadow] outline-none hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 border border-input bg-transparent shadow-xs hover:bg-muted h-10 min-w-10 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 flex-1 gap-2";
@@ -30,7 +34,7 @@ const LANGUAGES = [
 	{ value: 'fr', label: 'Français' },
 ];
 
-export function MobileSettings({ avatar, firstName, lastName, email }: { avatar: string | null; firstName: string; lastName: string; email: string }) @{
+export function MobileSettings({ avatar, firstName, lastName, email, secondary, add }: { avatar: string | null; firstName: string; lastName: string; email: string; secondary: { name: string; label: string; value: string }[]; add: string }) @{
 	let theme = state(storedTheme());
 	const choose = (value: 'light' | 'dark' | 'system') => {
 		theme = value;
@@ -59,7 +63,7 @@ export function MobileSettings({ avatar, firstName, lastName, email }: { avatar:
 				<div class="space-y-6">
 					<div>
 						<p class={GROUP_LABEL}>Profile</p>
-						<div role="list" data-slot="item-group" class={GROUP}>
+						<div role="list" data-slot="item-group" class={GROUP} onRowsave={saveMyField}>
 							<form onPicturechange={saveMyPicture} onSubmit={(event: SubmitEvent) => event.preventDefault()}>
 								<div data-slot="item" data-variant="default" data-size="sm" class={ITEM}>
 									<div data-slot="item-content" class={CONTENT}>
@@ -68,25 +72,21 @@ export function MobileSettings({ avatar, firstName, lastName, email }: { avatar:
 								</div>
 							</form>
 							<div data-orientation="horizontal" role="none" data-slot="item-separator" class={SEP}></div>
-							<div data-slot="item" data-variant="default" data-size="sm" class={ITEM}>
-								<div data-slot="item-content" class={CONTENT}><div data-slot="item-title" class={TITLE}>First name</div></div>
-								<div data-slot="item-actions" class="flex items-center gap-2"><span class="min-h-6 text-base">{firstName}</span></div>
-							</div>
+							<EditRow name="first_name" label="First name" value={firstName} type="text" />
 							<div data-orientation="horizontal" role="none" data-slot="item-separator" class={SEP}></div>
-							<div data-slot="item" data-variant="default" data-size="sm" class={ITEM}>
-								<div data-slot="item-content" class={CONTENT}><div data-slot="item-title" class={TITLE}>Last name</div></div>
-								<div data-slot="item-actions" class="flex items-center gap-2"><span class="min-h-6 text-base">{lastName}</span></div>
-							</div>
+							<EditRow name="last_name" label="Last name" value={lastName} type="text" />
 							<div data-orientation="horizontal" role="none" data-slot="item-separator" class={SEP}></div>
-							<div data-slot="item" data-variant="default" data-size="sm" class={ITEM}>
-								<div data-slot="item-content" class={CONTENT}><div data-slot="item-title" class={TITLE}>Email</div></div>
-								<div data-slot="item-actions" class="flex items-center gap-2"><span class="min-h-6 text-base">{email}</span></div>
-							</div>
+							<EditRow name="email" label="Email" value={email} type="email" />
 							<div data-orientation="horizontal" role="none" data-slot="item-separator" class={SEP}></div>
-							<div data-slot="item" data-variant="default" data-size="sm" class={ITEM}>
-								<div data-slot="item-content" class={CONTENT}><div data-slot="item-title" class={TITLE}>Add an email</div></div>
-								<div data-slot="item-actions" class="flex items-center gap-2"><span class="min-h-6 text-base"></span></div>
+							<div class="contents">
+								@for (const row of secondary; key row.name) {
+									<div class="contents">
+										<EditRow name={row.name} label={row.label} value={row.value} type="email" />
+										<div data-orientation="horizontal" role="none" data-slot="item-separator" class={SEP}></div>
+									</div>
+								}
 							</div>
+							<EditRow name={add} label="Add an email" value="" type="email" />
 						</div>
 						<p class="text-xs text-muted-foreground px-1 mt-1.5">Other addresses you send emails from. Leave one empty to remove it.</p>
 					</div>
@@ -96,22 +96,22 @@ export function MobileSettings({ avatar, firstName, lastName, email }: { avatar:
 							<div data-slot="item" data-variant="default" data-size="sm" class={ITEM}>
 								<div data-slot="item-content" class={CONTENT}><div data-slot="item-title" class={TITLE}>Language</div></div>
 								<div data-slot="item-actions" class="flex items-center gap-2">
-									<SelectField id="mobile-language" name="language" text="" required={false} options={LANGUAGES} initial="en" cls="w-auto" />
+									<SelectField id="mobile-language" name="language" text="" required={false} options={LANGUAGES} initial="en" cls="w-auto" bare={true} size="sm" trigger="w-auto !h-auto py-0 pr-0 border-none shadow-none text-base" />
 								</div>
 							</div>
 							<div data-orientation="horizontal" role="none" data-slot="item-separator" class={SEP}></div>
 							<div data-slot="item" data-variant="default" data-size="sm" class={ITEM_STACKED}>
 								<div data-slot="item-title" class={TITLE}>Theme</div>
 								<div data-orientation="horizontal" role="group" data-slot="toggle-group" data-variant="outline" data-size="lg" data-spacing="0" class={TOGGLE_GROUP}>
-									<button type="button" aria-pressed={theme === 'system' ? 'true' : 'false'} data-pressed={theme === 'system' ? '' : undefined} data-slot="toggle-group-item" data-variant="outline" data-size="lg" class={TOGGLE} onClick={() => choose('system')}>
+									<button type="button" aria-pressed={theme === 'system' ? 'true' : 'false'} data-pressed={theme === 'system' ? '' : undefined} data-slot="toggle-group-item" data-variant="outline" data-size="lg" data-spacing="0" aria-label="System" class={TOGGLE} onClick={() => choose('system')}>
 										<SmartphoneIcon cls="size-4" />
 										System
 									</button>
-									<button type="button" aria-pressed={theme === 'light' ? 'true' : 'false'} data-pressed={theme === 'light' ? '' : undefined} data-slot="toggle-group-item" data-variant="outline" data-size="lg" class={TOGGLE} onClick={() => choose('light')}>
+									<button type="button" aria-pressed={theme === 'light' ? 'true' : 'false'} data-pressed={theme === 'light' ? '' : undefined} data-slot="toggle-group-item" data-variant="outline" data-size="lg" data-spacing="0" aria-label="Light" class={TOGGLE} onClick={() => choose('light')}>
 										<SunIcon cls="size-4" />
 										Light
 									</button>
-									<button type="button" aria-pressed={theme === 'dark' ? 'true' : 'false'} data-pressed={theme === 'dark' ? '' : undefined} data-slot="toggle-group-item" data-variant="outline" data-size="lg" class={TOGGLE} onClick={() => choose('dark')}>
+									<button type="button" aria-pressed={theme === 'dark' ? 'true' : 'false'} data-pressed={theme === 'dark' ? '' : undefined} data-slot="toggle-group-item" data-variant="outline" data-size="lg" data-spacing="0" aria-label="Dark" class={TOGGLE} onClick={() => choose('dark')}>
 										<MoonIcon cls="size-4" />
 										Dark
 									</button>
@@ -124,7 +124,7 @@ export function MobileSettings({ avatar, firstName, lastName, email }: { avatar:
 						<p class="text-sm text-muted-foreground mb-2 px-1">You can start sending emails to your server's inbound email address, e.g. by adding it to the Cc: field. Atomic CRM will process the emails and add notes to the corresponding contacts.</p>
 						<div role="list" data-slot="item-group" class={GROUP}>
 							<div data-slot="tooltip-trigger" data-variant="default" data-size="sm" class={ITEM_COPY} onClick={() => copy(INBOUND_EMAIL)}>
-								<div data-slot="item-content" class={CONTENT}><div data-slot="item-title" class={TITLE}>{INBOUND_EMAIL}</div></div>
+								<div data-slot="item-content" class={`${CONTENT} overflow-hidden`}><div data-slot="item-title" class={COPY_TITLE}>{INBOUND_EMAIL}</div></div>
 								<div data-slot="item-actions" class="flex items-center gap-2 shrink-0"><CopyIcon cls="size-4 text-muted-foreground" /></div>
 							</div>
 						</div>
@@ -134,7 +134,7 @@ export function MobileSettings({ avatar, firstName, lastName, email }: { avatar:
 						<p class="text-sm text-muted-foreground mb-2 px-1">Use this URL to connect your AI assistant to your CRM data via the Model Context Protocol (MCP).</p>
 						<div role="list" data-slot="item-group" class={GROUP}>
 							<div data-slot="tooltip-trigger" data-variant="default" data-size="sm" class={ITEM_COPY} onClick={() => copy(MCP_URL)}>
-								<div data-slot="item-content" class={CONTENT}><div data-slot="item-title" class={TITLE}>{MCP_URL}</div></div>
+								<div data-slot="item-content" class={`${CONTENT} overflow-hidden`}><div data-slot="item-title" class={COPY_TITLE}>{MCP_URL}</div></div>
 								<div data-slot="item-actions" class="flex items-center gap-2 shrink-0"><CopyIcon cls="size-4 text-muted-foreground" /></div>
 							</div>
 						</div>
@@ -142,8 +142,8 @@ export function MobileSettings({ avatar, firstName, lastName, email }: { avatar:
 					<div>
 						<p class={GROUP_LABEL}>About</p>
 						<div role="list" data-slot="item-group" class={GROUP}>
-							<a data-slot="item" data-variant="default" data-size="sm" class={ITEM} href="/changelog">
-								<div data-slot="item-content" class={CONTENT}><div data-slot="item-title" class={TITLE}>Changelog</div></div>
+							<a data-slot="item" data-variant="default" data-size="sm" class={`${ITEM} cursor-pointer`} href="/changelog">
+								<div data-slot="item-content" class={CONTENT}><div data-slot="item-title" class={PLAIN_TITLE}>Changelog</div></div>
 								<div data-slot="item-actions" class="flex items-center gap-2"><ChevronRightIcon cls="size-4 text-muted-foreground" /></div>
 							</a>
 						</div>

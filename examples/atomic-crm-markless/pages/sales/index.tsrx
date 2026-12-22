@@ -80,10 +80,10 @@ export default function Sales({ url }: PageProps) @{
 							<tbody data-slot="table-body" class={table.body}>
 								@for (const s of page.rows; key s.id) {
 									<tr data-slot="table-row" class={`${table.row} cursor-pointer`} onClick={() => navigate(`/sales/${s.id}`)}>
-										<td data-slot="table-cell" class={table.cell}>{s.first_name}</td>
-										<td data-slot="table-cell" class={table.cell}>{s.last_name}</td>
-										<td data-slot="table-cell" class={table.cell}>{s.email}</td>
-										<td data-slot="table-cell" class={table.cell}>
+										<td data-slot="table-cell" class={`${table.cell} py-1`}>{s.first_name}</td>
+										<td data-slot="table-cell" class={`${table.cell} py-1`}>{s.last_name}</td>
+										<td data-slot="table-cell" class={`${table.cell} py-1`}>{s.email}</td>
+										<td data-slot="table-cell" class={`${table.cell} py-1`}>
 											<div class="flex flex-row gap-1">
 												@if (s.administrator) {
 													<span data-slot="badge" data-variant="outline" class={badge('outline', 'border-blue-300 dark:border-blue-700')}>Admin</span>

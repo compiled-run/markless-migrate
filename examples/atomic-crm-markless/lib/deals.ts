@@ -184,7 +184,7 @@ export async function dealView(id: number, meId: number) {
 			dateValue: n.date as string,
 			statuses: [],
 			compact: i === 0 ? '' : String(n.text ?? '').replace(/\s+/g, ' ').trim(),
-			paragraphs: i === 0 ? paragraphs(n.text) : [],
+			paragraphs: paragraphs(n.text),
 		})),
 	};
 }

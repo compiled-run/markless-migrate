@@ -10,10 +10,12 @@ export default function DealsShow({ url, params }: PageProps<{ id: string }>) @{
 	const page = computed(async () => ({ me: (await identity())! }));
 
 	@try {
-		<Layout path={url.pathname} me={page.me}>
-			<DealsBoard search={url.search} />
+		<>
+			<Layout path={url.pathname} me={page.me}>
+				<DealsBoard search={url.search} />
+			</Layout>
 			<DealShow dealId={params.id} meId={page.me.id} />
-		</Layout>
+		</>
 	} @pending {
 		<div id="root"></div>
 	}

@@ -23,7 +23,7 @@ export function ContactForm({ contact, sales, companyName, meId, formId }: { con
 		form.dispatchEvent(new CustomEvent('contactsave', { bubbles: true, detail: avatar === undefined ? record : { ...record, avatar } }));
 	};
 
-	<form id={formId} onSubmit={validate}>
+	<form id={formId} class={formId === 'contact-edit' ? 'flex flex-1 flex-col gap-4' : undefined} onSubmit={validate}>
 		<div data-slot="card" data-size="default" class={card()}>
 			<div data-slot="card-content" class={cardContent()}>
 				<ContactInputs contact={contact} sales={sales} companyName={companyName} meId={meId} formId={formId} />

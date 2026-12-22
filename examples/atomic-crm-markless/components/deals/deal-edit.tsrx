@@ -60,7 +60,7 @@ export function DealEdit({ dealId }: { dealId: string }) @{
 							<h2 class="text-xl font-semibold">{page.view.title}</h2>
 						</div>
 						<div class="flex gap-2 pr-12">
-							<button type="button" tabindex="0" data-slot="button" aria-label="Delete" class={button('outline', 'default', DELETE)} onClick={deleteDeal}>
+							<button type="button" tabindex="0" data-slot="button" aria-label="Delete" data-load-focus="" class={button('outline', 'default', DELETE)} onClick={deleteDeal}>
 								<TrashIcon />
 								Delete
 							</button>

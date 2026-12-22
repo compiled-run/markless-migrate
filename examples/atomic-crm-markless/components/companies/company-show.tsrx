@@ -49,15 +49,15 @@ export function CompanyShowView({ companyId, tab, search, meId }: { companyId: s
 						</div>
 						<div data-orientation="horizontal" data-slot="tabs" class="group/tabs flex gap-2 data-horizontal:flex-col">
 							<div data-orientation="horizontal" role="tablist" data-slot="tabs-list" data-variant="default" class={TABS_LIST}>
-								<button type="button" data-orientation="horizontal" role="tab" aria-selected={tab === 'activity' ? 'true' : 'false'} data-active={tab === 'activity' ? '' : undefined} tabindex={tab === 'activity' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => go('activity')}>Activity</button>
-								<button type="button" data-orientation="horizontal" role="tab" aria-selected={tab === 'contacts' ? 'true' : 'false'} data-active={tab === 'contacts' ? '' : undefined} tabindex={tab === 'contacts' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => go('contacts')}>{page.view.contactsTab}</button>
+								<button type="button" data-orientation="horizontal" role="tab" id="company-tab-activity" aria-controls={tab === 'activity' ? 'company-tab-panel' : undefined} aria-selected={tab === 'activity' ? 'true' : 'false'} data-active={tab === 'activity' ? '' : undefined} tabindex={tab === 'activity' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => go('activity')}>Activity</button>
+								<button type="button" data-orientation="horizontal" role="tab" id="company-tab-contacts" aria-controls={tab === 'contacts' ? 'company-tab-panel' : undefined} aria-selected={tab === 'contacts' ? 'true' : 'false'} data-active={tab === 'contacts' ? '' : undefined} tabindex={tab === 'contacts' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => go('contacts')}>{page.view.contactsTab}</button>
 								@if (page.view.hasDeals) {
-									<button type="button" data-orientation="horizontal" role="tab" aria-selected={tab === 'deals' ? 'true' : 'false'} data-active={tab === 'deals' ? '' : undefined} tabindex={tab === 'deals' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => go('deals')}>{page.view.dealsTab}</button>
+									<button type="button" data-orientation="horizontal" role="tab" id="company-tab-deals" aria-controls={tab === 'deals' ? 'company-tab-panel' : undefined} aria-selected={tab === 'deals' ? 'true' : 'false'} data-active={tab === 'deals' ? '' : undefined} tabindex={tab === 'deals' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => go('deals')}>{page.view.dealsTab}</button>
 								}
 							</div>
 							@switch (tab) {
 								@case 'contacts': {
-									<div data-orientation="horizontal" role="tabpanel" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none">
+									<div data-orientation="horizontal" role="tabpanel" id="company-tab-panel" aria-labelledby="company-tab-contacts" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none">
 										<div class="flex flex-col gap-4">
 											<div class="flex flex-row justify-end space-x-2 mt-1">
 												@if (page.view.hasContacts) {
@@ -115,7 +115,7 @@ export function CompanyShowView({ companyId, tab, search, meId }: { companyId: s
 									</div>
 								}
 								@case 'deals': {
-									<div data-orientation="horizontal" role="tabpanel" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none">
+									<div data-orientation="horizontal" role="tabpanel" id="company-tab-panel" aria-labelledby="company-tab-deals" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none">
 										<div>
 											<div>
 												@for (const d of page.view.deals; key d.id) {
@@ -136,7 +136,7 @@ export function CompanyShowView({ companyId, tab, search, meId }: { companyId: s
 									</div>
 								}
 								@default: {
-									<div data-orientation="horizontal" role="tabpanel" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none pt-2">
+									<div data-orientation="horizontal" role="tabpanel" id="company-tab-panel" aria-labelledby="company-tab-activity" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none pt-2">
 										<ActivityLog meId={meId} pageSize={20} companyId={id} />
 									</div>
 								}

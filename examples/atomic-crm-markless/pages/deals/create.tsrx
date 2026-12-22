@@ -15,10 +15,12 @@ export default function DealsCreate({ url }: PageProps) @{
 	});
 
 	@try {
-		<Layout path={url.pathname} me={page.me}>
-			<DealsBoard search={url.search} />
+		<>
+			<Layout path={url.pathname} me={page.me}>
+				<DealsBoard search={url.search} />
+			</Layout>
 			<DealCreate meId={page.me.id} sales={page.sales} stages={page.stages} categories={page.categories} />
-		</Layout>
+		</>
 	} @pending {
 		<div id="root"></div>
 	}

@@ -62,7 +62,7 @@ export function CompanyInput({ id, name, text, initialId, initialName, required 
 					focusSoon(`#${key}-search`);
 				}
 			}}>
-				<div class="min-w-0 flex flex-1 items-center gap-2 overflow-hidden">
+				<div class="min-w-0 flex flex-1 items-center gap-2 overflow-hidden text-left">
 					@if (value === null) {
 						<span class="text-muted-foreground">Search</span>
 					}

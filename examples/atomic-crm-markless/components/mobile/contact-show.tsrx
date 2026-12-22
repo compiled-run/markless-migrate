@@ -53,7 +53,7 @@ export function MobileContactShow({ contactId, search, name, first, last, avatar
 		<main data-contact-viewed={String(contactId)} attach={trackContact} class="max-w-screen-xl mx-auto pt-18 px-4 pb-24 min-h-screen overflow-y-auto" id="main-content">
 			<div class="mb-6">
 				<div class="flex items-center mb-4">
-					<Avatar src={avatarSrc} first={first} second={last} cls="" fallbackCls="text-sm" />
+					<Avatar src={avatarSrc} first={first} second={last} cls="w-10 h-10" fallbackCls="text-sm" />
 					<div class="mx-3 flex-1">
 						<h2 class="text-2xl font-bold">{name}</h2>
 						<div class="text-sm text-muted-foreground">
@@ -70,7 +70,7 @@ export function MobileContactShow({ contactId, search, name, first, last, avatar
 					<div hidden={!hasCompany}>
 						<span class="no-underline">
 							<a href={`/companies/${companyId}/show`}>
-								<Avatar src={companyLogo} first={companyInitial} cls="" fallbackCls="text-sm" />
+								<Avatar src={companyLogo} first={companyInitial} cls="w-10 h-10" fallbackCls="text-sm" />
 							</a>
 						</span>
 					</div>
@@ -78,12 +78,12 @@ export function MobileContactShow({ contactId, search, name, first, last, avatar
 			</div>
 			<div data-orientation="horizontal" data-slot="tabs" class="group/tabs flex gap-2 data-horizontal:flex-col w-full">
 				<div data-orientation="horizontal" role="tablist" data-slot="tabs-list" data-variant="default" class={TABS_LIST}>
-					<button type="button" data-orientation="horizontal" role="tab" aria-selected={tab === 'notes' ? 'true' : 'false'} data-active={tab === 'notes' ? '' : undefined} tabindex={tab === 'notes' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => choose('notes')}>Notes</button>
-					<button type="button" data-orientation="horizontal" role="tab" aria-selected={tab === 'tasks' ? 'true' : 'false'} data-active={tab === 'tasks' ? '' : undefined} tabindex={tab === 'tasks' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => choose('tasks')}>{taskCount}</button>
-					<button type="button" data-orientation="horizontal" role="tab" aria-selected={tab === 'details' ? 'true' : 'false'} data-active={tab === 'details' ? '' : undefined} tabindex={tab === 'details' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => choose('details')}>Details</button>
+					<button type="button" data-orientation="horizontal" role="tab" id="contact-tab-notes" aria-controls={tab === 'notes' ? 'contact-tab-panel' : undefined} aria-selected={tab === 'notes' ? 'true' : 'false'} data-active={tab === 'notes' ? '' : undefined} tabindex={tab === 'notes' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => choose('notes')}>Notes</button>
+					<button type="button" data-orientation="horizontal" role="tab" id="contact-tab-tasks" aria-controls={tab === 'tasks' ? 'contact-tab-panel' : undefined} aria-selected={tab === 'tasks' ? 'true' : 'false'} data-active={tab === 'tasks' ? '' : undefined} tabindex={tab === 'tasks' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => choose('tasks')}>{taskCount}</button>
+					<button type="button" data-orientation="horizontal" role="tab" id="contact-tab-details" aria-controls={tab === 'details' ? 'contact-tab-panel' : undefined} aria-selected={tab === 'details' ? 'true' : 'false'} data-active={tab === 'details' ? '' : undefined} tabindex={tab === 'details' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => choose('details')}>Details</button>
 				</div>
 				@if (tab === 'notes') {
-					<div data-orientation="horizontal" role="tabpanel" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none mt-2">
+					<div data-orientation="horizontal" role="tabpanel" id="contact-tab-panel" aria-labelledby="contact-tab-notes" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none mt-2">
 						<div class="divide-y">
 							@for (const note of notes; key note.id) {
 								<a class="block active:bg-accent/50 -mx-2 px-2 py-2 rounded-md" href={`/contacts/${contactId}/notes/${note.id}`}>
@@ -108,12 +108,12 @@ export function MobileContactShow({ contactId, search, name, first, last, avatar
 					</div>
 				}
 				@if (tab === 'tasks') {
-					<div data-orientation="horizontal" role="tabpanel" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none mt-4">
+					<div data-orientation="horizontal" role="tabpanel" id="contact-tab-panel" aria-labelledby="contact-tab-tasks" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none mt-4">
 						<TasksByDueDate saleId={null} contactId={contactId} perPage={10} empty="" />
 					</div>
 				}
 				@if (tab === 'details') {
-					<div data-orientation="horizontal" role="tabpanel" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none mt-4">
+					<div data-orientation="horizontal" role="tabpanel" id="contact-tab-panel" aria-labelledby="contact-tab-details" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none mt-4">
 						<div class="space-y-6">
 							<div>
 								<h3 class="text-lg font-semibold">Status</h3>

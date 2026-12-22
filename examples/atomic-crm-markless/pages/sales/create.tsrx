@@ -5,6 +5,7 @@ import { Layout } from '../../components/layout.tsrx';
 import { SalesForm } from '../../components/sales-form.tsrx';
 import { identity, salesCreate, type HttpError } from '../../lib/data.ts';
 import { notify } from '../../lib/notify.ts';
+import { notifySalesError } from '../../lib/my-profile.ts';
 
 export default function SalesCreate({ url }: PageProps) @{
 	const page = computed(async () => ({ me: (await identity())! }));
@@ -14,7 +15,7 @@ export default function SalesCreate({ url }: PageProps) @{
 			notify('resources.sales.create.success');
 			await navigate('/sales');
 		} catch (error) {
-			notify((error as HttpError).message || 'resources.sales.create.error', { type: 'error' });
+			notifySalesError(error, (error as HttpError).message || 'resources.sales.create.error');
 		}
 	};
 

@@ -40,7 +40,8 @@ export default function Settings({ url }: PageProps) @{
 	const page = computed(async () => {
 		const [me, mobile] = await Promise.all([identity(), isMobile()]);
 		const [sales, view] = await Promise.all([mobile ? activeSales() : Promise.resolve([]), settingsView(new URLSearchParams(url.search).has('defaults'))]);
-		return { me: me!, mobile, sales, view };
+		const secondary = ((me!.secondary_emails ?? []) as string[]).map((value, i) => ({ name: `secondary_emails.${i}`, label: `Secondary email ${i + 1}`, value }));
+		return { me: me!, mobile, sales, view, secondary };
 	});
 	let saving = state(false);
 	let error = state('');
@@ -95,7 +96,7 @@ export default function Settings({ url }: PageProps) @{
 	@try {
 		@if (page.mobile) {
 			<MobileLayout path={url.pathname} meId={page.me.id} sales={page.sales} contactId={0} contactName="">
-				<MobileSettings avatar={page.me.avatar ? (page.me.avatar.src ?? null) : null} firstName={page.me.first_name} lastName={page.me.last_name} email={page.me.email} />
+				<MobileSettings avatar={page.me.avatar ? (page.me.avatar.src ?? null) : null} firstName={page.me.first_name} lastName={page.me.last_name} email={page.me.email} secondary={page.secondary} add={`secondary_emails.${page.secondary.length}`} />
 			</MobileLayout>
 		} @else {
 		<Layout path={url.pathname} me={page.me}>

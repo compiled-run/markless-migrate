@@ -5,6 +5,8 @@ export const showRows = (count: number) => (list: HTMLElement) => {
 	const show = (n: number) => {
 		[...list.children].forEach((row, i) => {
 			(row as HTMLElement).hidden = i >= n;
+			// The border under a row is not drawn under the last one: the hidden ones after it would be the last for the CSS.
+			(row as HTMLElement).style.borderBottomWidth = i === n - 1 ? '0px' : '';
 			const down = row.querySelector<HTMLButtonElement>('button[aria-label="Move down"]');
 			if (down) down.disabled = i >= n - 1;
 		});

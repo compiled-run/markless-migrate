@@ -119,13 +119,13 @@ export function focusSoon(selector: string): void {
 }
 
 /** A dialog takes the focus as it opens, its first control, unless its own code has put it somewhere in it by then. */
-function focusInside(portal: HTMLElement): void {
+function focusInside(portal: HTMLElement, first?: HTMLElement | null): void {
 	let frames = 4;
 	const look = () => {
 		if (!portal.isConnected || portal.contains(document.activeElement)) return;
 		if (frames--) return void requestAnimationFrame(look);
 		const dialog = [...portal.querySelectorAll<HTMLElement>(MODAL)].find(isOpen);
-		const first = dialog && [...dialog.querySelectorAll<HTMLElement>('a[href], button, input:not([type="hidden"]), textarea, select, [tabindex="0"]')].find((el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length > 0);
+		first ??= dialog && [...dialog.querySelectorAll<HTMLElement>('a[href], button, input:not([type="hidden"]), textarea, select, [tabindex="0"]')].find((el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length > 0);
 		(first ?? dialog)?.focus({ preventScroll: true });
 	};
 	requestAnimationFrame(look);
@@ -251,6 +251,13 @@ export const popups = (_el: HTMLElement) => {
 		if (dialog && !dialog.contains(event.target as Node) && !(event.target as Element).closest?.(PORTAL)) dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
 	};
 	document.addEventListener('keydown', escape);
+	// A page that comes with its dialog open (a deal's address): the page behind is hidden, the focus goes in.
+	const open = [...document.querySelectorAll<HTMLElement>(PORTAL)].filter((portal) => portal.querySelector(MODAL) && portal.getClientRects().length + (portal.querySelector(MODAL)?.getClientRects().length ?? 0)).at(-1);
+	if (open) {
+		settlePage();
+		// The original's deal dialogs come before their company's link, and focus the button after it.
+		focusInside(open, open.querySelector<HTMLElement>('[data-load-focus]'));
+	}
 	observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeOldValue: true, attributeFilter: ['hidden'] });
 	return () => {
 		observer.disconnect();

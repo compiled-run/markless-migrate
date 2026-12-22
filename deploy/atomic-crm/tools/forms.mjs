@@ -224,6 +224,67 @@ await check('settings: a tag is edited and deleted', /^(.+) had \1, shown 1, the
 	await page.waitForTimeout(7000); // it can be undone for 5 s
 	return `${name} had ${had}, shown ${shown}, then ${await page.locator('#tags').getByText(`${name} two`).count()}`;
 });
+await check('settings: a currency is found by typing and saved', /^EUR – Euro first, chosen EUR, saved EUR$/, async () => {
+	await go(page, '/settings');
+	await page.locator('#settings-currency').click();
+	await page.waitForTimeout(500);
+	await page.keyboard.type('eur');
+	await page.waitForTimeout(400);
+	const first = (await page.locator('#settings-currency-pos [cmdk-item]').first().innerText()).trim();
+	await page.keyboard.press('Enter');
+	await page.waitForTimeout(400);
+	const chosen = (await page.locator('#settings-currency').innerText()).trim();
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await settle(page);
+	return `${first} first, chosen ${chosen}, saved ${(await api('configuration?id=eq.1')).config.currency}`;
+});
+await check('a long note opens and closes', /^\d+ cut, then \d+ open, Show less, then \d+ cut$/, async () => {
+	await go(page, '/deals/1/show');
+	await page.waitForTimeout(500);
+	const height = () => page.locator('[data-note]').nth(1).evaluate((el) => Math.round(el.getBoundingClientRect().height));
+	const note = page.locator('[data-note]').nth(1);
+	const a = await height();
+	await note.getByRole('button', { name: 'Read more' }).click();
+	await page.waitForTimeout(400);
+	const b = await height();
+	const label = (await note.getByRole('button', { name: /Show less|Read more/ }).innerText()).trim();
+	if (!(b > a) || !(await note.locator('p').first().innerText()).trim()) return `not opened: ${a} ${b}`;
+	await note.getByRole('button', { name: 'Show less' }).click();
+	await page.waitForTimeout(400);
+	const c = await height();
+	return c === a ? `${a} cut, then ${b} open, ${label}, then ${c} cut` : `${a} ${b} ${c}`;
+});
+const row = (label) => phone.locator('[data-edit-row]').filter({ hasText: label }).first();
+const retype = async (label, text, key = 'Enter') => {
+	await row(label).click();
+	await phone.waitForTimeout(400);
+	await phone.keyboard.type(text);
+	await phone.keyboard.press(key);
+	await settle(phone);
+};
+await check('phone settings: a name is changed in its row, Escape drops it', /^Dropped 0, Janice: Janice true, shown 1$/, async () => {
+	await go(phone, '/settings');
+	await retype('First name', 'Dropped', 'Escape');
+	const dropped = await phone.getByText('Dropped').count();
+	await retype('First name', 'Janice');
+	const sale = await api('sales?email=eq.janedoe@atomic.dev');
+	return `Dropped ${dropped}, Janice: ${sale.first_name} ${sale.administrator}, shown ${await row('First name').getByText('Janice').count()}`;
+});
+await check('phone settings: another address is added, refused, changed and removed', /^two@y\.zz\|two@y\.zz\|three@y\.zz\|$/, async () => {
+	const emails = async () => (await api('sales?email=eq.janedoe@atomic.dev')).secondary_emails.filter((e) => e !== 'x@y.zz').join();
+	await retype('Add an email', 'two@y.zz');
+	const added = await emails();
+	await retype('Add an email', 'not an address');
+	const refused = await emails();
+	await retype('two@y.zz', 'three@y.zz');
+	const changed = await emails();
+	await row('three@y.zz').click();
+	await phone.waitForTimeout(400);
+	await phone.keyboard.press('Backspace');
+	await phone.keyboard.press('Enter');
+	await settle(phone);
+	return [added, refused, changed, await emails()].join('|');
+});
 await check('phone: one tab at a time', /^1 tabpanel, 1 tabpanel, 1 tabpanel, 3 different$/, async () => {
 	await go(phone, '/contacts/17/show');
 	const seen = new Set();

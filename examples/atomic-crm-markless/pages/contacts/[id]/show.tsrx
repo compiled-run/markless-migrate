@@ -121,7 +121,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 													<textarea data-slot="form-control" class={textarea(NOTE_TEXTAREA)} placeholder="Add a note" rows="2" name="text" id="note-text" aria-invalid="false"></textarea>
 												</div>
 												<div class="flex justify-end items-center gap-2">
-													<button type="button" tabindex="0" data-slot="button" class={button('link', 'sm', 'text-sm text-muted-foreground cursor-pointer px-0')} onClick={() => (options = !options)}>Show options</button>
+													<button type="button" tabindex="0" data-slot="button" class={button('link', 'sm', 'text-sm text-muted-foreground underline hover:no-underline p-0 h-auto cursor-pointer')} onClick={() => (options = !options)}>Show options</button>
 													<span class="text-sm text-muted-foreground">(change details)</span>
 												</div>
 												<div class={options ? 'space-y-3 mt-3 overflow-hidden origin-top transition-transform ease-in-out duration-300 scale-y-100 max-h-[1000px]' : 'space-y-3 mt-3 overflow-hidden origin-top transition-transform ease-in-out duration-300 scale-y-0 max-h-0 h-0'} style={options ? 'overflow: visible;' : undefined}>
@@ -135,7 +135,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 												</div>
 											</div>
 											<div class="flex justify-end">
-												<button type="submit" tabindex="0" data-slot="button" disabled={saving} class={button('default', 'default', 'flex items-center gap-2 cursor-pointer')}>
+												<button type="submit" tabindex="0" data-slot="button" disabled={saving} class={button('default', 'default', 'cursor-pointer')}>
 													<SaveIcon cls="h-4 w-4" />
 													Add this note
 												</button>

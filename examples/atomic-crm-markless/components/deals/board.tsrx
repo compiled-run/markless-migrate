@@ -228,7 +228,7 @@ export function DealsBoard({ search }: { search: string }) @{
 									</div>
 									<div data-rfd-droppable-id={column.stage} class="flex flex-col rounded-2xl mt-2 gap-2 ">
 										@for (const deal of column.deals; key deal.id) {
-											<div class="cursor-pointer" data-rfd-draggable-id={String(deal.id)} tabindex="0" role="button" draggable="false" onClick={() => open(deal.id)}>
+											<div class="cursor-pointer" style="cursor: grab;" data-rfd-draggable-id={String(deal.id)} tabindex="0" role="button" draggable="false" onClick={() => open(deal.id)}>
 												<div data-slot="card" data-size="default" class={CARD}>
 													<div data-slot="card-content" class="gap-3 px-3 flex flex-col">
 														<div class="flex-1 flex">

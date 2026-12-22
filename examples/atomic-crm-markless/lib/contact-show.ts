@@ -5,6 +5,8 @@ import { wall } from './zone.ts';
 import { configuration } from './configuration.ts';
 import { hexToRgb, tagStyle } from './contacts.ts';
 
+// ContactPersonalInfo.tsx: an extension ("x123", "ext. 123") becomes a pause, which dialers send once connected.
+const telHref = (number: string) => `tel:${number.replace(/\s*(?:x|ext\.?)\s*(\d+)\s*$/i, ',$1').replace(/[^\d+,]/g, '')}`;
 const GENDERS: Record<string, string> = { male: 'He/Him', female: 'She/Her', nonbinary: 'They/Them' };
 const longDate = (v: string) => new Intl.DateTimeFormat('en', { year: 'numeric', month: 'long', day: 'numeric' }).format(wall(v));
 
@@ -44,8 +46,10 @@ export async function contactPage(id: number, meId: number) {
 		company: company ? { id: company.id as number, name: company.name as string, logo: (company.logo?.src as string | undefined) ?? null, initial: String(company.name ?? '').charAt(0) } : null,
 		status: status ? { value: status.value, label: status.label, color: hexToRgb(status.color) } : null,
 		emails: ((contact.email_jsonb ?? []) as { email: string; type: string }[]).map((e, key) => ({ key, ...e })),
-		phones: ((contact.phone_jsonb ?? []) as { number: string; type: string }[]).map((p, key) => ({ key, ...p, href: `tel:${p.number.replace(/[^0-9x]/g, '').replace('x', ',')}` })),
+		phones: ((contact.phone_jsonb ?? []) as { number: string; type: string }[]).map((p, key) => ({ key, ...p, href: telHref(p.number) })),
 		gender: GENDERS[contact.gender] ?? '',
+		genderValue: String(contact.gender ?? ''),
+		newsletter: Boolean(contact.has_newsletter),
 		background: contact.background ?? '',
 		addedOn: contact.first_seen ? `Added on ${longDate(contact.first_seen)}` : '',
 		lastActivity: contact.last_seen ? `Last activity on ${longDate(contact.last_seen)}` : '',
@@ -69,7 +73,7 @@ export async function contactPage(id: number, meId: number) {
 				dateValue: n.date as string,
 				statuses: cfg.noteStatuses,
 				compact: i === 0 ? '' : String(n.text ?? '').replace(/\s+/g, ' ').trim(),
-				paragraphs: i === 0 ? paragraphs(n.text) : [],
+				paragraphs: paragraphs(n.text),
 			};
 		}),
 		notesTotal: notes.total,

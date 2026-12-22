@@ -70,8 +70,8 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty }: { saleId: 
 	};
 
 	@try {
-		<div class="flex flex-col gap-4" onTaskdelete={(event: Event) => drop((event as CustomEvent<number>).detail)}>
-			@if (!anyTasks(data.groups)) {
+		<div class={empty || anyTasks(data.groups) ? 'flex flex-col gap-4' : 'contents'} onTaskdelete={(event: Event) => drop((event as CustomEvent<number>).detail)}>
+			@if (!anyTasks(data.groups) && empty) {
 				<p class="text-sm">{empty}</p>
 			}
 			@if (anyTasks(data.groups)) {

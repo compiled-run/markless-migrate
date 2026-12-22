@@ -54,7 +54,7 @@ export function MobileCompanyShow({ view }: { view: Awaited<ReturnType<typeof co
 				<div class="pt-2 flex flex-col">
 					@for (const c of view.contacts; key c.id) {
 						<a class="flex flex-row gap-4 items-center py-2 hover:bg-muted transition-colors" href={`/contacts/${c.id}/show`}>
-							<Avatar src={c.avatar} first={c.first} second={c.last} cls="" fallbackCls="text-sm" />
+							<Avatar src={c.avatar} first={c.first} second={c.last} cls="w-10 h-10" fallbackCls="text-sm" />
 							<div class="flex-1 min-w-0">
 								<div class="flex justify-between gap-2">
 									<div class="font-medium truncate">{c.name}</div>

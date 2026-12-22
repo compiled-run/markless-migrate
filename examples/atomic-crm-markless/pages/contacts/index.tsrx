@@ -149,6 +149,7 @@ export default function Contacts({ url }: PageProps) @{
 						</a>
 					</div>
 				</div>
+				<form class="flex flex-row justify-start items-end gap-x-2 gap-y-3 pointer-events-none flex-wrap [&_.form-helper-text]:hidden"></form>
 				<div class="my-2">
 					<div class="flex flex-row gap-8">
 						<ContactFilters mobile={false} q={page.list.q} lastSeen={page.list.lastSeen} statuses={page.list.statuses} tags={page.list.tags} withTasks={page.list.withTasks} managers={page.list.managers} admin={page.me.administrator} />
@@ -192,11 +193,11 @@ export default function Contacts({ url }: PageProps) @{
 									}
 								</div>
 							</div>
-							<div onPagechange={(event: Event) => void goTo('/contacts', { ...current(), page: Number((event as CustomEvent).detail) })} onPerpagechange={(event: Event) => void goTo('/contacts', { ...current(), perPage: Number((event as CustomEvent).detail), page: 1 })}>
-								<Pagination info={page.list.info} />
-							</div>
 						</div>
 					</div>
+				</div>
+				<div onPagechange={(event: Event) => void goTo('/contacts', { ...current(), page: Number((event as CustomEvent).detail) })} onPerpagechange={(event: Event) => void goTo('/contacts', { ...current(), perPage: Number((event as CustomEvent).detail), page: 1 })}>
+					<Pagination info={page.list.info} />
 				</div>
 				@if (selected.length) {
 					<div data-slot="card" data-size="default" class={card('flex flex-col gap-2 md:gap-6 md:flex-row items-stretch sm:items-center p-2 px-4 w-[90%] sm:w-fit mx-auto fixed bottom-2 left-0 right-0 z-10 bg-zinc-100 dark:bg-zinc-900')}>

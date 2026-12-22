@@ -77,3 +77,15 @@ export const drawChosen = drawHtml((chosen: ContactChoice | null, _unused: numbe
 export const drawMergeSummary = drawHtml((lines: string[], _unused: number) =>
 	(lines ?? []).length ? lines.map((l) => `<li>• ${esc(l)}</li>`).join('') : '<li class="text-muted-foreground/60">No additional data to merge</li>',
 );
+
+export interface Currency {
+	readonly id: string;
+	readonly name: string;
+}
+const CHECK = (on: boolean) => `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check mr-2 h-4 w-4 ${on ? 'opacity-100' : 'opacity-0'}" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
+/** The settings' currencies: the chosen one is ticked. */
+export const drawCurrencies = drawHtml((options: Currency[], chosen: string) => {
+	if (!options?.length) return '<div data-slot="command-empty" class="py-6 text-center text-sm" role="presentation">No matching item found.</div>';
+	const rows = options.map((c) => `<div data-slot="command-item" class="${esc(command.item)}" cmdk-item="" role="option" aria-disabled="false" aria-selected="false" data-disabled="false" data-selected="false" data-id="${esc(c.id)}">${CHECK(c.id === chosen)}${esc(c.name)}</div>`);
+	return `<div data-slot="command-group" class="${GROUP.replace(' h-full overflow-auto', '')} overflow-hidden" cmdk-group="" role="presentation"><div cmdk-group-items="" role="group">${rows.join('')}</div></div>`;
+});

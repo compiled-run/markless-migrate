@@ -117,7 +117,7 @@ export function ContactInputs({ contact, sales, companyName, meId, formId }: { c
 											<SelectField id={slot.select} name={slot.type} text="" required={false} options={TYPES} initial={emailType(slot.i)} cls="grid gap-2 w-24 min-w-24" />
 										</div>
 										<div class="simple-form-iterator-item-actions flex flex-row items-center">
-											<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Remove" class={button('ghost', 'icon-sm', 'cursor-pointer')} onClick={() => {
+											<button type="button" tabindex="0" data-slot="tooltip-trigger" class={button('ghost', 'icon', 'button-remove')} onClick={() => {
 												removeRow('email_jsonb', 'email', slot.i, emails);
 												emails = Math.max(0, emails - 1);
 											}}>
@@ -128,7 +128,7 @@ export function ContactInputs({ contact, sales, companyName, meId, formId }: { c
 								}
 							</ul>
 							<div class="flex flex-row items-center gap-2">
-								<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" class={button('ghost', 'icon-sm', 'cursor-pointer')} onClick={() => (emails = Math.min(SLOTS.length, emails + 1))}>
+								<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" class={button('ghost', 'icon')} onClick={() => (emails = Math.min(SLOTS.length, emails + 1))}>
 									<CirclePlusIcon cls="h-5 w-5" />
 								</button>
 							</div>
@@ -147,7 +147,7 @@ export function ContactInputs({ contact, sales, companyName, meId, formId }: { c
 											<SelectField id={slot.select} name={slot.type} text="" required={false} options={TYPES} initial={phoneType(slot.i)} cls="grid gap-2 w-24 min-w-24" />
 										</div>
 										<div class="simple-form-iterator-item-actions flex flex-row items-center">
-											<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Remove" class={button('ghost', 'icon-sm', 'cursor-pointer')} onClick={() => {
+											<button type="button" tabindex="0" data-slot="tooltip-trigger" class={button('ghost', 'icon', 'button-remove')} onClick={() => {
 												removeRow('phone_jsonb', 'number', slot.i, phones);
 												phones = Math.max(0, phones - 1);
 											}}>
@@ -158,7 +158,7 @@ export function ContactInputs({ contact, sales, companyName, meId, formId }: { c
 								}
 							</ul>
 							<div class="flex flex-row items-center gap-2">
-								<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" class={button('ghost', 'icon-sm', 'cursor-pointer')} onClick={() => (phones = Math.min(SLOTS.length, phones + 1))}>
+								<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" class={button('ghost', 'icon')} onClick={() => (phones = Math.min(SLOTS.length, phones + 1))}>
 									<CirclePlusIcon cls="h-5 w-5" />
 								</button>
 							</div>

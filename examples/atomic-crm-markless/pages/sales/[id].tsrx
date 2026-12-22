@@ -3,7 +3,8 @@ import { computed } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
 import { Layout } from '../../components/layout.tsrx';
 import { SalesForm } from '../../components/sales-form.tsrx';
-import { getOne, identity, salesUpdate, type HttpError } from '../../lib/data.ts';
+import { getOne, identity, salesUpdate } from '../../lib/data.ts';
+import { notifySalesError } from '../../lib/my-profile.ts';
 import { notify } from '../../lib/notify.ts';
 
 export default function SalesEdit({ url, params }: PageProps<{ id: string }>) @{
@@ -18,7 +19,7 @@ export default function SalesEdit({ url, params }: PageProps<{ id: string }>) @{
 			notify('resources.sales.edit.success');
 			await navigate('/sales');
 		} catch (error) {
-			notify((error as HttpError).message || 'resources.sales.edit.error', { type: 'error' });
+			notifySalesError(error, 'resources.sales.edit.error');
 		}
 	};
 

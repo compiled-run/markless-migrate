@@ -33,7 +33,7 @@ export function Pagination({ info, options }: { info: PageInfo; options?: number
 				<span data-slot="select-value" class="flex flex-1 text-left">{String(info.perPage)}</span>
 				<span aria-hidden="true" class="pointer-events-none flex text-muted-foreground"><ChevronDownIcon cls="size-4" /></span>
 			</button>
-			<input tabindex="-1" aria-hidden="true" value={String(info.perPage)} style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: -1px; position: fixed; top: 0px; left: 0px;" />
+			<input tabindex="-1" aria-hidden="true" value={String(info.perPage)} style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;" />
 		</div>
 		<div class="text-sm text-muted-foreground">{info.range}</div>
 		<nav role="navigation" aria-label="pagination" data-slot="pagination" class="flex justify-center -w-full -mx-auto">

@@ -164,7 +164,7 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 						}
 					}
 					@if (!line.last) {
-						<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()} style="margin-bottom: 16px;"></div>
+						<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()} style="margin-bottom: 1rem;"></div>
 					}
 				</div>
 			}

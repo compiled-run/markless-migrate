@@ -4,7 +4,7 @@
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { AddTask } from '../add-task.tsrx';
-import { DownloadIcon, EyeIcon, PencilIcon, PlusIcon, TrashIcon } from '../icons.tsrx';
+import { DownloadIcon, EyeIcon, GenderIcon, LinkedinIcon, PencilIcon, PlusIcon, TrashIcon } from '../icons.tsrx';
 import { MergeButton } from './merge-dialog.tsrx';
 import { SelectField } from '../select-field.tsrx';
 import { TasksByDueDate } from '../tasks-by-due-date.tsrx';
@@ -61,7 +61,7 @@ export function ContactAside({ link, view, meId }: { link: string; view: Awaited
 				<div data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>
 				<div class="pt-2 flex flex-col gap-1">
 					<div class="[&_button]:w-auto" onSelectchange={setStatus}>
-						<SelectField id="aside-status" name="aside_status" text="" required={false} options={view.noteStatuses} initial={view.statusValue} swatch={true} />
+						<SelectField id="aside-status" name="aside_status" text="" required={false} options={view.noteStatuses} initial={view.statusValue} swatch={true} bare={true} />
 					</div>
 				</div>
 			</div>
@@ -82,23 +82,32 @@ export function ContactAside({ link, view, meId }: { link: string; view: Awaited
 								</div>
 							}
 						</div>
+						@if (view.newsletter) {
+							<p class="pl-6 py-1 text-sm text-muted-foreground">Has newsletter</p>
+						}
+						<div hidden={!view.linkedin} class="flex flex-row items-center gap-x-2 py-1 min-h-6">
+							<LinkedinIcon cls="w-4 h-4 text-muted-foreground" />
+							<div class="flex flex-wrap gap-x-2 gap-y-0 text-sm">
+								<a class="underline hover:no-underline text-sm text-muted-foreground" href={view.linkedin} target="_blank" rel="noopener noreferrer" title={view.linkedin}>LinkedIn</a>
+							</div>
+						</div>
 						<div class="flex gap-2 flex-col gap-y-0">
 							@for (const p of view.phones; key p.key) {
 								<div class="flex flex-row items-center gap-x-2 py-1 min-h-6">
 									<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-phone w-4 h-4 text-muted-foreground" aria-hidden="true"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></svg>
 									<div class="flex flex-wrap gap-x-2 gap-y-0 text-sm">
 										<a class="underline hover:no-underline" href={p.href}>{p.number}</a>
+										<span class="text-muted-foreground" hidden={p.type === 'Other'}>{p.type}</span>
 									</div>
 								</div>
 							}
 						</div>
-						@if (view.gender) {
-							<div class="flex flex-row items-center gap-x-2 py-1 min-h-6">
-								<div class="flex flex-wrap gap-x-2 gap-y-0 text-sm">
-									<div>{view.gender}</div>
-								</div>
+						<div hidden={!view.gender} class="flex flex-row items-center gap-x-2 py-1 min-h-6">
+							<GenderIcon gender={view.genderValue} />
+							<div class="flex flex-wrap gap-x-2 gap-y-0 text-sm">
+								<div>{view.gender}</div>
 							</div>
-						}
+						</div>
 					</div>
 				</div>
 			</div>

@@ -11,6 +11,7 @@ import { SelectField } from '../components/select-field.tsrx';
 import { getOne, identity, salesUpdate, updatePassword } from '../lib/data.ts';
 import { roleOf, saveMyPicture } from '../lib/my-picture.ts';
 import { field } from '../lib/forms.ts';
+import { notifySalesError } from '../lib/my-profile.ts';
 import { notify } from '../lib/notify.ts';
 import { refresh } from '../lib/refresh.ts';
 import { button, card, cardContent, formLabel, input } from '../lib/ui.ts';
@@ -50,8 +51,8 @@ export default function Profile({ url }: PageProps) @{
 			editing = false;
 			notify('crm.profile.updated');
 			await refresh();
-		} catch {
-			notify('crm.profile.update_error', { type: 'error' });
+		} catch (error) {
+			notifySalesError(error);
 		}
 	};
 	const changePassword = async () => {
@@ -75,7 +76,9 @@ export default function Profile({ url }: PageProps) @{
 									<h2 class="text-xl font-semibold text-muted-foreground">Profile</h2>
 								</div>
 								<div class="space-y-4 mb-4">
-									<ImageEditor id="profile-avatar" name="avatar" src={page.me.avatar?.src ?? ''} round={true} first={page.me.first_name.charAt(0)} second={page.me.last_name.charAt(0)} size="width: 50px; height: 50px;" link="right" linkCls="text-xs underline hover:no-underline text-center" background="" />
+									<div>
+										<ImageEditor id="profile-avatar" name="avatar" src={page.me.avatar?.src ?? ''} round={true} first={page.me.first_name.charAt(0)} second={page.me.last_name.charAt(0)} size="width: 50px; height: 50px;" link="right" linkCls="text-xs underline hover:no-underline text-center" background="" />
+									</div>
 									<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 										@if (!editing) {
 											<div>
@@ -137,7 +140,7 @@ export default function Profile({ url }: PageProps) @{
 												}
 											</ul>
 											<div class="flex flex-row items-center gap-2">
-												<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" class={button('ghost', 'icon-sm', 'cursor-pointer')} onClick={() => (rows = Math.min(SLOTS.length, rows + 1))}>
+												<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" class={button('ghost', 'icon')} onClick={() => (rows = Math.min(SLOTS.length, rows + 1))}>
 													<CirclePlusIcon cls="h-5 w-5" />
 												</button>
 											</div>
@@ -145,7 +148,7 @@ export default function Profile({ url }: PageProps) @{
 									}
 									<div class="space-y-2">
 										<p class="text-xs text-muted-foreground">Language</p>
-										<SelectField id="profile-language" name="language" text="" required={false} options={LANGUAGES} initial="en" cls="w-full" />
+										<SelectField id="profile-language" name="language" text="" required={false} options={LANGUAGES} initial="en" cls="w-full mb-2" bare={true} />
 									</div>
 								</div>
 								<div class="flex flex-row justify-end gap-2">
