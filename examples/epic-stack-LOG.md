@@ -366,6 +366,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 53 | 09:16-09:38 | `/`, no iPhone taps (22 min): **signed in green**, signed out red | - | The script weight (101 kB at load, the original 278) and the tooltip of iteration 34 are gone. Signed out: logo boxes only, at 1280 and 390 px, and here the original's logos measure 97 and 81 px too: both apps were measured while the logos rolled in (checker problem 14). Nothing left to fix in the port. |
 | 54 | 09:38-09:53 | **`/users/kody`: green, signed in and signed out**, no iPhone taps (15 min) | - | The scrollbar and menu-link findings of iteration 27 are gone. |
 | 55 | 10:12-10:33 | **`/`: green, signed in and signed out**, no iPhone taps (21 min) | - | With the controls measured after the logos have rolled in. |
+| 56 | 10:33-10:40 | `/login`, signed out, no iPhone taps (7 min): red, a proposed difference only | - | Proposed difference 2 (two findings). The focus after a link and the link to the page shown, iteration 30, are right now. Nothing left to fix in the port. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
