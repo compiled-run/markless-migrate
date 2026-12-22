@@ -22,7 +22,9 @@ if (!demo && !gate && (await fetch(origin)).status === 401) {
 	gate = `any:${await ask.question('Password of the deployment: ')}`;
 	ask.close();
 }
-const credentials = gate ? { httpCredentials: { username: gate.split(':')[0], password: gate.split(':').slice(1).join(':') } } : {};
+// A plain header: with httpCredentials Playwright switches the browser's cache off, which a visitor has (CACHE=off: as it was
+// measured until 22 December 2026).
+const credentials = !gate ? {} : process.env.CACHE === 'off' ? { httpCredentials: { username: gate.split(':')[0], password: gate.split(':').slice(1).join(':') } } : { extraHTTPHeaders: { authorization: `Basic ${btoa(gate)}` } };
 const options = { viewport: { width: 1280, height: 800 }, ...credentials };
 const browser = await chromium.launch();
 const started = Date.now();

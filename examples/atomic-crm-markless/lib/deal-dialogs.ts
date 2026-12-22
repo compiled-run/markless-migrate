@@ -82,6 +82,16 @@ export async function saveDeal(id: number, deal: Row, form: HTMLElement, choices
 	else if (location.pathname === '/deals') await refresh();
 }
 
+/** Escape with the focus outside the dialog. One listener for as long as the document stays: a page put in another's place
+ * takes some 15 ms to put its own listeners back, and a press in between, right after a save, was lost. */
+let listening = false;
+function escape(event: KeyboardEvent): void {
+	if (event.key !== 'Escape' || event.defaultPrevented || !dialogOpen()) return;
+	// Inside the dialog its own listener closes it; an open list or menu closes itself.
+	if ((event.target as Element).closest?.('[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]')) return;
+	void closeDealDialog();
+}
+
 /** On the dialogs' element: "New Deal" pressed, and Back out of a dialog. */
 export const dealDialogs = (_host: HTMLElement) => {
 	const click = (event: MouseEvent) => {
@@ -92,6 +102,8 @@ export const dealDialogs = (_host: HTMLElement) => {
 	const back = () => {
 		if (location.pathname === '/deals') takeOpenAway();
 	};
+	if (!listening) addEventListener('keydown', escape);
+	listening = true;
 	addEventListener('click', click, true);
 	addEventListener('popstate', back, true);
 	return () => {
