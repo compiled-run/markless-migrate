@@ -10,14 +10,13 @@ import { Trash2Icon } from '../icons/trash-2.tsrx';
 import { XIcon } from '../icons/x.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { checkContact } from '../../lib/contact-form.ts';
-import { getOne, update, type Row } from '../../lib/data.ts';
+import { update, type Row } from '../../lib/data.ts';
 import { deleted } from '../../lib/deleted.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
 import { listAddress } from '../../lib/list-memory.ts';
 import { notify, notifyInvalid } from '../../lib/notify.ts';
 import { pictureFromForm } from '../../lib/picture.ts';
 import { refresh } from '../../lib/refresh.ts';
-import { activeSales } from '../../lib/sales.ts';
 import { button, menu } from '../../lib/ui.ts';
 
 const FORM_ID = 'contact-edit-sheet';
@@ -111,25 +110,24 @@ function ContactEditDrawer({ sales, meId, contact, companyName, title }: { sales
 	</div>
 }
 
-export function ContactEditSheet({ contactId, meId }: { contactId: number; meId: number }) @{
+/** `view`, `sales`: the page's own, so that the drawer opens with the press. */
+export function ContactEditSheet({ view, sales, meId }: { view: { readonly contact: Row; readonly companyName: string }; sales: { value: string; label: string }[]; meId: number }) @{
 	let open = state(false);
 	let contact = state<Row>({});
-	let sales = state<{ value: string; label: string }[]>([]);
+	let people = state<{ value: string; label: string }[]>([]);
 	let companyName = state('');
 	let title = state('');
-	const show = async () => {
-		const [row, people] = await Promise.all([getOne('contacts', contactId), activeSales()]);
-		const company = row.company_id != null ? await getOne('companies', row.company_id).catch(() => null) : null;
-		contact = row;
-		sales = people;
-		companyName = company ? String(company.name) : '';
-		title = `Contact ${row.first_name ?? ''} ${row.last_name ?? ''}`;
+	const show = () => {
+		contact = view.contact;
+		people = sales;
+		companyName = view.companyName;
+		title = `Contact ${contact.first_name ?? ''} ${contact.last_name ?? ''}`;
 		open = true;
 	};
 
-	<span style="display: contents;" data-contact-edit="" onOpencontactedit={() => void show()} onSheetclose={() => (open = false)}>
+	<span style="display: contents;" data-contact-edit="" onOpencontactedit={show} onSheetclose={() => (open = false)}>
 		@if (open) {
-			<ContactEditDrawer sales={sales} meId={meId} contact={contact} companyName={companyName} title={title} />
+			<ContactEditDrawer sales={people} meId={meId} contact={contact} companyName={companyName} title={title} />
 		}
 	</span>
 }

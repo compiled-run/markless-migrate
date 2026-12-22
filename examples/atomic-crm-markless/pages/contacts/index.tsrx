@@ -67,11 +67,13 @@ export default function Contacts({ url }: PageProps) @{
 	const exportSelected = async () => {
 		await exportTicked(selected);
 	};
-	const closeTag = () => {
-		tagOpen = false;
+	const closeTag = () => (tagOpen = false);
+	/** As new each time it opens, not as it closes: what it shows then would be drawn into a dialog on its way out (LOG M43). */
+	const openTag = () => {
 		tagMode = 'select';
 		tagName = '';
 		tagColor = TAG_COLORS[0]!;
+		tagOpen = true;
 	};
 	const tagWith = async (tagId: number) => {
 		tagBusy = true;
@@ -241,7 +243,7 @@ export default function Contacts({ url }: PageProps) @{
 							<span class="text-sm text-muted-foreground">{selected.length === 1 ? '1 item selected' : `${selected.length} items selected`}</span>
 						</div>
 						<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', 'h-9')} hidden={allSelected} onClick={selectAll}>Select all</button>
-						<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', 'h-9')} onClick={() => (tagOpen = true)}>
+						<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', 'h-9')} onClick={openTag}>
 							<TagIcon />
 							Tag
 						</button>

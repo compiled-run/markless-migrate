@@ -286,6 +286,8 @@ export const popups = (_el: HTMLElement) => {
 		const slides = portal.querySelector(SLIDES) !== null;
 		const ending = () => {
 			for (const part of parts) {
+				// How long a drawer takes to go counts from the swipe that let it go (Base UI); closed by a press, all of it.
+				if (part.matches('[data-slot^="drawer-"]')) part.style.setProperty('--drawer-swipe-strength', '1');
 				part.removeAttribute('data-open');
 				part.setAttribute('data-closed', '');
 				part.setAttribute('data-ending-style', '');
@@ -340,12 +342,12 @@ export const popups = (_el: HTMLElement) => {
 		if (event.bubbles) placeOf.get(event.currentTarget as Element)?.dispatchEvent(new CustomEvent(event.type, { bubbles: true, detail: (event as CustomEvent).detail }));
 	};
 	/** Popups whose place has gone: closed by itself, or with what it was in, and then at once. */
-	const closeCarried = (removed: Node) => {
+	const closeCarried = (removed: Set<Node>) => {
 		for (const [place, portal] of places) {
 			if (place.isConnected) continue;
 			places.delete(place);
 			leave(portal);
-			if (place === removed) playExit(portal);
+			if (removed.has(place)) playExit(portal);
 			else remove(portal);
 		}
 	};
@@ -396,11 +398,12 @@ export const popups = (_el: HTMLElement) => {
 	document.addEventListener('focusin', follow);
 	const observer = new MutationObserver((changes) => {
 		let popupsChanged = false;
+		// All of them at once: an `@try`'s marks go one by one, the popup's place among them.
+		if (places.size) closeCarried(new Set(changes.flatMap((c) => [...c.removedNodes])));
 		for (const { type, target, oldValue, addedNodes, removedNodes } of changes) {
 			if (type === 'childList') {
 				for (const node of addedNodes) if (node instanceof HTMLElement && node.matches(PORTAL) && !leavers.has(node)) enter(node);
 				// Only a popup taken out by itself: one that goes with its page goes at once.
-				for (const node of removedNodes) if (!node.isConnected) closeCarried(node);
 				for (const node of removedNodes)
 					if (node instanceof HTMLElement && node.matches(PORTAL) && !leavers.has(node) && !placeOf.has(node) && !node.isConnected && !node.hidden) {
 						leave(node);

@@ -8,9 +8,8 @@ import { ContactForm } from '../../../components/contact-form.tsrx';
 import { ContactAside } from '../../../components/contacts/contact-aside.tsrx';
 import { Layout } from '../../../components/layout.tsrx';
 import { contactPage } from '../../../lib/contact-show.ts';
-import { getOne, identity, update } from '../../../lib/data.ts';
-import { notify } from '../../../lib/notify.ts';
-import { undoEdit } from '../../../lib/undo-edit.ts';
+import { getOne, identity } from '../../../lib/data.ts';
+import { saveEdit } from '../../../lib/undo-edit.ts';
 import { activeSales } from '../../../lib/sales.ts';
 
 export default function ContactEdit({ url, params }: PageProps<{ id: string }>) @{
@@ -23,9 +22,7 @@ export default function ContactEdit({ url, params }: PageProps<{ id: string }>) 
 	});
 	const save = async (event: Event) => {
 		const data = (event as CustomEvent<Record<string, unknown>>).detail;
-		const before = page.contact;
-		await update('contacts', Number(params.id), data);
-		notify('ra.notification.updated', { messageArgs: { smart_count: 1 }, undoable: true, undo: undoEdit('contacts', before, data) });
+		await saveEdit('contacts', page.contact, data);
 		await navigate(`/contacts/${params.id}/show`);
 	};
 

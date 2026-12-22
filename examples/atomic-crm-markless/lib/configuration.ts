@@ -36,3 +36,11 @@ export async function configuration(): Promise<Configuration> {
 	for (const key of Object.keys(config) as (keyof Configuration)[]) if (stored[key] != null) (config as Record<string, unknown>)[key] = stored[key];
 	return config;
 }
+
+let ahead: Promise<Configuration> | undefined;
+/** In the browser, asked for as what needs it may be about to open: a drawer then opens with it. Read afresh each time. */
+export function configurationAhead(): void {
+	ahead = configuration();
+	ahead.catch(() => {});
+}
+export const configurationSoon = async (): Promise<Configuration> => (await ahead?.catch(() => undefined)) ?? configuration();

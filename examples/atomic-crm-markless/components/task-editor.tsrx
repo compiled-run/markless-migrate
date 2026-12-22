@@ -10,12 +10,12 @@ import { SelectField } from './select-field.tsrx';
 import { TaskEditDrawer } from './mobile/edit-drawer.tsrx';
 import { focusSoon } from '../lib/popups.ts';
 import type { Labeled } from '../lib/config.ts';
-import { update, type Row } from '../lib/data.ts';
+import { type Row } from '../lib/data.ts';
 import { field, fromLocalInput, toLocalInput } from '../lib/forms.ts';
 import { t } from '../lib/i18n.ts';
-import { notify, notifyInvalid } from '../lib/notify.ts';
+import { notifyInvalid } from '../lib/notify.ts';
 import { refresh } from '../lib/refresh.ts';
-import { undoEdit } from '../lib/undo-edit.ts';
+import { saveEdit } from '../lib/undo-edit.ts';
 import { button, dialog, formLabel, input, textarea } from '../lib/ui.ts';
 
 const DATE = 'ra-input ra-input-due_date scheme-light dark:scheme-dark relative [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:opacity-100 appearance-none';
@@ -43,9 +43,9 @@ function TaskEditorDialog({ task, taskTypes }: { task: Row; taskTypes: Labeled[]
 		const data = { text, due_date: toLocalInput(before.due_date) === field(form, 'due_date') ? before.due_date : due, type: field(form, 'type') || 'none' };
 		saving = true;
 		try {
-			await update('tasks', before.id, data);
+			const written = saveEdit('tasks', before, data, 'resources.tasks.updated');
 			close();
-			notify('resources.tasks.updated', { undoable: true, undo: undoEdit('tasks', before, data) });
+			await written;
 			await refresh();
 		} finally {
 			saving = false;

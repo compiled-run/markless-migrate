@@ -43,7 +43,7 @@ export const atOnce = (_root: HTMLElement) => {
 		if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 		const target = event.target as Element;
 		const tab = target.closest('header nav a[href], nav[aria-label="CRM navigation"] a[href]');
-		if (tab) trade(tab, [...tab.closest('nav')!.querySelectorAll('a[href]')], (a) => a.classList.contains('text-secondary-foreground') && !a.classList.contains('border-transparent'));
+		if (tab) trade(tab, [...tab.closest('nav')!.querySelectorAll('a[href]')], (a) => (tab.closest('header') ? a.classList.contains('text-secondary-foreground') && !a.classList.contains('border-transparent') : !a.classList.contains('text-muted-foreground')));
 		const filter = target.closest('[data-filter]');
 		if (filter) {
 			const on = !filter.classList.contains('bg-secondary');

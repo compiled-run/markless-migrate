@@ -1,6 +1,6 @@
 // How soon each side answers what a person does, with the same delay added to every request of both (100 ms unless told):
 // from the press to the first frame that shows a reaction, and to the last. Nothing is saved on the original.
-//   node deploy/atomic-crm/tools/feel.mjs [--delay=100] [--runs=3] [--only=text] [--old|--new]
+//   node deploy/atomic-crm/tools/feel.mjs [--delay=100] [--runs=3] [--only=text] [--old|--new] [--phone]
 import { launch } from './browser.mjs';
 import { showPictures } from './pictures.mjs';
 
@@ -8,6 +8,7 @@ const arg = (name, or) => process.argv.find((a) => a.startsWith(`--${name}=`))?.
 const DELAY = Number(arg('delay', 100));
 const RUNS = Number(arg('runs', 3));
 const only = arg('only');
+const PHONE = process.argv.includes('--phone');
 const SIDES = [['old', process.env.OLD ?? 'http://localhost:47351/#'], ['new', process.env.NEW ?? 'http://127.0.0.1:47360']].filter(([side]) => !process.argv.includes('--old') && !process.argv.includes('--new') || process.argv.includes(`--${side}`));
 const DIALOG = '[data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-popup"]';
 const MENU = '[data-slot="dropdown-menu-content"]';
@@ -22,12 +23,17 @@ const arm = ([kind, sel, quiet]) => {
 		const all = () => [...document.querySelectorAll(sel)];
 		const shown = (el) => el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().width > 0;
 		const opacity = (el) => { let o = 1; for (let at = el; at; at = at.parentElement) o *= Number(getComputedStyle(at).opacity); return o; };
-		const look = () => all().map((el) => `${el.innerText}|${[...el.querySelectorAll('*'), el].map((x) => ['aria-checked', 'aria-selected', 'aria-pressed', 'data-checked', 'aria-expanded', 'data-active'].map((a) => x.getAttribute(a) ?? '').join('') + (x.matches('button, a') ? /bg-secondary|border-secondary/.test(x.className) : '')).join('')}`).join('#');
+		// a tab of a bar answers by its colour
+		const lit = () => (sel === 'body' ? [...document.querySelectorAll('nav a')].map((a) => a.className).join() : '');
+		const look = () => lit() + all().map((el) => `${el.innerText}|${[...el.querySelectorAll('*'), el].map((x) => ['aria-checked', 'aria-selected', 'aria-pressed', 'data-checked', 'aria-expanded', 'data-active'].map((a) => x.getAttribute(a) ?? '').join('') + (x.matches('button, a') ? /bg-secondary|border-secondary/.test(x.className) : '')).join('')}`).join('#');
 		const was = kind === 'change' ? look() : '';
 		const held = new Set(all().filter(shown));
-		let first, last, faded = 0, seen = was;
+		let first, last, faded = 0, seen = was, top, still = 0;
+		// a drawer or sheet comes and goes by sliding
+		const slides = (el) => { const now = Math.round(el.getBoundingClientRect().top); const moved = top !== undefined && now !== top; top = now; still = moved ? 0 : still + 1; return moved; };
 		window.__again = () => {
-			t0 = first = last = undefined;
+			t0 = first = last = top = undefined;
+			faded = still = 0;
 			seen = kind === 'change' ? look() : '';
 			held.clear();
 			for (const el of all().filter(shown)) held.add(el);
@@ -40,13 +46,14 @@ const arm = ([kind, sel, quiet]) => {
 				const el = [...held].find((e) => e.isConnected && shown(e)) ?? all().find((e) => shown(e) && !e.closest('[data-starting-style]'));
 				const o = el ? opacity(el) : 0;
 				if (first === undefined && (!el || o < 0.98 || el.hasAttribute('data-closed'))) first = now;
-				if (el && o < 0.97 && o > 0.03) faded++;
+				if (el && ((o < 0.97 && o > 0.03) || (/drawer|sheet/.test(sel) && slides(el)))) { faded++; first ??= now; }
 				if (!el) return done({ first, last: now, faded: faded > 1 });
 			} else if (kind === 'open') {
 				const el = all().find((e) => shown(e) && !held.has(e));
 				if (el && first === undefined) first = now;
-				if (el && opacity(el) < 0.97) faded++;
-				if (el && opacity(el) >= 0.97) return done({ first, last: now, faded: faded > 1 });
+				const moves = el && /drawer|sheet/.test(sel) && slides(el);
+				if (el && (opacity(el) < 0.97 || moves)) faded++;
+				if (el && opacity(el) >= 0.97 && (!/drawer|sheet/.test(sel) || still > 3)) return done({ first, last: now, faded: faded > 1 });
 			} else {
 				const at = look();
 				if (at !== seen) { first ??= now; last = now; seen = at; }
@@ -79,6 +86,37 @@ const X = press((p) => p.locator(DIALOG).last().getByRole('button', { name: 'Clo
 const card = (n) => press((p) => p.locator('[data-rfd-draggable-id]').nth(n));
 const link = (name) => press((p) => p.locator('header').getByRole('link', { name, exact: true }).first());
 const item = (name) => press((p) => p.locator(`${MENU}`).getByRole('menuitem', { name }).first());
+
+const tap = (locator) => async (page) => { const el = locator(page); await el.scrollIntoViewIfNeeded(); await el.tap(); };
+const tapped = (name, exact = true) => tap((p) => p.getByRole('button', { name, exact }).first());
+const bar = (name) => tap((p) => p.getByRole('navigation', { name: 'CRM navigation' }).getByRole('link', { name }));
+const chosen = (name) => tap((p) => p.locator(MENU).getByRole('menuitem', { name }).first());
+const above = async (page) => { await page.touchscreen.tap(195, 30); };
+const shut = tap((p) => p.locator(DIALOG).last().getByRole('button', { name: 'Close', exact: true }).last());
+const PHONES = [
+	['/', [
+		['bar: Contacts', 'change', 'body', bar(/Contacts/)], ['bar: Tasks', 'change', 'body', bar(/Tasks/)], ['bar: Home', 'change', 'body', bar(/Dashboard/)],
+		['Create opens', 'open', MENU, tapped('Create')], ['Create: outside', 'close', MENU, above],
+		[, 'open', MENU, tapped('Create')], ['Create: Contact, its drawer', 'open', DIALOG, chosen(/Contact/)], ['new contact: Close', 'close', DIALOG, shut],
+		[, 'open', MENU, tapped('Create')], ['Create: Note, its drawer', 'open', DIALOG, chosen(/Note/)], ['new note: Close', 'close', DIALOG, shut],
+		[, 'open', MENU, tapped('Create')], ['Create: Task, its drawer', 'open', DIALOG, chosen(/Task/)], ['new task: Close', 'close', DIALOG, shut],
+		['Search opens', 'open', DIALOG, tapped('Search', false)], ['Search: Close', 'close', DIALOG, key('Escape')],
+	]],
+	['/contacts', [
+		['Add filter opens', 'open', DIALOG, tapped('Add filter')], ['Add filter: outside', 'close', DIALOG, above],
+		[, 'open', DIALOG, tapped('Add filter')], ['Add filter: X', 'close', DIALOG, shut],
+		['a contact opens', 'change', 'body', tap((p) => p.locator('main a[href*="/contacts/"][href*="/show"]').nth(1))],
+	]],
+	['/contacts/17/show', [
+		['tab Tasks', 'change', 'main', tap((p) => p.getByRole('tab', { name: /task/i }))], ['tab Details', 'change', 'main', tap((p) => p.getByRole('tab', { name: 'Details' }))], ['tab Notes', 'change', 'main', tap((p) => p.getByRole('tab', { name: /note/i }))],
+		['Edit, its drawer', 'open', DIALOG, tapped('Edit')], ['Edit: Close', 'close', DIALOG, shut],
+	]],
+	['/tasks', [
+		['a task ticked, its box', 'change', 'main', tap((p) => p.getByRole('checkbox').first())],
+		[, 'open', MENU, tapped('task actions')], ['a task: Edit, its drawer', 'open', DIALOG, chosen(/Edit/)], ['a task: Close', 'close', DIALOG, shut],
+	]],
+	['/settings', [['bar: Contacts from settings', 'change', 'body', bar(/Contacts/)]]],
+];
 
 /** route, then steps: [what, kind, selector, act, quiet?]; a step without a name only sets the scene. */
 const SETS = [
@@ -132,22 +170,27 @@ const SETS = [
 	['/contacts/17/show', [
 		['Add tag opens', 'open', MENU, button('Add tag')], ['Add tag: Escape', 'close', MENU, key('Escape')],
 		['Add task opens', 'open', DIALOG, button('Add task')], ['Add task: outside', 'close', DIALOG, outside],
-		['Merge opens', 'open', DIALOG, button(/^\s*Merge with/, false)], ['Merge: outside', 'close', DIALOG, outside], [, 'open', DIALOG, button(/^\s*Merge with/, false)], ['Merge: Cancel', 'close', DIALOG, inDialog('Cancel')],
 		['status opens', 'open', LIST, press((p) => p.locator('main [data-slot="select-trigger"]').last())], ['status: Escape', 'close', LIST, key('Escape')],
 		['status: Hot chosen, the field', 'change', 'main [data-slot="select-trigger"]', async (page) => { await press((p) => p.locator('main [data-slot="select-trigger"]').last())(page); await page.waitForTimeout(350); await again(page); await press((p) => p.getByRole('option', { name: 'Hot', exact: true }))(page); }],
 		[, 'open', MENU, button('Add tag')], ['a tag added', 'change', 'main', item('vip')],
 		['a note added', 'change', 'main', async (page) => { await page.locator('main textarea').first().fill('A note from the tools'); await again(page); await button('Add this note')(page); }],
 		[, 'open', DIALOG, button('Add task')], ['Add task: Save, the dialog', 'close', DIALOG, async (page) => { await page.locator(DIALOG).locator('textarea, input[name="text"]').first().fill('From the tools'); await again(page); await inDialog('Save')(page); }],
-		['Edit contact', 'change', 'main', press((p) => p.getByRole('link', { name: /Edit contact/ }).first())], ['Cancel edit', 'change', 'main', button('Cancel')],
+		['Edit contact', 'change', 'main', press((p) => p.getByRole('link', { name: /Edit contact/ }).first())],
 	]],
 	['/contacts/17/show', [
 		['a note: Edit', 'change', 'main', async (page) => { await page.locator('main textarea').first().scrollIntoViewIfNeeded(); await page.getByText(/added a note/).nth(1).hover(); await page.waitForTimeout(300); await again(page); await button('Edit note')(page); }],
 		['a note: Save, the note', 'change', 'main', async (page) => { const box = page.locator('main form textarea').last(); await box.fill('Changed by the tools'); await again(page); await press((p) => p.locator('main form').last().getByRole('button', { name: /Save|Update note/ }))(page); }],
 		['a note: Delete', 'change', 'main', async (page) => { await page.getByText(/added a note/).nth(1).hover(); await page.waitForTimeout(300); await again(page); await button('Delete note')(page); }],
-		[, 'change', 'main', press((p) => p.getByRole('link', { name: /Edit contact/ }).first())], ['contact form: Save', 'change', 'main', async (page) => { await page.waitForTimeout(500); await page.getByLabel('Title').first().fill('Changed'); await again(page); await button('Save')(page); }],
+	]],
+	['/contacts/17', [
+		['Merge opens', 'open', DIALOG, button(/^\s*Merge with/, false)], ['Merge: outside', 'close', DIALOG, outside], [, 'open', DIALOG, button(/^\s*Merge with/, false)], ['Merge: Cancel', 'close', DIALOG, inDialog('Cancel')],
+		['contact form: Save', 'change', 'main, [data-sonner-toaster]', async (page) => { await page.getByLabel('Title').first().fill('Changed'); await again(page); await button('Save')(page); }],
+	]],
+	['/contacts/17 ', [
+		['contact form: Cancel', 'change', 'main', button('Cancel')],
 	]],
 	['/companies/52/show', [
-		[, 'change', 'main', press((p) => p.getByRole('link', { name: /Edit company|Edit/ }).first())], ['company form: Save', 'change', 'main', async (page) => { await page.waitForTimeout(500); await page.getByLabel('Website').first().fill('https://example.com'); await again(page); await button('Save')(page); }],
+		[, 'change', 'main', press((p) => p.getByRole('link', { name: /Edit company|Edit/ }).first())], ['company form: Save', 'change', 'main, [data-sonner-toaster]', async (page) => { await page.waitForTimeout(500); await page.getByLabel('Website').first().fill('https://example.com'); await again(page); await button('Save')(page); }],
 	]],
 	['/ ', [
 		[, 'open', MENU, button('task actions')], ['a task: Postpone to tomorrow', 'change', 'main', item(/tomorrow/)],
@@ -192,7 +235,7 @@ async function answerWrites(route) {
 const out = new Map();
 const browser = await launch();
 for (const [side, origin] of SIDES) for (let run = 0; run < RUNS; run++) {
-	const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, timezoneId: 'America/Chicago' });
+	const context = await browser.newContext({ ...(PHONE ? { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1400, height: 900 } }), timezoneId: 'America/Chicago' });
 	await showPictures(context, DELAY);
 	const page = await context.newPage();
 	page.setDefaultTimeout(6000);
@@ -206,7 +249,7 @@ for (const [side, origin] of SIDES) for (let run = 0; run < RUNS; run++) {
 	const cdp = await context.newCDPSession(page);
 	await cdp.send('Network.enable');
 	await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: DELAY, downloadThroughput: -1, uploadThroughput: -1 });
-	for (const [route, steps] of SETS) {
+	for (const [route, steps] of PHONE ? PHONES : SETS) {
 		if (only && !steps.some(([name]) => name?.includes(only)) && !route.includes(only)) continue;
 		await page.goto('about:blank');
 		await page.goto(origin + route.trim());
