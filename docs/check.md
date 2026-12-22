@@ -622,6 +622,10 @@ and any request a handler the source scan marks as writing. They are sent only w
 on this machine or `--staging` marks them as staging apps with test data. Otherwise each write is
 answered by the checker without reaching the app, and compared old vs new as `would POST /path {shape}`.
 Server-side writes the app makes while handling a request cannot be held back.
+`--hold-writes` holds them back on this machine too. Use it when the old page's API is another origin (a
+single-page app on one port, its API on another): a journey aborts requests to other origins, so the old page's
+writes never arrive, while a new app that answers its own API would store them, and its later pages would show
+what the check itself saved.
 
 Controls that end the session or delete (by name or address: sign out, log out, delete, remove, destroy,
 unsubscribe, deactivate) run after every other journey of the route, each in a fresh browser session, and
