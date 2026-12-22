@@ -4,6 +4,7 @@
 #   deploy/atomic-crm/local.sh seed-port   (once) the port's two seeds from the original's restored seed
 #   deploy/atomic-crm/local.sh reset       every database back to the seed: the original's, the port's Postgres and SQLite
 #   deploy/atomic-crm/local.sh old         the original's built front end on :47350
+#   deploy/atomic-crm/local.sh old-without-left-out   the same on :47351 with the controls left out of the port hidden
 #   deploy/atomic-crm/local.sh new pg|sqlite   the port's build on :47360 on that database
 #   deploy/atomic-crm/local.sh build       the port's production build
 #   deploy/atomic-crm/local.sh stop        stops the servers this script started (by pid); `db-stop` stops Supabase and colima
@@ -63,6 +64,11 @@ case "${1:-}" in
 		(nohup node "$DIR/serve-old.mjs" 47350 > "$DATA/old.log" 2>&1 & echo $! > "$DATA/old.pid")
 		wait_for http://localhost:47350/
 		;;
+	old-without-left-out)   # beside it on :47351, for LEFT_OUT_HIDDEN=1 local.sh check (serve-old.mjs)
+		stop old-without
+		(nohup node "$DIR/serve-old.mjs" 47351 --without-left-out > "$DATA/old-without.log" 2>&1 & echo $! > "$DATA/old-without.pid")
+		wait_for http://localhost:47351/
+		;;
 	build)
 		(cd "$APP" && npm run build)
 		;;
@@ -98,13 +104,13 @@ case "${1:-}" in
 		(cd "$APP"; DATABASE_URL="$URL" ATOMIC_BLOCK_OUTSIDE=1 PORT=47361 HOST=127.0.0.1 \
 			NODE_OPTIONS="--require $ROOT/src/check/record-server.cjs" nohup node "$FROZEN/server/index.mjs" > "$DATA/check-server.log" 2>&1 & echo $! > "$DATA/check.pid")
 		wait_for http://localhost:47361/login
-		(cd "$APP" && HEAVY_MAX_WAIT=0 ~/.claude/bin/heavy node "$ROOT/src/cli.ts" check --old http://localhost:47350 --new http://localhost:47361 \
+		(cd "$APP" && HEAVY_MAX_WAIT=0 ~/.claude/bin/heavy node "$ROOT/src/cli.ts" check --old "http://localhost:$([ -n "${LEFT_OUT_HIDDEN:-}" ] && echo 47351 || echo 47350)" --new http://localhost:47361 \
 			--source "$OLD" --new-source . --auth .migrate/auth.json --block marmelab.com --block www.gravatar.com --block favicon.show \
 			--concurrency 1 --server-clock --hold-writes "$@" > "$LOG" 2>&1; echo "exit $?" >> "$LOG")
 		stop check
 		echo "frozen build and data kept for this run: $FROZEN ($DB)" >> "$LOG"
 		;;
-	stop) stop old; stop new ;;   # a running `check` stops its own server
+	stop) stop old; stop old-without; stop new ;;   # a running `check` stops its own server
 	db-stop)
 		"$PGBIN/pg_ctl" -D "$DATA/pg" stop || true
 		(cd "$OLD" && npx supabase stop) || true

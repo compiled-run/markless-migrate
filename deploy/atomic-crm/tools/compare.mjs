@@ -12,7 +12,7 @@ const ROUTES = has('--phone')
 	? ['/', '/contacts', '/contacts/17/show', '/contacts/17/show?tab=tasks', '/contacts/17/show?tab=details', '/contacts/17/notes/373', '/companies/52/show', '/tasks', '/settings', '/changelog', '/deals', '/nowhere']
 	: ['/', '/contacts', '/contacts/17/show', '/contacts/17', '/contacts/create', '/companies', '/companies/52/show', '/companies/52', '/companies/create', '/deals', '/deals/1/show', '/deals/1', '/deals/create', '/sales', '/sales/2', '/sales/create', '/settings', '/profile'];
 const WHO = has('--member') ? 'anibal.corkery37@hotmail.com' : 'janedoe@atomic.dev';
-const SIDES = [['old', 'http://localhost:47350/#'], ['new', 'http://127.0.0.1:47360']];
+const SIDES = [['old', process.env.OLD ?? 'http://localhost:47350/#'], ['new', 'http://127.0.0.1:47360']];
 const browser = await chromium.launch();
 const pages = {};
 for (const [side, origin] of SIDES) {

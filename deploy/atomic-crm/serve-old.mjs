@@ -1,7 +1,9 @@
 // Serves the original's built front end (deploy/atomic-crm/old/dist) as `serve -s` does: files by path, and
 // index.html for any other path (the hash router's shell). One process, so local.sh can stop it by its pid.
 //   node deploy/atomic-crm/serve-old.mjs 47350
-import { createReadStream, statSync } from 'node:fs';
+// With --without-left-out it hides, by a style sheet, the controls the owner left out of the port (import, attachments).
+// Only to tell which of a check's failures follow from their absence; the check that counts is against the original as it is.
+import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('./old/dist/', import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.map': 'application/json', '.webmanifest': 'application/manifest+json' };
 const port = Number(process.argv[2] ?? 47350);
+const LEFT_OUT = ['button:has(> svg.lucide-upload)', 'a[href="#/import"]', '[data-slot="form-item"]:has(> div > input[name="attachments"])', 'div:has(> button > svg.lucide-paperclip)'];
+const style = process.argv.includes('--without-left-out') ? `<style>${LEFT_OUT.join(', ')} { display: none !important; }</style></head>` : undefined;
 
 createServer((req, res) => {
 	const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
@@ -25,6 +29,7 @@ createServer((req, res) => {
 		file = join(ROOT, 'index.html');
 		stat = statSync(file);
 	}
+	if (style && file.endsWith('.html')) return void res.writeHead(200, { 'content-type': TYPES['.html'] }).end(readFileSync(file, 'utf8').replace('</head>', () => style));
 	res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-length': stat.size });
 	if (req.method === 'HEAD') return void res.end();
 	createReadStream(file).pipe(res);
