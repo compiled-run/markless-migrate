@@ -20,6 +20,21 @@ const followViewport = () => {
 	return () => narrow.removeEventListener('change', redraw);
 };
 
+/** The header link just followed, by its place in the header. */
+let followed = -1;
+
+/** The original's header stays from page to page, and the link pressed in it keeps the focus; here some pages come with a header of their own. */
+const keepFocus = (root: HTMLElement) => {
+	const links = () => [...root.querySelectorAll<HTMLElement>('header a[href]')];
+	if (document.activeElement === document.body) links()[followed]?.focus({ preventScroll: true });
+	followed = -1;
+	const click = (event: Event) => {
+		followed = links().indexOf((event.target as Element).closest<HTMLElement>('a[href]')!);
+	};
+	addEventListener('click', click, true);
+	return () => removeEventListener('click', click, true);
+};
+
 /** What the server had to say of the address asked for: it names a record that is not there (middleware/request.ts). */
 const serverNotice = () => {
 	// It names the list it is for: a page being left, still starting, would take it otherwise.
@@ -36,6 +51,6 @@ const serverNotice = () => {
 
 export const layoutRoot = (el: HTMLElement) => {
 	serverNotice();
-	const stops = [followViewport(), listMemory(el), markdown(el), tooltips(el), menuKeys(el), commandKeys(el), popups(el)];
+	const stops = [followViewport(), keepFocus(el), listMemory(el), markdown(el), tooltips(el), menuKeys(el), commandKeys(el), popups(el)];
 	return () => stops.forEach((stop) => stop());
 };

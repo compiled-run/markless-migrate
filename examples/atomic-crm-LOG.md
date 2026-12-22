@@ -360,6 +360,7 @@ Each was missing or wrong until now, on both databases; `tools/forms.mjs` checks
 | Opening a menu or a dialog moved the page by up to 32 px (it stands in the page, and its parent made room for it) | many |
 | The global search listed names first, then the newest; now by `ts_rank` as the original, computed in the app for both databases (`server/rank.ts`: 1,369 ranks, none different from Postgres's) | search |
 | Every page downloaded the code of all 96 icons, which stood in one module: a file each now (`components/icons/`). About a fifth less JavaScript run on each page (dashboard 2,901 to 2,279 KB, contacts 2,588 to 2,147, deals 1,477 to 1,171; uncompressed, 1.5 s after load, `deploy/atomic-crm/tools/js-size.mjs`). The original runs 2,566 KB on nearly every page; the port 941 to 2,764, and fetches 3.7 to 4.9 MB with what it gets ahead for the links in view, more than the original's 2.6. The sizes in commit 6e0b1f96's message (1.80 to 0.76 MB) are wrong: counted before the fetching ahead was over | every page |
+| A header link lost the focus where the next page comes with a header of its own (Contacts from the board or from New Contact) | the header |
 | The exported CSV had `tags` and `contact_ids` in another place, and ticked contacts had two columns more (`company_name`, `nb_tasks`) | Export |
 | The company picker listed by name, not the newest, without a tick on the one chosen | contact, deal, the board's filter |
 | A form with something wrong in it left the focus on its button; the user form did not say which field was wrong | every form |
