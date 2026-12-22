@@ -3,6 +3,7 @@
 // The board follows its address: a filter navigates and the server renders the columns (LOG M11). A card opens
 // the deal's dialog. The pages for /deals/create and /deals/:id/show draw their dialog over this board.
 import { computed, state } from '@markless/core';
+import { InBrowser } from '../in-browser.tsrx';
 import { navigate } from '@markless/router';
 import { Avatar } from '../avatar.tsrx';
 import { CheckIcon } from '../icons/check.tsrx';
@@ -137,6 +138,7 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 			</form>
 			@if (filterMenu) {
 				<div data-base-ui-portal="">
+					<InBrowser />
 					<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (filterMenu = false)}></div>
 					<div role="presentation" class="isolate z-50 outline-none" id="deals-add-filter-pos">
 						<div data-side="bottom" data-align="start" data-open="" tabindex="-1" role="menu" aria-labelledby="deals-add-filter" data-slot="dropdown-menu-content" class={menu.content('w-56')} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (filterMenu = false)}>
@@ -204,7 +206,7 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 															<p class="flex-1 text-sm font-medium mb-2">
 																<span hidden={!deal.hasCompany}>{deal.companyName}</span>
 																{deal.line}
-																{deal.title}
+																<span>{deal.title}</span>
 															</p>
 															<span style={deal.hasCompany ? 'display: contents;' : 'display: none;'}>
 																<Avatar src={deal.companyLogo} first={deal.companyInitial} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
@@ -213,7 +215,7 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 														<p class="text-xs text-muted-foreground">
 															<span>{deal.amount}</span>
 															{deal.separator}
-															{deal.categories}
+															<span>{deal.categories}</span>
 														</p>
 													</div>
 												</div>
@@ -247,7 +249,7 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 																			<p class="flex-1 text-sm font-medium mb-2">
 																				<span hidden={!deal.hasCompany}>{deal.companyName}</span>
 																				{deal.line}
-																				{deal.title}
+																				<span>{deal.title}</span>
 																			</p>
 																			<span style={deal.hasCompany ? 'display: contents;' : 'display: none;'}>
 																				<Avatar src={deal.companyLogo} first={deal.companyInitial} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
@@ -256,7 +258,7 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 																		<p class="text-xs text-muted-foreground">
 																			<span>{deal.amount}</span>
 																			{deal.separator}
-																			{deal.categories}
+																			<span>{deal.categories}</span>
 																		</p>
 																	</div>
 																</div>

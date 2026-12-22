@@ -3,6 +3,7 @@
 // form's company, and the contact it creates is added here (event `contactadd`). The ids go to a hidden input
 // `name`, comma separated. Options and badges are drawn by behaviours (lib/contacts-input-render.ts, LOG M11).
 import { state } from '@markless/core';
+import { closestHome } from '../lib/popups.ts';
 import { getList, type Row } from '../lib/data.ts';
 import { contactPosition } from '../lib/deals.ts';
 import { cancelDebounce, debounce } from '../lib/debounce.ts';
@@ -52,7 +53,7 @@ export function ContactsInput({ id, name, text, initial }: { id: string; name: s
 		// A search still waiting for the typing to stop would open the list again.
 		cancelDebounce(`${id}-contacts`);
 		if (item.dataset.create !== undefined) {
-			const form = item.closest('form');
+			const form = closestHome(item, 'form');
 			const company = (form?.elements.namedItem('company_id') as HTMLInputElement | null)?.value ?? '';
 			const sheet = document.querySelector('[data-contact-sheet]');
 			view = { ...view, open: false };

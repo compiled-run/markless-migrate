@@ -1,12 +1,28 @@
 // What Base UI does as a popup opens and closes, for the port's popups: portals (`data-base-ui-portal`) that an `@if`
 // puts into the page while they are open, or, where they cannot be one, that stay and are shown by `hidden`.
 //  - opening: the popup is placed against its trigger before the first paint, so its opening animation starts there;
+//  - open: a menu, a list or a popover stands at the end of the body or of its dialog, as in React's portal (`carry`);
 //  - closing: the popup stays on screen as `data-closed` until the closing animation of the kit's classes is over (one
 //    already out of the page is put back for it, at the end of the body), and
 //    the focus goes back to what had it before;
 //  - open: the trigger says so (`aria-expanded`, `data-popup-open`, `data-pressed`), the page does not scroll under a
 //    menu, a select or a dialog, and what is behind a dialog is hidden from assistive technology.
 const PORTAL = '[data-base-ui-portal]';
+
+/** What stands in the place of each popup carried to the end of the body. */
+const placeOf = new WeakMap<Element, HTMLElement>();
+/** What a popup says by an event of its own to the elements around its component. */
+const TOLD = ['contactsave', 'editorclose', 'filterset', 'pagechange', 'perpagechange', 'picturechange', 'rowsave', 'selectchange', 'tagsaved', 'taskdelete'];
+
+/** `closest`, going on from a popup to where its component is. */
+export function closestHome(el: Element, selector: string): HTMLElement | null {
+	for (let at: Element | null | undefined = el; at; ) {
+		const found = at.closest<HTMLElement>(selector);
+		if (found) return found;
+		at = placeOf.get(at.closest(PORTAL)!);
+	}
+	return null;
+}
 
 /** Where each placed popup's positioner is, from the page's corner (`fixed`: the window's). */
 const spots = new WeakMap<Element, { x: number; y: number; fixed: boolean }>();
@@ -253,10 +269,10 @@ export const popups = (_el: HTMLElement) => {
 	const leavers = new Set<HTMLElement>();
 	const playExit = (portal: HTMLElement) => {
 		const parts = [...portal.querySelectorAll<HTMLElement>('[data-open]')];
-		if (!parts.length) return;
+		if (!parts.length) return portal.remove();
 		portal.style.setProperty('pointer-events', 'none');
 		// It was placed from the element that held it; now it is from the body.
-		for (const el of portal.querySelectorAll<HTMLElement>('[role="presentation"]')) {
+		for (const el of portal.isConnected ? [] : portal.querySelectorAll<HTMLElement>('[role="presentation"]')) {
 			const spot = spots.get(el);
 			if (spot?.fixed) Object.assign(el.style, { left: `${spot.x}px`, top: `${spot.y}px` });
 			else if (spot) el.style.transform = `translate(${spot.x}px, ${spot.y}px)`;
@@ -272,7 +288,7 @@ export const popups = (_el: HTMLElement) => {
 		};
 		if (!slides) ending();
 		leavers.add(portal);
-		document.body.append(portal);
+		if (!portal.isConnected) document.body.append(portal);
 		if (slides) {
 			void portal.offsetWidth;
 			ending();
@@ -283,8 +299,40 @@ export const popups = (_el: HTMLElement) => {
 			leavers.delete(portal);
 		});
 	};
+	/** An open menu, list or popover stands at the end of the body or of the dialog it was opened from, as the original's
+	 * (React's portal), with this in its place. Its handlers go with it; what it says to the elements around its component is
+	 * said from there (`TOLD`). Dialogs stay where they are: an `@if` in one that is elsewhere never opens (LOG M34). */
+	const places = new Map<Node, HTMLElement>();
+	const carry = (portal: HTMLElement) => {
+		const to = portal.parentElement?.closest(PORTAL) ?? document.body;
+		if (portal.parentElement === to || portal.parentElement?.id === 'root' || !portal.querySelector(LIGHT)) return;
+		const place = document.createElement('span');
+		place.hidden = true;
+		places.set(place, portal);
+		placeOf.set(portal, place);
+		for (const name of TOLD) portal.addEventListener(name, tell);
+		const focused = portal.contains(document.activeElement) ? (document.activeElement as HTMLElement) : undefined;
+		portal.replaceWith(place);
+		to.append(portal);
+		focused?.focus({ preventScroll: true });
+	};
+	const tell = (event: Event) => {
+		if (event.bubbles) placeOf.get(event.currentTarget as Element)?.dispatchEvent(new CustomEvent(event.type, { bubbles: true, detail: (event as CustomEvent).detail }));
+	};
+	/** Popups whose place has gone: closed by itself, or with what it was in, and then at once. */
+	const closeCarried = (removed: Node) => {
+		for (const [place, portal] of places) {
+			if (place.isConnected && document.contains(place)) continue;
+			places.delete(place);
+			leave(portal);
+			if (place === removed) playExit(portal);
+			else portal.remove();
+		}
+	};
 	/** A popup an `@if` put into the page. */
 	const enter = (portal: HTMLElement) => {
+		if (placeOf.has(portal)) return;
+		carry(portal);
 		openers.set(portal, document.activeElement);
 		if (portal.querySelector(MODAL) && !portal.hasAttribute('data-reopened')) focusInside(portal);
 		// The phone's filter sheet, drawn again with the list behind it, was open already.
@@ -332,8 +380,9 @@ export const popups = (_el: HTMLElement) => {
 			if (type === 'childList') {
 				for (const node of addedNodes) if (node instanceof HTMLElement && node.matches(PORTAL) && !leavers.has(node)) enter(node);
 				// Only a popup taken out by itself: one that goes with its page goes at once.
+				for (const node of removedNodes) if (!node.isConnected) closeCarried(node);
 				for (const node of removedNodes)
-					if (node instanceof HTMLElement && node.matches(PORTAL) && !leavers.has(node) && !node.isConnected && !node.hidden) {
+					if (node instanceof HTMLElement && node.matches(PORTAL) && !leavers.has(node) && !placeOf.has(node) && !node.isConnected && !node.hidden) {
 						leave(node);
 						playExit(node);
 					}
@@ -391,5 +440,6 @@ export const popups = (_el: HTMLElement) => {
 		hidden = [];
 		for (const done of [...closing.values()]) done();
 		for (const portal of leavers) portal.remove();
+		for (const portal of places.values()) portal.remove();
 	};
 };

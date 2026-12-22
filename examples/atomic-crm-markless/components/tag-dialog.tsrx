@@ -2,6 +2,7 @@
 // (TagCreateModal) or an existing one (TagEditModal). Opened by `opentag` on [data-tag-dialog] ({ id, name, color }, or
 // nothing for a new tag); it saves the tag, then tells its page with `tagsaved` ({ id, created }).
 import { state } from '@markless/core';
+import { closestHome } from '../lib/popups.ts';
 import { SaveIcon } from './icons/save.tsrx';
 import { XIcon } from './icons/x.tsrx';
 import { hexToRgb } from '../lib/contacts.ts';
@@ -35,7 +36,7 @@ export function TagDialog() @{
 		const form = event.target as HTMLFormElement;
 		const data = { name: field(form, 'tag_name').trim(), color };
 		if (!data.name) return;
-		const host = form.closest('[data-tag-dialog]')!;
+		const host = closestHome(form, '[data-tag-dialog]')!;
 		const known = id;
 		saving = true;
 		try {

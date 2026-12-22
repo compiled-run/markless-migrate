@@ -2,6 +2,7 @@
 // (activity, its contacts, its deals: each tab is an address, as the original), and the aside (CompanyAside.tsx:
 // edit, contact details, address, context, additional information). The contacts tab sorts by the address.
 import { computed, state } from '@markless/core';
+import { InBrowser } from '../in-browser.tsrx';
 import { navigate } from '@markless/router';
 import { ActivityLog } from '../activity-log.tsrx';
 import { Avatar } from '../avatar.tsrx';
@@ -150,6 +151,7 @@ export function CompanyShowView({ companyId, tab, search, meId }: { companyId: s
 			<CompanyAside link="edit" view={page.view} />
 			@if (sortOpen) {
 				<div data-base-ui-portal="">
+					<InBrowser />
 					<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (sortOpen = false)}></div>
 					<div role="presentation" class="isolate z-50 outline-none" id="company-contacts-sort-pos">
 						<div data-side="bottom" data-align="start" data-open="" tabindex="-1" role="menu" aria-labelledby="company-contacts-sort" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (sortOpen = false)}>

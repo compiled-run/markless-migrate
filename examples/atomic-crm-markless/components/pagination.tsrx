@@ -1,6 +1,7 @@
 // admin/list-pagination.tsx: rows per page, the range shown, and the page links. It tells the list what was asked
 // with `pagechange` and `perpagechange` events on itself (the list navigates to the new address).
 import { state } from '@markless/core';
+import { closestHome } from '../lib/popups.ts';
 import { ChevronDownIcon } from './icons/chevron-down.tsrx';
 import { ChevronLeftIcon } from './icons/chevron-left.tsrx';
 import { ChevronRightIcon } from './icons/chevron-right.tsrx';
@@ -19,7 +20,7 @@ export interface PageInfo {
 
 const TRIGGER = "flex items-center justify-between gap-1.5 rounded-md border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 h-8 w-fit";
 const ITEM = "relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground hover:bg-accent [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
-const tell = (event: Event, name: string, value: number) => (event.target as HTMLElement).closest('[data-pagination]')?.dispatchEvent(new CustomEvent(name, { bubbles: true, detail: value }));
+const tell = (event: Event, name: string, value: number) => closestHome(event.target as HTMLElement, '[data-pagination]')?.dispatchEvent(new CustomEvent(name, { bubbles: true, detail: value }));
 
 const PER_PAGE = [5, 10, 25, 50];
 

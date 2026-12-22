@@ -2,6 +2,7 @@
 // its menu): description, due date, type, Delete and Save. Saving says "Task updated" with Undo; Delete goes to the
 // list as `taskdelete` (components/tasks-by-due-date.tsrx).
 import { state } from '@markless/core';
+import { closestHome } from '../lib/popups.ts';
 import { SaveIcon } from './icons/save.tsrx';
 import { TrashIcon } from './icons/trash.tsrx';
 import { XIcon } from './icons/x.tsrx';
@@ -51,7 +52,7 @@ function TaskEditorDialog({ task, taskTypes }: { task: Row; taskTypes: Labeled[]
 		}
 	};
 	const destroy = (event: MouseEvent) => {
-		(event.target as HTMLElement).closest('[data-task-editor]')?.dispatchEvent(new CustomEvent('taskdelete', { bubbles: true, detail: task.id }));
+		closestHome(event.target as HTMLElement, '[data-task-editor]')?.dispatchEvent(new CustomEvent('taskdelete', { bubbles: true, detail: task.id }));
 		close();
 	};
 

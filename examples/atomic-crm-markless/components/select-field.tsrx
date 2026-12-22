@@ -1,6 +1,7 @@
 // admin/select-input.tsx over Base UI's Select: a labelled trigger (role combobox), the chosen option's label, a
 // hidden input holding the value (read by the form on submit), "Clear value", and a listbox of the choices.
 import { state } from '@markless/core';
+import { closestHome } from '../lib/popups.ts';
 import { ChevronDownIcon } from './icons/chevron-down.tsrx';
 import { XIcon } from './icons/x.tsrx';
 import { placePopup, touched } from '../lib/behaviors.ts';
@@ -34,7 +35,7 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 		const option = (event.target as Element).closest<HTMLElement>('[role="option"]');
 		if (!option) return;
 		const v = option.dataset.value ?? '';
-		const trigger = option.closest('[data-select-field]')!.querySelector<HTMLElement>('[data-slot="select-trigger"]')!;
+		const trigger = closestHome(option, '[data-select-field]')!.querySelector<HTMLElement>('[data-slot="select-trigger"]')!;
 		value = v;
 		open = false;
 		trigger.dispatchEvent(new CustomEvent('selectchange', { bubbles: true, detail: v }));

@@ -3,6 +3,7 @@
 // export and delete actions.
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
+import { InBrowser } from '../../components/in-browser.tsrx';
 import { Avatar } from '../../components/avatar.tsrx';
 import { ContactFilters } from '../../components/contact-filters.tsrx';
 import { RowCheckbox } from '../../components/row-checkbox.tsrx';
@@ -320,6 +321,7 @@ export default function Contacts({ url }: PageProps) @{
 				}
 				@if (sortOpen) {
 					<div data-base-ui-portal="">
+						<InBrowser />
 						<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (sortOpen = false)}></div>
 						<div role="presentation" class="isolate z-50 outline-none" id="contacts-sort-pos">
 							<div data-side="bottom" data-align="start" data-open="" tabindex="-1" role="menu" aria-labelledby="contacts-sort" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (sortOpen = false)}>

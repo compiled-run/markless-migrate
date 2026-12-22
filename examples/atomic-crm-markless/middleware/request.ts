@@ -16,11 +16,31 @@ export default async function request(http: MiddlewareHttpContext) {
 	const path = url.pathname;
 	if (path === '/auth/v1/signup' && request.method === 'POST') return gotrueSignUp(request);
 	if (request.method !== 'GET' || NOT_PAGES.test(path)) return;
+	const guesses = guessed(request.headers);
+	if (guesses.length) return firstVisit(request, guesses);
 	if (OPEN.test(path)) return;
 	const sale = await currentSale(db(), request.headers.get('cookie'));
 	if (sale) return whereTo(path, sale, request);
 	const to = (await isInitialized(db())) ? '/login' : '/sign-up';
 	return new Response(null, { status: 302, headers: { location: to, 'cache-control': 'no-store' } });
+}
+
+/** What the boot script (document.tsrx) puts in cookies, guessed for a browser that has not sent them yet: the admin for its
+ * window's width, by its user agent, and the time zone, the server's own. */
+function guessed(headers: Headers): string[] {
+	const sent = headers.get('cookie') ?? '';
+	const all = [`atomic_mobile=${mobileRequest(headers) ? 1 : 0}`, `atomic_zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`];
+	return all.filter((c) => !new RegExp(`(?:^|;\\s*)${c.split('=')[0]}=`).test(sent));
+}
+
+/** The page as drawn for the guesses, which it brings along: where they are right the script finds nothing to do. */
+async function firstVisit(request: Request, guesses: string[]): Promise<Response> {
+	const headers = new Headers(request.headers);
+	headers.set('cookie', [headers.get('cookie'), ...guesses].filter(Boolean).join('; '));
+	const res = await serverFetch(new Request(request.url, { headers, redirect: 'manual' }));
+	const out = new Response(res.body, { status: res.status, headers: res.headers });
+	for (const cookie of guesses) out.headers.append('set-cookie', `${cookie}; Path=/; Max-Age=31536000; SameSite=Lax`);
+	return out;
 }
 
 /** The phone's admin has these pages only (acrm/root/CRM.tsx: MobileAdmin); the desktop's others are not found there. */

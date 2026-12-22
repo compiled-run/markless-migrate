@@ -4,6 +4,7 @@
 // The list follows its address: a filter, a sort or a page navigates, and the server renders the cards.
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
+import { InBrowser } from '../../components/in-browser.tsrx';
 import { Avatar } from '../../components/avatar.tsrx';
 import { ArrowUpDownIcon } from '../../components/icons/arrow-up-down.tsrx';
 import { BuildingIcon } from '../../components/icons/building.tsrx';
@@ -175,6 +176,7 @@ export default function Companies({ url }: PageProps) @{
 			</div>
 			@if (sortOpen) {
 				<div data-base-ui-portal="">
+					<InBrowser />
 					<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (sortOpen = false)}></div>
 					<div role="presentation" class="isolate z-50 outline-none" id="companies-sort-pos">
 						<div data-side="bottom" data-align="start" data-open="" tabindex="-1" role="menu" aria-labelledby="companies-sort" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (sortOpen = false)}>

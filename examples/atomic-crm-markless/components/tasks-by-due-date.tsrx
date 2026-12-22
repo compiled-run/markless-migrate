@@ -2,6 +2,7 @@
 // when they are due, `perPage` a group with "Load more"; each with its done checkbox and its actions menu (postpone to
 // tomorrow or next week, edit, delete with undo). One menu serves every row, placed at the row's trigger.
 import { computed, state } from '@markless/core';
+import { InBrowser } from './in-browser.tsrx';
 import { EllipsisVerticalIcon } from './icons/ellipsis-vertical.tsrx';
 import { CheckIcon } from './icons/check.tsrx';
 import { TaskEditor } from './task-editor.tsrx';
@@ -106,13 +107,13 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty, grouped }: {
 												<div class="text-sm">
 													<span class="font-semibold text-sm" hidden={!task.type || task.type === 'none'}>{task.typeLabel}</span>
 													{task.type && task.type !== 'none' ? ' ' : ''}
-													{task.text}
+													<span>{task.text}</span>
 												</div>
 												<div class="text-sm text-muted-foreground">
-													{'due '}
+													<span>due</span>{' '}
 													<span>{dateTime(task.due_date)}</span>
 													<span class="inline text-sm text-muted-foreground" hidden={byContact}>
-														<a href={`/contacts/${task.contact_id}/show`}>{` (Re: ${task.contact_name})`}</a>
+														<a href={`/contacts/${task.contact_id}/show`}>{' '}<span>{`(Re: ${task.contact_name})`}</span></a>
 													</span>
 												</div>
 											</div>
@@ -138,6 +139,7 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty, grouped }: {
 			}
 			@if (menuFor !== null) {
 				<div data-base-ui-portal="">
+					<InBrowser />
 					<div role="presentation" data-base-ui-inert="" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (menuFor = null)}></div>
 					<div data-open="" data-side="bottom" data-align="end" role="presentation" class="isolate z-50 outline-none" id="task-actions-pos">
 						<div data-side="bottom" data-align="end" data-open="" tabindex="-1" role="menu" aria-labelledby={`task-actions-${menuFor}`} data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (menuFor = null)}>
