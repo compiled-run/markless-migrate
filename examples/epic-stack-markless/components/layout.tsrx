@@ -152,7 +152,10 @@ export function Layout({ root, searchBar = true, children }: {
 					data-orientation="vertical"
 					style="outline: none; pointer-events: auto;"
 					onAnimationEnd={(event) => {
-						if (event.target === event.currentTarget && shown === 'closed') shown = 'gone';
+						if (event.target !== event.currentTarget || shown !== 'closed') return;
+						// The focus goes back to the button once the menu has left, unless it has moved on.
+						if (menu?.contains(document.activeElement)) trigger?.focus();
+						shown = 'gone';
 					}}
 					onKeyDown={(event) => {
 						if (event.key === 'Escape') {
@@ -176,7 +179,10 @@ export function Layout({ root, searchBar = true, children }: {
 						data-radix-collection-item=""
 						href={`/users/${username}`}
 						onPointerMove={(event) => (event.target as HTMLElement).closest('a')?.focus()}
-						onClick={() => (shown = 'gone')}
+						onClick={() => {
+							shown = 'closed';
+							blockPage(false);
+						}}
 					>
 						<span class="inline-flex items-center gap-1.5">
 							<svg class="size-[1em] inline self-center text-body-md">
@@ -194,7 +200,10 @@ export function Layout({ root, searchBar = true, children }: {
 						data-radix-collection-item=""
 						href={`/users/${username}/notes`}
 						onPointerMove={(event) => (event.target as HTMLElement).closest('a')?.focus()}
-						onClick={() => (shown = 'gone')}
+						onClick={() => {
+							shown = 'closed';
+							blockPage(false);
+						}}
 					>
 						<span class="inline-flex items-center gap-1.5">
 							<svg class="size-[1em] inline self-center text-body-md">

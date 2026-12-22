@@ -2,10 +2,10 @@ import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import sprite from '../../../../../assets/sprite.svg?url';
 import { Layout } from '../../../../../components/layout.tsrx';
+import { NoteImage } from '../../../../../components/note-image.tsrx';
 import { NotesLayout } from '../../../../../components/notes-layout.tsrx';
 import { answer } from '../../../../../lib/answer.ts';
 import { send, spinLater } from '../../../../../lib/forms.ts';
-import { imgSet, noteImgSrc } from '../../../../../lib/img.ts';
 import { onAgain } from '../../../../../lib/again.ts';
 import { load } from '../../../../../lib/load.ts';
 import { buttonClass } from '../../../../../lib/ui.ts';
@@ -37,23 +37,7 @@ export default function Note({ url, params, http }: PageProps<{ username: string
 								<ul class="flex flex-wrap gap-5 py-5">
 									@for (const image of page.data.note.images; key image.id) {
 										<li>
-											<a href={noteImgSrc(image.objectKey)}>
-												<picture>
-													<source width="512" height="512" srcset={imgSet(noteImgSrc(image.objectKey), 512, 512).sources[0]!.srcset} sizes="512px" type="image/avif" />
-													<source width="512" height="512" srcset={imgSet(noteImgSrc(image.objectKey), 512, 512).sources[1]!.srcset} sizes="512px" type="image/webp" />
-													<img
-														width="512"
-														height="512"
-														loading="lazy"
-														decoding="async"
-														fetchpriority="low"
-														src={imgSet(noteImgSrc(image.objectKey), 512, 512).src}
-														alt={image.altText ?? ''}
-														class="size-32 rounded-lg object-cover"
-														style="background-repeat:no-repeat"
-													/>
-												</picture>
-											</a>
+											<NoteImage objectKey={image.objectKey} altText={image.altText ?? ''} />
 										</li>
 									}
 								</ul>

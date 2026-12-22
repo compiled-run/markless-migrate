@@ -153,6 +153,8 @@ export function watchNavigation() {
 		const kept = focused as HTMLElement | null;
 		focused = null;
 		if (kept?.isConnected && kept !== document.body && field && document.activeElement === field && kept !== field) kept.focus({ preventScroll: true });
+		// The user menu's item that led here is gone with its menu: the focus goes back to the menu's button, as when it closes.
+		if (kept && !kept.isConnected && kept.matches('[role="menuitem"]') && document.activeElement === document.body) document.getElementById('user-menu-trigger')?.focus({ preventScroll: true });
 		if (phase !== 'loading') return;
 		run++;
 		setPhase('idle');

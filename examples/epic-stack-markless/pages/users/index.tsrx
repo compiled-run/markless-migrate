@@ -2,9 +2,9 @@ import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import { ErrorBoundary } from '../../components/error-boundary.tsrx';
 import { Layout } from '../../components/layout.tsrx';
+import { UserCard } from '../../components/user-card.tsrx';
 import { SearchBar } from '../../components/search-bar.tsrx';
 import { answer } from '../../lib/answer.ts';
-import { imgSet, userImgSrc } from '../../lib/img.ts';
 import { onAgain } from '../../lib/again.ts';
 import { load } from '../../lib/load.ts';
 
@@ -30,31 +30,7 @@ export default function Users({ url, http }: PageProps) @{
 							<ul class="flex w-full flex-wrap items-center justify-center gap-4 delay-200">
 								@for (const user of page.data.users; key user.id) {
 									<li>
-										<a
-											href={`/users/${user.username}`}
-											class="bg-muted flex h-36 w-44 flex-col items-center justify-center rounded-lg px-5 py-3"
-											aria-label={`${user.name || user.username} profile`}
-										>
-											<picture>
-												<source width="256" height="256" srcset={imgSet(userImgSrc(user.imageObjectKey), 256, 256).sources[0]!.srcset} sizes="256px" type="image/avif" />
-												<source width="256" height="256" srcset={imgSet(userImgSrc(user.imageObjectKey), 256, 256).sources[1]!.srcset} sizes="256px" type="image/webp" />
-												<img
-													width="256"
-													height="256"
-													loading="lazy"
-													decoding="async"
-													fetchpriority="low"
-													src={imgSet(userImgSrc(user.imageObjectKey), 256, 256).src}
-													alt={user.name ?? user.username}
-													class="size-16 rounded-full"
-													style="background-repeat:no-repeat"
-												/>
-											</picture>
-											@if (user.name) {
-												<span class="text-body-md w-full overflow-hidden text-center text-ellipsis whitespace-nowrap">{user.name}</span>
-											}
-											<span class="text-body-sm text-muted-foreground w-full overflow-hidden text-center text-ellipsis">{user.username}</span>
-										</a>
+										<UserCard username={user.username} name={user.name ?? ''} imageObjectKey={user.imageObjectKey ?? ''} />
 									</li>
 								}
 							</ul>

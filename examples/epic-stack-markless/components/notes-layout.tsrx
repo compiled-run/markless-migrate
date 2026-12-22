@@ -1,5 +1,5 @@
 import type { Children } from '@markless/core';
-import { Link } from '@markless/router';
+import { NoteLink } from './note-link.tsrx';
 import sprite from '../assets/sprite.svg?url';
 import { imgSet, userImgSrc } from '../lib/img.ts';
 
@@ -67,14 +67,7 @@ export function NotesLayout({ owner, isOwner, active, children }: {
 						}
 						@for (const note of owner.notes; key note.id) {
 							<li class="p-1 pr-0">
-								<Link
-									aria-current={active === note.id ? 'page' : undefined}
-									class={active === note.id ? `${linkClass} bg-accent` : linkClass}
-									href={`/users/${owner.username}/notes/${note.id}`}
-									scroll={false}
-								>
-									{note.title}
-								</Link>
+								<NoteLink username={owner.username} id={note.id} title={note.title} active={active} />
 							</li>
 						}
 					</ul>
