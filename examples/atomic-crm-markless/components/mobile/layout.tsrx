@@ -39,7 +39,8 @@ export function MobileLayout({ path, meId, sales, contactId, contactName, childr
 		document.querySelector(selector)?.dispatchEvent(new CustomEvent(type, { detail: contactId ? { contactId, contactName } : null }));
 	};
 
-	<div id="root" attach={layoutRoot}>
+	{/* Markless would announce "Updated" each time the page reads its data again (its refresh announcer); the original says nothing. Messages have their own live region. */}
+	<div id="root" aria-live="off" attach={layoutRoot}>
 		{children}
 		<nav aria-label="CRM navigation" attach={pullToRefresh} class="fixed bottom-0 left-0 right-0 z-50 bg-secondary h-14" style={NAV_STYLE}>
 			<div class="flex justify-center">

@@ -2,9 +2,8 @@
 // that holds text, a picture or a control. Not the check: it clicks nothing and accepts nothing. It only reads.
 //   node deploy/atomic-crm/tools/compare.mjs [--phone] [--member] [--full] [--open] [route...]
 // `--open` compares what the pages' menus, dialogs and drawers show once opened instead; it opens them, and saves nothing.
-import { createRequire } from 'node:module';
+import { launch } from './browser.mjs';
 
-const { chromium } = createRequire(new URL('../../../package.json', import.meta.url))('playwright');
 const args = process.argv.slice(2);
 const has = (flag) => args.includes(flag);
 const given = args.filter((a) => !a.startsWith('--'));
@@ -13,7 +12,7 @@ const ROUTES = has('--phone')
 	: ['/', '/contacts', '/contacts/17/show', '/contacts/17', '/contacts/create', '/companies', '/companies/52/show', '/companies/52', '/companies/create', '/deals', '/deals/1/show', '/deals/1', '/deals/create', '/sales', '/sales/2', '/sales/create', '/settings', '/profile'];
 const WHO = has('--member') ? 'anibal.corkery37@hotmail.com' : 'janedoe@atomic.dev';
 const SIDES = [['old', process.env.OLD ?? 'http://localhost:47350/#'], ['new', 'http://127.0.0.1:47360']];
-const browser = await chromium.launch();
+const browser = await launch();
 const pages = {};
 for (const [side, origin] of SIDES) {
 	const context = await browser.newContext(has('--phone') ? { viewport: { width: 412, height: 823 }, isMobile: true, hasTouch: true, timezoneId: 'UTC' } : { viewport: { width: 1280, height: 800 }, timezoneId: 'UTC' });

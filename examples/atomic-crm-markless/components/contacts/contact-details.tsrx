@@ -169,8 +169,14 @@ export function ContactStatusSelect({ view }: { view: ContactView }) @{
 	// State, not the prop: after the page is read again a change finds it gone (LOG M28).
 	let choices = state(view.noteStatuses);
 	const change = async (event: Event) => {
+		const was = value;
 		value = (event.target as HTMLSelectElement).value;
-		await update('contacts', view.contact.id, { status: value || null });
+		try {
+			await update('contacts', view.contact.id, { status: value || null });
+		} catch (error) {
+			value = was;
+			throw error;
+		}
 	};
 
 	<div class="[&_button]:w-auto">

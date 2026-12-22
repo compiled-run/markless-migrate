@@ -1,9 +1,7 @@
 // Export, note editing, pictures and the phone's edit drawers, driven on a running port (it writes: use a fresh seed).
 //   node deploy/atomic-crm/tools/features.mjs [origin]
-import { createRequire } from 'node:module'; import { readFileSync, writeFileSync } from 'node:fs';
-const require = createRequire(new URL('../../../package.json', import.meta.url));
-const { chromium } = require('playwright');
-const O=process.argv[2]??'http://127.0.0.1:47360'; const b=await chromium.launch(); const errs=[];
+import { launch } from './browser.mjs'; import { readFileSync, writeFileSync } from 'node:fs';
+const O=process.argv[2]??'http://127.0.0.1:47360'; const b=await launch(); const errs=[];
 async function open(o={}){const c=await b.newContext({viewport:{width:1280,height:800},...o}); await c.route(/marmelab\.com|gravatar\.com|favicon\.show/,r=>r.abort()); const p=await c.newPage(); p.setDefaultTimeout(6000); p.on('pageerror',e=>errs.push(p.url().replace(O,'')+' '+e.message.slice(0,220)));
  await p.goto(O+'/login'); await p.getByLabel('Email').fill('janedoe@atomic.dev'); await p.getByLabel('Password').fill('atomic-crm-demo'); await p.getByRole('button',{name:'Sign in'}).click(); await p.waitForURL(u=>!/login/.test(u.href)); await p.waitForLoadState('networkidle'); return p;}
 const step=async(n,f)=>{try{console.log('ok  ',n,'→',await f())}catch(e){console.log('FAIL',n,'→',e.message.split('\n').slice(0,9).join(' ').slice(0,700))}};

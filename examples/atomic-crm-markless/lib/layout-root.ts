@@ -1,5 +1,6 @@
 // What the layouts' root element does for the whole page (behaviour on <div id="root">).
 import { commandKeys } from './command-keys.ts';
+import { HttpError } from './data.ts';
 import { listMemory } from './list-memory.ts';
 import { markdown } from './markdown.ts';
 import { menuKeys } from './menu-keys.ts';
@@ -20,19 +21,35 @@ const followViewport = () => {
 	return () => narrow.removeEventListener('change', redraw);
 };
 
-/** The header link just followed, by its place in the header. */
-let followed = -1;
+/** The link or button of the app's own bars that has the focus: what it says and where it leads. */
+let focused = '';
 
-/** The original's header stays from page to page, and the link pressed in it keeps the focus; here some pages come with a header of their own. */
+/** The original's bars stay from page to page, and what was pressed in them keeps the focus; here some pages come with bars of their own. */
 const keepFocus = (root: HTMLElement) => {
-	const links = () => [...root.querySelectorAll<HTMLElement>('header a[href]')];
-	if (document.activeElement === document.body) links()[followed]?.focus({ preventScroll: true });
-	followed = -1;
-	const click = (event: Event) => {
-		followed = links().indexOf((event.target as Element).closest<HTMLElement>('a[href]')!);
+	const name = (el: Element) => [el.tagName, el.getAttribute('href')?.replace(/\?.*/, ''), el.getAttribute('aria-label'), el.id || el.textContent?.trim()].join('|');
+	const bars = 'header, nav';
+	if (focused && document.activeElement === document.body) [...root.querySelectorAll<HTMLElement>(`:is(${bars}) :is(a[href], button)`)].find((el) => name(el) === focused)?.focus({ preventScroll: true });
+	const focus = (event: Event) => {
+		const el = event.target as Element;
+		focused = el.closest(bars) && !el.closest('main') ? name(el) : '';
 	};
-	addEventListener('click', click, true);
-	return () => removeEventListener('click', click, true);
+	addEventListener('focusin', focus, true);
+	return () => removeEventListener('focusin', focus, true);
+};
+
+/** A save or a read that failed, where nothing else says so: ra-core's error notification. */
+const sayFailures = () => {
+	const say = (reason: unknown) => {
+		if (reason instanceof HttpError || (reason instanceof TypeError && /fetch|network|load failed/i.test(reason.message))) notify(reason.message || 'ra.notification.http_error', { type: 'error' });
+	};
+	const rejected = (event: PromiseRejectionEvent) => say(event.reason);
+	const thrown = (event: ErrorEvent) => say(event.error);
+	addEventListener('unhandledrejection', rejected);
+	addEventListener('error', thrown);
+	return () => {
+		removeEventListener('unhandledrejection', rejected);
+		removeEventListener('error', thrown);
+	};
 };
 
 /** What the server had to say of the address asked for: it names a record that is not there (middleware/request.ts). */
@@ -51,6 +68,6 @@ const serverNotice = () => {
 
 export const layoutRoot = (el: HTMLElement) => {
 	serverNotice();
-	const stops = [followViewport(), keepFocus(el), listMemory(el), markdown(el), tooltips(el), menuKeys(el), commandKeys(el), popups(el)];
+	const stops = [sayFailures(), followViewport(), keepFocus(el), listMemory(el), markdown(el), tooltips(el), menuKeys(el), commandKeys(el), popups(el)];
 	return () => stops.forEach((stop) => stop());
 };

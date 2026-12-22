@@ -16,7 +16,7 @@ import { create, getList, update } from '../../lib/data.ts';
 import { deleted } from '../../lib/deleted.ts';
 import { dealView } from '../../lib/deals.ts';
 import { field, fromLocalInput, toLocalInput } from '../../lib/forms.ts';
-import { notify } from '../../lib/notify.ts';
+import { notify, notifyInvalid } from '../../lib/notify.ts';
 import { DATE, NOTE_TEXTAREA, SEP } from '../../lib/notes-ui.ts';
 import { refresh } from '../../lib/refresh.ts';
 import { badge, button, dialog, input, separator, textarea } from '../../lib/ui.ts';
@@ -30,13 +30,18 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 	const page = computed(async () => ({ view: await dealView(id, meId) }));
 	let options = state(false);
 	let noteDate = state(toLocalInput(new Date()));
+	let noteMissing = state(false);
 	let saving = state(false);
 	const close = () => void navigate(listAddress('/deals'), { scroll: false });
 	const addNote = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const text = field(form, 'text').trim();
-		if (!text) return;
+		if (!text) {
+			noteMissing = true;
+			notifyInvalid();
+			return;
+		}
 		saving = true;
 		try {
 			const date = fromLocalInput(field(form, 'date')) ?? new Date().toISOString();
@@ -187,7 +192,10 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 								<div class="space-y-3">
 									<div class="space-y-2">
 										<div data-slot="form-item" class="grid gap-2" role="group">
-											<textarea data-slot="form-control" class={textarea(NOTE_TEXTAREA)} placeholder="Add a note" rows="2" name="text" id="note-text" aria-invalid="false"></textarea>
+											<textarea data-slot="form-control" class={textarea(NOTE_TEXTAREA)} placeholder="Add a note" rows="2" name="text" id="note-text" aria-invalid={noteMissing ? 'true' : 'false'} onInput={() => (noteMissing = false)}></textarea>
+											@if (noteMissing) {
+												<p class="text-sm text-destructive">A note or an attachment is required</p>
+											}
 										</div>
 										<div hidden={options} class="flex justify-end items-center gap-2">
 											<button type="button" tabindex="0" data-slot="button" class={button('link', 'sm', 'text-sm text-muted-foreground underline hover:no-underline p-0 h-auto cursor-pointer')} onClick={() => (options = !options)}>Show options</button>

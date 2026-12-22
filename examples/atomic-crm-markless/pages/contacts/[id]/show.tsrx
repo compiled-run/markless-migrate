@@ -20,7 +20,7 @@ import { create, identity, isMobile, update } from '../../../lib/data.ts';
 import { deleted } from '../../../lib/deleted.ts';
 import { activeSales } from '../../../lib/sales.ts';
 import { field, fromLocalInput, toLocalInput } from '../../../lib/forms.ts';
-import { notify } from '../../../lib/notify.ts';
+import { notify, notifyInvalid } from '../../../lib/notify.ts';
 import { trackContact } from '../../../lib/recent-contacts.ts';
 import { refresh } from '../../../lib/refresh.ts';
 import { placePopup } from '../../../lib/behaviors.ts';
@@ -37,15 +37,19 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 	});
 	let options = state(false);
 	let noteDate = state(toLocalInput(new Date()));
+	let noteMissing = state(false);
 	let saving = state(false);
-	let tagMenu = state(false);
 	const contactId = Number(params.id);
 
 	const addNote = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const text = field(form, 'text').trim();
-		if (!text) return;
+		if (!text) {
+			noteMissing = true;
+			notifyInvalid();
+			return;
+		}
 		saving = true;
 		try {
 			const date = fromLocalInput(field(form, 'date')) ?? new Date().toISOString();
@@ -62,19 +66,6 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 	const deleteNote = (id: number) => {
 		deleted('contact_notes', [id], { message: 'resources.notes.deleted' });
 		void refresh();
-	};
-	const setStatus = async (event: Event) => {
-		const value = String((event as CustomEvent<string>).detail ?? '');
-		await update('contacts', contactId, { status: value || null });
-	};
-	const removeTag = async (tagId: number) => {
-		await update('contacts', contactId, { tags: (page.view.contact.tags as number[]).filter((t) => t !== tagId) });
-		await refresh();
-	};
-	const addTag = async (tagId: number) => {
-		tagMenu = false;
-		await update('contacts', contactId, { tags: [...(page.view.contact.tags as number[]), tagId] });
-		await refresh();
 	};
 	const deleteContact = () => {
 		deleted('contacts', [contactId], { list: '/contacts' });
@@ -120,7 +111,10 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 										<div class="space-y-3">
 											<div class="space-y-2">
 												<div data-slot="form-item" class="grid gap-2" role="group">
-													<textarea data-slot="form-control" class={textarea(NOTE_TEXTAREA)} placeholder="Add a note" rows="2" name="text" id="note-text" aria-invalid="false"></textarea>
+													<textarea data-slot="form-control" class={textarea(NOTE_TEXTAREA)} placeholder="Add a note" rows="2" name="text" id="note-text" aria-invalid={noteMissing ? 'true' : 'false'} onInput={() => (noteMissing = false)}></textarea>
+													@if (noteMissing) {
+														<p class="text-sm text-destructive">A note or an attachment is required</p>
+													}
 												</div>
 												<div hidden={options} class="flex justify-end items-center gap-2">
 													<button type="button" tabindex="0" data-slot="button" class={button('link', 'sm', 'text-sm text-muted-foreground underline hover:no-underline p-0 h-auto cursor-pointer')} onClick={() => (options = !options)}>Show options</button>

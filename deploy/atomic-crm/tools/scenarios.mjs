@@ -2,10 +2,8 @@
 // printed as PASS or FAIL with what it saw. Run on the seed (local.sh reset first; the scenarios write):
 //   node deploy/atomic-crm/tools/scenarios.mjs http://127.0.0.1:47360 [--hash] [--only 1,3]
 // `--hash` for the original (routes at /#/...). Outside hosts are blocked.
-import { createRequire } from 'node:module';
+import { launch } from './browser.mjs';
 
-const require = createRequire(new URL('../../../package.json', import.meta.url));
-const { chromium } = require('playwright');
 
 const args = process.argv.slice(2);
 const origin = args[0];
@@ -15,7 +13,7 @@ const at = (route) => (hash ? `${origin}/#${route}` : `${origin}${route}`);
 const ADMIN = ['janedoe@atomic.dev', 'atomic-crm-demo'];
 const MEMBER = ['anibal.corkery37@hotmail.com', 'atomic-crm-demo'];
 
-const browser = await chromium.launch();
+const browser = await launch();
 async function session([email, password]) {
 	const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 	await context.route(/marmelab\.com|gravatar\.com|favicon\.show/, (r) => r.abort());

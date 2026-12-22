@@ -54,7 +54,7 @@ export const drawOptions = drawHtml((view: { open: boolean; options: ContactChoi
 			`<div data-slot="command-item" class="${esc(ITEM)}" cmdk-item="" role="option" aria-disabled="false" aria-selected="false" data-disabled="false" data-selected="false" data-id="${c.id}"><div class="flex flex-row gap-4 items-center justify-start whitespace-normal text-left">${avatarHtml(c.avatar, c.first, c.last, 'w-10 h-10', 'text-sm')}<div class="flex flex-col items-start gap-1"><span>${esc(c.name)}</span><span class="text-xs text-muted-foreground">${esc(c.position)}</span></div></div></div>`,
 	);
 	if (view.query.trim()) rows.push(`<div data-slot="command-item" class="${esc(ITEM)}" cmdk-item="" role="option" aria-disabled="false" aria-selected="false" data-disabled="false" data-selected="false" data-create="">Create ${esc(view.query.trim())}</div>`);
-	if (!rows.length) return '';
+	else rows.push(`<div data-slot="command-item" class="${esc(ITEM)}" cmdk-item="" role="option" aria-disabled="true" aria-selected="false" data-disabled="true" data-selected="false">Start typing to create a new contact</div>`);
 	return `<div class="absolute top-2 z-10 w-full rounded-md border bg-popover text-popover-foreground shadow-md outline-none animate-in"><div data-slot="command-group" class="${GROUP}" cmdk-group="" role="presentation"><div cmdk-group-items="" role="group">${rows.join('')}</div></div></div>`;
 });
 

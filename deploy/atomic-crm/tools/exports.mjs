@@ -1,10 +1,9 @@
 // Presses Export on both sides, in the four lists, plain and filtered, and for ticked contacts, and compares the files.
 // It only reads. Use a fresh copy of the seed for the port.  node deploy/atomic-crm/tools/exports.mjs
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { launch } from './browser.mjs';
 
-const { chromium } = createRequire(new URL('../../../package.json', import.meta.url))('playwright');
-const browser = await chromium.launch();
+const browser = await launch();
 const sides = {};
 for (const [side, origin] of [['old', 'http://localhost:47350/#'], ['new', 'http://127.0.0.1:47360']]) {
 	const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, timezoneId: 'UTC' });

@@ -12,6 +12,8 @@ export default defineConfig({
     baseURL: process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:47360",
     trace: "retain-on-failure",
     actionTimeout: 5000,
+    // This machine only: no page asks an outside host for a picture.
+    launchOptions: { args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"] },
   },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },

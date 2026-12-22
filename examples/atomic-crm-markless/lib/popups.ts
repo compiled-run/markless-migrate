@@ -2,7 +2,7 @@
 // puts into the page while they are open, or, where they cannot be one, that stay and are shown by `hidden`.
 //  - opening: the popup is placed against its trigger before the first paint, so its opening animation starts there;
 //  - closing: the popup stays on screen as `data-closed` until the closing animation of the kit's classes is over (one
-//    already out of the page, at the end of the body), and
+//    already out of the page, as a copy at the end of the body), and
 //    the focus goes back to what had it before;
 //  - open: the trigger says so (`aria-expanded`, `data-popup-open`, `data-pressed`), the page does not scroll under a
 //    menu, a select or a dialog, and what is behind a dialog is hidden from assistive technology.
@@ -10,6 +10,9 @@ const PORTAL = '[data-base-ui-portal]';
 
 /** Where each placed popup's positioner is, from the page's corner (`fixed`: the window's). */
 const spots = new WeakMap<Element, { x: number; y: number; fixed: boolean }>();
+
+/** Whether the last press was a finger's. */
+let finger = false;
 
 /** How long a popup may take to come (its code is fetched the first time), in ms. */
 const PATIENCE = 10_000;
@@ -115,6 +118,8 @@ export function placePopup(anchor: string, positioner: string, asked: 'bottom' |
 		const backdrop = el.previousElementSibling;
 		if (backdrop instanceof HTMLElement && backdrop.style.position === 'fixed') {
 			const { left, right, top, bottom } = target.getBoundingClientRect();
+			// Behind a popover the page stays in reach: the press that closes it does what it was for, too (`outside` below).
+			if (popup.matches('[data-slot="popover-content"]')) backdrop.style.pointerEvents = 'none';
 			backdrop.style.clipPath = `polygon(0% 0%,100% 0%,100% 100%,0% 100%,0% 0%,${left}px ${top}px,${left}px ${bottom}px,${right}px ${bottom}px,${right}px ${top}px,${left}px ${top}px)`;
 		}
 		// Out of the page's flow before anything is measured: in it, it moves its own trigger.
@@ -140,8 +145,8 @@ export function placePopup(anchor: string, positioner: string, asked: 'bottom' |
 		target.setAttribute('aria-expanded', 'true');
 		for (const el of openMarks(target)) el.setAttribute('data-popup-open', '');
 		target.setAttribute('data-pressed', '');
-		// A select opens on its chosen option, a menu on the item that holds a control of its own ("Create new tag"), any other popup on itself.
-		const chosen = popup.matches('[data-slot="select-content"]') ? popup.querySelector<HTMLElement>('[role="option"][aria-selected="true"]') : null;
+		// A select opens on its chosen option or its first, a menu on the item that holds a control of its own ("Create new tag"), any other popup on itself.
+		const chosen = popup.matches('[data-slot="select-content"]') ? (popup.querySelector<HTMLElement>('[role="option"][aria-selected="true"]') ?? popup.querySelector<HTMLElement>('[role="option"]')) : null;
 		const own = popup.querySelector('[role="menuitem"] button')?.closest<HTMLElement>('[role="menuitem"]');
 		if (!popup.contains(document.activeElement)) (chosen ?? own ?? popup).focus({ preventScroll: true });
 		return true;
@@ -196,7 +201,8 @@ export function focusSoon(selector: string): void {
 	const until = performance.now() + PATIENCE;
 	const look = () => {
 		const el = document.querySelector<HTMLElement>(selector);
-		if (el?.getClientRects().length) el.focus({ preventScroll: true });
+		// By a finger a popover's search field waits to be touched: the popover has the focus.
+		if (el?.getClientRects().length) ((finger && el.closest<HTMLElement>('[data-slot="popover-content"]')) || el).focus({ preventScroll: true });
 		else if (performance.now() < until) requestAnimationFrame(look);
 	};
 	requestAnimationFrame(look);
@@ -211,13 +217,20 @@ function focusInside(portal: HTMLElement, first?: HTMLElement | null): void {
 		const dialog = [...portal.querySelectorAll<HTMLElement>(MODAL)].find(isOpen);
 		// The field that asks for it, the dialog itself where that asks for it (`data-focus-self`), or its first control.
 		first ??= dialog?.querySelector<HTMLElement>('[data-autofocus]') ?? (dialog?.hasAttribute('data-focus-self') ? dialog : undefined);
+		// Opened by a finger (Base UI), so that no keyboard comes up: a drawer leaves the focus where it was, a sheet takes it itself.
+		if (finger && !first && dialog?.matches('[data-slot="drawer-popup"]')) return;
+		if (finger && !first && dialog?.matches('[data-slot="sheet-content"]')) first = dialog;
 		first ??= dialog && [...dialog.querySelectorAll<HTMLElement>('a[href], button, input:not([type="hidden"]), textarea, select, [tabindex="0"]')].find((el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length > 0);
 		(first ?? dialog)?.focus({ preventScroll: true });
 	};
 	requestAnimationFrame(look);
 }
 
+let documentLoaded = true;
 export const popups = (_el: HTMLElement) => {
+	/** The first page of the document; the next ones come by the app's own navigation. */
+	const firstPage = documentLoaded;
+	documentLoaded = false;
 	/** Portals on their way out, with what puts them back as they were. */
 	const closing = new Map<HTMLElement, () => void>();
 	const openers = new WeakMap<HTMLElement, Element | null>();
@@ -232,20 +245,28 @@ export const popups = (_el: HTMLElement) => {
 		const focused = document.activeElement;
 		if (opener instanceof HTMLElement && opener.isConnected && (!focused || focused === document.body || portal.contains(focused))) opener.focus({ preventScroll: true });
 	};
-	/** A popup an `@if` took out of the page is put at the end of the body, where the original has its popups, until its animation is over. */
+	/** A popup an `@if` took out of the page leaves as a copy at the end of the body, where the original has its popups. A
+	 * copy: an event sent from the popup as it closed would not reach its listeners if the popup itself were put elsewhere. */
 	const leavers = new Set<HTMLElement>();
 	const playExit = (portal: HTMLElement) => {
-		const parts = [...portal.querySelectorAll<HTMLElement>('[data-open]')];
+		const copy = portal.cloneNode(true) as HTMLElement;
+		const parts = [...copy.querySelectorAll<HTMLElement>('[data-open]')];
 		if (!parts.length) return;
-		portal.style.setProperty('pointer-events', 'none');
+		const typed = portal.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
+		copy.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea').forEach((field, i) => {
+			if (field.type !== 'file') field.value = typed[i]!.value;
+			field.removeAttribute('name');
+		});
+		copy.style.setProperty('pointer-events', 'none');
 		// It was placed from the element that held it; now it is from the body.
-		for (const el of portal.querySelectorAll<HTMLElement>('[role="presentation"]')) {
-			const spot = spots.get(el);
+		const placed = portal.querySelectorAll('[role="presentation"]');
+		for (const [i, el] of [...copy.querySelectorAll<HTMLElement>('[role="presentation"]')].entries()) {
+			const spot = spots.get(placed[i]!);
 			if (spot?.fixed) Object.assign(el.style, { left: `${spot.x}px`, top: `${spot.y}px` });
 			else if (spot) el.style.transform = `translate(${spot.x}px, ${spot.y}px)`;
 		}
 		// A drawer leaves by a transition, which needs a place to start from; the others by an animation of their own.
-		const slides = portal.querySelector(SLIDES) !== null;
+		const slides = copy.querySelector(SLIDES) !== null;
 		const ending = () => {
 			for (const part of parts) {
 				part.removeAttribute('data-open');
@@ -254,22 +275,22 @@ export const popups = (_el: HTMLElement) => {
 			}
 		};
 		if (!slides) ending();
-		leavers.add(portal);
-		document.body.append(portal);
+		leavers.add(copy);
+		document.body.append(copy);
 		if (slides) {
-			void portal.offsetWidth;
+			void copy.offsetWidth;
 			ending();
 		}
 		const running = parts.flatMap((part) => part.getAnimations());
 		void Promise.allSettled(running.map((a) => a.finished)).then(() => {
-			portal.remove();
-			leavers.delete(portal);
+			copy.remove();
+			leavers.delete(copy);
 		});
 	};
 	/** A popup an `@if` put into the page. */
 	const enter = (portal: HTMLElement) => {
 		openers.set(portal, document.activeElement);
-		if (portal.querySelector(MODAL)) focusInside(portal);
+		if (portal.querySelector(MODAL) && !portal.hasAttribute('data-reopened')) focusInside(portal);
 		// The phone's filter sheet, drawn again with the list behind it, was open already.
 		if (!portal.querySelector(SLIDES) || portal.hasAttribute('data-reopened')) return;
 		const parts = [...portal.querySelectorAll<HTMLElement>('[data-open]')];
@@ -303,6 +324,12 @@ export const popups = (_el: HTMLElement) => {
 		const running = parts.flatMap((part) => part.getAnimations());
 		void Promise.allSettled(running.map((a) => a.finished)).then(done);
 	};
+	// The dialog the focus is in has it itself when the control that had it goes (Floating UI's focus manager).
+	let inside: HTMLElement | null = null;
+	const follow = (event: FocusEvent) => {
+		inside = (event.target as Element).closest<HTMLElement>(MODAL);
+	};
+	document.addEventListener('focusin', follow);
 	const observer = new MutationObserver((changes) => {
 		let popupsChanged = false;
 		for (const { type, target, oldValue, addedNodes, removedNodes } of changes) {
@@ -329,6 +356,10 @@ export const popups = (_el: HTMLElement) => {
 		}
 		if (waiting.size) placeWaiting();
 		if (popupsChanged) settlePage();
+		// Hidden, it keeps the focus until the page is next drawn.
+		setTimeout(() => {
+			if (inside && document.activeElement === document.body && inside.isConnected && isOpen(inside)) inside.focus({ preventScroll: true });
+		}, 40);
 	});
 	// Escape closes what is open with the focus elsewhere, too: back on its trigger, or not yet in it.
 	const escape = (event: KeyboardEvent) => {
@@ -337,21 +368,32 @@ export const popups = (_el: HTMLElement) => {
 		if (dialog && !dialog.contains(event.target as Node) && !(event.target as Element).closest?.(PORTAL)) dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
 	};
 	document.addEventListener('keydown', escape);
+	const outside = (event: PointerEvent) => {
+		finger = event.pointerType === 'touch';
+		for (const popover of document.querySelectorAll('[data-slot="popover-content"]')) {
+			const portal = popover.closest(PORTAL);
+			if (!portal || !isOpen(popover) || portal.contains(event.target as Node) || triggers.get(portal)?.contains(event.target as Node)) continue;
+			portal.querySelector<HTMLElement>(':scope > [role="presentation"]')?.click();
+		}
+	};
+	document.addEventListener('pointerdown', outside, true);
 	// A page that comes with its dialog open (a deal's address): the page behind is hidden, the focus goes in.
 	const open = [...document.querySelectorAll<HTMLElement>(PORTAL)].filter((portal) => portal.querySelector(MODAL) && portal.getClientRects().length + (portal.querySelector(MODAL)?.getClientRects().length ?? 0)).at(-1);
 	if (open) {
 		settlePage();
-		// The original's deal dialogs come before their company's link, and focus the button after it.
-		focusInside(open, open.querySelector<HTMLElement>('[data-load-focus]'));
+		// The original's deal dialogs, loaded by their address, come before their company's link, and focus the button after it.
+		focusInside(open, firstPage ? open.querySelector<HTMLElement>('[data-load-focus]') : undefined);
 	}
 	observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeOldValue: true, attributeFilter: ['hidden'] });
 	return () => {
 		observer.disconnect();
 		document.removeEventListener('keydown', escape);
+		document.removeEventListener('focusin', follow);
+		document.removeEventListener('pointerdown', outside, true);
 		document.body.style.overflow = '';
 		for (const el of hidden) el.removeAttribute('aria-hidden');
 		hidden = [];
 		for (const done of [...closing.values()]) done();
-		for (const portal of leavers) portal.remove();
+		for (const copy of leavers) copy.remove();
 	};
 };

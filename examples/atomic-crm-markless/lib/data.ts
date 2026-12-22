@@ -4,6 +4,7 @@
 // original sends to /rest/v1, sent to the port's /api/rest. On the server (a page's first render) the same query runs
 // in-process with the page request's session; in the browser it is a fetch.
 import { boardSearch, forgetLists } from './list-memory.ts';
+import { keptHere } from './page-memory.ts';
 
 export type Row = Record<string, any>;
 export type Filter = Record<string, unknown>;
@@ -242,4 +243,9 @@ export async function recoverPassword(email: string): Promise<void> {
 
 export async function setPassword(token: string, password: string): Promise<Identity> {
 	return (await request('/api/auth/set-password', { method: 'POST', body: JSON.stringify({ token, password }) })).body.sale;
+}
+
+/** What the page shown held before it was drawn again (lib/page-memory.ts). */
+export async function kept(key: string): Promise<unknown> {
+	return import.meta.env.SSR ? (await import('../server/client.ts')).kept(key) : keptHere(key);
 }

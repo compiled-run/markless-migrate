@@ -22,7 +22,8 @@ import { button, formLabel, input, menu, textarea } from '../../lib/ui.ts';
 const DATE = 'ra-input ra-input-due_date scheme-light dark:scheme-dark relative [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:opacity-100 appearance-none';
 const CONTENT = 'flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain rounded-[inherit] transition-opacity duration-300 ease-[cubic-bezier(0.45,1.005,0,1.005)] select-text';
 const VIEWPORT = 'pointer-events-none fixed inset-0 z-50 select-none data-[modal=true]:pointer-events-auto';
-const close = (event: Event) => (event.target as Element).dispatchEvent(new CustomEvent('editorclose', { bubbles: true }));
+// From the drawer, not from what was pressed: a menu's item goes as its menu closes.
+const close = (event: Event) => (event.target as Element).closest('[data-slot="drawer-portal"]')!.dispatchEvent(new CustomEvent('editorclose', { bubbles: true }));
 
 export function TaskEditDrawer({ task, taskTypes }: { task: Row; taskTypes: Labeled[] }) @{
 	let taskContact = state(`/contacts/${task.contact_id}/show`);
@@ -51,7 +52,7 @@ export function TaskEditDrawer({ task, taskTypes }: { task: Row; taskTypes: Labe
 	};
 
 	<div data-base-ui-portal="" data-slot="drawer-portal">
-		<div role="presentation" aria-hidden="true" class="fixed inset-0 z-50 bg-black/10" style="z-index: 51;" onClick={close}></div>
+		<div role="presentation" aria-hidden="true" class="fixed inset-0 z-50 bg-black/10" style="z-index: 51;" onClick={(event: MouseEvent) => close(event)}></div>
 		<div data-open="" role="presentation" data-slot="drawer-viewport" data-modal="true" class={VIEWPORT} style="z-index: 51;">
 			<div data-open="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" data-focus-self="" class={DRAWER_POPUP} aria-labelledby="task-edit-heading" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close(event)}>
 				<div data-drawer-content="" data-slot="drawer-content" class={CONTENT}>
@@ -89,7 +90,7 @@ export function TaskEditDrawer({ task, taskTypes }: { task: Row; taskTypes: Labe
 							</button>
 						</div>
 					</form>
-					<button type="button" tabindex="0" data-slot="drawer-close" class={DRAWER_CLOSE} onClick={close}>
+					<button type="button" tabindex="0" data-slot="drawer-close" class={DRAWER_CLOSE} onClick={(event: MouseEvent) => close(event)}>
 						<XIcon cls="size-5" />
 						<span class="sr-only">Close</span>
 					</button>
@@ -130,7 +131,7 @@ export function NoteEditDrawer({ noteId, contactId, text, title }: { noteId: num
 	};
 
 	<div data-base-ui-portal="" data-slot="drawer-portal">
-		<div role="presentation" aria-hidden="true" class="fixed inset-0 z-50 bg-black/10" style="z-index: 51;" onClick={close}></div>
+		<div role="presentation" aria-hidden="true" class="fixed inset-0 z-50 bg-black/10" style="z-index: 51;" onClick={(event: MouseEvent) => close(event)}></div>
 		<div data-open="" role="presentation" data-slot="drawer-viewport" data-modal="true" class={VIEWPORT} style="z-index: 51;">
 			<div data-open="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" class={DRAWER_POPUP} aria-labelledby="note-edit-heading" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close(event)}>
 				<div data-drawer-content="" data-slot="drawer-content" class={CONTENT}>
@@ -166,7 +167,7 @@ export function NoteEditDrawer({ noteId, contactId, text, title }: { noteId: num
 							</button>
 						</div>
 					</form>
-					<button type="button" tabindex="0" data-slot="drawer-close" class={DRAWER_CLOSE} onClick={close}>
+					<button type="button" tabindex="0" data-slot="drawer-close" class={DRAWER_CLOSE} onClick={(event: MouseEvent) => close(event)}>
 						<XIcon cls="size-5" />
 						<span class="sr-only">Close</span>
 					</button>

@@ -1,10 +1,9 @@
 // The deals board's filter by manager on both sides: the picker of an administrator (choose, choose another, clear, the chosen one again), its company filter,, the
 // switch "Only deals I manage" of someone else (on, by its label, off, by the keyboard). Compares the deals shown and the address.
 //   node deploy/atomic-crm/tools/board-filters.mjs
-import { createRequire } from 'node:module';
+import { launch } from './browser.mjs';
 
-const { chromium } = createRequire(new URL('../../../package.json', import.meta.url))('playwright');
-const browser = await chromium.launch();
+const browser = await launch();
 const USERS = { admin: 'janedoe@atomic.dev', member: 'anibal.corkery37@hotmail.com' };
 const pick = (name) => async (page) => {
 	await page.getByRole('combobox', { name: 'Account manager' }).click();

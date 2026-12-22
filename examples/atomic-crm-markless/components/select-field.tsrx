@@ -25,6 +25,10 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 	const colored = Boolean(swatch) || options.some((o) => (o as { color?: string }).color);
 	// The value is read off the option: where the browser draws the field (a dialog, a note being edited), a row's own
 	// handler does not get its item (LOG M28).
+	// Heard here, not on the button: in a form the browser draws, a handler inside its `@if` is not found (LOG M36).
+	const clear = (event: MouseEvent) => {
+		if ((event.target as Element).closest('[data-clear]')) value = '';
+	};
 	const pick = (event: MouseEvent) => {
 		const option = (event.target as Element).closest<HTMLElement>('[role="option"]');
 		if (!option) return;
@@ -42,7 +46,7 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 				<span>{text}@if (required) { <span aria-hidden="true">{'\u2009*'}</span> }</span>
 			</label>
 		}
-		<div class="relative">
+		<div class="relative" onClick={clear}>
 			<button type="button" tabindex="0" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} aria-haspopup="listbox" aria-labelledby={`${id}-label`} data-slot="select-trigger" data-size={size ?? 'default'} data-placeholder={value ? undefined : ''} class={trigger ? cn(TRIGGER, trigger) : TRIGGER} onClick={(event: MouseEvent) => {
 				open = !open;
 				if (open) placePopup(`${key}-trigger`, `${key}-pos`, touched(event) ? 'bottom' : 'over', 'center');
@@ -69,7 +73,7 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 			</button>
 			<input tabindex="-1" aria-hidden="true" name={name} value={value} style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;" />
 			@if (value && clearable !== false && !bare) {
-				<button type="button" aria-label="Clear value" class="absolute top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground opacity-50 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 right-7" onClick={() => (value = '')}>
+				<button type="button" aria-label="Clear value" class="absolute top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground opacity-50 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 right-7" data-clear="">
 					<XIcon cls="h-4 w-4" />
 				</button>
 			}

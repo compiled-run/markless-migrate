@@ -1,5 +1,5 @@
 // acrm/notes/Note.tsx (desktop) for contact and deal notes: who and when, the text (the newest in full, the others in
-// two lines with "Read more"), and, while pointed at or focused, Edit and Delete. Edit turns the text into a form.
+// two lines with "Read more", cut off or not, as the original's seed has it), and, while pointed at or focused, Edit and Delete. Edit turns the text into a form.
 import { state } from '@markless/core';
 import { Avatar } from './avatar.tsrx';
 import { CircleXIcon } from './icons/circle-x.tsrx';
@@ -160,7 +160,7 @@ export function NoteItem({ note, resource, hasCompany, companyId, companyLogo, c
 				@if (!note.first && !expanded) {
 					<p class="line-clamp-2" data-note-text="">{note.compact}</p>
 				}
-				@if (cut) {
+				@if (cut || (!note.first && !expanded)) {
 					<button type="button" class="text-primary text-sm mt-1 underline hover:no-underline cursor-pointer" onClick={() => (expanded = !expanded)}>{expanded ? 'Show less' : 'Read more'}</button>
 				}
 			</div>

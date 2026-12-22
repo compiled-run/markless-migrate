@@ -1,14 +1,12 @@
 // Opens a page signed in and prints its console messages, page errors and failed requests (debugging the port).
 //   node deploy/atomic-crm/tools/console.mjs <url> [--as admin|member] [--wait ms]
-import { createRequire } from 'node:module';
-const require = createRequire(new URL('../../../package.json', import.meta.url));
-const { chromium } = require('playwright');
+import { launch } from './browser.mjs';
 const args = process.argv.slice(2);
 const url = args[0];
 const as = args.includes('--as') ? args[args.indexOf('--as') + 1] : undefined;
 const wait = args.includes('--wait') ? Number(args[args.indexOf('--wait') + 1]) : 3000;
 const users = { admin: ['janedoe@atomic.dev', 'atomic-crm-demo'], member: ['anibal.corkery37@hotmail.com', 'atomic-crm-demo'] };
-const browser = await chromium.launch();
+const browser = await launch();
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 await context.route(/marmelab\.com|gravatar\.com|favicon\.show/, (r) => r.abort());
 const page = await context.newPage();

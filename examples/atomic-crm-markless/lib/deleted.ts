@@ -1,6 +1,6 @@
 // ra-core's undoable delete: the record is gone from the page at once, "Element deleted" offers Undo, and the server is
 // told when that message goes. Meanwhile a cookie names what is gone, and the server leaves it out of what this browser
-// reads (server/gone.ts), so every page, its counts and its next page of rows are drawn without it.
+// reads (server/gone.ts), so every page and its counts are drawn without it.
 import { removeMany } from './data.ts';
 import { notify } from './notify.ts';
 import { refresh } from './refresh.ts';
@@ -21,7 +21,7 @@ function write(): void {
  * Deletes `ids` once their message goes. A page that stays calls `refresh` after it. `list`: the list the visitor is sent to
  * instead, which still shows them, as the original's (it reads them afresh), and is read again once they are deleted.
  */
-export function deleted(resource: string, ids: readonly number[], options: { message?: string; undo?: () => void; list?: string } = {}): void {
+export function deleted(resource: string, ids: readonly number[], options: { message?: string; list?: string } = {}): void {
 	const mine = {};
 	const release = () => {
 		held.delete(mine);
@@ -42,9 +42,8 @@ export function deleted(resource: string, ids: readonly number[], options: { mes
 		},
 		undo: () => {
 			release();
-			if (options.undo) options.undo();
 			// A form being filled in would lose what is in it; it does not show the record.
-			else if (!/\/(create|\d+)$/.test(location.pathname)) void refresh();
+			if (!/\/(create|\d+)$/.test(location.pathname)) void refresh();
 		},
 	});
 }

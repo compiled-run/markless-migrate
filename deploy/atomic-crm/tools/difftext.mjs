@@ -2,15 +2,13 @@
 // a real check):  node deploy/atomic-crm/tools/difftext.mjs <route> [--as admin|member] [--mobile]
 import { writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { createRequire } from 'node:module';
-const require = createRequire(new URL('../../../package.json', import.meta.url));
-const { chromium, devices } = require('playwright');
+import { devices, launch } from './browser.mjs';
 const args = process.argv.slice(2);
 const route = args[0];
 const as = args.includes('--as') ? args[args.indexOf('--as') + 1] : 'admin';
 const mobile = args.includes('--mobile');
 const users = { admin: ['janedoe@atomic.dev', 'atomic-crm-demo'], member: ['anibal.corkery37@hotmail.com', 'atomic-crm-demo'] };
-const browser = await chromium.launch();
+const browser = await launch();
 async function text(origin, hash) {
 	const context = await browser.newContext(mobile ? devices['Pixel 5'] : { viewport: { width: 1280, height: 800 } });
 	await context.route(/marmelab\.com|gravatar\.com|favicon\.show/, (r) => r.abort());

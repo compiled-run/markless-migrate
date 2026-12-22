@@ -2,13 +2,11 @@
 // component by hand: the same tags, classes and attributes, lucide icons as <XIcon cls="..."/>, React/Base UI ids and
 // handlers dropped, text kept (braces escaped). Signed in as admin.
 //   node deploy/atomic-crm/tools/tsrx.mjs <url> <selector> [--mobile] [--click <text>]... [--clicksel <css>]...
-import { createRequire } from 'node:module';
-const require = createRequire(new URL('../../../package.json', import.meta.url));
-const { chromium, devices } = require('playwright');
+import { devices, launch } from './browser.mjs';
 const args = process.argv.slice(2);
 const [url, selector] = args;
 const clicks = args.flatMap((a, i) => (a === '--click' ? [{ text: args[i + 1] }] : a === '--clicksel' ? [{ sel: args[i + 1] }] : []));
-const browser = await chromium.launch();
+const browser = await launch();
 const context = await browser.newContext(args.includes('--mobile') ? devices['Pixel 5'] : { viewport: { width: 1280, height: 800 } });
 await context.route(/marmelab\.com|gravatar\.com|favicon\.show/, (r) => r.abort());
 const page = await context.newPage();

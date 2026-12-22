@@ -3,9 +3,8 @@
 // and opens nothing. It writes for real: run it on a copy of the seed.
 //   node deploy/atomic-crm/tools/click-all.mjs <origin> [--phone] [--dialog] [route...]
 // `--dialog` keeps to the controls inside the page's open dialog, those that end the record (Delete, Archive) last.
-import { createRequire } from 'node:module';
+import { launch } from './browser.mjs';
 
-const { chromium } = createRequire(new URL('../../../package.json', import.meta.url))('playwright');
 const args = process.argv.slice(2);
 const phone = args.includes('--phone');
 const inDialog = args.includes('--dialog');
@@ -17,7 +16,7 @@ const ENDS = /delete|archive/i;
 const ALL = 'button, [role="checkbox"], [role="switch"], [role="combobox"], [role="tab"], [role="menuitem"], [role="button"], a[href="#"]';
 const CONTROLS = inDialog ? ALL.split(', ').map((c) => `[role="dialog"][data-slot="dialog-content"] ${c}`).join(', ') : ALL;
 
-const browser = await chromium.launch();
+const browser = await launch();
 const context = await browser.newContext(phone ? { viewport: { width: 412, height: 823 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 900 }, acceptDownloads: true });
 await context.route(/marmelab\.com|gravatar\.com|favicon\.show/, (r) => r.abort());
 const page = await context.newPage();

@@ -1,10 +1,8 @@
 // Prints the outerHTML of the first element a selector matches on a page (signed in as admin unless --anon).
 //   node deploy/atomic-crm/tools/outer.mjs <url> <selector> [--anon] [--mobile]
-import { createRequire } from 'node:module';
-const require = createRequire(new URL('../../../package.json', import.meta.url));
-const { chromium, devices } = require('playwright');
+import { devices, launch } from './browser.mjs';
 const [url, selector, ...rest] = process.argv.slice(2);
-const browser = await chromium.launch();
+const browser = await launch();
 const context = await browser.newContext(rest.includes('--mobile') ? devices['Pixel 5'] : { viewport: { width: 1280, height: 800 } });
 await context.route(/marmelab\.com|gravatar\.com|favicon\.show/, (r) => r.abort());
 const page = await context.newPage();

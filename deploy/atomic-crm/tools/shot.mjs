@@ -1,5 +1,5 @@
-import { chromium } from 'playwright';
-const b = await chromium.launch();
+import { launch } from './browser.mjs';
+const b = await launch();
 const p = await b.newPage();
 p.on('console', (m) => console.log('console', m.type(), m.text().slice(0, 200)));
 await p.route(/marmelab\.com|gravatar|favicon\.show/, (r) => r.abort());

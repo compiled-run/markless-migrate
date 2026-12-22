@@ -1,10 +1,8 @@
 // Clicks controls that look right and may do nothing: prints DEAD for one whose click sends no request, changes nothing
 // on the page, and opens no file chooser, download or address. The port only (it signs in and clicks for real).
 //   node deploy/atomic-crm/tools/dead-controls.mjs [origin]
-import { createRequire } from 'node:module';
-const require = createRequire(new URL('../../../package.json', import.meta.url));
-const { chromium } = require('playwright');
-const O=process.argv[2]??'http://127.0.0.1:47360'; const b=await chromium.launch(); const c=await b.newContext({viewport:{width:1280,height:800}}); await c.route(/marmelab\.com|gravatar\.com|favicon\.show/,r=>r.abort()); const p=await c.newPage(); p.setDefaultTimeout(5000); const errs=[]; p.on('pageerror',e=>errs.push(e.message.slice(0,200)));
+import { launch } from './browser.mjs';
+const O=process.argv[2]??'http://127.0.0.1:47360'; const b=await launch(); const c=await b.newContext({viewport:{width:1280,height:800}}); await c.route(/marmelab\.com|gravatar\.com|favicon\.show/,r=>r.abort()); const p=await c.newPage(); p.setDefaultTimeout(5000); const errs=[]; p.on('pageerror',e=>errs.push(e.message.slice(0,200)));
 await p.goto(O+'/login'); await p.getByLabel('Email').fill('janedoe@atomic.dev'); await p.getByLabel('Password').fill('atomic-crm-demo'); await p.getByRole('button',{name:'Sign in'}).click(); await p.waitForURL(u=>!/login/.test(u.href)); await p.waitForLoadState('networkidle');
 // suspects: does a click do anything at all (requests, DOM, file chooser, download, address)?
 const suspects=[['/contacts','Export'],['/companies','Export'],['/deals','Export'],['/sales','Export'],['/contacts/17','Change'],['/companies/52','Change'],['/profile','Change'],['/settings','Change']];

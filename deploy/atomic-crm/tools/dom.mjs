@@ -2,10 +2,8 @@
 //   node deploy/atomic-crm/tools/dom.mjs <url> <out.html> [--as admin|member] [--mobile] [--click <text>] [--clicksel <css>] [--fill <css>::<text>]...
 // Signs in through /#/login (old) or /login (port) first when --as is given. Outside hosts are blocked.
 import { writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { devices, launch } from './browser.mjs';
 
-const require = createRequire(new URL('../../../package.json', import.meta.url));
-const { chromium, devices } = require('playwright');
 
 const args = process.argv.slice(2);
 const [url, out] = args;
@@ -14,7 +12,7 @@ const mobile = args.includes('--mobile');
 const clicks = args.flatMap((a, i) => (a === '--click' ? [{ text: args[i + 1] }] : a === '--clicksel' ? [{ sel: args[i + 1] }] : a === '--fill' ? [{ fill: args[i + 1] }] : []));
 const users = { admin: ['janedoe@atomic.dev', 'atomic-crm-demo'], member: ['anibal.corkery37@hotmail.com', 'atomic-crm-demo'] };
 
-const browser = await chromium.launch();
+const browser = await launch();
 const context = await browser.newContext(mobile ? devices['Pixel 5'] : { viewport: { width: 1280, height: 800 } });
 await context.route(/marmelab\.com|gravatar\.com|favicon\.show/, (r) => r.abort());
 const page = await context.newPage();

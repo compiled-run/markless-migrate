@@ -13,12 +13,13 @@ const TRIGGER = 'w-full justify-between h-auto py-1.75 font-normal';
 export function FilterManager({ sales, chosen, label }: { sales: { value: string; label: string }[]; chosen: string; label: string }) @{
 	let open = state(false);
 	let query = state('');
-	const send = (from: Element, value: number | undefined) => from.dispatchEvent(new CustomEvent('filterset', { bubbles: true, detail: { key: 'sales_id', value } }));
+	// From the field, which stays: sent from an option that goes as the list closes, it can be lost.
+	const send = (value: number | undefined) => document.getElementById('deals-manager')!.dispatchEvent(new CustomEvent('filterset', { bubbles: true, detail: { key: 'sales_id', value } }));
 	const pick = (event: MouseEvent) => {
 		const item = (event.target as HTMLElement).closest<HTMLElement>('[data-value]');
 		if (!item) return;
 		open = false;
-		send(item, item.hasAttribute('data-chosen') ? undefined : Number(item.dataset.value));
+		send(item.hasAttribute('data-chosen') ? undefined : Number(item.dataset.value));
 	};
 
 	<div data-slot="form-item" class="grid gap-2" role="group">
@@ -41,7 +42,7 @@ export function FilterManager({ sales, chosen, label }: { sales: { value: string
 				<ChevronsUpDownIcon cls="ml-2 h-4 w-4 shrink-0 opacity-50" />
 			</button>
 			@if (chosen) {
-				<button type="button" aria-label="Clear value" class="absolute top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground opacity-50 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 right-8" onClick={(event: MouseEvent) => send(event.target as Element, undefined)}>
+				<button type="button" aria-label="Clear value" class="absolute top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground opacity-50 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 right-8" onClick={() => send(undefined)}>
 					<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x h-4 w-4" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
 				</button>
 			}

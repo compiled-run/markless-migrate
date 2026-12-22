@@ -76,7 +76,7 @@ export default function Profile({ url }: PageProps) @{
 	@try {
 		<Layout path={url.pathname} me={page.me}>
 			<div class="max-w-lg mx-auto mt-8">
-				<form onSubmit={save} onInput={() => (dirty = true)} onPicturechange={saveMyPicture}>
+				<form onSubmit={save} onInput={() => (dirty = true)} onPicturechange={(event: Event) => saveMyPicture(event)}>
 					<div class="space-y-4">
 						<div data-slot="card" data-size="default" class={card()}>
 							<div data-slot="card-content" class={cardContent()}>

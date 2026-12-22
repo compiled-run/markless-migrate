@@ -58,7 +58,7 @@ function ContactEditDrawer({ sales, meId, contact, companyName, title }: { sales
 	};
 
 	<div data-base-ui-portal="" data-slot="drawer-portal">
-		<div role="presentation" aria-hidden="true" class="fixed inset-0 z-50 bg-black/10" style="z-index: 51;" onClick={close}></div>
+		<div role="presentation" aria-hidden="true" class="fixed inset-0 z-50 bg-black/10" style="z-index: 51;" onClick={() => close()}></div>
 		<div data-open="" data-nested="" role="presentation" data-slot="drawer-viewport" data-modal="true" style="z-index: 51;" class="pointer-events-none fixed inset-0 z-50 select-none data-[modal=true]:pointer-events-auto">
 			<span data-type="inside" aria-hidden="true" tabindex="0" style={GUARD}></span>
 			<div data-open="" data-nested="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" class={DRAWER_POPUP} aria-labelledby="contact-edit-heading" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>
@@ -88,7 +88,7 @@ function ContactEditDrawer({ sales, meId, contact, companyName, title }: { sales
 							</button>
 						</div>
 					</form>
-					<button type="button" tabindex="0" data-slot="drawer-close" class={DRAWER_CLOSE} onClick={close}>
+					<button type="button" tabindex="0" data-slot="drawer-close" class={DRAWER_CLOSE} onClick={() => close()}>
 						<XIcon cls="size-5" />
 						<span class="sr-only">Close</span>
 					</button>

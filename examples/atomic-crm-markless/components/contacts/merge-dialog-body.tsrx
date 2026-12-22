@@ -67,7 +67,7 @@ export function MergeDialogBody({ loser }: { loser: MergeLoser }) @{
 	};
 	const search = async (q: string) => {
 		picker = { ...picker, open: true, query: q };
-		const found = await getList('contacts', { filter: { 'id@neq': loser.id, ...(q ? { q } : {}) }, pagination: { page: 1, perPage: 25 } });
+		const found = await getList('contacts', { filter: { 'id@neq': loser.id, ...(q ? { q } : {}) }, sort: { field: 'id', order: 'DESC' }, pagination: { page: 1, perPage: 25 } });
 		if (q !== picker.query) return;
 		picker = { open: true, options: found.data.map(choice), query: q };
 	};

@@ -56,7 +56,7 @@ export async function companiesPage(search: string, meId: number) {
 	const sectorButtons: FilterButton[] = cfg.companySectors.map((s) => ({ key: s.value, label: s.label, value: { sector: s.value }, active: isSelected({ sector: s.value }, f) }));
 	const managerButtons: FilterButton[] = [
 		{ key: 'me', label: 'Me', value: { sales_id: meId }, active: isSelected({ sales_id: meId }, f) },
-		...sales.data.filter((s) => s.id !== meId).map((s) => ({ key: String(s.id), label: `${s.first_name} ${s.last_name}`, value: { sales_id: s.id }, active: isSelected({ sales_id: s.id }, f) })),
+		...sales.data.filter((s) => s.id !== meId).slice(0, 10).map((s) => ({ key: String(s.id), label: `${s.first_name} ${s.last_name}`, value: { sales_id: s.id }, active: isSelected({ sales_id: s.id }, f) })),
 	];
 	return {
 		params,

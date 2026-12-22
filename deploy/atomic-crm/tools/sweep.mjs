@@ -1,11 +1,10 @@
 // Loads every page as the administrator, on a desktop and on a phone, and prints FAIL for an answer that is not 2xx, an
 // error in the page or an error in the console. It only reads.  node deploy/atomic-crm/tools/sweep.mjs [origin]
-import { createRequire } from 'node:module';
+import { launch } from './browser.mjs';
 
-const { chromium } = createRequire(new URL('../../../package.json', import.meta.url))('playwright');
 const origin = process.argv[2] ?? 'http://127.0.0.1:47360';
 const ROUTES = ['/', '/contacts', '/contacts?page=2', '/contacts?filter=%7B%22q%22%3A%22zzzz%22%7D', '/contacts/17/show', '/contacts/17', '/contacts/create', '/contacts/17/notes/373', '/companies', '/companies?filter=%7B%22q%22%3A%22zzzz%22%7D', '/companies/52/show', '/companies/52', '/companies/create', '/deals', '/deals?filter=%7B%22q%22%3A%22zzzz%22%7D', '/deals/1/show', '/deals/1', '/deals/create', '/tasks', '/sales', '/sales/2', '/sales/create', '/settings', '/profile'];
-const browser = await chromium.launch();
+const browser = await launch();
 let failed = 0;
 for (const [who, email, options] of [
 	['administrator', 'janedoe@atomic.dev', { viewport: { width: 1280, height: 900 } }],

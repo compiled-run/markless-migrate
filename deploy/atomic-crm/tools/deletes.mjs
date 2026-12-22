@@ -2,10 +2,9 @@
 // company, a deal, a note and a tag from their pages; with "Select all" and the keys on the trigger of an open menu. Every
 // deletion is undone, and the original's writes are stopped in the browser: nothing is changed there.
 //   node deploy/atomic-crm/tools/deletes.mjs
-import { createRequire } from 'node:module';
+import { launch } from './browser.mjs';
 
-const { chromium } = createRequire(new URL('../../../package.json', import.meta.url))('playwright');
-const browser = await chromium.launch();
+const browser = await launch();
 const range = (page) => page.evaluate(() => (document.querySelector('main')?.innerText.match(/\d+-\d+ of \d+/) ?? ['no range'])[0]);
 const names = (page) => page.evaluate(() => [...document.querySelectorAll('a[href*="/contacts/"][href$="/show"]')].slice(0, 2).map((a) => a.textContent.trim().slice(0, 14)).join(', '));
 const focus = (page) => page.evaluate(() => (document.activeElement === document.body ? 'body' : (document.activeElement.getAttribute('aria-label') ?? document.activeElement.textContent).trim().slice(0, 40)));

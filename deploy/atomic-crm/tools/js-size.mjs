@@ -1,12 +1,11 @@
 // The JavaScript each desktop page runs and fetches (with what it fetches ahead for its links), uncompressed, 1.5 s after
 // its load, on the original and the port. Counted any earlier it depends on how far the fetching ahead has come.
 //   node deploy/atomic-crm/tools/js-size.mjs [name=origin ...]   (default old=http://localhost:47350/# new=http://127.0.0.1:47360)
-import { createRequire } from 'node:module';
+import { launch } from './browser.mjs';
 
-const { chromium } = createRequire(new URL('../../../package.json', import.meta.url))('playwright');
 const sides = process.argv.length > 2 ? process.argv.slice(2).map((a) => [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)]) : [['old', 'http://localhost:47350/#'], ['new', 'http://127.0.0.1:47360']];
 const PAGES = ['/', '/contacts', '/contacts/17/show', '/companies', '/companies/52/show', '/deals', '/settings', '/profile', '/sales'];
-const browser = await chromium.launch();
+const browser = await launch();
 const out = {};
 for (const [name, origin] of sides) {
 	const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });

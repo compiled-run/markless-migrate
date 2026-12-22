@@ -33,6 +33,7 @@ export function MobileContactShow({ contactId, meId, search, name, first, last, 
 	const requested = new URLSearchParams(search).get('tab') ?? '';
 	let tab = state(TABS.includes(requested) ? requested : 'notes');
 	const choose = (value: string) => {
+		if (value === tab) return;
 		tab = value;
 		const url = new URL(location.href);
 		url.searchParams.set('tab', value);

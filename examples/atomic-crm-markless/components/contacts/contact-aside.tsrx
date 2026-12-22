@@ -17,6 +17,7 @@ import { update } from '../../lib/data.ts';
 import { deleted } from '../../lib/deleted.ts';
 import { SEP } from '../../lib/notes-ui.ts';
 import { button } from '../../lib/ui.ts';
+import { setSelect } from '../../lib/forms.ts';
 import { downloadVCard } from '../../lib/vcard.ts';
 import { listAddress } from '../../lib/list-memory.ts';
 
@@ -26,7 +27,13 @@ const DELETE = 'h-6 cursor-pointer hover:bg-destructive/10! text-destructive! bo
 export function ContactAside({ link, view, meId }: { link: string; view: Awaited<ReturnType<typeof contactPage>>; meId: number }) @{
 	const setStatus = async (event: Event) => {
 		const value = String((event as CustomEvent<string>).detail ?? '');
-		await update('contacts', view.contact.id, { status: value || null });
+		try {
+			await update('contacts', view.contact.id, { status: value || null });
+		} catch (error) {
+			// Not saved: the field shows what is.
+			setSelect('aside-status', view.statusValue);
+			throw error;
+		}
 	};
 	const deleteContact = () => {
 		deleted('contacts', [view.contact.id], { list: '/contacts' });

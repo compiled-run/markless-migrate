@@ -28,7 +28,8 @@ export function FilterCompany({ selectedName, selectedId }: { selectedName: stri
 		const item = (event.target as HTMLElement).closest<HTMLElement>('[data-id]');
 		if (!item) return;
 		open = false;
-		item.dispatchEvent(new CustomEvent('filterset', { bubbles: true, detail: { key: 'company_id', value: Number(item.dataset.id) === selectedId ? undefined : Number(item.dataset.id) } }));
+		// From the field, which stays: sent from an option that goes as the list closes, it can be lost.
+		document.getElementById('deals-filter-company')!.dispatchEvent(new CustomEvent('filterset', { bubbles: true, detail: { key: 'company_id', value: Number(item.dataset.id) === selectedId ? undefined : Number(item.dataset.id) } }));
 	};
 
 	<div data-slot="form-item" class="grid gap-2" role="group">

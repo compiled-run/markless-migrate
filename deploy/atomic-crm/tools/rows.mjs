@@ -1,9 +1,7 @@
 // Adds, removes and moves rows in the lists of the contact, company, settings and profile forms, and reads what was saved.
 // It writes: use a fresh copy of the seed.  node deploy/atomic-crm/tools/rows.mjs [origin]
-import { createRequire } from 'node:module';
-const require = createRequire(new URL('../../../package.json', import.meta.url));
-const { chromium } = require('playwright');
-const O=process.argv[2]??'http://127.0.0.1:47360'; const b=await chromium.launch(); const c=await b.newContext({viewport:{width:1280,height:900}}); await c.route(/marmelab\.com|gravatar\.com|favicon\.show/,r=>r.abort()); const p=await c.newPage(); p.setDefaultTimeout(5000); p.on('pageerror',e=>console.log('  pageerror',p.url().replace(O,''),e.message.slice(0,200)));
+import { launch } from './browser.mjs';
+const O=process.argv[2]??'http://127.0.0.1:47360'; const b=await launch(); const c=await b.newContext({viewport:{width:1280,height:900}}); await c.route(/marmelab\.com|gravatar\.com|favicon\.show/,r=>r.abort()); const p=await c.newPage(); p.setDefaultTimeout(5000); p.on('pageerror',e=>console.log('  pageerror',p.url().replace(O,''),e.message.slice(0,200)));
 await p.goto(O+'/login'); await p.getByLabel('Email').fill('janedoe@atomic.dev'); await p.getByLabel('Password').fill('atomic-crm-demo'); await p.getByRole('button',{name:'Sign in'}).click(); await p.waitForURL(u=>!/login/.test(u.href)); await p.waitForLoadState('networkidle');
 const go=async r=>{await p.goto(O+r);await p.waitForLoadState('networkidle')}; const api=(q)=>p.evaluate(async q=>(await (await fetch('/api/rest/'+q)).json())[0],q);
 const step=async(n,f)=>{try{console.log('ok  ',n,'→',await f())}catch(e){console.log('FAIL',n,'→',e.message.split('\n')[0])}};

@@ -70,7 +70,18 @@ export function undo(id: number): void {
 	p?.undo?.();
 }
 
+/** What had the focus before a message's button took it: it has it back once the message is gone, as sonner does. */
+let before: Element | null = null;
+export const focusBack = (): void => {
+	setTimeout(() => {
+		if (document.activeElement === document.body && before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
+	}, 50);
+};
+
 /** A toaster just shown takes the toasts still open (behaviour on its element). */
 export const replayToasts = (el: HTMLElement) => {
+	el.addEventListener('focusin', (event) => {
+		if (!el.contains(event.relatedTarget as Node | null)) before = event.relatedTarget as Element | null;
+	});
 	for (const toast of live.values()) el.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail: toast }));
 };

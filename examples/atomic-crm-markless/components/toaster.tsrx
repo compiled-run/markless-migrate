@@ -1,7 +1,7 @@
 // The original's <Notification> (shadcn-admin-kit over sonner, bottom-center, rich colors, close button): toasts
 // stack at the bottom, go after 4 s (an undoable one sends its change then), and close by their button.
 import { state } from '@markless/core';
-import { replayToasts, settle, undo, type Toast } from '../lib/notify.ts';
+import { focusBack, replayToasts, settle, undo, type Toast } from '../lib/notify.ts';
 import { t } from '../lib/i18n.ts';
 
 const DURATION = 4000;
@@ -30,7 +30,10 @@ export function Toaster() @{
 			<ol dir="ltr" tabindex="-1" data-sonner-toaster="true" data-sonner-theme="light" data-y-position="bottom" data-x-position="center" style={STYLE}>
 				@for (const toast of toasts; key toast.id) {
 					<li tabindex="0" class="" data-sonner-toast="" data-rich-colors="true" data-styled="true" data-mounted="true" data-promise="false" data-swiped="false" data-removed="false" data-visible={toasts.indexOf(toast) < 3 ? 'true' : 'false'} data-y-position="bottom" data-x-position="center" data-index={String(toasts.indexOf(toast))} data-front={toasts.indexOf(toast) === 0 ? 'true' : 'false'} data-swiping="false" data-dismissible="true" data-type={toast.type} data-swipe-out="false" data-expanded="false" style={`--index: ${toasts.indexOf(toast)}; --toasts-before: ${toasts.indexOf(toast)}; --z-index: ${toasts.length - toasts.indexOf(toast)}; --offset: 0px; --initial-height: 53.5px;`}>
-						<button aria-label="Close toast" data-disabled="false" data-close-button="true" class="" onClick={() => close(toast.id)}>
+						<button aria-label="Close toast" data-disabled="false" data-close-button="true" class="" onClick={() => {
+							close(toast.id);
+							focusBack();
+						}}>
 							<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
 						</button>
 						<div data-icon="" class="">

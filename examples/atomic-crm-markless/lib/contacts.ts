@@ -103,7 +103,8 @@ export async function contactsPage(search: string, meId: number) {
 	const f = params.filter;
 	const statusButtons: FilterButton[] = cfg.noteStatuses.map((s) => ({ key: s.value, label: s.label, value: { status: s.value }, active: isSelected({ status: s.value }, f), color: hexToRgb(s.color) }));
 	const tagButtons: FilterButton[] = tags.data.map((tag) => ({ key: String(tag.id), label: tag.name, value: { 'tags@cs': `{${tag.id}}` }, active: isSelected({ 'tags@cs': `{${tag.id}}` }, f), tagStyle: tagStyle(tag.color) }));
-	const others = sales.data.filter((s) => s.id !== meId);
+	// AccountManagerInput.tsx's MAX_DISPLAYED_SALES
+	const others = sales.data.filter((s) => s.id !== meId).slice(0, 10);
 	const managerButtons: FilterButton[] = [
 		{ key: 'me', label: 'Me', value: { sales_id: meId }, active: isSelected({ sales_id: meId }, f) },
 		...others.map((s) => ({ key: String(s.id), label: `${s.first_name} ${s.last_name}`, value: { sales_id: s.id }, active: isSelected({ sales_id: s.id }, f) })),

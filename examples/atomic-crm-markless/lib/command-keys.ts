@@ -56,8 +56,7 @@ export const commandKeys = (_el: HTMLElement) => {
 		}
 		for (const root of roots) {
 			const items = itemsOf(root);
-			// A phone has no Enter key to preselect for: the original shows no selection there.
-			if (innerWidth >= 768 && items.length && !items.some((i) => i.getAttribute('data-selected') === 'true')) select(root, items[0]);
+			if (items.length && !items.some((i) => i.getAttribute('data-selected') === 'true')) select(root, items[0]);
 		}
 	});
 	document.addEventListener('keydown', key);

@@ -69,8 +69,8 @@ export function MobileSettings({ avatar, firstName, lastName, email, secondary, 
 				<div class="space-y-6">
 					<div>
 						<p class={GROUP_LABEL}>Profile</p>
-						<div role="list" data-slot="item-group" class={GROUP} onRowsave={saveMyField}>
-							<form onPicturechange={saveMyPicture} onSubmit={(event: SubmitEvent) => event.preventDefault()}>
+						<div role="list" data-slot="item-group" class={GROUP} onRowsave={(event: Event) => saveMyField(event)}>
+							<form onPicturechange={(event: Event) => saveMyPicture(event)} onSubmit={(event: SubmitEvent) => event.preventDefault()}>
 								<div data-slot="item" data-variant="default" data-size="sm" class={ITEM}>
 									<div data-slot="item-content" class={CONTENT}>
 										<ImageEditor id="settings-avatar" name="avatar" src={avatar ?? ''} round={true} first="" second="" size="width: 50px; height: 50px;" link="right" linkCls="text-xs underline hover:no-underline text-center" background="" />

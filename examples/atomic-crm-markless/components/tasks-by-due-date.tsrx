@@ -6,8 +6,9 @@ import { EllipsisVerticalIcon } from './icons/ellipsis-vertical.tsrx';
 import { CheckIcon } from './icons/check.tsrx';
 import { TaskEditor } from './task-editor.tsrx';
 import { placePopup } from '../lib/behaviors.ts';
-import { getList, getMany, update, type Row, isMobile } from '../lib/data.ts';
+import { getList, getMany, isMobile, kept, update, type Row } from '../lib/data.ts';
 import { deleted } from '../lib/deleted.ts';
+import { keep } from '../lib/page-memory.ts';
 import { dateTime } from '../lib/dates.ts';
 import { refresh } from '../lib/refresh.ts';
 import { groupTasks, postponed } from '../lib/tasks.ts';
@@ -27,18 +28,29 @@ async function loadTasks(saleId: number | null, contactId: number | null): Promi
 	return tasks.map((t) => ({ ...t, contact_name: names.get(t.contact_id) ?? '' }));
 }
 
+/** How many each group shows, once "Load more" was used. */
+const shownKey = (contactId: number | null) => `tasks.${contactId ?? 'mine'}`;
+async function shownBy(contactId: number | null): Promise<Record<string, number>> {
+	const found = await kept(shownKey(contactId));
+	return found && typeof found === 'object' ? (found as Record<string, number>) : {};
+}
+
 export function TasksByDueDate({ saleId, contactId, perPage, empty, grouped }: { saleId: number | null; contactId: number | null; perPage: number; empty: string; grouped?: boolean }) @{
 	const byContact = contactId !== null;
-	let shown = state<Record<string, number>>({});
+	// State, not the props: the `@if`s below are of data read for them (LOG M1).
+	let sale = state(saleId);
+	let contact = state(contactId);
 	let menuFor = state<number | null>(null);
-	let gone = state<number[]>([]);
 	let pending = state<number[]>([]);
 	const data = computed(async () => {
-		const [loaded, cfg, phone] = await Promise.all([loadTasks(saleId, contactId), configuration(), isMobile()]);
+		const [loaded, cfg, phone, shown] = await Promise.all([loadTasks(sale, contact), configuration(), isMobile(), shownBy(contact)]);
 		const tasks = loaded.map((t) => ({ ...t, typeLabel: cfg.taskTypes.find((x) => x.value === t.type)?.label ?? t.type }));
-		return { tasks, phone, taskTypes: cfg.taskTypes, groups: groupTasks(tasks.filter((t) => !gone.includes(t.id)), byContact && !grouped, shown, perPage) };
+		return { tasks, phone, taskTypes: cfg.taskTypes, shown, groups: groupTasks(tasks, byContact && !grouped, shown, perPage) };
 	});
-	const limit = (key: string) => shown[key] ?? perPage;
+	const more = async (key: string) => {
+		keep(shownKey(contact), { ...data.shown, [key]: (data.shown[key] ?? perPage) + 10 });
+		await refresh();
+	};
 	const toggle = async (task: Row) => {
 		pending = [...pending, task.id];
 		try {
@@ -46,6 +58,8 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty, grouped }: {
 		} finally {
 			pending = pending.filter((id) => id !== task.id);
 		}
+		// Another may take its place, or a group come or go.
+		await refresh();
 	};
 	const postpone = async (days: number) => {
 		const id = menuFor;
@@ -56,8 +70,8 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty, grouped }: {
 		await refresh();
 	};
 	const drop = (id: number) => {
-		gone = [...gone, id];
-		deleted('tasks', [id], { message: 'resources.tasks.deleted', undo: () => (gone = gone.filter((g) => g !== id)) });
+		deleted('tasks', [id], { message: 'resources.tasks.deleted' });
+		void refresh();
 	};
 	const destroy = () => {
 		const id = menuFor;
@@ -115,7 +129,7 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty, grouped }: {
 							<div class="flex justify-center" hidden={!group.more}>
 								<a href="#" class="text-sm underline hover:no-underline" onClick={(event: MouseEvent) => {
 									event.preventDefault();
-									shown = { ...shown, [group.key]: limit(group.key) + 10 };
+									void more(group.key);
 								}}>Load more</a>
 							</div>
 						</div>

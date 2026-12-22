@@ -12,7 +12,15 @@ export const showRows = (count: number) => (list: HTMLElement) => {
 		});
 	};
 	show(count);
-	return { update: show };
+	let shown = count;
+	return {
+		update(n: number) {
+			show(n);
+			// A row just added takes the focus, in its first field.
+			if (n > shown) list.children[n - 1]?.querySelector<HTMLElement>('input:not([type="hidden"], [tabindex="-1"])')?.focus();
+			shown = n;
+		},
+	};
 };
 
 // The settings' lists: values move between the rows' fields, as the form library moves them. All is read off the page:

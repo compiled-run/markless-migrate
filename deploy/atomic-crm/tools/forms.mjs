@@ -1,11 +1,10 @@
 // SLOW=400 delays every script by that many ms.
 // What a form shows only sometimes: its required lines, the profile's edit state, the phone's tabs, a select's clear
 // button, a new picture. It writes: use a fresh copy of the seed.  node deploy/atomic-crm/tools/forms.mjs [origin]
-import { createRequire } from 'node:module';
+import { launch } from './browser.mjs';
 
-const { chromium } = createRequire(new URL('../../../package.json', import.meta.url))('playwright');
 const origin = process.argv[2] ?? 'http://127.0.0.1:47360';
-const browser = await chromium.launch();
+const browser = await launch();
 const errors = new Set();
 async function open(options = {}, email = 'janedoe@atomic.dev') {
 	const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...options });

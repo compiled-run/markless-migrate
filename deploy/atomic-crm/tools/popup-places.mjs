@@ -1,10 +1,8 @@
 // SLOW=400 delays every script by that many ms.
 // Opens every menu, select and picker of the desktop pages once from a fresh load and prints AWAY for one that is not
 // beside its trigger, BLOCKED for one that cannot be clicked, and one that Escape does not close.  node deploy/atomic-crm/tools/popup-places.mjs [origin]
-import { createRequire } from 'node:module';
-const require = createRequire(new URL('../../../package.json', import.meta.url));
-const { chromium } = require('playwright');
-const O=process.argv[2]??'http://127.0.0.1:47360'; const b=await chromium.launch(); const c=await b.newContext({viewport:{width:1280,height:900}}); await c.route(/marmelab\.com|gravatar\.com|favicon\.show/,r=>r.abort()); if (process.env.SLOW) await c.route('**/build/**', async (r) => (await new Promise((done) => setTimeout(done, Number(process.env.SLOW))), r.continue())); const p=await c.newPage(); p.setDefaultTimeout(4000);
+import { launch } from './browser.mjs';
+const O=process.argv[2]??'http://127.0.0.1:47360'; const b=await launch(); const c=await b.newContext({viewport:{width:1280,height:900}}); await c.route(/marmelab\.com|gravatar\.com|favicon\.show/,r=>r.abort()); if (process.env.SLOW) await c.route('**/build/**', async (r) => (await new Promise((done) => setTimeout(done, Number(process.env.SLOW))), r.continue())); const p=await c.newPage(); p.setDefaultTimeout(4000);
 await p.goto(O+'/login'); await p.getByLabel('Email').fill('janedoe@atomic.dev'); await p.getByLabel('Password').fill('atomic-crm-demo'); await p.getByRole('button',{name:'Sign in'}).click(); await p.waitForURL(u=>!/login/.test(u.href)); await p.waitForLoadState('networkidle');
 const T='[aria-haspopup]'; let n=0,bad=0;
 for(const r of ['/','/contacts','/contacts/17/show','/contacts/17','/companies','/companies/52/show','/companies/52','/deals','/deals/2','/deals/create','/settings','/sales','/profile']){ await p.goto(O+r); await p.waitForLoadState('networkidle'); const total=await p.locator(T).count(); const seen=new Set();

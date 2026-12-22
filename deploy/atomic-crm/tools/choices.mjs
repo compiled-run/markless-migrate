@@ -1,11 +1,10 @@
 // SLOW=400 delays every script by that many ms.
 // Chooses something in every menu, select and picker whose choices are a list's rows, and reads what came of it: the
 // address, or what was saved. It writes: use a fresh copy of the seed.  node deploy/atomic-crm/tools/choices.mjs [origin]
-import { createRequire } from 'node:module';
+import { launch } from './browser.mjs';
 
-const { chromium } = createRequire(new URL('../../../package.json', import.meta.url))('playwright');
 const origin = process.argv[2] ?? 'http://127.0.0.1:47360';
-const browser = await chromium.launch();
+const browser = await launch();
 const errors = new Set();
 async function open(options = {}) {
 	const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...options });

@@ -50,7 +50,8 @@ export function Layout({ path, me, children }: { path: string; me: Identity; chi
 		await navigate('/login');
 	};
 
-	<div id="root" attach={layoutRoot}>
+	{/* Markless would announce "Updated" each time the page reads its data again (its refresh announcer); the original says nothing. Messages have their own live region. */}
+	<div id="root" aria-live="off" attach={layoutRoot}>
 		<nav class="grow">
 			<header class="bg-secondary">
 				<div class="px-4">
