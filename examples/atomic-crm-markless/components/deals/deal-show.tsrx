@@ -17,7 +17,7 @@ import { deleted } from '../../lib/deleted.ts';
 import { dealView } from '../../lib/deals.ts';
 import { field, fromLocalInput, toLocalInput } from '../../lib/forms.ts';
 import { notify, notifyInvalid } from '../../lib/notify.ts';
-import { DATE, NOTE_TEXTAREA, SEP } from '../../lib/notes-ui.ts';
+import { DATE, growNote, NOTE_TEXTAREA, SEP } from '../../lib/notes-ui.ts';
 import { refresh } from '../../lib/refresh.ts';
 import { badge, button, dialog, input, separator, textarea } from '../../lib/ui.ts';
 import { listAddress } from '../../lib/list-memory.ts';
@@ -192,7 +192,7 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 								<div class="space-y-3">
 									<div class="space-y-2">
 										<div data-slot="form-item" class="grid gap-2" role="group">
-											<textarea data-slot="form-control" class={textarea(NOTE_TEXTAREA)} placeholder="Add a note" rows="2" name="text" id="note-text" aria-invalid={noteMissing ? 'true' : 'false'} onInput={() => (noteMissing = false)}></textarea>
+											<textarea data-slot="form-control" class={textarea(NOTE_TEXTAREA)} placeholder="Add a note" rows="2" name="text" id="note-text" attach={growNote} aria-invalid={noteMissing ? 'true' : 'false'} onInput={() => (noteMissing = false)}></textarea>
 											@if (noteMissing) {
 												<p class="text-sm text-destructive">A note or an attachment is required</p>
 											}

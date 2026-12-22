@@ -8,7 +8,8 @@ import { cn, formLabel, select } from '../lib/ui.ts';
 import { hexToRgb } from '../lib/contacts.ts';
 import type { Labeled } from '../lib/config.ts';
 
-const TRIGGER = "flex items-center justify-between gap-1.5 rounded-md border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 w-full transition-all hover:bg-accent";
+const PLAIN = "flex items-center justify-between gap-1.5 rounded-md border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 transition-[color,box-shadow]";
+const TRIGGER = cn(PLAIN, 'w-full transition-all hover:bg-accent');
 const ITEM = "relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground hover:bg-accent [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
 // An empty select shows an em space, as the kit's SelectInput (its placeholder)
 const label = (options: readonly Labeled[], value: string) => options.find((o) => o.value === value)?.label ?? '\u2003';
@@ -17,7 +18,7 @@ const dot = (options: readonly Labeled[], value: string) => {
 	return color ? `background-color: ${hexToRgb(color)};` : '';
 };
 
-export function SelectField({ id, name, text, required, options, initial, cls, clearable, swatch, bare, trigger, size }: { id: string; name: string; text: string; required: boolean; options: Labeled[]; initial: string; cls?: string; clearable?: boolean; swatch?: boolean; bare?: boolean; trigger?: string; size?: string }) @{
+export function SelectField({ id, name, text, required, options, initial, cls, clearable, swatch, bare, plain, trigger, size }: { id: string; name: string; text: string; required: boolean; options: Labeled[]; initial: string; cls?: string; clearable?: boolean; swatch?: boolean; bare?: boolean; plain?: boolean; trigger?: string; size?: string }) @{
 	// State, not the prop: where the browser draws the popup, a prop made of others is not there (LOG M28).
 	let key = state(id);
 	let value = state(initial);
@@ -47,7 +48,7 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 			</label>
 		}
 		<div class="relative" onClick={clear}>
-			<button type="button" tabindex="0" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} aria-haspopup="listbox" aria-labelledby={`${id}-label`} data-slot="select-trigger" data-size={size ?? 'default'} data-placeholder={value ? undefined : ''} class={trigger ? cn(TRIGGER, trigger) : TRIGGER} onClick={(event: MouseEvent) => {
+			<button type="button" tabindex="0" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} aria-haspopup="listbox" aria-labelledby={`${id}-label`} data-slot="select-trigger" data-size={size ?? 'default'} data-placeholder={value ? undefined : ''} class={trigger ? cn(TRIGGER, trigger) : plain ? PLAIN : TRIGGER} onClick={(event: MouseEvent) => {
 				open = !open;
 				if (open) placePopup(`${key}-trigger`, `${key}-pos`, touched(event) ? 'bottom' : 'over', 'center');
 			}}>

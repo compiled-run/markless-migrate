@@ -22,3 +22,15 @@ export const noteCut = (el: HTMLElement) => {
 	observer.observe(el, { subtree: true, childList: true, characterData: true });
 	return () => observer.disconnect();
 };
+
+/** On the text of a new note: tall from when it takes the focus, and while it holds anything (NoteInputs.tsx's isExpanded). */
+export const growNote = (field: HTMLTextAreaElement) => {
+	const tall = (on: boolean) => field.classList.toggle('min-h-[20rem]', on);
+	const filled = () => tall(field.value !== '');
+	const reset = () => setTimeout(filled);
+	field.addEventListener('focus', () => tall(true));
+	for (const type of ['blur', 'input']) field.addEventListener(type, filled);
+	field.form?.addEventListener('reset', reset);
+	if (field.value || document.activeElement === field) tall(true);
+	return () => field.form?.removeEventListener('reset', reset);
+};

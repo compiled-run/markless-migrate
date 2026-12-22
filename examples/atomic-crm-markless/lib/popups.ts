@@ -35,6 +35,7 @@ function alignOver(target: HTMLElement, el: HTMLElement, popup: HTMLElement): bo
 	const margin = 10;
 	const room = vh - 2 * margin;
 	if (t.top < 20 || t.bottom > room - 20) return false;
+	popup.style.transition = 'none';
 	const vars = `--anchor-width: ${Math.round(t.width)}px; --available-height: ${vh}px;`;
 	el.setAttribute('style', `position: fixed; top: 0px; left: 0px; width: max-content; ${vars}`);
 	// Inside a dialog `fixed` counts from the dialog: `p` says where that is.
@@ -61,6 +62,8 @@ function alignOver(target: HTMLElement, el: HTMLElement, popup: HTMLElement): bo
 	popup.setAttribute('data-side', 'none');
 	popup.scrollTop = whole ? popup.scrollHeight : scroll;
 	popup.style.setProperty('--transform-origin', `50% ${text ? Math.max(0, Math.min(100, ((text.top + text.height / 2 - p.top) / p.height) * 100)) : 50}%`);
+	void popup.offsetWidth;
+	popup.style.removeProperty('transition');
 	return true;
 }
 

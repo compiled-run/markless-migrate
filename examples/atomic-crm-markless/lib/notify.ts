@@ -80,6 +80,19 @@ export const focusBack = (): void => {
 
 /** A toaster just shown takes the toasts still open (behaviour on its element). */
 export const replayToasts = (el: HTMLElement) => {
+	// A new message slides in (sonner's `data-mounted`); those of the page before are there already.
+	const since = performance.now();
+	new MutationObserver((changes) => {
+		if (performance.now() - since < 150) return;
+		for (const { addedNodes } of changes)
+			for (const node of addedNodes) {
+				const toast = node instanceof Element ? (node.matches('[data-sonner-toast]') ? node : node.querySelector('[data-sonner-toast]')) : null;
+				if (!(toast instanceof HTMLElement)) continue;
+				toast.dataset.mounted = 'false';
+				void toast.offsetWidth;
+				toast.dataset.mounted = 'true';
+			}
+	}).observe(el, { childList: true, subtree: true });
 	el.addEventListener('focusin', (event) => {
 		if (!el.contains(event.relatedTarget as Node | null)) before = event.relatedTarget as Element | null;
 	});

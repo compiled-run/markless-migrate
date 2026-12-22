@@ -12,6 +12,9 @@ import { send } from './page-memory.ts';
 let running: Promise<void> | undefined;
 let again = false;
 
+/** The page is being drawn again, not visited. */
+export const redrawing = (): boolean => running !== undefined;
+
 export function refresh(): Promise<void> {
 	again = true;
 	running ??= (async () => {

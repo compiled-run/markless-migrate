@@ -24,7 +24,7 @@ import { notify, notifyInvalid } from '../../../lib/notify.ts';
 import { trackContact } from '../../../lib/recent-contacts.ts';
 import { refresh } from '../../../lib/refresh.ts';
 import { placePopup } from '../../../lib/behaviors.ts';
-import { DATE, NOTE_TEXTAREA, SEP } from '../../../lib/notes-ui.ts';
+import { DATE, growNote, NOTE_TEXTAREA, SEP } from '../../../lib/notes-ui.ts';
 import { button, card, cardContent, menu, textarea, input } from '../../../lib/ui.ts';
 import { listAddress } from '../../../lib/list-memory.ts';
 
@@ -111,7 +111,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 										<div class="space-y-3">
 											<div class="space-y-2">
 												<div data-slot="form-item" class="grid gap-2" role="group">
-													<textarea data-slot="form-control" class={textarea(NOTE_TEXTAREA)} placeholder="Add a note" rows="2" name="text" id="note-text" aria-invalid={noteMissing ? 'true' : 'false'} onInput={() => (noteMissing = false)}></textarea>
+													<textarea data-slot="form-control" class={textarea(NOTE_TEXTAREA)} placeholder="Add a note" rows="2" name="text" id="note-text" attach={growNote} aria-invalid={noteMissing ? 'true' : 'false'} onInput={() => (noteMissing = false)}></textarea>
 													@if (noteMissing) {
 														<p class="text-sm text-destructive">A note or an attachment is required</p>
 													}

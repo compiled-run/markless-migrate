@@ -1,5 +1,5 @@
 // acrm/notes/Note.tsx (desktop) for contact and deal notes: who and when, the text (the newest in full, the others in
-// two lines with "Read more", cut off or not, as the original's seed has it), and, while pointed at or focused, Edit and Delete. Edit turns the text into a form.
+// two lines with "Read more", cut off or not, as the original's seed has it), and, while pointed at, Edit and Delete. Edit turns the text into a form.
 import { state } from '@markless/core';
 import { Avatar } from './avatar.tsrx';
 import { CircleXIcon } from './icons/circle-x.tsrx';
@@ -110,7 +110,7 @@ export function NoteItem({ note, resource, hasCompany, companyId, companyLogo, c
 	/** Whether two lines cut the text off; it stays so while expanded, for "Show less". */
 	let cut = state(false);
 
-	<div class="mb-4" data-note={String(note.id)} onMouseEnter={() => (hover = true)} onMouseLeave={() => (hover = false)} onFocusIn={() => (hover = true)} onNotecut={(event: Event) => (cut = (event as CustomEvent<boolean>).detail)} attach={noteCut} onNoteclose={() => {
+	<div class="mb-4" data-note={String(note.id)} onMouseEnter={() => (hover = true)} onMouseLeave={() => (hover = false)} onNotecut={(event: Event) => (cut = (event as CustomEvent<boolean>).detail)} attach={noteCut} onNoteclose={() => {
 		editing = false;
 		hover = false;
 	}}>

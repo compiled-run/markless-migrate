@@ -30,6 +30,8 @@ createServer((req, res) => {
 		stat = statSync(file);
 	}
 	if (style && file.endsWith('.html')) return void res.writeHead(200, { 'content-type': TYPES['.html'] }).end(readFileSync(file, 'utf8').replace('</head>', () => style));
+	// The words that name attachments go too.
+	if (style && file.endsWith('.js')) return void res.writeHead(200, { 'content-type': TYPES['.js'] }).end(readFileSync(file, 'utf8').replaceAll('(attach files, or change details)', '(change details)'));
 	res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-length': stat.size });
 	if (req.method === 'HEAD') return void res.end();
 	createReadStream(file).pipe(res);

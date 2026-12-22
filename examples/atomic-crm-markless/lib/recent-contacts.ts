@@ -1,6 +1,7 @@
 // The contacts viewed on this device in the last day (contacts/useRecentContacts.ts), kept where ra-core's store keeps
 // them (`RaStoreCRM.contacts.recentlyViewed`), and offered by the search dialog before a query is typed.
 import { getMany, type Row } from './data.ts';
+import { redrawing } from './refresh.ts';
 
 const KEY = 'RaStoreCRM.contacts.recentlyViewed';
 const MAX = 5;
@@ -22,7 +23,7 @@ function views(): View[] {
 /** Behaviour on a contact's page: `data-contact-viewed` is the contact's id. */
 export const trackContact = (el: HTMLElement) => {
 	const id = Number(el.dataset.contactViewed);
-	if (id) localStorage.setItem(KEY, JSON.stringify([{ id, viewedAt: Date.now() }, ...views().filter((v) => v.id !== id).slice(0, MAX - 1)]));
+	if (id && !(redrawing() && views()[0]?.id === id)) localStorage.setItem(KEY, JSON.stringify([{ id, viewedAt: Date.now() }, ...views().filter((v) => v.id !== id).slice(0, MAX - 1)]));
 };
 
 /** The contacts, last viewed first. */

@@ -35,6 +35,9 @@ function section(path: string): string | false {
 	return false;
 }
 
+/** Beside a menu's trigger, what assistive technology follows to the menu, drawn elsewhere (Floating UI's portal does the same). */
+const OWNS = 'clip-path: inset(50%); position: fixed; top: 0px; left: 0px;';
+
 export function Layout({ path, me, children }: { path: string; me: Identity; children?: Children }) @{
 	let themeOpen = state(false);
 	let userOpen = state(false);
@@ -76,6 +79,7 @@ export function Layout({ path, me, children }: { path: string; me: Identity; chi
 								<MoonIcon cls="absolute h-[1.2rem] w-[1.2rem] rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
 								<span class="sr-only">Toggle theme</span>
 							</button>
+							<span aria-owns={themeOpen ? 'portal-theme' : undefined} style={OWNS}></span>
 							<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'icon', 'hidden sm:inline-flex')} attach={loadingSign} onClick={() => void refresh()}>
 								<RotateCwIcon />
 							</button>
@@ -85,69 +89,7 @@ export function Layout({ path, me, children }: { path: string; me: Identity; chi
 							}}>
 								<Avatar src={me.avatar?.src} first={me.first_name?.charAt(0)} cls="h-8 w-8" />
 							</button>
-							@if (themeOpen) {
-								<div data-base-ui-portal="" data-modal="false" style="position: absolute;">
-										<div role="presentation" data-base-ui-inert="" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (themeOpen = false)}></div>
-										<div data-open="" data-side="bottom" data-align="end" role="presentation" class="isolate z-50 outline-none" id="pos-theme">
-											<span data-type="inside" aria-hidden="true" tabindex="0" data-base-ui-focus-guard="" style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;"></span>
-											<div data-side="bottom" data-align="end" data-open="" tabindex="-1" data-base-ui-focusable="" id="base-ui-_r_6_" role="menu" aria-labelledby="base-ui-_r_8_" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (themeOpen = false)}>
-												<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} onClick={() => choose('light')}>
-													Light
-													<CheckIcon cls={theme === 'light' ? 'ml-auto' : 'ml-auto hidden'} />
-												</div>
-												<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} onClick={() => choose('dark')}>
-													Dark
-													<CheckIcon cls={theme === 'dark' ? 'ml-auto' : 'ml-auto hidden'} />
-												</div>
-												<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} onClick={() => choose('system')}>
-													System
-													<CheckIcon cls={theme === 'system' ? 'ml-auto' : 'ml-auto hidden'} />
-												</div>
-											</div>
-											<span data-type="inside" aria-hidden="true" tabindex="0" data-base-ui-focus-guard="" style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;"></span>
-										</div>
-								</div>
-							}
-							@if (userOpen) {
-								<div data-base-ui-portal="" style="position: absolute;">
-										<div role="presentation" data-base-ui-inert="" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (userOpen = false)}></div>
-										<div data-open="" data-side="bottom" data-align="end" role="presentation" class="isolate z-50 outline-none" id="pos-user">
-											<span data-type="inside" aria-hidden="true" tabindex="0" data-base-ui-focus-guard="" style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;"></span>
-											<div data-side="bottom" data-align="end" data-open="" tabindex="-1" data-base-ui-focusable="" id="base-ui-_r_b_" role="menu" aria-labelledby="base-ui-_r_d_" data-slot="dropdown-menu-content" class={menu.content('w-56')} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (userOpen = false)}>
-												<div role="group" data-slot="dropdown-menu-group" aria-labelledby="user-menu-name">
-													<div aria-hidden="true" id="user-menu-name" data-slot="dropdown-menu-label" class={cn(menu.label, 'font-normal')}>
-														<div class="flex flex-col space-y-1">
-															<p class="text-sm font-medium leading-none">{`${me.first_name} ${me.last_name}`}</p>
-														</div>
-													</div>
-												</div>
-												<div data-orientation="horizontal" role="separator" aria-orientation="horizontal" data-slot="dropdown-menu-separator" class={menu.separator}></div>
-												<a class={LINK_ITEM} role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" href="/profile" onClick={() => (userOpen = false)}>
-													<UserIcon />
-													Profile
-												</a>
-												<a hidden={!me.administrator} class={LINK_ITEM} role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" href="/sales" onClick={() => (userOpen = false)}>
-													<UsersIcon />
-													Users
-												</a>
-												<a hidden={!me.administrator} class={LINK_ITEM} role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" href="/settings" onClick={() => (userOpen = false)}>
-													<SettingsIcon />
-													Settings
-												</a>
-												<a class={LINK_ITEM} role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" href="/changelog" onClick={() => (userOpen = false)}>
-													<FileTextIcon />
-													Changelog
-												</a>
-												<div data-orientation="horizontal" role="separator" aria-orientation="horizontal" data-slot="dropdown-menu-separator" class={menu.separator}></div>
-												<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item('cursor-pointer')} onClick={signOut}>
-													<LogOutIcon />
-													Logout
-												</div>
-											</div>
-											<span data-type="inside" aria-hidden="true" tabindex="0" data-base-ui-focus-guard="" style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;"></span>
-										</div>
-								</div>
-							}
+							<span aria-owns={userOpen ? 'portal-user' : undefined} style={OWNS}></span>
 						</div>
 					</div>
 				</div>
@@ -155,5 +97,68 @@ export function Layout({ path, me, children }: { path: string; me: Identity; chi
 		</nav>
 		<main class="max-w-screen-xl mx-auto p-4" id="main-content">{children}</main>
 		<Toaster />
+		@if (themeOpen) {
+			<div id="portal-theme" data-base-ui-portal="" data-modal="false">
+					<div role="presentation" data-base-ui-inert="" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (themeOpen = false)}></div>
+					<div data-open="" data-side="bottom" data-align="end" role="presentation" class="isolate z-50 outline-none" id="pos-theme">
+						<span data-type="inside" aria-hidden="true" tabindex="0" data-base-ui-focus-guard="" style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;"></span>
+						<div data-side="bottom" data-align="end" data-open="" tabindex="-1" data-base-ui-focusable="" id="base-ui-_r_6_" role="menu" aria-labelledby="base-ui-_r_8_" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (themeOpen = false)}>
+							<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} onClick={() => choose('light')}>
+								Light
+								<CheckIcon cls={theme === 'light' ? 'ml-auto' : 'ml-auto hidden'} />
+							</div>
+							<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} onClick={() => choose('dark')}>
+								Dark
+								<CheckIcon cls={theme === 'dark' ? 'ml-auto' : 'ml-auto hidden'} />
+							</div>
+							<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} onClick={() => choose('system')}>
+								System
+								<CheckIcon cls={theme === 'system' ? 'ml-auto' : 'ml-auto hidden'} />
+							</div>
+						</div>
+						<span data-type="inside" aria-hidden="true" tabindex="0" data-base-ui-focus-guard="" style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;"></span>
+					</div>
+			</div>
+		}
+		@if (userOpen) {
+			<div id="portal-user" data-base-ui-portal="">
+					<div role="presentation" data-base-ui-inert="" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (userOpen = false)}></div>
+					<div data-open="" data-side="bottom" data-align="end" role="presentation" class="isolate z-50 outline-none" id="pos-user">
+						<span data-type="inside" aria-hidden="true" tabindex="0" data-base-ui-focus-guard="" style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;"></span>
+						<div data-side="bottom" data-align="end" data-open="" tabindex="-1" data-base-ui-focusable="" id="base-ui-_r_b_" role="menu" aria-labelledby="base-ui-_r_d_" data-slot="dropdown-menu-content" class={menu.content('w-56')} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (userOpen = false)}>
+							<div role="group" data-slot="dropdown-menu-group" aria-labelledby="user-menu-name">
+								<div aria-hidden="true" id="user-menu-name" data-slot="dropdown-menu-label" class={cn(menu.label, 'font-normal')}>
+									<div class="flex flex-col space-y-1">
+										<p class="text-sm font-medium leading-none">{`${me.first_name} ${me.last_name}`}</p>
+									</div>
+								</div>
+							</div>
+							<div data-orientation="horizontal" role="separator" aria-orientation="horizontal" data-slot="dropdown-menu-separator" class={menu.separator}></div>
+							<a class={LINK_ITEM} role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" href="/profile" onClick={() => (userOpen = false)}>
+								<UserIcon />
+								Profile
+							</a>
+							<a hidden={!me.administrator} class={LINK_ITEM} role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" href="/sales" onClick={() => (userOpen = false)}>
+								<UsersIcon />
+								Users
+							</a>
+							<a hidden={!me.administrator} class={LINK_ITEM} role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" href="/settings" onClick={() => (userOpen = false)}>
+								<SettingsIcon />
+								Settings
+							</a>
+							<a class={LINK_ITEM} role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" href="/changelog" onClick={() => (userOpen = false)}>
+								<FileTextIcon />
+								Changelog
+							</a>
+							<div data-orientation="horizontal" role="separator" aria-orientation="horizontal" data-slot="dropdown-menu-separator" class={menu.separator}></div>
+							<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item('cursor-pointer')} onClick={signOut}>
+								<LogOutIcon />
+								Logout
+							</div>
+						</div>
+						<span data-type="inside" aria-hidden="true" tabindex="0" data-base-ui-focus-guard="" style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;"></span>
+					</div>
+			</div>
+		}
 	</div>
 }

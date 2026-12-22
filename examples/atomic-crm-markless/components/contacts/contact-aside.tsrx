@@ -62,7 +62,7 @@ export function ContactAside({ link, view, meId }: { link: string; view: Awaited
 				<div data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>
 				<div class="pt-2 flex flex-col gap-1">
 					<div class="[&_button]:w-auto" onSelectchange={setStatus}>
-						<SelectField id="aside-status" name="aside_status" text="" required={false} options={[NONE, ...view.noteStatuses]} initial={view.statusValue} swatch={true} bare={true} />
+						<SelectField id="aside-status" name="aside_status" text="" required={false} options={[NONE, ...view.noteStatuses]} initial={view.statusValue} swatch={true} bare={true} plain={true} />
 					</div>
 				</div>
 			</div>
