@@ -2,6 +2,7 @@ import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 import type { Browser, CDPSession, Page } from 'playwright';
 import { openPage, type SideEnv } from './browser.ts';
+import { finishAnimations } from './capture.ts';
 import { installParity } from './control-parity-page.ts';
 import { loadPage } from './infrastructure.ts';
 import { motionEnv } from './motion.ts';
@@ -228,6 +229,8 @@ function parityPages(browser: Browser, route: string, settings: ParitySettings, 
 			await o.page.evaluate(() => {
 				for (const e of document.querySelectorAll('*')) if (e !== document.scrollingElement && e.scrollTop && e.scrollHeight > e.clientHeight + 1) e.scrollTop = 0;
 			});
+			// Controls that come in one after another (a logo wall rolling in) are measured where they end, not where this load caught them.
+			await finishAnimations(o.page);
 			const list = await parity<ParityControl[]>(o.page, 'controls');
 			const grid = await parity<GridPoint[]>(o.page, 'grid', null);
 			return { list, grid, page: o };
