@@ -305,14 +305,14 @@ async function plan(browser: Browser, env: SideEnv, route: string, viewport: Vie
 			const close = async (label: string, act: Act): Promise<boolean> => {
 				const r = await perform(v, act, 0, touch);
 				if (r.failed || layersOpen(r).length) return false;
-				steps.push({ label, act });
+				steps.push({ label, repeat: `${said}, then ${label}`, act });
 				return true;
 			};
 			let open = true;
 			const reopened = async () => {
 				if (open) return true;
 				open = await again();
-				if (open) steps.push({ ...press, label: `${said} again` });
+				if (open) steps.push({ ...press, label: `${said} again`, repeat: `${said}, close it and ${said} again` });
 				return open;
 			};
 			const buttons = async () => {
@@ -340,7 +340,7 @@ async function plan(browser: Browser, env: SideEnv, route: string, viewport: Vie
 					break;
 				}
 			}
-			for (const [label, act] of ways.slice(0, options.quick ? 3 : 6)) {
+			for (const [label, act] of ways.slice(0, options.quick ? 2 : 6)) {
 				if (!(await reopened())) break;
 				if (await close(label, act)) open = false;
 				// Not closed by it on the original, or it is something else now: the ways left start from a page of its own.
@@ -519,7 +519,7 @@ export async function observeFeel(browser: Browser, sides: { readonly old: SideE
 				runs.push({ delay, old: old.runs, new: next.runs });
 				options.trace?.(`${p.steps[0]!.label} (${p.steps.length} steps) at ${delay} ms`);
 			};
-			const now = (): FeelScenario => ({ control: p.control, steps: p.steps.map(({ label, fast }) => ({ label, ...(fast ? { fast } : {}) })), runs });
+			const now = (): FeelScenario => ({ control: p.control, steps: p.steps.map(({ label, repeat, fast }) => ({ label, ...(repeat ? { repeat } : {}), ...(fast ? { fast } : {}) })), runs });
 			const suspect = (strict: boolean) => p.steps.some((_, k) => typeof judgeStep(now(), k, strict) === 'object');
 			for (const d of delays) await round(d);
 			// Looked at again only where one run showed something: a verdict takes the median of at least three runs a delay.

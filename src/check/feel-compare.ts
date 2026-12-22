@@ -25,6 +25,8 @@ const PLACE = 6;
 export interface FeelStep {
 	/** In words, as a person would be told to repeat it: `press button "New Deal"`. */
 	readonly label: string;
+	/** The shortest way to it from the page freshly loaded, when that is not every step before it. */
+	readonly repeat?: string;
 	/** Two acts without waiting for the first to be answered. */
 	readonly fast?: boolean;
 }
@@ -198,12 +200,18 @@ export function times(run: FeelRun, own: boolean): { first?: number; last?: numb
 
 const WEIGHT: Record<string, number> = { 'image blinks': 250, blank: 200, blinks: 250, spinner: 150, jumps: 200, settles: 200, passes: 150, scrolls: 250, network: 200, silent: 400, fade: 180, focus: 60, rebuilt: 20, ends: 400, lost: 400 };
 
+/** What the original's answer was, for a port that gives none. */
+function showed(run: FeelRun): string {
+	const came = Object.entries(run.tracks ?? {}).filter(([k, s]) => /^(text|image|layer):/.test(k) && s.some((x) => x[0] >= 0) && shownAt(s.at(-1)) && !shownAt(startOf(s))).map(([k]) => (k.startsWith('text:') ? `"${k.slice(5)}"` : `the ${k.split(':')[1]}`));
+	return came.length ? `shows ${came.slice(0, 3).join(', ')}` : 'answers';
+}
+
 type Side = 'old' | 'new';
 
 /** One step of one control over its runs. `strict` is the verdict; without it, one run is enough to look again. */
 export function judgeStep(scenario: FeelScenario, k: number, strict = true): FeelFinding | string | undefined {
 	const step = scenario.steps[k]!;
-	const repeat = scenario.steps.slice(0, k + 1).map((s) => s.label).join(', then ');
+	const repeat = step.repeat ?? scenario.steps.slice(0, k + 1).map((s) => s.label).join(', then ');
 	const made = scenario.runs.filter((r) => r.old[k] && r.new[k]);
 	if (!made.length) return undefined;
 	const oldFailed = made.find((r) => r.old[k]!.failed);
@@ -225,7 +233,7 @@ export function judgeStep(scenario: FeelScenario, k: number, strict = true): Fee
 	const only = (test: (r: FeelRun) => boolean, old: (r: FeelRun) => boolean = test) =>
 		(often(of('new').filter(test).length) && seldom(of('old').filter(old).length)) ||
 		delays.some((d) => of('new', d).length >= (strict ? 3 : 1) && of('new', d).every(test) && !of('old', d).some(old));
-	if (answered('old') === made.length && often(made.length - answered('new'))) say('silent', `nothing answers the press within ${PATIENCE / 1000} s; the original answers`);
+	if (answered('old') === made.length && often(made.length - answered('new'))) say('silent', `nothing answers the press within ${PATIENCE / 1000} s; the original ${showed(of('old')[0]!)}`);
 
 	let worst: { delay: number; late: number } | undefined;
 	const waits: string[] = [];
@@ -297,7 +305,7 @@ export function judgeStep(scenario: FeelScenario, k: number, strict = true): Fee
 	if (!sees.length) return undefined;
 	sees.sort((a, b) => b.weight - a.weight);
 	const asked = waits.length || worst ? of('new', delay).find((r) => r.requests?.length)?.requests?.slice(0, 4).map(([ms, what]) => `${what} at ${Math.round(ms)} ms`) : undefined;
-	const both = (p: readonly [number, number]) => p.every(Number.isFinite);
+	const both = (p: readonly [number, number]) => p.some(Number.isFinite);
 	return { control: scenario.control, step: k, repeat, sees: sees.map((s) => s.text), kinds: [...new Set(sees.map((s) => s.kind))], delay, ...(both(first) ? { first } : {}), ...(both(last) ? { last } : {}), ...(asked?.length ? { requests: asked } : {}), weight: Math.round(sees[0]!.weight + sees.slice(1).reduce((s, x) => s + x.weight / 4, 0)) };
 }
 
@@ -329,7 +337,7 @@ export function judgeFeel(route: string, rows: readonly FeelRow[]): { failures: 
 			}
 			for (const got of told) {
 				findings.push(got);
-				const when = (i: 0 | 1) => `first change ${got.first ? `${got.first[i]} ms` : 'not seen'} after it, finished at ${got.last ? `${got.last[i]} ms` : 'no time'}`;
+				const when = (i: 0 | 1) => (got.first && Number.isFinite(got.first[i]) ? `first change ${got.first[i]} ms after it${got.last && Number.isFinite(got.last[i]) ? `, finished at ${got.last[i]} ms` : ''}` : 'no change seen');
 				failures.push({
 					weight: got.weight,
 					failure: { route, dimension: 'feel', viewport: row.viewport, check: got.repeat, expected: `old: ${when(0)}`, actual: `new: ${got.sees.join('; ')} (${when(1)}; ${got.delay} ms added to each request)${got.also ? `; the same after: ${[...new Set(got.also)].join(', ')}` : ''}${got.requests ? `; asked for after the press: ${got.requests.join(', ')}` : ''}`, hint: HINTS.feel },

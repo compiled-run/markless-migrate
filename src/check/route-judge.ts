@@ -583,7 +583,7 @@ async function feelCheck(o: Observe, ctx: RouteContext, result: RouteResult): Pr
 	if (!ctx.stages.feel) return result;
 	const rows = await span(ctx, 'feel', () => o('feel', {}));
 	const { failures, feel } = judgeFeel(ctx.route, rows);
-	const strips = rows.flatMap((row) => row.scenarios.flatMap((s) => (s.frames ?? []).map((f) => ({ label: `${s.steps.slice(0, f.step + 1).map((x) => x.label).join(', then ')} at ${row.viewport}`, title: 'feels worse', note: `ms after the press, with ${f.delay} ms added to each request`, offsets: f.offsets, old: f.old, new: f.new }))));
+	const strips = rows.flatMap((row) => row.scenarios.flatMap((s) => (s.frames ?? []).map((f) => ({ label: `${s.steps[f.step]!.repeat ?? s.steps.slice(0, f.step + 1).map((x) => x.label).join(', then ')} at ${row.viewport}`, title: 'feels worse', note: `ms after the press, with ${f.delay} ms added to each request`, offsets: f.offsets, old: f.old, new: f.new }))));
 	return withFailures(result, [...result.failures, ...failures], { feel, ...(strips.length ? { filmstrips: [...(result.filmstrips ?? []), ...strips] } : {}) });
 }
 
