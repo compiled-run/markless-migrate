@@ -144,16 +144,12 @@ export function watchNavigation() {
 			if (anchor.dataset.marklessRouterScroll !== 'manual') scrollTo(0, 0);
 		}
 	});
-	// The same search once more. Read before the router takes the submit.
+	// The router follows a search as a press of a link to its address, so the same words once more are asked for again above.
 	addEventListener(
 		'submit',
 		(event) => {
 			const form = event.target as HTMLFormElement;
-			const words = new FormData(form).get('search');
-			if (words === null || form.method !== 'get') return;
-			searchSent();
-			if (new URL(form.action).pathname !== location.pathname) return;
-			if (words === (new URLSearchParams(location.search).get('search') ?? '')) askAgain();
+			if (form.method === 'get' && new FormData(form).has('search')) searchSent();
 		},
 		true,
 	);
