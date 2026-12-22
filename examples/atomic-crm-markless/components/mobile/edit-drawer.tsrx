@@ -4,7 +4,10 @@
 // the bottom navigation, which comes after it.
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
-import { EllipsisVerticalIcon, SaveIcon, TrashIcon, XIcon } from '../icons.tsrx';
+import { EllipsisVerticalIcon } from '../icons/ellipsis-vertical.tsrx';
+import { SaveIcon } from '../icons/save.tsrx';
+import { TrashIcon } from '../icons/trash.tsrx';
+import { XIcon } from '../icons/x.tsrx';
 import { SelectField } from '../select-field.tsrx';
 import type { Labeled } from '../../lib/config.ts';
 import { remove, update, type Row } from '../../lib/data.ts';

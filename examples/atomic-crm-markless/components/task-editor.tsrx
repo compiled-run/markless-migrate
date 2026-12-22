@@ -2,7 +2,9 @@
 // its menu): description, due date, type, Delete and Save. Saving says "Task updated" with Undo; Delete goes to the
 // list as `taskdelete` (components/tasks-by-due-date.tsrx).
 import { state } from '@markless/core';
-import { SaveIcon, TrashIcon, XIcon } from './icons.tsrx';
+import { SaveIcon } from './icons/save.tsrx';
+import { TrashIcon } from './icons/trash.tsrx';
+import { XIcon } from './icons/x.tsrx';
 import { SelectField } from './select-field.tsrx';
 import { TaskEditDrawer } from './mobile/edit-drawer.tsrx';
 import { focusSoon } from '../lib/popups.ts';

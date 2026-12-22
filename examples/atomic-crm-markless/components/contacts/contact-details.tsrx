@@ -3,7 +3,10 @@
 // phone's own status control (ContactStatusSelector on a phone: a native select under the kit's trigger).
 // The rows' clicks are read off `data-*` attributes: where the browser draws them they do not get their item (LOG M28).
 import { state } from '@markless/core';
-import { EditIcon, GenderIcon, LinkedinIcon, PlusIcon } from '../icons.tsrx';
+import { SquarePenIcon } from '../icons/square-pen.tsrx';
+import { GenderIcon } from '../gender-icon.tsrx';
+import { LinkedinIcon } from '../icons/linkedin.tsrx';
+import { PlusIcon } from '../icons/plus.tsrx';
 import { TagDialog } from '../tag-dialog.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { hexToRgb } from '../../lib/contacts.ts';
@@ -147,7 +150,7 @@ export function ContactTags({ view }: { view: ContactView }) @{
 							document.querySelector('[data-tag-dialog]')?.dispatchEvent(new CustomEvent('opentag', { detail: null }));
 						}}>
 							<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'sm', 'w-full justify-start p-0 cursor-pointer text-base md:text-sm')}>
-								<EditIcon cls="w-4 h-4 md:w-3 md:h-3 mr-2" />
+								<SquarePenIcon cls="w-4 h-4 md:w-3 md:h-3 mr-2" />
 								Create new tag
 							</button>
 						</div>

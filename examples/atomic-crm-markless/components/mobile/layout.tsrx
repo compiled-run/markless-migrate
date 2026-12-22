@@ -3,7 +3,13 @@
 // menu opens the contact, note and task sheets; on a contact's page the note and task are for that contact.
 import { state, type Children } from '@markless/core';
 import { ContactSheet } from '../contact-sheet.tsrx';
-import { HouseIcon, ListTodoIcon, PlusIcon, SettingsIcon, StickyNoteIcon, UserPlusIcon, UsersIcon } from '../icons.tsrx';
+import { HouseIcon } from '../icons/house.tsrx';
+import { ListTodoIcon } from '../icons/list-todo.tsrx';
+import { PlusIcon } from '../icons/plus.tsrx';
+import { SettingsIcon } from '../icons/settings.tsrx';
+import { StickyNoteIcon } from '../icons/sticky-note.tsrx';
+import { UserPlusIcon } from '../icons/user-plus.tsrx';
+import { UsersIcon } from '../icons/users.tsrx';
 import { Toaster } from '../toaster.tsrx';
 import { MobileSearch } from './search.tsrx';
 import { NoteSheet } from './note-sheet.tsrx';

@@ -5,7 +5,8 @@
 import { computed, state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { ContactPicker } from '../contact-picker.tsrx';
-import { SaveIcon, XIcon } from '../icons.tsrx';
+import { SaveIcon } from '../icons/save.tsrx';
+import { XIcon } from '../icons/x.tsrx';
 import { SelectField } from '../select-field.tsrx';
 import { notifyInvalid } from '../../lib/notify.ts';
 import { configuration } from '../../lib/configuration.ts';

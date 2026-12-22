@@ -3,7 +3,8 @@
 // per group until "Show more". Groups and rows are fixed slots filled from each answer (LOG M11).
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
-import { SearchIcon, XIcon } from './icons.tsrx';
+import { SearchIcon } from './icons/search.tsrx';
+import { XIcon } from './icons/x.tsrx';
 import { recentContacts } from '../lib/recent-contacts.ts';
 import { searchShortcut } from '../lib/search-shortcut.ts';
 import { askSearch, recentGroup, searchResults, type SearchAnswer, type SearchGroup } from '../lib/search-view.ts';

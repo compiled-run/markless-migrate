@@ -2,7 +2,10 @@
 // a row opens the user's form.
 import { computed } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
-import { ArrowDownAZIcon, ArrowUpZAIcon, DownloadIcon, PlusIcon } from '../../components/icons.tsrx';
+import { ArrowDownAZIcon } from '../../components/icons/arrow-down-a-z.tsrx';
+import { ArrowUpZAIcon } from '../../components/icons/arrow-up-z-a.tsrx';
+import { DownloadIcon } from '../../components/icons/download.tsrx';
+import { PlusIcon } from '../../components/icons/plus.tsrx';
 import { Layout } from '../../components/layout.tsrx';
 import { ListSearch } from '../../components/list-search.tsrx';
 import { Pagination } from '../../components/pagination.tsrx';

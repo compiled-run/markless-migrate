@@ -2,7 +2,8 @@
 // "Create <typed name>" when nothing matches exactly; the chosen company's id goes to a hidden input `name`.
 // The options are drawn by a behaviour from each search (Markless cannot add rows in the browser, LOG M11, M13).
 import { state } from '@markless/core';
-import { ChevronsUpDownIcon, SearchIcon } from './icons.tsrx';
+import { ChevronsUpDownIcon } from './icons/chevrons-up-down.tsrx';
+import { SearchIcon } from './icons/search.tsrx';
 import { focusSoon } from '../lib/popups.ts';
 import { placePopup } from '../lib/behaviors.ts';
 import { drawCompanies, type Option } from '../lib/company-render.ts';

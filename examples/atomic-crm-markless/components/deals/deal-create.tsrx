@@ -4,7 +4,9 @@
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { ContactSheet } from '../contact-sheet.tsrx';
-import { CircleXIcon, SaveIcon, XIcon } from '../icons.tsrx';
+import { CircleXIcon } from '../icons/circle-x.tsrx';
+import { SaveIcon } from '../icons/save.tsrx';
+import { XIcon } from '../icons/x.tsrx';
 import { DealInputs } from './deal-inputs.tsrx';
 import { notifyInvalid } from '../../lib/notify.ts';
 import { create, getList, update } from '../../lib/data.ts';

@@ -1,7 +1,8 @@
 // acrm/sales/SalesInputs.tsx in the SalesCreate / SalesEdit card: name, email, Admin and Disabled (read-only for
 // one's own user). Submitting dispatches `salessave` with the values.
 import { state } from '@markless/core';
-import { CircleXIcon, SaveIcon } from './icons.tsrx';
+import { CircleXIcon } from './icons/circle-x.tsrx';
+import { SaveIcon } from './icons/save.tsrx';
 import { notifyInvalid } from '../lib/notify.ts';
 import { field } from '../lib/forms.ts';
 import type { Row } from '../lib/data.ts';

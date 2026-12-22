@@ -5,7 +5,14 @@
 import { computed, state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { Avatar } from '../avatar.tsrx';
-import { CheckIcon, ChevronsUpDownIcon, CircleMinusIcon, DownloadIcon, FunnelIcon, PlusIcon, SearchIcon, XIcon } from '../icons.tsrx';
+import { CheckIcon } from '../icons/check.tsrx';
+import { ChevronsUpDownIcon } from '../icons/chevrons-up-down.tsrx';
+import { CircleMinusIcon } from '../icons/circle-minus.tsrx';
+import { DownloadIcon } from '../icons/download.tsrx';
+import { FunnelIcon } from '../icons/funnel.tsrx';
+import { PlusIcon } from '../icons/plus.tsrx';
+import { SearchIcon } from '../icons/search.tsrx';
+import { XIcon } from '../icons/x.tsrx';
 import { FilterCategories } from './filter-categories.tsrx';
 import { FilterCompany } from './filter-company.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';

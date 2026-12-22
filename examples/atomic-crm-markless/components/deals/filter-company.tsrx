@@ -2,7 +2,8 @@
 // placeholder "Company"): a combobox opening the companies as typed; picking one sends `filterset`
 // {key: 'company_id', value} from the field.
 import { state } from '@markless/core';
-import { ChevronsUpDownIcon, SearchIcon } from '../icons.tsrx';
+import { ChevronsUpDownIcon } from '../icons/chevrons-up-down.tsrx';
+import { SearchIcon } from '../icons/search.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { drawCompanies, type Option } from '../../lib/company-render.ts';
 import { getList } from '../../lib/data.ts';

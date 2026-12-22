@@ -2,7 +2,11 @@
 // tags, pending tasks, account manager), each a toggle (misc/ToggleFilterButton.tsx). On desktop a sidebar with the
 // name search first; on mobile the body of the "Add filter" sheet. A toggle navigates: the server renders the list
 // for the new address (lib/list-params.ts).
-import { ClockIcon, SquareCheckBigIcon, TagIcon, TrendingUpIcon, UsersIcon } from './icons.tsrx';
+import { ClockIcon } from './icons/clock.tsrx';
+import { SquareCheckBigIcon } from './icons/square-check-big.tsrx';
+import { TagIcon } from './icons/tag.tsrx';
+import { TrendingUpIcon } from './icons/trending-up.tsrx';
+import { UsersIcon } from './icons/users.tsrx';
 import { ListSearch } from './list-search.tsrx';
 import { CONTACT_DEFAULTS, type FilterButton } from '../lib/contacts.ts';
 import { goTo, readParams, toggled } from '../lib/list-params.ts';

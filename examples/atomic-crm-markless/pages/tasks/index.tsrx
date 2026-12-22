@@ -2,7 +2,8 @@
 // (TasksListByDueDate). The desktop admin has no such route: its NotFound page.
 import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { HistoryIcon, SearchXIcon } from '../../components/icons.tsrx';
+import { HistoryIcon } from '../../components/icons/history.tsrx';
+import { SearchXIcon } from '../../components/icons/search-x.tsrx';
 import { Layout } from '../../components/layout.tsrx';
 import { MobileHeader } from '../../components/mobile/header.tsrx';
 import { MobileLayout } from '../../components/mobile/layout.tsrx';

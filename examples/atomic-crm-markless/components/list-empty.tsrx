@@ -1,6 +1,6 @@
 // acrm/contacts/ContactEmpty.tsx and companies/CompanyEmpty.tsx: a list that has nothing yet, and nothing filtered out:
 // a picture, what it means, and the way to the first one (Import CSV is out of scope, LOG).
-import { PlusIcon } from './icons.tsrx';
+import { PlusIcon } from './icons/plus.tsrx';
 import { button } from '../lib/ui.ts';
 
 export function ListEmpty({ title, text, label, href, gap }: { title: string; text: string; label: string; href: string; gap: string }) @{

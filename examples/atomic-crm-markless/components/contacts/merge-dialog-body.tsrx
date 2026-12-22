@@ -4,7 +4,13 @@
 // what will move, and "Merge Contacts", which calls the merge function and opens the kept contact.
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
-import { TriangleAlertIcon, ArrowDownIcon, ChevronsUpDownIcon, CircleXIcon, MergeIcon, XIcon, SearchIcon } from '../icons.tsrx';
+import { TriangleAlertIcon } from '../icons/triangle-alert.tsrx';
+import { ArrowDownIcon } from '../icons/arrow-down.tsrx';
+import { ChevronsUpDownIcon } from '../icons/chevrons-up-down.tsrx';
+import { CircleXIcon } from '../icons/circle-x.tsrx';
+import { MergeIcon } from '../icons/merge.tsrx';
+import { XIcon } from '../icons/x.tsrx';
+import { SearchIcon } from '../icons/search.tsrx';
 import { focusSoon } from '../../lib/popups.ts';
 import { placePopup } from '../../lib/behaviors.ts';
 import { drawChosen, drawMergeOptions, drawMergeSummary, type ContactChoice } from '../../lib/contacts-input-render.ts';

@@ -1,7 +1,9 @@
 // admin/list-pagination.tsx: rows per page, the range shown, and the page links. It tells the list what was asked
 // with `pagechange` and `perpagechange` events on itself (the list navigates to the new address).
 import { state } from '@markless/core';
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from './icons.tsrx';
+import { ChevronDownIcon } from './icons/chevron-down.tsrx';
+import { ChevronLeftIcon } from './icons/chevron-left.tsrx';
+import { ChevronRightIcon } from './icons/chevron-right.tsrx';
 import { placePopup } from '../lib/behaviors.ts';
 import { button, select } from '../lib/ui.ts';
 

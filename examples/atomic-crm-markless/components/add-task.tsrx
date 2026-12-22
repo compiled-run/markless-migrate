@@ -2,7 +2,8 @@
 // "Add task" or the dashboard's +): description, due date, type. Saving creates the task, marks the contact seen
 // now, says "Task added" and shows the page again.
 import { state } from '@markless/core';
-import { SaveIcon, XIcon } from './icons.tsrx';
+import { SaveIcon } from './icons/save.tsrx';
+import { XIcon } from './icons/x.tsrx';
 import { ContactPicker } from './contact-picker.tsrx';
 import { SelectField } from './select-field.tsrx';
 import { create, update } from '../lib/data.ts';

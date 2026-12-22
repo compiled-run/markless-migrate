@@ -5,7 +5,15 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import { Avatar } from '../../components/avatar.tsrx';
-import { ArrowUpDownIcon, BuildingIcon, CircleXIcon, ChevronDownIcon, DownloadIcon, HandshakeIcon, PlusIcon, TruckIcon, UsersIcon } from '../../components/icons.tsrx';
+import { ArrowUpDownIcon } from '../../components/icons/arrow-up-down.tsrx';
+import { BuildingIcon } from '../../components/icons/building.tsrx';
+import { CircleXIcon } from '../../components/icons/circle-x.tsrx';
+import { ChevronDownIcon } from '../../components/icons/chevron-down.tsrx';
+import { DownloadIcon } from '../../components/icons/download.tsrx';
+import { HandshakeIcon } from '../../components/icons/handshake.tsrx';
+import { PlusIcon } from '../../components/icons/plus.tsrx';
+import { TruckIcon } from '../../components/icons/truck.tsrx';
+import { UsersIcon } from '../../components/icons/users.tsrx';
 import { Layout } from '../../components/layout.tsrx';
 import { ListSearch } from '../../components/list-search.tsrx';
 import { Pagination } from '../../components/pagination.tsrx';
@@ -139,9 +147,11 @@ export default function Companies({ url }: PageProps) @{
 													@for (const p of c.contacts; key p.id) {
 														<Avatar src={p.avatar} first={p.first} second={p.last} cls="w-[25px] h-[25px]" fallbackCls="text-[10px]" title={p.title} />
 													}
-													<span class="relative flex size-8 shrink-0 overflow-hidden rounded-full w-[25px] h-[25px]" data-slot="avatar" hidden={!c.more}>
-														<span class="bg-muted flex size-full items-center justify-center rounded-full text-[10px]">{c.more}</span>
-													</span>
+													@if (c.more) {
+														<span class="relative flex size-8 shrink-0 overflow-hidden rounded-full w-[25px] h-[25px]" data-slot="avatar">
+															<span class="bg-muted flex size-full items-center justify-center rounded-full text-[10px]">{c.more}</span>
+														</span>
+													}
 												</div>
 											</div>
 											<div class="flex items-center ml-2 gap-0.5" hidden={!c.hasDeals}>

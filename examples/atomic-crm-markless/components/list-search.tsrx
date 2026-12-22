@@ -2,7 +2,8 @@
 // second after the last key, and has "Clear search" once it holds something. It tells the list with
 // a `listsearch` event on itself (detail: the text); the list navigates to the new address.
 import { state } from '@markless/core';
-import { SearchIcon, XIcon } from './icons.tsrx';
+import { SearchIcon } from './icons/search.tsrx';
+import { XIcon } from './icons/x.tsrx';
 import { debounce } from '../lib/debounce.ts';
 import { button, input } from '../lib/ui.ts';
 

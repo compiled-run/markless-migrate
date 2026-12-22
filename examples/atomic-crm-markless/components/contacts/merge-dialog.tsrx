@@ -1,7 +1,7 @@
 // acrm/contacts/ContactMergeButton.tsx: "Merge with another contact", opening the merge dialog
 // (components/contacts/merge-dialog-body.tsrx), mounted while open.
 import { state } from '@markless/core';
-import { MergeIcon } from '../icons.tsrx';
+import { MergeIcon } from '../icons/merge.tsrx';
 import { MergeDialogBody, type MergeLoser } from './merge-dialog-body.tsrx';
 import { button } from '../../lib/ui.ts';
 

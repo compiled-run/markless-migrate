@@ -3,7 +3,7 @@
 // a bubbling `picturechange` (detail: the picture, or null) where a change is saved at once.
 import { state } from '@markless/core';
 import { Avatar } from './avatar.tsrx';
-import { XIcon } from './icons.tsrx';
+import { XIcon } from './icons/x.tsrx';
 import { t } from '../lib/i18n.ts';
 import { croppedPicture, imageEditor, type Picture } from '../lib/image-editor.ts';
 import { avatar, avatarImage, button, dialog } from '../lib/ui.ts';

@@ -2,7 +2,8 @@
 // button opening a searchable list, ranked as cmdk ranks it (lib/command-score.ts) and drawn by a behaviour (LOG M11),
 // the code in a hidden input `currency`.
 import { state } from '@markless/core';
-import { ChevronsUpDownIcon, SearchIcon } from '../icons.tsrx';
+import { ChevronsUpDownIcon } from '../icons/chevrons-up-down.tsrx';
+import { SearchIcon } from '../icons/search.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { ranked } from '../../lib/command-score.ts';
 import { drawCurrencies, type Currency } from '../../lib/contacts-input-render.ts';

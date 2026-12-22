@@ -2,7 +2,8 @@
 // when they are due, `perPage` a group with "Load more"; each with its done checkbox and its actions menu (postpone to
 // tomorrow or next week, edit, delete with undo). One menu serves every row, placed at the row's trigger.
 import { computed, state } from '@markless/core';
-import { EllipsisVerticalIcon, CheckIcon } from './icons.tsrx';
+import { EllipsisVerticalIcon } from './icons/ellipsis-vertical.tsrx';
+import { CheckIcon } from './icons/check.tsrx';
 import { TaskEditor } from './task-editor.tsrx';
 import { placePopup } from '../lib/behaviors.ts';
 import { getList, getMany, remove, update, type Row, isMobile } from '../lib/data.ts';

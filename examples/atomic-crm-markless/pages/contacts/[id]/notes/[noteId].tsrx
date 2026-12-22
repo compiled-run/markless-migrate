@@ -4,7 +4,10 @@
 import { computed, state } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
 import { Layout } from '../../../../components/layout.tsrx';
-import { ChevronLeftIcon, HistoryIcon, PencilIcon, SearchXIcon } from '../../../../components/icons.tsrx';
+import { ChevronLeftIcon } from '../../../../components/icons/chevron-left.tsrx';
+import { HistoryIcon } from '../../../../components/icons/history.tsrx';
+import { PencilIcon } from '../../../../components/icons/pencil.tsrx';
+import { SearchXIcon } from '../../../../components/icons/search-x.tsrx';
 import { NoteEditDrawer } from '../../../../components/mobile/edit-drawer.tsrx';
 import { MobileHeader } from '../../../../components/mobile/header.tsrx';
 import { MobileLayout } from '../../../../components/mobile/layout.tsrx';

@@ -1,7 +1,10 @@
 // acrm/dashboard/DashboardStepper.tsx: the onboarding card shown while there is no contact (step 1) or no note (step 2).
 // Import is out of scope (LOG Scope): "Import data", which onboarding.spec.ts looks for, says so.
 // On mobile "Add contact" and "Add note" are buttons opening the contact and note sheets (components/mobile/layout.tsrx).
-import { CircleCheckIcon, CircleIcon, ImportIcon, PlusIcon } from '../icons.tsrx';
+import { CircleCheckIcon } from '../icons/circle-check.tsrx';
+import { CircleIcon } from '../icons/circle.tsrx';
+import { ImportIcon } from '../icons/import.tsrx';
+import { PlusIcon } from '../icons/plus.tsrx';
 import { notify } from '../../lib/notify.ts';
 import { button, card, cardContent, cn } from '../../lib/ui.ts';
 

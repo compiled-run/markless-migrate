@@ -1,7 +1,8 @@
 // admin/select-input.tsx over Base UI's Select: a labelled trigger (role combobox), the chosen option's label, a
 // hidden input holding the value (read by the form on submit), "Clear value", and a listbox of the choices.
 import { state } from '@markless/core';
-import { ChevronDownIcon, XIcon } from './icons.tsrx';
+import { ChevronDownIcon } from './icons/chevron-down.tsrx';
+import { XIcon } from './icons/x.tsrx';
 import { placePopup, touched } from '../lib/behaviors.ts';
 import { cn, formLabel, select } from '../lib/ui.ts';
 import { hexToRgb } from '../lib/contacts.ts';

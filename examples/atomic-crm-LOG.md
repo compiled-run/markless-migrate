@@ -359,12 +359,13 @@ Each was missing or wrong until now, on both databases; `tools/forms.mjs` checks
 | From a phone's Create menu on the dashboard a note could not be saved at all and a task was saved for nobody: neither asked for its contact | the phone's Create note, Create task |
 | Opening a menu or a dialog moved the page by up to 32 px (it stands in the page, and its parent made room for it) | many |
 | The global search listed names first, then the newest; now by `ts_rank` as the original, computed in the app for both databases (`server/rank.ts`: 1,369 ranks, none different from Postgres's) | search |
+| Every page downloaded the code of all 96 icons, which stood in one module: a file each now (`components/icons/`). JavaScript of a page as loaded, uncompressed, with what it fetches ahead: dashboard 1,803 KB to 758 KB, contacts 852 to 477, a contact 1,536 to 994, companies 915 to 689, a company 1,062 to 823, deals 1,154 to 764, settings 1,038 to 526 (the original's: 803 KB) | every page |
 | The exported CSV had `tags` and `contact_ids` in another place, and ticked contacts had two columns more (`company_name`, `nb_tasks`) | Export |
 | The company picker listed by name, not the newest, without a tick on the one chosen | contact, deal, the board's filter |
 | A form with something wrong in it left the focus on its button; the user form did not say which field was wrong | every form |
 | A popup without room below opened out of sight; now on the other side, and again when its results arrive. A select lies over its button, as Base UI has it, but not its scroll arrows, nor its growing while it is scrolled | every menu, select and picker |
 
-Deviations kept: the exported deals and ticked contacts leave out `fts`, the original's search index, which its export takes along by accident; a contact's page for a missing contact goes to the list like its siblings (the original stays on an empty
+Deviations kept: rows that tie in the sorted column (two contacts named Abbott, sorted by last name) come by id, where the original leaves them as Postgres's sort does, by no rule; the exported deals and ticked contacts leave out `fts`, the original's search index, which its export takes along by accident; a contact's page for a missing contact goes to the list like its siblings (the original stays on an empty
 page); on a phone `/contacts/create` and `/contacts/:id` go to `/contacts` (the original shows the list there under the old
 address) and `/companies` is not found (the original shows an empty page).
 

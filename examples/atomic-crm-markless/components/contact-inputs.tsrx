@@ -4,7 +4,8 @@
 import { state } from '@markless/core';
 import { ImageEditor } from './image-editor.tsrx';
 import { CompanyInput } from './company-input.tsrx';
-import { CirclePlusIcon, CircleXIcon } from './icons.tsrx';
+import { CirclePlusIcon } from './icons/circle-plus.tsrx';
+import { CircleXIcon } from './icons/circle-x.tsrx';
 import { SelectField } from './select-field.tsrx';
 import { field, setSelect } from '../lib/forms.ts';
 import type { Row } from '../lib/data.ts';

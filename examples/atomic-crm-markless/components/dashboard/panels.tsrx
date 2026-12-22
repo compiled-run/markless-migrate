@@ -1,7 +1,10 @@
 // The dashboard's middle and right columns: acrm/dashboard/DealsChart.tsx, DashboardActivityLog.tsx, TasksList.tsx.
 import { computed } from '@markless/core';
 import { ActivityLog } from '../activity-log.tsrx';
-import { ClockIcon, PlusIcon, SquareCheckBigIcon, TrendingUpIcon } from '../icons.tsrx';
+import { ClockIcon } from '../icons/clock.tsrx';
+import { PlusIcon } from '../icons/plus.tsrx';
+import { SquareCheckBigIcon } from '../icons/square-check-big.tsrx';
+import { TrendingUpIcon } from '../icons/trending-up.tsrx';
 import { AddTask } from '../add-task.tsrx';
 import { TasksByDueDate } from '../tasks-by-due-date.tsrx';
 import { drawDealsChart } from '../../lib/chart.ts';

@@ -3,7 +3,10 @@
 // rows; values move between the rows' inputs, as the form library moves them. Each row keeps its item's `value` in a
 // hidden input, so a renamed item keeps its value.
 import { state } from '@markless/core';
-import { CircleArrowDownIcon, CircleArrowUpIcon, CirclePlusIcon, CircleXIcon } from '../icons.tsrx';
+import { CircleArrowDownIcon } from '../icons/circle-arrow-down.tsrx';
+import { CircleArrowUpIcon } from '../icons/circle-arrow-up.tsrx';
+import { CirclePlusIcon } from '../icons/circle-plus.tsrx';
+import { CircleXIcon } from '../icons/circle-x.tsrx';
 import { ROWS, type Item } from '../../lib/settings-form.ts';
 import { moveRow, removeRow, showRows } from '../../lib/rows.ts';
 import { button, input } from '../../lib/ui.ts';

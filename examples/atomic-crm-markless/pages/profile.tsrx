@@ -5,7 +5,11 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import { ImageEditor } from '../components/image-editor.tsrx';
-import { CirclePlusIcon, CircleXIcon, CopyIcon, PencilIcon, SaveIcon } from '../components/icons.tsrx';
+import { CirclePlusIcon } from '../components/icons/circle-plus.tsrx';
+import { CircleXIcon } from '../components/icons/circle-x.tsrx';
+import { CopyIcon } from '../components/icons/copy.tsrx';
+import { PencilIcon } from '../components/icons/pencil.tsrx';
+import { SaveIcon } from '../components/icons/save.tsrx';
 import { Layout } from '../components/layout.tsrx';
 import { SelectField } from '../components/select-field.tsrx';
 import { getOne, identity, salesUpdate, updatePassword } from '../lib/data.ts';

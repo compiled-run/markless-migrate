@@ -4,7 +4,8 @@
 // `[data-company-inputs=formId]`.
 import { state } from '@markless/core';
 import { ImageEditor } from '../image-editor.tsrx';
-import { CirclePlusIcon, CircleXIcon } from '../icons.tsrx';
+import { CirclePlusIcon } from '../icons/circle-plus.tsrx';
+import { CircleXIcon } from '../icons/circle-x.tsrx';
 import { SelectField } from '../select-field.tsrx';
 import { SIZES, type Labeled } from '../../lib/config.ts';
 import { LINK_SLOTS } from '../../lib/company-form.ts';

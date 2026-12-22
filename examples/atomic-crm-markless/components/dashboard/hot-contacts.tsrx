@@ -1,7 +1,8 @@
 // acrm/dashboard/HotContacts.tsx: my hot contacts, last seen first, ten.
 import { computed } from '@markless/core';
 import { Avatar } from '../avatar.tsrx';
-import { PlusIcon, UsersIcon } from '../icons.tsrx';
+import { PlusIcon } from '../icons/plus.tsrx';
+import { UsersIcon } from '../icons/users.tsrx';
 import { getList, type Row } from '../../lib/data.ts';
 import { button, card } from '../../lib/ui.ts';
 

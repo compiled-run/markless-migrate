@@ -2,7 +2,7 @@
 // settings (middleware/request.ts).
 import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { LockIcon } from '../components/icons.tsrx';
+import { LockIcon } from '../components/icons/lock.tsrx';
 import { Layout } from '../components/layout.tsrx';
 import { MobileLayout } from '../components/mobile/layout.tsrx';
 import { identity, isMobile } from '../lib/data.ts';

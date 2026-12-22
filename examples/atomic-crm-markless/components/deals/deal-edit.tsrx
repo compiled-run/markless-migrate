@@ -3,7 +3,10 @@
 import { computed, state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { Avatar } from '../avatar.tsrx';
-import { CircleXIcon, SaveIcon, TrashIcon, XIcon } from '../icons.tsrx';
+import { CircleXIcon } from '../icons/circle-x.tsrx';
+import { SaveIcon } from '../icons/save.tsrx';
+import { TrashIcon } from '../icons/trash.tsrx';
+import { XIcon } from '../icons/x.tsrx';
 import { DealInputs } from './deal-inputs.tsrx';
 import { remove, update } from '../../lib/data.ts';
 import { dealFromForm, dealMissing } from '../../lib/deal-form.ts';

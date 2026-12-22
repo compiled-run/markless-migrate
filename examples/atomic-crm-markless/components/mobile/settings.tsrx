@@ -4,7 +4,13 @@
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { ImageEditor } from '../image-editor.tsrx';
-import { ChevronRightIcon, CopyIcon, KeyRoundIcon, LogOutIcon, MoonIcon, SmartphoneIcon, SunIcon } from '../icons.tsrx';
+import { ChevronRightIcon } from '../icons/chevron-right.tsrx';
+import { CopyIcon } from '../icons/copy.tsrx';
+import { KeyRoundIcon } from '../icons/key-round.tsrx';
+import { LogOutIcon } from '../icons/log-out.tsrx';
+import { MoonIcon } from '../icons/moon.tsrx';
+import { SmartphoneIcon } from '../icons/smartphone.tsrx';
+import { SunIcon } from '../icons/sun.tsrx';
 import { SelectField } from '../select-field.tsrx';
 import { EditRow } from './edit-row.tsrx';
 import { MobileHeader } from './header.tsrx';

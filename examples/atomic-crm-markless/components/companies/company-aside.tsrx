@@ -1,7 +1,12 @@
 // acrm/companies/CompanyAside.tsx: Edit (on the company's page) or Show and Delete (on its edit page), then contact
 // details, address, context and additional information.
 import { navigate } from '@markless/router';
-import { EyeIcon, GlobeIcon, LinkedinIcon, PencilIcon, PhoneIcon, TrashIcon } from '../icons.tsrx';
+import { EyeIcon } from '../icons/eye.tsrx';
+import { GlobeIcon } from '../icons/globe.tsrx';
+import { LinkedinIcon } from '../icons/linkedin.tsrx';
+import { PencilIcon } from '../icons/pencil.tsrx';
+import { PhoneIcon } from '../icons/phone.tsrx';
+import { TrashIcon } from '../icons/trash.tsrx';
 import type { companyPage } from '../../lib/company-show.ts';
 import { remove as removeRow } from '../../lib/data.ts';
 import { notify } from '../../lib/notify.ts';

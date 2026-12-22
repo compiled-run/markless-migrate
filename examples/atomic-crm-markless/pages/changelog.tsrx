@@ -3,7 +3,7 @@
 import { computed } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
 import { ChangelogContent } from '../components/changelog-content.tsrx';
-import { ChevronLeftIcon } from '../components/icons.tsrx';
+import { ChevronLeftIcon } from '../components/icons/chevron-left.tsrx';
 import { Layout } from '../components/layout.tsrx';
 import { MobileHeader } from '../components/mobile/header.tsrx';
 import { MobileLayout } from '../components/mobile/layout.tsrx';

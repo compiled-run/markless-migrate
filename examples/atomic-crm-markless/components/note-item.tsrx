@@ -2,7 +2,8 @@
 // two lines with "Read more"), and, while pointed at or focused, Edit and Delete. Edit turns the text into a form.
 import { state } from '@markless/core';
 import { Avatar } from './avatar.tsrx';
-import { CircleXIcon, SaveIcon } from './icons.tsrx';
+import { CircleXIcon } from './icons/circle-x.tsrx';
+import { SaveIcon } from './icons/save.tsrx';
 import { SelectField } from './select-field.tsrx';
 import { notifyInvalid } from '../lib/notify.ts';
 import type { Labeled } from '../lib/config.ts';

@@ -4,7 +4,11 @@
 // row (`transformFormValues`); a stage or category a deal still uses cannot be removed.
 import { computed, state } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
-import { PencilIcon, RotateCcwIcon, SaveIcon, TrashIcon, XIcon } from '../components/icons.tsrx';
+import { PencilIcon } from '../components/icons/pencil.tsrx';
+import { RotateCcwIcon } from '../components/icons/rotate-ccw.tsrx';
+import { SaveIcon } from '../components/icons/save.tsrx';
+import { TrashIcon } from '../components/icons/trash.tsrx';
+import { XIcon } from '../components/icons/x.tsrx';
 import { ImageEditor } from '../components/image-editor.tsrx';
 import { Layout } from '../components/layout.tsrx';
 import { MobileLayout } from '../components/mobile/layout.tsrx';

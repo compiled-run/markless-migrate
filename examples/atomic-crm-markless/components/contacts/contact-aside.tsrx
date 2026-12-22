@@ -3,7 +3,11 @@
 // Delete. Merge opens its dialog (components/contacts/merge-dialog.tsrx).
 import { navigate } from '@markless/router';
 import { AddTask } from '../add-task.tsrx';
-import { DownloadIcon, EyeIcon, PencilIcon, PlusIcon, TrashIcon } from '../icons.tsrx';
+import { DownloadIcon } from '../icons/download.tsrx';
+import { EyeIcon } from '../icons/eye.tsrx';
+import { PencilIcon } from '../icons/pencil.tsrx';
+import { PlusIcon } from '../icons/plus.tsrx';
+import { TrashIcon } from '../icons/trash.tsrx';
 import { ContactBackgroundInfo, ContactPersonalInfo, ContactTags } from './contact-details.tsrx';
 import { MergeButton } from './merge-dialog.tsrx';
 import { SelectField } from '../select-field.tsrx';

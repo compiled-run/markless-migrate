@@ -1,7 +1,8 @@
 // acrm/contacts/ContactCreate.tsx, ContactEdit.tsx: ContactInputs (components/contact-inputs.tsrx) in a form card with
 // Cancel and Save. `contactsave` gets the record to write.
 import { ContactInputs } from './contact-inputs.tsrx';
-import { CircleXIcon, SaveIcon } from './icons.tsrx';
+import { CircleXIcon } from './icons/circle-x.tsrx';
+import { SaveIcon } from './icons/save.tsrx';
 import { notifyInvalid } from '../lib/notify.ts';
 import { checkContact } from '../lib/contact-form.ts';
 import type { Row } from '../lib/data.ts';

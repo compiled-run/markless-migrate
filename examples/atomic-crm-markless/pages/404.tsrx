@@ -1,7 +1,8 @@
 // Any address without a page (admin/not-found.tsx), and on a phone those only the desktop admin has (middleware/request.ts).
 import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { HistoryIcon, SearchXIcon } from '../components/icons.tsrx';
+import { HistoryIcon } from '../components/icons/history.tsrx';
+import { SearchXIcon } from '../components/icons/search-x.tsrx';
 import { Layout } from '../components/layout.tsrx';
 import { MobileLayout } from '../components/mobile/layout.tsrx';
 import { identity, isMobile } from '../lib/data.ts';

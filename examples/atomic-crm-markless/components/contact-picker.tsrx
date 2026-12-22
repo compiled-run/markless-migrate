@@ -2,7 +2,8 @@
 // searchable list in a popover; the chosen contact's id goes to a hidden input `name`. The options and the chosen
 // contact are drawn by behaviours (lib/contacts-input-render.ts, LOG M11).
 import { state } from '@markless/core';
-import { ChevronsUpDownIcon, SearchIcon } from './icons.tsrx';
+import { ChevronsUpDownIcon } from './icons/chevrons-up-down.tsrx';
+import { SearchIcon } from './icons/search.tsrx';
 import { focusSoon } from '../lib/popups.ts';
 import { placePopup } from '../lib/behaviors.ts';
 import { contactChoice, drawChosen, drawMergeOptions, type ContactChoice } from '../lib/contacts-input-render.ts';

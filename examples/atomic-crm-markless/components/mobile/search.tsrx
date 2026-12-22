@@ -3,7 +3,8 @@
 // page (lib/search-view.ts). Mounted while open, as the original does.
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
-import { SearchIcon, XIcon } from '../icons.tsrx';
+import { SearchIcon } from '../icons/search.tsrx';
+import { XIcon } from '../icons/x.tsrx';
 import { focusSoon } from '../../lib/popups.ts';
 import { debounce } from '../../lib/debounce.ts';
 import { DRAWER_POPUP } from '../../lib/drawer.ts';

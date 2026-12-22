@@ -5,7 +5,8 @@
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { ContactPicker } from '../contact-picker.tsrx';
-import { SaveIcon, XIcon } from '../icons.tsrx';
+import { SaveIcon } from '../icons/save.tsrx';
+import { XIcon } from '../icons/x.tsrx';
 import { notifyInvalid } from '../../lib/notify.ts';
 import { create, getOne, update } from '../../lib/data.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';

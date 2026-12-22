@@ -3,7 +3,10 @@
 // titles): contact details, contacts (CompanyContactsMobile.tsx, by last name), address, context, additional information.
 import { navigate } from '@markless/router';
 import { Avatar } from '../avatar.tsrx';
-import { ChevronLeftIcon, GlobeIcon, LinkedinIcon, PhoneIcon } from '../icons.tsrx';
+import { ChevronLeftIcon } from '../icons/chevron-left.tsrx';
+import { GlobeIcon } from '../icons/globe.tsrx';
+import { LinkedinIcon } from '../icons/linkedin.tsrx';
+import { PhoneIcon } from '../icons/phone.tsrx';
 import { MobileHeader } from './header.tsrx';
 import type { companyPage } from '../../lib/company-show.ts';
 import { button, separator } from '../../lib/ui.ts';
