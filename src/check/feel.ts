@@ -3,7 +3,7 @@
 // No request is routed through the checker: routing turns the browser's cache off, and a picture that is only drawn again would
 // then be fetched again.
 import type { Browser, CDPSession, Locator, Page } from 'playwright';
-import { contextOptions, writeReason, type SideEnv } from './browser.ts';
+import { answeredOrigins, contextOptions, sharedAnswer, writeReason, type SideEnv } from './browser.ts';
 import { DESTRUCTIVE } from './destructive.ts';
 import { DELAYS, judgeStep, newWords, noticesAtEnd, PATIENCE, ticks, times, type FeelRow, type FeelRun, type FeelScenario, type FeelStep } from './feel-compare.ts';
 import { installFeel, type FeelWindow, type PageLook } from './feel-page.ts';
@@ -79,6 +79,8 @@ interface Plan {
 
 interface Visit {
 	readonly page: Page;
+	/** Added to each request now, in ms. */
+	latency: number;
 	readonly cdp: CDPSession;
 	readonly inflight: () => number;
 	/** The last time a request began or ended. */
@@ -86,6 +88,11 @@ interface Visit {
 	readonly requests: { at: number; what: string }[];
 	close(): Promise<void>;
 }
+
+/** Other sites a page reads data of without the app's credentials (a widget's API, often limited in how often it answers): asked once a run, as the other stages do. */
+const widgets = new Set<string>();
+const SIGNED = /^(authorization|cookie|api-?key|x-api-?key)$/i;
+const foreign = (r: { url: string; method: string; headers: Record<string, string> }, type: string | undefined, own: string) => r.method === 'GET' && (type === 'XHR' || type === 'Fetch') && new URL(r.url).origin !== own && !Object.keys(r.headers).some((h) => SIGNED.test(h));
 
 const short = (error: unknown) => (error as Error).message.split('\n')[0]!.slice(0, 160);
 const at = (url: string) => { const u = new URL(url); return u.pathname + u.search; };
@@ -101,6 +108,7 @@ async function visit(browser: Browser, env: SideEnv, route: string, viewport: Vi
 	page.on('dialog', (d) => void d.dismiss().catch(() => {}));
 	context.on('page', (other) => void (other !== page && other.close().catch(() => {})));
 	const cdp = await context.newCDPSession(page);
+	const own = new URL(env.origin).origin;
 	const open = new Set<string>();
 	const files = new Set<string>();
 	const requests: { at: number; what: string }[] = [];
@@ -112,6 +120,7 @@ async function visit(browser: Browser, env: SideEnv, route: string, viewport: Vi
 		if (/^(Script|Stylesheet|Image|Font)$/.test(r.type ?? '')) files.add(r.requestId);
 		asked = Date.now();
 		const url = new URL(r.request.url);
+		if (foreign(r.request, r.type, own)) widgets.add(url.origin);
 		requests.push({ at: r.wallTime * 1000, what: `${r.request.method} ${url.origin === new URL(env.origin).origin ? '' : url.origin}${url.pathname}` });
 	});
 	const over = (r: { requestId: string }) => {
@@ -124,9 +133,16 @@ async function visit(browser: Browser, env: SideEnv, route: string, viewport: Vi
 	page.on('load', () => files.forEach((requestId) => over({ requestId })));
 	const hosts = options.blocked ?? blockedHosts();
 	await cdp.send('Network.setBlockedURLs', { urls: hosts.flatMap((h) => [`*://${h}/*`, `*://*.${h}/*`]) }).catch(() => {});
-	const own = new URL(env.origin).origin;
-	if (!env.sendWrites || env.headers) {
-		cdp.on('Fetch.requestPaused', (r) => {
+	const asks = [...new Set([...widgets, ...answeredOrigins()])].filter((o) => o !== own);
+	if (!env.sendWrites || env.headers || asks.length) {
+		cdp.on('Fetch.requestPaused', async (r) => {
+			if (foreign(r.request, r.resourceType, own)) {
+				const [got] = await Promise.all([sharedAnswer(r.request.url, r.request.headers), sleep(v.latency)]);
+				if (got) {
+					const headers = Object.entries({ ...got.headers, 'access-control-allow-origin': r.request.headers.Origin ?? r.request.headers.origin ?? own }).map(([name, value]) => ({ name, value: value.replaceAll('\n', ', ') }));
+					return void cdp.send('Fetch.fulfillRequest', { requestId: r.requestId, responseCode: got.status, responseHeaders: headers, body: got.body.toString('base64') }).catch(() => {});
+				}
+			}
 			const url = new URL(r.request.url);
 			const reason = env.sendWrites ? undefined : writeReason(r.request.method, url, env.origin, env.writeFacts, r.request.headers);
 			const document = r.resourceType === 'Document';
@@ -135,9 +151,9 @@ async function visit(browser: Browser, env: SideEnv, route: string, viewport: Vi
 				: cdp.send('Fetch.continueRequest', { requestId: r.requestId, ...(env.headers && url.origin === own ? { headers: Object.entries({ ...r.request.headers, ...env.headers }).map(([name, value]) => ({ name, value })) } : {}) });
 			answer.catch(() => {});
 		});
-		await cdp.send('Fetch.enable', { patterns: env.headers ? [{ urlPattern: '*' }] : (['Document', 'XHR', 'Fetch'] as const).map((resourceType) => ({ urlPattern: '*', resourceType })) });
+		await cdp.send('Fetch.enable', { patterns: env.headers ? [{ urlPattern: '*' }] : !env.sendWrites ? (['Document', 'XHR', 'Fetch'] as const).map((resourceType) => ({ urlPattern: '*', resourceType })) : asks.flatMap((o) => (['XHR', 'Fetch'] as const).map((resourceType) => ({ urlPattern: `${o}/*`, resourceType }))) });
 	}
-	const v: Visit = { page, cdp, inflight: () => open.size, asked: () => asked, requests, close: () => context.close().catch(() => {}) };
+	const v: Visit = { page, latency: 0, cdp, inflight: () => open.size, asked: () => asked, requests, close: () => context.close().catch(() => {}) };
 	try {
 		const path = new URL(route, env.origin);
 		await page.goto(shellRoute(path.pathname, env.routing) ? `${own}/#${path.pathname}${path.search}` : path.href, { waitUntil: 'load' });
@@ -163,7 +179,7 @@ async function atRest(v: Visit): Promise<void> {
 	}
 }
 
-const slowed = (v: Visit, latency: number) => v.cdp.send('Network.emulateNetworkConditions', { offline: false, latency, downloadThroughput: -1, uploadThroughput: -1 });
+const slowed = (v: Visit, latency: number) => ((v.latency = latency), v.cdp.send('Network.emulateNetworkConditions', { offline: false, latency, downloadThroughput: -1, uploadThroughput: -1 }));
 
 const find = (page: Page, target: Target, inLayer?: boolean): Locator => (inLayer ? page.locator(LAYERS).filter({ visible: true }).last().getByRole(target.role as 'button', { name: target.name, exact: true }).nth(target.nth) : locate(page, target));
 

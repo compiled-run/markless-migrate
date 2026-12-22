@@ -149,7 +149,7 @@ async function felt(faults: Faults, only?: string, quick = true) {
 	const [a, b] = await Promise.all([serve(page({}, only)), serve(page(faults, only))]);
 	const rows = await observeFeel(browser, { old: defaultEnv(a), new: defaultEnv(b) }, '/', [DESK], { quick, blocked: [] });
 	const { failures, feel } = judgeFeel('/', rows);
-	return { rows, failures, feel, told: feel.findings.map((f) => `${f.repeat} -> ${f.sees.join('; ')}`).join('\n') };
+	return { rows, failures, feel, told: feel.findings.map((f) => `${[f.repeat, ...(f.also ?? [])].join(' and ')} -> ${f.sees.join('; ')}`).join('\n') };
 }
 
 test('the original beside itself is quiet, whatever is pressed', async () => {
@@ -162,7 +162,7 @@ test('the original beside itself is quiet, whatever is pressed', async () => {
 
 test('a dialog that closes late, and one that closes without its fade, are red with both times and the frames', async () => {
 	const [late, cut] = await Promise.all([felt({ closesLate: true }, 'New deal'), felt({ noFade: true }, 'New deal')]);
-	assert.match(late.told, /press Escape -> .*answers \d{3} ms later than the original/);
+	assert.match(late.told, /press Escape.* -> .*answers \d{3} ms later than the original/);
 	const { rows } = late;
 	const frames = rows[0]!.scenarios.flatMap((s) => s.frames ?? [])[0]!;
 	assert.ok(frames.old.length > 1 && frames.new.length === frames.old.length && frames.new[0]!.subarray(1, 4).toString() === 'PNG', JSON.stringify(rows[0]!.scenarios.map((s) => s.frames?.map((f) => [f.offsets, f.old.length, f.new.length]))));
@@ -182,7 +182,7 @@ test('a picture built again, a text that blinks, a page that scrolls by itself a
 	const [rebuilt, jumpy, again] = await Promise.all([felt({ rebuilds: true }, 'Refresh'), felt({ blinks: true, scrolls: true }, 'Next view'), felt({ reloads: true }, 'Next view')]);
 	assert.match(rebuilt.told, /picture "Ada" goes away and comes back/);
 	assert.match(rebuilt.told, /built again where the original keeps it: image "Ada" in the header/);
-	assert.match(jumpy.told, /"Always here" goes away and comes back/);
+	assert.match(jumpy.told, /"Always here"[^;]* goes away and comes back/);
 	assert.match(jumpy.told, /the page scrolls by itself, 400 px and back/);
 	assert.match(again.told, /the whole page is loaded again; the original stays in the page/);
 });

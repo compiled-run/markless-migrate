@@ -704,3 +704,8 @@ export async function probeWall(env: SideEnv, route: string, side: 'old' | 'new'
 	} catch {}
 	return undefined;
 }
+
+/** The origins the run holds an answer of, for a stage that answers its pages itself. */
+export function answeredOrigins(): string[] {
+	return [...new Set([...assets.keys()].map((url) => new URL(url).origin))];
+}
