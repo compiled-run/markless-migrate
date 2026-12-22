@@ -508,6 +508,7 @@ have no rate limit (GoTrue's has).
 | 24 | 2026-12-22 05:53, stopped at 06:54 | the same | the ten pages, `/` last, admin only, left-out controls hidden, without the slow-network and load lanes (they try WebKit, which does not start here) | `/contacts/17/show`: 280 failures, about 100 of them only the words "attach files, or" (now taken out of the copy with the left-out controls hidden). Mended: see "The field of a new note grows". `http`, `auth`, `seo`, `i18n`, `data` pass. |
 | 25 | 2026-12-22 06:18, SQLite, the port's source on Markless 0.25.0 with the three fixes (M30, M31, M33) built in `/private/tmp/acrm-fixed` | specs 15 passed, 3 skipped by the specs; scenarios 9 of 9; features 15 of 15; board filters 14, deletions 11, popups 45 | not run | The fixes change nothing the port relies on. The port itself stays on the released 0.25.0. |
 | 26 | 2026-12-22 06:54, running | specs 15 passed, 3 skipped by the specs; the whole of `tools/round.sh`, both databases | the same ten pages, the dashboard and a contact last | |
+| 27 | 2026-12-22 07:33, SQLite, as iteration 25 with the fourth fix too (M29 and M36) | specs 15 passed, 3 skipped by the specs; scenarios 9 of 9; features 15, forms 47, board filters 14, deletions 11, popups 45 | not run | As on the released version. |
 
 ## Accepted differences
 
