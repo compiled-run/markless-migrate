@@ -4,7 +4,8 @@ import { router } from '@markless/router/vite';
 import { defineConfig } from 'vite-plus';
 
 export default defineConfig({
-	plugins: [tailwindcss(), markless(), router()],
+	// Links fetch their page when pressed, as the original's router does.
+	plugins: [tailwindcss(), markless(), router({ prefetch: false })],
 	nitro: {
 		experimental: { asyncContext: true },
 		// The generated Prisma clients load their query engine from beside their own files, so they stay packages

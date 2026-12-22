@@ -334,6 +334,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 22 | 22:13-22:34 | `/users?search=kody` (20 min, both roles): red, one finding | - | The search works again. Left in both roles: `GET /api/load/users` after "type coffee and press Search". Both sides load the results twice there (the press, then the timer the typing set); the checker leaves out both of the original's as its router's own requests and counted the port's second. Checker problem 6, fourth commit; nothing to change in the port. |
 | 23 | 22:38-22:59 | **`/users?search=kody`: green, signed in and signed out** (20 min) | - | Port a0c8fd80, local checker acf8da06, without the measuring stages (exit 4: green, one route only). |
 | 24 | 22:59-23:17 | `/users` (18 min, both roles): red, the same two findings in each | - | Proposed difference 6, both times: press "Kody profile", then another profile (or go back) before the first page has arrived. The port had fetched the profile ahead and shows it at once. Nothing else is red; nothing to fix in the port. |
+| 25 | 23:17-23:28 | `/forgot-password`, signed out (11 min): red, three findings | - | All proposed difference 6. By hand, with every answer held 800 ms: a link, then another link, Back or nothing, on `/forgot-password`, `/login` and `/users`. With `router({ prefetch: false })` in `vite.config.ts` all 9 end on the original's page, with the same pages asked for; the original's router does not fetch ahead either. Taken into the port; proposed differences 6 and 11 are gone. The eight cross-route scenarios and the search scripts pass again on both apps (SQLite). |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -384,15 +385,10 @@ same (proposed difference 10).
    fields and values) and reads a page's data from `GET /api/load/<page>?url&params`. check reports these as
    `requests:` differences on every control that saves or reloads. Same requests, same bodies, same answers; only the
    router's address scheme differs.
-6. **The port shows the next page as soon as a link is pressed**: Markless's router commits the address and shows the
-   next page at once when it needs nothing it does not have (`/forgot-password`, `/signup` have no server data); the
-   original's router keeps the current page, and the current address, until the next page's code and data have
-   arrived. check's "click a link, then another (or go back) before the first one's page has arrived" steps therefore
-   end elsewhere: on `/login`, pressing "Forgot password?" then "Create an account" ends on `/signup` in the original
-   and on `/forgot-password` in the port (the second link is gone before it can be pressed), and going back ends on the
-   page before `/login` in the original and on `/login` in the port. Reproduced with requests held as the check holds
-   them (2026-12-21). Also on `/users/kody` and `/users` (iterations 18 and 24), where the next page has server data but was
-   fetched ahead (difference 11). Whether `router({ prefetch: false })` would bring those two to green is not tried.
+6. *Gone since iteration 25*: the port showed the next page as soon as a link was pressed, because Markless had fetched it
+   ahead; the original keeps the page, and the address, until the next one has arrived. The port now fetches at the press
+   too (`router({ prefetch: false })`). Its price: a link takes one trip to the server, as in the original, where Markless's
+   default would show many pages at once. One word in `vite.config.ts` brings that back.
 7. **Two presses of the theme button within about 40 ms**: the original usually drops the second (a race with its first
    save: three runs of four ended one theme on), the port counts both. From 150 ms apart both sides agree on every run.
 8. **Forward after Back to a note** puts the window at the top on the port, where the original returns to the position it
@@ -401,10 +397,7 @@ same (proposed difference 10).
    typed search).
 10. **`/onboarding` after a refused submit**: the original's address becomes `/onboarding?index` (its router posts to the
    index route by that name), the port's stays `/onboarding`. The page and its messages are the same.
-11. **A link may show a page fetched up to 30 seconds earlier**: Markless fetches the pages behind visible or hovered links
-   ahead of the press and keeps each for 30 s (`FRAGMENT_PREFETCH_TTL_MS`); the original asks the server at the press.
-   Seen only when something changed elsewhere in between (another tab, another person): a save on the page itself throws
-   the fetched pages away. `router({ prefetch: false })` would match the original at the price of slower links.
+11. *Gone since iteration 25* (same setting as 6): a link could show a page fetched up to 30 seconds before the press.
 12. **Pressing Search again without changing the words** adds a history entry in the original (Back then seems to do
    nothing); the port loads the results again and adds none.
 
