@@ -53,7 +53,7 @@ export default function SetPassword({ url }: PageProps) @{
 						<p class="text-sm text-destructive">{error}</p>
 					}
 				</div>
-				<button type="submit" tabindex="0" data-slot="button" class={button('default', 'default', 'cursor-pointer')} disabled={loading}>Save</button>
+				<button type="submit" tabindex="0" data-slot="button" class={button('default', 'default', 'cursor-pointer')} disabled={loading} data-disabled={loading ? '' : undefined}>Save</button>
 			</form>
 		}
 	</AuthLayout>

@@ -63,7 +63,7 @@ export default function Login() @{
 								}
 							</div>
 							<div class="flex flex-col gap-4">
-								<button type="submit" tabindex="0" data-slot="button" class={button('default', 'default', 'cursor-pointer')} disabled={loading}>Sign in</button>
+								<button type="submit" tabindex="0" data-slot="button" class={button('default', 'default', 'cursor-pointer')} disabled={loading} data-disabled={loading ? '' : undefined}>Sign in</button>
 							</div>
 						</form>
 						<a class="block text-sm text-center hover:underline" href="/forgot-password">Forgot password?</a>

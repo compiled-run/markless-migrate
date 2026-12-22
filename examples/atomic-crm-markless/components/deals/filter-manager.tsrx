@@ -67,7 +67,7 @@ export function FilterManager({ sales, chosen, label }: { sales: { value: string
 								<div data-slot="command-group" class={command.group} cmdk-group="" role="presentation">
 									<div cmdk-group-items="" role="group">
 										@for (const s of sales; key s.value) {
-											<div role="option" data-slot="command-item" cmdk-item="" class={command.item} data-value={s.value} data-chosen={s.value === chosen ? '' : undefined} hidden={!s.label.toLowerCase().includes(query.toLowerCase())}><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class={s.value === chosen ? 'lucide lucide-check mr-2 h-4 w-4 opacity-100' : 'lucide lucide-check mr-2 h-4 w-4 opacity-0'} aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>{s.label}</div>
+											<div role="option" data-slot="command-item" cmdk-item="" aria-selected="false" data-selected="false" class={command.item} data-value={s.value} data-chosen={s.value === chosen ? '' : undefined} hidden={!s.label.toLowerCase().includes(query.toLowerCase())}><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class={s.value === chosen ? 'lucide lucide-check mr-2 h-4 w-4 opacity-100' : 'lucide lucide-check mr-2 h-4 w-4 opacity-0'} aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>{s.label}</div>
 										}
 									</div>
 								</div>

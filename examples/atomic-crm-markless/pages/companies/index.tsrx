@@ -75,7 +75,7 @@ export default function Companies({ url }: PageProps) @{
 						<span class="ml-2">{page.list.sortLabel}</span>
 						<ChevronDownIcon cls="ml-2 h-4 w-4" />
 					</button>
-					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} disabled={page.list.info.total === 0} onClick={() => void exportList('companies', current())}>
+					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} disabled={page.list.info.total === 0} data-disabled={(page.list.info.total === 0) ? '' : undefined} onClick={() => void exportList('companies', current())}>
 						<DownloadIcon />
 						Export
 					</button>

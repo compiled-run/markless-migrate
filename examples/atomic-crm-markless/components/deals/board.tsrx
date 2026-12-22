@@ -16,7 +16,7 @@ import { XIcon } from '../icons/x.tsrx';
 import { FilterCategories } from './filter-categories.tsrx';
 import { FilterCompany } from './filter-company.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
-import { dragDeals, updateDealStage } from '../../lib/deal-drag.ts';
+import { DRAG_HELP_ID, dragDeals, updateDealStage } from '../../lib/deal-drag.ts';
 import { refresh } from '../../lib/refresh.ts';
 import { dealsBoard, DEAL_DEFAULTS } from '../../lib/deals.ts';
 import { ListSearch } from '../list-search.tsrx';
@@ -33,6 +33,8 @@ const CARD = 'group/card flex flex-col gap-(--card-spacing) overflow-hidden roun
 const TRIGGER = 'w-full justify-between h-auto py-1.75 font-normal';
 const HIDE = 'hide-filter h-9 w-9 cursor-pointer mt-auto';
 const FILTER_ITEM = 'new-filter-item flex items-center px-2 py-1.5 text-sm cursor-pointer hover:bg-accent rounded-sm';
+// @hello-pangea/dnd's rules for what can be dragged
+const HANDLE_STYLE = '-webkit-touch-callout: none; -webkit-tap-highlight-color: rgba(0,0,0,0); touch-action: manipulation; cursor: grab;';
 const EMPTY_STYLE = 'height: calc(100dvh - 48px);';
 
 /** `behind`: under a deal's dialog; where the dialog's address says nothing of the board, it stays as it was left. */
@@ -89,7 +91,7 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 							Add filter
 						</button>
 					</div>
-					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} disabled={page.board.total === 0} onClick={() => void exportList('deals', current(), { 'archived_at@is': null })}>
+					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} disabled={page.board.total === 0} data-disabled={(page.board.total === 0) ? '' : undefined} onClick={() => void exportList('deals', current(), { 'archived_at@is': null })}>
 						<DownloadIcon />
 						Export
 					</button>
@@ -183,8 +185,8 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 				}
 				@if (!page.board.empty) {
 					<div class="w-full" attach={dragDeals} onDealmove={(event: Event) => {
-						const d = (event as CustomEvent<{ deal: number; from: string; to: string; at: number | null }>).detail;
-						void updateDealStage(d.deal, d.from, d.to, d.at).then(() => refresh());
+						const d = (event as CustomEvent<{ deal: number; from: string; to: string; at: number | null; settle: () => void }>).detail;
+						void updateDealStage(d.deal, d.from, d.to, d.at).then(() => refresh()).finally(d.settle);
 					}}>
 						<div class="flex gap-4">
 							@for (const column of page.board.columns; key column.stage) {
@@ -193,9 +195,9 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 										<h3 class="text-base font-medium">{column.label}</h3>
 										<p class="text-sm text-muted-foreground">{column.total}</p>
 									</div>
-									<div data-rfd-droppable-id={column.stage} class="flex flex-col rounded-2xl mt-2 gap-2 ">
+									<div data-rfd-droppable-id={column.stage} style="overflow-anchor: none;" class="flex flex-col rounded-2xl mt-2 gap-2 ">
 										@for (const deal of column.deals; key deal.id) {
-											<div class="cursor-pointer" style="cursor: grab;" data-rfd-draggable-id={String(deal.id)} tabindex="0" role="button" draggable="false" onClick={() => openDeal(deal.id)}>
+											<div class="cursor-pointer" style={HANDLE_STYLE} data-rfd-draggable-id={String(deal.id)} aria-describedby={DRAG_HELP_ID} tabindex="0" role="button" draggable="false" onClick={() => openDeal(deal.id)}>
 												<div data-slot="card" data-size="default" class={CARD}>
 													<div data-slot="card-content" class="gap-3 px-3 flex flex-col">
 														<div class="flex-1 flex">
@@ -204,7 +206,7 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 																{deal.line}
 																{deal.title}
 															</p>
-															<span hidden={!deal.hasCompany}>
+															<span style={deal.hasCompany ? 'display: contents;' : 'display: none;'}>
 																<Avatar src={deal.companyLogo} first={deal.companyInitial} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
 															</span>
 														</div>
@@ -247,7 +249,7 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 																				{deal.line}
 																				{deal.title}
 																			</p>
-																			<span hidden={!deal.hasCompany}>
+																			<span style={deal.hasCompany ? 'display: contents;' : 'display: none;'}>
 																				<Avatar src={deal.companyLogo} first={deal.companyInitial} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
 																			</span>
 																		</div>

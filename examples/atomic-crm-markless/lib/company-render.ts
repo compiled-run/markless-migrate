@@ -9,7 +9,7 @@ export interface Option {
 }
 
 const CHECK = (on: boolean) => `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check mr-2 h-4 w-4 ${on ? 'opacity-100' : 'opacity-0'}" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
-const item = (attribute: string, on: boolean, text: string) => `<div role="option" data-slot="command-item" cmdk-item="" class="${esc(command.item)}" ${attribute}>${CHECK(on)}${esc(text)}</div>`;
+const item = (attribute: string, on: boolean, text: string) => `<div role="option" data-slot="command-item" cmdk-item="" aria-selected="false" data-selected="false" class="${esc(command.item)}" ${attribute}>${CHECK(on)}${esc(text)}</div>`;
 
 /** The companies found, the chosen one ticked, then "Create <text>". */
 export const drawCompanies = drawHtml((view: { options: Option[]; chosen: number | null; hint?: boolean }, create: string) => {

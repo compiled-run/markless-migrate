@@ -56,7 +56,7 @@ export default function SignUp() @{
 							<input data-slot="input" class={input()} name="password" id="password" type="password" required="" />
 						</div>
 						<div class="flex flex-col gap-4 justify-between items-center mt-8">
-							<button type="submit" tabindex="0" data-slot="button" disabled={!valid || pending} class={button('default', 'default', 'w-full')}>{pending ? 'Creating...' : 'Create account'}</button>
+							<button type="submit" tabindex="0" data-slot="button" disabled={!valid || pending} data-disabled={(!valid || pending) ? '' : undefined} class={button('default', 'default', 'w-full')}>{pending ? 'Creating...' : 'Create account'}</button>
 						</div>
 					</form>
 				</div>

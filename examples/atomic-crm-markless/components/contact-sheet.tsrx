@@ -82,7 +82,7 @@ function ContactSheetDrawer({ sales, meId, initial, companyName, target }: { sal
 							<ContactInputs contact={initial} sales={sales} companyName={companyName} meId={meId} formId={FORM_ID} />
 						</div>
 						<div class="mt-auto border-t flex flex-row w-full gap-4 p-4">
-							<button type="submit" tabindex="0" data-slot="button" class={DRAWER_SAVE} disabled={saving}>
+							<button type="submit" tabindex="0" data-slot="button" class={DRAWER_SAVE} disabled={saving} data-disabled={saving ? '' : undefined}>
 								<SaveIcon cls="h-4 w-4" />
 								Save
 							</button>

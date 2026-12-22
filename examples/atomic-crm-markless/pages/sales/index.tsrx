@@ -47,7 +47,7 @@ export default function Sales({ url }: PageProps) @{
 			<div class="flex justify-between items-start flex-wrap gap-2 my-2">
 				<h2 class="text-2xl font-bold tracking-tight mb-2">Users</h2>
 				<div class="flex flex-auto justify-end items-end gap-2 whitespace-nowrap">
-					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} disabled={page.info.total === 0} onClick={() => void exportList('sales', current())}>
+					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} disabled={page.info.total === 0} data-disabled={(page.info.total === 0) ? '' : undefined} onClick={() => void exportList('sales', current())}>
 						<DownloadIcon />
 						Export
 					</button>

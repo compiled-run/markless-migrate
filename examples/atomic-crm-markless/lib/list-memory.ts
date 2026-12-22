@@ -3,6 +3,7 @@
 // always carries what is shown, so a list's bare address is filled in: by the boot script (document.tsrx) as a document
 // loads, by `listAddress` for the app's own links and navigations. Signing out forgets it all.
 import { paramsSearch, type ListParams } from './list-params.ts';
+import { showTheme } from './theme.ts';
 
 const LISTS = ['/contacts', '/companies', '/deals', '/sales'];
 const PREFIX = 'RaStoreCRM.';
@@ -57,6 +58,7 @@ export const restoreSelection = (list: HTMLElement) => {
 /** As ra-core's logout resets its store. */
 export function forgetLists(): void {
 	for (const key of Object.keys(localStorage)) if (key.startsWith(PREFIX)) localStorage.removeItem(key);
+	showTheme(); // forgotten with the rest
 	document.cookie = `${BOARD_COOKIE}=;path=/;max-age=0`;
 }
 

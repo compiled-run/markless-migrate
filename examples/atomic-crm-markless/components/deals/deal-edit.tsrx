@@ -80,7 +80,7 @@ export function DealEdit({ dealId }: { dealId: string }) @{
 							<CircleXIcon />
 							Cancel
 						</button>
-						<button type="submit" tabindex="0" data-slot="button" disabled={saving} class={button('default', 'default', 'cursor-pointer')}>
+						<button type="submit" tabindex="0" data-slot="button" disabled={saving} data-disabled={saving ? '' : undefined} class={button('default', 'default', 'cursor-pointer')}>
 							<SaveIcon cls="h-4 w-4" />
 							Save
 						</button>

@@ -60,7 +60,7 @@ export function Stepper({ step, contactId, contactName, mobile }: { step: number
 							<h4 class="font-bold">Add your first note</h4>
 							<p>Go to a contact page and add a note</p>
 							@if (mobile) {
-								<button type="button" tabindex="0" data-slot="button" disabled={step < 2} class={button('default', 'default', 'w-fit gap-2')} onClick={openNote}>
+								<button type="button" tabindex="0" data-slot="button" disabled={step < 2} data-disabled={(step < 2) ? '' : undefined} class={button('default', 'default', 'w-fit gap-2')} onClick={openNote}>
 									<PlusIcon cls="h-4 w-4" />
 									Add note
 								</button>

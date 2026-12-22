@@ -211,7 +211,7 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 										</div>
 									</div>
 									<div class="flex justify-end">
-										<button type="submit" tabindex="0" data-slot="button" disabled={saving} class={button('default', 'default', 'cursor-pointer')}>
+										<button type="submit" tabindex="0" data-slot="button" disabled={saving} data-disabled={saving ? '' : undefined} class={button('default', 'default', 'cursor-pointer')}>
 											<SaveIcon cls="h-4 w-4" />
 											Add this note
 										</button>

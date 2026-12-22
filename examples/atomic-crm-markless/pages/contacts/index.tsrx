@@ -160,7 +160,7 @@ export default function Contacts({ url }: PageProps) @{
 							<span class="ml-2">{page.list.sortLabel}</span>
 							<ChevronDownIcon cls="ml-2 h-4 w-4" />
 						</button>
-						<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} disabled={page.list.info.total === 0} onClick={() => void exportList('contacts', current())}>
+						<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} disabled={page.list.info.total === 0} data-disabled={(page.list.info.total === 0) ? '' : undefined} onClick={() => void exportList('contacts', current())}>
 							<DownloadIcon />
 							Export
 						</button>
@@ -266,7 +266,7 @@ export default function Contacts({ url }: PageProps) @{
 							@if (tagMode === 'select') {
 								<div class="flex flex-col space-y-2 items-start">
 									@for (const f of page.list.tags; key f.key) {
-										<button type="button" tabindex="0" data-slot="button" disabled={tagBusy} class={button('ghost', 'default', 'px-0 py-0 hover:bg-default dark:hover:bg-default mb-0')} onClick={() => tagWith(Number(f.key))}>
+										<button type="button" tabindex="0" data-slot="button" disabled={tagBusy} data-disabled={tagBusy ? '' : undefined} class={button('ghost', 'default', 'px-0 py-0 hover:bg-default dark:hover:bg-default mb-0')} onClick={() => tagWith(Number(f.key))}>
 											<span data-slot="badge" data-variant="secondary" class={badge('secondary', 'font-normal text-black cursor-pointer hover:opacity-80 transition-opacity')} style={f.tagStyle}>{f.label}</span>
 										</button>
 									}

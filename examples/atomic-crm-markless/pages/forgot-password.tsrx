@@ -40,7 +40,7 @@ export default function ForgotPassword() @{
 					<p class="text-sm text-destructive">Required</p>
 				}
 			</div>
-			<button type="submit" tabindex="0" data-slot="button" class={button('default', 'default', 'cursor-pointer')} disabled={loading}>Reset Password</button>
+			<button type="submit" tabindex="0" data-slot="button" class={button('default', 'default', 'cursor-pointer')} disabled={loading} data-disabled={loading ? '' : undefined}>Reset Password</button>
 		</form>
 	</AuthLayout>
 }

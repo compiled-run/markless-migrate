@@ -95,7 +95,7 @@ function NoteEditForm({ note, resource }: { note: NoteView; resource: string }) 
 				<CircleXIcon cls="w-4 h-4" />
 				Cancel
 			</button>
-			<button type="submit" tabindex="0" data-slot="button" disabled={saving} class={button('default', 'default', 'flex items-center gap-2 cursor-pointer')}>
+			<button type="submit" tabindex="0" data-slot="button" disabled={saving} data-disabled={saving ? '' : undefined} class={button('default', 'default', 'flex items-center gap-2 cursor-pointer')}>
 				<SaveIcon cls="w-4 h-4" />
 				Update note
 			</button>

@@ -163,7 +163,7 @@ export function MergeDialogBody({ loser }: { loser: MergeLoser }) @{
 				}
 			</div>
 			<div data-slot="dialog-footer" class={dialog.footer}>
-				<button type="button" tabindex="0" data-slot="button" class={button('ghost')} disabled={merging} onClick={close}>
+				<button type="button" tabindex="0" data-slot="button" class={button('ghost')} disabled={merging} data-disabled={merging ? '' : undefined} onClick={close}>
 					<CircleXIcon />
 					Cancel
 				</button>

@@ -84,7 +84,7 @@ export function TaskEditDrawer({ task, taskTypes }: { task: Row; taskTypes: Labe
 							</div>
 						</div>
 						<div class="mt-auto border-t flex flex-row w-full gap-4 p-4">
-							<button type="submit" tabindex="0" data-slot="button" class={DRAWER_SAVE} disabled={saving}>
+							<button type="submit" tabindex="0" data-slot="button" class={DRAWER_SAVE} disabled={saving} data-disabled={saving ? '' : undefined}>
 								<SaveIcon cls="h-4 w-4" />
 								Save
 							</button>
@@ -161,7 +161,7 @@ export function NoteEditDrawer({ noteId, contactId, text, title }: { noteId: num
 							</div>
 						</div>
 						<div class="mt-auto border-t flex flex-row w-full gap-4 p-4">
-							<button type="submit" tabindex="0" data-slot="button" class={DRAWER_SAVE} disabled={saving}>
+							<button type="submit" tabindex="0" data-slot="button" class={DRAWER_SAVE} disabled={saving} data-disabled={saving ? '' : undefined}>
 								<SaveIcon cls="h-4 w-4" />
 								Save
 							</button>

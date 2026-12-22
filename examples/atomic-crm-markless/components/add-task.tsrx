@@ -101,7 +101,7 @@ export function AddTask({ meId, taskTypes, pickContact }: { meId: number; taskTy
 							</div>
 						</div>
 						<div data-slot="dialog-footer" class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end w-full justify-end">
-							<button type="submit" tabindex="0" data-slot="button" disabled={saving} class={button('default', 'default', 'cursor-pointer')}>
+							<button type="submit" tabindex="0" data-slot="button" disabled={saving} data-disabled={saving ? '' : undefined} class={button('default', 'default', 'cursor-pointer')}>
 								<SaveIcon cls="h-4 w-4" />
 								Save
 							</button>

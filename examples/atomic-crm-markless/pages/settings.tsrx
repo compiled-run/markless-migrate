@@ -209,7 +209,7 @@ export default function Settings({ url }: PageProps) @{
 								</button>
 								<div class="flex gap-2">
 									<button type="button" tabindex="0" data-slot="button" class={button('outline')} onClick={() => history.back()}>Cancel</button>
-									<button type="submit" tabindex="0" data-slot="button" class={button('default')} disabled={saving}>
+									<button type="submit" tabindex="0" data-slot="button" class={button('default')} disabled={saving} data-disabled={saving ? '' : undefined}>
 										<SaveIcon cls="h-4 w-4 mr-1" />
 										{saving ? 'Saving...' : 'Save'}
 									</button>
