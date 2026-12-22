@@ -3,7 +3,7 @@
 // types, tags (edit, delete), and the bottom bar (reset to defaults, cancel, save). Saving writes the configuration
 // row (`transformFormValues`); a stage or category a deal still uses cannot be removed.
 import { computed, state } from '@markless/core';
-import { navigate, type PageProps } from '@markless/router';
+import type { PageProps } from '@markless/router';
 import { PencilIcon } from '../components/icons/pencil.tsrx';
 import { RotateCcwIcon } from '../components/icons/rotate-ccw.tsrx';
 import { SaveIcon } from '../components/icons/save.tsrx';
@@ -17,10 +17,11 @@ import { activeSales } from '../lib/sales.ts';
 import { CurrencyPicker } from '../components/settings/currency-picker.tsrx';
 import { ListEditor } from '../components/settings/list-editor.tsrx';
 import { PipelineToggle } from '../components/settings/pipeline-toggle.tsrx';
-import { getList, identity, isMobile, updateConfiguration } from '../lib/data.ts';
+import { getList, identity, isMobile, kept, updateConfiguration } from '../lib/data.ts';
 import { deleted } from '../lib/deleted.ts';
 import { field } from '../lib/forms.ts';
 import { notify } from '../lib/notify.ts';
+import { keep } from '../lib/page-memory.ts';
 import { pictureFromForm } from '../lib/picture.ts';
 import { refresh } from '../lib/refresh.ts';
 import { inUseError, readItems } from '../lib/settings-form.ts';
@@ -39,12 +40,14 @@ const SECTIONS = [
 const NAV_BUTTON = 'block w-full text-left px-3 py-1 text-sm rounded-md hover:text-foreground hover:bg-muted transition-colors';
 const H2 = 'text-xl font-semibold text-muted-foreground';
 const H3 = 'text-lg font-medium text-muted-foreground';
+/** The form shows the defaults until it is saved or left (lib/page-memory.ts). */
+const DEFAULTS = 'settings.defaults';
 const TRIGGER = 'w-full justify-between h-auto py-1.75 font-normal';
 
 export default function Settings({ url }: PageProps) @{
 	const page = computed(async () => {
 		const [me, mobile] = await Promise.all([identity(), isMobile()]);
-		const [sales, view] = await Promise.all([mobile ? activeSales() : Promise.resolve([]), settingsView(new URLSearchParams(url.search).has('defaults'))]);
+		const [sales, view] = await Promise.all([mobile ? activeSales() : Promise.resolve([]), kept(DEFAULTS).then((defaults) => settingsView(defaults === true))]);
 		const secondary = ((me!.secondary_emails ?? []) as string[]).map((value, i) => ({ name: `secondary_emails.${i}`, label: `Secondary email ${i + 1}`, value }));
 		return { me: me!, mobile, sales, view, secondary };
 	});
@@ -74,6 +77,7 @@ export default function Settings({ url }: PageProps) @{
 				dealPipelineStatuses: [...form.querySelectorAll<HTMLInputElement>('input[name="dealPipelineStatuses"]')].map((i) => i.value),
 				noteStatuses: readItems(form, 'noteStatuses', true),
 			});
+			keep(DEFAULTS, false);
 			notify('crm.settings.saved');
 			await refresh();
 		} catch {
@@ -196,7 +200,10 @@ export default function Settings({ url }: PageProps) @{
 						<div class="max-w-screen-xl mx-auto flex gap-8 px-4">
 							<div class="hidden md:block w-48 shrink-0"></div>
 							<div class="flex-1 min-w-0 max-w-2xl flex justify-between">
-								<button type="button" tabindex="0" data-slot="button" class={button('ghost')} onClick={() => void navigate('/settings?defaults', { scroll: false })}>
+								<button type="button" tabindex="0" data-slot="button" class={button('ghost')} onClick={() => {
+										keep(DEFAULTS, true);
+										void refresh();
+									}}>
 									<RotateCcwIcon cls="h-4 w-4 mr-1" />
 									Reset to Defaults
 								</button>

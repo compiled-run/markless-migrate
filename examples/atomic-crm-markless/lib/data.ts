@@ -4,6 +4,7 @@
 // original sends to /rest/v1, sent to the port's /api/rest. On the server (a page's first render) the same query runs
 // in-process with the page request's session; in the browser it is a fetch.
 import { boardSearch, forgetLists } from './list-memory.ts';
+import { loading } from './loading.ts';
 import { keptHere } from './page-memory.ts';
 
 export type Row = Record<string, any>;
@@ -88,7 +89,7 @@ export function listQuery(params: ListParams): string {
 
 async function request(path: string, init: RequestInit & { count?: boolean } = {}): Promise<{ body: any; total?: number }> {
 	const headers: Record<string, string> = { ...(init.body ? { 'content-type': 'application/json' } : {}), ...(init.count ? { prefer: 'count=exact' } : {}) };
-	const res = await fetch(path, { ...init, headers: { ...headers, ...(init.headers as Record<string, string>) }, credentials: 'same-origin' });
+	const res = await loading(fetch(path, { ...init, headers: { ...headers, ...(init.headers as Record<string, string>) }, credentials: 'same-origin' }));
 	const text = await res.text();
 	const body = text ? JSON.parse(text) : null;
 	if (!res.ok) throw new HttpError(body?.message ?? body?.msg ?? res.statusText, res.status, body);

@@ -135,7 +135,8 @@ export function MobileContactFilterSheet({ lastSeen, statuses, tags, withTasks, 
 	const clear = () => {
 		const p = readParams(location.search, CONTACT_DEFAULTS);
 		setOpen(false);
-		void goTo('/contacts', { ...p, filter: {}, page: 1 });
+		// The original's setFilters({}, []): an empty list of shown filters stands in the address.
+		void goTo('/contacts', { ...p, displayedFilters: [] as never, filter: {}, page: 1 });
 	};
 
 	<span style="display: contents;" data-filter-sheet="" attach={reopenFilterSheet} onReopensheet={() => {

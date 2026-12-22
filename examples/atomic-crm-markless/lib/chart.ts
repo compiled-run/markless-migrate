@@ -215,11 +215,14 @@ function chartTooltip(el: HTMLElement, chart: () => DealsChartData): () => void 
 /** The attach that draws the chart into its element at the element's width, and again on resize or new data. */
 export const drawDealsChart = (chart: DealsChartData) => (el: HTMLElement) => {
 	let current = chart;
+	let width = 0;
 	const draw = () => {
-		el.innerHTML = dealsChartSvg(current.months, Math.round(el.getBoundingClientRect().width), current);
+		width = el.getBoundingClientRect().width;
+		el.innerHTML = dealsChartSvg(current.months, width, current);
 	};
 	draw();
-	const observer = new ResizeObserver(draw);
+	// It reports the size it starts with, too.
+	const observer = new ResizeObserver(() => el.getBoundingClientRect().width !== width && draw());
 	observer.observe(el);
 	const stopTooltip = chartTooltip(el, () => current);
 	return {

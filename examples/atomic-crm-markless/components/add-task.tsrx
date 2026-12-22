@@ -7,6 +7,7 @@ import { XIcon } from './icons/x.tsrx';
 import { ContactPicker } from './contact-picker.tsrx';
 import { SelectField } from './select-field.tsrx';
 import { create, update } from '../lib/data.ts';
+import { readAhead } from '../lib/first-contacts.ts';
 import { field, fromLocalInput, toLocalInput } from '../lib/forms.ts';
 import { focusSoon } from '../lib/popups.ts';
 import { notify, notifyInvalid } from '../lib/notify.ts';
@@ -35,6 +36,7 @@ export function AddTask({ meId, taskTypes, pickContact }: { meId: number; taskTy
 		error = '';
 		dueError = false;
 		open = true;
+		if (!contactId) readAhead();
 		focusSoon('#add-task-form textarea');
 	};
 	const save = async (event: SubmitEvent) => {

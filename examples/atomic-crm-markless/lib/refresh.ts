@@ -6,6 +6,7 @@
 // the address is put back once the page is in place.
 import { navigate } from '@markless/router';
 import { holdFocus } from './focus.ts';
+import { loading } from './loading.ts';
 import { send } from './page-memory.ts';
 
 let running: Promise<void> | undefined;
@@ -22,13 +23,13 @@ export function refresh(): Promise<void> {
 				const refocus = holdFocus();
 				const forget = send();
 				try {
-					await navigate(asked, { replace: true, scroll: false });
+					await loading(navigate(asked, { replace: true, scroll: false }));
 				} finally {
 					forget();
+					// Also when it failed; only when the visitor has not gone elsewhere meanwhile.
+					if (location.pathname + location.search + location.hash === asked) history.replaceState(history.state, '', shown);
 				}
 				refocus();
-				// Only when the visitor has not gone elsewhere meanwhile.
-				if (location.pathname + location.search + location.hash === asked) history.replaceState(history.state, '', shown);
 			}
 		} finally {
 			running = undefined;

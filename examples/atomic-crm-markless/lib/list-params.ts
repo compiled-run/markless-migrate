@@ -4,6 +4,7 @@
 import { navigate } from '@markless/router';
 import { holdFocus } from './focus.ts';
 import { rememberList } from './list-memory.ts';
+import { loading } from './loading.ts';
 
 export interface ListParams {
 	readonly filter: Record<string, unknown>;
@@ -58,7 +59,7 @@ export function goTo(path: string, p: ListParams): Promise<void> {
 	// The page number pressed keeps the focus: drawn again, the numbers stand in other places.
 	const pressed = document.activeElement?.closest('[data-pagination] a')?.textContent?.trim();
 	const refocus = holdFocus();
-	return navigate(`${path}${search}`, { scroll: false }).then(() => {
+	return loading(navigate(`${path}${search}`, { scroll: false })).then(() => {
 		refocus();
 		if (pressed) [...document.querySelectorAll<HTMLElement>('[data-pagination] a')].find((a) => a.textContent?.trim() === pressed)?.focus({ preventScroll: true });
 	});

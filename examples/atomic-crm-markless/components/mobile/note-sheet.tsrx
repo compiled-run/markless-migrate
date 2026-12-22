@@ -9,6 +9,7 @@ import { SaveIcon } from '../icons/save.tsrx';
 import { XIcon } from '../icons/x.tsrx';
 import { notifyInvalid } from '../../lib/notify.ts';
 import { create, getOne, update } from '../../lib/data.ts';
+import { readAhead } from '../../lib/first-contacts.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
 import { field } from '../../lib/forms.ts';
 
@@ -95,6 +96,7 @@ export function NoteSheet({ meId }: { meId: number }) @{
 		contactId = detail.contactId ?? 0;
 		title = detail.contactName ? `Create note for ${detail.contactName}` : 'Create note';
 		open = true;
+		if (!contactId) readAhead();
 	};
 
 	<span style="display: contents;" data-note-sheet="" onOpennotesheet={show} onSheetclose={() => (open = false)}>

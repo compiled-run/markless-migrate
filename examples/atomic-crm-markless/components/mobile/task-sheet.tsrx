@@ -11,6 +11,7 @@ import { SelectField } from '../select-field.tsrx';
 import { notifyInvalid } from '../../lib/notify.ts';
 import { configuration } from '../../lib/configuration.ts';
 import { create, update } from '../../lib/data.ts';
+import { readAhead } from '../../lib/first-contacts.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
 import { field, fromLocalInput, toLocalInput } from '../../lib/forms.ts';
 import { refresh } from '../../lib/refresh.ts';
@@ -122,6 +123,7 @@ export function TaskSheet({ meId }: { meId: number }) @{
 		title = detail.contactName ? `Create task for ${detail.contactName}` : 'Create task';
 		due = toLocalInput(new Date());
 		open = true;
+		if (!contactId) readAhead();
 	};
 
 	<span style="display: contents;" data-task-sheet="" onOpentasksheet={show} onSheetclose={() => (open = false)}>

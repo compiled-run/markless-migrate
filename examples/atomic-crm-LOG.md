@@ -380,6 +380,10 @@ Each was missing or wrong until now, on both databases; `tools/forms.mjs` checks
 | The merge dialog listed the oldest contacts first; the users' filters show ten, as the original | merge, the lists |
 | The focus: in the row just added, on the first option of an empty select, on what was pressed in the header, on the page number and the filter pressed, back where it was when a message is closed; by a finger a drawer leaves it where it was | many |
 | A pick in the board's manager or company filter could be lost (seen on Postgres): it was sent from the option that went as the list closed | the deals board |
+| The header's refresh button turns into a spinner while anything is read or saved (`lib/loading.ts`); the port gave no sign that it was busy | every desktop page |
+| The chart's width was rounded, so at odd widths its lines stood up to half a pixel off | the dashboard |
+| A redraw that failed left `?&` in the address | every page |
+| "Reset to Defaults" changed the settings' address; "Clear filters" on the phone and the board's filters now write `displayedFilters` as the original | settings, the lists |
 | The exported CSV had `tags` and `contact_ids` in another place, and ticked contacts had two columns more (`company_name`, `nb_tasks`) | Export |
 | The company picker listed by name, not the newest, without a tick on the one chosen | contact, deal, the board's filter |
 | A form with something wrong in it left the focus on its button; the user form did not say which field was wrong | every form |
@@ -407,7 +411,7 @@ Counted by a script from the first words of each failure, so the groups are appr
 | --- | --- | --- |
 | 106 | the port drew menus and dialogs where they stand in the page and showed or hid them; the original adds them to the page only while they are open | **being removed, not proposed** (owner, 2026-12-21): all menus, popovers and dialogs are mounted when they open since 1dd30319; see "What is still hidden instead of absent". To be counted again on that build |
 | 36 | list separators at 16 px where the original computes 17 px | not explained yet |
-| 28 | Markless's own "Updating", "Updated" status after a save | proposed |
+| 28 | Markless's own "Updating", "Updated" status after a save | gone since ac7d6287 (`aria-live="off"` on the page's root) |
 | 26 | the user menu without "Import from JSON" (out of scope) | proposed |
 | 24 | motion | to look at again on a build with the popup fixes |
 | 14 | other browser requests: the pages come rendered | proposed (brief) |
@@ -499,7 +503,8 @@ have no rate limit (GoTrue's has).
 | 20 | 2026-12-22 03:00, stopped at 03:56 | specs 15 passed, 3 skipped by the specs, both databases; scenarios 9 of 9; features 15 of 15 | `/contacts` as admin, build e211db9f, with `--hold-writes` | 353 failures, none of them the check's own tags any more. 14 name Import CSV; about 200 more follow from its absence: what stands left of it is 130 px further right, so a menu does not open "at the same place" (the check then lists the trigger's own attributes as well). Mended: see "Found by comparing page by page" (Select all, deletions at once, the keys on an open trigger, rows per page, focus). |
 | 21 | 2026-12-22 03:57, stopped at 04:50 | not run | `/` as admin, build 7109d631 | 257 failures, judged at 04:29 (read by kind, not counted by cause): "main" and "banner" named as changed because pop-ups are drawn in place (M34); Markless's own "Updated" announcement, now off (`aria-live="off"` on the page's root); "Load more" and "Clear value", mended. |
 | 22 | 2026-12-22 04:05 to 04:47, `tools/click-both.mjs` | specs 15 passed, 3 skipped by the specs, both databases; scenarios 9 of 9; features 15 of 15; board filters 14, deletions 11, exports 7, all equal | every control of 13 pages and 5 phone pages used once on both sides, then every control that showed, writes stopped, on SQLite | 724 uses, one to two minutes a page. It found the nine rows from "Load more" to "A pick in the board's manager". Left: what the owner left out; a save shown at once in the original and after the answer here; names in the recent searches; small things of focus. |
-| 23 | 2026-12-22 04:51, running | the same | the ten pages, `/contacts` last, on this commit's build | |
+| 23 | 2026-12-22 04:51, stopped at 05:58 | specs 15 passed, 3 skipped by the specs, both databases; scenarios 9 of 9, features 15 of 15, board filters 14, deletions 11, exports 7, forms 47 | `/` as admin, build ac7d6287, against the original with the left-out controls hidden (`LEFT_OUT_HIDDEN=1`) | 261 failures, counted by a script: 142 name another region as changed (the header's spinner and the markers beside an open menu's trigger, which the port did not have; dialogs drawn in place), 27 a closing pop-up that is a copy (M34), 23 motion, 16 the chart, 12 requests the rendered page does not make, 12 focus and state probes, 11 code fetched at the first use, 10 ra-core's keys and `/config.js`, 8 other. Mended: the spinner, the two header menus drawn in the header, the chart, the address after a failed redraw. `rendered`, `data`, `seo`, `i18n`, `http` and `auth` pass. |
+| 24 | 2026-12-22 06:00, running | the same | the ten pages, `/` last, admin only, left-out controls hidden, without the slow-network and load lanes (they try WebKit, which does not start here) | |
 
 ## Accepted differences
 
@@ -513,7 +518,6 @@ have no rate limit (GoTrue's has).
 | `auth` browser storage: `RaStore.auth.current_sale`, `RaStore.auth.is_initialized`, `RaStoreCRM.app.configuration`, `RaStoreCRM.version`, supabase-js's token | kept | absent | ra-core's caches of the identity and configuration, and Supabase's token; the port reads each from the server on every page. `RaStore.theme` (the one a user sets) is kept under the same name. |
 | order of rows tied on a sort key (`/companies` by number of contacts) | Postgres's order for equal keys | equal keys by id | The original's PostgREST query has no tie-breaker, so its order for equal keys is whatever the plan gives; the port breaks ties by id so both of its databases agree. |
 | network: every list and show page | supabase-js requests to PostgREST from the browser after load | the page arrives rendered; requests only for what the user does | The expected `network` difference of a server-rendered port (brief). |
-| `a11y`, `behaviour`: a status "Updating…", then "Updated" after a save | nothing | announced to screen readers | Markless announces its own reload of a page's data after a save; the app does not write it. |
 | `assets` `/config.js` | 200 | 404 | The original's script that tells its browser code where Supabase is (address, publishable key). The port's browser code talks to its own origin and has nothing to read from it. |
 
 ## Desktop and mobile
