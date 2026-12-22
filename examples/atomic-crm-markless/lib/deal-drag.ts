@@ -2,9 +2,14 @@
 // a finger (held for 120 ms) or the keyboard (space lifts and drops, the arrows move, escape puts it back). The card
 // itself follows, the others make room, each column it is over is marked, and every step is said to screen readers in the
 // library's words. A drop elsewhere sends `dealmove` {deal, from, to (stages), at (the deal whose place it takes),
-// settle}: the board writes it, draws itself again and calls `settle`, and until then the cards stand where they were dropped.
+// }: the card stands in its new place at once, the board writes it (`saveMove`) and draws itself again. Moves can follow each other as fast
+// as a hand makes them: they are written one after another, and the board is drawn again once, when none is left and no
+// card is held.
 // `updateDealStage` writes the move as the original does: one update a deal whose index shifts, then the moved deal.
 import { getList, update } from './data.ts';
+import { compactMoney } from './deals.ts';
+import { navigate } from '@markless/router';
+import { redrawing, refresh } from './refresh.ts';
 
 const OUT_OF_THE_WAY = '0.2s cubic-bezier(0.2, 0, 0, 1)';
 const HELP = `
@@ -75,6 +80,40 @@ const returned = (from: Spot) => `
   of ${from.index + 1}
 `;
 
+/** Moves not written yet, and whether a card is held or pressed: until both are over the board is not drawn again. */
+let unsaved = 0;
+let holding = false;
+/** The board shows something the server has not drawn. */
+let owed = false;
+let writing: Promise<void> = Promise.resolve();
+const redraw = () => {
+	if (!owed || unsaved || holding) return;
+	owed = false;
+	void refresh();
+};
+const hold = () => {
+	holding = true;
+	if (!redrawing()) return;
+	// A page on its way would be put under the hand: asking for the address shown lets it go. It is owed again.
+	owed = true;
+	void navigate(location.pathname + location.search, { replace: true, scroll: false });
+};
+const letGo = () => {
+	holding = false;
+	redraw();
+};
+export function saveMove(deal: number, from: string, to: string, at: number | null): void {
+	unsaved++;
+	owed = true;
+	const write = writing.then(() => updateDealStage(deal, from, to, at));
+	// One that fails is said (lib/layout-root.ts) and does not hold up the next; the board then shows what is stored.
+	writing = write.catch(() => {}).then(() => {
+		unsaved--;
+		redraw();
+	});
+	void write;
+}
+
 /** How many boards are on the page: one drawn again takes over the texts below from the one before. */
 let boards = 0;
 const SAID_ID = 'rfd-announcement-deals';
@@ -92,6 +131,13 @@ const announcer = () => {
 		document.body.append(help, said);
 	}
 	return (text: string) => (document.getElementById(SAID_ID)!.textContent = text);
+};
+
+/** A column's sum, over its cards as they stand. */
+const total = (column: HTMLElement) => {
+	const sum = [...column.querySelectorAll<HTMLElement>('[data-amount]')].reduce((all, card) => all + Number(card.dataset.amount), 0);
+	const line = column.previousElementSibling?.querySelector('p');
+	if (line) line.textContent = compactMoney(sum, column.dataset.currency);
 };
 
 export const dragDeals = (board: HTMLElement) => {
@@ -126,7 +172,7 @@ export const dragDeals = (board: HTMLElement) => {
 		const look = card.querySelector('[data-slot="card"]');
 		look?.classList.remove('shadow-sm', 'hover:shadow-md');
 		look?.classList.add('opacity-90', 'transform', 'rotate-1', 'shadow-lg');
-		hold(drag, column, false);
+		keepPlace(drag, column, false);
 		makeRoom(drag, false);
 		say(`
   You have lifted an item in position ${index + 1}
@@ -134,7 +180,7 @@ export const dragDeals = (board: HTMLElement) => {
 	};
 
 	/** An empty box at the column's end, as high as the card. */
-	const hold = (d: Drag, column: Column, slowly: boolean) => {
+	const keepPlace = (d: Drag, column: Column, slowly: boolean) => {
 		const box = document.createElement('div');
 		box.style.cssText = `display: block; box-sizing: border-box; width: ${d.home.right - d.home.left}px; height: ${slowly ? 0 : d.height}px; margin: 0px; flex-shrink: 0; flex-grow: 0; pointer-events: none; transition: ${slowly ? `height ${OUT_OF_THE_WAY}, width ${OUT_OF_THE_WAY}, margin ${OUT_OF_THE_WAY}` : 'none'};`;
 		column.el.append(box);
@@ -145,7 +191,7 @@ export const dragDeals = (board: HTMLElement) => {
 		for (const column of d.columns) {
 			const over = d.at?.column === column;
 			column.el.classList.toggle('bg-muted', over);
-			if (over && !d.placeholders.has(column)) hold(d, column, true);
+			if (over && !d.placeholders.has(column)) keepPlace(d, column, true);
 			if (!over && column !== d.from.column && d.placeholders.has(column)) {
 				const box = d.placeholders.get(column)!;
 				d.placeholders.delete(column);
@@ -185,7 +231,8 @@ export const dragDeals = (board: HTMLElement) => {
 		release();
 		release = () => {};
 		const d = drag;
-		if (!d || dropping) return;
+		if (!d) return letGo();
+		if (dropping) return;
 		dropping = true;
 		const to = reason === 'DROP' ? d.at : null;
 		if (!to) {
@@ -207,10 +254,12 @@ export const dragDeals = (board: HTMLElement) => {
     ${returned(d.from)}
   `);
 			d.style.remove();
-			if (!to || same) return settle(d);
+			if (!to || same) return void (settle(d), letGo());
 			// the deal at that position on the board before the move (the original's `destinationDeal`), if any
 			const before = [...to.column.el.querySelectorAll<HTMLElement>('[data-rfd-draggable-id]')][to.index];
-			board.dispatchEvent(new CustomEvent('dealmove', { detail: { deal: Number(d.deal), from: d.from.column.stage, to: to.column.stage, at: before ? Number(before.dataset.rfdDraggableId) : null, settle: () => settle(d) } }));
+			settle(d, to);
+			board.dispatchEvent(new CustomEvent('dealmove', { detail: { deal: Number(d.deal), from: d.from.column.stage, to: to.column.stage, at: before ? Number(before.dataset.rfdDraggableId) : null } }));
+			letGo();
 		};
 		if (way < 1) return finish();
 		const seconds = (0.33 + 0.22 * Math.min(way / 1500, 1)) * (reason === 'CANCEL' ? 0.6 : 1);
@@ -219,7 +268,8 @@ export const dragDeals = (board: HTMLElement) => {
 		follow(d, target.x, target.y);
 		setTimeout(finish, seconds * 1000);
 	};
-	const settle = (d: Drag) => {
+	/** Puts everything down: the card where it was, or in its new place, before the server's page says the same. */
+	const settle = (d: Drag, to?: Spot) => {
 		for (const box of d.placeholders.values()) box.remove();
 		for (const column of d.columns) {
 			column.el.classList.remove('bg-muted');
@@ -229,6 +279,10 @@ export const dragDeals = (board: HTMLElement) => {
 		const look = d.card.querySelector('[data-slot="card"]');
 		look?.classList.remove('opacity-90', 'transform', 'rotate-1', 'shadow-lg');
 		look?.classList.add('shadow-sm', 'hover:shadow-md');
+		if (to) {
+			to.column.el.insertBefore(d.card, to.column.cards[to.index]?.el ?? null);
+			for (const { el } of [d.from.column, to.column]) total(el);
+		}
 		drag = null;
 		dropping = false;
 		if (d.focused) document.querySelector<HTMLElement>(`[data-rfd-draggable-id="${d.deal}"]`)?.focus({ preventScroll: true });
@@ -295,6 +349,7 @@ export const dragDeals = (board: HTMLElement) => {
 		if (!card) return;
 		event.preventDefault();
 		release();
+		hold();
 		lift(card, 'keyboard');
 		// lifted within a quarter of the window's height of its edge, it moves the page by a pixel, and is placed anew
 		const d = drag!;
@@ -379,6 +434,7 @@ export const dragDeals = (board: HTMLElement) => {
 		if (!card) return;
 		event.preventDefault();
 		release();
+		hold();
 		const pressed = press(card, event.clientX, event.clientY, (dx, dy) => Math.abs(dx) >= 5 || Math.abs(dy) >= 5);
 		const unlisten = listen([
 			['mousemove', (e: MouseEvent) => {
@@ -407,6 +463,7 @@ export const dragDeals = (board: HTMLElement) => {
 		const card = event.touches.length === 1 ? cardAt(event) : null;
 		if (!card) return;
 		release();
+		hold();
 		const { clientX, clientY } = event.touches[0]!;
 		let held = false;
 		const pressed = press(card, clientX, clientY, () => held);
@@ -441,6 +498,7 @@ export const dragDeals = (board: HTMLElement) => {
 			release();
 			unlisten();
 			drag?.style.remove();
+			holding = false;
 			boards--;
 			setTimeout(() => {
 				if (!boards) for (const id of [DRAG_HELP_ID, SAID_ID]) document.getElementById(id)?.remove();

@@ -16,7 +16,7 @@ import { XIcon } from '../icons/x.tsrx';
 import { FilterCategories } from './filter-categories.tsrx';
 import { FilterCompany } from './filter-company.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
-import { DRAG_HELP_ID, dragDeals, updateDealStage } from '../../lib/deal-drag.ts';
+import { DRAG_HELP_ID, dragDeals, saveMove } from '../../lib/deal-drag.ts';
 import { refresh } from '../../lib/refresh.ts';
 import { dealsBoard, DEAL_DEFAULTS, } from '../../lib/deals.ts';
 import { openDeal } from '../../lib/deal-dialogs.ts';
@@ -207,8 +207,8 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 				}
 				@if (!page.board.empty) {
 					<div class="w-full" attach={dragDeals} onDealmove={(event: Event) => {
-						const d = (event as CustomEvent<{ deal: number; from: string; to: string; at: number | null; settle: () => void }>).detail;
-						void updateDealStage(d.deal, d.from, d.to, d.at).then(() => refresh()).finally(d.settle);
+						const d = (event as CustomEvent<{ deal: number; from: string; to: string; at: number | null }>).detail;
+						saveMove(d.deal, d.from, d.to, d.at);
 					}}>
 						<div class="flex gap-4">
 							@for (const column of page.board.columns; key column.stage) {
@@ -217,9 +217,9 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 										<h3 class="text-base font-medium">{column.label}</h3>
 										<p class="text-sm text-muted-foreground">{column.total}</p>
 									</div>
-									<div data-rfd-droppable-id={column.stage} style="overflow-anchor: none;" class="flex flex-col rounded-2xl mt-2 gap-2 ">
+									<div data-rfd-droppable-id={column.stage} data-currency={page.board.currency} style="overflow-anchor: none;" class="flex flex-col rounded-2xl mt-2 gap-2 ">
 										@for (const deal of column.deals; key deal.id) {
-											<div class="cursor-pointer" style={HANDLE_STYLE} data-rfd-draggable-id={String(deal.id)} aria-describedby={DRAG_HELP_ID} tabindex="0" role="button" draggable="false" onClick={() => openDeal(deal)}>
+											<div class="cursor-pointer" style={HANDLE_STYLE} data-rfd-draggable-id={String(deal.id)} data-amount={String(deal.value)} aria-describedby={DRAG_HELP_ID} tabindex="0" role="button" draggable="false" onClick={() => openDeal(deal)}>
 												<div data-slot="card" data-size="default" class={CARD}>
 													<div data-slot="card-content" class="gap-3 px-3 flex flex-col">
 														<div class="flex-1 flex">

@@ -39,7 +39,7 @@ for db in ${1:-sqlite pg}; do
 	serve "$db" compared
 	tool popup-places http://127.0.0.1:47360 | tail -3
 	for t in board-filters board-drag deletes exports; do tool "$t" | grep -vE '^(same|identical)'; done
-	for t in rows choices forms; do
+	for t in rows choices forms board-moves; do
 		serve "$db" "$t"
 		tool "$t" http://127.0.0.1:47360 | grep -E 'FAIL|WRONG|pageerror' | cut -c1-240
 	done

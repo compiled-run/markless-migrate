@@ -33,6 +33,8 @@ export interface DealCard {
 	readonly companyInitial: string;
 	readonly line: string;
 	readonly amount: string;
+	/** The amount as a number, for its column's sum. */
+	readonly value: number;
 	readonly separator: string;
 	readonly categories: string;
 	/** For its dialog, until the rest is there. */
@@ -71,6 +73,7 @@ export async function dealsBoard(search: string) {
 			companyInitial: String(company?.name ?? '').charAt(0),
 			line: d.company_id != null ? ' - ' : '',
 			amount: d.amount != null ? compactMoney(Number(d.amount), cfg.currency) : '',
+			value: Number(d.amount ?? 0),
 			separator: d.amount != null && (d.categories ?? []).length ? ', ' : '',
 			categories,
 			companyId: company ? (company.id as number) : 0,
@@ -92,6 +95,7 @@ export async function dealsBoard(search: string) {
 	const categoriesFilter = String(params.filter['categories@ov'] ?? '').match(/[^{}",]+/g) ?? [];
 	return {
 		params,
+		currency: cfg.currency,
 		columns,
 		empty: !deals.data.length && !hasFilters,
 		hasContacts: contacts.data.length > 0,

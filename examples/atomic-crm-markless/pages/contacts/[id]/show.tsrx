@@ -55,9 +55,11 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 			const date = fromLocalInput(field(form, 'date')) ?? new Date().toISOString();
 			const status = field(form, 'status') || null;
 			await create('contact_notes', { contact_id: contactId, text, date, status, sales_id: page.me.id, attachments: [] });
-			await update('contacts', contactId, { last_seen: date, ...(status ? { status } : {}) });
 			form.reset();
 			notify('resources.notes.added');
+			// The note first: a save under way makes the router ask for the page a second time.
+			await refresh();
+			await update('contacts', contactId, { last_seen: date, ...(status ? { status } : {}) });
 			await refresh();
 		} finally {
 			saving = false;
