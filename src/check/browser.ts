@@ -55,7 +55,7 @@ export interface SideEnv {
 	readonly skipTimers?: readonly string[];
 	/** The OS colour scheme the page sees (light unless set). */
 	readonly colorScheme?: 'light' | 'dark';
-	/** Hosts the old app's source reads its data from (its API clients): a journey's GETs there are answered from the run's one copy. */
+	/** Hosts the old app's source reads its data from (its API clients): a journey's GETs there are answered from the run's one copy. A host of this machine is the app's own back end without being named. */
 	readonly dataHosts?: ReadonlySet<string>;
 	/** A hash-routed old app: each route loads from the shell at `/` with the route moved into the hash, and the addresses its pages show are read as routes. */
 	readonly routing?: OldRouting;
@@ -548,7 +548,7 @@ export async function openPage(browser: Browser, env: SideEnv, viewport: Viewpor
 			}
 			if (!options.sameOriginOnly) return options.shareThirdParty && sharedThirdParty(request.method(), request.resourceType()) ? fulfillAsset(route, true) : route.continue();
 			// The page's own data from another origin (a single-page app's API) answers it as it answers the page's load: from the run's one copy.
-			if (pageData(request.method(), request.resourceType()) && (assets.has(url.href) || env.dataHosts?.has(url.host)) && !insideEmbed(request, ownOrigin)) {
+			if (pageData(request.method(), request.resourceType()) && (assets.has(url.href) || env.dataHosts?.has(url.host) || LOOPBACK.has(url.hostname)) && !insideEmbed(request, ownOrigin)) {
 				await timed?.network.delay();
 				return fulfillAsset(route);
 			}
