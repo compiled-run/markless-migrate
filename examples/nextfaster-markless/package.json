@@ -1,0 +1,56 @@
+{
+	"name": "nextfaster-markless",
+	"private": true,
+	"type": "module",
+	"imports": {
+		"#server/*": "./server/*",
+		"#components/*": "./components/*",
+		"#lib/*": "./lib/*"
+	},
+	"scripts": {
+		"dev": "vp dev",
+		"build": "vp build",
+		"preview": "vp preview",
+		"check": "vp check && vp run typecheck",
+		"fmt": "vp fmt",
+		"lint": "vp lint",
+		"postinstall": "node -e \"import('@tsrx/oxc/compat').then((oxc) => oxc.setupCompatibility())\"",
+		"test": "vp test run",
+		"test:watch": "vp test",
+		"typecheck": "node scripts/route-types.mjs && tsc --runExternalCode"
+	},
+	"dependencies": {
+		"@markless/core": "file:vendor/markless-core-0.25.0.tgz",
+		"@markless/router": "file:vendor/markless-router-0.25.0.tgz",
+		"bcryptjs": "3.0.3",
+		"jose": "6.2.0",
+		"nitro": "3.0.260903-beta",
+		"pg": "8.23.1",
+		"sharp": "0.34.5",
+		"vite-plus": "1.3.0"
+	},
+	"devDependencies": {
+		"@markless/compiler": "file:vendor/markless-compiler-0.25.0.tgz",
+		"@tsrx/content-mapper": "0.1.2",
+		"@tsrx/oxc": "0.25.0",
+		"@types/pg": "8.23.1",
+		"postcss-hover-media-feature": "1.0.2",
+		"tailwindcss": "3.4.14",
+		"tailwindcss-animate": "1.0.7",
+		"typescript": "7.1.1-rc",
+		"vite": "npm:@voidzero-dev/vite-plus-core@1.3.0"
+	},
+	"overrides": {
+		"@markless/analyzer": "file:vendor/markless-analyzer-0.25.0.tgz",
+		"@markless/bundler": "file:vendor/markless-bundler-0.25.0.tgz",
+		"@markless/compiler": "$@markless/compiler",
+		"@markless/core": "$@markless/core",
+		"@markless/router": "$@markless/router",
+		"@markless/runtime": "file:vendor/markless-runtime-0.25.0.tgz",
+		"@markless/serializer": "file:vendor/markless-serializer-0.25.0.tgz",
+		"@markless/typescript-plugin": "file:vendor/markless-typescript-plugin-0.25.0.tgz",
+		"@markless/web": "file:vendor/markless-web-0.25.0.tgz",
+		"typescript": "$typescript",
+		"vite": "$vite"
+	}
+}

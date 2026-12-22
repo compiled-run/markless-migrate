@@ -1,0 +1,9 @@
+{
+	"name": "nextfaster-local",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"pg": "8.23.1",
+		"sharp": "0.34.5"
+	}
+}
