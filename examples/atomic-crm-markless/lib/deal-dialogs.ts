@@ -5,6 +5,7 @@
 // rather than changing state, which would show only with the next page where a handler returns its navigation (LOG M39).
 // (Drawn whole in the browser they fail on 0.25.0: LOG M28, M40.)
 import { navigate } from '@markless/router';
+import { askAhead, fillOpened } from './deal-ahead.ts';
 import { listAddress } from './list-memory.ts';
 import { takeAway } from './popups.ts';
 import type { Labeled } from './config.ts';
@@ -93,7 +94,7 @@ function escape(event: KeyboardEvent): void {
 }
 
 /** On the dialogs' element: "New Deal" pressed, and Back out of a dialog. */
-export const dealDialogs = (_host: HTMLElement) => {
+export const dealDialogs = (host: HTMLElement) => {
 	const click = (event: MouseEvent) => {
 		if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 		// The link itself goes on to the address.
@@ -102,11 +103,15 @@ export const dealDialogs = (_host: HTMLElement) => {
 	const back = () => {
 		if (location.pathname === '/deals') takeOpenAway();
 	};
+	const stopAsking = askAhead();
+	const stopFilling = fillOpened(host);
 	if (!listening) addEventListener('keydown', escape);
 	listening = true;
 	addEventListener('click', click, true);
 	addEventListener('popstate', back, true);
 	return () => {
+		stopAsking();
+		stopFilling();
 		removeEventListener('click', click, true);
 		removeEventListener('popstate', back, true);
 	};

@@ -92,6 +92,8 @@ async function request(path: string, init: RequestInit & { count?: boolean } = {
 	const res = await loading(fetch(path, { ...init, headers: { ...headers, ...(init.headers as Record<string, string>) }, credentials: 'same-origin' }));
 	const text = await res.text();
 	const body = text ? JSON.parse(text) : null;
+	// What was asked for ahead may be from before it (lib/deal-ahead.ts).
+	if (init.method && path !== '/api/rpc/global_search') dispatchEvent(new CustomEvent('atomicwrote', { detail: path }));
 	if (!res.ok) throw new HttpError(body?.message ?? body?.msg ?? res.statusText, res.status, body);
 	const range = res.headers.get('content-range');
 	return { body, ...(range ? { total: Number(range.split('/')[1]) } : {}) };

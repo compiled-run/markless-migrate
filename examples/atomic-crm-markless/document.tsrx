@@ -9,10 +9,12 @@
 import type { Children } from '@markless/core';
 import { Html } from '@markless/router';
 import { avatars } from './lib/avatars.ts';
+import { buildScript } from './lib/build.ts';
 import { SONNER_CSS } from './lib/sonner-css.ts';
 
 const BOOT = "(function(){var m=matchMedia('(max-width: 767px)');function sc(){var z='';try{z=encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone||'')}catch(e){}var w=['atomic_mobile='+(m.matches?1:0),'atomic_zone='+z];var has=function(c){return('; '+document.cookie+';').indexOf('; '+c+';')>=0},n=w.filter(function(c){return!has(c)});n.forEach(function(c){document.cookie=c+';path=/;max-age=31536000;samesite=lax'});return n.length>0&&n.every(has)}if(sc()){location.reload();return}m.addEventListener('change',sc);function go(){var h=location.hash;if(h.indexOf('#/')===0){location.replace(h.slice(1)||'/');return true}}addEventListener('hashchange',go);if(go())return;var p=location.pathname;if(!location.search&&/^\\/(contacts|companies|deals|sales)$/.test(p)){try{var l=JSON.parse(localStorage.getItem('RaStoreCRM.'+p.slice(1)+'.listParams'));if(l&&l.filter){var q=new URLSearchParams;if(l.displayedFilters&&Object.keys(l.displayedFilters).length)q.set('displayedFilters',JSON.stringify(l.displayedFilters));q.set('filter',JSON.stringify(l.filter));q.set('order',l.order);q.set('page',l.page);q.set('perPage',l.perPage);q.set('sort',l.sort);location.replace(p+'?'+q);return}}catch(e){}}var t='system';try{t=JSON.parse(localStorage.getItem('RaStoreCRM.theme'))||'system'}catch(e){}if(t==='system')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.classList.add(t)})()";
 const AVATARS = `(${avatars.toString()})()`;
+const SAY_BUILD = buildScript();
 // A popup stands where its component is, not at the end of the body as the original's: it takes no place there.
 const PORTALS = '[data-base-ui-portal]:not([style]){display:contents}';
 const STYLE = "body{margin:0;padding:0;font-family:sans-serif}button,input,select,textarea,a{touch-action:manipulation}.loader-container{background-color:#fafafa;flex-direction:column;justify-content:center;align-items:center;display:flex;position:absolute;inset:0}.loader,.loader:before,.loader:after{border-radius:50%}.loader{color:#283593;text-indent:-99999em;width:10em;height:10em;margin:55px auto;font-size:11px;position:relative;transform:translateZ(0);box-shadow:inset 0 0 0 1em}.loader:before,.loader:after{content:\"\";position:absolute}.loader:before{transform-origin:5.2em 5.1em;background:#fafafa;border-radius:10.2em 0 0 10.2em;width:5.2em;height:10.2em;animation:2s 1.5s infinite load2;top:-.1em;left:-.1em}.loader:after{transform-origin:0 5.1em;background:#fafafa;border-radius:0 10.2em 10.2em 0;width:5.2em;height:10.2em;animation:2s infinite load2;top:-.1em;left:5.1em}@keyframes load2{0%{transform:rotate(0)}to{transform:rotate(360deg)}}";
@@ -47,6 +49,7 @@ export default function Document({ children }: { readonly children?: Children })
 			<title>Atomic CRM</title>
 			<script>{BOOT}</script>
 			<script>{AVATARS}</script>
+			<script>{SAY_BUILD}</script>
 			<style>{STYLE}</style>
 			<style>{PORTALS}</style>
 			<link rel="stylesheet" crossorigin="" href="/assets/index-5kuxKb3g.css" />

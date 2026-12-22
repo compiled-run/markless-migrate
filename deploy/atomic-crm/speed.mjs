@@ -62,6 +62,57 @@ async function timed(page, act, shown, arg) {
 	return page.evaluate(() => Promise.race([window.__timed, new Promise((_, no) => setTimeout(() => no(new Error('not shown after 15 s')), 15_000))]));
 }
 
+/** What opens after a press, watched frame by frame until nothing in it changes for a second: when it was there, when each of its
+ * parts was, when the last of it came, and how often it changed height or content on the way. Its opening animation counts for
+ * nothing: heights are the layout's. */
+async function watched(page, act, [region, address], parts) {
+	await page.evaluate(([where, there, names]) => {
+		const tests = Object.entries(names).map(([name, source]) => [name, new Function(`return (${source})`)()]);
+		window.__watched = new Promise((done) => {
+			const out = { first: 0, last: 0, jumps: 0, steps: 0, parts: {}, frames: [] };
+			let [start, was, height] = [undefined, '', 0];
+			addEventListener('click', (event) => (start ??= event.timeStamp), { capture: true, once: true });
+			const began = performance.now();
+			const look = () => {
+				const now = performance.now();
+				const el = start === undefined || !location.pathname.startsWith(there) ? null : [...document.querySelectorAll(where)].find((e) => e.getClientRects().length);
+				if (el) {
+					const at = Math.round(now - start);
+					const text = el.innerText.replace(/\s+/g, ' ');
+					const pictures = [...el.querySelectorAll('img')].filter((i) => i.getClientRects().length && i.complete && i.naturalWidth).length;
+					const is = `${el.offsetHeight} high, ${el.scrollHeight} inside, ${text.length} characters, ${pictures} pictures`;
+					if (!out.first) out.first = at;
+					else if (is !== was) {
+						out.steps++;
+						if (el.offsetHeight !== height) out.jumps++;
+					}
+					if (is !== was) {
+						out.last = at;
+						out.frames.push([at, is]);
+					}
+					[was, height] = [is, el.offsetHeight];
+					for (const [name, test] of tests) if (!(name in out.parts) && test(el, text)) out.parts[name] = at;
+				}
+				if ((out.first && now - start - out.last > 1000) || now - began > 12_000) done(out);
+				else requestAnimationFrame(look);
+			};
+			look();
+		});
+	}, [region, address, parts]);
+	await act();
+	return page.evaluate(() => window.__watched);
+}
+const has = (words) => `(el, text) => ${words}.test(text)`;
+const DEAL = { title: `(el) => Boolean(el.querySelector('h2')?.textContent.trim())`, details: has('/Stage \\S/'), contacts: `(el) => Boolean(el.querySelector('a[href*="/contacts/"]'))`, description: has('/Description \\S/'), notes: has('/added a note/') };
+const opened = [];
+/** Its last part counts, not its first. */
+async function opens(page, what, act, region, parts) {
+	const seen = await watched(page, act, region, parts);
+	add(`${what}, complete`, seen.last);
+	opened.push([what, seen]);
+	if (process.env.FRAMES) console.log(what, JSON.stringify(seen, null, 1));
+}
+
 const seen = `(selector) => [...document.querySelectorAll(selector)].some((e) => e.getClientRects().length)`;
 const SECTIONS = {
 	Contacts: ['/contacts', 'a[href*="/contacts/"][href$="/show"]'],
@@ -117,11 +168,45 @@ try {
 		await page.goto(`${origin}/`);
 		await pageChanges(page);
 
-		await go(page, 'Deals');
 		const dialog = '[role="dialog"]';
+		// Each on a page of its own: after a short look at the list, then pressed as soon as the list is there.
+		for (const [look, at] of [['after a short look', 1500], ['at once', 0]]) {
+			for (const nth of [1, 9]) {
+				await page.goto(`${origin}/deals`, { waitUntil: 'commit' });
+				const card = page.locator('[data-rfd-draggable-id]').nth(nth);
+				await card.waitFor();
+				await pause(at);
+				await opens(page, `a deal's dialog, ${look}`, () => card.click(), [dialog, '/'], DEAL);
+			}
+		}
+		await page.goto(`${origin}/contacts`);
+		await pause(1500);
+		await opens(page, "a contact's page, after a short look", () => page.locator(SECTIONS.Contacts[1]).nth(3).click(), ['main', '/contacts/'], { notes: has('/added a note/') });
+		await opens(page, 'the task dialog', () => page.getByRole('button', { name: /add task/i }).first().click(), [dialog, '/'], { form: has('/Description/') });
+		await page.goto(`${origin}/companies`);
+		await pause(1500);
+		await opens(page, "a company's page, after a short look", () => page.locator(SECTIONS.Companies[1]).nth(3).click(), ['main', '/companies/'], {});
+		await page.goto(`${origin}/contacts`);
+		await pause(1200);
+		const field = page.locator('input[name="q"]').first();
+		await field.click();
+		await page.keyboard.type('kimberly', { delay: 90 });
+		add('search, from Enter to the rows', await page.evaluate(() => {
+			window.__timed = new Promise((done) => {
+				let start;
+				addEventListener('keydown', (event) => (start ??= event.timeStamp), { capture: true, once: true });
+				const look = () => (start !== undefined && document.querySelectorAll('a[href*="/contacts/"][href$="/show"]').length === 1 ? done(performance.now() - start) : requestAnimationFrame(look));
+				look();
+			});
+		}).then(() => page.keyboard.press('Enter')).then(() => page.evaluate(() => window.__timed)));
+		await field.fill('');
+		await page.keyboard.press('Enter');
+		await pause(800);
+
+		await go(page, 'Deals');
 		for (let i = 0; i < 2; i++) {
 			await pause(500);
-			add('open a deal', await timed(page, () => page.locator('[data-rfd-draggable-id]').nth(i).click(), seen, dialog));
+			await page.locator('[data-rfd-draggable-id]').nth(i).click();
 			const edit = page.locator(dialog).getByRole('link', { name: /edit/i }).or(page.locator(dialog).getByRole('button', { name: /^edit/i })).first();
 			await edit.click();
 			const name = page.locator(dialog).getByLabel(/^Name/);
@@ -191,5 +276,7 @@ try {
 const median = (list) => [...list].sort((a, b) => a - b)[(list.length - 1) >> 1];
 console.log(`\n${origin}\n${'what'.padEnd(44)}median    fastest  slowest  times`);
 for (const [what, list] of times) console.log(`${what.padEnd(44)}${`${Math.round(median(list))} ms`.padEnd(10)}${String(Math.round(Math.min(...list))).padEnd(9)}${String(Math.round(Math.max(...list))).padEnd(9)}${list.length}`);
+if (opened.length) console.log('\nwhat opens, in ms after the press: when it is there, each part, the last change; how often it changed height, and content, on the way');
+for (const [what, { first, last, jumps, steps, parts }] of opened) console.log(`${what.padEnd(44)}there ${first}; ${Object.entries(parts).map(([name, at]) => `${name} ${at}`).join(', ') || '-'}; complete ${last}; ${jumps} jumps, ${steps} changes`);
 console.log(`\n${((Date.now() - started) / 1000).toFixed(0)} s, ${demo ? 'read only' : `${refused.asked} requests the Worker answered`}${refused.rate ? `; ${refused.rate} REFUSED BY THE RATE LIMIT (429): the figures above are not to be trusted` : ''}${refused.failed ? `; ${refused.failed} FAILED (5xx)` : ''}`);
 if (demo) console.log('The demo answers from data in the browser: no server or database is asked, so these are its best case, not a like-for-like race.');

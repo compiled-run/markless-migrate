@@ -19,7 +19,11 @@ const wholePages = (): Plugin => ({
 	},
 });
 
+/** Which build a page is from (lib/build.ts). */
+const build = JSON.stringify((process.env.GITHUB_SHA ?? '').slice(0, 12) || Date.now().toString(36));
+
 export default defineConfig({
+	define: { __ATOMIC_BUILD__: build },
 	plugins: [markless(), router(), wholePages()],
 	...(worker ? { resolve: { alias: { '#db': file('./server/db-worker.ts') } } } : {}),
 	// Pages read data on the server as the visitor whose request they answer (server/client.ts reads nitro's useRequest()).

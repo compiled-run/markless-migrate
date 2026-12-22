@@ -140,7 +140,9 @@ export function DealShow({ dealId, card }: { dealId: number; card: DealCard | nu
 		<div data-open="" role="presentation" data-slot="dialog-overlay" class={dialog.backdrop} aria-hidden="true" onClick={close}></div>
 		<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={dialog.content(CONTENT)} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>
 			@if (known) {
-				<DealHeading card={card} />
+				<div style="display: contents;" data-deal={String(dealId)}>
+					<DealHeading card={card} />
+				</div>
 			}
 			@if (!known) {
 				@try {

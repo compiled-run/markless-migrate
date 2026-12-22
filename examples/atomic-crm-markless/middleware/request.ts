@@ -6,6 +6,8 @@ import { serverFetch } from 'nitro/app';
 import { AuthError, isInitialized, signUp } from '../server/auth.ts';
 import { configurationOf, mobileRequest, saleOf } from '../server/client.ts';
 import { db } from '#db';
+import { buildHeader, isPiece, ofAnotherBuild } from '../lib/build.ts';
+import { cutRegions, rowsHeader } from '../lib/only-rows.ts';
 import '../server/zone.ts';
 
 const OPEN = /^\/(login|sign-up|sign-up\/confirm|forgot-password|set-password|auth-callback)\/?$/;
@@ -16,6 +18,8 @@ export default async function request(http: MiddlewareHttpContext) {
 	const path = url.pathname;
 	if (path === '/auth/v1/signup' && request.method === 'POST') return gotrueSignUp(request);
 	if (request.method !== 'GET' || NOT_PAGES.test(path)) return;
+	// A piece of a page for a tab of another build, or of one that did not say: it loads the whole page instead.
+	if (ofAnotherBuild(request)) return new Response(null, { status: 409, headers: { 'cache-control': 'no-store' } });
 	const guesses = guessed(request.headers);
 	if (guesses.length) return firstVisit(request, guesses);
 	if (OPEN.test(path)) return;
@@ -24,6 +28,7 @@ export default async function request(http: MiddlewareHttpContext) {
 	const record = db().together ? recordThere(path) : undefined;
 	record?.catch(() => {});
 	const sale = await saleOf(request);
+	if (sale && request.headers.has(rowsHeader())) return onlyRows(request);
 	if (sale) {
 		const elsewhere = await whereTo(path, sale, request, record);
 		if (!elsewhere) keepAWhile(http);
@@ -33,15 +38,24 @@ export default async function request(http: MiddlewareHttpContext) {
 	return new Response(null, { status: 302, headers: { location: to, 'cache-control': 'no-store' } });
 }
 
+/** The rows of a list, out of its page. Not kept: the page that follows is, and lib/list-ahead.ts has them until then. */
+async function onlyRows(request: Request): Promise<Response> {
+	const headers = new Headers(request.headers);
+	headers.delete(rowsHeader());
+	const res = await serverFetch(new Request(request.url, { headers, redirect: 'manual' }));
+	if (res.status !== 200) return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } });
+	return new Response(cutRegions(await res.text()), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
 /** The visitor's browser keeps a page it changed to for as long as the router keeps one fetched ahead (30 s), so going back and
  * forth asks the server for nothing. All a page is drawn from besides the database is in the cookies, and so is the time of this
  * browser's last write (server/http.ts): a page from before either is not used again. Someone else's change shows at most 30 s
  * late, as in a page fetched ahead. Not a whole document (a reload shows what is new), nor a page drawn again in place
  * (lib/refresh.ts ends its address with `&`). */
 function keepAWhile({ request, response, url }: MiddlewareHttpContext): void {
-	if (!new URL(request.url).pathname.startsWith('/_markless/fragment/') || url.search.endsWith('&')) return;
+	if (!isPiece(request) || url.search.endsWith('&')) return;
 	response.headers.set('cache-control', 'private, max-age=30');
-	response.headers.set('vary', 'cookie');
+	response.headers.set('vary', `cookie, ${buildHeader()}`);
 }
 
 /** What the boot script (document.tsrx) puts in cookies, guessed for a browser that has not sent them yet: the admin for its

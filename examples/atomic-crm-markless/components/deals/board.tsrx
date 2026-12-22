@@ -207,7 +207,7 @@ export function DealsBoard({ search, path }: { search: string; path: string }) @
 				}
 				@if (!page.board.empty) {
 					<div class="w-full" attach={dragDeals}>
-						<div class="flex gap-4">
+						<div class="flex gap-4" data-list-rows="">
 							@for (const column of page.board.columns; key column.stage) {
 								<div class="flex-1 pb-8">
 									<div class="flex flex-col items-center">
