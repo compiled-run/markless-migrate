@@ -65,9 +65,10 @@ export function ContactPicker({ id, name, text }: { id: string; name: string; te
 						close();
 					}}>
 						<div data-slot="command" class={command.root}>
+							<label cmdk-label="" for={`${key}-search`} id={`${key}-search-label`} style="position: absolute; width: 1px; height: 1px; padding: 0px; margin: -1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; border-width: 0px;"></label>
 							<div data-slot="command-input-wrapper" class="p-1 pb-0">
 								<div data-slot="input-group" role="group" class={command.field}>
-									<input id={`${key}-search`} data-slot="command-input" class={command.input} cmdk-input="" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" placeholder="Search..." autocomplete="off" value={picker.query} onInput={(event: InputEvent) => void search((event.target as HTMLInputElement).value)} />
+									<input id={`${key}-search`} data-slot="command-input" class={command.input} cmdk-input="" aria-labelledby={`${key}-search-label`} autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" placeholder="Search..." autocomplete="off" value={picker.query} onInput={(event: InputEvent) => void search((event.target as HTMLInputElement).value)} />
 									<div role="group" data-slot="input-group-addon" data-align="inline-start" class={command.addon}>
 										<SearchIcon cls="size-4 shrink-0 opacity-50" />
 									</div>

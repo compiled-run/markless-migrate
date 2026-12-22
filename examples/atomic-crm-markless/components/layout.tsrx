@@ -2,6 +2,7 @@
 // menu, refresh and the user menu, then the page in <main>, then the notifications.
 import type { Children } from '@markless/core';
 import { state } from '@markless/core';
+import { refresh } from '../lib/refresh.ts';
 import { navigate } from '@markless/router';
 import { Avatar } from './avatar.tsrx';
 import { Brand } from './brand.tsrx';
@@ -64,7 +65,7 @@ export function Layout({ path, me, children }: { path: string; me: Identity; chi
 								<MoonIcon cls="absolute h-[1.2rem] w-[1.2rem] rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
 								<span class="sr-only">Toggle theme</span>
 							</button>
-							<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'icon', 'hidden sm:inline-flex')} onClick={() => navigate(location.pathname + location.search, { replace: true })}>
+							<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'icon', 'hidden sm:inline-flex')} onClick={() => void refresh()}>
 								<RotateCwIcon />
 							</button>
 							<button type="button" tabindex="0" data-slot="dropdown-menu-trigger" aria-haspopup="menu" aria-expanded={userOpen ? 'true' : 'false'} data-popup-open={userOpen ? '' : undefined} id="base-ui-_r_d_" class={button('ghost', 'default', 'relative h-8 w-8 ml-2 rounded-full')} onClick={() => {

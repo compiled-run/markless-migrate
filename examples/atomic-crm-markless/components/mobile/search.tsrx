@@ -72,10 +72,11 @@ function MobileSearchDrawer() @{
 					<h2 id="mobile-search-title" data-slot="drawer-title" class="font-medium text-foreground sr-only">Search</h2>
 					<p id="mobile-search-description" data-slot="drawer-description" class="text-sm text-muted-foreground sr-only">{PLACEHOLDER}</p>
 					<div tabindex="-1" data-slot="command" class={COMMAND} cmdk-root="">
+						<label cmdk-label="" for="mobile-search-input" id="mobile-search-input-label" style="position: absolute; width: 1px; height: 1px; padding: 0px; margin: -1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; border-width: 0px;"></label>
 						<div class="flex items-center gap-1 py-2 pl-2 pr-1 *:data-[slot=command-input-wrapper]:flex-1 *:data-[slot=command-input-wrapper]:p-0 **:data-[slot=input-group]:h-11!">
 							<div data-slot="command-input-wrapper" class="p-1 pb-0">
 								<div data-slot="input-group" role="group" class="group/input-group relative flex h-9 w-full min-w-0 items-center rounded-lg! border border-input/30 bg-input/30 shadow-none! transition-[color,box-shadow] outline-none *:data-[slot=input-group-addon]:pl-2!">
-									<input id="mobile-search-input" data-slot="command-input" class="w-full outline-hidden disabled:cursor-not-allowed disabled:opacity-50 text-base flex-1 rounded-none border-0 bg-transparent shadow-none ring-0 focus-visible:ring-0 dark:bg-transparent" placeholder={PLACEHOLDER} cmdk-input="" autocomplete="off" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" onInput={type} onFocus={() => {
+									<input id="mobile-search-input" data-slot="command-input" class="w-full outline-hidden disabled:cursor-not-allowed disabled:opacity-50 text-base flex-1 rounded-none border-0 bg-transparent shadow-none ring-0 focus-visible:ring-0 dark:bg-transparent" placeholder={PLACEHOLDER} cmdk-input="" aria-labelledby="mobile-search-input-label" autocomplete="off" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" onInput={type} onFocus={() => {
 										if (!query.trim()) void offerRecent();
 									}} />
 									<div role="group" data-slot="input-group-addon" data-align="inline-start" class="flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-sm font-medium text-muted-foreground select-none order-first pl-2">

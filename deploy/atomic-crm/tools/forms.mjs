@@ -158,6 +158,16 @@ await check('deals: company filter names its choice', /^Company → (?!Company$)
 	await settle(page);
 	return `${before} → ${(await page.locator(`[id="${id}"]`).innerText()).trim()}`;
 });
+await check("the header's refresh button shows what changed since", /^0 then 1$/, async () => {
+	await go(page, '/contacts');
+	const id = Number((await page.locator('main a[href^="/contacts/"][href$="/show"]').first().getAttribute('href')).split('/')[2]);
+	await page.evaluate((n) => fetch(`/api/rest/contacts?id=eq.${n}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"first_name":"Refreshed"}' }), id);
+	const shown = () => page.getByText('Refreshed').count();
+	const before = await shown();
+	await page.locator('button:has(svg.lucide-rotate-cw)').click();
+	await settle(page);
+	return `${before} then ${await shown()}`;
+});
 await check('contacts: a filter carries its mark while it is on', /^0, 1, 2, 0 marks$/, async () => {
 	await go(page, '/contacts');
 	const filter = (name) => page.getByRole('button', { name, exact: true });
