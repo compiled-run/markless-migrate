@@ -1,4 +1,4 @@
-// acrm/search/GlobalSearchButton.tsx: the header's search button, Ctrl/Cmd+K, and the dialog (a phone's drawer: mobile/search.tsrx) that asks
+// acrm/search/GlobalSearchButton.tsx: the header's search button with Ctrl/Cmd+K, and the dialog (a phone's drawer: mobile/search.tsrx) that asks
 // the server's global_search (300 ms after typing stops, from 2 characters) and shows the results by group, three
 // per group until "Show more". Groups and rows are fixed slots filled from each answer (LOG M11).
 import { state } from '@markless/core';
@@ -6,7 +6,7 @@ import { navigate } from '@markless/router';
 import { SearchIcon } from './icons/search.tsrx';
 import { XIcon } from './icons/x.tsrx';
 import { recentContacts } from '../lib/recent-contacts.ts';
-import { searchShortcut } from '../lib/search-shortcut.ts';
+import { openSearch, searchShortcut } from '../lib/search-shortcut.ts';
 import { askSearch, recentGroup, searchResults, type SearchAnswer, type SearchGroup } from '../lib/search-view.ts';
 import { drawSearch } from '../lib/search-render.ts';
 import { focusSoon } from '../lib/popups.ts';
@@ -18,7 +18,17 @@ const COMMAND = "flex size-full flex-col overflow-hidden rounded-xl! bg-popover 
 const PLACEHOLDER = 'Search contacts, companies, deals, tasks and notes...';
 const EMPTY: SearchGroup[] = searchResults([], '', new Set());
 
+/** The header's button: the dialog, drawn elsewhere, is asked to open. */
 export function GlobalSearch() @{
+	<button type="button" tabindex="0" data-slot="button" aria-label="Search" aria-keyshortcuts="Control+K Meta+K" class={button('outline', 'default', 'mr-2 w-40 justify-start bg-background px-3 font-normal text-muted-foreground lg:w-64')} attach={searchShortcut} onClick={() => openSearch()}>
+		<SearchIcon />
+		<span class="flex-1 text-left">Search</span>
+		<kbd class="pointer-events-none hidden rounded border bg-muted px-1.5 font-sans text-[10px] font-medium lg:inline">⌘K</kbd>
+	</button>
+}
+
+/** Drawn by the layout after the page, as the original's portal is: in the header it would be a part of its navigation. */
+export function SearchDialog() @{
 	let open = state(false);
 	let query = state('');
 	let groups = state<SearchGroup[]>(EMPTY);
@@ -81,12 +91,7 @@ export function GlobalSearch() @{
 		}
 	};
 
-	<span style="display: contents;" attach={searchShortcut} onOpensearch={show}>
-		<button type="button" tabindex="0" data-slot="button" aria-label="Search" aria-keyshortcuts="Control+K Meta+K" class={button('outline', 'default', 'mr-2 w-40 justify-start bg-background px-3 font-normal text-muted-foreground lg:w-64')} onClick={show}>
-			<SearchIcon />
-			<span class="flex-1 text-left">Search</span>
-			<kbd class="pointer-events-none hidden rounded border bg-muted px-1.5 font-sans text-[10px] font-medium lg:inline">⌘K</kbd>
-		</button>
+	<span id="search-dialog" style="display: contents;" onOpensearch={show}>
 		@if (open) {
 			<div data-base-ui-portal="" data-slot="dialog-portal">
 				<div role="presentation" data-base-ui-inert="" aria-hidden="true" style="position: fixed; inset: 0px; user-select: none;"></div>

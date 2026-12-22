@@ -2,7 +2,7 @@
 // puts into the page while they are open, or, where they cannot be one, that stay and are shown by `hidden`.
 //  - opening: the popup is placed against its trigger before the first paint, so its opening animation starts there;
 //  - closing: the popup stays on screen as `data-closed` until the closing animation of the kit's classes is over (one
-//    already out of the page, as a copy at the end of the body), and
+//    already out of the page is put back for it, at the end of the body), and
 //    the focus goes back to what had it before;
 //  - open: the trigger says so (`aria-expanded`, `data-popup-open`, `data-pressed`), the page does not scroll under a
 //    menu, a select or a dialog, and what is behind a dialog is hidden from assistive technology.
@@ -248,28 +248,21 @@ export const popups = (_el: HTMLElement) => {
 		const focused = document.activeElement;
 		if (opener instanceof HTMLElement && opener.isConnected && (!focused || focused === document.body || portal.contains(focused))) opener.focus({ preventScroll: true });
 	};
-	/** A popup an `@if` took out of the page leaves as a copy at the end of the body, where the original has its popups. A
-	 * copy: an event sent from the popup as it closed would not reach its listeners if the popup itself were put elsewhere. */
+	/** A popup an `@if` took out of the page is put back at the end of the body, where the original has its popups, until its
+	 * closing animation is over. */
 	const leavers = new Set<HTMLElement>();
 	const playExit = (portal: HTMLElement) => {
-		const copy = portal.cloneNode(true) as HTMLElement;
-		const parts = [...copy.querySelectorAll<HTMLElement>('[data-open]')];
+		const parts = [...portal.querySelectorAll<HTMLElement>('[data-open]')];
 		if (!parts.length) return;
-		const typed = portal.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
-		copy.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea').forEach((field, i) => {
-			if (field.type !== 'file') field.value = typed[i]!.value;
-			field.removeAttribute('name');
-		});
-		copy.style.setProperty('pointer-events', 'none');
+		portal.style.setProperty('pointer-events', 'none');
 		// It was placed from the element that held it; now it is from the body.
-		const placed = portal.querySelectorAll('[role="presentation"]');
-		for (const [i, el] of [...copy.querySelectorAll<HTMLElement>('[role="presentation"]')].entries()) {
-			const spot = spots.get(placed[i]!);
+		for (const el of portal.querySelectorAll<HTMLElement>('[role="presentation"]')) {
+			const spot = spots.get(el);
 			if (spot?.fixed) Object.assign(el.style, { left: `${spot.x}px`, top: `${spot.y}px` });
 			else if (spot) el.style.transform = `translate(${spot.x}px, ${spot.y}px)`;
 		}
 		// A drawer leaves by a transition, which needs a place to start from; the others by an animation of their own.
-		const slides = copy.querySelector(SLIDES) !== null;
+		const slides = portal.querySelector(SLIDES) !== null;
 		const ending = () => {
 			for (const part of parts) {
 				part.removeAttribute('data-open');
@@ -278,16 +271,16 @@ export const popups = (_el: HTMLElement) => {
 			}
 		};
 		if (!slides) ending();
-		leavers.add(copy);
-		document.body.append(copy);
+		leavers.add(portal);
+		document.body.append(portal);
 		if (slides) {
-			void copy.offsetWidth;
+			void portal.offsetWidth;
 			ending();
 		}
 		const running = parts.flatMap((part) => part.getAnimations());
 		void Promise.allSettled(running.map((a) => a.finished)).then(() => {
-			copy.remove();
-			leavers.delete(copy);
+			portal.remove();
+			leavers.delete(portal);
 		});
 	};
 	/** A popup an `@if` put into the page. */
@@ -397,6 +390,6 @@ export const popups = (_el: HTMLElement) => {
 		for (const el of hidden) el.removeAttribute('aria-hidden');
 		hidden = [];
 		for (const done of [...closing.values()]) done();
-		for (const copy of leavers) copy.remove();
+		for (const portal of leavers) portal.remove();
 	};
 };

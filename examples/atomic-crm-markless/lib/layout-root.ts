@@ -8,6 +8,7 @@ import { notify, replayToasts } from './notify.ts';
 import { popups } from './popups.ts';
 import { refresh } from './refresh.ts';
 import { scrollMemory } from './scroll-memory.ts';
+import { tabKeys } from './tab-keys.ts';
 import { tooltips } from './tooltips.ts';
 
 /** The layouts' root: when the window crosses 768 px the page is drawn again for the other admin, as the original's
@@ -69,6 +70,6 @@ const serverNotice = () => {
 
 export const layoutRoot = (el: HTMLElement) => {
 	serverNotice();
-	const stops = [sayFailures(), followViewport(), keepFocus(el), listMemory(el), scrollMemory(el), markdown(el), tooltips(el), menuKeys(el), commandKeys(el), popups(el)];
+	const stops = [sayFailures(), followViewport(), keepFocus(el), listMemory(el), scrollMemory(el), markdown(el), tooltips(el), menuKeys(el), tabKeys(el), commandKeys(el), popups(el)];
 	return () => stops.forEach((stop) => stop());
 };

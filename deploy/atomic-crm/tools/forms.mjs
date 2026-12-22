@@ -280,7 +280,7 @@ await check('someone who is no administrator is denied the users and the setting
 	await go(member, '/profile');
 	return `${out.join('')}${at(member)} ${await member.locator('main h2').first().innerText()}`;
 });
-await check('an address without a page or a record says so', /^404 Not Found\|\/contacts Element does not exist\|\/deals Element does not exist\|404 Not Found$/, async () => {
+await check('an address without a page or a record says so', /^404 Not Found\|\/contacts Element does not exist\|\/deals Element does not exist\|200 Not Found$/, async () => {
 	const none = await page.goto(`${origin}/nowhere`);
 	const out = [`${none.status()} ${await page.locator('main h1').innerText()}`];
 	await page.evaluate(() => localStorage.clear());

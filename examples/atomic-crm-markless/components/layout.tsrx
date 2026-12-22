@@ -7,7 +7,7 @@ import { refresh } from '../lib/refresh.ts';
 import { navigate } from '@markless/router';
 import { Avatar } from './avatar.tsrx';
 import { Brand } from './brand.tsrx';
-import { GlobalSearch } from './global-search.tsrx';
+import { GlobalSearch, SearchDialog } from './global-search.tsrx';
 import { CheckIcon } from './icons/check.tsrx';
 import { FileTextIcon } from './icons/file-text.tsrx';
 import { ImportIcon } from './icons/import.tsrx';
@@ -97,6 +97,7 @@ export function Layout({ path, me, children }: { path: string; me: Identity; chi
 		</nav>
 		<main class="max-w-screen-xl mx-auto p-4" id="main-content">{children}</main>
 		<Toaster />
+		<SearchDialog />
 		@if (themeOpen) {
 			<div id="portal-theme" data-base-ui-portal="" data-modal="false">
 					<div role="presentation" data-base-ui-inert="" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (themeOpen = false)}></div>

@@ -3,12 +3,16 @@
 import { navigate } from '@markless/router';
 
 /** Base UI's Avatar shows its image only once it has loaded: try the source, and tell the element (`avatarload`). */
+const loadedImages = new Set<string>();
 export const loadImage = (el: HTMLElement) => {
 	// The source is read off the element: a prop handed to a behaviour is not there after the page resumes.
 	const src = el.dataset.src;
 	if (!src) return;
+	// One seen before is there at once: the header, drawn again with each page, does not go back to the initials.
+	if (loadedImages.has(src)) return void el.dispatchEvent(new CustomEvent('avatarload'));
 	const img = new Image();
 	img.onload = () => {
+		loadedImages.add(src);
 		if (el.isConnected) el.dispatchEvent(new CustomEvent('avatarload'));
 	};
 	img.src = src;
