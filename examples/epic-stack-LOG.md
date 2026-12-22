@@ -340,6 +340,8 @@ All commands from the repository root unless a `cd` says otherwise.
 | 28 | 00:11-00:22 | **`/forgot-password`, signed out: green** | - | Port 043b9503. |
 | 29 | 00:24-00:30 | **`/signup`, signed out: green** (6 min) | - | Port 043b9503. |
 | 30 | 00:30-00:39 | `/login`, signed out (9 min): red, seven findings | - | Two are proposed difference 2 (the passkey button's error text). Three pictures: reached from `/` the focus stayed on "Log In", where the original's goes to the Username field; the port's rule "leave the focus after a search" was too wide and now only holds for a field that was on the page before the press. Two taps: "Log In" on `/login` itself loads the page again in the original (proposed difference 4); the port now does so on every page with a link to itself (`lib/again.ts`), the repeated search of iteration 21 included. By hand, both apps alike: 8 links to the page shown (theme changed behind the page), the focus after 6 links, a link pressed after signing out elsewhere (this showed a fault: the address to come back to was the data endpoint's; fixed in `api/load`), typed text kept on 3 forms, the search scripts and the eight scenarios. |
+| 31 | 00:39-00:57 | `/verify` (18 min, both roles): red, one cause | - | The caret in the code field blinks for ever; after an empty submit the check saw it at another point of its blink on each side (checker problem 5, second commit). By hand the focus, the slot's ring and the caret behave alike. |
+| 32 | 00:57-01:06 | `/reset-password`: signed out red, signed in says nothing | - | Signed out it goes to `/login`: proposed difference 2, and one fault of the port from iteration 30: the passkey button's form counted as "the same search once more" and loaded the page again; the rule now asks for a search field. Signed in it goes to `/`, which a run of one route leaves to the original, with the port's sign-in it does not know: that half measured the original against itself (284 kB of script against 286) and its two user-menu findings mean nothing; by hand the menu opens on both. It is checked signed out only from here on, as the other sign-in pages; `--all` has `/` in it. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -490,6 +492,8 @@ by their Close button.
    two loads of the original disagreeing, which a slow pulse often does not. Red on most routes with different numbers
    each time. Fix on its own branch: `fix/scroll-motion-endless-animation` (5dcead18), test
    `test/scroll-motion-endless-animation.test.ts` fails before it.
+   Second commit (22d80e92, `journeys` and `replays` bumped): the same animations are held at their start in the pictures
+   before and after a step, and at each moment motion is compared at; `test/step-endless-animation.test.ts` fails before it.
 6. **React Router 7's data requests compared as the app's own**: the check sets aside Next's RSC and Remix v2's
    `?_data=` fetches, but not `GET /<page>.data`, and read a form posted to `/signup.data` as another address than
    `/signup`. Fix on its own branch: `fix/react-router-data-requests`, test `test/react-router-data.test.ts` fails
@@ -536,7 +540,7 @@ by their Close button.
    (eb7b41a9); `test/reaction-overlay-scrollbar.test.ts` fails before it in about one run of three.
 
 Route iterations from number 6 on run a local checkout of the checker (`CHECK_TOOL`): this branch plus problems 4 and
-5, 6 from the route after `/verify` on, 7 from the route after `/users?search=kody` on, 8 from iteration 15 on, and 11 and 12 from iteration 29 on. None of these fixes is merged, so a `check` from this branch still shows them.
+5, 6 from the route after `/verify` on, 7 from the route after `/users?search=kody` on, 8 from iteration 15 on, 11 and 12 from iteration 29 on, and the second part of 5 from iteration 33 on. None of these fixes is merged, so a `check` from this branch still shows them.
 
 ### Route reader: routes built by `autoRoutes()` (fixed 2026-12-21)
 

@@ -129,8 +129,8 @@ export function watchNavigation() {
 		'submit',
 		(event) => {
 			const form = event.target as HTMLFormElement;
-			if (form.method !== 'get' || new URL(form.action).pathname !== location.pathname) return;
-			const words = new FormData(form).get('search') ?? '';
+			const words = new FormData(form).get('search');
+			if (words === null || form.method !== 'get' || new URL(form.action).pathname !== location.pathname) return;
 			if (words === (new URLSearchParams(location.search).get('search') ?? '')) askAgain();
 		},
 		true,
