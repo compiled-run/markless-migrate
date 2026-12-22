@@ -363,6 +363,8 @@ All commands from the repository root unless a `cd` says otherwise.
 | 50 | 08:02-08:35 | `/users/kody/notes/new`, no iPhone taps (32 min, both roles): red | - | Signed out: proposed difference 2 only. Signed in: Reset and "Remove image 2" of iteration 37 are gone. Left: "Required" missing under the two fields after an empty Submit (two findings; Markless limitation 5, fixed on its branch, not released), and a 16 px strip at the form's right edge after a press: the form's own scrollbar fading on a Mac, checker problem 12 for a part that scrolls by itself. Nothing left to fix in the port. |
 | 51 | 08:35-08:52 | **`/users/kody/notes`: green, signed in and signed out**, no iPhone taps (17 min) | - | Script run at load 132 kB signed out (268 at iteration 35; the original 253). |
 | 52 | 08:55-09:16 | `/settings/profile`, no iPhone taps (21 min, both roles): red, proposed differences only | - | Signed out: proposed difference 2. Signed in: the three findings of proposed difference 14; the five taps of iterations 40 and 42 are gone. Nothing left to fix in the port. |
+| 53 | 09:16-09:38 | `/`, no iPhone taps (22 min): **signed in green**, signed out red | - | The script weight (101 kB at load, the original 278) and the tooltip of iteration 34 are gone. Signed out: logo boxes only, at 1280 and 390 px, and here the original's logos measure 97 and 81 px too: both apps were measured while the logos rolled in (checker problem 14). Nothing left to fix in the port. |
+| 54 | 09:38-09:53 | **`/users/kody`: green, signed in and signed out**, no iPhone taps (15 min) | - | The scrollbar and menu-link findings of iteration 27 are gone. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -584,6 +586,11 @@ by their Close button.
    and nothing puts the note back, so the probes, motion, touch, menu and later stages compare two "not found" pages and find
    them alike. Fix on its own branch: `fix/restore-after-deleting-steps` (edc0ff74): `--restore-old` and `--restore-new <command>`
    put a side's data back after each such step; `test/restore-after-delete.test.ts`. Here `deploy/epic-stack/restore.sh`.
+14. **Controls measured while they come in**: the stage that measures the controls at each width reads them a moment after the
+   load, without letting the page's entrance animations end as the main capture does; the logos of `/`, which roll in one after
+   another for about two seconds, were caught at different sizes, and those not yet shown shifted the numbering. Fix on its
+   own branch: `fix/controls-measured-after-entrance` (19782c6d), `test/control-parity-entrance.test.ts` fails before it.
+   `test/e2e/control-parity.test.ts`: 26 of 27, its one WebKit test could not run (WebKit does not start at the Mac's login screen).
 
 Route iterations from number 6 on run a local checkout of the checker (`CHECK_TOOL`): this branch plus problems 4 and
 5, 6 from the route after `/verify` on, 7 from the route after `/users?search=kody` on, 8 from iteration 15 on, 11 and 12 from iteration 29 on, and the second part of 5 from iteration 33 on. None of these fixes is merged, so a `check` from this branch still shows them.
