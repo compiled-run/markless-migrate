@@ -12,7 +12,7 @@ export default function DealsEdit({ url, params }: PageProps<{ id: string }>) @{
 	@try {
 		<>
 			<Layout path={url.pathname} me={page.me}>
-				<DealsBoard search={url.search} />
+				<DealsBoard search={url.search} behind={true} />
 			</Layout>
 			<DealEdit dealId={params.id} />
 		</>

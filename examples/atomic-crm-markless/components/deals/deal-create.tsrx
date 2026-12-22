@@ -11,13 +11,14 @@ import { create, getList, update } from '../../lib/data.ts';
 import { dealFromForm, dealMissing } from '../../lib/deal-form.ts';
 import type { Labeled } from '../../lib/config.ts';
 import { button, dialog } from '../../lib/ui.ts';
+import { listAddress } from '../../lib/list-memory.ts';
 
 const CONTENT = 'lg:max-w-4xl overflow-y-auto max-h-9/10 top-1/20 translate-y-0';
 const TOOLBAR = 'sticky flex pt-4 pb-4 md:pb-0 bottom-0 bg-linear-to-b from-transparent to-card to-10% flex-row justify-end gap-2';
 
 export function DealCreate({ meId, sales, stages, categories }: { meId: number; sales: { value: string; label: string }[]; stages: Labeled[]; categories: Labeled[] }) @{
 	let saving = state(false);
-	const close = () => void navigate('/deals', { scroll: false });
+	const close = () => void navigate(listAddress('/deals'), { scroll: false });
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
@@ -32,7 +33,7 @@ export function DealCreate({ meId, sales, stages, categories }: { meId: number; 
 			const deal = await create('deals', { ...dealFromForm(form), sales_id: meId, index: 0 });
 			const others = await getList('deals', { filter: { 'archived_at@is': null }, sort: { field: 'index', order: 'DESC' }, pagination: { page: 1, perPage: 100 } });
 			await Promise.all(others.data.filter((d) => d.stage === deal.stage && d.id !== deal.id).map((d) => update('deals', d.id, { index: d.index + 1 })));
-			await navigate('/deals', { scroll: false });
+			await navigate(listAddress('/deals'), { scroll: false });
 		} finally {
 			saving = false;
 		}

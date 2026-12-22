@@ -6,13 +6,14 @@ import type { companyPage } from '../../lib/company-show.ts';
 import { remove as removeRow } from '../../lib/data.ts';
 import { notify } from '../../lib/notify.ts';
 import { button, separator } from '../../lib/ui.ts';
+import { listAddress } from '../../lib/list-memory.ts';
 
 const DELETE = 'h-6 cursor-pointer hover:bg-destructive/10! text-destructive! border-destructive! focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40';
 
 export function CompanyAside({ link, view }: { link: string; view: Awaited<ReturnType<typeof companyPage>> }) @{
 	const remove = () => {
 		notify('ra.notification.deleted', { messageArgs: { smart_count: 1 }, undoable: true, commit: () => removeRow('companies', view.id) });
-		void navigate('/companies');
+		void navigate(listAddress('/companies'));
 	};
 
 	<div class="hidden sm:block w-92 min-w-92 space-y-4">

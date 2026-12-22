@@ -23,6 +23,7 @@ import { refresh } from '../../../lib/refresh.ts';
 import { placePopup } from '../../../lib/behaviors.ts';
 import { DATE, NOTE_TEXTAREA, SEP } from '../../../lib/notes-ui.ts';
 import { button, card, cardContent, menu, textarea, input } from '../../../lib/ui.ts';
+import { listAddress } from '../../../lib/list-memory.ts';
 
 
 export default function ContactShow({ url, params }: PageProps<{ id: string }>) @{
@@ -76,7 +77,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 	};
 	const deleteContact = () => {
 		notify('ra.notification.deleted', { messageArgs: { smart_count: 1 }, undoable: true, commit: () => remove('contacts', contactId) });
-		void navigate('/contacts');
+		void navigate(listAddress('/contacts'));
 	};
 
 	@try {

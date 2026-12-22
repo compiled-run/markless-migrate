@@ -17,7 +17,7 @@ export default function DealsCreate({ url }: PageProps) @{
 	@try {
 		<>
 			<Layout path={url.pathname} me={page.me}>
-				<DealsBoard search={url.search} />
+				<DealsBoard search={url.search} behind={true} />
 			</Layout>
 			<DealCreate meId={page.me.id} sales={page.sales} stages={page.stages} categories={page.categories} />
 		</>

@@ -14,6 +14,7 @@ import { notify } from '../../lib/notify.ts';
 import { DATE, NOTE_TEXTAREA, SEP } from '../../lib/notes-ui.ts';
 import { refresh } from '../../lib/refresh.ts';
 import { badge, button, dialog, input, separator, textarea } from '../../lib/ui.ts';
+import { listAddress } from '../../lib/list-memory.ts';
 
 const CONTENT = 'lg:max-w-4xl p-4 overflow-y-auto max-h-9/10 top-1/20 translate-y-0';
 const ACTION = 'flex items-center gap-2 h-9';
@@ -24,7 +25,7 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 	let options = state(false);
 	let noteDate = state(toLocalInput(new Date()));
 	let saving = state(false);
-	const close = () => void navigate('/deals', { scroll: false });
+	const close = () => void navigate(listAddress('/deals'), { scroll: false });
 	const addNote = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
@@ -51,7 +52,7 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 	const archive = async () => {
 		try {
 			await update('deals', id, { archived_at: new Date().toISOString() });
-			await navigate('/deals', { scroll: false });
+			await navigate(listAddress('/deals'), { scroll: false });
 			notify('resources.deals.archived.success', { type: 'info' });
 		} catch {
 			notify('resources.deals.archived.error', { type: 'error' });
@@ -62,7 +63,7 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 			const deal = page.view.deal;
 			const column = await getList('deals', { filter: { stage: deal.stage }, sort: { field: 'index', order: 'ASC' }, pagination: { page: 1, perPage: 1000 } });
 			await Promise.all(column.data.map((d, i) => update('deals', d.id, { index: d.id === id ? 0 : i + 1, archived_at: d.id === id ? null : d.archived_at })));
-			await navigate('/deals', { scroll: false });
+			await navigate(listAddress('/deals'), { scroll: false });
 			notify('resources.deals.unarchived.success', { type: 'info' });
 		} catch {
 			notify('resources.deals.unarchived.error', { type: 'error' });
@@ -70,7 +71,7 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 	};
 	const deleteDeal = () => {
 		notify('ra.notification.deleted', { messageArgs: { smart_count: 1 }, undoable: true, commit: () => remove('deals', id) });
-		void navigate('/deals', { scroll: false });
+		void navigate(listAddress('/deals'), { scroll: false });
 	};
 
 	<div data-base-ui-portal="" data-slot="dialog-portal">

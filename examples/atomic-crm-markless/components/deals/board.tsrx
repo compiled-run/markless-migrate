@@ -17,6 +17,7 @@ import { exportList } from '../../lib/export.ts';
 import { goTo, readParams } from '../../lib/list-params.ts';
 import { activeSales } from '../../lib/sales.ts';
 import { button, cn, command, dialog, input, menu } from '../../lib/ui.ts';
+import { boardAddress } from '../../lib/data.ts';
 
 const CARD = 'group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(6)] has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(4)] *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl py-3 transition-all duration-200 shadow-sm hover:shadow-md';
 const TRIGGER = 'w-full justify-between h-auto py-1.75 font-normal';
@@ -24,9 +25,11 @@ const HIDE = 'hide-filter h-9 w-9 cursor-pointer mt-auto';
 const FILTER_ITEM = 'new-filter-item flex items-center px-2 py-1.5 text-sm cursor-pointer hover:bg-accent rounded-sm';
 const EMPTY_STYLE = 'height: calc(100dvh - 48px);';
 
-export function DealsBoard({ search }: { search: string }) @{
+/** `behind`: under a deal's dialog, whose address says nothing of the board; it stays as it was left. */
+export function DealsBoard({ search, behind }: { search: string; behind?: boolean }) @{
 	const page = computed(async () => {
-		const [board, sales] = await Promise.all([dealsBoard(search), activeSales()]);
+		const address = behind ? await boardAddress() : search;
+		const [board, sales] = await Promise.all([dealsBoard(address), activeSales()]);
 		const manager = sales.find((s) => s.value === String(board.params.filter.sales_id ?? ''));
 		return { board, sales, managerLabel: manager?.label ?? '', hasManager: Boolean(manager), q: String(board.params.filter.q ?? '') };
 	});

@@ -16,6 +16,7 @@ import { SEP } from '../../lib/notes-ui.ts';
 import { refresh } from '../../lib/refresh.ts';
 import { button, menu } from '../../lib/ui.ts';
 import { downloadVCard } from '../../lib/vcard.ts';
+import { listAddress } from '../../lib/list-memory.ts';
 
 const DELETE = 'h-6 cursor-pointer hover:bg-destructive/10! text-destructive! border-destructive! focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40';
 
@@ -36,7 +37,7 @@ export function ContactAside({ link, view, meId }: { link: string; view: Awaited
 	};
 	const deleteContact = () => {
 		notify('ra.notification.deleted', { messageArgs: { smart_count: 1 }, undoable: true, commit: () => remove('contacts', view.contact.id) });
-		void navigate('/contacts');
+		void navigate(listAddress('/contacts'));
 	};
 	const exportVCard = () => downloadVCard(view.contact);
 

@@ -35,3 +35,5 @@ export function mobile(): boolean {
 	if (cookie) return cookie[1] === '1';
 	return /Mobi|Android/i.test(headers.get('user-agent') ?? '');
 }
+
+export const cookies = (): string => useRequest().headers.get('cookie') ?? '';

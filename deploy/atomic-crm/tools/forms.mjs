@@ -285,6 +285,40 @@ await check('phone settings: another address is added, refused, changed and remo
 	await settle(phone);
 	return [added, refused, changed, await emails()].join('|');
 });
+const tabTo = async (name) => {
+	await page.locator('header nav a').filter({ hasText: new RegExp(`^${name}$`) }).first().click();
+	await settle(page);
+};
+await check('a list comes back as it was left, with its ticked rows', /^(\S+ 1 item selected 1\|){3}$/, async () => {
+	await go(page, '/contacts?filter=%7B%22status%22%3A%22hot%22%7D&order=DESC&page=1&perPage=25&sort=last_seen');
+	await page.locator('main [role="checkbox"]').first().click();
+	await page.waitForTimeout(300);
+	const look = async () => `${at(page).includes('"status":"hot"') ? 'hot' : at(page)} ${(await page.getByText(/items? selected/).allInnerTexts()).join()} ${await page.locator('main [role="checkbox"][aria-checked="true"]').count()}|`;
+	await tabTo('Dashboard');
+	await tabTo('Contacts');
+	let got = await look();
+	await go(page, '/contacts');
+	await page.waitForTimeout(500);
+	got += await look();
+	await page.reload();
+	await settle(page);
+	return got + (await look());
+});
+await check('the board stays filtered behind an open deal and after it', /^(\d+) of \d+, behind \1, after \1$/, async () => {
+	await go(page, '/deals?filter=%7B%7D&order=DESC&page=1&perPage=100&sort=index');
+	const cards = () => page.locator('[data-rfd-draggable-id]').count();
+	const all = await cards();
+	await page.locator('#deals-q').fill('an');
+	await settle(page);
+	const some = await cards();
+	await page.locator('[data-rfd-draggable-id]').first().click();
+	await settle(page);
+	const behind = await cards();
+	await page.keyboard.press('Escape');
+	await settle(page);
+	if (some >= all) return `not filtered: ${some} of ${all}`;
+	return `${some} of ${all}, behind ${behind}, after ${await cards()}`;
+});
 await check('phone: one tab at a time', /^1 tabpanel, 1 tabpanel, 1 tabpanel, 3 different$/, async () => {
 	await go(phone, '/contacts/17/show');
 	const seen = new Set();
@@ -303,6 +337,18 @@ await check('phone: the edit drawer takes a picture', /^1 (blob:|data:)/, async 
 	await setPicture(phone, phone.locator('body'));
 	const img = phone.locator('button[aria-label="Change"] img').last();
 	return `${await img.count()} ${await img.getAttribute('src')}`;
+});
+await check('signing out forgets the lists', /^0 kept, \/contacts 1-25 of \d+$/, async () => {
+	await page.locator('header button[aria-haspopup="menu"]').last().click();
+	await page.getByRole('menuitem', { name: /log ?out/i }).click();
+	await page.waitForURL(/login/);
+	const kept = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('RaStoreCRM.')).length);
+	await page.getByLabel('Email').fill('janedoe@atomic.dev');
+	await page.getByLabel('Password').fill('atomic-crm-demo');
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await page.waitForURL((u) => !/login/.test(u.href));
+	await go(page, '/contacts');
+	return `${kept} kept, ${at(page)} ${(await page.locator('main').innerText()).match(/\d+-\d+ of \d+/)[0]}`;
 });
 const guest = await (await browser.newContext()).newPage();
 guest.setDefaultTimeout(5000);

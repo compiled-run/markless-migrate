@@ -6,6 +6,7 @@ import { SalesForm } from '../../components/sales-form.tsrx';
 import { getOne, identity, salesUpdate } from '../../lib/data.ts';
 import { notifySalesError } from '../../lib/my-profile.ts';
 import { notify } from '../../lib/notify.ts';
+import { listAddress } from '../../lib/list-memory.ts';
 
 export default function SalesEdit({ url, params }: PageProps<{ id: string }>) @{
 	const page = computed(async () => {
@@ -17,7 +18,7 @@ export default function SalesEdit({ url, params }: PageProps<{ id: string }>) @{
 		try {
 			await salesUpdate(Number(params.id), (event as CustomEvent<Record<string, unknown>>).detail);
 			notify('resources.sales.edit.success');
-			await navigate('/sales');
+			await navigate(listAddress('/sales'));
 		} catch (error) {
 			notifySalesError(error, 'resources.sales.edit.error');
 		}

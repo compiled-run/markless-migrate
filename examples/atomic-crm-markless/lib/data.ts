@@ -3,6 +3,8 @@
 // `q` searched with ILIKE over the same columns, `asc,desc.nullslast` sorts. The query string it builds is the one the
 // original sends to /rest/v1, sent to the port's /api/rest. On the server (a page's first render) the same query runs
 // in-process with the page request's session; in the browser it is a fetch.
+import { boardSearch, forgetLists } from './list-memory.ts';
+
 export type Row = Record<string, any>;
 export type Filter = Record<string, unknown>;
 export interface Sort {
@@ -199,6 +201,11 @@ export interface Identity {
 }
 
 /** Whether the page is drawn as the original's mobile admin (see server/client.ts `mobile`). */
+/** The deals board as it was left, behind an open deal (lib/list-memory.ts). */
+export async function boardAddress(): Promise<string> {
+	return boardSearch(import.meta.env.SSR ? (await import('../server/client.ts')).cookies() : document.cookie);
+}
+
 export async function isMobile(): Promise<boolean> {
 	if (import.meta.env.SSR) return (await import('../server/client.ts')).mobile();
 	return innerWidth < 768;
@@ -218,6 +225,7 @@ export async function login(email: string, password: string): Promise<Identity> 
 
 export async function logout(): Promise<void> {
 	await fetch('/api/auth/logout', { method: 'POST' });
+	forgetLists();
 }
 
 export async function signUp(data: { email: string; password: string; first_name: string; last_name: string }): Promise<Identity> {

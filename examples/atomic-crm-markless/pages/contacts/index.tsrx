@@ -22,6 +22,7 @@ import { badge, button, card, cn, input, menu } from '../../lib/ui.ts';
 import { refresh } from '../../lib/refresh.ts';
 import { applyTag, createTag, TAG_COLORS } from '../../lib/tags.ts';
 import { hexToRgb } from '../../lib/contacts.ts';
+import { keepSelected, restoreSelection } from '../../lib/list-memory.ts';
 
 const TOGGLE = 'cursor-pointer flex flex-row items-center justify-between gap-2 px-2.5 w-full w-auto md:w-full justify-between h-10 md:h-8';
 const toggleClass = (active: boolean, extra = '') => button(active ? 'secondary' : 'ghost', 'sm', cn(TOGGLE, extra));
@@ -66,7 +67,7 @@ export default function Contacts({ url }: PageProps) @{
 		try {
 			await applyTag(tagId, selected);
 			closeTag();
-			selected = [];
+			select([]);
 			setAll(false);
 			await refresh();
 		} finally {
@@ -101,16 +102,20 @@ export default function Contacts({ url }: PageProps) @{
 		sortOpen = false;
 		void goTo('/contacts', { ...p, sort: field, order: p.sort === field ? (p.order === 'ASC' ? 'DESC' : 'ASC') : 'ASC', page: 1 });
 	};
+	const select = (ids: number[]) => {
+		selected = ids;
+		keepSelected(ids);
+	};
 	const onSelect = (event: Event) => {
 		const { id, checked } = (event as CustomEvent<{ id: number; checked: boolean }>).detail;
-		selected = checked ? [...new Set([...selected, id])] : selected.filter((s) => s !== id);
+		select(checked ? [...new Set([...selected, id])] : selected.filter((s) => s !== id));
 	};
 	const setAll = (on: boolean) => {
 		for (const el of document.querySelectorAll('[data-row-checkbox]')) el.dispatchEvent(new CustomEvent('rowset', { detail: on }));
 	};
 	const deleteSelected = () => {
 		const ids = selected;
-		selected = [];
+		select([]);
 		setAll(false);
 		notify('ra.notification.deleted', { messageArgs: { smart_count: ids.length }, undoable: true, commit: async () => {
 			await removeMany('contacts', ids);
@@ -155,7 +160,7 @@ export default function Contacts({ url }: PageProps) @{
 						<ContactFilters mobile={false} q={page.list.q} lastSeen={page.list.lastSeen} statuses={page.list.statuses} tags={page.list.tags} withTasks={page.list.withTasks} managers={page.list.managers} admin={page.me.administrator} />
 						<div class="w-full flex flex-col gap-4">
 							<div data-slot="card" data-size="default" class={card('py-0')}>
-								<div class="md:divide-y" onRowselect={onSelect}>
+								<div class="md:divide-y" onRowselect={onSelect} onSelectionload={(event: Event) => (selected = (event as CustomEvent<number[]>).detail)} attach={restoreSelection}>
 									@for (const row of page.list.rows; key row.id) {
 										<div class="flex flex-row items-center pl-2 pr-4 py-2 hover:bg-muted transition-colors first:rounded-t-xl last:rounded-b-xl">
 											<RowCheckbox id={row.id} />
@@ -203,7 +208,7 @@ export default function Contacts({ url }: PageProps) @{
 					<div data-slot="card" data-size="default" class={card('flex flex-col gap-2 md:gap-6 md:flex-row items-stretch sm:items-center p-2 px-4 w-[90%] sm:w-fit mx-auto fixed bottom-2 left-0 right-0 z-10 bg-zinc-100 dark:bg-zinc-900')}>
 						<div class="flex items-center gap-2">
 							<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'icon-sm')} onClick={() => {
-								selected = [];
+								select([]);
 								setAll(false);
 							}}>
 								<XIcon />
@@ -211,7 +216,7 @@ export default function Contacts({ url }: PageProps) @{
 							<span class="text-sm text-muted-foreground">{selected.length === 1 ? '1 item selected' : `${selected.length} items selected`}</span>
 						</div>
 						<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', 'h-9')} onClick={() => {
-							selected = [...new Set([...selected, ...page.list.rows.map((r) => r.id)])];
+							select([...new Set([...selected, ...page.list.rows.map((r) => r.id)])]);
 							setAll(true);
 						}}>Select all</button>
 						<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', 'h-9')} onClick={() => (tagOpen = true)}>

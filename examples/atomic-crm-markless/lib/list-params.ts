@@ -2,6 +2,7 @@
 // A change navigates to the new address, so the server renders the list for it (the port's lists are rendered on the
 // server: Markless cannot add rows a browser fetch brings, see the LOG, M11).
 import { navigate } from '@markless/router';
+import { rememberList } from './list-memory.ts';
 
 export interface ListParams {
 	readonly filter: Record<string, unknown>;
@@ -50,7 +51,9 @@ export function paramsSearch(p: ListParams): string {
 }
 
 export function goTo(path: string, p: ListParams): Promise<void> {
-	return navigate(`${path}${paramsSearch(p)}`, { scroll: false });
+	const search = paramsSearch(p);
+	rememberList(path, search);
+	return navigate(`${path}${search}`, { scroll: false });
 }
 
 /** ra-core's ToggleFilterButton: whether `value` is set in `filter`, and the filter with it toggled. */

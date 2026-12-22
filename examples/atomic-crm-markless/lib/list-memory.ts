@@ -1,0 +1,89 @@
+// ra-core's memory of a list (useListParams, useRecordSelection), under its own keys in localStorage: a list comes back
+// as it was left (filter, sort, page) from a link, a typed address or after a save, with its ticked rows. The address
+// always carries what is shown, so a list's bare address is filled in: by the boot script (document.tsrx) as a document
+// loads, by `listAddress` for the app's own links and navigations. Signing out forgets it all.
+import { paramsSearch, type ListParams } from './list-params.ts';
+
+const LISTS = ['/contacts', '/companies', '/deals', '/sales'];
+const PREFIX = 'RaStoreCRM.';
+const paramsKey = (path: string) => `${PREFIX}${path.slice(1)}.listParams`;
+const SELECTED = `${PREFIX}contacts.selectedIds`;
+/** The deals board stays filtered behind an open deal, whose address says nothing of it: the server reads it here. */
+const BOARD_COOKIE = 'atomic_deals';
+
+const read = <T>(key: string): T | undefined => {
+	try {
+		return JSON.parse(localStorage.getItem(key) ?? 'null') ?? undefined;
+	} catch {
+		return undefined;
+	}
+};
+
+/** The parameters in a list's address are what it comes back with. */
+export function rememberList(path: string, address: string): void {
+	const q = new URLSearchParams(address);
+	if (!LISTS.includes(path) || !q.has('filter')) return;
+	const object = (name: string) => {
+		try {
+			return JSON.parse(q.get(name) ?? '{}');
+		} catch {
+			return {};
+		}
+	};
+	const shown = q.has('displayedFilters') ? { displayedFilters: object('displayedFilters') } : {};
+	// A phone's list grows by a larger page (LOG M11); the original's by further pages it does not keep.
+	const perPage = path === '/contacts' && matchMedia('(max-width: 767px)').matches ? 25 : Number(q.get('perPage')) || 25;
+	localStorage.setItem(paramsKey(path), JSON.stringify({ ...shown, filter: object('filter'), order: q.get('order') ?? 'ASC', page: Number(q.get('page')) || 1, perPage, sort: q.get('sort') ?? 'id' }));
+	if (path === '/deals') document.cookie = `${BOARD_COOKIE}=${encodeURIComponent(address)};path=/;max-age=31536000;samesite=lax`;
+}
+
+/** A list's address, with what it was left with. */
+export function listAddress(path: string): string {
+	const p = read<ListParams>(paramsKey(path));
+	return p?.filter ? `${path}${paramsSearch(p)}` : path;
+}
+
+const selectedIds = (): number[] => read<number[]>(SELECTED) ?? [];
+export const keepSelected = (ids: readonly number[]): void => localStorage.setItem(SELECTED, JSON.stringify(ids));
+
+/** On the contacts list: ticks the rows ticked before, and tells the list (`selectionload`) of all of them. */
+export const restoreSelection = (list: HTMLElement) => {
+	const ids = selectedIds();
+	if (!ids.length) return;
+	list.dispatchEvent(new CustomEvent('selectionload', { detail: ids }));
+	for (const row of list.querySelectorAll<HTMLElement>('[data-row-id]')) if (ids.includes(Number(row.dataset.rowId))) row.dispatchEvent(new CustomEvent('rowset', { detail: true }));
+};
+
+/** As ra-core's logout resets its store. */
+export function forgetLists(): void {
+	for (const key of Object.keys(localStorage)) if (key.startsWith(PREFIX)) localStorage.removeItem(key);
+	document.cookie = `${BOARD_COOKIE}=;path=/;max-age=0`;
+}
+
+/** The board's address as it was left, for the pages that open a deal over it (`cookies` on the server). */
+export function boardSearch(cookies: string): string {
+	const found = cookies.split('; ').find((c) => c.startsWith(`${BOARD_COOKIE}=`));
+	try {
+		return found ? decodeURIComponent(found.slice(BOARD_COOKIE.length + 1)) : '';
+	} catch {
+		return '';
+	}
+}
+
+/** On the layouts' root: keeps the address of the list shown, and fills in the bare ones of links as they are used. */
+export const listMemory = (_el: HTMLElement) => {
+	rememberList(location.pathname, location.search);
+	const fill = (event: Event) => {
+		const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>('a[href]');
+		if (!link) return;
+		const path = link.dataset.list ?? (link.search ? '' : link.pathname);
+		if (link.origin !== location.origin || !LISTS.includes(path)) return;
+		link.dataset.list = path;
+		link.setAttribute('href', listAddress(path));
+	};
+	const moments = ['pointerdown', 'focusin', 'click'] as const;
+	for (const moment of moments) addEventListener(moment, fill, true);
+	return () => {
+		for (const moment of moments) removeEventListener(moment, fill, true);
+	};
+};
