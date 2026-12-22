@@ -16,7 +16,7 @@ export default function Login({ url, http }: PageProps) @{
 	const page = computed(async () => load('login', url));
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let errors = state<FieldErrors>({});
-	let status = state<'idle' | 'pending' | 'error'>('idle');
+	let status = state<'idle' | 'sending' | 'pending' | 'error'>('idle');
 	let passkeyMessage = state('Login with a passkey');
 	let passkeyError = state('');
 
@@ -48,7 +48,6 @@ export default function Login({ url, http }: PageProps) @{
 											errors = next.errors;
 											status = next.status;
 										},
-										['password'],
 									)}
 							>
 								<HoneypotInputs
@@ -67,7 +66,7 @@ export default function Login({ url, http }: PageProps) @{
 								<input id="login-form-redirectTo" form="login-form" type="hidden" name="redirectTo" value={page.data?.redirectTo ?? undefined} />
 								<FormErrors id="login-form-form-error" errors={errors.form ?? []} />
 								<div class="flex items-center justify-between gap-6 pt-3">
-									<StatusButton class="w-full" status={status} label="Log in" />
+									<StatusButton class="w-full" status={status} disables label="Log in" />
 								</div>
 							</form>
 							<hr class="my-4" />

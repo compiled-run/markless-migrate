@@ -4,7 +4,7 @@ import sprite from '../../../../../assets/sprite.svg?url';
 import { Layout } from '../../../../../components/layout.tsrx';
 import { NotesLayout } from '../../../../../components/notes-layout.tsrx';
 import { answer } from '../../../../../lib/answer.ts';
-import { send } from '../../../../../lib/forms.ts';
+import { send, spinLater } from '../../../../../lib/forms.ts';
 import { imgSet, noteImgSrc } from '../../../../../lib/img.ts';
 import { load } from '../../../../../lib/load.ts';
 import { buttonClass } from '../../../../../lib/ui.ts';
@@ -17,7 +17,7 @@ const toolbarClass =
 export default function Note({ url, params, http }: PageProps<{ username: string; noteId: string }>) @{
 	const page = computed(async () => load('note', url, params));
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
-	let deleting = state<'idle' | 'pending'>('idle');
+	let deleting = state<'idle' | 'sending' | 'pending'>('idle');
 
 	@try {
 		<Layout root={page.root}>
@@ -73,10 +73,12 @@ export default function Note({ url, params, http }: PageProps<{ username: string
 												method="post"
 												onSubmit={async (event) => {
 													event.preventDefault();
-													deleting = 'pending';
+													deleting = 'sending';
+													const calledOff = spinLater(() => (deleting = 'pending'));
 													try {
 														await send(event.target as HTMLFormElement, event.submitter);
 													} finally {
+														calledOff();
 														deleting = 'idle';
 													}
 												}}
@@ -88,7 +90,7 @@ export default function Note({ url, params, http }: PageProps<{ username: string
 													type="submit"
 													name="intent"
 													value="delete-note"
-													disabled={deleting === 'pending'}
+													disabled={deleting !== 'idle'}
 												>
 													<div>
 														<span class="inline-flex items-center gap-1.5">
@@ -98,6 +100,14 @@ export default function Note({ url, params, http }: PageProps<{ username: string
 															<span class="max-md:hidden">Delete</span>
 														</span>
 													</div>
+													@if (deleting === 'pending') {
+														<div role="status" class="inline-flex size-6 items-center justify-center">
+															<svg class="size-[1em] inline self-center animate-spin">
+																<title>loading</title>
+																<use href={`${sprite}#update`} />
+															</svg>
+														</div>
+													}
 												</button>
 											</form>
 										}

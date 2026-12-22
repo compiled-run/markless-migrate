@@ -12,7 +12,7 @@ export default function ResetPassword({ url, http }: PageProps) @{
 	const page = computed(async () => load('resetPassword', url));
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let errors = state<FieldErrors>({});
-	let status = state<'idle' | 'pending' | 'error'>('idle');
+	let status = state<'idle' | 'sending' | 'pending' | 'error'>('idle');
 
 	@try {
 		<Layout root={page.root}>
@@ -40,7 +40,7 @@ export default function ResetPassword({ url, http }: PageProps) @{
 						<Field form="reset-password" name="password" label="New Password" type="password" errors={errors.password ?? []} required minlength={6} autocomplete="new-password" autofocus />
 						<Field form="reset-password" name="confirmPassword" label="Confirm Password" type="password" errors={errors.confirmPassword ?? []} required minlength={6} autocomplete="new-password" />
 						<FormErrors id="reset-password-form-error" errors={errors.form ?? []} />
-						<StatusButton class="w-full" status={status} label="Reset password" />
+						<StatusButton class="w-full" status={status} disables label="Reset password" />
 					</form>
 				</div>
 			</div>

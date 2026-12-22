@@ -1,7 +1,7 @@
 import { computed, element, state } from '@markless/core';
 import sprite from '../assets/sprite.svg?url';
 import { StatusButton } from './forms.tsrx';
-import { hasErrors, send, validate, type FieldErrors } from '../lib/forms.ts';
+import { focusFirstInvalid, hasErrors, revalidate, send, spinLater, validate, type FieldErrors } from '../lib/forms.ts';
 import { imgSet, noteImgSrc } from '../lib/img.ts';
 import { NoteEditorSchema } from '../lib/schemas.ts';
 import { buttonClass, inputClass, labelClass, textareaClass } from '../lib/ui.ts';
@@ -31,8 +31,7 @@ export function NoteEditor({ note, action }: { readonly note: EditorNote | null;
 	const rows = computed(() => images.map((image, index) => ({ key: image.key, stored: image.stored, position: String(index) })));
 	let nextKey = state(initial.length);
 	let errors = state<FieldErrors>({});
-	let submitted = state(false);
-	let status = state<'idle' | 'pending'>('idle');
+	let status = state<'idle' | 'sending' | 'pending'>('idle');
 	let title = state(note?.title ?? '');
 	let content = state(note?.content ?? '');
 	const form = element<HTMLFormElement>();
@@ -46,20 +45,29 @@ export function NoteEditor({ note, action }: { readonly note: EditorNote | null;
 			action={action}
 			enctype="multipart/form-data"
 			method="post"
-			onFocusOut={() => {
-				if (submitted) errors = validate(form, NoteEditorSchema);
+			onFocusOut={(event) => {
+				const next = revalidate(event, NoteEditorSchema, errors);
+				if (next) errors = next;
 			}}
 			onSubmit={async (event) => {
 				event.preventDefault();
-				submitted = true;
+				form.setAttribute('data-submitted', 'true');
 				const found = validate(form, NoteEditorSchema);
 				errors = found;
-				if (hasErrors(found)) return;
-				status = 'pending';
+				if (hasErrors(found)) {
+					focusFirstInvalid(form, found);
+					return;
+				}
+				status = 'sending';
+				const calledOff = spinLater(() => (status = 'pending'));
 				try {
 					const result = await send(form, event.submitter);
-					if (result) errors = result;
+					if (result) {
+						errors = result;
+						focusFirstInvalid(form, result);
+					}
 				} finally {
+					calledOff();
 					status = 'idle';
 				}
 			}}
@@ -182,12 +190,12 @@ export function NoteEditor({ note, action }: { readonly note: EditorNote | null;
 					title = note?.title ?? '';
 					content = note?.content ?? '';
 					errors = {};
-					submitted = false;
+					form?.removeAttribute('data-submitted');
 				}}
 			>
 				Reset
 			</button>
-			<StatusButton form="note-editor" type="submit" status={status} label="Submit" />
+			<StatusButton form="note-editor" type="submit" status={status} disables label="Submit" />
 		</div>
 	</div>
 }

@@ -14,7 +14,7 @@ export default function ChangePassword({ url, http }: PageProps) @{
 	const page = computed(async () => load('password', url));
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let errors = state<FieldErrors>({});
-	let status = state<'idle' | 'pending' | 'error'>('idle');
+	let status = state<'idle' | 'sending' | 'pending' | 'error'>('idle');
 
 	@try {
 		<Layout root={page.root}>
@@ -37,7 +37,6 @@ export default function ChangePassword({ url, http }: PageProps) @{
 								errors = next.errors;
 								status = next.status;
 							},
-							['currentPassword', 'newPassword', 'confirmNewPassword'],
 						)}
 				>
 					<Field form="password-change-form" name="currentPassword" label="Current Password" type="password" errors={errors.currentPassword ?? []} required minlength={6} autocomplete="current-password" />

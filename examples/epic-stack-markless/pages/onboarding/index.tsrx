@@ -12,7 +12,7 @@ export default function Onboarding({ url, http }: PageProps) @{
 	const page = computed(async () => load('onboarding', url));
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let errors = state<FieldErrors>({});
-	let status = state<'idle' | 'pending' | 'error'>('idle');
+	let status = state<'idle' | 'sending' | 'pending' | 'error'>('idle');
 
 	@try {
 		<Layout root={page.root}>
@@ -53,7 +53,7 @@ export default function Onboarding({ url, http }: PageProps) @{
 						<input id="onboarding-form-redirectTo" form="onboarding-form" type="hidden" name="redirectTo" value={page.data?.redirectTo ?? undefined} />
 						<FormErrors id="onboarding-form-form-error" errors={errors.form ?? []} />
 						<div class="flex items-center justify-between gap-6">
-							<StatusButton class="w-full" status={status} label="Create an account" />
+							<StatusButton class="w-full" status={status} disables label="Create an account" />
 						</div>
 					</form>
 				</div>

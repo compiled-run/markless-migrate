@@ -13,7 +13,7 @@ export default function Signup({ url, http }: PageProps) @{
 	const page = computed(async () => load('signup', url));
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let errors = state<FieldErrors>({});
-	let status = state<'idle' | 'pending' | 'error'>('idle');
+	let status = state<'idle' | 'sending' | 'pending' | 'error'>('idle');
 
 	@try {
 		<Layout root={page.root}>
@@ -45,7 +45,7 @@ export default function Signup({ url, http }: PageProps) @{
 						/>
 						<Field form="signup-form" name="email" label="Email" type="email" errors={errors.email ?? []} required minlength={3} maxlength={100} autofocus autocomplete="email" />
 						<FormErrors id="signup-form-form-error" errors={errors.form ?? []} />
-						<StatusButton class="w-full" status={status} label="Submit" />
+						<StatusButton class="w-full" status={status} disables label="Submit" />
 					</form>
 					<ul class="flex flex-col gap-4 py-4">
 						<hr />

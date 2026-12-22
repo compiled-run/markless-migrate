@@ -6,7 +6,7 @@ import { Img } from '../../../components/img.tsrx';
 import { Layout } from '../../../components/layout.tsrx';
 import { SettingsLayout } from '../../../components/settings-layout.tsrx';
 import { answer } from '../../../lib/answer.ts';
-import { send, submitForm, type FieldErrors } from '../../../lib/forms.ts';
+import { send, spinLater, submitForm, type FieldErrors } from '../../../lib/forms.ts';
 import { userImgSrc } from '../../../lib/img.ts';
 import { load } from '../../../lib/load.ts';
 import { ProfileFormSchema } from '../../../lib/schemas.ts';
@@ -17,11 +17,11 @@ export default function ProfileSettings({ url, http }: PageProps) @{
 	const page = computed(async () => load('settings', url));
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let errors = state<FieldErrors>({});
-	let status = state<'idle' | 'pending' | 'error' | 'success'>('idle');
+	let status = state<'idle' | 'sending' | 'pending' | 'error' | 'success'>('idle');
 	let signOutCheck = state(false);
-	let signOutStatus = state<'idle' | 'pending' | 'success'>('idle');
+	let signOutStatus = state<'idle' | 'sending' | 'pending' | 'success'>('idle');
 	let deleteCheck = state(false);
-	let deleteStatus = state<'idle' | 'pending'>('idle');
+	let deleteStatus = state<'idle' | 'sending' | 'pending'>('idle');
 
 	@try {
 		<Layout root={page.root}>
@@ -57,7 +57,6 @@ export default function ProfileSettings({ url, http }: PageProps) @{
 										errors = next.errors;
 										status = next.status;
 									},
-									[],
 									{ fetcher: true },
 								);
 								if (status === 'idle' && !Object.keys(errors).length) status = 'success';
@@ -150,8 +149,8 @@ export default function ProfileSettings({ url, http }: PageProps) @{
 										method="post"
 										onSubmit={async (event) => {
 											event.preventDefault();
-											signOutStatus = 'pending';
-											await send(event.target as HTMLFormElement, event.submitter, { fetcher: true });
+											const calledOff = spinLater(() => (signOutStatus = 'pending'));
+											await send(event.target as HTMLFormElement, event.submitter, { fetcher: true }).finally(calledOff);
 											signOutStatus = 'success';
 										}}
 									>
@@ -180,7 +179,14 @@ export default function ProfileSettings({ url, http }: PageProps) @{
 													{signOutCheck ? 'Are you sure?' : `Sign out of ${page.data.user._count.sessions - 1} other sessions`}
 												</span>
 											</div>
-											@if (signOutStatus === 'success') {
+											@if (signOutStatus === 'pending') {
+												<div role="status" class="inline-flex size-6 items-center justify-center">
+													<svg class="size-[1em] inline self-center animate-spin">
+														<title>loading</title>
+														<use href={`${sprite}#update`} />
+													</svg>
+												</div>
+											} @else if (signOutStatus === 'success') {
 												<div role="status" class="inline-flex size-6 items-center justify-center">
 													<svg class="size-[1em] inline self-center">
 														<title>success</title>
@@ -205,10 +211,11 @@ export default function ProfileSettings({ url, http }: PageProps) @{
 									method="post"
 									onSubmit={async (event) => {
 										event.preventDefault();
-										deleteStatus = 'pending';
+										const calledOff = spinLater(() => (deleteStatus = 'pending'));
 										try {
 											await send(event.target as HTMLFormElement, event.submitter, { fetcher: true });
 										} finally {
+											calledOff();
 											deleteStatus = 'idle';
 										}
 									}}
@@ -219,7 +226,6 @@ export default function ProfileSettings({ url, http }: PageProps) @{
 										type="submit"
 										name="intent"
 										value="delete-data"
-										disabled={deleteStatus === 'pending'}
 										onBlur={() => (deleteCheck = false)}
 										onKeyUp={(event) => {
 											if (event.key === 'Escape') deleteCheck = false;

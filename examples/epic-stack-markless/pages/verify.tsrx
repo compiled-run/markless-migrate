@@ -15,7 +15,7 @@ export default function Verify({ url, http }: PageProps) @{
 	let errors = state<FieldErrors>({});
 	const typeInvalid = computed(() => Boolean(errors.type?.length));
 	const targetInvalid = computed(() => Boolean(errors.target?.length));
-	let status = state<'idle' | 'pending' | 'error'>('idle');
+	let status = state<'idle' | 'sending' | 'pending' | 'error'>('idle');
 
 	@try {
 		<Layout root={page.root}>
@@ -64,7 +64,7 @@ export default function Verify({ url, http }: PageProps) @{
 							<input required id="verify-form-type" aria-invalid={typeInvalid ? 'true' : undefined} aria-describedby={typeInvalid ? 'verify-form-type-error' : undefined} form="verify-form" type="hidden" pattern="onboarding|reset\x2dpassword|change\x2demail|2fa" name="type" value={page.data?.type ?? undefined} />
 							<input required id="verify-form-target" aria-invalid={targetInvalid ? 'true' : undefined} aria-describedby={targetInvalid ? 'verify-form-target-error' : undefined} form="verify-form" type="hidden" name="target" value={page.data?.target ?? undefined} />
 							<input id="verify-form-redirectTo" form="verify-form" type="hidden" name="redirectTo" value={page.data?.redirectTo ?? undefined} />
-							<StatusButton class="w-full" status={status} label="Submit" />
+							<StatusButton class="w-full" status={status} disables label="Submit" />
 						</form>
 					</div>
 				</div>

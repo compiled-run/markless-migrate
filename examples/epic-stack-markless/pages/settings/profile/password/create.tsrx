@@ -14,7 +14,7 @@ export default function CreatePassword({ url, http }: PageProps) @{
 	const page = computed(async () => load('createPassword', url));
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let errors = state<FieldErrors>({});
-	let status = state<'idle' | 'pending' | 'error'>('idle');
+	let status = state<'idle' | 'sending' | 'pending' | 'error'>('idle');
 
 	@try {
 		<Layout root={page.root}>
@@ -37,7 +37,6 @@ export default function CreatePassword({ url, http }: PageProps) @{
 								errors = next.errors;
 								status = next.status;
 							},
-							['password', 'confirmPassword'],
 						)}
 				>
 					<Field form="password-create-form" name="password" label="New Password" type="password" errors={errors.password ?? []} required minlength={6} autocomplete="new-password" />

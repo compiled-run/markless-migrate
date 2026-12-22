@@ -322,6 +322,22 @@ All commands from the repository root unless a `cd` says otherwise.
 | 10 | 16:34-16:53 | `/users?search=kody` (19 min, both roles): red | - | Signed in, the port was signed out for the whole click-through stage; the original was not. Cause not found; session rows are recorded from iteration 11 on. Else only checker problem 4. |
 | 11 | 16:53-17:13 | `/users/kody` (20 min, both roles): red | - | Nothing to fix in the port. Left: proposed difference 6, checker problems 4 and 7, and a new one (8): the check signed its own session out, on both sides, after the "moved clock" stage. |
 | 12 | 17:13-17:33 | `/about` (21 min, both roles): one red each | - | Both are checker problem 4 in the control parity stage ("changes form, the page"). Nothing to fix in the port. |
+| 13 | 17:33-17:56 | **`/does-not-exist` signed in: green** (the first), signed out one red | - | The red is checker problem 4 in the control parity stage, fixed after this run started (f0d32590). |
+| 14 | 17:56-18:12 | `/users/kody/notes` cut 14 min in, no result | - | Stopped with the rest of the round: the machine's queue is shared, one job at a time for now. |
+
+**By hand, 17:35-18:50, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
+not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
+and settings pages. Found and fixed in the port:
+
+- The port emptied password fields after a refused submit; the original keeps them on every form.
+- An invalid note did not move the focus to the first bad field, and leaving any field checked all of them.
+- Submit buttons were disabled on the settings forms too, which lost the focus on a profile save; the original disables
+  them only on the sign-in pages, the note editor and Delete.
+- The spinner showed at once; the original's shows once a save has taken 400 ms. Delete note, Delete your data and
+  Sign out of other sessions had none.
+
+Left: the note editor's error text does not show on published Markless (limitation 5: an `@if` on `errors.title?.length`);
+on the scratch build with the fix it does. All 8 scenarios pass on SQLite after these changes.
 
 ## Accepted differences
 

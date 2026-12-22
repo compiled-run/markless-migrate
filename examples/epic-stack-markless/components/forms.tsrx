@@ -1,4 +1,4 @@
-import { state } from '@markless/core';
+import { computed, state } from '@markless/core';
 import sprite from '../assets/sprite.svg?url';
 import { buttonClass, cn, inputClass, labelClass, textareaClass, type ButtonSize, type ButtonVariant } from '../lib/ui.ts';
 
@@ -290,8 +290,9 @@ export function StatusButton({
 	value,
 	form,
 	id,
+	disables = false,
 }: {
-	readonly status: 'idle' | 'pending' | 'success' | 'error';
+	readonly status: 'idle' | 'sending' | 'pending' | 'success' | 'error';
 	readonly label: string;
 	readonly class?: string;
 	readonly variant?: ButtonVariant;
@@ -301,7 +302,11 @@ export function StatusButton({
 	readonly value?: string;
 	readonly form?: string;
 	readonly id?: string;
+	/** The button takes no press while its form is sent (the original's settings forms leave it live). */
+	readonly disables?: boolean;
 }) @{
+	const busy = computed(() => disables && (status === 'sending' || status === 'pending'));
+
 	<button
 		data-slot="button"
 		class={buttonClass(variant, size, cn('flex justify-center gap-4', className))}
@@ -310,7 +315,7 @@ export function StatusButton({
 		value={value}
 		form={form}
 		id={id}
-		disabled={status === 'pending'}
+		disabled={busy}
 	>
 		<div>{label}</div>
 		@if (status === 'pending') {

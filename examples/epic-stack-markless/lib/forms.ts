@@ -67,17 +67,22 @@ export async function postInPlace(event: SubmitEvent) {
 	await send(event.target as HTMLFormElement, event.submitter);
 }
 
-export type FormState = { readonly errors: FieldErrors; readonly status: 'idle' | 'pending' | 'error' };
+export type FormState = { readonly errors: FieldErrors; readonly status: 'idle' | 'sending' | 'pending' | 'error' };
+
+/** The original's StatusButton (spin-delay): a save shows its spinner once it has taken 400 ms. Returns how to call it off. */
+export function spinLater(spin: () => void) {
+	const timer = setTimeout(spin, 400);
+	return () => clearTimeout(timer);
+}
 
 /**
- * A Conform form's submit: validate, send, show the server's answer. `clear` names fields the original's reply
- * hides (passwords), which are emptied after a failed submit.
+ * A Conform form's submit: validate, send, show the server's answer. 'sending' is a save under way, 'pending' one long
+ * enough for the spinner.
  */
 export async function submitForm(
 	event: SubmitEvent,
 	schema: z.ZodTypeAny | null,
 	update: (next: FormState) => void,
-	clear: readonly string[] = [],
 	options: SendOptions = {},
 ) {
 	event.preventDefault();
@@ -91,15 +96,12 @@ export async function submitForm(
 			return;
 		}
 	}
-	update({ errors: {}, status: 'pending' });
-	const result = await send(form, event.submitter, options);
+	update({ errors: {}, status: 'sending' });
+	const calledOff = spinLater(() => update({ errors: {}, status: 'pending' }));
+	const result = await send(form, event.submitter, options).finally(calledOff);
 	if (!result) return;
 	update({ errors: result, status: hasErrors(result) ? 'error' : 'idle' });
 	focusFirstInvalid(form, result);
-	for (const name of clear) {
-		const field = form.elements.namedItem(name) as HTMLInputElement | null;
-		if (field) field.value = '';
-	}
 }
 
 /**
@@ -118,7 +120,7 @@ export function revalidate(event: FocusEvent, schema: z.ZodTypeAny, current: Fie
 }
 
 /** Conform moves focus to the first field the errors name, in the form's order. */
-function focusFirstInvalid(form: HTMLFormElement, errors: FieldErrors) {
+export function focusFirstInvalid(form: HTMLFormElement, errors: FieldErrors) {
 	for (const element of Array.from(form.elements) as HTMLElement[]) {
 		const name = (element as HTMLInputElement).name;
 		if (!name || !errors[name]?.length || (element as HTMLInputElement).type === 'hidden') continue;

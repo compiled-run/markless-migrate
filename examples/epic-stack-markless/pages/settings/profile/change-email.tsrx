@@ -13,7 +13,7 @@ export default function ChangeEmail({ url, http }: PageProps) @{
 	const page = computed(async () => load('changeEmail', url));
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let errors = state<FieldErrors>({});
-	let status = state<'idle' | 'pending' | 'error'>('idle');
+	let status = state<'idle' | 'sending' | 'pending' | 'error'>('idle');
 
 	@try {
 		<Layout root={page.root}>

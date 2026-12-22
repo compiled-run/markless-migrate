@@ -12,7 +12,7 @@ export default function OnboardingProvider({ url, params, http }: PageProps<{ pr
 	const page = computed(async () => load('onboardingProvider', url, params));
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let errors = state<FieldErrors>({});
-	let status = state<'idle' | 'pending' | 'error'>('idle');
+	let status = state<'idle' | 'sending' | 'pending' | 'error'>('idle');
 
 	@try {
 		<Layout root={page.root}>
@@ -54,7 +54,7 @@ export default function OnboardingProvider({ url, params, http }: PageProps<{ pr
 						}
 						<FormErrors id="onboarding-provider-form-form-error" errors={errors.form ?? []} />
 						<div class="flex items-center justify-between gap-6">
-							<StatusButton class="w-full" status={status} label="Create an account" />
+							<StatusButton class="w-full" status={status} disables label="Create an account" />
 						</div>
 					</form>
 				</div>

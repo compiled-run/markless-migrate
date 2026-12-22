@@ -12,7 +12,7 @@ export default function ForgotPassword({ url, http }: PageProps) @{
 	const page = computed(async () => load('forgotPassword', url));
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let errors = state<FieldErrors>({});
-	let status = state<'idle' | 'pending' | 'error'>('idle');
+	let status = state<'idle' | 'sending' | 'pending' | 'error'>('idle');
 
 	@try {
 		<Layout root={page.root}>
@@ -36,7 +36,7 @@ export default function ForgotPassword({ url, http }: PageProps) @{
 								submitForm(event, ForgotPasswordSchema, (next) => {
 									errors = next.errors;
 									status = next.status;
-								}, [], { fetcher: true })}
+								}, { fetcher: true })}
 						>
 							<HoneypotInputs
 								nameFieldName={page.root.honeyProps.nameFieldName}
@@ -48,7 +48,7 @@ export default function ForgotPassword({ url, http }: PageProps) @{
 							</div>
 							<FormErrors id="forgot-password-form-form-error" errors={errors.form ?? []} />
 							<div class="mt-6">
-								<StatusButton class="w-full" status={status} label="Recover password" />
+								<StatusButton class="w-full" status={status} disables label="Recover password" />
 							</div>
 						</form>
 						<a href="/login" class="text-body-sm mt-11 text-center font-bold">Back to Login</a>

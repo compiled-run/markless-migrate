@@ -57,7 +57,6 @@ export default function Connections({ url, http }: PageProps) @{
 														value="delete-connection"
 														data-state="closed"
 														data-slot-tooltip="tooltip-trigger"
-														disabled={deleting === c.id}
 														title="Disconnect this account"
 													>
 														<div>
