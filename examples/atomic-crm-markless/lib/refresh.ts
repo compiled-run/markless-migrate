@@ -15,6 +15,18 @@ let again = false;
 /** The page is being drawn again, not visited. */
 export const redrawing = (): boolean => running !== undefined;
 
+/** Lets go of a page on its way, so that it is not put in place. The router does so when asked for the page it has, which after
+ * a redraw is the address with the empty parameter, whatever the address bar says: it is asked for both. */
+export function dropRedraw(): void {
+	const { state } = history;
+	const shown = location.pathname + location.search + location.hash;
+	for (const address of [shown, `${location.pathname}${location.search || '?'}&${location.hash}`]) {
+		history.replaceState(state, '', address);
+		void navigate(address, { replace: true, scroll: false });
+	}
+	history.replaceState(state, '', shown);
+}
+
 export function refresh(): Promise<void> {
 	again = true;
 	running ??= (async () => {

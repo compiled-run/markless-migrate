@@ -23,7 +23,7 @@ export default function ContactEdit({ url, params }: PageProps<{ id: string }>) 
 	});
 	const save = async (event: Event) => {
 		const data = (event as CustomEvent<Record<string, unknown>>).detail;
-		const before = await getOne('contacts', Number(params.id));
+		const before = page.contact;
 		await update('contacts', Number(params.id), data);
 		notify('ra.notification.updated', { messageArgs: { smart_count: 1 }, undoable: true, undo: undoEdit('contacts', before, data) });
 		await navigate(`/contacts/${params.id}/show`);

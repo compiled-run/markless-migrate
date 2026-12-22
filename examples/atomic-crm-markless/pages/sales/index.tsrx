@@ -85,7 +85,7 @@ export default function Sales({ url }: PageProps) @{
 							</thead>
 							<tbody data-slot="table-body" class={table.body}>
 								@for (const s of page.rows; key s.id) {
-									<tr data-slot="table-row" class={`${table.row} cursor-pointer`} onClick={() => navigate(`/sales/${s.id}`)}>
+									<tr data-slot="table-row" class={`${table.row} cursor-pointer`} data-ahead={`/sales/${s.id}`} onClick={() => navigate(`/sales/${s.id}`)}>
 										<td data-slot="table-cell" class={`${table.cell} py-1`}>{s.first_name}</td>
 										<td data-slot="table-cell" class={`${table.cell} py-1`}>{s.last_name}</td>
 										<td data-slot="table-cell" class={`${table.cell} py-1`}>{s.email}</td>

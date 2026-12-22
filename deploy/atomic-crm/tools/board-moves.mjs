@@ -8,7 +8,9 @@ const origin = process.argv[2] ?? 'http://127.0.0.1:47360';
 const browser = await launch();
 let failed = 0;
 const say = (ok, what, more = '') => (ok || failed++, console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${more ? `: ${more}` : ''}`));
-for (const delay of [0, 300]) for (const how of ['waiting', 'fast', 'keyboard']) {
+// The fast ones several times: whether a board drawn before the last move lands on it is a matter of milliseconds.
+const HOW = ['waiting', 'fast', 'fast', 'fast', 'fast', 'keyboard'];
+for (const delay of [0, 40, 300]) for (const how of HOW) {
 	const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
 	const page = await context.newPage();
 	const errors = [];

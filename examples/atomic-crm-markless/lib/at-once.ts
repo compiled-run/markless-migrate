@@ -76,11 +76,12 @@ export const atOnce = (_root: HTMLElement) => {
 	let resting: ReturnType<typeof setTimeout> | undefined;
 	const over = (event: PointerEvent) => {
 		clearTimeout(resting);
-		// The bars' own tabs without a rest: a person going to one presses it soon after reaching it.
-		const tab = (event.target as Element).closest<HTMLAnchorElement>('header nav a[href]');
-		if (tab && event.pointerType === 'mouse') return ahead(listAddress(tab.pathname));
-		const el = (event.target as Element).closest<HTMLElement>('[data-ahead]');
-		if (el && event.pointerType === 'mouse') resting = setTimeout(() => ahead(el.dataset.ahead!), 65);
+		if (event.pointerType !== 'mouse') return;
+		const el = (event.target as Element).closest<HTMLElement>('[data-ahead], header nav a[href]');
+		if (!el) return;
+		// A bar's tab leads to its list as it was left (lib/list-memory.ts); the router asks ahead for the bare address only.
+		const to = el.dataset.ahead ?? listAddress((el as HTMLAnchorElement).pathname);
+		if (to !== el.getAttribute('href')) resting = setTimeout(() => ahead(to), 65);
 	};
 	const reach = (event: Event) => {
 		const el = (event.target as Element).closest?.<HTMLElement>('[data-ahead]');

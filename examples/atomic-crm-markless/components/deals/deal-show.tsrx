@@ -11,7 +11,7 @@ import { PencilIcon } from '../icons/pencil.tsrx';
 import { SaveIcon } from '../icons/save.tsrx';
 import { TrashIcon } from '../icons/trash.tsrx';
 import { XIcon } from '../icons/x.tsrx';
-import { create, getList, update } from '../../lib/data.ts';
+import { create, getList, identity, update } from '../../lib/data.ts';
 import { deleted } from '../../lib/deleted.ts';
 import { dealView } from '../../lib/deals.ts';
 import { field, fromLocalInput, toLocalInput } from '../../lib/forms.ts';
@@ -73,8 +73,11 @@ function DealHeading({ card }: { card: DealCard | null }) @{
 	</div>
 }
 
-export function DealShow({ dealId, meId, card }: { dealId: number; meId: number; card: DealCard | null }) @{
-	const page = computed(async () => ({ view: await dealView(dealId, meId) }));
+export function DealShow({ dealId, card }: { dealId: number; card: DealCard | null }) @{
+	const page = computed(async () => {
+		const me = (await identity())!;
+		return { me, view: await dealView(dealId, me.id) };
+	});
 	/** Opened from the board: what it knows, until the server's page takes this dialog's place. */
 	let known = state(card !== null);
 	let options = state(false);
@@ -94,7 +97,7 @@ export function DealShow({ dealId, meId, card }: { dealId: number; meId: number;
 		saving = true;
 		try {
 			const date = fromLocalInput(field(form, 'date')) ?? new Date().toISOString();
-			await create('deal_notes', { deal_id: dealId, text, date, sales_id: meId, attachments: [] });
+			await create('deal_notes', { deal_id: dealId, text, date, sales_id: page.me.id, attachments: [] });
 			form.reset();
 			notify('resources.notes.added');
 			await refresh();

@@ -38,7 +38,7 @@ export default function CompanyEdit({ url, params }: PageProps<{ id: string }>) 
 		}
 		const logo = await pictureFromForm(form, 'logo');
 		const data = { ...companyFromForm(form), ...(logo === undefined ? {} : { logo }) };
-		const before = await getOne('companies', page.view.id);
+		const before = page.company;
 		await update('companies', page.view.id, data);
 		notify('ra.notification.updated', { messageArgs: { smart_count: 1 }, undoable: true, undo: undoEdit('companies', before, data) });
 		await navigate(`/companies/${page.view.id}/show`);

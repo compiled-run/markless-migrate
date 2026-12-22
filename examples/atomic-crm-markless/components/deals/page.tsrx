@@ -6,17 +6,12 @@ import { DealCreate } from './deal-create.tsrx';
 import { DealEdit } from './deal-edit.tsrx';
 import { DealShow } from './deal-show.tsrx';
 import { Layout } from '../layout.tsrx';
-import { configuration } from '../../lib/configuration.ts';
 import { identity } from '../../lib/data.ts';
 import { dealDialog, dealDialogs, type DealDialog } from '../../lib/deal-dialogs.ts';
 import type { DealCard } from '../../lib/deals.ts';
-import { activeSales } from '../../lib/sales.ts';
 
 export function DealsPage({ path, search }: { path: string; search: string }) @{
-	const page = computed(async () => {
-		const [me, sales, cfg] = await Promise.all([identity(), activeSales(), configuration()]);
-		return { me: me!, sales, stages: cfg.dealStages, categories: cfg.dealCategories };
-	});
+	const page = computed(async () => ({ me: (await identity())! }));
 	const first = dealDialog(path);
 	let kind = state<string>(first.kind);
 	let id = state(first.id);
@@ -34,17 +29,17 @@ export function DealsPage({ path, search }: { path: string; search: string }) @{
 	@try {
 		<>
 			<Layout path={path} me={page.me}>
-				<DealsBoard search={search} behind={path !== '/deals'} />
+				<DealsBoard search={search} path={path} />
 			</Layout>
 			<div id="deal-dialogs" style="display: contents;" attach={dealDialogs} onDealdialog={show}>
 				@if (kind === 'show') {
-					<DealShow dealId={id} meId={page.me.id} card={card} />
+					<DealShow dealId={id} card={card} />
 				}
 				@if (kind === 'edit') {
 					<DealEdit dealId={id} />
 				}
 				@if (kind === 'create') {
-					<DealCreate opening={opening} meId={page.me.id} sales={page.sales} stages={page.stages} categories={page.categories} />
+					<DealCreate opening={opening} />
 				}
 			</div>
 		</>

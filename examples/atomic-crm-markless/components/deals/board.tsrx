@@ -16,8 +16,7 @@ import { XIcon } from '../icons/x.tsrx';
 import { FilterCategories } from './filter-categories.tsrx';
 import { FilterCompany } from './filter-company.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
-import { DRAG_HELP_ID, dragDeals, saveMove } from '../../lib/deal-drag.ts';
-import { refresh } from '../../lib/refresh.ts';
+import { DRAG_HELP_ID, dragDeals } from '../../lib/deal-drag.ts';
 import { dealsBoard, DEAL_DEFAULTS, } from '../../lib/deals.ts';
 import { openDeal } from '../../lib/deal-dialogs.ts';
 import { listAddress } from '../../lib/list-memory.ts';
@@ -39,10 +38,11 @@ const FILTER_ITEM = 'new-filter-item flex items-center px-2 py-1.5 text-sm curso
 const HANDLE_STYLE = '-webkit-touch-callout: none; -webkit-tap-highlight-color: rgba(0,0,0,0); touch-action: manipulation; cursor: grab;';
 const EMPTY_STYLE = 'height: calc(100dvh - 48px);';
 
-/** `behind`: under a deal's dialog; where the dialog's address says nothing of the board, it stays as it was left. */
-export function DealsBoard({ search, behind }: { search: string; behind?: boolean }) @{
+/** Under a deal's dialog, whose address says nothing of the board, it stays as it was left. `path` as it is, not a
+ * comparison with it: with `behind={path !== '/deals'}` the browser asked for all of the board again on every page (LOG M42). */
+export function DealsBoard({ search, path }: { search: string; path: string }) @{
 	const page = computed(async () => {
-		const address = behind && !new URLSearchParams(search).has('filter') ? await boardAddress() : search;
+		const address = path !== '/deals' && !new URLSearchParams(search).has('filter') ? await boardAddress() : search;
 		const [board, sales, me] = await Promise.all([dealsBoard(address), activeSales(), identity()]);
 		const manager = sales.find((s) => s.value === String(board.params.filter.sales_id ?? ''));
 		return { board, sales, managerLabel: manager?.label ?? '', managerValue: manager?.value ?? '', admin: Boolean(me?.administrator), meId: me!.id, mine: board.params.filter.sales_id !== undefined, companyId: board.params.filter.company_id === undefined ? null : Number(board.params.filter.company_id), q: String(board.params.filter.q ?? '') };
@@ -206,10 +206,7 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 					</div>
 				}
 				@if (!page.board.empty) {
-					<div class="w-full" attach={dragDeals} onDealmove={(event: Event) => {
-						const d = (event as CustomEvent<{ deal: number; from: string; to: string; at: number | null }>).detail;
-						saveMove(d.deal, d.from, d.to, d.at);
-					}}>
+					<div class="w-full" attach={dragDeals}>
 						<div class="flex gap-4">
 							@for (const column of page.board.columns; key column.stage) {
 								<div class="flex-1 pb-8">

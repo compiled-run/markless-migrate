@@ -1,15 +1,13 @@
 // Dragging a deal card on the board (acrm/deals/DealListContent.tsx over @hello-pangea/dnd 18), with the mouse (after 5 px),
 // a finger (held for 120 ms) or the keyboard (space lifts and drops, the arrows move, escape puts it back). The card
 // itself follows, the others make room, each column it is over is marked, and every step is said to screen readers in the
-// library's words. A drop elsewhere sends `dealmove` {deal, from, to (stages), at (the deal whose place it takes),
-// }: the card stands in its new place at once, the board writes it (`saveMove`) and draws itself again. Moves can follow each other as fast
-// as a hand makes them: they are written one after another, and the board is drawn again once, when none is left and no
-// card is held.
+// library's words. A card dropped elsewhere stands in its new place at once; the move is written (`saveMove`) and the board
+// drawn again. Moves can follow each other as fast as a hand makes them: they are written one after another, and the board
+// is drawn again once, when none is left and no card is held.
 // `updateDealStage` writes the move as the original does: one update a deal whose index shifts, then the moved deal.
 import { getList, update } from './data.ts';
 import { compactMoney } from './deals.ts';
-import { navigate } from '@markless/router';
-import { redrawing, refresh } from './refresh.ts';
+import { dropRedraw, redrawing, refresh } from './refresh.ts';
 
 const OUT_OF_THE_WAY = '0.2s cubic-bezier(0.2, 0, 0, 1)';
 const HELP = `
@@ -94,15 +92,16 @@ const redraw = () => {
 const hold = () => {
 	holding = true;
 	if (!redrawing()) return;
-	// A page on its way would be put under the hand: asking for the address shown lets it go. It is owed again.
+	// A page on its way would be put under the hand. It is owed again.
 	owed = true;
-	void navigate(location.pathname + location.search, { replace: true, scroll: false });
+	dropRedraw();
 };
 const letGo = () => {
 	holding = false;
 	redraw();
 };
-export function saveMove(deal: number, from: string, to: string, at: number | null): void {
+/** `at`: the deal whose place it takes; none: after the last. */
+function saveMove(deal: number, from: string, to: string, at: number | null): void {
 	unsaved++;
 	owed = true;
 	const write = writing.then(() => updateDealStage(deal, from, to, at));
@@ -258,7 +257,9 @@ export const dragDeals = (board: HTMLElement) => {
 			// the deal at that position on the board before the move (the original's `destinationDeal`), if any
 			const before = [...to.column.el.querySelectorAll<HTMLElement>('[data-rfd-draggable-id]')][to.index];
 			settle(d, to);
-			board.dispatchEvent(new CustomEvent('dealmove', { detail: { deal: Number(d.deal), from: d.from.column.stage, to: to.column.stage, at: before ? Number(before.dataset.rfdDraggableId) : null } }));
+			// Called, not sent as an event: a handler of the page's runs a moment later, and until then nothing would be unsaved,
+			// so the board from before this move would be drawn over it.
+			saveMove(Number(d.deal), d.from.column.stage, to.column.stage, before ? Number(before.dataset.rfdDraggableId) : null);
 			letGo();
 		};
 		if (way < 1) return finish();
