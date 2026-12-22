@@ -356,6 +356,11 @@ Each was missing or wrong until now, on both databases; `tools/forms.mjs` checks
 | No way to refresh on a phone (the original's CSS turns the browser's own off): pulling the page down now does | the phone |
 | The contacts and companies lists had no first-use page; the four lists did not say that nothing was found, and Export stayed on | the lists |
 | The phone's contact said nothing where it had no notes or tasks | the phone's contact |
+| From a phone's Create menu on the dashboard a note could not be saved at all and a task was saved for nobody: neither asked for its contact | the phone's Create note, Create task |
+| Opening a menu or a dialog moved the page by up to 32 px (it stands in the page, and its parent made room for it) | many |
+| The global search listed names first, then the newest; now by `ts_rank` as the original, computed in the app for both databases (`server/rank.ts`: 1,369 ranks, none different from Postgres's) | search |
+| The company picker listed by name, not the newest, without a tick on the one chosen | contact, deal, the board's filter |
+| A form with something wrong in it left the focus on its button; the user form did not say which field was wrong | every form |
 | A popup without room below opened out of sight; now on the other side, and again when its results arrive. A select lies over its button, as Base UI has it, but not its scroll arrows, nor its growing while it is scrolled | every menu, select and picker |
 
 Deviations kept: a contact's page for a missing contact goes to the list like its siblings (the original stays on an empty
@@ -466,7 +471,9 @@ have no rate limit (GoTrue's has).
 | 14 | 2026-12-21 22:25 to 2026-12-22 00:20, `tools/compare.mjs` | specs 15 passed, 3 skipped by the specs; scenarios 9 of 9; features 15 of 15 | the same | A quick comparison of both sides, page by page: the accessibility tree and the place and style of every visible element (it clicks nothing, and is not the check). Before: 7 of 7 phone pages and 13 of 18 desktop pages differed. After: every phone page and every desktop page is equal but for what is left out on purpose (Import CSV, attachments), "+N" avatars 2 px wider on `/companies`, and a label's box inside the company field. What it led to is in "Found by comparing page by page". |
 | 15 | 2026-12-21 23:08, stopped 2026-12-22 00:25 | not run | nothing judged | `/` first, build 4325901e. Stopped to test the build with iteration 14's changes. |
 | 16 | 2026-12-22 00:27, stopped at 01:05 | not run | ten pages, one check each, build 4837931e, `--touch android --no-nav-timing` Nothing judged; stopped for the build with tooltips and first-use pages. |
-| 17 | 2026-12-22 01:06, running | not run | the same ten pages, build 65bd5c64, `--touch android --no-nav-timing` | |
+| 17 | 2026-12-22 01:06, stopped at 01:52 | not run | the same ten pages, build 65bd5c64, `--touch android --no-nav-timing` Nothing judged; stopped for iteration 18's changes. |
+| 18 | 2026-12-22 01:10 to 01:50, `tools/compare.mjs --open` | specs 15 passed, 3 skipped by the specs; scenarios 9 of 9; features 15 of 15 | the same | The same comparison of 41 menus, dialogs and pickers opened on a desktop and 16 on a phone. What is left is out of scope (Import, attachments), or small: "Create new tag" is one element where the original nests a button in a menu item, the first manager in the board's filter is not highlighted, and a phone's name field in the settings has a name for screen readers that the original's has not. |
+| 19 | 2026-12-22 01:53, running | not run | the same ten pages, build c0131df1, `--touch android --no-nav-timing` | |
 
 ## Accepted differences
 
