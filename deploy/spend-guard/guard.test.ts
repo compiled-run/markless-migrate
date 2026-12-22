@@ -190,7 +190,7 @@ describe('prepare and register', () => {
 		assert.equal(code, 0);
 		const written = JSON.parse(readFileSync(config, 'utf8'));
 		assert.equal(written.main, 'spend-guard-entry.mjs');
-		assert.deepEqual(written.limits, { cpu_ms: 100, subrequests: 50 });
+		assert.deepEqual(written.limits, { cpu_ms: 3000, subrequests: 50 });
 		assert.deepEqual(written.ratelimits.map((r: { name: string }) => r.name), ['APP_LIMIT', 'PORT_RATE_LIMIT', 'PORT_RATE_LIMIT_ALL']);
 		assert.match(readFileSync(join(dirname(config), 'spend-guard-entry.mjs'), 'utf8'), /import app from "\.\/index\.mjs"/);
 		assert.ok(existsSync(join(dirname(config), 'spend-guard-gate.mjs')));

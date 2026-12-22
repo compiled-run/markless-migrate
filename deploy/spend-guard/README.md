@@ -55,7 +55,7 @@ If Cloudflare cannot be read (no token, a wrong permission, an error, a schema c
 
 | Limit | Hard stop? |
 | --- | --- |
-| `limits.cpu_ms: 100` ([limits](https://developers.cloudflare.com/workers/wrangler/configuration/#limits)) | Yes, per request: a request over 100 ms of CPU is ended. Workers Paid only; the free plan's own cap is 10 ms |
+| `limits.cpu_ms: 3000` ([limits](https://developers.cloudflare.com/workers/wrangler/configuration/#limits)) | Yes, per request: a request over 3 seconds of CPU is ended. A first visit to a new Worker can need well over 100 ms, so a tighter limit shows errors; at the rate limits below, a flood by someone with the password could cost about $6 an hour. Workers Paid only; the free plan's own cap is 10 ms |
 | `limits.subrequests: 50` | Yes, per request |
 | Rate limits ([binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)): 120 requests a minute per visitor IP, 1,200 a minute in all, answered 429 | No. Counts are per Cloudflare location and approximate, and the Worker still runs (a billed request) to answer 429. It stops the expensive part, the database work |
 | Password gate | Yes for Worker requests: no app code or database query runs without the password |

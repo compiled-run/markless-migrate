@@ -1,6 +1,6 @@
 {
 	"limits": {
-		"cpu_ms": 100,
+		"cpu_ms": 3000,
 		"subrequests": 50
 	},
 	"ratelimits": [
