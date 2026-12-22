@@ -342,6 +342,49 @@ drawn, and the check reports them missing:
   it says "Importing data is not part of this version".
 - **Attachments**: the drop zone in the note forms and "Attach document" on phones.
 
+## Who may write what (2026-12-21)
+
+Every route of the port that writes, against the original's rules: `supabase/schemas/05_policies.sql` (row-level
+security), `06_grants.sql`, `07_storage.sql`, `08_search.sql`, `functions/{users,merge_contacts,update_password}` and
+`functions/_shared/authentication.ts`. The port's rule for records is in one place, `tableFor` in `server/write.ts`.
+Tests: `test/access.test.ts` calls the routes as an administrator, a member, a disabled user and a visitor
+(`npx vp test run`; `TEST_DATABASE_URL` for Postgres).
+
+| Write | Original | Port |
+| --- | --- | --- |
+| `companies`, `contacts`, `deals`, `tags`, `tasks`, `contact_notes`, `deal_notes`, `favicons_excluded_domains`: insert, update, delete | any signed-in user | same |
+| `configuration`: insert, update | administrator | same. **Was wrong:** insert was open to every signed-in user |
+| `configuration`: delete | no one (no policy: nothing is deleted) | refused for everyone, 403. **Was wrong:** any signed-in user could delete it, and with the insert replace it |
+| `sales`: insert, update, delete | no one directly | refused, 403 |
+| views (`contacts_summary`, `companies_summary`, `activity_log`, `init_state`) | not writable (joins and counts) | refused, 400. **Was wrong:** the two summaries wrote through to their tables, with the same rights as the tables |
+| `users`, `sessions`, `auth_tokens`, `files`, `sent_emails`, `sale_emails` | not in the API | 404 |
+| an update or a delete with no filter | not compared (PostgREST settings) | refused, 400 |
+| `users` function, POST (create a user) | administrator, else 401 | same |
+| `users` function, PATCH | one's own, or any as an administrator; `administrator` and `disabled` only as an administrator | same |
+| `merge_contacts`, `update_password` | any signed-in user | same |
+| sign-up | the first user only (`handle_new_user`) | same |
+| sign-in, sign-out, recovery email, set password with an emailed token | open | same |
+| file upload | any signed-in user, any type | any signed-in user, **raster pictures only**, see below |
+| file delete | any signed-in user | no such route |
+| a disabled user | keeps its session until the token expires | refused at once, on every route (listed as a difference) |
+| `/api/e2e/*` | (the Supabase admin key) | 404 unless the server runs with `ATOMIC_E2E=1` |
+
+**Files.** Upload takes PNG, JPEG, GIF and WebP, judged from the bytes; the sender's type and file name are not used; SVG and
+all else is refused (415). Files are served with `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox;
+default-src 'none'`; the type is read off the bytes again, and what is not a picture comes as a download. Before, a
+member could store an SVG with a script and have it served as one.
+
+**Also found and fixed in the server code**
+
+- Links in reset and invitation emails were built on the host the request named. They now need `PUBLIC_ORIGIN`, except on
+  this machine.
+- On SQLite, writes made while another request's transaction was open were part of it, and lost if it failed, after
+  their sender had been told they were saved. Writes and transactions now queue (`server/db.ts`, `test/transactions.test.ts`).
+
+**Before any deployment:** set `PUBLIC_ORIGIN`; never set `ATOMIC_E2E` (it opens an endpoint that empties the database);
+emails are only stored and logged, links included, so a mailer is needed and that log line must go. Sign-in and recovery
+have no rate limit (GoTrue's has).
+
 ## Iterations
 
 | # | Time | Green (Postgres) | Green (SQLite) | What the check caught, and what changed |
@@ -353,6 +396,7 @@ drawn, and the check reports them missing:
 | 5 | 2026-12-21 14:33, stopped after 55 min | not run | `/` only, build 4ba4e0e5: anonymous red (the redirect), admin 447 failures (was 517), member not reached | The dates, zones and phone layout are right now: text differences 68 to 7. No route stopped part way. Left: the chart's month labels, the menus' names and highlighted item, closing animations (fixed after this build), JavaScript weight and first-interaction time, network (server-rendered). |
 | 6 | 2026-12-21 15:36, stopped after the admin result | not run | `/` only, build bce30c73: admin 423 failures | From iteration 5's list, fixed after this build: the chart (one band per month name, as nivo; the amount on pointing at a bar; stage labels and currency from the settings), menus (highlighted item, pressed trigger, names), scroll lock, the page behind a dialog hidden from assistive technology. After it, also: page 16 px too tall (closed dialogs took a gap), blocks hidden instead of not drawn, menus' origin animated on opening. Found by reading its list, not by it: Ctrl+K and Cmd+K, the arrow keys and Enter in every search list, and "Recently viewed" in the search dialog were missing; added. |
 | 7 | 2026-12-21 16:28, stopped after the admin result | not run | `/` only, build f9a400ae: admin 370 failures, 2 of them text (Markless's own "Updated" status) | Fixed from its list: the space bar did nothing on a checkbox or a switch; an invalid form showed no message; the chart drew both of two months with one name (nivo draws the first); the theme menu locked the scroll; the pickers' popups had no animation and another search field. Found while fixing: leaving the page while a delete could be undone lost the delete without a word (the browser now asks, as ra-core does), and messages came back after a page load. Left: items that follow from the parts left out (the user menu without "Import from JSON"), popups drawn in the page's place rather than at the end of the body, network, script weight, first-interaction time. |
+| 8 | 2026-12-21 17:20, running | not run | `/` only, build ca3b6b31: admin 340 failures | not read yet |
 
 ## Accepted differences
 

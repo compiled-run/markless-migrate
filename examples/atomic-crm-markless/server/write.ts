@@ -123,17 +123,24 @@ async function afterInsert(db: Db, table: TableName, row: Row): Promise<void> {
 	}
 }
 
-function tableOf(resource: string): TableName {
+/**
+ * The table a write goes to, when `sale` may make it: the original's row-level security (supabase/schemas/05_policies.sql),
+ * here so that no route can leave it out. Any signed-in user writes the CRM's records. No one writes `sales` this way
+ * (only the users function does). The configuration is inserted and updated by an administrator, and deleted by no one:
+ * the original has no policy for that. `sale` is undefined only for the test-only endpoint (api/e2e).
+ */
+function tableFor(action: 'insert' | 'update' | 'delete', resource: string, sale: Sale | undefined): TableName {
 	const r = resourceOf(resource);
-	if (!r.table) throw new QueryError(`${resource} cannot be written`);
-	// The original's policies let no one write sales (only its edge function does); configuration is updated, never
-	// inserted or deleted (updates are checked for an administrator by the route).
-	if (r.table === 'sales') throw Object.assign(new QueryError(`new row violates row-level security policy for table "sales"`), { status: 403 });
+	// The original's views (contacts_summary, companies_summary, ...) join and count: Postgres cannot write to them.
+	if (!r.table || r.table !== resource) throw new QueryError(`cannot ${action} on "${resource}"`);
+	const denied = () => Object.assign(new QueryError(`new row violates row-level security policy for table "${resource}"`), { status: 403, code: '42501' });
+	if (r.table === 'sales') throw denied();
+	if (r.table === 'configuration' && (action === 'delete' || !sale?.administrator)) throw denied();
 	return r.table;
 }
 
 export async function insertRows(db: Db, resource: string, body: Row | Row[], sale: Sale | undefined): Promise<Row[]> {
-	const table = tableOf(resource);
+	const table = tableFor('insert', resource, sale);
 	const items = Array.isArray(body) ? body : [body];
 	return db.tx(async (tx) => {
 		const out: Row[] = [];
@@ -157,7 +164,7 @@ export async function insertRows(db: Db, resource: string, body: Row | Row[], sa
 }
 
 export async function updateRows(db: Db, resource: string, search: URLSearchParams, body: Row, sale: Sale | undefined): Promise<Row[]> {
-	const table = tableOf(resource);
+	const table = tableFor('update', resource, sale);
 	return db.tx(async (tx) => {
 		const ids = await matchingIds(tx, resource, search);
 		const out: Row[] = [];
@@ -179,8 +186,8 @@ export async function updateRows(db: Db, resource: string, search: URLSearchPara
 	});
 }
 
-export async function deleteRows(db: Db, resource: string, search: URLSearchParams): Promise<Row[]> {
-	const table = tableOf(resource);
+export async function deleteRows(db: Db, resource: string, search: URLSearchParams, sale: Sale | undefined): Promise<Row[]> {
+	const table = tableFor('delete', resource, sale);
 	return db.tx(async (tx) => {
 		const ids = await matchingIds(tx, resource, search);
 		const out: Row[] = [];

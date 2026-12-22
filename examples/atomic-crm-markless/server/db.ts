@@ -71,11 +71,10 @@ class PgDb implements Db {
 	}
 }
 
-class SqliteDb implements Db {
+/** One SQLite connection's statements, run at once. What a transaction works with: a transaction inside it is part of it. */
+class SqliteDirect implements Db {
 	readonly dialect = 'sqlite' as const;
-	private chain: Promise<unknown> = Promise.resolve();
-	private inTx = false;
-	private readonly db: DatabaseSync;
+	protected readonly db: DatabaseSync;
 	constructor(db: DatabaseSync) {
 		this.db = db;
 	}
@@ -95,29 +94,52 @@ class SqliteDb implements Db {
 		this.db.exec(script);
 	}
 	async tx<T>(work: (db: Db) => Promise<T>): Promise<T> {
-		if (this.inTx) return work(this);
-		// One writer at a time: transactions queue behind each other, as SQLite allows only one.
-		const run = this.chain.then(async () => {
-			this.db.exec('BEGIN IMMEDIATE');
-			this.inTx = true;
-			try {
-				const out = await work(this);
-				this.db.exec('COMMIT');
-				return out;
-			} catch (error) {
-				this.db.exec('ROLLBACK');
-				throw error;
-			} finally {
-				this.inTx = false;
-			}
-		});
-		this.chain = run.catch(() => {});
-		return run;
+		return work(this);
 	}
 	async close() {
 		this.db.close();
 	}
 }
+
+/**
+ * The app's SQLite. Every request shares its one connection, so whatever is written while a transaction is open would be
+ * part of it, and be undone with it: writes and transactions queue, each after the one before. Work inside a
+ * transaction must use the `db` it is given; a write on the outer one would wait for the transaction it is in.
+ */
+class SqliteDb extends SqliteDirect {
+	private last: Promise<unknown> = Promise.resolve();
+	private queued<T>(work: () => Promise<T>): Promise<T> {
+		const turn = this.last.then(work);
+		this.last = turn.catch(() => {});
+		return turn;
+	}
+	override async all<T>(sql: string, params: readonly Param[] = []) {
+		return READS.test(sql) ? super.all<T>(sql, params) : this.queued(() => super.all<T>(sql, params));
+	}
+	override async get<T>(sql: string, params: readonly Param[] = []) {
+		return READS.test(sql) ? super.get<T>(sql, params) : this.queued(() => super.get<T>(sql, params));
+	}
+	override async run(sql: string, params: readonly Param[] = []) {
+		return this.queued(() => super.run(sql, params));
+	}
+	override async exec(script: string) {
+		return this.queued(() => super.exec(script));
+	}
+	override async tx<T>(work: (db: Db) => Promise<T>): Promise<T> {
+		return this.queued(async () => {
+			this.db.exec('BEGIN IMMEDIATE');
+			try {
+				const out = await work(new SqliteDirect(this.db));
+				this.db.exec('COMMIT');
+				return out;
+			} catch (error) {
+				this.db.exec('ROLLBACK');
+				throw error;
+			}
+		});
+	}
+}
+const READS = /^\s*(select|with|pragma)\b/i;
 
 export function openDb(url: string): Db {
 	if (/^postgres(ql)?:/.test(url)) return new PgDb(new pg.Pool({ connectionString: url, max: 10 }));

@@ -16,8 +16,16 @@ export function errorResponse(error: unknown): Response {
 	return json({ message: e.message ?? 'Internal Server Error', ...(e.code ? { code: e.code } : {}), ...(e.details ?? {}) }, { status });
 }
 
-/** The request's origin as the browser sees it (links in emails point back to it). */
-export const originOf = (ctx: { url: URL; request: Request }) => process.env.PUBLIC_ORIGIN ?? ctx.url.origin;
+/**
+ * The app's own address, for the links in emails: PUBLIC_ORIGIN (GoTrue's SITE_URL). The request's host is whatever the
+ * sender wrote, and a reset link built on it could carry the token to someone else's site, so it only serves on this
+ * machine; anywhere else the setting is required.
+ */
+export function originOf(ctx: { url: URL }): string {
+	if (process.env.PUBLIC_ORIGIN) return process.env.PUBLIC_ORIGIN;
+	if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(ctx.url.hostname)) return ctx.url.origin;
+	throw Object.assign(new Error('PUBLIC_ORIGIN is not set'), { status: 500 });
+}
 
 export const isSecure = (ctx: { url: URL }) => ctx.url.protocol === 'https:';
 

@@ -177,10 +177,9 @@ export async function updateConfiguration(config: Row): Promise<Row> {
 	return body[0]?.config ?? config;
 }
 
-/** Uploads a file to the port's file store; the answer's `src` is where it is served. */
+/** Uploads a picture to the port's file store, which judges its type from the bytes; the answer's `src` is where it is served. */
 export async function uploadFile(file: File): Promise<{ src: string; path: string; type: string }> {
-	const ext = file.name.includes('.') ? file.name.split('.').pop() : '';
-	const res = await fetch(`/api/files?ext=${encodeURIComponent(ext ?? '')}`, { method: 'POST', body: file, headers: { 'content-type': file.type || 'application/octet-stream' } });
+	const res = await fetch('/api/files', { method: 'POST', body: file });
 	if (!res.ok) throw new HttpError('Failed to upload attachment', res.status);
 	return res.json();
 }
