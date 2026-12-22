@@ -1,6 +1,6 @@
 // The original's route actions (form posts), by path. Filled in page by page.
 import { forgotPasswordAction, onboardingAction, resetPasswordAction, signupAction, verifyAction } from './pages/auth.ts';
-import { authGithubAction, authGithubCallback, connectionsAction, onboardingProviderAction } from './github.ts';
+import { authGithubAction, connectionsAction, onboardingProviderAction } from './github.ts';
 import { loginAction } from './pages/login.ts';
 import { changeEmailAction, createPasswordAction, passwordAction, profileSettingsAction } from './pages/settings.ts';
 import { deleteNoteAction, noteEditorAction } from './pages/notes.ts';
@@ -9,8 +9,6 @@ type Handler = (request: Request, params: Record<string, string>) => Promise<Res
 export const actions: Array<[string, Handler]> = [
 	['/login', loginAction],
 	['/auth/github', authGithubAction],
-	// The GitHub button's own trip here; a visitor sent back by GitHub arrives by GET (resources.ts).
-	['/auth/github/callback', authGithubCallback],
 	['/onboarding/:provider', onboardingProviderAction],
 	['/settings/profile/connections', connectionsAction],
 	['/settings/profile', profileSettingsAction],

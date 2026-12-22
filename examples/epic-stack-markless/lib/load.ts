@@ -15,7 +15,9 @@ export async function load<Name extends LoaderName>(
 		return runLoader(name, useRequest(), url.href, { ...params });
 	}
 	const asked = wasAsked();
-	const query = new URLSearchParams({ url: location.pathname + location.search, params: JSON.stringify(params) });
+	// The page's own address, not the address bar's: a link press writes the next page's there while this one is still shown, and
+	// Back does so for as long as the page before takes to come.
+	const query = new URLSearchParams({ url: url.pathname + url.search, params: JSON.stringify(params) });
 	const response = await fetch(`/api/load/${name}?${query}`);
 	if (!response.ok) throw new Error(await response.text());
 	const loaded = (await response.json()) as Loaded<LoaderData<Name>>;

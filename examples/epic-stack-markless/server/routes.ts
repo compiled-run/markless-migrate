@@ -60,6 +60,9 @@ function asJson(request: Request, response: Response) {
 	if (!request.headers.get('accept')?.includes('application/json') || !location || response.status < 300 || response.status >= 400) {
 		return response;
 	}
+	// A step of the sign-in itself (the mocked GitHub's way back) is followed by the form's own request: it ends signed in, and the
+	// router, which fetches linked pages again once a form's request has ended, does not keep one from before.
+	if (location.startsWith('/auth/')) return response;
 	const headers = new Headers({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
 	for (const cookie of response.headers.getSetCookie()) headers.append('set-cookie', cookie);
 	return new Response(JSON.stringify({ redirect: location }), { status: 200, headers });

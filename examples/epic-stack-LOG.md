@@ -382,6 +382,9 @@ All commands from the repository root unless a `cd` says otherwise.
 | 67 | 15:15-15:26 | `/forgot-password`, signed out, with iPhone taps (10 min): red, difference 6 (intended) only | - | Three findings: Back after a link, and twice "Back to Login" then the header's "epic notes", which is on both pages, so the sign-in page is seen on the way for about 0.15 s. That is difference 6 in a form not met before. It is recorded with the page seen named; another page on the way, two pages, or the original showing it too stay red (tried). |
 | 68 | 15:26-15:32 | `/signup`, signed out, with iPhone taps (7 min): **green** | - | |
 | - | 15:33 | loop stopped during `/verify` | - | Two builds, the port's and the by-hand copy's, shared one `node_modules/.nitro` folder and ran at the same time, so the port's build could hold files of both. The copy has its own `node_modules` now. Taken along: Search pressed again with the same words asked the server twice where the original asks once (the port asked at the submit, and again at the link press the router makes of a search); it asks once now, by hand on both apps. `/users` is to be checked again. |
+| 69 | 15:39-15:52 | `/login`, signed out, with iPhone taps (14 min): red | - | The "Log In" colour is gone, so it came from the sign-in fault of iteration 66. But the check named the callback sent as a POST: the original sends one POST and a GET. Changed: the server answers the button's POST with the redirect itself where it leads to the sign-in's own next step, so the browser follows it within the same request, and the router drops the pages fetched before once that request has ended. One POST and one GET as in the original, signed in three times of three (210 to 480 ms). Left: difference 6 (recorded) and the passkey button (difference 2). |
+| - | 16:05 | - | - | From the speed comparison (`bench/epic-navigation`, port at 3f8bba61): after a switch to a note loaded ahead, the port asked `/api/load/note` for the **new note's address with the old note's id**. The port's fault, not Markless's. Markless writes the next page's address at the press, while the old page is still shown for a moment. The port's own listener for "a link to the page already shown" compared with that new address and asked the old page to load again (gone since 1f3eeadf, 11:06), and `lib/load.ts` took the address from the address bar and the id from the page. The second half was still there: it takes both from the page now, so they cannot differ. Nothing could be saved to the wrong note: `/api/load` only reads, and every form names its own address and note. The answer went to the page that was leaving. Reproduced by putting the old comparison back, with the old page still the only one listening. Tests: `test/load.test.ts`, and `deploy/epic-stack/note-loads.mjs` in a browser (13 orders of presses, Back, Forward and theme, three speeds of pressing, answers held 0 and 600 ms: no load that mixes two notes, the right note shown each time). |
+| 70 | 15:52-16:22 | `/verify`, with iPhone taps (30 min, the machine busy): red, two findings | - | Neither happens by hand: at 767 px both apps give `main` the same 63.5 px margins, and Escape in the code box changes nothing on either. To be checked again. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -506,17 +509,23 @@ same (proposed difference 10).
    `@if`'s content is set up from its compiled description, the instance's props are never tied to the parent's value, and
    `attach` reads a saved copy. Fix: `fix/attach-reads-props` (19373b93a, no PR, not through CI, not released). Not
    fixed there: an `attach` outside any `@if` keeps reading a prop's first value after it changes.
-9. **Two components' element handles of the same name are taken for one another** when one component is passed as another's
-   children: `const form = element()` in the search bar (twice in the header) and in the note editor, and the editor's
-   Reset throws `MARKLESS_ELEMENT_HANDLE_INSTANCE_AMBIGUOUS` ("registered by 3 rendered widgets"). Neutral repro: a `Frame`
-   holding two `Box`es with a handle `field`, a `Panel` with a handle `field` as its child, a button in `Panel` that reads
-   it: nothing happens and the error is thrown; without the `Frame` it works. The port's handle was renamed (`editor`),
-   which avoids it. Fix not written yet.
-10. **A condition in a list row that does not switch, without a message**: in the note editor's image row,
-   `@if (preview) {...} @else if (picture) {...} @else {...}`, with `preview` a state and `picture` a constant of the row, keeps
-   showing its first arm when `preview` is set, though an attribute that reads `preview` changes; written as separate `@if`s the
-   new one shows and the old one stays. Two-armed conditions inside one another (`@if (picture) { @if (preview) ... @else ... }`)
-   work, and the port has them so. No neutral repro and no fix yet.
+9. **Two components' element handles of the same name are taken for one another** when a file holds more than one component:
+   `const form = element()` in the search bar (twice in the header) and in the note editor, and the editor's
+   Reset throws `MARKLESS_ELEMENT_HANDLE_INSTANCE_AMBIGUOUS` ("registered by 3 rendered widgets"). Neutral repro: a file with
+   a `Pair` that holds two `Box`es and a page that holds the `Pair` and a `Panel`, where `Box` and `Panel` each have a handle
+   `field`: the button in `Panel` that reads it does nothing and the error is thrown. Passing the `Panel` as the `Pair`'s children, as
+   first written here, is not needed for it. Cause: a component's handlers are numbered over the whole file and its
+   elements over the component they stand in, and a name shared by several is settled by comparing the two numbers.
+   Fix: `fix/handle-scope-numbering` (one numbering for both), with browser tests; by hand the repro works in all five forms.
+   The port's handle was renamed (`editor`), which avoids it.
+10. **A condition that does not switch, without a message**: in the note editor's image row,
+   `@if (preview) {...} @else if (picture) {...} @else {...}`, with `preview` a state and `picture` a constant of the component's body,
+   keeps showing its first answer when `preview` is set. Not about lists, as first written here: it takes one such constant in any
+   condition of the chain. Neutral repro: a component with `let preview = state('')`, `const picture = id ? 'x' + id : ''` and that
+   chain; with `id` itself, or a two-way `@if (preview)`, it switches. Cause: the chain is decided as one computed, a body constant
+   cannot be part of it, and it was then left with nothing to follow. Fix: `fix/branch-condition-body-const`, a build error that
+   names the constant and what to write instead (Markless refuses such text and attributes already). The port nests its
+   conditions, which works.
 11. **What arrives with a page cannot slide in by a CSS transition**: in the first three frames after a swap the router cancels every
    CSS transition that starts (`withoutTransitions`, so kept parts do not morph), those of parts that are new as well: a toast
    that comes with the page jumped into place. The port plays that slide as an animation. Not a defect as such; a transition on an
