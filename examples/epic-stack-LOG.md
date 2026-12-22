@@ -327,6 +327,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 15 | 18:30-18:46 | `/does-not-exist` (16 min): red again, both roles | - | One more of checker problem 4: React puts a hidden copy of the pressed button into the form for an instant, read as "changes form". It hits every page with the theme button, so the round was stopped and the checker fixed first. Why the signed-in half was green in iteration 13 with the same fault present is not known, so that green does not count. |
 | 16 | 18:48-19:01 | **`/does-not-exist`: green, signed in and signed out** (13 min) | - | With the checker fixes of problems 4-8 (local checkout) and without the measuring stages. check exits 4: all it checked is green, but one route is never an overall green. |
 | 17 | 19:01-19:16 | **`/about`: green, signed in and signed out** (15 min) | - | Same checker and stages as 16. |
+| 18 | 19:16-19:34 | `/users/kody` (18 min, both roles): red | - | The role stays signed in now, and Logout is said to be left alone. Nothing to fix in the port. Left: proposed difference 6 (one step per role), and tapping "Edit profile" on a phone, which lands on the same page but for the number of other sessions (checker problem 9). |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -496,6 +497,12 @@ by their Close button.
    (79f357df): the probes and control parity pressed it; they now leave it to the journeys, which use a session each, and
    say so, and a role signed out during a route's check is a failure. `test/shared-session.test.ts` fails before it. It
    does not explain iteration 10, where only the port was signed out, before those stages.
+9. **The check leaves a sign-in behind on the original only**: a journey that ends the session gets a session of its own;
+   for the port's replay the check also signs in to the original, which answers for pages the port does not serve
+   (`destructiveEnv`, `src/check/journeys.ts`), and never uses or ends it. `/settings/profile` then says "Sign out of 1
+   other sessions" on the original and "This is your only session" on the port. Read from the code and from both apps'
+   session tables (`/about`, iteration 12: two sign-ins on the original, one on the port, one left over); by hand every
+   way of signing out ends the session on both sides. Not fixed yet.
 
 Route iterations from number 6 on run a local checkout of the checker (`CHECK_TOOL`): this branch plus problems 4 and
 5, 6 from the route after `/verify` on, 7 from the route after `/users?search=kody` on, and 8 from iteration 15 on. None of these fixes is merged, so a `check` from this branch still shows them.
