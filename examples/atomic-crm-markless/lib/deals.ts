@@ -220,6 +220,7 @@ export async function dealEditView(id: number) {
 		title: `Deal ${deal.name ?? ''}`,
 		stages: cfg.dealStages,
 		categories: cfg.dealCategories,
+		currency: cfg.currency,
 		hasCompany: Boolean(company),
 		companyId: company ? (company.id as number) : 0,
 		companyName: company ? String(company.name) : '',
@@ -236,7 +237,8 @@ export async function dealEditView(id: number) {
 	};
 }
 
-const sixMonthsAgo = () => new Date(new Date().setMonth(new Date().getMonth() - 6)).toISOString();
+/** To the minute, so that a page asking ahead asks the same (lib/ahead.ts). */
+const sixMonthsAgo = () => new Date(new Date(new Date().setMonth(new Date().getMonth() - 6)).setSeconds(0, 0)).toISOString();
 
 /** The dashboard's chart (dashboard/DealsChart.tsx): the last six months' deals, the stages' labels and the currency. */
 export async function dealsChart(): Promise<DealsChartData> {

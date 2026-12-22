@@ -7,7 +7,12 @@
 import { navigate } from '@markless/router';
 import { listAddress } from './list-memory.ts';
 import { takeAway } from './popups.ts';
-import type { DealCard } from './deals.ts';
+import type { Labeled } from './config.ts';
+import { update, type Row } from './data.ts';
+import { sumColumn } from './deal-drag.ts';
+import { categoryLabels, compactMoney, type DealCard } from './deals.ts';
+import { notify } from './notify.ts';
+import { refresh } from './refresh.ts';
 
 export interface DealDialog {
 	readonly kind: '' | 'show' | 'edit' | 'create';
@@ -25,9 +30,12 @@ const put = (dialog: DealDialog) => document.getElementById('deal-dialogs')?.dis
 
 export function openDeal(card: DealCard): void {
 	put({ kind: 'show', id: card.id, card });
-	void navigate(`/deals/${card.id}/show`, { scroll: false });
+	// Closed a moment ago, the board's page still on its way: the address is this deal's yet, and going there would do nothing.
+	if (location.pathname === `/deals/${card.id}/show`) void refresh();
+	else void navigate(`/deals/${card.id}/show`, { scroll: false });
 }
-const open = () => document.querySelector<HTMLElement>('#deal-dialogs [data-slot="dialog-portal"]');
+const open = () => document.querySelector<HTMLElement>('#deal-dialogs [data-slot="dialog-portal"]:not([data-taken])');
+export const dialogOpen = (): boolean => open() !== null;
 const takeOpenAway = () => {
 	const dialog = open();
 	if (dialog) takeAway(dialog);
@@ -36,6 +44,42 @@ const takeOpenAway = () => {
 export function closeDealDialog(): Promise<void> {
 	takeOpenAway();
 	return navigate(listAddress('/deals'), { scroll: false });
+}
+
+/** The deal's card as it will be, and its column's sum. Another stage or company comes with the server's page. The function
+ * given back puts it as it was. */
+function showOnBoard(id: number, deal: Row, choices: readonly Labeled[], currency: string): () => void {
+	const card = document.querySelector<HTMLElement>(`[data-rfd-draggable-id="${id}"]`);
+	const title = card?.querySelector('[data-card="title"]');
+	const line = card?.querySelector('[data-card="line"]');
+	if (!card || !title || !line) return () => {};
+	const was = { title: title.textContent, line: line.textContent, amount: card.dataset.amount };
+	const put = (name: string | null, below: string | null, amount: string | undefined) => {
+		title.textContent = name;
+		line.textContent = below;
+		card.dataset.amount = amount;
+		const column = card.closest<HTMLElement>('[data-rfd-droppable-id]');
+		if (column) sumColumn(column);
+	};
+	const labels = categoryLabels(deal.categories, choices);
+	put(deal.name, `${compactMoney(deal.amount, currency)}${labels ? `, ${labels}` : ''}`, String(deal.amount));
+	return () => put(was.title, was.line, was.amount);
+}
+
+/** Saves the edit dialog's form: the board shows it with the press, and as it was if the server refuses. The dialog, and what was
+ * typed, stay until the server has it; then the deal opens. */
+export async function saveDeal(id: number, deal: Row, form: HTMLElement, choices: readonly Labeled[], currency: string): Promise<void> {
+	const back = showOnBoard(id, deal, choices, currency);
+	try {
+		await update('deals', id, deal);
+	} catch (error) {
+		back();
+		throw error;
+	}
+	notify('resources.deals.updated');
+	if (form.isConnected && !form.closest('[data-taken]')) await navigate(`/deals/${id}/show`, { scroll: false });
+	// Closed meanwhile. A board still on its way is asked for again by the router, as something was written.
+	else if (location.pathname === '/deals') await refresh();
 }
 
 /** On the dialogs' element: "New Deal" pressed, and Back out of a dialog. */

@@ -10,14 +10,18 @@ import { Layout } from '../components/layout.tsrx';
 import { MobileHeader } from '../components/mobile/header.tsrx';
 import { MobileLayout } from '../components/mobile/layout.tsrx';
 import { Brand } from '../components/brand.tsrx';
+import { dashboardAhead } from '../lib/ahead.ts';
 import { activeSales } from '../lib/sales.ts';
 import { configuration } from '../lib/configuration.ts';
 import { getList, identity, isMobile } from '../lib/data.ts';
 
 export default function Dashboard({ url }: PageProps) @{
 	const page = computed(async () => {
-		const [me, mobile, sales, cfg] = await Promise.all([identity(), isMobile(), activeSales(), configuration()]);
-		const [contacts, notes, deals] = await Promise.all([
+		const [me, mobile] = await Promise.all([identity(), isMobile()]);
+		void dashboardAhead(me!.id, mobile);
+		const [sales, cfg, contacts, notes, deals] = await Promise.all([
+			activeSales(),
+			configuration(),
 			getList('contacts', { pagination: { page: 1, perPage: 1 } }),
 			getList('contact_notes', { pagination: { page: 1, perPage: 1 } }),
 			getList('deals', { pagination: { page: 1, perPage: 1 } }),

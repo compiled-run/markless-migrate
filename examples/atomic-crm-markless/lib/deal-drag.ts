@@ -133,7 +133,7 @@ const announcer = () => {
 };
 
 /** A column's sum, over its cards as they stand. */
-const total = (column: HTMLElement) => {
+export const sumColumn = (column: HTMLElement) => {
 	const sum = [...column.querySelectorAll<HTMLElement>('[data-amount]')].reduce((all, card) => all + Number(card.dataset.amount), 0);
 	const line = column.previousElementSibling?.querySelector('p');
 	if (line) line.textContent = compactMoney(sum, column.dataset.currency);
@@ -282,7 +282,7 @@ export const dragDeals = (board: HTMLElement) => {
 		look?.classList.add('shadow-sm', 'hover:shadow-md');
 		if (to) {
 			to.column.el.insertBefore(d.card, to.column.cards[to.index]?.el ?? null);
-			for (const { el } of [d.from.column, to.column]) total(el);
+			for (const { el } of [d.from.column, to.column]) sumColumn(el);
 		}
 		drag = null;
 		dropping = false;

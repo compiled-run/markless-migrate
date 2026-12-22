@@ -7,12 +7,13 @@ import { EllipsisVerticalIcon } from './icons/ellipsis-vertical.tsrx';
 import { CheckIcon } from './icons/check.tsrx';
 import { TaskEditor } from './task-editor.tsrx';
 import { placePopup } from '../lib/behaviors.ts';
-import { getList, getMany, isMobile, kept, update, type Row } from '../lib/data.ts';
+import { isMobile, kept, update, type Row } from '../lib/data.ts';
 import { deleted } from '../lib/deleted.ts';
 import { keep } from '../lib/page-memory.ts';
 import { dateTime } from '../lib/dates.ts';
 import { refresh } from '../lib/refresh.ts';
 import { groupTasks, postponed } from '../lib/tasks.ts';
+import { loadTasks } from '../lib/tasks-read.ts';
 import { configuration } from '../lib/configuration.ts';
 import { button, checkbox, checkboxIndicator, cn, menu } from '../lib/ui.ts';
 
@@ -32,13 +33,6 @@ function showDone(id: number, done: boolean): void {
 	row.querySelector('.flex-grow')?.classList.toggle('line-through', done);
 }
 const ITEM = 'cursor-pointer h-12 md:h-8 px-4 md:px-2 text-base md:text-sm';
-
-async function loadTasks(saleId: number | null, contactId: number | null): Promise<Row[]> {
-	const tasks = (await getList('tasks', { pagination: { page: 1, perPage: 1000 }, sort: { field: 'due_date', order: 'ASC' }, filter: contactId !== null ? { contact_id: contactId } : { sales_id: saleId } })).data;
-	const contacts = await getMany('contacts', [...new Set(tasks.map((t) => t.contact_id))]);
-	const names = new Map(contacts.map((c) => [c.id, `${c.first_name} ${c.last_name}`]));
-	return tasks.map((t) => ({ ...t, contact_name: names.get(t.contact_id) ?? '' }));
-}
 
 /** How many each group shows, once "Load more" was used. */
 const shownKey = (contactId: number | null) => `tasks.${contactId ?? 'mine'}`;

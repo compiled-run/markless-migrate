@@ -12,6 +12,9 @@ Object.assign(config, {
 	name,
 	compatibility_date: WORKERS_COMPATIBILITY_DATE,
 	d1_databases: [{ binding: 'DB', database_name: database, database_id: id }],
+	// Beside its database, which D1 put in Chicago (Server-Timing says where it answers from): a page asks it several times,
+	// one after another, and the visitor only once.
+	placement: { region: 'azure:northcentralus' },
 	vars: {
 		// No request of the app's leaves for another host: avatars and logos are not looked up.
 		ATOMIC_BLOCK_OUTSIDE: '1',

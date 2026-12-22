@@ -22,11 +22,26 @@ async function sale() {
 	return found;
 }
 
-export async function list(resource: string, query: string) {
+async function read(resource: string, query: string) {
 	await sale();
 	const page = resource === 'activity_log' ? await activityLog(db(), query, true) : withoutGone(resource, await listRows(db(), resource, query, { count: true }), cookies());
 	return { data: page.rows, total: page.total };
 }
+
+/** What a request has asked for, so that a page can ask ahead for what its parts will (lib/ahead.ts). Only where reads travel. */
+const lists = new WeakMap<Request, Map<string, ReturnType<typeof read>>>();
+export async function list(resource: string, query: string) {
+	if (!db().together) return read(resource, query);
+	const request = useRequest() as Request;
+	let mine = lists.get(request);
+	if (!mine) lists.set(request, (mine = new Map()));
+	const key = `${resource}?${query}`;
+	let found = mine.get(key);
+	if (!found) mine.set(key, (found = read(resource, query)));
+	const { data, total } = await found;
+	return { data: data.map((row) => ({ ...row })), total };
+}
+export const travels = (): boolean => db().together === true;
 
 export async function identity() {
 	return (await saleOf(useRequest() as Request)) ?? null;

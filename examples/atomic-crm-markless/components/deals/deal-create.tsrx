@@ -27,7 +27,8 @@ export function DealCreate({ opening }: { opening: boolean }) @{
 	/** Opened from the board: the title, until the server's form takes this dialog's place. */
 	let empty = state(opening);
 	let saving = state(false);
-	const close = () => closeDealDialog();
+	// Nothing pressed after it is heard until a promise a handler returns has settled: this one is let go of.
+	const close = () => void closeDealDialog();
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;

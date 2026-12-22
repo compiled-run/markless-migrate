@@ -84,7 +84,8 @@ export function DealShow({ dealId, card }: { dealId: number; card: DealCard | nu
 	let noteDate = state(toLocalInput(new Date()));
 	let noteMissing = state(false);
 	let saving = state(false);
-	const close = () => closeDealDialog();
+	// Nothing pressed after it is heard until a promise a handler returns has settled: this one is let go of.
+	const close = () => void closeDealDialog();
 	const addNote = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;

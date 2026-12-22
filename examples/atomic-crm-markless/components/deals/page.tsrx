@@ -7,7 +7,7 @@ import { DealEdit } from './deal-edit.tsrx';
 import { DealShow } from './deal-show.tsrx';
 import { Layout } from '../layout.tsrx';
 import { identity } from '../../lib/data.ts';
-import { dealDialog, dealDialogs, type DealDialog } from '../../lib/deal-dialogs.ts';
+import { dealDialog, dealDialogs, dialogOpen, type DealDialog } from '../../lib/deal-dialogs.ts';
 import type { DealCard } from '../../lib/deals.ts';
 
 export function DealsPage({ path, search }: { path: string; search: string }) @{
@@ -18,8 +18,13 @@ export function DealsPage({ path, search }: { path: string; search: string }) @{
 	let card = state<DealCard | null>(null);
 	/** Opened in the browser: the server's page is on its way. */
 	let opening = state(false);
-	const show = (event: Event) => {
+	const show = async (event: Event) => {
 		const next = (event as CustomEvent<DealDialog>).detail;
+		// The one that was open has been taken away by hand (closeDealDialog): it is made anew.
+		if (kind && !dialogOpen()) {
+			kind = '';
+			await new Promise((drawn) => requestAnimationFrame(drawn));
+		}
 		id = next.id;
 		card = next.card ?? null;
 		opening = true;
