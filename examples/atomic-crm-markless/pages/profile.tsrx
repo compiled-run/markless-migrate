@@ -24,6 +24,7 @@ const LANGUAGES = [
 	{ value: 'fr', label: 'Français' },
 ];
 const SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => ({ i, name: `secondary_emails.${i}` }));
+const ARRAY_LABEL = 'flex items-center gap-2 font-medium select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-data-disabled:cursor-not-allowed peer-data-disabled:opacity-50 text-muted-foreground text-sm';
 const COPY = 'normal-case justify-between w-full';
 
 function emailAt(sale: { secondary_emails?: string[] }, i: number): string {
@@ -38,10 +39,13 @@ export default function Profile({ url }: PageProps) @{
 		return { me, sale, secondary: emails.length ? emails.join(', ') : 'None', count: emails.length };
 	});
 	let editing = state(false);
+	/** Save waits for a change (react-hook-form's isDirty). */
+	let dirty = state(false);
 	let rows = state(0);
 	const edit = () => {
 		rows = page.count;
 		editing = !editing;
+		dirty = false;
 	};
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
@@ -68,7 +72,7 @@ export default function Profile({ url }: PageProps) @{
 	@try {
 		<Layout path={url.pathname} me={page.me}>
 			<div class="max-w-lg mx-auto mt-8">
-				<form onSubmit={save} onPicturechange={saveMyPicture}>
+				<form onSubmit={save} onInput={() => (dirty = true)} onPicturechange={saveMyPicture}>
 					<div class="space-y-4">
 						<div data-slot="card" data-size="default" class={card()}>
 							<div data-slot="card-content" class={cardContent()}>
@@ -130,9 +134,9 @@ export default function Profile({ url }: PageProps) @{
 										</div>
 									}
 									@if (editing) {
-										<div data-slot="form-item" class="ra-input ra-input-secondary_emails w-full flex flex-col gap-2" role="group">
-											<label data-slot="label" class={formLabel()}><span>Secondary emails</span></label>
-											<ul class="p-0 m-0 flex flex-col gap-2">
+										<div data-slot="form-item" class="ra-input ra-input-secondary_emails w-full flex flex-col gap-2" role="group" aria-labelledby="profile-emails-label">
+											<label data-slot="label" id="profile-emails-label" class={ARRAY_LABEL}><span>Secondary emails</span></label>
+											<ul hidden={!rows} class="p-0 m-0 flex flex-col gap-2">
 												@for (const slot of SLOTS; key slot.i) {
 													<li class="flex flex-row items-start justify-between gap-2" hidden={slot.i >= rows}>
 														<input data-slot="form-control" placeholder="Email" aria-invalid="false" class={input()} name={slot.name} value={emailAt(page.sale, slot.i)} />
@@ -140,7 +144,10 @@ export default function Profile({ url }: PageProps) @{
 												}
 											</ul>
 											<div class="flex flex-row items-center gap-2">
-												<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" class={button('ghost', 'icon')} onClick={() => (rows = Math.min(SLOTS.length, rows + 1))}>
+												<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" class={button('ghost', 'icon')} onClick={() => {
+													rows = Math.min(SLOTS.length, rows + 1);
+													dirty = true;
+												}}>
 													<CirclePlusIcon cls="h-5 w-5" />
 												</button>
 											</div>
@@ -165,7 +172,7 @@ export default function Profile({ url }: PageProps) @{
 										{editing ? 'Cancel' : 'Edit'}
 									</button>
 									@if (editing) {
-										<button type="submit" tabindex="0" data-slot="button" class={button('outline')}>
+										<button type="submit" tabindex="0" data-slot="button" class={button('outline')} disabled={!dirty}>
 											<SaveIcon />
 											Save
 										</button>

@@ -100,10 +100,10 @@ export function ContactInputs({ contact, sales, companyName, meId, formId }: { c
 						<label data-slot="form-label" class={formLabel()} data-error="false" for={`${formId}-title`}><span>Title</span></label>
 						<input id={`${formId}-title`} data-slot="form-control" aria-invalid="false" class={input()} value={contact.title ?? ''} name="title" />
 					</div>
-					<CompanyInput id={`${formId}-company`} name="company_id" text="Company" initialId={contact.company_id ?? null} initialName={companyName} />
+					<CompanyInput id={`${formId}-company`} name="company_id" text="Company" initialId={contact.company_id ?? null} initialName={companyName} perPage={10} />
 				</div>
 			</div>
-			<div data-orientation="vertical" role="none" data-slot="separator" class={SEP_V}></div>
+			<div hidden={caption === 'none'} data-orientation="vertical" role="none" data-slot="separator" class={SEP_V}></div>
 			<div class="flex flex-col gap-10 flex-1">
 				<div class="flex flex-col gap-4">
 					<h6 class="text-lg font-semibold">Personal info</h6>

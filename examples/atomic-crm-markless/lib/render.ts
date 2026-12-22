@@ -7,6 +7,13 @@ export const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (
 /** A behaviour drawing `html(a, b)` into its element, again whenever `a` or `b` changes. */
 export const drawHtml = <A, B>(html: (a: A, b: B) => string) => (a: A, b: B) => (el: HTMLElement) => {
 	let last: [A, B] = [a, b];
+	// `load` does not bubble: caught on its way down.
+	el.addEventListener('load', (event) => {
+		const image = event.target as HTMLElement;
+		if (!image.matches('[data-slot="avatar-image"][hidden]')) return;
+		image.previousElementSibling?.remove();
+		image.hidden = false;
+	}, true);
 	const draw = () => {
 		el.innerHTML = last[0] === undefined ? '' : html(last[0], last[1]);
 	};

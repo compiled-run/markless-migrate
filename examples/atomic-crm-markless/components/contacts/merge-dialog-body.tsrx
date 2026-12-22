@@ -97,7 +97,7 @@ export function MergeDialogBody({ loser }: { loser: MergeLoser }) @{
 				<p id="merge-description" data-slot="dialog-description" class={dialog.description}>Merge this contact with another one.</p>
 			</div>
 			<div class="space-y-4">
-				<div class="p-4 bg-primary/5 rounded-lg border border-primary/20">
+				<div class="p-4 bg-primary/5 rounded-lg border border-primary/20" style={winner ? undefined : 'margin-bottom: 0px;'}>
 					<p class="font-medium text-sm">Current Contact (will be deleted)</p>
 					<div class="font-medium text-sm mt-4" attach={drawChosen(loser.option, 0)}></div>
 					<div class="flex justify-center my-4">
@@ -112,7 +112,7 @@ export function MergeDialogBody({ loser }: { loser: MergeLoser }) @{
 									if (picker.open) picker = { ...picker, open: false };
 									else {
 										void search('');
-										placePopup('merge-target', 'merge-target-pos', 'bottom', 'start');
+										placePopup('merge-target', 'merge-target-pos', 'bottom', 'center');
 										focusSoon('#merge-target-search');
 									}
 								}}>
@@ -124,7 +124,7 @@ export function MergeDialogBody({ loser }: { loser: MergeLoser }) @{
 								<div data-base-ui-portal="">
 									<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (picker = { ...picker, open: false })}></div>
 									<div role="presentation" class="isolate z-50 outline-none" id="merge-target-pos">
-										<div role="dialog" data-open="" data-side="bottom" data-slot="popover-content" class="z-50 flex w-(--anchor-width) origin-(--transform-origin) flex-col gap-4 rounded-md bg-popover p-0 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (picker = { ...picker, open: false })}>
+										<div role="dialog" data-open="" data-side="bottom" data-slot="popover-content" class={command.popup} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (picker = { ...picker, open: false })}>
 											<div data-slot="command" class={command.root}>
 												<label cmdk-label="" for="merge-target-search" id="merge-target-search-label" style="position: absolute; width: 1px; height: 1px; padding: 0px; margin: -1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; border-width: 0px;"></label>
 												<div data-slot="command-input-wrapper" class="p-1 pb-0">
@@ -135,7 +135,7 @@ export function MergeDialogBody({ loser }: { loser: MergeLoser }) @{
 														</div>
 													</div>
 												</div>
-												<div data-slot="command-list" role="listbox" tabindex="-1" aria-label="Suggestions" cmdk-list="" class={command.list} attach={drawMergeOptions(picker, 0)} onClick={pick}></div>
+												<div data-slot="command-list" role="listbox" tabindex="-1" aria-label="Suggestions" cmdk-list="" class={command.list} attach={drawMergeOptions(picker, winner)} onClick={pick}></div>
 											</div>
 										</div>
 									</div>

@@ -40,10 +40,7 @@ export function DealInputs({ deal, companyName, contacts, stages, categories }: 
 		<div class="flex gap-6 flex-row">
 			<div class="flex flex-col gap-4 flex-1">
 				<h6 class="text-lg font-semibold">Linked to</h6>
-				<CompanyInput id="deal-company" name="company_id" text="Company" initialId={deal.company_id ?? null} initialName={companyName} required={true} />
-				@if (errors.includes('company_id')) {
-					<p class="text-sm text-destructive">Required</p>
-				}
+				<CompanyInput id="deal-company" name="company_id" text="Company" initialId={deal.company_id ?? null} initialName={companyName} required={true} invalid={errors.includes('company_id')} />
 				<ContactsInput id="deal-contacts" name="contact_ids" text="Contacts" initial={contacts} />
 			</div>
 			<div data-orientation="vertical" role="none" data-slot="separator" class={separator()}></div>

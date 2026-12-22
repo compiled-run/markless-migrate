@@ -16,12 +16,14 @@ export function SalesForm({ title, sale, self }: { title: string; sale: Row; sel
 	let admin = state(Boolean(sale.administrator));
 	let disabled = state(Boolean(sale.disabled));
 	let errors = state<string[]>([]);
+	let wrongEmail = state(false);
 	const submit = (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const values = { first_name: field(form, 'first_name').trim(), last_name: field(form, 'last_name').trim(), email: field(form, 'email').trim() };
 		const missing = Object.entries(values).filter(([, v]) => !v).map(([k]) => k);
 		if (values.email && !EMAIL.test(values.email)) missing.push('email');
+		wrongEmail = Boolean(values.email);
 		errors = missing;
 		if (!missing.length) form.dispatchEvent(new CustomEvent('salessave', { bubbles: true, detail: { ...values, administrator: admin, disabled } }));
 		else notifyInvalid();
@@ -43,14 +45,23 @@ export function SalesForm({ title, sale, self }: { title: string; sale: Row; sel
 						<div data-slot="form-item" class="grid gap-2" role="group">
 							<label data-slot="form-label" class={formLabel()} data-error={errors.includes('first_name') ? 'true' : 'false'} for="sale-first_name"><span>First name<span aria-hidden="true">{'\u2009*'}</span></span></label>
 							<input id="sale-first_name" data-slot="form-control" aria-invalid={errors.includes('first_name') ? 'true' : 'false'} class={input()} value={sale.first_name ?? ''} name="first_name" />
+							@if (errors.includes('first_name')) {
+								<p class="text-sm text-destructive">Required</p>
+							}
 						</div>
 						<div data-slot="form-item" class="grid gap-2" role="group">
 							<label data-slot="form-label" class={formLabel()} data-error={errors.includes('last_name') ? 'true' : 'false'} for="sale-last_name"><span>Last name<span aria-hidden="true">{'\u2009*'}</span></span></label>
 							<input id="sale-last_name" data-slot="form-control" aria-invalid={errors.includes('last_name') ? 'true' : 'false'} class={input()} value={sale.last_name ?? ''} name="last_name" />
+							@if (errors.includes('last_name')) {
+								<p class="text-sm text-destructive">Required</p>
+							}
 						</div>
 						<div data-slot="form-item" class="grid gap-2" role="group">
 							<label data-slot="form-label" class={formLabel()} data-error={errors.includes('email') ? 'true' : 'false'} for="sale-email"><span>Email<span aria-hidden="true">{'\u2009*'}</span></span></label>
 							<input id="sale-email" data-slot="form-control" aria-invalid={errors.includes('email') ? 'true' : 'false'} class={input()} value={sale.email ?? ''} name="email" />
+							@if (errors.includes('email')) {
+								<p class="text-sm text-destructive">{wrongEmail ? 'Must be a valid email' : 'Required'}</p>
+							}
 						</div>
 						<div data-slot="form-item" class="grid gap-2" role="group">
 							<div class="flex items-center space-x-2">

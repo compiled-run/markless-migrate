@@ -64,7 +64,7 @@ function TaskEditorDialog({ task, taskTypes }: { task: Row; taskTypes: Labeled[]
 					<div class="flex flex-col gap-4">
 						<div data-slot="form-item" class="grid gap-2 m-0" role="group">
 							<label data-slot="form-label" class={formLabel()} data-error={textError ? 'true' : 'false'} for="edit-task-text"><span>Description<span aria-hidden="true">{'\u2009*'}</span></span></label>
-							<textarea id="edit-task-text" data-slot="form-control" class={textarea()} data-autofocus="true" name="text" aria-invalid={textError ? 'true' : 'false'}>{task.text}</textarea>
+							<textarea id="edit-task-text" data-slot="form-control" class={textarea()} name="text" aria-invalid={textError ? 'true' : 'false'}>{task.text}</textarea>
 							@if (textError) {
 								<p class="text-sm text-destructive">Required</p>
 							}
@@ -106,7 +106,7 @@ export function TaskEditor({ taskTypes, phone }: { taskTypes: Labeled[]; phone: 
 		const found = (event as CustomEvent<Row | undefined>).detail ?? null;
 		if (phone) drawer = found;
 		else task = found;
-		focusSoon('#edit-task-form textarea');
+		focusSoon('[data-slot="dialog-content"]');
 	};
 
 	<div data-task-editor="" style="display: contents;" onTaskedit={show} onEditorclose={() => {

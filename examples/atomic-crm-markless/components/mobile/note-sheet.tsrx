@@ -4,6 +4,7 @@
 // closes the drawer and opens the note (/contacts/:id/notes/:noteId).
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
+import { ContactPicker } from '../contact-picker.tsrx';
 import { SaveIcon, XIcon } from '../icons.tsrx';
 import { notifyInvalid } from '../../lib/notify.ts';
 import { create, getOne, update } from '../../lib/data.ts';
@@ -14,28 +15,29 @@ const GUARD = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; bor
 
 /** The drawer itself, mounted while the sheet is open (the original mounts it only then). */
 function NoteSheetDrawer({ meId, contactId, title }: { meId: number; contactId: number; title: string }) @{
+	/** No contact given: the form asks for one. Hidden otherwise, not in an `@if`: that fails at run time here (LOG M29). */
+	let asks = state(!contactId);
 	let error = state(false);
 	let saving = state(false);
 	const close = () => document.querySelector('[data-note-sheet]')?.dispatchEvent(new CustomEvent('sheetclose'));
-	const focus = (el: HTMLElement) => {
-		requestAnimationFrame(() => el.querySelector('textarea')?.focus());
-	};
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const text = field(form, 'text').trim();
 		error = !text;
-		if (!text || !contactId) {
+		const contact_id = contactId || Number(field(form, 'contact_id'));
+		if (!contact_id) document.querySelector('[data-contact-picker="note-sheet-contact"]')?.dispatchEvent(new CustomEvent('pickererror'));
+		if (!text || !contact_id) {
 			notifyInvalid();
 			return;
 		}
 		saving = true;
 		try {
-			const contact = await getOne('contacts', contactId);
-			const note = await create('contact_notes', { text: field(form, 'text'), contact_id: contactId, sales_id: meId, date: new Date().toISOString(), status: contact.status ?? null });
-			await update('contacts', contactId, { last_seen: new Date().toISOString(), status: note.status });
+			const contact = await getOne('contacts', contact_id);
+			const note = await create('contact_notes', { text: field(form, 'text'), contact_id, sales_id: meId, date: new Date().toISOString(), status: contact.status ?? null });
+			await update('contacts', contact_id, { last_seen: new Date().toISOString(), status: note.status });
 			close();
-			await navigate(`/contacts/${contactId}/notes/${note.id}`);
+			await navigate(`/contacts/${contact_id}/notes/${note.id}`);
 		} finally {
 			saving = false;
 		}
@@ -47,7 +49,7 @@ function NoteSheetDrawer({ meId, contactId, title }: { meId: number; contactId: 
 			<span data-type="inside" aria-hidden="true" tabindex="0" style={GUARD}></span>
 			<div data-open="" data-nested="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" class={DRAWER_POPUP} aria-labelledby="note-sheet-heading" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>
 				<div data-drawer-content="" data-slot="drawer-content" class="flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain rounded-[inherit] transition-opacity duration-300 ease-[cubic-bezier(0.45,1.005,0,1.005)] select-text group-data-nested-drawer-open/drawer-popup:opacity-0 group-data-nested-drawer-swiping/drawer-popup:opacity-100 group-data-swiping/drawer-popup:select-none">
-					<form id="note-sheet-form" class="min-h-0 flex-1 flex flex-col" attach={focus} onSubmit={save}>
+					<form id="note-sheet-form" class="min-h-0 flex-1 flex flex-col" onSubmit={save}>
 						<div class="box-content h-14 shrink-0 flex items-center pl-4 pr-13 border-b">
 							<h2 id="note-sheet-heading" data-slot="drawer-title" class="font-medium text-foreground min-w-0 flex-1 truncate">
 								<span class="text-xl font-semibold truncate">{title}</span>
@@ -60,6 +62,9 @@ function NoteSheetDrawer({ meId, contactId, title }: { meId: number; contactId: 
 									@if (error) {
 										<p class="px-4 text-sm text-destructive">Required</p>
 									}
+								</div>
+								<div hidden={!asks} class="px-4 py-4">
+									<ContactPicker id="note-sheet-contact" name="contact_id" text="Contact" />
 								</div>
 							</div>
 						</div>

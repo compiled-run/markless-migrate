@@ -104,6 +104,8 @@ export function placePopup(anchor: string, positioner: string, asked: 'bottom' |
 		if (!target || !el) return false;
 		const popup = (el.querySelector('[role=menu],[role=dialog],[role=listbox],[data-slot$=content]') ?? el) as HTMLElement;
 		if (!popup.getClientRects().length) return false;
+		// Out of the page's flow before anything is measured: in it, it moves its own trigger.
+		el.style.position = 'absolute';
 		if (asked !== 'over' || !alignOver(target, el, popup)) {
 			const put = () => beside(target, el, popup, asked === 'over' ? 'bottom' : asked, asked === 'over' ? 'center' : align, offset);
 			put();
@@ -191,6 +193,8 @@ function focusInside(portal: HTMLElement, first?: HTMLElement | null): void {
 		if (!portal.isConnected || portal.contains(document.activeElement)) return;
 		if (frames--) return void requestAnimationFrame(look);
 		const dialog = [...portal.querySelectorAll<HTMLElement>(MODAL)].find(isOpen);
+		// The field that asks for it, the dialog itself where that asks for it (`data-focus-self`), or its first control.
+		first ??= dialog?.querySelector<HTMLElement>('[data-autofocus]') ?? (dialog?.hasAttribute('data-focus-self') ? dialog : undefined);
 		first ??= dialog && [...dialog.querySelectorAll<HTMLElement>('a[href], button, input:not([type="hidden"]), textarea, select, [tabindex="0"]')].find((el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length > 0);
 		(first ?? dialog)?.focus({ preventScroll: true });
 	};

@@ -16,6 +16,7 @@ import { button } from '../../lib/ui.ts';
 import { downloadVCard } from '../../lib/vcard.ts';
 import { listAddress } from '../../lib/list-memory.ts';
 
+const NONE = { value: '', label: 'None' };
 const DELETE = 'h-6 cursor-pointer hover:bg-destructive/10! text-destructive! border-destructive! focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40';
 
 export function ContactAside({ link, view, meId }: { link: string; view: Awaited<ReturnType<typeof contactPage>>; meId: number }) @{
@@ -50,7 +51,7 @@ export function ContactAside({ link, view, meId }: { link: string; view: Awaited
 				<div data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>
 				<div class="pt-2 flex flex-col gap-1">
 					<div class="[&_button]:w-auto" onSelectchange={setStatus}>
-						<SelectField id="aside-status" name="aside_status" text="" required={false} options={view.noteStatuses} initial={view.statusValue} swatch={true} bare={true} />
+						<SelectField id="aside-status" name="aside_status" text="" required={false} options={[NONE, ...view.noteStatuses]} initial={view.statusValue} swatch={true} bare={true} />
 					</div>
 				</div>
 			</div>

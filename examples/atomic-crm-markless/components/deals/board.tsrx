@@ -18,6 +18,7 @@ import { goTo, readParams } from '../../lib/list-params.ts';
 import { activeSales } from '../../lib/sales.ts';
 import { button, cn, command, dialog, input, menu } from '../../lib/ui.ts';
 import { boardAddress } from '../../lib/data.ts';
+import { focusSoon } from '../../lib/popups.ts';
 
 const CARD = 'group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(6)] has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(4)] *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl py-3 transition-all duration-200 shadow-sm hover:shadow-md';
 const TRIGGER = 'w-full justify-between h-auto py-1.75 font-normal';
@@ -31,7 +32,7 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 		const address = behind ? await boardAddress() : search;
 		const [board, sales] = await Promise.all([dealsBoard(address), activeSales()]);
 		const manager = sales.find((s) => s.value === String(board.params.filter.sales_id ?? ''));
-		return { board, sales, managerLabel: manager?.label ?? '', hasManager: Boolean(manager), q: String(board.params.filter.q ?? '') };
+		return { board, sales, managerLabel: manager?.label ?? '', managerValue: manager?.value ?? '', hasManager: Boolean(manager), q: String(board.params.filter.q ?? '') };
 	});
 	let managerOpen = state(false);
 	let managerQuery = state('');
@@ -126,6 +127,7 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 							<button type="button" tabindex="0" data-slot="form-control" id="deals-manager" role="combobox" aria-expanded={managerOpen ? 'true' : 'false'} aria-label="Account manager" data-base-ui-click-trigger="" aria-haspopup="dialog" aria-invalid="false" class={button('outline', 'default', TRIGGER)} onClick={() => {
 								managerOpen = !managerOpen;
 								if (managerOpen) placePopup('deals-manager', 'deals-manager-pos', 'bottom', 'start');
+							focusSoon('#deals-manager-search');
 							}}>
 								<div class="min-w-0 flex flex-1 items-center gap-2 overflow-hidden text-left">
 									@if (!page.hasManager) {
@@ -143,24 +145,28 @@ export function DealsBoard({ search, behind }: { search: string; behind?: boolea
 						<div data-base-ui-portal="">
 							<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (managerOpen = false)}></div>
 							<div role="presentation" class="isolate z-50 outline-none" id="deals-manager-pos">
-								<div role="dialog" data-open="" data-side="bottom" data-slot="popover-content" class="z-50 flex w-(--anchor-width) origin-(--transform-origin) flex-col gap-4 rounded-md bg-popover p-0 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95" tabindex="-1" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (managerOpen = false)}>
+								<div role="dialog" data-open="" data-side="bottom" data-slot="popover-content" class={command.popup} tabindex="-1" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (managerOpen = false)}>
 									<div data-slot="command" class={command.root}>
 										<label cmdk-label="" for="deals-manager-search" id="deals-manager-search-label" style="position: absolute; width: 1px; height: 1px; padding: 0px; margin: -1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; border-width: 0px;"></label>
 										<div data-slot="command-input-wrapper" class="p-1 pb-0">
 											<div data-slot="input-group" role="group" class={command.field}>
-												<input data-slot="command-input" autocomplete="off" class={command.input} cmdk-input="" id="deals-manager-search" aria-labelledby="deals-manager-search-label" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" placeholder="Search" value={managerQuery} onInput={(event: InputEvent) => (managerQuery = (event.target as HTMLInputElement).value)} />
+												<input data-slot="command-input" autocomplete="off" class={command.input} cmdk-input="" id="deals-manager-search" aria-labelledby="deals-manager-search-label" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" placeholder="Search..." value={managerQuery} onInput={(event: InputEvent) => (managerQuery = (event.target as HTMLInputElement).value)} />
 												<div role="group" data-slot="input-group-addon" data-align="inline-start" class={command.addon}>
 													<SearchIcon cls="size-4 shrink-0 opacity-50" />
 												</div>
 											</div>
 										</div>
 										<div data-slot="command-list" role="listbox" tabindex="-1" aria-label="Suggestions" cmdk-list="" class={command.list} onClick={pickManager}>
-											@if (page.hasManager) {
-												<div role="option" data-slot="command-item" class={command.item} data-value="">Clear</div>
-											}
-											@for (const s of page.sales; key s.value) {
-												<div role="option" data-slot="command-item" class={command.item} data-value={s.value} hidden={!s.label.toLowerCase().includes(managerQuery.toLowerCase())}>{s.label}</div>
-											}
+											<div data-slot="command-group" class={command.group} cmdk-group="" role="presentation">
+												<div cmdk-group-items="" role="group">
+													@if (page.hasManager) {
+														<div role="option" data-slot="command-item" cmdk-item="" class={command.item} data-value="">Clear</div>
+													}
+													@for (const s of page.sales; key s.value) {
+														<div role="option" data-slot="command-item" cmdk-item="" class={command.item} data-value={s.value} hidden={!s.label.toLowerCase().includes(managerQuery.toLowerCase())}><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class={s.value === page.managerValue ? 'lucide lucide-check mr-2 h-4 w-4 opacity-100' : 'lucide lucide-check mr-2 h-4 w-4 opacity-0'} aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>{s.label}</div>
+													}
+												</div>
+											</div>
 										</div>
 									</div>
 								</div>

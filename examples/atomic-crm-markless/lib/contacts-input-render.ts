@@ -28,10 +28,9 @@ const X = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBo
 const ITEM = `${command.item.replace('cursor-default ', '')} cursor-pointer`;
 const GROUP = 'p-1 text-foreground **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1.5 **:[[cmdk-group-heading]]:text-xs **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:text-muted-foreground h-full overflow-auto';
 
+/** ui/avatar.tsx: the initials until the picture has loaded (lib/render.ts swaps them), and for good if it does not. */
 export const avatarHtml = (src: string | null, first: string, second: string, cls: string, fallbackCls: string) =>
-	`<span data-slot="avatar" data-size="default" class="${esc(avatar(cls))}">${
-		src ? `<img alt="" data-slot="avatar-image" role="presentation" class="${esc(avatarImage())}" src="${esc(src)}">` : `<span data-slot="avatar-fallback" class="${esc(avatarFallback(first + second, fallbackCls))}">${esc(first)}${esc(second)}</span>`
-	}</span>`;
+	`<span data-slot="avatar" data-size="default" class="${esc(avatar(cls))}"><span data-slot="avatar-fallback" class="${esc(avatarFallback(first + second, fallbackCls))}">${esc(first)}${esc(second)}</span>${src ? `<img alt="" data-slot="avatar-image" role="presentation" class="${esc(avatarImage())}" src="${esc(src)}" hidden>` : ''}</span>`;
 
 /** The chosen items, as outline badges with a remove button (`data-remove` holds the id). */
 export const drawChips = drawHtml((chosen: { id: number | string; name: string }[], _unused: number) =>
@@ -59,12 +58,13 @@ export const drawOptions = drawHtml((view: { open: boolean; options: ContactChoi
 	return `<div class="absolute top-2 z-10 w-full rounded-md border bg-popover text-popover-foreground shadow-md outline-none animate-in"><div data-slot="command-group" class="${GROUP}" cmdk-group="" role="presentation"><div cmdk-group-items="" role="group">${rows.join('')}</div></div></div>`;
 });
 
+const CHECK = (on: boolean) => `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check mr-2 h-4 w-4 ${on ? 'opacity-100' : 'opacity-0'}" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
 /** The merge dialog's target list (admin/autocomplete-input.tsx's CommandList in its popover): the contacts found, or
  * "No matching item found." */
-export const drawMergeOptions = drawHtml((view: { open: boolean; options: ContactChoice[]; query: string }, _unused: number) => {
+export const drawMergeOptions = drawHtml((view: { open: boolean; options: ContactChoice[]; query: string }, chosen: ContactChoice | null) => {
 	if (!view?.open) return '';
 	if (!view.options.length) return '<div data-slot="command-empty" class="py-6 text-center text-sm" role="presentation">No matching item found.</div>';
-	const rows = view.options.map((c) => `<div data-slot="command-item" class="${esc(ITEM)}" cmdk-item="" role="option" aria-disabled="false" aria-selected="false" data-disabled="false" data-selected="false" data-id="${c.id}">${contactOptionHtml(c)}</div>`);
+	const rows = view.options.map((c) => `<div data-slot="command-item" class="${esc(command.item)}" cmdk-item="" role="option" aria-disabled="false" aria-selected="false" data-disabled="false" data-selected="false" data-id="${c.id}">${CHECK(c.id === chosen?.id)}${contactOptionHtml(c)}</div>`);
 	return `<div data-slot="command-group" class="${GROUP}" cmdk-group="" role="presentation"><div cmdk-group-items="" role="group">${rows.join('')}</div></div>`;
 });
 
@@ -82,7 +82,6 @@ export interface Currency {
 	readonly id: string;
 	readonly name: string;
 }
-const CHECK = (on: boolean) => `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check mr-2 h-4 w-4 ${on ? 'opacity-100' : 'opacity-0'}" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
 /** The settings' currencies: the chosen one is ticked. */
 export const drawCurrencies = drawHtml((options: Currency[], chosen: string) => {
 	if (!options?.length) return '<div data-slot="command-empty" class="py-6 text-center text-sm" role="presentation">No matching item found.</div>';

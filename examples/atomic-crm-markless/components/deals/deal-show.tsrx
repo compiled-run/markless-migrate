@@ -185,7 +185,7 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 										<div data-slot="form-item" class="grid gap-2" role="group">
 											<textarea data-slot="form-control" class={textarea(NOTE_TEXTAREA)} placeholder="Add a note" rows="2" name="text" id="note-text" aria-invalid="false"></textarea>
 										</div>
-										<div class="flex justify-end items-center gap-2">
+										<div hidden={options} class="flex justify-end items-center gap-2">
 											<button type="button" tabindex="0" data-slot="button" class={button('link', 'sm', 'text-sm text-muted-foreground underline hover:no-underline p-0 h-auto cursor-pointer')} onClick={() => (options = !options)}>Show options</button>
 											<span class="text-sm text-muted-foreground">(change details)</span>
 										</div>

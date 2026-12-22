@@ -80,7 +80,7 @@ export function CompanyShowView({ companyId, tab, search, meId }: { companyId: s
 													<div class="p-0 text-sm">
 														<a class="flex items-center justify-between hover:bg-muted py-2 transition-colors" href={`/contacts/${c.id}/show`}>
 															<div class="mr-4">
-																<Avatar src={c.avatar} first={c.first} second={c.last} cls="" fallbackCls="text-sm" />
+																<Avatar src={c.avatar} first={c.first} second={c.last} cls="w-10 h-10" fallbackCls="text-sm" />
 															</div>
 															<div class="flex-1 min-w-0">
 																<div class="font-medium">{c.name}</div>

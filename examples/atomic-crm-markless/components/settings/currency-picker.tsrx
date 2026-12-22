@@ -10,7 +10,6 @@ import { focusSoon } from '../../lib/popups.ts';
 import { button, command } from '../../lib/ui.ts';
 
 const TRIGGER = 'w-full justify-between h-auto py-1.75 font-normal';
-const POPUP = 'z-50 flex origin-(--transform-origin) flex-col gap-4 rounded-md bg-popover text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 w-full max-w-(--anchor-width) p-0';
 
 function currencies(): Currency[] {
 	const names = new Intl.DisplayNames(navigator.languages as string[], { type: 'currency' });
@@ -50,7 +49,7 @@ export function CurrencyPicker({ initial }: { initial: string }) @{
 			<div data-base-ui-portal="">
 				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (open = false)}></div>
 				<div role="presentation" class="isolate z-50 outline-none" id="settings-currency-pos">
-					<div role="dialog" data-open="" data-side="bottom" data-align="center" tabindex="-1" data-slot="popover-content" class={POPUP} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
+					<div role="dialog" data-open="" data-side="bottom" data-align="center" tabindex="-1" data-slot="popover-content" class={command.popup} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
 						<div tabindex="-1" data-slot="command" class={command.root} cmdk-root="">
 							<label cmdk-label="" for="settings-currency-search" id="settings-currency-search-label" style="position: absolute; width: 1px; height: 1px; padding: 0px; margin: -1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; border-width: 0px;"></label>
 							<div data-slot="command-input-wrapper" class="p-1 pb-0">

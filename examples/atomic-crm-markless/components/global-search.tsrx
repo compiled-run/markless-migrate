@@ -10,7 +10,7 @@ import { askSearch, recentGroup, searchResults, type SearchAnswer, type SearchGr
 import { drawSearch } from '../lib/search-render.ts';
 import { focusSoon } from '../lib/popups.ts';
 import { debounce } from '../lib/debounce.ts';
-import { button, dialog } from '../lib/ui.ts';
+import { button, command, dialog } from '../lib/ui.ts';
 
 const DIALOG = 'fixed left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 gap-6 rounded-xl bg-popover text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 overflow-hidden p-0 top-[12vh] translate-y-0 sm:max-w-xl';
 const COMMAND = "flex size-full flex-col overflow-hidden rounded-xl! bg-popover p-1 text-popover-foreground [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5 **:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-input]]:h-12";
@@ -98,8 +98,8 @@ export function GlobalSearch() @{
 					<div tabindex="-1" data-slot="command" class={COMMAND} cmdk-root="">
 						<label cmdk-label="" for="global-search-input" id="global-search-input-label" style="position: absolute; width: 1px; height: 1px; padding: 0px; margin: -1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; border-width: 0px;"></label>
 						<div data-slot="command-input-wrapper" class="p-1 pb-0">
-							<div data-slot="input-group" role="group" class="group/input-group relative flex h-9 w-full min-w-0 items-center rounded-lg! border border-input/30 bg-input/30 shadow-none! transition-[color,box-shadow] outline-none *:data-[slot=input-group-addon]:pl-2!">
-								<input id="global-search-input" data-slot="command-input" class="w-full outline-hidden disabled:cursor-not-allowed disabled:opacity-50 text-base pr-8 flex-1 rounded-none border-0 bg-transparent shadow-none ring-0 focus-visible:ring-0 dark:bg-transparent" placeholder={PLACEHOLDER} cmdk-input="" aria-labelledby="global-search-input-label" autocomplete="off" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" value={query} onInput={type} />
+							<div data-slot="input-group" role="group" class={command.field}>
+								<input id="global-search-input" data-slot="command-input" class="w-full outline-hidden disabled:cursor-not-allowed disabled:opacity-50 text-base pr-8" placeholder={PLACEHOLDER} cmdk-input="" aria-labelledby="global-search-input-label" autocomplete="off" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" value={query} onInput={type} />
 								<div role="group" data-slot="input-group-addon" data-align="inline-start" class="flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-sm font-medium text-muted-foreground select-none order-first pl-2">
 									<SearchIcon cls="size-4 shrink-0 opacity-50" />
 								</div>

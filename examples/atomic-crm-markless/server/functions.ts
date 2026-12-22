@@ -4,6 +4,7 @@ import type { Db, Param, Row } from './db.ts';
 import { AuthError, endSessions, inviteUser, saleOfUser, setUserEmail, type Sale } from './auth.ts';
 import { getById, list, shapeRow } from './rest.ts';
 import { RESOURCES } from './resources.ts';
+import { textRank } from './rank.ts';
 import { queryWords } from './search.ts';
 import { updateRows } from './write.ts';
 
@@ -44,12 +45,15 @@ export interface SearchRow {
 	content: string;
 }
 
+/** Ranking reads every match; of a word in more rows than this, the newest. */
+const RANKED = 5000;
+
 const join = (sep: string, ...parts: unknown[]) => parts.filter((p) => p !== null && p !== undefined && p !== '').join(sep);
 
 /**
  * The original's global_search(): every word of the query must start a word of the row (prefix match, accents and
- * case ignored), at most `maxResults` (≤ 200) per resource. Companies, contacts and deals: rows whose name holds every
- * word first (the original weights the name A in its ts_rank), then newest first; tasks and notes newest first.
+ * case ignored), at most `maxResults` (≤ 200) per resource. Companies, contacts and deals by the original's ts_rank
+ * (server/rank.ts), then newest first; tasks and notes newest first.
  */
 export async function globalSearch(db: Db, query: string, resources: readonly string[] | null, maxResults = 50): Promise<SearchRow[]> {
 	const words = queryWords(query);
@@ -58,15 +62,29 @@ export async function globalSearch(db: Db, query: string, resources: readonly st
 	const want = (r: string) => !resources || resources.includes(r);
 	const match = (col: string) => words.map(() => `${col} like ?`).join(' and ');
 	const likes = words.map((w) => `% ${w}%`);
-	const nameFirst = (col: string) => `case when ${match(col)} then 0 else 1 end`;
+	/** The ids of the best rows of a table, best first. */
+	const best = async (table: string, date: string, and = ''): Promise<number[]> => {
+		const found = await db.all<{ id: number; search_name: string; search_text: string; at: unknown }>(`select id, search_name, search_text, ${date} as at from ${table} where ${match('search_text')}${and} order by ${date} desc nulls last, id limit ${RANKED}`, likes);
+		return found
+			.map((row, i) => ({ id: Number(row.id), i, rank: textRank(row.search_name, row.search_text, words) }))
+			.sort((x, y) => y.rank - x.rank || x.i - y.i)
+			.slice(0, limit)
+			.map((row) => row.id);
+	};
+	/** The rows of those ids, in their order. */
+	const inOrder = async (sql: string, ids: number[]): Promise<Row[]> => {
+		if (!ids.length) return [];
+		const rows = new Map((await db.all<Row>(`${sql} in (${ids.map(() => '?').join(',')})`, ids)).map((row) => [Number(row.id), row]));
+		return ids.map((id) => rows.get(id)!).filter(Boolean);
+	};
 	const out: SearchRow[] = [];
 	const time = (v: unknown) => (v === null || v === undefined ? null : new Date(v as string).toISOString());
 	if (want('companies')) {
-		const rows = await db.all<Row>(`select c.* from companies c where ${match('c.search_text')} order by ${nameFirst('c.search_name')}, c.created_at desc, c.id limit ${limit}`, [...likes, ...likes] as Param[]);
+		const rows = await inOrder('select c.* from companies c where c.id', await best('companies', 'created_at'));
 		for (const c of rows) out.push({ resource: 'companies', record_id: Number(c.id), title: c.name as string, subtitle: (c.sector as string) ?? null, contact_id: null, deal_id: null, date: time(c.created_at), content: join(' · ', c.sector, c.description, c.website, c.phone_number, c.zipcode, c.city, c.state_abbr) });
 	}
 	if (want('contacts')) {
-		const rows = await db.all<Row>(`select co.*, (select cc.name from companies cc where cc.id = co.company_id) as company_name from contacts co where ${match('co.search_text')} order by ${nameFirst('co.search_name')}, co.first_seen desc nulls last, co.id limit ${limit}`, [...likes, ...likes] as Param[]);
+		const rows = await inOrder('select co.*, (select cc.name from companies cc where cc.id = co.company_id) as company_name from contacts co where co.id', await best('contacts', 'first_seen'));
 		for (const c of rows) {
 			const emails = JSON.parse((c.email_jsonb as string) ?? '[]') as { email: string }[];
 			const phones = JSON.parse((c.phone_jsonb as string) ?? '[]') as { number: string }[];
@@ -74,7 +92,7 @@ export async function globalSearch(db: Db, query: string, resources: readonly st
 		}
 	}
 	if (want('deals')) {
-		const rows = await db.all<Row>(`select d.*, (select dc.name from companies dc where dc.id = d.company_id) as company_name from deals d where d.archived_at is null and ${match('d.search_text')} order by ${nameFirst('d.search_name')}, d.created_at desc, d.id limit ${limit}`, [...likes, ...likes] as Param[]);
+		const rows = await inOrder('select d.*, (select dc.name from companies dc where dc.id = d.company_id) as company_name from deals d where d.id', await best('deals', 'created_at', ' and archived_at is null'));
 		for (const d of rows) {
 			const cats = await db.all<{ category: string }>('select category from deal_categories where deal_id = ? order by position', [Number(d.id)]);
 			out.push({ resource: 'deals', record_id: Number(d.id), title: d.name as string, subtitle: (d.company_name as string) ?? null, contact_id: null, deal_id: Number(d.id), date: time(d.created_at), content: join(' · ', ...cats.map((c) => c.category), d.description) });

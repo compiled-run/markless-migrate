@@ -1,7 +1,7 @@
 // The search dialog's groups as fixed slots (six groups of ten results), each slot the text pieces it shows:
 // the title (up to three highlighted terms), the subtitle and the second line, and the page it opens.
 import type { Row } from './data.ts';
-import { getSearchResultUrl, getSearchTerms, getSnippet, highlight } from './search-model.ts';
+import { getSearchResultUrl, getSearchTerms, getSnippet, highlight, type TextPart } from './search-model.ts';
 
 const GROUPS = [
 	{ name: 'contacts', label: 'Contacts' },
@@ -27,7 +27,7 @@ export interface SearchItem {
 	readonly m2: string;
 	readonly t3: string;
 	readonly subtitle: string;
-	readonly second: string;
+	readonly second: TextPart[];
 	/** A recently viewed contact's picture or initials, in place of the group's icon. */
 	readonly avatar?: { readonly src: string | null; readonly first: string; readonly last: string };
 }
@@ -79,7 +79,7 @@ export function recentGroup(contacts: Row[]): SearchGroup {
 			titleClass: 'truncate',
 			...pieces(`${c.first_name ?? ''} ${c.last_name ?? ''}`, []),
 			subtitle: c.company_name ?? '',
-			second: '',
+			second: [],
 			avatar: { src: (c.avatar?.src as string | undefined) ?? null, first: String(c.first_name ?? '').charAt(0).toUpperCase(), last: String(c.last_name ?? '').charAt(0).toUpperCase() },
 		})),
 	};
@@ -115,13 +115,13 @@ export function searchResults(results: Result[], query: string, expanded: Set<st
 			more: hidden > 0,
 			items: SLOTS.map((slot) => {
 				const entry = shown[slot];
-				if (!entry) return { slot, shown: false, url: '', titleClass: 'truncate', t0: '', m0: '', t1: '', m1: '', t2: '', m2: '', t3: '', subtitle: '', second: '' };
+				if (!entry) return { slot, shown: false, url: '', titleClass: 'truncate', t0: '', m0: '', t1: '', m1: '', t2: '', m2: '', t3: '', subtitle: '', second: [] };
 				const title = entry.r.title || '(no title)';
 				const fromContent = !!entry.r.content && entry.r.content.startsWith(title);
 				const snippet = entry.r.content ? getSnippet(title, entry.r.content, terms, fromContent ? 25 : undefined) : null;
 				const displayed = fromContent && snippet ? snippet : title;
-				const second = fromContent ? null : snippet;
-				return { slot, shown: true, url: entry.url, titleClass: fromContent ? 'line-clamp-2' : 'truncate', ...pieces(displayed, terms), subtitle: entry.r.subtitle ?? '', second: second ?? '' };
+				const second = fromContent || !snippet ? [] : highlight(snippet, terms);
+				return { slot, shown: true, url: entry.url, titleClass: fromContent ? 'line-clamp-2' : 'truncate', ...pieces(displayed, terms), subtitle: entry.r.subtitle ?? '', second };
 			}),
 		};
 	});

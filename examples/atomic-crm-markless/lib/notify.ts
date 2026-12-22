@@ -44,7 +44,14 @@ export function notify(message: string, options: { type?: ToastType; messageArgs
 }
 
 /** ra-core's word on a form submitted with an error in it (useNotifyIsFormInvalid). */
-export const notifyInvalid = () => void notify('ra.message.invalid_form', { type: 'error' });
+export const notifyInvalid = (): void => {
+	notify('ra.message.invalid_form', { type: 'error' });
+	// The form library puts the focus into the first field that is wrong; they are marked once the state is drawn.
+	setTimeout(() => {
+		const fields = [...document.querySelectorAll<HTMLElement>('[aria-invalid="true"]')].filter((field) => field.getClientRects().length);
+		fields[0]?.focus();
+	}, 50);
+};
 
 /** The toast went away (closed, timed out, or the page left): an undoable change is sent now. */
 export async function settle(id: number): Promise<void> {

@@ -422,6 +422,29 @@ await check('nothing found: said so, and Export is off', /^No contacts found tru
 	}
 	return out.join('|');
 });
+for (const [what, field, table] of [['Task', 'Description', 'tasks'], ['Note', 'Add a note', 'contact_notes']])
+	await check(`phone: a ${what.toLowerCase()} made from the dashboard asks for whom, and is theirs`, /^asked, saved for the one chosen$/, async () => {
+		await go(phone, '/');
+		await phone.getByRole('button', { name: 'Create', exact: true }).click();
+		await phone.waitForTimeout(400);
+		await phone.getByRole('menuitem', { name: what }).click();
+		await phone.waitForTimeout(900);
+		const words = `made on a phone ${Date.now()}`;
+		await phone.getByRole('dialog').getByRole('textbox', { name: field }).fill(words);
+		await phone.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+		await phone.waitForTimeout(500);
+		const asked = await phone.getByRole('dialog').getByText('Required').count();
+		await phone.getByRole('combobox', { name: 'Contact' }).click();
+		await phone.waitForTimeout(1000);
+		const option = phone.locator('[cmdk-item]').nth(2);
+		const id = Number(await option.getAttribute('data-id'));
+		await option.click();
+		await phone.waitForTimeout(300);
+		await phone.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+		await settle(phone);
+		const saved = await api(`${table}?text=eq.${encodeURIComponent(words)}`);
+		return `${asked ? 'asked' : 'not asked'}, ${saved?.contact_id === id ? 'saved for the one chosen' : `saved ${JSON.stringify(saved)?.slice(0, 120)} for ${id}`}`;
+	});
 const row = (label) => phone.locator('[data-edit-row]').filter({ hasText: label }).first();
 const retype = async (label, text, key = 'Enter') => {
 	await row(label).click();

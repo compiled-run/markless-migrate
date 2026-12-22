@@ -29,7 +29,7 @@ export function Pagination({ info, options }: { info: PageInfo; options?: number
 			<p class="text-sm font-medium">Rows per page:</p>
 			<button type="button" tabindex="0" id="per-page" role="combobox" aria-expanded={open ? 'true' : 'false'} aria-haspopup="listbox" data-slot="select-trigger" data-size="default" class={TRIGGER} onClick={() => {
 				open = !open;
-				if (open) placePopup('per-page', 'per-page-pos', 'top', 'start');
+				if (open) placePopup('per-page', 'per-page-pos', 'top', 'center');
 			}}>
 				<span data-slot="select-value" class="flex flex-1 text-left">{String(info.perPage)}</span>
 				<span aria-hidden="true" class="pointer-events-none flex text-muted-foreground"><ChevronDownIcon cls="size-4" /></span>

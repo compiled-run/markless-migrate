@@ -43,7 +43,7 @@ export function ContactPicker({ id, name, text }: { id: string; name: string; te
 				if (picker.open) picker = { ...picker, open: false };
 				else {
 					void search('');
-					placePopup(`${key}-trigger`, `${key}-pos`, 'bottom', 'start');
+					placePopup(`${key}-trigger`, `${key}-pos`, 'bottom', 'center');
 					focusSoon(`#${key}-search`);
 				}
 			}}>
@@ -59,7 +59,7 @@ export function ContactPicker({ id, name, text }: { id: string; name: string; te
 			<div data-base-ui-portal="">
 				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={close}></div>
 				<div role="presentation" class="isolate z-50 outline-none" id={`${key}-pos`}>
-					<div role="dialog" tabindex="-1" data-open="" data-side="bottom" data-slot="popover-content" class="z-50 flex w-(--anchor-width) origin-(--transform-origin) flex-col gap-4 rounded-md bg-popover p-0 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95" onKeyDown={(event: KeyboardEvent) => {
+					<div role="dialog" tabindex="-1" data-open="" data-side="bottom" data-slot="popover-content" class={command.popup} onKeyDown={(event: KeyboardEvent) => {
 						if (event.key !== 'Escape') return;
 						event.stopPropagation();
 						close();
@@ -74,7 +74,7 @@ export function ContactPicker({ id, name, text }: { id: string; name: string; te
 									</div>
 								</div>
 							</div>
-							<div data-slot="command-list" role="listbox" tabindex="-1" aria-label="Suggestions" cmdk-list="" class={command.list} attach={drawMergeOptions(picker, 0)} onClick={pick}></div>
+							<div data-slot="command-list" role="listbox" tabindex="-1" aria-label="Suggestions" cmdk-list="" class={command.list} attach={drawMergeOptions(picker, chosen)} onClick={pick}></div>
 						</div>
 					</div>
 				</div>

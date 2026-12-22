@@ -10,7 +10,7 @@ import { DRAWER_POPUP } from '../../lib/drawer.ts';
 import { recentContacts } from '../../lib/recent-contacts.ts';
 import { drawSearch } from '../../lib/search-render.ts';
 import { askSearch, recentGroup, searchResults, type SearchAnswer, type SearchGroup } from '../../lib/search-view.ts';
-import { button } from '../../lib/ui.ts';
+import { button, command } from '../../lib/ui.ts';
 
 const COMMAND = "flex size-full flex-col overflow-hidden rounded-xl! bg-popover p-1 text-popover-foreground [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5 [&_[cmdk-item][data-selected=true]]:bg-transparent! [&_[cmdk-item]:active]:bg-muted!";
 const PLACEHOLDER = 'Search contacts, companies, deals, tasks and notes...';
@@ -75,8 +75,8 @@ function MobileSearchDrawer() @{
 						<label cmdk-label="" for="mobile-search-input" id="mobile-search-input-label" style="position: absolute; width: 1px; height: 1px; padding: 0px; margin: -1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; border-width: 0px;"></label>
 						<div class="flex items-center gap-1 py-2 pl-2 pr-1 *:data-[slot=command-input-wrapper]:flex-1 *:data-[slot=command-input-wrapper]:p-0 **:data-[slot=input-group]:h-11!">
 							<div data-slot="command-input-wrapper" class="p-1 pb-0">
-								<div data-slot="input-group" role="group" class="group/input-group relative flex h-9 w-full min-w-0 items-center rounded-lg! border border-input/30 bg-input/30 shadow-none! transition-[color,box-shadow] outline-none *:data-[slot=input-group-addon]:pl-2!">
-									<input id="mobile-search-input" data-slot="command-input" class="w-full outline-hidden disabled:cursor-not-allowed disabled:opacity-50 text-base flex-1 rounded-none border-0 bg-transparent shadow-none ring-0 focus-visible:ring-0 dark:bg-transparent" placeholder={PLACEHOLDER} cmdk-input="" aria-labelledby="mobile-search-input-label" autocomplete="off" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" onInput={type} onFocus={() => {
+								<div data-slot="input-group" role="group" class={command.field}>
+									<input id="mobile-search-input" data-slot="command-input" class="w-full outline-hidden disabled:cursor-not-allowed disabled:opacity-50 text-base" placeholder={PLACEHOLDER} cmdk-input="" aria-labelledby="mobile-search-input-label" autocomplete="off" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" onInput={type} onFocus={() => {
 										if (!query.trim()) void offerRecent();
 									}} />
 									<div role="group" data-slot="input-group-addon" data-align="inline-start" class="flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-sm font-medium text-muted-foreground select-none order-first pl-2">

@@ -24,6 +24,7 @@ import { applyTag, createTag, TAG_COLORS } from '../../lib/tags.ts';
 import { hexToRgb } from '../../lib/contacts.ts';
 import { keepSelected, restoreSelection } from '../../lib/list-memory.ts';
 import { ListEmpty } from '../../components/list-empty.tsrx';
+import { focusSoon } from '../../lib/popups.ts';
 
 const TOGGLE = 'cursor-pointer flex flex-row items-center justify-between gap-2 px-2.5 w-full w-auto md:w-full justify-between h-10 md:h-8';
 const toggleClass = (active: boolean, extra = '') => button(active ? 'secondary' : 'ghost', 'sm', cn(TOGGLE, extra));
@@ -216,7 +217,7 @@ export default function Contacts({ url }: PageProps) @{
 				@if (selected.length) {
 					<div data-slot="card" data-size="default" class={card('flex flex-col gap-2 md:gap-6 md:flex-row items-stretch sm:items-center p-2 px-4 w-[90%] sm:w-fit mx-auto fixed bottom-2 left-0 right-0 z-10 bg-zinc-100 dark:bg-zinc-900')}>
 						<div class="flex items-center gap-2">
-							<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'icon-sm')} onClick={() => {
+							<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'default', 'has-[>svg]:px-0')} onClick={() => {
 								select([]);
 								setAll(false);
 							}}>
@@ -232,11 +233,11 @@ export default function Contacts({ url }: PageProps) @{
 							<TagIcon />
 							Tag
 						</button>
-						<button type="button" tabindex="0" data-slot="button" role="button" aria-label="Export" class={button('outline', 'sm', 'h-9 cursor-pointer')} onClick={exportSelected}>
+						<button type="button" tabindex="0" data-slot="button" role="button" aria-label="Export" class={button('outline', 'sm', 'flex items-center gap-2 cursor-pointer h-9')} onClick={exportSelected}>
 							<DownloadIcon cls="h-4 w-4" />
 							Export
 						</button>
-						<button type="button" tabindex="0" data-slot="button" aria-label="Delete" class={button('destructive', 'sm', 'h-9')} onClick={deleteSelected}>
+						<button type="button" tabindex="0" data-slot="button" aria-label="Delete" class={button('destructive', 'default', 'h-9')} onClick={deleteSelected}>
 							<TrashIcon />
 							Delete
 						</button>
@@ -262,7 +263,10 @@ export default function Contacts({ url }: PageProps) @{
 							}
 							@if (tagMode === 'select') {
 								<div class="flex justify-start">
-									<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} onClick={() => (tagMode = 'create')}>
+									<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer')} onClick={() => {
+										tagMode = 'create';
+										focusSoon('#tag-name');
+									}}>
 										<PlusIcon />
 										Create new tag
 									</button>

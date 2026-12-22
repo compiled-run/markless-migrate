@@ -4,6 +4,7 @@
 // (/contacts/:id/show?tab=tasks). Mobile shows no notification.
 import { computed, state } from '@markless/core';
 import { navigate } from '@markless/router';
+import { ContactPicker } from '../contact-picker.tsrx';
 import { SaveIcon, XIcon } from '../icons.tsrx';
 import { SelectField } from '../select-field.tsrx';
 import { notifyInvalid } from '../../lib/notify.ts';
@@ -11,6 +12,7 @@ import { configuration } from '../../lib/configuration.ts';
 import { create, update } from '../../lib/data.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
 import { field, fromLocalInput, toLocalInput } from '../../lib/forms.ts';
+import { refresh } from '../../lib/refresh.ts';
 import { formLabel, input, textarea } from '../../lib/ui.ts';
 
 const GUARD = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
@@ -18,6 +20,8 @@ const DATE = 'ra-input ra-input-due_date scheme-light dark:scheme-dark relative 
 
 /** The drawer itself, mounted while the sheet is open (the original mounts it only then); the due date is now. */
 function TaskSheetDrawer({ meId, contactId, title, due }: { meId: number; contactId: number; title: string; due: string }) @{
+	/** No contact given: the form asks for one. State, not the prop: the build draws a component by a state only (LOG M1). */
+	let asks = state(!contactId);
 	const cfg = computed(async () => configuration());
 	let error = state(false);
 	let dueError = state(false);
@@ -30,16 +34,20 @@ function TaskSheetDrawer({ meId, contactId, title, due }: { meId: number; contac
 		error = !text;
 		const dueDate = fromLocalInput(field(form, 'due_date'));
 		dueError = !dueDate;
-		if (!text || !dueDate) {
+		// Asked for where the page is not a contact's (TaskFormContent.tsx: selectContact).
+		const contact_id = contactId || Number(field(form, 'contact_id'));
+		if (!contact_id) document.querySelector('[data-contact-picker="task-sheet-contact"]')?.dispatchEvent(new CustomEvent('pickererror'));
+		if (!text || !dueDate || !contact_id) {
 			notifyInvalid();
 			return;
 		}
 		saving = true;
 		try {
-			const task = await create('tasks', { text: field(form, 'text'), due_date: dueDate, type: field(form, 'type') || 'none', contact_id: contactId || null, sales_id: meId });
-			if (task.contact_id) await update('contacts', task.contact_id, { last_seen: new Date().toISOString() });
+			const task = await create('tasks', { text: field(form, 'text'), due_date: dueDate, type: field(form, 'type') || 'none', contact_id, sales_id: meId });
+			await update('contacts', task.contact_id, { last_seen: new Date().toISOString() });
 			close();
 			if (contactId) await navigate(`/contacts/${contactId}/show?tab=tasks`);
+			else await refresh();
 		} finally {
 			saving = false;
 		}
@@ -67,6 +75,9 @@ function TaskSheetDrawer({ meId, contactId, title, due }: { meId: number; contac
 											<p class="text-sm text-destructive">Required</p>
 										}
 									</div>
+									@if (asks) {
+										<ContactPicker id="task-sheet-contact" name="contact_id" text="Contact" />
+									}
 									<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 										<div data-slot="form-item" class="grid gap-2" role="group">
 											<label data-slot="form-label" class={formLabel()} data-error={dueError ? 'true' : 'false'} for="task-sheet-due"><span>Due date<span aria-hidden="true">{'\u2009*'}</span></span></label>

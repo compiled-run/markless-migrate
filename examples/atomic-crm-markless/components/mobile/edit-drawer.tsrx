@@ -21,6 +21,7 @@ const VIEWPORT = 'pointer-events-none fixed inset-0 z-50 select-none data-[modal
 const close = (event: Event) => (event.target as Element).dispatchEvent(new CustomEvent('editorclose', { bubbles: true }));
 
 export function TaskEditDrawer({ task, taskTypes }: { task: Row; taskTypes: Labeled[] }) @{
+	let taskContact = state(`/contacts/${task.contact_id}/show`);
 	let textError = state(false);
 	let dueError = state(false);
 	let saving = state(false);
@@ -48,19 +49,19 @@ export function TaskEditDrawer({ task, taskTypes }: { task: Row; taskTypes: Labe
 	<div data-base-ui-portal="" data-slot="drawer-portal">
 		<div role="presentation" aria-hidden="true" class="fixed inset-0 z-50 bg-black/10" style="z-index: 51;" onClick={close}></div>
 		<div data-open="" role="presentation" data-slot="drawer-viewport" data-modal="true" class={VIEWPORT} style="z-index: 51;">
-			<div data-open="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" class={DRAWER_POPUP} aria-labelledby="task-edit-heading" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close(event)}>
+			<div data-open="" data-swipe-direction="down" role="dialog" tabindex="-1" data-slot="drawer-popup" data-swipe-axis="y" data-focus-self="" class={DRAWER_POPUP} aria-labelledby="task-edit-heading" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close(event)}>
 				<div data-drawer-content="" data-slot="drawer-content" class={CONTENT}>
 					<form id="edit-task-form" class="min-h-0 flex-1 flex flex-col" onSubmit={save}>
 						<div class="box-content h-14 shrink-0 flex items-center pl-4 pr-13 border-b">
 							<h2 id="task-edit-heading" data-slot="drawer-title" class="font-medium text-foreground min-w-0 flex-1 truncate">
-								<span class="text-xl font-semibold truncate">{task.contact_name ? `Edit task for ${task.contact_name}` : 'Edit task'}</span>
+								<span><a href={taskContact}><span class="text-xl font-semibold truncate">{task.contact_name ? `Edit task for ${task.contact_name}` : 'Edit task'}</span></a></span>
 							</h2>
 						</div>
 						<div class="flex-1 overflow-y-auto flex flex-col gap-3 p-4 pb-4!">
 							<div class="flex flex-col gap-4">
 								<div data-slot="form-item" class="grid gap-2 m-0" role="group">
 									<label data-slot="form-label" class={formLabel()} data-error={textError ? 'true' : 'false'} for="task-edit-text"><span>Description<span aria-hidden="true">{'\u2009*'}</span></span></label>
-									<textarea id="task-edit-text" data-slot="form-control" class={textarea()} data-autofocus="true" name="text" aria-invalid={textError ? 'true' : 'false'}>{task.text}</textarea>
+									<textarea id="task-edit-text" data-slot="form-control" class={textarea()} name="text" aria-invalid={textError ? 'true' : 'false'}>{task.text}</textarea>
 									@if (textError) {
 										<p class="text-sm text-destructive">Required</p>
 									}
@@ -95,6 +96,7 @@ export function TaskEditDrawer({ task, taskTypes }: { task: Row; taskTypes: Labe
 }
 
 export function NoteEditDrawer({ noteId, contactId, text, title }: { noteId: number; contactId: number; text: string; title: string }) @{
+	let contact = state(contactId);
 	let error = state(false);
 	let saving = state(false);
 	let menuOpen = state(false);
@@ -134,7 +136,7 @@ export function NoteEditDrawer({ noteId, contactId, text, title }: { noteId: num
 					<form id="note-edit-form" class="min-h-0 flex-1 flex flex-col" onSubmit={save}>
 						<div class="box-content h-14 shrink-0 flex items-center pl-4 pr-13 border-b">
 							<h2 id="note-edit-heading" data-slot="drawer-title" class="font-medium text-foreground min-w-0 flex-1 truncate">
-								<span class="text-xl font-semibold truncate">{title}</span>
+								<span><a href={`/contacts/${contact}/show`}><span class="text-xl font-semibold truncate">{title}</span></a></span>
 							</h2>
 							<div class="shrink-0">
 								<button type="button" tabindex="0" data-slot="dropdown-menu-trigger" id="note-edit-menu" aria-haspopup="menu" aria-expanded={menuOpen ? 'true' : 'false'} class={button('ghost', 'icon', 'rounded-full')} onClick={() => {
