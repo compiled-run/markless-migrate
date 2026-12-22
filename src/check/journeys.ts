@@ -969,7 +969,31 @@ export function watchReaction(): void {
 		// into its form while it reads the form's data.
 		const put = new Set(all.flatMap((r) => [...r.addedNodes]));
 		const passing = (r: MutationRecord) => r.type === 'childList' && r.addedNodes.length + r.removedNodes.length > 0 && [...r.addedNodes].every((n) => !n.isConnected) && [...r.removedNodes].every((n) => put.has(n) && !n.isConnected);
-		const records = all.filter((r) => !document.head?.contains(r.target) && !placeholder(r) && !scripted(r) && !rewritten(r) && !passing(r));
+		// Children taken out and equal ones put in their places before this delivery (React writes a text area's text again, a reset
+		// list's rows are built anew) show what was there: undone from the last write back, the children read as they do now.
+		const alike = new Set<Node>();
+		// What is typed or ticked is in no attribute: a row put in anew without it reads otherwise.
+		const held = (n: Node) => (n instanceof Element ? [n, ...n.querySelectorAll('*')].map((el) => (el instanceof HTMLInputElement ? `${el.value}|${el.checked}` : el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement ? el.value : '')).join('\n') : '');
+		const writesOf = new Map<Node, MutationRecord[]>();
+		for (const r of all) if (r.type === 'childList') (writesOf.get(r.target) ?? writesOf.set(r.target, []).get(r.target)!).push(r);
+		for (const [target, writes] of writesOf) {
+			if (!writes.some((r) => r.removedNodes.length)) continue;
+			const now: Node[] = [...target.childNodes];
+			const was = [...now];
+			let known = true;
+			for (const r of [...writes].reverse()) {
+				for (const n of r.addedNodes) {
+					const i = was.indexOf(n);
+					if (i < 0) known = false;
+					else was.splice(i, 1);
+				}
+				was.splice(r.previousSibling ? was.indexOf(r.previousSibling) + 1 : 0, 0, ...r.removedNodes);
+				if (r.previousSibling && !was.includes(r.previousSibling)) known = false;
+			}
+			if (known && was.length === now.length && was.every((n, i) => n === now[i] || (n.isEqualNode(now[i]!) && held(n) === held(now[i]!)))) alike.add(target);
+		}
+		const replaced = (r: MutationRecord) => r.type === 'childList' && alike.has(r.target);
+		const records = all.filter((r) => !document.head?.contains(r.target) && !placeholder(r) && !scripted(r) && !rewritten(r) && !passing(r) && !replaced(r));
 		if (!records.length) return;
 		dirty = true;
 		if (timing.first === undefined && timing.input !== undefined && records.some((r) => !(r.target instanceof Element && r.attributeName?.startsWith('data-markless-migrate')))) timing.first = performance.now();
