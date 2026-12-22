@@ -27,9 +27,12 @@ export function ContactsInput({ id, name, text, initial }: { id: string; name: s
 	let chosen = state<ContactChoice[]>(initial);
 	let view = state<{ open: boolean; options: ContactChoice[]; query: string }>({ open: false, options: [], query: '' });
 	const load = async (q: string, open: boolean) => {
+		view = { ...view, open, query: q };
 		const found = await getList('contacts_summary', { filter: q ? { q } : {}, sort: { field: 'id', order: 'DESC' }, pagination: { page: 1, perPage: 25 } });
+		// An answer to what was asked before, or to a list closed meanwhile, does not open it again.
+		if (q !== view.query) return;
 		const taken = new Set(chosen.map((c) => c.id));
-		view = { open, options: found.data.filter((c) => !taken.has(c.id)).map(choice), query: q };
+		view = { open: view.open, options: found.data.filter((c) => !taken.has(c.id)).map(choice), query: q };
 	};
 	const typed = (event: InputEvent) => {
 		const q = (event.target as HTMLInputElement).value;

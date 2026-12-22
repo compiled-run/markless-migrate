@@ -37,15 +37,15 @@ export const loadMore = (el: HTMLElement) => {
 	return { cleanup: () => observer.disconnect() };
 };
 
-const FILTER_SHEET = 'atomic.filtersheet';
+let filterSheetOpen = false;
 /** The mobile "Add filter" sheet stays open while a filter in it navigates (the original changes the list behind
- * it): the sheet notes it is open, and the list drawn for the new address reopens it (event `reopensheet`). */
+ * it): the sheet notes it is open, and the list drawn for the new address reopens it (event `reopensheet`). A page
+ * loaded anew starts with it closed, as the original does. */
 export const markFilterSheet = (open: boolean) => {
-	if (open) sessionStorage.setItem(FILTER_SHEET, '1');
-	else sessionStorage.removeItem(FILTER_SHEET);
+	filterSheetOpen = open;
 };
 export const reopenFilterSheet = (el: HTMLElement) => {
-	if (sessionStorage.getItem(FILTER_SHEET)) requestAnimationFrame(() => el.dispatchEvent(new CustomEvent('reopensheet')));
+	if (filterSheetOpen) requestAnimationFrame(() => el.dispatchEvent(new CustomEvent('reopensheet')));
 };
 
 /** /auth-callback (ra-supabase's AuthCallback): an invite or recovery goes on to /set-password with the same query,
