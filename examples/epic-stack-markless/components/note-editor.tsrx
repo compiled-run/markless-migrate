@@ -34,11 +34,11 @@ export function NoteEditor({ note, action }: { readonly note: EditorNote | null;
 	let status = state<'idle' | 'sending' | 'pending'>('idle');
 	let title = state(note?.title ?? '');
 	let content = state(note?.content ?? '');
-	const form = element<HTMLFormElement>();
+	const editor = element<HTMLFormElement>();
 
 	<div class="absolute inset-0">
 		<form
-			el={form}
+			el={editor}
 			class="flex h-full flex-col gap-y-4 overflow-x-hidden overflow-y-auto px-10 pt-12 pb-28"
 			id="note-editor"
 			novalidate
@@ -51,20 +51,20 @@ export function NoteEditor({ note, action }: { readonly note: EditorNote | null;
 			}}
 			onSubmit={async (event) => {
 				event.preventDefault();
-				form.setAttribute('data-submitted', 'true');
-				const found = validate(form, NoteEditorSchema);
+				editor.setAttribute('data-submitted', 'true');
+				const found = validate(editor, NoteEditorSchema);
 				errors = found;
 				if (hasErrors(found)) {
-					focusFirstInvalid(form, found);
+					focusFirstInvalid(editor, found);
 					return;
 				}
 				status = 'sending';
 				const calledOff = spinLater(() => (status = 'pending'));
 				try {
-					const result = await send(form, event.submitter);
+					const result = await send(editor, event.submitter);
 					if (result) {
 						errors = result;
-						focusFirstInvalid(form, result);
+						focusFirstInvalid(editor, result);
 					}
 				} finally {
 					calledOff();
@@ -190,7 +190,7 @@ export function NoteEditor({ note, action }: { readonly note: EditorNote | null;
 					title = note?.title ?? '';
 					content = note?.content ?? '';
 					errors = {};
-					form?.removeAttribute('data-submitted');
+					editor?.removeAttribute('data-submitted');
 				}}
 			>
 				Reset
