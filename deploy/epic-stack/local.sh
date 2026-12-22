@@ -32,6 +32,7 @@ case "${1:-}" in
 		cp "$DATA/seed.github.json" "$OLD/tests/fixtures/github/users.0.local.json"
 		if "$PG/pg_ctl" -D "$DATA/pg" status >/dev/null 2>&1; then
 			"$PG/pg_restore" -h localhost -p 55442 -U postgres -d epic_new --clean --if-exists "$DATA/seed.dump"
+			"$PG/psql" -q -v ON_ERROR_STOP=1 -h localhost -p 55442 -U postgres -d epic_new -f "$DIR/seed-copy.postgres.sql" 2>/dev/null
 			[ -n "${PLAIN:-}" ] || "$PG/psql" -q -v ON_ERROR_STOP=1 -h localhost -p 55442 -U postgres -d epic_new -f "$DIR/sessions.postgres.sql"
 		fi
 		;;

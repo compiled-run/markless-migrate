@@ -355,6 +355,8 @@ All commands from the repository root unless a `cd` says otherwise.
 | 42 | 04:29-04:51 | `/settings/profile`, no iPhone taps (22 min, both roles): red | - | The line the taps lacked is "Sign out of 39 other sessions": the set-up's again. The number was made up for on a sign-in and not on a logout, so it stood at 38 until the next sign-in, at another moment on each side (by hand: 39, then 38 after someone else signs in and out, on both apps). `sessions.*.sql` make up for a logout too now; signing out of the others still ends at "This is your only session". That one press of that button, or of "Delete all your data", sends nothing was looked at first: 12 of 12 ways on each app. Left then: proposed differences 2 and 14. |
 | 43 | 04:51-05:12 | `/settings/profile/password`, no iPhone taps (21 min): **signed in green**, signed out red | - | Signed out: proposed difference 2 only. The two taps of iteration 39 are gone. |
 | 44 | 05:12-05:32 | `/settings/profile/change-email`, no iPhone taps (20 min): **signed in green**, signed out red | - | Signed out: proposed difference 2 only. |
+| 45 | 05:32-05:44 | `/users/kody/notes/d27a197e`, no iPhone taps: **signed out green**, signed in ended by hand | - | The watch (iteration 36) saw it: the note goes at the end of the journeys stage, first on the original and 6 s later on the port, when the check replays the steps that end the session or delete, for real and in a session of their own. Every stage after that compared two "No note" pages (checker problem 13). To be run again with the data put back. |
+| 46 | 05:44-06:07 | `/users/kody/notes/d27a197e/edit`, no iPhone taps (22 min, both roles): red | - | Signed out: proposed difference 2 only. Signed in, nearly all one thing: "changes form in main", where React writes the same text and the same rows again and the port leaves them (watched by hand: Reset on an untouched form makes 27 writes on the original that end where they began, none on the port); checker problem 4, one more commit. "Add image" also painted more on the original; the checker's own replay by hand paints the same area on both, cause not known, to be seen again. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -511,6 +513,8 @@ by their Close button.
    `test/reaction-form-action-placeholder.test.ts`. The port is not changed for it. The same branch (c3eba74c) also stops
    counting a script's rewritten text or a removed script as "changes the page" (React does both when it renders the
    document again after a save), test `test/reaction-script-rewrites.test.ts`.
+   A later commit (90250d58, `journeys` and `replays` bumped): children taken out and equal ones put in their places are no change,
+   what is typed in them compared too; `test/reaction-equal-replacement.test.ts` fails before it.
 5. **An endless animation read as scroll-linked motion**: the page's progress bar pulses for ever (`animate-pulse`); the
    check finishes animations that end before each reading but left endless ones running, and tells them apart only by
    two loads of the original disagreeing, which a slow pulse often does not. Red on most routes with different numbers
@@ -562,6 +566,10 @@ by their Close button.
    fades out after, so now and then it is in one picture and not the next (16 px at the right edge). Only on a Mac; the
    Linux runners' scrollbars take room and were left out already. Fix on its own branch: `fix/overlay-scrollbar-fade`
    (eb7b41a9); `test/reaction-overlay-scrollbar.test.ts` fails before it in about one run of three.
+13. **What a step deletes stays deleted for the stages after it**: a "Delete" button is pressed for real where writes are sent,
+   and nothing puts the note back, so the probes, motion, touch, menu and later stages compare two "not found" pages and find
+   them alike. Fix on its own branch: `fix/restore-after-deleting-steps` (edc0ff74): `--restore-old` and `--restore-new <command>`
+   put a side's data back after each such step; `test/restore-after-delete.test.ts`. Here `deploy/epic-stack/restore.sh`.
 
 Route iterations from number 6 on run a local checkout of the checker (`CHECK_TOOL`): this branch plus problems 4 and
 5, 6 from the route after `/verify` on, 7 from the route after `/users?search=kody` on, 8 from iteration 15 on, 11 and 12 from iteration 29 on, and the second part of 5 from iteration 33 on. None of these fixes is merged, so a `check` from this branch still shows them.

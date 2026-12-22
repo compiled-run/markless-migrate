@@ -30,7 +30,7 @@ for item in "$@"; do
 	{ $L stop; $L reset; $L old && $L new "$db"; } > "$out.servers" 2>&1 || { echo "$(date +%H:%M) $group $route SERVERS-FAILED (see $out.servers)" >> "$D/routes-$db.log"; continue; }
 	(cd "$APP" && MARKLESS_MIGRATE_PROFILE=1 SIGNED_IN_USERNAME=kody SIGNED_IN_PASSWORD=kodylovesyou HEAVY_MAX_WAIT=0 ~/.claude/bin/heavy \
 		timeout -k 60 "$LIMIT" node "$TOOL/src/cli.ts" check --route "$route" \
-		--old http://127.0.0.1:47340 --new http://localhost:47350 --source ../../deploy/epic-stack/old --new-source . \
+		--old http://127.0.0.1:47340 --new http://localhost:47350 --source ../../deploy/epic-stack/old --new-source . --restore-old "$DIR/restore.sh old" --restore-new "$DIR/restore.sh new-$db" \
 		${auth[@]+"${auth[@]}"} ${phone[@]+"${phone[@]}"} --concurrency 2 --no-nav-timing --no-slow-network --no-psi --no-load --no-responsiveness) > "$out" 2>&1
 	code=$?
 	verdict=$(cd "$ROOT" && node deploy/epic-stack/progress.mjs --route="$route" -v 2>/dev/null | grep -E '^(RED|ok|\?\?)' | tr '\n' ';')
