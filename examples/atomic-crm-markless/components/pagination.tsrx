@@ -37,9 +37,11 @@ export function Pagination({ info, options }: { info: PageInfo; options?: number
 		<nav role="navigation" aria-label="pagination" data-slot="pagination" class="flex justify-center -w-full -mx-auto">
 			<ul data-slot="pagination-content" class="flex items-center gap-1">
 				<li data-slot="pagination-item">
-					<span hidden={info.hasPrev} class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium size-9">
-						<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-left text-muted-foreground" aria-label="Go to previous page"><path d="m15 18-6-6 6-6" /></svg>
-					</span>
+					@if (!info.hasPrev) {
+						<span class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium size-9">
+							<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-left text-muted-foreground" aria-label="Go to previous page"><path d="m15 18-6-6 6-6" /></svg>
+						</span>
+					}
 					<a hidden={!info.hasPrev} data-slot="pagination-link" aria-label="Go to previous page" href="#" class={button('ghost', 'icon')} onClick={(event: MouseEvent) => {
 						event.preventDefault();
 						tell(event, 'pagechange', info.page - 1);
@@ -62,9 +64,11 @@ export function Pagination({ info, options }: { info: PageInfo; options?: number
 						event.preventDefault();
 						tell(event, 'pagechange', info.page + 1);
 					}}><ChevronRightIcon /></a>
-					<span hidden={info.hasNext} class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium size-9">
-						<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right text-muted-foreground" aria-label="Go to next page"><path d="m9 18 6-6-6-6" /></svg>
-					</span>
+					@if (!info.hasNext) {
+						<span class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium size-9">
+							<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right text-muted-foreground" aria-label="Go to next page"><path d="m9 18 6-6-6-6" /></svg>
+						</span>
+					}
 				</li>
 			</ul>
 		</nav>

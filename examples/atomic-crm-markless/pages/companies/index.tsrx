@@ -153,7 +153,9 @@ export default function Companies({ url }: PageProps) @{
 									</div>
 								</a>
 							}
-							<div class="p-2" hidden={page.list.cards.length > 0}>No companies found</div>
+							@if (page.list.cards.length <= 0) {
+								<div class="p-2">No companies found</div>
+							}
 						</div>
 					</div>
 				</div>

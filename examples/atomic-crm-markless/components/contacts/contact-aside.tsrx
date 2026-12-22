@@ -43,14 +43,18 @@ export function ContactAside({ link, view, meId }: { link: string; view: Awaited
 	<span style="display: contents;">
 		<div class="hidden sm:block w-92 min-w-92 text-sm">
 			<div class="mb-4 -ml-1">
-				<a class={button('outline', 'default')} aria-label="Edit contact" href={`/contacts/${view.contact.id}`} hidden={link !== 'edit'}>
-					<PencilIcon />
-					Edit contact
-				</a>
-				<a class={button('outline', 'default')} aria-label="Show contact" href={`/contacts/${view.contact.id}/show`} hidden={link === 'edit'}>
-					<EyeIcon />
-					Show contact
-				</a>
+				@if (link === 'edit') {
+					<a class={button('outline', 'default')} aria-label="Edit contact" href={`/contacts/${view.contact.id}`}>
+						<PencilIcon />
+						Edit contact
+					</a>
+				}
+				@if (link !== 'edit') {
+					<a class={button('outline', 'default')} aria-label="Show contact" href={`/contacts/${view.contact.id}/show`}>
+						<EyeIcon />
+						Show contact
+					</a>
+				}
 			</div>
 			<div class="mb-6 text-sm">
 				<h3 class="font-medium pb-1">Status</h3>
@@ -88,11 +92,13 @@ export function ContactAside({ link, view, meId }: { link: string; view: Awaited
 								</div>
 							}
 						</div>
-						<div class="flex flex-row items-center gap-x-2 py-1 min-h-6" hidden={!view.gender}>
-							<div class="flex flex-wrap gap-x-2 gap-y-0 text-sm">
-								<div>{view.gender}</div>
+						@if (view.gender) {
+							<div class="flex flex-row items-center gap-x-2 py-1 min-h-6">
+								<div class="flex flex-wrap gap-x-2 gap-y-0 text-sm">
+									<div>{view.gender}</div>
+								</div>
 							</div>
-						</div>
+						}
 					</div>
 				</div>
 			</div>
@@ -101,7 +107,9 @@ export function ContactAside({ link, view, meId }: { link: string; view: Awaited
 				<div data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>
 				<div class="pt-2 flex flex-col gap-1">
 					<div>
-						<div class="pb-2 text-sm" hidden={!view.background}><span>{view.background}</span></div>
+						@if (view.background) {
+							<div class="pb-2 text-sm"><span>{view.background}</span></div>
+						}
 						<div class="text-muted-foreground md:py-0.5"><span class="text-sm">{view.addedOn}</span></div>
 						<div class="text-muted-foreground md:py-0.5"><span class="text-sm">{view.lastActivity}</span></div>
 						<div class="inline-flex text-muted-foreground text-sm md:py-0.5">{view.followedBy}</div>
@@ -148,19 +156,23 @@ export function ContactAside({ link, view, meId }: { link: string; view: Awaited
 					</div>
 				</div>
 			</div>
-			<div class="mt-6 pt-6 border-t hidden sm:flex flex-col gap-2 items-start" hidden={link === 'edit'}>
-				<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', 'h-6 cursor-pointer')} onClick={exportVCard}>
-					<DownloadIcon cls="w-4 h-4" />
-					Export to vCard
-				</button>
-				<MergeButton loser={view.mergeLoser} />
-			</div>
-			<div class="mt-6 pt-6 border-t hidden sm:flex flex-col gap-2 items-start" hidden={link === 'edit'}>
-				<button type="button" tabindex="0" data-slot="button" aria-label="Delete" class={button('outline', 'sm', DELETE)} onClick={deleteContact}>
-					<TrashIcon />
-					Delete
-				</button>
-			</div>
+			@if (link !== 'edit') {
+				<div class="mt-6 pt-6 border-t hidden sm:flex flex-col gap-2 items-start">
+					<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', 'h-6 cursor-pointer')} onClick={exportVCard}>
+						<DownloadIcon cls="w-4 h-4" />
+						Export to vCard
+					</button>
+					<MergeButton loser={view.mergeLoser} />
+				</div>
+			}
+			@if (link !== 'edit') {
+				<div class="mt-6 pt-6 border-t hidden sm:flex flex-col gap-2 items-start">
+					<button type="button" tabindex="0" data-slot="button" aria-label="Delete" class={button('outline', 'sm', DELETE)} onClick={deleteContact}>
+						<TrashIcon />
+						Delete
+					</button>
+				</div>
+			}
 		</div>
 		<AddTask meId={meId} taskTypes={view.taskTypes} pickContact={false} />
 		@if (tagMenu) {

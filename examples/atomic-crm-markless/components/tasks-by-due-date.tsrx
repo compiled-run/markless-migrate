@@ -71,52 +71,56 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty }: { saleId: 
 
 	@try {
 		<div class="flex flex-col gap-4" onTaskdelete={(event: Event) => drop((event as CustomEvent<number>).detail)}>
-			<p class="text-sm" hidden={anyTasks(data.groups)}>{empty}</p>
-			<div class="flex flex-col gap-4" hidden={!anyTasks(data.groups)}>
-				@for (const group of data.groups; key group.key) {
-					<div class="flex flex-col gap-2" hidden={!group.tasks.length}>
-						<p class="text-xs uppercase tracking-wider text-muted-foreground font-medium mb-2" hidden={!group.title}>{group.title}</p>
-						<div class="space-y-4 md:space-y-2 ">
-							@for (const task of group.visible; key task.id) {
-								<div class="flex items-start justify-between">
-									<div class="flex items-start gap-2 flex-1">
-										<span data-checked={task.done_date ? '' : undefined} data-unchecked={task.done_date ? undefined : ''} data-disabled={pending.includes(task.id) ? '' : undefined} role="checkbox" tabindex="0" aria-checked={task.done_date ? 'true' : 'false'} data-slot="checkbox" class={checkbox('mt-1')} onClick={() => toggle(task)}>
-											<span data-checked="" data-slot="checkbox-indicator" class={checkboxIndicator} hidden={!task.done_date}><CheckIcon /></span>
-										</span>
-										<input id={`checkbox-list-label-${task.id}`} tabindex="-1" aria-hidden="true" type="checkbox" checked={Boolean(task.done_date)} style={HIDDEN_INPUT} />
-										<div class={`flex-grow ${task.done_date ? 'line-through' : ''}`}>
-											<div class="text-sm">
-												<span class="font-semibold text-sm" hidden={!task.type || task.type === 'none'}>{task.typeLabel}</span>
-												{task.type && task.type !== 'none' ? ' ' : ''}
-												{task.text}
-											</div>
-											<div class="text-sm text-muted-foreground">
-												{'due '}
-												<span>{dateTime(task.due_date)}</span>
-												<span class="inline text-sm text-muted-foreground" hidden={byContact}>
-													<a href={`/contacts/${task.contact_id}/show`}>{` (Re: ${task.contact_name})`}</a>
-												</span>
+			@if (!anyTasks(data.groups)) {
+				<p class="text-sm">{empty}</p>
+			}
+			@if (anyTasks(data.groups)) {
+				<div class="flex flex-col gap-4">
+					@for (const group of data.groups; key group.key) {
+						<div class="flex flex-col gap-2" hidden={!group.tasks.length}>
+							<p class="text-xs uppercase tracking-wider text-muted-foreground font-medium mb-2" hidden={!group.title}>{group.title}</p>
+							<div class="space-y-4 md:space-y-2 ">
+								@for (const task of group.visible; key task.id) {
+									<div class="flex items-start justify-between">
+										<div class="flex items-start gap-2 flex-1">
+											<span data-checked={task.done_date ? '' : undefined} data-unchecked={task.done_date ? undefined : ''} data-disabled={pending.includes(task.id) ? '' : undefined} role="checkbox" tabindex="0" aria-checked={task.done_date ? 'true' : 'false'} data-slot="checkbox" class={checkbox('mt-1')} onClick={() => toggle(task)}>
+												<span data-checked="" data-slot="checkbox-indicator" class={checkboxIndicator} hidden={!task.done_date}><CheckIcon /></span>
+											</span>
+											<input id={`checkbox-list-label-${task.id}`} tabindex="-1" aria-hidden="true" type="checkbox" checked={Boolean(task.done_date)} style={HIDDEN_INPUT} />
+											<div class={`flex-grow ${task.done_date ? 'line-through' : ''}`}>
+												<div class="text-sm">
+													<span class="font-semibold text-sm" hidden={!task.type || task.type === 'none'}>{task.typeLabel}</span>
+													{task.type && task.type !== 'none' ? ' ' : ''}
+													{task.text}
+												</div>
+												<div class="text-sm text-muted-foreground">
+													{'due '}
+													<span>{dateTime(task.due_date)}</span>
+													<span class="inline text-sm text-muted-foreground" hidden={byContact}>
+														<a href={`/contacts/${task.contact_id}/show`}>{` (Re: ${task.contact_name})`}</a>
+													</span>
+												</div>
 											</div>
 										</div>
+										<button type="button" tabindex="0" data-slot="dropdown-menu-trigger" aria-label="task actions" aria-haspopup="menu" aria-expanded={menuFor === task.id ? 'true' : 'false'} id={`task-actions-${task.id}`} class={button('ghost', 'icon', 'h-5 pr-0! size-8 cursor-pointer')} onClick={() => {
+											menuFor = menuFor === task.id ? null : task.id;
+											if (menuFor !== null) placePopup(`task-actions-${task.id}`, 'task-actions-pos', 'bottom', 'end');
+										}}>
+											<EllipsisVerticalIcon cls="size-5 md:size-4" />
+										</button>
 									</div>
-									<button type="button" tabindex="0" data-slot="dropdown-menu-trigger" aria-label="task actions" aria-haspopup="menu" aria-expanded={menuFor === task.id ? 'true' : 'false'} id={`task-actions-${task.id}`} class={button('ghost', 'icon', 'h-5 pr-0! size-8 cursor-pointer')} onClick={() => {
-										menuFor = menuFor === task.id ? null : task.id;
-										if (menuFor !== null) placePopup(`task-actions-${task.id}`, 'task-actions-pos', 'bottom', 'end');
-									}}>
-										<EllipsisVerticalIcon cls="size-5 md:size-4" />
-									</button>
-								</div>
-							}
+								}
+							</div>
+							<div class="flex justify-center" hidden={!group.more}>
+								<a href="#" class="text-sm underline hover:no-underline" onClick={(event: MouseEvent) => {
+									event.preventDefault();
+									shown = { ...shown, [group.key]: limit(group.key) + 10 };
+								}}>Load more</a>
+							</div>
 						</div>
-						<div class="flex justify-center" hidden={!group.more}>
-							<a href="#" class="text-sm underline hover:no-underline" onClick={(event: MouseEvent) => {
-								event.preventDefault();
-								shown = { ...shown, [group.key]: limit(group.key) + 10 };
-							}}>Load more</a>
-						</div>
-					</div>
-				}
-			</div>
+					}
+				</div>
+			}
 			@if (menuFor !== null) {
 				<div data-base-ui-portal="">
 					<div role="presentation" data-base-ui-inert="" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (menuFor = null)}></div>

@@ -44,10 +44,12 @@ export function HotContacts({ saleId }: { saleId: number }) @{
 							</li>
 						}
 					</ul>
-					<div class="p-4" hidden={contacts.data.length > 0}>
-						<p class="text-sm mb-4">Contacts with a "hot" status will appear here.</p>
-						<p class="text-sm">Change the status of a contact by adding a note to that contact and clicking on "show options".</p>
-					</div>
+					@if (contacts.data.length <= 0) {
+						<div class="p-4">
+							<p class="text-sm mb-4">Contacts with a "hot" status will appear here.</p>
+							<p class="text-sm">Change the status of a contact by adding a note to that contact and clicking on "show options".</p>
+						</div>
+					}
 				</>
 			} @pending {
 				<ul class="[&>li:first-child>a]:rounded-t-xl [&>li:last-child>a]:rounded-b-xl"></ul>

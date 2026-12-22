@@ -96,18 +96,22 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 										<h5 class="text-xl font-semibold">{page.view.name}</h5>
 										<div class="inline-flex text-sm text-muted-foreground">
 											{page.view.position}
-											<span hidden={!page.view.hasCompany}>
-												<a href={`/companies/${page.view.companyId}/show`}>{'\u00a0'}<span>{page.view.companyName}</span></a>
-											</span>
+											@if (page.view.hasCompany) {
+												<span>
+													<a href={`/companies/${page.view.companyId}/show`}>{'\u00a0'}<span>{page.view.companyName}</span></a>
+												</span>
+											}
 										</div>
 									</div>
-									<div hidden={!page.view.hasCompany}>
-										<span class="no-underline">
-											<a href={`/companies/${page.view.companyId}/show`}>
-												<Avatar src={page.view.companyLogo} first={page.view.companyInitial} cls="w-10 h-10" fallbackCls="text-sm" />
-											</a>
-										</span>
-									</div>
+									@if (page.view.hasCompany) {
+										<div>
+											<span class="no-underline">
+												<a href={`/companies/${page.view.companyId}/show`}>
+													<Avatar src={page.view.companyLogo} first={page.view.companyInitial} cls="w-10 h-10" fallbackCls="text-sm" />
+												</a>
+											</span>
+										</div>
+									}
 								</div>
 								<div class="mt-4">
 									<form onSubmit={addNote}>

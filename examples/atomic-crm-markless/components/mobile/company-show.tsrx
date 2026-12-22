@@ -30,25 +30,25 @@ export function MobileCompanyShow({ view }: { view: Awaited<ReturnType<typeof co
 					</div>
 				</div>
 			</div>
-			<div class="mb-6 text-sm" hidden={!view.hasInfo}>
+			<div hidden={!view.hasInfo} class="mb-6 text-sm">
 				<h3 class={H3}>Contact details</h3>
 				<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
 				<div class="pt-2 flex flex-col gap-1">
-					<div class="flex flex-row items-center gap-1 min-h-[24px]" hidden={!view.hasWebsite}>
+					<div hidden={!view.hasWebsite} class="flex flex-row items-center gap-1 min-h-[24px]">
 						<GlobeIcon cls="w-4 h-4" />
 						<a class="underline hover:no-underline" href={view.websiteHref} target="_blank" rel="noopener">{view.website}</a>
 					</div>
-					<div class="flex flex-row items-center gap-1 min-h-[24px]" hidden={!view.linkedin}>
+					<div hidden={!view.linkedin} class="flex flex-row items-center gap-1 min-h-[24px]">
 						<LinkedinIcon cls="w-4 h-4" />
 						<a class="underline hover:no-underline" href={view.linkedin} target="_blank" rel="noopener noreferrer" title={view.linkedin}>LinkedIn</a>
 					</div>
-					<div class="flex flex-row items-center gap-1 min-h-[24px]" hidden={!view.phone}>
+					<div hidden={!view.phone} class="flex flex-row items-center gap-1 min-h-[24px]">
 						<PhoneIcon cls="w-4 h-4" />
 						<span>{view.phone}</span>
 					</div>
 				</div>
 			</div>
-			<div class="mb-6 text-sm" hidden={!view.hasContacts}>
+			<div hidden={!view.hasContacts} class="mb-6 text-sm">
 				<h3 class={H3}>Contacts</h3>
 				<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
 				<div class="pt-2 flex flex-col">
@@ -69,39 +69,57 @@ export function MobileCompanyShow({ view }: { view: Awaited<ReturnType<typeof co
 					}
 				</div>
 			</div>
-			<div class="mb-6 text-sm" hidden={!view.hasAddress}>
-				<h3 class={H3}>Address</h3>
-				<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
-				<div class="pt-2 flex flex-col">
-					<span>{view.address}</span>
-					<span>{view.city}</span>
-					<span>{view.zipcode}</span>
-					<span>{view.stateAbbr}</span>
-					<span>{view.country}</span>
+			@if (view.hasAddress) {
+				<div class="mb-6 text-sm">
+					<h3 class={H3}>Address</h3>
+					<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
+					<div class="pt-2 flex flex-col">
+						<span>{view.address}</span>
+						<span>{view.city}</span>
+						<span>{view.zipcode}</span>
+						<span>{view.stateAbbr}</span>
+						<span>{view.country}</span>
+					</div>
 				</div>
-			</div>
+			}
 			<div class="mb-6 text-sm">
 				<h3 class={H3}>Context</h3>
 				<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
 				<div class="pt-2 flex flex-col gap-1">
-					<span hidden={!view.sector}>Sector: {view.sector}</span>
-					<span hidden={!view.hasSize}>Size:{' '}<span>{view.size}</span></span>
-					<span hidden={!view.revenue}>Revenue:{' '}<span>{view.revenue}</span></span>
-					<span hidden={!view.taxIdentifier}>Tax Identifier: <span>{view.taxIdentifier}</span></span>
+					@if (view.sector) {
+						<span>Sector: {view.sector}</span>
+					}
+					@if (view.hasSize) {
+						<span>Size:{' '}<span>{view.size}</span></span>
+					}
+					@if (view.revenue) {
+						<span>Revenue:{' '}<span>{view.revenue}</span></span>
+					}
+					@if (view.taxIdentifier) {
+						<span>Tax Identifier: <span>{view.taxIdentifier}</span></span>
+					}
 				</div>
 			</div>
 			<div class="mb-6 text-sm">
 				<h3 class={H3}>Additional information</h3>
 				<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
 				<div class="pt-2 flex flex-col gap-1">
-					<p class="text-sm  mb-1" hidden={!view.description}>{view.description}</p>
-					<div class="flex flex-col" hidden={!view.hasLinks}>
-						@for (const l of view.links; key l.key) {
-							<a class="text-sm underline hover:no-underline mb-1" href={l.href} target="_blank" rel="noopener noreferrer" title={l.title}>{l.text}</a>
-						}
-					</div>
-					<div class="inline-flex text-sm text-muted-foreground mb-1" hidden={!view.followedBy}>{view.followedBy}</div>
-					<p class="text-sm text-muted-foreground mb-1" hidden={!view.addedOn}>{view.addedOn}</p>
+					@if (view.description) {
+						<p class="text-sm  mb-1">{view.description}</p>
+					}
+					@if (view.hasLinks) {
+						<div class="flex flex-col">
+							@for (const l of view.links; key l.key) {
+								<a class="text-sm underline hover:no-underline mb-1" href={l.href} target="_blank" rel="noopener noreferrer" title={l.title}>{l.text}</a>
+							}
+						</div>
+					}
+					@if (view.followedBy) {
+						<div class="inline-flex text-sm text-muted-foreground mb-1">{view.followedBy}</div>
+					}
+					@if (view.addedOn) {
+						<p class="text-sm text-muted-foreground mb-1">{view.addedOn}</p>
+					}
 				</div>
 			</div>
 		</main>

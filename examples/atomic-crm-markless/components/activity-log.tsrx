@@ -153,10 +153,12 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 					<InfinitePagination more={true} />
 				</div>
 			} @else {
-				<a hidden={page.total <= shown} href="#" class="flex w-full justify-center text-sm underline hover:no-underline" onClick={(event: MouseEvent) => {
-					event.preventDefault();
-					shown = shown + pageSize;
-				}}>Load more activity</a>
+				@if (page.total > shown) {
+					<a href="#" class="flex w-full justify-center text-sm underline hover:no-underline" onClick={(event: MouseEvent) => {
+						event.preventDefault();
+						shown = shown + pageSize;
+					}}>Load more activity</a>
+				}
 			}
 		</div>
 	} @pending {

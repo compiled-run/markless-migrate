@@ -78,36 +78,48 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 		<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={dialog.content(CONTENT)} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && close()}>
 			@try {
 				<div class="space-y-2">
-					<div class="bg-orange-500 px-6 py-4" hidden={!page.view.archived}>
-						<h3 class="text-lg font-bold text-white">Archived Deal</h3>
-					</div>
+					@if (page.view.archived) {
+						<div class="bg-orange-500 px-6 py-4">
+							<h3 class="text-lg font-bold text-white">Archived Deal</h3>
+						</div>
+					}
 					<div class="flex-1">
 						<div class="flex justify-between items-start mb-8">
 							<div class="flex items-center gap-4">
-								<span hidden={!page.view.hasCompany}>
-									<a href={`/companies/${page.view.companyId}/show`}>
-										<Avatar src={page.view.companyLogo} first={page.view.companyInitial} cls="w-10 h-10" fallbackCls="text-sm" />
-									</a>
-								</span>
+								@if (page.view.hasCompany) {
+									<span>
+										<a href={`/companies/${page.view.companyId}/show`}>
+											<Avatar src={page.view.companyLogo} first={page.view.companyInitial} cls="w-10 h-10" fallbackCls="text-sm" />
+										</a>
+									</span>
+								}
 								<h2 class="text-xl font-semibold">{page.view.name}</h2>
 							</div>
 							<div class={page.view.archived ? 'flex gap-2 ' : 'flex gap-2 pr-12'}>
-								<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', ACTION)} hidden={page.view.archived} onClick={archive}>
-									<ArchiveIcon cls="w-4 h-4" />
-									Archive
-								</button>
-								<a class={button('outline')} hidden={page.view.archived} href={`/deals/${id}`} aria-label="Edit">
-									<PencilIcon />
-									Edit
-								</a>
-								<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', ACTION)} hidden={!page.view.archived} onClick={unarchive}>
-									<ArchiveRestoreIcon cls="w-4 h-4" />
-									Send back to the board
-								</button>
-								<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer text-destructive hover:text-destructive')} hidden={!page.view.archived} onClick={deleteDeal}>
-									<TrashIcon />
-									Delete
-								</button>
+								@if (!page.view.archived) {
+									<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', ACTION)} onClick={archive}>
+										<ArchiveIcon cls="w-4 h-4" />
+										Archive
+									</button>
+								}
+								@if (!page.view.archived) {
+									<a class={button('outline')} href={`/deals/${id}`} aria-label="Edit">
+										<PencilIcon />
+										Edit
+									</a>
+								}
+								@if (page.view.archived) {
+									<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', ACTION)} onClick={unarchive}>
+										<ArchiveRestoreIcon cls="w-4 h-4" />
+										Send back to the board
+									</button>
+								}
+								@if (page.view.archived) {
+									<button type="button" tabindex="0" data-slot="button" class={button('outline', 'default', 'cursor-pointer text-destructive hover:text-destructive')} onClick={deleteDeal}>
+										<TrashIcon />
+										Delete
+									</button>
+								}
 							</div>
 						</div>
 						<div class="flex gap-8 m-4">
@@ -115,23 +127,29 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 								<span class="text-xs text-muted-foreground tracking-wide">Expected closing date</span>
 								<div class="flex items-center gap-2">
 									<span class="text-sm">{page.view.closing}</span>
-									<span data-slot="badge" data-variant="destructive" class={badge('destructive')} hidden={!page.view.past}>Past</span>
+									@if (page.view.past) {
+										<span data-slot="badge" data-variant="destructive" class={badge('destructive')}>Past</span>
+									}
 								</div>
 							</div>
-							<div class="flex flex-col mr-10" hidden={!page.view.hasAmount}>
-								<span class="text-xs text-muted-foreground tracking-wide">Budget</span>
-								<span class="text-sm">{page.view.amount}</span>
-							</div>
-							<div class="flex flex-col mr-10" hidden={!page.view.hasCategories}>
-								<span class="text-xs text-muted-foreground tracking-wide">Categories</span>
-								<span class="text-sm">{page.view.categories}</span>
-							</div>
+							@if (page.view.hasAmount) {
+								<div class="flex flex-col mr-10">
+									<span class="text-xs text-muted-foreground tracking-wide">Budget</span>
+									<span class="text-sm">{page.view.amount}</span>
+								</div>
+							}
+							@if (page.view.hasCategories) {
+								<div class="flex flex-col mr-10">
+									<span class="text-xs text-muted-foreground tracking-wide">Categories</span>
+									<span class="text-sm">{page.view.categories}</span>
+								</div>
+							}
 							<div class="flex flex-col mr-10">
 								<span class="text-xs text-muted-foreground tracking-wide">Stage</span>
 								<span class="text-sm">{page.view.stage}</span>
 							</div>
 						</div>
-						<div class="m-4" hidden={!page.view.hasContacts}>
+						<div hidden={!page.view.hasContacts} class="m-4">
 							<div class="flex flex-col min-h-12 mr-10">
 								<span class="text-xs text-muted-foreground tracking-wide">Contacts</span>
 								<div>
@@ -151,10 +169,12 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 								</div>
 							</div>
 						</div>
-						<div class="m-4 whitespace-pre-line" hidden={!page.view.description}>
-							<span class="text-xs text-muted-foreground tracking-wide">Description</span>
-							<p class="text-sm leading-6">{page.view.description}</p>
-						</div>
+						@if (page.view.description) {
+							<div class="m-4 whitespace-pre-line">
+								<span class="text-xs text-muted-foreground tracking-wide">Description</span>
+								<p class="text-sm leading-6">{page.view.description}</p>
+							</div>
+						}
 						<div class="m-4">
 							<div data-orientation="horizontal" role="none" data-slot="separator" class={separator('mb-4')}></div>
 							<div class="mt-4">

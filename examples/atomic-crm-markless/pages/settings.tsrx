@@ -177,9 +177,7 @@ export default function Settings({ url }: PageProps) @{
 						<div data-slot="card" data-size="default" class={card()} id="tags">
 							<div data-slot="card-content" class={cardContent('space-y-4')}>
 								<h2 class={H2}>Tags</h2>
-								@if (!page.view.tags.length) {
-									<p class="text-sm text-muted-foreground">No tags yet</p>
-								}
+								<p class="text-sm text-muted-foreground" hidden={page.view.tags.length > 0}>No tags yet</p>
 								@for (const tag of page.view.tags; key tag.id) {
 									<div class="flex items-center gap-2">
 										<span class="text-black px-2 py-1 text-sm rounded-md" style={tag.style}>{tag.name}</span>

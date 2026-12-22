@@ -81,7 +81,9 @@ export function ContactFilters({ mobile, q, lastSeen, statuses, tags, withTasks,
 			<div class="flex md:flex-col flex-wrap items-start pl-4">
 				<button type="button" tabindex="0" data-slot="button" class={button(withTasks ? 'secondary' : 'ghost', 'sm', 'cursor-pointer flex flex-row items-center justify-between gap-2 px-2.5 w-full h-10 md:h-8')} onClick={() => setFilter({ 'nb_tasks@gt': 0 })}>
 					With pending tasks
-					<svg hidden={!withTasks} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x opacity-50" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></svg>
+					@if (withTasks) {
+						<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x opacity-50" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></svg>
+					}
 				</button>
 			</div>
 		</div>

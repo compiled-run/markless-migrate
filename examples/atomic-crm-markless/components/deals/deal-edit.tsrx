@@ -50,11 +50,13 @@ export function DealEdit({ dealId }: { dealId: string }) @{
 				<h2 id="deal-edit-title" data-slot="dialog-title" class="leading-none font-medium pb-0">
 					<div class="flex justify-between items-start">
 						<div class="flex items-center gap-4">
-							<span hidden={!page.view.hasCompany}>
-								<a href={`/companies/${page.view.companyId}/show`}>
-									<Avatar src={page.view.companyLogo} first={page.view.companyInitial} cls="w-10 h-10" fallbackCls="text-sm" />
-								</a>
-							</span>
+							@if (page.view.hasCompany) {
+								<span>
+									<a href={`/companies/${page.view.companyId}/show`}>
+										<Avatar src={page.view.companyLogo} first={page.view.companyInitial} cls="w-10 h-10" fallbackCls="text-sm" />
+									</a>
+								</span>
+							}
 							<h2 class="text-xl font-semibold">{page.view.title}</h2>
 						</div>
 						<div class="flex gap-2 pr-12">

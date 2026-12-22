@@ -158,6 +158,21 @@ await check('deals: company filter names its choice', /^Company → (?!Company$)
 	await settle(page);
 	return `${before} → ${(await page.locator(`[id="${id}"]`).innerText()).trim()}`;
 });
+await check('settings: a tag is edited and deleted', /^(.+) had \1, shown 1, then 0$/, async () => {
+	await go(page, '/settings');
+	const row = page.locator('#tags .flex.items-center.gap-2').first();
+	const name = (await row.locator('span').first().innerText()).trim();
+	await row.getByRole('button', { name: 'Edit' }).click();
+	const box = page.locator('#tag-edit-name');
+	const had = await box.inputValue();
+	await box.fill(`${name} two`);
+	await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+	await settle(page);
+	const shown = await page.locator('#tags').getByText(`${name} two`).count();
+	await page.locator('#tags .flex.items-center.gap-2').filter({ hasText: `${name} two` }).getByRole('button', { name: 'Delete' }).click();
+	await page.waitForTimeout(7000); // it can be undone for 5 s
+	return `${name} had ${had}, shown ${shown}, then ${await page.locator('#tags').getByText(`${name} two`).count()}`;
+});
 await check('phone: one tab at a time', /^1 tabpanel, 1 tabpanel, 1 tabpanel, 3 different$/, async () => {
 	await go(phone, '/contacts/17/show');
 	const seen = new Set();

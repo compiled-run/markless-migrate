@@ -36,13 +36,15 @@ export function MobileContactsList({ rows, hasNext, perPage, activeCount, active
 				<div class="flex">
 					<button type="button" tabindex="0" data-slot="sheet-trigger" aria-label="Add filter" aria-haspopup="dialog" aria-expanded="false" class={button('ghost', 'icon', 'relative size-9')} onClick={openSheet}>
 						<FunnelIcon cls="size-5" />
-						<span data-slot="badge" data-variant="destructive" class={badge('destructive', BADGE)} hidden={!activeCount}>{activeCount}</span>
+						@if (activeCount) {
+							<span data-slot="badge" data-variant="destructive" class={badge('destructive', BADGE)}>{activeCount}</span>
+						}
 					</button>
 				</div>
 			</div>
 		</MobileHeader>
 		<main class="max-w-screen-xl mx-auto pt-18 px-4 pb-24 min-h-screen overflow-y-auto" id="main-content">
-			<div class="flex flex-wrap items-start mb-4 gap-1" hidden={!activeCount}>
+			<div hidden={!activeCount} class="flex flex-wrap items-start mb-4 gap-1">
 				@for (const f of activeFilters; key f.key) {
 					<button type="button" tabindex="0" data-slot="button" class={ACTIVE} onClick={() => remove(f.value)}>
 						{f.text}
@@ -84,9 +86,11 @@ export function MobileContactsList({ rows, hasNext, perPage, activeCount, active
 						</div>
 					</a>
 				}
-				<div class="p-4" hidden={rows.length > 0}>
-					<div class="text-muted-foreground">No contacts found</div>
-				</div>
+				@if (rows.length <= 0) {
+					<div class="p-4">
+						<div class="text-muted-foreground">No contacts found</div>
+					</div>
+				}
 			</div>
 			<div class="flex justify-center" onLoadmore={growList}>
 				<InfinitePagination more={hasNext} />

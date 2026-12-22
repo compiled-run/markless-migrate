@@ -51,27 +51,31 @@ export function CompanyShowView({ companyId, tab, search, meId }: { companyId: s
 							<div data-orientation="horizontal" role="tablist" data-slot="tabs-list" data-variant="default" class={TABS_LIST}>
 								<button type="button" data-orientation="horizontal" role="tab" aria-selected={tab === 'activity' ? 'true' : 'false'} data-active={tab === 'activity' ? '' : undefined} tabindex={tab === 'activity' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => go('activity')}>Activity</button>
 								<button type="button" data-orientation="horizontal" role="tab" aria-selected={tab === 'contacts' ? 'true' : 'false'} data-active={tab === 'contacts' ? '' : undefined} tabindex={tab === 'contacts' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => go('contacts')}>{page.view.contactsTab}</button>
-								<button type="button" data-orientation="horizontal" role="tab" aria-selected={tab === 'deals' ? 'true' : 'false'} data-active={tab === 'deals' ? '' : undefined} tabindex={tab === 'deals' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} hidden={!page.view.hasDeals} onClick={() => go('deals')}>{page.view.dealsTab}</button>
+								@if (page.view.hasDeals) {
+									<button type="button" data-orientation="horizontal" role="tab" aria-selected={tab === 'deals' ? 'true' : 'false'} data-active={tab === 'deals' ? '' : undefined} tabindex={tab === 'deals' ? '0' : '-1'} data-slot="tabs-trigger" class={TAB} onClick={() => go('deals')}>{page.view.dealsTab}</button>
+								}
 							</div>
 							@switch (tab) {
 								@case 'contacts': {
 									<div data-orientation="horizontal" role="tabpanel" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none">
 										<div class="flex flex-col gap-4">
 											<div class="flex flex-row justify-end space-x-2 mt-1">
-												<button type="button" tabindex="0" data-slot="dropdown-menu-trigger" aria-haspopup="menu" aria-expanded={sortOpen ? 'true' : 'false'} id="company-contacts-sort" class={button('outline', 'sm', 'h-9')} hidden={!page.view.hasContacts} onClick={() => {
-													sortOpen = !sortOpen;
-													if (sortOpen) placePopup('company-contacts-sort', 'company-contacts-sort-pos', 'bottom', 'start');
-												}}>
-													<ArrowUpDownIcon cls="h-4 w-4" />
-													<span class="ml-2">{page.sortLabel}</span>
-													<ChevronDownIcon cls="ml-2 h-4 w-4" />
-												</button>
+												@if (page.view.hasContacts) {
+													<button type="button" tabindex="0" data-slot="dropdown-menu-trigger" aria-haspopup="menu" aria-expanded={sortOpen ? 'true' : 'false'} id="company-contacts-sort" class={button('outline', 'sm', 'h-9')} onClick={() => {
+														sortOpen = !sortOpen;
+														if (sortOpen) placePopup('company-contacts-sort', 'company-contacts-sort-pos', 'bottom', 'start');
+													}}>
+														<ArrowUpDownIcon cls="h-4 w-4" />
+														<span class="ml-2">{page.sortLabel}</span>
+														<ChevronDownIcon cls="ml-2 h-4 w-4" />
+													</button>
+												}
 												<a class={button('outline', 'sm', 'h-9 flex items-center gap-2')} href="/contacts/create">
 													<UserPlusIcon cls="h-4 w-4" />
 													Add contact
 												</a>
 											</div>
-											<div class="pt-0" hidden={!page.view.hasContacts}>
+											<div hidden={!page.view.hasContacts} class="pt-0">
 												@for (const c of page.view.contacts; key c.id) {
 													<div class="p-0 text-sm">
 														<a class="flex items-center justify-between hover:bg-muted py-2 transition-colors" href={`/contacts/${c.id}/show`}>
