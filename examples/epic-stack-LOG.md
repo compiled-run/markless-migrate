@@ -326,6 +326,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 14 | 17:56-18:12 | `/users/kody/notes` cut 14 min in, no result | - | Stopped with the rest of the round: the machine's queue is shared, one job at a time for now. |
 | 15 | 18:30-18:46 | `/does-not-exist` (16 min): red again, both roles | - | One more of checker problem 4: React puts a hidden copy of the pressed button into the form for an instant, read as "changes form". It hits every page with the theme button, so the round was stopped and the checker fixed first. Why the signed-in half was green in iteration 13 with the same fault present is not known, so that green does not count. |
 | 16 | 18:48-19:01 | **`/does-not-exist`: green, signed in and signed out** (13 min) | - | With the checker fixes of problems 4-8 (local checkout) and without the measuring stages. check exits 4: all it checked is green, but one route is never an overall green. |
+| 17 | 19:01-19:16 | **`/about`: green, signed in and signed out** (15 min) | - | Same checker and stages as 16. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -340,6 +341,9 @@ and settings pages. Found and fixed in the port:
 
 Left: the note editor's error text does not show on published Markless (limitation 5: an `@if` on `errors.title?.length`);
 on the scratch build with the fix it does. All 8 scenarios pass on SQLite after these changes.
+
+**By hand, 19:17, the 8 cross-route scenarios on Postgres** with the port as of 4f8f2754: all pass, the note list in the
+same order as on SQLite.
 
 **By hand, 19:03, screenshots, SQLite**: 18 page views (10 signed out, 8 signed in) at 1280 px and on an iPhone 13
 profile, light and dark, animations stopped: 71 of 72 the same (at most 20 px apart). The other, `/signup` in dark at
