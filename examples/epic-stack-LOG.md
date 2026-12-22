@@ -331,6 +331,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 19 | 19:34-20:03 | `/users?search=kody` (29 min, both roles): red | - | Signed in: checker problem 10, the click-through stage ran against the original. Signed out: "changes form" on five key presses in the search form, which the checker's own detection does not show by hand; to be seen again. |
 | 20 | 21:20-21:37 | `/users?search=kody` (18 min): **signed in green**, signed out red | - | The "changes form" of iteration 19 was the port's fault: pressing Search again without changing the words asks the server again in the original and did nothing in the port. By hand (theme cookie changed behind the page, then Search pressed or Enter in the box): the original shows the new theme, the port did not. Fixed in `pages/users/index.tsrx` (see 21). Left: `GET /api/load/users` after the theme switch in "type coffee, then press System": checker problem 6, third commit. |
 | 21 | 21:49-22:10 | `/users?search=kody` (21 min, both roles): red | - | Iteration 20's fix (65cd3db8) broke the search itself: typing new words and pressing Enter or Search at once went nowhere. It used a submit handler in the markup, and Markless follows a GET form in place only when no submit handler is on or around it (by design). The by-hand test had not covered new words sent at once. Now a plain listener (`lib/repeated-search.ts`); 12 ways of searching (new words with Enter, the button, a blur, the typing pause; the same words once and twice; from `/users` and from `/users?search=kody`) end alike on both, with as many loads. Everything iterations 19 and 20 reported is gone; nothing else was red. |
+| 22 | 22:13-22:34 | `/users?search=kody` (20 min, both roles): red, one finding | - | The search works again. Left in both roles: `GET /api/load/users` after "type coffee and press Search". Both sides load the results twice there (the press, then the timer the typing set); the checker leaves out both of the original's as its router's own requests and counted the port's second. Checker problem 6, fourth commit; nothing to change in the port. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -497,6 +498,8 @@ by their Close button.
    A third commit (966f9407, with journeys and replays bumped in datasets.lock): a page fetched in an earlier step of a journey counted as fetched again in every later step
    that stayed on it, so the rule above did not apply after a typed search; test `test/step-fetched-page.test.ts` fails
    before it.
+   A fourth commit (0f7af9dc): how often a step fetched the page again is recorded, and that many plain reads on the other
+   side are the same reloads; one read more is still a difference (`test/react-router-data.test.ts`).
 7. **Controls "not found again on the old page"**: to learn what a button does, the scan of the original presses it, then
    listed the controls to probe from the same browser session. A press that saves something (the theme cookie; the
    GitHub button's sign-up session on `/onboarding`) left controls there that a fresh visitor never sees. Fix on its own
