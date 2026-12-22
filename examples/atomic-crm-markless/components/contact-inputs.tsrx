@@ -8,6 +8,7 @@ import { CirclePlusIcon, CircleXIcon } from './icons.tsrx';
 import { SelectField } from './select-field.tsrx';
 import { field, setSelect } from '../lib/forms.ts';
 import type { Row } from '../lib/data.ts';
+import { showRows } from '../lib/rows.ts';
 import { button, formLabel, input, radio, switchRoot, switchThumb, textarea } from '../lib/ui.ts';
 
 const SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -100,7 +101,7 @@ export function ContactInputs({ contact, sales, companyName, meId, formId }: { c
 					<div data-slot="form-item" class="ra-input ra-input-email_jsonb w-full flex flex-col gap-2" role="group" aria-labelledby={`${formId}-emails-label`}>
 						<label data-slot="label" class={ARRAY_LABEL} id={`${formId}-emails-label`}><span>Email addresses</span></label>
 						<div class="w-full [&>ul>li]:border-b-0 [&>ul>li]:pb-0">
-							<ul class="p-0 m-0 flex flex-col gap-2">
+							<ul class="p-0 m-0 flex flex-col gap-2" attach={showRows(emails)}>
 								@for (const slot of EMAIL_SLOTS; key slot.i) {
 									<li class="flex flex-row items-start justify-between gap-2" hidden={slot.i >= emails}>
 										<div class="flex flex-1 flex-col sm:flex-row gap-2">
@@ -130,7 +131,7 @@ export function ContactInputs({ contact, sales, companyName, meId, formId }: { c
 					<div data-slot="form-item" class="ra-input ra-input-phone_jsonb w-full flex flex-col gap-2" role="group" aria-labelledby={`${formId}-phones-label`}>
 						<label data-slot="label" class={ARRAY_LABEL} id={`${formId}-phones-label`}><span>Phone numbers</span></label>
 						<div class="w-full [&>ul>li]:border-b-0 [&>ul>li]:pb-0">
-							<ul class="p-0 m-0 flex flex-col gap-2">
+							<ul class="p-0 m-0 flex flex-col gap-2" attach={showRows(phones)}>
 								@for (const slot of PHONE_SLOTS; key slot.i) {
 									<li class="flex flex-row items-start justify-between gap-2" hidden={slot.i >= phones}>
 										<div class="flex flex-1 flex-col sm:flex-row gap-2">

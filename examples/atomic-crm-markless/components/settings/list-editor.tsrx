@@ -5,6 +5,7 @@
 import { state } from '@markless/core';
 import { CircleArrowDownIcon, CircleArrowUpIcon, CirclePlusIcon, CircleXIcon } from '../icons.tsrx';
 import { ROWS, type Item } from '../../lib/settings-form.ts';
+import { moveRow, removeRow, showRows } from '../../lib/rows.ts';
 import { button, input } from '../../lib/ui.ts';
 
 const LABEL = 'flex items-center gap-2 font-medium select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-data-disabled:cursor-not-allowed peer-data-disabled:opacity-50 text-muted-foreground text-sm';
@@ -14,28 +15,12 @@ const COLOR = 'w-9 h-9 shrink-0 cursor-pointer appearance-none rounded border bg
 function at(items: Item[], i: number, key: 'value' | 'label' | 'color'): string {
 	return items[i]?.[key] ?? (key === 'color' ? '#000000' : '');
 }
-function swap(form: HTMLFormElement, name: string, a: number, b: number, color: boolean) {
-	for (const key of color ? ['label', 'value', 'color'] : ['label', 'value']) {
-		const x = form.elements.namedItem(`${name}.${a}.${key}`) as HTMLInputElement;
-		const y = form.elements.namedItem(`${name}.${b}.${key}`) as HTMLInputElement;
-		[x.value, y.value] = [y.value, x.value];
-	}
-}
-
 export function ListEditor({ name, items, reorder, color }: { name: string; items: Item[]; reorder: boolean; color: boolean }) @{
 	let count = state(items.length);
-	const formOf = (event: Event) => (event.target as HTMLElement).closest('form') as HTMLFormElement;
-	const removeRow = (event: Event, i: number, n: number) => {
-		const form = formOf(event);
-		for (let j = i; j < n - 1; j++) swap(form, name, j, j + 1, color);
-		for (const key of ['label', 'value']) (form.elements.namedItem(`${name}.${n - 1}.${key}`) as HTMLInputElement).value = '';
-	};
-	const move = (event: Event, i: number, j: number) => swap(formOf(event), name, i, j, color);
-
 	<div data-slot="form-item" class={`ra-input ra-input-${name} w-full flex flex-col gap-2`} role="group" aria-labelledby={`${name}-label`}>
 		<label data-slot="label" class={LABEL} id={`${name}-label`}></label>
 		<div class="w-full">
-			<ul class="p-0 m-0 flex flex-col gap-2" data-list={name}>
+			<ul class="p-0 m-0 flex flex-col gap-2" data-list={name} attach={showRows(count)}>
 				@for (const i of ROWS; key i) {
 					<li class={LI} hidden={i >= count}>
 						<div class={color ? 'flex flex-1 flex-col sm:flex-row gap-2' : 'flex flex-1 gap-2 flex-col'}>
@@ -47,16 +32,15 @@ export function ListEditor({ name, items, reorder, color }: { name: string; item
 						</div>
 						<div class="simple-form-iterator-item-actions flex flex-row h-9 items-center gap-1">
 							<span class={`button-reorder button-reorder-${name}-${i}`} hidden={!reorder}>
-								<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Move up" disabled={i === 0} class={button('ghost', 'icon-sm', 'cursor-pointer')} onClick={(event: MouseEvent) => move(event, i, i - 1)}>
+								<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Move up" disabled={i === 0} class={button('ghost', 'icon-sm', 'cursor-pointer')} onClick={(event: MouseEvent) => moveRow(event, -1)}>
 									<CircleArrowUpIcon cls="h-4 w-4" />
 								</button>
-								<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Move down" disabled={i >= count - 1} class={button('ghost', 'icon-sm', 'cursor-pointer')} onClick={(event: MouseEvent) => move(event, i, i + 1)}>
+								<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Move down" disabled={i >= count - 1} class={button('ghost', 'icon-sm', 'cursor-pointer')} onClick={(event: MouseEvent) => moveRow(event, 1)}>
 									<CircleArrowDownIcon cls="h-4 w-4" />
 								</button>
 							</span>
 							<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Remove" class={button('ghost', 'icon-sm', 'cursor-pointer')} onClick={(event: MouseEvent) => {
-								removeRow(event, i, count);
-								count = Math.max(0, count - 1);
+								count = removeRow(event);
 							}}>
 								<CircleXIcon cls="h-5 w-5 text-red-500" />
 							</button>

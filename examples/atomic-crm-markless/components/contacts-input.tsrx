@@ -5,7 +5,7 @@
 import { state } from '@markless/core';
 import { getList, type Row } from '../lib/data.ts';
 import { contactPosition } from '../lib/deals.ts';
-import { debounce } from '../lib/debounce.ts';
+import { cancelDebounce, debounce } from '../lib/debounce.ts';
 import { drawChips, drawOptions, type ContactChoice } from '../lib/contacts-input-render.ts';
 import { formLabel } from '../lib/ui.ts';
 
@@ -40,6 +40,7 @@ export function ContactsInput({ id, name, text, initial }: { id: string; name: s
 		debounce(`${id}-contacts`, 250, () => void load(q, true));
 	};
 	const add = (c: ContactChoice) => {
+		view = { ...view, query: '' };
 		chosen = [...chosen.filter((x) => x.id !== c.id), c];
 		const box = document.getElementById(`${id}-input`) as HTMLInputElement | null;
 		if (box) box.value = '';
@@ -48,6 +49,8 @@ export function ContactsInput({ id, name, text, initial }: { id: string; name: s
 	const pick = (event: MouseEvent) => {
 		const item = (event.target as HTMLElement).closest<HTMLElement>('[cmdk-item]');
 		if (!item) return;
+		// A search still waiting for the typing to stop would open the list again.
+		cancelDebounce(`${id}-contacts`);
 		if (item.dataset.create !== undefined) {
 			const form = item.closest('form');
 			const company = (form?.elements.namedItem('company_id') as HTMLInputElement | null)?.value ?? '';
