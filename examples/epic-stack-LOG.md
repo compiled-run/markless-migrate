@@ -368,6 +368,8 @@ All commands from the repository root unless a `cd` says otherwise.
 | 55 | 10:12-10:33 | **`/`: green, signed in and signed out**, no iPhone taps (21 min) | - | With the controls measured after the logos have rolled in. |
 | 56 | 10:33-10:40 | `/login`, signed out, no iPhone taps (7 min): red, a proposed difference only | - | Proposed difference 2 (two findings). The focus after a link and the link to the page shown, iteration 30, are right now. Nothing left to fix in the port. |
 | - | 10:43 | - | - | Someone logged in at the Mac's screen and WebKit starts again. The routes checked without the iPhone that need nothing else get its taps alone (`IPHONE_TAPS=1`: the presses on the original, which name what is tapped, and the taps; every other stage left out); `/reset-password`, the edit and the new-note page run whole, with the iPhone. |
+| 57 | 10:40-10:58 | `/verify`, no iPhone taps (18 min): **signed in green**, signed out red | - | The caret findings of iteration 31 are gone; what is left signed out was not read yet. |
+| - | 11:00 | - | - | The owner chose loading linked pages ahead (differences 6 and 11): the port has Markless's default again. With it every first link press asked `/api/load` once more: the port's own listener took a page shown at once for "a link to the page already shown"; it compares with the address from before the press now, and no link press makes a second request (8 links, right after the load and later). Ten quick series of presses (another link, two more, Back, Edit then Back, answers held 0 and 600 ms) end on the right page. Check rounds stop here for a round on how the port feels, on the owner's word. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -418,10 +420,12 @@ same (proposed difference 10).
    fields and values) and reads a page's data from `GET /api/load/<page>?url&params`. check reports these as
    `requests:` differences on every control that saves or reloads. Same requests, same bodies, same answers; only the
    router's address scheme differs.
-6. *Gone since iteration 25*: the port showed the next page as soon as a link was pressed, because Markless had fetched it
-   ahead; the original keeps the page, and the address, until the next one has arrived. The port now fetches at the press
-   too (`router({ prefetch: false })`). Its price: a link takes one trip to the server, as in the original, where Markless's
-   default would show many pages at once. One word in `vite.config.ts` brings that back.
+6. **Intended, chosen by the owner on 2026-12-22: the port loads linked pages ahead and shows the next one as soon as a link is
+   pressed**; the original asks for a page at the press and keeps the old one until it has arrived. The owner tried both: 11 to
+   13 ms per note switch with loading ahead, 63 to 166 ms without, over Wi-Fi. check's "press a link, then another (or go
+   back) before the first one's page has arrived" steps therefore end elsewhere where the second link is gone with its page, or
+   Back returns to the page the first press left (iterations 18, 24, 25). A second press on a link that is still there, and
+   Back, end on the right page (ten series by hand).
 7. **Two presses of the theme button within about 40 ms**: the original usually drops the second (a race with its first
    save: three runs of four ended one theme on), the port counts both. From 150 ms apart both sides agree on every run.
 8. **Forward after Back to a note** puts the window at the top on the port, where the original returns to the position it
@@ -430,7 +434,9 @@ same (proposed difference 10).
    typed search).
 10. **`/onboarding` after a refused submit**: the original's address becomes `/onboarding?index` (its router posts to the
    index route by that name), the port's stays `/onboarding`. The page and its messages are the same.
-11. *Gone since iteration 25* (same setting as 6): a link could show a page fetched up to 30 seconds before the press.
+11. **Intended, chosen by the owner on 2026-12-22, with 6**: a link can show a page fetched up to 30 seconds before the press
+   (`FRAGMENT_PREFETCH_TTL_MS`). It shows only when something changed elsewhere in between (another tab, another person); a
+   save on the page itself throws the fetched pages away.
 12. **Pressing Search again without changing the words** adds a history entry in the original (Back then seems to do
    nothing); the port loads the results again and adds none.
 13. **The user menu's exit animation when its item leads to another page**: the original's menu goes on closing over the new

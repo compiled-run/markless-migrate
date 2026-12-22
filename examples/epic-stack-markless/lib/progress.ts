@@ -110,7 +110,10 @@ let watching = false;
 export function watchNavigation() {
 	if (watching) return;
 	watching = true;
-	const elsewhere = (url: URL) => url.origin === location.origin && url.pathname + url.search !== location.pathname + location.search;
+	// The page shown as the press begins: one fetched ahead is shown, and is in the address, before the listener below runs.
+	let shownAt = location.pathname + location.search;
+	addEventListener('click', () => (shownAt = location.pathname + location.search), true);
+	const elsewhere = (url: URL) => url.origin === location.origin && url.pathname + url.search !== shownAt;
 	addEventListener('click', (event) => {
 		const anchor = (event.target as Element | null)?.closest?.<HTMLAnchorElement>('a[href]');
 		// The router has taken the press when it is prevented; the user menu's trigger is a link that opens a menu.
