@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Uploads a built Markless port to Cloudflare Workers and promotes it only after its checks pass:
-#   deploy/cloudflare.sh port <app dir> <worker> <route>...      the app's .output (built with NITRO_PRESET=cloudflare-module)
+#   deploy/cloudflare.sh port <app dir> <worker> <route>...      the app's .output (built with NITRO_PRESET=cloudflare-module, or files alone after deploy/static-port.mjs)
 #   deploy/cloudflare.sh static <dir> <worker>                    a folder of static files (an original), no Worker code; its 404.html answers unknown paths
 # port: the build output check (every cached page and fragment a file at its URL, the Workers limits), a version upload with
 # its preview URL, the live check of that preview (the routes given), then the version deployed to 100%. PREVIEW=1 stops

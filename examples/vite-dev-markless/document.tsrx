@@ -11,8 +11,7 @@ interface Head {
 	readonly links: readonly Readonly<Record<string, string>>[];
 	readonly markdown?: string;
 }
-const heads = docsHeads as Readonly<Record<string, Head>>;
-
+const heads = docsHeads as unknown as Readonly<Record<string, Head>>;
 
 export default function Document({ url, children }: { readonly url?: { readonly pathname: string }; readonly children?: Children }) @{
 	const path = url?.pathname ?? '/';

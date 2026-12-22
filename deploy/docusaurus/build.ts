@@ -48,19 +48,23 @@ async function old(): Promise<void> {
 // then by Markless.
 async function prepare(): Promise<void> {
 	run(process.execPath, ['tooling/import.mjs'], app, { DOCUSAURUS_WEBSITE: website });
+	// The original's footnote and diagram ids come from the folder and moment it was built in, and the committed pages carry them; pages
+	// made again elsewhere would not. KEEP_PAGES=1 takes the import's copied files and leaves the pages as committed.
+	if (process.env.KEEP_PAGES === '1') run('git', ['checkout', '--', 'pages'], app);
 	// The caching plan (caching.json here, from cache plan) goes into the app before every build.
 	await mkdir(join(app, '.migrate'), { recursive: true });
 	await cp(join(root, 'caching.json'), join(app, '.migrate/caching.json'));
 	run(process.execPath, [join(root, '../../src/cli.ts'), 'cache', 'apply'], app);
 }
 
-// The port as a Cloudflare Worker: .output, each cached page and fragment a file Cloudflare serves at its URL.
+// The port on Cloudflare: .output, every page and fragment a file at its URL, and no Worker code (deploy/static-port.mjs).
 async function cloudflare(): Promise<void> {
 	await prepare();
 	await rm(join(app, '.output'), { recursive: true, force: true });
 	run('npm', ['run', 'build'], app, { NITRO_PRESET: 'cloudflare-module' });
 	// The old site's Netlify _redirects, copied with its files, was never applied on Vercel; Cloudflare rejects its absolute targets.
 	await rm(join(app, '.output/public/_redirects'), { force: true });
+	run(process.execPath, [join(root, '../static-port.mjs'), app], root);
 }
 
 // The old site as plain files for Cloudflare Workers static assets: the same build `old` writes for Vercel.

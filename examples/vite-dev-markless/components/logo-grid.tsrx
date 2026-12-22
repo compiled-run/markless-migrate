@@ -5,7 +5,10 @@ export default function LogoGrid() @{
 	let scrolling = state(false);
 
 	<section class="wrapper wrapper--ticks border-t" data-v-8a57af01="">
-		<div class="overflow-hidden py-6" onLogoFit={(event: CustomEvent<boolean>) => (scrolling = event.detail)} data-v-8a57af01="" style="--c06da744:80;--v6e59392c:120;--v685e36c4:6;" data-v-0fe532eb="">
+		<div
+			class="overflow-hidden py-6"
+			// @ts-expect-error Markless 0.25.0 has no way to declare an event of the app's own
+			onLogoFit={(event: CustomEvent<boolean>) => (scrolling = event.detail)} data-v-8a57af01="" style="--c06da744:80;--v6e59392c:120;--v685e36c4:6;" data-v-0fe532eb="">
 			@if (scrolling) {
 				<div data-v-0fe532eb="" class="scroll-container">
 					<div data-v-0fe532eb="" class="scroll-content" style="gap: 80px; animation-duration: 18s;">
