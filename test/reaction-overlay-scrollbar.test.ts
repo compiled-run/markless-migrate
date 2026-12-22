@@ -15,13 +15,17 @@ body { margin: 0; font: 16px sans-serif } main { min-height: 1100px; display: fl
 </style></head><body><main><h1>Settings</h1><div><div id="saved">Saved</div><button aria-pressed="false" onclick="fetch('/follow', { method: 'POST' }).then(() => this.setAttribute('aria-pressed', 'true'))">Follow</button>
 <button onclick="document.getElementById('saved').style.visibility = 'visible'">Save</button></div></main></body></html>`;
 
+// The same in a part of the page that scrolls by itself.
+const PANEL = PAGE.replace('main { min-height: 1100px;', 'main { height: 500px; width: 900px; overflow-y: auto; box-sizing: border-box;').replace('<h1>Settings</h1>', '<h1>Settings</h1><div style="flex: none; height: 900px"></div>');
+
 let browser: Browser;
 let server: Server;
 let origin: string;
 before(async () => {
 	browser = await chromium.launch({ ignoreDefaultArgs: [...LAUNCH.ignoreDefaultArgs] });
 	server = createServer((req, res) => {
-		const answer = () => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(req.method === 'POST' ? '' : PAGE);
+		const html = req.url === '/panel' ? PANEL : PAGE;
+		const answer = () => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(req.method === 'POST' ? '' : html);
 		if (req.method === 'POST') setTimeout(answer, 1500);
 		else answer();
 	});
@@ -33,11 +37,15 @@ after(async () => {
 	server.close();
 });
 
-const regions = async (name: string) => (await replay(browser, defaultEnv(origin), '/', VIEWPORTS[0]!, { name, steps: [{ action: 'click', target: { role: 'button', name, nth: 0 } }] }))[0]?.reaction?.regions;
+const regions = async (name: string, route = '/') => (await replay(browser, defaultEnv(origin), route, VIEWPORTS[0]!, { name, steps: [{ action: 'click', target: { role: 'button', name, nth: 0 } }] }))[0]?.reaction?.regions;
 
 test("the page's scrollbar fading out after the step scrolled to its control is no answer of the step", async () => {
 	// Which picture holds the scrollbar depends on the moment: before the fix about one press in three did.
 	for (let press = 0; press < 4; press++) assert.deepEqual(await regions('Follow'), []);
+});
+
+test("nor is the scrollbar of a part that scrolls by itself", async () => {
+	for (let press = 0; press < 4; press++) assert.deepEqual(await regions('Follow', '/panel'), []);
 });
 
 test('what the step shows across the page is still read, beside the scrollbar', async () => {

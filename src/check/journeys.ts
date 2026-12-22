@@ -882,6 +882,15 @@ function scrollbarGutters(): { x: number; y: number; width: number; height: numb
 	// bringing a control into view leaves it in one picture and not the next.
 	else if (root.scrollHeight > height && !/hidden|clip/.test(getComputedStyle(root).overflowY) && getComputedStyle(root).scrollbarWidth !== 'none') out.push({ x: width - OVERLAY, y: 0, width: OVERLAY, height: innerHeight });
 	if (innerHeight > height) out.push({ x: 0, y: height, width: innerWidth, height: innerHeight - height });
+	// The same over a part of the page that scrolls by itself, where its own scrollbar takes no room.
+	for (const el of document.body?.querySelectorAll<HTMLElement>('*') ?? []) {
+		if (el.scrollHeight <= el.clientHeight + 1 || out.length >= 50) continue;
+		const s = getComputedStyle(el);
+		if (!/auto|scroll/.test(s.overflowY) || s.scrollbarWidth === 'none' || el.offsetWidth - el.clientWidth - Number.parseFloat(s.borderLeftWidth) - Number.parseFloat(s.borderRightWidth) >= 1) continue;
+		const r = el.getBoundingClientRect();
+		const right = r.right - Number.parseFloat(s.borderRightWidth);
+		if (r.height > 0 && right > 0 && r.bottom > 0 && r.top < innerHeight) out.push({ x: Math.floor(right - OVERLAY), y: Math.floor(r.top), width: OVERLAY + 1, height: Math.ceil(r.height) });
+	}
 	return out;
 }
 
