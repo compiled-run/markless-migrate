@@ -58,7 +58,7 @@ const LAYERS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="lis
 
 type Act =
 	| { readonly do: 'press'; readonly target: Target; readonly inLayer?: true }
-	| { readonly do: 'twice'; readonly target: Target }
+	| { readonly do: 'twice'; readonly target: Target; /** How many presses, two when not said. */ readonly times?: number }
 	| { readonly do: 'key'; readonly key: string }
 	| { readonly do: 'outside'; readonly x: number; readonly y: number }
 	| { readonly do: 'type'; readonly target: Target; readonly text: string; readonly pause?: true }
@@ -204,7 +204,10 @@ async function perform(v: Visit, act: Act, delay: number, touch: boolean): Promi
 		if (act.do === 'press' || act.do === 'twice') {
 			own = find(page, act.target, act.do === 'press' && act.inLayer);
 			const p = await middle(page, own, touch);
-			go = act.do === 'press' ? () => press(p) : async () => (await press(p), await sleep(FAST_MS), await press(p));
+			go = act.do === 'press' ? () => press(p) : async () => {
+				await press(p);
+				for (let i = 1; i < (act.times ?? 2); i++) await sleep(FAST_MS), await press(p);
+			};
 		} else if (act.do === 'then') {
 			own = find(page, act.target);
 			const { next } = act;
@@ -382,6 +385,8 @@ async function plan(browser: Browser, env: SideEnv, route: string, viewport: Vie
 			}
 			if (at(shownUrl(v.page)) !== start && steps.length > 1) steps.push({ label: 'go Back', act: { do: 'back' } });
 			const fast: Plan[] = options.quick ? [] : [twice, { control: what, steps: [{ label: `${said} and Escape before it has opened`, fast: true, act: { do: 'then', target: c.target, next: 'Escape' } }] }];
+			// An impatient person's many presses: a menu that drops one of them ends the other way round.
+			if (!options.quick && kind !== 'dialog') fast.push({ control: what, steps: [{ label: `${said} five times in a row`, fast: true, act: { do: 'twice', target: c.target, times: 5 } }] });
 			return [{ control: what, steps }, ...fast, ...moved.slice(0, 1)];
 		}
 		if (at(got.url ? new URL(got.url, env.origin).href : v.page.url()) !== start) {

@@ -26,6 +26,8 @@ interface Faults {
 	readonly mute?: boolean;
 	readonly movesLate?: boolean;
 	readonly dropsMessage?: boolean;
+	readonly ticksOnce?: boolean;
+	readonly deafClosing?: boolean;
 }
 
 const page = (f: Faults, only?: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Desk</title><style>
@@ -33,7 +35,7 @@ body{margin:0;font:16px sans-serif;height:3000px} header{height:48px;background:
 #shade{position:fixed;inset:0;background:#0008;transition:opacity .2s} [role=dialog]{position:fixed;left:300px;top:150px;width:300px;height:200px;background:#fff;transition:opacity .2s}
 .out{opacity:0} ${f.noFade ? '#shade,[role=dialog]{transition:none!important}' : ''} .spinner{width:20px;height:20px;background:#00f}
 </style></head><body><header><img src="/face.png" alt="Ada"></header><main><h1>Desk</h1>
-${[['New deal', 'deal'], ['Show more', 'more'], ['Refresh', 'fresh'], ['Next view', 'view'], ['Search', 'find'], ['Rows', 'rows'], ['Form', 'form'], ['Page two', 'two']].filter(([name]) => !only || name === only).map(([name, id]) => (id === 'form' ? '<form id="form" novalidate><input aria-label="Title" value="Plans"><button>Save note</button><p id="error"></p></form><a href="/other" id="other">Other notes</a>' : id === 'rows' ? '<fieldset id="rows">' + ['Ann', 'Bo', 'Cy', 'Di', 'Ed'].map((x) => `<label><input type="checkbox">${x}</label>`).join('') + '</fieldset>' : id === 'find' ? '<input type="search" aria-label="Search" id="find">' : `<button id="${id}">${name}</button>`)).join('')}
+${[['New deal', 'deal'], ['Show more', 'more'], ['Refresh', 'fresh'], ['Next view', 'view'], ['Search', 'find'], ['Rows', 'rows'], ['Form', 'form'], ['Page two', 'two'], ['Account', 'menu']].filter(([name]) => !only || name === only).map(([name, id]) => (id === 'form' ? '<form id="form" novalidate><input aria-label="Title" value="Plans"><button>Save note</button><p id="error"></p></form><a href="/other" id="other">Other notes</a>' : id === 'rows' ? '<fieldset id="rows">' + ['Ann', 'Bo', 'Cy', 'Di', 'Ed'].map((x) => `<label><input type="checkbox">${x}</label>`).join('') + '</fieldset>' : id === 'find' ? '<input type="search" aria-label="Search" id="find">' : `<button id="${id}">${name}</button>`)).join('')}
 <p id="out">Nothing yet</p><p id="steady">Always here</p></main>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -100,10 +102,22 @@ on('other', (e) => {
 	$('out').textContent = 'Other notes are here';
 	${f.dropsMessage ? `document.querySelector('[role=status]')?.remove();` : ''}
 });
-let from = 0;
+let from = 0, ticked = -1e9;
+let menu, deaf = false;
+on('menu', async () => {
+	if (deaf) return;
+	if (!menu) {
+		menu = document.createElement('div'); menu.setAttribute('role', 'menu'); menu.style.cssText = 'position:fixed;left:500px;top:60px;width:150px;height:80px;background:#ddd'; menu.innerHTML = '<div role="menuitem" tabindex="-1">Profile</div>';
+		return void document.body.append(menu);
+	}
+	menu.remove(); menu = undefined;
+	${f.deafClosing ? 'deaf = true; await wait(125); deaf = false;' : ''}
+});
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu) { menu.remove(); menu = undefined; } });
 $('rows')?.addEventListener('click', (e) => {
 	const all = [...document.querySelectorAll('#rows input')], i = all.indexOf(e.target);
 	if (i < 0) return;
+	${f.ticksOnce ? 'if (performance.now() - ticked < 200) return void e.preventDefault(); ticked = performance.now();' : ''}
 	${f.noRange ? '' : 'if (e.shiftKey) for (let k = Math.min(from, i); k <= Math.max(from, i); k++) all[k].checked = e.target.checked;'}
 	from = i;
 });
@@ -202,6 +216,17 @@ test('letters typed while the first results load and thrown away when they come 
 test('a range of boxes ticked with Shift on the original alone is red', async () => {
 	const { told } = await felt({ noRange: true }, 'Rows');
 	assert.match(told, /tick the first box, then the fourth with Shift held -> 1 more box is ticked by it; the original ticks 3/);
+});
+
+test('a second quick tick that the port ignores is red', async () => {
+	const { told } = await felt({ ticksOnce: true }, 'Rows', false);
+	assert.match(told, /twice in a row -> .*1 more box is ticked by it; the original ticks 0/);
+});
+
+test('five quick presses on a menu button that end the other way round are red', async () => {
+	const { told } = await felt({ deafClosing: true }, 'Account', false);
+	assert.match(told, /press button "Account" five times in a row[^>]* -> .*ends with/);
+	assert.doesNotMatch(told, /button "Account" twice in a row/);
 });
 
 test('Back pressed while the next page loads leads out of a port that moves its address late', async () => {

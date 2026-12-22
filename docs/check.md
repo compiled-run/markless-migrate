@@ -405,7 +405,7 @@ A port can pass every picture and still feel slower: a dialog that closes late o
 - A link is followed, then Back and Forward.
 - A search field is typed in. A tab, filter or checkbox is pressed twice, one press after the other. The first thing that can be dragged is dragged to the next column. In a list of boxes the first is ticked, and the fourth with Shift held.
 - A form is sent with its first field emptied, and what it says about it is compared. After a press that shows a message, another page is opened while the message shows.
-- Fast hands: two presses 80 ms apart, Escape, Back or another link 80 ms after the press, typing on in a search field while the first results load.
+- Fast hands: two presses 80 ms apart (five on a menu button), Escape, Back or another link 80 ms after the press, typing on in a search field while the first results load.
 
 At most 12 controls a page and width are used (`--feel-controls`), one of each group of alike ones; a control of the header or sidebar once a run. Controls that delete or sign out are left out. Save is pressed only where writes are sent (an app on this machine); elsewhere they are held. `report.json` lists under `feel` what was left out and why.
 
