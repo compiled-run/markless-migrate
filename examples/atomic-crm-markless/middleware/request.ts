@@ -2,7 +2,9 @@
 // supabase-js against VITE_SUPABASE_URL, which points here), and the guard ra-core's <Admin requireAuth> keeps in the
 // browser: a signed-out visitor on a page behind sign-in goes to /login, and to /sign-up while no user exists.
 import type { MiddlewareHttpContext } from '@markless/router';
+import { serverFetch } from 'nitro/app';
 import { AuthError, currentSale, isInitialized, signUp } from '../server/auth.ts';
+import { mobileRequest } from '../server/client.ts';
 import { db } from '../server/db.ts';
 import '../server/zone.ts';
 
@@ -16,9 +18,30 @@ export default async function request(http: MiddlewareHttpContext) {
 	if (request.method !== 'GET' || NOT_PAGES.test(path)) return;
 	if (OPEN.test(path)) return;
 	const sale = await currentSale(db(), request.headers.get('cookie'));
-	if (sale) return;
+	if (sale) return whereTo(path, sale, request);
 	const to = (await isInitialized(db())) ? '/login' : '/sign-up';
 	return new Response(null, { status: 302, headers: { location: to, 'cache-control': 'no-store' } });
+}
+
+/** The phone's admin has these pages only (acrm/root/CRM.tsx: MobileAdmin); the desktop's others are not found there. */
+const ON_PHONES = /^\/(|contacts|contacts\/\d+\/(show|notes\/\d+)|companies\/\d+\/show|tasks|settings|changelog|access-denied)\/?$/;
+const DESKTOP_ONLY = /^\/(companies|companies\/(create|\d+)|deals(\/.*)?|sales(\/.*)?|profile)\/?$/;
+/** Pages of one record: gone or never there, its list is shown and says so. */
+const RECORD = /^\/(contacts|companies|deals|sales)\/([^/]+)(\/show)?\/?$/;
+const goTo = (location: string, cookie?: string) => new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store', ...(cookie ? { 'set-cookie': cookie } : {}) } });
+
+/** What the original's admins decide in the browser before they draw a page: who may see it, and whether it is there. */
+async function whereTo(path: string, sale: { administrator: boolean }, request: Request): Promise<Response | undefined> {
+	const phone = mobileRequest(request.headers);
+	// canAccess.ts: the users' pages and the configuration are for administrators; a phone's settings are one's own.
+	if (!phone && !sale.administrator && /^\/(sales|settings)(\/|$)/.test(path)) return goTo('/access-denied');
+	if (phone && /^\/contacts\/(create|\d+)\/?$/.test(path)) return goTo('/contacts');
+	if (phone && DESKTOP_ONLY.test(path) && !ON_PHONES.test(path)) return serverFetch(new Request(new URL('/404', request.url), { headers: request.headers }));
+	const record = RECORD.exec(path);
+	if (!record || record[2] === 'create') return;
+	const id = Number(record[2]);
+	if (Number.isInteger(id) && Math.abs(id) < 2 ** 31 && (await db().get(`select id from ${record[1]} where id = ?`, [id]))) return;
+	return goTo(`/${record[1]}`, 'atomic_notice=missing; Path=/; Max-Age=20; SameSite=Lax');
 }
 
 async function gotrueSignUp(request: Request): Promise<Response> {

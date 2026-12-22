@@ -2,7 +2,7 @@
 // hidden input holding the value (read by the form on submit), "Clear value", and a listbox of the choices.
 import { state } from '@markless/core';
 import { ChevronDownIcon, XIcon } from './icons.tsrx';
-import { placePopup } from '../lib/behaviors.ts';
+import { placePopup, touched } from '../lib/behaviors.ts';
 import { cn, formLabel } from '../lib/ui.ts';
 import { hexToRgb } from '../lib/contacts.ts';
 import type { Labeled } from '../lib/config.ts';
@@ -42,9 +42,9 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 			</label>
 		}
 		<div class="relative">
-			<button type="button" tabindex="0" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} aria-haspopup="listbox" aria-labelledby={`${id}-label`} data-slot="select-trigger" data-size={size ?? 'default'} data-placeholder={value ? undefined : ''} class={trigger ? cn(TRIGGER, trigger) : TRIGGER} onClick={() => {
+			<button type="button" tabindex="0" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} aria-haspopup="listbox" aria-labelledby={`${id}-label`} data-slot="select-trigger" data-size={size ?? 'default'} data-placeholder={value ? undefined : ''} class={trigger ? cn(TRIGGER, trigger) : TRIGGER} onClick={(event: MouseEvent) => {
 				open = !open;
-				if (open) placePopup(`${key}-trigger`, `${key}-pos`, 'bottom', 'start');
+				if (open) placePopup(`${key}-trigger`, `${key}-pos`, touched(event) ? 'bottom' : 'over', 'center');
 			}}>
 				<span data-slot="select-value" data-placeholder={value ? undefined : ''} class={value && clearable !== false && !bare ? 'flex flex-1 text-left pr-6' : 'flex flex-1 text-left'}>
 					@if (colored) {
@@ -77,7 +77,7 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 			<div data-base-ui-portal="">
 				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (open = false)}></div>
 				<div role="presentation" class="isolate z-50 outline-none" id={`${key}-pos`}>
-					<div role="listbox" onClick={pick} tabindex="-1" data-slot="select-content" class="relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 p-1" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
+					<div role="listbox" onClick={pick} tabindex="-1" data-slot="select-content" data-align-trigger="true" class="relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-[align-trigger=true]:animate-none data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 p-1" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
 						@for (const o of options; key o.value) {
 							<div role="option" tabindex="-1" aria-selected={o.value === value ? 'true' : 'false'} data-slot="select-item" class={ITEM} data-value={o.value}>
 								<span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{o.label}</span>

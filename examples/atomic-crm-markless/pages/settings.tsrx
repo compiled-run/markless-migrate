@@ -20,8 +20,8 @@ import { pictureFromForm } from '../lib/picture.ts';
 import { refresh } from '../lib/refresh.ts';
 import { inUseError, readItems } from '../lib/settings-form.ts';
 import { settingsView } from '../lib/settings-view.ts';
-import { TAG_COLORS } from '../lib/tags.ts';
 import { button, card, cardContent, dialog, formLabel, input, separator } from '../lib/ui.ts';
+import { TagDialog } from '../components/tag-dialog.tsrx';
 
 const SECTIONS = [
 	{ id: 'branding', label: 'Branding' },
@@ -45,7 +45,6 @@ export default function Settings({ url }: PageProps) @{
 	});
 	let saving = state(false);
 	let error = state('');
-	let editing = state<{ id: number; name: string; color: string } | null>(null);
 	const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
@@ -84,14 +83,6 @@ export default function Settings({ url }: PageProps) @{
 			await refresh();
 		} });
 	};
-	const saveTag = async (event: SubmitEvent) => {
-		event.preventDefault();
-		const form = event.target as HTMLFormElement;
-		if (!editing) return;
-		await update('tags', editing.id, { name: field(form, 'tag_name'), color: field(form, 'tag_color') });
-		editing = null;
-		await refresh();
-	};
 
 	@try {
 		@if (page.mobile) {
@@ -100,6 +91,7 @@ export default function Settings({ url }: PageProps) @{
 			</MobileLayout>
 		} @else {
 		<Layout path={url.pathname} me={page.me}>
+			<span style="display: contents;" onTagsaved={() => void refresh()}>
 			<form onSubmit={save}>
 				<div class="flex gap-8 mt-4 pb-20">
 					<nav class="hidden md:block w-48 shrink-0">
@@ -183,7 +175,7 @@ export default function Settings({ url }: PageProps) @{
 									<div class="flex items-center gap-2">
 										<span class="text-black px-2 py-1 text-sm rounded-md" style={tag.style}>{tag.name}</span>
 										<div class="ml-auto flex gap-2">
-											<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm')} onClick={() => (editing = { id: tag.id, name: tag.name, color: tag.color })}>
+											<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm')} onClick={() => document.querySelector('[data-tag-dialog]')?.dispatchEvent(new CustomEvent('opentag', { detail: { id: tag.id, name: tag.name, color: tag.color } }))}>
 												<PencilIcon />
 												Edit
 											</button>
@@ -217,37 +209,8 @@ export default function Settings({ url }: PageProps) @{
 					</div>
 				</div>
 			</form>
-			@if (editing) {
-				<div data-base-ui-portal="" data-slot="dialog-portal">
-					<div data-open="" role="presentation" data-slot="dialog-overlay" class={dialog.backdrop} aria-hidden="true" onClick={() => (editing = null)}></div>
-					<div data-open="" role="dialog" tabindex="-1" data-slot="dialog-content" class={dialog.content()}>
-						<form class="flex flex-col gap-4" onSubmit={saveTag}>
-							<div data-slot="form-item" class="grid gap-2" role="group">
-								<label data-slot="form-label" class={formLabel()} data-error="false" for="tag-edit-name"><span>Tag name</span></label>
-								<input id="tag-edit-name" data-slot="form-control" class={input()} name="tag_name" value={editing ? editing.name : ''} />
-							</div>
-							<div data-slot="form-item" class="grid gap-2" role="group">
-								<label data-slot="form-label" class={formLabel()} data-error="false" for="tag-edit-color"><span>Color</span></label>
-								<select id="tag-edit-color" class={input()} name="tag_color">
-									@for (const c of TAG_COLORS; key c) {
-										<option value={c} selected={editing ? editing.color === c : false}>{c}</option>
-									}
-								</select>
-							</div>
-							<div data-slot="dialog-footer" class={dialog.footer}>
-								<button type="submit" tabindex="0" data-slot="button" class={button('default')}>
-									<SaveIcon />
-									Save
-								</button>
-							</div>
-						</form>
-						<button type="button" tabindex="0" data-slot="dialog-close" class={button('ghost', 'icon-sm', 'absolute top-4 right-4')} onClick={() => (editing = null)}>
-							<XIcon />
-							<span class="sr-only">Close</span>
-						</button>
-					</div>
-				</div>
-			}
+			<TagDialog />
+			</span>
 		</Layout>
 		}
 	} @pending {

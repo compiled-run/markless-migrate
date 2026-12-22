@@ -19,42 +19,105 @@ const placeWaiting = () => {
 };
 
 /**
+ * Base UI's `alignItemWithTrigger` (select/popup/SelectPopup.js): a select lays its chosen option, or its first, over
+ * the value in its trigger, as tall as the window lets it. False where the trigger is too near an edge for that.
+ */
+function alignOver(target: HTMLElement, el: HTMLElement, popup: HTMLElement): boolean {
+	const t = target.getBoundingClientRect();
+	const vh = document.documentElement.clientHeight;
+	const vw = document.documentElement.clientWidth;
+	const margin = 10;
+	const room = vh - 2 * margin;
+	if (t.top < 20 || t.bottom > room - 20) return false;
+	const vars = `--anchor-width: ${Math.round(t.width)}px; --available-height: ${vh}px;`;
+	el.setAttribute('style', `position: fixed; top: 0px; left: 0px; width: max-content; ${vars}`);
+	// Inside a dialog `fixed` counts from the dialog: `p` says where that is.
+	const p = el.getBoundingClientRect();
+	const value = target.querySelector('[data-slot="select-value"]')?.getBoundingClientRect();
+	const text = (popup.querySelector('[role="option"][aria-selected="true"]') ?? popup.querySelector('[role="option"]'))?.querySelector('span')?.getBoundingClientRect();
+	const left = value && text ? p.left + value.left - text.left : t.left;
+	const offset = value && text ? text.top - p.top + text.height / 2 - (value.top - t.top + value.height / 2) : 0;
+	const ideal = room - t.top + offset + margin;
+	const scroll = Math.max(0, ideal - room);
+	const most = Math.max(0, p.height - Math.min(room, ideal));
+	// Whole and hanging from its top, or cut off by the window's lower edge.
+	const whole = scroll >= most - 1;
+	const height = whole ? Math.min(room, p.height) - (scroll - most) : Math.min(room, ideal);
+	if (Math.ceil(height) + 1 < Math.min(p.height, 100)) return false;
+	const top = whole ? margin + (p.height >= room - 2 * margin ? 0 : Math.max(0, room - ideal)) : vh - margin - height;
+	// The list keeps the height it could have beside its trigger, and scrolls in it.
+	const below = vh - t.bottom - 9;
+	const above = t.top - 9;
+	const cap = `--anchor-width: ${Math.round(t.width)}px; --available-height: ${Math.round(p.height > below && above > below ? above : below)}px;`;
+	el.setAttribute('style', `position: fixed; top: ${top - p.top}px; left: ${Math.max(5, Math.min(left, vw - 5 - p.width)) - p.left}px; height: ${height}px; ${cap}`);
+	popup.style.height = '100%';
+	popup.scrollTop = whole ? popup.scrollHeight : scroll;
+	popup.style.setProperty('--transform-origin', `50% ${text ? Math.max(0, Math.min(100, ((text.top + text.height / 2 - p.top) / p.height) * 100)) : 50}%`);
+	return true;
+}
+
+/** Beside its trigger, on a side with room for it. */
+function beside(target: HTMLElement, el: HTMLElement, popup: HTMLElement, wanted: 'bottom' | 'top' | 'right' | 'left', align: 'start' | 'center' | 'end', offset: number): void {
+	// Measured with no transition: the kit's `transition` would run the origin from where it was before.
+	popup.style.transition = 'none';
+	const a = target.getBoundingClientRect();
+	// Off the page's flow before it is measured: in it, the popup is as wide as what holds it, and would be moved to
+	// the left edge to fit.
+	el.setAttribute('style', `position: absolute; top: 0px; left: 0px; width: max-content; --anchor-width: ${Math.round(a.width)}px;`);
+	// The size without the opening animation's scale, which has begun.
+	const p = { width: popup.offsetWidth, height: popup.offsetHeight };
+	const vw = document.documentElement.clientWidth;
+	const vh = document.documentElement.clientHeight;
+	// Without the room it needs on its side, it goes to the other if there is more there (Floating UI's flip).
+	const above = a.top - offset - 5;
+	const below = vh - a.bottom - offset - 5;
+	const side = wanted === 'bottom' && p.height > below && above > below ? 'top' : wanted === 'top' && p.height > above && below > above ? 'bottom' : wanted;
+	if (side !== wanted) for (const part of [popup, ...el.querySelectorAll('[data-side]'), el]) if (part === popup || part.hasAttribute('data-side')) part.setAttribute('data-side', side);
+	// A menu or list longer than the room there is scrolls in it.
+	const height = Math.min(p.height, side === 'top' ? above : side === 'bottom' ? below : p.height);
+	let x = align === 'start' ? a.left : align === 'end' ? a.right - p.width : a.left + a.width / 2 - p.width / 2;
+	let y = side === 'bottom' ? a.bottom + offset : side === 'top' ? a.top - offset - height : a.top;
+	if (side === 'right') x = a.right + offset;
+	if (side === 'left') x = a.left - offset - p.width;
+	x = Math.max(5, Math.min(x, vw - p.width - 5));
+	const availableHeight = side === 'bottom' ? below : side === 'top' ? above : vh - 10;
+	const originX = align === 'end' ? '100%' : align === 'start' ? '0px' : '50%';
+	const originY = side === 'bottom' ? `-${offset}px` : side === 'top' ? `calc(100% + ${offset}px)` : '0px';
+	// From the positioner's containing block: the page, unless its portal is lifted over a drawer.
+	const parent = el.offsetParent;
+	const from = parent && parent !== document.body ? parent.getBoundingClientRect() : { left: -scrollX, top: -scrollY };
+	el.setAttribute('style', `position: absolute; top: 0px; left: 0px; --available-width: ${vw - 10}px; --available-height: ${Math.round(availableHeight)}px; --anchor-width: ${Math.round(a.width)}px; --anchor-height: ${Math.round(a.height)}px; --transform-origin: ${originX} ${originY}; transform: translate(${Math.round(x - from.left)}px, ${Math.round(y - from.top)}px);`);
+	void popup.offsetWidth;
+	popup.style.removeProperty('transition');
+}
+
+/**
  * Base UI's positioner (Floating UI): places the positioner with id `positioner` against the element with id `anchor`,
- * on `side` with `align`, `offset` px away, writing the inline style Base UI writes (absolute, translate, the
+ * on `wanted` side with `align`, `offset` px away, writing the inline style Base UI writes (absolute, translate, the
  * --available-* and --anchor-* variables, --transform-origin), and focuses the popup in it. Called from the handler
  * that opens it; done once the page shows the popup.
  */
-export function placePopup(anchor: string, positioner: string, side: 'bottom' | 'top' | 'right' | 'left' = 'bottom', align: 'start' | 'center' | 'end' = 'start', offset = 4): void {
+export function placePopup(anchor: string, positioner: string, asked: 'bottom' | 'top' | 'right' | 'left' | 'over' = 'bottom', align: 'start' | 'center' | 'end' = 'start', offset = 4): void {
 	const place = (): boolean => {
 		const target = document.getElementById(anchor);
 		const el = document.getElementById(positioner);
 		if (!target || !el) return false;
 		const popup = (el.querySelector('[role=menu],[role=dialog],[role=listbox],[data-slot$=content]') ?? el) as HTMLElement;
 		if (!popup.getClientRects().length) return false;
-		// Measured with no transition: the kit's `transition` would run the origin from where it was before.
-		popup.style.transition = 'none';
-		const a = target.getBoundingClientRect();
-		// Off the page's flow before it is measured: in it, the popup is as wide as what holds it, and would be moved to
-		// the left edge to fit.
-		el.setAttribute('style', `position: absolute; top: 0px; left: 0px; width: max-content; --anchor-width: ${Math.round(a.width)}px;`);
-		// The size without the opening animation's scale, which has begun.
-		const p = { width: popup.offsetWidth, height: popup.offsetHeight };
-		const vw = document.documentElement.clientWidth;
-		const vh = document.documentElement.clientHeight;
-		let x = align === 'start' ? a.left : align === 'end' ? a.right - p.width : a.left + a.width / 2 - p.width / 2;
-		let y = side === 'bottom' ? a.bottom + offset : side === 'top' ? a.top - offset - p.height : a.top;
-		if (side === 'right') x = a.right + offset;
-		if (side === 'left') x = a.left - offset - p.width;
-		x = Math.max(5, Math.min(x, vw - p.width - 5));
-		const availableHeight = side === 'bottom' ? vh - a.bottom - offset - 5 : side === 'top' ? a.top - offset - 5 : vh - 10;
-		const originX = align === 'end' ? '100%' : align === 'start' ? '0px' : '50%';
-		const originY = side === 'bottom' ? `-${offset}px` : side === 'top' ? `calc(100% + ${offset}px)` : '0px';
-		// From the positioner's containing block: the page, unless its portal is lifted over a drawer.
-		const parent = el.offsetParent;
-		const from = parent && parent !== document.body ? parent.getBoundingClientRect() : { left: -scrollX, top: -scrollY };
-		el.setAttribute('style', `position: absolute; top: 0px; left: 0px; --available-width: ${vw - 10}px; --available-height: ${Math.round(availableHeight)}px; --anchor-width: ${Math.round(a.width)}px; --anchor-height: ${Math.round(a.height)}px; --transform-origin: ${originX} ${originY}; transform: translate(${Math.round(x - from.left)}px, ${Math.round(y - from.top)}px);`);
-		void popup.offsetWidth;
-		popup.style.removeProperty('transition');
+		if (asked !== 'over' || !alignOver(target, el, popup)) {
+			const put = () => beside(target, el, popup, asked === 'over' ? 'bottom' : asked, asked === 'over' ? 'center' : align, offset);
+			put();
+			// Results that come later make it taller: it is placed again (Floating UI's autoUpdate).
+			let size = `${popup.offsetWidth} ${popup.offsetHeight}`;
+			const grown = new ResizeObserver(() => {
+				if (!popup.isConnected) return grown.disconnect();
+				const now = `${popup.offsetWidth} ${popup.offsetHeight}`;
+				if (now === size || !popup.getClientRects().length) return;
+				put();
+				size = `${popup.offsetWidth} ${popup.offsetHeight}`;
+			});
+			grown.observe(popup);
+		}
 		const portal = el.closest(PORTAL);
 		if (portal) triggers.set(portal, target);
 		// Written here too: a trigger in a list's row cannot follow the state of its component (Markless keeps a row's
@@ -106,6 +169,9 @@ function settlePage(): void {
 	hidden = behind.filter((el) => hidden.includes(el) || !el.hasAttribute('aria-hidden'));
 	for (const el of hidden) el.setAttribute('aria-hidden', 'true');
 }
+
+/** Opened by a finger: a select then opens below its trigger, not over it. */
+export const touched = (event: MouseEvent): boolean => (event as PointerEvent).pointerType === 'touch';
 
 /** Focuses `selector` once a popup just asked to open shows it (its component is put into the page a little later). */
 export function focusSoon(selector: string): void {

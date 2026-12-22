@@ -7,6 +7,8 @@ import { Avatar } from '../avatar.tsrx';
 import { InfinitePagination } from '../infinite-pagination.tsrx';
 import { ChevronLeftIcon, PencilIcon } from '../icons.tsrx';
 import { TasksByDueDate } from '../tasks-by-due-date.tsrx';
+import { ContactBackgroundInfo, ContactPersonalInfo, ContactStatusSelect, ContactTags, type ContactView } from '../contacts/contact-details.tsrx';
+import { ContactEditSheet } from './contact-edit-sheet.tsrx';
 import { MobileHeader } from './header.tsrx';
 import { trackContact } from '../../lib/recent-contacts.ts';
 import { button, separator } from '../../lib/ui.ts';
@@ -26,7 +28,7 @@ export interface MobileNote {
 	readonly text: string;
 }
 
-export function MobileContactShow({ contactId, search, name, first, last, avatarSrc, position, hasCompany, companyId, companyName, companyLogo, companyInitial, taskCount, notes, statusLabel, background }: { contactId: number; search: string; name: string; first: string; last: string; avatarSrc: string | null; position: string; hasCompany: boolean; companyId: number; companyName: string; companyLogo: string | null; companyInitial: string; taskCount: string; notes: MobileNote[]; statusLabel: string; background: string }) @{
+export function MobileContactShow({ contactId, meId, search, name, first, last, avatarSrc, position, hasCompany, companyId, companyName, companyLogo, companyInitial, taskCount, notes, view }: { contactId: number; meId: number; search: string; name: string; first: string; last: string; avatarSrc: string | null; position: string; hasCompany: boolean; companyId: number; companyName: string; companyLogo: string | null; companyInitial: string; taskCount: string; notes: MobileNote[]; view: ContactView }) @{
 	const requested = new URLSearchParams(search).get('tab') ?? '';
 	let tab = state(TABS.includes(requested) ? requested : 'notes');
 	const choose = (value: string) => {
@@ -47,7 +49,7 @@ export function MobileContactShow({ contactId, search, name, first, last, avatar
 					<h1 class="truncate text-xl font-semibold">{`Contact ${name}`}</h1>
 				</a>
 			</div>
-			<button type="button" tabindex="0" data-slot="button" aria-label="Edit" class={button('ghost', 'icon', 'rounded-full')} onClick={() => void navigate(`/contacts/${contactId}`)}>
+			<button type="button" tabindex="0" data-slot="button" aria-label="Edit" class={button('ghost', 'icon', 'rounded-full')} onClick={() => document.querySelector('[data-contact-edit]')?.dispatchEvent(new CustomEvent('opencontactedit'))}>
 				<PencilIcon cls="size-5" />
 			</button>
 		</MobileHeader>
@@ -110,7 +112,7 @@ export function MobileContactShow({ contactId, search, name, first, last, avatar
 				}
 				@if (tab === 'tasks') {
 					<div data-orientation="horizontal" role="tabpanel" id="contact-tab-panel" aria-labelledby="contact-tab-tasks" tabindex="0" data-slot="tabs-content" class="flex-1 text-sm outline-none mt-4">
-						<TasksByDueDate saleId={null} contactId={contactId} perPage={10} empty="" />
+						<TasksByDueDate saleId={null} contactId={contactId} perPage={10} empty="" grouped={true} />
 					</div>
 				}
 				@if (tab === 'details') {
@@ -119,17 +121,28 @@ export function MobileContactShow({ contactId, search, name, first, last, avatar
 							<div>
 								<h3 class="text-lg font-semibold">Status</h3>
 								<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
-								<div class="mt-3">{statusLabel}</div>
+								<div class="mt-3"><ContactStatusSelect view={view} /></div>
+							</div>
+							<div>
+								<h3 class="text-lg font-semibold">Personal info</h3>
+								<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
+								<div class="mt-3"><ContactPersonalInfo view={view} /></div>
 							</div>
 							<div>
 								<h3 class="text-lg font-semibold">Background info</h3>
 								<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
-								<div class="mt-3">{background}</div>
+								<div class="mt-3"><ContactBackgroundInfo view={view} /></div>
+							</div>
+							<div>
+								<h3 class="text-lg font-semibold">Tags</h3>
+								<div data-orientation="horizontal" role="none" data-slot="separator" class={separator()}></div>
+								<div class="mt-3"><ContactTags view={view} /></div>
 							</div>
 						</div>
 					</div>
 				}
 			</div>
 		</main>
+		<ContactEditSheet contactId={contactId} meId={meId} />
 	</span>
 }

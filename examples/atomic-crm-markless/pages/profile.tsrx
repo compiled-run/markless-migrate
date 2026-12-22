@@ -77,7 +77,7 @@ export default function Profile({ url }: PageProps) @{
 								</div>
 								<div class="space-y-4 mb-4">
 									<div>
-										<ImageEditor id="profile-avatar" name="avatar" src={page.me.avatar?.src ?? ''} round={true} first={page.me.first_name.charAt(0)} second={page.me.last_name.charAt(0)} size="width: 50px; height: 50px;" link="right" linkCls="text-xs underline hover:no-underline text-center" background="" />
+										<ImageEditor id="profile-avatar" name="avatar" src={page.me.avatar?.src ?? ''} round={true} first="" second="" size="width: 50px; height: 50px;" link="right" linkCls="text-xs underline hover:no-underline text-center" background="" />
 									</div>
 									<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 										@if (!editing) {

@@ -107,7 +107,11 @@ export async function getOne<T = Row>(resource: string, id: number | string): Pr
 	const target = READ_AS[resource] ?? resource;
 	const query = `id=eq.${id}`;
 	const rows = import.meta.env.SSR ? (await (await import('../server/client.ts')).list(target, query)).data : (await request(`/api/rest/${target}?${query}`)).body;
-	if (!rows[0]) throw new HttpError('ra.notification.item_doesnt_exist', 404);
+	if (!rows[0]) {
+		// Reached by a link in the browser: the server decides, as for a typed address (middleware/request.ts).
+		if (!import.meta.env.SSR && location.pathname.startsWith(`/${resource}/`)) location.reload();
+		throw new HttpError('ra.notification.item_doesnt_exist', 404);
+	}
 	return rows[0] as T;
 }
 

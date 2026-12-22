@@ -6,7 +6,7 @@ import { configuration } from './configuration.ts';
 import { dealsChartData, type DealsChartData } from './chart.ts';
 import { formatRelativeDate } from './dates.ts';
 import { wall } from './zone.ts';
-import { paragraphs } from './contact-show.ts';
+import { paragraphs, richText } from './markdown.ts';
 import { readParams } from './list-params.ts';
 
 export const DEAL_DEFAULTS = { sort: 'index', order: 'DESC' as const, perPage: 100 };
@@ -185,6 +185,7 @@ export async function dealView(id: number, meId: number) {
 			statuses: [],
 			compact: i === 0 ? '' : String(n.text ?? '').replace(/\s+/g, ' ').trim(),
 			paragraphs: paragraphs(n.text),
+			rich: richText(n.text),
 		})),
 	};
 }

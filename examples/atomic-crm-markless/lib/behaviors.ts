@@ -17,7 +17,7 @@ export const loadImage = (el: HTMLElement) => {
 	};
 };
 
-export { placePopup } from './popups.ts';
+export { placePopup, touched } from './popups.ts';
 
 /** Moves focus into a popup when it opens (Base UI focuses the popup itself). */
 export const focusOnOpen = (el: HTMLElement) => {

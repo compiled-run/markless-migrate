@@ -22,6 +22,8 @@ export interface NoteView {
 	readonly date: string;
 	readonly compact: string;
 	readonly paragraphs: { key: number; text: string }[];
+	/** The text, if it is Markdown (lib/markdown.ts). */
+	readonly rich: string;
 	/** The record's own values, for the form. */
 	readonly text: string;
 	readonly statusValue: string;
@@ -144,10 +146,13 @@ export function NoteItem({ note, resource, hasCompany, companyId, companyLogo, c
 			<div class="pt-2 text-sm max-w-150">
 				@if (note.first || expanded) {
 					<div class={expanded ? 'overflow-hidden' : 'overflow-hidden max-h-[70vh]'} data-note-text={expanded ? 'expanded' : ''}>
-						<div class={MARKDOWN}>
-							@for (const p of note.paragraphs; key p.key) {
-								<p>{p.text}</p>
-							}
+						<div data-markdown={note.rich}>
+							<div class={MARKDOWN}>
+								@for (const p of note.paragraphs; key p.key) {
+									<p>{p.text}</p>
+								}
+							</div>
+							<div class={MARKDOWN}></div>
 						</div>
 					</div>
 				}

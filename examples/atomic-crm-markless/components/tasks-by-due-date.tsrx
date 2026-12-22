@@ -26,7 +26,7 @@ async function loadTasks(saleId: number | null, contactId: number | null): Promi
 	return tasks.map((t) => ({ ...t, contact_name: names.get(t.contact_id) ?? '' }));
 }
 
-export function TasksByDueDate({ saleId, contactId, perPage, empty }: { saleId: number | null; contactId: number | null; perPage: number; empty: string }) @{
+export function TasksByDueDate({ saleId, contactId, perPage, empty, grouped }: { saleId: number | null; contactId: number | null; perPage: number; empty: string; grouped?: boolean }) @{
 	const byContact = contactId !== null;
 	let shown = state<Record<string, number>>({});
 	let menuFor = state<number | null>(null);
@@ -35,7 +35,7 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty }: { saleId: 
 	const data = computed(async () => {
 		const [loaded, cfg, phone] = await Promise.all([loadTasks(saleId, contactId), configuration(), isMobile()]);
 		const tasks = loaded.map((t) => ({ ...t, typeLabel: cfg.taskTypes.find((x) => x.value === t.type)?.label ?? t.type }));
-		return { tasks, phone, taskTypes: cfg.taskTypes, groups: groupTasks(tasks.filter((t) => !gone.includes(t.id)), byContact, shown, perPage) };
+		return { tasks, phone, taskTypes: cfg.taskTypes, groups: groupTasks(tasks.filter((t) => !gone.includes(t.id)), byContact && !grouped, shown, perPage) };
 	});
 	const limit = (key: string) => shown[key] ?? perPage;
 	const toggle = async (task: Row) => {

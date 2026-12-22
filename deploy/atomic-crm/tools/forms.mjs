@@ -7,14 +7,14 @@ const { chromium } = createRequire(new URL('../../../package.json', import.meta.
 const origin = process.argv[2] ?? 'http://127.0.0.1:47360';
 const browser = await chromium.launch();
 const errors = new Set();
-async function open(options = {}) {
+async function open(options = {}, email = 'janedoe@atomic.dev') {
 	const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...options });
 	await context.route(/marmelab\.com|gravatar\.com|favicon\.show/, (r) => r.abort()); if (process.env.SLOW) await context.route('**/build/**', async (r) => (await new Promise((done) => setTimeout(done, Number(process.env.SLOW))), r.continue()));
 	const page = await context.newPage();
 	page.setDefaultTimeout(5000);
 	page.on('pageerror', (e) => errors.add(`${page.url().replace(origin, '')} ${e.message.slice(0, 200)}`));
 	await page.goto(`${origin}/login`);
-	await page.getByLabel('Email').fill('janedoe@atomic.dev');
+	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill('atomic-crm-demo');
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await page.waitForURL((u) => !/login/.test(u.href));
@@ -214,7 +214,7 @@ await check('settings: a tag is edited and deleted', /^(.+) had \1, shown 1, the
 	const row = page.locator('#tags .flex.items-center.gap-2').first();
 	const name = (await row.locator('span').first().innerText()).trim();
 	await row.getByRole('button', { name: 'Edit' }).click();
-	const box = page.locator('#tag-edit-name');
+	const box = page.locator('#tag-name');
 	const had = await box.inputValue();
 	await box.fill(`${name} two`);
 	await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
@@ -253,6 +253,127 @@ await check('a long note opens and closes', /^\d+ cut, then \d+ open, Show less,
 	await page.waitForTimeout(400);
 	const c = await height();
 	return c === a ? `${a} cut, then ${b} open, ${label}, then ${c} cut` : `${a} ${b} ${c}`;
+});
+await check('a note is Markdown, and nothing in it runs', /^(strong 1, li 2, a 2, br 1, img-onerror 0, ran no\|){2}then plain 1, strong 0$/, async () => {
+	const id = await page.evaluate(async () => (await (await fetch('/api/rest/contact_notes?contact_id=eq.17&order=date.desc&limit=1')).json())[0].id);
+	const write = (text) => page.evaluate(([n, t]) => fetch(`/api/rest/contact_notes?id=eq.${n}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: t }) }), [id, text]);
+	await write('Some **bold** text and\nthe next line, https://example.com/a\n\n- one\n- two\n\n[a link](https://example.com/b) <img src="x" onerror="window.__ran=1"><script>window.__ran=1</script>');
+	const look = async (p, at) => {
+		await go(p, at);
+		await p.waitForTimeout(700);
+		const box = p.locator('[data-markdown]').first();
+		const n = (sel) => box.locator(sel).filter({ visible: true }).count();
+		return `strong ${await n('strong')}, li ${await n('li')}, a ${await n('a')}, br ${await box.locator('br').count()}, img-onerror ${await box.locator('img[onerror]').count()}, ran ${(await p.evaluate(() => window.__ran)) ? 'YES' : 'no'}|`;
+	};
+	const got = (await look(page, '/contacts/17/show')) + (await look(phone, `/contacts/17/notes/${id}`));
+	await write('Only words.');
+	await page.locator('button:has(svg.lucide-rotate-cw)').click();
+	await settle(page);
+	return `${got}then plain ${await page.getByText('Only words.').filter({ visible: true }).count()}, strong ${await page.locator('[data-markdown] strong').filter({ visible: true }).count()}`;
+});
+const member = await open({}, 'anibal.corkery37@hotmail.com');
+await check('someone who is no administrator is denied the users and the settings', /^(\/access-denied Access denied\|){4}\/profile Profile$/, async () => {
+	const out = [];
+	for (const route of ['/sales', '/sales/2', '/sales/create', '/settings']) {
+		await go(member, route);
+		out.push(`${at(member)} ${await member.locator('main h1').innerText()}|`);
+	}
+	await go(member, '/profile');
+	return `${out.join('')}${at(member)} ${await member.locator('main h2').first().innerText()}`;
+});
+await check('an address without a page or a record says so', /^404 Not Found\|\/contacts Element does not exist\|\/deals Element does not exist\|404 Not Found$/, async () => {
+	const none = await page.goto(`${origin}/nowhere`);
+	const out = [`${none.status()} ${await page.locator('main h1').innerText()}`];
+	await page.evaluate(() => localStorage.clear());
+	for (const route of ['/contacts/99999/show', '/deals/99999/show']) {
+		await page.goto(origin + route);
+		await page.locator('[data-sonner-toast]').first().waitFor();
+		out.push(`${at(page).split('?')[0]} ${(await page.locator('[data-sonner-toast]').first().innerText()).trim()}`);
+	}
+	const phoned = await phone.goto(`${origin}/deals/create`);
+	return [...out, `${phoned.status()} ${await phone.locator('h1').innerText()}`].join('|');
+});
+for (const [who, p, at] of [['desktop', page, '/contacts/338/show'], ['phone', phone, '/contacts/338/show']])
+	await check(`${who}: a contact's tags are added, made, edited and removed`, /^2, 3, 4 with made, 4 with renamed, 3$/, async () => {
+		const there = async () => {
+			await go(p, at);
+			if (who === 'phone') await p.getByRole('tab', { name: 'Details' }).click();
+			await p.waitForTimeout(400);
+		};
+		const chips = async () => (await p.locator('[data-tag]').allInnerTexts()).map((t) => t.trim());
+		const menu = async (item) => {
+			await p.locator('#add-tag-trigger').click();
+			await p.waitForTimeout(300);
+			await p.getByRole('menuitem', { name: item }).click();
+			await settle(p);
+		};
+		await p.evaluate(async () => {
+			const tags = (await (await fetch('/api/rest/tags')).json()).filter((t) => t.name !== 'vip').slice(0, 2);
+			await fetch('/api/rest/contacts?id=eq.338', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tags: tags.map((t) => t.id) }) });
+		});
+		await there();
+		const out = [(await chips()).length];
+		await menu('vip');
+		out.push((await chips()).length);
+		await there();
+		await menu('Create new tag');
+		await p.keyboard.type(`made ${who}`);
+		await p.locator('[data-color="#99c1de"]').click();
+		await p.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+		await settle(p);
+		let now = await chips();
+		out.push(`${now.length} with ${now.includes(`made ${who}`) ? 'made' : now}`);
+		await there();
+		await p.locator('[data-tag]').filter({ hasText: `made ${who}` }).click();
+		await p.waitForTimeout(400);
+		await p.locator('#tag-name').fill(`renamed ${who}`);
+		await p.keyboard.press('Enter');
+		await settle(p);
+		now = await chips();
+		out.push(`${now.length} with ${now.includes(`renamed ${who}`) ? 'renamed' : now}`);
+		await there();
+		await p.locator('[data-tag] [data-unlink]').first().click();
+		await settle(p);
+		out.push((await chips()).length);
+		return out.join(', ');
+	});
+await check('phone: a contact is edited in a drawer over its page', /^\/contacts\/17\/show Laurette, shown 1, drawers 1 0$/, async () => {
+	await go(phone, '/contacts/17/show');
+	await phone.getByRole('button', { name: 'Edit', exact: true }).click();
+	await phone.waitForTimeout(900);
+	const opened = await phone.getByRole('dialog').count();
+	await phone.getByLabel('First name').fill('Laurette');
+	await phone.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+	await settle(phone);
+	return `${at(phone)} ${(await api('contacts?id=eq.17')).first_name}, shown ${await phone.getByText('Laurette').filter({ visible: true }).first().count()}, drawers ${opened} ${await phone.getByRole('dialog').count()}`;
+});
+await check('phone: a contact deleted from its drawer can be undone', /^\/contacts Element deleted, kept Laurette$/, async () => {
+	await phone.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('RaStoreCRM.')).forEach((k) => localStorage.removeItem(k)));
+	await go(phone, '/contacts/17/show');
+	await phone.getByRole('button', { name: 'Edit', exact: true }).click();
+	await phone.waitForTimeout(900);
+	await phone.locator('#contact-edit-menu').click();
+	await phone.waitForTimeout(400);
+	await phone.getByRole('menuitem', { name: 'Delete' }).click();
+	await phone.locator('[data-sonner-toast]').first().waitFor();
+	const said = `${at(phone)} ${(await phone.locator('[data-sonner-toast]').first().innerText()).split('\n')[0].trim()}`;
+	await phone.getByRole('button', { name: 'Undo' }).click();
+	await phone.waitForTimeout(6500);
+	return `${said}, kept ${(await api('contacts?id=eq.17'))?.first_name}`;
+});
+await check('a select lays its choice over its button; near the edge it stays in the window', /^over 0px, inside true$/, async () => {
+	await go(page, '/companies/52');
+	const trigger = page.getByRole('combobox').filter({ hasText: 'Materials' });
+	await trigger.evaluate((el) => scrollBy(0, el.getBoundingClientRect().top - 400));
+	await trigger.click();
+	await page.waitForTimeout(400);
+	const middle = (l) => l.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; });
+	const off = Math.round((await middle(page.locator('[role="option"][aria-selected="true"]'))) - (await middle(trigger)));
+	await page.keyboard.press('Escape');
+	await trigger.evaluate((el) => scrollBy(0, el.getBoundingClientRect().bottom - innerHeight + 5));
+	await trigger.click();
+	await page.waitForTimeout(400);
+	return `over ${Math.abs(off)}px, inside ${await page.locator('[data-slot="select-content"]').evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })}`;
 });
 const row = (label) => phone.locator('[data-edit-row]').filter({ hasText: label }).first();
 const retype = async (label, text, key = 'Enter') => {
@@ -332,6 +453,7 @@ await check('phone: one tab at a time', /^1 tabpanel, 1 tabpanel, 1 tabpanel, 3 
 	return `${n.join(', ')}, ${seen.size} different`;
 });
 await check('phone: the edit drawer takes a picture', /^1 (blob:|data:)/, async () => {
+	await go(phone, '/contacts/17/show');
 	await phone.getByRole('button', { name: /Edit/ }).first().click();
 	await phone.waitForTimeout(900);
 	await setPicture(phone, phone.locator('body'));

@@ -16,7 +16,9 @@ for (const [who, email, options] of [
 	const page = await context.newPage();
 	let problems = [];
 	page.on('pageerror', (e) => problems.push(`page error: ${e.message.slice(0, 200)}`));
-	page.on('response', (r) => r.status() >= 400 && problems.push(`${r.status()} ${r.url().replace(origin, '')}`));
+	// Only the desktop has these; a phone is told so (middleware/request.ts).
+	const none = (r) => who === 'phone' && r.status() === 404 && /^\/(companies(\/(create|\d+))?|deals.*|sales.*|profile)$/.test(new URL(r.url()).pathname);
+	page.on('response', (r) => r.status() >= 400 && !none(r) && problems.push(`${r.status()} ${r.url().replace(origin, '')}`));
 	await page.goto(`${origin}/login`);
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill('atomic-crm-demo');

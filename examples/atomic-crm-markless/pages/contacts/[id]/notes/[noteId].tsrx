@@ -9,7 +9,7 @@ import { NoteEditDrawer } from '../../../../components/mobile/edit-drawer.tsrx';
 import { MobileHeader } from '../../../../components/mobile/header.tsrx';
 import { MobileLayout } from '../../../../components/mobile/layout.tsrx';
 import { NOTE_STATUSES } from '../../../../lib/config.ts';
-import { paragraphs } from '../../../../lib/contact-show.ts';
+import { paragraphs, richText } from '../../../../lib/markdown.ts';
 import { hexToRgb } from '../../../../lib/contacts.ts';
 import { getOne, identity, isMobile } from '../../../../lib/data.ts';
 import { formatRelativeDate } from '../../../../lib/dates.ts';
@@ -34,6 +34,7 @@ async function notePage(contactId: number, noteId: number, meId: number) {
 		statusColor: status ? `background-color: ${hexToRgb(status.color)};` : '',
 		date: formatRelativeDate(note.date),
 		paragraphs: paragraphs(note.text),
+		rich: richText(note.text),
 	};
 }
 
@@ -77,10 +78,13 @@ export default function NoteShow({ url, params }: PageProps<{ id: string; noteId
 							<span>{page.note!.date}</span>
 						</div>
 					</div>
-					<div class={TEXT}>
-						@for (const p of page.note!.paragraphs; key p.key) {
-							<p>{p.text}</p>
-						}
+					<div data-markdown={page.note!.rich}>
+						<div class={TEXT}>
+							@for (const p of page.note!.paragraphs; key p.key) {
+								<p>{p.text}</p>
+							}
+						</div>
+						<div class={TEXT}></div>
 					</div>
 					<div onEditorclose={() => (editing = false)}>
 						@if (editing) {

@@ -67,7 +67,7 @@ export function MobileSettings({ avatar, firstName, lastName, email, secondary, 
 							<form onPicturechange={saveMyPicture} onSubmit={(event: SubmitEvent) => event.preventDefault()}>
 								<div data-slot="item" data-variant="default" data-size="sm" class={ITEM}>
 									<div data-slot="item-content" class={CONTENT}>
-										<ImageEditor id="settings-avatar" name="avatar" src={avatar ?? ''} round={true} first={firstName.charAt(0)} second={lastName.charAt(0)} size="width: 50px; height: 50px;" link="right" linkCls="text-xs underline hover:no-underline text-center" background="" />
+										<ImageEditor id="settings-avatar" name="avatar" src={avatar ?? ''} round={true} first="" second="" size="width: 50px; height: 50px;" link="right" linkCls="text-xs underline hover:no-underline text-center" background="" />
 									</div>
 								</div>
 							</form>

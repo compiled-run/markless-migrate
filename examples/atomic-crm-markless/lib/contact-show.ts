@@ -1,6 +1,7 @@
 // What a contact's page (acrm/contacts/ContactShow.tsx, ContactAside.tsx, notes/Note.tsx) shows, read on the server.
 import { getList, getMany, getOne, type Row } from './data.ts';
 import { formatRelativeDate } from './dates.ts';
+import { paragraphs, richText } from './markdown.ts';
 import { wall } from './zone.ts';
 import { configuration } from './configuration.ts';
 import { hexToRgb, tagStyle } from './contacts.ts';
@@ -9,11 +10,6 @@ import { hexToRgb, tagStyle } from './contacts.ts';
 const telHref = (number: string) => `tel:${number.replace(/\s*(?:x|ext\.?)\s*(\d+)\s*$/i, ',$1').replace(/[^\d+,]/g, '')}`;
 const GENDERS: Record<string, string> = { male: 'He/Him', female: 'She/Her', nonbinary: 'They/Them' };
 const longDate = (v: string) => new Intl.DateTimeFormat('en', { year: 'numeric', month: 'long', day: 'numeric' }).format(wall(v));
-
-/** react-markdown's paragraphs for the faker text the notes hold: a line of only spaces ends a paragraph. */
-export function paragraphs(text: string | null | undefined): { key: number; text: string }[] {
-	return (text ?? '').split(/\n[ \t\r]*\n|\n[ \t]+\r?/).map((p) => p.replace(/\r/g, '').trim()).filter(Boolean).map((p, key) => ({ key, text: p }));
-}
 
 export async function contactPage(id: number, meId: number) {
 	const cfg = await configuration();
@@ -55,7 +51,7 @@ export async function contactPage(id: number, meId: number) {
 		lastActivity: contact.last_seen ? `Last activity on ${longDate(contact.last_seen)}` : '',
 		followedBy: contact.sales_id == null ? '' : contact.sales_id === meId ? 'Followed by you' : `Followed by ${saleName.get(contact.sales_id) ?? ''}`,
 		linkedin: contact.linkedin_url ?? '',
-		tags: tags.data.filter((t) => mine.has(t.id)).map((t) => ({ id: t.id as number, name: t.name as string, style: tagStyle(t.color) })),
+		tags: tags.data.filter((t) => mine.has(t.id)).map((t) => ({ id: t.id as number, name: t.name as string, color: t.color as string, style: tagStyle(t.color) })),
 		otherTags: tags.data.filter((t) => !mine.has(t.id)).map((t) => ({ id: t.id as number, name: t.name as string, style: tagStyle(t.color) })),
 		notes: notes.data.map((n, i) => {
 			const s = cfg.noteStatuses.find((x) => x.value === n.status);
@@ -74,6 +70,7 @@ export async function contactPage(id: number, meId: number) {
 				statuses: cfg.noteStatuses,
 				compact: i === 0 ? '' : String(n.text ?? '').replace(/\s+/g, ' ').trim(),
 				paragraphs: paragraphs(n.text),
+				rich: richText(n.text),
 			};
 		}),
 		notesTotal: notes.total,

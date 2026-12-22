@@ -83,7 +83,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 	@try {
 		@if (page.mobile) {
 			<MobileLayout path={url.pathname} meId={page.me.id} sales={page.sales} contactId={page.view.contact.id} contactName={page.view.name}>
-				<MobileContactShow contactId={page.view.contact.id} search={url.search} name={page.view.name} first={page.view.first} last={page.view.last} avatarSrc={page.view.avatarSrc} position={page.view.position} hasCompany={page.view.hasCompany} companyId={page.view.companyId} companyName={page.view.companyName} companyLogo={page.view.companyLogo} companyInitial={page.view.companyInitial} taskCount={page.view.taskCount} notes={page.view.mobileNotes} statusLabel={page.view.statusLabel} background={page.view.background} />
+				<MobileContactShow contactId={page.view.contact.id} meId={page.me.id} search={url.search} name={page.view.name} first={page.view.first} last={page.view.last} avatarSrc={page.view.avatarSrc} position={page.view.position} hasCompany={page.view.hasCompany} companyId={page.view.companyId} companyName={page.view.companyName} companyLogo={page.view.companyLogo} companyInitial={page.view.companyInitial} taskCount={page.view.taskCount} notes={page.view.mobileNotes} view={page.view} />
 			</MobileLayout>
 		} @else {
 			<Layout path={url.pathname} me={page.me}>
