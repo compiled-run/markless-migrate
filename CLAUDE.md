@@ -6,6 +6,15 @@ Never redo work whose inputs did not change. The original site is frozen: anythi
 
 Where it is kept: convert's recordings store (`src/convert/record-key.ts`, [docs/convert.md](docs/convert.md)) and check's reuse store (`check --reuse`, [docs/check.md](docs/check.md)).
 
+## 2. Ports with a database stay private
+
+A port that reads or writes a database is never a public site: strangers and bots would run up its cost, and the spend guard only looks once an hour.
+
+- It is deployed only as a preview: behind a password, `noindex`, with made-up data, on the spend guard's list ([deploy/spend-guard](deploy/spend-guard/README.md)).
+- Its address and password are not written in this repository, its logs, pull requests, or the docs site.
+- What people may see: a picture, its measured numbers beside the original's with how they were taken, and what still differs. No link to the port.
+- Something people can click must need no database: fixed data, read-only, prerendered.
+
 ## Everything else
 
 How CI works, how a failing check is classified and fixed, and what a pull request must hold: [docs/ci-process.md](docs/ci-process.md).
