@@ -4,6 +4,9 @@
 import { MARKLESS_ROUTER_RENDERED_EVENT, navigate } from '@markless/router';
 import sprite from '../assets/sprite.svg?url';
 import { askAgain } from './again.ts';
+import { leaveMenu } from './menu.ts';
+import { searchAnswered, searchSent } from './searching.ts';
+import { watchToasts } from './toast.ts';
 
 type Phase = 'idle' | 'submitting' | 'loading';
 const DELAY = 600;
@@ -112,14 +115,26 @@ export function watchNavigation() {
 	watching = true;
 	// The page shown as the press begins: one fetched ahead is shown, and is in the address, before the listener below runs.
 	let shownAt = location.pathname + location.search;
-	addEventListener('click', () => (shownAt = location.pathname + location.search), true);
+	let rendered = '';
+	addEventListener(
+		'click',
+		(event) => {
+			shownAt = location.pathname + location.search;
+			rendered = '';
+			const item = (event.target as Element | null)?.closest?.<HTMLAnchorElement>('[role="menu"] a[href]');
+			if (item && elsewhere(new URL(item.href))) leaveMenu(item);
+		},
+		true,
+	);
+	watchToasts();
 	const elsewhere = (url: URL) => url.origin === location.origin && url.pathname + url.search !== shownAt;
 	addEventListener('click', (event) => {
 		const anchor = (event.target as Element | null)?.closest?.<HTMLAnchorElement>('a[href]');
 		// The router has taken the press when it is prevented; the user menu's trigger is a link that opens a menu.
 		if (!anchor || !event.defaultPrevented || anchor.hasAttribute('aria-haspopup')) return;
 		const url = new URL(anchor.href);
-		if (elsewhere(url)) loading();
+		// A page fetched ahead can be on the screen already: nothing is loading then.
+		if (elsewhere(url)) rendered !== url.pathname + url.search && loading();
 		// A link to the page already shown: the router keeps the page; the original's loads it again and goes back to its top,
 		// but for a link that keeps the scroll position (<Link scroll={false}>, the original's preventScrollReset).
 		else if (url.origin === location.origin && !url.hash) {
@@ -133,7 +148,9 @@ export function watchNavigation() {
 		(event) => {
 			const form = event.target as HTMLFormElement;
 			const words = new FormData(form).get('search');
-			if (words === null || form.method !== 'get' || new URL(form.action).pathname !== location.pathname) return;
+			if (words === null || form.method !== 'get') return;
+			searchSent();
+			if (new URL(form.action).pathname !== location.pathname) return;
 			if (words === (new URLSearchParams(location.search).get('search') ?? '')) askAgain();
 		},
 		true,
@@ -147,12 +164,14 @@ export function watchNavigation() {
 		field = autofocus();
 		// The transition is there once every listener has run.
 		setTimeout(() => {
-			if (navigation.transition) loading(navigation.transition.finished);
+			if (navigation.transition && rendered !== location.pathname + location.search) loading(navigation.transition.finished);
 		});
 	});
 	document.addEventListener(MARKLESS_ROUTER_RENDERED_EVENT, () => {
 		// The router moves the focus to the page's autofocus field. The original does so for a field that is new on the page;
 		// one that was there already (the box of a search) leaves the focus where it was, on the button pressed.
+		rendered = location.pathname + location.search;
+		searchAnswered();
 		const kept = focused as HTMLElement | null;
 		focused = null;
 		if (kept?.isConnected && kept !== document.body && field && document.activeElement === field && kept !== field) kept.focus({ preventScroll: true });

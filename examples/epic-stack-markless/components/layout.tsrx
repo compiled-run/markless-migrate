@@ -154,7 +154,7 @@ export function Layout({ root, searchBar = true, children }: {
 					onAnimationEnd={(event) => {
 						if (event.target !== event.currentTarget || shown !== 'closed') return;
 						// The focus goes back to the button once the menu has left, unless it has moved on.
-						if (menu?.contains(document.activeElement)) trigger?.focus();
+						if (menu?.contains(document.activeElement) || document.activeElement === document.body) trigger?.focus();
 						shown = 'gone';
 					}}
 					onKeyDown={(event) => {
@@ -162,7 +162,6 @@ export function Layout({ root, searchBar = true, children }: {
 							event.preventDefault();
 							shown = 'closed';
 							blockPage(false);
-							trigger?.focus();
 						} else if (event.key === 'Tab') {
 							event.preventDefault();
 						} else {
@@ -212,7 +211,15 @@ export function Layout({ root, searchBar = true, children }: {
 							Notes
 						</span>
 					</a>
-					<form method="post" action="/logout" onSubmit={(event) => postInPlace(event)}>
+					<form
+						method="post"
+						action="/logout"
+						onSubmit={(event) => {
+							postInPlace(event);
+							shown = 'closed';
+							blockPage(false);
+						}}
+					>
 						<button
 							type="submit"
 							class={`${itemClass} w-full`}

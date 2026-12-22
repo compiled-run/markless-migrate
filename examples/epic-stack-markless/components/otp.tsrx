@@ -1,4 +1,5 @@
 import { computed, state } from '@markless/core';
+import { watchBoxes } from '../lib/otp.ts';
 import { labelClass } from '../lib/ui.ts';
 
 const slotClass =
@@ -105,6 +106,7 @@ export function OTPField({ form, name, label, initial, errors }: {
 						// input-otp widens the input past the last slot and clips that part once it runs.
 						input.style.width = 'calc(100% + 40px)';
 						input.style.clipPath = 'inset(0px 40px 0px 0px)';
+						return watchBoxes(input, (at) => (caret = at));
 					}}
 					onInput={(event) => {
 						const input = event.target as HTMLInputElement;
@@ -122,8 +124,6 @@ export function OTPField({ form, name, label, initial, errors }: {
 						caret = (event.target as HTMLInputElement).selectionStart ?? value.length;
 					}}
 					onBlur={() => (focused = false)}
-					onKeyUp={(event) => (caret = (event.target as HTMLInputElement).selectionStart ?? value.length)}
-					onClick={(event) => (caret = (event.target as HTMLInputElement).selectionStart ?? value.length)}
 				/>
 			</div>
 		</div>

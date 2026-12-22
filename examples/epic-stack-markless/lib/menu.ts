@@ -89,3 +89,23 @@ export const placeMenu = (wrapper: HTMLElement, trigger: HTMLElement | undefined
 		document.removeEventListener('pointerdown', outside, true);
 	};
 };
+
+/** The menu goes on closing over the page its item leads to, as the original's: a copy no one can use plays the exit. */
+export function leaveMenu(item: Element) {
+	const wrapper = item.closest<HTMLElement>('[data-radix-popper-content-wrapper]');
+	if (!wrapper) return;
+	const copy = wrapper.cloneNode(true) as HTMLElement;
+	copy.setAttribute('aria-hidden', 'true');
+	copy.inert = true;
+	for (const el of copy.querySelectorAll('[id]')) el.removeAttribute('id');
+	const menu = copy.firstElementChild as HTMLElement;
+	menu.removeAttribute('role');
+	menu.dataset.state = 'closed';
+	const gone = () => copy.remove();
+	menu.addEventListener('animationend', gone, { once: true });
+	setTimeout(gone, 400);
+	// Seen through, not hidden: hiding it would drop the focus its item holds.
+	wrapper.style.opacity = '0';
+	// Beside the body: the router puts in the next page's body while the copy still plays.
+	document.documentElement.append(copy);
+}

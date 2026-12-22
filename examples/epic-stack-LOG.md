@@ -370,6 +370,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | - | 10:43 | - | - | Someone logged in at the Mac's screen and WebKit starts again. The routes checked without the iPhone that need nothing else get its taps alone (`IPHONE_TAPS=1`: the presses on the original, which name what is tapped, and the taps; every other stage left out); `/reset-password`, the edit and the new-note page run whole, with the iPhone. |
 | 57 | 10:40-10:58 | `/verify`, no iPhone taps (18 min): **signed in green**, signed out red | - | The caret findings of iteration 31 are gone; what is left signed out was not read yet. |
 | - | 11:00 | - | - | The owner chose loading linked pages ahead (differences 6 and 11): the port has Markless's default again. With it every first link press asked `/api/load` once more: the port's own listener took a page shown at once for "a link to the page already shown"; it compares with the address from before the press now, and no link press makes a second request (8 links, right after the load and later). Ten quick series of presses (another link, two more, Back, Edit then Back, answers held 0 and 600 ms) end on the right page. Check rounds stop here for a round on how the port feels, on the owner's word. |
+| 58 | 11:10-12:55 | how the port feels, by hand on SQLite, 100 ms added to every request | - | On the owner's word, both apps side by side, 39 presses a round, each timed to its first change and its result, with what is rebuilt, reloaded, animated; page changes filmed and compared picture by picture (a seeded 50 ms avatar flash is caught). Found and fixed: toasts never closed and went with the page (one toaster in the document now, by sonner's rules); the loading bar ran after pages already shown; the user menu lost its closing animation when an item led elsewhere and on Logout, and the focus after a press outside; a search on a slow connection showed no spinner and did not dim the results; the code field of `/verify` did not work box by box (typing replaces, arrows, Backspace). Not found: any press that rebuilds or flashes header, avatar, sidebar or footer where the original keeps them. Settled pages: no press answers clearly later than the original, most sooner (Back 10-45 ms against 135-185, note switch 95 against 198). The list is in `~/fleet/reports/feel-epic-stack-port.md`. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -439,8 +440,8 @@ same (proposed difference 10).
    save on the page itself throws the fetched pages away.
 12. **Pressing Search again without changing the words** adds a history entry in the original (Back then seems to do
    nothing); the port loads the results again and adds none.
-13. **The user menu's exit animation when its item leads to another page**: the original's menu goes on closing over the new
-   page (about 0.2 s), the port's is gone with the old page. The focus ends on the menu's button on both.
+13. *Gone since iteration 58*: the user menu's exit animation when its item leads to another page; a copy of the menu plays it
+   over the next page.
 14. **"Change profile photo" on `/settings/profile`** leads to a page that is not ported (image upload is out of scope): the
    port answers it with its 404, by a full page load where the original's router stays in place. Three findings: the tap on
    a phone, and "press it, then another link / go back, before its page has arrived".
@@ -501,6 +502,13 @@ same (proposed difference 10).
    showing its first arm when `preview` is set, though an attribute that reads `preview` changes; written as separate `@if`s the
    new one shows and the old one stays. Two-armed conditions inside one another (`@if (picture) { @if (preview) ... @else ... }`)
    work, and the port has them so. No neutral repro and no fix yet.
+11. **What arrives with a page cannot slide in by a CSS transition**: in the first three frames after a swap the router cancels every
+   CSS transition that starts (`withoutTransitions`, so kept parts do not morph), those of parts that are new as well: a toast
+   that comes with the page jumped into place. The port plays that slide as an animation. Not a defect as such; a transition on an
+   element put in after the swap could be let through.
+12. **After a save the page gone to waits behind the pages loaded ahead**: a write drops every page fetched ahead, the visible links
+   are fetched again at once, and the page the save leads to is asked for after them; over HTTP/1.1 (six connections) it is
+   seventh in line (35 ms at 100 ms a request, `delete` on a note). Nothing changed in the port.
 
 **Tried against the port (2026-12-21 15:52)**: a scratch copy of the port built on v0.25.0 plus the fixes for 5, 6, 7 and 8
 (none released; the port's own `package.json` stays on 0.25.0). GitHub sign-in reaches `/onboarding/github` ("Welcome
