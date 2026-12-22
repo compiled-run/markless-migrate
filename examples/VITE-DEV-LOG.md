@@ -44,6 +44,7 @@ The repo pins `pnpm@12.11.2`, whose native binary fails to start on this machine
 | Front door (project `migrate-demo`) | https://markless-migrate-demo.vercel.app, index at `/_migrate/`, report at `/_migrate/report.html` |
 | Markless app (project `vite-dev-markless`) | https://vite-dev-markless.vercel.app |
 | Old app (project `vite-dev-old`) | https://vite-dev-old.vercel.app |
+| The port on Cloudflare (Worker `mm-vite-dev-new`, files alone; from 2026-12-22) | https://mm-vite-dev-new.long-wildflower-ecf7.workers.dev |
 
 `deploy/vite-dev/deploy.sh old|new|front` builds and deploys each. `/` is not switched yet (it is not green;
 see "What is left"), so the front door serves the old app everywhere until the owner switches it; the Markless
@@ -542,3 +543,31 @@ the click's next paint carried the overlay and a relayout without the scrollbar.
 paint, as VitePress opens its box on a later frame. The port measures 24 ms on `/`, as the original does, and on
 `/guide/` both stay under the 16 ms reporting threshold. The box still opens on the first click: 0 clicks lost, against
 the original's 37–38.
+
+## Markless 0.25.0, on Cloudflare (2026-12-22)
+
+The app is on Markless 0.25.0 from npm, from 0.9.0, with the toolchain its starter writes: TypeScript 7.1.1-rc, Vite+ 1.3.0, `@tsrx/content-mapper` and `@tsrx/oxc`. The doctor script is gone, as from the starter; `typecheck` covers the app's own code and its generated pages but two (finding 5).
+
+**The original stays pinned** at vitejs/vite `df7503c` (2026-10-16). vite.dev has changed since: 41 commits touched `docs/` up to 2026-12-22, and its footer now names `e6dcf986` where the pinned build names `b6c20f6a`. The checks compare with the pinned build; the numbers below are taken beside the live site.
+
+The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` takes the `cloudflare-module` build, asks its Worker once, on the build machine, for the not-found page, writes that and the redirects as files, and removes the code. The docs' `/*.txt` rule becomes one redirect for each Markdown file, 52 redirects in all. There is no function for a request to run, so none can be billed: Cloudflare serves static files free and without a limit ([billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/), read 2026-12-22). A push to `preview/vite-dev` builds and deploys it on GitHub (`.github/workflows/preview-static-ports.yml`).
+
+### What changed in the port
+
+| Before | Now |
+| --- | --- |
+| On a slow phone (4x slower processor, 1.6 Mbit/s) the homepage's menu button, tapped as soon as it is painted, opened the menu 2.1 s later: the header's code waits behind the fonts and pictures | the menu opens in the tap's own frame, through an inline script (`page-scripts/early-menu.ts`), and the header's code takes over when it arrives |
+
+### Markless 0.25.0 findings
+
+1. **A new app does not install with npm.** `npm create markless@0.25.0` ends in `ERESOLVE`: the starter asks for `typescript` 7.1.1-rc, and Vite+ 1.3.0 takes `^7.0.0`, which leaves a release candidate out. This port was installed with `npm install --legacy-peer-deps`; `npm ci` from its lockfile needs no flag.
+2. **A script's text is served with its braces and quotes when it holds an HTML entity.**
+
+   ```tsx
+   <script>{"document.body.dataset.a = '&amp;'"}</script>
+   ```
+
+   is served as `<script>{"document.body.dataset.a = '&'"}</script>`: a syntax error, or code that quietly does nothing. The same text in a constant (`<script>{CODE}</script>`), or with `&` written `\u0026`, is served as code.
+3. **`&` in a `<style>` is escaped as in text.** `<style>{"p::after { content: '&amp;' }"}</style>` is served with `&amp;amp;`.
+4. **A page made at build time knows the build machine's address as its own.** With `'/': { prerender: true }`, a page's `url` prop is `http://127.0.0.1:<a random port>/`, written into the page and read by its handlers in the browser: `onClick={() => { shown = url?.origin ?? ''; }}` shows that address to a visitor. It also makes two builds of the same source differ. Neither port reads the origin.
+5. **Valid HTML the types refuse:** `width="100%"` on an `<img>`, `hidden=""`, `xmlns` on an element inside `<foreignObject>`, `name` on SVG shapes, `value` on `<meta>`, every MathML element (`<math>`, `<mi>`), and an event of the app's own (`onLogoFit` for a dispatched `logofit`).

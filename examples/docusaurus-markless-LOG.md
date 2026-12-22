@@ -96,6 +96,7 @@ Kept in `deploy/docusaurus/accepted.json` (a copy of `.migrate/accepted.json`, w
 | Front door (index and report at `/_migrate/`) | https://mm-docusaurus.vercel.app |
 | Old site | https://mm-docusaurus-old.vercel.app |
 | New app | https://mm-docusaurus-new.vercel.app |
+| The port on Cloudflare (Worker `mm-docusaurus-new`, files alone; from 2026-12-22) | https://mm-docusaurus-new.long-wildflower-ecf7.workers.dev |
 
 `deploy/docusaurus/deploy.sh old|new|front` builds and deploys each. The deployed old site is the same build with
 its two Google Analytics `<script>` tags removed (so this copy does not report to docusaurus.io's analytics); the
@@ -520,3 +521,33 @@ The checker on `/`, `/docs` and `/docs/installation` now shows only:
 
 The witness agrees: every control works like the original, apart from the YouTube player's extra `aria-hidden`.
 Navigation, desktop, original vs port: 51/22/14/14 vs 36/10/8/8 ms.
+
+## Markless 0.25.0, on Cloudflare (2026-12-22)
+
+The app is on Markless 0.25.0 from npm, from 0.9.0, with the toolchain its starter writes: TypeScript 7.1.1-rc, Vite+ 1.3.0, `@tsrx/content-mapper` and `@tsrx/oxc`. The build of 474 pages takes 2 minutes and 14 GB on a Mac, with a 10 GB heap where 0.9.0 asked for 32 GB. `typecheck` covers the app's own code, not the generated pages (finding 5).
+
+**The original stays pinned** at facebook/docusaurus `7b6826b` (2026-10-16). docusaurus.io has changed since: 64 commits touched `website/` up to 2026-12-22. The checks compare with the pinned build; the numbers below are taken beside the live site.
+
+The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` takes the `cloudflare-module` build, asks its Worker once, on the build machine, for the not-found page, writes that and the redirects as files, and removes the code. The two static HTML files answer at both of their addresses. There is no function for a request to run, so none can be billed: Cloudflare serves static files free and without a limit ([billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/), read 2026-12-22). A push to `preview/docusaurus` builds and deploys it on GitHub (`.github/workflows/preview-static-ports.yml`).
+
+**Pages stay as committed.** The original's footnote and diagram ids come from the folder and the moment it was built in, and the committed pages carry them. `KEEP_PAGES=1` takes the files the import copies and leaves the pages alone.
+
+### What changed in the port
+
+| Before | Now |
+| --- | --- |
+| Built on 0.25.0 as it was, 476 pages threw `SyntaxError: Unexpected string` at load: the inline script that opens the phone menu early was served in quotes (finding 2) | the importer writes `&` in a script's text as `\u0026`; all 13,220 inline scripts of the build parse |
+
+### Markless 0.25.0 findings
+
+1. **A new app does not install with npm.** `npm create markless@0.25.0` ends in `ERESOLVE`: the starter asks for `typescript` 7.1.1-rc, and Vite+ 1.3.0 takes `^7.0.0`, which leaves a release candidate out. This port was installed with `npm install --legacy-peer-deps`; `npm ci` from its lockfile needs no flag.
+2. **A script's text is served with its braces and quotes when it holds an HTML entity.**
+
+   ```tsx
+   <script>{"document.body.dataset.a = '&amp;'"}</script>
+   ```
+
+   is served as `<script>{"document.body.dataset.a = '&'"}</script>`: a syntax error, or code that quietly does nothing. The same text in a constant (`<script>{CODE}</script>`), or with `&` written `\u0026`, is served as code.
+3. **`&` in a `<style>` is escaped as in text.** `<style>{"p::after { content: '&amp;' }"}</style>` is served with `&amp;amp;`.
+4. **A page made at build time knows the build machine's address as its own.** With `'/': { prerender: true }`, a page's `url` prop is `http://127.0.0.1:<a random port>/`, written into the page and read by its handlers in the browser: `onClick={() => { shown = url?.origin ?? ''; }}` shows that address to a visitor. It also makes two builds of the same source differ. Neither port reads the origin.
+5. **Valid HTML the types refuse:** `width="100%"` on an `<img>`, `hidden=""`, `xmlns` on an element inside `<foreignObject>`, `name` on SVG shapes, `value` on `<meta>`, every MathML element (`<math>`, `<mi>`), and an event of the app's own (`onLogoFit` for a dispatched `logofit`).
