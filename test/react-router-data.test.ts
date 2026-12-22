@@ -42,4 +42,10 @@ test("a page fetched again after a save on one side and its data read by a plain
 	assert.equal(compare(old, step({ requests: ['POST /settings {name}', 'POST /audit {name}'] })).length, 1, 'another write is still compared');
 	assert.equal(compare(step({}), step({ requests: ['POST /settings {name}', 'GET /api/settings'] })).length, 1, 'a read the original has no reload for is still compared');
 	assert.equal(compare(old, step({ paged: true, requests: ['POST /settings {name}', 'GET /api/settings'] })).length, 1, 'with both pages fetched again, an extra read is a difference');
+	// The original fetched its page twice (a search sent, then sent again by its typing timer); the port fetched it once and read its data once.
+	const two = step({ paged: true, refetched: 1 });
+	const read = ['POST /settings {name}', 'GET /api/settings'];
+	assert.deepEqual(compare(two, step({ paged: true, requests: read })), []);
+	assert.equal(compare(two, step({ paged: true, requests: [...read, 'GET /api/audit'] })).length, 1, 'one more read than the original has reloads for is a difference');
+	assert.equal(compare(two, step({ paged: true, refetched: 1, requests: read })).length, 1, 'with as many fetches on both sides, an extra read is a difference');
 });

@@ -93,6 +93,8 @@ export interface StepResult {
 	readonly widget?: readonly string[];
 	/** The step fetched the next page from the app's server through its framework (a router fragment, an RSC payload): what that page reads is that route's own check. */
 	readonly paged?: boolean;
+	/** How many more times than once the step fetched that page (a form sent, and sent again by the timer its typing set). */
+	readonly refetched?: number;
 	/** How the page answered where a visitor sees it, when the step stayed on the page: the viewport regions whose pixels changed outside the used control's own box, and what changed in its widgets (a value, a selection, a moved or scrolled track). */
 	readonly reaction?: Reaction;
 	readonly wrote?: true;
@@ -2007,10 +2009,8 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 			if (read && frameAfter) reaction = { regions: read.scrolled ? [] : changedRegions(frameBefore, frameAfter, [boxBefore, boxAfter, ...ambient.regions, ...own].filter((b): b is Box => Boolean(b)), [...guttersBefore, ...guttersAfter]), changes: read.changes.filter((c) => !ambient.changes.includes(c)), affected: read.affected.filter((a) => !ambient.affected.includes(a)), ...(read.scrolled ? { scrolled: true } : {}), ...(read.answeredMs !== undefined ? { answeredMs: read.answeredMs } : {}), ...(read.shift.score || read.shift.x || read.shift.y ? { shift: read.shift } : {}), ...(read.transitions.length ? { transitions: read.transitions } : {}), ...(read.views ? { views: read.views } : {}), ...(read.tweened.length ? { tweened: read.tweened } : {}), ...(flashes ? { flashes } : {}) };
 		}
 		// A page the step went to may have been fetched ahead, by an earlier step; the page it stayed on counts only when this step fetched it.
-		const pageFetched = () => {
-			const at = pagePath(new URL(page.url()));
-			return (fetchedPages.get(at) ?? 0) > (at === startPage ? startFetches : 0);
-		};
+		const endPage = pagePath(new URL(page.url()));
+		const fetches = documentLoaded ? 0 : (fetchedPages.get(endPage) ?? 0) - (endPage === startPage ? startFetches : 0);
 		const done: StepResult = {
 			url: redirected && here(page.url()) === landing ? 'the page the route redirected to' : here(page.url()),
 			navigated: reload ? new URL(shownUrl(page)).pathname !== startPath : documentLoaded || new URL(shownUrl(page)).pathname !== startPath || (href !== null && linkUrl(href, page.url(), page).href === shownUrl(page)),
@@ -2023,7 +2023,8 @@ export async function openSession(browser: Browser, env: SideEnv, route: string,
 				const line = writeOf.get(r) ?? appRequest(r, hosts);
 				return line ? [line] : [];
 			}),
-			...(!documentLoaded && pageFetched() ? { paged: true } : {}),
+			...(fetches > 0 ? { paged: true } : {}),
+			...(fetches > 1 ? { refetched: fetches - 1 } : {}),
 			...(writes.length ? { writes: writes.map((w) => ({ line: w.line, reason: w.reason, sent: w.sent })) } : {}),
 			errors: [...errors],
 			announcements: liveAfter.filter((line) => !liveBefore.includes(line)),

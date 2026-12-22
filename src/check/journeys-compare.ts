@@ -433,11 +433,15 @@ export function compareJourneys(route: string, olds: readonly Run[], journeys: r
 			// The same when the page stays: one side fetched it again from its server after a save (React Router's revalidation), the other read its data.
 			const again = !navigated && !reloaded && oldSteps.every((x) => x!.paged) !== Boolean(n.paged);
 			const paged = again || (navigated && (n.paged || oldSteps.some((x) => x!.paged)));
+			// Both fetched the page and the original did so more often: that many reads of data on the other side are the same reloads.
+			let spare = !paged && !navigated && !reloaded && n.paged ? Math.min(...oldSteps.map((x) => x!.refetched ?? 0)) - (n.refetched ?? 0) : 0;
+			const reads = new Set(oldSteps.flatMap((x) => x!.requests));
+			const reloads = new Set(n.requests.flatMap((line, i) => (readLine(line) && !reads.has(line) && spare-- > 0 ? [i] : [])));
 			const shown = (r: StepResult): StepResult => (paged ? { ...r, requests: r.requests.filter((line) => !readLine(line)) } : r);
 			const fields = navigated ? (following ? (['requests', 'state', 'storage', 'dialogs', 'downloads'] as const) : (['requests', 'storage', 'dialogs', 'downloads'] as const)) : reloaded ? (['added', 'removed', 'state', 'storage'] as const) : (['added', 'removed', 'moved', 'requests', 'announcements', 'state', 'storage', 'dialogs', 'downloads', 'widget'] as const);
 			for (const field of fields.filter((f) => !(f === 'storage' && n.door))) {
 				// Requests in flight together finish in any order (a client retrying hosts it shuffled), so they count as a set.
-				const lines = (r: StepResult) => (field === 'requests' ? [...r[field]].filter((line) => !(paged && readLine(line))).sort() : field === 'state' ? effects(r.state, owner) : field === 'added' || field === 'removed' ? untick(r)[field] : (r[field] ?? []));
+				const lines = (r: StepResult) => (field === 'requests' ? r.requests.filter((line, i) => !(paged && readLine(line)) && !(r === n && reloads.has(i))).sort() : field === 'state' ? effects(r.state, owner) : field === 'added' || field === 'removed' ? untick(r)[field] : (r[field] ?? []));
 				const diff = diffLines(lineTemplates(lines(a!), ...rest.map(lines)), lines(n), d && lines(d));
 				if (diff.changed.length || diff.missing.length || diff.unexpected.length) parts.push(field);
 				if (field === 'storage') automatic = storageCandidate([...diff.missing, ...diff.changed.map((c) => c.expected)], [...diff.unexpected, ...diff.changed.map((c) => c.actual)], owner);
