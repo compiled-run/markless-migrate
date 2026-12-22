@@ -270,7 +270,7 @@ function sample(type: string, name: string): string {
 	return 'Sample text from markless-migrate';
 }
 
-export interface Candidate {
+interface Candidate {
 	readonly target: Target;
 	readonly href?: string;
 	readonly type?: string;
@@ -318,7 +318,7 @@ export async function readPatiently<T>(locator: Locator, read: (timeout: number)
 	}
 }
 
-export async function candidates(page: Page, origin: string): Promise<Candidate[]> {
+async function candidates(page: Page, origin: string): Promise<Candidate[]> {
 	const out: Candidate[] = [];
 	const inRegion = new Map<string, number>();
 	const add = (c: Omit<Candidate, 'signature'>) => {
@@ -2918,3 +2918,6 @@ export async function doorPageErrors(browser: Browser, old: SideEnv, viewport: V
 	);
 	return out;
 }
+
+// The controls a page offers, for the feel stage.
+export { candidates, type Candidate };

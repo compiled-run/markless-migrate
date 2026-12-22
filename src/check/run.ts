@@ -272,7 +272,6 @@ interface Run {
 	readonly longPress?: boolean;
 	readonly reentry?: boolean;
 	readonly layerDrag?: boolean;
-	readonly feel?: FeelOptions;
 	readonly touch?: TouchOptions & { readonly webkit?: Browser };
 	/** The browser of each engine the behaviour stages run in besides Chromium. */
 	readonly engines?: Readonly<Partial<Record<Engine, Browser>>>;
@@ -280,6 +279,11 @@ interface Run {
 	readonly slicing?: Slicing;
 	/** The route's kept work from earlier parts, and where this part keeps its own (continuation.ts). */
 	readonly continuation?: Continuation;
+}
+
+/** A run that uses each control beside the original. Apart from Run, which is part of every stage's key: what the other stages stored stays good. */
+interface FeelingRun extends Run {
+	readonly feel?: FeelOptions;
 }
 
 /** The hosts the old app's API clients name in absolute URLs. */
@@ -558,7 +562,7 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 		longPress: () => observeLongPress(browser, later(), route, viewports),
 		reentry: () => observeReentry(browser, later(), route, viewport),
 		layerDrag: () => observeLayerDrag(browser, later(), route, viewports.find((v) => v.isMobile) ?? VIEWPORTS.find((v) => v.isMobile)!),
-		feel: async () => observeFeel(browser, later(), route, viewports, watched.feel, watched.old.storageState ? digest(watched.old.storageState).slice(0, 12) : ''),
+		feel: async () => observeFeel(browser, later(), route, viewports, (watched as FeelingRun).feel, watched.old.storageState ? digest(watched.old.storageState).slice(0, 12) : ''),
 		touch: ({ controls }) => {
 			const cont = watched.continuation;
 			// A route with many controls can take longer to tap than its limit: with a continuation, each control's taps are kept as they finish.
@@ -771,7 +775,7 @@ function routeContext(run: Run, route: string, role: string | undefined, options
 /** A sliced route's journeys are explored and replayed across jobs in Chromium alone, so its other engines have no journeys to judge. */
 export const SLICED_ENGINES = "this route's journeys are checked in slices across jobs, and the slices run in Chromium only";
 
-const routeStages = (run: Run): RouteContext['stages'] => ({ ...(run.engines ? { engines: { names: ENGINES.filter((e) => run.engines![e]), ...(run.slicing ? { notRun: SLICED_ENGINES } : {}) } } : {}), ...(run.enginePass ? { enginePass: run.enginePass } : {}), ...(run.original ? { original: { originalId: run.original.manifest.originalId, conditionsId: run.original.manifest.conditionsId } } : {}), probes: Boolean(run.probes), ...(run.controls ? { controls: { webkit: Boolean(run.controls.webkit) } } : {}), busyCpu: Boolean(run.busyCpu), ...(run.motion ? { motion: run.motion } : {}), responsiveness: Boolean(run.responsiveness), embeds: Boolean(run.embeds), ...(run.inventory ? { inventory: run.inventory } : {}), ...(run.behaviours ? { behaviours: true } : {}), ...(run.media ? { media: true } : {}), ...(run.shortcuts ? { shortcuts: true } : {}), ...(run.longPress ? { longPress: true } : {}), ...(run.reentry ? { reentry: true } : {}), ...(run.layerDrag ? { layerDrag: true } : {}), ...(run.feel ? { feel: true } : {}), ...(run.touch ? { touch: true } : {}) });
+const routeStages = (run: FeelingRun): RouteContext['stages'] => ({ ...(run.engines ? { engines: { names: ENGINES.filter((e) => run.engines![e]), ...(run.slicing ? { notRun: SLICED_ENGINES } : {}) } } : {}), ...(run.enginePass ? { enginePass: run.enginePass } : {}), ...(run.original ? { original: { originalId: run.original.manifest.originalId, conditionsId: run.original.manifest.conditionsId } } : {}), probes: Boolean(run.probes), ...(run.controls ? { controls: { webkit: Boolean(run.controls.webkit) } } : {}), busyCpu: Boolean(run.busyCpu), ...(run.motion ? { motion: run.motion } : {}), responsiveness: Boolean(run.responsiveness), embeds: Boolean(run.embeds), ...(run.inventory ? { inventory: run.inventory } : {}), ...(run.behaviours ? { behaviours: true } : {}), ...(run.media ? { media: true } : {}), ...(run.shortcuts ? { shortcuts: true } : {}), ...(run.longPress ? { longPress: true } : {}), ...(run.reentry ? { reentry: true } : {}), ...(run.layerDrag ? { layerDrag: true } : {}), ...(run.feel ? { feel: true } : {}), ...(run.touch ? { touch: true } : {}) });
 
 /** The dataset holds the route, observed: a route it lacks, or could not observe when it was produced, is observed live. */
 function storedRoute(dataset: Dataset, route: string): boolean {
@@ -1169,7 +1173,9 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 		if (!webkitBrowser) await laneBrowsers?.[1].close();
 		throw error;
 	}
-	const base: Run = { ...(options.slicing ? { slicing: options.slicing } : {}), ...(options.original ? { original: options.original, ...(options.originalBuild ? { originalBuild: options.originalBuild } : {}) } : {}), old: defaultEnv(options.oldOrigin, { ...shared, ...(options.oldRouting ? { routing: options.oldRouting } : {}) }), new: defaultEnv(options.newOrigin, { ...shared, liveCounts: new Map<string, string>() }), frozen: Boolean(freeze), ...(oldCache ? { oldCache } : {}), ...(engineCache ? { engineCache } : {}), ...(options.enginePass ? { enginePass: options.enginePass } : {}), ...(options.responsiveness ? { responsiveness: options.responsiveness } : {}), ...(options.motion ? { motion: options.motion } : {}), ...(options.embeds ? { embeds: { ...options.embeds, claimed: new Map<string, string>() } } : {}), ...(options.probes ? { probes: options.probes } : {}), ...(options.controls ? { controls: { ...options.controls, webkit: webkitBrowser } } : {}), ...(options.touch ? { touch: { ...options.touch, ...(touchWebkit ? { webkit: touchWebkit } : {}) } } : {}), ...(engines ? { engines: engines.browsers } : {}), ...(options.busyCpu && laneBrowsers ? { busyCpu: { ...options.busyCpu, browsers: { chromium: browser, firefox: laneBrowsers[0], webkit: laneBrowsers[1] } } } : {}), ...(options.switched ? { switched: options.switched } : {}), ...(options.inventory ? { inventory: options.inventory } : {}), ...(options.behaviours ? { behaviours: true } : {}), ...(options.media ? { media: true } : {}), ...(options.shortcuts ? { shortcuts: true } : {}), ...(options.longPress ? { longPress: true } : {}), ...(options.reentry ? { reentry: true } : {}), ...(options.layerDrag ? { layerDrag: true } : {}), ...(options.feel ? { feel: { ...options.feel, blocked: blockedHosts(options.block), shared: new Set<string>() } } : {}), ...(options.source ? { source: options.source } : {}), ...(options.sourceDirs ? { sourceDirs: options.sourceDirs } : {}) };
+	const base: Run = { ...(options.slicing ? { slicing: options.slicing } : {}), ...(options.original ? { original: options.original, ...(options.originalBuild ? { originalBuild: options.originalBuild } : {}) } : {}), old: defaultEnv(options.oldOrigin, { ...shared, ...(options.oldRouting ? { routing: options.oldRouting } : {}) }), new: defaultEnv(options.newOrigin, { ...shared, liveCounts: new Map<string, string>() }), frozen: Boolean(freeze), ...(oldCache ? { oldCache } : {}), ...(engineCache ? { engineCache } : {}), ...(options.enginePass ? { enginePass: options.enginePass } : {}), ...(options.responsiveness ? { responsiveness: options.responsiveness } : {}), ...(options.motion ? { motion: options.motion } : {}), ...(options.embeds ? { embeds: { ...options.embeds, claimed: new Map<string, string>() } } : {}), ...(options.probes ? { probes: options.probes } : {}), ...(options.controls ? { controls: { ...options.controls, webkit: webkitBrowser } } : {}), ...(options.touch ? { touch: { ...options.touch, ...(touchWebkit ? { webkit: touchWebkit } : {}) } } : {}), ...(engines ? { engines: engines.browsers } : {}), ...(options.busyCpu && laneBrowsers ? { busyCpu: { ...options.busyCpu, browsers: { chromium: browser, firefox: laneBrowsers[0], webkit: laneBrowsers[1] } } } : {}), ...(options.switched ? { switched: options.switched } : {}), ...(options.inventory ? { inventory: options.inventory } : {}), ...(options.behaviours ? { behaviours: true } : {}), ...(options.media ? { media: true } : {}), ...(options.shortcuts ? { shortcuts: true } : {}), ...(options.longPress ? { longPress: true } : {}), ...(options.reentry ? { reentry: true } : {}), ...(options.layerDrag ? { layerDrag: true } : {}), ...(options.source ? { source: options.source } : {}), ...(options.sourceDirs ? { sourceDirs: options.sourceDirs } : {}) };
+	// Not in `base` itself, which is part of every stage's key.
+	if (options.feel) Object.assign(base, { feel: { ...options.feel, blocked: blockedHosts(options.block), shared: new Set<string>() } } satisfies Pick<FeelingRun, 'feel'>);
 	const auth = options.auth;
 	const roles: (string | undefined)[] = auth ? [ANONYMOUS, ...Object.keys(auth.roles)] : [undefined];
 	const logins: LoginResult[] = [];
@@ -1281,7 +1287,7 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 				continue;
 			}
 			if (options.only === 'feel') {
-				const feeling = { ...roleRun, feel: roleRun.feel ?? { blocked: blockedHosts(options.block), shared: new Set<string>() } };
+				const feeling = { ...roleRun, feel: (roleRun as FeelingRun).feel ?? { blocked: blockedHosts(options.block), shared: new Set<string>() } };
 				for (const route of allPages) {
 					const log = new RouteLog(observed && ((row) => observed.row(row)));
 					const result = await feelOnly(recording(liveProducers(browser, feeling, feeling, { old: [], new: [] }, route, options.viewports ?? VIEWPORTS, loginPaths), log), routeContext(feeling, route, role, options, false));

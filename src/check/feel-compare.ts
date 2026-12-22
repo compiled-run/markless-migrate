@@ -1,5 +1,4 @@
 // How a press feels on the original and on the port, judged: no browser here.
-import { HINTS } from './hints.ts';
 import type { PageLook, Stay } from './feel-page.ts';
 import type { Failure } from './types.ts';
 
@@ -254,6 +253,8 @@ export function judgeStep(scenario: FeelScenario, k: number, strict = true): Fee
 		const [low, high] = [delays[0]!, delays.at(-1)!];
 		return high - low >= 200 ? (median(at(side, high, which)) - median(at(side, low, which))) / (high - low) : NaN;
 	};
+	/** The original's own round trips, from its fastest runs: what the added delay adds to every one. */
+	const trips = (which: 'first' | 'last') => (delays.length > 1 ? Math.max(0, Math.round((Math.min(...at('old', delays.at(-1)!, which)) - Math.min(...at('old', delays[0]!, which))) / (delays.at(-1)! - delays[0]!))) : 0);
 	for (const which of ['first', 'last'] as const) {
 		for (const delay of delays) {
 			const [o, n] = [at('old', delay, which), at('new', delay, which)];
@@ -262,10 +263,17 @@ export function judgeStep(scenario: FeelScenario, k: number, strict = true): Fee
 			const limit = which === 'first' ? FIRST_MS : Math.max(LAST_MS, a * LAST_SHARE);
 			// Later in every pair but one in five as well, so one slow run on either side decides nothing.
 			const pairs = o.map((x, i) => n[i] !== undefined && n[i]! - x > limit / 2).filter(Boolean).length;
+			// And the original is not itself that late now and then: a change that comes early or late by chance has two medians.
+			const asLate = made.map((r) => ({ d: r.delay, t: times(r.old[k]!, own)[which] })).filter((x) => x.t !== undefined).map((x) => x.t! + trips(which) * (delay - x.d));
+			if (strict && asLate.filter((x) => x > b - limit / 2).length * 5 > asLate.length) continue;
 			if (b - a > limit && pairs * 5 >= Math.min(o.length, n.length) * 4 && (!worst || b - a > worst.late)) worst = { delay, late: b - a };
 		}
 		const [a, b] = [slope('old', which), slope('new', which)];
-		if (b - a >= TRIPS) waits.push(`${which === 'first' ? 'the first change' : 'the finished change'} waits for the network, about ${Math.max(1, Math.round(b))} round trip${Math.round(b) > 1 ? 's' : ''}; the original waits for ${Math.round(a) < 1 ? 'none' : `${Math.round(a)}`}`);
+		// Every run but one in five waits, not the median alone.
+		const [low, high] = [delays[0]!, delays.at(-1)!];
+		const slow = at('new', high, which);
+		const base = median(at('new', low, which));
+		if (b - a >= TRIPS && slow.filter((x) => (x - base) / (high - low) - a >= TRIPS * 0.8).length * 5 >= slow.length * 4) waits.push(`${which === 'first' ? 'the first change' : 'the finished change'} waits for the network, about ${Math.max(1, Math.round(b))} round trip${Math.round(b) > 1 ? 's' : ''}; the original waits for ${Math.round(a) < 1 ? 'none' : `${Math.round(a)}`}`);
 	}
 	const delay = worst?.delay ?? (waits.length ? delays.at(-1)! : delays[0]!);
 	const pair = (which: 'first' | 'last'): readonly [number, number] => [Math.round(median(at('old', delay, which))), Math.round(median(at('new', delay, which)))];
@@ -332,6 +340,9 @@ export function judgeStep(scenario: FeelScenario, k: number, strict = true): Fee
 /** How long a press may go unanswered before it is read as not answered. */
 export const PATIENCE = 1_500;
 
+// Here and not in hints.ts, which other stages' keys hold.
+const HINT = 'Used beside the original, this press feels worse on the new page. Late: answer the press before asking the server (close, mark or go first, then save or read), and have the next page fetched before it is pressed. No fade: keep the element in the page until its closing animation has ended. Flashing or built again: keep the element, or its key, across the change instead of drawing it anew, and give a picture the source it already had. The frames in report.html show both sides at the same moments.';
+
 export function judgeFeel(route: string, rows: readonly FeelRow[]): { failures: Failure[]; feel: FeelSummary } {
 	const failures: { failure: Failure; weight: number }[] = [];
 	const findings: FeelFinding[] = [];
@@ -360,7 +371,7 @@ export function judgeFeel(route: string, rows: readonly FeelRow[]): { failures: 
 				const when = (i: 0 | 1) => (got.first && Number.isFinite(got.first[i]) ? `first change ${got.first[i]} ms after it${got.last && Number.isFinite(got.last[i]) ? `, finished at ${got.last[i]} ms` : ''}` : 'no change seen');
 				failures.push({
 					weight: got.weight,
-					failure: { route, dimension: 'feel', viewport: row.viewport, check: got.repeat, expected: `old: ${when(0)}`, actual: `new: ${got.sees.join('; ')} (${when(1)}; ${got.delay} ms added to each request)${got.also ? `; the same after: ${[...new Set(got.also)].join(', ')}` : ''}${got.requests ? `; asked for after the press: ${got.requests.join(', ')}` : ''}`, hint: HINTS.feel },
+					failure: { route, dimension: 'feel', viewport: row.viewport, check: got.repeat, expected: `old: ${when(0)}`, actual: `new: ${got.sees.join('; ')} (${when(1)}; ${got.delay} ms added to each request)${got.also ? `; the same after: ${[...new Set(got.also)].join(', ')}` : ''}${got.requests ? `; asked for after the press: ${got.requests.join(', ')}` : ''}`, hint: HINT },
 				});
 			}
 		}

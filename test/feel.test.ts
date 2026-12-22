@@ -232,6 +232,14 @@ test('one slow run, or a lateness nobody notices, is not red; the median of the 
 	assert.equal(sees(scenario(old.slice(0, 2), [run(200), run(210)])), undefined);
 });
 
+test('a change that comes early or late by chance on the original too is not a late port', () => {
+	// Measured on Atomic CRM's "Clear value", the original beside itself: finished at about 7 or about 170 ms on either side.
+	const delays = [0, 100, 300, 0, 100, 300, 0, 100, 300];
+	const old = [5, 175, 165, 9, 173, 4, 9, 156, 8].map((t) => run(5, t));
+	assert.equal(sees(scenario(old, [172, 10, 176, 170, 157, 8, 171, 172, 8].map((t) => run(5, t)), delays)), undefined);
+	assert.equal(sees(scenario(old, [5, 170, 176, 6, 157, 170, 7, 172, 8].map((t) => run(5, t)), delays)), undefined);
+});
+
 test('a finished change is late past 100 ms and a fifth of the original\'s own time', () => {
 	const old = [900, 910, 905].map((t) => run(20, t));
 	assert.equal(sees(scenario(old, [1060, 1070, 1075].map((t) => run(20, t)))), undefined);
