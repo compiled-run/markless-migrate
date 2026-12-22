@@ -170,7 +170,7 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           not checked for an infrastructure failure, or a probe that stopped, is taken once more and is a FAIL if it
           still is: there is no third outcome. With --watch it answers again on every save.
   check   --old <origin> --new <origin> [--route <path>]... [--json] [--open]
-          [--source <path>] [--old-hash-routes] [--data record|replay] [--live-window <seconds>] [--staging] [--block <host>]... [--allow <host>]...
+          [--source <path>] [--old-hash-routes] [--data record|replay] [--live-window <seconds>] [--staging] [--hold-writes] [--block <host>]... [--allow <host>]...
           [--no-freeze] [--time <iso>] [--server-clock] [--seed <n>] [--timezone <tz>] [--locale <tag>]
           [--auth <file>] [--header <name:value>]... [--cookie <name=value>]... [--user-agent <ua>]
           [--all] [--allow-unchecked] [--new-source <path>] [--concurrency <n>] [--changed] [--reuse <dir> [--closures <file>]]
@@ -428,7 +428,9 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           blocked. --source scans the old app's code for what varies and which handlers write.
           --data record saves what OLD fetched per route in .migrate/data/; --data replay serves it to
           both apps. Writes (form posts, non-GET requests) are sent only when both origins are on this
-          machine or --staging; otherwise they are held back and compared unsent.
+          machine or --staging; otherwise they are held back and compared unsent. --hold-writes holds them back
+          there too: for an old page whose API is another origin, where a journey's writes are aborted, while
+          those of a new app that answers its own API would be sent and change what its later pages show.
           --auth names roles (a login script or a Playwright storage state file each, see plan's
           .migrate/auth.json); every route is checked once per role and once anonymous. A route a bot
           wall answers is stopped as blocked; --header and --cookie send a bypass token to both apps.
@@ -1315,6 +1317,7 @@ async function main(argv: string[]): Promise<number> {
 				...(values['server-clock'] ? { serverClock: true } : {}),
 				block: { add: values.block ?? [], allow: values.allow ?? [] },
 				...(values.staging ? { staging: { old: true, new: true } } : {}),
+				...(values['hold-writes'] ? { holdWrites: true } : {}),
 				...(source ? { source } : {}),
 				...(values['old-hash-routes'] || inventory?.source?.routing === 'hash' || source?.routing === 'hash' ? { oldRouting: 'hash' as const } : {}),
 				...(values.data ? { data: { mode: values.data as 'record' | 'replay', dir: join(cwd, STATE_DIR, DATA_DIR), ...(values['live-window'] ? { liveWindowMs: Number(values['live-window']) * 1000 } : {}) } } : {}),

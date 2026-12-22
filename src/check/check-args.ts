@@ -67,6 +67,7 @@ export const CHECK_OPTIONS = {
 	data: { type: 'string' },
 	'live-window': { type: 'string' },
 	staging: { type: 'boolean' },
+	'hold-writes': { type: 'boolean' },
 	block: { type: 'string', multiple: true },
 	allow: { type: 'string', multiple: true },
 	'no-freeze': { type: 'boolean' },

@@ -74,3 +74,30 @@ test('with the old source scanned, a data call to a host its API client names is
 	assert.ok(followed, JSON.stringify(route.journeys?.map((j) => j.name)));
 	assert.ok(!JSON.stringify(followed.expected).includes('Failed to fetch'), JSON.stringify(followed.expected));
 });
+
+test('--hold-writes: no write reaches either app on this machine, so what the new app stored does not change its later pages', async () => {
+	// The old page saves to an API on another port, the port to its own: a journey aborts the first and would send the second.
+	const app = async (api?: string) => {
+		const saved: string[] = [];
+		const page = () => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Tags</title></head><body><main><h1>Tags</h1><ul>${saved.map((t) => `<li>${t}</li>`).join('')}</ul><button id="add" type="button">Add tag</button></main><script>document.getElementById('add').onclick = () => fetch('${api ?? ''}/tags', { method: 'POST', body: 'vip' }).catch(() => {});</script></body></html>`;
+		const server = createServer((req, res) => {
+			const { pathname } = new URL(req.url ?? '/', 'http://x');
+			if (req.method === 'POST') saved.push('vip');
+			res.writeHead(pathname === '/' || req.method === 'POST' ? 200 : 404, { 'content-type': 'text/html', 'access-control-allow-origin': '*' }).end(pathname === '/' ? page() : '');
+		});
+		servers.push(server);
+		const origin = await new Promise<string>((done) => server.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));
+		return { origin, saved };
+	};
+	const run = async (holdWrites: boolean) => {
+		const api = await app();
+		const [old, next] = [await app(api.origin), await app()];
+		const report: Report = await runCheck({ oldOrigin: old.origin, newOrigin: next.origin, routes: ['/'], viewports: [VIEWPORTS[0]!], browser, concurrency: 1, ...(holdWrites ? { holdWrites } : {}) });
+		return { api: api.saved.length, next: next.saved.length, writes: report.writes };
+	};
+	const sent = await run(false);
+	assert.equal(sent.api, 0);
+	assert.ok(sent.next > 0, 'the new app stored what the journeys sent');
+	const held = await run(true);
+	assert.deepEqual([held.api, held.next, held.writes], [0, 0, 'held back']);
+});

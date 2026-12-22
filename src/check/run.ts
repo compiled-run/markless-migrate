@@ -111,6 +111,8 @@ export interface CheckOptions {
 	readonly block?: BlockList;
 	/** Origins marked as staging: writes are sent only when both apps are staging or on this machine. */
 	readonly staging?: { readonly old?: boolean; readonly new?: boolean };
+	/** Hold every write back though both apps are on this machine: the old page's API is another origin, whose writes a journey aborts, so sent ones would change the new app's data only (`--hold-writes`). */
+	readonly holdWrites?: boolean;
 	/** What scanning the old app's source found. */
 	readonly source?: SourceFacts;
 	/** Record OLD's responses per route into dir, or serve them to both apps from there. */
@@ -362,7 +364,7 @@ const heldHalf = <T>(run: Run, route: string, read: (dataset: Dataset) => T | un
 const storedShortcuts = (run: Run, route: string, viewport: Viewport) => (run.original && !originalRouteRow(run.original, route).live?.loads && run.original.holds('loads', route) ? fromDataset(route, () => originalShortcuts(run.original!, route, viewport.name)) : undefined);
 
 /** What the run's conditions are, as an original's dataset names those it was produced under. */
-export function originalConditions(options: Pick<CheckOptions, 'viewports' | 'freeze' | 'block' | 'journeys' | 'switched' | 'oldRouting' | 'serverClock' | 'oldOrigin' | 'newOrigin' | 'staging'>, role: string | null = null): Conditions {
+export function originalConditions(options: Pick<CheckOptions, 'viewports' | 'freeze' | 'block' | 'journeys' | 'switched' | 'oldRouting' | 'serverClock' | 'oldOrigin' | 'newOrigin' | 'staging' | 'holdWrites'>, role: string | null = null): Conditions {
 	const freeze: FreezeOptions | false = options.freeze === false ? false : { ...DEFAULT_FREEZE, ...options.freeze };
 	return {
 		viewports: options.viewports ?? VIEWPORTS,
@@ -948,8 +950,9 @@ function clientOnly(o: OldJourneys): boolean {
 	return [...o.runs, o.oldRisky, o.oldRiskyAgain].every((r) => r.every((steps) => steps.every((step) => !step.requests.length && !step.writes?.length && !step.door)));
 }
 
-/** Writes go out only when both apps are staging or on this machine; otherwise both are held back, so they compare alike. */
-export function writesAllowed(options: Pick<CheckOptions, 'oldOrigin' | 'newOrigin' | 'staging'>): boolean {
+/** Writes go out only when both apps are staging or on this machine, and none is asked to be held; otherwise both are held back, so they compare alike. */
+export function writesAllowed(options: Pick<CheckOptions, 'oldOrigin' | 'newOrigin' | 'staging' | 'holdWrites'>): boolean {
+	if (options.holdWrites) return false;
 	return (Boolean(options.staging?.old) || isLoopback(options.oldOrigin)) && (Boolean(options.staging?.new) || isLoopback(options.newOrigin));
 }
 
