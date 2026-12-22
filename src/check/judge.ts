@@ -5,7 +5,7 @@ import { routeKey, type RouteKey } from '../data/observations.ts';
 import { replaying, type Row } from '../data/rows.ts';
 import { forgetFailures } from './compare.ts';
 import { applyLoads, asRole, embedsOnly, finishReport, jsonReport, outOfPart, roleCompared, routeOutcome, templateGroups, withTemplate, type RunEvent, type RunHeader } from './report-judge.ts';
-import { deadlineResult, drawingOnly, loadTimeout, partialResult, probesOnly, roleCheck, stopped, Unobserved, type Deadline, type RouteContext } from './route-judge.ts';
+import { deadlineResult, drawingOnly, feelOnly, loadTimeout, partialResult, probesOnly, roleCheck, stopped, Unobserved, type Deadline, type RouteContext } from './route-judge.ts';
 import type { TemplateGroup } from './templates.ts';
 import { ANONYMOUS, type Failure, type LoginResult, type Report, type RouteCoverage, type RouteResult } from './types.ts';
 import type { NavigationResult } from './nav-parity.ts';
@@ -99,6 +99,14 @@ export async function judgeObserved(observed: Observed): Promise<Report> {
 				routes.push(asRole(withTemplate(groupOf, { ...result, ok: result.failures.length === 0, only: 'probes' as const }), role));
 			}
 			routes.push(...outOfPart(plan.endpoints, plan.redirects, 'probes', role));
+			continue;
+		}
+		if (header.only === 'feel') {
+			for (const route of allPages) {
+				const result = await feelOnly(replaying(rowsOf({ route, ...(role ? { role } : {}), kind: 'feel' })), headerContext(header, route, role, false));
+				routes.push(asRole(withTemplate(groupOf, { ...result, ok: result.failures.length === 0, only: 'feel' as const }), role));
+			}
+			routes.push(...outOfPart(plan.endpoints, plan.redirects, 'feel', role));
 			continue;
 		}
 		if (header.only === 'drawing') {

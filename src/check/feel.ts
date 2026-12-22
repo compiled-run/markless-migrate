@@ -1,0 +1,495 @@
+// How each press feels, the original and the port side by side: every control picked on the original is used on a page freshly
+// opened on each side at the same moment, with the same delay added to every request, and read once a frame (feel-page.ts).
+// No request is routed through the checker: routing turns the browser's cache off, and a picture that is only drawn again would
+// then be fetched again.
+import type { Browser, CDPSession, Locator, Page } from 'playwright';
+import { contextOptions, writeReason, type SideEnv } from './browser.ts';
+import { DESTRUCTIVE } from './destructive.ts';
+import { DELAYS, judgeStep, PATIENCE, times, type FeelRow, type FeelRun, type FeelScenario, type FeelStep } from './feel-compare.ts';
+import { installFeel, type FeelWindow, type PageLook } from './feel-page.ts';
+import { setRouting, shellRoute, shownUrl } from './hash-routes.ts';
+import { sleep } from './infrastructure.ts';
+import { describeTarget } from './journeys-compare.ts';
+import { candidates, isLayout, locate, pool, snapshotName, type Candidate, type Target } from './journeys.ts';
+import { registerStructure } from './structure.ts';
+import { recordSwapShots } from './swap-frames.ts';
+import { blockedHosts } from './trackers.ts';
+import type { Viewport } from './types.ts';
+
+export interface FeelOptions {
+	/** One width, the page's first few controls, two delays: about a minute. */
+	readonly quick?: boolean;
+	/** At most this many controls a page and width. */
+	readonly controls?: number;
+	/** Controls used at once, each in its own pages. */
+	readonly lanes?: number;
+	/** Hosts kept from loading. */
+	readonly blocked?: readonly string[];
+	/** Told each part as it ends, for timing the stage itself. */
+	readonly log?: (line: string) => void;
+	/** Shared header and sidebar controls an earlier route of the run already used, by width and role. */
+	readonly shared?: Set<string>;
+}
+
+const CARD_NAME = 40;
+const CONTROLS = 12;
+const QUICK_CONTROLS = 5;
+const LANES = 3;
+const ROUNDS = 3;
+const MORE_ROUNDS = 5;
+const ACT_MS = 2_500;
+/** A step is over once nothing has changed and nothing was asked for this long. */
+const STILL_MS = 350;
+const STEP_CAP_MS = 6_000;
+/** What a person does without waiting for an answer: about as fast as two presses in a row come. */
+const FAST_MS = 80;
+const TYPED = 'ann';
+const LAYERS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], dialog[open]';
+
+type Act =
+	| { readonly do: 'press'; readonly target: Target; readonly inLayer?: true }
+	| { readonly do: 'twice'; readonly target: Target }
+	| { readonly do: 'key'; readonly key: string }
+	| { readonly do: 'outside'; readonly x: number; readonly y: number }
+	| { readonly do: 'type'; readonly target: Target; readonly text: string }
+	| { readonly do: 'back' | 'forward' }
+	| { readonly do: 'drag'; readonly target: Target; readonly by: readonly [number, number] }
+	| { readonly do: 'then'; readonly target: Target; readonly next: Target | 'Escape' };
+
+interface Step extends FeelStep {
+	readonly act: Act;
+}
+
+interface Plan {
+	readonly control: string;
+	readonly steps: readonly Step[];
+}
+
+interface Visit {
+	readonly page: Page;
+	readonly cdp: CDPSession;
+	readonly inflight: () => number;
+	/** The last time a request began or ended. */
+	readonly asked: () => number;
+	readonly requests: { at: number; what: string }[];
+	close(): Promise<void>;
+}
+
+const short = (error: unknown) => (error as Error).message.split('\n')[0]!.slice(0, 160);
+const at = (url: string) => { const u = new URL(url); return u.pathname + u.search; };
+
+async function visit(browser: Browser, env: SideEnv, route: string, viewport: Viewport, options: FeelOptions): Promise<Visit> {
+	await registerStructure();
+	const context = await browser.newContext({ ...contextOptions(viewport, env.freeze), reducedMotion: 'no-preference', ...(env.storageState ? { storageState: env.storageState } : {}), ...(env.userAgent ? { userAgent: env.userAgent } : {}) });
+	env.scope?.track(context);
+	if (env.cookies?.length) await context.addCookies(env.cookies.map((c) => ({ ...c, url: env.origin })));
+	await context.addInitScript(installFeel);
+	const page = await context.newPage();
+	setRouting(page, env.routing);
+	page.on('dialog', (d) => void d.dismiss().catch(() => {}));
+	context.on('page', (other) => void (other !== page && other.close().catch(() => {})));
+	const cdp = await context.newCDPSession(page);
+	const open = new Set<string>();
+	const files = new Set<string>();
+	const requests: { at: number; what: string }[] = [];
+	let asked = Date.now();
+	await cdp.send('Network.enable');
+	cdp.on('Network.requestWillBeSent', (r) => {
+		if (!/^https?:/.test(r.request.url) || r.type === 'EventSource' || r.type === 'Ping') return;
+		open.add(r.requestId);
+		if (/^(Script|Stylesheet|Image|Font)$/.test(r.type ?? '')) files.add(r.requestId);
+		asked = Date.now();
+		const url = new URL(r.request.url);
+		requests.push({ at: r.wallTime * 1000, what: `${r.request.method} ${url.origin === new URL(env.origin).origin ? '' : url.origin}${url.pathname}` });
+	});
+	const over = (r: { requestId: string }) => {
+		if (open.delete(r.requestId)) asked = Date.now();
+	};
+	cdp.on('Network.loadingFinished', over);
+	cdp.on('Network.loadingFailed', over);
+	// The browser does not always tell of a file's end, a preloaded module's above all: its answer, or the page's load, is the end.
+	cdp.on('Network.responseReceived', (r) => void (files.has(r.requestId) && over(r)));
+	page.on('load', () => files.forEach((requestId) => over({ requestId })));
+	const hosts = options.blocked ?? blockedHosts();
+	await cdp.send('Network.setBlockedURLs', { urls: hosts.flatMap((h) => [`*://${h}/*`, `*://*.${h}/*`]) }).catch(() => {});
+	const own = new URL(env.origin).origin;
+	if (!env.sendWrites || env.headers) {
+		cdp.on('Fetch.requestPaused', (r) => {
+			const url = new URL(r.request.url);
+			const reason = env.sendWrites ? undefined : writeReason(r.request.method, url, env.origin, env.writeFacts, r.request.headers);
+			const document = r.resourceType === 'Document';
+			const answer = reason
+				? cdp.send('Fetch.fulfillRequest', { requestId: r.requestId, responseCode: document ? 200 : 204, responseHeaders: [{ name: 'access-control-allow-origin', value: '*' }, ...(document ? [{ name: 'content-type', value: 'text/html' }] : [])] })
+				: cdp.send('Fetch.continueRequest', { requestId: r.requestId, ...(env.headers && url.origin === own ? { headers: Object.entries({ ...r.request.headers, ...env.headers }).map(([name, value]) => ({ name, value })) } : {}) });
+			answer.catch(() => {});
+		});
+		await cdp.send('Fetch.enable', { patterns: env.headers ? [{ urlPattern: '*' }] : (['Document', 'XHR', 'Fetch'] as const).map((resourceType) => ({ urlPattern: '*', resourceType })) });
+	}
+	const v: Visit = { page, cdp, inflight: () => open.size, asked: () => asked, requests, close: () => context.close().catch(() => {}) };
+	try {
+		const path = new URL(route, env.origin);
+		await page.goto(shellRoute(path.pathname, env.routing) ? `${own}/#${path.pathname}${path.search}` : path.href, { waitUntil: 'load' });
+		await atRest(v);
+	} catch (error) {
+		await v.close();
+		throw error;
+	}
+	return v;
+}
+
+/** Loaded, with no request open and the page unchanged for a while. */
+async function atRest(v: Visit): Promise<void> {
+	const until = Date.now() + 8_000;
+	let was = '';
+	let since = Date.now();
+	while (Date.now() < until) {
+		const now = await v.page.evaluate(() => `${document.readyState}|${document.getElementsByTagName('*').length}|${document.body?.innerText.length}|${document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity).length}`).catch(() => String(Math.random()));
+		if (now !== was || v.inflight()) since = Date.now();
+		was = now;
+		if (Date.now() - since >= 400 && Date.now() - v.asked() >= 400) return;
+		await sleep(50);
+	}
+}
+
+const slowed = (v: Visit, latency: number) => v.cdp.send('Network.emulateNetworkConditions', { offline: false, latency, downloadThroughput: -1, uploadThroughput: -1 });
+
+const find = (page: Page, target: Target, inLayer?: boolean): Locator => (inLayer ? page.locator(LAYERS).filter({ visible: true }).last().getByRole(target.role as 'button', { name: target.name, exact: true }).nth(target.nth) : locate(page, target));
+
+async function middle(page: Page, control: Locator, touch: boolean): Promise<{ x: number; y: number }> {
+	await (touch ? control.tap({ trial: true, timeout: ACT_MS }) : control.click({ trial: true, timeout: ACT_MS }));
+	const box = await control.boundingBox({ timeout: ACT_MS });
+	if (!box) throw new Error('it is not shown');
+	const x = box.x + box.width / 2;
+	const y = box.y + box.height / 2;
+	if (!touch) await page.mouse.move(x, y);
+	return { x, y };
+}
+
+/** Does one act and reads what the page showed from the press until it was still. */
+async function perform(v: Visit, act: Act, delay: number, touch: boolean): Promise<FeelRun> {
+	const { page } = v;
+	try {
+		await slowed(v, delay);
+		const press = (p: { x: number; y: number }) => (touch ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y));
+		let own: Locator | undefined;
+		let go: () => Promise<unknown>;
+		if (act.do === 'press' || act.do === 'twice') {
+			own = find(page, act.target, act.do === 'press' && act.inLayer);
+			const p = await middle(page, own, touch);
+			go = act.do === 'press' ? () => press(p) : async () => (await press(p), await sleep(FAST_MS), await press(p));
+		} else if (act.do === 'then') {
+			own = find(page, act.target);
+			const second = act.next === 'Escape' ? undefined : await middle(page, find(page, act.next), touch);
+			const p = await middle(page, own, touch);
+			go = async () => (await press(p), await sleep(FAST_MS), await (second ? press(second) : page.keyboard.press('Escape')));
+		} else if (act.do === 'key') go = () => page.keyboard.press(act.key);
+		else if (act.do === 'outside') {
+			if (!touch) await page.mouse.move(act.x, act.y);
+			go = () => press(act);
+		} else if (act.do === 'type') {
+			own = find(page, act.target);
+			await press(await middle(page, own, touch));
+			await atRest(v);
+			go = () => page.keyboard.type(act.text, { delay: FAST_MS });
+		} else if (act.do === 'drag') {
+			own = find(page, act.target);
+			const p = await middle(page, own, false);
+			go = async () => {
+				await page.mouse.down();
+				for (let i = 1; i <= 15; i++) {
+					await page.mouse.move(p.x + (act.by[0] * i) / 15, p.y + (act.by[1] * i) / 15);
+					await sleep(16);
+				}
+				await sleep(150);
+				await page.mouse.up();
+			};
+		} else {
+			const way = act.do === 'back' ? -1 : 1;
+			go = () => page.evaluate((n) => ((window as unknown as FeelWindow).__mmFeel!.start(), history.go(n)), way);
+		}
+		// What the pointer over the control changes is over before the press.
+		await sleep(150);
+		if (own) await own.evaluate((e) => (window as unknown as FeelWindow).__mmFeel!.arm(e), undefined, { timeout: ACT_MS });
+		else await page.evaluate(() => (window as unknown as FeelWindow).__mmFeel!.arm());
+		await sleep(120);
+		const from = Date.now();
+		await go();
+		const pressedFor = Date.now() - from;
+		while (Date.now() - from < STEP_CAP_MS + pressedFor) {
+			await sleep(40);
+			const s = await page.evaluate(() => (window as unknown as FeelWindow).__mmFeel?.state()).catch(() => undefined);
+			if (!s?.pressed || v.inflight() || Date.now() - v.asked() < 200) continue;
+			if (s.changed ? s.since >= STILL_MS : s.elapsed >= PATIENCE) break;
+		}
+		const look = await page.evaluate(() => (window as unknown as FeelWindow).__mmFeel!.read());
+		const requests = v.requests.filter((r) => r.at >= look.pressedAt - 1).slice(0, 8).map((r) => [Math.round(r.at - look.pressedAt), r.what] as const);
+		return { ...look, url: at(shownUrl(page)), requests };
+	} catch (error) {
+		return { failed: short(error) };
+	}
+}
+
+const layersOpen = (look: FeelRun) => Object.entries(look.tracks ?? {}).filter(([k, s]) => /^layer:(dialog|alertdialog|menu|listbox)$/.test(k) && (s.at(-1)?.[1] ?? 0) > 0).map(([k]) => k.slice(6));
+
+/** A point off every open layer and over no link or button, for the press outside. */
+const outside = (layers: string) => {
+	const boxes = [...document.querySelectorAll(layers)].filter((e) => e.checkVisibility()).map((e) => e.getBoundingClientRect());
+	const [w, h] = [innerWidth, innerHeight];
+	for (const [x, y] of [[15, h / 2], [w - 25, h / 2], [w / 2, h - 12], [w / 2, 12], [15, h - 15], [w - 25, h - 15]] as const) {
+		if (boxes.some((b) => x >= b.left - 4 && x <= b.right + 4 && y >= b.top - 4 && y <= b.bottom + 4)) continue;
+		if (!document.elementFromPoint(x, y)?.closest('a, button, input, select, textarea, [role="button"], label')) return { x, y };
+	}
+	return null;
+};
+
+const CLOSE = /^(close|dismiss|×|x)$/i;
+const CANCEL = /^(cancel|discard|back|no)\b/i;
+const SAVE = /^(save|submit|apply|ok|done|update|create|add)\b/i;
+const SEARCH = /search|filter|find/i;
+const TEXT = new Set(['textbox', 'searchbox']);
+
+/** What using the control on the original shows it to be, and so the steps to compare. */
+async function plan(browser: Browser, env: SideEnv, route: string, viewport: Viewport, c: Candidate, beside: Target | undefined, options: FeelOptions): Promise<Plan[] | string> {
+	const touch = viewport.isMobile;
+	const what = describeTarget(c.target);
+	const said = `${touch ? 'tap' : 'press'} ${what}`;
+	const v = await visit(browser, env, route, viewport, options);
+	try {
+		const press: Step = { label: said, act: { do: 'press', target: c.target } };
+		if (TEXT.has(c.target.role) || (c.target.role === 'combobox' && SEARCH.test(c.target.name) && c.type !== undefined)) {
+			const step: Step = { label: `type "${TYPED}" in ${what}`, act: { do: 'type', target: c.target, text: TYPED } };
+			const got = await perform(v, step.act, 0, touch);
+			return got.failed ?? [{ control: what, steps: [step] }];
+		}
+		const start = at(shownUrl(v.page));
+		const got = await perform(v, press.act, 0, touch);
+		if (got.failed) return got.failed;
+		if (times(got, false).first === undefined) return 'nothing answers it on the original';
+		const twice: Plan = { control: what, steps: [{ label: `${said} twice in a row`, fast: true, act: { do: 'twice', target: c.target } }] };
+		const opened = layersOpen(got);
+		if (opened.length) {
+			const steps: Step[] = [press];
+			const kind = opened.includes('dialog') || opened.includes('alertdialog') ? 'dialog' : opened[0]!;
+			const again = async () => {
+				const r = await perform(v, press.act, 0, touch);
+				return !r.failed && layersOpen(r).length > 0;
+			};
+			/** Tries a way to close on the original; only one that closes there is compared. */
+			const close = async (label: string, act: Act): Promise<boolean> => {
+				const r = await perform(v, act, 0, touch);
+				if (r.failed || layersOpen(r).length) return false;
+				steps.push({ label, act });
+				return true;
+			};
+			let open = true;
+			const reopened = async () => {
+				if (open) return true;
+				open = await again();
+				if (open) steps.push({ ...press, label: `${said} again` });
+				return open;
+			};
+			const buttons = async () => {
+				const out: Target[] = [];
+				for (const b of await v.page.locator(LAYERS).filter({ visible: true }).last().getByRole('button').all()) {
+					const name = snapshotName(((await b.ariaSnapshot({ timeout: ACT_MS }).catch(() => '')) || '').split('\n')[0] ?? '');
+					if (name && !DESTRUCTIVE.test(name) && !out.some((t) => t.name === name)) out.push({ role: 'button', name, nth: 0 });
+				}
+				return out;
+			};
+			const inside = await buttons();
+			const point = await v.page.evaluate(outside, LAYERS);
+			const ways: [string, Act][] = [['press Escape', { do: 'key', key: 'Escape' }]];
+			if (point) ways.push([`press beside the ${kind}`, { do: 'outside', ...point }]);
+			for (const re of kind === 'dialog' ? [CLOSE, CANCEL, ...(env.sendWrites ? [SAVE] : [])] : []) {
+				const b = inside.find((t) => re.test(t.name));
+				if (b) ways.push([`press "${b.name}" in the ${kind}`, { do: 'press', target: b, inLayer: true }]);
+			}
+			if (kind !== 'dialog') {
+				const items = await v.page.locator(LAYERS).filter({ visible: true }).last().getByRole(kind === 'listbox' ? 'option' : 'menuitem').all();
+				for (const [i, item] of items.entries()) {
+					const name = snapshotName(((await item.ariaSnapshot({ timeout: ACT_MS }).catch(() => '')) || '').split('\n')[0] ?? '');
+					if (!name || DESTRUCTIVE.test(name) || (i === 0 && items.length > 1 && kind === 'listbox')) continue;
+					ways.push([`choose "${name}"`, { do: 'press', target: { role: kind === 'listbox' ? 'option' : 'menuitem', name, nth: 0 }, inLayer: true }]);
+					break;
+				}
+			}
+			for (const [label, act] of ways.slice(0, options.quick ? 3 : 6)) {
+				if (!(await reopened())) break;
+				if (await close(label, act)) open = false;
+				// Not closed by it on the original, or it is something else now: the ways left start from a page of its own.
+				else if (!layersOpen(await perform(v, { do: 'key', key: 'Escape' }, 0, touch)).length) break;
+			}
+			if (at(shownUrl(v.page)) !== start && steps.length > 1) steps.push({ label: 'go Back', act: { do: 'back' } });
+			const fast: Plan[] = options.quick ? [] : [twice, { control: what, steps: [{ label: `${said} and Escape before it has opened`, fast: true, act: { do: 'then', target: c.target, next: 'Escape' } }] }];
+			return [{ control: what, steps }, ...fast];
+		}
+		if (at(got.url ? new URL(got.url, env.origin).href : v.page.url()) !== start) {
+			const steps: Step[] = [press, { label: 'go Back', act: { do: 'back' } }, { label: 'go Forward', act: { do: 'forward' } }];
+			const other = beside && !options.quick ? [{ control: what, steps: [{ label: `${said}, then ${describeTarget(beside)} while it loads`, fast: true, act: { do: 'then', target: c.target, next: beside } as Act }] }] : [];
+			return [{ control: what, steps }, ...other];
+		}
+		return [{ control: what, steps: [press, { ...press, label: `${said} again` }] }, ...(options.quick ? [] : [twice])];
+	} finally {
+		await v.close();
+	}
+}
+
+const DRAGGED = '[draggable="true"], [data-rfd-draggable-id], [data-rbd-draggable-id], [aria-roledescription*="drag" i], [aria-roledescription*="sortable" i]';
+
+/** The first thing that can be dragged, and the way to the column or row beside it. */
+async function dragPlan(browser: Browser, env: SideEnv, route: string, viewport: Viewport, options: FeelOptions): Promise<Plan[]> {
+	if (viewport.isMobile) return [];
+	const v = await visit(browser, env, route, viewport, options);
+	try {
+		const found = await v.page.evaluate((sel) => {
+			const all = [...document.querySelectorAll(sel)].filter((e) => e.checkVisibility() && !e.querySelector(sel)).map((e) => ({ e, r: e.getBoundingClientRect() })).filter(({ r }) => r.top >= 0 && r.bottom <= innerHeight && r.width > 20);
+			const a = all[0];
+			if (!a) return null;
+			const b = all.find(({ r }) => Math.abs(r.left - a.r.left) > a.r.width / 2) ?? all.find((x) => x !== a);
+			const text = (a.e.textContent ?? '').replace(/\s+/g, ' ').trim();
+			const leaf = [...a.e.querySelectorAll('*')].find((x) => !x.childElementCount && (x.textContent ?? '').trim());
+			return b && text ? { name: (leaf?.textContent ?? text).replace(/\s+/g, ' ').trim().slice(0, 80), by: [b.r.left + b.r.width / 2 - (a.r.left + a.r.width / 2), b.r.top - a.r.top + 10] as const } : null;
+		}, DRAGGED);
+		if (!found) return [];
+		const target: Target = { role: 'clickable', name: found.name, nth: 0 };
+		const step: Step = { label: `drag "${found.name}" ${Math.round(Math.abs(found.by[0]) > 20 ? found.by[0] : found.by[1])} px ${Math.abs(found.by[0]) > 20 ? 'across' : 'down'} and drop it`, act: { do: 'drag', target, by: found.by } };
+		const got = await perform(v, step.act, 0, false);
+		return got.failed || times(got, false).first === undefined ? [] : [{ control: `"${found.name}"`, steps: [step] }];
+	} finally {
+		await v.close();
+	}
+}
+
+/** One of each role in turn, so a page of many buttons still has its link and its field used. */
+function byTurns(all: readonly Candidate[]): Candidate[] {
+	const turn = new Map<string, number>();
+	const placed = all.map((c) => {
+		const n = turn.get(c.target.role) ?? 0;
+		turn.set(c.target.role, n + 1);
+		return { c, n };
+	});
+	return placed.sort((a, b) => a.n - b.n).map(({ c }) => c);
+}
+
+/** The controls of a page a person meets, one of each group of alike ones, its own before the shared header's. */
+function picked(all: readonly Candidate[], viewport: Viewport, options: FeelOptions, role: string): { take: Candidate[]; leftOut: string[] } {
+	const leftOut: string[] = [];
+	const groups = new Map<string, number>();
+	const take: Candidate[] = [];
+	for (const c of [...all].sort((a, b) => b.importance - a.importance)) {
+		if (c.covered) continue;
+		const what = describeTarget(c.target);
+		if (c.destructive) {
+			leftOut.push(`${what}: it ends the session or deletes`);
+			continue;
+		}
+		// A card is named by all it says: the cards of a board or list are alike, and one stands for them.
+		const card = !isLayout(c) && c.target.name.length > CARD_NAME;
+		const key = c.group ?? `${c.region}|${c.target.role}|${card ? 'a card' : c.target.name}`;
+		const n = groups.get(key) ?? 0;
+		groups.set(key, n + 1);
+		if (n >= (isLayout(c) && c.target.role === 'link' ? 2 : 1)) continue;
+		const text = TEXT.has(c.target.role);
+		if (text && !SEARCH.test(c.target.name) && c.target.role !== 'searchbox') {
+			// One field a page stands for its plain fields.
+			if (groups.has('field')) continue;
+			groups.set('field', 1);
+		}
+		if (isLayout(c)) {
+			const known = `${viewport.name}|${role}|${c.signature}`;
+			if (options.shared?.has(known)) continue;
+			options.shared?.add(known);
+		}
+		take.push(c);
+	}
+	const most = options.controls ?? (options.quick ? QUICK_CONTROLS : CONTROLS);
+	// Every other one of what is left is the header's or sidebar's, so a full page does not leave them out.
+	const mine = byTurns(take.filter((c) => !isLayout(c)));
+	const layout = byTurns(take.filter(isLayout));
+	const kept = new Set([...layout.slice(0, Math.max(options.quick ? 1 : 2, most - mine.length)), ...mine].slice(0, most));
+	for (const c of take) if (!kept.has(c)) leftOut.push(`${describeTarget(c.target)}: over ${most} controls a page`);
+	return { take: [...kept], leftOut };
+}
+
+async function once(browser: Browser, env: SideEnv, route: string, viewport: Viewport, steps: readonly Step[], delay: number, options: FeelOptions, film?: number): Promise<{ runs: FeelRun[]; shots?: { at: number; png: Buffer }[] }> {
+	let v: Visit;
+	try {
+		v = await visit(browser, env, route, viewport, options);
+	} catch (error) {
+		return { runs: steps.map(() => ({ failed: short(error) })) };
+	}
+	try {
+		const runs: FeelRun[] = [];
+		for (const [k, s] of steps.entries()) {
+			const stop = film === k ? await recordSwapShots(v.page, () => 0) : undefined;
+			const run = await perform(v, s.act, delay, viewport.isMobile);
+			runs.push(run);
+			if (stop) return { runs, shots: (await stop()).map((f) => ({ ...f, at: f.at - (run.pressedAt ?? 0) })) };
+			if (run.failed) break;
+		}
+		return { runs };
+	} finally {
+		await v.close();
+	}
+}
+
+/** The moments worth a picture: the press, each side's first and last change, and when something went away or came back on the port. */
+function offsets(old: FeelRun, next: FeelRun): number[] {
+	const [a, b] = [times(old, false), times(next, false)];
+	const gone = Object.entries((next.tracks ?? {}) as PageLook['tracks']).filter(([k]) => /^(image|text|blank|spinner):/.test(k)).flatMap(([, stays]) => (stays.length > 2 ? stays.filter((s) => s[0] >= 0).slice(0, 2).map((s) => s[0]) : []));
+	const all = [0, a.first, a.last, b.first, b.last, ...gone.slice(0, 2)].filter((x): x is number => x !== undefined).map((x) => Math.round(x) + (x ? 20 : 0)).sort((x, y) => x - y);
+	return all.filter((x, i) => !i || x - all[i - 1]! >= 15).slice(0, 7);
+}
+
+export async function observeFeel(browser: Browser, sides: { readonly old: SideEnv; readonly new: SideEnv }, route: string, viewports: readonly Viewport[], options: FeelOptions = {}, role = ''): Promise<FeelRow[]> {
+	const rows: FeelRow[] = [];
+	const lanes = options.lanes ?? LANES;
+	const delays = options.quick ? [DELAYS[0]!, DELAYS.at(-1)!] : DELAYS;
+	for (const viewport of options.quick ? viewports.slice(0, 1) : viewports) {
+		const v = await visit(browser, sides.old, route, viewport, options);
+		const landed = at(shownUrl(v.page));
+		const known = `page|${viewport.name}|${role}|${landed}`;
+		// Signed out, most pages lead to the login: it is used once a run.
+		if (options.shared?.has(known) && landed !== route) {
+			await v.close();
+			rows.push({ viewport: viewport.name, scenarios: [], leftOut: [`the page: it leads to ${landed}, already used in this run`] });
+			continue;
+		}
+		options.shared?.add(known);
+		const all = await candidates(v.page, new URL(sides.old.origin).origin).finally(() => v.close());
+		options.log?.(`${all.length} controls found at ${viewport.name}`);
+		const { take, leftOut } = picked(all, viewport, options, role);
+		const links = all.filter((c) => c.target.role === 'link' && !c.covered && !c.destructive);
+		const beside = (c: Candidate) => links.find((l) => l.region === c.region && l.href !== c.href && l.target.name !== c.target.name)?.target;
+		const planned = await Promise.all([
+			pool(take, lanes, (c) => plan(browser, sides.old, route, viewport, c, beside(c), options).then((p) => (typeof p === 'string' ? (leftOut.push(`${describeTarget(c.target)}: ${p}`), []) : p), (e: unknown) => (leftOut.push(`${describeTarget(c.target)}: ${short(e)}`), []))),
+			dragPlan(browser, sides.old, route, viewport, options).catch(() => []),
+		]);
+		const plans = [...planned[1], ...planned[0].flat()];
+		options.log?.(`${plans.length} plans of ${take.length} controls`);
+		const scenarios = await pool(plans, lanes, async (p): Promise<FeelScenario> => {
+			const runs: FeelScenario['runs'][number][] = [];
+			const round = async (delay: number) => {
+				const [old, next] = await Promise.all([once(browser, sides.old, route, viewport, p.steps, delay, options), once(browser, sides.new, route, viewport, p.steps, delay, options)]);
+				runs.push({ delay, old: old.runs, new: next.runs });
+				options.log?.(`${p.steps[0]!.label} (${p.steps.length} steps) at ${delay} ms`);
+			};
+			const now = (): FeelScenario => ({ control: p.control, steps: p.steps.map(({ label, fast }) => ({ label, ...(fast ? { fast } : {}) })), runs });
+			const suspect = (strict: boolean) => p.steps.some((_, k) => typeof judgeStep(now(), k, strict) === 'object');
+			for (const d of delays) await round(d);
+			// Looked at again only where one run showed something: a verdict takes the median of at least three runs a delay.
+			if (suspect(false)) for (let i = 1; i < ROUNDS; i++) for (const d of delays) await round(d);
+			if (runs.length > delays.length && suspect(true) && !options.quick) for (let i = ROUNDS; i < MORE_ROUNDS; i++) await round(delays[0]!);
+			const found = p.steps.map((_, k) => judgeStep(now(), k)).filter((f) => typeof f === 'object').sort((a, b) => b.weight - a.weight)[0];
+			if (!found) return now();
+			const filmed = await Promise.all([sides.old, sides.new].map((env) => once(browser, env, route, viewport, p.steps, found.delay, options, found.step)));
+			const [a, b] = filmed.map((f) => f.runs[found.step]);
+			if (!a || !b || a.failed || b.failed) return now();
+			const when = offsets(a, b);
+			const pick = (shots: readonly { at: number; png: Buffer }[] = []) => (shots.length ? when.map((t) => (shots.filter((s) => s.at <= t).at(-1) ?? shots[0]!).png) : []);
+			return { ...now(), frames: [{ step: found.step, delay: found.delay, offsets: when, old: pick(filmed[0]!.shots), new: pick(filmed[1]!.shots) }] };
+		});
+		rows.push({ viewport: viewport.name, scenarios, leftOut });
+	}
+	return rows;
+}

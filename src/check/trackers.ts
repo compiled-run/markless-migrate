@@ -87,9 +87,15 @@ export interface BlockList {
 	readonly allow?: readonly string[];
 }
 
+/** Every host the check blocks, for a page whose requests are not routed one by one. */
+export function blockedHosts(list: BlockList = {}): string[] {
+	const allow = (list.allow ?? []).map((h) => h.toLowerCase());
+	return [...TRACKER_HOSTS, ...(list.add ?? [])].map((h) => h.toLowerCase()).filter((h) => !allow.includes(h));
+}
+
 export function blocker(list: BlockList = {}): (host: string) => boolean {
 	const allow = (list.allow ?? []).map((h) => h.toLowerCase());
-	const hosts = [...TRACKER_HOSTS, ...(list.add ?? [])].map((h) => h.toLowerCase()).filter((h) => !allow.includes(h));
+	const hosts = blockedHosts(list);
 	const covers = (entry: string, host: string) => host === entry || host.endsWith(`.${entry}`);
 	return (host) => {
 		const h = host.toLowerCase();

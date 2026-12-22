@@ -1,0 +1,199 @@
+import assert from 'node:assert/strict';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { after, before, test } from 'node:test';
+import { chromium, type Browser } from 'playwright';
+import { defaultEnv, LAUNCH } from '../src/check/browser.ts';
+import { judgeFeel, judgeStep, layerMove, oddities, type FeelRun, type FeelScenario } from '../src/check/feel-compare.ts';
+import { observeFeel } from '../src/check/feel.ts';
+import type { Viewport } from '../src/check/types.ts';
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+/** What the port does otherwise than the original; none of it is the original. */
+interface Faults {
+	readonly closesLate?: boolean;
+	readonly noFade?: boolean;
+	readonly rebuilds?: boolean;
+	readonly asks?: boolean;
+	readonly spins?: boolean;
+	readonly blinks?: boolean;
+	readonly scrolls?: boolean;
+	readonly dropsFast?: boolean;
+	readonly reloads?: boolean;
+}
+
+const page = (f: Faults, only?: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Desk</title><style>
+body{margin:0;font:16px sans-serif;height:3000px} header{height:48px;background:#eee} header img{width:32px;height:32px} button{display:block;margin:8px}
+#shade{position:fixed;inset:0;background:#0008;transition:opacity .2s} [role=dialog]{position:fixed;left:300px;top:150px;width:300px;height:200px;background:#fff;transition:opacity .2s}
+.out{opacity:0} ${f.noFade ? '#shade,[role=dialog]{transition:none!important}' : ''} .spinner{width:20px;height:20px;background:#00f}
+</style></head><body><header><img src="/face.png" alt="Ada"></header><main><h1>Desk</h1>
+${[['New deal', 'deal'], ['Show more', 'more'], ['Refresh', 'fresh'], ['Next view', 'view']].filter(([name]) => !only || name === only).map(([name, id]) => `<button id="${id}">${name}</button>`).join('')}
+<p id="out">Nothing yet</p><p id="steady">Always here</p></main>
+<script>
+const $ = (id) => document.getElementById(id);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const on = (id, f) => $(id)?.addEventListener('click', f);
+let layers = [], opening = 0;
+const shut = async () => {
+	if (!layers.length || layers[0].closing) return;
+	${f.dropsFast ? 'if (performance.now() - opening < 150) return;' : ''}
+	const gone = layers; gone[0].closing = true;
+	${f.closesLate ? 'await wait(150);' : ''}
+	for (const l of gone) l.classList.add('out');
+	${f.noFade ? '' : 'await wait(210);'}
+	for (const l of gone) l.remove();
+	layers = [];
+	$('deal').focus();
+};
+on('deal', () => {
+	if (layers.length) return;
+	opening = performance.now();
+	const shade = document.createElement('div'); shade.id = 'shade'; shade.onclick = shut;
+	const d = document.createElement('div'); d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'New deal'); d.innerHTML = '<h2>A new deal</h2><button>Close</button>';
+	d.querySelector('button').onclick = shut;
+	layers = [shade, d];
+	for (const l of layers) { l.classList.add('out'); document.body.append(l); l.offsetWidth; l.classList.remove('out'); }
+	d.querySelector('button').focus();
+});
+addEventListener('keydown', (e) => e.key === 'Escape' && shut());
+let n = 0;
+on('more', async () => {
+	${f.spins ? `const s = document.createElement('div'); s.className = 'spinner'; $('out').after(s); await wait(40);` : ''}
+	${f.asks ? `await fetch('/more');` : ''}
+	document.querySelector('.spinner')?.remove();
+	$('out').textContent = 'More, ' + ++n;
+});
+on('fresh', async () => {
+	$('out').textContent = 'Fresh, ' + ++n;
+	${f.rebuilds ? `const i = document.querySelector('img'), j = new Image(); i.remove(); await wait(60); j.alt = 'Ada'; j.src = '/face.png'; document.querySelector('header').append(j);` : ''}
+});
+on('view', async () => {
+	${f.reloads ? `return void (location.href = '/?again=' + Date.now());` : ''}
+	$('out').textContent = 'View, ' + ++n;
+	${f.blinks ? `$('steady').hidden = true; await wait(60); $('steady').hidden = false;` : ''}
+	${f.scrolls ? `scrollTo(0, 400); await wait(60); scrollTo(0, 0);` : ''}
+});
+</script></body></html>`;
+
+let browser: Browser;
+const servers: Server[] = [];
+before(async () => {
+	browser = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: [...LAUNCH.ignoreDefaultArgs] });
+});
+after(async () => {
+	await browser?.close();
+	for (const s of servers) {
+		s.closeAllConnections();
+		s.close();
+	}
+});
+
+function serve(body: string): Promise<string> {
+	const server = createServer((req, res) => {
+		const path = new URL(req.url ?? '/', 'http://x').pathname;
+		if (path === '/face.png') return void res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'max-age=600' }).end(PNG);
+		if (path !== '/') return void res.writeHead(200, { 'content-type': 'text/plain' }).end('ok');
+		res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(body);
+	});
+	servers.push(server);
+	return new Promise((done) => server.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));
+}
+
+const DESK: Viewport = { name: 'desktop', width: 1000, height: 700, isMobile: false };
+
+async function felt(faults: Faults, only?: string, quick = true) {
+	const [a, b] = await Promise.all([serve(page({}, only)), serve(page(faults, only))]);
+	const rows = await observeFeel(browser, { old: defaultEnv(a), new: defaultEnv(b) }, '/', [DESK], { quick, blocked: [] });
+	const { failures, feel } = judgeFeel('/', rows);
+	return { rows, failures, feel, told: feel.findings.map((f) => `${f.repeat} -> ${f.sees.join('; ')}`).join('\n') };
+}
+
+test('the original beside itself is quiet, whatever is pressed', async () => {
+	const { failures, feel, told } = await felt({}, undefined, false);
+	assert.equal(failures.length, 0, told);
+	assert.deepEqual(feel.notCompared, []);
+	// Four controls, and the dialog's ways to close, each pressed again and pressed fast.
+	assert.ok(feel.presses >= 14, JSON.stringify(feel));
+});
+
+test('a dialog that closes late, and one that closes without its fade, are red with both times and the frames', async () => {
+	const [late, cut] = await Promise.all([felt({ closesLate: true }, 'New deal'), felt({ noFade: true }, 'New deal')]);
+	assert.match(late.told, /press Escape -> .*answers \d{3} ms later than the original/);
+	const { rows } = late;
+	const frames = rows[0]!.scenarios.flatMap((s) => s.frames ?? [])[0]!;
+	assert.ok(frames.old.length > 1 && frames.new.length === frames.old.length && frames.new[0]!.subarray(1, 4).toString() === 'PNG', JSON.stringify(rows[0]!.scenarios.map((s) => s.frames?.map((f) => [f.offsets, f.old.length, f.new.length]))));
+	assert.match(late.failures[0]!.expected, /^old: first change \d+ ms after it, finished at \d+ ms$/);
+	assert.match(cut.told, /the dialog closes at once; the original's takes \d+ ms to go/);
+	assert.match(cut.told, /the dialog opens at once; the original's takes \d+ ms to come/);
+});
+
+test('an answer that waits for the network where the original has it is red whatever the time, and so is its spinner', async () => {
+	const { told, feel } = await felt({ asks: true, spins: true }, 'Show more');
+	assert.match(told, /waits for the network, about 1 round trip; the original waits for none/);
+	assert.match(told, /a spinner or placeholder shows for \d+ ms/);
+	assert.ok(feel.findings.some((f) => f.requests?.some((r) => r.startsWith('GET /more at'))), JSON.stringify(feel.findings));
+});
+
+test('a picture built again, a text that blinks, a page that scrolls by itself and a page loaded again are red', async () => {
+	const [rebuilt, jumpy, again] = await Promise.all([felt({ rebuilds: true }, 'Refresh'), felt({ blinks: true, scrolls: true }, 'Next view'), felt({ reloads: true }, 'Next view')]);
+	assert.match(rebuilt.told, /picture "Ada" goes away and comes back/);
+	assert.match(rebuilt.told, /built again where the original keeps it: image "Ada" in the header/);
+	assert.match(jumpy.told, /"Always here" goes away and comes back/);
+	assert.match(jumpy.told, /the page scrolls by itself, 400 px and back/);
+	assert.match(again.told, /the whole page is loaded again; the original stays in the page/);
+});
+
+test('fast hands: Escape pressed before the dialog has finished opening is dropped by the port', async () => {
+	const { told } = await felt({ dropsFast: true }, 'New deal', false);
+	assert.match(told, /Escape before it has opened -> .*ends with backdrop, dialog open; the original with nothing/);
+	assert.doesNotMatch(told, /then press Escape ->/);
+});
+
+// The judge alone, on runs written by hand.
+const scenario = (old: readonly FeelRun[], next: readonly FeelRun[], delays = old.map(() => 0)): FeelScenario => ({ control: 'button "Go"', steps: [{ label: 'press button "Go"' }], runs: old.map((o, i) => ({ delay: delays[i]!, old: [o], new: [next[i]!] })) });
+const run = (first: number, last = first, more: Partial<FeelRun> = {}): FeelRun => ({ first, last, focus: 'button', url: '/', tracks: {}, kept: [], rebuilt: [], ...more });
+const sees = (s: FeelScenario) => {
+	const got = judgeStep(s, 0);
+	return typeof got === 'object' ? got.sees : got;
+};
+
+test('one slow run, or a lateness nobody notices, is not red; the median of the repeats decides', () => {
+	const old = [20, 25, 22, 21, 24].map((t) => run(t));
+	assert.equal(sees(scenario(old, [30, 400, 35, 28, 40].map((t) => run(t)))), undefined);
+	assert.equal(sees(scenario(old, [60, 65, 68, 62, 66].map((t) => run(t)))), undefined);
+	assert.deepEqual(sees(scenario(old, [90, 95, 99, 88, 93].map((t) => run(t)))), ['answers 71 ms later than the original']);
+	// Fewer than three runs a delay decide nothing about time.
+	assert.equal(sees(scenario(old.slice(0, 2), [run(200), run(210)])), undefined);
+});
+
+test('a finished change is late past 100 ms and a fifth of the original\'s own time', () => {
+	const old = [900, 910, 905].map((t) => run(20, t));
+	assert.equal(sees(scenario(old, [1060, 1070, 1075].map((t) => run(20, t)))), undefined);
+	assert.deepEqual(sees(scenario(old, [1160, 1170, 1165].map((t) => run(20, t)))), ['is finished 260 ms later than the original']);
+});
+
+test('time that grows with the added delay is a wait for the network, also below the limits', () => {
+	const delays = [0, 0, 0, 300, 300, 300];
+	const old = delays.map(() => run(400));
+	// Faster than the original with no delay, no later than it notices with 300 ms, and still waiting for it.
+	const text = sees(scenario(old, delays.map((d) => run(130 + d)), delays));
+	assert.deepEqual(text, ['the first change waits for the network, about 1 round trip; the original waits for none']);
+	assert.equal(sees(scenario(delays.map((d) => run(20 + d)), delays.map((d) => run(25 + d)), delays)), undefined);
+});
+
+test('a layer\'s fade is read from the steps it is drawn in, and an image away for a moment is a blink', () => {
+	assert.deepEqual(layerMove([[-1, 1, 0, 0, 9, 9, 1], [16, 1, 0, 0, 9, 9, 0.8], [33, 1, 0, 0, 9, 9, 0.3], [90, 0, 0, 0, 0, 0, 0]]), { way: 'closes', start: 16, end: 90, steps: 3 });
+	assert.equal(layerMove([[-1, 1, 0, 0, 9, 9, 1], [16, 1, 0, 0, 9, 9, 0.8], [33, 1, 0, 0, 9, 9, 1]]), undefined);
+	const blink = oddities({ tracks: { 'image:ada.png': [[-1, 1, 5, 5, 9, 9, 1], [16, 0, 0, 0, 0, 0, 0], [50, 1, 5, 5, 9, 9, 1]] } });
+	assert.deepEqual([...blink.values()], ['picture "ada.png" goes away and comes back (34 ms)']);
+});
+
+test('steps of one control that show nothing new are told under the first', () => {
+	const steps = [{ label: 'press button "Go"' }, { label: 'press button "Go" again' }];
+	const o = [run(20), run(20)];
+	const n = [run(200), run(210)];
+	const { failures, feel } = judgeFeel('/', [{ viewport: 'desktop', leftOut: [], scenarios: [{ control: 'button "Go"', steps, runs: [0, 0, 0].map((delay) => ({ delay, old: o, new: n })) }] }]);
+	assert.equal(failures.length, 1);
+	assert.deepEqual(feel.findings[0]!.also, ['press button "Go"']);
+});

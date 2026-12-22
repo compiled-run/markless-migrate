@@ -1,0 +1,332 @@
+// How a press feels on the original and on the port, judged: no browser here.
+import { HINTS } from './hints.ts';
+import type { PageLook, Stay } from './feel-page.ts';
+import type { Failure } from './types.ts';
+
+/**
+ * A first reaction later than the original's by more than this is noticed. People told a delay on a mouse apart from none at
+ * about 60 ms (Forch and others 2017; 34 to 137 ms from person to person) and on a tap at 69 ms (Deber and others 2015).
+ */
+export const FIRST_MS = 50;
+/** A finished change later by more than this, and by more than LAST_SHARE of the original's own time, is noticed. */
+export const LAST_MS = 100;
+export const LAST_SHARE = 0.2;
+/** Delay added to every request of both sides, one after another. */
+export const DELAYS: readonly number[] = [0, 100, 300];
+/** Each added millisecond of delay that comes back in the answer, as round trips: a port that waits this many more than the original waits for the network where it does not. */
+const TRIPS = 0.6;
+/** An animation is seen as one when it is drawn in at least this many steps over at least this long. */
+const STEPS = 3;
+const MOVES_MS = 60;
+/** Something shown again within this distance is in its place. */
+const PLACE = 6;
+
+/** What is done on a page, as both sides can do it. */
+export interface FeelStep {
+	/** In words, as a person would be told to repeat it: `press button "New Deal"`. */
+	readonly label: string;
+	/** Two acts without waiting for the first to be answered. */
+	readonly fast?: boolean;
+}
+
+/** One step on one side once. */
+export interface FeelRun extends Partial<PageLook> {
+	readonly url?: string;
+	/** Requests started after the press, `ms after it, method and path`; the first few. */
+	readonly requests?: readonly (readonly [ms: number, what: string])[];
+	readonly failed?: string;
+}
+
+/** One control's steps on both sides, run by run: `runs[i].old[k]` is step k. */
+export interface FeelScenario {
+	readonly control: string;
+	readonly steps: readonly FeelStep[];
+	readonly runs: readonly { readonly delay: number; readonly old: readonly FeelRun[]; readonly new: readonly FeelRun[] }[];
+	/** Frames of the first step found worse, taken in a run of their own. */
+	readonly frames?: readonly { readonly step: number; readonly delay: number; readonly offsets: readonly number[]; readonly old: readonly Buffer[]; readonly new: readonly Buffer[] }[];
+}
+
+export interface FeelRow {
+	readonly viewport: string;
+	readonly scenarios: readonly FeelScenario[];
+	/** Controls of the page not pressed, and why. */
+	readonly leftOut: readonly string[];
+}
+
+export interface FeelFinding {
+	readonly control: string;
+	readonly step: number;
+	/** What is done, from a page freshly loaded. */
+	readonly repeat: string;
+	/** What the person sees, the most noticeable first. */
+	readonly sees: readonly string[];
+	/** The kinds of fault behind `sees`: a later step of the same control with no kind of its own is told under this one. */
+	readonly kinds: readonly string[];
+	/** Other steps of the control that show the same. */
+	readonly also?: readonly string[];
+	readonly delay: number;
+	readonly first?: readonly [old: number, next: number];
+	readonly last?: readonly [old: number, next: number];
+	/** What the port asked for after the press, when it waits for the network. */
+	readonly requests?: readonly string[];
+	/** How noticeable it is, in ms: the lateness, and a fixed weight for what flashes, is lost or is missing. */
+	readonly weight: number;
+}
+
+export interface FeelSummary {
+	readonly controls: number;
+	readonly presses: number;
+	readonly runs: number;
+	readonly findings: readonly FeelFinding[];
+	readonly notCompared: readonly string[];
+	readonly leftOut: readonly string[];
+}
+
+export const median = (values: readonly number[]): number => {
+	const s = [...values].sort((a, b) => a - b);
+	return s.length ? (s.length % 2 ? s[(s.length - 1) / 2]! : (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2) : NaN;
+};
+
+const shownAt = (s: Stay | undefined) => Boolean(s && s[1] > 0 && s[6] >= 0.1);
+const startOf = (stays: readonly Stay[]) => stays.filter((s) => s[0] < 0).at(-1);
+const near = (a: Stay, b: Stay) => Math.abs(a[2] - b[2]) <= PLACE && Math.abs(a[3] - b[3]) <= PLACE;
+
+export interface LayerMove {
+	readonly way: 'opens' | 'closes';
+	readonly start: number;
+	readonly end: number;
+	readonly steps: number;
+}
+
+/** How a layer came or went: when it began, when it was done, in how many drawn steps. */
+export function layerMove(stays: readonly Stay[]): LayerMove | undefined {
+	const was = startOf(stays);
+	const after = stays.filter((s) => s[0] >= 0);
+	const now = after.at(-1);
+	if (!now) return undefined;
+	const [before, end] = [Boolean(was && was[1] > 0), now[1] > 0];
+	if (before === end) return undefined;
+	return { way: end ? 'opens' : 'closes', start: after[0]![0], end: now[0], steps: after.length };
+}
+
+const animated = (m: LayerMove) => m.steps >= STEPS && m.end - m.start >= MOVES_MS;
+
+/** A picture written into the page itself has no name but its length. */
+const pictured = (name: string) => (/^data \d+$/.test(name) ? 'a picture written into the page' : `picture "${name}"`);
+
+/** What one run showed that a person would call a flash, a jump or a loss: a key for matching runs, and the words. */
+export function oddities(run: FeelRun): Map<string, string> {
+	const out = new Map<string, string>();
+	const lines = new Map<string, { ms: number; whats: string[] }>();
+	const group = (key: string, ms: number, what: string) => {
+		const g = lines.get(key) ?? lines.set(key, { ms: 0, whats: [] }).get(key)!;
+		g.ms = Math.max(g.ms, ms);
+		g.whats.push(what);
+	};
+	for (const [key, stays] of Object.entries(run.tracks ?? {})) {
+		const [kind, ...rest] = key.split(':');
+		const what = rest.join(':');
+		if (kind === 'box' || kind === 'field' || kind === 'layer') continue;
+		const was = startOf(stays);
+		const after = stays.filter((s) => s[0] >= 0);
+		const end = after.at(-1) ?? was;
+		if (kind === 'spinner') {
+			if (!shownAt(was)) {
+				const from = after.find(shownAt);
+				if (from) group('spinner', span(after, shownAt, run), 'a spinner or placeholder');
+			}
+			continue;
+		}
+		if (kind === 'blank') {
+			const ms = span(after, (s) => s[1] > 0, run);
+			if (ms >= 8) group('blank', ms, pictured(what));
+			continue;
+		}
+		const name = kind === 'image' ? pictured(what) : kind === 'icon' ? 'an icon' : `"${what}"`;
+		if (shownAt(was) && shownAt(end) && near(was!, end!)) {
+			const gone = after.findIndex((s) => !shownAt(s));
+			if (gone >= 0) {
+				const back = after.slice(gone).find(shownAt);
+				if (back) group(kind === 'image' ? 'image blinks' : 'blinks', back[0] - after[gone]![0], name);
+			} else if (kind !== 'icon') {
+				const away = after.filter((s) => s[1] === was![1] && !near(s, was!));
+				if (away.length && away.length <= 2) group('jumps', Math.max(...away.map((s) => Math.hypot(s[2] - was![2], s[3] - was![3]))), name);
+			}
+		} else if (!shownAt(was) && !shownAt(end) && after.some(shownAt)) {
+			if (kind === 'text') group('passes', span(after, shownAt, run), name);
+		} else if (!shownAt(was) && shownAt(end) && kind === 'text') {
+			// New on the page and put elsewhere first: one or two places, not a slide drawn step by step.
+			const places = after.filter(shownAt);
+			const away = places.filter((s) => s[1] === end![1] && !near(s, end!));
+			if (away.length && away.length <= 2 && places.length <= 4) group('settles', Math.max(...away.map((s) => Math.hypot(s[2] - end![2], s[3] - end![3]))), name);
+		}
+	}
+	const some = (whats: readonly string[]) => `${whats.slice(0, 3).join(', ')}${whats.length > 3 ? ` and ${whats.length - 3} more` : ''}`;
+	for (const [key, { ms, whats }] of lines) {
+		const n = Math.round(ms);
+		if (key === 'image blinks') out.set(key, `${some(whats)} goes away and comes back (${n} ms)`);
+		if (key === 'blinks') out.set(key, `${some(whats)} goes away and comes back (${n} ms)`);
+		if (key === 'blank') out.set(key, `a picture's place stays empty for ${n} ms: ${some(whats)}`);
+		if (key === 'spinner') out.set(key, `a spinner or placeholder shows for ${n} ms`);
+		if (key === 'jumps') out.set(key, `${some(whats)} jumps ${n} px and back`);
+		if (key === 'settles') out.set(key, `${some(whats)} is first drawn ${n} px from its place`);
+		if (key === 'passes') out.set(key, `${some(whats)} shows on the way for ${n} ms and goes`);
+	}
+	const [from, furthest, to] = run.scroll ?? [0, 0, 0];
+	if (Math.abs(furthest - to) > 8 && Math.abs(furthest - from) > 8) out.set('scrolls', `the page scrolls by itself, ${Math.round(furthest - from)} px and back`);
+	return out;
+}
+
+/** How long, after the press, the track is in a place `on` holds for. */
+function span(after: readonly Stay[], on: (s: Stay) => boolean, run: FeelRun): number {
+	let total = 0;
+	const end = Math.max(run.last ?? 0, run.ownLast ?? 0, after.at(-1)?.[0] ?? 0);
+	for (const [i, s] of after.entries()) if (on(s)) total += (after[i + 1]?.[0] ?? end) - s[0];
+	return total;
+}
+
+const lasting = new Set(['layer:dialog', 'layer:alertdialog', 'layer:menu', 'layer:listbox', 'layer:backdrop']);
+/** The layers open once the step is over. */
+export const openAtEnd = (run: FeelRun): string => Object.entries(run.tracks ?? {}).filter(([k, s]) => lasting.has(k) && shownAt(s.at(-1))).map(([k]) => k.slice(6)).sort().join(', ');
+
+/** The two times of a run: the first change a person sees away from the pressed control (on it, when nothing else changes), and the last. */
+export function times(run: FeelRun, own: boolean): { first?: number; last?: number } {
+	const first = own ? (run.own ?? run.first) : (run.first ?? run.own);
+	const last = own ? (run.ownLast ?? run.last) : (run.last ?? run.ownLast);
+	return { ...(first === undefined ? {} : { first }), ...(last === undefined ? {} : { last }) };
+}
+
+const WEIGHT: Record<string, number> = { 'image blinks': 250, blank: 200, blinks: 250, spinner: 150, jumps: 200, settles: 200, passes: 150, scrolls: 250, network: 200, silent: 400, fade: 180, focus: 60, rebuilt: 20, ends: 400, lost: 400 };
+
+type Side = 'old' | 'new';
+
+/** One step of one control over its runs. `strict` is the verdict; without it, one run is enough to look again. */
+export function judgeStep(scenario: FeelScenario, k: number, strict = true): FeelFinding | string | undefined {
+	const step = scenario.steps[k]!;
+	const repeat = scenario.steps.slice(0, k + 1).map((s) => s.label).join(', then ');
+	const made = scenario.runs.filter((r) => r.old[k] && r.new[k]);
+	if (!made.length) return undefined;
+	const oldFailed = made.find((r) => r.old[k]!.failed);
+	if (oldFailed) return `${repeat}: the original could not be used so: ${oldFailed.old[k]!.failed}`;
+	const newFailed = made.find((r) => r.new[k]!.failed);
+	if (newFailed) return `${repeat}: the port could not be used so: ${newFailed.new[k]!.failed}`;
+	const of = (side: Side, delay?: number) => made.filter((r) => delay === undefined || r.delay === delay).map((r) => r[side][k]!);
+	const delays = [...new Set(made.map((r) => r.delay))].sort((a, b) => a - b);
+	const own = of('old').filter((r) => r.first === undefined).length * 2 > made.length;
+	const at = (side: Side, delay: number, which: 'first' | 'last') => of(side, delay).map((r) => times(r, own)[which]).filter((x): x is number => x !== undefined);
+	const answered = (side: Side) => of(side).filter((r) => times(r, own).first !== undefined).length;
+	const sees: { kind: string; text: string; weight: number }[] = [];
+	const say = (kind: string, text: string, extra = 0, of = kind) => sees.push({ kind: of, text, weight: WEIGHT[kind]! + extra });
+	if (!answered('old')) return undefined;
+	// Enough runs show it on the port, and next to none on the original.
+	const often = (n: number, all = made.length) => (strict ? n * 5 >= all * 3 : n > 0);
+	const seldom = (n: number) => n * 5 <= made.length;
+	if (answered('old') === made.length && often(made.length - answered('new'))) say('silent', `nothing answers the press within ${PATIENCE / 1000} s; the original answers`);
+
+	let worst: { delay: number; late: number } | undefined;
+	const waits: string[] = [];
+	const slope = (side: Side, which: 'first' | 'last') => {
+		const [low, high] = [delays[0]!, delays.at(-1)!];
+		return high - low >= 200 ? (median(at(side, high, which)) - median(at(side, low, which))) / (high - low) : NaN;
+	};
+	for (const which of ['first', 'last'] as const) {
+		for (const delay of delays) {
+			const [o, n] = [at('old', delay, which), at('new', delay, which)];
+			if (!o.length || !n.length || (strict && Math.min(o.length, n.length) < 3)) continue;
+			const [a, b] = [median(o), median(n)];
+			const limit = which === 'first' ? FIRST_MS : Math.max(LAST_MS, a * LAST_SHARE);
+			// Later in every pair but one in five as well, so one slow run on either side decides nothing.
+			const pairs = o.map((x, i) => n[i] !== undefined && n[i]! - x > limit / 2).filter(Boolean).length;
+			if (b - a > limit && pairs * 5 >= Math.min(o.length, n.length) * 4 && (!worst || b - a > worst.late)) worst = { delay, late: b - a };
+		}
+		const [a, b] = [slope('old', which), slope('new', which)];
+		if (b - a >= TRIPS) waits.push(`${which === 'first' ? 'the first change' : 'the finished change'} waits for the network, about ${Math.max(1, Math.round(b))} round trip${Math.round(b) > 1 ? 's' : ''}; the original waits for ${Math.round(a) < 1 ? 'none' : `${Math.round(a)}`}`);
+	}
+	const delay = worst?.delay ?? (waits.length ? delays.at(-1)! : delays[0]!);
+	const pair = (which: 'first' | 'last'): readonly [number, number] => [Math.round(median(at('old', delay, which))), Math.round(median(at('new', delay, which)))];
+	const [first, last] = [pair('first'), pair('last')];
+	if (worst) sees.push({ kind: 'late', text: first[1] - first[0] > FIRST_MS ? `answers ${first[1] - first[0]} ms later than the original` : `is finished ${last[1] - last[0]} ms later than the original`, weight: worst.late });
+	for (const [i, text] of waits.entries()) if (!i || !waits[0]!.startsWith('the first')) say('network', text);
+
+	// Each layer's coming and going.
+	for (const key of new Set(of('old').flatMap((r) => Object.keys(r.tracks ?? {})).filter((x) => x.startsWith('layer:')))) {
+		const moves = (side: Side) => of(side).map((r) => layerMove(r.tracks?.[key] ?? [])).filter((m): m is LayerMove => Boolean(m));
+		const [o, n] = [moves('old'), moves('new')];
+		if (o.length < made.length || !n.length || o.some((m) => m.way !== o[0]!.way) || o.filter(animated).length * 5 < o.length * 4) continue;
+		const same = n.filter((m) => m.way === o[0]!.way);
+		const name = key.slice(6) === 'backdrop' ? 'the dimmed background' : `the ${key.slice(6)}`;
+		const long = (m: LayerMove) => m.end - m.start;
+		const span = median(o.map(long));
+		if (often(same.filter((m) => m.steps < STEPS || long(m) < 30).length, same.length)) say('fade', `${name} ${o[0]!.way} at once; the original's takes ${Math.round(span)} ms to ${o[0]!.way === 'opens' ? 'come' : 'go'}`, 0, `fade ${o[0]!.way}`);
+		else if (often(same.filter((m) => long(m) < span * 0.5 && span - long(m) > 50).length, same.length)) say('fade', `${name}'s ${o[0]!.way === 'opens' ? 'opening' : 'closing'} is cut short: ${Math.round(median(same.map(long)))} ms, the original's ${Math.round(span)} ms`, 0, `fade ${o[0]!.way}`);
+		else if (!worst && often(same.filter((m) => m.start - median(o.map((x) => x.start)) > FIRST_MS).length, same.length)) say('fade', `${name} starts to ${o[0]!.way === 'opens' ? 'open' : 'close'} ${Math.round(median(same.map((m) => m.start)) - median(o.map((m) => m.start)))} ms later than the original's`, 0, `fade ${o[0]!.way}`);
+	}
+
+	const [oldOdd, newOdd] = [of('old').map(oddities), of('new').map(oddities)];
+	for (const key of new Set(newOdd.flatMap((m) => [...m.keys()]))) {
+		const hits = newOdd.filter((m) => m.has(key));
+		if (often(hits.length) && seldom(oldOdd.filter((m) => m.has(key)).length)) say(key, hits[Math.floor(hits.length / 2)]!.get(key)!);
+	}
+	// A page the original keeps and the port loads anew is one finding, not one for each part of it.
+	const reloaded = of('new').filter((r) => r.reloaded).length;
+	if (often(reloaded) && seldom(of('old').filter((r) => r.reloaded).length)) say('rebuilt', 'the whole page is loaded again; the original stays in the page', 180);
+	else {
+		const rebuilt = [...new Set(of('new').flatMap((r) => r.rebuilt ?? []))].filter((l) => often(of('new').filter((r) => r.rebuilt?.includes(l)).length) && of('old').filter((r) => r.kept?.includes(l)).length * 5 >= made.length * 4);
+		if (rebuilt.length) say('rebuilt', `built again where the original keeps it: ${rebuilt.slice(0, 4).join(', ')}${rebuilt.length > 4 ? ` and ${rebuilt.length - 4} more` : ''}`, rebuilt.some((l) => l.startsWith('image')) ? 40 : 0);
+	}
+	const lost = (r: FeelRun) => r.focus === '';
+	if (often(of('new').filter(lost).length) && seldom(of('old').filter(lost).length)) say('focus', `the keyboard's place is lost: focus ends on nothing, the original's on ${of('old')[0]!.focus}`);
+	const ends = (side: Side) => new Set(of(side).map(openAtEnd));
+	const [oldEnd, newEnd] = [ends('old'), ends('new')];
+	if (oldEnd.size === 1 && often(of('new').filter((r) => openAtEnd(r) !== [...oldEnd][0]).length)) say('ends', `ends with ${[...newEnd].find((e) => !oldEnd.has(e)) || 'nothing'} open; the original with ${[...oldEnd][0] || 'nothing'}`);
+	const typed = new Set(of('old').map((r) => r.value));
+	if (step.label.startsWith('type') && typed.size === 1 && often(of('new').filter((r) => !typed.has(r.value)).length)) say('lost', `what was typed is not all there: "${of('new').find((r) => !typed.has(r.value))!.value ?? ''}", the original's "${[...typed][0] ?? ''}"`);
+	const addresses = new Set(of('old').map((r) => r.url));
+	if (addresses.size === 1 && often(of('new').filter((r) => !addresses.has(r.url)).length)) say('ends', `ends at ${of('new').find((r) => !addresses.has(r.url))!.url}; the original at ${[...addresses][0]}`);
+	if (!sees.length) return undefined;
+	sees.sort((a, b) => b.weight - a.weight);
+	const asked = waits.length || worst ? of('new', delay).find((r) => r.requests?.length)?.requests?.slice(0, 4).map(([ms, what]) => `${what} at ${Math.round(ms)} ms`) : undefined;
+	const both = (p: readonly [number, number]) => p.every(Number.isFinite);
+	return { control: scenario.control, step: k, repeat, sees: sees.map((s) => s.text), kinds: [...new Set(sees.map((s) => s.kind))], delay, ...(both(first) ? { first } : {}), ...(both(last) ? { last } : {}), ...(asked?.length ? { requests: asked } : {}), weight: Math.round(sees[0]!.weight + sees.slice(1).reduce((s, x) => s + x.weight / 4, 0)) };
+}
+
+/** How long a press may go unanswered before it is read as not answered. */
+export const PATIENCE = 1_500;
+
+export function judgeFeel(route: string, rows: readonly FeelRow[]): { failures: Failure[]; feel: FeelSummary } {
+	const failures: { failure: Failure; weight: number }[] = [];
+	const findings: FeelFinding[] = [];
+	const notCompared: string[] = [];
+	let presses = 0;
+	for (const row of rows)
+		for (const s of row.scenarios) {
+			const mine: FeelFinding[] = [];
+			for (const k of s.steps.keys()) {
+				const got = judgeStep(s, k);
+				if (typeof got === 'string') {
+					notCompared.push(`${got} (${row.viewport})`);
+					break;
+				}
+				presses++;
+				if (got) mine.push(got);
+			}
+			const told: FeelFinding[] = [];
+			for (const got of mine.sort((a, b) => b.weight - a.weight)) {
+				const same = told.findIndex((f) => got.kinds.every((x) => f.kinds.includes(x)));
+				if (same < 0) told.push(got);
+				else told[same] = { ...told[same]!, also: [...(told[same]!.also ?? []), s.steps[got.step]!.label] };
+			}
+			for (const got of told) {
+				findings.push(got);
+				const when = (i: 0 | 1) => `first change ${got.first ? `${got.first[i]} ms` : 'not seen'} after it, finished at ${got.last ? `${got.last[i]} ms` : 'no time'}`;
+				failures.push({
+					weight: got.weight,
+					failure: { route, dimension: 'feel', viewport: row.viewport, check: got.repeat, expected: `old: ${when(0)}`, actual: `new: ${got.sees.join('; ')} (${when(1)}; ${got.delay} ms added to each request)${got.also ? `; the same after: ${[...new Set(got.also)].join(', ')}` : ''}${got.requests ? `; asked for after the press: ${got.requests.join(', ')}` : ''}`, hint: HINTS.feel },
+				});
+			}
+		}
+	return {
+		failures: failures.sort((a, b) => b.weight - a.weight).map((f) => f.failure),
+		feel: { controls: rows.reduce((n, r) => n + r.scenarios.length, 0), presses, runs: rows.reduce((n, r) => n + r.scenarios.reduce((m, s) => m + s.runs.length, 0), 0), findings: findings.sort((a, b) => b.weight - a.weight), notCompared, leftOut: [...new Set(rows.flatMap((r) => r.leftOut))] },
+	};
+}

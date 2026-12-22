@@ -175,7 +175,7 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           [--auth <file>] [--header <name:value>]... [--cookie <name=value>]... [--user-agent <ua>]
           [--all] [--allow-unchecked] [--new-source <path>] [--concurrency <n>] [--changed] [--reuse <dir> [--closures <file>]]
           [--journey-budget <seconds>] [--max-journeys <n>] [--journey-depth <steps>] [--timeout <seconds>]
-          [--no-responsiveness] [--interaction-budget <ms>] [--cpu-throttle <rate>] [--network-latency <ms>] [--interaction-controls <n>] [--no-motion] [--no-embeds] [--no-probes] [--no-control-parity] [--control-webkit] [--behaviour-engine firefox|webkit] [--no-behaviour-engines] [--busy-cpu] [--no-behaviours] [--no-media] [--no-shortcuts] [--no-long-press] [--no-reentry] [--no-layer-drag] [--no-touch] [--touch iphone,android] [--no-cache] [--resume]
+          [--no-responsiveness] [--interaction-budget <ms>] [--cpu-throttle <rate>] [--network-latency <ms>] [--interaction-controls <n>] [--no-motion] [--no-embeds] [--no-probes] [--no-control-parity] [--control-webkit] [--behaviour-engine firefox|webkit] [--no-behaviour-engines] [--busy-cpu] [--no-behaviours] [--no-media] [--no-shortcuts] [--no-long-press] [--no-feel] [--feel-quick] [--feel-controls <n>] [--no-reentry] [--no-layer-drag] [--no-touch] [--touch iphone,android] [--no-cache] [--resume]
           [--no-navigation] [--nav-entries <n>] [--nav-destinations <n>] [--no-load] [--load-runs <n>] [--load-cpu calibrated|<n>]
           [--psi-key <key>] [--psi-runs <n>] [--no-psi] [--no-waste] [--waste-profile <name>] [--js-budget <kB>] [--waste-maps <dir>] [--reference <url>]...
           [--observations <dir>] [--original <dir> [--original-build <file>]]
@@ -307,6 +307,11 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           Each element the original opens a menu or popover on with a right click (at most 4) is held with
           a finger for 800 ms on a phone in Chromium, old and new; one the original opens something on
           when held that the port does not open is red. --no-long-press leaves it out.
+          Feel: each control is used on both apps at once with 0, 100 and 300 ms added to every request,
+          and read once a frame. A press answered over 50 ms later than the original's, one that waits for
+          the network where the original does not, a missing or cut fade, and a picture or text that
+          flashes, jumps or is built again are red. --no-feel leaves it out; --only feel runs it alone;
+          --feel-quick runs it on one page in about a minute.
           Tab re-entry: each roving-tabindex widget the original renders (up to 4 a route) gets its arrow,
           then PageUp or End, then Shift+Tab and Tab, on fresh pages of both apps; focus landing after
           Shift+Tab or Tab elsewhere than on the original is red. --no-reentry leaves it out.
@@ -677,7 +682,7 @@ function slowNetworkOptions(values: SlowNetworkFlags): SlowNetworkOptions | unde
 /** Fails before any route is checked when CI would otherwise skip a browser's slow-network cells. */
 function requireNetworkBrowsers(load: CheckOptions['load'], values: { only?: string; header?: string[]; cookie?: string[] }): void {
 	const network = load?.network;
-	if (!network || values.only === 'embeds' || values.only === 'coverage' || values.only === 'probes' || values.only === 'drawing' || values.header?.length || values.cookie?.length) return;
+	if (!network || values.only === 'embeds' || values.only === 'coverage' || values.only === 'probes' || values.only === 'drawing' || values.only === 'feel' || values.header?.length || values.cookie?.length) return;
 	const error = missingBrowsersError(network.browsers ?? ['chromium']);
 	if (error) fail(error);
 }
@@ -996,6 +1001,7 @@ async function run(args: string[], cwd: string): Promise<number> {
 					...(values['no-media'] || values.only ? {} : { media: true }),
 					...(values['no-shortcuts'] || values.only ? {} : { shortcuts: true }),
 					...(values['no-long-press'] || values.only ? {} : { longPress: true }),
+					...(values['no-feel'] || values.only ? {} : { feel: {} }),
 					...(values['no-reentry'] || values.only ? {} : { reentry: true }),
 					...(values['no-layer-drag'] || values.only ? {} : { layerDrag: true }),
 					...(values['no-touch'] || values.only ? {} : { touch: touchOptions(values.touch) }),
@@ -1170,13 +1176,20 @@ async function main(argv: string[]): Promise<number> {
 			if (!values.old || !values.new) fail('check needs --old <origin> and --new <origin>');
 			const slicing = sliceOptions(values.slices, values['slice-dir'], values.slice, cwd);
 			if (slicing && values['continue-dir']) fail('--continue-dir continues whole routes: a sliced route (--slices) is already split into its own parts');
-			if (values.only !== undefined && values.only !== 'coverage' && values.only !== 'load' && values.only !== 'embeds' && values.only !== 'probes' && values.only !== 'drawing') fail('--only takes coverage (whether every route of the old site exists on the new app), load (page load alone), embeds (the embed step alone), probes (the widget probes alone) or drawing (the drawing journey on the page\'s main canvas alone)');
+			if (values.only !== undefined && values.only !== 'coverage' && values.only !== 'load' && values.only !== 'embeds' && values.only !== 'probes' && values.only !== 'drawing' && values.only !== 'feel') fail('--only takes coverage (whether every route of the old site exists on the new app), load (page load alone), embeds (the embed step alone), probes (the widget probes alone), drawing (the drawing journey on the page\'s main canvas alone) or feel (how each press feels beside the original, alone)');
 			if (values.only === 'probes' && values['no-probes']) fail('--only probes and --no-probes leave nothing to check');
 			const coverageOnly = values.only === 'coverage';
 			const loadOnly = values.only === 'load';
 			const embedsOnly = values.only === 'embeds';
 			const probesOnly = values.only === 'probes';
-			const drawingOnly = values.only === 'drawing';
+			const feelControls = values['feel-controls'] === undefined ? undefined : Number(values['feel-controls']);
+			if (feelControls !== undefined && (!Number.isInteger(feelControls) || feelControls < 1)) fail('--feel-controls must be a whole number above 0');
+			if (values['feel-quick'] && values['no-feel']) fail('--feel-quick and --no-feel leave nothing to check');
+			// The quick look is one page's presses and nothing else.
+			if (values['feel-quick']) values.only ??= 'feel';
+			const feelOnly = values.only === 'feel';
+			// These two run one browser stage alone, and leave out the same others.
+			const drawingOnly = values.only === 'drawing' || feelOnly;
 			if (loadOnly && values['no-load']) fail('--only load and --no-load leave nothing to check');
 			const enginePass = values['engine-pass'] === undefined ? undefined : behaviourEngines([values['engine-pass']], false)[0];
 			if (enginePass && (values.only !== undefined || values['behaviour-engine']?.length || values.slices || values['write-layout-survey'] || values.auth)) fail('--engine-pass is a run of its own: leave out --only, --behaviour-engine, --slices, --write-layout-survey and --auth');
@@ -1222,7 +1235,8 @@ async function main(argv: string[]): Promise<number> {
 				targets = { endpoints: file.endpoints ?? [], redirects: file.redirects ?? [], unchecked: file.unchecked ?? [] };
 			}
 			if (!coverageOnly && !routes?.length && !targets?.endpoints.length) fail('no routes: pass --route <path> or run plan first');
-			const partial = !coverageOnly && Boolean(values.route?.length || values.targets || values.changed || loadOnly || embedsOnly);
+			if (values['feel-quick'] && routes) routes = routes.slice(0, 1);
+			const partial = !coverageOnly && Boolean(values.route?.length || values.targets || values.changed || loadOnly || embedsOnly || feelOnly);
 			let reuse: ReuseSelection | undefined;
 			let reuseClosures: Closures | undefined;
 			let audit: { seed: string; whole: Map<string, RouteResult>; stages: Set<string> } | undefined;
@@ -1338,13 +1352,14 @@ async function main(argv: string[]): Promise<number> {
 				...(values['no-media'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { media: true }),
 				...(values['no-shortcuts'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { shortcuts: true }),
 				...(values['no-long-press'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { longPress: true }),
+				...(values['no-feel'] || (values.only !== undefined && !feelOnly) ? {} : { feel: { ...(values['feel-quick'] ? { quick: true } : {}), ...(feelControls ? { controls: feelControls } : {}) } }),
 				...(values['no-reentry'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { reentry: true }),
 				...(values['no-layer-drag'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { layerDrag: true }),
 				...(values['no-touch'] || probesOnly || drawingOnly || loadOnly || embedsOnly || coverageOnly ? {} : { touch: touchOptions(values.touch) }),
 				...(behaviourEngines(values['behaviour-engine'], values['no-behaviour-engines']).length && !probesOnly && !drawingOnly && !loadOnly && !embedsOnly && !coverageOnly ? { behaviourEngines: behaviourEngines(values['behaviour-engine'], values['no-behaviour-engines']) } : {}),
 				...(navigation && !probesOnly && !drawingOnly ? { navigation } : {}),
 				...(load && !coverageOnly && !probesOnly && !drawingOnly ? { load } : {}),
-				...(loadOnly ? { only: 'load' as const } : embedsOnly ? { only: 'embeds' as const } : probesOnly ? { only: 'probes' as const } : drawingOnly ? { only: 'drawing' as const } : {}),
+				...(loadOnly ? { only: 'load' as const } : embedsOnly ? { only: 'embeds' as const } : probesOnly ? { only: 'probes' as const } : feelOnly ? { only: 'feel' as const } : drawingOnly ? { only: 'drawing' as const } : {}),
 				switched: (await readSwitched(cwd)).routes.map((r) => r.route),
 				...(inventory && !probesOnly && !drawingOnly && !loadOnly && !embedsOnly ? { inventory: inventoryRoutes(inventory) } : {}),
 				...(!values['new-source'] && !values.changed ? {} : { sourceDirs: { ...(values.source ? { old: resolve(values.source) } : {}), new: newDir } }),

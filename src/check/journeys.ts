@@ -270,7 +270,7 @@ function sample(type: string, name: string): string {
 	return 'Sample text from markless-migrate';
 }
 
-interface Candidate {
+export interface Candidate {
 	readonly target: Target;
 	readonly href?: string;
 	readonly type?: string;
@@ -318,7 +318,7 @@ export async function readPatiently<T>(locator: Locator, read: (timeout: number)
 	}
 }
 
-async function candidates(page: Page, origin: string): Promise<Candidate[]> {
+export async function candidates(page: Page, origin: string): Promise<Candidate[]> {
 	const out: Candidate[] = [];
 	const inRegion = new Map<string, number>();
 	const add = (c: Omit<Candidate, 'signature'>) => {

@@ -8,7 +8,7 @@ import { rowJson, type Row } from './rows.ts';
 export interface RouteKey {
 	readonly route: string;
 	readonly role?: string;
-	readonly kind: 'page' | 'probes';
+	readonly kind: 'page' | 'probes' | 'feel';
 }
 
 export const routeKey = (key: RouteKey): string => `${key.kind}\u0000${key.role ?? ''}\u0000${key.route}`;

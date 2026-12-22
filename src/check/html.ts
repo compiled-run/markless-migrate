@@ -203,7 +203,7 @@ function motion(r: RouteResult): string {
 
 function filmstrip(f: Filmstrip): string {
 	const row = (side: string, frames: readonly Png[]) => `<div class="strip"><h4>${side}</h4><div class="frames">${frames.map((image, k) => `<figure><img src="${png(image)}" loading="lazy" alt="${side} at ${f.offsets[k]} ms"><figcaption>${f.offsets[k]} ms</figcaption></figure>`).join('')}</div></div>`;
-	return `<div class="filmstrip"><h3><span class="badge fail">moves differently</span> ${esc(f.label)} <small>frames at the same offsets into the old page's longest animation</small></h3>${row('Old', f.old)}${row('New', f.new)}</div>`;
+	return `<div class="filmstrip"><h3><span class="badge fail">${esc(f.title ?? 'moves differently')}</span> ${esc(f.label)} <small>${esc(f.note ?? "frames at the same offsets into the old page's longest animation")}</small></h3>${row('Old', f.old)}${row('New', f.new)}</div>`;
 }
 
 function coverage(r: RouteResult): string {
