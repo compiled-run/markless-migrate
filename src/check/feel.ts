@@ -5,7 +5,7 @@
 import type { Browser, CDPSession, Locator, Page } from 'playwright';
 import { contextOptions, writeReason, type SideEnv } from './browser.ts';
 import { DESTRUCTIVE } from './destructive.ts';
-import { DELAYS, judgeStep, PATIENCE, times, type FeelRow, type FeelRun, type FeelScenario, type FeelStep } from './feel-compare.ts';
+import { DELAYS, judgeStep, newWords, noticesAtEnd, PATIENCE, times, type FeelRow, type FeelRun, type FeelScenario, type FeelStep } from './feel-compare.ts';
 import { installFeel, type FeelWindow, type PageLook } from './feel-page.ts';
 import { setRouting, shellRoute, shownUrl } from './hash-routes.ts';
 import { sleep } from './infrastructure.ts';
@@ -64,8 +64,9 @@ type Act =
 	| { readonly do: 'type'; readonly target: Target; readonly text: string; readonly pause?: true }
 	| { readonly do: 'back' | 'forward' }
 	| { readonly do: 'drag'; readonly target: Target; readonly by: readonly [number, number] }
+	| { readonly do: 'empty'; readonly field: Target; readonly target: Target }
 	| { readonly do: 'range'; readonly to: number }
-	| { readonly do: 'then'; readonly target: Target; readonly next: Target | 'Escape' };
+	| { readonly do: 'then'; readonly target: Target; readonly next: Target | 'Escape' | 'Back' };
 
 interface Step extends FeelStep {
 	readonly act: Act;
@@ -190,9 +191,16 @@ async function perform(v: Visit, act: Act, delay: number, touch: boolean): Promi
 			go = act.do === 'press' ? () => press(p) : async () => (await press(p), await sleep(FAST_MS), await press(p));
 		} else if (act.do === 'then') {
 			own = find(page, act.target);
-			const second = act.next === 'Escape' ? undefined : await middle(page, find(page, act.next), touch);
+			const { next } = act;
+			const second = typeof next === 'string' ? undefined : await middle(page, find(page, next as Target), touch);
 			const p = await middle(page, own, touch);
-			go = async () => (await press(p), await sleep(FAST_MS), await (second ? press(second) : page.keyboard.press('Escape')));
+			go = async () => (await press(p), await sleep(FAST_MS), await (second ? press(second) : next === 'Back' ? page.evaluate(() => void setTimeout(() => history.back())).catch(() => {}) : page.keyboard.press('Escape')));
+		} else if (act.do === 'empty') {
+			await find(page, act.field).fill('', { timeout: ACT_MS });
+			await atRest(v);
+			own = find(page, act.target);
+			const p = await middle(page, own, touch);
+			go = () => press(p);
 		} else if (act.do === 'range') {
 			const boxes = page.getByRole('checkbox').filter({ visible: true });
 			await boxes.first().click({ timeout: ACT_MS });
@@ -230,7 +238,7 @@ async function perform(v: Visit, act: Act, delay: number, touch: boolean): Promi
 			};
 		} else {
 			const way = act.do === 'back' ? -1 : 1;
-			go = () => page.evaluate((n) => ((window as unknown as FeelWindow).__mmFeel!.start(), history.go(n)), way);
+			go = () => page.evaluate((n) => ((window as unknown as FeelWindow).__mmFeel!.start(), setTimeout(() => history.go(n))), way);
 		}
 		// What the pointer over the control changes is over before the press.
 		await sleep(150);
@@ -242,6 +250,8 @@ async function perform(v: Visit, act: Act, delay: number, touch: boolean): Promi
 		const pressedFor = Date.now() - from;
 		while (Date.now() - from < STEP_CAP_MS + pressedFor) {
 			await sleep(40);
+			// Back past the page the visit began on: the person is out of the site.
+			if (page.url() === 'about:blank') return { url: 'the page before this one, out of the site', tracks: {}, first: Date.now() - from, last: Date.now() - from };
 			const s = await page.evaluate(() => (window as unknown as FeelWindow).__mmFeel?.state()).catch(() => undefined);
 			if (!s?.pressed || v.inflight() || Date.now() - v.asked() < (act.do === 'type' ? TYPED_STILL_MS : 200)) continue;
 			if (s.changed ? s.since >= (act.do === 'type' ? TYPED_STILL_MS : STILL_MS) : s.elapsed >= PATIENCE) break;
@@ -270,6 +280,7 @@ const outside = (layers: string) => {
 const CLOSE = /^(close|dismiss|×|x)$/i;
 const CANCEL = /^(cancel|discard|back|no)\b/i;
 const SAVE = /^(save|submit|apply|ok|done|update|create|add)\b/i;
+const SENDS = /^(save|submit|update|create|add|send|continue|log ?in|sign ?(in|up)|reset|launch)\b/i;
 const SEARCH = /search|filter|find/i;
 const TEXT = new Set(['textbox', 'searchbox']);
 
@@ -293,6 +304,9 @@ async function plan(browser: Browser, env: SideEnv, route: string, viewport: Vie
 		if (got.failed) return got.failed;
 		if (times(got, false).first === undefined) return 'nothing answers it on the original';
 		const twice: Plan = { control: what, steps: [{ label: `${said} twice in a row`, fast: true, act: { do: 'twice', target: c.target } }] };
+		/** A press that shows a message, and another page gone to while it shows. */
+		const after = (look: FeelRun, steps: readonly Step[]): Plan[] => (beside && !options.quick && noticesAtEnd(look).length ? [{ control: what, steps: [...steps, { label: `${touch ? 'tap' : 'press'} ${describeTarget(beside)} while the message shows`, words: true, act: { do: 'press', target: beside } }] }] : []);
+		const moved: Plan[] = [];
 		const opened = layersOpen(got);
 		if (opened.length) {
 			const steps: Step[] = [press];
@@ -306,6 +320,7 @@ async function plan(browser: Browser, env: SideEnv, route: string, viewport: Vie
 				const r = await perform(v, act, 0, touch);
 				if (r.failed || layersOpen(r).length) return false;
 				steps.push({ label, repeat: `${said}, then ${label}`, act });
+				moved.push(...after(r, [press, { label, act }]));
 				return true;
 			};
 			let open = true;
@@ -348,14 +363,15 @@ async function plan(browser: Browser, env: SideEnv, route: string, viewport: Vie
 			}
 			if (at(shownUrl(v.page)) !== start && steps.length > 1) steps.push({ label: 'go Back', act: { do: 'back' } });
 			const fast: Plan[] = options.quick ? [] : [twice, { control: what, steps: [{ label: `${said} and Escape before it has opened`, fast: true, act: { do: 'then', target: c.target, next: 'Escape' } }] }];
-			return [{ control: what, steps }, ...fast];
+			return [{ control: what, steps }, ...fast, ...moved.slice(0, 1)];
 		}
 		if (at(got.url ? new URL(got.url, env.origin).href : v.page.url()) !== start) {
 			const steps: Step[] = [press, { label: 'go Back', act: { do: 'back' } }, { label: 'go Forward', act: { do: 'forward' } }];
 			const other = beside && !options.quick ? [{ control: what, steps: [{ label: `${said}, then ${describeTarget(beside)} while it loads`, fast: true, act: { do: 'then', target: c.target, next: beside } as Act }] }] : [];
-			return [{ control: what, steps }, ...other];
+			const back = options.quick ? [] : [{ control: what, steps: [{ label: `${said}, then go Back while it loads`, fast: true, act: { do: 'then', target: c.target, next: 'Back' } as Act }] }];
+			return [{ control: what, steps }, ...other, ...back];
 		}
-		return [{ control: what, steps: [press, { ...press, label: `${said} again` }] }, ...(options.quick ? [] : [twice])];
+		return [{ control: what, steps: [press, { ...press, label: `${said} again` }] }, ...(options.quick ? [] : [twice]), ...after(got, [press])];
 	} finally {
 		await v.close();
 	}
@@ -399,6 +415,22 @@ function byTurns(all: readonly Candidate[]): Candidate[] {
 }
 
 const RANGE = 3;
+
+/** The page's form sent with its first field empty: what it says about it. Compared only where the original says something and stays. */
+async function emptyPlan(browser: Browser, env: SideEnv, route: string, viewport: Viewport, all: readonly Candidate[], options: FeelOptions): Promise<Plan[]> {
+	const field = all.find((c) => c.target.role === 'textbox' && c.target.name && !SEARCH.test(c.target.name) && !isLayout(c) && !c.covered)?.target;
+	const target = all.find((c) => c.target.role === 'button' && SENDS.test(c.target.name) && !isLayout(c) && !c.covered && !c.destructive)?.target;
+	if (!field || !target) return [];
+	const v = await visit(browser, env, route, viewport, options);
+	try {
+		const start = at(shownUrl(v.page));
+		const step: Step = { label: `empty ${describeTarget(field)} and ${viewport.isMobile ? 'tap' : 'press'} ${describeTarget(target)}`, words: true, act: { do: 'empty', field, target } };
+		const got = await perform(v, step.act, 0, viewport.isMobile);
+		return got.failed || got.url !== start || !newWords(got).length ? [] : [{ control: describeTarget(target), steps: [step] }];
+	} finally {
+		await v.close();
+	}
+}
 
 /** A list of boxes that ticks a run of them on Shift: the first and the fourth are pressed. */
 async function rangePlan(browser: Browser, env: SideEnv, route: string, viewport: Viewport, options: FeelOptions): Promise<Plan[]> {
@@ -509,8 +541,9 @@ export async function observeFeel(browser: Browser, sides: { readonly old: SideE
 			pool(take, lanes, (c) => plan(browser, sides.old, route, viewport, c, beside(c), options).then((p) => (typeof p === 'string' ? (leftOut.push(`${describeTarget(c.target)}: ${p}`), []) : p), (e: unknown) => (leftOut.push(`${describeTarget(c.target)}: ${short(e)}`), []))),
 			dragPlan(browser, sides.old, route, viewport, options).catch(() => []),
 			rangePlan(browser, sides.old, route, viewport, options).catch(() => []),
+			options.quick ? [] : emptyPlan(browser, sides.old, route, viewport, all, options).catch(() => []),
 		]);
-		const plans = [...planned[1], ...planned[2], ...planned[0].flat()];
+		const plans = [...planned[1], ...planned[2], ...planned[3], ...planned[0].flat()];
 		options.trace?.(`${plans.length} plans of ${take.length} controls`);
 		const scenarios = await pool(plans, lanes, async (p): Promise<FeelScenario> => {
 			const runs: FeelScenario['runs'][number][] = [];
@@ -519,7 +552,7 @@ export async function observeFeel(browser: Browser, sides: { readonly old: SideE
 				runs.push({ delay, old: old.runs, new: next.runs });
 				options.trace?.(`${p.steps[0]!.label} (${p.steps.length} steps) at ${delay} ms`);
 			};
-			const now = (): FeelScenario => ({ control: p.control, steps: p.steps.map(({ label, repeat, fast }) => ({ label, ...(repeat ? { repeat } : {}), ...(fast ? { fast } : {}) })), runs });
+			const now = (): FeelScenario => ({ control: p.control, steps: p.steps.map(({ label, repeat, words, fast }) => ({ label, ...(repeat ? { repeat } : {}), ...(words ? { words } : {}), ...(fast ? { fast } : {}) })), runs });
 			const suspect = (strict: boolean) => p.steps.some((_, k) => typeof judgeStep(now(), k, strict) === 'object');
 			for (const d of delays) await round(d);
 			// Looked at again only where one run showed something: a verdict takes the median of at least three runs a delay.

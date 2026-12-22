@@ -27,6 +27,8 @@ export interface FeelStep {
 	readonly label: string;
 	/** The shortest way to it from the page freshly loaded, when that is not every step before it. */
 	readonly repeat?: string;
+	/** What the page says at the end is compared as well: a message the original gives. */
+	readonly words?: boolean;
 	/** Two acts without waiting for the first to be answered. */
 	readonly fast?: boolean;
 }
@@ -159,6 +161,12 @@ export function oddities(run: FeelRun): Map<string, string> {
 		} else if (!shownAt(was) && shownAt(end) && kind === 'text') {
 			// New on the page and put elsewhere first: one or two places, not a slide drawn step by step.
 			const places = after.filter(shownAt);
+			const came = after.findIndex(shownAt);
+			const gap = after.findIndex((s, i) => i > came && !shownAt(s));
+			if (gap >= 0) {
+				group('blinks', after.slice(gap).find(shownAt)![0] - after[gap]![0], name);
+				continue;
+			}
 			const away = places.filter((s) => s[1] === end![1] && !near(s, end!));
 			if (away.length && away.length <= 2 && places.length <= 4) group('settles', Math.max(...away.map((s) => Math.hypot(s[2] - end![2], s[3] - end![3]))), name);
 		}
@@ -199,6 +207,11 @@ export function times(run: FeelRun, own: boolean): { first?: number; last?: numb
 }
 
 const WEIGHT: Record<string, number> = { 'image blinks': 250, blank: 200, blinks: 250, spinner: 150, jumps: 200, settles: 200, passes: 150, scrolls: 250, network: 200, silent: 400, fade: 180, focus: 60, rebuilt: 20, ends: 400, lost: 400 };
+
+/** The words on the page at the end that were not there at the press. */
+export const newWords = (run: FeelRun): string[] => Object.entries(run.tracks ?? {}).filter(([k, s]) => k.startsWith('text:') && shownAt(s.at(-1)) && s.at(-1)![1] > (startOf(s)?.[1] ?? 0)).map(([k]) => k.slice(5));
+/** The messages (toasts, alerts) still shown at the end. */
+export const noticesAtEnd = (run: FeelRun): string[] => Object.entries(run.tracks ?? {}).filter(([k, s]) => /^layer:(status|alert|notice)$/.test(k) && shownAt(s.at(-1))).map(([k]) => k.slice(6));
 
 /** What the original's answer was, for a port that gives none. */
 function showed(run: FeelRun): string {
@@ -294,6 +307,13 @@ export function judgeStep(scenario: FeelScenario, k: number, strict = true): Fee
 	if (step.label.startsWith('type') && typed.size === 1 && only((r) => !typed.has(r.value))) say('lost', `what was typed is not all there: "${of('new').find((r) => !typed.has(r.value))!.value ?? ''}", the original's "${[...typed][0] ?? ''}"`);
 	const addresses = new Set(of('old').map((r) => r.url));
 	if (addresses.size === 1 && only((r) => !addresses.has(r.url))) say('ends', `ends at ${of('new').find((r) => !addresses.has(r.url))!.url}; the original at ${[...addresses][0]}`);
+	if (step.words) {
+		// Said by the original in every run, so no time or drawn name is taken for a message.
+		const said = newWords(of('old')[0]!).filter((w) => of('old').every((r) => newWords(r).includes(w)) && only((r) => !newWords(r).includes(w)));
+		const gone = of('old').every((r) => noticesAtEnd(r).length > 0) && only((r) => !noticesAtEnd(r).length);
+		if (gone) say('ends', 'the message is gone; the original still shows it');
+		else if (said.length && !of('old').some((r) => noticesAtEnd(r).length)) say('ends', `does not say ${said.slice(0, 3).map((w) => `"${w}"`).join(', ')}; the original does`);
+	}
 	const boxes = new Set(of('old').map((r) => r.ticked ?? 0));
 	if (boxes.size === 1 && only((r) => (r.ticked ?? 0) !== [...boxes][0])) say('ends', `ends with ${of('new').find((r) => !boxes.has(r.ticked ?? 0))!.ticked ?? 0} boxes ticked; the original with ${[...boxes][0]}`);
 	// Where the page is scrolled to in the end. After Back, only a port further from the place the person left than the original is worse.

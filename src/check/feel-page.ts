@@ -107,7 +107,7 @@ export function installFeel(): void {
 				if (turns && !spins && shown) add('spinner:', r, o, '', false, true);
 				spins ||= turns;
 				if (isLayer) {
-					const role = e.getAttribute('role') ?? (tag === 'dialog' ? 'dialog' : 'popup');
+					const role = e.getAttribute('role') ?? (tag === 'dialog' ? 'dialog' : e.hasAttribute('data-sonner-toast') ? 'notice' : 'popup');
 					// An empty live region is no layer: only one with words is seen.
 					if (r.width >= 1 && (role !== 'status' && role !== 'alert' || words(e.textContent))) add(`layer:${role}`, r, o, '', false, spins);
 				}

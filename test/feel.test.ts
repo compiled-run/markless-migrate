@@ -23,6 +23,9 @@ interface Faults {
 	readonly reloads?: boolean;
 	readonly drops?: boolean;
 	readonly noRange?: boolean;
+	readonly mute?: boolean;
+	readonly movesLate?: boolean;
+	readonly dropsMessage?: boolean;
 }
 
 const page = (f: Faults, only?: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Desk</title><style>
@@ -30,7 +33,7 @@ body{margin:0;font:16px sans-serif;height:3000px} header{height:48px;background:
 #shade{position:fixed;inset:0;background:#0008;transition:opacity .2s} [role=dialog]{position:fixed;left:300px;top:150px;width:300px;height:200px;background:#fff;transition:opacity .2s}
 .out{opacity:0} ${f.noFade ? '#shade,[role=dialog]{transition:none!important}' : ''} .spinner{width:20px;height:20px;background:#00f}
 </style></head><body><header><img src="/face.png" alt="Ada"></header><main><h1>Desk</h1>
-${[['New deal', 'deal'], ['Show more', 'more'], ['Refresh', 'fresh'], ['Next view', 'view'], ['Search', 'find'], ['Rows', 'rows']].filter(([name]) => !only || name === only).map(([name, id]) => (id === 'rows' ? '<fieldset id="rows">' + ['Ann', 'Bo', 'Cy', 'Di', 'Ed'].map((x) => `<label><input type="checkbox">${x}</label>`).join('') + '</fieldset>' : id === 'find' ? '<input type="search" aria-label="Search" id="find">' : `<button id="${id}">${name}</button>`)).join('')}
+${[['New deal', 'deal'], ['Show more', 'more'], ['Refresh', 'fresh'], ['Next view', 'view'], ['Search', 'find'], ['Rows', 'rows'], ['Form', 'form'], ['Page two', 'two']].filter(([name]) => !only || name === only).map(([name, id]) => (id === 'form' ? '<form id="form" novalidate><input aria-label="Title" value="Plans"><button>Save note</button><p id="error"></p></form><a href="/other" id="other">Other notes</a>' : id === 'rows' ? '<fieldset id="rows">' + ['Ann', 'Bo', 'Cy', 'Di', 'Ed'].map((x) => `<label><input type="checkbox">${x}</label>`).join('') + '</fieldset>' : id === 'find' ? '<input type="search" aria-label="Search" id="find">' : `<button id="${id}">${name}</button>`)).join('')}
 <p id="out">Nothing yet</p><p id="steady">Always here</p></main>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -75,6 +78,27 @@ on('view', async () => {
 	$('out').textContent = 'View, ' + ++n;
 	${f.blinks ? `$('steady').hidden = true; await wait(60); $('steady').hidden = false;` : ''}
 	${f.scrolls ? `scrollTo(0, 400); await wait(60); scrollTo(0, 0);` : ''}
+});
+$('form')?.addEventListener('submit', (e) => {
+	e.preventDefault();
+	const empty = !e.target.elements[0].value;
+	$('error').textContent = empty ${f.mute ? '&& false' : ''} ? 'Required' : '';
+	if (empty) return void (e.target.elements[0].style.borderColor = 'red');
+	document.querySelector('[role=status]')?.remove();
+	const m = document.createElement('div'); m.setAttribute('role', 'status'); m.textContent = 'Note saved'; document.body.append(m);
+	setTimeout(() => m.remove(), 4000);
+});
+on('two', async () => {
+	${f.movesLate ? `await fetch('/more');` : ''}
+	history.pushState(null, '', '/?page=2');
+	$('out').textContent = 'The second page';
+});
+addEventListener('popstate', () => ($('out').textContent = 'Nothing yet'));
+on('other', (e) => {
+	e.preventDefault();
+	history.pushState(null, '', '/other');
+	$('out').textContent = 'Other notes are here';
+	${f.dropsMessage ? `document.querySelector('[role=status]')?.remove();` : ''}
 });
 let from = 0;
 $('rows')?.addEventListener('click', (e) => {
@@ -132,7 +156,7 @@ test('the original beside itself is quiet, whatever is pressed', async () => {
 	const { failures, feel, told } = await felt({}, undefined, false);
 	assert.equal(failures.length, 0, told);
 	assert.deepEqual(feel.notCompared, []);
-	// Six controls, and the dialog's ways to close, each pressed again and pressed fast.
+	// Eight controls, and the dialog's ways to close, each pressed again and pressed fast.
 	assert.ok(feel.presses >= 14, JSON.stringify(feel));
 });
 
@@ -180,6 +204,17 @@ test('a range of boxes ticked with Shift on the original alone is red', async ()
 	assert.match(told, /tick the first box, then the fourth with Shift held -> ends with 2 boxes ticked; the original with 4/);
 });
 
+test('Back pressed while the next page loads leads out of a port that moves its address late', async () => {
+	const { told } = await felt({ movesLate: true }, 'Page two', false);
+	assert.match(told, /press button "Page two", then go Back while it loads -> .*ends at the page before this one, out of the site; the original at \/;/);
+});
+
+test('a form that does not say what is missing, and a message that goes with the page while the original keeps it, are red', async () => {
+	const { told } = await felt({ mute: true, dropsMessage: true }, 'Form', false);
+	assert.match(told, /empty textbox "Title" and press button "Save note" -> .*does not say "Required"; the original does/);
+	assert.match(told, /press link "Other notes" while the message shows -> .*the message is gone; the original still shows it/);
+});
+
 // The judge alone, on runs written by hand.
 const scenario = (old: readonly FeelRun[], next: readonly FeelRun[], delays = old.map(() => 0)): FeelScenario => ({ control: 'button "Go"', steps: [{ label: 'press button "Go"' }], runs: old.map((o, i) => ({ delay: delays[i]!, old: [o], new: [next[i]!] })) });
 const run = (first: number, last = first, more: Partial<FeelRun> = {}): FeelRun => ({ first, last, focus: 'button', url: '/', tracks: {}, kept: [], rebuilt: [], ...more });
@@ -217,6 +252,9 @@ test('a layer\'s fade is read from the steps it is drawn in, and an image away f
 	assert.equal(layerMove([[-1, 1, 0, 0, 9, 9, 1], [16, 1, 0, 0, 9, 9, 0.8], [33, 1, 0, 0, 9, 9, 1]]), undefined);
 	const blink = oddities({ tracks: { 'image:ada.png': [[-1, 1, 5, 5, 9, 9, 1], [16, 0, 0, 0, 0, 0, 0], [50, 1, 5, 5, 9, 9, 1]] } });
 	assert.deepEqual([...blink.values()], ['picture "ada.png" goes away and comes back (34 ms)']);
+	// A message that comes, goes and comes again.
+	const twice = oddities({ tracks: { 'text:Saved': [[20, 1, 5, 5, 9, 9, 1], [40, 0, 0, 0, 0, 0, 0], [70, 1, 5, 5, 9, 9, 1]] } });
+	assert.deepEqual([...twice.values()], ['"Saved" goes away and comes back (30 ms)']);
 });
 
 test('after Back the port may be nearer the place the person left than the original, not further; a range of boxes ticked on fewer rows is red', () => {
