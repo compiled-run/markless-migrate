@@ -74,3 +74,17 @@ test('with the old source scanned, a data call to a host its API client names is
 	assert.ok(followed, JSON.stringify(route.journeys?.map((j) => j.name)));
 	assert.ok(!JSON.stringify(followed.expected).includes('Failed to fetch'), JSON.stringify(followed.expected));
 });
+
+test('a data call to an API on this machine is answered in journeys without the source naming it: it is the app\'s own back end, never a third party', async () => {
+	// An app whose start page links to a page that reads the posts: the journey follows the link, the start page loaded nothing from the API.
+	const api = await serve((path) => (path === '/posts' ? { type: 'application/json', body: '["First post"]' } : undefined));
+	const page = (body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Posts</title></head><body><main>${body}</main></body></html>`;
+	const reader = `<h1>Posts</h1><div id="out"></div><script>fetch('${api}/posts').then((r) => r.json()).then((p) => { document.getElementById('out').textContent = p.join(', '); }, () => { document.getElementById('out').textContent = 'Failed to fetch'; });</script>`;
+	const old = await serve((p) => (p === '/' ? { type: 'text/html', body: page('<h1>Home</h1><a href="/posts">Posts</a>') } : p === '/posts' ? { type: 'text/html', body: page(reader) } : undefined));
+	const next = await serve((p) => (p === '/' ? { type: 'text/html', body: page('<h1>Home</h1><a href="/posts">Posts</a>') } : p === '/posts' ? { type: 'text/html', body: page('<h1>Posts</h1><div id="out">First post</div>') } : undefined));
+	const report: Report = await runCheck({ oldOrigin: old, newOrigin: next, routes: ['/'], viewports: [VIEWPORTS[0]!], browser, concurrency: 1 });
+	const route = report.routes[0]!;
+	const followed = route.journeys?.find((j) => j.name === 'click link "Posts"');
+	assert.ok(followed, JSON.stringify(route.journeys?.map((j) => j.name)));
+	assert.ok(!JSON.stringify(followed.expected).includes('Failed to fetch'), JSON.stringify(followed.expected));
+});
