@@ -1,20 +1,25 @@
-import { computed } from '@markless/core';
+import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import { Layout } from '../../../../components/layout.tsrx';
 import { NotesLayout } from '../../../../components/notes-layout.tsrx';
 import { answer } from '../../../../lib/answer.ts';
+import { onAgain } from '../../../../lib/again.ts';
 import { load } from '../../../../lib/load.ts';
 
 /** The original's app/routes/users/$username/notes/index.tsx inside its notes layout. */
 export default function NotesIndex({ url, params, http }: PageProps<{ username: string }>) @{
-	const page = computed(async () => load('notes', url, params));
+	let reloads = state(0);
+	const page = computed(async () => {
+		reloads;
+		return load('notes', url, params);
+	});
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 
 	@try {
 		<Layout root={page.root}>
 			@if (page.data) {
 				<NotesLayout owner={page.data.owner} isOwner={page.root.user?.id === page.data.owner.id} active="">
-					<div class="container pt-12">
+					<div class="container pt-12" attach={() => onAgain(() => reloads++)}>
 						<p class="text-body-md">Select a note</p>
 					</div>
 				</NotesLayout>

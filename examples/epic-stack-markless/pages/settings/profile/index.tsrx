@@ -8,13 +8,18 @@ import { SettingsLayout } from '../../../components/settings-layout.tsrx';
 import { answer } from '../../../lib/answer.ts';
 import { send, spinLater, submitForm, type FieldErrors } from '../../../lib/forms.ts';
 import { userImgSrc } from '../../../lib/img.ts';
+import { onAgain } from '../../../lib/again.ts';
 import { load } from '../../../lib/load.ts';
 import { ProfileFormSchema } from '../../../lib/schemas.ts';
 import { buttonClass, cn } from '../../../lib/ui.ts';
 
 /** The original's app/routes/settings/profile/index.tsx inside the settings layout. */
 export default function ProfileSettings({ url, http }: PageProps) @{
-	const page = computed(async () => load('settings', url));
+	let reloads = state(0);
+	const page = computed(async () => {
+		reloads;
+		return load('settings', url);
+	});
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let errors = state<FieldErrors>({});
 	let status = state<'idle' | 'sending' | 'pending' | 'error' | 'success'>('idle');
@@ -27,7 +32,7 @@ export default function ProfileSettings({ url, http }: PageProps) @{
 		<Layout root={page.root}>
 			@if (page.data) {
 				<SettingsLayout username={page.data.user.username} crumb="" crumbIcon="" crumbPath="">
-					<div class="flex flex-col gap-12">
+					<div class="flex flex-col gap-12" attach={() => onAgain(() => reloads++)}>
 						<div class="flex justify-center">
 							<div class="relative size-52">
 								<Img src={userImgSrc(page.data.user.image?.objectKey)} alt={page.data.user.name ?? page.data.user.username} class="h-full w-full rounded-full object-cover" width={832} height={832} aboveFold />

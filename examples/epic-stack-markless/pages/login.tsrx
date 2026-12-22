@@ -6,6 +6,7 @@ import { CheckboxField, Field, FormErrors, HoneypotInputs, StatusButton } from '
 import { Layout } from '../components/layout.tsrx';
 import { answer } from '../lib/answer.ts';
 import { revalidate, submitForm, type FieldErrors } from '../lib/forms.ts';
+import { onAgain } from '../lib/again.ts';
 import { load } from '../lib/load.ts';
 import { passkeyLogin } from '../lib/passkey.ts';
 import { LoginFormSchema } from '../lib/schemas.ts';
@@ -13,7 +14,11 @@ import { buttonClass, cn } from '../lib/ui.ts';
 
 /** The original's app/routes/_auth/login.tsx. */
 export default function Login({ url, http }: PageProps) @{
-	const page = computed(async () => load('login', url));
+	let reloads = state(0);
+	const page = computed(async () => {
+		reloads;
+		return load('login', url);
+	});
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let errors = state<FieldErrors>({});
 	let status = state<'idle' | 'sending' | 'pending' | 'error'>('idle');
@@ -22,7 +27,7 @@ export default function Login({ url, http }: PageProps) @{
 
 	@try {
 		<Layout root={page.root}>
-			<div class="flex min-h-full flex-col justify-center pt-20 pb-32">
+			<div class="flex min-h-full flex-col justify-center pt-20 pb-32" attach={() => onAgain(() => reloads++)}>
 				<div class="mx-auto w-full max-w-md">
 					<div class="flex flex-col gap-3 text-center">
 						<h1 class="text-h1">Welcome back!</h1>

@@ -5,12 +5,17 @@ import { Layout } from '../../../components/layout.tsrx';
 import { SettingsLayout } from '../../../components/settings-layout.tsrx';
 import { answer } from '../../../lib/answer.ts';
 import { submitForm, type FieldErrors } from '../../../lib/forms.ts';
+import { onAgain } from '../../../lib/again.ts';
 import { load } from '../../../lib/load.ts';
 import { ChangeEmailSchema } from '../../../lib/schemas.ts';
 
 /** The original's app/routes/settings/profile/change-email.tsx. */
 export default function ChangeEmail({ url, http }: PageProps) @{
-	const page = computed(async () => load('changeEmail', url));
+	let reloads = state(0);
+	const page = computed(async () => {
+		reloads;
+		return load('changeEmail', url);
+	});
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let errors = state<FieldErrors>({});
 	let status = state<'idle' | 'sending' | 'pending' | 'error'>('idle');
@@ -18,7 +23,7 @@ export default function ChangeEmail({ url, http }: PageProps) @{
 	@try {
 		<Layout root={page.root}>
 			<SettingsLayout username={page.root.user?.username ?? ''} crumb="Change Email" crumbIcon="envelope-closed" crumbPath="/settings/profile/change-email">
-				<div>
+				<div attach={() => onAgain(() => reloads++)}>
 					<h1 class="text-h1">Change Email</h1>
 					<p>You will receive an email at the new email address to confirm.</p>
 					<p>An email notice will also be sent to your old address {page.data?.user.email ?? ''}.</p>

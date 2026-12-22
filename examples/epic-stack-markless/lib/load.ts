@@ -1,4 +1,6 @@
 import type { Loaded, LoaderData, LoaderName } from '../server/loaders.ts';
+import { wasAsked } from './again.ts';
+import { showTheme } from './theme.ts';
 
 /** A page's data: read on the server for the first render, fetched from /api/load when it loads again in the browser. */
 export async function load<Name extends LoaderName>(
@@ -11,8 +13,15 @@ export async function load<Name extends LoaderName>(
 		const { runLoader } = await import('../server/loaders.ts');
 		return runLoader(name, useRequest(), url.href, { ...params });
 	}
+	const asked = wasAsked();
 	const query = new URLSearchParams({ url: location.pathname + location.search, params: JSON.stringify(params) });
 	const response = await fetch(`/api/load/${name}?${query}`);
 	if (!response.ok) throw new Error(await response.text());
-	return response.json();
+	const loaded = (await response.json()) as Loaded<LoaderData<Name>>;
+	if (asked && loaded.redirect) {
+		// Signed out in another tab, say: the page stays as it is until the one the server sends to is there.
+		const { go } = await import('./progress.ts');
+		await go(loaded.redirect);
+	} else if (asked) showTheme(loaded.root.requestInfo.userPrefs.theme ?? loaded.root.requestInfo.hints.theme);
+	return loaded;
 }

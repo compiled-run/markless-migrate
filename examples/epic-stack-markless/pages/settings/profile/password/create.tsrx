@@ -5,13 +5,18 @@ import { Layout } from '../../../../components/layout.tsrx';
 import { SettingsLayout } from '../../../../components/settings-layout.tsrx';
 import { answer } from '../../../../lib/answer.ts';
 import { revalidate, submitForm, type FieldErrors } from '../../../../lib/forms.ts';
+import { onAgain } from '../../../../lib/again.ts';
 import { load } from '../../../../lib/load.ts';
 import { CreatePasswordSchema } from '../../../../lib/schemas.ts';
 import { buttonClass } from '../../../../lib/ui.ts';
 
 /** The original's app/routes/settings/profile/password_.create.tsx. */
 export default function CreatePassword({ url, http }: PageProps) @{
-	const page = computed(async () => load('createPassword', url));
+	let reloads = state(0);
+	const page = computed(async () => {
+		reloads;
+		return load('createPassword', url);
+	});
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let errors = state<FieldErrors>({});
 	let status = state<'idle' | 'sending' | 'pending' | 'error'>('idle');
@@ -21,6 +26,7 @@ export default function CreatePassword({ url, http }: PageProps) @{
 			<SettingsLayout username={page.root.user?.username ?? ''} crumb="Password" crumbIcon="dots-horizontal" crumbPath="/settings/profile/password/create">
 				<form
 					id="password-create-form"
+					attach={() => onAgain(() => reloads++)}
 					novalidate
 					class="mx-auto max-w-md"
 					action="/settings/profile/password/create"

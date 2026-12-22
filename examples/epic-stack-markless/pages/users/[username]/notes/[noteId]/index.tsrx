@@ -6,6 +6,7 @@ import { NotesLayout } from '../../../../../components/notes-layout.tsrx';
 import { answer } from '../../../../../lib/answer.ts';
 import { send, spinLater } from '../../../../../lib/forms.ts';
 import { imgSet, noteImgSrc } from '../../../../../lib/img.ts';
+import { onAgain } from '../../../../../lib/again.ts';
 import { load } from '../../../../../lib/load.ts';
 import { buttonClass } from '../../../../../lib/ui.ts';
 import { userHasPermission } from '../../../../../lib/user.ts';
@@ -15,7 +16,11 @@ const toolbarClass =
 
 /** The original's app/routes/users/$username/notes/$noteId.tsx inside its notes layout. */
 export default function Note({ url, params, http }: PageProps<{ username: string; noteId: string }>) @{
-	const page = computed(async () => load('note', url, params));
+	let reloads = state(0);
+	const page = computed(async () => {
+		reloads;
+		return load('note', url, params);
+	});
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let deleting = state<'idle' | 'sending' | 'pending'>('idle');
 
@@ -25,7 +30,7 @@ export default function Note({ url, params, http }: PageProps<{ username: string
 				<NotesLayout owner={page.data.owner} isOwner={page.root.user?.id === page.data.owner.id} active={page.params.noteId ?? ''}>
 					@if (page.data.note) {
 						<section class="absolute inset-0 flex flex-col px-10" aria-labelledby="note-title" tabindex="-1" attach={(section) => section.focus()}>
-							<h2 id="note-title" class="text-h2 mb-2 pt-12 lg:mb-6">{page.data.note.title}</h2>
+							<h2 id="note-title" class="text-h2 mb-2 pt-12 lg:mb-6" attach={() => onAgain(() => reloads++)}>{page.data.note.title}</h2>
 							<div
 								class={`${userHasPermission(page.root.user, page.root.user?.id === page.data.note.ownerId ? 'delete:note:own' : 'delete:note:any') || page.root.user?.id === page.data.note.ownerId ? 'pb-24' : 'pb-12'} overflow-y-auto`}
 							>

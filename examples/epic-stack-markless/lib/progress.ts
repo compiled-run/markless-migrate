@@ -3,6 +3,7 @@
 // (document.tsrx), so it stays while the page under it changes.
 import { MARKLESS_ROUTER_RENDERED_EVENT, navigate } from '@markless/router';
 import sprite from '../assets/sprite.svg?url';
+import { askAgain } from './again.ts';
 
 type Phase = 'idle' | 'submitting' | 'loading';
 const DELAY = 600;
@@ -116,25 +117,42 @@ export function watchNavigation() {
 		if (!anchor || !event.defaultPrevented || anchor.hasAttribute('aria-haspopup')) return;
 		const url = new URL(anchor.href);
 		if (elsewhere(url)) loading();
-		// A link to the page already shown: the router keeps the page, the original's also goes back to its top, but for
-		// a link that keeps the scroll position (<Link scroll={false}>, the original's preventScrollReset).
-		else if (url.origin === location.origin && !url.hash && anchor.dataset.marklessRouterScroll !== 'manual') scrollTo(0, 0);
+		// A link to the page already shown: the router keeps the page; the original's loads it again and goes back to its top,
+		// but for a link that keeps the scroll position (<Link scroll={false}>, the original's preventScrollReset).
+		else if (url.origin === location.origin && !url.hash) {
+			askAgain();
+			if (anchor.dataset.marklessRouterScroll !== 'manual') scrollTo(0, 0);
+		}
 	});
+	// The same search once more. Read before the router takes the submit.
+	addEventListener(
+		'submit',
+		(event) => {
+			const form = event.target as HTMLFormElement;
+			if (form.method !== 'get' || new URL(form.action).pathname !== location.pathname) return;
+			const words = new FormData(form).get('search') ?? '';
+			if (words === (new URLSearchParams(location.search).get('search') ?? '')) askAgain();
+		},
+		true,
+	);
 	const { navigation } = window as unknown as { navigation?: EventTarget & { transition: { finished: Promise<unknown> } | null } };
+	const autofocus = () => document.querySelector('[autofocus]');
 	let focused: Element | null = null;
+	let field: Element | null = null;
 	navigation?.addEventListener('navigate', () => {
 		focused = document.activeElement;
+		field = autofocus();
 		// The transition is there once every listener has run.
 		setTimeout(() => {
 			if (navigation.transition) loading(navigation.transition.finished);
 		});
 	});
 	document.addEventListener(MARKLESS_ROUTER_RENDERED_EVENT, () => {
-		// The router moves the focus to the page's autofocus field; the original leaves it on a control that is still on
-		// the page (the search button after a search).
+		// The router moves the focus to the page's autofocus field. The original does so for a field that is new on the page;
+		// one that was there already (the box of a search) leaves the focus where it was, on the button pressed.
 		const kept = focused as HTMLElement | null;
 		focused = null;
-		if (kept?.isConnected && kept !== document.body && document.activeElement !== kept && document.activeElement?.hasAttribute('autofocus')) kept.focus({ preventScroll: true });
+		if (kept?.isConnected && kept !== document.body && field && document.activeElement === field && kept !== field) kept.focus({ preventScroll: true });
 		if (phase !== 'loading') return;
 		run++;
 		setPhase('idle');

@@ -3,6 +3,7 @@ import type { PageProps } from '@markless/router';
 import { Layout } from '../components/layout.tsrx';
 import { logos } from '../components/logos/logos.ts';
 import { cn } from '../lib/ui.ts';
+import { onAgain } from '../lib/again.ts';
 import { load } from '../lib/load.ts';
 import { answer } from '../lib/answer.ts';
 import { cancelHover, hoverSoon, placeTooltip } from '../lib/tooltip.ts';
@@ -25,14 +26,18 @@ const hiddenStyle = 'position:absolute;border:0px;width:1px;height:1px;padding:0
 
 /** The original's app/routes/_marketing/index.tsx. */
 export default function Index({ url, http }: PageProps) @{
-	const page = computed(async () => load('root', url));
+	let reloads = state(0);
+	const page = computed(async () => {
+		reloads;
+		return load('root', url);
+	});
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let tip = state('');
 	let tipState = state<'closed' | 'delayed-open' | 'instant-open'>('closed');
 
 	@try {
 		<Layout root={page.root}>
-				<main class="font-poppins grid h-full place-items-center">
+				<main class="font-poppins grid h-full place-items-center" attach={() => onAgain(() => reloads++)}>
 					<div class="grid place-items-center px-4 py-16 xl:grid-cols-2 xl:gap-24">
 						<div class="flex max-w-md flex-col items-center text-center xl:order-2 xl:items-start xl:text-left">
 							<a href="https://www.epicweb.dev/stack" class="animate-slide-top xl:animate-slide-left [animation-fill-mode:backwards] xl:[animation-delay:0.5s] xl:[animation-fill-mode:backwards]">

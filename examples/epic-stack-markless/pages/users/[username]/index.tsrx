@@ -1,4 +1,4 @@
-import { computed } from '@markless/core';
+import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import sprite from '../../../assets/sprite.svg?url';
 import { Img } from '../../../components/img.tsrx';
@@ -6,18 +6,23 @@ import { Layout } from '../../../components/layout.tsrx';
 import { answer } from '../../../lib/answer.ts';
 import { postInPlace } from '../../../lib/forms.ts';
 import { userImgSrc } from '../../../lib/img.ts';
+import { onAgain } from '../../../lib/again.ts';
 import { load } from '../../../lib/load.ts';
 import { buttonClass } from '../../../lib/ui.ts';
 
 /** The original's app/routes/users/$username/index.tsx: a user's profile. */
 export default function Profile({ url, params, http }: PageProps<{ username: string }>) @{
-	const page = computed(async () => load('profile', url, params));
+	let reloads = state(0);
+	const page = computed(async () => {
+		reloads;
+		return load('profile', url, params);
+	});
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 
 	@try {
 		<Layout root={page.root}>
 			@if (page.data) {
-				<div class="container mt-36 mb-48 flex flex-col items-center justify-center">
+				<div class="container mt-36 mb-48 flex flex-col items-center justify-center" attach={() => onAgain(() => reloads++)}>
 					<div class="h-4"></div>
 					<div class="bg-muted container flex flex-col items-center rounded-3xl p-12">
 						<div class="relative w-52">

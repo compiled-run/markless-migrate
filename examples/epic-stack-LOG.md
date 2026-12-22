@@ -338,6 +338,8 @@ All commands from the repository root unless a `cd` says otherwise.
 | 26 | 23:34-23:52 | **`/users`: green, signed in and signed out** (18 min) | - | Port 043b9503 (no prefetching): the four findings of iteration 24 are gone. |
 | 27 | 23:52-00:11 | `/users/kody` (19 min): signed out **green**, signed in red, two findings | - | Difference 6 is gone. Both findings are the checker's (problems 11 and 12): it pressed the user menu's trigger as a link to the profile, and it read the Mac's scrollbar fading out as the theme button's answer. By hand a theme press changes the same pixels on both apps, three times of three. To be checked again at the end of the loop. |
 | 28 | 00:11-00:22 | **`/forgot-password`, signed out: green** | - | Port 043b9503. |
+| 29 | 00:24-00:30 | **`/signup`, signed out: green** (6 min) | - | Port 043b9503. |
+| 30 | 00:30-00:39 | `/login`, signed out (9 min): red, seven findings | - | Two are proposed difference 2 (the passkey button's error text). Three pictures: reached from `/` the focus stayed on "Log In", where the original's goes to the Username field; the port's rule "leave the focus after a search" was too wide and now only holds for a field that was on the page before the press. Two taps: "Log In" on `/login` itself loads the page again in the original (proposed difference 4); the port now does so on every page with a link to itself (`lib/again.ts`), the repeated search of iteration 21 included. By hand, both apps alike: 8 links to the page shown (theme changed behind the page), the focus after 6 links, a link pressed after signing out elsewhere (this showed a fault: the address to come back to was the data endpoint's; fixed in `api/load`), typed text kept on 3 forms, the search scripts and the eight scenarios. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -380,8 +382,8 @@ same (proposed difference 10).
    GitHub sign-in is ported against the original's mocked GitHub.)
 3. **The note editor's image controls work except the upload**: adding, removing and alt text work, a chosen file
    shows its preview, but Submit does not store a new file (image upload is out of scope).
-4. **A click on a link to the page already shown (the logo on `/`) fetches nothing on the port**; the original's
-   router reloads that page's data (`GET /_root.data`). Markless keeps the page shown by design.
+4. *Gone since iteration 30*: a click on a link to the page already shown fetched nothing on the port; the pages that link to
+   themselves now load again, as the original's do.
 5. **Data requests have the framework's own addresses**: the original's router asks for `/<route>.data` (single fetch:
    `GET /login.data` after the theme switch, `POST /auth/github.data`, `GET /auth/github/callback.data?code&state`);
    the port posts to the original's own addresses (`POST /resources/theme-switch`, `POST /auth/github`, the same

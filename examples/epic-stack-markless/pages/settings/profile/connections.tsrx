@@ -6,12 +6,17 @@ import { Layout } from '../../../components/layout.tsrx';
 import { SettingsLayout } from '../../../components/settings-layout.tsrx';
 import { answer } from '../../../lib/answer.ts';
 import { send } from '../../../lib/forms.ts';
+import { onAgain } from '../../../lib/again.ts';
 import { load } from '../../../lib/load.ts';
 import { buttonClass } from '../../../lib/ui.ts';
 
 /** The original's app/routes/settings/profile/connections.tsx. */
 export default function Connections({ url, http }: PageProps) @{
-	const page = computed(async () => load('connections', url));
+	let reloads = state(0);
+	const page = computed(async () => {
+		reloads;
+		return load('connections', url);
+	});
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let deleting = state('');
 	let infoOpen = state(false);
@@ -19,7 +24,7 @@ export default function Connections({ url, http }: PageProps) @{
 	@try {
 		<Layout root={page.root}>
 			<SettingsLayout username={page.root.user?.username ?? ''} crumb="Connections" crumbIcon="link-2" crumbPath="/settings/profile/connections">
-				<div class="mx-auto max-w-md">
+				<div class="mx-auto max-w-md" attach={() => onAgain(() => reloads++)}>
 					@if (page.data?.connections.length) {
 						<div class="flex flex-col gap-2">
 							<p>Here are your current connections:</p>

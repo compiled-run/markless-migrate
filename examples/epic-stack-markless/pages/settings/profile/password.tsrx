@@ -5,13 +5,18 @@ import { Layout } from '../../../components/layout.tsrx';
 import { SettingsLayout } from '../../../components/settings-layout.tsrx';
 import { answer } from '../../../lib/answer.ts';
 import { revalidate, submitForm, type FieldErrors } from '../../../lib/forms.ts';
+import { onAgain } from '../../../lib/again.ts';
 import { load } from '../../../lib/load.ts';
 import { ChangePasswordSchema } from '../../../lib/schemas.ts';
 import { buttonClass } from '../../../lib/ui.ts';
 
 /** The original's app/routes/settings/profile/password.tsx. */
 export default function ChangePassword({ url, http }: PageProps) @{
-	const page = computed(async () => load('password', url));
+	let reloads = state(0);
+	const page = computed(async () => {
+		reloads;
+		return load('password', url);
+	});
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 	let errors = state<FieldErrors>({});
 	let status = state<'idle' | 'sending' | 'pending' | 'error'>('idle');
@@ -21,6 +26,7 @@ export default function ChangePassword({ url, http }: PageProps) @{
 			<SettingsLayout username={page.root.user?.username ?? ''} crumb="Password" crumbIcon="dots-horizontal" crumbPath="/settings/profile/password">
 				<form
 					id="password-change-form"
+					attach={() => onAgain(() => reloads++)}
 					novalidate
 					class="mx-auto max-w-md"
 					action="/settings/profile/password"
