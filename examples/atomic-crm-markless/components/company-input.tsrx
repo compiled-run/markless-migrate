@@ -34,6 +34,8 @@ export function CompanyInput({ id, name, text, initialId, initialName, required,
 		createText = q && !list.some((o) => o.name.toLowerCase() === q.toLowerCase()) ? q : '';
 	};
 	const choose = (o: Option) => {
+		// Chosen again, it is taken away, where the field may be empty.
+		if (o.id === value && !required) o = { id: null, name: '' } as never;
 		value = o.id;
 		label = o.name;
 		open = false;

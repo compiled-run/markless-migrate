@@ -12,20 +12,23 @@ import { focusSoon } from '../../lib/popups.ts';
 
 const TRIGGER = 'w-full justify-between h-auto py-1.75 font-normal';
 
-export function FilterCompany({ selectedName }: { selectedName: string }) @{
+export function FilterCompany({ selectedName, selectedId }: { selectedName: string; selectedId: number | null }) @{
 	let open = state(false);
 	let query = state('');
 	let view = state<{ options: Option[]; chosen: number | null }>({ options: [], chosen: null });
 	const search = async (q: string) => {
 		query = q;
 		const found = await getList('companies', { filter: q ? { q } : {}, sort: { field: 'id', order: 'DESC' }, pagination: { page: 1, perPage: 25 } });
-		if (q === query) view = { options: found.data.map((c) => ({ id: c.id as number, name: c.name as string })), chosen: null };
+		const list = found.data.map((c) => ({ id: c.id as number, name: c.name as string }));
+		// The company chosen is offered whatever is typed (ra-core's reference input).
+		if (selectedId !== null && !list.some((o) => o.id === selectedId)) list.unshift({ id: selectedId, name: selectedName });
+		if (q === query) view = { options: list, chosen: selectedId };
 	};
 	const pick = (event: MouseEvent) => {
 		const item = (event.target as HTMLElement).closest<HTMLElement>('[data-id]');
 		if (!item) return;
 		open = false;
-		item.dispatchEvent(new CustomEvent('filterset', { bubbles: true, detail: { key: 'company_id', value: Number(item.dataset.id) } }));
+		item.dispatchEvent(new CustomEvent('filterset', { bubbles: true, detail: { key: 'company_id', value: Number(item.dataset.id) === selectedId ? undefined : Number(item.dataset.id) } }));
 	};
 
 	<div data-slot="form-item" class="grid gap-2" role="group">

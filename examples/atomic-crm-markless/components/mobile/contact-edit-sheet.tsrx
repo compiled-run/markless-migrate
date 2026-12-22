@@ -6,7 +6,7 @@ import { navigate } from '@markless/router';
 import { ContactInputs } from '../contact-inputs.tsrx';
 import { EllipsisVerticalIcon } from '../icons/ellipsis-vertical.tsrx';
 import { SaveIcon } from '../icons/save.tsrx';
-import { TrashIcon } from '../icons/trash.tsrx';
+import { Trash2Icon } from '../icons/trash-2.tsrx';
 import { XIcon } from '../icons/x.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { checkContact } from '../../lib/contact-form.ts';
@@ -100,7 +100,7 @@ function ContactEditDrawer({ sales, meId, contact, companyName, title }: { sales
 				<div role="presentation" class="isolate z-50 outline-none" id="contact-edit-menu-pos">
 					<div data-open="" tabindex="-1" role="menu" aria-labelledby="contact-edit-menu" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (menuOpen = false)}>
 						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="destructive" class={menu.item('text-destructive h-12 md:h-8 px-4 md:px-2 text-base md:text-sm')} onClick={destroy}>
-							<TrashIcon />
+							<Trash2Icon />
 							Delete
 						</div>
 					</div>

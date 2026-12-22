@@ -48,9 +48,11 @@ export const commandKeys = (_el: HTMLElement) => {
 	// A list just drawn: its first item, unless the selection is still there.
 	const observer = new MutationObserver((changes) => {
 		const roots = new Set<Element>();
-		for (const { target } of changes) {
+		for (const { target, addedNodes } of changes) {
 			const root = (target as Element).closest?.(ROOT);
 			if (root) roots.add(root);
+			// A list that comes whole, with its popup.
+			else for (const node of addedNodes) if (node instanceof Element) for (const root of node.querySelectorAll(ROOT)) roots.add(root);
 		}
 		for (const root of roots) {
 			const items = itemsOf(root);

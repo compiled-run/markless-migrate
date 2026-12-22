@@ -135,9 +135,10 @@ export function placePopup(anchor: string, positioner: string, asked: 'bottom' |
 		target.setAttribute('aria-expanded', 'true');
 		for (const el of openMarks(target)) el.setAttribute('data-popup-open', '');
 		target.setAttribute('data-pressed', '');
-		// A select opens on its chosen option, any other popup on itself.
+		// A select opens on its chosen option, a menu on the item that holds a control of its own ("Create new tag"), any other popup on itself.
 		const chosen = popup.matches('[data-slot="select-content"]') ? popup.querySelector<HTMLElement>('[role="option"][aria-selected="true"]') : null;
-		if (!popup.contains(document.activeElement)) (chosen ?? popup).focus({ preventScroll: true });
+		const own = popup.querySelector('[role="menuitem"] button')?.closest<HTMLElement>('[role="menuitem"]');
+		if (!popup.contains(document.activeElement)) (chosen ?? own ?? popup).focus({ preventScroll: true });
 		return true;
 	};
 	waiting.add(place);

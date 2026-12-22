@@ -6,7 +6,7 @@ import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { EllipsisVerticalIcon } from '../icons/ellipsis-vertical.tsrx';
 import { SaveIcon } from '../icons/save.tsrx';
-import { TrashIcon } from '../icons/trash.tsrx';
+import { Trash2Icon } from '../icons/trash-2.tsrx';
 import { XIcon } from '../icons/x.tsrx';
 import { SelectField } from '../select-field.tsrx';
 import type { Labeled } from '../../lib/config.ts';
@@ -181,7 +181,7 @@ export function NoteEditDrawer({ noteId, contactId, text, title }: { noteId: num
 				<div role="presentation" class="isolate z-50 outline-none" id="note-edit-menu-pos">
 					<div data-open="" tabindex="-1" role="menu" aria-labelledby="note-edit-menu" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (menuOpen = false)}>
 						<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="destructive" class={menu.item('text-destructive h-12 md:h-8 px-4 md:px-2 text-base md:text-sm')} onClick={destroy}>
-							<TrashIcon />
+							<Trash2Icon />
 							Delete
 						</div>
 					</div>
