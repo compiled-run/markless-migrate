@@ -6,6 +6,7 @@ import { SearchBar } from '../../components/search-bar.tsrx';
 import { answer } from '../../lib/answer.ts';
 import { imgSet, userImgSrc } from '../../lib/img.ts';
 import { load } from '../../lib/load.ts';
+import { onRepeatedSearch } from '../../lib/repeated-search.ts';
 
 /** The original's app/routes/users/index.tsx: user search, re-run as the box is typed in. */
 export default function Users({ url, http }: PageProps) @{
@@ -23,11 +24,7 @@ export default function Users({ url, http }: PageProps) @{
 					<h1 class="text-h1">Epic Notes Users</h1>
 					<div
 						class="w-full max-w-[700px]"
-						onSubmit={(event) => {
-							// The router leaves a search for what is already shown alone; the original asks the server again.
-							const search = new FormData(event.target as HTMLFormElement).get('search');
-							if (search === new URLSearchParams(location.search).get('search')) searches++;
-						}}
+						attach={(box) => onRepeatedSearch(box, () => searches++)}
 					>
 						<SearchBar id="users-search" status="idle" value={page.data.search} autoFocus autoSubmit />
 					</div>
