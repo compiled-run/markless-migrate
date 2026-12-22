@@ -336,6 +336,8 @@ All commands from the repository root unless a `cd` says otherwise.
 | 24 | 22:59-23:17 | `/users` (18 min, both roles): red, the same two findings in each | - | Proposed difference 6, both times: press "Kody profile", then another profile (or go back) before the first page has arrived. The port had fetched the profile ahead and shows it at once. Nothing else is red; nothing to fix in the port. |
 | 25 | 23:17-23:28 | `/forgot-password`, signed out (11 min): red, three findings | - | All proposed difference 6. By hand, with every answer held 800 ms: a link, then another link, Back or nothing, on `/forgot-password`, `/login` and `/users`. With `router({ prefetch: false })` in `vite.config.ts` all 9 end on the original's page, with the same pages asked for; the original's router does not fetch ahead either. Taken into the port; proposed differences 6 and 11 are gone. The eight cross-route scenarios and the search scripts pass again on both apps (SQLite). |
 | 26 | 23:34-23:52 | **`/users`: green, signed in and signed out** (18 min) | - | Port 043b9503 (no prefetching): the four findings of iteration 24 are gone. |
+| 27 | 23:52-00:11 | `/users/kody` (19 min): signed out **green**, signed in red, two findings | - | Difference 6 is gone. Both findings are the checker's (problems 11 and 12): it pressed the user menu's trigger as a link to the profile, and it read the Mac's scrollbar fading out as the theme button's answer. By hand a theme press changes the same pixels on both apps, three times of three. To be checked again at the end of the loop. |
+| 28 | 00:11-00:22 | **`/forgot-password`, signed out: green** | - | Port 043b9503. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -522,9 +524,17 @@ by their Close button.
    "the port's" visitor to the original, where the port's session means nothing. This is the cause of iteration 10's
    signed-out stage, and that stage's results for this route in iterations 10 and 19 say nothing about the port. Fix on
    the same branch; `test/front-door-query-session.test.ts` fails before both.
+11. **A menu's trigger followed as a link**: to reach a page in place, the check presses the first link on another page with
+   that address; a user menu's trigger is often a link to the profile that opens a menu instead (`aria-haspopup`), here as
+   in the original. Fix on its own branch: `fix/nav-link-that-opens-a-menu` (bec96690), `test/nav-menu-link.test.ts` fails
+   before it.
+12. **A Mac's scrollbar read as the step's answer**: it lies over the page, shows while the check scrolls to a control and
+   fades out after, so now and then it is in one picture and not the next (16 px at the right edge). Only on a Mac; the
+   Linux runners' scrollbars take room and were left out already. Fix on its own branch: `fix/overlay-scrollbar-fade`
+   (eb7b41a9); `test/reaction-overlay-scrollbar.test.ts` fails before it in about one run of three.
 
 Route iterations from number 6 on run a local checkout of the checker (`CHECK_TOOL`): this branch plus problems 4 and
-5, 6 from the route after `/verify` on, 7 from the route after `/users?search=kody` on, and 8 from iteration 15 on. None of these fixes is merged, so a `check` from this branch still shows them.
+5, 6 from the route after `/verify` on, 7 from the route after `/users?search=kody` on, 8 from iteration 15 on, and 11 and 12 from iteration 29 on. None of these fixes is merged, so a `check` from this branch still shows them.
 
 ### Route reader: routes built by `autoRoutes()` (fixed 2026-12-21)
 
