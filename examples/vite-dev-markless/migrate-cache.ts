@@ -693,11 +693,6 @@ export const routeRules: Record<string, Record<string, unknown>> = {
 			"cache-control": "public, max-age=31536000, immutable"
 		}
 	},
-	"/page-scripts/rive-yGX92O02.js": {
-		"headers": {
-			"cache-control": "public, max-age=31536000, immutable"
-		}
-	},
 	"/page-scripts/search-index-Dq_7HJfv.js": {
 		"headers": {
 			"cache-control": "public, max-age=31536000, immutable"
@@ -1055,11 +1050,6 @@ export const cloudflareRouteRules: Record<string, Record<string, unknown>> = {
 		"prerender": true
 	},
 	"/page-scripts/preload-helper-BLdHbfdN.js": {
-		"headers": {
-			"cache-control": "public, max-age=31536000, immutable"
-		}
-	},
-	"/page-scripts/rive-yGX92O02.js": {
 		"headers": {
 			"cache-control": "public, max-age=31536000, immutable"
 		}
