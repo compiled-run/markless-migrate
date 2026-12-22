@@ -53,17 +53,19 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 				<XIcon cls="h-4 w-4" />
 			</button>
 		</div>
-		<div data-base-ui-portal="" hidden={!open}>
-			<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (open = false)}></div>
-			<div role="presentation" class="isolate z-50 outline-none" id={`${id}-pos`}>
-				<div role="listbox" tabindex="-1" data-slot="select-content" class="relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 p-1" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
-					@for (const o of options; key o.value) {
-						<div role="option" tabindex="-1" aria-selected={o.value === value ? 'true' : 'false'} data-slot="select-item" class={ITEM} onClick={() => choose(o.value)}>
-							<span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{o.label}</span>
-						</div>
-					}
+		@if (open) {
+			<div data-base-ui-portal="">
+				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (open = false)}></div>
+				<div role="presentation" class="isolate z-50 outline-none" id={`${id}-pos`}>
+					<div role="listbox" tabindex="-1" data-slot="select-content" class="relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 p-1" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
+						@for (const o of options; key o.value) {
+							<div role="option" tabindex="-1" aria-selected={o.value === value ? 'true' : 'false'} data-slot="select-item" class={ITEM} onClick={() => choose(o.value)}>
+								<span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{o.label}</span>
+							</div>
+						}
+					</div>
 				</div>
 			</div>
-		</div>
+		}
 	</div>
 }

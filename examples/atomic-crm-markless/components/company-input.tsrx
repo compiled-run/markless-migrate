@@ -67,23 +67,25 @@ export function CompanyInput({ id, name, text, initialId, initialName, required 
 			</button>
 			<input type="hidden" name={name} value={value === null ? '' : String(value)} />
 		</div>
-		<div data-base-ui-portal="" hidden={!open}>
-			<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (open = false)}></div>
-			<div role="presentation" class="isolate z-50 outline-none" id={`${id}-pos`}>
-				<div role="dialog" data-open="" data-side="bottom" data-slot="popover-content" class="z-50 flex w-(--anchor-width) origin-(--transform-origin) flex-col gap-4 rounded-md bg-popover p-0 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
-					<div data-slot="command" class={command.root}>
-						<div data-slot="command-input-wrapper" class="p-1 pb-0">
-							<div data-slot="input-group" role="group" class={command.field}>
-								<input id={`${id}-search`} data-slot="command-input" autocomplete="off" class={command.input} cmdk-input="" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" placeholder={open ? 'Search' : undefined} value={query} onInput={(event: InputEvent) => void search((event.target as HTMLInputElement).value)} />
-								<div role="group" data-slot="input-group-addon" data-align="inline-start" class={command.addon}>
-									<SearchIcon cls="size-4 shrink-0 opacity-50" />
+		@if (open) {
+			<div data-base-ui-portal="">
+				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (open = false)}></div>
+				<div role="presentation" class="isolate z-50 outline-none" id={`${id}-pos`}>
+					<div role="dialog" data-open="" data-side="bottom" data-slot="popover-content" class="z-50 flex w-(--anchor-width) origin-(--transform-origin) flex-col gap-4 rounded-md bg-popover p-0 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
+						<div data-slot="command" class={command.root}>
+							<div data-slot="command-input-wrapper" class="p-1 pb-0">
+								<div data-slot="input-group" role="group" class={command.field}>
+									<input id={`${id}-search`} data-slot="command-input" autocomplete="off" class={command.input} cmdk-input="" autocorrect="off" spellcheck="false" aria-autocomplete="list" role="combobox" aria-expanded="true" type="text" placeholder="Search" value={query} onInput={(event: InputEvent) => void search((event.target as HTMLInputElement).value)} />
+									<div role="group" data-slot="input-group-addon" data-align="inline-start" class={command.addon}>
+										<SearchIcon cls="size-4 shrink-0 opacity-50" />
+									</div>
 								</div>
 							</div>
+							<div data-slot="command-list" role="listbox" tabindex="-1" aria-label="Suggestions" cmdk-list="" class={command.list} attach={drawCompanies(options, createText)} onClick={pick}></div>
 						</div>
-						<div data-slot="command-list" role="listbox" tabindex="-1" aria-label="Suggestions" cmdk-list="" class={command.list} attach={drawCompanies(options, createText)} onClick={pick}></div>
 					</div>
 				</div>
 			</div>
-		</div>
+		}
 	</div>
 }
