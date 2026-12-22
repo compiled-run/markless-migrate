@@ -85,7 +85,7 @@ import { stateNoise, type StatesRequest, type StatesRow, type StatesViewportRow 
 import { explainDefaults, observeStates, observeStatesAgainst } from './states.ts';
 import { discoverStates, parseRules } from './stylesheet.ts';
 import { groupTemplates, TEMPLATE_THRESHOLD, type TemplateGroup } from './templates.ts';
-import { blocker, type BlockList } from './trackers.ts';
+import { blocker, picturesOf, type BlockList } from './trackers.ts';
 import { ANONYMOUS, VIEWPORTS, type Failure, type HttpCapture, type LoginResult, type PageCapture, type Report, type RouteCapture, type RouteCoverage, type RouteResult, type Viewport } from './types.ts';
 import { measureWaste, type WasteReport } from './waste.ts';
 import { observeBehaviours } from './inventory-page.ts';
@@ -369,7 +369,7 @@ export function originalConditions(options: Pick<CheckOptions, 'viewports' | 'fr
 	return {
 		viewports: options.viewports ?? VIEWPORTS,
 		freeze,
-		block: { add: options.block?.add ?? [], allow: options.block?.allow ?? [] },
+		block: { add: options.block?.add ?? [], allow: options.block?.allow ?? [], ...(options.block?.pictures ? { pictures: true as const } : {}) },
 		sendWrites: writesAllowed(options),
 		serverClock: Boolean(options.serverClock && freeze),
 		journeys: { ...(options.journeys?.budgetMs !== undefined ? { budgetMs: options.journeys.budgetMs } : {}), ...(options.journeys?.maxJourneys !== undefined ? { maxJourneys: options.journeys.maxJourneys } : {}), ...(options.journeys?.maxDepth !== undefined ? { maxDepth: options.journeys.maxDepth } : {}) },
@@ -1135,7 +1135,8 @@ export async function runCheck(options: CheckOptions): Promise<Report> {
 	stillClock(freeze ? freeze.time : undefined);
 	const bypass = { ...(options.headers ? { headers: options.headers } : {}), ...(options.cookies?.length ? { cookies: options.cookies } : {}), ...(options.userAgent ? { userAgent: options.userAgent } : {}) };
 	const dataHosts = clientHosts(options.source?.clients ?? []);
-	const shared = { freeze, block: blocker(options.block), sendWrites: writesAllowed(options), writeFacts: options.source?.writes ?? [], ...(options.data ? { renderFresh: true } : {}), ...(dataHosts.size ? { dataHosts } : {}), ...(options.serverClock && freeze ? { serverClock: true } : {}), ...bypass };
+	const pictures = picturesOf(options.block);
+	const shared = { freeze, block: blocker(options.block), ...(pictures ? { pictures } : {}), sendWrites: writesAllowed(options), writeFacts: options.source?.writes ?? [], ...(options.data ? { renderFresh: true } : {}), ...(dataHosts.size ? { dataHosts } : {}), ...(options.serverClock && freeze ? { serverClock: true } : {}), ...bypass };
 	const artifacts = options.artifactsDir ? new RouteArtifacts(options.artifactsDir, options.oldOrigin) : undefined;
 	const oldCache = options.cacheDir && !options.original && !options.slicing ? new OldCache(join(options.cacheDir, 'old'), { block: options.block ?? null }) : undefined;
 	// Another engine's original is not in the dataset: its journeys are kept in the old-side store whether or not Chromium's come from the dataset.

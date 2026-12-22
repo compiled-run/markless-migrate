@@ -19,12 +19,15 @@ import type { Scope } from './infrastructure.ts';
 import { FIREBASE_SOCKET, restAnswer, serveDatabases, type FakeDatabase, type LiveRecording, type SocketLog } from './live-data.ts';
 import { setRouting, shellRoute, type OldRouting } from './hash-routes.ts';
 import { trackFontFaces } from './fonts.ts';
+import { standInPicture } from './stand-in-picture.ts';
 
 /** How the checker treats one app: what it freezes and blocks, whether writes are sent, and which recorded data it serves. */
 export interface SideEnv {
 	readonly origin: string;
 	readonly freeze: FreezeOptions | false;
 	readonly block: (host: string) => boolean;
+	/** Blocked hosts whose pictures are answered with a drawn stand-in (`--stand-in-pictures`). */
+	readonly pictures?: (host: string) => boolean;
 	readonly sendWrites: boolean;
 	readonly writeFacts: readonly WriteFact[];
 	/** Recorded responses to serve instead of the network, and the id the app's server knows them by. */
@@ -502,6 +505,7 @@ export async function openPage(browser: Browser, env: SideEnv, viewport: Viewpor
 		if (!/^https?:$/.test(url.protocol)) return route.continue();
 		if (env.block(url.hostname)) {
 			log.blocked.set(url.hostname, (log.blocked.get(url.hostname) ?? 0) + 1);
+			if (request.resourceType() === 'image' && env.pictures?.(url.hostname)) return route.fulfill({ status: 200, contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': '*' }, body: standInPicture(url.href) });
 			return route.abort('blockedbyclient');
 		}
 		const home = door && sameApp(url, door.old) && !sameApp(url, env.origin) ? door.old : env.origin;

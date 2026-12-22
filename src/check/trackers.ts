@@ -85,14 +85,24 @@ export interface BlockList {
 	readonly add?: readonly string[];
 	/** Hosts taken out of the shipped list, so they load. */
 	readonly allow?: readonly string[];
+	/** Pictures on the added hosts are answered with a drawn one (stand-in-picture.ts) instead of being stopped. */
+	readonly pictures?: true;
 }
+
+const covers = (entry: string, host: string) => host === entry || host.endsWith(`.${entry}`);
 
 export function blocker(list: BlockList = {}): (host: string) => boolean {
 	const allow = (list.allow ?? []).map((h) => h.toLowerCase());
 	const hosts = [...TRACKER_HOSTS, ...(list.add ?? [])].map((h) => h.toLowerCase()).filter((h) => !allow.includes(h));
-	const covers = (entry: string, host: string) => host === entry || host.endsWith(`.${entry}`);
 	return (host) => {
 		const h = host.toLowerCase();
 		return hosts.some((entry) => covers(entry, h)) && !allow.some((entry) => covers(entry, h));
 	};
+}
+
+/** The hosts whose pictures get a stand-in: those `--block` names, never a shipped tracker's, whose picture is its beacon. */
+export function picturesOf(list: BlockList = {}): ((host: string) => boolean) | undefined {
+	if (!list.pictures) return undefined;
+	const hosts = (list.add ?? []).map((h) => h.toLowerCase());
+	return (host) => hosts.some((entry) => covers(entry, host.toLowerCase()));
 }

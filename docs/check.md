@@ -26,7 +26,10 @@ carousel) are held at their start for screenshots and styles on both sides, with
 changed undone and infinite animations paused at time 0, and requests to known ad, analytics,
 tag-manager, session-replay and client-side experiment hosts are blocked (`src/check/trackers.ts`;
 `--block` adds a host, `--allow` lets one load). A blocked host gets no socket either: a WebSocket to it is closed before it
-connects, as a request route never sees one. `--no-freeze` turns freezing off. With `--server-clock`, a
+connects, as a request route never sees one. A picture on a blocked host is missing on both sides, so they agree on what
+stands in its place and a logo the port crops passes; `--stand-in-pictures` answers each picture on a host `--block` names
+(not a tracker's) with a drawn one, wide, tall or square by its address, the same on both sides (Lighthouse's page loads still
+go without). `--no-freeze` turns freezing off. With `--server-clock`, a
 server started with the request recorder (below) renders each page load check makes at that same instant
 (`Date` and `Date.now` read the frozen time while it handles that load; its other requests, and every write
 the load sends such as a POST, keep the real clock, so a session or cache entry a write stores does not expire at once), so a server-rendered "posted 3 hours ago" reads the clock the page reads. It is off by default:

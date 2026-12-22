@@ -170,7 +170,7 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           not checked for an infrastructure failure, or a probe that stopped, is taken once more and is a FAIL if it
           still is: there is no third outcome. With --watch it answers again on every save.
   check   --old <origin> --new <origin> [--route <path>]... [--json] [--open]
-          [--source <path>] [--old-hash-routes] [--data record|replay] [--live-window <seconds>] [--staging] [--hold-writes] [--block <host>]... [--allow <host>]...
+          [--source <path>] [--old-hash-routes] [--data record|replay] [--live-window <seconds>] [--staging] [--hold-writes] [--block <host>]... [--allow <host>]... [--stand-in-pictures]
           [--no-freeze] [--time <iso>] [--server-clock] [--seed <n>] [--timezone <tz>] [--locale <tag>]
           [--auth <file>] [--header <name:value>]... [--cookie <name=value>]... [--user-agent <ua>]
           [--all] [--allow-unchecked] [--new-source <path>] [--concurrency <n>] [--changed] [--reuse <dir> [--closures <file>]]
@@ -206,6 +206,8 @@ ${CACHE_USAGE}  dev     (--route <path>... | --routes <glob> | --part <module>) 
           shows it and has room. --write-layout-survey <file> surveys every page of --targets for those controls
           and checks nothing; --layout-survey <file> makes a shard of a site's run read that survey, so owners are
           the site's whichever shard a route lands in, and leaves the owners' verdicts to check-shards.ts merge.
+          --stand-in-pictures answers a picture on a host --block names with a drawn one, the same on both sides, so how
+          pictures are drawn is compared too; without it both sides lack them and only what stands in their place is.
           A route too long for one job is checked in parts that share --slice-dir <dir>: --slices explore
           explores it, --slices replay --slice <i>/<n> replays every n-th of its journeys, and --slices finish
           joins the replays by journey index and checks the rest, the report and observations an unsliced check makes.
@@ -1083,6 +1085,7 @@ async function originalCommand(args: readonly string[], cwd: string): Promise<nu
 			shard: { type: 'string' },
 			block: { type: 'string', multiple: true },
 			allow: { type: 'string', multiple: true },
+			'stand-in-pictures': { type: 'boolean' },
 			'journey-budget': { type: 'string' },
 			'max-journeys': { type: 'string' },
 			'journey-depth': { type: 'string' },
@@ -1102,7 +1105,7 @@ async function originalCommand(args: readonly string[], cwd: string): Promise<nu
 	const from = values.from && existsSync(join(resolve(values.from), 'manifest.json')) ? await openOriginal(resolve(values.from)).catch((error: Error) => fail(`--from: ${error.message}`)) : undefined;
 	if (from && from.manifest.originalId !== id) fail(`--from is a recording of the original ${from.manifest.originalId.slice(0, 12)}, not ${id.slice(0, 12)}`);
 	// The routes the port serves change where exploring follows a stored mode: read from .migrate/switched.json, as check does.
-	const options = { oldOrigin: values.old, newOrigin: values.old, switched: (await readSwitched(cwd)).routes.map((r) => r.route), block: { add: values.block ?? [], allow: values.allow ?? [] }, journeys: journeyOptions(values['journey-budget'], values['max-journeys'], values['journey-depth']), ...(values['server-clock'] ? { serverClock: true } : {}) };
+	const options = { oldOrigin: values.old, newOrigin: values.old, switched: (await readSwitched(cwd)).routes.map((r) => r.route), block: { add: values.block ?? [], allow: values.allow ?? [], ...(values['stand-in-pictures'] ? { pictures: true as const } : {}) }, journeys: journeyOptions(values['journey-budget'], values['max-journeys'], values['journey-depth']), ...(values['server-clock'] ? { serverClock: true } : {}) };
 	const part = await produceOriginal({
 		oldOrigin: values.old,
 		site: values.site,
@@ -1316,7 +1319,7 @@ async function main(argv: string[]): Promise<number> {
 				locales: inventory?.locales,
 				freeze,
 				...(values['server-clock'] ? { serverClock: true } : {}),
-				block: { add: values.block ?? [], allow: values.allow ?? [] },
+				block: { add: values.block ?? [], allow: values.allow ?? [], ...(values['stand-in-pictures'] ? { pictures: true as const } : {}) },
 				...(values.staging ? { staging: { old: true, new: true } } : {}),
 				...(values['hold-writes'] ? { holdWrites: true } : {}),
 				...(source ? { source } : {}),

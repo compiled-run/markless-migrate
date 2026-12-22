@@ -70,6 +70,7 @@ export const CHECK_OPTIONS = {
 	'hold-writes': { type: 'boolean' },
 	block: { type: 'string', multiple: true },
 	allow: { type: 'string', multiple: true },
+	'stand-in-pictures': { type: 'boolean' },
 	'no-freeze': { type: 'boolean' },
 	'server-clock': { type: 'boolean' },
 	time: { type: 'string' },
