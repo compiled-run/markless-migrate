@@ -184,13 +184,27 @@ const slowed = (v: Visit, latency: number) => ((v.latency = latency), v.cdp.send
 const find = (page: Page, target: Target, inLayer?: boolean): Locator => (inLayer ? page.locator(LAYERS).filter({ visible: true }).last().getByRole(target.role as 'button', { name: target.name, exact: true }).nth(target.nth) : locate(page, target));
 
 async function middle(page: Page, control: Locator, touch: boolean): Promise<{ x: number; y: number }> {
-	await (touch ? control.tap({ trial: true, timeout: ACT_MS }) : control.click({ trial: true, timeout: ACT_MS }));
-	const box = await control.boundingBox({ timeout: ACT_MS });
-	if (!box) throw new Error('it is not shown');
-	const x = box.x + box.width / 2;
-	const y = box.y + box.height / 2;
-	if (!touch) await page.mouse.move(x, y);
-	return { x, y };
+	// Not Playwright's trial click: a page that listens on the window from its first script hears it, and Atomic CRM's port
+	// opened its dialog by it before the press that is timed.
+	await control.scrollIntoViewIfNeeded({ timeout: ACT_MS });
+	const by = Date.now() + ACT_MS;
+	for (let was = ''; ; await sleep(30)) {
+		const box = await control.boundingBox({ timeout: ACT_MS });
+		const at = box && box.width > 0 && box.height > 0 ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : undefined;
+		const now = JSON.stringify(box);
+		// At rest, not disabled, and nothing else on top of it there.
+		const free = at && now === was && (await control.evaluate((e, p) => {
+			const top = document.elementFromPoint(p.x, p.y);
+			const label = top?.closest('label') as HTMLLabelElement | null | undefined;
+			return !e.matches(':disabled') && !!top && (e.contains(top) || top.contains(e) && top.localName !== 'body' && top.localName !== 'html' && getComputedStyle(e).pointerEvents !== 'none' && top.closest('a,button,label') === top || label?.control === e);
+		}, at, { timeout: ACT_MS }));
+		if (at && free) {
+			if (!touch) await page.mouse.move(at.x, at.y);
+			return at;
+		}
+		if (Date.now() > by) throw new Error(at ? 'locator.click: something else lies over it' : 'locator.click: it is not shown');
+		was = now;
+	}
 }
 
 /** Does one act and reads what the page showed from the press until it was still. */

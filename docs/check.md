@@ -409,6 +409,8 @@ A port can pass every picture and still feel slower: a dialog that closes late o
 
 At most 12 controls a page and width are used (`--feel-controls`), one of each group of alike ones; a control of the header or sidebar once a run. Controls that delete or sign out are left out. Save is pressed only where writes are sent (an app on this machine); elsewhere they are held. `report.json` lists under `feel` what was left out and why.
 
+A control the original has and the port cannot press (none there, another role or name, or something over it) is red. When that is at least half of a page's controls, the page is told once.
+
 **The delay.** Every step runs with 0, 100 and 300 ms added to each request, from the press on; the page itself loads without it. The browser's cache stays on, as a person's is.
 
 **What is red.**

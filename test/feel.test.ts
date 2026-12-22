@@ -28,6 +28,7 @@ interface Faults {
 	readonly dropsMessage?: boolean;
 	readonly ticksOnce?: boolean;
 	readonly deafClosing?: boolean;
+	readonly hearsFirst?: boolean;
 }
 
 const page = (f: Faults, only?: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Desk</title><style>
@@ -40,7 +41,7 @@ ${[['New deal', 'deal'], ['Show more', 'more'], ['Refresh', 'fresh'], ['Next vie
 <script>
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const on = (id, f) => $(id)?.addEventListener('click', f);
+const on = (id, f) => ${f.hearsFirst ? `addEventListener('click', (e) => e.target.id === id && f(e), true)` : `$(id)?.addEventListener('click', f)`};
 let layers = [], opening = 0;
 const shut = async () => {
 	if (!layers.length || layers[0].closing) return;
@@ -218,6 +219,13 @@ test('a range of boxes ticked with Shift on the original alone is red', async ()
 	assert.match(told, /tick the first box, then the fourth with Shift held -> 1 more box is ticked by it; the original ticks 3/);
 });
 
+test('the check presses nothing before the press it times, also on a page that hears clicks before any other listener', async () => {
+	const { told, feel } = await felt({ hearsFirst: true }, 'New deal');
+	assert.equal(told, '');
+	assert.deepEqual(feel.notCompared, []);
+	assert.ok(feel.presses > 2);
+});
+
 test('a second quick tick that the port ignores is red', async () => {
 	const { told } = await felt({ ticksOnce: true }, 'Rows', false);
 	assert.match(told, /twice in a row -> .*1 more box is ticked by it; the original ticks 0/);
@@ -301,6 +309,19 @@ test('after Back the port may be nearer the place the person left than the origi
 	// Ticked before the press on one side alone, or another list by now: not the press's doing.
 	assert.equal(range([19, 1, 19, 1], [18, 0, 18, 0]), undefined);
 	assert.equal(range([19, 1, 25, 0], [18, 0, 25, 3]), undefined);
+});
+
+test('a control only the original can use is red, once; a page of them is told once', () => {
+	const no = run(NaN, NaN, { failed: 'locator.click: Timeout 2500ms exceeded.' });
+	const one = (name: string, next: FeelRun, old = run(20), fast = false): FeelScenario => ({ control: name, steps: [{ label: `press ${name}`, fast }], runs: [0, 100, 300].map((delay) => ({ delay, old: [old], new: [next] })) });
+	const judged = (scenarios: FeelScenario[]) => judgeFeel('/', [{ viewport: 'desktop', leftOut: [], scenarios }]);
+	const some = judged([one('A', no), one('A', no, run(20), true), one('B', run(20)), one('C', run(20)), one('D', run(20), run(20)), one('D', no, run(20), true)]);
+	assert.deepEqual(some.feel.findings.map((f) => f.repeat), ['press A']);
+	assert.equal(some.failures.length, 1);
+	assert.equal(some.feel.notCompared.length, 1);
+	// Not usable on the original either: nothing to compare with.
+	assert.equal(judged([one('A', no, no)]).failures.length, 0);
+	assert.deepEqual(judged(['A', 'B', 'C'].map((n) => one(n, no)).concat(one('D', run(20)))).failures.map((f) => f.actual), ["new: 3 of the page's 4 controls cannot be used; the original's can"]);
 });
 
 test('steps of one control that show nothing new are told under the first', () => {

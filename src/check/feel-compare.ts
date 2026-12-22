@@ -346,15 +346,38 @@ export function judgeStep(scenario: FeelScenario, k: number, strict = true): Fee
 export const PATIENCE = 1_500;
 
 // Here and not in hints.ts, which other stages' keys hold.
+const UNUSABLE = 'The original has this control and a person can press it. On the new page it is missing, has another role or name, or something lies over it. Look at both pages, and add the control or give it the same role and name.';
 const HINT = 'Used beside the original, this press feels worse on the new page. Late: answer the press before asking the server (close, mark or go first, then save or read), and have the next page fetched before it is pressed. No fade: keep the element in the page until its closing animation has ended. Flashing or built again: keep the element, or its key, across the change instead of drawing it anew, and give a picture the source it already had. The frames in report.html show both sides at the same moments.';
+
+/** Used on the original in every run, and in none on the port: no such control there, or something lies over it. */
+const unusable = (s: FeelScenario): boolean => s.runs.length > 0 && s.runs.every((r) => !r.old[0]?.failed && /^locator\./.test(r.new[0]?.failed ?? ''));
+
+/** The controls of a page that only the original can use, one finding each; one for the page when they are at least half of it. */
+function shutOut(row: FeelRow): { readonly names: ReadonlySet<string>; readonly findings: readonly FeelFinding[] } {
+	// Read from the plain press: a press with another right after it also fails when only the second is missing.
+	const plain = row.scenarios.filter((s) => !s.steps[0]?.fast);
+	const shut = plain.filter(unusable);
+	const names = new Set(shut.map((s) => s.control));
+	const all = new Set(plain.map((s) => s.control)).size;
+	const made = (s: FeelScenario, what: string, weight: number): FeelFinding => ({ control: s.control, step: 0, repeat: s.steps[0]!.label, sees: [what], kinds: ['unusable'], delay: s.runs[0]!.delay, weight });
+	if (names.size > 2 && names.size * 2 >= all) return { names, findings: [{ ...made(shut[0]!, `${names.size} of the page's ${all} controls cannot be used; the original's can`, 5_000), control: 'the page', repeat: 'open the page' }] };
+	const once = shut.filter((s, i) => shut.findIndex((o) => o.control === s.control) === i);
+	return { names, findings: once.map((s) => made(s, 'cannot be used: no such control answers in 2.5 seconds; the original\'s does', 3_000)) };
+}
 
 export function judgeFeel(route: string, rows: readonly FeelRow[]): { failures: Failure[]; feel: FeelSummary } {
 	const failures: { failure: Failure; weight: number }[] = [];
 	const findings: FeelFinding[] = [];
 	const notCompared: string[] = [];
 	let presses = 0;
-	for (const row of rows)
+	for (const row of rows) {
+		const shut = shutOut(row);
+		for (const got of shut.findings) {
+			findings.push(got);
+			failures.push({ weight: got.weight, failure: { route, dimension: 'feel', viewport: row.viewport, check: got.repeat, expected: 'old: it can be used', actual: `new: ${got.sees.join('; ')}`, hint: UNUSABLE } });
+		}
 		for (const s of row.scenarios) {
+			if (shut.names.has(s.control) && unusable(s)) continue;
 			const mine: FeelFinding[] = [];
 			for (const k of s.steps.keys()) {
 				const got = judgeStep(s, k);
@@ -380,6 +403,7 @@ export function judgeFeel(route: string, rows: readonly FeelRow[]): { failures: 
 				});
 			}
 		}
+	}
 	return {
 		failures: failures.sort((a, b) => b.weight - a.weight).map((f) => f.failure),
 		feel: { controls: rows.reduce((n, r) => n + r.scenarios.length, 0), presses, runs: rows.reduce((n, r) => n + r.scenarios.reduce((m, s) => m + s.runs.length, 0), 0), findings: findings.sort((a, b) => b.weight - a.weight), notCompared, leftOut: [...new Set(rows.flatMap((r) => r.leftOut))] },
