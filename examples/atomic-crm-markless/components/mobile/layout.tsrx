@@ -11,6 +11,7 @@ import { TaskSheet } from './task-sheet.tsrx';
 import { layoutRoot } from '../../lib/layout-root.ts';
 import { placePopup } from '../../lib/behaviors.ts';
 import { button, menu } from '../../lib/ui.ts';
+import { pullToRefresh } from '../../lib/pull-to-refresh.ts';
 
 const GUARD = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
 const NAV_STYLE = 'height: calc(var(--spacing)) * 6;';
@@ -34,7 +35,7 @@ export function MobileLayout({ path, meId, sales, contactId, contactName, childr
 
 	<div id="root" attach={layoutRoot}>
 		{children}
-		<nav aria-label="CRM navigation" class="fixed bottom-0 left-0 right-0 z-50 bg-secondary h-14" style={NAV_STYLE}>
+		<nav aria-label="CRM navigation" attach={pullToRefresh} class="fixed bottom-0 left-0 right-0 z-50 bg-secondary h-14" style={NAV_STYLE}>
 			<div class="flex justify-center">
 				<a class={link(current === '/')} href="/">
 					<HouseIcon cls="size-6" />

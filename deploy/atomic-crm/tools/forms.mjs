@@ -375,6 +375,26 @@ await check('a select lays its choice over its button; near the edge it stays in
 	await page.waitForTimeout(400);
 	return `over ${Math.abs(off)}px, inside ${await page.locator('[data-slot="select-content"]').evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })}`;
 });
+await check('phone: pulling the page down reads it again; a short pull does not', /^short 0, mark 1, then 1, mark 0$/, async () => {
+	await go(phone, '/contacts');
+	const id = Number((await phone.locator('main a[href$="/show"]').first().getAttribute('href')).split('/')[2]);
+	await phone.evaluate((n) => fetch(`/api/rest/contacts?id=eq.${n}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"first_name":"Pulled"}' }), id);
+	const cdp = await phone.context().newCDPSession(phone);
+	const pull = async (far, before) => {
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 120 }] });
+		for (let y = 0; y <= far; y += 20) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y: 120 + y }] });
+		const got = await before?.();
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		await settle(phone);
+		return got;
+	};
+	const shown = () => phone.getByText('Pulled').count();
+	const mark = () => phone.locator('.-mt-12.size-10').count();
+	await pull(60);
+	const short = await shown();
+	const during = await pull(200, mark);
+	return `short ${short}, mark ${during}, then ${await shown()}, mark ${await mark()}`;
+});
 const row = (label) => phone.locator('[data-edit-row]').filter({ hasText: label }).first();
 const retype = async (label, text, key = 'Enter') => {
 	await row(label).click();
