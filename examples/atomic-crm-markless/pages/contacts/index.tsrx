@@ -20,11 +20,11 @@ import { MobileContactFilterSheet, MobileContactsList } from '../../components/m
 import { MobileLayout } from '../../components/mobile/layout.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { contactsPage, CONTACT_DEFAULTS } from '../../lib/contacts.ts';
-import { identity, isMobile, removeMany } from '../../lib/data.ts';
+import { getList, identity, isMobile } from '../../lib/data.ts';
+import { deleted } from '../../lib/deleted.ts';
 import { exportList, exportTicked } from '../../lib/export.ts';
 import { activeSales } from '../../lib/sales.ts';
 import { goTo, paramsSearch, readParams, toggled } from '../../lib/list-params.ts';
-import { notify } from '../../lib/notify.ts';
 import { badge, button, card, cn, input, menu } from '../../lib/ui.ts';
 import { refresh } from '../../lib/refresh.ts';
 import { applyTag, createTag, TAG_COLORS } from '../../lib/tags.ts';
@@ -56,6 +56,7 @@ export default function Contacts({ url }: PageProps) @{
 		return { me: me!, mobile, sales, list };
 	});
 	let selected = state<number[]>([]);
+	let allSelected = state(false);
 	let sortOpen = state(false);
 	let tagOpen = state(false);
 	let tagMode = state<'select' | 'create'>('select');
@@ -112,6 +113,7 @@ export default function Contacts({ url }: PageProps) @{
 		void goTo('/contacts', { ...p, sort: field, order: p.sort === field ? (p.order === 'ASC' ? 'DESC' : 'ASC') : 'ASC', page: 1 });
 	};
 	const select = (ids: number[]) => {
+		if (!ids.length) allSelected = false;
 		selected = ids;
 		keepSelected(ids);
 	};
@@ -122,14 +124,19 @@ export default function Contacts({ url }: PageProps) @{
 	const setAll = (on: boolean) => {
 		for (const el of document.querySelectorAll('[data-row-checkbox]')) el.dispatchEvent(new CustomEvent('rowset', { detail: on }));
 	};
+	/** All that match, on every page of the list; the button then goes. */
+	const selectAll = async () => {
+		const p = current();
+		const all = await getList('contacts', { filter: p.filter, sort: { field: p.sort, order: p.order }, pagination: { page: 1, perPage: page.list.total } });
+		select(all.data.map((c) => c.id as number));
+		setAll(true);
+		allSelected = true;
+	};
 	const deleteSelected = () => {
-		const ids = selected;
+		deleted('contacts', selected);
 		select([]);
 		setAll(false);
-		notify('ra.notification.deleted', { messageArgs: { smart_count: ids.length }, undoable: true, commit: async () => {
-			await removeMany('contacts', ids);
-			await refresh();
-		} });
+		void refresh();
 	};
 
 	@try {
@@ -232,10 +239,7 @@ export default function Contacts({ url }: PageProps) @{
 							</button>
 							<span class="text-sm text-muted-foreground">{selected.length === 1 ? '1 item selected' : `${selected.length} items selected`}</span>
 						</div>
-						<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', 'h-9')} onClick={() => {
-							select([...new Set([...selected, ...page.list.rows.map((r) => r.id)])]);
-							setAll(true);
-						}}>Select all</button>
+						<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', 'h-9')} hidden={allSelected} onClick={selectAll}>Select all</button>
 						<button type="button" tabindex="0" data-slot="button" class={button('outline', 'sm', 'h-9')} onClick={() => (tagOpen = true)}>
 							<TagIcon />
 							Tag
@@ -296,7 +300,10 @@ export default function Contacts({ url }: PageProps) @{
 										</div>
 									</div>
 									<div class="flex justify-end gap-2 pt-4">
-										<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'default', 'cursor-pointer')} onClick={() => (tagMode = 'select')}>Back to tags</button>
+										<button type="button" tabindex="0" data-slot="button" class={button('ghost', 'default', 'cursor-pointer')} onClick={() => {
+											tagMode = 'select';
+											document.querySelector<HTMLElement>('[role="dialog"][data-slot="dialog-content"]')?.focus();
+										}}>Back to tags</button>
 										<button type="submit" tabindex="0" disabled={!tagName.trim() || tagBusy} data-slot="button" class={button('outline', 'default', 'text-primary cursor-pointer')}>
 											<SaveIcon />
 											Save

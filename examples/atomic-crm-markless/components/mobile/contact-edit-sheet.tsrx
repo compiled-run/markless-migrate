@@ -10,7 +10,8 @@ import { Trash2Icon } from '../icons/trash-2.tsrx';
 import { XIcon } from '../icons/x.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { checkContact } from '../../lib/contact-form.ts';
-import { getOne, remove, update, type Row } from '../../lib/data.ts';
+import { getOne, update, type Row } from '../../lib/data.ts';
+import { deleted } from '../../lib/deleted.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
 import { listAddress } from '../../lib/list-memory.ts';
 import { notify, notifyInvalid } from '../../lib/notify.ts';
@@ -52,7 +53,7 @@ function ContactEditDrawer({ sales, meId, contact, companyName, title }: { sales
 		const gone = id;
 		menuOpen = false;
 		close();
-		notify('ra.notification.deleted', { messageArgs: { smart_count: 1 }, undoable: true, commit: () => remove('contacts', gone) });
+		deleted('contacts', [gone], { list: '/contacts' });
 		void navigate(listAddress('/contacts'));
 	};
 

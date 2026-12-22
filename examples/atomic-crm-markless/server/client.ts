@@ -4,6 +4,7 @@ import { useRequest } from 'nitro/context';
 import { currentSale } from './auth.ts';
 import { db } from './db.ts';
 import { activityLog } from './functions.ts';
+import { withoutGone } from './gone.ts';
 import { list as listRows } from './rest.ts';
 
 async function sale() {
@@ -14,7 +15,7 @@ async function sale() {
 
 export async function list(resource: string, query: string) {
 	await sale();
-	const page = resource === 'activity_log' ? await activityLog(db(), query, true) : await listRows(db(), resource, query, { count: true });
+	const page = resource === 'activity_log' ? await activityLog(db(), query, true) : await listRows(db(), resource, withoutGone(resource, query, cookies()), { count: true });
 	return { data: page.rows, total: page.total };
 }
 

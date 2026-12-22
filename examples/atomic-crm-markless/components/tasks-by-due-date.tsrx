@@ -6,10 +6,10 @@ import { EllipsisVerticalIcon } from './icons/ellipsis-vertical.tsrx';
 import { CheckIcon } from './icons/check.tsrx';
 import { TaskEditor } from './task-editor.tsrx';
 import { placePopup } from '../lib/behaviors.ts';
-import { getList, getMany, remove, update, type Row, isMobile } from '../lib/data.ts';
+import { getList, getMany, update, type Row, isMobile } from '../lib/data.ts';
+import { deleted } from '../lib/deleted.ts';
 import { dateTime } from '../lib/dates.ts';
 import { refresh } from '../lib/refresh.ts';
-import { notify } from '../lib/notify.ts';
 import { groupTasks, postponed } from '../lib/tasks.ts';
 import { configuration } from '../lib/configuration.ts';
 import { button, checkbox, checkboxIndicator, cn, menu } from '../lib/ui.ts';
@@ -57,7 +57,7 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty, grouped }: {
 	};
 	const drop = (id: number) => {
 		gone = [...gone, id];
-		notify('resources.tasks.deleted', { undoable: true, commit: () => remove('tasks', id), undo: () => (gone = gone.filter((g) => g !== id)) });
+		deleted('tasks', [id], { message: 'resources.tasks.deleted', undo: () => (gone = gone.filter((g) => g !== id)) });
 	};
 	const destroy = () => {
 		const id = menuFor;

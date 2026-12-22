@@ -8,7 +8,8 @@ import { SaveIcon } from '../icons/save.tsrx';
 import { TrashIcon } from '../icons/trash.tsrx';
 import { XIcon } from '../icons/x.tsrx';
 import { DealInputs } from './deal-inputs.tsrx';
-import { remove, update } from '../../lib/data.ts';
+import { update } from '../../lib/data.ts';
+import { deleted } from '../../lib/deleted.ts';
 import { dealFromForm, dealMissing } from '../../lib/deal-form.ts';
 import { dealEditView } from '../../lib/deals.ts';
 import { notify, notifyInvalid } from '../../lib/notify.ts';
@@ -42,7 +43,7 @@ export function DealEdit({ dealId }: { dealId: string }) @{
 		}
 	};
 	const deleteDeal = () => {
-		notify('ra.notification.deleted', { messageArgs: { smart_count: 1 }, undoable: true, commit: () => remove('deals', page.view.id) });
+		deleted('deals', [page.view.id]);
 		void navigate(listAddress('/deals'), { scroll: false });
 	};
 

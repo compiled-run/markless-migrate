@@ -2,11 +2,14 @@
 // puts into the page while they are open, or, where they cannot be one, that stay and are shown by `hidden`.
 //  - opening: the popup is placed against its trigger before the first paint, so its opening animation starts there;
 //  - closing: the popup stays on screen as `data-closed` until the closing animation of the kit's classes is over (one
-//    already out of the page, as a copy at the end of the body), and
+//    already out of the page, at the end of the body), and
 //    the focus goes back to what had it before;
 //  - open: the trigger says so (`aria-expanded`, `data-popup-open`, `data-pressed`), the page does not scroll under a
 //    menu, a select or a dialog, and what is behind a dialog is hidden from assistive technology.
 const PORTAL = '[data-base-ui-portal]';
+
+/** Where each placed popup's positioner is, from the page's corner (`fixed`: the window's). */
+const spots = new WeakMap<Element, { x: number; y: number; fixed: boolean }>();
 
 /** How long a popup may take to come (its code is fetched the first time), in ms. */
 const PATIENCE = 10_000;
@@ -50,6 +53,7 @@ function alignOver(target: HTMLElement, el: HTMLElement, popup: HTMLElement): bo
 	const above = t.top - 9;
 	const cap = `--anchor-width: ${Math.round(t.width)}px; --available-height: ${Math.round(p.height > below && above > below ? above : below)}px;`;
 	el.setAttribute('style', `position: fixed; top: ${top - p.top}px; left: ${Math.max(5, Math.min(left, vw - 5 - p.width)) - p.left}px; height: ${height}px; ${cap}`);
+	spots.set(el, { x: Math.max(5, Math.min(left, vw - 5 - p.width)), y: top, fixed: true });
 	popup.style.height = '100%';
 	popup.setAttribute('data-side', 'none');
 	popup.scrollTop = whole ? popup.scrollHeight : scroll;
@@ -89,6 +93,7 @@ function beside(target: HTMLElement, el: HTMLElement, popup: HTMLElement, wanted
 	const parent = el.offsetParent;
 	const from = parent && parent !== document.body ? parent.getBoundingClientRect() : { left: -scrollX, top: -scrollY };
 	el.setAttribute('style', `position: absolute; top: 0px; left: 0px; --available-width: ${vw - 10}px; --available-height: ${Math.round(availableHeight)}px; --anchor-width: ${Math.round(a.width)}px; --anchor-height: ${Math.round(a.height)}px; --transform-origin: ${originX} ${originY}; transform: translate(${Math.round(x) - from.left}px, ${Math.round(y) - from.top}px);`);
+	spots.set(el, { x: Math.round(x) + scrollX, y: Math.round(y) + scrollY, fixed: false });
 	void popup.offsetWidth;
 	popup.style.removeProperty('transition');
 }
@@ -160,6 +165,8 @@ const MODAL = '[data-slot="dialog-content"], [data-slot="drawer-popup"], [data-s
 /** Popups that come and go by a transition from and to the edge (ui/drawer.tsx, ui/sheet.tsx). */
 const SLIDES = '[data-slot="drawer-popup"], [data-slot="sheet-content"]';
 const LOCKS = `${MODAL}, [data-slot="dropdown-menu-content"], [data-slot="select-content"]`;
+/** What closes before the dialog it was opened from. */
+const LIGHT = '[data-slot="dropdown-menu-content"], [data-slot="select-content"], [data-slot="popover-content"]';
 const isOpen = (el: Element) => el.getClientRects().length > 0 && !el.closest('[data-closed]');
 let hidden: Element[] = [];
 
@@ -225,20 +232,20 @@ export const popups = (_el: HTMLElement) => {
 		const focused = document.activeElement;
 		if (opener instanceof HTMLElement && opener.isConnected && (!focused || focused === document.body || portal.contains(focused))) opener.focus({ preventScroll: true });
 	};
-	/** A popup an `@if` took out of the page leaves as a copy at the end of the body, where the original has its popups. */
+	/** A popup an `@if` took out of the page is put at the end of the body, where the original has its popups, until its animation is over. */
 	const leavers = new Set<HTMLElement>();
 	const playExit = (portal: HTMLElement) => {
-		const copy = portal.cloneNode(true) as HTMLElement;
-		const parts = [...copy.querySelectorAll<HTMLElement>('[data-open]')];
+		const parts = [...portal.querySelectorAll<HTMLElement>('[data-open]')];
 		if (!parts.length) return;
-		const typed = portal.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
-		copy.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea').forEach((field, i) => {
-			if (field.type !== 'file') field.value = typed[i]!.value;
-			field.removeAttribute('name');
-		});
-		copy.style.setProperty('pointer-events', 'none');
+		portal.style.setProperty('pointer-events', 'none');
+		// It was placed from the element that held it; now it is from the body.
+		for (const el of portal.querySelectorAll<HTMLElement>('[role="presentation"]')) {
+			const spot = spots.get(el);
+			if (spot?.fixed) Object.assign(el.style, { left: `${spot.x}px`, top: `${spot.y}px` });
+			else if (spot) el.style.transform = `translate(${spot.x}px, ${spot.y}px)`;
+		}
 		// A drawer leaves by a transition, which needs a place to start from; the others by an animation of their own.
-		const slides = copy.querySelector(SLIDES) !== null;
+		const slides = portal.querySelector(SLIDES) !== null;
 		const ending = () => {
 			for (const part of parts) {
 				part.removeAttribute('data-open');
@@ -247,16 +254,16 @@ export const popups = (_el: HTMLElement) => {
 			}
 		};
 		if (!slides) ending();
-		leavers.add(copy);
-		document.body.append(copy);
+		leavers.add(portal);
+		document.body.append(portal);
 		if (slides) {
-			void copy.offsetWidth;
+			void portal.offsetWidth;
 			ending();
 		}
 		const running = parts.flatMap((part) => part.getAnimations());
 		void Promise.allSettled(running.map((a) => a.finished)).then(() => {
-			copy.remove();
-			leavers.delete(copy);
+			portal.remove();
+			leavers.delete(portal);
 		});
 	};
 	/** A popup an `@if` put into the page. */
@@ -323,10 +330,10 @@ export const popups = (_el: HTMLElement) => {
 		if (waiting.size) placeWaiting();
 		if (popupsChanged) settlePage();
 	});
-	// Escape closes the last open dialog before the focus has reached it, too.
+	// Escape closes what is open with the focus elsewhere, too: back on its trigger, or not yet in it.
 	const escape = (event: KeyboardEvent) => {
 		if (event.key !== 'Escape' || event.defaultPrevented) return;
-		const dialog = [...document.querySelectorAll<HTMLElement>(MODAL)].filter(isOpen).at(-1);
+		const dialog = [LIGHT, MODAL].flatMap((kind) => [...document.querySelectorAll<HTMLElement>(kind)].filter(isOpen).slice(-1))[0];
 		if (dialog && !dialog.contains(event.target as Node) && !(event.target as Element).closest?.(PORTAL)) dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
 	};
 	document.addEventListener('keydown', escape);
@@ -345,6 +352,6 @@ export const popups = (_el: HTMLElement) => {
 		for (const el of hidden) el.removeAttribute('aria-hidden');
 		hidden = [];
 		for (const done of [...closing.values()]) done();
-		for (const copy of leavers) copy.remove();
+		for (const portal of leavers) portal.remove();
 	};
 };

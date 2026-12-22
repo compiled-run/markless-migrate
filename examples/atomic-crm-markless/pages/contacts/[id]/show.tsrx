@@ -16,7 +16,8 @@ import { NoteItem } from '../../../components/note-item.tsrx';
 import { SelectField } from '../../../components/select-field.tsrx';
 import { TasksByDueDate } from '../../../components/tasks-by-due-date.tsrx';
 import { contactPage } from '../../../lib/contact-show.ts';
-import { create, identity, isMobile, remove, update } from '../../../lib/data.ts';
+import { create, identity, isMobile, update } from '../../../lib/data.ts';
+import { deleted } from '../../../lib/deleted.ts';
 import { activeSales } from '../../../lib/sales.ts';
 import { field, fromLocalInput, toLocalInput } from '../../../lib/forms.ts';
 import { notify } from '../../../lib/notify.ts';
@@ -59,10 +60,8 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 		}
 	};
 	const deleteNote = (id: number) => {
-		notify('resources.notes.deleted', { undoable: true, commit: async () => {
-			await remove('contact_notes', id);
-			await refresh();
-		} });
+		deleted('contact_notes', [id], { message: 'resources.notes.deleted' });
+		void refresh();
 	};
 	const setStatus = async (event: Event) => {
 		const value = String((event as CustomEvent<string>).detail ?? '');
@@ -78,7 +77,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 		await refresh();
 	};
 	const deleteContact = () => {
-		notify('ra.notification.deleted', { messageArgs: { smart_count: 1 }, undoable: true, commit: () => remove('contacts', contactId) });
+		deleted('contacts', [contactId], { list: '/contacts' });
 		void navigate(listAddress('/contacts'));
 	};
 

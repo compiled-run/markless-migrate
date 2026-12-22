@@ -10,10 +10,11 @@ import { Trash2Icon } from '../icons/trash-2.tsrx';
 import { XIcon } from '../icons/x.tsrx';
 import { SelectField } from '../select-field.tsrx';
 import type { Labeled } from '../../lib/config.ts';
-import { remove, update, type Row } from '../../lib/data.ts';
+import { update, type Row } from '../../lib/data.ts';
+import { deleted } from '../../lib/deleted.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
 import { field, fromLocalInput, toLocalInput } from '../../lib/forms.ts';
-import { notify, notifyInvalid } from '../../lib/notify.ts';
+import { notifyInvalid } from '../../lib/notify.ts';
 import { placePopup } from '../../lib/popups.ts';
 import { refresh } from '../../lib/refresh.ts';
 import { button, formLabel, input, menu, textarea } from '../../lib/ui.ts';
@@ -124,10 +125,7 @@ export function NoteEditDrawer({ noteId, contactId, text, title }: { noteId: num
 	const destroy = (event: MouseEvent) => {
 		menuOpen = false;
 		close(event);
-		notify('resources.notes.deleted', { undoable: true, commit: async () => {
-			await remove('contact_notes', noteId);
-			await refresh();
-		} });
+		deleted('contact_notes', [noteId], { message: 'resources.notes.deleted' });
 		void navigate(`/contacts/${contactId}/show`);
 	};
 

@@ -12,7 +12,8 @@ import { PencilIcon } from '../icons/pencil.tsrx';
 import { SaveIcon } from '../icons/save.tsrx';
 import { TrashIcon } from '../icons/trash.tsrx';
 import { XIcon } from '../icons/x.tsrx';
-import { create, getList, remove, update } from '../../lib/data.ts';
+import { create, getList, update } from '../../lib/data.ts';
+import { deleted } from '../../lib/deleted.ts';
 import { dealView } from '../../lib/deals.ts';
 import { field, fromLocalInput, toLocalInput } from '../../lib/forms.ts';
 import { notify } from '../../lib/notify.ts';
@@ -49,10 +50,8 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 		}
 	};
 	const deleteNote = (noteId: number) => {
-		notify('resources.notes.deleted', { undoable: true, commit: async () => {
-			await remove('deal_notes', noteId);
-			await refresh();
-		} });
+		deleted('deal_notes', [noteId], { message: 'resources.notes.deleted' });
+		void refresh();
 	};
 	const archive = async () => {
 		try {
@@ -75,7 +74,7 @@ export function DealShow({ dealId, meId }: { dealId: string; meId: number }) @{
 		}
 	};
 	const deleteDeal = () => {
-		notify('ra.notification.deleted', { messageArgs: { smart_count: 1 }, undoable: true, commit: () => remove('deals', id) });
+		deleted('deals', [id]);
 		void navigate(listAddress('/deals'), { scroll: false });
 	};
 

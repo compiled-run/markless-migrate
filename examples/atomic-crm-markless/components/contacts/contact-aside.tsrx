@@ -13,8 +13,8 @@ import { MergeButton } from './merge-dialog.tsrx';
 import { SelectField } from '../select-field.tsrx';
 import { TasksByDueDate } from '../tasks-by-due-date.tsrx';
 import type { contactPage } from '../../lib/contact-show.ts';
-import { remove, update } from '../../lib/data.ts';
-import { notify } from '../../lib/notify.ts';
+import { update } from '../../lib/data.ts';
+import { deleted } from '../../lib/deleted.ts';
 import { SEP } from '../../lib/notes-ui.ts';
 import { button } from '../../lib/ui.ts';
 import { downloadVCard } from '../../lib/vcard.ts';
@@ -29,7 +29,7 @@ export function ContactAside({ link, view, meId }: { link: string; view: Awaited
 		await update('contacts', view.contact.id, { status: value || null });
 	};
 	const deleteContact = () => {
-		notify('ra.notification.deleted', { messageArgs: { smart_count: 1 }, undoable: true, commit: () => remove('contacts', view.contact.id) });
+		deleted('contacts', [view.contact.id], { list: '/contacts' });
 		void navigate(listAddress('/contacts'));
 	};
 	const exportVCard = () => downloadVCard(view.contact);

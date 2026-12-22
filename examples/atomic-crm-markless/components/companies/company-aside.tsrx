@@ -8,8 +8,7 @@ import { PencilIcon } from '../icons/pencil.tsrx';
 import { PhoneIcon } from '../icons/phone.tsrx';
 import { TrashIcon } from '../icons/trash.tsrx';
 import type { companyPage } from '../../lib/company-show.ts';
-import { remove as removeRow } from '../../lib/data.ts';
-import { notify } from '../../lib/notify.ts';
+import { deleted } from '../../lib/deleted.ts';
 import { button, separator } from '../../lib/ui.ts';
 import { listAddress } from '../../lib/list-memory.ts';
 
@@ -17,7 +16,7 @@ const DELETE = 'h-6 cursor-pointer hover:bg-destructive/10! text-destructive! bo
 
 export function CompanyAside({ link, view }: { link: string; view: Awaited<ReturnType<typeof companyPage>> }) @{
 	const remove = () => {
-		notify('ra.notification.deleted', { messageArgs: { smart_count: 1 }, undoable: true, commit: () => removeRow('companies', view.id) });
+		deleted('companies', [view.id], { list: '/companies' });
 		void navigate(listAddress('/companies'));
 	};
 

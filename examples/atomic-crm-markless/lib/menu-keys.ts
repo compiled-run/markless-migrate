@@ -34,6 +34,13 @@ export const menuKeys = (_el: HTMLElement) => {
 		const target = event.target as HTMLElement;
 		const on = target.closest<HTMLElement>(TRIGGER);
 		if (on) {
+			// Its list is open, and the focus back on it: the arrows go into the list.
+			if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && on.getAttribute('aria-expanded') === 'true') {
+				event.preventDefault();
+				const popup = [...document.querySelectorAll<HTMLElement>(POPUP)].find((popup) => shown(popup) && !popup.hasAttribute('data-closed'));
+				if (popup) itemsOf(popup).at(event.key === 'ArrowUp' ? -1 : 0)?.focus();
+				return;
+			}
 			if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && on.getAttribute('aria-expanded') !== 'true') {
 				event.preventDefault();
 				opening = event.key === 'ArrowUp' ? 'last' : 'first';

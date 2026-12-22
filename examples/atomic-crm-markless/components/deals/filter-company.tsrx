@@ -56,7 +56,7 @@ export function FilterCompany({ selectedName, selectedId }: { selectedName: stri
 			<div data-base-ui-portal="">
 				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (open = false)}></div>
 				<div role="presentation" class="isolate z-50 outline-none" id="deals-filter-company-pos">
-					<div role="dialog" data-open="" data-side="bottom" data-slot="popover-content" class={command.popup}>
+					<div role="dialog" data-open="" data-side="bottom" data-slot="popover-content" class={command.popup} tabindex="-1" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
 						<div data-slot="command" class={command.root}>
 							<label cmdk-label="" for="deals-company-search" id="deals-company-search-label" style="position: absolute; width: 1px; height: 1px; padding: 0px; margin: -1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; border-width: 0px;"></label>
 							<div data-slot="command-input-wrapper" class="p-1 pb-0">

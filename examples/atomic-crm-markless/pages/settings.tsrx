@@ -17,7 +17,8 @@ import { activeSales } from '../lib/sales.ts';
 import { CurrencyPicker } from '../components/settings/currency-picker.tsrx';
 import { ListEditor } from '../components/settings/list-editor.tsrx';
 import { PipelineToggle } from '../components/settings/pipeline-toggle.tsrx';
-import { getList, identity, isMobile, remove, update, updateConfiguration } from '../lib/data.ts';
+import { getList, identity, isMobile, updateConfiguration } from '../lib/data.ts';
+import { deleted } from '../lib/deleted.ts';
 import { field } from '../lib/forms.ts';
 import { notify } from '../lib/notify.ts';
 import { pictureFromForm } from '../lib/picture.ts';
@@ -82,10 +83,8 @@ export default function Settings({ url }: PageProps) @{
 		}
 	};
 	const deleteTag = (id: number) => {
-		notify('ra.notification.deleted', { messageArgs: { smart_count: 1 }, undoable: true, commit: async () => {
-			await remove('tags', id);
-			await refresh();
-		} });
+		deleted('tags', [id]);
+		void refresh();
 	};
 
 	@try {

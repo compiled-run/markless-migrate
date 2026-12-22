@@ -22,7 +22,6 @@ export function ListSearch({ id, q, placeholder }: { id: string; q: string; plac
 		const field = (event.target as Element).closest('[data-list-search]')!.querySelector('input')!;
 		text = '';
 		field.value = '';
-		field.focus();
 		debounce('list-search', WAIT_MS, () => tell(field, ''));
 	};
 
