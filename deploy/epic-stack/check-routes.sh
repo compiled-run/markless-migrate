@@ -24,6 +24,7 @@ phone=(); without=
 stages=()
 [ -n "${IPHONE_TAPS:-}" ] && phone=(--touch iphone) && without=' (iPhone taps only)' && stages=(--no-motion --no-embeds --no-probes --no-control-parity --no-behaviours --no-media --no-shortcuts --no-long-press --no-reentry --no-layer-drag --no-navigation)
 mkdir -p "$D/route-logs/$db"
+[ -f "$DIR/accepted.json" ] && cp "$DIR/accepted.json" "$APP/.migrate/accepted.json"
 for item in "$@"; do
 	group=${item%%:*}; route=${item#*:}
 	auth=(--auth migrate-auth.json); who=
@@ -37,6 +38,8 @@ for item in "$@"; do
 		--old http://127.0.0.1:47340 --new http://localhost:47350 --source ../../deploy/epic-stack/old --new-source . --restore-old "$DIR/restore.sh old" --restore-new "$DIR/restore.sh new-$db" \
 		${auth[@]+"${auth[@]}"} ${phone[@]+"${phone[@]}"} ${stages[@]+"${stages[@]}"} --concurrency 2 --no-nav-timing --no-slow-network --no-psi --no-load --no-responsiveness) > "$out" 2>&1
 	code=$?
+	# The owner's accepted difference (loading linked pages ahead), finding by finding, for this route's next run.
+	(cd "$ROOT" && node deploy/epic-stack/accept-intended.mjs) > "$out.accepted" 2>&1
 	verdict=$(cd "$ROOT" && node deploy/epic-stack/progress.mjs --route="$route" -v 2>/dev/null | grep -E '^(RED|ok|\?\?)' | tr '\n' ';')
 	(cd "$ROOT" && node deploy/epic-stack/progress.mjs --route="$route" -v) > "$out.findings" 2>&1
 	[ $code -eq 124 ] && verdict="TIMED OUT after ${LIMIT}s; $verdict"

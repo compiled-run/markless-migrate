@@ -429,6 +429,9 @@ same (proposed difference 10).
    back) before the first one's page has arrived" steps therefore end elsewhere where the second link is gone with its page, or
    Back returns to the page the first press left (iterations 18, 24, 25). A second press on a link that is still there, and
    Back, end on the right page (ten series by hand).
+   Recorded in the checker's accepted list on the owner's word, one entry a finding with its exact route, role, step and result
+   (`deploy/epic-stack/accepted.json`, written by `accept-intended.mjs`, which takes only those two shapes): the same step with any
+   other result, or on another route, stays red (tried on a stored report).
 7. **Two presses of the theme button within about 40 ms**: the original usually drops the second (a race with its first
    save: three runs of four ended one theme on), the port counts both. From 150 ms apart both sides agree on every run.
 8. **Forward after Back to a note** puts the window at the top on the port, where the original returns to the position it
@@ -440,6 +443,7 @@ same (proposed difference 10).
 11. **Intended, chosen by the owner on 2026-12-22, with 6**: a link can show a page fetched up to 30 seconds before the press
    (`FRAGMENT_PREFETCH_TTL_MS`). It shows only when something changed elsewhere in between (another tab, another person); a
    save on the page itself throws the fetched pages away.
+   check has no finding for it (nothing changes elsewhere during a step), so there is nothing to record in the accepted list.
 12. **Pressing Search again without changing the words** adds a history entry in the original (Back then seems to do
    nothing); the port loads the results again and adds none.
 13. *Gone since iteration 58*: the user menu's exit animation when its item leads to another page; a copy of the menu plays it
