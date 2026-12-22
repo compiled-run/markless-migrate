@@ -23,7 +23,7 @@ export function ListEditor({ name, items, reorder, color }: { name: string; item
 	<div data-slot="form-item" class={`ra-input ra-input-${name} w-full flex flex-col gap-2`} role="group" aria-labelledby={`${name}-label`}>
 		<label data-slot="label" class={LABEL} id={`${name}-label`}></label>
 		<div class="w-full">
-			<ul class="p-0 m-0 flex flex-col gap-2" data-list={name} attach={showRows(count)}>
+			<ul class="p-0 m-0 flex flex-col gap-2" data-list={name} attach={showRows(count)} onClick={(event: MouseEvent) => moveRow(event)}>
 				@for (const i of ROWS; key i) {
 					<li class={LI} hidden={i >= count}>
 						<div class={color ? 'flex flex-1 flex-col sm:flex-row gap-2' : 'flex flex-1 gap-2 flex-col'}>
@@ -38,15 +38,15 @@ export function ListEditor({ name, items, reorder, color }: { name: string; item
 						<div class="simple-form-iterator-item-actions flex flex-row h-9 items-center gap-1">
 							@if (reorder) {
 								<span class={`button-reorder button-reorder-${name}-${i}`}>
-									<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Move up" disabled={i === 0} class={button('ghost', 'icon')} onClick={(event: MouseEvent) => moveRow(event, -1)}>
+									<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Move up" disabled={i === 0} class={button('ghost', 'icon')}>
 										<CircleArrowUpIcon cls="h-4 w-4" />
 									</button>
-									<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Move down" disabled={i >= count - 1} class={button('ghost', 'icon')} onClick={(event: MouseEvent) => moveRow(event, 1)}>
+									<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Move down" disabled={i >= count - 1} class={button('ghost', 'icon')}>
 										<CircleArrowDownIcon cls="h-4 w-4" />
 									</button>
 								</span>
 							}
-							<button type="button" tabindex="0" data-slot="tooltip-trigger" data-tip="Remove" class={button('ghost', 'icon', 'button-remove')} onClick={(event: MouseEvent) => {
+							<button type="button" tabindex="0" data-slot="tooltip-trigger" data-tip="Remove" data-tip-plain="" class={button('ghost', 'icon', 'button-remove')} onClick={(event: MouseEvent) => {
 								count = removeRow(event);
 							}}>
 								<CircleXIcon cls="h-5 w-5 text-red-500" />
@@ -56,7 +56,7 @@ export function ListEditor({ name, items, reorder, color }: { name: string; item
 				}
 			</ul>
 			<div class="flex flex-row items-center gap-2">
-				<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" class={button('ghost', 'icon', `button-add button-add-${name}`)} onClick={() => (count = Math.min(ROWS.length, count + 1))}>
+				<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" data-tip-plain="" class={button('ghost', 'icon', `button-add button-add-${name}`)} onClick={() => (count = Math.min(ROWS.length, count + 1))}>
 					<CirclePlusIcon cls="h-5 w-5" />
 				</button>
 			</div>

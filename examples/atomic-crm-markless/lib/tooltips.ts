@@ -8,6 +8,9 @@ const ARROW = 'z-50 size-2.5 translate-y-[calc(-50%-2px)] rotate-45 rounded-[2px
 const GAP = 4;
 const EDGE = 5;
 
+/** For code that moves things under the pointer or the focus: shows a control's words, or moves the focus without any. */
+export const tips = { show: (_trigger: HTMLElement) => {}, quietly: (move: () => void) => move() };
+
 export const tooltips = (_el: HTMLElement) => {
 	let shown: { trigger: HTMLElement; portal: HTMLElement; words: MutationObserver } | undefined;
 	const wordsOf = (trigger: HTMLElement) => trigger.dataset.tip ?? trigger.getAttribute('aria-label') ?? '';
@@ -48,8 +51,9 @@ export const tooltips = (_el: HTMLElement) => {
 		if (!text) return;
 		const portal = document.createElement('div');
 		portal.dataset.tooltip = '';
-		portal.innerHTML = `<div data-open="" data-align="center" role="presentation" class="isolate z-50" style="position: absolute; top: 0px; left: 0px;"><div data-open="" data-align="center" tabindex="-1" data-slot="tooltip-content" class="${POPUP}"><p></p><div data-open="" data-align="center" aria-hidden="true" class="${ARROW}" style="position: absolute;"></div></div></div>`;
-		const p = portal.querySelector('p')!;
+		portal.innerHTML = `<div data-open="" data-align="center" role="presentation" class="isolate z-50" style="position: absolute; top: 0px; left: 0px;"><div data-open="" data-align="center" tabindex="-1" data-slot="tooltip-content" class="${POPUP}">${trigger.hasAttribute('data-tip-plain') ? '' : '<p></p>'}<div data-open="" data-align="center" aria-hidden="true" class="${ARROW}" style="position: absolute;"></div></div></div>`;
+		const popup = portal.querySelector('[data-slot="tooltip-content"]')!;
+		const p = popup.querySelector('p') ?? popup.insertBefore(document.createTextNode(''), popup.firstChild);
 		p.textContent = text;
 		document.body.append(portal);
 		place(trigger, portal);
@@ -63,6 +67,14 @@ export const tooltips = (_el: HTMLElement) => {
 		shown = { trigger, portal, words };
 	};
 
+	let quiet = false;
+	tips.show = show;
+	tips.quietly = (move) => {
+		quiet = true;
+		move();
+		quiet = false;
+		hide();
+	};
 	const triggerOf = (event: Event) => (event.target as Element | null)?.closest?.<HTMLElement>(TRIGGER) ?? undefined;
 	const over = (event: PointerEvent) => {
 		if (event.pointerType !== 'mouse') return;
@@ -73,7 +85,7 @@ export const tooltips = (_el: HTMLElement) => {
 	const left = () => hide();
 	const focus = (event: FocusEvent) => {
 		const trigger = triggerOf(event);
-		if (trigger?.matches(':focus-visible')) show(trigger);
+		if (!quiet && trigger?.matches(':focus-visible')) show(trigger);
 	};
 	const blur = (event: FocusEvent) => {
 		if (triggerOf(event) === shown?.trigger) hide();

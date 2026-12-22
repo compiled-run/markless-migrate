@@ -1,3 +1,5 @@
+import { tips } from './tooltips.ts';
+
 // Array inputs keep a fixed number of rows in the page and show the first `count`. An expression in a list's row keeps
 // what it was when drawn (MARKLESS_TEMPLATE_EXPRESSION_STATIC), so the rows' `hidden` follows the count from here: a
 // behaviour on the <ul>, given the state. The last row shown cannot move down.
@@ -9,6 +11,7 @@ export const showRows = (count: number) => (list: HTMLElement) => {
 			(row as HTMLElement).style.borderBottomWidth = i === n - 1 ? '0px' : '';
 			const down = row.querySelector<HTMLButtonElement>('button[aria-label="Move down"]');
 			if (down) down.disabled = i >= n - 1;
+			for (const button of row.querySelectorAll('button')) button.toggleAttribute('data-disabled', button.disabled);
 		});
 	};
 	show(count);
@@ -37,16 +40,28 @@ function placeOf(event: Event): { row: Element; shown: Element[] } {
 	return { row, shown: [...row.parentElement!.children].filter((r) => !(r as HTMLElement).hidden) };
 }
 
-export function moveRow(event: Event, by: -1 | 1): void {
+/** On the list itself: "Move up" or "Move down" was pressed. (On the buttons, in an `@if` of a row, a handler ran in the first
+ * row only: LOG M38.) The focus goes with the row, unless it can go no further. */
+export function moveRow(event: MouseEvent): void {
+	const button = (event.target as Element).closest<HTMLButtonElement>('button[aria-label="Move up"], button[aria-label="Move down"]');
+	if (!button) return;
 	const { row, shown } = placeOf(event);
-	const other = shown[shown.indexOf(row) + by];
-	if (other) swapRows(row, other);
+	const other = shown[shown.indexOf(row) + (button.getAttribute('aria-label') === 'Move up' ? -1 : 1)];
+	if (!other) return;
+	swapRows(row, other);
+	const same = other.querySelector<HTMLButtonElement>(`button[aria-label="${button.getAttribute('aria-label')}"]`)!;
+	tips.quietly(() => (same.disabled ? button.blur() : same.focus({ preventScroll: true })));
+	if (event.detail) tips.show(button);
 }
 
 /** Empties the row, the ones after it moving up; answers how many are left. */
-export function removeRow(event: Event): number {
+export function removeRow(event: MouseEvent): number {
 	const { row, shown } = placeOf(event);
 	for (let i = shown.indexOf(row); i < shown.length - 1; i++) swapRows(shown[i]!, shown[i + 1]!);
 	for (const field of fieldsOf(shown.at(-1)!)) field.value = field.type === 'color' ? '#000000' : '';
+	// The button pressed is gone with its row in the original; under the pointer is the next one's.
+	const button = (event.target as Element).closest('button')!;
+	tips.quietly(() => button.blur());
+	if (event.detail && row !== shown.at(-1)) tips.show(button);
 	return shown.length - 1;
 }

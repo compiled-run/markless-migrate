@@ -103,7 +103,7 @@ function NoteEditForm({ note, resource }: { note: NoteView; resource: string }) 
 	</form>
 }
 
-export function NoteItem({ note, resource, hasCompany, companyId, companyLogo, companyInitial }: { note: NoteView; resource: string; hasCompany: boolean; companyId: number; companyLogo: string | null; companyInitial: string }) @{
+export function NoteItem({ note, resource, hasCompany, companyId, companyName, companyLogo, companyInitial }: { note: NoteView; resource: string; hasCompany: boolean; companyId: number; companyName: string; companyLogo: string | null; companyInitial: string }) @{
 	let hover = state(false);
 	let editing = state(false);
 	let expanded = state(false);
@@ -117,7 +117,7 @@ export function NoteItem({ note, resource, hasCompany, companyId, companyLogo, c
 		<div class="flex items-center space-x-4 w-full">
 			<span hidden={!hasCompany}>
 				<a href={`/companies/${companyId}/show`}>
-					<Avatar src={companyLogo} first={companyInitial} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
+					<Avatar src={companyLogo} logoOf={companyName} first={companyInitial} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
 				</a>
 			</span>
 			<div class="inline-flex h-full items-center text-sm text-muted-foreground">

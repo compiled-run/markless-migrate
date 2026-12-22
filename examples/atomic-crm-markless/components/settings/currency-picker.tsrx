@@ -47,7 +47,7 @@ export function CurrencyPicker({ initial }: { initial: string }) @{
 			<input type="hidden" name="currency" value={currency} />
 		</div>
 		@if (open) {
-			<div data-base-ui-portal="">
+			<div data-base-ui-portal="" data-modal="true">
 				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (open = false)}></div>
 				<div role="presentation" class="isolate z-50 outline-none" id="settings-currency-pos">
 					<div role="dialog" data-open="" data-side="bottom" data-align="center" tabindex="-1" data-slot="popover-content" class={command.popup} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>

@@ -41,7 +41,7 @@ export function ContactFilters({ mobile, q, lastSeen, statuses, tags, withTasks,
 			<h3 class="flex flex-row items-center gap-2 font-bold text-sm"><ClockIcon />Last seen</h3>
 			<div class="flex md:flex-col flex-wrap items-start pl-4">
 				@for (const f of lastSeen; key f.key) {
-					<button type="button" tabindex="0" data-slot="button" class={toggleClass(f.active)} onClick={() => setFilter(f.value)}>
+					<button type="button" tabindex="0" data-slot="button" data-filter="" class={toggleClass(f.active)} onClick={() => setFilter(f.value)}>
 						{f.label}
 						@if (f.active) {
 							<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x opacity-50" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></svg>
@@ -54,7 +54,7 @@ export function ContactFilters({ mobile, q, lastSeen, statuses, tags, withTasks,
 			<h3 class="flex flex-row items-center gap-2 font-bold text-sm"><TrendingUpIcon />Status</h3>
 			<div class="flex md:flex-col flex-wrap items-start pl-4">
 				@for (const f of statuses; key f.key) {
-					<button type="button" tabindex="0" data-slot="button" class={toggleClass(f.active)} onClick={() => setFilter(f.value)}>
+					<button type="button" tabindex="0" data-slot="button" data-filter="" class={toggleClass(f.active)} onClick={() => setFilter(f.value)}>
 						<span>
 							{f.label}{' '}
 							<div class="group relative inline-block mr-2">
@@ -73,7 +73,7 @@ export function ContactFilters({ mobile, q, lastSeen, statuses, tags, withTasks,
 			<h3 class="flex flex-row items-center gap-2 font-bold text-sm"><TagIcon />Tags</h3>
 			<div class="flex md:flex-col flex-wrap items-start pl-4">
 				@for (const f of tags; key f.key) {
-					<button type="button" tabindex="0" data-slot="button" class={toggleClass(f.active)} onClick={() => setFilter(f.value)}>
+					<button type="button" tabindex="0" data-slot="button" data-filter="" class={toggleClass(f.active)} onClick={() => setFilter(f.value)}>
 						<span data-slot="badge" data-variant="secondary" class={badge('secondary', 'text-black text-sm md:text-xs font-normal cursor-pointer')} style={f.tagStyle}>{f.label}</span>
 						@if (f.active) {
 							<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x opacity-50" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></svg>
@@ -85,7 +85,7 @@ export function ContactFilters({ mobile, q, lastSeen, statuses, tags, withTasks,
 		<div class="flex flex-col gap-2">
 			<h3 class="flex flex-row items-center gap-2 font-bold text-sm"><SquareCheckBigIcon />Tasks</h3>
 			<div class="flex md:flex-col flex-wrap items-start pl-4">
-				<button type="button" tabindex="0" data-slot="button" class={button(withTasks ? 'secondary' : 'ghost', 'sm', 'cursor-pointer flex flex-row items-center justify-between gap-2 px-2.5 w-full h-10 md:h-8')} onClick={() => setFilter({ 'nb_tasks@gt': 0 })}>
+				<button type="button" tabindex="0" data-slot="button" data-filter="" class={button(withTasks ? 'secondary' : 'ghost', 'sm', 'cursor-pointer flex flex-row items-center justify-between gap-2 px-2.5 w-full h-10 md:h-8')} onClick={() => setFilter({ 'nb_tasks@gt': 0 })}>
 					With pending tasks
 					@if (withTasks) {
 						<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x opacity-50" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></svg>
@@ -97,7 +97,7 @@ export function ContactFilters({ mobile, q, lastSeen, statuses, tags, withTasks,
 			<h3 class="flex flex-row items-center gap-2 font-bold text-sm"><UsersIcon />Account manager</h3>
 			<div class="flex md:flex-col flex-wrap items-start pl-4">
 				@for (const f of managers.filter((f) => f.key === 'me' || admin); key f.key) {
-					<button type="button" tabindex="0" data-slot="button" class={toggleClass(f.active, 'max-w-full')} onClick={() => setFilter(f.value)}>
+					<button type="button" tabindex="0" data-slot="button" data-filter="" class={toggleClass(f.active, 'max-w-full')} onClick={() => setFilter(f.value)}>
 						<span class="min-w-0 truncate">{f.label}</span>
 						@if (f.active) {
 							<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-x opacity-50" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></svg>

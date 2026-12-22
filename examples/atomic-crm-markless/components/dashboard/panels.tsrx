@@ -55,7 +55,7 @@ export function UpcomingTasks({ meId, taskTypes }: { meId: number; taskTypes: La
 				<SquareCheckBigIcon cls="text-muted-foreground w-6 h-6" />
 			</div>
 			<h2 class="text-xl font-semibold text-muted-foreground flex-1">Upcoming Tasks</h2>
-			<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Create task" id="base-ui-_r_j_" data-base-ui-tooltip-trigger="" class={button('ghost', 'sm', 'p-2 cursor-pointer')} onClick={() => document.querySelector<HTMLElement>('[data-task-creator]')?.dispatchEvent(new CustomEvent('opentask', { detail: {} }))}>
+			<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Create task" data-tip-plain="" id="base-ui-_r_j_" data-base-ui-tooltip-trigger="" class={button('ghost', 'sm', 'p-2 cursor-pointer')} onClick={() => document.querySelector<HTMLElement>('[data-task-creator]')?.dispatchEvent(new CustomEvent('opentask', { detail: {} }))}>
 				<PlusIcon cls="w-4 h-4" />
 			</button>
 		</div>

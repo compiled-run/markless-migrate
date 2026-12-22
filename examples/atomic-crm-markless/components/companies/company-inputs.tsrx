@@ -126,7 +126,7 @@ export function CompanyInputs({ company, sales, sectors, formId }: { company: Ro
 											</div>
 										</div>
 										<div class="simple-form-iterator-item-actions flex flex-row items-center">
-											<button type="button" tabindex="0" data-slot="tooltip-trigger" data-tip="Remove" class={button('ghost', 'icon', 'button-remove')} onClick={() => {
+											<button type="button" tabindex="0" data-slot="tooltip-trigger" data-tip="Remove" data-tip-plain="" class={button('ghost', 'icon', 'button-remove')} onClick={() => {
 												removeLink(slot.i, links);
 												links = Math.max(0, links - 1);
 											}}>
@@ -137,7 +137,7 @@ export function CompanyInputs({ company, sales, sectors, formId }: { company: Ro
 								}
 							</ul>
 							<div class="flex flex-row items-center gap-2">
-								<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" class={button('ghost', 'icon', 'button-add button-add-context_links')} onClick={() => (links = Math.min(LINK_SLOTS.length, links + 1))}>
+								<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" data-tip-plain="" class={button('ghost', 'icon', 'button-add button-add-context_links')} onClick={() => (links = Math.min(LINK_SLOTS.length, links + 1))}>
 									<CirclePlusIcon cls="h-5 w-5" />
 								</button>
 							</div>

@@ -148,7 +148,7 @@ export default function Profile({ url }: PageProps) @{
 												}
 											</ul>
 											<div class="flex flex-row items-center gap-2">
-												<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" class={button('ghost', 'icon')} onClick={() => {
+												<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" data-tip-plain="" class={button('ghost', 'icon')} onClick={() => {
 													rows = Math.min(SLOTS.length, rows + 1);
 													dirty = true;
 												}}>

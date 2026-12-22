@@ -28,9 +28,9 @@ const X = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBo
 const ITEM = `${command.item.replace('cursor-default ', '')} cursor-pointer`;
 const GROUP = 'p-1 text-foreground **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1.5 **:[[cmdk-group-heading]]:text-xs **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:text-muted-foreground h-full overflow-auto';
 
-/** ui/avatar.tsx: the initials until the picture has loaded (lib/render.ts swaps them), and for good if it does not. */
+/** components/avatar.tsrx as HTML. */
 export const avatarHtml = (src: string | null, first: string, second: string, cls: string, fallbackCls: string) =>
-	`<span data-slot="avatar" data-size="default" class="${esc(avatar(cls))}"><span data-slot="avatar-fallback" class="${esc(avatarFallback(first + second, fallbackCls))}">${esc(first)}${esc(second)}</span>${src ? `<img alt="" data-slot="avatar-image" role="presentation" class="${esc(avatarImage())}" src="${esc(src)}" hidden>` : ''}</span>`;
+	`<span data-slot="avatar" data-size="default" class="${esc(avatar(cls))}">${src ? `<img hidden data-slot="avatar-image" class="${esc(avatarImage())}" src="${esc(src)}">` : ''}<span data-slot="avatar-fallback" class="${esc(avatarFallback(first + second, fallbackCls))}">${esc(first)}${esc(second)}</span></span>`;
 
 /** The chosen items, as outline badges with a remove button (`data-remove` holds the id). */
 export const drawChips = drawHtml((chosen: { id: number | string; name: string }[], _unused: number) =>

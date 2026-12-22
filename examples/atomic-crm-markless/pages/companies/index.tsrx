@@ -100,7 +100,7 @@ export default function Companies({ url }: PageProps) @{
 							<h3 class="flex flex-row items-center gap-2 font-bold text-sm"><BuildingIcon cls="h-4 w-4" />Size</h3>
 							<div class="flex md:flex-col flex-wrap items-start pl-4">
 								@for (const f of page.list.sizes; key f.key) {
-									<button type="button" tabindex="0" data-slot="button" class={toggleClass(f.active)} onClick={() => setFilter(f.value)}>
+									<button type="button" tabindex="0" data-slot="button" data-filter="" class={toggleClass(f.active)} onClick={() => setFilter(f.value)}>
 										{f.label}
 										<span hidden={!f.active}><CircleXIcon cls="opacity-50" /></span>
 									</button>
@@ -111,7 +111,7 @@ export default function Companies({ url }: PageProps) @{
 							<h3 class="flex flex-row items-center gap-2 font-bold text-sm"><TruckIcon cls="h-4 w-4" />Sector</h3>
 							<div class="flex md:flex-col flex-wrap items-start pl-4">
 								@for (const f of page.list.sectors; key f.key) {
-									<button type="button" tabindex="0" data-slot="button" class={toggleClass(f.active)} onClick={() => setFilter(f.value)}>
+									<button type="button" tabindex="0" data-slot="button" data-filter="" class={toggleClass(f.active)} onClick={() => setFilter(f.value)}>
 										{f.label}
 										<span hidden={!f.active}><CircleXIcon cls="opacity-50" /></span>
 									</button>
@@ -122,7 +122,7 @@ export default function Companies({ url }: PageProps) @{
 							<h3 class="flex flex-row items-center gap-2 font-bold text-sm"><UsersIcon cls="h-4 w-4" />Account manager</h3>
 							<div class="flex md:flex-col flex-wrap items-start pl-4">
 								@for (const f of page.list.managers.filter((f) => f.key === 'me' || page.me.administrator); key f.key) {
-									<button type="button" tabindex="0" data-slot="button" class={toggleClass(f.active)} onClick={() => setFilter(f.value)}>
+									<button type="button" tabindex="0" data-slot="button" data-filter="" class={toggleClass(f.active)} onClick={() => setFilter(f.value)}>
 										<span class="min-w-0 truncate">{f.label}</span>
 										<span hidden={!f.active}><CircleXIcon cls="opacity-50" /></span>
 									</button>
@@ -136,7 +136,7 @@ export default function Companies({ url }: PageProps) @{
 								<a class="no-underline" href={`/companies/${c.id}/show`}>
 									<div data-slot="card" data-size="default" class={CARD}>
 										<div class="flex flex-col items-center gap-1">
-											<Avatar src={c.logo} first={c.initial} cls="w-10 h-10" fallbackCls="text-sm" />
+											<Avatar src={c.logo} logoOf={c.name} first={c.initial} cls="w-10 h-10" fallbackCls="text-sm" />
 											<div class="text-center mt-1">
 												<h6 class="text-sm font-medium">{c.name}</h6>
 												<p class="text-xs text-muted-foreground">{c.sector}</p>

@@ -27,7 +27,7 @@ export function MobileCompanyShow({ view }: { view: Awaited<ReturnType<typeof co
 		<main class="max-w-screen-xl mx-auto pt-18 px-4 pb-24 min-h-screen overflow-y-auto" id="main-content">
 			<div class="mb-6">
 				<div class="flex items-center mb-4">
-					<Avatar src={view.logo} first={view.initial} cls="w-10 h-10" fallbackCls="text-sm" />
+					<Avatar src={view.logo} logoOf={view.name} first={view.initial} cls="w-10 h-10" fallbackCls="text-sm" />
 					<div class="mx-3 flex-1">
 						<h2 class="text-2xl font-bold">{view.name}</h2>
 					</div>

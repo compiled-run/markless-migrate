@@ -53,7 +53,7 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 								<div class="flex flex-col space-y-2 w-full">
 									<div class="flex flex-row space-x-1 items-center w-full">
 										<div class="flex flex-row items-start gap-2 flex-grow">
-											<Avatar src={line.companyLogo} first={line.companyName.charAt(0)} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
+											<Avatar src={line.companyLogo} logoOf={line.companyName} first={line.companyName.charAt(0)} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
 											<span class="text-muted-foreground text-sm flex-grow">
 												{line.lead}{' '}
 												<span>
@@ -93,7 +93,7 @@ export function ActivityLog({ meId, pageSize, companyId, mobile }: { meId: numbe
 						@case 'company': {
 							<div class="p-0">
 								<div class="flex flex-row gap-2 items-start w-full">
-									<Avatar src={line.companyLogo} first={line.companyName.charAt(0)} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
+									<Avatar src={line.companyLogo} logoOf={line.companyName} first={line.companyName.charAt(0)} cls="w-[20px] h-[20px]" fallbackCls="text-xs" />
 									<span class="text-muted-foreground text-sm flex-grow">
 										{line.lead}{' '}
 										<a href={`/companies/${line.companyId}/show`}>{line.companyName}</a>

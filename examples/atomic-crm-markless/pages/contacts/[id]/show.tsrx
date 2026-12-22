@@ -100,7 +100,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 										<div>
 											<span class="no-underline">
 												<a href={`/companies/${page.view.companyId}/show`}>
-													<Avatar src={page.view.companyLogo} first={page.view.companyInitial} cls="w-10 h-10" fallbackCls="text-sm" />
+													<Avatar src={page.view.companyLogo} logoOf={page.view.companyName} first={page.view.companyInitial} cls="w-10 h-10" fallbackCls="text-sm" />
 												</a>
 											</span>
 										</div>
@@ -144,7 +144,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 												@if (!note.first) {
 													<div data-orientation="horizontal" role="none" data-slot="separator" class={SEP}></div>
 												}
-												<NoteItem note={note} resource="contact_notes" hasCompany={page.view.hasCompany} companyId={page.view.companyId} companyLogo={page.view.companyLogo} companyInitial={page.view.companyInitial} />
+												<NoteItem note={note} resource="contact_notes" hasCompany={page.view.hasCompany} companyId={page.view.companyId} companyName={page.view.companyName} companyLogo={page.view.companyLogo} companyInitial={page.view.companyInitial} />
 											</div>
 										}
 									</div>
