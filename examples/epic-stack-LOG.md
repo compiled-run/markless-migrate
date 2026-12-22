@@ -522,10 +522,10 @@ same (proposed difference 10).
    `@if (preview) {...} @else if (picture) {...} @else {...}`, with `preview` a state and `picture` a constant of the component's body,
    keeps showing its first answer when `preview` is set. Not about lists, as first written here: it takes one such constant in any
    condition of the chain. Neutral repro: a component with `let preview = state('')`, `const picture = id ? 'x' + id : ''` and that
-   chain; with `id` itself, or a two-way `@if (preview)`, it switches. Cause: the chain is decided as one computed, a body constant
-   cannot be part of it, and it was then left with nothing to follow. Fix: `fix/branch-condition-body-const`, a build error that
-   names the constant and what to write instead (Markless refuses such text and attributes already). The port nests its
-   conditions, which works.
+   chain; with `id` itself in its place it switches. A two-way `@if (preview && picture)` stays as well, while the text
+   `{preview + picture}` follows. Cause: text works a body constant out again from its definition, a condition did not, and was then
+   left with nothing to follow. Fix: `fix/branch-condition-body-const`: conditions do as text does, and a value that cannot be worked out
+   again (a `let` that is changed, say) is a build error that names it. The port nests its conditions, which works.
 11. **What arrives with a page cannot slide in by a CSS transition**: in the first three frames after a swap the router cancels every
    CSS transition that starts (`withoutTransitions`, so kept parts do not morph), those of parts that are new as well: a toast
    that comes with the page jumped into place. The port plays that slide as an animation. Not a defect as such; a transition on an
