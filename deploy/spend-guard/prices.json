@@ -1,0 +1,20 @@
+{
+	"checked": "2026-12-21",
+	"note": "Workers Paid list prices. Free and included allowances are account-wide, so the guard never subtracts them.",
+	"workers": {
+		"requestsPerMillion": 0.3,
+		"cpuMsPerMillion": 0.02,
+		"source": "https://developers.cloudflare.com/workers/platform/pricing/"
+	},
+	"d1": {
+		"rowsReadPerMillion": 0.001,
+		"rowsWrittenPerMillion": 1,
+		"storagePerGbMonth": 0.75,
+		"databasePerMonth": 0.1,
+		"source": "https://developers.cloudflare.com/d1/platform/pricing/"
+	},
+	"hyperdrive": {
+		"queriesPerMillion": 0,
+		"source": "https://developers.cloudflare.com/hyperdrive/platform/pricing/"
+	}
+}
