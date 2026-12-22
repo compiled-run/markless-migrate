@@ -342,6 +342,25 @@ drawn, and the check reports them missing:
   it says "Importing data is not part of this version".
 - **Attachments**: the drop zone in the note forms and "Attach document" on phones.
 
+## What keeps the dashboard red (admin, build ca3b6b31, 340 failures)
+
+Counted by a script from the first words of each failure, so the groups are approximate. "Proposed" is for the owner.
+
+| Failures | Cause | |
+| --- | --- | --- |
+| 106 | the port draws menus and dialogs where they stand in the page and shows or hides them; the original adds them at the end of the body, with helper elements beside the trigger. The check names what part of the page changed | proposed; moving them to the body is possible but is work on every popup |
+| 36 | list separators at 16 px where the original computes 17 px | not explained yet |
+| 28 | Markless's own "Updating", "Updated" status after a save | proposed |
+| 26 | the user menu without "Import from JSON" (out of scope) | proposed |
+| 24 | motion | to look at again on a build with the popup fixes |
+| 14 | other browser requests: the pages come rendered | proposed (brief) |
+| 11 | first interaction about 220 ms against 20 to 70 ms, and navigation on a slow phone: Markless fetches a handler's code when it is first used | to work on |
+| 9 | places of controls in the task column | to look at |
+| 8 | focus lost after a save | to look at, may be M24 |
+| 2 | browser storage, `/config.js` | proposed |
+| 1 | JavaScript run at load: 1.32 MB against 0.84 MB | to work on |
+| 75 | other | to go through |
+
 ## Who may write what (2026-12-21)
 
 Every route of the port that writes, against the original's rules: `supabase/schemas/05_policies.sql` (row-level
@@ -397,7 +416,7 @@ have no rate limit (GoTrue's has).
 | 6 | 2026-12-21 15:36, stopped after the admin result | not run | `/` only, build bce30c73: admin 423 failures | From iteration 5's list, fixed after this build: the chart (one band per month name, as nivo; the amount on pointing at a bar; stage labels and currency from the settings), menus (highlighted item, pressed trigger, names), scroll lock, the page behind a dialog hidden from assistive technology. After it, also: page 16 px too tall (closed dialogs took a gap), blocks hidden instead of not drawn, menus' origin animated on opening. Found by reading its list, not by it: Ctrl+K and Cmd+K, the arrow keys and Enter in every search list, and "Recently viewed" in the search dialog were missing; added. |
 | 7 | 2026-12-21 16:28, stopped after the admin result | not run | `/` only, build f9a400ae: admin 370 failures, 2 of them text (Markless's own "Updated" status) | Fixed from its list: the space bar did nothing on a checkbox or a switch; an invalid form showed no message; the chart drew both of two months with one name (nivo draws the first); the theme menu locked the scroll; the pickers' popups had no animation and another search field. Found while fixing: leaving the page while a delete could be undone lost the delete without a word (the browser now asks, as ra-core does), and messages came back after a page load. Left: items that follow from the parts left out (the user menu without "Import from JSON"), popups drawn in the page's place rather than at the end of the body, network, script weight, first-interaction time. |
 | 8 | 2026-12-21 17:20, stopped after the admin result | not run | `/` only, build ca3b6b31: admin 340 failures | `tools/click-all.mjs` (every control clicked, 514 on desktop, 53 on a phone) found what the check of one page could not: adding and removing emails and phones on a contact, and rows in the settings' lists, did nothing or failed; the phone's filter sheet reopened on every load. Fixed. |
-| 9 | 2026-12-21 19:35, `tools/popup-places.mjs` | not run | 16 of 45 popups away from their trigger, now 0 | From iteration 8's list, "not aligned (-1147 px across)": menus opened at the left edge the first time (measured while still as wide as their container). |
+| 9 | 2026-12-21 19:05, `tools/popup-places.mjs` | not run | 16 of 45 popups away from their trigger, now 0 | From iteration 8's list, "not aligned (-1147 px across)": menus opened at the left edge the first time (measured while still as wide as their container). |
 
 ## Accepted differences
 
