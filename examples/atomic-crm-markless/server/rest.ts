@@ -37,11 +37,28 @@ export function param(def: ColumnDef | { type: 'bigint' | 'text' }, raw: string)
 	}
 }
 
+/** The values of an `in (...)`: numbers written out, as D1 takes 100 parameters in a statement and a list may be longer. */
+const inList = (values: readonly Param[], params: Param[]): string =>
+	values
+		.map((v) => {
+			if (typeof v === 'number') return String(v);
+			params.push(v);
+			return '?';
+		})
+		.join(', ');
+
+/** `expr like pattern`. D1 takes patterns up to 50 bytes: a longer one that only asks for a text anywhere is asked for as that. */
+export function likeSql(db: Pick<Db, 'dialect'>, expr: string, pattern: string, given = '?'): { sql: string; param: string } {
+	const text = /^%([^%_]+)%$/.exec(pattern)?.[1];
+	if (db.dialect === 'sqlite' && text && new TextEncoder().encode(pattern).length > 50) return { sql: `instr(lower(${expr}), lower(?)) > 0`, param: text };
+	return { sql: `${expr} like ${given}`, param: pattern };
+}
+
 const COMPARE = { eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' } as const;
 
-function conditionSql(r: Resource, c: Condition, params: Param[]): string {
+function conditionSql(db: Db, r: Resource, c: Condition, params: Param[]): string {
 	if (c.kind === 'group') {
-		const parts = c.items.map((i) => conditionSql(r, i, params));
+		const parts = c.items.map((i) => conditionSql(db, r, i, params));
 		const joined = parts.length ? `(${parts.join(c.op === 'or' ? ' or ' : ' and ')})` : c.op === 'or' ? '(1=0)' : '(1=1)';
 		return c.not ? `not ${joined}` : joined;
 	}
@@ -49,18 +66,14 @@ function conditionSql(r: Resource, c: Condition, params: Param[]): string {
 	let sql: string;
 	if (array) {
 		const values = listValues(c.value).map((v) => param({ type: array.type }, v));
-		const marks = values.map(() => '?').join(', ');
 		const sub = (extra: string) => `select 1 from ${array.table} a where a.${array.key} = t.id${extra}`;
 		if (c.op === 'ov') {
-			sql = values.length ? `exists (${sub(` and a.${array.value} in (${marks})`)})` : '1=0';
-			params.push(...values);
+			sql = values.length ? `exists (${sub(` and a.${array.value} in (${inList(values, params)})`)})` : '1=0';
 		} else if (c.op === 'cs') {
 			// Every value is in the row's array.
-			sql = values.length ? `(select count(distinct a.${array.value}) from ${array.table} a where a.${array.key} = t.id and a.${array.value} in (${marks})) = ${values.length}` : '1=1';
-			params.push(...values);
+			sql = values.length ? `(select count(distinct a.${array.value}) from ${array.table} a where a.${array.key} = t.id and a.${array.value} in (${inList(values, params)})) = ${values.length}` : '1=1';
 		} else if (c.op === 'cd') {
-			sql = `not exists (${sub(values.length ? ` and a.${array.value} not in (${marks})` : '')})`;
-			params.push(...values);
+			sql = `not exists (${sub(values.length ? ` and a.${array.value} not in (${inList(values, params)})` : '')})`;
 		} else if (c.op === 'is' && c.value === 'null') sql = '1=0';
 		else throw new QueryError(`${c.op} is not supported on the array ${c.column}`);
 		return c.not ? `not (${sql})` : sql;
@@ -81,14 +94,15 @@ function conditionSql(r: Resource, c: Condition, params: Param[]): string {
 			sql = `${def.sql} like ?`;
 			params.push(c.value.replace(/\*/g, '%'));
 			break;
-		case 'ilike':
-			sql = `lower(${def.sql}) like lower(?)`;
-			params.push(c.value.replace(/\*/g, '%'));
+		case 'ilike': {
+			const like = likeSql(db, `lower(${def.sql})`, c.value.replace(/\*/g, '%'), 'lower(?)');
+			sql = like.sql;
+			params.push(like.param);
 			break;
+		}
 		case 'in': {
 			const values = listValues(c.value).map((v) => param(def, v));
-			sql = values.length ? `${def.sql} in (${values.map(() => '?').join(', ')})` : '1=0';
-			params.push(...values);
+			sql = values.length ? `${def.sql} in (${inList(values, params)})` : '1=0';
 			break;
 		}
 		case 'is':
@@ -104,8 +118,8 @@ function conditionSql(r: Resource, c: Condition, params: Param[]): string {
 	return c.not ? `not (${sql})` : sql;
 }
 
-export function whereSql(r: Resource, where: readonly Condition[], params: Param[]): string {
-	return where.length ? ` where ${where.map((c) => conditionSql(r, c, params)).join(' and ')}` : '';
+export function whereSql(db: Db, r: Resource, where: readonly Condition[], params: Param[]): string {
+	return where.length ? ` where ${where.map((c) => conditionSql(db, r, c, params)).join(' and ')}` : '';
 }
 
 function orderSql(r: Resource, q: Query): string {
@@ -144,13 +158,13 @@ export function shapeRow(r: Resource, row: Row): Row {
 
 async function attachArrays(db: Db, r: Resource, rows: Row[], wanted: (name: string) => boolean): Promise<void> {
 	if (!r.arrays || !rows.length) return;
-	const ids = rows.map((row) => row.id as number);
+	const ids = rows.map((row) => Number(row.id));
 	for (const [name, a] of Object.entries(r.arrays)) {
 		if (!wanted(name)) continue;
 		const byKey = new Map<number, unknown[]>();
 		for (let i = 0; i < ids.length; i += 500) {
 			const chunk = ids.slice(i, i + 500);
-			const found = await db.all<{ k: number; v: unknown }>(`select ${a.key} as k, ${a.value} as v from ${a.table} where ${a.key} in (${chunk.map(() => '?').join(', ')}) order by ${a.key}, position`, chunk);
+			const found = await db.all<{ k: number; v: unknown }>(`select ${a.key} as k, ${a.value} as v from ${a.table} where ${a.key} in (${inList(chunk, [])}) order by ${a.key}, position`);
 			for (const f of found) {
 				const list = byKey.get(Number(f.k)) ?? [];
 				list.push(a.type === 'bigint' ? Number(f.v) : f.v);
@@ -171,7 +185,7 @@ export async function list(db: Db, resource: string, search: URLSearchParams | s
 	const r = resourceOf(resource);
 	const q = parseQuery(typeof search === 'string' ? new URLSearchParams(search) : search);
 	const params: Param[] = [];
-	const where = whereSql(r, q.where, params);
+	const where = whereSql(db, r, q.where, params);
 	const names = q.select === '*' ? Object.keys(r.columns).filter((c) => !r.hidden?.includes(c)) : q.select.filter((c) => r.columns[c]);
 	if (q.select === '*' || q.select.includes('id')) {
 		if (!names.includes('id') && r.columns.id) names.unshift('id');
@@ -196,7 +210,7 @@ export async function matchingIds(db: Db, resource: string, search: URLSearchPar
 	const q = parseQuery(search);
 	if (!q.where.length) throw new QueryError('a write needs a filter');
 	const params: Param[] = [];
-	const rows = await db.all<{ id: number }>(`select t.id as id from ${r.from}${whereSql(r, q.where, params)}`, params);
+	const rows = await db.all<{ id: number }>(`select t.id as id from ${r.from}${whereSql(db, r, q.where, params)}`, params);
 	return rows.map((row) => Number(row.id));
 }
 

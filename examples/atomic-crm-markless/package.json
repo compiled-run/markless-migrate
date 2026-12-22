@@ -2,6 +2,9 @@
 	"name": "atomic-crm-markless",
 	"private": true,
 	"type": "module",
+	"imports": {
+		"#db": "./server/db.ts"
+	},
 	"scripts": {
 		"dev": "vp dev",
 		"build": "vp build",

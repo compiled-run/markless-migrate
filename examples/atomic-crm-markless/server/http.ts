@@ -2,7 +2,8 @@
 // services answer (PostgREST `{code, message, details, hint}`, GoTrue `{code, msg}`, edge functions `{message}`).
 import type { EndpointHttpContext } from '@markless/router';
 import { currentSale, type Sale } from './auth.ts';
-import { db, type Db } from './db.ts';
+import { db } from '#db';
+import type { Db } from './db.ts';
 
 export { db };
 export type { Db };
@@ -19,11 +20,12 @@ export function errorResponse(error: unknown): Response {
 /**
  * The app's own address, for the links in emails: PUBLIC_ORIGIN (GoTrue's SITE_URL). The request's host is whatever the
  * sender wrote, and a reset link built on it could carry the token to someone else's site, so it only serves on this
- * machine; anywhere else the setting is required.
+ * machine, and where TRUST_HOST=1 says that only the app's own address reaches it (a Worker on workers.dev, which
+ * Cloudflare finds by that very host); anywhere else the setting is required.
  */
 export function originOf(ctx: { url: URL }): string {
 	if (process.env.PUBLIC_ORIGIN) return process.env.PUBLIC_ORIGIN;
-	if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(ctx.url.hostname)) return ctx.url.origin;
+	if (process.env.TRUST_HOST === '1' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(ctx.url.hostname)) return ctx.url.origin;
 	throw Object.assign(new Error('PUBLIC_ORIGIN is not set'), { status: 500 });
 }
 

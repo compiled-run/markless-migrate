@@ -5,7 +5,7 @@ import type { MiddlewareHttpContext } from '@markless/router';
 import { serverFetch } from 'nitro/app';
 import { AuthError, currentSale, isInitialized, signUp } from '../server/auth.ts';
 import { mobileRequest } from '../server/client.ts';
-import { db } from '../server/db.ts';
+import { db } from '#db';
 import '../server/zone.ts';
 
 const OPEN = /^\/(login|sign-up|sign-up\/confirm|forgot-password|set-password|auth-callback)\/?$/;

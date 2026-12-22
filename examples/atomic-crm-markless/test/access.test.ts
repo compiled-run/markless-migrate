@@ -1,5 +1,5 @@
 // Who may write what, and what the file store takes and serves: the routes themselves, called as the server calls them,
-// on SQLite by default or on the empty Postgres database TEST_DATABASE_URL names. The rules are the original's
+// on SQLite by default, on the empty Postgres database TEST_DATABASE_URL names, or on a local D1 (TEST_D1=1). The rules are the original's
 // (supabase/schemas/05_policies.sql, 06_grants.sql, 07_storage.sql, functions/*); LOG "Who may write what".
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
@@ -12,7 +12,7 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? `file:${join(mkdtemp
 process.env.ATOMIC_BLOCK_OUTSIDE = '1';
 delete process.env.ATOMIC_E2E;
 
-const { db } = await import('../server/db.ts');
+const { db } = await import('#db');
 const { ddl } = await import('../server/schema.ts');
 const { signIn, SESSION_COOKIE } = await import('../server/auth.ts');
 const upload = (await import('../api/files.post.ts')).default;

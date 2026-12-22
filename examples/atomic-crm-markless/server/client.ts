@@ -3,7 +3,7 @@
 import { useRequest } from 'nitro/context';
 import { received } from '../lib/page-memory.ts';
 import { currentSale } from './auth.ts';
-import { db } from './db.ts';
+import { db } from '#db';
 import { activityLog } from './functions.ts';
 import { withoutGone } from './gone.ts';
 import { list as listRows } from './rest.ts';

@@ -5,7 +5,7 @@
 // arrays of the original written to their join tables.
 import type { Db, Param, Row } from './db.ts';
 import { companyLogo, contactAvatar } from './lookups.ts';
-import { getById, matchingIds, QueryError, resourceOf } from './rest.ts';
+import { list, matchingIds, QueryError, resourceOf } from './rest.ts';
 import { TABLES, type Table, type TableName } from './schema.ts';
 import { companySearch, contactSearch, dealSearch, noteSearch, taskSearch } from './search.ts';
 import type { Sale } from './auth.ts';
@@ -42,40 +42,57 @@ function columnsOf(table: TableName, data: Row): Row {
 
 const parseJson = (v: unknown) => (typeof v === 'string' ? JSON.parse(v) : v);
 
-/** The full row after a change, as stored, for the derived columns. */
-async function storedRow(db: Db, table: TableName, id: number): Promise<Row> {
-	const row = (await db.get(`select * from "${table}" where id = ?`, [id])) ?? {};
-	for (const [k, def] of Object.entries(TABLES[table] as Table)) if (def.type === 'json' && row[k] != null) row[k] = parseJson(row[k]);
-	return row;
+/** Rows as stored; on Postgres held until the transaction ends, as SQLite and D1 hold the whole database. */
+async function storedRows(db: Db, table: TableName, ids: readonly number[]): Promise<Map<number, Row>> {
+	if (!ids.length) return new Map();
+	const rows = await db.all(`select * from "${table}" where id in (${ids.join(',')}) order by id${db.dialect === 'postgres' ? ' for update' : ''}`);
+	return new Map(rows.map((row) => [Number(row.id), parsed(table, row)]));
 }
 
-async function refreshDerived(db: Db, table: TableName, id: number): Promise<void> {
-	const row = await storedRow(db, table, id);
-	let derived: Row | undefined;
-	if (table === 'contacts') derived = contactSearch(row);
-	else if (table === 'companies') derived = companySearch(row);
-	else if (table === 'deals') {
-		const cats = await db.all<{ category: string }>('select category from deal_categories where deal_id = ? order by position', [id]);
-		derived = dealSearch(row, cats.map((c) => c.category));
-	} else if (table === 'tasks') derived = taskSearch(row);
-	else if (table === 'contact_notes' || table === 'deal_notes') derived = noteSearch(row);
-	if (!derived) return;
-	const keys = Object.keys(derived);
-	await db.run(`update "${table}" set ${keys.map((k) => `"${k}" = ?`).join(', ')} where id = ?`, [...keys.map((k) => derived![k] as Param), id]);
+function parsed(table: TableName, row: Row): Row {
+	const out = { ...row };
+	for (const [k, def] of Object.entries(TABLES[table] as Table)) if (def.type === 'json' && out[k] != null) out[k] = parseJson(out[k]);
+	return out;
+}
+
+/** The derived columns of a row as it will be stored. */
+function derivedOf(table: TableName, row: Row, categories: readonly string[]): Row {
+	if (table === 'contacts') return contactSearch(row);
+	if (table === 'companies') return companySearch(row);
+	if (table === 'deals') return dealSearch(row, categories);
+	if (table === 'tasks') return taskSearch(row);
+	if (table === 'contact_notes' || table === 'deal_notes') return noteSearch(row);
+	return {};
+}
+
+/** The categories of deals, in their order. */
+export async function categoriesOf(db: Db, deals: readonly number[]): Promise<Map<number, string[]>> {
+	const out = new Map<number, string[]>();
+	if (!deals.length) return out;
+	for (const { deal_id, category } of await db.all<{ deal_id: number; category: string }>(`select deal_id, category from deal_categories where deal_id in (${deals.join(',')}) order by deal_id, position`)) out.set(Number(deal_id), [...(out.get(Number(deal_id)) ?? []), category]);
+	return out;
+}
+
+/** The values to store: the columns of `data`, and the derived columns of the row they make with what is stored. */
+function valuesOf(table: TableName, data: Row, old: Row, categories: readonly string[]): Record<string, Param> {
+	const values: Record<string, Param> = {};
+	for (const [name, value] of Object.entries(columnsOf(table, data))) values[name] = toParam(table, name, value);
+	const kept = 'categories' in data ? distinct(data.categories).map(String) : categories;
+	return { ...values, ...(derivedOf(table, { ...old, ...parsed(table, values) }, kept) as Record<string, Param>) };
+}
+
+/** An array of the original's without repeats, as its join table holds it. */
+function distinct(values: unknown): unknown[] {
+	const seen = new Map<string, unknown>();
+	for (const v of (values as unknown[] | null) ?? []) if (!seen.has(String(v))) seen.set(String(v), v);
+	return [...seen.values()];
 }
 
 async function writeArrays(db: Db, table: TableName, id: number, data: Row): Promise<void> {
 	for (const [name, a] of Object.entries(ARRAYS[table] ?? {})) {
 		if (!(name in data)) continue;
-		const values = (data[name] as unknown[] | null) ?? [];
 		await db.run(`delete from ${a.table} where ${a.key} = ?`, [id]);
-		const seen = new Set<string>();
-		let position = 0;
-		for (const v of values) {
-			if (seen.has(String(v))) continue;
-			seen.add(String(v));
-			await db.run(`insert into ${a.table} (${a.key}, ${a.value}, position) values (?, ?, ?)`, [id, v as Param, position++]);
-		}
+		for (const [position, v] of distinct(data[name]).entries()) await db.run(`insert into ${a.table} (${a.key}, ${a.value}, position) values (?, ?, ?)`, [id, v as Param, position]);
 	}
 }
 
@@ -139,65 +156,93 @@ function tableFor(action: 'insert' | 'update' | 'delete', resource: string, sale
 	return r.table;
 }
 
+/**
+ * A write of rows, everything it needs read (db.ts: a transaction reads first, then writes): `write` makes it, in the
+ * transaction it was prepared in.
+ */
+export interface Prepared {
+	readonly ids: number[];
+	write(): Promise<void>;
+}
+
+/** The rows of these ids, in their order. */
+export async function rowsById(db: Db, resource: string, ids: readonly number[]): Promise<Row[]> {
+	const found = new Map<number, Row>();
+	if (ids.length) for (const row of (await list(db, resource, new URLSearchParams({ id: `in.(${ids.join(',')})` }))).rows) found.set(Number(row.id), row);
+	return ids.map((id) => found.get(id)).filter((row): row is Row => row !== undefined);
+}
+
 export async function insertRows(db: Db, resource: string, body: Row | Row[], sale: Sale | undefined): Promise<Row[]> {
 	const table = tableFor('insert', resource, sale);
 	const items = Array.isArray(body) ? body : [body];
-	return db.tx(async (tx) => {
-		const out: Row[] = [];
+	const given = (item: Row) => item.id !== undefined && item.id !== null;
+	const ids = await db.tx(async (tx) => {
+		const next = (TABLES[table] as Table).id?.type === 'id' ? await tx.nextIds(table, items.filter((item) => !given(item)).length) : [];
+		const rows: { id: number; data: Row; values: Record<string, Param> }[] = [];
 		for (const item of items) {
 			const data: Row = { ...item };
 			await beforeSave(tx, table, data, undefined, sale);
-			const cols = columnsOf(table, data);
-			if (item.id !== undefined && item.id !== null && (TABLES[table] as Table).id) cols.id = item.id;
-			const names = Object.keys(cols);
-			const values = names.map((n) => toParam(table, n, cols[n]));
-			const sql = names.length ? `insert into "${table}" (${names.map((n) => `"${n}"`).join(', ')}) values (${names.map(() => '?').join(', ')}) returning id` : `insert into "${table}" default values returning id`;
-			const inserted = await tx.get<{ id: number }>(sql, values);
-			const id = Number(inserted!.id);
-			await writeArrays(tx, table, id, data);
-			await refreshDerived(tx, table, id);
-			await afterInsert(tx, table, { ...data, id });
-			out.push((await getById(tx, resource, id))!);
+			const id = given(item) ? Number(item.id) : (next.shift() ?? 1);
+			rows.push({ id, data, values: { id, ...valuesOf(table, data, {}, []) } });
 		}
-		return out;
+		for (const { id, data, values } of rows) {
+			const names = Object.keys(values);
+			await tx.run(`insert into "${table}" (${names.map((n) => `"${n}"`).join(', ')}) values (${names.map(() => '?').join(', ')})`, Object.values(values));
+			await writeArrays(tx, table, id, data);
+			await afterInsert(tx, table, { ...data, id });
+		}
+		return rows.map((row) => row.id);
 	});
+	return rowsById(db, resource, ids);
+}
+
+/** An update of the rows a filter matches, in a transaction of the caller's. */
+export async function prepareUpdate(tx: Db, resource: string, search: URLSearchParams, body: Row, sale: Sale | undefined): Promise<Prepared> {
+	const table = tableFor('update', resource, sale);
+	const ids = await matchingIds(tx, resource, search);
+	const rows: { id: number; data: Row; values: Record<string, Param> }[] = [];
+	const stored = await storedRows(tx, table, ids);
+	const categories = table === 'deals' && !('categories' in body) ? await categoriesOf(tx, ids) : new Map<number, string[]>();
+	for (const id of ids) {
+		const old = stored.get(id) ?? {};
+		if (table === 'contacts') old.avatar = old.avatar ?? null;
+		const data: Row = { ...body };
+		delete data.id;
+		await beforeSave(tx, table, data, old, sale);
+		if (table === 'deals' && !('updated_at' in body)) data.updated_at = data.updated_at ?? old.updated_at;
+		rows.push({ id, data, values: valuesOf(table, data, old, categories.get(id) ?? []) });
+	}
+	return {
+		ids,
+		async write() {
+			for (const { id, data, values } of rows) {
+				const names = Object.keys(values);
+				if (names.length) await tx.run(`update "${table}" set ${names.map((n) => `"${n}" = ?`).join(', ')} where id = ?`, [...Object.values(values), id]);
+				await writeArrays(tx, table, id, data);
+			}
+		},
+	};
 }
 
 export async function updateRows(db: Db, resource: string, search: URLSearchParams, body: Row, sale: Sale | undefined): Promise<Row[]> {
-	const table = tableFor('update', resource, sale);
-	return db.tx(async (tx) => {
-		const ids = await matchingIds(tx, resource, search);
-		const out: Row[] = [];
-		for (const id of ids) {
-			const old = await storedRow(tx, table, id);
-			if (table === 'contacts') old.avatar = old.avatar ?? null;
-			const data: Row = { ...body };
-			delete data.id;
-			await beforeSave(tx, table, data, old, sale);
-			if (table === 'deals' && !('updated_at' in body)) data.updated_at = data.updated_at ?? old.updated_at;
-			const cols = columnsOf(table, data);
-			const names = Object.keys(cols);
-			if (names.length) await tx.run(`update "${table}" set ${names.map((n) => `"${n}" = ?`).join(', ')} where id = ?`, [...names.map((n) => toParam(table, n, cols[n])), id]);
-			await writeArrays(tx, table, id, data);
-			await refreshDerived(tx, table, id);
-			out.push((await getById(tx, resource, id))!);
-		}
-		return out;
+	const ids = await db.tx(async (tx) => {
+		const update = await prepareUpdate(tx, resource, search, body, sale);
+		await update.write();
+		return update.ids;
 	});
+	return rowsById(db, resource, ids);
 }
 
 export async function deleteRows(db: Db, resource: string, search: URLSearchParams, sale: Sale | undefined): Promise<Row[]> {
 	const table = tableFor('delete', resource, sale);
 	return db.tx(async (tx) => {
 		const ids = await matchingIds(tx, resource, search);
-		const out: Row[] = [];
+		const rows = await rowsById(tx, resource, ids);
 		for (const id of ids) {
-			const row = await getById(tx, resource, id);
 			// SQLite enforces the cascades with foreign_keys on; join rows without a key to the deleted row go by hand.
 			if (table === 'contacts') await tx.run('delete from contact_tags where contact_id = ?', [id]);
 			await tx.run(`delete from "${table}" where id = ?`, [id]);
-			if (row) out.push(row);
 		}
-		return out;
+		return rows;
 	});
 }

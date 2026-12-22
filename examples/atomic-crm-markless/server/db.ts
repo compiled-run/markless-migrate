@@ -12,8 +12,13 @@ export interface Db {
 	readonly dialect: Dialect;
 	all<T = Row>(sql: string, params?: readonly Param[]): Promise<T[]>;
 	get<T = Row>(sql: string, params?: readonly Param[]): Promise<T | undefined>;
-	run(sql: string, params?: readonly Param[]): Promise<{ changes: number }>;
-	/** Runs `work` in one transaction: on Postgres on one pooled connection, on SQLite under BEGIN IMMEDIATE. */
+	run(sql: string, params?: readonly Param[]): Promise<void>;
+	/** The ids of the next `count` rows of a table, for rows written with them: the database gives none of them again. */
+	nextIds(table: string, count: number): Promise<number[]>;
+	/**
+	 * Runs `work` in one transaction: on Postgres on one pooled connection, on SQLite under BEGIN IMMEDIATE, on D1
+	 * (db-d1.ts) as one batch at the end. So `work` reads all it needs first and then writes, and may run more than once.
+	 */
 	tx<T>(work: (db: Db) => Promise<T>): Promise<T>;
 	exec(script: string): Promise<void>;
 	close(): Promise<void>;
@@ -46,7 +51,10 @@ class PgDb implements Db {
 		return (await this.all<T>(sql, params))[0];
 	}
 	async run(sql: string, params: readonly Param[] = []) {
-		return { changes: (await this.client.query(numbered(sql), params as unknown[])).rowCount ?? 0 };
+		await this.client.query(numbered(sql), params as unknown[]);
+	}
+	async nextIds(table: string, count: number) {
+		return (await this.all<{ id: number }>(`select nextval(pg_get_serial_sequence('"${table}"', 'id')) as id from generate_series(1, ${count})`)).map((row) => Number(row.id));
 	}
 	async exec(script: string) {
 		await this.client.query(script);
@@ -88,7 +96,11 @@ class SqliteDirect implements Db {
 		return this.db.prepare(sql).get(...this.bind(params)) as T | undefined;
 	}
 	async run(sql: string, params: readonly Param[] = []) {
-		return { changes: Number(this.db.prepare(sql).run(...this.bind(params)).changes) };
+		this.db.prepare(sql).run(...this.bind(params));
+	}
+	async nextIds(table: string, count: number) {
+		const last = await this.get<{ n: number }>(`select max(coalesce((select seq from sqlite_sequence where name = ?), 0), coalesce((select max(id) from "${table}"), 0)) as n`, [table]);
+		return Array.from({ length: count }, (_, i) => Number(last!.n) + 1 + i);
 	}
 	async exec(script: string) {
 		this.db.exec(script);

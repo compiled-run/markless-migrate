@@ -1,0 +1,23 @@
+// Puts what the port needs as a Worker into the wrangler.json Nitro wrote: its D1 database and its settings.
+//   node deploy/atomic-crm/configure.mjs <wrangler.json> <worker name> <D1 database name> <D1 database id>
+// The guard's limits, rate limits, password gate and noindex are added after it, by deploy/spend-guard (`guard.ts prepare`).
+import { readFileSync, writeFileSync } from 'node:fs';
+import { WORKERS_COMPATIBILITY_DATE } from '../../src/convert/workers.ts';
+
+const [, , file, name, database, id] = process.argv;
+if (!file || !name || !database || !id) throw new Error('usage: configure.mjs <wrangler.json> <worker name> <D1 database name> <D1 database id>');
+const config = JSON.parse(readFileSync(file, 'utf8'));
+Object.assign(config, {
+	name,
+	compatibility_date: WORKERS_COMPATIBILITY_DATE,
+	d1_databases: [{ binding: 'DB', database_name: database, database_id: id }],
+	vars: {
+		// No request of the app's leaves for another host: avatars and logos are not looked up.
+		ATOMIC_BLOCK_OUTSIDE: '1',
+		// Links in invitations: only the Worker's own address reaches it (server/http.ts).
+		TRUST_HOST: '1',
+		// server/password.ts
+		PASSWORD_HASH: 'pbkdf2',
+	},
+});
+writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
