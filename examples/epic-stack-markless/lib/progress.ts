@@ -116,10 +116,12 @@ export function watchNavigation() {
 	// The page shown as the press begins: one fetched ahead is shown, and is in the address, before the listener below runs.
 	let shownAt = location.pathname + location.search;
 	let rendered = '';
+	let traversing = false;
 	addEventListener(
 		'click',
 		(event) => {
 			shownAt = location.pathname + location.search;
+			traversing = false;
 			rendered = '';
 			const item = (event.target as Element | null)?.closest?.<HTMLAnchorElement>('[role="menu"] a[href]');
 			if (item && elsewhere(new URL(item.href))) leaveMenu(item);
@@ -159,13 +161,24 @@ export function watchNavigation() {
 	const autofocus = () => document.querySelector('[autofocus]');
 	let focused: Element | null = null;
 	let field: Element | null = null;
-	navigation?.addEventListener('navigate', () => {
+	navigation?.addEventListener('navigate', (event) => {
+		traversing = (event as unknown as { navigationType: string }).navigationType === 'traverse';
 		focused = document.activeElement;
 		field = autofocus();
 		// The transition is there once every listener has run.
 		setTimeout(() => {
 			if (navigation.transition && rendered !== location.pathname + location.search) loading(navigation.transition.finished);
 		});
+	// A press called off by Back or Forward shows no new page: the bar ends with the navigation. One called off by another press
+	// goes on, for that one.
+	const over = () =>
+		setTimeout(() => {
+			if (phase !== 'loading' || navigation?.transition) return;
+			run++;
+			setPhase('idle');
+		});
+	navigation?.addEventListener('navigatesuccess', over);
+	navigation?.addEventListener('navigateerror', () => traversing && over());
 	});
 	document.addEventListener(MARKLESS_ROUTER_RENDERED_EVENT, () => {
 		// The router moves the focus to the page's autofocus field. The original does so for a field that is new on the page;

@@ -51,6 +51,136 @@
 			"by": "the owner",
 			"date": "2026-12-22",
 			"id": "b226a77c78"
+		},
+		{
+			"route": "/users/kody/notes/d27a197e",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Koalas like to cuddle\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "9576c4e480"
+		},
+		{
+			"route": "/users/kody/notes/d27a197e",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/d27a197e; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "47854ea528"
+		},
+		{
+			"route": "/users/kody/notes/d27a197e",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"Koalas like to cuddle\" before the first one's page has arrived, after arriving from /users/kody/notes/414f0c09 by link \"Basic Koala Facts\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "27f1cb592e"
+		},
+		{
+			"route": "/users/kody/notes/d27a197e",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "4e5b420bd2"
+		},
+		{
+			"route": "/users/kody/notes/d27a197e",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users/kody/notes/d27a197e"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "36ca0bfa94"
+		},
+		{
+			"route": "/users/kody/notes/d27a197e",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody Kody's Notes\", then link \"New Note\" before the first one's page has arrived, after arriving from /users/kody/notes/d27a197e/edit by link \"Basic Koala Facts\" (step 2)",
+			"match": {
+				"actual": "link \"Kody Kody's Notes\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "2f8c042c6f"
+		},
+		{
+			"route": "/users",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody profile\", then link \"Macie Greenholt profile\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody profile\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "06a1c8a289"
+		},
+		{
+			"route": "/users",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Kody profile\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "fd5dec0713"
+		},
+		{
+			"route": "/users",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody profile\", then link \"Macie Greenholt profile\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Kody profile\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "54efd4a4a1"
+		},
+		{
+			"route": "/users",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Kody profile\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /users"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "d8369728e3"
 		}
 	]
 }
