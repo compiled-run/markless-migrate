@@ -1,4 +1,4 @@
-import { computed } from '@markless/core';
+import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import { ErrorBoundary } from '../../components/error-boundary.tsrx';
 import { Layout } from '../../components/layout.tsrx';
@@ -9,7 +9,11 @@ import { load } from '../../lib/load.ts';
 
 /** The original's app/routes/users/index.tsx: user search, re-run as the box is typed in. */
 export default function Users({ url, http }: PageProps) @{
-	const page = computed(async () => load('users', url));
+	let searches = state(0);
+	const page = computed(async () => {
+		searches;
+		return load('users', url);
+	});
 	if (page.status !== 200 || page.cookies.length) answer(http, page);
 
 	@try {
@@ -17,7 +21,14 @@ export default function Users({ url, http }: PageProps) @{
 			@if (page.data) {
 				<div class="container mt-36 mb-48 flex flex-col items-center justify-center gap-6">
 					<h1 class="text-h1">Epic Notes Users</h1>
-					<div class="w-full max-w-[700px]">
+					<div
+						class="w-full max-w-[700px]"
+						onSubmit={(event) => {
+							// The router leaves a search for what is already shown alone; the original asks the server again.
+							const search = new FormData(event.target as HTMLFormElement).get('search');
+							if (search === new URLSearchParams(location.search).get('search')) searches++;
+						}}
+					>
 						<SearchBar id="users-search" status="idle" value={page.data.search} autoFocus autoSubmit />
 					</div>
 					<main>

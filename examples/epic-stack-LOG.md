@@ -329,6 +329,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 17 | 19:01-19:16 | **`/about`: green, signed in and signed out** (15 min) | - | Same checker and stages as 16. |
 | 18 | 19:16-19:34 | `/users/kody` (18 min, both roles): red | - | The role stays signed in now, and Logout is said to be left alone. Nothing to fix in the port. Left: proposed difference 6 (one step per role), and tapping "Edit profile" on a phone, which lands on the same page but for the number of other sessions (checker problem 9). |
 | 19 | 19:34-20:03 | `/users?search=kody` (29 min, both roles): red | - | Signed in: checker problem 10, the click-through stage ran against the original. Signed out: "changes form" on five key presses in the search form, which the checker's own detection does not show by hand; to be seen again. |
+| 20 | 21:20-21:37 | `/users?search=kody` (18 min): **signed in green**, signed out red | - | The "changes form" of iteration 19 was the port's fault: pressing Search again without changing the words asks the server again in the original and did nothing in the port. By hand (theme cookie changed behind the page, then Search pressed or Enter in the box): the original shows the new theme, the port did not. Fixed in `pages/users/index.tsrx`; both agree now, with the focus, the words and the list's rows kept. Left: `GET /api/load/users` after the theme switch in "type coffee, then press System": checker problem 6, third commit. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -395,6 +396,12 @@ same (proposed difference 10).
    typed search).
 10. **`/onboarding` after a refused submit**: the original's address becomes `/onboarding?index` (its router posts to the
    index route by that name), the port's stays `/onboarding`. The page and its messages are the same.
+11. **A link may show a page fetched up to 30 seconds earlier**: Markless fetches the pages behind visible or hovered links
+   ahead of the press and keeps each for 30 s (`FRAGMENT_PREFETCH_TTL_MS`); the original asks the server at the press.
+   Seen only when something changed elsewhere in between (another tab, another person): a save on the page itself throws
+   the fetched pages away. `router({ prefetch: false })` would match the original at the price of slower links.
+12. **Pressing Search again without changing the words** adds a history entry in the original (Back then seems to do
+   nothing); the port loads the results again and adds none.
 
 ## Markless limitations hit
 
@@ -486,6 +493,9 @@ by their Close button.
    before it. Its cost: an app's own GET address ending in `.data` would no longer be compared.
    A second commit (38874f3a) reads "the original fetched its page again after a save, the port read the page's data" as
    the same reload; other writes, and reads with no reload on the original, are still compared.
+   A third commit (966f9407, with journeys and replays bumped in datasets.lock): a page fetched in an earlier step of a journey counted as fetched again in every later step
+   that stayed on it, so the rule above did not apply after a typed search; test `test/step-fetched-page.test.ts` fails
+   before it.
 7. **Controls "not found again on the old page"**: to learn what a button does, the scan of the original presses it, then
    listed the controls to probe from the same browser session. A press that saves something (the theme cookie; the
    GitHub button's sign-up session on `/onboarding`) left controls there that a fresh visitor never sees. Fix on its own
