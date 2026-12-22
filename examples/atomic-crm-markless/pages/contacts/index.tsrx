@@ -6,8 +6,9 @@ import type { PageProps } from '@markless/router';
 import { Avatar } from '../../components/avatar.tsrx';
 import { ContactFilters } from '../../components/contact-filters.tsrx';
 import { RowCheckbox } from '../../components/row-checkbox.tsrx';
-import { ArrowUpDownIcon, SquareCheckBigIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleXIcon, ClockIcon, DownloadIcon, EllipsisIcon, PlusIcon, SearchIcon, TagIcon, TrashIcon, TrendingUpIcon, UsersIcon, XIcon, SaveIcon } from '../../components/icons.tsrx';
+import { ArrowUpDownIcon, ChevronDownIcon, DownloadIcon, PlusIcon, TagIcon, TrashIcon, XIcon, SaveIcon } from '../../components/icons.tsrx';
 import { Layout } from '../../components/layout.tsrx';
+import { Pagination } from '../../components/pagination.tsrx';
 import { MobileContactFilterSheet, MobileContactsList } from '../../components/mobile/contacts-list.tsrx';
 import { MobileLayout } from '../../components/mobile/layout.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
@@ -24,7 +25,6 @@ import { hexToRgb } from '../../lib/contacts.ts';
 
 const TOGGLE = 'cursor-pointer flex flex-row items-center justify-between gap-2 px-2.5 w-full w-auto md:w-full justify-between h-10 md:h-8';
 const toggleClass = (active: boolean, extra = '') => button(active ? 'secondary' : 'ghost', 'sm', cn(TOGGLE, extra));
-const PAGE_LINK = (active: boolean) => button(active ? 'outline' : 'ghost', 'icon');
 const SORT_FIELDS = [
 	{ field: 'first_name', label: 'First name' },
 	{ field: 'last_name', label: 'Last name' },
@@ -47,7 +47,6 @@ export default function Contacts({ url }: PageProps) @{
 	});
 	let selected = state<number[]>([]);
 	let sortOpen = state(false);
-	let perPageOpen = state(false);
 	let tagOpen = state(false);
 	let tagMode = state<'select' | 'create'>('select');
 	let tagName = state('');
@@ -102,11 +101,6 @@ export default function Contacts({ url }: PageProps) @{
 		sortOpen = false;
 		void goTo('/contacts', { ...p, sort: field, order: p.sort === field ? (p.order === 'ASC' ? 'DESC' : 'ASC') : 'ASC', page: 1 });
 	};
-	const toPage = (n: number) => void goTo('/contacts', { ...current(), page: n });
-	const setPerPage = (n: number) => {
-		perPageOpen = false;
-		void goTo('/contacts', { ...current(), perPage: n, page: 1 });
-	};
 	const onSelect = (event: Event) => {
 		const { id, checked } = (event as CustomEvent<{ id: number; checked: boolean }>).detail;
 		selected = checked ? [...new Set([...selected, id])] : selected.filter((s) => s !== id);
@@ -149,7 +143,7 @@ export default function Contacts({ url }: PageProps) @{
 							<DownloadIcon />
 							Export
 						</button>
-						<a class={button('default', 'default')} aria-label="Create contact" href="/contacts/create">
+						<a class={button('outline')} aria-label="Create contact" href="/contacts/create">
 							<PlusIcon />
 							Create contact
 						</a>
@@ -198,68 +192,8 @@ export default function Contacts({ url }: PageProps) @{
 									}
 								</div>
 							</div>
-							<div class="flex items-center justify-end space-x-2 gap-4 undefined">
-								<div class="hidden md:flex items-center space-x-2">
-									<p class="text-sm font-medium">Rows per page:</p>
-									<button type="button" tabindex="0" id="contacts-per-page" role="combobox" aria-expanded={perPageOpen ? 'true' : 'false'} aria-haspopup="listbox" data-slot="select-trigger" data-size="default" class="flex items-center justify-between gap-1.5 rounded-md border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 h-8 w-fit" onClick={() => {
-										perPageOpen = !perPageOpen;
-										if (perPageOpen) placePopup('contacts-per-page', 'contacts-per-page-pos', 'top', 'start');
-									}}>
-										<span data-slot="select-value" class="flex flex-1 text-left">{String(page.list?.params.perPage ?? '')}</span>
-										<ChevronDownIcon cls="pointer-events-none size-4 text-muted-foreground" />
-									</button>
-								</div>
-								<div class="text-sm text-muted-foreground">{page.list.range}</div>
-								<nav role="navigation" aria-label="pagination" data-slot="pagination" class="flex justify-center -w-full -mx-auto">
-									<ul data-slot="pagination-content" class="flex items-center gap-1">
-										<li data-slot="pagination-item">
-											@if (!page.list.hasPrev) {
-												<span class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium size-9">
-													<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-left text-muted-foreground" aria-label="Go to previous page"><path d="m15 18-6-6 6-6" /></svg>
-												</span>
-											}
-											@if (page.list.hasPrev) {
-												<a data-slot="pagination-link" aria-label="Go to previous page" href="#" class={button('ghost', 'icon')} onClick={(event: MouseEvent) => {
-													event.preventDefault();
-													toPage(page.list.params.page - 1);
-												}}>
-													<ChevronLeftIcon />
-												</a>
-											}
-										</li>
-										@for (const p of page.list.pages; key p.key) {
-											<li data-slot="pagination-item">
-												@if (p.kind === 'page') {
-													<a aria-current={p.active ? 'page' : undefined} data-slot="pagination-link" data-active={p.active ? 'true' : 'false'} class={PAGE_LINK(p.active)} href="#" onClick={(event: MouseEvent) => {
-														event.preventDefault();
-														toPage(p.n);
-													}}>{String(p.n)}</a>
-												}
-												@if (p.kind === 'ellipsis') {
-													<span aria-hidden="true" data-slot="pagination-ellipsis" class="flex size-9 items-center justify-center [&_svg:not([class*='size-'])]:size-4">
-														<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-ellipsis" aria-hidden="true"><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /><circle cx="5" cy="12" r="1" /></svg>
-														<span class="sr-only">More pages</span>
-													</span>
-												}
-											</li>
-										}
-										<li data-slot="pagination-item">
-											@if (page.list.hasNext) {
-												<a data-slot="pagination-link" aria-label="Go to next page" href="#" class={button('ghost', 'default', 'gap-1 px-2.5 sm:pr-2.5')} onClick={(event: MouseEvent) => {
-													event.preventDefault();
-													toPage(page.list.params.page + 1);
-												}}>
-													<ChevronRightIcon />
-												</a>
-											}
-											@if (!page.list.hasNext) {
-												<span class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium size-9">
-													<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right text-muted-foreground" aria-label="Go to next page"><path d="m9 18 6-6-6-6" /></svg>
-												</span>
-											}
-										</li>
-									</ul>
-								</nav>
+							<div onPagechange={(event: Event) => void goTo('/contacts', { ...current(), page: Number((event as CustomEvent).detail) })} onPerpagechange={(event: Event) => void goTo('/contacts', { ...current(), perPage: Number((event as CustomEvent).detail), page: 1 })}>
+								<Pagination info={page.list.info} />
 							</div>
 						</div>
 					</div>
@@ -355,25 +289,11 @@ export default function Contacts({ url }: PageProps) @{
 					<div data-base-ui-portal="">
 						<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (sortOpen = false)}></div>
 						<div role="presentation" class="isolate z-50 outline-none" id="contacts-sort-pos">
-							<div tabindex="-1" role="menu" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (sortOpen = false)}>
+							<div tabindex="-1" role="menu" aria-labelledby="contacts-sort" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (sortOpen = false)}>
 								@for (const s of SORT_FIELDS; key s.field) {
 									<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} onClick={() => sortBy(s.field)}>
 										{s.label}{' '}
 										{page.list?.params.sort === s.field && page.list?.params.order === 'ASC' ? 'descending' : 'ascending'}
-									</div>
-								}
-							</div>
-						</div>
-					</div>
-				}
-				@if (perPageOpen) {
-					<div data-base-ui-portal="">
-						<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (perPageOpen = false)}></div>
-						<div role="presentation" class="isolate z-50 outline-none" id="contacts-per-page-pos">
-							<div tabindex="-1" role="listbox" data-slot="select-content" class="relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 p-1" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (perPageOpen = false)}>
-								@for (const n of [5, 10, 25, 50]; key n) {
-									<div role="option" tabindex="-1" aria-selected={page.list?.params.perPage === n ? 'true' : 'false'} data-slot="select-item" class="relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none hover:bg-accent" onClick={() => setPerPage(n)}>
-										<span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{String(n)}</span>
 									</div>
 								}
 							</div>

@@ -77,6 +77,7 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 						@for (const o of options; key o.value) {
 							<div role="option" tabindex="-1" aria-selected={o.value === value ? 'true' : 'false'} data-slot="select-item" class={ITEM} data-value={o.value}>
 								<span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{o.label}</span>
+								<span class="pointer-events-none absolute right-2 flex size-4 items-center justify-center" aria-hidden="true" hidden={o.value !== value}><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check pointer-events-none" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg></span>
 							</div>
 						}
 					</div>

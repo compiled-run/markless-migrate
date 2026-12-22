@@ -15,6 +15,7 @@ export interface PageInfo {
 }
 
 const TRIGGER = "flex items-center justify-between gap-1.5 rounded-md border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 h-8 w-fit";
+const ITEM = "relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground hover:bg-accent [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
 const tell = (event: Event, name: string, value: number) => (event.target as HTMLElement).closest('[data-pagination]')?.dispatchEvent(new CustomEvent(name, { bubbles: true, detail: value }));
 
 const PER_PAGE = [5, 10, 25, 50];
@@ -32,6 +33,7 @@ export function Pagination({ info, options }: { info: PageInfo; options?: number
 				<span data-slot="select-value" class="flex flex-1 text-left">{String(info.perPage)}</span>
 				<span aria-hidden="true" class="pointer-events-none flex text-muted-foreground"><ChevronDownIcon cls="size-4" /></span>
 			</button>
+			<input tabindex="-1" aria-hidden="true" value={String(info.perPage)} style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: -1px; position: fixed; top: 0px; left: 0px;" />
 		</div>
 		<div class="text-sm text-muted-foreground">{info.range}</div>
 		<nav role="navigation" aria-label="pagination" data-slot="pagination" class="flex justify-center -w-full -mx-auto">
@@ -82,11 +84,12 @@ export function Pagination({ info, options }: { info: PageInfo; options?: number
 				<div role="presentation" class="isolate z-50 outline-none" id="per-page-pos">
 					<div tabindex="-1" role="listbox" data-slot="select-content" class="relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 p-1" onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
 						@for (const n of options ?? PER_PAGE; key n) {
-							<div role="option" tabindex="-1" data-slot="select-item" class="relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none hover:bg-accent" onClick={(event: MouseEvent) => {
+							<div role="option" tabindex="-1" aria-selected={n === info.perPage ? 'true' : 'false'} data-slot="select-item" class={ITEM} onClick={(event: MouseEvent) => {
 								open = false;
 								tell(event, 'perpagechange', n);
 							}}>
 								<span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{String(n)}</span>
+								<span class="pointer-events-none absolute right-2 flex size-4 items-center justify-center" aria-hidden="true" hidden={n !== info.perPage}><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check pointer-events-none" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg></span>
 							</div>
 						}
 					</div>

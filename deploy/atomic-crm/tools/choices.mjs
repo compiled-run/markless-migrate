@@ -48,7 +48,7 @@ const choose = async (p, scope, label, option) => {
 };
 
 await check('contacts: sort', /sort=first_name/, async () => (await go(page, '/contacts'), await page.getByRole('button', { name: /Sort by/ }).click(), await page.getByRole('menuitem', { name: /First name/ }).click(), await settle(page), at(page)));
-await check('contacts: rows a page', /perPage=50/, async () => (await go(page, '/contacts'), await page.locator('#contacts-per-page').click(), await page.getByRole('option', { name: '50' }).click(), await settle(page), at(page)));
+await check('contacts: rows a page', /perPage=50/, async () => (await go(page, '/contacts'), await page.locator('#per-page').click(), await page.getByRole('option', { name: '50' }).click(), await settle(page), at(page)));
 await check('companies: sort', /sort=nb_contacts/, async () => (await go(page, '/companies'), await page.getByRole('button', { name: /Sort by/ }).click(), await page.getByRole('menuitem', { name: /contacts/i }).click(), await settle(page), at(page)));
 await check('companies: rows a page', /perPage=50/, async () => (await go(page, '/companies'), await page.locator('#per-page').click(), await page.getByRole('option', { name: '50' }).click(), await settle(page), at(page)));
 await check("a company's contacts: sort", /changed true/, async () => {

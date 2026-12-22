@@ -5,15 +5,16 @@
 import { computed, state } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import { Avatar } from '../../components/avatar.tsrx';
-import { ArrowUpDownIcon, BuildingIcon, CircleXIcon, ChevronDownIcon, DownloadIcon, HandshakeIcon, PlusIcon, SearchIcon, TruckIcon, UsersIcon } from '../../components/icons.tsrx';
+import { ArrowUpDownIcon, BuildingIcon, CircleXIcon, ChevronDownIcon, DownloadIcon, HandshakeIcon, PlusIcon, TruckIcon, UsersIcon } from '../../components/icons.tsrx';
 import { Layout } from '../../components/layout.tsrx';
+import { ListSearch } from '../../components/list-search.tsrx';
 import { Pagination } from '../../components/pagination.tsrx';
 import { placePopup } from '../../lib/behaviors.ts';
 import { companiesPage, COMPANY_DEFAULTS } from '../../lib/companies.ts';
 import { identity } from '../../lib/data.ts';
 import { exportList } from '../../lib/export.ts';
 import { goTo, readParams, toggled } from '../../lib/list-params.ts';
-import { button, card, cn, input, menu } from '../../lib/ui.ts';
+import { button, card, cn, menu } from '../../lib/ui.ts';
 
 const TOGGLE = 'cursor-pointer flex flex-row items-center gap-2 px-2.5 w-full justify-between';
 const toggleClass = (active: boolean) => button(active ? 'secondary' : 'ghost', 'sm', TOGGLE);
@@ -39,7 +40,7 @@ export default function Companies({ url }: PageProps) @{
 		void goTo('/companies', { ...p, filter: toggled(value, p.filter), page: 1 });
 	};
 	const search = (event: Event) => {
-		const value = (event.target as HTMLInputElement).value;
+		const value = (event as CustomEvent<string>).detail;
 		const p = current();
 		const filter = { ...p.filter };
 		if (value) filter.q = value;
@@ -79,13 +80,8 @@ export default function Companies({ url }: PageProps) @{
 			<div class="my-2">
 				<div class="w-full flex flex-row gap-8">
 					<div class="w-52 min-w-52 flex flex-col gap-8">
-						<form onSubmit={(event: SubmitEvent) => event.preventDefault()}>
-							<div class="flex flex-grow relative mt-auto">
-								<div data-slot="form-item" class="grid gap-2 flex-grow" role="group">
-									<input id="companies-q" data-slot="form-control" placeholder="Search" aria-invalid="false" class={input()} value={page.list.q} name="q" onChange={search} />
-								</div>
-								<SearchIcon cls="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4" />
-							</div>
+						<form onSubmit={(event: SubmitEvent) => event.preventDefault()} onListsearch={search}>
+							<ListSearch id="companies-q" q={page.list.q} placeholder="Search" />
 						</form>
 						<div class="flex flex-col gap-2">
 							<h3 class="flex flex-row items-center gap-2 font-bold text-sm"><BuildingIcon cls="h-4 w-4" />Size</h3>
@@ -167,7 +163,7 @@ export default function Companies({ url }: PageProps) @{
 				<div data-base-ui-portal="">
 					<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (sortOpen = false)}></div>
 					<div role="presentation" class="isolate z-50 outline-none" id="companies-sort-pos">
-						<div tabindex="-1" role="menu" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (sortOpen = false)}>
+						<div tabindex="-1" role="menu" aria-labelledby="companies-sort" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (sortOpen = false)}>
 							@for (const s of SORT_FIELDS; key s.field) {
 								<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} onClick={() => sortBy(s.field)}>
 									{s.label}{' '}

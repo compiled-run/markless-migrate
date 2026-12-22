@@ -2,10 +2,11 @@
 // tags, pending tasks, account manager), each a toggle (misc/ToggleFilterButton.tsx). On desktop a sidebar with the
 // name search first; on mobile the body of the "Add filter" sheet. A toggle navigates: the server renders the list
 // for the new address (lib/list-params.ts).
-import { ClockIcon, SearchIcon, SquareCheckBigIcon, TagIcon, TrendingUpIcon, UsersIcon } from './icons.tsrx';
+import { ClockIcon, SquareCheckBigIcon, TagIcon, TrendingUpIcon, UsersIcon } from './icons.tsrx';
+import { ListSearch } from './list-search.tsrx';
 import { CONTACT_DEFAULTS, type FilterButton } from '../lib/contacts.ts';
 import { goTo, readParams, toggled } from '../lib/list-params.ts';
-import { badge, button, cn, input } from '../lib/ui.ts';
+import { badge, button, cn } from '../lib/ui.ts';
 
 const TOGGLE = 'cursor-pointer flex flex-row items-center justify-between gap-2 px-2.5 w-full w-auto md:w-full justify-between h-10 md:h-8';
 const toggleClass = (active: boolean, extra = '') => button(active ? 'secondary' : 'ghost', 'sm', cn(TOGGLE, extra));
@@ -18,7 +19,7 @@ export function ContactFilters({ mobile, q, lastSeen, statuses, tags, withTasks,
 		void goTo('/contacts', { ...p, filter: toggled(value, p.filter), page: 1 });
 	};
 	const search = (event: Event) => {
-		const value = (event.target as HTMLInputElement).value;
+		const value = (event as CustomEvent<string>).detail;
 		const p = readParams(location.search, CONTACT_DEFAULTS);
 		const filter = { ...p.filter };
 		if (value) filter.q = value;
@@ -28,13 +29,8 @@ export function ContactFilters({ mobile, q, lastSeen, statuses, tags, withTasks,
 
 	<div class={mobile ? MOBILE : DESKTOP}>
 		@if (!mobile) {
-			<form onSubmit={(event: SubmitEvent) => event.preventDefault()}>
-				<div class="flex flex-grow relative mt-auto">
-					<div data-slot="form-item" class="grid gap-2 flex-grow" role="group">
-						<input id="contacts-q" data-slot="form-control" placeholder="Search name, company..." aria-describedby="contacts-q-description" aria-invalid="false" class={input()} value={q} name="q" onChange={search} />
-					</div>
-					<SearchIcon cls="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4" />
-				</div>
+			<form onSubmit={(event: SubmitEvent) => event.preventDefault()} onListsearch={search}>
+				<ListSearch id="contacts-q" q={q} placeholder="Search name, company..." />
 			</form>
 		}
 		<div class="flex flex-col gap-2">

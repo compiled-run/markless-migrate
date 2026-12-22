@@ -60,9 +60,11 @@ export function placePopup(anchor: string, positioner: string, side: 'bottom' | 
 		// Written here too: a trigger in a list's row cannot follow the state of its component (Markless keeps a row's
 		// expressions as first drawn).
 		target.setAttribute('aria-expanded', 'true');
-		target.setAttribute('data-popup-open', '');
+		for (const el of openMarks(target)) el.setAttribute('data-popup-open', '');
 		target.setAttribute('data-pressed', '');
-		if (!popup.contains(document.activeElement)) popup.focus({ preventScroll: true });
+		// A select opens on its chosen option, any other popup on itself.
+		const chosen = popup.matches('[data-slot="select-content"]') ? popup.querySelector<HTMLElement>('[role="option"][aria-selected="true"]') : null;
+		if (!popup.contains(document.activeElement)) (chosen ?? popup).focus({ preventScroll: true });
 		return true;
 	};
 	waiting.add(place);
@@ -76,6 +78,9 @@ export function placePopup(anchor: string, positioner: string, side: 'bottom' | 
 	};
 	requestAnimationFrame(look);
 }
+
+/** What says a popup is open: its trigger and, on a select, the icon in it. */
+const openMarks = (trigger: HTMLElement): Element[] => [trigger, ...(trigger.matches('[data-slot="select-trigger"]') ? trigger.querySelectorAll(':scope > span[aria-hidden="true"]') : [])];
 
 const MODAL = '[data-slot="dialog-content"], [data-slot="drawer-popup"], [data-slot="sheet-content"]';
 /** Popups that come and go by a transition from and to the edge (ui/drawer.tsx, ui/sheet.tsx). */
@@ -135,7 +140,7 @@ export const popups = (_el: HTMLElement) => {
 		const trigger = triggers.get(portal);
 		triggers.delete(portal);
 		trigger?.setAttribute('aria-expanded', 'false');
-		trigger?.removeAttribute('data-popup-open');
+		if (trigger) for (const el of openMarks(trigger)) el.removeAttribute('data-popup-open');
 		trigger?.removeAttribute('data-pressed');
 		const opener = openers.get(portal);
 		const focused = document.activeElement;

@@ -2,13 +2,14 @@
 // a row opens the user's form.
 import { computed } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
-import { ArrowDownAZIcon, ArrowUpZAIcon, DownloadIcon, PlusIcon, SearchIcon } from '../../components/icons.tsrx';
+import { ArrowDownAZIcon, ArrowUpZAIcon, DownloadIcon, PlusIcon } from '../../components/icons.tsrx';
 import { Layout } from '../../components/layout.tsrx';
+import { ListSearch } from '../../components/list-search.tsrx';
 import { Pagination } from '../../components/pagination.tsrx';
 import { getList, identity } from '../../lib/data.ts';
 import { exportList } from '../../lib/export.ts';
 import { goTo, pageInfo, readParams } from '../../lib/list-params.ts';
-import { badge, button, input, table } from '../../lib/ui.ts';
+import { badge, button, table } from '../../lib/ui.ts';
 
 const DEFAULTS = { sort: 'first_name', order: 'ASC', perPage: 10 } as const;
 const SORT = '-ml-3 -mr-3 h-8 data-[state=open]:bg-accent cursor-pointer';
@@ -31,7 +32,7 @@ export default function Sales({ url }: PageProps) @{
 	};
 	const search = (event: Event) => {
 		const p = current();
-		const value = (event.target as HTMLInputElement).value;
+		const value = (event as CustomEvent<string>).detail;
 		const filter = { ...p.filter };
 		if (value) filter.q = value;
 		else delete filter.q;
@@ -47,20 +48,15 @@ export default function Sales({ url }: PageProps) @{
 						<DownloadIcon />
 						Export
 					</button>
-					<a class={button('default', 'default')} aria-label="New user" href="/sales/create">
+					<a class={button('outline')} aria-label="New user" href="/sales/create">
 						<PlusIcon />
 						New user
 					</a>
 				</div>
 			</div>
-			<form class="flex flex-row justify-start items-end gap-x-2 gap-y-3 pointer-events-none flex-wrap [&_.form-helper-text]:hidden" onSubmit={(event: SubmitEvent) => event.preventDefault()}>
+			<form class="flex flex-row justify-start items-end gap-x-2 gap-y-3 pointer-events-none flex-wrap [&_.form-helper-text]:hidden" onSubmit={(event: SubmitEvent) => event.preventDefault()} onListsearch={search}>
 				<div data-source="q" class="filter-field flex flex-row pointer-events-auto gap-2 relative">
-					<div class="flex flex-grow relative mt-auto">
-						<div data-slot="form-item" class="grid gap-2 flex-grow" role="group">
-							<input data-slot="form-control" placeholder="Search" aria-invalid="false" class={input()} value={page.q} name="q" onChange={search} />
-						</div>
-						<SearchIcon cls="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-					</div>
+					<ListSearch id="sales-q" q={page.q} placeholder="Search" />
 				</div>
 			</form>
 			<div class="my-2">

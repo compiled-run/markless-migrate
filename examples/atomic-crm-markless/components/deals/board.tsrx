@@ -12,7 +12,7 @@ import { placePopup } from '../../lib/behaviors.ts';
 import { dragDeals, updateDealStage } from '../../lib/deal-drag.ts';
 import { refresh } from '../../lib/refresh.ts';
 import { dealsBoard, DEAL_DEFAULTS } from '../../lib/deals.ts';
-import { debounce } from '../../lib/debounce.ts';
+import { ListSearch } from '../list-search.tsrx';
 import { exportList } from '../../lib/export.ts';
 import { goTo, readParams } from '../../lib/list-params.ts';
 import { activeSales } from '../../lib/sales.ts';
@@ -62,10 +62,6 @@ export function DealsBoard({ search }: { search: string }) @{
 		else filter[key] = value;
 		void goTo('/deals', { ...p, filter, page: 1 });
 	};
-	const type = (event: Event) => {
-		const value = (event.target as HTMLInputElement).value;
-		debounce('deals-q', 500, () => setFilter('q', value));
-	};
 	const pickManager = (event: MouseEvent) => {
 		const item = (event.target as HTMLElement).closest<HTMLElement>('[data-value]');
 		if (!item) return;
@@ -98,17 +94,12 @@ export function DealsBoard({ search }: { search: string }) @{
 					</a>
 				</div>
 			</div>
-			<form class="flex flex-row justify-start items-end gap-x-2 gap-y-3 pointer-events-none flex-wrap [&_.form-helper-text]:hidden" onSubmit={(event: SubmitEvent) => event.preventDefault()} onFilterset={(event: Event) => {
+			<form class="flex flex-row justify-start items-end gap-x-2 gap-y-3 pointer-events-none flex-wrap [&_.form-helper-text]:hidden" onSubmit={(event: SubmitEvent) => event.preventDefault()} onListsearch={(event: Event) => setFilter('q', (event as CustomEvent<string>).detail)} onFilterset={(event: Event) => {
 				const d = (event as CustomEvent<{ key: string; value: unknown }>).detail;
 				setFilter(d.key, d.value);
 			}}>
 				<div data-source="q" class="filter-field flex flex-row pointer-events-auto gap-2 relative">
-					<div class="flex flex-grow relative mt-auto">
-						<div data-slot="form-item" class="grid gap-2 flex-grow" role="group">
-							<input data-slot="form-control" placeholder="Search" aria-invalid="false" class={input('pr-8')} name="q" value={page.q} onInput={type} />
-						</div>
-						<SearchIcon cls="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-					</div>
+					<ListSearch id="deals-q" q={page.q} placeholder="Search" />
 				</div>
 				@if (page.board.showCompany) {
 					<div data-source="company_id" class="filter-field flex flex-row pointer-events-auto gap-2 relative">

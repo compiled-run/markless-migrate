@@ -3,7 +3,7 @@
 import { getList, getMany, type Row } from './data.ts';
 import { formatRelativeDate } from './dates.ts';
 import { configuration } from './configuration.ts';
-import { isSelected, pageItems, readParams, type ListParams } from './list-params.ts';
+import { isSelected, pageInfo, readParams, type ListParams } from './list-params.ts';
 import { t } from './i18n.ts';
 import { instant, wall } from './zone.ts';
 
@@ -108,15 +108,11 @@ export async function contactsPage(search: string, meId: number) {
 		{ key: 'me', label: 'Me', value: { sales_id: meId }, active: isSelected({ sales_id: meId }, f) },
 		...others.map((s) => ({ key: String(s.id), label: `${s.first_name} ${s.last_name}`, value: { sales_id: s.id }, active: isSelected({ sales_id: s.id }, f) })),
 	];
-	const start = (params.page - 1) * params.perPage + 1;
-	const end = Math.min(params.page * params.perPage, page.total);
 	return {
 		params,
 		rows,
 		total: page.total,
-		range: page.total ? `${start}-${end} of ${page.total}` : '',
-		pages: pageItems(params.page, page.total, params.perPage).map((p) => ({ ...p, active: p.n === params.page })),
-		hasPrev: params.page > 1,
+		info: pageInfo(params, page.total),
 		hasNext: params.page * params.perPage < page.total,
 		lastSeen: lastSeenFilters(f),
 		statuses: statusButtons,

@@ -172,6 +172,23 @@ await check('contacts: a filter carries its mark while it is on', /^0, 1, 2, 0 m
 	}
 	return `${seen.join(', ')} marks`;
 });
+for (const [route, id, a, b] of [['/contacts', '#contacts-q', 'an', 'na'], ['/companies', '#companies-q', 'an', 'd'], ['/sales', '#sales-q', 'j', 'an'], ['/deals', '#deals-q', 'an', 'd']])
+	await check(`${route}: searches while one types, and clears`, /^same same focus 1, then "" 0$/, async () => {
+		await go(page, route);
+		const field = page.locator(id);
+		const clear = page.getByRole('button', { name: 'Clear search' });
+		const asked = (text) => (decodeURIComponent(page.url()).includes(`"q":"${text}"`) ? 'same' : page.url());
+		await field.click();
+		await page.keyboard.type(a, { delay: 60 });
+		await settle(page);
+		const first = asked(a);
+		await page.keyboard.type(b, { delay: 60 });
+		await settle(page);
+		const got = `${first} ${asked(a + b)} ${(await field.evaluate((el) => el === document.activeElement)) ? 'focus' : 'no focus'} ${await clear.count()}`;
+		await clear.click();
+		await settle(page);
+		return `${got}, then "${(decodeURIComponent(page.url()).match(/"q":"([^"]*)"/) ?? [])[1] ?? ''}" ${await clear.count()}`;
+	});
 await check('contacts: the pager follows the page', /^1:1 2:2 3:3$/, async () => {
 	await go(page, '/contacts');
 	const seen = [];

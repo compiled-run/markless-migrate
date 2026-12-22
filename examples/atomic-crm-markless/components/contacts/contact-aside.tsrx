@@ -179,7 +179,7 @@ export function ContactAside({ link, view, meId }: { link: string; view: Awaited
 			<div data-base-ui-portal="">
 				<div role="presentation" style="position: fixed; inset: 0px; user-select: none;" onClick={() => (tagMenu = false)}></div>
 				<div role="presentation" class="isolate z-50 outline-none" id="add-tag-pos">
-					<div tabindex="-1" role="menu" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (tagMenu = false)}>
+					<div tabindex="-1" role="menu" aria-labelledby="add-tag-trigger" data-slot="dropdown-menu-content" class={menu.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (tagMenu = false)}>
 						@for (const tag of view.otherTags; key tag.id) {
 							<div role="menuitem" tabindex="-1" data-slot="dropdown-menu-item" data-variant="default" class={menu.item()} onClick={() => addTag(tag.id)}>
 								<span class="text-black inline-flex items-center px-2 py-1 rounded-full text-xs" style={tag.style}>{tag.name}</span>
