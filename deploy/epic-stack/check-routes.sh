@@ -5,7 +5,8 @@
 # timing and the slow-network table run up to hours a route by design, Lighthouse and first-interaction timing half of a
 # route's time); the final --all runs keep them. CHECK_TOOL=<checkout> runs that checkout's checker instead of this one's.
 # `<route>@anon` checks the route signed out only: a sign-in page sends a signed-in visitor to the home page, so its
-# signed-in half is the home page's own check over again. The check's stage times are in the output ([profile] lines).
+# signed-in half is the home page's own check over again. NO_IPHONE=1 leaves out the taps on an iPhone (WebKit needs a
+# logged-in desktop session on a Mac); such a line says so, and the route still owes them. The check's stage times are in the output ([profile] lines).
 set -uo pipefail
 db=$1; shift
 LIMIT=${ROUTE_LIMIT:-2400}
@@ -14,6 +15,8 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; ROOT="$(cd "$DIR/../.." && 
 L="$DIR/local.sh"
 TOOL=${CHECK_TOOL:-$ROOT}
 APP="$ROOT/examples/epic-stack-markless"
+phone=(); without=
+[ -n "${NO_IPHONE:-}" ] && phone=(--touch android) && without=' (no iPhone taps)'
 mkdir -p "$D/route-logs/$db"
 for item in "$@"; do
 	group=${item%%:*}; route=${item#*:}
@@ -26,12 +29,12 @@ for item in "$@"; do
 	(cd "$APP" && MARKLESS_MIGRATE_PROFILE=1 SIGNED_IN_USERNAME=kody SIGNED_IN_PASSWORD=kodylovesyou HEAVY_MAX_WAIT=0 ~/.claude/bin/heavy \
 		timeout -k 60 "$LIMIT" node "$TOOL/src/cli.ts" check --route "$route" \
 		--old http://localhost:47340 --new http://localhost:47350 --source ../../deploy/epic-stack/old --new-source . \
-		${auth[@]+"${auth[@]}"} --concurrency 2 --no-nav-timing --no-slow-network --no-psi --no-load --no-responsiveness) > "$out" 2>&1
+		${auth[@]+"${auth[@]}"} ${phone[@]+"${phone[@]}"} --concurrency 2 --no-nav-timing --no-slow-network --no-psi --no-load --no-responsiveness) > "$out" 2>&1
 	code=$?
 	verdict=$(cd "$ROOT" && node deploy/epic-stack/progress.mjs --route="$route" -v 2>/dev/null | grep -E '^(RED|ok|\?\?)' | tr '\n' ';')
 	(cd "$ROOT" && node deploy/epic-stack/progress.mjs --route="$route" -v) > "$out.findings" 2>&1
 	[ $code -eq 124 ] && verdict="TIMED OUT after ${LIMIT}s; $verdict"
-	echo "$(date +%H:%M) $group $route$who exit=$code $(( $(date +%s) - start ))s $verdict" >> "$D/routes-$db.log"
+	echo "$(date +%H:%M) $group $route$who$without exit=$code $(( $(date +%s) - start ))s $verdict" >> "$D/routes-$db.log"
 done
 $L stop
 echo "$(date +%H:%M) done" >> "$D/routes-$db.log"
