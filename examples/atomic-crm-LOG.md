@@ -352,6 +352,10 @@ Each was missing or wrong until now, on both databases; `tools/forms.mjs` checks
 | The currency list opened as a line one pixel wide | settings |
 | A long note could not be opened (its length was guessed; now measured) | notes after the first |
 | Phone types, gender icon, newsletter, LinkedIn were not shown | contact aside |
+| No control had a tooltip | every icon button, the users' column headings, the copy rows |
+| No way to refresh on a phone (the original's CSS turns the browser's own off): pulling the page down now does | the phone |
+| The contacts and companies lists had no first-use page; the four lists did not say that nothing was found, and Export stayed on | the lists |
+| The phone's contact said nothing where it had no notes or tasks | the phone's contact |
 | A popup without room below opened out of sight; now on the other side, and again when its results arrive. A select lies over its button, as Base UI has it, but not its scroll arrows, nor its growing while it is scrolled | every menu, select and picker |
 
 Deviations kept: a contact's page for a missing contact goes to the list like its siblings (the original stays on an empty
@@ -461,7 +465,8 @@ have no rate limit (GoTrue's has).
 | 13 | 2026-12-21 22:07, stopped at 23:08 | not run | `/contacts`, `/`, `/companies`, `/deals`, one check each, build a13317d6, `--touch android --no-nav-timing`, with the fix for problem 7 | `/contacts` as an administrator judged: 512 failures, none of them the original failing to fetch (problem 7). From iteration 10's one result (`/contacts` as a member, 515 failures), fixed after this build: the contacts, companies and users lists searched only on Enter, now while one types, with "Clear search"; the header's refresh button did nothing; four menus had no name; the rows-per-page select did not open on its value; two Create links had the wrong style; the user's button showed two initials for one. The navigation timing is owed once at the end with its Chromium and Firefox cells; the iPhone parts are owed for every page. |
 | 14 | 2026-12-21 22:25 to 2026-12-22 00:20, `tools/compare.mjs` | specs 15 passed, 3 skipped by the specs; scenarios 9 of 9; features 15 of 15 | the same | A quick comparison of both sides, page by page: the accessibility tree and the place and style of every visible element (it clicks nothing, and is not the check). Before: 7 of 7 phone pages and 13 of 18 desktop pages differed. After: every phone page and every desktop page is equal but for what is left out on purpose (Import CSV, attachments), "+N" avatars 2 px wider on `/companies`, and a label's box inside the company field. What it led to is in "Found by comparing page by page". |
 | 15 | 2026-12-21 23:08, stopped 2026-12-22 00:25 | not run | nothing judged | `/` first, build 4325901e. Stopped to test the build with iteration 14's changes. |
-| 16 | 2026-12-22 00:27, running | not run | ten pages, one check each, build 4837931e, `--touch android --no-nav-timing` | |
+| 16 | 2026-12-22 00:27, stopped at 01:05 | not run | ten pages, one check each, build 4837931e, `--touch android --no-nav-timing` Nothing judged; stopped for the build with tooltips and first-use pages. |
+| 17 | 2026-12-22 01:06, running | not run | the same ten pages, build 65bd5c64, `--touch android --no-nav-timing` | |
 
 ## Accepted differences
 
