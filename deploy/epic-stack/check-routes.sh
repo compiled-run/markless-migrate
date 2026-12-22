@@ -19,19 +19,23 @@ TOOL=${CHECK_TOOL:-$ROOT}
 APP="$ROOT/examples/epic-stack-markless"
 phone=(); without=
 [ -n "${NO_IPHONE:-}" ] && phone=(--touch android) && without=' (no iPhone taps)'
+# IPHONE_TAPS=1 runs only the taps on an iPhone, for routes checked without them; the presses on the original come first, as they
+# name what is tapped.
+stages=()
+[ -n "${IPHONE_TAPS:-}" ] && phone=(--touch iphone) && without=' (iPhone taps only)' && stages=(--no-motion --no-embeds --no-probes --no-control-parity --no-behaviours --no-media --no-shortcuts --no-long-press --no-reentry --no-layer-drag --no-navigation)
 mkdir -p "$D/route-logs/$db"
 for item in "$@"; do
 	group=${item%%:*}; route=${item#*:}
 	auth=(--auth migrate-auth.json); who=
 	case "$route" in *@anon) route=${route%@anon}; auth=(); who=' (signed out)' ;; esac
-	slug=$(printf '%s' "$route$who" | tr -c 'A-Za-z0-9' '_')
+	slug=$(printf '%s' "$route$who${IPHONE_TAPS:+ taps}" | tr -c 'A-Za-z0-9' '_')
 	out="$D/route-logs/$db/$slug.log"
 	start=$(date +%s)
 	{ $L stop; $L reset; $L old && $L new "$db"; } > "$out.servers" 2>&1 || { echo "$(date +%H:%M) $group $route SERVERS-FAILED (see $out.servers)" >> "$D/routes-$db.log"; continue; }
 	(cd "$APP" && MARKLESS_MIGRATE_PROFILE=1 SIGNED_IN_USERNAME=kody SIGNED_IN_PASSWORD=kodylovesyou HEAVY_MAX_WAIT=0 ~/.claude/bin/heavy \
 		timeout -k 60 "$LIMIT" node "$TOOL/src/cli.ts" check --route "$route" \
 		--old http://127.0.0.1:47340 --new http://localhost:47350 --source ../../deploy/epic-stack/old --new-source . --restore-old "$DIR/restore.sh old" --restore-new "$DIR/restore.sh new-$db" \
-		${auth[@]+"${auth[@]}"} ${phone[@]+"${phone[@]}"} --concurrency 2 --no-nav-timing --no-slow-network --no-psi --no-load --no-responsiveness) > "$out" 2>&1
+		${auth[@]+"${auth[@]}"} ${phone[@]+"${phone[@]}"} ${stages[@]+"${stages[@]}"} --concurrency 2 --no-nav-timing --no-slow-network --no-psi --no-load --no-responsiveness) > "$out" 2>&1
 	code=$?
 	verdict=$(cd "$ROOT" && node deploy/epic-stack/progress.mjs --route="$route" -v 2>/dev/null | grep -E '^(RED|ok|\?\?)' | tr '\n' ';')
 	(cd "$ROOT" && node deploy/epic-stack/progress.mjs --route="$route" -v) > "$out.findings" 2>&1

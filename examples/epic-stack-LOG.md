@@ -367,6 +367,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 54 | 09:38-09:53 | **`/users/kody`: green, signed in and signed out**, no iPhone taps (15 min) | - | The scrollbar and menu-link findings of iteration 27 are gone. |
 | 55 | 10:12-10:33 | **`/`: green, signed in and signed out**, no iPhone taps (21 min) | - | With the controls measured after the logos have rolled in. |
 | 56 | 10:33-10:40 | `/login`, signed out, no iPhone taps (7 min): red, a proposed difference only | - | Proposed difference 2 (two findings). The focus after a link and the link to the page shown, iteration 30, are right now. Nothing left to fix in the port. |
+| - | 10:43 | - | - | Someone logged in at the Mac's screen and WebKit starts again. The routes checked without the iPhone that need nothing else get its taps alone (`IPHONE_TAPS=1`: the presses on the original, which name what is tapped, and the taps; every other stage left out); `/reset-password`, the edit and the new-note page run whole, with the iPhone. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
