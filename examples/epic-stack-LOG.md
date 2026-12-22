@@ -335,6 +335,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 23 | 22:38-22:59 | **`/users?search=kody`: green, signed in and signed out** (20 min) | - | Port a0c8fd80, local checker acf8da06, without the measuring stages (exit 4: green, one route only). |
 | 24 | 22:59-23:17 | `/users` (18 min, both roles): red, the same two findings in each | - | Proposed difference 6, both times: press "Kody profile", then another profile (or go back) before the first page has arrived. The port had fetched the profile ahead and shows it at once. Nothing else is red; nothing to fix in the port. |
 | 25 | 23:17-23:28 | `/forgot-password`, signed out (11 min): red, three findings | - | All proposed difference 6. By hand, with every answer held 800 ms: a link, then another link, Back or nothing, on `/forgot-password`, `/login` and `/users`. With `router({ prefetch: false })` in `vite.config.ts` all 9 end on the original's page, with the same pages asked for; the original's router does not fetch ahead either. Taken into the port; proposed differences 6 and 11 are gone. The eight cross-route scenarios and the search scripts pass again on both apps (SQLite). |
+| 26 | 23:34-23:52 | **`/users`: green, signed in and signed out** (18 min) | - | Port 043b9503 (no prefetching): the four findings of iteration 24 are gone. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
