@@ -58,6 +58,12 @@ export function isSwitched(routes: readonly string[], path: string): boolean {
 	return routes.some((route) => (/[:*]/.test(route) ? matchRoute(route, path) : samePath(route, path.split(/[?#]/)[0]!)));
 }
 
+/**
+ * The paths the new app answers while `route` is checked: its own and the switched ones. A checked route can carry a query
+ * (`/orders?page=2`), a request path never does.
+ */
+export const servesWhileChecked = (route: string, switched: readonly string[] = []) => (path: string): boolean => isSwitched([route.split('?')[0]!, ...switched], path);
+
 function checksFor(route: string, results: Readonly<Record<string, RouteState>>): { key: string; state: RouteState }[] {
 	return Object.entries(results)
 		.filter(([, r]) => (/[:*]/.test(route) ? matchRoute(route, r.route) : samePath(route, r.route)))

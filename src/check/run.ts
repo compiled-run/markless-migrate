@@ -15,7 +15,7 @@ import { DatasetError, type Dataset } from '../data/original/store.ts';
 import { GuardedObservations, type Observations } from '../data/observations.ts';
 import { checkEmbeds, type EmbedCheckOptions } from '../embed/check.ts';
 import { matchRoute } from '../source/pattern.ts';
-import { isSwitched } from '../switch/state.ts';
+import { servesWhileChecked } from '../switch/state.ts';
 import type { Status } from '../status.ts';
 import { acceptedRoute, type Accept } from './accepted.ts';
 import { CONTINUES, continuedText, continuing, Continuation, type Continued, type ContinueOptions } from './continuation.ts';
@@ -462,7 +462,7 @@ function liveProducers(browser: Browser, run: Run, watched: Run, walls: { readon
 		if (!seen.loaded) throw new Error(`${route} was not loaded before a stage that reads its page loads`);
 		return seen.loaded;
 	};
-	const door = { old: watched.old.origin, serves: (path: string) => isSwitched([route, ...(watched.switched ?? [])], path), ...(watched.old.storageState ? { storageState: watched.old.storageState } : {}), ...(watched.old.signIn ? { signIn: watched.old.signIn } : {}) };
+	const door = { old: watched.old.origin, serves: servesWhileChecked(route, watched.switched), ...(watched.old.storageState ? { storageState: watched.old.storageState } : {}), ...(watched.old.signIn ? { signIn: watched.old.signIn } : {}) };
 	// A hash-routed old server only ever serves its shell, so no request of its pages can be handed to the new app.
 	const frontOf = (next: SideEnv): SideEnv => (watched.old.routing === 'hash' ? next : { ...next, frontDoor: door });
 	// What a capture of each side held as a loop (an autoplaying carousel) stays held on every page the route opens after it.
@@ -639,7 +639,7 @@ async function observeJourneys(browser: Browser, run: Run, route: string, viewpo
 	const cached = loads.length ? await store?.read<OldJourneys>('journeys', run.old, key) : undefined;
 	const cont = run.continuation;
 	const on = engine ? ` in ${ENGINE_NAMES[engine]}` : '';
-	const exploreOld = () => profiled(route, 'explore old', () => explore(browser, run.old, route, viewport, { ...run.journeys, serves: (path) => isSwitched([route, ...(run.switched ?? [])], path), ...(cont ? { remember: <T>(name: string, inputs: unknown, work: () => Promise<T>) => cont.unit(EXPLORE_SPLIT, `${name}${on}`, inputs, work) } : {}) }));
+	const exploreOld = () => profiled(route, 'explore old', () => explore(browser, run.old, route, viewport, { ...run.journeys, serves: servesWhileChecked(route, run.switched), ...(cont ? { remember: <T>(name: string, inputs: unknown, work: () => Promise<T>) => cont.unit(EXPLORE_SPLIT, `${name}${on}`, inputs, work) } : {}) }));
 	const explored = cached?.explored ?? (await (cont ? cont.unit(EXPLORE_SPLIT, `exploration${on}`, key, exploreOld) : exploreOld()));
 	if (explored.incomplete) throw new InfrastructureError({ cause: 'incomplete', message: `${explored.incomplete}: the machine ran far slower than the journeys need, so ${route} is not checked rather than compared on fewer of them` });
 	const plain = explored.journeys;
@@ -696,7 +696,7 @@ async function journeysTail(browser: Browser, run: Run, route: string, viewport:
 async function slicedJourneys(browser: Browser, run: Run, route: string, viewport: Viewport, front: SideEnv, slicing: Slicing, loaded: { req: string; value: RouteStages['load']['value'] }): Promise<JourneysRow> {
 	if (run.oldCache || run.original) throw new Error(`${route}: a sliced check reads no old-side store or dataset`);
 	if (slicing.mode === 'explore') {
-		const explored = await profiled(route, 'explore old', () => explore(browser, run.old, route, viewport, { ...run.journeys, serves: (path) => isSwitched([route, ...(run.switched ?? [])], path) }));
+		const explored = await profiled(route, 'explore old', () => explore(browser, run.old, route, viewport, { ...run.journeys, serves: servesWhileChecked(route, run.switched) }));
 		await writePlan(slicing.dir, { route, loadReq: loaded.req, load: loaded.value, explored });
 		throw new SliceDone('explore', route);
 	}

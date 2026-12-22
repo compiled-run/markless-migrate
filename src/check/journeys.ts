@@ -2106,10 +2106,13 @@ export async function destructiveEnv(env: SideEnv): Promise<SideEnv> {
 	if (!env.sendWrites) return env;
 	const door = env.frontDoor;
 	if ((env.storageState && !env.signIn) || (door?.storageState && !door.signIn)) return { ...env, sendWrites: false };
+	// Two apps on one host (both on localhost) share their cookies, and the new side's win (withOldSession): a sign-in at the
+	// front door would go unused, and stay behind as one more session in the old app's account pages.
+	const ownDoor = door?.storageState && !(env.storageState && new URL(door.old).hostname === new URL(env.origin).hostname);
 	return {
 		...env,
 		...(env.storageState ? { storageState: await env.signIn!() } : {}),
-		...(door?.storageState ? { frontDoor: { ...door, storageState: await door.signIn!() } } : {}),
+		...(ownDoor ? { frontDoor: { ...door!, storageState: await door!.signIn!() } } : {}),
 	};
 }
 

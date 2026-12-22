@@ -6,7 +6,7 @@ import { Relauncher } from '../../convert/relaunch.ts';
 import { defaultEnv, LAUNCH } from '../../check/browser.ts';
 import { layoutOwners, type SurveyRow } from '../../check/layout-survey.ts';
 import { blocker } from '../../check/trackers.ts';
-import { isSwitched } from '../../switch/state.ts';
+import { servesWhileChecked } from '../../switch/state.ts';
 import { bucketOf, BUCKETS, conditionsId, groupOf, INPUTS, keys, ownersDigest, producedWith, SITE_TABLES, TABLES, type Conditions, type Table } from './dataset.ts';
 import { drift, readLock } from './lock.ts';
 import { observeOriginal, writeObserved, type JourneysOriginal, type RouteRow, type UpstreamRoute } from './produce.ts';
@@ -149,7 +149,7 @@ export async function produceOriginal(options: ProduceOptions): Promise<Part> {
 		const tables = options.from ? staleTables(options.from, route, ownersAt) : undefined;
 		if (tables && !tables.size) return log(`${route} held whole by the recording`);
 		const upstream = tables && options.from ? upstreamOf(options.from, route, tables, c) : undefined;
-		const explore = { ...c.journeys, owner: (signature: string) => owners.get(signature.split(' > ')[0]!), serves: (path: string) => isSwitched([route, ...c.switched], path) };
+		const explore = { ...c.journeys, owner: (signature: string) => owners.get(signature.split(' > ')[0]!), serves: servesWhileChecked(route, c.switched) };
 		const got = await relaunched.retried(route, async (browser) => observeOriginal(browser, env, route, { viewports: c.viewports, explore, ...(tables ? { tables } : {}), ...(upstream ? { upstream } : {}), ...(options.webkit !== false && (!tables || tables.has('control_parity') || tables.has('touch')) ? { webkit: await webkitOf() } : {}) }), async () => {}).catch((error: Error) => ({ failed: failure(error) }));
 		let row: RouteRow | FailedRoute | undefined;
 		if ('value' in got) row = await writeObserved(writer, route, got.value, { owners: ownersAt, ...(tables ? { tables } : {}), ...(upstream ? { upstream } : {}) });
