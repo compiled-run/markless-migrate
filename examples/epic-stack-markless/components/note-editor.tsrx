@@ -3,6 +3,7 @@ import sprite from '../assets/sprite.svg?url';
 import { StatusButton } from './forms.tsrx';
 import { focusFirstInvalid, hasErrors, revalidate, send, spinLater, validate, type FieldErrors } from '../lib/forms.ts';
 import { imgSet, noteImgSrc } from '../lib/img.ts';
+import { imageRows, type ImageRow } from '../lib/note-images.ts';
 import { NoteEditorSchema } from '../lib/schemas.ts';
 import { buttonClass, inputClass, labelClass, textareaClass } from '../lib/ui.ts';
 
@@ -12,7 +13,6 @@ type EditorNote = {
 	readonly content: string;
 	readonly images: ReadonlyArray<{ readonly id: string; readonly altText: string | null; readonly objectKey: string }>;
 };
-type ImageRow = { key: number; stored: { id: string; objectKey: string; altText: string } };
 
 const toolbarClass =
 	'absolute bottom-3 inset-x-3 flex items-center gap-2 rounded-lg bg-muted/80 p-4 pl-5 shadow-xl shadow-accent backdrop-blur-xs md:gap-4 md:pl-7 justify-end';
@@ -24,12 +24,9 @@ const fieldError = (id: string) => `${id}-error`;
  * Reset and a Submit button in the floating toolbar.
  */
 export function NoteEditor({ note, action }: { readonly note: EditorNote | null; readonly action: string }) @{
-	const initial: ImageRow[] = note?.images.length
-		? note.images.map((image, i) => ({ key: i, stored: { id: image.id, objectKey: image.objectKey, altText: image.altText ?? '' } }))
-		: [{ key: 0, stored: { id: '', objectKey: '', altText: '' } }];
-	let images = state<ImageRow[]>(initial);
+	let images = state<ImageRow[]>(imageRows(note, 0));
 	const rows = computed(() => images.map((image, index) => ({ key: image.key, stored: image.stored, position: String(index) })));
-	let nextKey = state(initial.length);
+	let nextKey = state(note?.images.length || 1);
 	let errors = state<FieldErrors>({});
 	let status = state<'idle' | 'sending' | 'pending'>('idle');
 	let title = state(note?.title ?? '');
@@ -186,7 +183,9 @@ export function NoteEditor({ note, action }: { readonly note: EditorNote | null;
 				name="__intent__"
 				onClick={(event) => {
 					event.preventDefault();
-					images = initial;
+					// Rows of their own again: what was typed or chosen in the old ones goes with them.
+					images = imageRows(note, nextKey);
+					nextKey = nextKey + (note?.images.length || 1);
 					title = note?.title ?? '';
 					content = note?.content ?? '';
 					errors = {};
@@ -243,37 +242,43 @@ function ImageChooser({ rowKey, stored, position, onRemove }: {
 				<div class="w-32">
 					<div class="relative size-32">
 						<label for={`note-editor-images[${position}].file`} class={preview || picture ? labelClass2 : emptyLabelClass}>
-							@if (preview) {
-								<div class="relative">
-									<img src={preview} alt={altText} class="size-32 rounded-lg object-cover" />
-									@if (!stored.id) {
-										<div class="bg-secondary text-secondary-foreground pointer-events-none absolute -top-0.5 -right-0.5 rotate-12 rounded-sm px-2 py-1 text-xs shadow-md">new</div>
-									}
-								</div>
-							} @else if (picture) {
-								<div class="relative">
-									<picture>
-										<source width="512" height="512" srcset={picture.sources[0]!.srcset} sizes="512px" type="image/avif" />
-										<source width="512" height="512" srcset={picture.sources[1]!.srcset} sizes="512px" type="image/webp" />
-										<img
-											width="512"
-											height="512"
-											loading="lazy"
-											decoding="async"
-											fetchpriority="low"
-											src={picture.src}
-											alt={altText}
-											class="size-32 rounded-lg object-cover"
-											style="background-repeat:no-repeat"
-										/>
-									</picture>
-								</div>
+							@if (picture) {
+								@if (preview) {
+									<div class="relative">
+										<img src={preview} alt={altText} class="size-32 rounded-lg object-cover" />
+									</div>
+								} @else {
+									<div class="relative">
+										<picture>
+											<source width="512" height="512" srcset={picture.sources[0]!.srcset} sizes="512px" type="image/avif" />
+											<source width="512" height="512" srcset={picture.sources[1]!.srcset} sizes="512px" type="image/webp" />
+											<img
+												width="512"
+												height="512"
+												loading="lazy"
+												decoding="async"
+												fetchpriority="low"
+												src={picture.src}
+												alt={altText}
+												class="size-32 rounded-lg object-cover"
+												style="background-repeat:no-repeat"
+											/>
+										</picture>
+									</div>
+								}
 							} @else {
-								<div class="border-muted-foreground text-muted-foreground flex size-32 items-center justify-center rounded-lg border text-4xl">
-									<svg class="size-[1em] inline self-center">
-										<use href={`${sprite}#plus`} />
-									</svg>
-								</div>
+								@if (preview) {
+									<div class="relative">
+										<img src={preview} alt={altText} class="size-32 rounded-lg object-cover" />
+										<div class="bg-secondary text-secondary-foreground pointer-events-none absolute -top-0.5 -right-0.5 rotate-12 rounded-sm px-2 py-1 text-xs shadow-md">new</div>
+									</div>
+								} @else {
+									<div class="border-muted-foreground text-muted-foreground flex size-32 items-center justify-center rounded-lg border text-4xl">
+										<svg class="size-[1em] inline self-center">
+											<use href={`${sprite}#plus`} />
+										</svg>
+									</div>
+								}
 							}
 							@if (stored.id) {
 								<input id={`note-editor-images[${position}].id`} form="note-editor" type="hidden" name={`images[${position}].id`} value={stored.id} />

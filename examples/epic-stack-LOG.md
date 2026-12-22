@@ -358,6 +358,7 @@ All commands from the repository root unless a `cd` says otherwise.
 | 45 | 05:32-05:44 | `/users/kody/notes/d27a197e`, no iPhone taps: **signed out green**, signed in ended by hand | - | The watch (iteration 36) saw it: the note goes at the end of the journeys stage, first on the original and 6 s later on the port, when the check replays the steps that end the session or delete, for real and in a session of their own. Every stage after that compared two "No note" pages (checker problem 13). To be run again with the data put back. |
 | 46 | 05:44-06:07 | `/users/kody/notes/d27a197e/edit`, no iPhone taps (22 min, both roles): red | - | Signed out: proposed difference 2 only. Signed in, nearly all one thing: "changes form in main", where React writes the same text and the same rows again and the port leaves them (watched by hand: Reset on an untouched form makes 27 writes on the original that end where they began, none on the port); checker problem 4, one more commit. "Add image" also painted more on the original; the checker's own replay by hand paints the same area on both, cause not known, to be seen again. |
 | 47 | 06:19-06:37 | **`/users/kody/notes/d27a197e`: green, signed in and signed out**, no iPhone taps (18 min) | - | With the note put back after the deleting steps (gone 1 s on the original, 3 s on the port, by the watch), so the stages after the journeys compared the note's page. |
+| 48 | 06:37-07:02 | `/users/kody/notes/d27a197e/edit`, no iPhone taps (24 min, both roles): red | - | Signed out: proposed difference 2 only. Signed in: Reset on an untouched form, five ways, alone is left ("Add image" is gone, the larger painted area with it): the original builds equal rows anew, which differ in a style's spacing, a comment and a random mark of its form library; checker problem 4, one more commit. Typing first, by hand, showed two faults of the port that no check had reported, both fixed: Reset left a typed-over image description as it was (the rows are new ones now, as the original's), and a chosen file showed no preview (Markless limitation 10). Four cases by hand alike on both; the editor's other scripts and the eight scenarios again. |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes
@@ -480,6 +481,11 @@ same (proposed difference 10).
    holding two `Box`es with a handle `field`, a `Panel` with a handle `field` as its child, a button in `Panel` that reads
    it: nothing happens and the error is thrown; without the `Frame` it works. The port's handle was renamed (`editor`),
    which avoids it. Fix not written yet.
+10. **A condition in a list row that does not switch, without a message**: in the note editor's image row,
+   `@if (preview) {...} @else if (picture) {...} @else {...}`, with `preview` a state and `picture` a constant of the row, keeps
+   showing its first arm when `preview` is set, though an attribute that reads `preview` changes; written as separate `@if`s the
+   new one shows and the old one stays. Two-armed conditions inside one another (`@if (picture) { @if (preview) ... @else ... }`)
+   work, and the port has them so. No neutral repro and no fix yet.
 
 **Tried against the port (2026-12-21 15:52)**: a scratch copy of the port built on v0.25.0 plus the fixes for 5, 6, 7 and 8
 (none released; the port's own `package.json` stays on 0.25.0). GitHub sign-in reaches `/onboarding/github` ("Welcome
@@ -516,6 +522,8 @@ by their Close button.
    document again after a save), test `test/reaction-script-rewrites.test.ts`.
    A later commit (90250d58, `journeys` and `replays` bumped): children taken out and equal ones put in their places are no change,
    what is typed in them compared too; `test/reaction-equal-replacement.test.ts` fails before it.
+   And one more (d017c3ea): the new children are compared as a visitor reads them (styles by what they declare, no comments, no data
+   attribute that names no state and that no stylesheet reads).
 5. **An endless animation read as scroll-linked motion**: the page's progress bar pulses for ever (`animate-pulse`); the
    check finishes animations that end before each reading but left endless ones running, and tells them apart only by
    two loads of the original disagreeing, which a slow pulse often does not. Red on most routes with different numbers
