@@ -25,7 +25,9 @@ export async function loadedPictures(waitMs: number): Promise<Picture[]> {
 		const u = URL.parse(url, location.href);
 		return u && u.origin === location.origin ? `${u.pathname}${u.search}` : url;
 	};
-	return [...document.images].map((img): Picture => {
+	// As collect.ts counts them: one with no address and no room on the page shows nothing, and would move the number of every picture after it.
+	const pictured = [...document.images].filter((img) => img.currentSrc || img.getAttribute('src') || img.getAttribute('srcset') || img.closest('picture')?.querySelector('source[srcset]') || img.getClientRects().length > 0);
+	return pictured.map((img): Picture => {
 		const r = img.getBoundingClientRect();
 		return {
 			src: local(img.currentSrc || img.src),
