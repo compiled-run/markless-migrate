@@ -297,7 +297,7 @@ export function StatusButton({
 	readonly class?: string;
 	readonly variant?: ButtonVariant;
 	readonly size?: ButtonSize;
-	readonly type?: string;
+	readonly type?: 'button' | 'submit' | 'reset';
 	readonly name?: string;
 	readonly value?: string;
 	readonly form?: string;

@@ -40,7 +40,7 @@ export function errorResponse(message: string, status: number) {
 function allowedHosts() {
 	return (process.env.ALLOWED_HOSTS ?? '')
 		.split(',')
-		.map((host) => host.trim().toLowerCase())
+		.map((host: string) => host.trim().toLowerCase())
 		.filter(Boolean);
 }
 

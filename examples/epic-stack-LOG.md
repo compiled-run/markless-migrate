@@ -427,6 +427,8 @@ All commands from the repository root unless a `cd` says otherwise.
 | 102 | 10:30-10:54 | Postgres: `/`, with iPhone taps (24 min): **green**, both roles | - | With iteration 93's tooltip code. |
 | 103 | 10:54-11:00 | Postgres: `/signup`, signed out, with iPhone taps (6 min): **green** | - | - |
 | 104 | 11:00-11:16 | Postgres: `/reset-password`, with iPhone taps (15 min, both roles): signed in **green**; signed out red | - | Signed out it is the sign-in page: only the passkey. |
+| 105 | 11:16-11:49 | Postgres: `/onboarding` signed out (4 min), `/about` (14 min), `/does-not-exist` (15 min), with iPhone taps: **green**, every role | - | The Postgres round is through, 22 routes; `/users` and `/settings/profile/connections` to be checked again. |
+| - | 11:55-12:30 | between the rounds | `package.json` (`@types/node`), `tsconfig.json`, `components/forms.tsrx`, `components/note-link.tsrx`, `server/http.ts` | `npm run typecheck` had never passed in the port (51 errors: Node's types missing, three real); it does now. The note links name their route and its values, as `Link` is typed; the addresses in the page are the same, and `note-loads.mjs` passes. The checker has the fix of iteration 100: `fix/shift-beside-the-input-window` (3f4cf8d3 in markless-migrate, no PR; journeys and replays bumped, so the next runs record the original anew). |
 
 **By hand, 17:35-18:25, SQLite, original against port** (no check): the accessibility tree and attributes of the 13 pages
 not yet checked (equal, but for `/settings/profile/connections`, Markless limitation 5), and 23 form uses on the notes

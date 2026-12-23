@@ -13,7 +13,8 @@ export function NoteLink({ username, id, title, active }: {
 	<Link
 		aria-current={active === id ? 'page' : undefined}
 		class={active === id ? `${linkClass} bg-accent` : linkClass}
-		href={`/users/${username}/notes/${id}`}
+		href="/users/[username]/notes/[noteId]"
+		params={{ username, noteId: id }}
 		scroll={false}
 	>
 		{title}
