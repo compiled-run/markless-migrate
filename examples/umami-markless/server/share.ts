@@ -6,9 +6,33 @@ import { ask, AskError } from './ask.ts';
 import { loadPreferences } from './pages/preferences.ts';
 import { websiteSections } from './shell.ts';
 
-const SECTIONS = ['overview', 'events', 'sessions', 'realtime', 'performance', 'compare', 'breakdown', 'goals', 'funnels', 'journeys', 'retention', 'utm', 'revenue', 'attribution'];
+const SECTIONS = [
+	'overview',
+	'events',
+	'sessions',
+	'realtime',
+	'performance',
+	'compare',
+	'breakdown',
+	'goals',
+	'funnels',
+	'journeys',
+	'retention',
+	'utm',
+	'revenue',
+	'attribution',
+];
 
-type Share = { shareId: string; shareType: number; parameters?: Record<string, unknown>; token: string; websiteId?: string; boardId?: string; linkId?: string; pixelId?: string };
+type Share = {
+	shareId: string;
+	shareType: number;
+	parameters?: Record<string, unknown>;
+	token: string;
+	websiteId?: string;
+	boardId?: string;
+	linkId?: string;
+	pixelId?: string;
+};
 
 const openShare = (slug: string) => ask<Share>(shareRoute, { slug });
 const shows = (share: Share, section: string) => share.parameters?.[section] === true;
@@ -25,7 +49,8 @@ export async function shareRedirect(path: string): Promise<string | undefined> {
 	if (!share || share.shareType !== ENTITY_TYPE.website) return undefined;
 	const [section = ''] = at;
 	const open = SECTIONS.filter((id) => shows(share, id));
-	if ((section === '' || section === 'overview') && open.length === 1 && open[0] !== 'overview') return `${own}/${open[0]}`;
+	if ((section === '' || section === 'overview') && open.length === 1 && open[0] !== 'overview')
+		return `${own}/${open[0]}`;
 	if (section === 'overview' || (section && !open.includes(section))) return own;
 	return at.length < rest.length ? [own, ...at].join('/') : undefined;
 }
@@ -36,14 +61,16 @@ export async function loadShare(slug: string, section: string, search: string) {
 	if (section && !shows(share, section)) throw new AskError(404, 'Not found');
 	const { parameters, token, websiteId = '', linkId = '', pixelId = '', boardId = '' } = share;
 	const canFilter = allowShareFilter(parameters as never);
-	const query = Object.fromEntries([...new URLSearchParams(search)].filter(([key]) => canFilter || !excludeShareFilterParam(key)));
+	const query = Object.fromEntries(
+		[...new URLSearchParams(search)].filter(([key]) => canFilter || !excludeShareFilterParam(key)),
+	);
 	const base = `/share/${encodeURIComponent(slug)}`;
 	const { theme: _theme, ...kept } = query;
 	return {
 		token,
 		websiteId,
 		/** A link, a pixel or a board is shown whole, without a menu. */
-		thing: share.shareType === ENTITY_TYPE.website ? '' : (linkId || pixelId || boardId),
+		thing: share.shareType === ENTITY_TYPE.website ? '' : linkId || pixelId || boardId,
 		kind: (linkId ? 'links' : pixelId ? 'pixels' : boardId ? 'boards' : '') as '' | 'links' | 'pixels' | 'boards',
 		base,
 		canFilter,
@@ -51,7 +78,9 @@ export async function loadShare(slug: string, section: string, search: string) {
 		showsVisits: shows(share, 'sessions'),
 		search: `?${new URLSearchParams(query)}`.replace(/^\?$/, ''),
 		theme: (getShareTheme(parameters as never) ?? '') as string,
-		sections: websiteSections(base, section && section !== 'overview' ? `${base}/${section}` : base, kept, (id) => shows(share, id === 'funnel' ? 'funnels' : id)),
+		sections: websiteSections(base, section && section !== 'overview' ? `${base}/${section}` : base, kept, (id) =>
+			shows(share, id === 'funnel' ? 'funnels' : id),
+		),
 		saved: loadPreferences(),
 	};
 }

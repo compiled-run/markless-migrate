@@ -25,7 +25,7 @@ export function AdminList({ kind, grid, names }: { kind: Kind; grid: GridView; n
 			<button type="button" class={button('primary')} data-test="button-create-user" hidden={kind === 'websites'} onClick={() => (adding = true)}><span class="flex flex-row items-center gap-2"><lucide.plus class="w-4 h-4" />{t(isUsers ? 'label.create-user' : 'label.create-team')}</span></button>
 		</PageHeader>
 		<div class={card}><Grid grid={grid} onAction={({ row }: { row: string }) => (removing = row)} /></div>
-		<FormDialog title={t(isUsers ? 'label.create-user' : 'label.create-team')} open={adding} path={`/${kind}`} submit={t('label.save')} fields={fields} onClose={() => (adding = false)} />
+		<FormDialog title={t(isUsers ? 'label.create-user' : 'label.create-team')} open={adding} path={`/${kind}`} submit={t('label.save')} fields={fields} submitTest="button-submit" onClose={() => (adding = false)} />
 		<Confirm title={t('label.delete')} label={t('label.delete')} typed={isUsers ? '' : 'DELETE'} open={removing !== ''} message={question} onConfirm={() => api.remove(`/${kind}/${removing}`)} onClose={() => (removing = '')} />
 	</div>
 }

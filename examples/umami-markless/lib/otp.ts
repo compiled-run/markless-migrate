@@ -2,7 +2,10 @@
 const LENGTH = 6;
 
 const boxes = (group: HTMLElement) => [...group.querySelectorAll('input')];
-const codeOf = (group: HTMLElement) => boxes(group).map(({ value }) => value).join('');
+const codeOf = (group: HTMLElement) =>
+	boxes(group)
+		.map(({ value }) => value)
+		.join('');
 
 function fill(group: HTMLElement, text: string): void {
 	const digits = text.replace(/\D/g, '').slice(0, LENGTH);

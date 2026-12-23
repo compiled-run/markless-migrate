@@ -8,7 +8,17 @@ if (!file) throw new Error('Name the file to create.');
 if (existsSync(file)) throw new Error(`${file} exists.`);
 const schema = execFileSync(
 	'npx',
-	['prisma', 'migrate', 'diff', '--from-empty', '--to-schema', 'prisma/sqlite/schema.prisma', '--script', '--config', 'prisma/sqlite/prisma.config.ts'],
+	[
+		'prisma',
+		'migrate',
+		'diff',
+		'--from-empty',
+		'--to-schema',
+		'prisma/sqlite/schema.prisma',
+		'--script',
+		'--config',
+		'prisma/sqlite/prisma.config.ts',
+	],
 	{ encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
 );
 const db = new Database(file);

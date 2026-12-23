@@ -67,7 +67,7 @@ export function Grid({ grid, onAction, bare = false, children }: { grid: GridVie
 								<button type="button" class={button('quiet')} aria-label={t('label.actions')} data-action="menu" data-row={row.key} data-href={row.href} hidden={!row.menu}><lucide.ellipsis class="w-4 h-4" /></button>
 								<div class="flex flex-row items-center" hidden={row.menu}>
 									<a class={button('quiet')} title={t('label.design')} aria-label={t('label.design')} href={row.design || undefined} hidden={!row.design}><lucide.layoutdashboard class="w-4 h-4" /></a>
-									<a class={button('quiet')} title={row.edit} aria-label={row.edit} data-test="link-button-edit" href={row.href || undefined} hidden={!row.edit || !row.href}><lucide.squarepen class="w-4 h-4" /></a>
+									<a class={button('quiet')} title={row.edit} aria-label={row.edit} data-test={row.menu ? undefined : 'link-button-edit'} href={row.href || undefined} hidden={!row.edit || !row.href}><lucide.squarepen class="w-4 h-4" /></a>
 									<button type="button" class={button('quiet')} title={row.edit} aria-label={row.edit} data-action="edit" data-row={row.key} hidden={!row.edit || !!row.href}><lucide.squarepen class="w-4 h-4" /></button>
 									<button type="button" class={button('quiet')} title={row.remove} aria-label={row.remove} data-action="delete" data-row={row.key} hidden={!row.remove}><lucide.trash class="w-4 h-4" /></button>
 								</div>

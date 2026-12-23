@@ -11,7 +11,14 @@ export const countFrom = (element: HTMLElement): number => shown.get(element) ??
 export function countTo(element: HTMLElement, from: unknown): void {
 	const to = Number(element.dataset.count);
 	const text = element.firstChild as Text | null;
-	if (!text || typeof from !== 'number' || !Number.isFinite(from) || from === to || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+	if (
+		!text ||
+		typeof from !== 'number' ||
+		!Number.isFinite(from) ||
+		from === to ||
+		document.hidden ||
+		matchMedia('(prefers-reduced-motion: reduce)').matches
+	) {
 		shown.delete(element);
 		return;
 	}

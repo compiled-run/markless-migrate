@@ -13,7 +13,13 @@ import { revenueRows } from './pages/revenue.ts';
 import type { Section } from './section.ts';
 
 type Asked = Record<string, string>;
-const wanted = ({ source, event = '', name = '', type, filters = '' }: Asked): Wanted => ({ source: source === 'session' ? 'session' : 'event', event, name, type: Number(type), filters });
+const wanted = ({ source, event = '', name = '', type, filters = '' }: Asked): Wanted => ({
+	source: source === 'session' ? 'session' : 'event',
+	event,
+	name,
+	type: Number(type),
+	filters,
+});
 
 export const PARTS = {
 	events: (section: Section, { tab = '' }: Asked) => eventsPart(section, tab),

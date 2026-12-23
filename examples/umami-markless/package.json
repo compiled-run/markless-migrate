@@ -3,6 +3,11 @@
 	"version": "3.5.1",
 	"private": true,
 	"type": "module",
+	"imports": {
+		"#components/*": "./components/*",
+		"#lib/*": "./lib/*",
+		"#server/*": "./server/*"
+	},
 	"scripts": {
 		"dev": "vp dev",
 		"build": "npm run generate && vp build",
@@ -85,26 +90,21 @@
 		"zod-openapi": "6.0.2"
 	},
 	"overrides": {
-		"vite": "$vite",
-		"typescript": "$typescript",
 		"@markless/analyzer": "file:./vendor/markless/markless-analyzer-0.25.0.tgz",
 		"@markless/bundler": "file:./vendor/markless/markless-bundler-0.25.0.tgz",
-		"@markless/runtime": "file:./vendor/markless/markless-runtime-0.25.0.tgz",
-		"@markless/serializer": "file:./vendor/markless/markless-serializer-0.25.0.tgz",
-		"@markless/web": "file:./vendor/markless/markless-web-0.25.0.tgz",
-		"@markless/typescript-plugin": "file:./vendor/markless/markless-typescript-plugin-0.25.0.tgz",
+		"@markless/compiler": "$@markless/compiler",
 		"@markless/core": "$@markless/core",
 		"@markless/router": "$@markless/router",
-		"@markless/compiler": "$@markless/compiler"
+		"@markless/runtime": "file:./vendor/markless/markless-runtime-0.25.0.tgz",
+		"@markless/serializer": "file:./vendor/markless/markless-serializer-0.25.0.tgz",
+		"@markless/typescript-plugin": "file:./vendor/markless/markless-typescript-plugin-0.25.0.tgz",
+		"@markless/web": "file:./vendor/markless/markless-web-0.25.0.tgz",
+		"typescript": "$typescript",
+		"vite": "$vite"
 	},
 	"allowScripts": {
 		"better-sqlite3@12.11.1": true,
 		"prisma@7.10.1": true,
 		"@prisma/engines@7.10.1": true
-	},
-	"imports": {
-		"#components/*": "./components/*",
-		"#lib/*": "./lib/*",
-		"#server/*": "./server/*"
 	}
 }

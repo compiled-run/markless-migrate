@@ -34,7 +34,8 @@ export function prefs(): Prefs {
 	const clock = text('clock');
 	// The original's date formats read the clock from a module variable: set before every use, never across an await
 	setHour12(clock === '12h' ? true : clock === '24h' ? false : undefined);
-	const zone = (key: string, otherwise: string) => (text(key) && isValidTimezone(text(key)) ? (TIMEZONE_LEGACY[text(key)] ?? text(key)) : otherwise);
+	const zone = (key: string, otherwise: string) =>
+		text(key) && isValidTimezone(text(key)) ? (TIMEZONE_LEGACY[text(key)] ?? text(key)) : otherwise;
 	const timezone = zone('timezone', 'UTC');
 	return {
 		locale,
@@ -43,13 +44,15 @@ export function prefs(): Prefs {
 		range: text('range') || DEFAULT_DATE_RANGE_VALUE,
 		clock,
 		cards: saved.cards === true,
-		currency: /^[A-Z]{3}$/.test(text('currency')) ? text('currency') : process.env.DEFAULT_CURRENCY || DEFAULT_CURRENCY,
+		currency: /^[A-Z]{3}$/.test(text('currency'))
+			? text('currency')
+			: process.env.DEFAULT_CURRENCY || DEFAULT_CURRENCY,
 		mobile: saved.mobile === true,
 		tabs: { events: text('events'), sessions: text('sessions') },
 	};
 }
 
-export const direction = (locale: string) => getTextDirection(locale) as "ltr" | "rtl";
+export const direction = (locale: string) => getTextDirection(locale) as 'ltr' | 'rtl';
 
 const loaded = new Map<string, any>();
 

@@ -15,6 +15,9 @@ for (const area of ['websites', 'links', 'pixels', 'boards', 'settings']) {
 	}
 	for (const file of files) {
 		mkdirSync(dirname(join(to, file)), { recursive: true });
-		writeFileSync(join(to, file), `${note} pages/${area}/${file}.\n${readFileSync(join('pages', area, file), 'utf8')}`);
+		writeFileSync(
+			join(to, file),
+			`${note} pages/${area}/${file}.\n${readFileSync(join('pages', area, file), 'utf8')}`,
+		);
 	}
 }

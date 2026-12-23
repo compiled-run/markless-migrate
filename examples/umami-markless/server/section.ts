@@ -17,8 +17,16 @@ export type Section = {
 	readonly asked: Record<string, unknown>;
 	/** Those with the page of a list. */
 	readonly paged: Record<string, unknown>;
-	readonly get: <T = any>(handler: Handler, query?: Record<string, unknown>, params?: Record<string, string>) => Promise<T>;
-	readonly maybe: <T = any>(handler: Handler, query?: Record<string, unknown>, params?: Record<string, string>) => Promise<T | undefined>;
+	readonly get: <T = any>(
+		handler: Handler,
+		query?: Record<string, unknown>,
+		params?: Record<string, string>,
+	) => Promise<T>;
+	readonly maybe: <T = any>(
+		handler: Handler,
+		query?: Record<string, unknown>,
+		params?: Record<string, string>,
+	) => Promise<T | undefined>;
 };
 
 export function sectionOf(websiteId: string, path: string, search: string, shareToken?: string): Section {

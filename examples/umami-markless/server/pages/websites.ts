@@ -15,13 +15,21 @@ export function favicon(domain: string | null): string {
 	if (process.env.PRIVATE_MODE) return '';
 	const host = domain?.match(/^(?:https?:\/\/)?(?:[^@\n]+@)?([^:/\n?=]+)/im)?.[1];
 	if (!host) return '';
-	return (process.env.FAVICON_URL || FAVICON_URL).replace(/\{\{\s*domain\s*}}/, (GROUPED_DOMAINS as any)[host]?.domain || host);
+	return (process.env.FAVICON_URL || FAVICON_URL).replace(
+		/\{\{\s*domain\s*}}/,
+		(GROUPED_DOMAINS as any)[host]?.domain || host,
+	);
 }
 
 export function sparkline(values: readonly number[]): string {
 	const top = Math.max(...values, 0);
 	const low = Math.min(...values, 0);
-	return values.map((value, i) => `${values.length === 1 ? 48 : (i / (values.length - 1)) * 96},${22 - ((value - low) / (top - low || 1)) * 20}`).join(' ');
+	return values
+		.map(
+			(value, i) =>
+				`${values.length === 1 ? 48 : (i / (values.length - 1)) * 96},${22 - ((value - low) / (top - low || 1)) * 20}`,
+		)
+		.join(' ');
 }
 
 /** `userId`: someone else's sites, for an administrator. */
@@ -35,7 +43,9 @@ export async function loadWebsites(teamId: string, search: string, userId = '') 
 		teamId ? ask(teamUsers, { teamId }) : null,
 	]);
 	const ids = list.data.map((site: { id: string }) => site.id);
-	const { data: lines = {} } = ids.length ? await ask(charts, {}, { ids: ids.join(','), timezone: prefs().timezone }) : {};
+	const { data: lines = {} } = ids.length
+		? await ask(charts, {}, { ids: ids.join(','), timezone: prefs().timezone })
+		: {};
 	const viewOnly = auth.user.role === ROLES.viewOnly;
 	const canEdit = members
 		? members.data.some((one: any) => one.userId === auth.user.id && one.role !== ROLES.teamViewOnly)
@@ -50,7 +60,11 @@ export async function loadWebsites(teamId: string, search: string, userId = '') 
 		search: name ?? '',
 		empty: list.data.length ? '' : t('message.no-data-available'),
 		pager: pager(list),
-		sorted: { name: sortedBy(query, 'name'), domain: sortedBy(query, 'domain'), created: sortedBy(query, 'createdAt') },
+		sorted: {
+			name: sortedBy(query, 'name'),
+			domain: sortedBy(query, 'domain'),
+			created: sortedBy(query, 'createdAt'),
+		},
 		rows: list.data.map((site: any) => {
 			const created = when(site.createdAt);
 			const chart = lines[site.id];

@@ -4,7 +4,9 @@ export function saveCsv(name: string, rows: readonly (readonly (string | number)
 		const text = typeof value === 'string' && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value);
 		return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 	};
-	const url = URL.createObjectURL(new Blob([rows.map((row) => row.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }));
+	const url = URL.createObjectURL(
+		new Blob([rows.map((row) => row.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }),
+	);
 	const link = document.createElement('a');
 	link.href = url;
 	link.download = name;

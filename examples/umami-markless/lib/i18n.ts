@@ -52,7 +52,7 @@ function argument(inside: string, values: Values, locale: string): string {
 	const value = values[name];
 	if (!kind) return String(value ?? `{${inside}}`);
 	const arms = new Map<string, string>();
-	for (const arm = /\s*(=?[^\s{]+)\s*\{/y; arm.lastIndex < rest.length; ) {
+	for (const arm = /\s*(=?[^\s{]+)\s*\{/y; arm.lastIndex < rest.length;) {
 		const match = arm.exec(rest);
 		if (!match) break;
 		const end = closing(rest, arm.lastIndex - 1);

@@ -6,7 +6,11 @@ import { t } from '../lib/i18n.ts';
 import { prefs } from './prefs.ts';
 
 type Names = Readonly<Record<string, string>>;
-const files = import.meta.glob(['../public/intl/country/*.json', '../public/intl/language/*.json'], { eager: true, query: '?raw', import: 'default' }) as Names;
+const files = import.meta.glob(['../public/intl/country/*.json', '../public/intl/language/*.json'], {
+	eager: true,
+	query: '?raw',
+	import: 'default',
+}) as Names;
 const parsed = new Map<string, Names>();
 const regions: Names = JSON.parse(regionsText as unknown as string);
 
@@ -19,10 +23,12 @@ function names(kind: 'country' | 'language'): Names {
 	return found;
 }
 
-export const isUnknown = (value: unknown): boolean => !value || (typeof value === 'string' && value.toLowerCase() === 'unknown');
+export const isUnknown = (value: unknown): boolean =>
+	!value || (typeof value === 'string' && value.toLowerCase() === 'unknown');
 export const label = (key: string): string => (key in labels ? t((labels as Names)[key]!) : key);
 export const countryName = (code: string): string => (code ? (names('country')[code] ?? code) : t('label.unknown'));
-export const cityName = (city: string, country = ''): string => (names('country')[country] ? `${city}, ${names('country')[country]}` : city);
+export const cityName = (city: string, country = ''): string =>
+	names('country')[country] ? `${city}, ${names('country')[country]}` : city;
 export const languageName = (code: string): string => names('language')[code?.split('-')[0] ?? ''] ?? code;
 
 export function regionName(region: string, country = ''): string {
@@ -55,5 +61,7 @@ export function nameOf(value: string, type: string, country?: string): string {
 /** The codes of the countries or regions whose name holds the typed text. */
 export function codesOf(type: 'country' | 'region', text: string): string[] {
 	const wanted = text.toLowerCase();
-	return Object.entries(type === 'country' ? names('country') : regions).filter(([, name]) => name.toLowerCase().includes(wanted)).map(([code]) => code);
+	return Object.entries(type === 'country' ? names('country') : regions)
+		.filter(([, name]) => name.toLowerCase().includes(wanted))
+		.map(([code]) => code);
 }

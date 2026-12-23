@@ -6,8 +6,24 @@ export const SHARE_SECTIONS = [
 	{ id: 'monitoring', items: ['realtime', 'performance'] },
 ] as const;
 
-export type Share = { readonly id: string; readonly name: string; readonly slug: string; readonly url: string; readonly canFilter: boolean; readonly theme: string; readonly shown: readonly string[] };
-export const NEW_SHARE: Share = { id: '', name: '', slug: '', url: '', canFilter: true, theme: 'system', shown: ['overview', 'events'] };
+export type Share = {
+	readonly id: string;
+	readonly name: string;
+	readonly slug: string;
+	readonly url: string;
+	readonly canFilter: boolean;
+	readonly theme: string;
+	readonly shown: readonly string[];
+};
+export const NEW_SHARE: Share = {
+	id: '',
+	name: '',
+	slug: '',
+	url: '',
+	canFilter: true,
+	theme: 'system',
+	shown: ['overview', 'events'],
+};
 
 /** What the server keeps of a share: every section by name, on or off. */
 export const shareParameters = ({ canFilter, theme, shown }: Share) => ({

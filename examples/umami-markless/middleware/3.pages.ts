@@ -23,14 +23,26 @@ export default async function pages({ request, url }: MiddlewareHttpContext) {
 	const path = url.pathname.replace(/(.)\/$/, '$1');
 	if (path.startsWith('/share/')) {
 		const other = await shareRedirect(path);
-		if (other) return new Response(null, { status: 307, headers: { location: other + url.search, 'cache-control': 'no-store' } });
+		if (other)
+			return new Response(null, {
+				status: 307,
+				headers: { location: other + url.search, 'cache-control': 'no-store' },
+			});
 	}
-	if (process.env.DISABLE_LOGIN && /^\/login(\/|$)/.test(path)) return new Response('<!doctype html><title>Umami</title>', { headers: { 'content-type': 'text/html' } });
+	if (process.env.DISABLE_LOGIN && /^\/login(\/|$)/.test(path))
+		return new Response('<!doctype html><title>Umami</title>', { headers: { 'content-type': 'text/html' } });
 	if (OPEN.test(path)) return;
 	const to = (location: string, cookie?: string) =>
-		new Response(null, { status: 307, headers: { location, 'cache-control': 'no-store', ...(cookie && { 'set-cookie': cookie }) } });
+		new Response(null, {
+			status: 307,
+			headers: { location, 'cache-control': 'no-store', ...(cookie && { 'set-cookie': cookie }) },
+		});
 	for (const [from, target] of MOVED) if (from.test(path)) return to(path.replace(from, target) + url.search);
 	const auth = await signIn(request);
-	if (!auth) return to('/login', `${ASKED_COOKIE}=${encodeURIComponent(path + url.search)}; Path=/; Max-Age=60; SameSite=Lax`);
+	if (!auth)
+		return to(
+			'/login',
+			`${ASKED_COOKIE}=${encodeURIComponent(path + url.search)}; Path=/; Max-Age=60; SameSite=Lax`,
+		);
 	if (path.startsWith('/admin/') && !auth.user.isAdmin) return to('/');
 }

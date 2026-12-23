@@ -11,5 +11,14 @@
 		"paths": { "@/*": ["./src/*"] },
 		"types": ["vite/client", "node"]
 	},
-	"include": ["events.d.ts", ".output/markless/types/routes.d.ts", "api", "document.tsrx", "middleware", "pages", "test", "vite.config.ts"]
+	"include": [
+		"events.d.ts",
+		".output/markless/types/routes.d.ts",
+		"api",
+		"document.tsrx",
+		"middleware",
+		"pages",
+		"test",
+		"vite.config.ts"
+	]
 }

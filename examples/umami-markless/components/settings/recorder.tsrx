@@ -17,6 +17,7 @@ export function RecorderForm({ websiteId, code, saved }: { websiteId: string; co
 	let busy = state(false);
 	const replay = computed(() => pressed.replayEnabled ?? saved.replayEnabled);
 	const heat = computed(() => pressed.heatmapEnabled ?? saved.heatmapEnabled);
+	const codes = computed(() => (replay || heat ? [code] : []));
 	const save = async (more: { replayEnabled?: boolean; heatmapEnabled?: boolean }) => {
 		const before = pressed;
 		pressed = { ...before, ...more };
@@ -41,7 +42,11 @@ export function RecorderForm({ websiteId, code, saved }: { websiteId: string; co
 		<div class="flex flex-col gap-4" hidden={!replay && !heat}>
 			<span class={label}>{t('label.recorder-code')}</span>
 			<span class="text-fg-muted">{t('message.tracking-code')}</span>
-			<CopyField name="recorder-code" value={code} area />
+			<div class="contents">
+				@for (const text of codes; key text) {
+					<CopyField name="recorder-code" value={text} area />
+				}
+			</div>
 			<div hidden={!heat}><Slider name="heatmapSampleRate" label={`Heatmap ${t('label.sample-rate').toLowerCase()}`} value={saved.heatmapSampleRate} min={0.05} max={1} step={0.05} /></div>
 			<div class="flex flex-col gap-4" hidden={!replay}>
 				<Slider name="sampleRate" label={`Replay ${t('label.sample-rate').toLowerCase()}`} value={saved.sampleRate} min={0.05} max={1} step={0.05} />

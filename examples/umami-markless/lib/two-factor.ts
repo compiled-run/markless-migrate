@@ -11,7 +11,10 @@ export function takePartialToken(element: HTMLElement): void {
 	element.dispatchEvent(new CustomEvent('token', { detail: token }));
 }
 
-export async function verify(partial: string, body: { token?: string; backupCode?: string }): Promise<{ token: string }> {
+export async function verify(
+	partial: string,
+	body: { token?: string; backupCode?: string },
+): Promise<{ token: string }> {
 	const { ok, data } = await httpPost('/api/2fa/verify', body, { authorization: `Bearer ${partial}` });
 	if (ok) return data;
 	const { message, code, lockedUntil } = data?.error ?? {};

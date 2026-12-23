@@ -30,13 +30,15 @@ export function scrollMenu(button: HTMLElement, direction: 1 | -1): void {
 }
 
 /** When a dialog opens, or a form in one is shown, the cursor goes to its first field (`[autofocus]`, or `field`). */
-export const focusWhen = (open: boolean, field = '[autofocus]') => (element: HTMLElement) => {
-	const update = (now: boolean) => {
-		if (now) requestAnimationFrame(() => element.querySelector<HTMLElement>(field)?.focus());
+export const focusWhen =
+	(open: boolean, field = '[autofocus]') =>
+	(element: HTMLElement) => {
+		const update = (now: boolean) => {
+			if (now) requestAnimationFrame(() => element.querySelector<HTMLElement>(field)?.focus());
+		};
+		update(open);
+		return { update };
 	};
-	update(open);
-	return { update };
-};
 
 /** Tells an element (`opened`) each time what it is in opens, and when it is open from the start. */
 export const onOpen = (open: boolean) => (element: HTMLElement) => {

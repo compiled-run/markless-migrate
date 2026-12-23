@@ -13,8 +13,13 @@ import { signIn } from '../sign-in.ts';
 export async function loadWebsiteSettings(websiteId: string, teamId: string, isAdminPage = false) {
 	const origin = originOf();
 	const { user } = (await signIn())!;
-	const [site, shares, { data: teams }] = await Promise.all([ask(websiteRoute, { websiteId }), ask(sharesRoute, { websiteId }), ask(userTeamsRoute, { userId: user.id }, { pageSize: 100 })]);
-	const mine = (team: any, roles: string[]) => team.members?.some((one: any) => one.userId === user.id && roles.includes(one.role));
+	const [site, shares, { data: teams }] = await Promise.all([
+		ask(websiteRoute, { websiteId }),
+		ask(sharesRoute, { websiteId }),
+		ask(userTeamsRoute, { userId: user.id }, { pageSize: 100 }),
+	]);
+	const mine = (team: any, roles: string[]) =>
+		team.members?.some((one: any) => one.userId === user.id && roles.includes(one.role));
 	const targets = teams.filter((team: any) => mine(team, [ROLES.teamOwner, ROLES.teamManager]));
 	const script = (process.env.TRACKER_SCRIPT_NAME?.split(',')[0]?.trim() || 'script.js') as string;
 	const config = getRecorderConfig(site.replayConfig);
@@ -29,11 +34,21 @@ export async function loadWebsiteSettings(websiteId: string, teamId: string, isA
 		isAdminPage,
 		list: `${teamId ? `/teams/${teamId}` : ''}/websites`,
 		home: `${teamId ? `/teams/${teamId}` : ''}/websites/${websiteId}`,
-		canTransfer: teamId ? teams.some((team: any) => team.id === teamId && mine(team, [ROLES.teamOwner])) : targets.length > 0,
+		canTransfer: teamId
+			? teams.some((team: any) => team.id === teamId && mine(team, [ROLES.teamOwner]))
+			: targets.length > 0,
 		teams: targets.map(({ id, name }: any) => ({ value: id as string, label: name as string })),
 		code: code(script.startsWith('http') ? script : `${origin}/${script}`),
 		recorderCode: code(`${origin}/recorder.js`),
-		recorder: { replayEnabled: config.replayEnabled === true, heatmapEnabled: config.heatmapEnabled === true, sampleRate: config.sampleRate ?? 0.15, heatmapSampleRate: config.heatmapSampleRate ?? 0.15, maskLevel: config.maskLevel ?? 'moderate', maxDuration: String(config.maxDuration ?? 300000), blockSelector: config.blockSelector ?? '' },
+		recorder: {
+			replayEnabled: config.replayEnabled === true,
+			heatmapEnabled: config.heatmapEnabled === true,
+			sampleRate: config.sampleRate ?? 0.15,
+			heatmapSampleRate: config.heatmapSampleRate ?? 0.15,
+			maskLevel: config.maskLevel ?? 'moderate',
+			maxDuration: String(config.maxDuration ?? 300000),
+			blockSelector: config.blockSelector ?? '',
+		},
 		shares: shareRows(shares.data),
 	};
 }

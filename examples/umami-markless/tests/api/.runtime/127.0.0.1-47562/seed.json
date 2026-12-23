@@ -1,6 +1,6 @@
 {
   "db": "postgres",
-  "createdAt": "2026-12-23T02:06:03.944Z",
+  "createdAt": "2026-12-23T07:35:03.305Z",
   "admin": {
     "id": "41e2b680-648e-4b09-bcd7-3e2b10c06264",
     "username": "admin",
@@ -11,13 +11,13 @@
     "username": "api-user",
     "password": "api-user-password",
     "role": "user",
-    "id": "2eb1f77f-c013-4fdc-a4cc-d5947ce96cd8"
+    "id": "43ad3fdf-e678-4a5c-a0ba-65d759c13806"
   },
   "viewer": {
     "username": "api-viewer",
     "password": "api-viewer-password",
     "role": "view-only",
-    "id": "ed3af070-5a5e-4896-af2d-ebf42ca114c6"
+    "id": "4a41c461-f067-4204-af64-83ea6fc8437c"
   },
   "website": {
     "id": "1e5a0000-0000-4000-8000-000000000001",
@@ -41,17 +41,17 @@
     "slug": "apitestpixel"
   },
   "team": {
-    "id": "ad9f7115-89a4-4bf1-85a7-6a5066557875",
+    "id": "abdd4464-8bb7-4921-ae59-841c62bb4f18",
     "name": "API Test Team",
-    "accessCode": "team_CA1tarTVFrsWlT9p"
+    "accessCode": "team_txSJI1YF1Y5WFfXe"
   },
   "share": {
-    "id": "dc2f11c9-2888-4088-9b6a-67a98e76959e",
-    "slug": "98njcUDoYhdMyQdr"
+    "id": "babaaf70-bb06-447b-a496-3e57cb956ad9",
+    "slug": "NgZWpTSWJggTk0WY"
   },
   "range": {
-    "startAt": 1797386763000,
-    "endAt": 1797991563636
+    "startAt": 1797406502000,
+    "endAt": 1798011302628
   },
   "data": {
     "hostname": "example.test",
@@ -75,9 +75,9 @@
     ],
     "expectedPageviews": 114,
     "expectedWebsite2Pageviews": 10,
-    "sessionId": "3468ab2a-36a3-54fc-a440-2877a06e454d",
-    "eventId": "41ce924f-d28c-4a79-9425-20e0c54ea391",
-    "replayVisitId": "106e7126-3fd6-5202-af18-6e75232a9de0",
-    "replaySessionId": "fe4f8832-7415-508a-9cca-ee794e296263"
+    "sessionId": "55405bd5-4472-59d8-9e04-7ba0c15e4f8e",
+    "eventId": "1938800f-f99e-4595-ae6b-fb1f0904e9ac",
+    "replayVisitId": "1b5521fc-bcd5-5742-8858-59e7e7419dba",
+    "replaySessionId": "212b4e9d-5891-575a-a46d-56066c325b14"
   }
 }

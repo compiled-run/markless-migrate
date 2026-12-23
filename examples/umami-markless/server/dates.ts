@@ -35,7 +35,8 @@ export function datesOf(query: ListQuery) {
 	const offset = Number(query.offset) || 0;
 	const read = (value: string) => parseDateRange(value, unit, locale, timezone);
 	let span: DateRange = read(date || range) ?? read(DEFAULT_DATE_RANGE_VALUE);
-	if (span.value.startsWith('range')) span = { ...span, startDate: clock(span.startDate, zone), endDate: clock(span.endDate, zone) };
+	if (span.value.startsWith('range'))
+		span = { ...span, startDate: clock(span.startDate, zone), endDate: clock(span.endDate, zone) };
 	if (offset) span = getOffsetDateRange(span, offset);
 	const now = toZonedTime(new Date(), timezone);
 	const compare = query.compare === 'yoy' ? 'yoy' : 'prev';
@@ -66,7 +67,11 @@ export type Choice = { readonly value: string; readonly label: string; readonly 
 const day = (date: Date) => formatDate(date, 'yyyy-MM-dd');
 
 /** The date control: arrows, the list of ranges, the days the calendar starts with. */
-export function dateControl(dates: Dates, query: ListQuery, allTime: { startDate?: string; endDate?: string } | undefined) {
+export function dateControl(
+	dates: Dates,
+	query: ListQuery,
+	allTime: { startDate?: string; endDate?: string } | undefined,
+) {
 	const { locale } = prefs();
 	const options: Choice[] = [
 		{ value: '0day', label: t('label.today') },
@@ -80,7 +85,10 @@ export function dateControl(dates: Dates, query: ListQuery, allTime: { startDate
 		{ value: '6month', label: t('label.last-months', { x: '6' }), divider: true },
 		{ value: '12month', label: t('label.last-months', { x: '12' }) },
 	];
-	const all = allTime?.startDate && allTime.endDate ? `range:${+new Date(allTime.startDate)}:${+new Date(allTime.endDate)}:all` : '';
+	const all =
+		allTime?.startDate && allTime.endDate
+			? `range:${+new Date(allTime.startDate)}:${+new Date(allTime.endDate)}:all`
+			: '';
 	if (all) options.push({ value: 'all', label: t('label.all-time'), divider: true });
 	options.push({ value: 'custom', label: t('label.custom-range'), divider: true });
 	const selected = dates.isAllTime ? 'all' : dates.value;
@@ -90,7 +98,9 @@ export function dateControl(dates: Dates, query: ListQuery, allTime: { startDate
 		selected,
 		all,
 		calendar: shown,
-		text: shown ? spanText(dates.startDate, dates.endDate, locale) : (options.find((one) => one.value === selected)?.label ?? t('label.select-date')),
+		text: shown
+			? spanText(dates.startDate, dates.endDate, locale)
+			: (options.find((one) => one.value === selected)?.label ?? t('label.select-date')),
 		arrows: !dates.isAllTime && !dates.isCustom,
 		last: dates.isAllTime || isAfter(dates.endDate, dates.now),
 		offset: dates.offset,
@@ -106,11 +116,15 @@ export type DateControl = ReturnType<typeof dateControl>;
 
 function unitControl(query: ListQuery): { readonly value: string; readonly options: readonly Choice[] } | null {
 	const units = UNITS[query.date || prefs().range];
-	return units ? { value: query.unit ?? units[0], options: units.map((unit) => ({ value: unit, label: t(`label.${unit}`) })) } : null;
+	return units
+		? { value: query.unit ?? units[0], options: units.map((unit) => ({ value: unit, label: t(`label.${unit}`) })) }
+		: null;
 }
 
 /** The original's DateDisplay. */
 export function spanText(start: Date, end: Date, locale: string): string {
 	const first = formatDate(start, 'PP', locale);
-	return differenceInDays(end, start) === 0 || isSameDay(start, end) ? first : `${first} — ${formatDate(end, 'PP', locale)}`;
+	return differenceInDays(end, start) === 0 || isSameDay(start, end)
+		? first
+		: `${first} — ${formatDate(end, 'PP', locale)}`;
 }

@@ -50,7 +50,7 @@ export function DateFilter({ date, compare, onPick }: { date: DateControl; compa
 		</div>
 		<div class="min-w-[140px] date-choice">
 			<select.root value={value} onChange={choose} class="choose">
-				<select.trigger class={selectTrigger} aria-label={t('label.date-range')}>
+				<select.trigger role="combobox" class={selectTrigger} aria-label={t('label.date-range')}>
 					<span class="flex flex-row items-center gap-3 truncate text-start">
 						<span class="inline-flex items-center justify-center shrink-0" hidden={icon !== 'calendar'}><lucide.calendar class="w-4 h-4" /></span>
 						<span class="truncate">{text}</span>

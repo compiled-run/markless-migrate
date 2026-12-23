@@ -33,12 +33,27 @@ export type ChartView = {
 	/** Where a press on each bar goes, for a chart whose bars open. */
 	readonly opens: readonly string[];
 	readonly series: readonly Series[];
-	readonly marks: readonly { readonly at: number; readonly text: string; readonly date: string; readonly opens: string }[];
+	readonly marks: readonly {
+		readonly at: number;
+		readonly text: string;
+		readonly date: string;
+		readonly opens: string;
+	}[];
 	/** Each bar's time as the API is asked for it, for the notes written in it. */
 	readonly spans: readonly string[];
 };
 
-const TITLES: Readonly<Record<string, string>> = { millisecond: 'T', second: 'pp', minute: 'p', hour: 'p - PP', day: 'PPPP', week: 'PPPP', month: 'LLLL yyyy', quarter: 'qqq', year: 'yyyy' };
+const TITLES: Readonly<Record<string, string>> = {
+	millisecond: 'T',
+	second: 'pp',
+	minute: 'p',
+	hour: 'p - PP',
+	day: 'PPPP',
+	week: 'PPPP',
+	month: 'LLLL yyyy',
+	quarter: 'qqq',
+	year: 'yyyy',
+};
 const functions = (unit: string) => (DATE_FUNCTIONS as any)[unit];
 
 function axisLabel(date: Date, unit: string, locale: string): string {
@@ -58,10 +73,21 @@ export function timeline({ startDate, endDate }: Omit<Span, 'unit'>, unit: strin
 	return times;
 }
 
-export type Line = { readonly kind: string; readonly label: string; readonly rows: readonly any[]; readonly color?: string; readonly drawn?: Series['drawn']; readonly tip?: (value: number) => string };
+export type Line = {
+	readonly kind: string;
+	readonly label: string;
+	readonly rows: readonly any[];
+	readonly color?: string;
+	readonly drawn?: Series['drawn'];
+	readonly tip?: (value: number) => string;
+};
 
 /** Rows of `x` (a time) and `y` as bars; `opens` when a press on a bar narrows the page to its time. */
-export function barChart({ unit, startDate, endDate }: Span, lines: readonly Line[], { stacked = false, opens = false, axis }: { stacked?: boolean; opens?: boolean; axis?: ChartView['axis'] } = {}): ChartView {
+export function barChart(
+	{ unit, startDate, endDate }: Span,
+	lines: readonly Line[],
+	{ stacked = false, opens = false, axis }: { stacked?: boolean; opens?: boolean; axis?: ChartView['axis'] } = {},
+): ChartView {
 	const { locale } = prefs();
 	const times = timeline({ startDate, endDate }, unit);
 	const { start, end } = functions(unit);
@@ -71,19 +97,30 @@ export function barChart({ unit, startDate, endDate }: Span, lines: readonly Lin
 		axis,
 		times: times.map((time) => formatDate(time, "yyyy-MM-dd'T'HH:mm:ss")),
 		labels: times.map((time) => axisLabel(time, unit, locale)),
-		opens: opens && unit !== 'hour' && unit !== 'minute' ? times.map((time) => rangeValue(start(time), end(time))) : [],
-		series: (lines.length ? lines : [{ kind: 'none', label: '', rows: [] }]).map(({ kind, label, rows, color, drawn, tip }: Line): Series => {
-			const filled = generateTimeSeries(rows as any[], startDate, endDate, unit, 'en-US') as { x: string; y: number | null; d?: string }[];
-			return {
-				kind,
-				label,
-				values: filled.map(({ y }) => (y === null ? null : Number(y))),
-				titles: filled.map(({ d }, i) => formatDate(d ? new Date(String(d).replace(/Z$/, '')) : times[i]!, TITLES[unit], locale)),
-				...(color && { color: rgb(color) }),
-				...(drawn && { drawn }),
-				...(tip && { tips: filled.map(({ y }) => tip(Number(y))) }),
-			};
-		}),
+		opens:
+			opens && unit !== 'hour' && unit !== 'minute'
+				? times.map((time) => rangeValue(start(time), end(time)))
+				: [],
+		series: (lines.length ? lines : [{ kind: 'none', label: '', rows: [] }]).map(
+			({ kind, label, rows, color, drawn, tip }: Line): Series => {
+				const filled = generateTimeSeries(rows as any[], startDate, endDate, unit, 'en-US') as {
+					x: string;
+					y: number | null;
+					d?: string;
+				}[];
+				return {
+					kind,
+					label,
+					values: filled.map(({ y }) => (y === null ? null : Number(y))),
+					titles: filled.map(({ d }, i) =>
+						formatDate(d ? new Date(String(d).replace(/Z$/, '')) : times[i]!, TITLES[unit], locale),
+					),
+					...(color && { color: rgb(color) }),
+					...(drawn && { drawn }),
+					...(tip && { tips: filled.map(({ y }) => tip(Number(y))) }),
+				};
+			},
+		),
 		marks: [],
 		spans: [],
 	};
@@ -102,7 +139,12 @@ export function linesOf(rows: readonly { x: string; t: string; y: number }[], na
 		lines.get(x)!.push({ x: t, y });
 	}
 	const colors = names ? undefined : namedColors([...lines.keys()]);
-	return [...lines].map(([name, points], i) => ({ kind: `s${hex6(name)}`, label: name, rows: points, color: colors?.get(name) ?? CHART_COLORS[i % CHART_COLORS.length] }));
+	return [...lines].map(([name, points], i) => ({
+		kind: `s${hex6(name)}`,
+		label: name,
+		rows: points,
+		color: colors?.get(name) ?? CHART_COLORS[i % CHART_COLORS.length],
+	}));
 }
 
 /** An event keeps its colour from one range to the next: it is worked out from its name (the original's EventsChart). */
@@ -112,7 +154,9 @@ function namedColors(names: readonly string[]): Map<string, string> {
 	const hash = (name: string) => parseInt(hex6(name), 16);
 	for (const name of [...names].sort((a, b) => hash(a) - hash(b))) {
 		const at = (hash(name) >>> 4) % CHART_COLORS.length;
-		const free = CHART_COLORS.map((_, i) => CHART_COLORS[(at + i) % CHART_COLORS.length]!).find((color) => !used.has(color));
+		const free = CHART_COLORS.map((_, i) => CHART_COLORS[(at + i) % CHART_COLORS.length]!).find(
+			(color) => !used.has(color),
+		);
 		const color = free ?? CHART_COLORS[at]!;
 		used.add(color);
 		chosen.set(name, color);
@@ -125,14 +169,24 @@ export function chartOf(data: any, dates: Dates, notes: readonly any[] = []): Ch
 	const { locale } = prefs();
 	const { unit, startDate, endDate } = dates;
 	const until = minDate(dates.now, endDate);
-	const before = (rows: any[]) => alignCompareSeries(rows, dates.fromUtc(new Date(data.compare.startDate)), startDate, until, unit);
+	const before = (rows: any[]) =>
+		alignCompareSeries(rows, dates.fromUtc(new Date(data.compare.startDate)), startDate, until, unit);
 	const old = `(${t('label.previous')})`;
 	const chart = barChart(
 		dates,
 		[
 			{ kind: 'visitors', label: t('label.visitors'), rows: data.sessions },
 			{ kind: 'views', label: t('label.views'), rows: data.pageviews },
-			...(data.compare ? [{ kind: 'oldViews', label: `${t('label.views')} ${old}`, rows: before(data.compare.pageviews) }, { kind: 'oldVisitors', label: `${t('label.visitors')} ${old}`, rows: before(data.compare.sessions) }] : []),
+			...(data.compare
+				? [
+						{ kind: 'oldViews', label: `${t('label.views')} ${old}`, rows: before(data.compare.pageviews) },
+						{
+							kind: 'oldVisitors',
+							label: `${t('label.visitors')} ${old}`,
+							rows: before(data.compare.sessions),
+						},
+					]
+				: []),
 		],
 		{ opens: true },
 	);
@@ -150,7 +204,14 @@ export function chartOf(data: any, dates: Dates, notes: readonly any[] = []): Ch
 				if (at < 0) return [];
 				// Months hold notes of several days: a press opens the month
 				const opens = canOpen ? clockRange(when, allDay !== false) : '';
-				return [{ at, text: note as string, date: formatDate(when, allDay === false ? 'PP p' : 'PP', locale), opens }];
+				return [
+					{
+						at,
+						text: note as string,
+						date: formatDate(when, allDay === false ? 'PP p' : 'PP', locale),
+						opens,
+					},
+				];
 			}),
 		spans: times.map((time) => `${+dates.toUtc(start(time))}:${+dates.toUtc(end(time))}`),
 	};

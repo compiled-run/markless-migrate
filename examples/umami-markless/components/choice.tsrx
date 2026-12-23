@@ -21,7 +21,7 @@ export function Choose({ value, options, onChange, text = '', label = '', name =
 	const shown = computed(() => text || (options.find((one) => one.value === value)?.label ?? ''));
 	<select.root value={value} onChange={onChange} disabled={disabled} class="choose" data-end={end ? '' : undefined}>
 		<select.label class={LABEL} hidden={!label}>{label}</select.label>
-		<select.trigger class={selectTrigger} style={width ? `width:${width}` : undefined} aria-label={label || name}>
+		<select.trigger role="combobox" class={selectTrigger} style={width ? `width:${width}` : undefined} aria-label={label || name}>
 			<span class="flex flex-row items-center gap-3 truncate text-start">
 				<span class="inline-flex items-center justify-center shrink-0" hidden={icon !== 'calendar'}><lucide.calendar class="w-4 h-4" /></span>
 				<span class="truncate">{shown}</span>

@@ -7,7 +7,8 @@ const read = (file) => JSON.parse(readFileSync(`${from}/${file}`, 'utf8'));
 const english = read('en-US.json');
 const merge = (base, over = {}) => {
 	const out = { ...base };
-	for (const [key, value] of Object.entries(over)) out[key] = value && typeof value === 'object' && base[key] ? merge(base[key], value) : value;
+	for (const [key, value] of Object.entries(over))
+		out[key] = value && typeof value === 'object' && base[key] ? merge(base[key], value) : value;
 	return out;
 };
 mkdirSync('src/generated/messages', { recursive: true });

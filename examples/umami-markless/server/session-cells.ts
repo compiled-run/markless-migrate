@@ -9,8 +9,13 @@ export function faceCell({ path, query }: Pick<Section, 'path' | 'query'>, sessi
 }
 
 /** A country, browser, system or device with its picture (the original's TypeIcon). */
-export function typeCell(type: 'browser' | 'country' | 'device' | 'os', value: string, text = nameOf(value, type)): Partial<Cell> {
+export function typeCell(
+	type: 'browser' | 'country' | 'device' | 'os',
+	value: string,
+	text = nameOf(value, type),
+): Partial<Cell> {
 	const known = value && value.toLowerCase() !== 'unknown';
-	const file = type === 'browser' && value === 'browser' ? 'unknown' : (value ?? '').replace(/[ ./]/g, '-').toLowerCase();
+	const file =
+		type === 'browser' && value === 'browser' ? 'unknown' : (value ?? '').replace(/[ ./]/g, '-').toLowerCase();
 	return { text, icon: known ? `/images/${type}/${file}.png` : '', glyph: known ? '' : 'help' };
 }

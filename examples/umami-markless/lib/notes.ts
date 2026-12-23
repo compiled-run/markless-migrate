@@ -22,7 +22,10 @@ export function noteMarks({ marks, unit, opens, spans }: ChartView, markers: rea
 
 export async function loadNotes(params: Record<string, string>, signal?: AbortSignal): Promise<NotesAnswer> {
 	const share = document.querySelector<HTMLElement>('[data-share-token]')?.dataset.shareToken;
-	const response = await fetch(`/api/view/notes?${new URLSearchParams({ ...params, query: location.search })}`, { signal, headers: share ? { 'x-umami-share-token': share } : {} });
+	const response = await fetch(`/api/view/notes?${new URLSearchParams({ ...params, query: location.search })}`, {
+		signal,
+		headers: share ? { 'x-umami-share-token': share } : {},
+	});
 	if (!response.ok) throw new Error('Something went wrong');
 	return response.json();
 }

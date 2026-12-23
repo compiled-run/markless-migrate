@@ -44,11 +44,11 @@ export function User({ user, sites }: { user: UserView; sites: WebsitesView }) @
 			}}>
 				<FormError text={failed} />
 				<TextField name="username" label={t('label.username')} test="input-username" value={user.username} />
-				<PasswordField name="password" label={t('label.password')} test="input-password" autocomplete="new-password" error={error} />
+				<PasswordField name="password" label={t('label.password')} inputTest="input-password" autocomplete="new-password" error={error} />
 				@if (!user.isMe) {
 					<SelectField name="role" label={t('label.role')} value={user.role} options={[{ value: 'view-only', label: t('label.view-only') }, { value: 'user', label: t('label.user') }, { value: 'admin', label: t('label.admin') }]} />
 				}
-				<div class="pt-3 flex flex-row justify-end gap-3"><SubmitButton text={t('label.save')} /></div>
+				<div class="pt-3 flex flex-row justify-end gap-3"><SubmitButton text={t('label.save')} test="button-submit" /></div>
 			</form>
 			<div class="flex flex-col gap-4" style="min-height:300px" data-grid data-cards={sites.cards ? '' : undefined} hidden={shown !== 'websites'}>
 				<div hidden={!!sites.empty}><WebsitesTable rows={sites.rows} sorted={sites.sorted} canEdit={true} /></div>

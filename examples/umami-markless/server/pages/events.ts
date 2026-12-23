@@ -17,16 +17,30 @@ import { faceCell, typeCell } from '../session-cells.ts';
 import { loadControls, loadHeader, metric } from './overview.ts';
 import type { Field } from './properties.ts';
 
-export type EventsPart = { readonly tab: string; readonly chart?: ChartView; readonly rows?: readonly MetricRow[]; readonly grid?: GridView; readonly fields?: readonly Field[] };
+export type EventsPart = {
+	readonly tab: string;
+	readonly chart?: ChartView;
+	readonly rows?: readonly MetricRow[];
+	readonly grid?: GridView;
+	readonly fields?: readonly Field[];
+};
 
 const TOP = 50;
 
 /** The bars alone, for a tile of a board. */
-export const eventsChart = async (section: Section, limit: number | undefined): Promise<ChartView> => barChart(section.dates, linesOf(await section.get(seriesRoute, { ...section.asked, limit })), { stacked: true });
+export const eventsChart = async (section: Section, limit: number | undefined): Promise<ChartView> =>
+	barChart(section.dates, linesOf(await section.get(seriesRoute, { ...section.asked, limit })), { stacked: true });
 
 async function chartPart(section: Section): Promise<EventsPart> {
-	const [series, names] = await Promise.all([section.get(seriesRoute, { ...section.asked, limit: TOP }), section.get(metricsRoute, { ...section.asked, type: 'event', limit: TOP })]);
-	return { tab: 'chart', chart: barChart(section.dates, linesOf(series), { stacked: true, opens: true }), rows: metricRows('event', names, section) };
+	const [series, names] = await Promise.all([
+		section.get(seriesRoute, { ...section.asked, limit: TOP }),
+		section.get(metricsRoute, { ...section.asked, type: 'event', limit: TOP }),
+	]);
+	return {
+		tab: 'chart',
+		chart: barChart(section.dates, linesOf(series), { stacked: true, opens: true }),
+		rows: metricRows('event', names, section),
+	};
 }
 
 const KINDS: Readonly<Record<string, number>> = { views: 1, events: 2 };
@@ -36,7 +50,14 @@ export async function activityGrid(section: Section, kind: string): Promise<Grid
 	const words = (key: string) => t(`label.${key}`);
 	return gridOf(
 		list,
-		[{ key: 'event', label: words('event'), width: '2fr' }, { key: 'session', label: words('session'), width: '80px' }, { key: 'location', label: words('location') }, { key: 'browser', label: words('browser'), width: '140px' }, { key: 'device', label: words('device'), width: '140px' }, { key: 'created', label: words('created'), width: '140px' }],
+		[
+			{ key: 'event', label: words('event'), width: '2fr' },
+			{ key: 'session', label: words('session'), width: '80px' },
+			{ key: 'location', label: words('location') },
+			{ key: 'browser', label: words('browser'), width: '140px' },
+			{ key: 'device', label: words('device'), width: '140px' },
+			{ key: 'created', label: words('created'), width: '140px' },
+		],
 		(row) => ({
 			event: {
 				lead: t(row.eventName ? 'message.triggered-event' : 'message.viewed-page'),
@@ -47,7 +68,11 @@ export async function activityGrid(section: Section, kind: string): Promise<Grid
 				data: row.hasData > 0 ? row.id : '',
 			},
 			session: faceCell(section, row.sessionId),
-			location: typeCell('country', row.country, `${row.city ? `${row.city}, ` : ''}${nameOf(row.country, 'country')}`),
+			location: typeCell(
+				'country',
+				row.country,
+				`${row.city ? `${row.city}, ` : ''}${nameOf(row.country, 'country')}`,
+			),
 			browser: typeCell('browser', row.browser),
 			device: typeCell('device', row.device),
 			created: { date: row.createdAt },
@@ -58,10 +83,22 @@ export async function activityGrid(section: Section, kind: string): Promise<Grid
 
 async function fieldsPart(section: Section): Promise<EventsPart> {
 	const rows = await section.get(propertiesRoute, section.asked);
-	return { tab: 'properties', fields: rows.map(({ eventName, propertyName, dataType }: any) => ({ event: eventName, name: propertyName, type: dataType })) };
+	return {
+		tab: 'properties',
+		fields: rows.map(({ eventName, propertyName, dataType }: any) => ({
+			event: eventName,
+			name: propertyName,
+			type: dataType,
+		})),
+	};
 }
 
-export const eventsPart = async (section: Section, tab: string): Promise<EventsPart> => (tab === 'activity' ? { tab, grid: await activityGrid(section, 'all') } : tab === 'properties' ? fieldsPart(section) : chartPart(section));
+export const eventsPart = async (section: Section, tab: string): Promise<EventsPart> =>
+	tab === 'activity'
+		? { tab, grid: await activityGrid(section, 'all') }
+		: tab === 'properties'
+			? fieldsPart(section)
+			: chartPart(section);
 
 /** What came with one event. */
 export async function eventData(section: Section, eventId: string) {
@@ -72,11 +109,22 @@ export async function eventData(section: Section, eventId: string) {
 export async function eventsMetrics(section: Section) {
 	const { data } = await section.get(statsRoute, section.asked);
 	const show = !section.dates.isAllTime && section.dates.hasComparison;
-	const number = (key: string, label: string) => metric(key, t(`label.${label}`), data[key], data.comparison[key], 'number', show);
-	return [number('visitors', 'visitors'), number('visits', 'visits'), number('events', 'events'), number('uniqueEvents', 'unique-events')];
+	const number = (key: string, label: string) =>
+		metric(key, t(`label.${label}`), data[key], data.comparison[key], 'number', show);
+	return [
+		number('visitors', 'visitors'),
+		number('visits', 'visits'),
+		number('events', 'events'),
+		number('uniqueEvents', 'unique-events'),
+	];
 }
 
-export async function loadEvents(websiteId: string, home: string, search: string, { shareToken, canFilter }: { shareToken?: string; canFilter?: boolean } = {}) {
+export async function loadEvents(
+	websiteId: string,
+	home: string,
+	search: string,
+	{ shareToken, canFilter }: { shareToken?: string; canFilter?: boolean } = {},
+) {
 	const section = sectionOf(websiteId, `${home}/events`, search, shareToken);
 	const { dates } = section;
 	const [header, controls, metrics, part] = await Promise.all([

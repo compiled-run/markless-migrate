@@ -9,13 +9,19 @@ import { prefs } from '../prefs.ts';
 import { sectionOf, type Section } from '../section.ts';
 import { loadControls, loadHeader } from './overview.ts';
 
-export type BreakdownPart = { readonly fields: string; readonly grid: GridView; /** The answer as the file for a spreadsheet holds it. */ readonly sheet: readonly (readonly (string | number)[])[] };
+export type BreakdownPart = {
+	readonly fields: string;
+	readonly grid: GridView;
+	/** The answer as the file for a spreadsheet holds it. */ readonly sheet: readonly (readonly (string | number)[])[];
+};
 const FIRST = 'path';
 
 /** `fields` are names with commas between them. */
 export async function breakdownPart(section: Section, fields: string): Promise<BreakdownPart> {
 	const chosen = fields.split(',').filter(Boolean);
-	const data = chosen.length ? await section.get<any[]>(breakdownRoute, { ...section.asked, fields: JSON.stringify(chosen) }) : [];
+	const data = chosen.length
+		? await section.get<any[]>(breakdownRoute, { ...section.asked, fields: JSON.stringify(chosen) })
+		: [];
 	const { locale } = prefs();
 	// Some counts come as text, which the original shows as it is
 	const number = (value: number | string) => value?.toLocaleString(locale);
@@ -24,7 +30,13 @@ export async function breakdownPart(section: Section, fields: string): Promise<B
 		{ data: data.map((row, i) => ({ ...row, id: i })) },
 		[
 			...chosen.map((key) => ({ key, label: fieldTitle(key), width: 'minmax(120px, 1fr)' })),
-			...[['visitors', 'visitors'], ['visits', 'visits'], ['views', 'views'], ['bounce', 'bounce-rate'], ['duration', 'visit-duration']].map(([key, label]) => ({ key: `n:${key}`, label: words(label!), width: '120px', end: true })),
+			...[
+				['visitors', 'visitors'],
+				['visits', 'visits'],
+				['views', 'views'],
+				['bounce', 'bounce-rate'],
+				['duration', 'visit-duration'],
+			].map(([key, label]) => ({ key: `n:${key}`, label: words(label!), width: '120px', end: true })),
 		],
 		(row) => ({
 			...Object.fromEntries(chosen.map((key) => [key, nameOf(row[key], key, row.country)])),
@@ -36,12 +48,25 @@ export async function breakdownPart(section: Section, fields: string): Promise<B
 		}),
 	);
 	const heads = Object.keys(data[0] ?? {});
-	return { fields, grid, sheet: data.length ? [heads, ...data.map((row) => heads.map((key) => row[key] ?? ''))] : [] };
+	return {
+		fields,
+		grid,
+		sheet: data.length ? [heads, ...data.map((row) => heads.map((key) => row[key] ?? ''))] : [],
+	};
 }
 
-export async function loadBreakdown(websiteId: string, home: string, search: string, { shareToken, canFilter }: { shareToken?: string; canFilter?: boolean } = {}) {
+export async function loadBreakdown(
+	websiteId: string,
+	home: string,
+	search: string,
+	{ shareToken, canFilter }: { shareToken?: string; canFilter?: boolean } = {},
+) {
 	const section = sectionOf(websiteId, `${home}/breakdown`, search, shareToken);
-	const [header, controls, part] = await Promise.all([loadHeader(websiteId, home, shareToken), loadControls(websiteId, section.query, section.dates, { canFilter, shareToken }), breakdownPart(section, FIRST)]);
+	const [header, controls, part] = await Promise.all([
+		loadHeader(websiteId, home, shareToken),
+		loadControls(websiteId, section.query, section.dates, { canFilter, shareToken }),
+		breakdownPart(section, FIRST),
+	]);
 	return { header, controls, part };
 }
 export type BreakdownView = Awaited<ReturnType<typeof loadBreakdown>>;

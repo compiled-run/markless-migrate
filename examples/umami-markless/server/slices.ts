@@ -6,11 +6,23 @@ import type { MetricRow } from './metric-rows.ts';
 export type Slice = { readonly label: string; readonly count: number; readonly color: string };
 export type Counted = { readonly label: string; readonly count: number; readonly percent: number };
 
-export const slicesOf = (rows: readonly Omit<Counted, 'percent'>[]): Slice[] => rows.map(({ label, count }, i) => ({ label, count, color: CHART_COLORS[i % CHART_COLORS.length]! }));
+export const slicesOf = (rows: readonly Omit<Counted, 'percent'>[]): Slice[] =>
+	rows.map(({ label, count }, i) => ({ label, count, color: CHART_COLORS[i % CHART_COLORS.length]! }));
 
 /** Counted values as rows of the page's lists: words only, nothing to press. `write` writes the count. */
 export const plainRows = (rows: readonly Counted[], write: (count: number) => string = formatLongNumber): MetricRow[] =>
-	rows.map(({ label, count, percent }) => ({ key: label, text: label, href: '', icon: '', glyph: '', look: '', external: '', count, shown: write(count), percent }));
+	rows.map(({ label, count, percent }) => ({
+		key: label,
+		text: label,
+		href: '',
+		icon: '',
+		glyph: '',
+		look: '',
+		external: '',
+		count,
+		shown: write(count),
+		percent,
+	}));
 
 export const withShares = (rows: readonly { label: string; count: number }[]): Counted[] => {
 	const all = rows.reduce((sum, { count }) => sum + count, 0);

@@ -65,7 +65,7 @@ export function Shell({ shell, search = '', children }: { shell: ShellView; sear
 					<div class="scroll-hint scroll-hint-bottom"><button type="button" class="scroll-hint-button" aria-label={t('label.scroll-down')} onClick={(event: MouseEvent) => scrollMenu(event.currentTarget as HTMLElement, 1)}><lucide.chevrondown class="w-4 h-4" /></button></div>
 				</div>
 				<div role="tooltip" class="tip nav-tip" hidden={!side.tip} style={{ top: `${side.tipTop}px` }}>{side.tip}</div>
-				<div class="pt-2 flex flex-row" style="flex-shrink:0;width:100%"><UserMenu name={shell.name} isAdmin={shell.isAdmin} locale={shell.locale} /></div>
+				<div class="pt-2 flex flex-row" style="flex-shrink:0;width:100%"><UserMenu test="button-profile" name={shell.name} isAdmin={shell.isAdmin} locale={shell.locale} /></div>
 			</div>
 		</div>
 		<div class="min-h-0 relative overflow-x-hidden flex flex-col" data-page-scroll>

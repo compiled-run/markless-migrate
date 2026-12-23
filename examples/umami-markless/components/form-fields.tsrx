@@ -20,7 +20,7 @@ export function SelectField({ name, label, value = '', options, error = '', test
 			chosen = next;
 			onPick?.(next);
 		}} class="choose">
-			<select.trigger class={selectTrigger} aria-label={label} aria-invalid={error ? 'true' : undefined}>
+			<select.trigger role="combobox" class={selectTrigger} aria-label={label} aria-invalid={error ? 'true' : undefined}>
 				<span class="truncate">{shown}</span>
 				<lucide.chevrondown class="w-4 h-4 text-fg-muted" />
 			</select.trigger>

@@ -23,9 +23,12 @@ export async function copyFrom(button: HTMLElement): Promise<void> {
 }
 
 /** A dialog's form starts clean each time the dialog opens. */
-export const cleanWhen = (open: boolean) => (form: HTMLFormElement) => ({ update: (now: boolean) => now && form.reset() });
+export const cleanWhen = (_open: boolean) => (form: HTMLFormElement) => ({
+	update: (now: boolean) => now && form.reset(),
+});
 
-export const passwordRule = (needed: boolean) => (value: string) => (needed && required(value)) || (!!value && value.length < 8 && t('message.min-password-length', { n: '8' }));
+export const passwordRule = (needed: boolean) => (value: string) =>
+	(needed && required(value)) || (!!value && value.length < 8 && t('message.min-password-length', { n: '8' }));
 export const required = (value: string) => !value.trim() && t('label.required');
 
 export function check(values: Record<string, string>, rules: Rules): Errors | null {

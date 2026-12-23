@@ -28,9 +28,13 @@ export default async function collect({ request, response, url }: MiddlewareHttp
 		| ((request: Request, context: { params: Promise<object> }) => Promise<Response>)
 		| undefined;
 	if (!handler) return new Response(null, { status: 405 });
-	const answer = await handler(request, { params: Promise.resolve(slug ? { slug: decodeURIComponent(slug[2]) } : {}) });
+	const answer = await handler(request, {
+		params: Promise.resolve(slug ? { slug: decodeURIComponent(slug[2]) } : {}),
+	});
 	// A Response goes out as it is, without what 1.headers.ts set: another site's page could then not read the answer
 	const headers = new Headers(response.headers);
-	answer.headers.forEach((value, name) => (name === 'set-cookie' ? headers.append(name, value) : headers.set(name, value)));
+	answer.headers.forEach((value, name) =>
+		name === 'set-cookie' ? headers.append(name, value) : headers.set(name, value),
+	);
 	return new Response(answer.body, { status: answer.status, headers });
 }

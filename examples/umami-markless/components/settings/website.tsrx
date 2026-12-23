@@ -57,7 +57,7 @@ function WebsiteForm({ site }: { site: WebsiteSettingsView }) @{
 		<CopyField name="id" label={t('label.website-id')} value={site.id} test="text-field-websiteId" />
 		<TextField name="name" label={t('label.name')} test="input-name" value={site.name} error={errors.name ?? ''} />
 		<TextField name="domain" label={t('label.domain')} test="input-domain" value={site.domain} error={errors.domain ?? ''} />
-		<div class="pt-3 flex flex-row justify-end gap-3"><SubmitButton text={t('label.save')} busy={busy} /></div>
+		<div class="pt-3 flex flex-row justify-end gap-3"><SubmitButton text={t('label.save')} busy={busy} test="button-submit" /></div>
 	</form>
 }
 

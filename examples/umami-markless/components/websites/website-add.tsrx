@@ -48,7 +48,7 @@ export function WebsiteAdd({ teamId }: { teamId: string }) @{
 					<TextField name="domain" label={t('label.domain')} test="input-domain" error={errors.domain ?? ''} />
 					<div class="pt-3 flex flex-row justify-end gap-3">
 						<button type="button" class={button()} disabled={busy} onClick={() => (open = false)}>{t('label.cancel')}</button>
-						<SubmitButton text={t('label.save')} busy={busy} />
+						<SubmitButton text={t('label.save')} busy={busy} test="button-submit" />
 					</div>
 				</form>
 			}

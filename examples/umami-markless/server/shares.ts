@@ -10,5 +10,7 @@ export const shareRows = (shares: readonly any[]): readonly Share[] =>
 		url: `${originOf()}/share/${slug}`,
 		canFilter: parameters?.allowFilter ?? true,
 		theme: parameters?.theme || 'system',
-		shown: SHARE_SECTIONS.flatMap(({ items }) => items.filter((section) => parameters?.[section] ?? NEW_SHARE.shown.includes(section))),
+		shown: SHARE_SECTIONS.flatMap(({ items }) =>
+			items.filter((section) => parameters?.[section] ?? NEW_SHARE.shown.includes(section)),
+		),
 	}));

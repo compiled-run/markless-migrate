@@ -22,12 +22,25 @@ export default defineConfig({
 	test: {
 		include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
 	},
-	lint: { categories: { correctness: 'error' } },
+	// src, tests, public and prisma are the original's own files
+	lint: {
+		categories: { correctness: 'error' },
+		ignorePatterns: ['src', 'tests', 'public', 'prisma', '.output', 'pages/teams/[[]teamId[]]'],
+	},
 	fmt: {
 		useTabs: true,
 		tabWidth: 4,
 		printWidth: 120,
 		singleQuote: true,
-		ignorePatterns: ['**/*.tsrx', 'src', 'tests', 'public', 'api', 'prisma', 'pnpm-workspace.yaml'],
+		ignorePatterns: [
+			'styles/zen.css',
+			'**/*.tsrx',
+			'src',
+			'tests',
+			'public',
+			'api',
+			'prisma',
+			'pnpm-workspace.yaml',
+		],
 	},
 });

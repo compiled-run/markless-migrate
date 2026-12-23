@@ -25,17 +25,54 @@ export type Cell = {
 	readonly end: boolean;
 };
 /** What a row offers: the words of its edit and delete, and where its edit goes when that is a page. */
-export type Actions = { /** Where a board is laid out. */ readonly design?: string; readonly edit?: string; readonly remove?: string; readonly href?: string };
-export type GridRow = { readonly key: string; readonly cells: readonly Cell[]; readonly menu: boolean } & Required<Actions>;
-export type Column = { readonly key: string; readonly label: string; readonly sort: string; readonly first: 'asc' | 'desc'; readonly sorted: string; readonly end: boolean };
-export type GridView = { readonly search: string; readonly canSearch: boolean; readonly cards: boolean; readonly template: string; readonly columns: readonly Column[]; readonly rows: readonly GridRow[]; readonly empty: string; readonly pager: PagerView | null };
+export type Actions = {
+	/** Where a board is laid out. */ readonly design?: string;
+	readonly edit?: string;
+	readonly remove?: string;
+	readonly href?: string;
+};
+export type GridRow = {
+	readonly key: string;
+	readonly cells: readonly Cell[];
+	readonly menu: boolean;
+} & Required<Actions>;
+export type Column = {
+	readonly key: string;
+	readonly label: string;
+	readonly sort: string;
+	readonly first: 'asc' | 'desc';
+	readonly sorted: string;
+	readonly end: boolean;
+};
+export type GridView = {
+	readonly search: string;
+	readonly canSearch: boolean;
+	readonly cards: boolean;
+	readonly template: string;
+	readonly columns: readonly Column[];
+	readonly rows: readonly GridRow[];
+	readonly empty: string;
+	readonly pager: PagerView | null;
+};
 
 type Wide = { key: string; label: string; width?: string; sort?: string; first?: 'asc' | 'desc'; end?: boolean };
 type Shown = string | number | undefined | null | (Partial<Cell> & { date?: string | Date });
-type Options = { query?: ListQuery; canSearch?: boolean; actions?: (row: any) => Actions; menu?: boolean; actionWidth?: string; empty?: string };
+type Options = {
+	query?: ListQuery;
+	canSearch?: boolean;
+	actions?: (row: any) => Actions;
+	menu?: boolean;
+	actionWidth?: string;
+	empty?: string;
+};
 
 /** `cells` gives what each column shows for a row, by the column's key. */
-export function gridOf(list: { data: any[]; count?: number; page?: number; pageSize?: number; isCapped?: boolean }, columns: readonly Wide[], cells: (row: any) => Record<string, Shown>, { query = {}, canSearch = false, actions, menu = false, actionWidth, empty }: Options = {}): GridView {
+export function gridOf(
+	list: { data: any[]; count?: number; page?: number; pageSize?: number; isCapped?: boolean },
+	columns: readonly Wide[],
+	cells: (row: any) => Record<string, Shown>,
+	{ query = {}, canSearch = false, actions, menu = false, actionWidth, empty }: Options = {},
+): GridView {
 	const widths = columns.map(({ width = '1fr' }) => width);
 	if (actions) widths.push(actionWidth ?? (menu ? '50px' : '1fr'));
 	return {
@@ -43,7 +80,14 @@ export function gridOf(list: { data: any[]; count?: number; page?: number; pageS
 		canSearch,
 		cards: prefs().cards,
 		template: widths.join(' '),
-		columns: columns.map(({ key, label, sort = '', first = 'asc', end = false }) => ({ key, label, sort, first, end, sorted: sort ? sortedBy(query, sort) : '' })),
+		columns: columns.map(({ key, label, sort = '', first = 'asc', end = false }) => ({
+			key,
+			label,
+			sort,
+			first,
+			end,
+			sorted: sort ? sortedBy(query, sort) : '',
+		})),
 		rows: list.data.map((row, i) => {
 			const shown = cells(row);
 			return {
@@ -58,7 +102,24 @@ export function gridOf(list: { data: any[]; count?: number; page?: number; pageS
 					const value = shown[key];
 					const cell = value && typeof value === 'object' ? value : { text: String(value ?? '') };
 					const { date, ...rest } = cell as Partial<Cell> & { date?: string | Date };
-					return { key, label, end, text: '', href: '', out: false, look: '', icon: '', glyph: '', lead: '', face: '', line: '', data: '', title: '', ...rest, ...(date && when(date)) };
+					return {
+						key,
+						label,
+						end,
+						text: '',
+						href: '',
+						out: false,
+						look: '',
+						icon: '',
+						glyph: '',
+						lead: '',
+						face: '',
+						line: '',
+						data: '',
+						title: '',
+						...rest,
+						...(date && when(date)),
+					};
 				}),
 			};
 		}),

@@ -15,7 +15,7 @@ export type Field = { readonly name: string; readonly label: string; readonly ki
  * A dialog with a form that saves to one address: some texts, a password, a user, a choice, in that order.
  * One list with an @switch over the kinds would do, but a page with such a list does not wake up (umami-LOG.md, finding 29).
  */
-export function FormDialog({ open, title, fields, path, submit, onClose, onSaved }: { open: boolean; title: string; fields: readonly Field[]; path: string; submit: string; onClose: () => void; onSaved?: (answer: any) => void }) @{
+export function FormDialog({ open, title, fields, path, submit, submitTest, onClose, onSaved }: { submitTest?: string; open: boolean; title: string; fields: readonly Field[]; path: string; submit: string; onClose: () => void; onSaved?: (answer: any) => void }) @{
 	let errors = state<Errors>({});
 	let failed = state('');
 	let busy = state(false);
@@ -54,7 +54,7 @@ export function FormDialog({ open, title, fields, path, submit, onClose, onSaved
 				<TextField name={field.name} label={field.label} test={field.test} value={field.value} error={field.error} />
 			}
 			@if (password) {
-				<PasswordField name={password.name} label={password.label} test={password.test} error={password.error} autocomplete="new-password" />
+				<PasswordField name={password.name} label={password.label} inputTest={password.test} error={password.error} autocomplete="new-password" />
 			}
 			@if (user) {
 				<UserField name={user.name} label={user.label} without={user.without} error={user.error} />
@@ -64,7 +64,7 @@ export function FormDialog({ open, title, fields, path, submit, onClose, onSaved
 			}
 			<div class="pt-3 flex flex-row justify-end gap-3">
 				<button type="button" class={button()} disabled={busy} onClick={close}>{t('label.cancel')}</button>
-				<SubmitButton text={submit} busy={busy} />
+				<SubmitButton text={submit} busy={busy} test={submitTest} />
 			</div>
 		</form>
 	</Dialog>

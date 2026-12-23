@@ -14,5 +14,11 @@ export async function loadShared(slug: string, search: string) {
 		kind === 'links' || kind === 'pixels' ? loadTracked(kind, thing, base, share.search, asking) : null,
 		kind === 'boards' ? loadBoard(thing, base, share.search, asking) : null,
 	]);
-	return { share, name: site?.header.name ?? tracked?.header.name ?? board?.name ?? '', sites: site ? [site] : [], tracked: tracked ? [tracked] : [], boards: board ? [board] : [] };
+	return {
+		share,
+		name: site?.header.name ?? tracked?.header.name ?? board?.name ?? '',
+		sites: site ? [site] : [],
+		tracked: tracked ? [tracked] : [],
+		boards: board ? [board] : [],
+	};
 }

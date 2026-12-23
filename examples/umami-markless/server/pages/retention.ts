@@ -11,7 +11,12 @@ import { loadControls, loadHeader } from './overview.ts';
 const DAYS = [1, 2, 3, 4, 5, 6, 7, 14, 21, 28];
 type Row = { date: string; day: number; visitors: number; percentage: number };
 
-export async function loadRetention(websiteId: string, home: string, search: string, { shareToken, canFilter }: { shareToken?: string; canFilter?: boolean } = {}) {
+export async function loadRetention(
+	websiteId: string,
+	home: string,
+	search: string,
+	{ shareToken, canFilter }: { shareToken?: string; canFilter?: boolean } = {},
+) {
 	const section = sectionOf(websiteId, `${home}/retention`, search, shareToken);
 	const { dates } = section;
 	const { locale } = prefs();
@@ -28,7 +33,15 @@ export async function loadRetention(websiteId: string, home: string, search: str
 		.map(({ date, visitors }) => {
 			const day = parseBackendDate(date);
 			const last = differenceInCalendarDays(to, day);
-			return { key: date, date: formatDate(day, 'PP', locale), visitors: formatLongNumber(visitors), cells: DAYS.filter((n) => n <= last).map((n) => ({ key: n, percent: byCohort.get(`${date} ${n}`) ?? 0 })) };
+			return {
+				key: date,
+				date: formatDate(day, 'PP', locale),
+				visitors: formatLongNumber(visitors),
+				cells: DAYS.filter((n) => n <= last).map((n) => ({
+					key: n,
+					percent: byCohort.get(`${date} ${n}`) ?? 0,
+				})),
+			};
 		});
 	// No fixed scale fits every website, so shade relative to the best visible cell
 	const top = Math.max(0, ...rows.flatMap(({ cells }) => cells.map(({ percent }) => percent)));
@@ -41,9 +54,22 @@ export async function loadRetention(websiteId: string, home: string, search: str
 		controls,
 		days: DAYS,
 		month: month(from),
-		months: Array.from({ length: 12 }, (_, i) => ({ value: month(new Date(year, i, 1)), label: formatDate(new Date(year, i, 1), 'MMMM', locale) })),
-		years: Array.from({ length: 10 }, (_, i) => ({ value: month(addMonths(from, (thisYear - i - year) * 12)), label: String(thisYear - i) })),
-		rows: rows.map((row) => ({ ...row, cells: row.cells.map(({ key, percent }) => ({ key, text: percent ? `${percent.toFixed(2)}%` : '', shade: top ? Math.round(Math.sqrt(percent / top) * 60) : 0 })) })),
+		months: Array.from({ length: 12 }, (_, i) => ({
+			value: month(new Date(year, i, 1)),
+			label: formatDate(new Date(year, i, 1), 'MMMM', locale),
+		})),
+		years: Array.from({ length: 10 }, (_, i) => ({
+			value: month(addMonths(from, (thisYear - i - year) * 12)),
+			label: String(thisYear - i),
+		})),
+		rows: rows.map((row) => ({
+			...row,
+			cells: row.cells.map(({ key, percent }) => ({
+				key,
+				text: percent ? `${percent.toFixed(2)}%` : '',
+				shade: top ? Math.round(Math.sqrt(percent / top) * 60) : 0,
+			})),
+		})),
 	};
 }
 export type RetentionView = Awaited<ReturnType<typeof loadRetention>>;

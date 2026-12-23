@@ -44,7 +44,7 @@ export default function Login() @{
 				<FormError text={failed} />
 				<TextField name="username" label={t('label.username')} test="input-username" autocomplete="username" autofocus error={errors.username ?? ''} />
 				<PasswordField name="password" label={t('label.password')} test="input-password" error={errors.password ?? ''} />
-				<div class="pt-3 flex flex-row justify-end gap-3"><SubmitButton text={t('label.login')} busy={busy} grow /></div>
+				<div class="pt-3 flex flex-row justify-end gap-3"><SubmitButton text={t('label.login')} busy={busy} grow test="button-submit" /></div>
 			</form>
 		</div>
 	</div>

@@ -3,7 +3,16 @@ import { t } from './i18n.ts';
 import { isoToday } from './calendar.ts';
 
 export type Source = 'field' | 'event' | 'session';
-export type Row = { readonly id: number; readonly source: Source; readonly name: string; readonly title: string; readonly operator: string; readonly values: readonly string[]; readonly texts: readonly string[]; /** Only for a property a site sends itself. */ readonly dataType?: number };
+export type Row = {
+	readonly id: number;
+	readonly source: Source;
+	readonly name: string;
+	readonly title: string;
+	readonly operator: string;
+	readonly values: readonly string[];
+	readonly texts: readonly string[];
+	/** Only for a property a site sends itself. */ readonly dataType?: number;
+};
 export type Editor = 'pick' | 'text' | 'number' | 'boolean' | 'date';
 
 const FIELDS: readonly (readonly [name: string, group: string, label: string, full?: string])[] = [
@@ -38,12 +47,32 @@ export const fieldGroups = (without: string) =>
 		.map((group) => ({
 			key: group,
 			label: t(`label.${group}`),
-			fields: FIELDS.filter(([name, of]) => of === group && !without.split(' ').includes(name)).map(([name, , label]) => ({ name, text: t(`label.${label}`) })),
+			fields: FIELDS.filter(([name, of]) => of === group && !without.split(' ').includes(name)).map(
+				([name, , label]) => ({ name, text: t(`label.${label}`) }),
+			),
 		}))
 		.filter((group) => group.fields.length > 0);
 
-const OPERATORS: Readonly<Record<string, string>> = { eq: 'is', neq: 'is-not', c: 'contains', dnc: 'does-not-contain', re: 'regex-match', nre: 'regex-not-match', gt: 'greater-than', lt: 'less-than', gte: 'greater-than-equals', lte: 'less-than-equals', bf: 'before', af: 'after', s: 'is-set', ns: 'is-not-set', t: 'true', f: 'false' };
-export const operatorText = (operator: string): string => (OPERATORS[operator] ? t(`label.${OPERATORS[operator]}`) : operator);
+const OPERATORS: Readonly<Record<string, string>> = {
+	eq: 'is',
+	neq: 'is-not',
+	c: 'contains',
+	dnc: 'does-not-contain',
+	re: 'regex-match',
+	nre: 'regex-not-match',
+	gt: 'greater-than',
+	lt: 'less-than',
+	gte: 'greater-than-equals',
+	lte: 'less-than-equals',
+	bf: 'before',
+	af: 'after',
+	s: 'is-set',
+	ns: 'is-not-set',
+	t: 'true',
+	f: 'false',
+};
+export const operatorText = (operator: string): string =>
+	OPERATORS[operator] ? t(`label.${OPERATORS[operator]}`) : operator;
 
 /** A property's type, as the database numbers them. */
 const TYPES = { number: 2, boolean: 3, date: 4, array: 5 };
@@ -54,7 +83,8 @@ const sets: Readonly<Record<string, readonly string[]>> = {
 	4: ['bf', 'af'],
 	5: ['c', 'dnc'],
 };
-export const operatorsOf = (dataType?: number) => (sets[String(dataType)] ?? sets.text!).map((value) => ({ value, label: operatorText(value) }));
+export const operatorsOf = (dataType?: number) =>
+	(sets[String(dataType)] ?? sets.text!).map((value) => ({ value, label: operatorText(value) }));
 
 export function editorOf({ dataType, operator }: Pick<Row, 'dataType' | 'operator'>): Editor {
 	if (dataType === TYPES.number) return 'number';
@@ -66,13 +96,26 @@ export function editorOf({ dataType, operator }: Pick<Row, 'dataType' | 'operato
 let last = 1000;
 export function newRow(source: Source, name: string, title: string, dataType?: number): Row {
 	const values = dataType === TYPES.boolean ? ['true'] : dataType === TYPES.date ? [isoToday()] : [];
-	return { id: ++last, source, name, title, operator: dataType === TYPES.date ? 'bf' : dataType === TYPES.array ? 'c' : 'eq', values, texts: values, dataType };
+	return {
+		id: ++last,
+		source,
+		name,
+		title,
+		operator: dataType === TYPES.date ? 'bf' : dataType === TYPES.array ? 'c' : 'eq',
+		values,
+		texts: values,
+		dataType,
+	};
 }
 
 /** Changing how a value is compared keeps it, unless it was picked from a list and now is typed (or the other way). */
-export const withOperator = (row: Row, operator: string): Row => (editorOf({ ...row, operator }) === editorOf(row) ? { ...row, operator } : { ...row, operator, values: [], texts: [] });
+export const withOperator = (row: Row, operator: string): Row =>
+	editorOf({ ...row, operator }) === editorOf(row)
+		? { ...row, operator }
+		: { ...row, operator, values: [], texts: [] };
 
-const filled = (rows: readonly Row[], source: Source) => rows.filter((row) => row.source === source && row.values.join(''));
+const filled = (rows: readonly Row[], source: Source) =>
+	rows.filter((row) => row.source === source && row.values.join(''));
 
 export function fieldParams(rows: readonly Row[]): Record<string, string> {
 	const seen: Record<string, number> = {};
@@ -85,14 +128,27 @@ export function fieldParams(rows: readonly Row[]): Record<string, string> {
 }
 
 export const propertyParams = (source: 'event' | 'session', rows: readonly Row[]): Record<string, string> =>
-	Object.fromEntries(filled(rows, source).map(({ name, operator, values, dataType }, i) => [`${source === 'event' ? 'epf' : 'spf'}${i}`, `${dataType}.${operator}.${encodeURIComponent(name).replaceAll('.', '%2E')}.${values.join(',')}`]));
+	Object.fromEntries(
+		filled(rows, source).map(({ name, operator, values, dataType }, i) => [
+			`${source === 'event' ? 'epf' : 'spf'}${i}`,
+			`${dataType}.${operator}.${encodeURIComponent(name).replaceAll('.', '%2E')}.${values.join(',')}`,
+		]),
+	);
 
 /** The rows as a saved segment keeps them. */
-export const savedFields = (rows: readonly Row[]) => filled(rows, 'field').map(({ name, operator, values }) => ({ name, operator, value: values.join(',') }));
-export const savedProperties = (rows: readonly Row[], source: Source = 'session') => filled(rows, source).map(({ name, operator, values, dataType }) => ({ propertyName: name, dataType, operator, value: values.join(',') }));
+export const savedFields = (rows: readonly Row[]) =>
+	filled(rows, 'field').map(({ name, operator, values }) => ({ name, operator, value: values.join(',') }));
+export const savedProperties = (rows: readonly Row[], source: Source = 'session') =>
+	filled(rows, source).map(({ name, operator, values, dataType }) => ({
+		propertyName: name,
+		dataType,
+		operator,
+		value: values.join(','),
+	}));
 
 export function toggled(row: Row, value: string, text: string): Row {
 	const at = row.values.indexOf(value);
-	if (at >= 0) return { ...row, values: row.values.filter((_, i) => i !== at), texts: row.texts.filter((_, i) => i !== at) };
+	if (at >= 0)
+		return { ...row, values: row.values.filter((_, i) => i !== at), texts: row.texts.filter((_, i) => i !== at) };
 	return { ...row, values: [...row.values.filter(Boolean), value], texts: [...row.texts.filter(Boolean), text] };
 }

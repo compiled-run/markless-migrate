@@ -1,6 +1,19 @@
 // Months of days for the calendar, as yyyy-mm-dd: no time of day, no zone.
-export type Day = { readonly iso: string; readonly text: string; readonly name: string; readonly hidden: boolean; readonly off: boolean; readonly outside: boolean; readonly today: boolean; readonly look: '' | 'single' | 'start' | 'middle' | 'end' | 'only' };
-export type Month = { readonly key: string; readonly title: string; readonly weeks: readonly { readonly key: string; readonly days: readonly Day[] }[] };
+export type Day = {
+	readonly iso: string;
+	readonly text: string;
+	readonly name: string;
+	readonly hidden: boolean;
+	readonly off: boolean;
+	readonly outside: boolean;
+	readonly today: boolean;
+	readonly look: '' | 'single' | 'start' | 'middle' | 'end' | 'only';
+};
+export type Month = {
+	readonly key: string;
+	readonly title: string;
+	readonly weeks: readonly { readonly key: string; readonly days: readonly Day[] }[];
+};
 
 const utc = (iso: string) => new Date(`${iso}T00:00:00Z`);
 export const isoOf = (date: Date) => date.toISOString().slice(0, 10);
@@ -22,9 +35,34 @@ export function addMonths(iso: string, months: number): string {
 }
 
 export const weekdays = (locale: string) =>
-	Array.from({ length: 7 }, (_, i) => ({ key: i, short: new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2023, 0, 1 + i))).slice(0, 2) }));
+	Array.from({ length: 7 }, (_, i) => ({
+		key: i,
+		short: new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' })
+			.format(new Date(Date.UTC(2023, 0, 1 + i)))
+			.slice(0, 2),
+	}));
 
-export function monthsOf({ today, first, count, from, to, min, max, locale, range }: { today: string; first: string; count: number; from: string; to: string; min: string; max: string; locale: string; range: boolean }): Month[] {
+export function monthsOf({
+	today,
+	first,
+	count,
+	from,
+	to,
+	min,
+	max,
+	locale,
+	range,
+}: {
+	today: string;
+	first: string;
+	count: number;
+	from: string;
+	to: string;
+	min: string;
+	max: string;
+	locale: string;
+	range: boolean;
+}): Month[] {
 	const long = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: 'UTC' });
 	const title = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' });
 	const look = (iso: string): Day['look'] => {
@@ -37,11 +75,20 @@ export function monthsOf({ today, first, count, from, to, min, max, locale, rang
 		const start = addMonths(first, i);
 		const month = start.slice(0, 7);
 		const weeks = [];
-		for (let day = addDays(start, -utc(start).getUTCDay()); day.slice(0, 7) <= month; ) {
+		for (let day = addDays(start, -utc(start).getUTCDay()); day.slice(0, 7) <= month;) {
 			const days: Day[] = [];
 			for (let n = 0; n < 7; n++, day = addDays(day, 1)) {
 				const outside = day.slice(0, 7) !== month;
-				days.push({ iso: day, text: String(utc(day).getUTCDate()), name: long.format(utc(day)), outside, hidden: outside && range, off: day < min || day > max, today: day === today, look: outside ? '' : look(day) });
+				days.push({
+					iso: day,
+					text: String(utc(day).getUTCDate()),
+					name: long.format(utc(day)),
+					outside,
+					hidden: outside && range,
+					off: day < min || day > max,
+					today: day === today,
+					look: outside ? '' : look(day),
+				});
 			}
 			weeks.push({ key: days[0]!.iso, days });
 		}
@@ -55,7 +102,9 @@ export function stepDays(event: KeyboardEvent): void {
 	const at = (event.target as HTMLElement).dataset.day;
 	if (!step || !at) return;
 	event.preventDefault();
-	(event.currentTarget as HTMLElement).querySelector<HTMLElement>(`[data-day="${addDays(at, step)}"]:not([disabled])`)?.focus();
+	(event.currentTarget as HTMLElement)
+		.querySelector<HTMLElement>(`[data-day="${addDays(at, step)}"]:not([disabled])`)
+		?.focus();
 }
 
 /** The last day the original lets anyone pick: the end of this year, or half a year from now. */

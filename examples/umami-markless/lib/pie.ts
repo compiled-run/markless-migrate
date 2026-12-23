@@ -9,7 +9,16 @@ Chart.register(ArcElement, DoughnutController, Tooltip);
 export const pieChart = (first: readonly Slice[], firstHidden: string) => (canvas: HTMLCanvasElement) => {
 	let slices = first;
 	let pointer = { x: -1000, y: -1000 };
-	const data = () => ({ labels: slices.map(({ label }) => label), datasets: [{ data: slices.map(({ count }) => count), backgroundColor: slices.map(({ color }) => color), borderWidth: 0 }] });
+	const data = () => ({
+		labels: slices.map(({ label }) => label),
+		datasets: [
+			{
+				data: slices.map(({ count }) => count),
+				backgroundColor: slices.map(({ color }) => color),
+				borderWidth: 0,
+			},
+		],
+	});
 	const chart = new Chart(canvas, {
 		type: 'doughnut',
 		data: data(),

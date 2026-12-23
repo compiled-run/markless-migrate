@@ -36,7 +36,13 @@ export type Metric = {
 	readonly unit?: string;
 	/** What the number is, where its name does not say it. */
 	readonly note?: string;
-	readonly change: { readonly percent: number; readonly text: string; readonly title: string; readonly look: 'good' | 'bad'; readonly way: 'up' | 'down' | '' } | null;
+	readonly change: {
+		readonly percent: number;
+		readonly text: string;
+		readonly title: string;
+		readonly look: 'good' | 'bad';
+		readonly way: 'up' | 'down' | '';
+	} | null;
 };
 
 const WRITE = {
@@ -47,7 +53,16 @@ const WRITE = {
 };
 
 /** One card of the numbers bar, with how it changed against the period before (the original's MetricCard). */
-export function metric(key: string, label: string, value: number, before: number, kind: Metric['kind'], showChange: boolean, lessIsBetter = false, unit = ''): Metric {
+export function metric(
+	key: string,
+	label: string,
+	value: number,
+	before: number,
+	kind: Metric['kind'],
+	showChange: boolean,
+	lessIsBetter = false,
+	unit = '',
+): Metric {
 	const change = value - before;
 	const percent = Number(before !== 0 ? (change / before) * 100 : value !== 0 ? 100 : 0) || 0;
 	const good = lessIsBetter ? change < 0 : change >= 0;
@@ -60,7 +75,13 @@ export function metric(key: string, label: string, value: number, before: number
 		kind,
 		...(unit && { unit }),
 		change: showChange
-			? { percent, text: `${Math.abs(~~percent)}%`, title: WRITE[kind](change, unit), look: good ? 'good' : 'bad', way: change === 0 || Number.isNaN(change) ? '' : change > 0 ? 'up' : 'down' }
+			? {
+					percent,
+					text: `${Math.abs(~~percent)}%`,
+					title: WRITE[kind](change, unit),
+					look: good ? 'good' : 'bad',
+					way: change === 0 || Number.isNaN(change) ? '' : change > 0 ? 'up' : 'down',
+				}
 			: null,
 	};
 }
@@ -73,12 +94,27 @@ export function metricsOf(stats: any, dates: Dates): Metric[] {
 		metric('visitors', t('label.visitors'), visitors, old.visitors, 'number', show),
 		metric('visits', t('label.visits'), visits, old.visits, 'number', show),
 		metric('views', t('label.views'), pageviews, old.pageviews, 'number', show),
-		metric('bounce', t('label.bounce-rate'), bounce(visits, bounces), bounce(old.visits, old.bounces), 'percent', show, true),
+		metric(
+			'bounce',
+			t('label.bounce-rate'),
+			bounce(visits, bounces),
+			bounce(old.visits, old.bounces),
+			'percent',
+			show,
+			true,
+		),
 		metric('duration', t('label.visit-duration'), totaltime / visits, old.totaltime / old.visits, 'time', show),
 	];
 }
 
-export type WeekView = { readonly days: readonly string[]; readonly hours: readonly string[]; readonly columns: readonly { readonly key: number; readonly cells: readonly { readonly key: number; readonly share: number; readonly tip: string }[] }[] };
+export type WeekView = {
+	readonly days: readonly string[];
+	readonly hours: readonly string[];
+	readonly columns: readonly {
+		readonly key: number;
+		readonly cells: readonly { readonly key: number; readonly share: number; readonly tip: string }[];
+	}[];
+};
 
 /** Visitors by weekday and hour, the week starting where the visitor's language starts it. */
 export function weekOf(data: readonly (readonly number[])[]): WeekView {
@@ -90,8 +126,17 @@ export function weekOf(data: readonly (readonly number[])[]): WeekView {
 	const top = Math.max(...data.flat(), 0);
 	return {
 		days: order.map((day) => formatDate(addDays(sunday, day), 'EEE', locale)),
-		hours: Array.from({ length: 24 }, (_, hour) => formatDate(addHours(startOfDay(sunday), hour), clock === '24h' ? 'H' : 'haaa', locale)),
-		columns: order.map((day) => ({ key: day, cells: (data[day] ?? []).map((count, key) => ({ key, share: top ? count / top : 0, tip: count > 0 ? `${t('label.visitors')}: ${formatLongNumber(count)}` : '' })) })),
+		hours: Array.from({ length: 24 }, (_, hour) =>
+			formatDate(addHours(startOfDay(sunday), hour), clock === '24h' ? 'H' : 'haaa', locale),
+		),
+		columns: order.map((day) => ({
+			key: day,
+			cells: (data[day] ?? []).map((count, key) => ({
+				key,
+				share: top ? count / top : 0,
+				tip: count > 0 ? `${t('label.visitors')}: ${formatLongNumber(count)}` : '',
+			})),
+		})),
 	};
 }
 
@@ -101,31 +146,102 @@ export function worldOf(rows: readonly any[]): Country[] {
 	const found = new Map(percentFilter(rows as any[]).map((row: any) => [row.x, row]));
 	return (onMap as string[])
 		.map((id) => [id, (ISO_COUNTRIES as Record<string, string>)[id] ?? ''] as const)
-		.map(([id, code]) => ({ id, code, share: found.has(code) ? Math.round(found.get(code)!.z * 10) / 1000 : -1, count: formatLongNumber(found.get(code)?.y ?? 0) }));
+		.map(([id, code]) => ({
+			id,
+			code,
+			share: found.has(code) ? Math.round(found.get(code)!.z * 10) / 1000 : -1,
+			count: formatLongNumber(found.get(code)?.y ?? 0),
+		}));
 }
 
 export const PANELS = [
-	{ key: 'pages', title: 'label.pages', tabs: [['path', 'label.path', 'label.path'], ['fullPath', 'label.url', 'label.url'], ['entry', 'label.entry', 'label.path'], ['exit', 'label.exit', 'label.path']] },
-	{ key: 'sources', title: 'label.sources', tabs: [['referrer', 'label.referrers', 'label.referrer'], ['channel', 'label.channels', 'label.channel']] },
-	{ key: 'environment', title: 'label.environment', tabs: [['browser', 'label.browsers', 'label.browser'], ['os', 'label.os', 'label.os'], ['device', 'label.devices', 'label.device']] },
-	{ key: 'location', title: 'label.location', tabs: [['country', 'label.countries', 'label.country'], ['region', 'label.regions', 'label.region'], ['city', 'label.cities', 'label.city']] },
+	{
+		key: 'pages',
+		title: 'label.pages',
+		tabs: [
+			['path', 'label.path', 'label.path'],
+			['fullPath', 'label.url', 'label.url'],
+			['entry', 'label.entry', 'label.path'],
+			['exit', 'label.exit', 'label.path'],
+		],
+	},
+	{
+		key: 'sources',
+		title: 'label.sources',
+		tabs: [
+			['referrer', 'label.referrers', 'label.referrer'],
+			['channel', 'label.channels', 'label.channel'],
+		],
+	},
+	{
+		key: 'environment',
+		title: 'label.environment',
+		tabs: [
+			['browser', 'label.browsers', 'label.browser'],
+			['os', 'label.os', 'label.os'],
+			['device', 'label.devices', 'label.device'],
+		],
+	},
+	{
+		key: 'location',
+		title: 'label.location',
+		tabs: [
+			['country', 'label.countries', 'label.country'],
+			['region', 'label.regions', 'label.region'],
+			['city', 'label.cities', 'label.city'],
+		],
+	},
 ] as const;
 
 export async function loadHeader(websiteId: string, base: string, shareToken?: string) {
-	const [site, active] = await Promise.all([ask(websiteRoute, { websiteId }, {}, shareToken), askMaybe(activeRoute, { websiteId }, {}, shareToken)]);
-	return { id: websiteId, name: site.name as string, domain: (site.domain ?? '') as string, icon: favicon(site.domain), href: base, edit: `${base}/settings`, active: (active?.visitors ?? 0) as number, live: `${base}/realtime` };
+	const [site, active] = await Promise.all([
+		ask(websiteRoute, { websiteId }, {}, shareToken),
+		askMaybe(activeRoute, { websiteId }, {}, shareToken),
+	]);
+	return {
+		id: websiteId,
+		name: site.name as string,
+		domain: (site.domain ?? '') as string,
+		icon: favicon(site.domain),
+		href: base,
+		edit: `${base}/settings`,
+		active: (active?.visitors ?? 0) as number,
+		live: `${base}/realtime`,
+	};
 }
 export type HeaderView = Awaited<ReturnType<typeof loadHeader>>;
 
 /** The date and filter controls of a page about one site. A share can be closed to filters. */
-export async function loadControls(websiteId: string, query: ListQuery, dates: Dates, { events = false, canFilter = true, shareToken }: { events?: boolean; canFilter?: boolean; shareToken?: string } = {}) {
+export async function loadControls(
+	websiteId: string,
+	query: ListQuery,
+	dates: Dates,
+	{
+		events = false,
+		canFilter = true,
+		shareToken,
+	}: { events?: boolean; canFilter?: boolean; shareToken?: string } = {},
+) {
 	const saved = query.segment || query.cohort;
-	const [allTime, segment] = await Promise.all([askMaybe(rangeRoute, { websiteId }, {}, shareToken), saved ? askMaybe(segmentRoute, { websiteId, segmentId: saved }, {}, shareToken) : undefined]);
-	return { websiteId, canFilter, date: dateControl(dates, query, allTime), filters: filtersOf(query, { events, named: segment?.name }) };
+	const [allTime, segment] = await Promise.all([
+		askMaybe(rangeRoute, { websiteId }, {}, shareToken),
+		saved ? askMaybe(segmentRoute, { websiteId, segmentId: saved }, {}, shareToken) : undefined,
+	]);
+	return {
+		websiteId,
+		canFilter,
+		date: dateControl(dates, query, allTime),
+		filters: filtersOf(query, { events, named: segment?.name }),
+	};
 }
 export type ControlsView = Awaited<ReturnType<typeof loadControls>>;
 
-export async function loadOverview(websiteId: string, base: string, search: string, { shareToken, canFilter }: { shareToken?: string; canFilter?: boolean } = {}) {
+export async function loadOverview(
+	websiteId: string,
+	base: string,
+	search: string,
+	{ shareToken, canFilter }: { shareToken?: string; canFilter?: boolean } = {},
+) {
 	const query = queryOf(search);
 	const dates = datesOf(query);
 	const asked = { ...dates.asked, ...filterQuery(query), search: undefined };
@@ -149,7 +265,12 @@ export async function loadOverview(websiteId: string, base: string, search: stri
 		chart: chartOf(views, dates, notes?.data),
 		week: weekOf(week),
 		world: worldOf(world),
-		panels: PANELS.map(({ key, title, tabs }, i) => ({ key, title: t(title), tabs: tabs.map(([type, label, column]) => ({ type, label: t(label), column: t(column) })), rows: metricRows(tabs[0][0], lists[i], place) })),
+		panels: PANELS.map(({ key, title, tabs }, i) => ({
+			key,
+			title: t(title),
+			tabs: tabs.map(([type, label, column]) => ({ type, label: t(label), column: t(column) })),
+			rows: metricRows(tabs[0][0], lists[i], place),
+		})),
 		range: { startAt: asked.startAt, endAt: asked.endAt },
 	};
 }

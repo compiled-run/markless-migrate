@@ -12,7 +12,8 @@ function boot(): void {
 			return null;
 		}
 	};
-	const theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+	const theme =
+		localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 	root.setAttribute('data-theme', theme);
 	root.classList.toggle('dark', theme === 'dark');
 	root.toggleAttribute('data-share-folded', localStorage.getItem('share:navCollapsed') === 'true');

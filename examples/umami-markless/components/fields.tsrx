@@ -30,12 +30,12 @@ export function TextField({ name, label, value = '', error = '', test, type = 't
 	</div>
 }
 
-export function PasswordField({ name, label, error = '', test, autocomplete = 'current-password' }: FieldProps) @{
+export function PasswordField({ name, label, error = '', test, inputTest, autocomplete = 'current-password' }: FieldProps & { inputTest?: string }) @{
 	let shown = state(false);
 	<div data-test={test} class="flex flex-col gap-2">
 		<label for={`field-${name}`} data-slot="label" class={labelLook}>{label}</label>
 		<div data-slot="input-group" role="group" class={fieldBox}>
-			<input id={`field-${name}`} name={name} type={shown ? 'text' : 'password'} aria-label={label} class={fieldInput} autocomplete={autocomplete} aria-invalid={error ? 'true' : undefined} aria-describedby={`field-${name}-error`} />
+			<input data-test={inputTest} id={`field-${name}`} name={name} type={shown ? 'text' : 'password'} aria-label={label} class={fieldInput} autocomplete={autocomplete} aria-invalid={error ? 'true' : undefined} aria-describedby={`field-${name}-error`} />
 			<div role="group" class="flex h-auto shrink-0 cursor-text select-none items-center justify-center gap-2 text-sm font-medium text-fg-muted order-last pe-3 py-0 has-[>button]:-me-1.5">
 				<button type="button" aria-label={shown ? 'Hide password' : 'Show password'} aria-pressed={shown} class={button('quiet', 'icon-xs')} onClick={() => (shown = !shown)}>
 					<span class="inline-flex items-center justify-center shrink-0" hidden={shown}><EyeIcon /></span>
@@ -64,8 +64,8 @@ export function FormError({ text }: { text: string }) @{
 	</div>
 }
 
-export function SubmitButton({ text, busy = false, disabled = false, grow = false, variant = 'primary' }: { text: string; busy?: boolean; disabled?: boolean; grow?: boolean; variant?: 'primary' | 'danger' }) @{
-	<button type="submit" data-slot="loading-button" data-test="button-submit" aria-busy={busy} disabled={busy || disabled} class={button(variant)} style={grow ? 'flex:1' : undefined}>
+export function SubmitButton({ text, busy = false, disabled = false, grow = false, variant = 'primary', test }: { text: string; test?: string; busy?: boolean; disabled?: boolean; grow?: boolean; variant?: 'primary' | 'danger' }) @{
+	<button type="submit" data-slot="loading-button" data-test={test} aria-busy={busy} disabled={busy || disabled} class={button(variant)} style={grow ? 'flex:1' : undefined}>
 		<span class="inline-flex items-center justify-center shrink-0" hidden={!busy}><Spinner size="w-4 h-4" /></span>
 		{text}
 	</button>

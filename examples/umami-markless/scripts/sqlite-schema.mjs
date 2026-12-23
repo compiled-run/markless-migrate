@@ -7,4 +7,7 @@ const sqlite = source
 	.replace('"../src/generated/prisma"', '"../../src/generated/prisma-sqlite"')
 	.replace(/ @db\.\w+(\([\d, ]*\))?/g, '');
 mkdirSync('prisma/sqlite', { recursive: true });
-writeFileSync('prisma/sqlite/schema.prisma', `// Written by scripts/sqlite-schema.mjs from ../schema.prisma.\n${sqlite}`);
+writeFileSync(
+	'prisma/sqlite/schema.prisma',
+	`// Written by scripts/sqlite-schema.mjs from ../schema.prisma.\n${sqlite}`,
+);
