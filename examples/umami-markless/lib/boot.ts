@@ -34,6 +34,7 @@ function boot(): void {
 			mobile: small.matches,
 			events: saved('umami.events.tab') || '',
 			sessions: saved('umami.sessions.tab') || '',
+			replays: saved('umami.replays.tab') || '',
 		};
 		const cookie = 'umami.prefs=' + encodeURIComponent(JSON.stringify(prefs));
 		const has = () => ('; ' + document.cookie + ';').includes('; ' + cookie + ';');

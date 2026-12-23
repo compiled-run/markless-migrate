@@ -18,9 +18,18 @@ const trackerNames = {
 			: undefined,
 };
 
+// The replay player carries a copy of postcss that reads Node's Buffer in code no page runs. Markless refuses the build
+// for it and has no way to say otherwise (LOG 58), so the name is made one a browser can read.
+const playerInBrowser = {
+	name: 'player-in-browser',
+	enforce: 'pre' as const,
+	transform: (code: string, id: string) =>
+		id.includes('/rrweb-player/dist/') ? code.replace(/(?<![\w.$])Buffer\b/g, 'globalThis.Buffer') : undefined,
+};
+
 export default defineConfig({
 	// The original's tests are of its own server code and its tracker: plain files, no pages
-	plugins: process.env.VITEST ? [trackerNames] : [ui(), markless(), router()],
+	plugins: process.env.VITEST ? [trackerNames] : [playerInBrowser, ui(), markless(), router()],
 	resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
 	// The version this port was made from: the preferences page says it, as the original's build does
 	define: { 'process.env.currentVersion': JSON.stringify('3.5.1') },

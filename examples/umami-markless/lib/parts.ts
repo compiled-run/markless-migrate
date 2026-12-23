@@ -27,5 +27,7 @@ async function ask(path: string): Promise<unknown> {
 	return response.json();
 }
 
-/** Something was deleted: every part is asked for again. */
-export const forgetParts = (): void => kept.clear();
+/** Something was saved or deleted: every part is asked for again, or those called `name`. */
+export function forgetParts(name?: keyof Parts): void {
+	for (const path of kept.keys()) if (!name || path.startsWith(`/api/view/part/${name}?`)) kept.delete(path);
+}

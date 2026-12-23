@@ -5,6 +5,7 @@ declare global {
 	interface GlobalEventHandlersEventMap {
 		followed: CustomEvent<string>;
 		opened: CustomEvent<void>;
+		stepped: CustomEvent<number>;
 		escaped: CustomEvent<void>;
 		now: CustomEvent<number>;
 		token: CustomEvent<string>;

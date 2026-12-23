@@ -19,7 +19,7 @@ export type Prefs = {
 	/** The currency the revenue pages count in. */
 	readonly currency: string;
 	/** The tab last chosen on a page that has tabs. */
-	readonly tabs: { readonly events: string; readonly sessions: string };
+	readonly tabs: { readonly events: string; readonly sessions: string; readonly replays: string };
 };
 
 export function prefs(): Prefs {
@@ -48,7 +48,7 @@ export function prefs(): Prefs {
 			? text('currency')
 			: process.env.DEFAULT_CURRENCY || DEFAULT_CURRENCY,
 		mobile: saved.mobile === true,
-		tabs: { events: text('events'), sessions: text('sessions') },
+		tabs: { events: text('events'), sessions: text('sessions'), replays: text('replays') },
 	};
 }
 

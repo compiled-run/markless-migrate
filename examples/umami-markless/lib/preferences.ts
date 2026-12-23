@@ -29,7 +29,7 @@ export async function setPreference(key: string, value: string): Promise<void> {
 }
 
 /** The tab a page opens with next time. */
-export function keepTab(page: 'events' | 'sessions', tab: string): void {
+export function keepTab(page: 'events' | 'sessions' | 'replays', tab: string): void {
 	setItem(`umami.${page}.tab`, tab);
 	saved();
 }

@@ -21,6 +21,8 @@ export type Cell = {
 	readonly line: string;
 	/** The event whose data a button beside the text shows. */
 	readonly data: string;
+	/** The recording its button plays. */
+	readonly play: string;
 	readonly label: string;
 	readonly end: boolean;
 };
@@ -116,6 +118,7 @@ export function gridOf(
 						face: '',
 						line: '',
 						data: '',
+						play: '',
 						title: '',
 						...rest,
 						...(date && { ...when(date), look: rest.look ?? 'whole' }),

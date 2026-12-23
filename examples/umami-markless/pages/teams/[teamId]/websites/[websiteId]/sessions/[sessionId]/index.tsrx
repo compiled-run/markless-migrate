@@ -2,7 +2,7 @@
 import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
 import { PageBody } from '#components/page.tsrx';
-import { SessionProfile } from '#components/session-dialog.tsrx';
+import { SessionAlone } from '#components/session-dialog.tsrx';
 import { Shell } from '#components/shell.tsrx';
 import { WebsiteHeader } from '#components/website/header.tsrx';
 import { t } from '#lib/i18n.ts';
@@ -20,7 +20,7 @@ export default function WebsiteSession({ params }: PageProps<{ websiteId: string
 			<title>{`${t('label.session')} | Umami`}</title>
 			<PageBody>
 				<WebsiteHeader header={header} />
-				<SessionProfile id={sessionId} website={websiteId} search="" alone />
+				<SessionAlone session={sessionId} website={websiteId} />
 			</PageBody>
 		</Shell>
 	} @catch {

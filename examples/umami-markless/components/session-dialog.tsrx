@@ -12,6 +12,7 @@ import { EventDataPopover } from './event-data.tsrx';
 import { CopyField } from './form-fields.tsrx';
 import { LightningIcon } from './icons.tsrx';
 import { Spinner } from './loading.tsrx';
+import { SessionFacts } from './session-facts.tsrx';
 import { TabRow } from './tabs.tsrx';
 import { MetricsBar } from './website/metrics-bar.tsrx';
 
@@ -45,6 +46,13 @@ export function SessionDialog({ session, website, search }: { session: string; w
 	</div>
 }
 
+/** A visitor on a page of their own, asked for like the one in the dialog. */
+export function SessionAlone({ session, website }: { session: string; website: string }) @{
+	let id = state('');
+	const asked = computed(() => session);
+	<div attach={follow(asked)} onFollowed={(event: CustomEvent<string>) => (id = event.detail)}><SessionProfile id={id} website={website} search="" alone /></div>
+}
+
 /** All about one visitor. `alone`: on a page of its own, with nothing to close and nothing to delete. */
 export function SessionProfile({ id, website, search, alone = false, onDelete, onClose }: { id: string; website: string; search: string; alone?: boolean; onDelete?: () => void; onClose?: () => void }) @{
 	let tab = state('activity');
@@ -65,20 +73,7 @@ export function SessionProfile({ id, website, search, alone = false, onDelete, o
 						<div class="session-id"><CopyField label="ID" value={visitor.id} /></div>
 					</div>
 					<MetricsBar metrics={visitor.metrics} />
-					<div class="grid gap-[var(--zen-gap)]" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr))">
-						@for (const fact of visitor.facts; key fact.key) {
-							<div class="flex flex-col gap-2" style="min-width:0">
-								<span class="text-sm font-bold">{fact.label}</span>
-								<div class="flex flex-row items-center gap-[var(--zen-gap)]">
-									<span class="inline-flex items-center justify-center shrink-0">
-										<img src={fact.icon || undefined} alt="" class={fact.icon.includes('/country/') ? '' : 'grid-icon'} hidden={!fact.icon} />
-										<FactGlyph name={fact.glyph} />
-									</span>
-									<a class="text-sm truncate grid-text" style="overflow-wrap:anywhere" title={fact.title || undefined} href={fact.href || undefined} target={fact.href ? '_blank' : undefined} rel="noreferrer noopener">{fact.text}</a>
-								</div>
-							</div>
-						}
-					</div>
+					<SessionFacts facts={visitor.facts} />
 					<div class="flex flex-col gap-6">
 						<TabRow items={items} value={tab} label={t('label.session')} onChange={(next: string) => (tab = next)} />
 						<div hidden={tab !== 'activity'} onClick={(pressed: MouseEvent) => {
@@ -136,22 +131,4 @@ function SessionData({ id, website }: { id: string; website: string }) @{
 			<p role="alert">{t('message.error')}</p>
 		}
 	</div>
-}
-
-function FactGlyph({ name }: { name: string }) @{
-	<span class="inline-flex" hidden={!name}>
-		@switch (name) {
-			@case 'key': { <lucide.keyround class="w-4 h-4" /> }
-			@case 'calendar': { <lucide.calendar class="w-4 h-4" /> }
-			@case 'share': { <lucide.share2 class="w-4 h-4" /> }
-			@case 'earth': { <lucide.earth class="w-4 h-4" /> }
-			@case 'pin': { <lucide.mappin class="w-4 h-4" /> }
-			@case 'landmark': { <lucide.landmark class="w-4 h-4" /> }
-			@case 'window': { <lucide.appwindow class="w-4 h-4" /> }
-			@case 'cpu': { <lucide.cpu class="w-4 h-4" /> }
-			@case 'laptop': { <lucide.laptop class="w-4 h-4" /> }
-			@case 'network': { <lucide.network class="w-4 h-4" /> }
-			@default: { <span></span> }
-		}
-	</span>
 }

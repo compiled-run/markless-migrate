@@ -60,6 +60,7 @@ export function Grid({ grid, onAction, bare = false, children }: { grid: GridVie
 										<a href={item.glyph === 'out' ? item.href : undefined} target="_blank" rel="noreferrer noopener" class="shrink-0 text-fg-muted" aria-label={item.text} hidden={item.glyph !== 'out'}><span class="glyph" data-icon="out"></span></a>
 										<svg class="cell-line" viewBox="0 0 96 24" preserveAspectRatio="none" role="img" aria-label={item.title} hidden={!item.line}><title>{item.title}</title><polyline points={item.line}></polyline></svg>
 										<button type="button" class="cell-button" aria-label={t('label.properties')} data-action="data" data-row={item.data} hidden={!item.data}><span class="glyph" data-icon="text"></span></button>
+										<button type="button" class="cell-button" aria-label={t('label.replay')} data-action="play" data-row={item.play} hidden={!item.play}><span class="glyph" data-icon="play"></span></button>
 									</div>
 								</td>
 							}
