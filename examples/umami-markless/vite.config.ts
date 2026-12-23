@@ -12,6 +12,8 @@ const tracker = {
 export default defineConfig({
 	plugins: [ui(), markless(), router()],
 	resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+	// The version this port was made from: the preferences page says it, as the original's build does
+	define: { 'process.env.currentVersion': JSON.stringify('3.5.1') },
 	nitro: {
 		experimental: { asyncContext: true },
 		traceDeps: ['better-sqlite3*'],

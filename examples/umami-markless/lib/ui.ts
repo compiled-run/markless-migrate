@@ -46,3 +46,4 @@ export const cell =
 	'flex p-2 flex-1 first:pl-0 last:pr-0 [&_a]:font-medium [&_a]:underline [&_a]:decoration-edge [&_a]:underline-offset-4 [&_a:hover]:decoration-primary items-center min-w-0';
 export const card = 'bg-surface border border-edge rounded-[var(--zen-radius)] px-3 md:px-6 py-6 relative flex flex-col gap-[var(--zen-gap)]';
 export const checkBox = 'check-box flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-edge bg-surface shadow-xs cursor-pointer outline-none transition-shadow p-0 focus-visible:border-focus-ring focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 disabled:cursor-default disabled:opacity-50';
+export const choiceOption = 'choice flex items-center justify-between gap-3 text-sm py-2 px-3 min-w-[120px] cursor-pointer outline-none rounded text-fg focus:bg-interactive';

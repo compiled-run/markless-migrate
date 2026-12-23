@@ -33,6 +33,9 @@ export function NavIcon({ name }: { name: string }) @{
 			@case 'pixels': { <lucide.grid2x2 class="w-4 h-4" /> }
 			@case 'dashboard': { <lucide.panelsleftbottom class="w-4 h-4" /> }
 			@case 'boards': { <lucide.layoutdashboard class="w-4 h-4" /> }
+			@case 'edit': { <lucide.squarepen class="w-4 h-4" /> }
+			@case 'trash': { <lucide.trash class="w-4 h-4" /> }
+			@case 'x': { <lucide.x class="w-4 h-4" /> }
 			@case 'back': { <lucide.arrowleft class="w-4 h-4" /> }
 			@default: { <lucide.circle class="w-4 h-4" /> }
 		}

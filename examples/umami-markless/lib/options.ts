@@ -15,3 +15,16 @@ export function stepOptions(event: KeyboardEvent): void {
 	if (event.key === 'ArrowUp' && at <= 0) box.querySelector('input')?.focus();
 	else options[event.key === 'ArrowDown' ? Math.min(at + 1, options.length - 1) : at - 1]?.focus();
 }
+
+/** The search field over a list: it has the cursor when the list opens, and the list shows what is chosen now. */
+export const openList = (open: boolean) => (box: HTMLElement) => {
+	const update = (now: boolean) => {
+		if (!now) return;
+		requestAnimationFrame(() => {
+			box.querySelector('input')?.focus({ preventScroll: true });
+			box.parentElement?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+		});
+	};
+	update(open);
+	return { update };
+};

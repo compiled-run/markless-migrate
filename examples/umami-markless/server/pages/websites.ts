@@ -24,13 +24,14 @@ function line(values: readonly number[]): string {
 	return values.map((value, i) => `${values.length === 1 ? 48 : (i / (values.length - 1)) * 96},${22 - ((value - low) / (top - low || 1)) * 20}`).join(' ');
 }
 
-export async function loadWebsites(teamId: string, search: string) {
+/** `userId`: someone else's sites, for an administrator. */
+export async function loadWebsites(teamId: string, search: string, userId = '') {
 	const query = queryOf(search);
 	const auth = (await signIn())!;
 	const { search: name, page, orderBy, sortDescending } = query;
 	const asked = { search: name, page: page ?? 1, orderBy, sortDescending };
 	const [list, members] = await Promise.all([
-		teamId ? ask(teamWebsites, { teamId }, asked) : ask(userWebsites, { userId: auth.user.id }, asked),
+		teamId ? ask(teamWebsites, { teamId }, asked) : ask(userWebsites, { userId: userId || auth.user.id }, asked),
 		teamId ? ask(teamUsers, { teamId }) : null,
 	]);
 	const ids = list.data.map((site: { id: string }) => site.id);

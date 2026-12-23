@@ -1,4 +1,4 @@
-import type { Children } from '@markless/core';
+import { computed, state, type Children } from '@markless/core';
 import { navigate } from '@markless/router';
 import { lucide, modal } from '@markless/ui';
 import type { ShellView } from '../server/shell.ts';
@@ -8,14 +8,20 @@ import { sidebar } from '../lib/sidebar.tsrx';
 import { button } from '../lib/ui.ts';
 import { EntitySelect } from './entity-select.tsrx';
 import { LogoIcon } from './icons.tsrx';
+import { PasswordForm } from './password-form.tsrx';
 import { SideNav } from './side-nav.tsrx';
 import { TeamMenu } from './team-menu.tsrx';
 import { Toasts } from './toasts.tsrx';
+import { NeededDialog } from './two-factor/needed-dialog.tsrx';
+import { NeededSetup } from './two-factor/setup.tsrx';
 import { UserMenu } from './user-menu.tsrx';
 
 /** The frame around every signed-in page: the side menu, the bar on top, the page. */
 export function Shell({ shell, search = '', children }: { shell: ShellView; search?: string; children?: Children }) @{
 	const side = sidebar();
+	let settingUp = state(shell.twoFactorSetup);
+	let changing = state(shell.passwordChange);
+	const blocked = computed(() => settingUp || changing);
 	<div class="h-screen grid cols rows" style="--cols:1fr;--cols-lg:auto 1fr;--rows:auto 1fr;--rows-lg:1fr" data-team={shell.teamId} data-search={search} attach={rememberTeam}>
 		<div class="p-3 flex lg:hidden flex-row items-center gap-[var(--zen-gap)]">
 			<div class="bg-surface-sunken rounded-[var(--zen-radius)] grid" style="grid-template-columns:auto 1fr;flex-grow:1">
@@ -72,8 +78,15 @@ export function Shell({ shell, search = '', children }: { shell: ShellView; sear
 				</div>
 				<div style="position:absolute;bottom:-16px;left:0px;right:0px;height:16px;background:linear-gradient(to bottom, var(--zen-surface-raised), transparent);pointer-events:none"></div>
 			</div>
-			<div class="flex flex-col items-center">{children}</div>
+			<div class="flex flex-col items-center" inert={blocked}>{children}</div>
 		</div>
+		@if (settingUp) {
+			<NeededSetup onClose={() => (settingUp = false)} />
+		} @else if (changing) {
+			<NeededDialog title={t('label.change-password')} width="400px">
+				<div class="flex flex-col gap-4"><span>{t('message.password-change-required')}</span><PasswordForm open={true} onDone={() => (changing = false)} /></div>
+			</NeededDialog>
+		}
 		<Toasts />
 	</div>
 }

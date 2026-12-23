@@ -21,6 +21,7 @@ export default async function pages({ request, url }: MiddlewareHttpContext) {
 		const other = await shareRedirect(path);
 		if (other) return new Response(null, { status: 307, headers: { location: other + url.search, 'cache-control': 'no-store' } });
 	}
+	if (process.env.DISABLE_LOGIN && /^\/login(\/|$)/.test(path)) return new Response('<!doctype html><title>Umami</title>', { headers: { 'content-type': 'text/html' } });
 	if (OPEN.test(path)) return;
 	const to = (location: string, cookie?: string) =>
 		new Response(null, { status: 307, headers: { location, 'cache-control': 'no-store', ...(cookie && { 'set-cookie': cookie }) } });

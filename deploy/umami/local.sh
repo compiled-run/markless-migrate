@@ -10,9 +10,10 @@ data=${UMAMI_DATA:-$HOME/.mm-pg/umami}
 old=${UMAMI_OLD:-$HOME/scratch/port-umami/umami}
 pg=${UMAMI_PG:-postgresql://postgres@127.0.0.1:55490}
 export APP_SECRET=umami-port-local-only DISABLE_TELEMETRY=1 NEXT_TELEMETRY_DISABLED=1 DISABLE_UPDATES=1 NODE_ENV=production HOSTNAME=127.0.0.1
+TWO_FACTOR_ENCRYPTION_KEY=$(printf "0123456789abcdef%.0s" 1 2 3 4); export TWO_FACTOR_ENCRYPTION_KEY # made up, for this machine only
 
 # The settings of the original's docker-compose.test.yml, for its API suite.
-[ -n "${SUITE:-}" ] && export DISABLE_BOT_CHECK=1 MCP_ENABLED=1 APP_SECRET=umami-api-test-secret TWO_FACTOR_ENCRYPTION_KEY=$(printf "0123456789abcdef%.0s" 1 2 3 4)
+[ -n "${SUITE:-}" ] && export DISABLE_BOT_CHECK=1 MCP_ENABLED=1 APP_SECRET=umami-api-test-secret
 
 start() { # name port database directory command...
   local name=$1 port=$2 database=$3 dir=$4; shift 4

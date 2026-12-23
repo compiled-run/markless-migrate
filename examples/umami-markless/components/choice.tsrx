@@ -1,9 +1,8 @@
 import { computed } from '@markless/core';
 import { lucide, select } from '@markless/ui';
-import { popup, selectTrigger } from '../lib/ui.ts';
+import { choiceOption, popup, selectTrigger } from '../lib/ui.ts';
 
 export type Choice = { readonly value: string; readonly label: string; readonly divider?: boolean };
-export const OPTION = 'choice flex items-center justify-between gap-3 text-sm py-2 px-3 min-w-[120px] cursor-pointer outline-none rounded text-fg focus:bg-interactive';
 const LABEL = 'flex items-center gap-2 text-sm leading-none font-semibold select-none mb-2';
 
 /** The kit's Select: one of a few. `text` is what the button says when it is not simply the chosen option. */
@@ -33,7 +32,7 @@ export function Choose({ value, options, onChange, text = '', label = '', name =
 			<div class="grid gap-1 p-1">
 				@for (const one of options; key one.value) {
 					<div class={one.divider ? 'border-t border-edge-muted pt-1' : ''} role="presentation">
-						<select.item value={one.value} class={OPTION}>
+						<select.item value={one.value} class={choiceOption}>
 							<select.itemlabel>{one.label}</select.itemlabel>
 							<select.itemindicator class="mark"><lucide.check class="w-4 h-4" /></select.itemindicator>
 						</select.item>

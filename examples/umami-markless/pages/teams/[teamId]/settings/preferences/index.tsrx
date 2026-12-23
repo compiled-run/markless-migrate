@@ -1,7 +1,8 @@
 // Written by scripts/team-pages.mjs from pages/settings/preferences/index.tsrx.
 import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { PageBody, PageHeader } from '#components/page.tsrx';
+import { PageHeader } from '#components/page.tsrx';
+import { SettingsBody } from '#components/settings/settings-body.tsrx';
 import { Preferences } from '#components/settings/preferences.tsrx';
 import { Shell } from '#components/shell.tsrx';
 import { t } from '#lib/i18n.ts';
@@ -15,12 +16,10 @@ export default function PreferencesPage({ params }: PageProps<{ teamId?: string 
 	@try {
 		<Shell shell={page.shell}>
 			<title>Preferences | Umami</title>
-			<PageBody>
-				<div class="flex flex-col gap-6">
-					<PageHeader title={t('label.preferences')} />
-					<div class={card}><Preferences saved={page.saved} /></div>
-				</div>
-			</PageBody>
+			<SettingsBody inset="24px">
+				<PageHeader title={t('label.preferences')} />
+				<div class={card}><Preferences saved={page.saved} /></div>
+			</SettingsBody>
 		</Shell>
 	} @catch {
 		<p role="alert" class="p-6">{t('message.error')}</p>

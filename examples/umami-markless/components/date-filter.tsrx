@@ -5,9 +5,9 @@ import { go } from '../lib/address.ts';
 import { isoToday, lastDay } from '../lib/calendar.ts';
 import { rangeOfDays } from '../lib/dates.ts';
 import { t } from '../lib/i18n.ts';
-import { button, popup, selectTrigger } from '../lib/ui.ts';
+import { button, choiceOption, popup, selectTrigger } from '../lib/ui.ts';
 import { Calendar } from './calendar.tsrx';
-import { Choose, OPTION } from './choice.tsrx';
+import { Choose } from './choice.tsrx';
 import { Dialog } from './dialog.tsrx';
 import { ToggleGroup } from './toggle-group.tsrx';
 
@@ -60,7 +60,7 @@ export function DateFilter({ date, compare, onPick }: { date: DateControl; compa
 					<div class="grid gap-1 p-1">
 						@for (const one of date.options; key one.value) {
 							<div class={one.divider ? 'border-t border-edge-muted pt-1' : ''} role="presentation">
-								<select.item value={one.value} class={OPTION}>
+								<select.item value={one.value} class={choiceOption}>
 									<select.itemlabel>{one.label}</select.itemlabel>
 									<select.itemindicator class="mark"><lucide.check class="w-4 h-4" /></select.itemindicator>
 								</select.item>

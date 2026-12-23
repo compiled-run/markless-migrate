@@ -37,3 +37,12 @@ export const focusWhen = (open: boolean, field = '[autofocus]') => (element: HTM
 	update(open);
 	return { update };
 };
+
+/** Tells an element (`opened`) each time what it is in opens, and when it is open from the start. */
+export const onOpen = (open: boolean) => (element: HTMLElement) => {
+	const update = (now: boolean) => {
+		if (now) element.dispatchEvent(new CustomEvent('opened'));
+	};
+	update(open);
+	return { update };
+};
