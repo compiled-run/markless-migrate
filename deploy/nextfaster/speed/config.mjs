@@ -46,4 +46,6 @@ export const PROFILES = {
 	],
 	// Apart: one sample takes most of a minute.
 	slow: () => [{ reps: 5, cells: ['first-home', 'first-shelf', 'first-product', 'browse', 'search', 'add'].map((j) => cell(j, { network: 'slow3g' })) }],
+	// Why the original wins on slow 3G: the same, on a line that sends urgent files before pictures.
+	'slow-urgent': () => [{ reps: 5, cells: ['browse', 'search', 'add'].map((j) => cell(j, { network: 'slow3g-urgent' })) }],
 };

@@ -1,0 +1,331 @@
+{
+	"run": {
+		"kind": "run",
+		"at": "2026-12-23T02:22:59.166Z",
+		"profile": "slow-urgent",
+		"seed": 548753324,
+		"flags": {
+			"wait": "1",
+			"max-busy": "0.3",
+			"slice": "60"
+		},
+		"hold": 80,
+		"built": {
+			"originalCommit": "cc38b9983aa2b80f71c8a50e6440cca83deebc6e",
+			"portCommit": "c45ec9de3ba46484d1855c0ca87dc51a1f9ca823",
+			"portTree": "e88ad23f7b340e3e8805888f2b38b9951bb01927",
+			"markless": "0.25.0 from origin/integration/ready 9ed31dbe8"
+		},
+		"machine": {
+			"model": "Apple M5 Pro",
+			"cores": 18,
+			"memoryGb": 64,
+			"system": "Darwin 27.2.0",
+			"node": "v24.22.3"
+		},
+		"browsers": {
+			"chromium": "156.0.8078.4"
+		},
+		"playwright": "1.64.1"
+	},
+	"slices": 8,
+	"quietSlices": 6,
+	"cells": [
+		{
+			"id": "search net=slow3g-urgent cpu=1x after=1000 hover step=1",
+			"press": "Search: first letter to first result",
+			"journey": "search",
+			"step": 1,
+			"network": "slow3g-urgent",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "original",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 4883.8,
+				"medianInterval": [
+					4869.8,
+					6686.3
+				],
+				"p95": 6329.5199999999995,
+				"p95Interval": [
+					4881.360000000001,
+					6686.3
+				]
+			},
+			"inPageMs": 4876.7,
+			"newDocument": 0,
+			"shift": 0,
+			"requestsBefore": 50,
+			"bytesBefore": 99229,
+			"requests": 164,
+			"bytes": 1016768,
+			"scriptMs": 36.5,
+			"taskMs": 188.4,
+			"serverErrors": 0
+		},
+		{
+			"id": "search net=slow3g-urgent cpu=1x after=1000 hover step=1",
+			"press": "Search: first letter to first result",
+			"journey": "search",
+			"step": 1,
+			"network": "slow3g-urgent",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "port",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 5956.4,
+				"medianInterval": [
+					5926.6,
+					6182.3
+				],
+				"p95": 6139.26,
+				"p95Interval": [
+					5951.92,
+					6182.3
+				]
+			},
+			"inPageMs": 5952.2,
+			"newDocument": 0,
+			"shift": 0.0001,
+			"requestsBefore": 53,
+			"bytesBefore": 102377,
+			"requests": 73,
+			"bytes": 418232,
+			"scriptMs": 13.2,
+			"taskMs": 133.5,
+			"serverErrors": 0
+		},
+		{
+			"id": "add net=slow3g-urgent cpu=1x after=1000 hover step=1",
+			"press": "Add to cart: press to \"Item added\"",
+			"journey": "add",
+			"step": 1,
+			"network": "slow3g-urgent",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "original",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 904.2,
+				"medianInterval": [
+					880.4,
+					943.8
+				],
+				"p95": 940.54,
+				"p95Interval": [
+					901.52,
+					943.8
+				]
+			},
+			"inPageMs": 795,
+			"newDocument": 5,
+			"shift": 0,
+			"requestsBefore": 50,
+			"bytesBefore": 108806,
+			"requests": 154,
+			"bytes": 964682,
+			"scriptMs": 24.8,
+			"taskMs": 92.4,
+			"serverErrors": 0
+		},
+		{
+			"id": "add net=slow3g-urgent cpu=1x after=1000 hover step=1",
+			"press": "Add to cart: press to \"Item added\"",
+			"journey": "add",
+			"step": 1,
+			"network": "slow3g-urgent",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "port",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 5830,
+				"medianInterval": [
+					5779.2,
+					5999.4
+				],
+				"p95": 5970.42,
+				"p95Interval": [
+					5825.28,
+					5999.4
+				]
+			},
+			"inPageMs": 5819.7,
+			"newDocument": 0,
+			"shift": 0.0085,
+			"requestsBefore": 53,
+			"bytesBefore": 110569,
+			"requests": 65,
+			"bytes": 404433,
+			"scriptMs": 13.9,
+			"taskMs": 114.4,
+			"serverErrors": 0
+		},
+		{
+			"id": "browse net=slow3g-urgent cpu=1x after=1000 hover step=1",
+			"press": "Category to shelf",
+			"journey": "browse",
+			"step": 1,
+			"network": "slow3g-urgent",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "original",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 811.2,
+				"medianInterval": [
+					748.9,
+					832
+				],
+				"p95": 829.44,
+				"p95Interval": [
+					809.72,
+					832
+				]
+			},
+			"inPageMs": 807.3,
+			"newDocument": 5,
+			"shift": 0,
+			"requestsBefore": 32,
+			"bytesBefore": 91215,
+			"requests": 204,
+			"bytes": 1078047,
+			"scriptMs": 25,
+			"taskMs": 93.5,
+			"serverErrors": 0
+		},
+		{
+			"id": "browse net=slow3g-urgent cpu=1x after=1000 hover step=1",
+			"press": "Category to shelf",
+			"journey": "browse",
+			"step": 1,
+			"network": "slow3g-urgent",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "port",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 916.7,
+				"medianInterval": [
+					894.9,
+					919.4
+				],
+				"p95": 919.14,
+				"p95Interval": [
+					915.1,
+					919.4
+				]
+			},
+			"inPageMs": 806.9,
+			"newDocument": 5,
+			"shift": 0.0001,
+			"requestsBefore": 35,
+			"bytesBefore": 87909,
+			"requests": 158,
+			"bytes": 1050608,
+			"scriptMs": 4.1,
+			"taskMs": 49.6,
+			"serverErrors": 0
+		},
+		{
+			"id": "browse net=slow3g-urgent cpu=1x after=1000 hover step=2",
+			"press": "Shelf to product",
+			"journey": "browse",
+			"step": 2,
+			"network": "slow3g-urgent",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "original",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 751,
+				"medianInterval": [
+					743.5,
+					876
+				],
+				"p95": 852.64,
+				"p95Interval": [
+					750.08,
+					876
+				]
+			},
+			"inPageMs": 688.3,
+			"newDocument": 5,
+			"shift": 0,
+			"requestsBefore": 85,
+			"bytesBefore": 233249,
+			"requests": 204,
+			"bytes": 1078047,
+			"scriptMs": 25,
+			"taskMs": 93.5,
+			"serverErrors": 0
+		},
+		{
+			"id": "browse net=slow3g-urgent cpu=1x after=1000 hover step=2",
+			"press": "Shelf to product",
+			"journey": "browse",
+			"step": 2,
+			"network": "slow3g-urgent",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "port",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 931.8,
+				"medianInterval": [
+					927.4,
+					949.9
+				],
+				"p95": 947.5,
+				"p95Interval": [
+					931.7199999999999,
+					949.9
+				]
+			},
+			"inPageMs": 819.5,
+			"newDocument": 5,
+			"shift": 0.0001,
+			"requestsBefore": 93,
+			"bytesBefore": 233891,
+			"requests": 158,
+			"bytes": 1050608,
+			"scriptMs": 4.1,
+			"taskMs": 49.6,
+			"serverErrors": 0
+		}
+	]
+}

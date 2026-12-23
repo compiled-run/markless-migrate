@@ -1,0 +1,553 @@
+{
+	"run": {
+		"kind": "run",
+		"at": "2026-12-23T01:58:46.224Z",
+		"profile": "slow",
+		"seed": 547295374,
+		"flags": {
+			"wait": "1",
+			"max-busy": "0.3",
+			"slice": "60"
+		},
+		"hold": 80,
+		"built": {
+			"originalCommit": "cc38b9983aa2b80f71c8a50e6440cca83deebc6e",
+			"portCommit": "c45ec9de3ba46484d1855c0ca87dc51a1f9ca823",
+			"portTree": "e88ad23f7b340e3e8805888f2b38b9951bb01927",
+			"markless": "0.25.0 from origin/integration/ready 9ed31dbe8"
+		},
+		"machine": {
+			"model": "Apple M5 Pro",
+			"cores": 18,
+			"memoryGb": 64,
+			"system": "Darwin 27.2.0",
+			"node": "v24.22.3"
+		},
+		"browsers": {
+			"chromium": "156.0.8078.4"
+		},
+		"playwright": "1.64.1"
+	},
+	"slices": 13,
+	"quietSlices": 11,
+	"cells": [
+		{
+			"id": "search net=slow3g cpu=1x after=1000 hover step=1",
+			"press": "Search: first letter to first result",
+			"journey": "search",
+			"step": 1,
+			"network": "slow3g",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "original",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 5374.5,
+				"medianInterval": [
+					5292.3,
+					6669.6
+				],
+				"p95": 6441.78,
+				"p95Interval": [
+					5361.52,
+					6669.6
+				]
+			},
+			"inPageMs": 5367.2,
+			"newDocument": 0,
+			"shift": 0,
+			"requestsBefore": 50,
+			"bytesBefore": 100050,
+			"requests": 172,
+			"bytes": 1038137,
+			"scriptMs": 34.5,
+			"taskMs": 179.9,
+			"serverErrors": 0
+		},
+		{
+			"id": "search net=slow3g cpu=1x after=1000 hover step=1",
+			"press": "Search: first letter to first result",
+			"journey": "search",
+			"step": 1,
+			"network": "slow3g",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "port",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 6259.7,
+				"medianInterval": [
+					6235.3,
+					6293.5
+				],
+				"p95": 6288.68,
+				"p95Interval": [
+					6256.34,
+					6293.5
+				]
+			},
+			"inPageMs": 6255.2,
+			"newDocument": 0,
+			"shift": 0.0001,
+			"requestsBefore": 53,
+			"bytesBefore": 100683,
+			"requests": 73,
+			"bytes": 418232,
+			"scriptMs": 6.5,
+			"taskMs": 109.2,
+			"serverErrors": 0
+		},
+		{
+			"id": "browse net=slow3g cpu=1x after=1000 hover step=1",
+			"press": "Category to shelf",
+			"journey": "browse",
+			"step": 1,
+			"network": "slow3g",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "original",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 3871.3,
+				"medianInterval": [
+					2631.1,
+					3879.2
+				],
+				"p95": 3878.54,
+				"p95Interval": [
+					3869.94,
+					3879.2
+				]
+			},
+			"inPageMs": 3867.8,
+			"newDocument": 5,
+			"shift": 0,
+			"requestsBefore": 32,
+			"bytesBefore": 93118,
+			"requests": 168,
+			"bytes": 1361392,
+			"scriptMs": 32.8,
+			"taskMs": 92.6,
+			"serverErrors": 0
+		},
+		{
+			"id": "browse net=slow3g cpu=1x after=1000 hover step=1",
+			"press": "Category to shelf",
+			"journey": "browse",
+			"step": 1,
+			"network": "slow3g",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "port",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 2687.1,
+				"medianInterval": [
+					2685.6,
+					2697.7
+				],
+				"p95": 2697.14,
+				"p95Interval": [
+					2686.8199999999997,
+					2697.7
+				]
+			},
+			"inPageMs": 2677.6,
+			"newDocument": 5,
+			"shift": 0.0033,
+			"requestsBefore": 35,
+			"bytesBefore": 88960,
+			"requests": 108,
+			"bytes": 756433,
+			"scriptMs": 8.2,
+			"taskMs": 81.6,
+			"serverErrors": 0
+		},
+		{
+			"id": "browse net=slow3g cpu=1x after=1000 hover step=2",
+			"press": "Shelf to product",
+			"journey": "browse",
+			"step": 2,
+			"network": "slow3g",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "original",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 3955,
+				"medianInterval": [
+					3394.3,
+					3974.7
+				],
+				"p95": 3974.44,
+				"p95Interval": [
+					3950.76,
+					3974.7
+				]
+			},
+			"inPageMs": 3555.6,
+			"newDocument": 5,
+			"shift": 0,
+			"requestsBefore": 83,
+			"bytesBefore": 380799,
+			"requests": 168,
+			"bytes": 1361392,
+			"scriptMs": 32.8,
+			"taskMs": 92.6,
+			"serverErrors": 0
+		},
+		{
+			"id": "browse net=slow3g cpu=1x after=1000 hover step=2",
+			"press": "Shelf to product",
+			"journey": "browse",
+			"step": 2,
+			"network": "slow3g",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "port",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 7713.7,
+				"medianInterval": [
+					7704.3,
+					7723.9
+				],
+				"p95": 7722.82,
+				"p95Interval": [
+					7711.84,
+					7723.9
+				]
+			},
+			"inPageMs": 7696.9,
+			"newDocument": 0,
+			"shift": 0.0033,
+			"requestsBefore": 94,
+			"bytesBefore": 322018,
+			"requests": 108,
+			"bytes": 756433,
+			"scriptMs": 8.2,
+			"taskMs": 81.6,
+			"serverErrors": 0
+		},
+		{
+			"id": "add net=slow3g cpu=1x after=1000 hover step=1",
+			"press": "Add to cart: press to \"Item added\"",
+			"journey": "add",
+			"step": 1,
+			"network": "slow3g",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "original",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 3317.9,
+				"medianInterval": [
+					3310.6,
+					4235.9
+				],
+				"p95": 4055.5799999999995,
+				"p95Interval": [
+					3316.48,
+					4235.9
+				]
+			},
+			"inPageMs": 3303.5,
+			"newDocument": 5,
+			"shift": 0,
+			"requestsBefore": 50,
+			"bytesBefore": 105757,
+			"requests": 145,
+			"bytes": 1015671,
+			"scriptMs": 65.3,
+			"taskMs": 133.6,
+			"serverErrors": 0
+		},
+		{
+			"id": "add net=slow3g cpu=1x after=1000 hover step=1",
+			"press": "Add to cart: press to \"Item added\"",
+			"journey": "add",
+			"step": 1,
+			"network": "slow3g",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "port",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 6051.5,
+				"medianInterval": [
+					6039.8,
+					6058.8
+				],
+				"p95": 6057.360000000001,
+				"p95Interval": [
+					6050.24,
+					6058.8
+				]
+			},
+			"inPageMs": 6045.8,
+			"newDocument": 0,
+			"shift": 0.0085,
+			"requestsBefore": 53,
+			"bytesBefore": 109065,
+			"requests": 65,
+			"bytes": 404433,
+			"scriptMs": 6.7,
+			"taskMs": 89,
+			"serverErrors": 0
+		},
+		{
+			"id": "first-product net=slow3g cpu=1x after=1000 hover step=0",
+			"press": "First load: a product",
+			"journey": "first-product",
+			"step": 0,
+			"network": "slow3g",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "original",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 1476,
+				"medianInterval": [
+					1472,
+					1520
+				],
+				"p95": 1511.2,
+				"p95Interval": [
+					1475.2,
+					1520
+				]
+			},
+			"inPageMs": 1400.3,
+			"newDocument": 0,
+			"shift": 0,
+			"requestsBefore": 0,
+			"bytesBefore": 0,
+			"requests": 125,
+			"bytes": 826463,
+			"scriptMs": 26.9,
+			"taskMs": 121.7,
+			"serverErrors": 0
+		},
+		{
+			"id": "first-product net=slow3g cpu=1x after=1000 hover step=0",
+			"press": "First load: a product",
+			"journey": "first-product",
+			"step": 0,
+			"network": "slow3g",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "port",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 1524,
+				"medianInterval": [
+					1524,
+					1528
+				],
+				"p95": 1528,
+				"p95Interval": [
+					1524,
+					1528
+				]
+			},
+			"inPageMs": 1480.7,
+			"newDocument": 0,
+			"shift": 0.0001,
+			"requestsBefore": 0,
+			"bytesBefore": 0,
+			"requests": 67,
+			"bytes": 409961,
+			"scriptMs": 5.7,
+			"taskMs": 76.5,
+			"serverErrors": 0
+		},
+		{
+			"id": "first-home net=slow3g cpu=1x after=1000 hover step=0",
+			"press": "First load: home",
+			"journey": "first-home",
+			"step": 0,
+			"network": "slow3g",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "original",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 1520,
+				"medianInterval": [
+					1516,
+					1536
+				],
+				"p95": 1534.4,
+				"p95Interval": [
+					1519.2,
+					1536
+				]
+			},
+			"inPageMs": 1396,
+			"newDocument": 0,
+			"shift": 0,
+			"requestsBefore": 0,
+			"bytesBefore": 0,
+			"requests": 167,
+			"bytes": 838722,
+			"scriptMs": 28.2,
+			"taskMs": 155.1,
+			"serverErrors": 0
+		},
+		{
+			"id": "first-home net=slow3g cpu=1x after=1000 hover step=0",
+			"press": "First load: home",
+			"journey": "first-home",
+			"step": 0,
+			"network": "slow3g",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "port",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 1524,
+				"medianInterval": [
+					1520,
+					1528
+				],
+				"p95": 1528,
+				"p95Interval": [
+					1523.2,
+					1528
+				]
+			},
+			"inPageMs": 1477,
+			"newDocument": 0,
+			"shift": 0.0001,
+			"requestsBefore": 0,
+			"bytesBefore": 0,
+			"requests": 117,
+			"bytes": 464693,
+			"scriptMs": 5.6,
+			"taskMs": 101.6,
+			"serverErrors": 0
+		},
+		{
+			"id": "first-shelf net=slow3g cpu=1x after=1000 hover step=0",
+			"press": "First load: a shelf of 40 products",
+			"journey": "first-shelf",
+			"step": 0,
+			"network": "slow3g",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "original",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 1476,
+				"medianInterval": [
+					1472,
+					1476
+				],
+				"p95": 1476,
+				"p95Interval": [
+					1475.2,
+					1476
+				]
+			},
+			"inPageMs": 1454.5,
+			"newDocument": 0,
+			"shift": 0,
+			"requestsBefore": 0,
+			"bytesBefore": 0,
+			"requests": 132,
+			"bytes": 826904,
+			"scriptMs": 24.6,
+			"taskMs": 118.7,
+			"serverErrors": 0
+		},
+		{
+			"id": "first-shelf net=slow3g cpu=1x after=1000 hover step=0",
+			"press": "First load: a shelf of 40 products",
+			"journey": "first-shelf",
+			"step": 0,
+			"network": "slow3g",
+			"cpu": 1,
+			"delay": 1000,
+			"hover": true,
+			"version": "port",
+			"taken": 5,
+			"failed": 0,
+			"right": 5,
+			"ms": {
+				"n": 5,
+				"median": 1532,
+				"medianInterval": [
+					1528,
+					1540
+				],
+				"p95": 1538.4,
+				"p95Interval": [
+					1532,
+					1540
+				]
+			},
+			"inPageMs": 1476.9,
+			"newDocument": 0,
+			"shift": 0.0001,
+			"requestsBefore": 0,
+			"bytesBefore": 0,
+			"requests": 77,
+			"bytes": 421198,
+			"scriptMs": 5.5,
+			"taskMs": 72,
+			"serverErrors": 0
+		}
+	]
+}
