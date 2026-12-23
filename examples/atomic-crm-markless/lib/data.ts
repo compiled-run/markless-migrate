@@ -233,6 +233,7 @@ export async function login(email: string, password: string): Promise<Identity> 
 
 export async function logout(): Promise<void> {
 	await fetch('/api/auth/logout', { method: 'POST' });
+	dispatchEvent(new CustomEvent('atomicwrote', { detail: '/api/auth/logout' }));
 	forgetLists();
 }
 

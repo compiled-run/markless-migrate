@@ -309,6 +309,14 @@ export const popups = (_el: HTMLElement) => {
 	takeAway = (portal) => {
 		if (leavers.has(portal)) return;
 		portal.setAttribute('data-taken', '');
+		// A hidden copy keeps its place until the next page. Markless finds the parts of a page it has yet to wake by counting
+		// its nodes, and a page put in place a moment ago, its dialog closed at once, threw at every press ("Resume locator ...").
+		const place = portal.cloneNode(true) as HTMLElement;
+		// To everything else it is no dialog.
+		for (const el of [place, ...place.querySelectorAll('*')]) for (const name of ['role', 'id', 'data-open', 'data-base-ui-portal']) el.removeAttribute(name);
+		place.hidden = true;
+		place.style.display = 'none';
+		portal.after(place);
 		leave(portal);
 		playExit(portal);
 		settlePage();

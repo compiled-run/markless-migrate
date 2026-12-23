@@ -7,7 +7,7 @@ import { AuthError, isInitialized, signUp } from '../server/auth.ts';
 import { configurationOf, mobileRequest, saleOf } from '../server/client.ts';
 import { db } from '#db';
 import { buildHeader, isPiece, ofAnotherBuild } from '../lib/build.ts';
-import { cutRegions, rowsHeader } from '../lib/only-rows.ts';
+import { cutDeals, cutMain, cutRegions, rowsHeader } from '../lib/only-rows.ts';
 import '../server/zone.ts';
 
 const OPEN = /^\/(login|sign-up|sign-up\/confirm|forgot-password|set-password|auth-callback)\/?$/;
@@ -28,7 +28,8 @@ export default async function request(http: MiddlewareHttpContext) {
 	const record = db().together ? recordThere(path) : undefined;
 	record?.catch(() => {});
 	const sale = await saleOf(request);
-	if (sale && request.headers.has(rowsHeader())) return onlyRows(request);
+	if (sale && isPiece(request) && url.searchParams.has('of')) return shownOf(url, request);
+	if (sale && request.headers.has(rowsHeader())) return onlyRows(request, path.startsWith('/deals/ahead/') ? cutDeals : cutRegions);
 	if (sale) {
 		const elsewhere = await whereTo(path, sale, request, record);
 		if (!elsewhere) keepAWhile(http);
@@ -39,12 +40,22 @@ export default async function request(http: MiddlewareHttpContext) {
 }
 
 /** The rows of a list, out of its page. Not kept: the page that follows is, and lib/list-ahead.ts has them until then. */
-async function onlyRows(request: Request): Promise<Response> {
+async function onlyRows(request: Request, cut: (html: string) => string): Promise<Response> {
 	const headers = new Headers(request.headers);
 	headers.delete(rowsHeader());
 	const res = await serverFetch(new Request(request.url, { headers, redirect: 'manual' }));
 	if (res.status !== 200) return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } });
-	return new Response(cutRegions(await res.text()), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+	return new Response(cut(await res.text()), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
+/** What is seen of some pages, asked for before one is pressed (lib/page-ahead.ts). One that is not there is left out. */
+async function shownOf(url: URL, request: Request): Promise<Response> {
+	const paths = (url.searchParams.get('of') ?? '').split(',').filter((path) => /^\/(contacts|companies)\/\d{1,9}\/show$/.test(path)).slice(0, 6);
+	const pages = await Promise.all(paths.map(async (path) => {
+		const res = await serverFetch(new Request(new URL(`/_markless/fragment${path}`, request.url), { headers: request.headers, redirect: 'manual' }));
+		return [path, res.status === 200 ? cutMain(await res.text()) : ''] as const;
+	}));
+	return Response.json(Object.fromEntries(pages.filter(([, html]) => html)), { headers: { 'cache-control': 'no-store' } });
 }
 
 /** The visitor's browser keeps a page it changed to for as long as the router keeps one fetched ahead (30 s), so going back and

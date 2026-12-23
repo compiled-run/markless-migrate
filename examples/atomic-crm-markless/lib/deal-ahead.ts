@@ -1,13 +1,15 @@
-// A deal's dialog is there before it is pressed. The board asks for the dialogs of the cards in view, a few in each request
+// A deal's dialog is there before it is pressed. The board asks for the dialogs of its cards, those in view first, a few in each request
 // (pages/deals/ahead/[ids].tsrx), and for one pointed at or pressed down on at once; each comes whole: details, contacts,
 // description, notes, pictures. Opened, the dialog has all of it in its first frame, as drawn by the server; the page of
 // its address follows and is put in its place, with the handlers. Until then what is typed, scrolled or pressed in it is
 // remembered. Not there yet, the dialog has its final size and what the board knows, and the rest comes in one piece.
-import { withoutMarks } from './drawn.ts';
+import { handOver, withoutMarks } from './drawn.ts';
+import { rowsHeader } from './only-rows.ts';
 
-/** A visitor may ask for only so much in a minute (deploy/spend-guard): some 30 cards in view are three requests. */
+/** A visitor may ask for only so much in a minute (deploy/spend-guard): a board of 50 cards is five requests. */
 const AT_ONCE = 12;
 const TOGETHER = 3;
+const MOST = 60;
 /** Asked for again when pointed at. */
 const FRESH = 30_000;
 /** Asked for again with the next look at the board. What was written here is, at once. */
@@ -38,7 +40,7 @@ function contentOf(dialog: Element): HTMLElement {
 function ask(ids: readonly number[], priority: RequestPriority): void {
 	const began = ++clock;
 	const answer = (async () => {
-		const response = await fetch(`/_markless/fragment/deals/ahead/${ids.join(',')}`, { credentials: 'same-origin', priority, headers: priority === 'low' ? { purpose: 'prefetch' } : {} });
+		const response = await fetch(`/_markless/fragment/deals/ahead/${ids.join(',')}`, { credentials: 'same-origin', priority, headers: { [rowsHeader()]: '1' } });
 		if (!response.ok || response.redirected) return;
 		const page = new DOMParser().parseFromString(await response.text(), 'text/html');
 		for (const one of page.querySelectorAll<HTMLElement>('[data-deal-ahead]')) {
@@ -71,14 +73,15 @@ const wantNow = (id: number) => {
 export function askAhead(): () => void {
 	let timer = 0;
 	let gone = false;
-	/** On the screen or half a screen below it, from the top down, across the columns. */
-	const inView = () => [...document.querySelectorAll<HTMLElement>(CARD)]
+	const inView = (box: DOMRect) => box.bottom > 0 && box.top < innerHeight * 1.5;
+	/** The board's cards, those on the screen or half a screen below it first, from the top down, across the columns. */
+	const cards = () => [...document.querySelectorAll<HTMLElement>(CARD)]
 		.map((card) => ({ card, box: card.getBoundingClientRect() }))
-		.filter(({ box }) => box.bottom > 0 && box.top < innerHeight * 1.5)
-		.sort((a, b) => a.box.top - b.box.top)
+		.sort((a, b) => Number(inView(b.box)) - Number(inView(a.box)) || a.box.top - b.box.top)
+		.slice(0, MOST)
 		.map(({ card }) => card);
 	const look = async () => {
-		const ids = inView().map((card) => Number(card.dataset.rfdDraggableId)).filter((id) => !fresh(id, OLD) && !onTheWay.has(id));
+		const ids = cards().map((card) => Number(card.dataset.rfdDraggableId)).filter((id) => !fresh(id, OLD) && !onTheWay.has(id));
 		if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
 		for (let i = 0; i < ids.length && !gone; i += AT_ONCE * TOGETHER) {
 			const some = ids.slice(i, i + AT_ONCE * TOGETHER).filter((id) => !fresh(id, OLD) && !onTheWay.has(id));
@@ -178,32 +181,5 @@ function fill(host: HTMLElement): void {
 		for (const one of new Set(waiting)) void one?.then(withPictures).then((content) => content && host.isConnected && !dialog.querySelector('#note-text') && put(content));
 	}
 
-	// The page's own dialog takes over what was done in this one.
-	let top = 0;
-	let pressed = -1;
-	const scroll = () => (top = dialog.scrollTop);
-	const click = (event: Event) => {
-		const button = (event.target as Element).closest('button');
-		if (!button || !host.contains(button)) return;
-		event.preventDefault();
-		event.stopPropagation();
-		pressed = [...dialog.querySelectorAll('button')].indexOf(button);
-	};
-	dialog.addEventListener('scroll', scroll, { passive: true });
-	host.addEventListener('click', click, true);
-	const takeOver = new MutationObserver(() => {
-		if (host.isConnected) return;
-		takeOver.disconnect();
-		const now = document.querySelector<HTMLElement>('#deal-dialogs [role="dialog"]');
-		if (!now || !location.pathname.startsWith(`/deals/${id}`)) return;
-		if (now.scrollTop !== top) now.scrollTop = top;
-		const [was, note] = [host, now].map((el) => el.querySelector<HTMLTextAreaElement>('#note-text'));
-		if (was?.value && note && !note.value) {
-			note.value = was.value;
-			note.focus({ preventScroll: true });
-		}
-		// Its handlers are there some 15 ms after it.
-		if (pressed >= 0) setTimeout(() => now.querySelectorAll('button')[pressed]?.click(), 60);
-	});
-	takeOver.observe(document.body, { childList: true, subtree: true });
+	handOver(host, dialog, host, () => (location.pathname.startsWith(`/deals/${id}`) ? document.querySelector<HTMLElement>('#deal-dialogs [role="dialog"]') : null));
 }

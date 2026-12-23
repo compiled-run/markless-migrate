@@ -7,14 +7,30 @@ export const rowsHeader = (): string => 'x-atomic-only-rows';
 export const regions = (): string[] => ['data-list-rows', 'data-pagination'];
 
 /** The elements with these attributes, of well-formed markup as the server writes it. */
-export function cutRegions(html: string): string {
-	return regions().map((name) => {
-		const found = new RegExp(`<([a-z]+)(?=[^>]*\\s${name}[=\\s>])[^>]*>`).exec(html);
-		if (!found) return '';
+export const cutRegions = (html: string): string => regions().map((name) => cut(html, name)[0] ?? '').join('');
+/** What the board asks ahead of its deals (pages/deals/ahead/[ids].tsrx). */
+export const cutDeals = (html: string): string => cut(html, 'data-deal-ahead', true).join('');
+/** What is seen of a page under the app's bars. */
+export function cutMain(html: string): string {
+	const from = html.indexOf('<main ');
+	return from < 0 ? '' : html.slice(from, html.indexOf('</main>', from) + 7);
+}
+/** Where that is asked for, of some pages together, named in `of` (middleware/request.ts): the router knows only addresses of pages. */
+export const shownPath = (): string => '/_markless/fragment/contacts';
+
+function cut(html: string, name: string, all = false): string[] {
+	const out: string[] = [];
+	const start = new RegExp(`<([a-z]+)(?=[^>]*\\s${name}[=\\s>])[^>]*>`, 'g');
+	for (let found = start.exec(html); found; found = all ? start.exec(html) : null) {
 		const tag = found[1]!;
 		const tags = new RegExp(`<(/?)${tag}(?=[\\s>])`, 'g');
-		tags.lastIndex = found.index + found[0].length;
-		for (let depth = 1, next = tags.exec(html); next; next = tags.exec(html)) if ((depth += next[1] ? -1 : 1) === 0) return html.slice(found.index, next.index) + `</${tag}>`;
-		return '';
-	}).join('');
+		tags.lastIndex = start.lastIndex;
+		for (let depth = 1, next = tags.exec(html); next; next = tags.exec(html))
+			if ((depth += next[1] ? -1 : 1) === 0) {
+				out.push(html.slice(found.index, next.index) + `</${tag}>`);
+				start.lastIndex = next.index;
+				break;
+			}
+	}
+	return out;
 }

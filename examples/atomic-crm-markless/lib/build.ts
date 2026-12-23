@@ -27,7 +27,10 @@ function sayBuild(build: string, header: string, piece: string): void {
 		if (!ours(input)) return fetchIt(input, init);
 		const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
 		headers.set(header, build);
-		return fetchIt(input, { ...init, headers });
+		const answer = fetchIt(input, { ...init, headers });
+		// lib/page-ahead.ts keeps what is seen of a page.
+		(window as { atomicPiece?: (url: string, answer: Promise<Response>) => void }).atomicPiece?.(input instanceof Request ? input.url : String(input), answer);
+		return answer;
 	};
 	// Code this page had not loaded yet, gone with its build: the same address again, whole. Only if there is another build, once.
 	let asked = false;
