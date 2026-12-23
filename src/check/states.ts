@@ -8,6 +8,7 @@ import type { Box, ElementSnapshot, ImageRecord, Viewport } from './types.ts';
 import { loadPage } from './infrastructure.ts';
 import { holdLoops, settleMotion } from './loops.ts';
 import { maskedShot } from './embeds.ts';
+import { fullPageShot } from './full-page-shot.ts';
 import { CLIP_PADDING, ELEMENTS_PER_STATE, explanationOf, forcedAlike, joinState, MAX_STATES, newIds, stateDiff, stateShot, TARGETS_PER_STATE, type CascadeAnswers, type Explanation, type ForcedStatesRow, type OldStateRun, type StateNoise, type StateRun, type StatesViewportRow, type TraceOld } from './states-compare.ts';
 
 interface Side {
@@ -209,13 +210,13 @@ async function drawnImages(page: Page): Promise<ImageRecord[]> {
 }
 
 async function screenshot(page: Page, clip: Box | undefined): Promise<Buffer> {
-	if (!clip) return (await maskedShot(page, (mask) => page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide', mask }))).shot;
+	if (!clip) return (await maskedShot(page, (mask) => fullPageShot(page, { animations: 'disabled', caret: 'hide', mask }))).shot;
 	const size = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight }));
 	// An element outside the document's scroll box (a fixed aside past its right edge) is shot at the edge, not past it.
 	const x = Math.min(Math.max(0, size.width - 1), Math.max(0, clip.x - CLIP_PADDING));
 	const y = Math.min(Math.max(0, size.height - 1), Math.max(0, clip.y - CLIP_PADDING));
 	const box = { x, y, width: Math.max(1, Math.min(size.width, clip.x + clip.width + CLIP_PADDING) - x), height: Math.max(1, Math.min(size.height, clip.y + clip.height + CLIP_PADDING) - y) };
-	return (await maskedShot(page, (mask) => page.screenshot({ fullPage: true, clip: box, animations: 'disabled', caret: 'hide', mask }))).shot;
+	return (await maskedShot(page, (mask) => fullPageShot(page, { clip: box, animations: 'disabled', caret: 'hide', mask }))).shot;
 }
 
 /** Forces `state` on one page, on the elements `ids` names for a pseudo, property or container state, or lifts it; then lets it settle. */

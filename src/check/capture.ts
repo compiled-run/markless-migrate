@@ -15,6 +15,7 @@ import { request } from './http.ts';
 import { LOAD_TIMEOUT_MS, loadPage, servedHtml } from './infrastructure.ts';
 import { heldTimers, holdLoops, loopEffects, settleMotion, type LoopEffect } from './loops.ts';
 import { liveEmbeds, maskedShot, withoutEmbeds, type LiveEmbed } from './embeds.ts';
+import { fullPageShot } from './full-page-shot.ts';
 import { routeLinks, routePath, shellRoute, type OldRouting } from './hash-routes.ts';
 import { runtimeMarkers } from './residue.ts';
 
@@ -326,7 +327,7 @@ export async function capturePage(browser: Browser, env: SideEnv, route: string,
 		const timers = await page.evaluate(heldTimers).catch(() => [] as string[]);
 		const embedTrees = marked.length ? await Promise.all((await page.locator('[data-markless-migrate-embed]').all()).map((l) => l.ariaSnapshot({ timeout: 2000 }).catch(() => ''))) : [];
 		const aria = withoutEmbeds(routeLinks(await page.locator('body').ariaSnapshot(), env.routing).split(origin).join('').split('\n'), embedTrees.map((t) => t.split(origin).join('').split('\n')));
-		const { shot: screenshot, embeds: live } = await maskedShot(page, (mask) => page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide', mask }), marked);
+		const { shot: screenshot, embeds: live } = await maskedShot(page, (mask) => fullPageShot(page, { animations: 'disabled', caret: 'hide', mask }), marked);
 		await Promise.all(pending);
 		const shown = await page.evaluate(shownText);
 		const elements = await captureSourceHints(page, await renderedFonts(page, collected.elements, fontHashes));
