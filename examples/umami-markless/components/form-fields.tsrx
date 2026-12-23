@@ -91,8 +91,11 @@ export function CopyField({ name, label = '', value, area = false, test }: { nam
 	<div data-test={test} class="flex flex-col gap-2" style="flex:1">
 		<label for={`field-${name}`} class={labelLook} hidden={!label}>{label}</label>
 		<div role="group" class={area ? areaBox : fieldBox}>
-			<input id={`field-${name}`} name={name} value={value} class={fieldInput} readonly hidden={area} disabled={area} />
-			<textarea class={`${fieldArea} code-textarea`} readonly rows="3" hidden={!area} disabled={!area} aria-label={label || name} value={value}></textarea>
+			@if (area) {
+				<textarea class={`${fieldArea} code-textarea`} readonly aria-label={label || name} value={value}></textarea>
+			} @else {
+				<input id={`field-${name}`} name={name} value={value} class={fieldInput} readonly />
+			}
 			<div class={area ? 'copy-spot' : 'order-last pe-2 flex items-center'}>
 				<button type="button" class={button('quiet', 'icon-xs')} aria-label={t('label.copy')} onClick={async (event: MouseEvent) => {
 					await copyFrom(event.currentTarget as HTMLElement);

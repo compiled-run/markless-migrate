@@ -15,6 +15,8 @@ export function Security({ security }: { security: SecurityView }) @{
 	let changing = state(false);
 	let starting = state(false);
 	let stopping = state(false);
+	// Named, or the switch's handler keeps the value of the first load (finding 34).
+	const enabled = computed(() => security.isEnabled);
 	const locked = computed(() => security.isEnabled && security.isRequired);
 	<div class="flex flex-col gap-6">
 		<PageHeader title={t('label.security')} />
@@ -28,7 +30,7 @@ export function Security({ security }: { security: SecurityView }) @{
 			<div class="flex flex-col gap-4">
 				<div class="flex flex-row items-center gap-3"><span class="font-bold">{t('label.two-factor-auth')}</span><span class="badge" data-look={security.isEnabled ? 'good' : ''}>{t(security.isEnabled ? 'label.two-factor-active' : 'label.two-factor-status-not-configured')}</span></div>
 				<span>{t(!security.isConfigured ? 'message.two-factor-error-not-configured' : security.isEnabled ? 'message.two-factor-active-description' : 'message.two-factor-user-description')}</span>
-				<div hidden={!security.isConfigured}><Switch on={security.isEnabled} label={t('label.two-factor-enable')} disabled={locked} title={locked ? t('message.two-factor-required-message') : undefined} onChange={(next) => {
+				<div hidden={!security.isConfigured}><Switch on={enabled} label={t('label.two-factor-enable')} disabled={locked} title={locked ? t('message.two-factor-required-message') : undefined} onChange={(next) => {
 					if (next) starting = true;
 					else stopping = true;
 				}} /></div>

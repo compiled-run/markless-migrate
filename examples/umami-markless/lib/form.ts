@@ -18,7 +18,7 @@ export function onReset(field: HTMLElement): () => void {
 
 /** Copies what the field around a button holds. */
 export async function copyFrom(button: HTMLElement): Promise<void> {
-	const field = button.closest('[role=group]')?.querySelector<HTMLInputElement>('input:not([hidden]), textarea:not([hidden])');
+	const field = button.closest('[role=group]')?.querySelector<HTMLInputElement>('input, textarea');
 	await navigator.clipboard.writeText(field?.value ?? '');
 }
 

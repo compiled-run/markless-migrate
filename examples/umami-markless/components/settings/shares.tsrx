@@ -29,7 +29,7 @@ export function Shares({ websiteId, shares }: { websiteId: string; shares: reado
 	};
 	<div class="flex flex-col gap-4">
 		<div class="flex flex-row justify-between items-center">
-			<h2 class="font-semibold tracking-tight text-base">{t('label.share')}</h2>
+			<h2 class="font-semibold tracking-tight text-2xl">{t('label.share')}</h2>
 			<button type="button" class={button('primary')} onClick={() => start(NEW_SHARE)}><lucide.plus class="w-4 h-4" />{t('label.add')}</button>
 		</div>
 		<div class="text-fg-muted flex flex-row justify-center items-center" style="width:100%;min-height:70px" hidden={shares.length > 0}>{t('message.no-data-available')}</div>

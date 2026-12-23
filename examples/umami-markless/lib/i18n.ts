@@ -20,7 +20,7 @@ export function t(key: string, values?: Values): string {
 	let at: string | Messages | undefined = messages;
 	for (const part of key.split('.')) at = typeof at === 'object' ? at[part] : undefined;
 	if (typeof at !== 'string') return key;
-	return at.includes('{') ? fill(at, values ?? {}, locale) : at;
+	return at.includes('{') ? fill(at, values ?? {}, locale) : at.replace(/'([<>][^']*)'/g, '$1');
 }
 
 /** ICU text: `{x}` and `{x, plural, one {…} other {…}}` (or select), nested. */

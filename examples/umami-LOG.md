@@ -1,0 +1,85 @@
+# Migration log: Umami to Markless
+
+Status: **first milestone built, not finished; see "Where it stands"** (2026-12-22). Not publicly listed: it stays out of
+the README's "Ports so far" table and every showcase until the owner says otherwise. Nothing is deployed.
+
+## What is migrated
+
+| Part | Upstream | Commit | Licence |
+| --- | --- | --- | --- |
+| Old app | [umami-software/umami](https://github.com/umami-software/umami) 3.5.1 (Next.js, Prisma, Postgres, React Query, chart.js, `@umami/react-zen`) | `71b7be542490e6b7b342e4cf6873af592fbc1833` | MIT |
+
+New app: `examples/umami-markless`. Markless is packed from `origin/integration/ready` (9ed31dbe8), not the released 0.25.0.
+
+## How it is built
+
+- The API is the original's: `api/` files hand each request to the original's own route handler, kept unchanged under
+  `src/`. Its rules, checks and answers are therefore the original's, and the tracker script is served unchanged.
+- Pages do not ask that API over HTTP. A page's `computed` calls a server function (`server/pages/*.ts`) that runs the same
+  route handlers for the visitor whose page is drawn (`server/ask.ts`) and returns only what the page shows.
+- A sign-in also sets the token as an HttpOnly cookie, since the server draws the pages. The original keeps it in
+  localStorage only; the port keeps it there too.
+- Numbers arrive ready to show: the first HTML holds the final page. A changed range or filter is one request.
+- chart.js is used as its own documentation has it, on a `<canvas attach={trafficChart(chart, hidden)}>`. Markless knows
+  nothing of it.
+
+## Running both beside each other
+
+`deploy/umami/local.sh old|new [database]`; its head says what it needs. The traffic is made up by `deploy/umami` as well.
+
+## Where it stands
+
+Works on Postgres: sign-in (password, second step, single sign-on), sites, the overview with every range and filter, notes,
+segments, the live view, collection with the original's tracker, share links (overview and live), and the settings of
+people, teams, sites and administrators.
+
+Not there yet: events, sessions, compare, breakdown, goals, funnels, journeys, retention, UTM, revenue, attribution, the
+segment and cohort lists, performance, errors, boards, dashboard, links, pixels, and those sections on a share link; the
+rewrites for a renamed tracker or API address and `/telemetry.js`; a full test run on SQLite after the settings pages.
+
+Left out on purpose: session replay (first round), ClickHouse, Kafka, Redis and the cloud edition (not in the task), the
+"new version" notice (it asks a server of Umami's).
+
+## What it taught about Markless
+
+Each was met writing ordinary code. "Repro" says whether a small neutral app shows it.
+
+| # | What happens | Repro |
+| --- | --- | --- |
+| 1 | An `api/` file answers 403 to every write a browser sends from another site, with no way to allow one. A collector cannot be an `api/` file; the port answers in middleware. | the port |
+| 2 | A values request that a newer one replaced keeps running on the server. | the port |
+| 3 | An answer outside `/api/` that is not a page has no file of its own; only middleware can give it. | the port |
+| 4 | The build stops when middleware reaches an `import()` of a module that shares a dependency. | yes |
+| 5 | An imported function named `read`, used in an async `computed`, is silently replaced by something else. | yes |
+| 6 | With whole-page navigation a second press 50 to 150 ms after the first cancels it and sends nothing itself. | yes |
+| 7 | One read of the query outside a named `computed` turns a page from in-place changes to whole-page ones, without a word. | yes |
+| 8 | A values request runs every async read of the page and answers when the slowest is done; a dialog kept in the address reruns them all. | the port |
+| 9 | An async read in a child that depends on a computed prop is asked again when the page wakes. | the port |
+| 10 | `@markless/ui` brings all of `@iconify/json`: 812 MB in `node_modules`. | the port |
+| 11 | A style object handed through a component that spreads its props is written as `[object Object]`. | the port |
+| 12 | The menu's placement rule does not reach items, so a submenu opens at the first trigger. | the port |
+| 13 | A route file cannot re-export another page's component. The port copies files with a script. | the port |
+| 14 | A `shared()` written from a handler has to live in a `.tsrx` file. | the port |
+| 15 | Reading a prop's array by a changing index inside a `computed` is refused. | the port |
+| 16 | An `attach` arrow written in place never hears of new data; that a behaviour may return `{ update, cleanup }` stands only in a type comment. | the port |
+| 17 | A select first drawn in an `@if` arm after a change does not open. | yes |
+| 18 | Fetching linked pages ahead runs the queries of every page the menu links to. See 31. | the port |
+| 19 | `anything.delete(…)` in a handler is refused as a write to a collection. | the port |
+| 20 | Props with a default, computed in the parent's markup, or handed through two components are lost in content drawn later. | yes |
+| 21 | Async values used in what an `@if` draws are not found the second time. Probably 25. | the port |
+| 22 | In a row inside a later-drawn row, a handler gets the inner row but not the outer. | to make |
+| 23 | `@empty` drawn in the browser stays beside rows that arrive later. | to make |
+| 24 | The select has no placement of its own and pushes the page down. | the port |
+| 25 | A `select.root` in one's own wrapper does not follow a value from another component's state: "Unknown async symbol" on every press. | yes, 9 lines |
+| 26 | Most pages ask for their values once more on waking: a `computed` the page did not carry counts as changed. | not reproduced |
+| 27 | A build now and then fails with `MARKLESS_SOURCE_SYMBOL_CLAIMS_UNSEALED` and passes unchanged on the next run. | no |
+| 28 | Spreading an optional object prop in a handler is refused as if it could throw. | the port |
+| 29 | A page with a `@for` whose rows hold an `@switch` over different components does not wake. | the port |
+| 30 | An `element()` in a component used twice on a page is refused when its handler runs: "registered by 2 rendered widgets". | to make |
+| 31 | After a save, the linked pages are fetched ahead again and leave before the page's own values. A deleted row left after 320 and 504 ms; with those fetches blocked, 85 and 171 ms. | the port |
+| 32 | `@markless/ui`'s modal closes itself on Escape before it tells the page, so a dialog that must be answered cannot use it. | the port |
+| 33 | The second of two lists inside a row draws nothing when the row arrives later. | to make |
+| 34 | A child given a field of an awaited value (`<Switch on={view.on} onChange={…} />`) whose handler does `onChange(!on)`: after a save the page reads again and the switch shows the new value, but its next press still asks with the old one. A named `computed` for the field in the parent cures it; so does a handler that calls no callback prop. | made: one page, one button |
+
+The callback props of a component take one parameter only (the error says so), and `navigate()` is done before the new
+values show; both cost time but are clear once known.
