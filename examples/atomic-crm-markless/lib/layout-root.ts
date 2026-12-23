@@ -14,11 +14,29 @@ import { tabKeys } from './tab-keys.ts';
 import { tooltips } from './tooltips.ts';
 
 /** The layouts' root: when the window crosses 768 px the page is drawn again for the other admin, as the original's
- * useIsMobile swaps them. The boot script (document.tsrx), listening first, has set the cookies. */
+ * useIsMobile swaps them. The boot script (document.tsrx) keeps the cookies. One reading at a time, until the
+ * page is the one for the window: crossed back while it is read, a second reading would be given the first one's page. */
+let drawnNarrow: boolean | undefined;
+let drawing = false;
 const followViewport = () => {
 	const narrow = matchMedia('(max-width: 767px)');
-	const redraw = () => void readAgain();
+	drawnNarrow ??= narrow.matches;
+	const redraw = async () => {
+		if (drawing) return;
+		drawing = true;
+		try {
+			while (drawnNarrow !== narrow.matches) {
+				drawnNarrow = narrow.matches;
+				// `matches` is ahead of the event the boot script waits for
+				document.cookie = `atomic_mobile=${drawnNarrow ? 1 : 0};path=/;max-age=31536000;samesite=lax`;
+				await readAgain();
+			}
+		} finally {
+			drawing = false;
+		}
+	};
 	narrow.addEventListener('change', redraw);
+	void redraw(); // crossed while this root was on its way: nobody listened
 	return () => narrow.removeEventListener('change', redraw);
 };
 

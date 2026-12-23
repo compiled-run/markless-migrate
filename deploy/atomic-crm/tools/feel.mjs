@@ -4,7 +4,9 @@
 // --steps: not how soon but in how many pieces: each time the text, the number of elements or the height of what opened (or of
 // the page's part) changes after it first shows, with the time of each. A thing that is there at once has one.
 import { launch } from './browser.mjs';
-import { showPictures } from './pictures.mjs';
+import { HOSTS, picture } from './pictures.mjs';
+
+const PICTURES = ['*://*marmelab.com/*', '*://*gravatar.com/*', '*://*favicon.show/*'];
 
 const arg = (name, or) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? or;
 const DELAY = Number(arg('delay', 100));
@@ -241,32 +243,47 @@ const SETS = [
 	]],
 ];
 
-/** A save is answered here, as either side's server would answer it, after the same wait; neither database is written. */
-async function answerWrites(route) {
-	const request = route.request();
-	const method = request.method();
-	if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return route.fallback();
-	await new Promise((ok) => setTimeout(ok, DELAY));
-	const url = new URL(request.url());
-	const sent = JSON.parse(request.postData() || '{}');
-	const one = /vnd\.pgrst\.object/.test(request.headers().accept ?? '');
-	let row = { id: 99999, created_at: new Date().toISOString(), ...(Array.isArray(sent) ? sent[0] : sent) };
-	if (method === 'PATCH' && url.searchParams.get('id')) {
-		const read = new URL(url);
-		read.search = `?id=${url.searchParams.get('id')}`;
-		const headers = Object.fromEntries(Object.entries(request.headers()).filter(([h]) => !['content-type', 'content-length', 'prefer', 'content-profile', 'accept'].includes(h)));
-		const got = await route.fetch({ url: read.href, method: 'GET', headers, postData: undefined }).then((r) => r.json()).catch(() => []);
-		row = { ...(Array.isArray(got) ? got[0] : got), ...sent };
-	}
-	await route.fulfill({ status: method === 'POST' ? 201 : 200, headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': '*' }, contentType: 'application/json', body: JSON.stringify(one ? row : [row]) }).catch(() => {});
+/**
+ * A save is answered here, as either side's server would answer it, after the same wait, and so is a picture; neither database
+ * is written. Asked of the browser itself: Playwright's `route` switches the browser's cache off, and then what a page has
+ * fetched ahead is fetched again at the press.
+ */
+async function answerHere(page, saves) {
+	const cdp = await page.context().newCDPSession(page);
+	const wait = () => new Promise((ok) => setTimeout(ok, DELAY));
+	const answer = async ({ requestId, request }) => {
+		const url = new URL(request.url);
+		const fulfill = (responseCode, headers, body) => cdp.send('Fetch.fulfillRequest', { requestId, responseCode, responseHeaders: Object.entries({ 'access-control-allow-origin': '*', ...headers }).map(([name, value]) => ({ name, value })), body: Buffer.from(body).toString('base64') });
+		if (HOSTS.test(url.hostname)) {
+			await wait();
+			return fulfill(200, { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=3600' }, picture(request.url));
+		}
+		if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return cdp.send('Fetch.continueRequest', { requestId });
+		await wait();
+		const headers = Object.fromEntries(Object.entries(request.headers).map(([name, value]) => [name.toLowerCase(), value]));
+		const sent = JSON.parse(request.postData || '{}');
+		let row = { id: 99999, created_at: new Date().toISOString(), ...(Array.isArray(sent) ? sent[0] : sent) };
+		if (request.method === 'PATCH' && url.searchParams.get('id')) {
+			const read = new URL(url);
+			read.search = `?id=${url.searchParams.get('id')}`;
+			const cookie = (await page.context().cookies(read.href)).map((c) => `${c.name}=${c.value}`).join('; ');
+			const asked = Object.fromEntries(Object.entries(headers).filter(([h]) => ['authorization', 'apikey', 'accept-profile'].includes(h)));
+			const got = await fetch(read, { headers: { ...asked, cookie } }).then((r) => r.json()).catch(() => []);
+			row = { ...(Array.isArray(got) ? got[0] : got), ...sent };
+		}
+		return fulfill(request.method === 'POST' ? 201 : 200, { 'access-control-expose-headers': '*', 'content-type': 'application/json' }, JSON.stringify(/vnd\.pgrst\.object/.test(headers.accept ?? '') ? row : [row]));
+	};
+	cdp.on('Fetch.requestPaused', (event) => void answer(event).catch(() => {}));
+	await cdp.send('Fetch.enable', { patterns: [...PICTURES, ...(saves ? ['*/rest/v1/*', '*/api/rest/*'] : [])].map((urlPattern) => ({ urlPattern })) });
+	return cdp;
 }
 
 const out = new Map();
 const browser = await launch();
 for (const [side, origin] of SIDES) for (let run = 0; run < RUNS; run++) {
 	const context = await browser.newContext({ ...(PHONE ? { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1400, height: 900 } }), timezoneId: 'America/Chicago' });
-	await showPictures(context, DELAY);
 	const page = await context.newPage();
+	const signIn = await answerHere(page, false);
 	page.setDefaultTimeout(6000);
 	await page.goto(`${origin}/login`);
 	await page.getByLabel('Email').fill('janedoe@atomic.dev');
@@ -274,8 +291,8 @@ for (const [side, origin] of SIDES) for (let run = 0; run < RUNS; run++) {
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await page.waitForURL((u) => !/login/.test(u.href));
 	await page.waitForTimeout(1500);
-	await context.route(/\/(rest\/v1|api\/rest)\//, answerWrites);
-	const cdp = await context.newCDPSession(page);
+	await signIn.detach();
+	const cdp = await answerHere(page, true);
 	await cdp.send('Network.enable');
 	await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: DELAY, downloadThroughput: -1, uploadThroughput: -1 });
 	if (STEPS && (!only || 'opened by its address'.includes(only))) {

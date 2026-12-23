@@ -1,7 +1,7 @@
 // Pictures for the demo data's addresses: every logo and avatar in it is on a host the tools do not ask, so without this
 // both sides only ever show the initials, and nothing sees how a picture is drawn. Each address always has the same
 // picture, wide, tall or square, as a drawn SVG; the hosts themselves are never asked.
-const HOSTS = /marmelab\.com|gravatar\.com|favicon\.show/;
+export const HOSTS = /marmelab\.com|gravatar\.com|favicon\.show/;
 const hash = (text) => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 export function picture(url) {

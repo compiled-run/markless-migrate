@@ -726,8 +726,9 @@ What makes a page fast after a save is written the ordinary way now, on `integra
 - **A new picture** is uploaded straight from the handler, for the same reason: "upload, then save" had the page loaded again between the two, and it stayed
   one picture behind.
 
-Kept, as nothing ordinary does it: `lib/again.ts` for the header's Refresh, a phone's pull, and a window that becomes a phone's (a value read on the server may
-not depend on a counter), and `goTo` in `lib/list-params.ts`, which keeps what is typed and open while a page for another address comes.
+Kept, as nothing ordinary does it: `lib/again.ts` for the header's Refresh, a phone's pull, and a window that becomes a phone's, and `goTo` in
+`lib/list-params.ts`. Both keep what is typed, open and focused while the page comes. `readAgain` goes to the page shown, which Markless reads again since
+#1850; before, it had to ask for the address with an empty parameter at its end and put it back (M23).
 
 | 300 ms added | before | now |
 |---|---|---|
@@ -749,8 +750,9 @@ Found by the rounds on the way, and mended:
 
 **Building on ready-3.** `package.json` still names the released 0.25.0, with which this branch does not build. Until a release has it: build Markless at
 `integration/ready-3`, `pnpm pack` its packages, and unpack them over `node_modules/@markless/*`. It needs #1843, #1844, #1848 and #1849, which ready-3 has
-since 833e7f149. That same merge made the second of two quick presses over a second late on a busy server (30 ms before, 1,080 to 1,270 after; commit 7155b375a,
-reported), so until that is mended this is built and tested on 36a33661a with #1849 on top. Nothing was patched in this repository, and no package is committed.
+since 833e7f149. That same merge made the second of two quick presses late on a busy server: 30 ms before, 1,080 to 1,590 after (commit 7155b375a, reported).
+It is mended in 992655eec: 30 ms again. The branch was merged on 36a33661a with #1849 on top (iteration 38) and is on 992655eec since (iteration 39). Nothing
+was patched in this repository, and no package is committed.
 
 ### Beside the original with 300 ms added to every request (2026-12-23, the rewrite)
 
@@ -790,8 +792,10 @@ First reaction / done, in ms, the middle of three runs (`tools/feel.mjs --delay=
 
 Later than the original, of all 122:
 
-- **A user opens** and **a contact opens on the phone** right after another press: Markless on ready-3 waits for the page's scripts before it shows a page that was not fetched
-  ahead (319 and 620 on 0.25.0). Given to the authors of those drafts with the numbers.
+- **A user opens** (576 ms) and **a contact opens on the phone** (921): this tool's fault, not the port's. It answered pictures and saves through Playwright's
+  `route`, which switches the browser's cache off, so what the page had fetched ahead was fetched again at the press. It asks the browser itself now
+  (`answerHere` in `tools/feel.mjs`), with the cache on for both sides: 24 and 31 ms, the original 28 and 38. Pressed at once as the page lands with 300 ms added,
+  a user took 1,007 ms on 36a33661a and 623 on ecff67db9.
 - **Edit** on a contact, a company and a deal: a round trip, where the original has the record already. The form is now asked for as soon as its page rests
   (`askedAhead` in `lib/at-once.ts`).
 - **Back to the list** from a company: a round trip when pressed at once.
@@ -812,7 +816,11 @@ The check stopped at its limit of 2,400 s with 11 of 12 steps done, on a busy ma
   added (about 600 before).
 - **About 20 of the administrator's failures are the checker's**: it names the user menu's button "J", from initials that are hidden beside the picture. The
   browser gives it no name on either side. Fix on branch `check/names-without-hidden-text`.
-- Still to look at: the Search dialog's opening, the menu "Toggle theme" as Dark is chosen, the header's sign that turns.
+- **The phone's layout stayed at 1024 to 1280 px** (member; the sizes after 767 and 768): a window that crosses 768 px and comes back within some 30 ms. The
+  second reading was given the first one's page, or asked with the phone's cookie, or nobody listened while the other layout was put in. `followViewport` in
+  `lib/layout-root.ts` reads once at a time and until the page is the window's, also as a layout starts: right in 120 of 120 tries, both ways, from 0 to 600 ms apart.
+- The Search dialog's opening, the menu "Toggle theme" as Dark is chosen, and the header's sign that turns move the same on both sides when measured beside
+  each other.
 
 ### Content that came in more than one step (2026-12-22, owner: "content arriving late in pieces")
 
@@ -981,7 +989,8 @@ have no rate limit (GoTrue's has).
 | 34 | 2026-12-22 21:09, both databases, what is typed or open while a page comes | as iteration 33, and `tools/typing.mjs` 17 and `tools/open-while.mjs` 10 on SQLite. On Postgres, with another project keeping the machine busy, `typing.mjs` failed in 3 of its 9 searches: the letters typed at the moment the results land go before the ones there (`nabelan` for `annabel`). Before this change letters were lost in every such search; to be mended next | run 28 stopped by hand: the port had moved on. It judged `/companies/52/show` 33 (129 before) and `/profile` 239 | |
 | 35 | 2026-12-23 00:50, both databases, the full feel list, the preview's commits merged, selects over their triggers | specs 15 passed, 3 skipped by the specs, both databases; scenarios 9 of 9; features 15, popups 47 (by their words), board filters 14, dragging 74, deletions 11, exports 7, rows 9, choices 17, forms 47, moves 108, saved forms 16, saved tasks 76, going back 10 and 30, reopening 6, typing 17, open while a page comes 10, quick presses 22, answers 18, lists of options 28. The last changes (the selects' place, a company's account managers, signing out) were run with the first eight and choices, forms, saved forms, answers and options, not with all. Page changes 44 to 48 ms after a pause, 46 to 47 ms at once (before 43 to 48, 47 to 49); a deal's dialog complete 20 to 34 ms, a contact's page 27 to 35 ms; `asks.mjs` 130 requests with the pages asked for ahead, none for data a page came with | run 28 stopped, see iteration 34 | |
 | 36 | 2026-12-23 01:35, both databases, the keyboard in menus, selects, pickers and dialogs | as iteration 35 but for the last part: choices 17, forms 47, saved forms 16, typing 17, open while a page comes 10, quick presses 22, keys in popups 24. The round in dialogs (`dialog-keys.mjs` 13) and the tabs' two attributes came after and were run on a trial build with SQLite, with forms, choices, quick presses and keys in popups | no page check | |
-| 37 | 2026-12-23 04:30, the rewrite to the plain pattern, on `integration/ready-3` a0f3404f with drafts #1848 and #1849 (branch `port/atomic-crm-plain`) | SQLite: specs 15 passed, 3 skipped by the specs; scenarios 9 of 9; features 15, popups 47, board filters 14, dragging 74, exports 7, rows 9, choices 17, forms 47, moves 108, saved forms 16, saved tasks 76, going back 10 and 30, reopening 6, typing 17, open while a page comes 10, quick presses 22, answers 18, lists of options 31, keys in popups 24 and dialogs 13; deletions 10 of 11 (a deal's Undo), 11 of 11 after it was mended. Postgres: the same counts, but moves 106 of 108: of two moves by keyboard in quick succession the second read the board before the first was committed; moves now lock the board (test "many at once"), and the same deletion. `asks.mjs` 123 requests, none twice (137 on the build before); page changes 44 to 47 ms after a pause, 43 to 48 ms at once (45 to 48 and 45 to 49 before) | CHECKROW | |
+| 37 | 2026-12-23 04:30, the rewrite to the plain pattern, on `integration/ready-3` a0f3404f with drafts #1848 and #1849 (branch `port/atomic-crm-plain`) | SQLite: specs 15 passed, 3 skipped by the specs; scenarios 9 of 9; features 15, popups 47, board filters 14, dragging 74, exports 7, rows 9, choices 17, forms 47, moves 108, saved forms 16, saved tasks 76, going back 10 and 30, reopening 6, typing 17, open while a page comes 10, quick presses 22, answers 18, lists of options 31, keys in popups 24 and dialogs 13; deletions 10 of 11 (a deal's Undo), 11 of 11 after it was mended. Postgres: the same counts, but moves 106 of 108: of two moves by keyboard in quick succession the second read the board before the first was committed; moves now lock the board (test "many at once"), and the same deletion. `asks.mjs` 123 requests, none twice (137 on the build before); page changes 44 to 47 ms after a pause, 43 to 48 ms at once (45 to 48 and 45 to 49 before) | `/companies/52/show`, all roles, a build before this one: red, see "Found by the check of `/companies/52/show`" | |
+| 38 | 2026-12-23 08:15, the rewrite, on Markless 36a33661a with #1849; merged into `port/atomic-crm` as 726e7854 | both databases: specs 15 passed, 3 skipped by the specs; scenarios 9 of 9; features 15; every tool of `round.sh` as in iteration 37, moves 108 on Postgres too, deletions 11, answers 20. Rounds before it: one red for drawers that outlived their page (mended), one for the late second press of Markless 833e7f149 | no page check | |
 
 ## Accepted differences
 
@@ -1056,7 +1065,7 @@ Markless 0.25.0. Each one names the build or runtime message and what the port d
 | M18 | `MARKLESS_STATE_HELPER_RETURN_UNSUPPORTED: Cannot call imported helper "contactFromForm" from "../../../components/contact-form.tsrx"` | a helper exported beside a component | helpers in plain `.ts` modules |
 | M19 | No build message. At run time, on every page using the component: `Error: Unknown async symbol symbol:22` (`MARKLESS_SYMBOL_UNKNOWN`, phase resume), and the component's handlers never run | `attach={drawCompanies(options, createText)}` where `drawCompanies` is a module `const` of the same `.tsrx`, made by calling a factory | the factory moved to a plain `.ts` module (`lib/company-render.ts`). A Markless defect: to report with a repro |
 | M20 | (follows from M1: no conditional mount) | dialogs and popups stay in the page while closed, hidden; their text and placeholders were matched by the original's specs (`getByText("Tasks")` found the hidden search dialog's "...tasks and notes...", `getByPlaceholder("Search")` two inputs) | Gone since 1dd30319: a closed dialog or popup is not in the page |
-| M23 | (no call for it) The 0.25.0 router cannot draw the page shown again: `navigate()` to its address does nothing and `navigation.reload()` is left to the browser | after a save that adds rows (M11); the layout switch at 768 px | `lib/refresh.ts` asks for the same page with an empty parameter (`?&`), which the router takes as another address, then puts the address back. A public "render this page again" would replace it |
+| M23 | (no call for it) The 0.25.0 router cannot draw the page shown again: `navigate()` to its address does nothing and `navigation.reload()` is left to the browser | after a save that adds rows (M11); the layout switch at 768 px | Gone since #1850 (`integration/ready-3` 992655eec): `navigate()` to the page shown reads it again. Before, the port asked for the address with an empty parameter (`?&`) and put it back |
 | M24 | No message. The first save after a page load: the async values reload, the answer has the change, but the page never shows it and three regions keep `aria-busy="true"`; the next save shows both | ticking a task on the dashboard (6 of 6 runs) | Not worked around: the box stays unticked until the next change. Resembles M9, not shown to be the same; owned by fleet task first-save-stale; one-command repro: `~/.mm-pg/atomic-crm/markless-repro-first-save-busy/repro.sh` |
 | M25 | `MARKLESS_NODE_IN_BROWSER ... uses \`global\` ...: var globalScope = typeof window === "undefined" ? global : window;` for a guarded read that a browser never makes | `jsonexport` (Export); it reaches Node's `stream` too, so it could not have been used anyway | own formatter, checked against the library |
 | M26 | No build message. At run time `Unknown async symbol c3:c0:c0:c1:symbol:9`, and the popups of the same form stop opening | an `@if` inside an `@if`'s `@else` in a component drawn by an arm that itself renders in the browser (`ImageEditor` in the New Contact drawer) | shown and hidden with `hidden`; to report, no minimal repro yet |

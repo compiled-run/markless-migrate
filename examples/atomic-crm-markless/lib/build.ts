@@ -19,8 +19,6 @@ export const buildScript = (): string => (own() ? `(${sayBuild.toString()})(${JS
 
 /** Written there as text: it must not use anything outside itself. */
 function sayBuild(build: string, header: string, piece: string): void {
-	// A page drawn again in place (lib/again.ts) that was loaded whole instead has the mark of it in its address.
-	if (location.search.endsWith('&')) history.replaceState(history.state, '', location.pathname + location.search.replace(/[?&]?&$/, '') + location.hash);
 	const fetchIt = window.fetch;
 	const ours = (input: RequestInfo | URL) => new URL(input instanceof Request ? input.url : String(input), location.href).pathname.startsWith(piece);
 	window.fetch = (input, init) => {
