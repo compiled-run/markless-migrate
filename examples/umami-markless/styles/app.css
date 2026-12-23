@@ -1531,8 +1531,12 @@ select:is(:-webkit-autofill, :autofill):focus {
 	overflow-wrap: anywhere;
 }
 .grid-text[data-look='whole-bold'],
-.grid-text[data-look='whole-bold'] a {
+.grid-text.grid-text[data-look='whole-bold'] a[href] {
 	font-weight: 700;
+}
+/* Nothing chosen yet: written as a hint, as in the fields beside it */
+.error-filters [data-none] [role='combobox'] .truncate {
+	color: var(--zen-fg-muted);
 }
 .grid-text[data-look^='state'] {
 	--dot: var(--zen-fg-muted);

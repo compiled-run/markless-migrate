@@ -12,12 +12,12 @@ export default function ConsolePage({ params, url }: PageProps<{ websiteId: stri
 	const search = computed(() => url.search);
 	const websiteId = params.websiteId;
 	const shell = computed(async () => loadShell('/console', ''));
-	const views = computed(async () => loadConsole(websiteId, search));
+	const view = computed(async () => loadConsole(websiteId, search));
 	@try {
 		<Shell shell={shell}>
 			<PageBody>
 				<div class="contents">
-					@for (const view of views; key view.websiteId) {
+					@if (view.isOn) {
 						<TestConsole view={view} />
 					}
 				</div>

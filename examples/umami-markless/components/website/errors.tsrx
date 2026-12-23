@@ -15,7 +15,7 @@ import { MetricsBar } from './metrics-bar.tsrx';
 
 type Field = { readonly name: string; readonly label: string; readonly value: string };
 const CODE = 'font-mono text-sm font-medium bg-surface-sunken rounded p-1 whole-text';
-const HEAD = 'font-semibold tracking-tight text-xl';
+const HEAD = 'font-semibold tracking-tight text-2xl';
 const none: readonly Choice[] = [];
 /** A filter changed: the first page of what is left, and no occurrence chosen. */
 const narrow = (name: string, value: string) => void go({ [name]: value, page: undefined, occurrence: undefined }, true);
@@ -42,7 +42,7 @@ function ErrorTotals({ totals }: { totals: Totals }) @{
 
 function ErrorFilters({ website, issue, fields, status = '', statuses = none }: { website: string; issue: string; fields: readonly Field[]; status?: string; statuses?: readonly Choice[] }) @{
 	<div class={issue ? 'error-filters error-filters-few' : 'error-filters'}>
-		<div hidden={!!issue}><Choose value={status} options={statuses} label={t('errorTracking.status')} width="100%" onChange={(next: string) => narrow('status', next)} /></div>
+		<div hidden={!!issue} data-none={status ? undefined : ''}><Choose value={status} options={statuses} label={t('errorTracking.status')} width="100%" onChange={(next: string) => narrow('status', next)} /></div>
 		@for (const field of fields; key field.name) {
 			<Combo label={field.label} placeholder={t('errorTracking.all')} pick={true} of="error" type={field.name} eventName={issue} value={field.value} onChange={(value: string) => narrow(field.name, value)} />
 		}
