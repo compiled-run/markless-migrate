@@ -34,6 +34,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The live check opens the preview's pages and names any request that would run a function.
       - run: pnpm exec playwright install --with-deps chromium
+        timeout-minutes: 10
       - run: npm ci --no-audit --no-fund
         working-directory: examples/${{ env.SITE }}-markless
       - name: The original's sources, which the port's pages are made from

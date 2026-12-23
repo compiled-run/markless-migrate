@@ -1,6 +1,7 @@
 /// <reference path="./prismjs.d.ts" />
 // A live code block's editor (use-editable's behaviour over prism-react-renderer's markup) and its preview: the
 // code runs as react-live runs it, against a small React-compatible runtime that renders into the preview.
+import { Prism } from './prism-tsx.ts';
 import prismThemes from './prism-themes.json';
 import type { LiveHint } from './playground.ts';
 
@@ -405,40 +406,14 @@ function evalCode(code: string, extra: Record<string, unknown>): unknown {
 }
 
 type Token = { types: string[]; content: string; empty?: boolean };
-type PrismLike = { languages: Record<string, unknown>; tokenize: (code: string, grammar: unknown) => unknown[]; hooks: { run: (name: string, env: unknown) => void } };
-type Tokenize = (code: string, language: string) => Token[][];
-let tokenizer: Promise<Tokenize> | undefined;
-let loadedTokenize: Tokenize | undefined;
-function loadTokenizer(): Promise<Tokenize> {
-	return (tokenizer ??= (async () => {
-		const global = window as unknown as { Prism?: unknown };
-		const before = global.Prism;
-		global.Prism = { manual: true, disableWorkerMessageHandler: true };
-		await import('prismjs/components/prism-core.js');
-		// The languages prism-react-renderer bundles, in its order, that the tsx grammar is built from.
-		await import('prismjs/components/prism-markup.js');
-		await import('prismjs/components/prism-regex.js');
-		await import('prismjs/components/prism-clike.js');
-		await import('prismjs/components/prism-javascript.js');
-		await import('prismjs/components/prism-javadoclike.js');
-		await import('prismjs/components/prism-css.js');
-		await import('prismjs/components/prism-typescript.js');
-		await import('prismjs/components/prism-jsdoc.js');
-		await import('prismjs/components/prism-js-extras.js');
-		await import('prismjs/components/prism-jsx.js');
-		await import('prismjs/components/prism-tsx.js');
-		const Prism = global.Prism as PrismLike;
-		global.Prism = before;
-		return (loadedTokenize = (code: string, language: string) => {
-			const grammar = Prism.languages[language];
-			if (grammar == null) return normalizeTokens([code]);
-			const env = { code, grammar, language, tokens: [] as unknown[] };
-			Prism.hooks.run('before-tokenize', env);
-			env.tokens = Prism.tokenize(code, grammar);
-			Prism.hooks.run('after-tokenize', env);
-			return normalizeTokens(env.tokens);
-		});
-	})());
+function tokenize(code: string, language: string): Token[][] {
+	const grammar = Prism.languages[language];
+	if (grammar == null) return normalizeTokens([code]);
+	const env = { code, grammar, language, tokens: [] as unknown[] };
+	Prism.hooks.run('before-tokenize', env);
+	env.tokens = Prism.tokenize(code, grammar);
+	Prism.hooks.run('after-tokenize', env);
+	return normalizeTokens(env.tokens);
 }
 type PrismToken = { type: string; alias?: string | string[]; content: unknown };
 const appendTypes = (types: string[], add: string | string[]): string[] => (types.length > 0 && types[types.length - 1] === add ? types : types.concat(add));
@@ -683,18 +658,8 @@ class Playground {
 	}
 	setCode(code: string): void {
 		this.code = code;
-		const generation = ++this.generation;
-		if (loadedTokenize) {
-			this.lines = loadedTokenize(code, this.language);
-			this.paint();
-			return;
-		}
-		this.lines = code.split('\n').map((line) => (line ? [{ types: ['plain'], content: line }] : []));
-		void loadTokenizer().then((tokenize) => {
-			if (generation !== this.generation) return;
-			this.lines = tokenize(code, this.language);
-			this.paint();
-		});
+		this.generation++;
+		this.lines = tokenize(code, this.language);
 		this.paint();
 	}
 
@@ -709,10 +674,7 @@ class Playground {
 		const indent = ' '.repeat(INDENT);
 		const dedentLine = new RegExp(`^(?:${indent})`);
 		const trailingIndent = new RegExp(`^(?:${indent})*(${indent})$`);
-		const warm = () => {
-			void loadTokenizer();
-			void loadSucrase();
-		};
+		const warm = () => void loadSucrase();
 		this.listen(pre, 'focus', warm);
 		this.listen(pre, 'pointerdown', warm);
 		this.listen(document, 'selectstart', (event) => {

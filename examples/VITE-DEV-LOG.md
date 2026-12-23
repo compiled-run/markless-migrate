@@ -599,6 +599,7 @@ Slower than the original, and left so:
 - On a 256 kbit/s network `/blog/announcing-vite6` is first painted after 8.17 s in WebKit, where the original is after 6.79 s: the port's stylesheet, 48.5 kB, comes before the first paint.
 - On a processor 4x slower, the homepage's "Plugins" link shows its page after 445 ms, where the original does after 360 ms.
 - `/`, reached from another page on a phone, shows its footer in another place for 5 frames; `/guide/assets`, reached from `/config/shared-options.html`, does so for 1.
+- After a link to a section (`/guide/assets#the-public-directory`), the language menu's links end in that section. vite.dev does the same (2026-12-23); the check compares them with a fresh load of the page without the section.
 
 **The feel stage** ran on the deployed build in Chromium ([run](https://github.com/compiled-run/markless-migrate/actions/runs/51218546916), 8 routes): 40 findings. 14 are pages that arrive before Back is pressed. In 4 a second tap on "Menu" lands on a link of the sidebar, as it does on the original. In 3 the first tap waits for two of Markless's files (finding 8). In 8 Back builds the page again or fetches it, where the original keeps it. 11 are smaller: fonts asked for after the press, a permalink's zero-width space drawn first, and a page that lands up to one round trip later.
 
