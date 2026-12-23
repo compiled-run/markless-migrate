@@ -1,5 +1,7 @@
 // acrm/notes/Note.tsx (desktop) for contact and deal notes: who and when, the text (the newest in full, the others in
 // two lines with "Read more", cut off or not, as the original's seed has it), and, while pointed at, Edit and Delete. Edit turns the text into a form.
+import { NoteBlocks } from './note-blocks.tsrx';
+import type { NoteBlock } from '../lib/note-blocks.ts';
 import { state } from '@markless/core';
 import { Avatar } from './avatar.tsrx';
 import { CircleXIcon } from './icons/circle-x.tsrx';
@@ -10,7 +12,7 @@ import type { Labeled } from '../lib/config.ts';
 import { update } from '../lib/data.ts';
 import { field, fromLocalInput, toLocalInput } from '../lib/forms.ts';
 import { DATE, MARKDOWN, NOTE_TEXTAREA, noteCut } from '../lib/notes-ui.ts';
-import { refresh } from '../lib/refresh.ts';
+import { detached, refresh } from '../lib/refresh.ts';
 import { button, input, textarea } from '../lib/ui.ts';
 
 export interface NoteView {
@@ -25,6 +27,8 @@ export interface NoteView {
 	readonly paragraphs: { key: number; text: string }[];
 	/** The text, if it is Markdown (lib/markdown.ts). */
 	readonly rich: string;
+	/** Its Markdown, where the page can draw it itself. */
+	readonly blocks?: NoteBlock[] | null;
 	/** The record's own values, for the form. */
 	readonly text: string;
 	readonly statusValue: string;
@@ -42,7 +46,7 @@ function NoteEditForm({ note, resource }: { note: NoteView; resource: string }) 
 	let error = state(false);
 	let saving = state(false);
 	const close = (el: Element) => el.closest('[data-note]')?.dispatchEvent(new CustomEvent('noteclose'));
-	const save = async (event: SubmitEvent) => {
+	const save = (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const text = field(form, 'text');
@@ -53,15 +57,17 @@ function NoteEditForm({ note, resource }: { note: NoteView; resource: string }) 
 		}
 		const at = field(form, 'date');
 		saving = true;
-		try {
-			// The field holds minutes: a date not touched keeps its seconds.
-			const date = at === toLocalInput(note.dateValue) ? note.dateValue : (fromLocalInput(at) ?? note.dateValue);
-			await update(resource, note.id, { text, date, ...(note.statuses.length ? { status: field(form, 'status') || null } : {}) });
-			close(form);
-			await refresh();
-		} finally {
-			saving = false;
-		}
+		detached(async () => {
+			try {
+				// The field holds minutes: a date not touched keeps its seconds.
+				const date = at === toLocalInput(note.dateValue) ? note.dateValue : (fromLocalInput(at) ?? note.dateValue);
+				await update(resource, note.id, { text, date, ...(note.statuses.length ? { status: field(form, 'status') || null } : {}) });
+				close(form);
+				await refresh();
+			} finally {
+				saving = false;
+			}
+		});
 	};
 
 	<form class="mt-1" onSubmit={save}>
@@ -154,6 +160,7 @@ export function NoteItem({ note, resource, hasCompany, companyId, companyName, c
 								}
 							</div>
 							<div class={MARKDOWN}></div>
+							<NoteBlocks blocks={note.blocks} cls={MARKDOWN} />
 						</div>
 					</div>
 				}

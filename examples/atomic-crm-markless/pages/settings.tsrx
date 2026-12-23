@@ -23,7 +23,7 @@ import { field } from '../lib/forms.ts';
 import { notify } from '../lib/notify.ts';
 import { keep } from '../lib/page-memory.ts';
 import { pictureFromForm } from '../lib/picture.ts';
-import { refresh } from '../lib/refresh.ts';
+import { detached, refresh } from '../lib/refresh.ts';
 import { inUseError, readItems } from '../lib/settings-form.ts';
 import { settingsView } from '../lib/settings-view.ts';
 import { button, card, cardContent, dialog, formLabel, input, separator } from '../lib/ui.ts';
@@ -63,28 +63,30 @@ export default function Settings({ url }: PageProps) @{
 		error = inUseError(dealStages, deals, 'stage', 'stages') || inUseError(dealCategories, deals, 'categories', 'categories');
 		if (error) return;
 		saving = true;
-		try {
-			const [lightLogo, darkLogo] = await Promise.all([pictureFromForm(form, 'lightModeLogo'), pictureFromForm(form, 'darkModeLogo')]);
-			await updateConfiguration({
-				title: field(form, 'title'),
-				lightModeLogo: lightLogo === undefined ? page.view.config.lightModeLogo : (lightLogo?.src ?? ''),
-				darkModeLogo: darkLogo === undefined ? page.view.config.darkModeLogo : (darkLogo?.src ?? ''),
-				currency: field(form, 'currency'),
-				companySectors: readItems(form, 'companySectors'),
-				dealCategories,
-				taskTypes: readItems(form, 'taskTypes'),
-				dealStages,
-				dealPipelineStatuses: [...form.querySelectorAll<HTMLInputElement>('input[name="dealPipelineStatuses"]')].map((i) => i.value),
-				noteStatuses: readItems(form, 'noteStatuses', true),
-			});
-			keep(DEFAULTS, false);
-			notify('crm.settings.saved');
-			await refresh();
-		} catch {
-			notify('crm.settings.save_error', { type: 'error' });
-		} finally {
-			saving = false;
-		}
+		detached(async () => {
+			try {
+				const [lightLogo, darkLogo] = await Promise.all([pictureFromForm(form, 'lightModeLogo'), pictureFromForm(form, 'darkModeLogo')]);
+				await updateConfiguration({
+					title: field(form, 'title'),
+					lightModeLogo: lightLogo === undefined ? page.view.config.lightModeLogo : (lightLogo?.src ?? ''),
+					darkModeLogo: darkLogo === undefined ? page.view.config.darkModeLogo : (darkLogo?.src ?? ''),
+					currency: field(form, 'currency'),
+					companySectors: readItems(form, 'companySectors'),
+					dealCategories,
+					taskTypes: readItems(form, 'taskTypes'),
+					dealStages,
+					dealPipelineStatuses: [...form.querySelectorAll<HTMLInputElement>('input[name="dealPipelineStatuses"]')].map((i) => i.value),
+					noteStatuses: readItems(form, 'noteStatuses', true),
+				});
+				keep(DEFAULTS, false);
+				notify('crm.settings.saved');
+				await refresh();
+			} catch {
+				notify('crm.settings.save_error', { type: 'error' });
+			} finally {
+				saving = false;
+			}
+		});
 	};
 	const deleteTag = (id: number) => {
 		deleted('tags', [id]);

@@ -381,7 +381,12 @@ await check('phone: pulling the page down reads it again; a short pull does not'
 	const cdp = await phone.context().newCDPSession(phone);
 	const pull = async (far, before) => {
 		await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 120 }] });
-		for (let y = 0; y <= far; y += 20) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y: 120 + y }] });
+		// At a finger's pace, and at rest before it is lifted: without that the browser sees a flick and the page runs on.
+		for (let y = 0; y <= far; y += 10) {
+			await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y: 120 + y }] });
+			await phone.waitForTimeout(16);
+		}
+		await phone.waitForTimeout(120);
 		const got = await before?.();
 		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 		await settle(phone);

@@ -1,6 +1,7 @@
 // acrm/contacts/ContactAside.tsx: Edit (on the contact's page) or Show (on its edit page); status, personal info,
 // background, tags (added and removed in place), tasks with "Add task"; on the edit page, Export to vCard, Merge and
 // Delete. Merge opens its dialog (components/contacts/merge-dialog.tsrx).
+import { detached, refresh } from '../../lib/refresh.ts';
 import { navigate } from '@markless/router';
 import { AddTask } from '../add-task.tsrx';
 import { DownloadIcon } from '../icons/download.tsrx';
@@ -25,15 +26,18 @@ const NONE = { value: '', label: 'None' };
 const DELETE = 'h-6 cursor-pointer hover:bg-destructive/10! text-destructive! border-destructive! focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40';
 
 export function ContactAside({ link, view, meId }: { link: string; view: Awaited<ReturnType<typeof contactPage>>; meId: number }) @{
-	const setStatus = async (event: Event) => {
+	const setStatus = (event: Event) => {
 		const value = String((event as CustomEvent<string>).detail ?? '');
-		try {
-			await update('contacts', view.contact.id, { status: value || null });
-		} catch (error) {
-			// Not saved: the field shows what is.
-			setSelect('aside-status', view.statusValue);
-			throw error;
-		}
+		detached(async () => {
+			try {
+				await update('contacts', view.contact.id, { status: value || null });
+			} catch (error) {
+				// Not saved: the field shows what is.
+				setSelect('aside-status', view.statusValue);
+				throw error;
+			}
+			await refresh();
+		});
 	};
 	const deleteContact = () => {
 		deleted('contacts', [view.contact.id], { list: '/contacts' });

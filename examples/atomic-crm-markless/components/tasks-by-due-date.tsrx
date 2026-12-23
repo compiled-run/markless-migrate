@@ -11,7 +11,8 @@ import { getList, getMany, isMobile, kept, update, type Row } from '../lib/data.
 import { deleted } from '../lib/deleted.ts';
 import { keep } from '../lib/page-memory.ts';
 import { dateTime } from '../lib/dates.ts';
-import { refresh } from '../lib/refresh.ts';
+import { detached, refresh } from '../lib/refresh.ts';
+import { showDone, showGroups, ticked } from '../lib/task-rows.ts';
 import { groupTasks, postponed } from '../lib/tasks.ts';
 import { configuration } from '../lib/configuration.ts';
 import { button, checkbox, checkboxIndicator, cn, menu } from '../lib/ui.ts';
@@ -19,17 +20,6 @@ import { button, checkbox, checkboxIndicator, cn, menu } from '../lib/ui.ts';
 const HIDDEN_INPUT = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
 function anyTasks(groups: { tasks: Row[] }[]): boolean {
 	return groups.some((g) => g.tasks.length > 0);
-}
-/** Saved: the box and the line say so now, not when the page with the task's new place comes. */
-function showDone(id: number, done: boolean): void {
-	const row = document.getElementById(`checkbox-list-label-${id}`)?.parentElement;
-	const box = row?.querySelector('[role="checkbox"]');
-	if (!row || !box) return;
-	box.setAttribute('aria-checked', String(done));
-	box.toggleAttribute('data-checked', done);
-	box.toggleAttribute('data-unchecked', !done);
-	box.querySelector('[data-slot="checkbox-indicator"]')?.toggleAttribute('hidden', !done);
-	row.querySelector('.flex-grow')?.classList.toggle('line-through', done);
 }
 const ITEM = 'cursor-pointer h-12 md:h-8 px-4 md:px-2 text-base md:text-sm';
 
@@ -63,24 +53,35 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty, grouped }: {
 		keep(shownKey(contact), { ...data.shown, [key]: (data.shown[key] ?? perPage) + 10 });
 		await refresh();
 	};
-	const toggle = async (task: Row) => {
+	/** The dates of tasks postponed since the page came. */
+	let moved = state<Record<number, string>>({});
+	/** Nothing is read again, as in the original: the task stays where it is, with its line, until the list is next drawn. */
+	const toggle = (task: Row) => {
+		if (pending.includes(task.id)) return;
 		pending = [...pending, task.id];
-		try {
-			await update('tasks', task.id, { done_date: task.done_date ? null : new Date().toISOString() });
-			showDone(task.id, !task.done_date);
-		} finally {
-			pending = pending.filter((id) => id !== task.id);
-		}
-		// Another may take its place, or a group come or go.
-		await refresh();
+		detached(async () => {
+			const done = !ticked(task.id);
+			try {
+				await update('tasks', task.id, { done_date: done ? new Date().toISOString() : null });
+				showDone(task.id, done);
+			} finally {
+				pending = pending.filter((id) => id !== task.id);
+			}
+		});
 	};
-	const postpone = async (days: number) => {
+	const postpone = (days: number) => {
 		const id = menuFor;
 		menuFor = null;
 		if (id === null) return;
-		await update('tasks', id, { due_date: postponed(days) });
-		// The task can move to another group, whose rows only the server can add (LOG M11).
-		await refresh();
+		detached(async () => {
+			const due_date = postponed(days);
+			await update('tasks', id, { due_date });
+			moved = { ...moved, [id]: due_date };
+			const now = (data.tasks as Row[]).map((t): Row => ({ ...t, due_date: moved[t.id] ?? t.due_date, done_date: ticked(t.id) ? (t.done_date ?? new Date().toISOString()) : t.done_date })).sort((a, b) => Date.parse(a.due_date) - Date.parse(b.due_date));
+			showGroups(id, due_date, groupTasks(now, byContact && !grouped, data.shown, perPage));
+			// The same again from the server, and the rows that were not in the page.
+			await refresh();
+		});
 	};
 	const drop = (id: number) => {
 		deleted('tasks', [id], { message: 'resources.tasks.deleted' });
@@ -94,7 +95,7 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty, grouped }: {
 	const edit = () => {
 		const id = menuFor;
 		menuFor = null;
-		document.querySelector<HTMLElement>('[data-task-editor]')?.dispatchEvent(new CustomEvent('taskedit', { detail: data.tasks.find((t) => t.id === id) }));
+		document.querySelector<HTMLElement>('[data-task-editor]')?.dispatchEvent(new CustomEvent('taskedit', { detail: { ...(data.tasks as Row[]).find((t) => t.id === id), ...(id !== null && moved[id] ? { due_date: moved[id] } : {}) } }));
 	};
 
 	@try {
@@ -103,13 +104,13 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty, grouped }: {
 				<p class="text-sm">{empty}</p>
 			}
 			@if (anyTasks(data.groups)) {
-				<div class="flex flex-col gap-4">
+				<div class="flex flex-col gap-4" data-task-groups="">
 					@for (const group of data.groups; key group.key) {
-						<div class="flex flex-col gap-2" hidden={!group.tasks.length}>
+						<div class="flex flex-col gap-2" data-task-group={group.key} hidden={!group.tasks.length}>
 							<p class="text-xs uppercase tracking-wider text-muted-foreground font-medium mb-2" hidden={!group.title}>{group.title}</p>
-							<div class="space-y-4 md:space-y-2 ">
+							<div class="space-y-4 md:space-y-2 " data-task-rows="">
 								@for (const task of group.visible; key task.id) {
-									<div class="flex items-start justify-between">
+									<div class="flex items-start justify-between" hidden={group.visible.indexOf(task) >= group.limit}>
 										<div class="flex items-start gap-2 flex-1">
 											<span data-checked={task.done_date ? '' : undefined} data-unchecked={task.done_date ? undefined : ''} data-disabled={pending.includes(task.id) ? '' : undefined} role="checkbox" tabindex="0" aria-checked={task.done_date ? 'true' : 'false'} data-slot="checkbox" class={checkbox('mt-1')} onClick={() => toggle(task)}>
 												<span data-checked="" data-slot="checkbox-indicator" class={checkboxIndicator} hidden={!task.done_date}><CheckIcon /></span>
@@ -123,7 +124,7 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty, grouped }: {
 												</div>
 												<div class="text-sm text-muted-foreground">
 													<span>due</span>{' '}
-													<span>{dateTime(task.due_date)}</span>
+													<span data-due="">{dateTime(task.due_date)}</span>
 													<span class="inline text-sm text-muted-foreground" hidden={byContact}>
 														<a href={`/contacts/${task.contact_id}/show`}>{' '}<span>{`(Re: ${task.contact_name})`}</span></a>
 													</span>
@@ -139,7 +140,7 @@ export function TasksByDueDate({ saleId, contactId, perPage, empty, grouped }: {
 									</div>
 								}
 							</div>
-							<div class="flex justify-center" hidden={!group.more}>
+							<div class="flex justify-center" data-more="" hidden={!group.more}>
 								<a href="#" class="text-sm underline hover:no-underline" onClick={(event: MouseEvent) => {
 									event.preventDefault();
 									void more(group.key);

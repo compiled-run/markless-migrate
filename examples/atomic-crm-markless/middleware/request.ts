@@ -20,9 +20,24 @@ export default async function request(http: MiddlewareHttpContext) {
 	if (guesses.length) return firstVisit(request, guesses);
 	if (OPEN.test(path)) return;
 	const sale = await currentSale(db(), request.headers.get('cookie'));
-	if (sale) return whereTo(path, sale, request);
+	if (sale) {
+		const elsewhere = await whereTo(path, sale, request);
+		if (!elsewhere) keepAWhile(http);
+		return elsewhere;
+	}
 	const to = (await isInitialized(db())) ? '/login' : '/sign-up';
 	return new Response(null, { status: 302, headers: { location: to, 'cache-control': 'no-store' } });
+}
+
+/** The visitor's browser keeps a page it changed to for as long as the router keeps one fetched ahead (30 s), so going back and
+ * forth asks the server for nothing. All a page is drawn from besides the database is in the cookies, and so is the time of this
+ * browser's last write (server/http.ts): a page from before either is not used again. Someone else's change shows at most 30 s
+ * late, as in a page fetched ahead. Not a whole document (a reload shows what is new), nor a page drawn again in place
+ * (lib/refresh.ts ends its address with `&`). */
+function keepAWhile({ request, response, url }: MiddlewareHttpContext): void {
+	if (!new URL(request.url).pathname.startsWith('/_markless/fragment/') || url.search.endsWith('&')) return;
+	response.headers.set('cache-control', 'private, max-age=30');
+	response.headers.set('vary', 'cookie');
 }
 
 /** What the boot script (document.tsrx) puts in cookies, guessed for a browser that has not sent them yet: the admin for its

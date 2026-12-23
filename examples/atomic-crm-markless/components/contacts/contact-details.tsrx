@@ -12,7 +12,7 @@ import { placePopup } from '../../lib/behaviors.ts';
 import { hexToRgb } from '../../lib/contacts.ts';
 import type { contactPage } from '../../lib/contact-show.ts';
 import { update } from '../../lib/data.ts';
-import { refresh } from '../../lib/refresh.ts';
+import { detached, refresh } from '../../lib/refresh.ts';
 import { badge, button, menu } from '../../lib/ui.ts';
 
 export type ContactView = Awaited<ReturnType<typeof contactPage>>;
@@ -87,26 +87,27 @@ export function ContactBackgroundInfo({ view }: { view: ContactView }) @{
 
 export function ContactTags({ view }: { view: ContactView }) @{
 	let tagMenu = state(false);
-	const save = async (tags: (of: number[]) => number[]) => {
-		await update('contacts', view.contact.id, { tags: tags(view.contact.tags as number[]) });
-		await refresh();
-	};
+	const save = (tags: (of: number[]) => number[]) =>
+		detached(async () => {
+			await update('contacts', view.contact.id, { tags: tags(view.contact.tags as number[]) });
+			await refresh();
+		});
 	const chip = (event: MouseEvent) => {
 		const el = (event.target as Element).closest<HTMLElement>('[data-tag]');
 		if (!el) return;
 		const id = Number(el.dataset.tag);
-		if ((event.target as Element).closest('[data-unlink]')) void save((of) => of.filter((t) => t !== id));
+		if ((event.target as Element).closest('[data-unlink]')) save((of) => of.filter((t) => t !== id));
 		else document.querySelector('[data-tag-dialog]')?.dispatchEvent(new CustomEvent('opentag', { detail: { id, name: el.dataset.tagName, color: el.dataset.tagColor } }));
 	};
 	const add = (event: MouseEvent) => {
 		const id = Number((event.target as Element).closest<HTMLElement>('[data-add]')?.dataset.add);
 		if (!id) return;
 		tagMenu = false;
-		void save((of) => [...of, id]);
+		save((of) => [...of, id]);
 	};
 	const saved = (event: Event) => {
 		const { id, created } = (event as CustomEvent<{ id: number; created: boolean }>).detail;
-		if (created) void save((of) => [...of, id]);
+		if (created) save((of) => [...of, id]);
 		else void refresh();
 	};
 
@@ -168,15 +169,19 @@ export function ContactStatusSelect({ view }: { view: ContactView }) @{
 	let value = state(view.statusValue);
 	// State, not the prop: after the page is read again a change finds it gone (LOG M28).
 	let choices = state(view.noteStatuses);
-	const change = async (event: Event) => {
+	const change = (event: Event) => {
 		const was = value;
-		value = (event.target as HTMLSelectElement).value;
-		try {
-			await update('contacts', view.contact.id, { status: value || null });
-		} catch (error) {
-			value = was;
-			throw error;
-		}
+		const next = (event.target as HTMLSelectElement).value;
+		value = next;
+		detached(async () => {
+			try {
+				await update('contacts', view.contact.id, { status: next || null });
+			} catch (error) {
+				value = was;
+				throw error;
+			}
+			await refresh();
+		});
 	};
 
 	<div class="[&_button]:w-auto">

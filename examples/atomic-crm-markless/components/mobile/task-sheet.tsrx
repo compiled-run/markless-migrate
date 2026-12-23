@@ -14,7 +14,7 @@ import { create, update } from '../../lib/data.ts';
 import { readAhead } from '../../lib/first-contacts.ts';
 import { DRAWER_CLOSE, DRAWER_POPUP, DRAWER_SAVE } from '../../lib/drawer.ts';
 import { field, fromLocalInput, toLocalInput } from '../../lib/forms.ts';
-import { refresh } from '../../lib/refresh.ts';
+import { detached, refresh } from '../../lib/refresh.ts';
 import { formLabel, input, textarea } from '../../lib/ui.ts';
 
 const GUARD = 'clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;';
@@ -29,7 +29,7 @@ function TaskSheetDrawer({ meId, contactId, title, due }: { meId: number; contac
 	let dueError = state(false);
 	let saving = state(false);
 	const close = () => document.querySelector('[data-task-sheet]')?.dispatchEvent(new CustomEvent('sheetclose'));
-	const save = async (event: SubmitEvent) => {
+	const save = (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const text = field(form, 'text').trim();
@@ -44,15 +44,17 @@ function TaskSheetDrawer({ meId, contactId, title, due }: { meId: number; contac
 			return;
 		}
 		saving = true;
-		try {
-			const task = await create('tasks', { text: field(form, 'text'), due_date: dueDate, type: field(form, 'type') || 'none', contact_id, sales_id: meId });
-			await update('contacts', task.contact_id, { last_seen: new Date().toISOString() });
-			close();
-			if (contactId) await navigate(`/contacts/${contactId}/show?tab=tasks`);
-			else await refresh();
-		} finally {
-			saving = false;
-		}
+		detached(async () => {
+			try {
+				const task = await create('tasks', { text: field(form, 'text'), due_date: dueDate, type: field(form, 'type') || 'none', contact_id, sales_id: meId });
+				await update('contacts', task.contact_id, { last_seen: new Date().toISOString() });
+				close();
+				if (contactId) await navigate(`/contacts/${contactId}/show?tab=tasks`);
+				else await refresh();
+			} finally {
+				saving = false;
+			}
+		});
 	};
 
 	@try {

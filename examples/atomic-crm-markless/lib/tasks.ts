@@ -20,8 +20,9 @@ export interface TaskGroup {
 	readonly key: 'overdue' | 'today' | 'tomorrow' | 'this_week' | 'later';
 	readonly title: string;
 	readonly tasks: Row[];
-	/** The first `limit` of them: what the group shows before "Load more". */
+	/** The first `limit` of them, which the group shows before "Load more", and one more, hidden, to take the place of one that goes. */
 	readonly visible: Row[];
+	readonly limit: number;
 	readonly more: boolean;
 }
 
@@ -34,7 +35,7 @@ export function groupTasks(tasks: readonly Row[], byContact: boolean, limits: Re
 	const today1 = endOfToday();
 	const tomorrow1 = endOfTomorrow();
 	const week1 = endOfWeek();
-	const groups: Omit<TaskGroup, 'visible' | 'more'>[] = byContact ? [{ key: 'later', title: '', tasks: ongoing }] : [
+	const groups: Omit<TaskGroup, 'visible' | 'more' | 'limit'>[] = byContact ? [{ key: 'later', title: '', tasks: ongoing }] : [
 		{ key: 'overdue', title: TITLES.overdue, tasks: ongoing.filter((t) => due(t) < today0) },
 		{ key: 'today', title: TITLES.today, tasks: ongoing.filter((t) => due(t) >= today0 && due(t) < today1) },
 		{ key: 'tomorrow', title: TITLES.tomorrow, tasks: ongoing.filter((t) => due(t) >= today1 && due(t) < tomorrow1) },
@@ -43,7 +44,7 @@ export function groupTasks(tasks: readonly Row[], byContact: boolean, limits: Re
 	];
 	return groups.map((g) => {
 		const limit = limits[g.key] ?? perPage;
-		return { ...g, visible: g.tasks.slice(0, limit), more: g.tasks.length > limit };
+		return { ...g, limit, visible: g.tasks.slice(0, limit + 1), more: g.tasks.length > limit };
 	});
 }
 

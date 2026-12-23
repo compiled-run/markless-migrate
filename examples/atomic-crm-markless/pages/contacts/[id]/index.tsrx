@@ -2,6 +2,7 @@
 // updated" toast and its Undo (ra-core's default edit is undoable). The original holds the write back until the toast
 // goes and shows its cache meanwhile; the port's pages are read on the server, so the write goes at once and Undo
 // writes the fields back as they were (lib/undo-edit.ts).
+import { detached } from '../../../lib/refresh.ts';
 import { computed } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
 import { ContactForm } from '../../../components/contact-form.tsrx';
@@ -20,10 +21,12 @@ export default function ContactEdit({ url, params }: PageProps<{ id: string }>) 
 		const [sales, view] = await Promise.all([activeSales(), contactPage(Number(params.id), me.id)]);
 		return { me, sales, contact, companyName: (company?.name as string | undefined) ?? '', view };
 	});
-	const save = async (event: Event) => {
+	const save = (event: Event) => {
 		const data = (event as CustomEvent<Record<string, unknown>>).detail;
-		await saveEdit('contacts', page.contact, data);
-		await navigate(`/contacts/${params.id}/show`);
+		detached(async () => {
+			await saveEdit('contacts', page.contact, data);
+			await navigate(`/contacts/${params.id}/show`);
+		});
 	};
 
 	@try {

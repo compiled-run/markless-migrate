@@ -34,7 +34,10 @@ export async function withSale(ctx: EndpointHttpContext<any>, work: (sale: Sale,
 	try {
 		const sale = await currentSale(db(), ctx.request.headers.get('cookie'));
 		if (!sale) return json({ code: 'PGRST301', message: 'JWT expired', details: null, hint: null }, { status: 401 });
-		return await work(sale, db());
+		const answer = await work(sale, db());
+		// Pages this browser keeps from before a write are not used after it (middleware/request.ts).
+		if (ctx.request.method !== 'GET' && ctx.url.pathname !== '/api/rpc/global_search') answer.headers.append('set-cookie', `atomic_written=${Date.now()}; Path=/; Max-Age=60; SameSite=Lax`);
+		return answer;
 	} catch (error) {
 		return errorResponse(error);
 	}

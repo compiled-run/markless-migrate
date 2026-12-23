@@ -2,6 +2,7 @@
 import { getList, getMany, getOne, type Row } from './data.ts';
 import { formatRelativeDate } from './dates.ts';
 import { paragraphs, richText } from './markdown.ts';
+import { noteBlocks } from './note-blocks.ts';
 import { wall } from './zone.ts';
 import { configuration } from './configuration.ts';
 import { hexToRgb, tagStyle } from './contacts.ts';
@@ -20,6 +21,7 @@ export async function contactPage(id: number, meId: number) {
 		getList('tags', { pagination: { page: 1, perPage: 100 }, sort: { field: 'name', order: 'ASC' } }),
 	]);
 	const sales = await getMany('sales', [...new Set([contact.sales_id, ...notes.data.map((n) => n.sales_id)].filter((s) => s != null && s !== meId))]);
+	const blocks = await noteBlocks(notes.data.map((n) => n.text));
 	const saleName = new Map(sales.map((s: Row) => [s.id, `${s.first_name} ${s.last_name}`]));
 	const status = cfg.noteStatuses.find((s) => s.value === contact.status);
 	const mine = new Set((contact.tags ?? []) as number[]);
@@ -69,8 +71,9 @@ export async function contactPage(id: number, meId: number) {
 				dateValue: n.date as string,
 				statuses: cfg.noteStatuses,
 				compact: i === 0 ? '' : String(n.text ?? '').replace(/\s+/g, ' ').trim(),
-				paragraphs: paragraphs(n.text),
-				rich: richText(n.text),
+				paragraphs: blocks(n.text) ? [] : paragraphs(n.text),
+				blocks: blocks(n.text),
+				rich: blocks(n.text) ? '' : richText(n.text),
 			};
 		}),
 		notesTotal: notes.total,

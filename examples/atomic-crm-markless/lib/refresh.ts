@@ -52,3 +52,11 @@ export function refresh(): Promise<void> {
 	})();
 	return running;
 }
+
+/**
+ * Runs `work`, which saves, once the handler that calls this has returned. Markless loads every value of a page again after a save
+ * its handler made ("Load it again after a save" in its docs), one request each; here the page follows by itself or is drawn
+ * again by the server in one request, and what was asked beside that only came later. A failure is said as any other
+ * (lib/layout-root.ts).
+ */
+export const detached = (work: () => Promise<unknown>): void => void setTimeout(() => void work());

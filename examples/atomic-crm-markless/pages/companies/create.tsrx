@@ -1,5 +1,6 @@
 // /companies/create: acrm/companies/CompanyCreate.tsx: the company inputs in a card with Cancel and "Create Company".
 // Saving creates the company for the signed-in user (unless another manager is picked) and opens its page.
+import { detached } from '../../lib/refresh.ts';
 import { computed } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
 import { CompanyInputs } from '../../components/companies/company-inputs.tsrx';
@@ -23,7 +24,7 @@ export default function CompanyCreate({ url }: PageProps) @{
 		const [sales, cfg] = await Promise.all([activeSales(), configuration()]);
 		return { me, sales, sectors: cfg.companySectors, company: { sales_id: me.id } };
 	});
-	const save = async (event: SubmitEvent) => {
+	const save = (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const errors = companyErrors(form);
@@ -32,10 +33,12 @@ export default function CompanyCreate({ url }: PageProps) @{
 			notifyInvalid();
 			return;
 		}
-		const logo = await pictureFromForm(form, 'logo');
-		const company = await create('companies', { ...companyFromForm(form), ...(logo === undefined ? {} : { logo }) });
-		notify('ra.notification.created', { messageArgs: { smart_count: 1 } });
-		await navigate(`/companies/${company.id}/show`);
+		detached(async () => {
+			const logo = await pictureFromForm(form, 'logo');
+			const company = await create('companies', { ...companyFromForm(form), ...(logo === undefined ? {} : { logo }) });
+			notify('ra.notification.created', { messageArgs: { smart_count: 1 } });
+			await navigate(`/companies/${company.id}/show`);
+		});
 	};
 
 	@try {

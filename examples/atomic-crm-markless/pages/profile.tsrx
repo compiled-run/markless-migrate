@@ -18,7 +18,7 @@ import { roleOf, saveMyPicture } from '../lib/my-picture.ts';
 import { field } from '../lib/forms.ts';
 import { markEmails, notifySalesError } from '../lib/my-profile.ts';
 import { notify, notifyInvalid } from '../lib/notify.ts';
-import { refresh } from '../lib/refresh.ts';
+import { detached, refresh } from '../lib/refresh.ts';
 import { emptyRows, removeRow, showRows } from '../lib/rows.ts';
 import { button, card, cardContent, formLabel, input } from '../lib/ui.ts';
 import { copyText } from '../lib/tooltips.ts';
@@ -53,19 +53,21 @@ export default function Profile({ url }: PageProps) @{
 		editing = !editing;
 		dirty = false;
 	};
-	const save = async (event: SubmitEvent) => {
+	const save = (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
-		if (!markEmails(form)) return notifyInvalid();
+		if (!markEmails(form)) return void notifyInvalid();
 		const secondary = SLOTS.slice(0, rows).map((s) => field(form, s.name).trim()).filter(Boolean);
-		try {
-			await salesUpdate(page.me.id, { ...roleOf(page.sale), first_name: field(form, 'first_name'), last_name: field(form, 'last_name'), email: field(form, 'email'), secondary_emails: secondary });
-			editing = false;
-			notify('crm.profile.updated');
-			await refresh();
-		} catch (error) {
-			notifySalesError(error);
-		}
+		detached(async () => {
+			try {
+				await salesUpdate(page.me.id, { ...roleOf(page.sale), first_name: field(form, 'first_name'), last_name: field(form, 'last_name'), email: field(form, 'email'), secondary_emails: secondary });
+				editing = false;
+				notify('crm.profile.updated');
+				await refresh();
+			} catch (error) {
+				notifySalesError(error);
+			}
+		});
 	};
 	const changePassword = async () => {
 		try {

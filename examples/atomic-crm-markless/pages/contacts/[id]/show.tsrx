@@ -22,7 +22,7 @@ import { activeSales } from '../../../lib/sales.ts';
 import { field, fromLocalInput, toLocalInput } from '../../../lib/forms.ts';
 import { notify, notifyInvalid } from '../../../lib/notify.ts';
 import { trackContact } from '../../../lib/recent-contacts.ts';
-import { refresh } from '../../../lib/refresh.ts';
+import { detached, refresh } from '../../../lib/refresh.ts';
 import { placePopup } from '../../../lib/behaviors.ts';
 import { DATE, growNote, NOTE_TEXTAREA, SEP } from '../../../lib/notes-ui.ts';
 import { button, card, cardContent, menu, textarea, input } from '../../../lib/ui.ts';
@@ -41,7 +41,7 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 	let saving = state(false);
 	const contactId = Number(params.id);
 
-	const addNote = async (event: SubmitEvent) => {
+	const addNote = (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const text = field(form, 'text').trim();
@@ -51,19 +51,21 @@ export default function ContactShow({ url, params }: PageProps<{ id: string }>) 
 			return;
 		}
 		saving = true;
-		try {
-			const date = fromLocalInput(field(form, 'date')) ?? new Date().toISOString();
-			const status = field(form, 'status') || null;
-			await create('contact_notes', { contact_id: contactId, text, date, status, sales_id: page.me.id, attachments: [] });
-			form.reset();
-			notify('resources.notes.added');
-			// The note first: a save under way makes the router ask for the page a second time.
-			await refresh();
-			await update('contacts', contactId, { last_seen: date, ...(status ? { status } : {}) });
-			await refresh();
-		} finally {
-			saving = false;
-		}
+		detached(async () => {
+			try {
+				const date = fromLocalInput(field(form, 'date')) ?? new Date().toISOString();
+				const status = field(form, 'status') || null;
+				await create('contact_notes', { contact_id: contactId, text, date, status, sales_id: page.me.id, attachments: [] });
+				form.reset();
+				notify('resources.notes.added');
+				// The note first: a save under way makes the router ask for the page a second time.
+				await refresh();
+				await update('contacts', contactId, { last_seen: date, ...(status ? { status } : {}) });
+				await refresh();
+			} finally {
+				saving = false;
+			}
+		});
 	};
 	const deleteNote = (id: number) => {
 		deleted('contact_notes', [id], { message: 'resources.notes.deleted' });

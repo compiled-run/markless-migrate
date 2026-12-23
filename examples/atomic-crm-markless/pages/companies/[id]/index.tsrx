@@ -1,5 +1,6 @@
 // /companies/:id: acrm/companies/CompanyEdit.tsx: the company inputs in a card with Cancel and Save, beside the aside
 // (Show company, details, Delete). Saving updates the company and opens its page.
+import { detached } from '../../../lib/refresh.ts';
 import { computed } from '@markless/core';
 import { navigate, type PageProps } from '@markless/router';
 import { CompanyAside } from '../../../components/companies/company-aside.tsrx';
@@ -27,7 +28,7 @@ export default function CompanyEdit({ url, params }: PageProps<{ id: string }>) 
 		const [company, sales, view, cfg] = await Promise.all([getOne('companies', id), activeSales(), companyPage(id, me.id, 'none', { field: 'last_name', order: 'ASC' }), configuration()]);
 		return { me, company, sales, view, sectors: cfg.companySectors };
 	});
-	const save = async (event: SubmitEvent) => {
+	const save = (event: SubmitEvent) => {
 		event.preventDefault();
 		const form = event.target as HTMLFormElement;
 		const errors = companyErrors(form);
@@ -36,10 +37,12 @@ export default function CompanyEdit({ url, params }: PageProps<{ id: string }>) 
 			notifyInvalid();
 			return;
 		}
-		const logo = await pictureFromForm(form, 'logo');
-		const data = { ...companyFromForm(form), ...(logo === undefined ? {} : { logo }) };
-		await saveEdit('companies', page.company, data);
-		await navigate(`/companies/${page.view.id}/show`);
+		detached(async () => {
+			const logo = await pictureFromForm(form, 'logo');
+			const data = { ...companyFromForm(form), ...(logo === undefined ? {} : { logo }) };
+			await saveEdit('companies', page.company, data);
+			await navigate(`/companies/${page.view.id}/show`);
+		});
 	};
 
 	@try {

@@ -4,6 +4,7 @@
 // last seen now, no tags) and closes the drawer; then the deal form's input gets `contactadd`, or, without one, the
 // contact's page opens (CreateSheet's redirect "show"). The fields are prefilled through the form, as the form
 // library does it.
+import { detached } from '../lib/refresh.ts';
 import { state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { ContactInputs } from './contact-inputs.tsrx';
@@ -38,32 +39,34 @@ function ContactSheetDrawer({ sales, meId, initial, companyName, target }: { sal
 			return;
 		}
 		saving = true;
-		try {
-			const now = new Date().toISOString();
-			const avatar = await pictureFromForm(form, 'avatar');
-			const contact = await create('contacts', { ...record, ...(avatar === undefined ? {} : { avatar }), first_name: record.first_name.trim(), last_name: record.last_name.trim(), first_seen: now, last_seen: now, tags: [] });
-			const summary = await getOne('contacts_summary', contact.id).catch(() => contact);
-			notify('ra.notification.created', { messageArgs: { smart_count: 1 } });
-			close();
-			if (!target) {
-				await navigate(`/contacts/${contact.id}/show`);
-				return;
+		detached(async () => {
+			try {
+				const now = new Date().toISOString();
+				const avatar = await pictureFromForm(form, 'avatar');
+				const contact = await create('contacts', { ...record, ...(avatar === undefined ? {} : { avatar }), first_name: record.first_name.trim(), last_name: record.last_name.trim(), first_seen: now, last_seen: now, tags: [] });
+				const summary = await getOne('contacts_summary', contact.id).catch(() => contact);
+				notify('ra.notification.created', { messageArgs: { smart_count: 1 } });
+				close();
+				if (!target) {
+					await navigate(`/contacts/${contact.id}/show`);
+					return;
+				}
+				document.querySelector(`[data-contacts-input="${target}"]`)?.dispatchEvent(
+					new CustomEvent('contactadd', {
+						detail: {
+							id: contact.id,
+							name: `${contact.first_name} ${contact.last_name}`,
+							first: String(contact.first_name ?? '').charAt(0).toUpperCase(),
+							last: String(contact.last_name ?? '').charAt(0).toUpperCase(),
+							avatar: null,
+							position: contactPosition(summary),
+						},
+					}),
+				);
+			} finally {
+				saving = false;
 			}
-			document.querySelector(`[data-contacts-input="${target}"]`)?.dispatchEvent(
-				new CustomEvent('contactadd', {
-					detail: {
-						id: contact.id,
-						name: `${contact.first_name} ${contact.last_name}`,
-						first: String(contact.first_name ?? '').charAt(0).toUpperCase(),
-						last: String(contact.last_name ?? '').charAt(0).toUpperCase(),
-						avatar: null,
-						position: contactPosition(summary),
-					},
-				}),
-			);
-		} finally {
-			saving = false;
-		}
+		});
 	};
 
 	<div data-base-ui-portal="" data-slot="drawer-portal">

@@ -12,6 +12,8 @@ import { NoteEditDrawer } from '../../../../components/mobile/edit-drawer.tsrx';
 import { MobileHeader } from '../../../../components/mobile/header.tsrx';
 import { MobileLayout } from '../../../../components/mobile/layout.tsrx';
 import { NOTE_STATUSES } from '../../../../lib/config.ts';
+import { NoteBlocks } from '../../../../components/note-blocks.tsrx';
+import { noteBlocks } from '../../../../lib/note-blocks.ts';
 import { paragraphs, richText } from '../../../../lib/markdown.ts';
 import { hexToRgb } from '../../../../lib/contacts.ts';
 import { getOne, identity, isMobile } from '../../../../lib/data.ts';
@@ -25,6 +27,7 @@ const TEXT = cn(MARKDOWN, 'text-sm');
 async function notePage(contactId: number, noteId: number, meId: number) {
 	const [note, contact] = await Promise.all([getOne('contact_notes', noteId), getOne('contacts', contactId)]);
 	const sale = note.sales_id != null && note.sales_id !== meId ? await getOne('sales', note.sales_id).catch(() => null) : null;
+	const blocks = (await noteBlocks([note.text]))(note.text);
 	const status = NOTE_STATUSES.find((s) => s.value === note.status);
 	return {
 		id: noteId,
@@ -36,8 +39,9 @@ async function notePage(contactId: number, noteId: number, meId: number) {
 		statusLabel: status?.label ?? '',
 		statusColor: status ? `background-color: ${hexToRgb(status.color)};` : '',
 		date: formatRelativeDate(note.date),
-		paragraphs: paragraphs(note.text),
-		rich: richText(note.text),
+		paragraphs: blocks ? [] : paragraphs(note.text),
+		blocks,
+		rich: blocks ? '' : richText(note.text),
 	};
 }
 
@@ -88,6 +92,7 @@ export default function NoteShow({ url, params }: PageProps<{ id: string; noteId
 							}
 						</div>
 						<div class={TEXT}></div>
+						<NoteBlocks blocks={page.note!.blocks} cls={TEXT} />
 					</div>
 					<div onEditorclose={() => (editing = false)}>
 						@if (editing) {

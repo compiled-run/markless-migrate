@@ -612,6 +612,20 @@ three things the page already had; a tab of the bar did not show that it was pre
 Still later than the original: a contact opened by finger from the list (120 ms against 41; the original has the record already, the port asks the
 server, and a finger does not rest on a link first), a user opened in `/sales` (61 against 31), and a note's own line, by about 60 ms.
 
+### From the feel check, whole pages compared (2026-12-22, owner)
+
+| What | Cause | Now, 300 ms added to every request |
+| --- | --- | --- |
+| Ticking a task ended 1.5 s after the original (2.4 s on a contact's form) | after a handler's save Markless reads every value of the page again ("Load it again after a save", one request each), and `refresh` had the server draw the page beside that. The original reads nothing after a tick | the tick shows with the answer to its save and nothing is read: 317 to 336 ms (it was 1839; the original 322) |
+| "Postpone to tomorrow" filled in in two steps, 0.6 s late | the same, and the row went to its new group only with the server's page | the row goes there, with its new date, as the save is answered (`lib/task-rows.ts`), one step, 329 to 337 ms (it was 1536; the original 324 to 954); the server's page then says the same |
+| On a phone, "1 task" gone after Back | the page came back a round trip late, with the list still standing under its address: the router keeps no page | the browser keeps a page for 30 s, until this browser writes (`keepAWhile` in `middleware/request.ts`, taken from `preview/atomic-crm`), and a page left that it does not have, as one opened by its address, is asked for half a second after leaving it (`keepLeft` in `lib/at-once.ts`): Back shows after 2 to 15 ms (it was 316). After more than 30 s on the other page it waits a round trip again |
+
+Every other save had the first cause too: 2 to 9 reads beside the redraw for a note, a status, a tag, a task, a form, settings. A save now runs
+once its handler has returned (`detached` in `lib/refresh.ts`), which Markless does not count as one of the page's, so there is only the redraw.
+`tools/task-saves.mjs` (four places tasks are shown, also pressed twice in a row) and `tools/back.mjs` (and that a page changed since is not
+shown as it was) are part of every round. Keeping the page left costs a request for each page opened by its address or changed since: 86 in the walk of
+`tools/asks.mjs`, before 77, each after the new page is there.
+
 ### Content that came in more than one step (2026-12-22, owner: "content arriving late in pieces")
 
 `tools/feel.mjs --steps` (and `--phone`) records, frame by frame, each time the text, the number of elements or the height of what
@@ -624,17 +638,17 @@ address, 24 on the phone. The deals' dialogs are being changed on `preview/atomi
 | the dashboard | the revenue chart, 435 ms after the rest, and gone for a frame or two at every redraw (a task ticked, postponed or deleted) | drawn once | mended: the server draws it, at the width it had last (`components/dashboard/deals-chart.tsrx`), the same markup element for element |
 | `/settings` | the line under the last row of five lists: the page 5 px shorter after 0.7 s, and for a frame at every save | no | mended: the server leaves it out |
 | `/profile`, Edit | both versions at once for 18 ms | no | mended (above) |
-| **a note with Markdown** in it (contact, note page, deal) | its text with the marks first, then as HTML, 25 to 160 ms later: "# Plan - **call** them", 92 px, then 187 px | no | **open**: see below |
+| a note with Markdown in it (contact, note page) | its text with the marks first, then as HTML, 25 to 160 ms later: "# Plan - **call** them", 92 px, then 187 px | no | mended for what most notes have (paragraphs, headings, lists, bold, italic, code, quotes, links): the page draws them itself (`lib/note-blocks.ts`, `components/note-blocks.tsrx`). **Open** for tables, lists in lists, pictures and HTML, and in a deal's notes, which wait for the live-speed worker |
 | **a deal** opened again from the board | its heading (29 elements), the rest 120 ms later (267) | all at once when seen before, else in 3 steps | the live-speed worker's |
 | **New Deal** | heading and frame, the fields 10 to 20 ms later | all at once | the live-speed worker's |
 | pictures of people and companies | the initials, then the picture, about 100 ms later the first time | the same | as the original |
 | a contact opened, tabs, page numbers, filters | the press at once, the new content in one step after | in 2 to 9 steps | fewer than the original |
 
-**Notes with Markdown.** No note in the demo data has any, so nothing had shown it. Markless writes no raw HTML into a page, so the server
-sends the text and the browser draws it. Putting the server's HTML in place from the document's head was tried: Markless finds its elements by
-their order in the page and counts them only after the first paint, so anything put in before makes it fail ("expected <div> at DOM order
-index 140 but found <li>"). What is left is to build the notes from Markless's own elements, or a way in Markless to send finished HTML
-that it does not count.
+**Notes with Markdown.** No note in the demo data has any, so nothing had shown it. Markless writes no raw HTML into a page. Putting the
+server's HTML in place from the document's head was tried: Markless finds its elements by their order in the page and counts them only after
+the first paint, so anything put in before makes it fail (M44). So a note is sent as data and drawn with elements of the page's own;
+`test/note-blocks.test.ts` compares that with what the original's `marked` writes, and checks that an address that runs a script, a file's
+address and any HTML are left to the browser and `dompurify`. Each piece of plain text stands in a `<span>` there, one element more than in the original.
 
 ### Page changes got slower for a while (2026-12-22, found by the Cloudflare worker)
 
@@ -775,6 +789,7 @@ have no rate limit (GoTrue's has).
 | 30 | 2026-12-22 13:48, both databases, a card's moves saved without an event, seven requests less on every page of the board (M42) | specs 15 passed, 3 skipped by the specs, both databases; scenarios 9 of 9; features 15, popups 47, board filters 14, dragging 74, deletions 11, exports 7, 18 series of three moves; `asks.mjs` 77 requests, none twice; page changes 47 to 48 ms after a pause, 48 to 53 ms at once | no page check | |
 | 31 | 2026-12-22 14:58, both databases, saves that answer at once, phone drawers and bar | as iteration 30, and rows 6, choices 17, forms 47, moves 108, saved forms 16; `round.sh` now says each tool's count: before, one that crashed or ended with an error in the page said nothing, and `choices` had ended with M43 in every round. `asks.mjs` 77 requests, none twice; page changes 42 to 49 ms after a pause, 49 to 65 ms at once with another project keeping the machine busy | no page check | |
 | 32 | 2026-12-22 17:50, both databases, pages in one step, the chart from the server, `/profile`, selects | as iteration 31, rows now 9 and each compared; one failure seen once in five rounds, with other builds running on the machine: a save that failed was said twice (`tools/save-edits.mjs`). 96 slowed-down tries sent one request and said it once each, so it is not explained; one error object is now said once | run 27 (15:21 to 17:40, admin): thrown away, see checker problem 12 | |
+| 33 | 2026-12-22 19:20, both databases, notes with Markdown, tasks and Back from the feel check, saves without a second reading | as iteration 32, and saved tasks 76, going back 10. On Postgres the deals' company filter failed once in the round and passed three times alone: a list opened while the page is on its way is closed when it lands (older than this, to be mended) | run 28 (admin) has judged no signed-in page yet | |
 
 ## Accepted differences
 

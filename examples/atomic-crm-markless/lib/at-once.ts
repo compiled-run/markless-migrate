@@ -38,8 +38,33 @@ export function ahead(href: string): void {
 	link.remove();
 }
 
+/** How long after leaving a page it is asked for, so that this does not compete with the page the visitor is waiting for. */
+const AFTER = 500;
+const address = () => location.pathname + location.search;
+let shown = '';
+let leaving: ReturnType<typeof setTimeout> | undefined;
+/**
+ * The page being left is there at once when the visitor comes back to it, as in the original: the browser keeps it for 30 s
+ * (middleware/request.ts), and one it no longer has, or never had because it came as a whole document, is asked for now. Called
+ * where a page may be left; the router may have written the new address by then, so the one shown is kept here.
+ */
+function keepLeft(tries = 40): void {
+	clearTimeout(leaving);
+	leaving = setTimeout(() => {
+		const left = shown;
+		shown = address();
+		// The address changes when the next page is there, which takes as long as the connection does.
+		if (left === shown) return tries ? keepLeft(tries - 1) : undefined;
+		if (!left || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+		fetch(`/_markless/fragment${left}`, { credentials: 'same-origin', priority: 'low' }).then((page) => page.text()).catch(() => {});
+	}, AFTER);
+}
+const back = () => keepLeft();
+
 export const atOnce = (_root: HTMLElement) => {
 	const press = (event: MouseEvent) => {
+		// The router goes to a page by a click on a link, also from code.
+		if ((event.target as Element).closest?.('a[href]')) keepLeft();
 		if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 		const target = event.target as Element;
 		const tab = target.closest('header nav a[href], nav[aria-label="CRM navigation"] a[href]');
@@ -87,12 +112,15 @@ export const atOnce = (_root: HTMLElement) => {
 		const el = (event.target as Element).closest?.<HTMLElement>('[data-ahead]');
 		if (el) ahead(el.dataset.ahead!);
 	};
+	shown ||= address();
+	addEventListener('popstate', back);
 	document.addEventListener('click', press, true);
 	document.addEventListener('pointerover', over);
 	document.addEventListener('pointerdown', reach);
 	document.addEventListener('focusin', reach);
 	return () => {
 		clearTimeout(resting);
+		removeEventListener('popstate', back);
 		document.removeEventListener('click', press, true);
 		document.removeEventListener('pointerover', over);
 		document.removeEventListener('pointerdown', reach);
