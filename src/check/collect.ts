@@ -179,7 +179,10 @@ export function collectPage({ origin, full, styles = true }: { origin: string; f
 	});
 
 	const preloads = new Set([...document.querySelectorAll('link[rel~="preload"][as="image"]')].flatMap((l) => [l.getAttribute('href') ?? '', l.getAttribute('imagesrcset') ?? ''].filter(Boolean)));
-	const images = [...document.images].map((img) => {
+	// an <img> given no address and no room on the page (a preview kept hidden until a file is chosen) loads and shows nothing:
+	// counted, it reads as a broken image and moves the number of every image after it
+	const pictured = [...document.images].filter((img) => img.currentSrc || img.getAttribute('src') || img.getAttribute('srcset') || img.closest('picture')?.querySelector('source[srcset]') || img.getClientRects().length > 0);
+	const images = pictured.map((img) => {
 		const r = img.getBoundingClientRect();
 		const srcset = img.getAttribute('srcset') ?? '';
 		return {
