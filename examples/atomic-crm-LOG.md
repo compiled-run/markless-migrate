@@ -735,6 +735,18 @@ not depend on a counter), and `goTo` in `lib/list-params.ts`, which keeps what i
 | the same: the page's last change | 316 | one step; loaded again quietly at about 630 |
 | a card put down elsewhere | at once | at once, and it stays |
 
+Found by the rounds on the way, and mended:
+
+- **Cards jumped** when a move was laid over a board that had it already, or half of it: a move said "in the place of deal X". It now says which card it ends
+  up before, which is the same however often it is applied.
+- **A list opened beside a filter just added closed** as the page came: the field shown at once and the page's were two elements. One field now.
+- **What was opened during a Refresh did not come back.** `lib/again.ts` holds it now as a page for another address does.
+- **Back right after a deal was pressed** left its dialog standing. **A deal pressed again just after closing it** was lost in 3 of some 30 tries, where the
+  page said it was awake before the dialogs' code listened: 48 of 48 now.
+- **Undo of a deleted deal** did not bring it back to the board: the board had been loaded without it. After an Undo the page is read again.
+- Seen once in about 200 tries on a busy machine and not explained: of two e-mail addresses typed right after pressing "Add" twice, the first was not saved
+  (`tools/rows.mjs`). The rows were never replaced in 40 tries watched for it.
+
 **Building on ready-3.** `package.json` still names the released 0.25.0, with which this branch does not build. Until a release has it: build Markless at
 `integration/ready-3` (with drafts #1848 and #1849 where it does not have them), `pnpm pack` its packages, and unpack them over `node_modules/@markless/*`.
 Nothing in this repository was patched, and no package is committed.

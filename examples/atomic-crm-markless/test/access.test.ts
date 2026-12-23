@@ -23,6 +23,7 @@ const remove = (await import('../api/rest/[resource].delete.ts')).default;
 const createUser = (await import('../api/functions/v1/users.post.ts')).default;
 const patchUser = (await import('../api/functions/v1/users.patch.ts')).default;
 const merge = (await import('../api/functions/v1/merge_contacts.post.ts')).default;
+const move = (await import('../api/functions/v1/move_deal.post.ts')).default;
 const resetPassword = (await import('../api/functions/v1/update_password.patch.ts')).default;
 const signUp = (await import('../api/auth/signup.post.ts')).default;
 const e2e = (await import('../api/e2e/[action].post.ts')).default;
@@ -177,6 +178,42 @@ const SAFE = (res: Response) => {
 	expect(res.headers.get('content-security-policy')).toBe("sandbox; default-src 'none'");
 };
 const get = (id: string) => serve({ params: { id }, request: new Request(`http://crm.test/api/files/${id}`), url: new URL(`http://crm.test/api/files/${id}`) } as any);
+
+describe('a deal moved on the board', () => {
+	const deals: Record<string, number> = {};
+	const name = (id: number) => Object.keys(deals).find((key) => deals[key] === id);
+	const board = async () => {
+		const rows = await db().all<{ id: number; stage: string; index: number }>('select id, stage, "index" from deals order by stage, "index"');
+		return rows.filter((row) => name(Number(row.id))).map((row) => `${row.stage} ${row.index} ${name(Number(row.id))}`);
+	};
+	const put = (who: Who, dealId: unknown, stage: unknown, at: unknown) => call(move, who, '/x', {}, { dealId, stage, at });
+	beforeAll(async () => {
+		for (const [stage, names] of [['won', ['a', 'b', 'c', 'd']], ['lost', ['x', 'y']]] as const)
+			for (const [index, one] of names.entries()) deals[one] = (await (await rest(insert, 'admin', 'deals', '', { name: one, stage, index })).json())[0].id;
+	});
+	it('is for signed-in users, and says what is missing', async () => {
+		for (const who of ['nobody', 'disabled'] as const) expect((await put(who, deals.a, 'lost', null)).status, who).toBe(401);
+		expect((await put('member', undefined, 'lost', null)).status).toBe(400);
+		expect((await put('member', 999_999, 'lost', null)).status).toBe(404);
+		expect(await board()).toEqual(['lost 0 x', 'lost 1 y', 'won 0 a', 'won 1 b', 'won 2 c', 'won 3 d']);
+	});
+	it('goes down and up in its column, the others closing up', async () => {
+		expect((await put('member', deals.a, 'won', deals.c)).status).toBe(200);
+		expect(await board()).toEqual(['lost 0 x', 'lost 1 y', 'won 0 b', 'won 1 c', 'won 2 a', 'won 3 d']);
+		await put('member', deals.d, 'won', deals.c);
+		expect(await board()).toEqual(['lost 0 x', 'lost 1 y', 'won 0 b', 'won 1 d', 'won 2 c', 'won 3 a']);
+	});
+	it('goes to another column, in the place of a deal', async () => {
+		await put('member', deals.d, 'lost', deals.y);
+		expect(await board()).toEqual(['lost 0 x', 'lost 1 d', 'lost 2 y', 'won 0 b', 'won 1 c', 'won 2 a']);
+	});
+	it('two at once leave each place taken once', async () => {
+		await Promise.all([put('member', deals.b, 'lost', deals.x), put('admin', deals.a, 'lost', deals.x)]);
+		const places = await board();
+		expect(places.filter((one) => one.startsWith('lost')).map((one) => one.split(' ')[1])).toEqual(['0', '1', '2', '3', '4']);
+		expect(places.filter((one) => one.startsWith('won'))).toEqual(['won 0 c']);
+	});
+});
 
 describe('the file store', () => {
 	for (const [type, content] of Object.entries(PICTURES))
