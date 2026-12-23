@@ -748,8 +748,9 @@ Found by the rounds on the way, and mended:
   (`tools/rows.mjs`). The rows were never replaced in 40 tries watched for it.
 
 **Building on ready-3.** `package.json` still names the released 0.25.0, with which this branch does not build. Until a release has it: build Markless at
-`integration/ready-3`, de6a57f3d or later (it has the four fixes this needed: #1843, #1844, #1848, #1849), `pnpm pack` its packages, and unpack them over
-`node_modules/@markless/*`. Nothing was patched in this repository, and no package is committed.
+`integration/ready-3`, `pnpm pack` its packages, and unpack them over `node_modules/@markless/*`. It needs #1843, #1844, #1848 and #1849, which ready-3 has
+since 833e7f149. That same merge made the second of two quick presses over a second late on a busy server (30 ms before, 1,080 to 1,270 after; commit 7155b375a,
+reported), so until that is mended this is built and tested on 36a33661a with #1849 on top. Nothing was patched in this repository, and no package is committed.
 
 ### Beside the original with 300 ms added to every request (2026-12-23, the rewrite)
 
