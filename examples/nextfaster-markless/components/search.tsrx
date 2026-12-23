@@ -26,6 +26,15 @@ export function Search({ path, words }: { readonly path: string; readonly words:
 		attach={() => {
 			// A product opened from here keeps these words in the box.
 			if (words !== null && kept.at !== location.pathname) kept.write(words, location.pathname);
+			// The box may open with words in it; what they find is there before the first key, as in the original.
+			const ready = field?.value;
+			if (ready)
+				void find(ready).then(
+					(items) => {
+						if (field?.value === ready) found = items;
+					},
+					() => {},
+				);
 			const outside = (event: MouseEvent) => {
 				if (box?.contains(event.target as Node)) return;
 				open = false;
