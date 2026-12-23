@@ -114,11 +114,15 @@ export function layerMove(stays: readonly Stay[]): LayerMove | undefined {
 
 const animated = (m: LayerMove) => m.steps >= STEPS && m.end - m.start >= MOVES_MS;
 
+/** How far from its last place something was drawn, at its last size. */
+const travel = (places: readonly Stay[]) => Math.max(0, ...places.filter((s) => s[1] === places.at(-1)![1] && !near(s, places.at(-1)!)).map((s) => Math.hypot(s[2] - places.at(-1)![2], s[3] - places.at(-1)![3])));
+const travels = (run: FeelRun) => Math.max(0, ...Object.entries(run.tracks ?? {}).filter(([k, s]) => k.startsWith('text:') && !shownAt(startOf(s))).map(([, s]) => travel(s.filter((x) => x[0] >= 0 && shownAt(x)))));
+
 /** A picture written into the page itself has no name but its length. */
 const pictured = (name: string) => (/^data \d+$/.test(name) ? 'a picture written into the page' : `picture "${name}"`);
 
-/** What one run showed that a person would call a flash, a jump or a loss: a key for matching runs, and the words. */
-export function oddities(run: FeelRun): Map<string, string> {
+/** What one run showed that a person would call a flash, a jump or a loss: a key for matching runs, and the words. `moves`: how far the original's own new texts travel to their place, as in a dialog that slides in. */
+export function oddities(run: FeelRun, moves = 0): Map<string, string> {
 	const out = new Map<string, string>();
 	const lines = new Map<string, { ms: number; whats: string[] }>();
 	const group = (key: string, ms: number, what: string) => {
@@ -166,8 +170,9 @@ export function oddities(run: FeelRun): Map<string, string> {
 				group('blinks', after.slice(gap).find(shownAt)![0] - after[gap]![0], name);
 				continue;
 			}
-			const away = places.filter((s) => s[1] === end![1] && !near(s, end!));
-			if (away.length && away.length <= 2 && places.length <= 4) group('settles', Math.max(...away.map((s) => Math.hypot(s[2] - end![2], s[3] - end![3]))), name);
+			const px = travel(places);
+			// A busy machine draws a slide in two or three places, so the number of places alone does not tell a slide from a jump.
+			if (px > moves + PLACE && places.filter((s) => s[1] === end![1] && !near(s, end!)).length <= 2 && places.length <= 4) group('settles', px, name);
 		}
 	}
 	const some = (whats: readonly string[]) => `${whats.slice(0, 3).join(', ')}${whats.length > 3 ? ` and ${whats.length - 3} more` : ''}`;
@@ -377,10 +382,11 @@ export function judgeStep(scenario: FeelScenario, k: number, strict = true): Fee
 		else if (!worst && often(same.filter((m) => m.start - median(o.map((x) => x.start)) > FIRST_MS).length, same.length)) say('fade', `${name} starts to ${o[0]!.way === 'opens' ? 'open' : 'close'} ${Math.round(median(same.map((m) => m.start)) - median(o.map((m) => m.start)))} ms later than the original's`, 0, `fade ${o[0]!.way}`);
 	}
 
-	const newOdd = of('new').map(oddities);
+	const moves = Math.max(0, ...of('old').map(travels));
+	const newOdd = of('new').map((r) => oddities(r, moves));
 	for (const key of new Set(newOdd.flatMap((m) => [...m.keys()]))) {
 		const hits = newOdd.filter((m) => m.has(key));
-		if (only((r) => oddities(r).has(key))) say(key, hits[Math.floor(hits.length / 2)]!.get(key)!);
+		if (only((r) => oddities(r, moves).has(key))) say(key, hits[Math.floor(hits.length / 2)]!.get(key)!);
 	}
 	// A page the original keeps and the port loads anew is one finding, not one for each part of it.
 	if (only((r) => r.reloaded === true)) say('rebuilt', 'the whole page is loaded again; the original stays in the page', 180);

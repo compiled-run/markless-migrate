@@ -337,6 +337,14 @@ test('a layer\'s fade is read from the steps it is drawn in, and an image away f
 	assert.deepEqual([...twice.values()], ['"Saved" goes away and comes back (30 ms)']);
 });
 
+test('a dialog that slides in is not first drawn elsewhere, however few frames show it; a text further off than the original slides is', () => {
+	const run = (from: number, frames: number): FeelRun => ({ first: 20, last: 150, tracks: { 'text:Type here': [...Array.from({ length: frames }, (_, i) => [20 + i * 30, 1, 5, 50 - from + (from * i) / frames, 90, 20, 1] as const), [150, 1, 5, 50, 90, 20, 1]] } });
+	const step = (from: number): FeelScenario => ({ control: 'button "Search"', steps: [{ label: 'press button "Search"' }], runs: [5, 5, 5].map((frames) => ({ delay: 0, old: [run(11, frames)], new: [run(from, 2)] })) });
+	assert.equal(judgeStep(step(11), 0), undefined);
+	const far = judgeStep(step(40), 0);
+	assert.ok(typeof far === 'object' && far.sees.some((s) => /"Type here" is first drawn 40 px from its place/.test(s)), JSON.stringify(far));
+});
+
 test('after Back the port may be nearer the place the person left than the original, not further; a range of boxes ticked on fewer rows is red', () => {
 	const steps = [{ label: 'press link "Ann"' }, { label: 'go Back' }];
 	const back = (old: number, next: number): FeelScenario => ({ control: 'link "Ann"', steps, runs: [0, 0, 0].map((delay) => ({ delay, old: [run(20, 20, { scroll: [800, 0, 0] }), run(20, 20, { scroll: [0, old, old] })], new: [run(20, 20, { scroll: [800, 0, 0] }), run(20, 20, { scroll: [0, next, next] })] })) });
