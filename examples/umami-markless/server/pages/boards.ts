@@ -100,20 +100,18 @@ async function controlsOf(
 	board: Partial<Board>,
 	section: Section,
 	{ shareToken, canFilter = true }: Asking,
-): Promise<readonly ControlsView[]> {
+): Promise<ControlsView | null> {
 	const own = getBoardEntity(board);
 	const { entityType, entityId } = own.entityId ? own : getFirstBoardComponentEntity(board);
-	if (!entityId) return [];
+	if (!entityId) return null;
 	if (entityType === 'website')
-		return [await loadControls(entityId, section.query, section.dates, { canFilter, shareToken })];
-	return [
-		{
-			websiteId: entityId,
-			canFilter,
-			date: dateControl(section.dates, section.query, undefined),
-			filters: filtersOf(section.query, {}),
-		},
-	];
+		return loadControls(entityId, section.query, section.dates, { canFilter, shareToken });
+	return {
+		websiteId: entityId,
+		canFilter,
+		date: dateControl(section.dates, section.query, undefined),
+		filters: filtersOf(section.query, {}),
+	};
 }
 
 export type BoardColumn = {

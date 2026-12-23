@@ -24,7 +24,6 @@ export default function WebsiteReplays({ params, url }: PageProps<{ websiteId: s
 	const view = computed(async () => loadReplays(websiteId, base, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${header.name} | Umami`}</title>
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {

@@ -14,7 +14,6 @@ export default function AdminUserPage({ params, url }: PageProps<{ id: string; t
 	const view = computed(async () => ({ user: await loadUser(params.id), sites: await loadWebsites('', search, params.id) }));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${view.user.username} | Umami`}</title>
 			<SettingsBody inset="0"><User user={view.user} sites={view.sites} /></SettingsBody>
 		</Shell>
 	} @catch {

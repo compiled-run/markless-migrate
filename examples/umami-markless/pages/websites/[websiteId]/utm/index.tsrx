@@ -19,7 +19,6 @@ export default function WebsiteUtm({ params, url }: PageProps<{ websiteId: strin
 	const view = computed(async () => loadUtm(websiteId, base, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${header.name} | Umami`}</title>
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {

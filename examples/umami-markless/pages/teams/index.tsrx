@@ -13,7 +13,6 @@ export default function TeamsPage({ params, url }: PageProps<{ teamId?: string }
 	const view = computed(async () => loadTeams(search, '/teams'));
 	@try {
 		<Shell shell={shell}>
-			<title>Teams | Umami</title>
 			<SettingsBody inset="0"><Teams grid={view.grid} canCreate={view.canCreate} /></SettingsBody>
 		</Shell>
 	} @catch {

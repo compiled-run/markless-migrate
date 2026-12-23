@@ -20,7 +20,6 @@ export default function WebsiteHeatmaps({ params, url }: PageProps<{ websiteId: 
 	const view = computed(async () => loadHeatmaps(websiteId, base, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${header.name} | Umami`}</title>
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {

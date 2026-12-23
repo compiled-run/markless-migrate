@@ -55,6 +55,20 @@ export const fieldGroups = (without: string) =>
 		}))
 		.filter((group) => group.fields.length > 0);
 
+/** What the filter form offers depends on the page it opens over (the original's WebsiteFilterButton and FilterEditForm). */
+export function formOver(pathname: string): { without: string; bounce: boolean; events: boolean; only: boolean } {
+	const only = pathname.includes('/pixels') || pathname.includes('/links');
+	const without = only
+		? 'path title hostname distinctId tag event'
+		: pathname.includes('/performance')
+			? 'referrer query event tag distinctId utmSource utmMedium utmCampaign utmContent utmTerm'
+			: /\/(events|replays|heatmaps)$/.test(pathname)
+				? ''
+				: 'event';
+	const bounce = /^((\/teams\/[^/]+)?\/websites|\/share)\/[^/]+$/.test(pathname);
+	return { without, bounce, events: pathname.endsWith('/events'), only };
+}
+
 const OPERATORS: Readonly<Record<string, string>> = {
 	eq: 'is',
 	neq: 'is-not',

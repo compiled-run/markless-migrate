@@ -16,7 +16,6 @@ export default function BoardDesign({ params, url }: PageProps<{ boardId: string
 	const view = computed(async () => loadDesign(boardId, home, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${view.title} | Umami`}</title>
 			<PageBody><Designer view={view} /></PageBody>
 		</Shell>
 	} @catch {

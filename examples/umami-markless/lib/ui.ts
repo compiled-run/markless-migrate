@@ -35,7 +35,7 @@ export const fieldArea =
 export const label = 'flex items-center gap-2 text-sm leading-none font-semibold select-none';
 export const selectTrigger = `${FIELD} h-9 text-base md:text-sm w-full justify-between gap-2 px-3 py-0 whitespace-nowrap cursor-pointer outline-none hover:border-edge-strong [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4`;
 export const popup =
-	'zen-popover zen-layer-floating flex-col outline-none rounded-md border border-edge bg-surface-overlay shadow-lg overflow-y-auto overflow-x-hidden p-1';
+	'zen-popover zen-layer-floating flex-col outline-none rounded-md border border-edge bg-surface-overlay shadow-lg overflow-y-auto overflow-x-hidden';
 export const option =
 	'flex items-center justify-between gap-3 text-sm py-2 px-3 min-w-[120px] cursor-pointer outline-none rounded text-fg focus:bg-interactive';
 export const menuPopup =

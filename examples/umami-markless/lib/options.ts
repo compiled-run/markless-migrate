@@ -16,6 +16,12 @@ export function stepOptions(event: KeyboardEvent): void {
 	else options[event.key === 'ArrowDown' ? Math.min(at + 1, options.length - 1) : at - 1]?.focus();
 }
 
+/** A choice made with the pointer gives the keyboard back to the button over the list. */
+export function toButton(event: Event): void {
+	const list = (event.target as HTMLElement).closest('[role=dialog]');
+	list?.parentElement?.querySelector<HTMLElement>('[role=combobox]')?.focus({ preventScroll: true });
+}
+
 /** The search field over a list: it has the cursor when the list opens, and the list shows what is chosen now. */
 export const openList = (open: boolean) => (box: HTMLElement) => {
 	const update = (now: boolean) => {

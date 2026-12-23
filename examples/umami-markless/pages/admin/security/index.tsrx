@@ -16,7 +16,6 @@ export default function AdminSecurityPage({ params, url }: PageProps<{ teamId?: 
 	const view = computed(async () => loadAdminSecurity());
 	@try {
 		<Shell shell={shell}>
-			<title>Security | Admin | Umami</title>
 			<SettingsBody inset="8px">
 				<PageHeader title={t('label.security')} />
 				<div class={card}>

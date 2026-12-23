@@ -20,7 +20,6 @@ export default function WebsiteCohorts({ params, url }: PageProps<{ websiteId: s
 	const view = computed(async () => loadSaved('cohort', websiteId, base, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${header.name} | Umami`}</title>
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {

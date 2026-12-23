@@ -17,7 +17,6 @@ export default function ShareRetention({ params, url }: PageProps<{ slug: string
 	});
 	@try {
 		<ShareFrame share={page.share}>
-			<title>{`${page.header.name} | Umami`}</title>
 			<div class="flex flex-col">
 				<WebsiteHeader header={page.header} actions={false} linked={false} />
 				@try {

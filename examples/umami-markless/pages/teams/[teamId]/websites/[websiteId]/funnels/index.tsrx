@@ -20,7 +20,6 @@ export default function WebsiteFunnels({ params, url }: PageProps<{ websiteId: s
 	const view = computed(async () => loadConversions('funnels', websiteId, base, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${header.name} | Umami`}</title>
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {

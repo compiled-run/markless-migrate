@@ -2,6 +2,7 @@ import type { Children } from '@markless/core';
 import { computed, element, state } from '@markless/core';
 import { lucide } from '@markless/ui';
 import type { GridView } from '../server/grid.ts';
+import { sortBy } from '../lib/address.ts';
 import { openRowMenu, stepMenu } from '../lib/row-menu.ts';
 import { t } from '../lib/i18n.ts';
 import { headCell, menuItem, menuPopup } from '../lib/ui.ts';
@@ -27,8 +28,9 @@ export function Grid({ grid, onAction, bare = false, children }: { grid: GridVie
 			<div class="grid-actions flex flex-row items-center gap-[var(--zen-gap)]">{children}<CardsButton /></div>
 		</div>
 		<div style="display:grid;grid-template-columns:minmax(0, 1fr);overflow-x:auto" hidden={!!grid.empty} onClick={(event: MouseEvent) => {
-			const pressed = (event.target as HTMLElement).closest<HTMLElement>('[data-action]');
+			const pressed = (event.target as HTMLElement).closest<HTMLElement>('[data-action], [data-sort]');
 			if (!pressed) return;
+			if (pressed.dataset.sort) return sortBy(pressed.dataset.sort, pressed.dataset.first === 'desc' ? 'desc' : 'asc');
 			const row = pressed.dataset.row ?? '';
 			if (pressed.dataset.action === 'menu') {
 				chosen = row;
@@ -53,7 +55,11 @@ export function Grid({ grid, onAction, bare = false, children }: { grid: GridVie
 					@for (const row of grid.rows; key row.key) {
 						<tr role="row" class="grid-row border-b border-edge-muted min-h-10">
 							@for (const item of row.cells; key item.key) {
-								<td role="cell" class="cell" data-label={item.label} data-end={item.end ? '' : undefined}>
+								<td role="cell" class="cell" data-end={item.end ? '' : undefined}>
+									<span class="card-name">
+										<span hidden={!!item.sort}>{item.label}</span>
+										<button type="button" class="card-sort" data-sort={item.sort} data-first={item.first} data-sorted={item.sorted} aria-pressed={item.sorted ? 'true' : 'false'} hidden={!item.sort}>{item.label}<span class="card-arrows" aria-hidden="true"><span class="glyph" data-icon="up"></span><span class="glyph" data-icon="down"></span></span></button>
+									</span>
 									<div class="cell-line-up">
 										<span class="cell-lead" hidden={!item.lead}><span class="glyph" data-icon={item.glyph}></span>{item.lead}</span>
 										<a href={item.face ? item.href : undefined} data-markless-router-prefetch="intent" class="shrink-0" hidden={!item.face}><img src={item.face ? `/api/view/avatar/${item.face}` : undefined} alt="Avatar" width="32" height="32" loading="lazy" style="border-radius:100%;width:32px" /></a>
@@ -68,7 +74,8 @@ export function Grid({ grid, onAction, bare = false, children }: { grid: GridVie
 								</td>
 							}
 							<td role="cell" class="cell" data-end="" hidden={!row.edit && !row.remove}>
-								<button type="button" class="cell-button" aria-label={t('label.actions')} data-action="menu" data-row={row.key} data-href={row.href} hidden={!row.menu}><span class="glyph" data-icon="more"></span></button>
+								<span class="card-name"></span>
+								<div hidden={!row.menu}><button type="button" class="cell-button" aria-label={t('label.actions')} data-action="menu" data-row={row.key} data-href={row.href}><span class="glyph" data-icon="more"></span></button></div>
 								<div class="flex flex-row items-center" hidden={row.menu}>
 									<a class="cell-button" title={t('label.design')} aria-label={t('label.design')} href={row.design || undefined} data-markless-router-prefetch="intent" hidden={!row.design}><span class="glyph" data-icon="design"></span></a>
 									<a class="cell-button" title={row.edit} aria-label={row.edit} data-test={row.menu ? undefined : 'link-button-edit'} href={row.href || undefined} data-markless-router-prefetch="intent" hidden={!row.edit || !row.href}><span class="glyph" data-icon="edit"></span></a>

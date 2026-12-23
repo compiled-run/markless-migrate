@@ -18,7 +18,6 @@ export default function BoardEdit({ params, url }: PageProps<{ boardId: string; 
 	const view = computed(async () => loadBoardEdit(boardId, teamId));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${view.form.name} | Umami`}</title>
 			<PageBody><BoardSettings view={view} /></PageBody>
 		</Shell>
 	} @catch {

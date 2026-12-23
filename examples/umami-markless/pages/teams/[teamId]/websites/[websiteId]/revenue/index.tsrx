@@ -23,7 +23,6 @@ export default function WebsiteRevenue({ params, url }: PageProps<{ websiteId: s
 	const view = computed(async () => loadRevenue(websiteId, base, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${header.name} | Umami`}</title>
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {

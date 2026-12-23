@@ -19,7 +19,6 @@ export default function WebsiteSegments({ params, url }: PageProps<{ websiteId: 
 	const view = computed(async () => loadSaved('segment', websiteId, base, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${header.name} | Umami`}</title>
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {

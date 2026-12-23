@@ -14,7 +14,6 @@ export default function SecurityPage({ params, url }: PageProps<{ teamId?: strin
 	const view = computed(async () => loadSecurity());
 	@try {
 		<Shell shell={shell}>
-			<title>Security | Umami</title>
 			<SettingsBody inset="24px">
 				<Security security={view} />
 			</SettingsBody>

@@ -25,6 +25,10 @@ export type Cell = {
 	readonly play: string;
 	readonly label: string;
 	readonly end: boolean;
+	/** As cards, each row names its columns itself, and sorts by them. */
+	readonly sort: string;
+	readonly first: string;
+	readonly sorted: string;
 };
 /** What a row offers: the words of its edit and delete, and where its edit goes when that is a page. */
 export type Actions = {
@@ -100,7 +104,7 @@ export function gridOf(
 				remove: '',
 				href: '',
 				...actions?.(row),
-				cells: columns.map(({ key, label, end = false }): Cell => {
+				cells: columns.map(({ key, label, end = false, sort = '', first = 'asc' }): Cell => {
 					const value = shown[key];
 					const cell = value && typeof value === 'object' ? value : { text: String(value ?? '') };
 					const { date, ...rest } = cell as Partial<Cell> & { date?: string | Date };
@@ -108,6 +112,9 @@ export function gridOf(
 						key,
 						label,
 						end,
+						sort,
+						first,
+						sorted: sort ? sortedBy(query, sort) : '',
 						text: '',
 						href: '',
 						out: false,

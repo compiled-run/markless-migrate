@@ -41,7 +41,11 @@ export function Combo({ label = '', name = '', error = '', placeholder = '', pic
 	}}>
 		<span class={labelLook} hidden={!label}>{label}</span>
 		<div class={fieldBox}>
-			<input type="text" role="combobox" class={fieldInput} autocomplete="off" value={value} placeholder={placeholder} disabled={disabled} aria-label={label || name} aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={open ? 'true' : 'false'} aria-invalid={error ? 'true' : undefined} onInput={(event: InputEvent) => {
+			<input type="text" role="combobox" class={fieldInput} autocomplete="off" value={value} placeholder={placeholder} disabled={disabled} aria-label={label || name} aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={open ? 'true' : 'false'} aria-invalid={error ? 'true' : undefined} onClick={() => {
+				if (open) return;
+				open = true;
+				find('');
+			}} onInput={(event: InputEvent) => {
 				const text = (event.currentTarget as HTMLInputElement).value;
 				open = true;
 				find(text);
@@ -76,9 +80,11 @@ export function Combo({ label = '', name = '', error = '', placeholder = '', pic
 			const text = (event.target as HTMLElement).closest<HTMLElement>('[role=option]')?.dataset.value;
 			if (text) take(text);
 		}}>
-			@for (const one of shown; key one.text) {
-				<div role="option" class={option} data-value={one.text} aria-selected={one.on ? 'true' : 'false'}>{one.text}</div>
-			}
+			<div class="grid gap-1 p-1" role="presentation" hidden={shown.length === 0}>
+				@for (const one of shown; key one.text) {
+					<div role="option" class={option} data-value={one.text} aria-selected={one.on ? 'true' : 'false'}>{one.text}</div>
+				}
+			</div>
 			<div class="px-2 py-8 text-center text-sm text-fg-muted" hidden={shown.length > 0}>{t('message.no-results-found')}</div>
 		</div>
 		<span role="alert" class="text-sm text-status-error" hidden={!error}>{error}</span>

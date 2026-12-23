@@ -15,7 +15,6 @@ export default function PreferencesPage({ params }: PageProps<{ teamId?: string 
 	const page = computed(async () => ({ shell: await loadShell(`${teamId ? `/teams/${teamId}` : ''}/settings/preferences`, ''), saved: loadPreferences() }));
 	@try {
 		<Shell shell={page.shell}>
-			<title>Preferences | Umami</title>
 			<SettingsBody inset="24px">
 				<PageHeader title={t('label.preferences')} />
 				<div class={card}><Preferences saved={page.saved} /></div>

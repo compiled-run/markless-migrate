@@ -18,7 +18,6 @@ export default function Websites({ params, url }: PageProps<{ teamId?: string }>
 	const view = computed(async () => loadWebsites(teamId, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${t('label.websites')} | Umami`}</title>
 			<PageBody>
 				<div class="m-2 flex flex-col gap-6">
 					<PageHeader title={t('label.websites')}>

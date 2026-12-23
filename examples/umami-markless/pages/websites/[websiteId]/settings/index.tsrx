@@ -13,7 +13,6 @@ export default function WebsiteSettingsPage({ params }: PageProps<{ websiteId: s
 	const view = computed(async () => loadWebsiteSettings(params.websiteId, params.teamId ?? ''));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${t('label.settings')} | Umami`}</title>
 			<WebsiteSettingsBody site={view} />
 		</Shell>
 	} @catch {

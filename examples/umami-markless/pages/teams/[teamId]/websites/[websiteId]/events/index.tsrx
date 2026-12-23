@@ -23,7 +23,6 @@ export default function WebsiteEvents({ params, url }: PageProps<{ websiteId: st
 	const view = computed(async () => loadEvents(websiteId, base, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${header.name} | Umami`}</title>
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {

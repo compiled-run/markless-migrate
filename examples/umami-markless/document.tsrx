@@ -5,16 +5,18 @@ import './styles/inter.css';
 import './styles/app.css';
 import { BOOT } from './lib/boot.ts';
 import { direction, prefs } from './server/prefs.ts';
+import { titleOf } from './server/titles.ts';
 
 /** The original's app/layout.tsx. */
-export default function Document({ children }: { readonly children?: Children }) @{
+export default function Document({ url, children }: { readonly url?: { readonly pathname: string }; readonly children?: Children }) @{
 	const { locale } = prefs();
+	const title = titleOf(url?.pathname ?? '/');
 
 	<Html lang={locale.split('-')[0]} dir={direction(locale)}>
 		<head>
 			<meta charset="utf-8" />
 			<meta name="viewport" content="width=device-width, initial-scale=1" />
-			<title>Umami</title>
+			<title>{title}</title>
 			<script>{BOOT}</script>
 			<script defer src={`/i18n/${locale}.js`}></script>
 			<link rel="icon" href="/favicon.ico" />

@@ -12,7 +12,6 @@ export default function LinkEdit({ params }: PageProps<{ linkId: string; teamId?
 	const view = computed(async () => loadTrackedEdit('links', params.linkId, params.teamId ?? ''));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${view.header.name} | Umami`}</title>
 			<TrackedEdit view={view} />
 		</Shell>
 	} @catch {

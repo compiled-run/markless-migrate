@@ -13,7 +13,6 @@ export default function AdminUsersPage({ params, url }: PageProps<{ teamId?: str
 	const view = computed(async () => loadUsers(search));
 	@try {
 		<Shell shell={shell}>
-			<title>Users | Admin | Umami</title>
 			<SettingsBody inset="8px"><AdminList kind="users" grid={view.grid} names={view.names} /></SettingsBody>
 		</Shell>
 	} @catch {

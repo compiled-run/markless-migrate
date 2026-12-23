@@ -16,9 +16,16 @@ export default function Shared({ params, url }: PageProps<{ slug: string }>) @{
 	const wide = computed(() => url.searchParams.get('view') ?? '');
 	const top = computed(async () => loadSharedTop(params.slug, search));
 	const page = computed(async () => loadShared(params.slug, search));
+	// One of the three is there. As lists of nought or one, beside the frame's own date filter, the filter button in such a
+	// row does nothing (umami-LOG.md, 70)
+	const site = computed(() => page.sites[0]);
+	const tracked = computed(() => page.tracked[0]);
+	const board = computed(() => page.boards[0]);
+	const id = computed(() => page.sites[0]?.site.id ?? page.tracked[0]?.header.id ?? '');
+	const path = computed(() => page.sites[0]?.site.href ?? page.tracked[0]?.header.href ?? '');
+	const without = computed(() => (page.sites.length > 0 ? '' : 'path fullPath entry exit title language screen event'));
 	@try {
 		<ShareFrame share={top.share}>
-			<title>{`${top.name} | Umami`}</title>
 			<div class="contents">
 				@for (const header of top.headers; key header.id) {
 					<WebsiteHeader header={header} actions={false} linked={false} />
@@ -26,27 +33,22 @@ export default function Shared({ params, url }: PageProps<{ slug: string }>) @{
 			</div>
 			@try {
 				<div class="contents">
-					<div class="contents">
-						@for (const view of page.sites; key view.site.id) {
-							<div class="contents">
-								<Overview view={view} search={search} readonly={true} />
-								<FullView view={wide} without="" websiteId={view.site.id} path={view.site.href} search={search} />
-							</div>
-						}
-					</div>
-					<div class="contents">
-						@for (const view of page.tracked; key view.header.id) {
-							<div class="contents">
-								<TrackedPage view={view} search={search} actions={false} />
-								<FullView view={wide} without="path fullPath entry exit title language screen event" websiteId={view.header.id} path={view.header.href} search={search} />
-							</div>
-						}
-					</div>
-					<div class="contents">
-						@for (const view of page.boards; key view.id) {
-							<Board view={view} actions={false} />
-						}
-					</div>
+					@if (page.sites.length > 0) {
+						<div class="contents">
+							<Overview view={site!} search={search} readonly={true} />
+						</div>
+					}
+					@if (page.tracked.length > 0) {
+						<div class="contents">
+							<TrackedPage view={tracked!} search={search} actions={false} />
+						</div>
+					}
+					@if (page.boards.length > 0) {
+						<div class="contents">
+							<Board view={board!} actions={false} />
+						</div>
+					}
+					<FullView view={wide} without={without} websiteId={id} path={path} search={search} />
 				</div>
 			} @pending {
 				<PageWait />

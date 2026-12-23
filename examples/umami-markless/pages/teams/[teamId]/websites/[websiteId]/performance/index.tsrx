@@ -20,7 +20,6 @@ export default function WebsitePerformance({ params, url }: PageProps<{ websiteI
 	const view = computed(async () => loadPerformance(websiteId, base, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${header.name} | Umami`}</title>
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {

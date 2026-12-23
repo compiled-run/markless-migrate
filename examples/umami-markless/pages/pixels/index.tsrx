@@ -15,7 +15,6 @@ export default function Pixels({ params, url }: PageProps<{ teamId?: string }>) 
 	const view = computed(async () => loadTrackedList('pixels', teamId, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${t('label.pixels')} | Umami`}</title>
 			<PageBody><TrackedList view={view} /></PageBody>
 		</Shell>
 	} @catch {

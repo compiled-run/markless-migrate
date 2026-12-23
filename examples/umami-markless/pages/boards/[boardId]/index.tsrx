@@ -17,7 +17,6 @@ export default function BoardPage({ params, url }: PageProps<{ boardId: string; 
 	const view = computed(async () => loadBoard(boardId, home, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${view.name} | Umami`}</title>
 			<PageBody><Board view={view}><div hidden={!view.canClone}><CloneButton form={view.form} /></div></Board></PageBody>
 		</Shell>
 	} @catch {

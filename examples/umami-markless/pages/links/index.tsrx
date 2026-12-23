@@ -15,7 +15,6 @@ export default function Links({ params, url }: PageProps<{ teamId?: string }>) @
 	const view = computed(async () => loadTrackedList('links', teamId, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${t('label.links')} | Umami`}</title>
 			<PageBody><TrackedList view={view} /></PageBody>
 		</Shell>
 	} @catch {

@@ -12,7 +12,6 @@ export default function PixelEdit({ params }: PageProps<{ pixelId: string; teamI
 	const view = computed(async () => loadTrackedEdit('pixels', params.pixelId, params.teamId ?? ''));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${view.header.name} | Umami`}</title>
 			<TrackedEdit view={view} />
 		</Shell>
 	} @catch {

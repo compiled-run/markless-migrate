@@ -18,7 +18,6 @@ export default function Boards({ params, url }: PageProps<{ teamId?: string }>) 
 	const form = computed(async () => loadNewBoard(teamId));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${t('label.boards')} | Umami`}</title>
 			<PageBody><BoardList view={view} form={form} /></PageBody>
 		</Shell>
 	} @catch {

@@ -26,7 +26,6 @@ export default function RealtimePage({ params, url }: PageProps<{ websiteId: str
 	});
 	@try {
 		<Shell shell={shell} search={search}>
-			<title>{`${header.name} | Umami`}</title>
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {

@@ -15,7 +15,6 @@ export default function ConsolePage({ params, url }: PageProps<{ websiteId: stri
 	const views = computed(async () => loadConsole(websiteId, search));
 	@try {
 		<Shell shell={shell}>
-			<title>Test Console | Umami</title>
 			<PageBody>
 				<div class="contents">
 					@for (const view of views; key view.websiteId) {

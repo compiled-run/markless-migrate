@@ -60,7 +60,7 @@ export function ShareNav({ share, drawer }: { share: ShareView; drawer: boolean 
 			</popover.root>
 			<popover.root>
 				<popover.trigger class={button('quiet')} aria-label={t('label.preferences')}><lucide.settings class="w-4 h-4" /></popover.trigger>
-				<popover.content class={`${popup} opens-up share-choices`} aria-label={t('label.preferences')}>
+				<popover.content class={`${popup} p-1 opens-up share-choices`} aria-label={t('label.preferences')}>
 					<div class="p-4 flex flex-col gap-3">
 						<TimezoneSetting saved={share.saved} />
 						<ClockSetting saved={share.saved} />

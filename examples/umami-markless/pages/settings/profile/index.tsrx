@@ -14,7 +14,6 @@ export default function ProfilePage({ params, url }: PageProps<{ teamId?: string
 	const view = computed(async () => loadProfile());
 	@try {
 		<Shell shell={shell}>
-			<title>Profile | Umami</title>
 			<SettingsBody inset="24px">
 				<PageHeader title={t('label.profile')} />
 				<div class={card}>

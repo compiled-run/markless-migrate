@@ -57,9 +57,16 @@ export const focusWhen =
  */
 export const dialogFocus = (open: boolean) => (element: HTMLElement) => {
 	let before: HTMLElement | null = null;
+	// Opening takes the keyboard from the page before this hears of it, so what had it last is remembered
+	let last: HTMLElement | null = null;
+	const remember = (event: FocusEvent) => {
+		if (!element.closest('[role=dialog]')?.contains(event.target as Node)) last = event.target as HTMLElement;
+	};
+	document.addEventListener('focusin', remember);
 	const update = (now: boolean) => {
 		if (now) {
-			before = document.activeElement as HTMLElement | null;
+			const at = document.activeElement as HTMLElement | null;
+			before = at && at !== document.body ? at : last;
 			requestAnimationFrame(() => {
 				const box = element.closest<HTMLElement>('[role=dialog]');
 				(element.querySelector<HTMLElement>('[autofocus]') ?? box)?.focus({ preventScroll: true });
@@ -75,7 +82,7 @@ export const dialogFocus = (open: boolean) => (element: HTMLElement) => {
 		});
 	};
 	if (open) update(true);
-	return { update };
+	return { update, destroy: () => document.removeEventListener('focusin', remember) };
 };
 
 /** A press that begins and ends beside the dialog, on the dark behind it, says so (`beside`). */

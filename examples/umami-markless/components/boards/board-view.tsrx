@@ -20,9 +20,9 @@ export function EntityBadge({ badge }: { badge: Badge | null }) @{
 
 /** The controls of a board, over its tiles: none while nothing on it is about a site. */
 export function BoardControls({ controls, search }: { controls: BoardView['controls']; search: string }) @{
-	<div class="mb-4" hidden={controls.length === 0}>
-		@for (const one of controls; key one.websiteId) {
-			<Controls controls={one} search={search} />
+	<div class="mb-4" hidden={!controls}>
+		@if (controls) {
+			<Controls controls={controls} search={search} />
 		}
 	</div>
 }

@@ -16,7 +16,6 @@ export default function WebsiteReplay({ params }: PageProps<{ websiteId: string;
 	const header = computed(async () => loadHeader(websiteId, base));
 	@try {
 		<Shell shell={shell}>
-			<title>Session Replay | Umami</title>
 			<PageBody>
 				<WebsiteHeader header={header} />
 				<ReplayAlone replay={replayId} website={websiteId} />

@@ -19,7 +19,6 @@ export default function WebsiteGoals({ params, url }: PageProps<{ websiteId: str
 	const view = computed(async () => loadConversions('goals', websiteId, base, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${header.name} | Umami`}</title>
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {

@@ -14,7 +14,6 @@ export default function Dashboard({ url }: PageProps) @{
 	const view = computed(async () => loadDashboard(search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${t('label.dashboard')} | Umami`}</title>
 			<PageBody><OwnBoard view={view} /></PageBody>
 		</Shell>
 	} @catch {

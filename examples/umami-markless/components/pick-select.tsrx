@@ -1,7 +1,7 @@
 import { computed, state } from '@markless/core';
 import { lucide, popover } from '@markless/ui';
 import { t } from '../lib/i18n.ts';
-import { openList, stepOptions } from '../lib/options.ts';
+import { openList, stepOptions, toButton } from '../lib/options.ts';
 import { label as labelLook, option, popup, selectTrigger } from '../lib/ui.ts';
 
 /** The kit's Select over plain names, with a search field above them. */
@@ -21,12 +21,13 @@ export function PickSelect({ label, value, options, placeholder, onChange }: { l
 			</popover.trigger>
 			<popover.content class={popup} style="min-width:anchor-size(width);padding:0;overflow:hidden" aria-label={label} onKeydown={(event: KeyboardEvent) => stepOptions(event)}>
 				<div class="relative flex items-center border-b border-edge" attach={openList(open)}>
-					<lucide.search class="w-4 h-4 text-fg-muted ms-3" />
-					<input type="search" value={words} class="h-9 w-full px-3 py-1 text-sm bg-transparent outline-none" placeholder={t('label.search')} aria-label={t('label.search')} onInput={(event: InputEvent) => (words = (event.currentTarget as HTMLInputElement).value)} />
+					<lucide.search class="w-4 h-4 text-fg-muted" style="flex-shrink:0;margin-inline-start:12px" />
+					<input type="search" value={words} class="h-9 w-full px-3 py-1 text-sm bg-transparent outline-none" aria-label={t('label.search')} onInput={(event: InputEvent) => (words = (event.currentTarget as HTMLInputElement).value)} />
 				</div>
-				<div role="listbox" aria-label={label} class="p-1 overflow-y-auto" style="max-height:400px" onClick={(event: MouseEvent) => {
+				<div role="listbox" aria-label={label} class="grid gap-1 p-1 overflow-y-auto" style="max-height:400px" onClick={(event: MouseEvent) => {
 					const name = (event.target as HTMLElement).closest<HTMLElement>('[role=option]')?.dataset.name;
 					if (name === undefined) return;
+					toButton(event);
 					open = false;
 					onChange(name);
 				}}>

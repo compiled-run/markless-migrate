@@ -14,7 +14,6 @@ export default function TeamSettingsPage({ params, url }: PageProps<{ id: string
 	const view = computed(async () => loadTeam(params.id, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${view.name} | Umami`}</title>
 			<SettingsBody inset="0"><Team team={view} /></SettingsBody>
 		</Shell>
 	} @catch {

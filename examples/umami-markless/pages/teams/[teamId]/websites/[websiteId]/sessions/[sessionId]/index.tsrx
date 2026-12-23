@@ -17,7 +17,6 @@ export default function WebsiteSession({ params }: PageProps<{ websiteId: string
 	const header = computed(async () => loadHeader(websiteId, base));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${t('label.session')} | Umami`}</title>
 			<PageBody>
 				<WebsiteHeader header={header} />
 				<SessionAlone session={sessionId} website={websiteId} />

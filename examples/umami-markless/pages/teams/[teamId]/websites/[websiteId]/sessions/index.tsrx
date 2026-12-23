@@ -23,7 +23,6 @@ export default function WebsiteSessions({ params, url }: PageProps<{ websiteId: 
 	const view = computed(async () => loadSessions(websiteId, base, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${header.name} | Umami`}</title>
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {

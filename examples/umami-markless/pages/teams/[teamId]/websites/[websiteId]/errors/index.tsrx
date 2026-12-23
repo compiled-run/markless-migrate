@@ -20,7 +20,6 @@ export default function WebsiteErrors({ params, url }: PageProps<{ websiteId: st
 	const view = computed(async () => loadErrors(websiteId, base, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${header.name} | Umami`}</title>
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {

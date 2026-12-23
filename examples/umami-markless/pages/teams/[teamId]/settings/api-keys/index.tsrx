@@ -14,7 +14,6 @@ export default function ApiKeysPage({ params, url }: PageProps<{ teamId?: string
 	const view = computed(async () => loadApiKeys());
 	@try {
 		<Shell shell={shell}>
-			<title>API keys | Umami</title>
 			<SettingsBody inset="24px"><ApiKeys grid={view} /></SettingsBody>
 		</Shell>
 	} @catch {

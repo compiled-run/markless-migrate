@@ -7,7 +7,7 @@ import { Dots } from './loading.tsrx';
 /** What came with an event, beside the button that asks for it. One for a whole list: `event` says for which row. */
 export function EventDataPopover({ id, event, website, search }: { id: string; event: string; website: string; search: string }) @{
 	const answer = computed(async () => (event ? { of: event, rows: await loadPart('event-data', { website, query: search }, { id: event }) } : { of: '', rows: [] }));
-	<div id={id} popover="auto" class={`${popup} data-popover`} aria-label={t('label.properties')}>
+	<div id={id} popover="auto" class={`${popup} p-1 data-popover`} aria-label={t('label.properties')}>
 		<div class="p-4" style="min-width:200px;min-height:60px;position:relative">
 			@try {
 				<div>

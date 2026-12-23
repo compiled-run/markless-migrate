@@ -20,7 +20,6 @@ export default function WebsiteJourneys({ params, url }: PageProps<{ websiteId: 
 	const view = computed(async () => loadJourneys(websiteId, base, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${header.name} | Umami`}</title>
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {

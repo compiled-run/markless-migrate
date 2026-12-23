@@ -167,8 +167,27 @@ select:is(:-webkit-autofill, :autofill):focus {
 }
 .zen-popover {
 	margin-block: 4px;
+	margin-inline: 0 5px;
 	min-width: anchor-size(width);
-	max-height: min(24rem, 60dvh);
+}
+/*
+ * A list hangs 4 pixels under its button from the button's start, above it when there is no room below, and stays 5
+ * pixels from the window's edge. Fixed: the kit's `absolute` has no room under a button in the low sticky header, and
+ * the browser then lays the list over the button.
+ */
+.zen-popover:where([role='dialog']:not(.opens-up)),
+.choose > [role='listbox'],
+.combo > [role='listbox'] {
+	position: fixed;
+	position-area: block-end span-inline-end;
+	position-try-fallbacks: flip-block, --list-below;
+}
+.choose[data-end] > [role='listbox'] {
+	margin-inline: 5px 0;
+	position-area: block-end span-inline-start;
+}
+@position-try --list-below {
+	max-height: calc(100% - 9px);
 }
 [role='option'] .mark[ui-hidden],
 [role^='menuitem'] .mark[ui-hidden] {
@@ -536,21 +555,36 @@ select:is(:-webkit-autofill, :autofill):focus {
 	gap: 1.5rem;
 }
 [data-cards] .data-table .grid-row {
-	display: block;
+	display: grid;
+	grid-template-columns: auto 1fr;
 	border: 1px solid var(--zen-border);
 	border-radius: var(--radius-lg, 0.5rem);
 	padding: 1.5rem;
 }
 [data-cards] .data-table td {
 	display: grid;
-	grid-template-columns: minmax(7rem, auto) 1fr;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+	align-items: stretch;
+	justify-content: normal;
+	padding: 0;
+}
+[data-cards] .data-table td[hidden] {
+	display: none;
+}
+[data-cards] .data-table td > :not([hidden]) {
+	max-width: none;
 	padding: 0.75rem 0;
 	border-bottom: 1px solid var(--zen-border);
 }
-[data-cards] .data-table td::before {
-	content: attr(data-label);
-	font-weight: 700;
+[data-cards] .data-table td > .card-name {
+	display: block;
 	padding-right: 1.5rem;
+	border-color: var(--zen-border-muted);
+}
+[data-cards] .data-table td a:not(:hover) {
+	font-weight: inherit;
+	text-decoration-color: transparent;
 }
 @media (max-width: 768px) {
 	.cards-button {
@@ -564,22 +598,73 @@ select:is(:-webkit-autofill, :autofill):focus {
 		gap: 1.5rem;
 	}
 	.data-table .grid-row {
-		display: block;
+		display: grid;
+		grid-template-columns: auto 1fr;
 		border: 1px solid var(--zen-border);
 		border-radius: var(--radius-lg, 0.5rem);
 		padding: 1.5rem;
 	}
 	.data-table td {
 		display: grid;
-		grid-template-columns: minmax(7rem, auto) 1fr;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
+		align-items: stretch;
+		justify-content: normal;
+		padding: 0;
+	}
+	.data-table td[hidden] {
+		display: none;
+	}
+	.data-table td > :not([hidden]) {
+		max-width: none;
 		padding: 0.75rem 0;
 		border-bottom: 1px solid var(--zen-border);
 	}
-	.data-table td::before {
-		content: attr(data-label);
-		font-weight: 700;
+	.data-table td > .card-name {
+		display: block;
 		padding-right: 1.5rem;
+		border-color: var(--zen-border-muted);
 	}
+	.data-table td a:not(:hover) {
+		font-weight: inherit;
+		text-decoration-color: transparent;
+	}
+}
+.card-name {
+	display: none;
+	font-weight: 700;
+}
+.card-sort {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+.card-sort[hidden] {
+	display: none;
+}
+.card-arrows {
+	display: inline-flex;
+	flex-direction: column;
+	color: var(--zen-fg-muted);
+	opacity: 0.8;
+}
+.card-arrows > .glyph {
+	scale: 0.9;
+	opacity: 0.55;
+}
+.card-arrows > .glyph + .glyph {
+	margin-top: -6px;
+}
+[data-sorted='asc'] .glyph:first-child,
+[data-sorted='desc'] .glyph:last-child {
+	color: var(--zen-fg);
+	opacity: 1;
 }
 
 /* WORKAROUND: @markless/ui's own rule for this is on the menu's root and does not reach the items (LOG: finding 12). */
@@ -613,9 +698,29 @@ select:is(:-webkit-autofill, :autofill):focus {
 .change-way[data-way=''] {
 	display: none;
 }
-.date-choice [role='listbox'],
-.date-choice > [ui-open] {
+.compare-choice .choose > [role='listbox'] {
+	min-width: 202px;
+	max-height: 482px;
+}
+.date-choice .choose > [role='listbox'] {
 	min-width: 200px;
+	margin-inline: 5px;
+	position-area: block-end span-all;
+	justify-self: anchor-center;
+}
+@media (max-width: 768px) {
+	/* On a phone the ranges are a page of their own */
+	.date-choice .choose > [role='listbox'] {
+		position-area: none;
+		position-try-fallbacks: none;
+		justify-self: stretch;
+		inset: 0;
+		margin: 0;
+		height: 100dvh;
+		max-height: none;
+		border: 0;
+		border-radius: 0;
+	}
 }
 .panel-pair {
 	grid-template-columns: 1fr;
@@ -991,12 +1096,7 @@ select:is(:-webkit-autofill, :autofill):focus {
 	anchor-name: --choose;
 }
 .choose > [role='listbox'] {
-	position: fixed;
 	position-anchor: --choose;
-	position-area: block-end span-all;
-	justify-self: anchor-center;
-	position-try-fallbacks: flip-block;
-	max-height: calc(100% - 8px);
 }
 /* A grid's columns are its own: a grid inside it starts from one column again */
 @property --cols {
@@ -1204,10 +1304,16 @@ select:is(:-webkit-autofill, :autofill):focus {
 	background: #dcfce7;
 }
 .mark-on {
-	visibility: hidden;
+	display: none;
 }
 [aria-selected='true'] > .mark-on {
-	visibility: visible;
+	display: inline-flex;
+}
+.zen-popover [role='option'][aria-selected='true'] {
+	font-weight: 600;
+}
+.zen-popover [role='listbox']:not(:has([role='option']:is(:hover, :focus))) > [aria-selected='true'] {
+	background: var(--zen-interactive-bg);
 }
 .wide-choice .date-choice {
 	min-width: 250px;
@@ -1496,16 +1602,10 @@ select:is(:-webkit-autofill, :autofill):focus {
 	background: var(--zen-interactive-bg);
 }
 .combo > [role='listbox'] {
-	position: fixed;
 	inset: auto;
-	margin-inline: 0;
 	color: inherit;
 	position-anchor: --combo;
-	position-area: block-end span-all;
-	justify-self: anchor-center;
-	min-width: anchor-size(width);
 	max-height: min(400px, calc(100dvh - 8rem));
-	position-try-fallbacks: flip-block;
 }
 /* One visitor over the page (SessionModal.module.css) */
 .session-box {
@@ -2122,6 +2222,12 @@ select:is(:-webkit-autofill, :autofill):focus {
 	height: 16px;
 	background: currentColor;
 	mask: var(--glyph) center / contain no-repeat;
+}
+.glyph[data-icon='up'] {
+	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' %3E%3Cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m18 15l-6-6l-6 6'/%3E%3C/svg%3E");
+}
+.glyph[data-icon='down'] {
+	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' %3E%3Cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m6 9l6 6l6-6'/%3E%3C/svg%3E");
 }
 .glyph[data-icon='view'] {
 	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' %3E%3Cg fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2'%3E%3Cpath d='M2.062 12.348a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 19.876 0a1 1 0 0 1 0 .696a10.75 10.75 0 0 1-19.876 0'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/g%3E%3C/svg%3E");

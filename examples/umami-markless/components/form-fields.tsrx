@@ -4,7 +4,7 @@ import { lucide, popover, select } from '@markless/ui';
 import { api } from '../lib/api.ts';
 import { copyFrom, onReset } from '../lib/form.ts';
 import { t } from '../lib/i18n.ts';
-import { openList, stepOptions } from '../lib/options.ts';
+import { openList, stepOptions, toButton } from '../lib/options.ts';
 import { areaBox, button, choiceOption, fieldArea, fieldBox, fieldInput, label as labelLook, option, popup, selectTrigger } from '../lib/ui.ts';
 import type { Choice } from './choice.tsrx';
 
@@ -64,13 +64,14 @@ export function UserField({ name, label, error = '', without = '' }: { name: str
 			</popover.trigger>
 			<popover.content class={popup} style="min-width:250px;padding:0;overflow:hidden" aria-label={label} onKeydown={(event: KeyboardEvent) => stepOptions(event)}>
 				<div class="relative flex items-center border-b border-edge" attach={openList(open)}>
-					<lucide.search class="w-4 h-4 text-fg-muted ms-3" />
-					<input type="search" value={words} class="h-9 w-full px-3 py-1 text-sm bg-transparent outline-none" placeholder={t('label.search')} aria-label={t('label.search')} onInput={(event: InputEvent) => find((event.currentTarget as HTMLInputElement).value)} />
+					<lucide.search class="w-4 h-4 text-fg-muted" style="flex-shrink:0;margin-inline-start:12px" />
+					<input type="search" value={words} class="h-9 w-full px-3 py-1 text-sm bg-transparent outline-none" aria-label={t('label.search')} onInput={(event: InputEvent) => find((event.currentTarget as HTMLInputElement).value)} />
 				</div>
-				<div role="listbox" aria-label={label} class="p-1 overflow-y-auto" style="max-height:440px" onClick={(event: MouseEvent) => {
+				<div role="listbox" aria-label={label} class="grid gap-1 p-1 overflow-y-auto" style="max-height:480px" onClick={(event: MouseEvent) => {
 					const id = (event.target as HTMLElement).closest<HTMLElement>('[role=option]')?.dataset.id;
 					const user = users.find((one) => one.id === id);
 					if (!user) return;
+					toButton(event);
 					chosen = { id: user.id, username: user.username };
 					open = false;
 				}}>

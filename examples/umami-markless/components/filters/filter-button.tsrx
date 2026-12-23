@@ -2,7 +2,7 @@ import { computed, state } from '@markless/core';
 import { checkbox, lucide, tabs } from '@markless/ui';
 import type { FiltersView } from '../../server/filters.ts';
 import { go } from '../../lib/address.ts';
-import { fieldParams, propertyParams } from '../../lib/fields.ts';
+import { fieldParams, formOver, propertyParams } from '../../lib/fields.ts';
 import { filterForm } from '../../lib/filter-form.tsrx';
 import { t } from '../../lib/i18n.ts';
 import { loadOffers } from '../../lib/offers.ts';
@@ -13,11 +13,12 @@ import { FieldFilters, PropertyFilters } from './field-filters.tsrx';
 
 const PANEL = 'outline-none filter-panel';
 
-/** Opens the form that narrows the page. `without` names the fields it leaves out; `only` drops all but the fields. */
-export function FilterButton({ filters, websiteId, without, bounce, events, only }: { filters: FiltersView; websiteId: string; without: string; bounce: boolean; events: boolean; only: boolean }) @{
+/** Opens the form that narrows the page. What it offers follows from the page's address. */
+export function FilterButton({ filters, websiteId }: { filters: FiltersView; websiteId: string }) @{
 	let open = state(false);
 	const form = filterForm();
 	const show = () => {
+		const over = formOver(location.pathname);
 		form.website = websiteId;
 		form.tab = 'fields';
 		form.rows = filters.rows;
@@ -25,10 +26,10 @@ export function FilterButton({ filters, websiteId, without, bounce, events, only
 		form.segment = filters.segment;
 		form.cohort = filters.cohort;
 		form.excluded = filters.excludeBounce;
-		form.without = without;
-		form.bounce = bounce;
-		form.events = events;
-		form.only = only;
+		form.without = over.without;
+		form.bounce = over.bounce;
+		form.events = over.events;
+		form.only = over.only;
 		form.event = '';
 		form.scope = '';
 		open = true;

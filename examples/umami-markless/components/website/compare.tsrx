@@ -16,7 +16,7 @@ export function Compare({ view, search }: { view: CompareView; search: string })
 		<Controls controls={view.controls} search={search} compare={true} />
 		<MetricsBar metrics={view.metrics} />
 		<div class={card} style="min-height:520px"><BarChart chart={view.chart} /></div>
-		<div class="flex flex-row" style="width:300px"><Choose value={view.kind} options={view.kinds} label={t('label.compare')} width="100%" onChange={(kind: string) => go({ view: kind })} /></div>
+		<div class="compare-choice flex flex-row" style="width:300px"><Choose value={view.kind} options={view.kinds} label={t('label.compare')} width="100%" onChange={(kind: string) => go({ view: kind })} /></div>
 		<div class={card} style="min-height:300px">
 			<div class="compare-lists grid gap-6" style="height:100%">
 				<Period title={t('label.previous')} span={view.before.span} rows={view.before.rows} />

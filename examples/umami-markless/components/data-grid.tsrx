@@ -10,7 +10,7 @@ import type { PagerView } from '../server/lists.ts';
 
 const SEARCH = `${fieldInput} [&::-webkit-search-cancel-button]:hidden`;
 
-/** A press on the glass is a press on the field. */
+/** A press on the glass is a press on the field. Called from a handler: named as one itself it is left out of the page (umami-LOG.md, 68). */
 const toField = (event: MouseEvent) => (event.target as HTMLElement).closest('[role=search]')?.querySelector('input')?.focus();
 
 export function SearchField({ value, autofocus = false }: { value: string; autofocus?: boolean }) @{
@@ -22,7 +22,7 @@ export function SearchField({ value, autofocus = false }: { value: string; autof
 	};
 	<div class="w-full max-w-md" attach={onSettled(value)} onSettled={() => (typed = null)}>
 		<div role="search" data-slot="input-group" class={fieldBox}>
-			<div class="flex h-auto shrink-0 cursor-text select-none items-center justify-center gap-2 text-sm font-medium text-fg-muted order-first ps-3 py-0" onClick={toField}><lucide.search class="w-4 h-4 text-fg-muted" /></div>
+			<div class="flex h-auto shrink-0 cursor-text select-none items-center justify-center gap-2 text-sm font-medium text-fg-muted order-first ps-3 py-0" onClick={(event: MouseEvent) => toField(event)}><lucide.search class="w-4 h-4 text-fg-muted" /></div>
 			<input type="search" value={typed ?? value} placeholder={t('label.search')} aria-label={t('label.search')} autofocus={autofocus} class={SEARCH} onInput={(event: InputEvent) => search((event.currentTarget as HTMLInputElement).value)} />
 			<div class="order-last pe-2 flex items-center" hidden={!(typed ?? value)}>
 				<button type="button" aria-label="Clear" class={button('quiet', 'icon-xs')} onClick={() => search('')}><lucide.x class="w-4 h-4" /></button>
@@ -34,7 +34,7 @@ export function SearchField({ value, autofocus = false }: { value: string; autof
 /** A search field a component answers itself. */
 export function SearchInput({ value, placeholder = '', onInput }: { value: string; placeholder?: string; onInput: (text: string) => void }) @{
 	<div role="search" class={fieldBox}>
-		<div class="flex h-auto shrink-0 cursor-text select-none items-center justify-center gap-2 text-sm font-medium text-fg-muted order-first ps-3 py-0" onClick={toField}><lucide.search class="w-4 h-4 text-fg-muted" /></div>
+		<div class="flex h-auto shrink-0 cursor-text select-none items-center justify-center gap-2 text-sm font-medium text-fg-muted order-first ps-3 py-0" onClick={(event: MouseEvent) => toField(event)}><lucide.search class="w-4 h-4 text-fg-muted" /></div>
 		<input type="search" value={value} placeholder={placeholder} aria-label={t('label.search')} class={SEARCH} onInput={(event: InputEvent) => onInput((event.currentTarget as HTMLInputElement).value)} />
 		<div class="order-last pe-2 flex items-center" hidden={!value}><button type="button" aria-label="Clear" class={button('quiet', 'icon-xs')} onClick={() => onInput('')}><lucide.x class="w-4 h-4" /></button></div>
 	</div>

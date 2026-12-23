@@ -19,7 +19,6 @@ export default function WebsiteCompare({ params, url }: PageProps<{ websiteId: s
 	const view = computed(async () => loadCompare(websiteId, base, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${header.name} | Umami`}</title>
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {

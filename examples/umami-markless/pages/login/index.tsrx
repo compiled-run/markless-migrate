@@ -36,7 +36,6 @@ export default function Login() @{
 		}
 	};
 	<div class="bg-surface-raised flex flex-col justify-start items-center" style="padding-top:15vh;height:100vh" attach={resumeSignIn}>
-		<title>Login | Umami</title>
 		<div class="flex flex-col justify-center items-center gap-6">
 			<span class="inline-flex items-center justify-center shrink-0"><LogoIcon look="w-6 h-6" /></span>
 			<h2 class="font-semibold tracking-tight text-2xl">umami</h2>

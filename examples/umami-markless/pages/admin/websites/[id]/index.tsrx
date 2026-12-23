@@ -12,7 +12,6 @@ export default function AdminWebsitePage({ params }: PageProps<{ id: string; tea
 	const view = computed(async () => loadWebsiteSettings(params.id, '', true));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${view.name} | Umami`}</title>
 			<WebsiteSettingsBody site={view} />
 		</Shell>
 	} @catch {

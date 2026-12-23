@@ -16,13 +16,13 @@ import { DateFilter } from '../date-filter.tsrx';
 const open = (query: string) => void navigate((location.pathname + (query ? `?${query}` : '')) as never);
 
 /** What a page about a site is narrowed to: its filters and its range, or what a page puts in the range's place. */
-export function Controls({ controls, search, compare, bounce, events, date = true, children }: { controls: ControlsView; search: string; compare?: boolean; bounce?: boolean; events?: boolean; date?: boolean; children?: Children }) @{
+export function Controls({ controls, search, compare, events = false, date = true, children }: { controls: ControlsView; search: string; compare?: boolean; events?: boolean; date?: boolean; children?: Children }) @{
 	<div class="flex flex-col gap-[var(--zen-gap)]">
 		<div class="grid gap-[var(--zen-gap)] cols" style="--cols:1fr;--cols-md:auto 1fr">
-			<div class="flex flex-row justify-start items-center gap-4" hidden={!controls.canFilter}><FilterButton filters={controls.filters} websiteId={controls.websiteId} bounce={bounce ?? false} without={events ? '' : 'event'} events={events ?? false} only={false} /></div>
+			<div class="flex flex-row justify-start items-center gap-4" hidden={!controls.canFilter}><FilterButton filters={controls.filters} websiteId={controls.websiteId} /></div>
 			<div class="flex flex-row justify-start md:justify-end items-center" style="grid-column:-2"><div class="contents" hidden={!date}><DateFilter date={controls.date} compare={compare ?? false} /></div>{children}</div>
 		</div>
-		<FilterBar filters={controls.filters} search={search} events={events ?? false} live={controls.canFilter} websiteId={controls.websiteId} />
+		<FilterBar filters={controls.filters} search={search} events={events} live={controls.canFilter} websiteId={controls.websiteId} />
 	</div>
 }
 

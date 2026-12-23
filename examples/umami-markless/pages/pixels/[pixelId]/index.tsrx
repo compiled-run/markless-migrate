@@ -17,7 +17,6 @@ export default function PixelPage({ params, url }: PageProps<{ pixelId: string; 
 	const view = computed(async () => loadTracked('pixels', params.pixelId, home, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${view.header.name} | Umami`}</title>
 			<PageBody><TrackedPage view={view} search={search} /></PageBody>
 			<FullView view={wide} without="path fullPath entry exit title language screen event" websiteId={view.header.id} path={view.header.href} search={search} />
 		</Shell>

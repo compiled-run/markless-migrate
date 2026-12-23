@@ -19,7 +19,6 @@ export default function WebsiteRetention({ params, url }: PageProps<{ websiteId:
 	const view = computed(async () => loadRetention(websiteId, base, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${header.name} | Umami`}</title>
 			<PageBody>
 				<WebsiteHeader header={header} />
 				@try {
