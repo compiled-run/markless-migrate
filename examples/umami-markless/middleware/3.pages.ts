@@ -1,5 +1,6 @@
 import type { MiddlewareHttpContext } from '@markless/router';
 import { ASKED_COOKIE } from '../server/cookies.ts';
+import { shareRedirect } from '../server/share.ts';
 import { signIn } from '../server/sign-in.ts';
 
 const OPEN = /^\/(login|logout|sso|share|api|q|p|mcp|i18n|_[^/]*)(\/|$)|\.[a-z0-9]+$/i;
@@ -16,6 +17,10 @@ const MOVED: readonly (readonly [RegExp, string])[] = [
 /** Every page but sign-in and share pages is for someone signed in; the rest go to /login, as the original sends them. */
 export default async function pages({ request, url }: MiddlewareHttpContext) {
 	const path = url.pathname.replace(/(.)\/$/, '$1');
+	if (path.startsWith('/share/')) {
+		const other = await shareRedirect(path);
+		if (other) return new Response(null, { status: 307, headers: { location: other + url.search, 'cache-control': 'no-store' } });
+	}
 	if (OPEN.test(path)) return;
 	const to = (location: string, cookie?: string) =>
 		new Response(null, { status: 307, headers: { location, 'cache-control': 'no-store', ...(cookie && { 'set-cookie': cookie }) } });

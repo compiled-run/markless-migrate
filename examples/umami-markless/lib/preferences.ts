@@ -20,8 +20,10 @@ export function setLocale(locale: string): void {
 	location.reload();
 }
 
-export function setPreference(key: string, value: string): void {
+/** Keeps a choice for this browser. The request is a save like any other, after which the page reads its values again. */
+export async function setPreference(key: string, value: string): Promise<void> {
 	if (value) setItem(key, value);
 	else localStorage.removeItem(key);
 	saved();
+	await fetch('/api/view/prefs', { method: 'POST' });
 }

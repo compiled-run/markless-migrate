@@ -294,6 +294,7 @@ select:is(:-webkit-autofill, :autofill):focus {
 
 /* Menus: the user's opens upwards, a submenu beside its item. */
 .opens-up[role='menu'] { position-area: block-start span-inline-end; margin-block: 4px; }
+.share-choices { position-area: block-start span-inline-end; margin-block: 4px; overflow: visible; }
 .submenu[role='menu'] { position-area: inline-end span-block-start; margin-inline: 4px; }
 .menu-in, .submenu { margin-block: 4px; }
 
@@ -435,6 +436,22 @@ select:is(:-webkit-autofill, :autofill):focus {
 @property --cols-xl { syntax: '*'; inherits: false; }
 .full-line { min-height: 40px; }
 .picker { justify-content: space-between; }
+.share-page { grid-template-columns: 1fr; }
+@media (min-width: 1024px) { .share-page { grid-template-columns: 240px 1fr; } [data-share-folded] .share-page { grid-template-columns: 60px 1fr; } }
+.share-nav { width: 100%; height: 100dvh; max-height: 100dvh; padding-inline: 12px; }
+.share-side .share-nav { position: fixed; width: 240px; border-right: 1px solid var(--zen-border); }
+.share-head { justify-content: space-between; }
+.theme-sun, [data-theme='dark'] .theme-moon { display: none; }
+[data-theme='dark'] .theme-sun { display: inline-flex; }
+[data-share-folded] .share-side .share-nav { width: 60px; padding-inline: 4px; }
+[data-share-folded] .share-side :is(.share-word) { display: none; }
+[data-share-folded] .share-side :is(.share-head, .share-label) { justify-content: center; }
+[data-share-folded] .share-side .share-label { width: 100%; }
+[data-share-folded] .share-side .share-tools { flex-direction: column; align-items: center; gap: 8px; }
+.mark-on { visibility: hidden; }
+[aria-selected='true'] > .mark-on { visibility: visible; }
+.wide-choice .date-choice { min-width: 250px; }
+[data-theme='light'] .pick-light, [data-theme='dark'] .pick-dark { background: var(--zen-primary); color: var(--zen-primary-fg); }
 .log { max-height: 500px; overflow-y: auto; }
 .log-row { height: 50px; min-width: 0; content-visibility: auto; contain-intrinsic-height: 50px; }
 .log-on { position: absolute; right: -2px; bottom: -2px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--zen-surface); background: var(--zen-status-success, #22c55e); }

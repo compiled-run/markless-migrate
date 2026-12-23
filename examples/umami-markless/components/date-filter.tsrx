@@ -18,7 +18,7 @@ const FIRST = '2000-01-01';
  * The list is the kit's select written out, not <Choose>: a select inside a component of one's own does not follow a
  * value that comes from another component's state (umami-LOG.md, finding 25).
  */
-export function DateFilter({ date, compare }: { date: DateControl; compare: boolean }) @{
+export function DateFilter({ date, compare, onPick }: { date: DateControl; compare: boolean; onPick?: (range: string) => void }) @{
 	let picking = state(false);
 	let days = state({ mode: 'range', from: date.from, to: date.to, today: date.today });
 	let asked = state({ value: '', over: '' });
@@ -34,7 +34,8 @@ export function DateFilter({ date, compare }: { date: DateControl; compare: bool
 			return;
 		}
 		asked = { value: next, over: current };
-		if (next === 'all') go({ date: date.all, offset: undefined, page: 1 });
+		if (onPick) onPick(next);
+		else if (next === 'all') go({ date: date.all, offset: undefined, page: 1 });
 		else go({ date: next, offset: undefined, unit: undefined, page: 1 });
 	};
 	<div attach={() => {
@@ -79,7 +80,8 @@ export function DateFilter({ date, compare }: { date: DateControl; compare: bool
 		<Dialog title={t('label.custom-range')} quiet width="auto" open={picking} onChange={(next) => (picking = next)}>
 			<RangeForm days={days} onDays={(next: Days) => (days = next)} onClose={() => (picking = false)} onPick={(value: string) => {
 				picking = false;
-				go({ date: value, offset: undefined, unit: undefined, page: 1 });
+				if (onPick) onPick(value);
+				else go({ date: value, offset: undefined, unit: undefined, page: 1 });
 			}} />
 		</Dialog>
 	</div>

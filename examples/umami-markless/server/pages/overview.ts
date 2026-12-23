@@ -189,15 +189,15 @@ export async function loadHeader(websiteId: string, base: string, shareToken?: s
 }
 export type HeaderView = Awaited<ReturnType<typeof loadHeader>>;
 
-/** The date and filter controls of a page about one site. */
-export async function loadControls(websiteId: string, query: ListQuery, dates: Dates, { events = false, shareToken }: { events?: boolean; shareToken?: string } = {}) {
+/** The date and filter controls of a page about one site. A share can be closed to filters. */
+export async function loadControls(websiteId: string, query: ListQuery, dates: Dates, { events = false, canFilter = true, shareToken }: { events?: boolean; canFilter?: boolean; shareToken?: string } = {}) {
 	const saved = query.segment || query.cohort;
 	const [allTime, segment] = await Promise.all([askMaybe(rangeRoute, { websiteId }, {}, shareToken), saved ? askMaybe(segmentRoute, { websiteId, segmentId: saved }, {}, shareToken) : undefined]);
-	return { websiteId, date: dateControl(dates, query, allTime), filters: filtersOf(query, { events, named: segment?.name }) };
+	return { websiteId, canFilter, date: dateControl(dates, query, allTime), filters: filtersOf(query, { events, named: segment?.name }) };
 }
 export type ControlsView = Awaited<ReturnType<typeof loadControls>>;
 
-export async function loadOverview(websiteId: string, base: string, search: string, shareToken?: string) {
+export async function loadOverview(websiteId: string, base: string, search: string, { shareToken, canFilter }: { shareToken?: string; canFilter?: boolean } = {}) {
 	const query = queryOf(search);
 	const dates = datesOf(query);
 	const asked = { ...dates.asked, ...filterQuery(query), search: undefined };
@@ -206,7 +206,7 @@ export async function loadOverview(websiteId: string, base: string, search: stri
 	const metrics = (type: string, limit?: number) => ask(metricsRoute, params, { ...asked, type, limit }, shareToken);
 	const [header, controls, stats, views, notes, week, world, ...lists] = await Promise.all([
 		loadHeader(websiteId, base, shareToken),
-		loadControls(websiteId, query, dates, { shareToken }),
+		loadControls(websiteId, query, dates, { shareToken, canFilter }),
 		ask(statsRoute, params, asked, shareToken),
 		ask(pageviewsRoute, params, asked, shareToken),
 		askMaybe(annotationsRoute, params, { startAt: asked.startAt, endAt: asked.endAt, pageSize: 1000 }, shareToken),

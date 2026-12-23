@@ -15,6 +15,7 @@ function boot(): void {
 	const theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 	root.setAttribute('data-theme', theme);
 	root.classList.toggle('dark', theme === 'dark');
+	root.toggleAttribute('data-share-folded', localStorage.getItem('share:navCollapsed') === 'true');
 	root.setAttribute('data-palette', localStorage.getItem('zen.palette') || 'neutral');
 
 	const asked = new URLSearchParams(location.search).get('locale');
