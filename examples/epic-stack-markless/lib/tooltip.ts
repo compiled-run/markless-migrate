@@ -1,20 +1,23 @@
-// The original's Radix tooltips on the home page's logos: open 700 ms after the pointer first moves on a logo (at once on
+// The original's Radix tooltips (the home page's logos, the connections page's button): open 700 ms after the pointer first moves on a logo (at once on
 // focus from the keyboard), above it, centred, 4px away; closed when the pointer or focus leaves, on a press, on Escape
 // and when the page scrolls. As Radix, only a move counts, so a logo that scrolls under a resting pointer stays closed,
 // and a press keeps it closed until the pointer leaves.
 let timer: ReturnType<typeof setTimeout> | undefined;
-let over = false;
+// What the pointer is on. An element that goes away under the pointer never says that it was left.
+let over: Element | null = null;
 let pressed = false;
 
 export function hoverSoon(event: PointerEvent, open: () => void) {
-	if (over || event.pointerType === 'touch') return;
-	over = true;
+	const trigger = (event.target as Element).closest('[data-slot="tooltip-trigger"]');
+	if (over === trigger || event.pointerType === 'touch') return;
+	clearTimeout(timer);
+	over = trigger;
 	timer = setTimeout(open, 700);
 }
 
 export function leaveHover() {
 	clearTimeout(timer);
-	over = false;
+	over = null;
 }
 
 export function pressHover() {

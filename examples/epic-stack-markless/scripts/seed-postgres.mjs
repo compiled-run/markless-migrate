@@ -31,7 +31,7 @@ for (const table of tables) {
 			const value = row[name];
 			const type = typeOf.get(`${table}.${name}`);
 			if (value === null) return null;
-			if (type?.startsWith('timestamp')) return new Date(Number(value));
+			if (type?.startsWith('timestamp')) return new Date(Number(value)).toISOString().slice(0, -1); // UTC, as Prisma reads a timestamp without a zone
 			if (type === 'boolean') return Boolean(value);
 			if (type === 'bigint') return BigInt(value);
 			if (type === 'bytea') return Buffer.from(value);

@@ -645,6 +645,71 @@
 			"by": "the owner",
 			"date": "2026-12-22",
 			"id": "3a2547ba28"
+		},
+		{
+			"route": "/settings/profile/connections",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Forgot password?\", then link \"Create an account\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Forgot password?\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "fa86e6024c"
+		},
+		{
+			"route": "/settings/profile/connections",
+			"role": "anonymous",
+			"dimension": "behaviour",
+			"check": "click link \"Forgot password?\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL the page the route redirected to; kept in the browser: (no change)"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "c14fa7d0c0"
+		},
+		{
+			"route": "/settings/profile/connections",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Profile\", then link \"Edit Profile\" before the first one's page has arrived",
+			"match": {
+				"actual": "link \"Profile\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "f898560364"
+		},
+		{
+			"route": "/settings/profile/connections",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Profile\", then go back before its page has arrived",
+			"match": {
+				"actual": "URL /settings/profile/connections"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "253330d287"
+		},
+		{
+			"route": "/settings/profile/connections",
+			"role": "signed-in",
+			"dimension": "behaviour",
+			"check": "click link \"Profile\", then link \"Edit Profile\" before the first one's page has arrived, after arriving from /settings/profile by link \"Manage connections\" (step 2)",
+			"match": {
+				"actual": "link \"Profile\" could not be used: missing: it is not on the page"
+			},
+			"reason": "Difference 6: linked pages load ahead and show at the press, so nothing happens 'before the page has arrived' (11-13 ms a note switch against 63-166 ms without, over Wi-Fi).",
+			"by": "the owner",
+			"date": "2026-12-22",
+			"id": "b4ff308de2"
 		}
 	]
 }
