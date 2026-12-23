@@ -1,5 +1,7 @@
 // The parts a page asks for by itself once it is open: another tab, one property, one visitor. Each is what the page
 // itself would have been given, for the same visitor (or the holder of the same share link), range and filters.
+import { attributionPart } from './pages/attribution.ts';
+import { breakdownPart } from './pages/breakdown.ts';
 import { activityGrid, eventData, eventsPart } from './pages/events.ts';
 import { loadProperty, propertyRows, type Wanted } from './pages/properties.ts';
 import { loadSession, sessionData, sessionsPart } from './pages/sessions.ts';
@@ -16,6 +18,8 @@ export const PARTS = {
 	'property-rows': (section: Section, asked: Asked) => propertyRows(section, wanted(asked)),
 	sessions: (section: Section, { tab = '' }: Asked) => sessionsPart(section, tab),
 	session: (section: Section, { id = '' }: Asked) => loadSession(section, id),
+	breakdown: (section: Section, { fields = '' }: Asked) => breakdownPart(section, fields),
+	attribution: (section: Section, asked: Asked) => attributionPart(section, asked),
 	'session-data': (section: Section, { id = '' }: Asked) => sessionData(section, id),
 };
 export type Parts = { readonly [Name in keyof typeof PARTS]: Awaited<ReturnType<(typeof PARTS)[Name]>> };

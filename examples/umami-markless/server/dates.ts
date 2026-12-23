@@ -49,6 +49,7 @@ export function datesOf(query: ListQuery) {
 		offset,
 		compare,
 		compareStart: before.startDate,
+		compareEnd: before.endDate,
 		isAllTime: date.endsWith(':all'),
 		isCustom: date.startsWith('range:'),
 		hasComparison: !(before.endDate < before.startDate),

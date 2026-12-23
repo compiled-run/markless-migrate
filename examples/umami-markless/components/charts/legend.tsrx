@@ -2,10 +2,12 @@ import { computed } from '@markless/core';
 import type { Series } from '../../server/charts.ts';
 
 const DOTS: Readonly<Record<string, string>> = { visitors: 'rgba(38, 128, 235, 0.8)', views: 'rgba(38, 128, 235, 0.6)', oldViews: '#8601B0', oldVisitors: '#f15bb5' };
+/** The lines of the time before come first, as they are drawn over the bars. */
+const ORDER = (series: readonly Series[]) => [...series.filter(({ kind }) => kind.startsWith('old')), ...series.filter(({ kind }) => !kind.startsWith('old'))];
 
 /** What each colour of a chart stands for; a press hides and shows it. `hidden` holds the kinds that are off. */
 export function ChartLegend({ series, hidden, onChange }: { series: readonly Series[]; hidden: string; onChange: (hidden: string) => void }) @{
-	const legend = computed(() => series.filter(({ label }) => label).map(({ kind, label, color }) => ({ kind, label, off: hidden.split(' ').includes(kind), dot: color ? `rgba(${color}, 0.8)` : (DOTS[kind] ?? '') })));
+	const legend = computed(() => ORDER(series.filter(({ label }) => label)).map(({ kind, label, color }) => ({ kind, label, off: hidden.split(' ').includes(kind), dot: color ? `rgba(${color}, 0.8)` : (DOTS[kind] ?? '') })));
 	<div class="flex flex-row flex-wrap justify-center gap-[var(--zen-gap)]" onClick={(event: MouseEvent) => {
 		const kind = (event.target as HTMLElement).closest('button')?.dataset.kind;
 		if (!kind) return;

@@ -37,6 +37,12 @@ export function MetricList({ rows, title, metric }: { rows: readonly MetricRow[]
 				<div class="rounded-[var(--zen-radius)] pl-2 hover:bg-surface-sunken grid items-center gap-[var(--zen-gap)]" style="grid-template-columns:minmax(0, 1fr) 50px 50px">
 					<RowLabel text={row.text} href={row.href} icon={row.icon} glyph={row.glyph} look={row.look} external={row.external} />
 					<div class="flex flex-row justify-end items-center" style="height:30px">
+						<div class="flex flex-row items-center mr-3" hidden={!row.change}>
+							<div class="change px-2 py-1 self-start flex flex-row items-center gap-2" data-look={row.change?.look}>
+								<span class="change-way inline-flex items-center justify-center shrink-0" data-way={row.change?.way ?? ''}><lucide.arrowright class="w-4 h-4" /></span>
+								<span class="text-sm">{row.change?.text ?? ''}</span>
+							</div>
+						</div>
 						<span class="text-sm font-bold" title={row.count} data-count={row.count} onBeforeUpdate={countFrom} onAfterUpdate={countTo}>{row.shown}</span>
 					</div>
 					<div class="text-fg-muted border-l border-edge-strong pl-3 relative flex flex-row justify-start items-center">

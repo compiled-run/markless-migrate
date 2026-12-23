@@ -19,6 +19,7 @@ export function Sessions({ view, search }: { view: SessionsView; search: string 
 	const website = computed(() => view.header.id);
 	const tab = computed(() => chosen || view.part.tab);
 	const other = computed(async () => (tab === view.part.tab ? NONE : loadPart('sessions', { website, query: search }, { tab })));
+	const part = computed(() => (other.tab === tab ? other : view.part));
 	const items = [{ id: 'activity', label: t('label.activity') }, { id: 'properties', label: t('label.properties') }];
 	<div class="flex flex-col gap-3">
 		<Controls controls={view.controls} />
@@ -30,7 +31,7 @@ export function Sessions({ view, search }: { view: SessionsView; search: string 
 				}} />
 				<div style="position:relative;min-height:300px">
 					@try {
-						<SessionsTab part={other.tab === tab ? other : view.part} tab={tab} website={website} search={search} />
+						<SessionsTab part={part} tab={tab} website={website} search={search} />
 					} @pending {
 						<Dots />
 					} @catch {

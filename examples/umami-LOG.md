@@ -71,7 +71,7 @@ Each was met writing ordinary code. "Repro" says whether a small neutral app sho
 | 23 | `@empty` drawn in the browser stays beside rows that arrive later. | to make |
 | 24 | The select has no placement of its own and pushes the page down. | the port |
 | 25 | A `select.root` in one's own wrapper does not follow a value from another component's state: "Unknown async symbol" on every press. | yes, 9 lines |
-| 26 | Most pages ask for their values once more on waking: a `computed` the page did not carry counts as changed. | not reproduced |
+| 26 | Most pages ask for their values once more on waking: a `computed` the page did not carry counts as changed. | see 35 |
 | 27 | A build now and then fails with `MARKLESS_SOURCE_SYMBOL_CLAIMS_UNSEALED` and passes unchanged on the next run. | no |
 | 28 | Spreading an optional object prop in a handler is refused as if it could throw. | the port |
 | 29 | A page with a `@for` whose rows hold an `@switch` over different components does not wake. | the port |
@@ -80,6 +80,11 @@ Each was met writing ordinary code. "Repro" says whether a small neutral app sho
 | 32 | `@markless/ui`'s modal closes itself on Escape before it tells the page, so a dialog that must be answered cannot use it. | the port |
 | 33 | The second of two lists inside a row draws nothing when the row arrives later. | to make |
 | 34 | A child given a field of an awaited value (`<Switch on={view.on} onChange={…} />`) whose handler does `onChange(!on)`: after a save the page reads again and the switch shows the new value, but its next press still asks with the old one. A named `computed` for the field in the parent cures it; so does a handler that calls no callback prop. | made: one page, one button |
+| 35 | An async read with two inputs or more (`loadPage(websiteId, search)`) is asked again each time a page wakes, though nothing changed: the key of several inputs is a new array and is compared as one. The explanation of 26. Listed only; the port keeps the ordinary form. Draft #1822 compares the parts, but its commit on top of `integration/ready` does not end it for this example: at the comparison the `computed` input is still `undefined` (`['7', '?a=1']` against `['7', undefined]`), so the keys differ. | made: a page with a route parameter and `url.search` |
+| 36 | A list inside a row stays empty when the row arrives later and an inner row holds a component. The served page is right and there is no error. In the port every table page after the first was blank. | made: one page, one component |
+| 37 | A `@try` whose async value is `null` at first, inside another component's `@try`, draws its list once more beside the old one with every answer: 20 rows, 40, 60. Moving the value up under the outer `@try` cures it. | not reproduced small: four tries |
+| 38 | A component and a server module of the same file name (`zz.tsrx`, `zz.ts`) can stop the server build: `Duplicated export 'init_zz'`. | the port |
+| 39 | A `computed` that only picks a field (`computed(() => view.chart)`) and is handed on as a prop is `undefined` while the page wakes; the field handed on directly is there. | the port |
 
 The callback props of a component take one parameter only (the error says so), and `navigate()` is done before the new
 values show; both cost time but are clear once known.

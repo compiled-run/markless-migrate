@@ -19,6 +19,8 @@ export type MetricRow = {
 	readonly count: number;
 	readonly shown: string;
 	readonly percent: number;
+	/** Against the range before, on the comparing page. */
+	readonly change?: { readonly text: string; readonly look: 'good' | 'bad'; readonly way: 'up' | 'down' | '' };
 };
 
 const ICONS = ['browser', 'os', 'device', 'country'];

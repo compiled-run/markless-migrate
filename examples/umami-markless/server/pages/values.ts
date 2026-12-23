@@ -31,6 +31,12 @@ export async function loadValues(params: URLSearchParams, shareToken?: string): 
 		const rows = await ask(valuesRoute, { websiteId }, { type: name, startAt: +fromZonedTime(subMonths(today, 6), timezone), endAt: +fromZonedTime(today, timezone), search }, shareToken);
 		return rows.filter(({ value }: any) => value).map(({ value }: any) => ({ value, text: nameOf(value, name) }));
 	}
+	if (of === 'value') {
+		// The pages or events of the page's own range, for a step of a report
+		const { startAt, endAt } = datesOf(query).asked;
+		const rows = await ask(valuesRoute, { websiteId }, { type: name, startAt, endAt, search: find }, shareToken);
+		return rows.filter(({ value }: any) => value).map(({ value }: any) => ({ value, text: value }));
+	}
 	const asked = { ...datesOf(query).asked, ...filterQuery(query, { events: path.endsWith('/events') }), search: undefined, ...(event && { eventName: event }), ...(others && serializePropertyFilters(JSON.parse(others))) };
 	if (of === 'event-fields' || of === 'session-fields') {
 		const rows = await ask(of === 'event-fields' ? eventFieldsRoute : sessionFieldsRoute, { websiteId }, { ...asked, ...(scope && { propertyName: scope }) }, shareToken);

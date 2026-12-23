@@ -5,12 +5,15 @@ import type { GridView } from '../server/grid.ts';
 import { openRowMenu, stepMenu } from '../lib/row-menu.ts';
 import { t } from '../lib/i18n.ts';
 import { button, cell, headCell, menuItem, menuPopup } from '../lib/ui.ts';
-import { LightningIcon } from './icons.tsrx';
 import { CardsButton, Pager, SearchField, SortLabel } from './data-grid.tsrx';
 
 const HEAD = `${headCell} head-cell`;
 const NO_PAGER = { records: '', pages: '', page: 1, first: true, last: true };
 
+/**
+ * The cells hold no component of the port's own: a list inside a row stays empty when the row arrives later and an inner
+ * row holds one (umami-LOG.md, finding 36). So the lightning is written out here.
+ */
 /** The original's DataGrid: search, table or cards, pages; `bare` is the table and its pages alone. What a row offers is told by its action's and the row's id. */
 export function Grid({ grid, onAction, bare = false, children }: { grid: GridView; bare?: boolean; onAction?: (pressed: { action: string; row: string; button?: HTMLElement }) => void; children?: Children }) @{
 	let chosen = state('');
@@ -49,7 +52,7 @@ export function Grid({ grid, onAction, bare = false, children }: { grid: GridVie
 							@for (const item of row.cells; key item.key) {
 								<td role="cell" class={cell} data-label={item.label} data-end={item.end ? '' : undefined}>
 									<div class="min-w-0 flex flex-row items-center gap-[var(--zen-gap)]" style="max-width:100%">
-										<span class="flex flex-row items-center gap-2 shrink-0 text-sm text-nowrap" hidden={!item.lead}><CellGlyph glyph={item.glyph} />{item.lead}</span>
+										<span class="flex flex-row items-center gap-2 shrink-0 text-sm text-nowrap" hidden={!item.lead}><span class="inline-flex" hidden={item.glyph !== 'event'}><svg viewBox="0 0 682.667 682.667" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4"><defs><clipPath clipPathUnits="userSpaceOnUse" id="lightning"><path d="M0 512h512V0H0Z"></path></clipPath></defs><g clip-path="url(#lightning)" transform="matrix(1.33333 0 0 -1.33333 0 682.667)"><path d="M0 0h137.962L69.319-155.807h140.419L.242-482l55.349 222.794h-155.853z" style="fill:none;stroke:currentColor;stroke-width:30;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:none;stroke-opacity:1" transform="translate(201.262 496.994)"></path></g></svg></span><span class="inline-flex" hidden={item.glyph !== 'view'}><lucide.eye class="w-4 h-4" /></span>{item.lead}</span>
 										<a href={item.face ? item.href : undefined} class="shrink-0" hidden={!item.face}><img src={item.face ? `/api/view/avatar/${item.face}` : undefined} alt="Avatar" width="32" height="32" loading="lazy" style="border-radius:100%;width:32px" /></a>
 										<span class="inline-flex shrink-0" hidden={item.glyph !== 'help'}><lucide.circlequestionmark size={16} /></span>
 										<img src={item.icon || undefined} class={item.icon.includes('/country/') ? '' : 'grid-icon'} alt="" hidden={!item.icon} onError={(event: Event) => ((event.currentTarget as HTMLElement).style.visibility = 'hidden')} />
@@ -81,11 +84,4 @@ export function Grid({ grid, onAction, bare = false, children }: { grid: GridVie
 			<button type="button" role="menuitem" tabindex="-1" class={menuItem} data-action="delete" data-test="link-button-delete"><span class="flex flex-row items-center gap-[var(--zen-gap)]"><lucide.trash class="w-4 h-4" />{t('label.delete')}</span></button>
 		</div>
 	</div>
-}
-
-function CellGlyph({ glyph }: { glyph: string }) @{
-	<span class="inline-flex items-center justify-center shrink-0">
-		<span class="inline-flex" hidden={glyph !== 'event'}><LightningIcon /></span>
-		<span class="inline-flex" hidden={glyph !== 'view'}><lucide.eye class="w-4 h-4" /></span>
-	</span>
 }
