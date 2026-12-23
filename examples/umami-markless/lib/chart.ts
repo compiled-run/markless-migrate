@@ -21,9 +21,15 @@ const colors = () => (document.documentElement.dataset.theme === 'dark' ? { text
 
 export type Marker = { readonly x: number; readonly y: number; readonly at: number };
 
-/** `onMarkers` hears where the days with notes stand, each time the chart is laid out. */
-export function trafficChart(canvas: HTMLCanvasElement, first: ChartView, firstHidden: string, onMarkers: (markers: readonly Marker[]) => void) {
+/** `attach={trafficChart(chart, hidden)}`; a `markers` event says where the days with notes stand after each layout. */
+export const trafficChart = (first: ChartView, firstHidden: string) => (canvas: HTMLCanvasElement) => {
 	const onOpen = (range: string) => go({ date: range, offset: undefined, unit: undefined });
+	let told = '[]';
+	const tell = (markers: readonly Marker[]) => {
+		const text = JSON.stringify(markers);
+		if (text !== told) canvas.dispatchEvent(new CustomEvent('markers', { detail: markers }));
+		told = text;
+	};
 	let view = first;
 	let hidden = firstHidden;
 	let touched = -1;
@@ -54,7 +60,7 @@ export function trafficChart(canvas: HTMLCanvasElement, first: ChartView, firstH
 			const bars = chart.getDatasetMeta(0)?.data ?? [];
 			const { left, right, bottom } = chart.chartArea;
 			const at = [...new Set(view.marks.map((mark) => mark.at))];
-			onMarkers(at.flatMap((i) => (bars[i] && bars[i].x >= left && bars[i].x <= right ? [{ at: i, x: Math.round(bars[i].x), y: bottom }] : [])));
+			tell(at.flatMap((i) => (bars[i] && bars[i].x >= left && bars[i].x <= right ? [{ at: i, x: Math.round(bars[i].x), y: bottom }] : [])));
 		},
 	};
 	const chart = new Chart(canvas, {
@@ -115,4 +121,4 @@ export function trafficChart(canvas: HTMLCanvasElement, first: ChartView, firstH
 			chart.destroy();
 		},
 	};
-}
+};

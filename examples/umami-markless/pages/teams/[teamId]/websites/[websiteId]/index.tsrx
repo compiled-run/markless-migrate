@@ -8,7 +8,8 @@ import { Controls } from '#components/website/controls.tsrx';
 import { WebsiteHeader } from '#components/website/header.tsrx';
 import { MetricPanel } from '#components/website/metric-panel.tsrx';
 import { MetricsBar } from '#components/website/metrics-bar.tsrx';
-import { TrafficChart } from '#components/website/traffic-chart.tsrx';
+import { ChartNotes } from '#components/notes/chart-notes.tsrx';
+import { FullView } from '#components/website/full-view.tsrx';
 import { WeekDots } from '#components/week-dots.tsrx';
 import { WorldMap } from '#components/world-map.tsrx';
 import { go } from '#lib/address.ts';
@@ -20,6 +21,7 @@ import { loadShell } from '#server/shell.ts';
 /** /websites/:websiteId, and the same under a team. */
 export default function WebsiteOverview({ params, url }: PageProps<{ websiteId: string; teamId?: string }>) @{
 	const search = computed(() => url.search);
+	const wide = computed(() => url.searchParams.get('view') ?? '');
 	const websiteId = params.websiteId;
 	const base = `${params.teamId ? `/teams/${params.teamId}` : ''}/websites/${websiteId}`;
 	const shell = computed(async () => loadShell(base, search));
@@ -30,15 +32,15 @@ export default function WebsiteOverview({ params, url }: PageProps<{ websiteId: 
 			<PageBody>
 				<WebsiteHeader header={view.header} />
 				<div class="flex flex-col gap-[var(--zen-gap)]">
-					<Controls controls={view.controls} />
+					<Controls controls={view.controls} bounce={true} />
 					<MetricsBar metrics={view.metrics} />
 					<div class={card} style="min-height:520px">
 						<div class="flex flex-row justify-end" style="min-height:0">
-							@if (view.controls.date.units) {
-								<Choose value={view.controls.date.units.value} options={view.controls.date.units.options} name={t('label.unit')} width="100px" end onChange={(unit: string) => go({ unit })} />
-							}
+							<div hidden={!view.controls.date.units}>
+								<Choose value={view.controls.date.units?.value ?? ''} options={view.controls.date.units?.options ?? []} name={t('label.unit')} width="100px" end onChange={(unit: string) => go({ unit })} />
+							</div>
 						</div>
-						<TrafficChart chart={view.chart} />
+						<ChartNotes chart={view.chart} websiteId={view.header.id} readonly={false} />
 					</div>
 					<div class="grid gap-3">
 						<div class="panel-pair grid gap-3">
@@ -57,6 +59,7 @@ export default function WebsiteOverview({ params, url }: PageProps<{ websiteId: 
 					</div>
 				</div>
 			</PageBody>
+			<FullView view={wide} without="" websiteId={view.header.id} path={view.header.href} search={search} />
 		</Shell>
 	} @catch {
 		<p role="alert" class="p-6">{t('message.error')}</p>

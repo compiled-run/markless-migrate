@@ -1,7 +1,7 @@
 import type { Children } from '@markless/core';
 
 export function PageBody({ width = '1320px', children }: { width?: string; children?: Children }) @{
-	<div class="px-3 md:px-6 pb-6 flex flex-col" style={{ margin: '0 auto', width: '100%', 'max-width': width, 'min-height': '100vh' }}>{children}</div>
+	<div class="px-3 md:px-6 pb-6 flex flex-col gap-[var(--zen-gap)]" style={{ margin: '0 auto', width: '100%', 'max-width': width, 'min-height': '100vh' }}>{children}</div>
 }
 
 export function PageHeader({ title, description = '', border = true, children }: { title: string; description?: string; border?: boolean; children?: Children }) @{

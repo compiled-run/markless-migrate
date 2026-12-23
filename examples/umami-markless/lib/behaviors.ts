@@ -28,3 +28,8 @@ export function scrollMenu(button: HTMLElement, direction: 1 | -1): void {
 	const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 	view?.scrollBy({ top: direction * view.clientHeight * 0.75, behavior: still ? 'auto' : 'smooth' });
 }
+
+/** `autofocus` in a dialog whose content came after it opened: the browser only honours it for what is there at first. */
+export function focusFirst(field: HTMLInputElement | HTMLTextAreaElement): void {
+	if (field.autofocus && field.closest('[role=dialog]')) requestAnimationFrame(() => field.focus());
+}

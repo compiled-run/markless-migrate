@@ -8,9 +8,12 @@ const NAV = button('quiet', 'icon-xs', 'size-7 p-0 select-none');
 const DAY = 'day items-center justify-center whitespace-nowrap shrink-0 cursor-pointer transition-all outline-none disabled:pointer-events-none disabled:opacity-50 bg-transparent hover:bg-interactive relative isolate z-10 flex aspect-square w-full rounded border-0 font-normal leading-none text-sm focus-visible:ring-[3px] focus-visible:ring-focus-ring/50';
 
 /** A month to pick a day from, or two to pick the first and last day of a range from. */
-export function Calendar({ from, to = '', range = false, min = '2000-01-01', max = '9999-12-31', onChange }: { from: string; to?: string; range?: boolean; min?: string; max?: string; onChange: (days: { from: string; to: string }) => void }) @{
+export function Calendar({ from, to, range, min, max, onChange }: { from: string; to: string; range: boolean; min: string; max: string; onChange: (days: { from: string; to: string }) => void }) @{
 	const language = locale();
-	let first = state(range ? addMonths((to || from) < isoToday() ? to || from : isoToday(), -1) : addMonths(from || isoToday(), 0));
+	const start = computed(() => (range ? addMonths((to || from) < isoToday() ? to || from : isoToday(), -1) : addMonths(from || isoToday(), 0)));
+	let at = state({ first: start, range });
+	const first = computed(() => (at.range === range ? at.first : start));
+	const turn = (months: number) => (at = { first: addMonths(first, months), range });
 	const months = computed(() => monthsOf({ first, count: range ? 2 : 1, from, to, min, max, locale: language, range }));
 	const pick = (iso: string) => {
 		if (!range) onChange({ from: iso, to: iso });
@@ -20,8 +23,8 @@ export function Calendar({ from, to = '', range = false, min = '2000-01-01', max
 	<div class="w-fit max-w-full text-sm" style="margin:0 auto;--cell-size:2rem" onKeydown={(event: KeyboardEvent) => stepDays(event)}>
 		<div class="relative flex flex-col gap-4 md:flex-row">
 			<nav class="absolute inset-x-0 top-0 flex w-full items-center justify-between gap-1" aria-label="Navigation bar" style="z-index:11">
-				<button type="button" class={NAV} aria-label="Go to the Previous Month" onClick={() => (first = addMonths(first, -1))}><lucide.chevronleft class="size-4" /></button>
-				<button type="button" class={NAV} aria-label="Go to the Next Month" onClick={() => (first = addMonths(first, 1))}><lucide.chevronright class="size-4" /></button>
+				<button type="button" class={NAV} aria-label="Go to the Previous Month" onClick={() => turn(-1)}><lucide.chevronleft class="size-4" /></button>
+				<button type="button" class={NAV} aria-label="Go to the Next Month" onClick={() => turn(1)}><lucide.chevronright class="size-4" /></button>
 			</nav>
 			@for (const month of months; key month.key) {
 				<div class="flex w-full flex-col gap-4">

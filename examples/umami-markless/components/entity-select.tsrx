@@ -37,7 +37,7 @@ export function EntitySelect({ entity, base }: { entity: Entity; base: string })
 				if (field) field.value = '';
 			}
 		}}>
-			<popover.trigger class={TRIGGER} style="min-width:200px;max-width:200px;min-height:40px;gap:0" role="combobox">
+			<popover.trigger class={TRIGGER} style="min-width:200px;max-width:200px;gap:0" role="combobox">
 				<span class="flex flex-row items-center gap-[var(--zen-gap)]" style="min-width:0">
 					<lucide.globe class="w-4 h-4" />
 					<span class="text-sm truncate">{entity.name}</span>

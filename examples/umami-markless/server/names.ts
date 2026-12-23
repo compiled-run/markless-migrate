@@ -51,3 +51,9 @@ export function nameOf(value: string, type: string, country?: string): string {
 			return value;
 	}
 }
+
+/** The codes of the countries or regions whose name holds the typed text. */
+export function codesOf(type: 'country' | 'region', text: string): string[] {
+	const wanted = text.toLowerCase();
+	return Object.entries(type === 'country' ? names('country') : regions).filter(([, name]) => name.toLowerCase().includes(wanted)).map(([code]) => code);
+}

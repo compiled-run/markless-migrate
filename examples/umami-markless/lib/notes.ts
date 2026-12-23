@@ -1,3 +1,5 @@
+import type { NotesAnswer } from '../server/pages/notes.ts';
+
 import type { ChartView } from '../server/pages/overview.ts';
 import type { Marker } from './chart.ts';
 
@@ -16,4 +18,11 @@ export function noteMarks({ marks, unit, opens, spans }: ChartView, markers: rea
 			span: spans[at] ?? '',
 		};
 	});
+}
+
+export async function loadNotes(params: Record<string, string>, signal?: AbortSignal): Promise<NotesAnswer> {
+	const share = document.querySelector<HTMLElement>('[data-share-token]')?.dataset.shareToken;
+	const response = await fetch(`/api/view/notes?${new URLSearchParams({ ...params, query: location.search })}`, { signal, headers: share ? { 'x-umami-share-token': share } : {} });
+	if (!response.ok) throw new Error('Something went wrong');
+	return response.json();
 }

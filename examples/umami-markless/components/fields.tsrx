@@ -1,6 +1,7 @@
 // A form's fields, as the original's kit draws them: label, box, and the message when the form refused the value.
 import { state } from '@markless/core';
 import { areaBox, button, fieldArea, fieldBox, fieldInput, label as labelLook } from '../lib/ui.ts';
+import { focusFirst } from '../lib/behaviors.ts';
 import { EyeIcon, EyeSlashIcon } from './icons.tsrx';
 import { Spinner } from './loading.tsrx';
 
@@ -23,7 +24,7 @@ export function TextField({ name, label, value = '', error = '', test, type = 't
 	<div data-test={test} class="flex flex-col gap-2">
 		<label for={`field-${name}`} data-slot="label" class={labelLook}>{label}</label>
 		<div data-slot="input-group" role="group" class={fieldBox}>
-			<input id={`field-${name}`} name={name} type={type} value={value} class={fieldInput} placeholder={placeholder} autocomplete={autocomplete} autofocus={autofocus} readonly={readonly} disabled={disabled} aria-invalid={error ? 'true' : undefined} aria-describedby={`field-${name}-error`} />
+			<input id={`field-${name}`} name={name} type={type} value={value} class={fieldInput} placeholder={placeholder} autocomplete={autocomplete} autofocus={autofocus} readonly={readonly} disabled={disabled} aria-invalid={error ? 'true' : undefined} aria-describedby={`field-${name}-error`} attach={focusFirst} />
 		</div>
 		<span class="text-sm text-fg-muted" hidden={!description}>{description}</span>
 		<span id={`field-${name}-error`} role="alert" class="text-sm text-status-error" hidden={!error}>{error}</span>

@@ -26,7 +26,8 @@ export const api = {
 	post: send(httpPost),
 	put: send(httpPut),
 	patch: send(httpPatch),
-	delete: send(httpDelete),
+	/** Not `delete`: Markless takes `anything.delete()` in a handler for a write to a collection and refuses it (log 19). */
+	remove: send(httpDelete),
 };
 
 export function errorText(error: unknown): string {

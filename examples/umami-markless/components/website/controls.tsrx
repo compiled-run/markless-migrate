@@ -1,19 +1,23 @@
+import { computed, state } from '@markless/core';
 import { navigate } from '@markless/router';
 import { lucide } from '@markless/ui';
 import type { Chip, FiltersView } from '../../server/filters.ts';
 import type { ControlsView } from '../../server/pages/overview.ts';
 import { t } from '../../lib/i18n.ts';
 import { button } from '../../lib/ui.ts';
+import { FilterButton } from '../filters/filter-button.tsrx';
+import { Dialog } from '../dialog.tsrx';
+import { SegmentForm } from '../segments/segment-form.tsrx';
 import { DateFilter } from '../date-filter.tsrx';
 
 const open = (query: string) => void navigate((location.pathname + (query ? `?${query}` : '')) as never);
 
 /** What a page about a site is narrowed to: its filters and its range. */
-export function Controls({ controls, compare = false }: { controls: ControlsView; compare?: boolean }) @{
+export function Controls({ controls, compare, bounce }: { controls: ControlsView; compare?: boolean; bounce?: boolean }) @{
 	<div class="flex flex-col gap-[var(--zen-gap)]">
 		<div class="grid gap-[var(--zen-gap)] cols" style="--cols:1fr;--cols-md:auto 1fr">
-			<div class="flex flex-row justify-start items-center gap-4"></div>
-			<div class="flex flex-row justify-start md:justify-end items-center"><DateFilter date={controls.date} compare={compare} /></div>
+			<div class="flex flex-row justify-start items-center gap-4"><FilterButton filters={controls.filters} websiteId={controls.websiteId} bounce={bounce ?? false} without="event" events={false} only={false} /></div>
+			<div class="flex flex-row justify-start md:justify-end items-center"><DateFilter date={controls.date} compare={compare ?? false} /></div>
 		</div>
 		<FilterBar filters={controls.filters} websiteId={controls.websiteId} />
 	</div>
@@ -21,6 +25,7 @@ export function Controls({ controls, compare = false }: { controls: ControlsView
 
 /** The filters in force, each with its own way out. */
 export function FilterBar({ filters, websiteId }: { filters: FiltersView; websiteId: string }) @{
+	let saving = state(false);
 	<div class="bg-surface-sunken p-2 flex flex-row flex-wrap justify-between items-center gap-[var(--zen-gap)]" hidden={filters.chips.length === 0}>
 		<div class="md:w-auto flex flex-row flex-wrap items-center gap-2">
 			@for (const chip of filters.chips; key chip.key) {
@@ -37,7 +42,13 @@ export function FilterBar({ filters, websiteId }: { filters: FiltersView; websit
 			}
 		</div>
 		<div class="flex flex-row items-center">
+			<button type="button" class={button('zero')} aria-label={t('label.save-segment')} title={t('label.save-segment')} hidden={!filters.canSave} onClick={() => (saving = true)}><lucide.bookmark class="w-4 h-4" /></button>
 			<button type="button" class={button('zero')} aria-label={t('label.clear-all')} title={t('label.clear-all')} onClick={() => open('')}><lucide.x class="w-4 h-4" /></button>
+			<Dialog title={t('label.segment')} width="800px" tall open={saving} onChange={(next) => (saving = next)}>
+			@if (saving) {
+				<SegmentForm websiteId={websiteId} rows={filters.rows} sessionRows={filters.sessionRows} match={filters.match} onClose={() => (saving = false)} />
+			}
+			</Dialog>
 		</div>
 	</div>
 }

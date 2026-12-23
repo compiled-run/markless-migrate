@@ -11,8 +11,10 @@ import { Choose } from './choice.tsrx';
 import { Dialog } from './dialog.tsrx';
 import { ToggleGroup } from './toggle-group.tsrx';
 
+const FIRST = '2000-01-01';
+
 /** The range a page is about: a step back and forward, the list of ranges, a calendar for any other. */
-export function DateFilter({ date, compare = false }: { date: DateControl; compare?: boolean }) @{
+export function DateFilter({ date, compare }: { date: DateControl; compare: boolean }) @{
 	let picking = state(false);
 	let asked = state({ value: '', over: '' });
 	const current = computed(() => `${date.selected} ${date.text}`);
@@ -29,7 +31,7 @@ export function DateFilter({ date, compare = false }: { date: DateControl; compa
 		if (next === 'all') go({ date: date.all, offset: undefined, page: 1 });
 		else go({ date: next, offset: undefined, unit: undefined, page: 1 });
 	};
-	<div class="flex flex-row flex-wrap gap-[var(--zen-gap)]">
+	<div><div class="flex flex-row flex-wrap gap-[var(--zen-gap)]">
 		<div class="flex flex-row gap-1" hidden={!date.arrows}>
 			<button type="button" class={button('outline')} aria-label={t('label.previous')} onClick={() => go({ offset: date.offset - 1 })}><lucide.chevronleft class="w-4 h-4" /></button>
 			<button type="button" class={button('outline')} aria-label={t('label.next')} disabled={date.last} onClick={() => go({ offset: date.offset + 1 })}><lucide.chevronright class="w-4 h-4" /></button>
@@ -41,6 +43,7 @@ export function DateFilter({ date, compare = false }: { date: DateControl; compa
 				<Choose value={date.compare} name={t('label.compare')} width="200px" options={[{ value: 'prev', label: t('label.previous-period') }, { value: 'yoy', label: t('label.previous-year') }]} onChange={(next: string) => go({ compare: next })} />
 			</div>
 		}
+	</div>
 		<Dialog title={t('label.custom-range')} quiet width="auto" open={picking} onChange={(next) => (picking = next)}>
 			@if (picking) {
 				<RangeForm from={date.from} to={date.to} onClose={() => (picking = false)} onPick={(value: string) => {
@@ -61,17 +64,10 @@ export function RangeForm({ from, to, onPick, onClose }: { from: string; to: str
 			<ToggleGroup value={mode} onChange={(next: string) => (mode = next)} items={[{ id: 'day', label: t('label.single-day') }, { id: 'range', label: t('label.date-range') }]} />
 		</div>
 		<div class="flex flex-col">
-			@if (mode === 'day') {
-				<Calendar from={start} max={lastDay()} onChange={(days: { from: string; to: string }) => {
-					start = days.from;
-					end = days.from;
-				}} />
-			} @else {
-				<Calendar range from={start} to={end} max={lastDay()} onChange={(days: { from: string; to: string }) => {
-					start = days.from;
-					end = days.to;
-				}} />
-			}
+			<Calendar range={mode === 'range'} from={start} to={mode === 'range' ? end : ''} min={FIRST} max={lastDay()} onChange={(days: { from: string; to: string }) => {
+				start = days.from;
+				end = days.to;
+			}} />
 		</div>
 		<div class="flex flex-row justify-end gap-[var(--zen-gap)]">
 			<button type="button" class={button()} onClick={() => onClose()}>{t('label.cancel')}</button>
