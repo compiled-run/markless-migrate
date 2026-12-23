@@ -21,6 +21,21 @@ export function notifySalesError(error: unknown, fallback = 'crm.profile.update_
 // ra-core's email()
 const EMAIL = /^(([^<>()\[\]\\.,;:\s@"]+(\.[^<>()\[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/;
 
+/** Marks each address in the list that is none, and answers whether all are; `marked`: only those marked already, as the
+ * form library looks again at a field once it was found wrong. Written to the rows themselves: an expression in a list's row
+ * keeps what it was when drawn. */
+export function markEmails(form: HTMLFormElement, marked = false): boolean {
+	let first: HTMLInputElement | undefined;
+	for (const field of form.querySelectorAll<HTMLInputElement>('li:not([hidden]) input[name^="secondary_emails."]')) {
+		if (marked && field.getAttribute('aria-invalid') !== 'true') continue;
+		const wrong = Boolean(field.value.trim()) && !EMAIL.test(field.value.trim());
+		field.setAttribute('aria-invalid', String(wrong));
+		field.nextElementSibling?.toggleAttribute('hidden', !wrong);
+		if (wrong) first ??= field;
+	}
+	return !first;
+}
+
 /** `rowsave` of a settings row: `first_name`, `last_name`, `email`, or `secondary_emails.<n>` (one past the last adds). */
 export async function saveMyField(event: Event): Promise<void> {
 	const { name, value } = (event as CustomEvent<{ name: string; value: string }>).detail;

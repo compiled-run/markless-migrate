@@ -12,7 +12,7 @@ export const ICONS = [
 	'log-out', 'merge', 'moon', 'pencil', 'phone', 'plus', 'rotate-cw', 'search', 'settings', 'square-check-big', 'sticky-note', 'sun', 'tag', 'trash', 'trash-2',
 	'trending-up', 'save', 'user', 'user-plus', 'users', 'x', 'archive', 'archive-restore', 'square-pen', 'arrow-down-a-z', 'arrow-up-z-a',
 	'circle-check', 'circle-plus', 'search-x', 'history', 'truck', 'triangle-alert', 'circle-arrow-up', 'circle-arrow-down', 'rotate-ccw', 'smartphone',
-	'key-round', 'circle-minus', 'lock',
+	'key-round', 'circle-minus', 'lock', 'circle-alert', 'circle-check-big',
 ];
 
 const pascal = (name) => name.replace(/(^|-)([a-z0-9])/g, (_, __, c) => c.toUpperCase());

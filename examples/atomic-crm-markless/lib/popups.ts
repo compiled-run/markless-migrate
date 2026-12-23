@@ -76,6 +76,7 @@ function alignOver(target: HTMLElement, el: HTMLElement, popup: HTMLElement): bo
 	spots.set(el, { x: Math.max(5, Math.min(left, vw - 5 - p.width)), y: top, fixed: true });
 	popup.style.height = '100%';
 	popup.setAttribute('data-side', 'none');
+	if (el.hasAttribute('data-side')) el.setAttribute('data-side', 'none');
 	popup.scrollTop = whole ? popup.scrollHeight : scroll;
 	popup.style.setProperty('--transform-origin', `50% ${text ? Math.max(0, Math.min(100, ((text.top + text.height / 2 - p.top) / p.height) * 100)) : 50}%`);
 	void popup.offsetWidth;
@@ -164,6 +165,7 @@ export function placePopup(anchor: string, positioner: string, asked: 'bottom' |
 		target.setAttribute('aria-expanded', 'true');
 		for (const el of openMarks(target)) el.setAttribute('data-popup-open', '');
 		target.setAttribute('data-pressed', '');
+		if (target.matches('[data-slot="select-trigger"]')) target.setAttribute('data-popup-side', asked === 'top' ? 'top' : 'bottom');
 		// A select opens on its chosen option or its first, a menu on the item that holds a control of its own ("Create new tag"), any other popup on itself.
 		const chosen = popup.matches('[data-slot="select-content"]') ? (popup.querySelector<HTMLElement>('[role="option"][aria-selected="true"]') ?? popup.querySelector<HTMLElement>('[role="option"]')) : null;
 		const own = popup.querySelector('[role="menuitem"] button')?.closest<HTMLElement>('[role="menuitem"]');
@@ -265,6 +267,7 @@ export const popups = (_el: HTMLElement) => {
 		trigger?.setAttribute('aria-expanded', 'false');
 		if (trigger) for (const el of openMarks(trigger)) el.removeAttribute('data-popup-open');
 		trigger?.removeAttribute('data-pressed');
+		trigger?.removeAttribute('data-popup-side');
 		const opener = openers.get(portal);
 		const focused = document.activeElement;
 		if (opener instanceof HTMLElement && opener.isConnected && (!focused || focused === document.body || portal.contains(focused))) opener.focus({ preventScroll: true });

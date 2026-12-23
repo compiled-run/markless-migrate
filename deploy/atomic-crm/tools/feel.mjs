@@ -1,6 +1,8 @@
 // How soon each side answers what a person does, with the same delay added to every request of both (100 ms unless told):
 // from the press to the first frame that shows a reaction, and to the last. Nothing is saved on the original.
-//   node deploy/atomic-crm/tools/feel.mjs [--delay=100] [--runs=3] [--only=text] [--old|--new] [--phone]
+//   node deploy/atomic-crm/tools/feel.mjs [--delay=100] [--runs=3] [--only=text] [--old|--new] [--phone] [--steps]
+// --steps: not how soon but in how many pieces: each time the text, the number of elements or the height of what opened (or of
+// the page's part) changes after it first shows, with the time of each. A thing that is there at once has one.
 import { launch } from './browser.mjs';
 import { showPictures } from './pictures.mjs';
 
@@ -9,6 +11,7 @@ const DELAY = Number(arg('delay', 100));
 const RUNS = Number(arg('runs', 3));
 const only = arg('only');
 const PHONE = process.argv.includes('--phone');
+const STEPS = process.argv.includes('--steps');
 const SIDES = [['old', process.env.OLD ?? 'http://localhost:47351/#'], ['new', process.env.NEW ?? 'http://127.0.0.1:47360']].filter(([side]) => !process.argv.includes('--old') && !process.argv.includes('--new') || process.argv.includes(`--${side}`));
 const DIALOG = '[data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-popup"]';
 const MENU = '[data-slot="dropdown-menu-content"]';
@@ -66,8 +69,34 @@ const arm = ([kind, sel, quiet]) => {
 	});
 };
 
+/** In the page: every look of what opened, or of the page's part, from the press on, for `ms`. */
+const watch = ([kind, sel, ms]) => {
+	window.__looks = new Promise((done) => {
+		let t0;
+		const press = () => (t0 ??= performance.now());
+		for (const type of ['pointerdown', 'keydown']) addEventListener(type, press, { capture: true, once: true });
+		const shown = (el) => el.checkVisibility({ visibilityProperty: true }) && el.offsetWidth > 0;
+		const held = new Set(document.querySelectorAll(sel));
+		const one = () => { const all = [...document.querySelectorAll(sel)].filter(shown); return kind === 'open' ? all.filter((e) => !held.has(e)).at(-1) : all[0]; };
+		const look = () => { const el = one(); return el ? { text: el.innerText.replace(/\s+/g, ' ').trim(), nodes: [...el.querySelectorAll('*')].filter((e) => e.checkVisibility()).length, height: el.scrollHeight } : null; };
+		const same = (a, b) => (a && b ? a.text === b.text && a.nodes === b.nodes && Math.abs(a.height - b.height) < 2 : a === b);
+		let was = kind === 'open' ? null : look();
+		const looks = [];
+		window.__watchAgain = () => { t0 = undefined; was = kind === 'open' ? null : look(); looks.length = 0; held.clear(); for (const e of document.querySelectorAll(sel)) held.add(e); for (const type of ['pointerdown', 'keydown', 'pointerup']) addEventListener(type, press, { capture: true, once: true }); };
+		const frame = () => {
+			if (t0 !== undefined) {
+				const now = look();
+				if (!same(now, was)) { was = now; if (now) looks.push({ at: Math.round(performance.now() - t0), text: now.text.length, nodes: now.nodes, height: now.height, words: now.text }); }
+				if (performance.now() - t0 > ms) return done(looks);
+			}
+			requestAnimationFrame(frame);
+		};
+		requestAnimationFrame(frame);
+	});
+};
+
 /** What a step does before its own press is not timed: from here on it is. */
-const again = (page) => page.evaluate(() => window.__again());
+const again = (page) => page.evaluate(() => (window.__again?.(), window.__watchAgain?.()));
 const press = (locator) => async (page) => {
 	const el = locator(page);
 	await el.scrollIntoViewIfNeeded();
@@ -249,6 +278,31 @@ for (const [side, origin] of SIDES) for (let run = 0; run < RUNS; run++) {
 	const cdp = await context.newCDPSession(page);
 	await cdp.send('Network.enable');
 	await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: DELAY, downloadThroughput: -1, uploadThroughput: -1 });
+	if (STEPS && (!only || 'opened by its address'.includes(only))) {
+		// Pages opened by their address: every look from the first one with something in it.
+		await context.addInitScript(() => {
+			window.__first = [];
+			let was = '';
+			const frame = () => {
+				const el = document.querySelector('#root, body > div');
+				if (el && el.offsetHeight) {
+					const nodes = [...el.querySelectorAll('*')].filter((e) => e.checkVisibility()).length;
+					const now = `${el.innerText}|${nodes}|${Math.round(el.scrollHeight / 2)}`;
+					if (now !== was && nodes > 3) window.__first.push({ at: Math.round(performance.now()), nodes, height: el.scrollHeight, words: el.innerText.replace(/\s+/g, ' ') });
+					was = now;
+				}
+				requestAnimationFrame(frame);
+			};
+			requestAnimationFrame(frame);
+		});
+		for (const route of ['/', '/contacts', '/contacts/17/show', '/contacts/create', '/companies', '/companies/52/show', '/companies/52/show/contacts', '/deals', '/tasks', '/settings', '/profile', '/sales', '/sales/2', '/changelog'].filter((r) => (PHONE ? !/compan|deals|sales|create/.test(r) : r !== '/tasks'))) {
+			await page.goto('about:blank');
+			await page.goto(origin + route);
+			await page.waitForTimeout(3000 + DELAY * 10);
+			const row = `${route} opened by its address`;
+			((out.get(row) ?? out.set(row, { kind: 'load' }).get(row))[side] ??= []).push(await page.evaluate(() => window.__first));
+		}
+	}
 	for (const [route, steps] of PHONE ? PHONES : SETS) {
 		if (only && !steps.some(([name]) => name?.includes(only)) && !route.includes(only)) continue;
 		await page.goto('about:blank');
@@ -257,6 +311,15 @@ for (const [side, origin] of SIDES) for (let run = 0; run < RUNS; run++) {
 		for (const [name, kind, sel, act, quiet] of steps) {
 			const row = name && `${route} ${name}`;
 			try {
+				if (STEPS) {
+					if (kind === 'close') { await act(page); await page.waitForTimeout(600); continue; }
+					await page.evaluate(watch, [kind, /^tab |^bar/.test(name ?? '') || sel === 'body' ? '#root, body > div' : sel.split(', [data-sonner')[0], 1600 + DELAY * 10]);
+					await act(page);
+					const looks = await Promise.race([page.evaluate(() => window.__looks), page.waitForTimeout(12000).then(() => [])]);
+					if (row) ((out.get(row) ?? out.set(row, { kind }).get(row))[side] ??= []).push(looks);
+					await page.waitForTimeout(200);
+					continue;
+				}
 				await page.evaluate(arm, [kind, sel.replace(/:has-text.*| >> nth.*/, ''), quiet]);
 				await act(page);
 				const r = await Promise.race([page.evaluate(() => window.__feel), page.waitForTimeout(7000).then(() => ({ first: 'none', last: 'over 5 s' }))]);
@@ -270,6 +333,17 @@ for (const [side, origin] of SIDES) for (let run = 0; run < RUNS; run++) {
 	await context.close();
 }
 await browser.close();
+if (STEPS) {
+	const middle = (runs) => [...(runs ?? [])].filter(Array.isArray).sort((a, b) => a.length - b.length)[Math.floor((runs?.length ?? 1) / 2)] ?? [];
+	const tell = (looks) => looks.map((l) => `${l.at}: ${l.nodes} el, ${l.height} px`).join(' → ') || 'nothing';
+	if (process.env.LOOKS) (await import('node:fs')).writeFileSync(process.env.LOOKS, JSON.stringify([...out], null, 1));
+	console.log(`content steps, middle of ${RUNS}, ${DELAY} ms added to every request\n| what | original | port | steps | |\n| --- | --- | --- | --- | --- |`);
+	for (const [name, { old, new: neu }] of out) {
+		const [a, b] = [middle(old), middle(neu)];
+		console.log(`| ${name} | ${a.length} | ${b.length} | ${b.length > 1 ? `original ${tell(a)}; port ${tell(b)}` : ''} | ${old && neu && b.length > a.length ? 'IN PIECES' : ''} |`);
+	}
+	process.exit(0);
+}
 const mid = (list) => { const n = list.filter((x) => typeof x === 'number').sort((a, b) => a - b); return n.length * 2 > list.length ? n[Math.floor(n.length / 2)] : (list.find((x) => typeof x !== 'number') ?? '-'); };
 const cell = (rs) => (rs ? `${mid(rs.map((r) => r.first))} / ${mid(rs.map((r) => r.last))}${rs.some((r) => 'faded' in r) ? (rs.filter((r) => r.faded).length * 2 > rs.length ? ' fades' : ' at once') : ''}` : '-');
 console.log(`first reaction / done in ms, middle of ${RUNS}, ${DELAY} ms added to every request\n| what | original | port | |\n| --- | --- | --- | --- |`);

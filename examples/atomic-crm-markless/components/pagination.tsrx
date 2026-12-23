@@ -19,7 +19,6 @@ export interface PageInfo {
 }
 
 const TRIGGER = "flex items-center justify-between gap-1.5 rounded-md border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 h-8 w-fit";
-const ITEM = "relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground hover:bg-accent [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
 const tell = (event: Event, name: string, value: number) => closestHome(event.target as HTMLElement, '[data-pagination]')?.dispatchEvent(new CustomEvent(name, { bubbles: true, detail: value }));
 
 const PER_PAGE = [5, 10, 25, 50];
@@ -40,17 +39,19 @@ export function Pagination({ info, options }: { info: PageInfo; options?: number
 			@if (open) {
 				<div data-base-ui-portal="">
 					<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (open = false)}></div>
-					<div role="presentation" class="isolate z-50 outline-none" id="per-page-pos">
-						<div data-side="top" data-align="center" data-open="" tabindex="-1" role="listbox" data-slot="select-content" data-align-trigger="false" class={select.content('p-1')} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
-							@for (const n of options ?? PER_PAGE; key n) {
-								<div role="option" tabindex="-1" aria-selected={n === info.perPage ? 'true' : 'false'} data-slot="select-item" class={ITEM} onClick={(event: MouseEvent) => {
-									open = false;
-									tell(event, 'perpagechange', n);
-								}}>
-									<span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{String(n)}</span>
-									<span class="pointer-events-none absolute right-2 flex size-4 items-center justify-center" aria-hidden="true" hidden={n !== info.perPage}><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check pointer-events-none" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg></span>
-								</div>
-							}
+					<div data-open="" data-side="top" data-align="center" role="presentation" class="isolate z-50" id="per-page-pos">
+						<div data-open="" data-side="top" data-align="center" tabindex="-1" role="presentation" data-slot="select-content" data-align-trigger="false" class={select.content()} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
+							<div role="listbox" class="p-1 base-ui-disable-scrollbar">
+								@for (const n of options ?? PER_PAGE; key n) {
+									<div role="option" tabindex={n === info.perPage ? '0' : '-1'} aria-selected={n === info.perPage ? 'true' : 'false'} data-selected={n === info.perPage ? '' : undefined} data-slot="select-item" class={select.item()} onClick={(event: MouseEvent) => {
+										open = false;
+										tell(event, 'perpagechange', n);
+									}}>
+										<div class={select.itemText}>{String(n)}</div>
+										<span class={select.itemIndicator} data-selected="" aria-hidden="true" hidden={n !== info.perPage}><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check pointer-events-none" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg></span>
+									</div>
+								}
+							</div>
 						</div>
 					</div>
 				</div>

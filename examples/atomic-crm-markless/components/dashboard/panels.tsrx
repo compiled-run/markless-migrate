@@ -6,8 +6,8 @@ import { PlusIcon } from '../icons/plus.tsrx';
 import { SquareCheckBigIcon } from '../icons/square-check-big.tsrx';
 import { TrendingUpIcon } from '../icons/trending-up.tsrx';
 import { AddTask } from '../add-task.tsrx';
+import { DealsChartBox } from './deals-chart.tsrx';
 import { TasksByDueDate } from '../tasks-by-due-date.tsrx';
-import { drawDealsChart } from '../../lib/chart.ts';
 import { dealsChart } from '../../lib/deals.ts';
 import type { Labeled } from '../../lib/config.ts';
 import { button, card } from '../../lib/ui.ts';
@@ -23,7 +23,7 @@ export function DealsChart() @{
 			<h2 class="text-xl font-semibold text-muted-foreground">Upcoming Deal Revenue</h2>
 		</div>
 		@try {
-			<div class="h-[400px]" attach={drawDealsChart(chart)}></div>
+			<DealsChartBox chart={chart} />
 		} @pending {
 			<div class="h-[400px]"></div>
 		}

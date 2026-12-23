@@ -37,9 +37,13 @@ const keepFocus = (root: HTMLElement) => {
 	return () => removeEventListener('focusin', focus, true);
 };
 
+/** Failures said already: one can come as a rejection and again as an error, and is one failure. */
+const said = new WeakSet<Error>();
 /** A save or a read that failed, where nothing else says so: ra-core's error notification. */
 const sayFailures = () => {
 	const say = (reason: unknown) => {
+		if (!(reason instanceof Error) || said.has(reason)) return;
+		said.add(reason);
 		if (reason instanceof HttpError || (reason instanceof TypeError && /fetch|network|load failed/i.test(reason.message))) notify(reason.message || 'ra.notification.http_error', { type: 'error' });
 	};
 	const rejected = (event: PromiseRejectionEvent) => say(event.reason);

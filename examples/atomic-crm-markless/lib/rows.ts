@@ -3,7 +3,8 @@ import { tips } from './tooltips.ts';
 // Array inputs keep a fixed number of rows in the page and show the first `count`. An expression in a list's row keeps
 // what it was when drawn (MARKLESS_TEMPLATE_EXPRESSION_STATIC), so the rows' `hidden` follows the count from here: a
 // behaviour on the <ul>, given the state. The last row shown cannot move down.
-export const showRows = (count: number) => (list: HTMLElement) => {
+/** `focus` false: the original leaves the focus on "Add". */
+export const showRows = (count: number, focus = true) => (list: HTMLElement) => {
 	const show = (n: number) => {
 		[...list.children].forEach((row, i) => {
 			(row as HTMLElement).hidden = i >= n;
@@ -20,7 +21,7 @@ export const showRows = (count: number) => (list: HTMLElement) => {
 		update(n: number) {
 			show(n);
 			// A row just added takes the focus, in its first field.
-			if (n > shown) list.children[n - 1]?.querySelector<HTMLElement>('input:not([type="hidden"], [tabindex="-1"])')?.focus();
+			if (focus && n > shown) list.children[n - 1]?.querySelector<HTMLElement>('input:not([type="hidden"], [tabindex="-1"])')?.focus();
 			shown = n;
 		},
 	};
@@ -64,4 +65,9 @@ export function removeRow(event: MouseEvent): number {
 	tips.quietly(() => button.blur());
 	if (event.detail && row !== shown.at(-1)) tips.show(button);
 	return shown.length - 1;
+}
+
+/** All of its rows emptied, as they come back when added again. */
+export function emptyRows(list: Element | null): void {
+	for (const row of list?.children ?? []) for (const field of fieldsOf(row)) field.value = field.type === 'color' ? '#000000' : '';
 }

@@ -129,7 +129,7 @@ export function MobileSettings({ avatar, firstName, lastName, email, secondary, 
 						<p class={GROUP_LABEL}>Inbound email</p>
 						<p class="text-sm text-muted-foreground mb-2 px-1">You can start sending emails to your server's inbound email address, e.g. by adding it to the Cc: field. Atomic CRM will process the emails and add notes to the corresponding contacts.</p>
 						<div role="list" data-slot="item-group" class={GROUP}>
-							<div data-slot="tooltip-trigger" data-tip="Copy" data-tip-stays="" data-variant="default" data-size="sm" class={ITEM_COPY} onClick={(event: MouseEvent) => copyText(event, INBOUND_EMAIL)}>
+							<div data-slot="tooltip-trigger" data-tip="Copy" data-variant="default" data-size="sm" class={ITEM_COPY} onClick={(event: MouseEvent) => copyText(event, INBOUND_EMAIL)}>
 								<div data-slot="item-content" class={`${CONTENT} overflow-hidden`}><div data-slot="item-title" class={COPY_TITLE}>{INBOUND_EMAIL}</div></div>
 								<div data-slot="item-actions" class="flex items-center gap-2 shrink-0"><CopyIcon cls="size-4 text-muted-foreground" /><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check size-4 text-muted-foreground" aria-hidden="true" hidden={true}><path d="M20 6 9 17l-5-5" /></svg></div>
 							</div>
@@ -139,7 +139,7 @@ export function MobileSettings({ avatar, firstName, lastName, email, secondary, 
 						<p class={GROUP_LABEL}>MCP Server</p>
 						<p class="text-sm text-muted-foreground mb-2 px-1">Use this URL to connect your AI assistant to your CRM data via the Model Context Protocol (MCP).</p>
 						<div role="list" data-slot="item-group" class={GROUP}>
-							<div data-slot="tooltip-trigger" data-tip="Copy" data-tip-stays="" data-variant="default" data-size="sm" class={ITEM_COPY} onClick={(event: MouseEvent) => copyText(event, MCP_URL)}>
+							<div data-slot="tooltip-trigger" data-tip="Copy" data-variant="default" data-size="sm" class={ITEM_COPY} onClick={(event: MouseEvent) => copyText(event, MCP_URL)}>
 								<div data-slot="item-content" class={`${CONTENT} overflow-hidden`}><div data-slot="item-title" class={COPY_TITLE}>{MCP_URL}</div></div>
 								<div data-slot="item-actions" class="flex items-center gap-2 shrink-0"><CopyIcon cls="size-4 text-muted-foreground" /><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check size-4 text-muted-foreground" aria-hidden="true" hidden={true}><path d="M20 6 9 17l-5-5" /></svg></div>
 							</div>

@@ -49,6 +49,8 @@ export default function Document({ children }: { readonly children?: Children })
 			<script>{AVATARS}</script>
 			<style>{STYLE}</style>
 			<style>{PORTALS}</style>
+			{/* Named only in the style sheet, it came after the text had been drawn without it, and moved the page. */}
+			<link rel="preload" as="font" type="font/woff2" crossorigin="" href="/assets/inter-latin-wght-normal-Dx4kXJAl.woff2" />
 			<link rel="stylesheet" crossorigin="" href="/assets/index-5kuxKb3g.css" />
 			<style type="text/css">{SONNER_CSS}</style>
 		</head>

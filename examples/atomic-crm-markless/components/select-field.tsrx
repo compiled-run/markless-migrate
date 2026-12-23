@@ -11,7 +11,8 @@ import type { Labeled } from '../lib/config.ts';
 
 const PLAIN = "flex items-center justify-between gap-1.5 rounded-md border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 transition-[color,box-shadow]";
 const TRIGGER = cn(PLAIN, 'w-full transition-all hover:bg-accent');
-const ITEM = "relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground hover:bg-accent [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
+/** Its scrollbar is hidden, as Base UI's list has it. */
+const LIST = 'p-1 base-ui-disable-scrollbar';
 // An empty select shows an em space, as the kit's SelectInput (its placeholder)
 const label = (options: readonly Labeled[], value: string) => options.find((o) => o.value === value)?.label ?? '\u2003';
 const dot = (options: readonly Labeled[], value: string) => {
@@ -49,7 +50,7 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 			</label>
 		}
 		<div class="relative" onClick={clear}>
-			<button type="button" tabindex="0" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} aria-haspopup="listbox" aria-labelledby={`${id}-label`} data-slot="select-trigger" data-size={size ?? 'default'} data-placeholder={value ? undefined : ''} class={trigger ? cn(TRIGGER, trigger) : plain ? PLAIN : TRIGGER} onClick={(event: MouseEvent) => {
+			<button type="button" tabindex="0" id={`${id}-trigger`} role="combobox" aria-expanded={open ? 'true' : 'false'} aria-haspopup="listbox" aria-labelledby={`${id}-label`} data-slot="select-trigger" data-size={size ?? 'default'} data-placeholder={value ? undefined : ''} class={plain ? cn(PLAIN, trigger) : trigger ? cn(TRIGGER, trigger) : TRIGGER} onClick={(event: MouseEvent) => {
 				open = !open;
 				if (open) placePopup(`${key}-trigger`, `${key}-pos`, touched(event) ? 'bottom' : 'over', 'center');
 			}}>
@@ -83,14 +84,16 @@ export function SelectField({ id, name, text, required, options, initial, cls, c
 		@if (open) {
 			<div data-base-ui-portal="">
 				<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (open = false)}></div>
-				<div role="presentation" class="isolate z-50 outline-none" id={`${key}-pos`}>
-					<div data-side="bottom" data-align="center" data-open="" role="listbox" onClick={pick} tabindex="-1" data-slot="select-content" data-align-trigger="true" class={select.content('p-1')} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
-						@for (const o of options; key o.value) {
-							<div role="option" tabindex="-1" aria-selected={o.value === value ? 'true' : 'false'} data-slot="select-item" class={ITEM} data-value={o.value}>
-								<span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{o.label}</span>
-								<span class="pointer-events-none absolute right-2 flex size-4 items-center justify-center" aria-hidden="true" hidden={o.value !== value}><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check pointer-events-none" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg></span>
-							</div>
-						}
+				<div data-open="" data-side="bottom" data-align="center" role="presentation" class="isolate z-50" id={`${key}-pos`}>
+					<div data-open="" data-side="bottom" data-align="center" tabindex="-1" role="presentation" data-slot="select-content" data-align-trigger="true" class={select.content()} onClick={pick} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (open = false)}>
+						<div role="listbox" class={LIST}>
+							@for (const o of options; key o.value) {
+								<div role="option" tabindex={o.value === value ? '0' : '-1'} aria-selected={o.value === value ? 'true' : 'false'} data-selected={o.value === value ? '' : undefined} data-slot="select-item" class={select.item()} data-value={o.value}>
+									<div class={select.itemText}>{o.label}</div>
+									<span class={select.itemIndicator} data-selected="" aria-hidden="true" hidden={o.value !== value}><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check pointer-events-none" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg></span>
+								</div>
+							}
+						</div>
 					</div>
 				</div>
 			</div>

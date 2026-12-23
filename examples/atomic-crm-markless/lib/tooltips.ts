@@ -35,14 +35,18 @@ export const tooltips = (_el: HTMLElement) => {
 		if (!shown) return;
 		const { trigger, portal, words } = shown;
 		shown = undefined;
-		words.disconnect();
 		trigger.removeAttribute('data-popup-open');
 		const popup = portal.querySelector<HTMLElement>('[data-slot="tooltip-content"]')!;
 		popup.removeAttribute('data-open');
 		popup.setAttribute('data-closed', '');
 		const running = popup.getAnimations();
-		if (running.length) void Promise.allSettled(running.map((animation) => animation.finished)).then(() => portal.remove());
-		else portal.remove();
+		// "Copy" still becomes "Copied!" as it goes.
+		const gone = () => {
+			words.disconnect();
+			portal.remove();
+		};
+		if (running.length) void Promise.allSettled(running.map((animation) => animation.finished)).then(gone);
+		else gone();
 	};
 	const show = (trigger: HTMLElement) => {
 		if (shown?.trigger === trigger) return;
@@ -90,9 +94,9 @@ export const tooltips = (_el: HTMLElement) => {
 	const blur = (event: FocusEvent) => {
 		if (triggerOf(event) === shown?.trigger) hide();
 	};
-	// Pressing the control says it was understood; one that keeps its words on (`data-tip-stays`) changes them.
+	// Pressing the control says it was understood.
 	const press = (event: Event) => {
-		if (shown && !shown.trigger.hasAttribute('data-tip-stays') && shown.trigger === triggerOf(event)) hide();
+		if (shown && shown.trigger === triggerOf(event)) hide();
 	};
 	const key = (event: KeyboardEvent) => {
 		if (event.key === 'Escape') hide();

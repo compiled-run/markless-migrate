@@ -3,7 +3,7 @@
 import { getList, getMany, getOne, type Row } from './data.ts';
 import { CURRENCY, DEAL_CATEGORIES, type Labeled } from './config.ts';
 import { configuration } from './configuration.ts';
-import { dealsChartData, type DealsChartData } from './chart.ts';
+import { dealsChartData, rememberedWidth, type DealsChartData } from './chart.ts';
 import { formatRelativeDate } from './dates.ts';
 import { wall } from './zone.ts';
 import { paragraphs, richText } from './markdown.ts';
@@ -242,5 +242,6 @@ export async function dealsChart(): Promise<DealsChartData> {
 		getList('deals', { pagination: { page: 1, perPage: 100 }, sort: { field: 'created_at', order: 'ASC' }, filter: { 'created_at@gte': sixMonthsAgo() } }),
 		configuration(),
 	]);
-	return { months: dealsChartData(deals.data as never), won: stageLabel('won', cfg.dealStages) || 'Won', lost: stageLabel('lost', cfg.dealStages) || 'Lost', currency: cfg.currency };
+	const width = rememberedWidth(import.meta.env.SSR ? (await import('../server/client.ts')).cookies() : document.cookie);
+	return { width, months: dealsChartData(deals.data as never), won: stageLabel('won', cfg.dealStages) || 'Won', lost: stageLabel('lost', cfg.dealStages) || 'Lost', currency: cfg.currency };
 }

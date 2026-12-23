@@ -3,6 +3,7 @@
 // around it checks the fields (lib/company-form.ts) and sends `companycheck` (the errors) to
 // `[data-company-inputs=formId]`.
 import { state } from '@markless/core';
+import { ClearRows } from '../clear-rows.tsrx';
 import { ImageEditor } from '../image-editor.tsrx';
 import { CirclePlusIcon } from '../icons/circle-plus.tsrx';
 import { CircleXIcon } from '../icons/circle-x.tsrx';
@@ -11,6 +12,7 @@ import { SIZES, type Labeled } from '../../lib/config.ts';
 import { LINK_SLOTS } from '../../lib/company-form.ts';
 import type { Row } from '../../lib/data.ts';
 import { field } from '../../lib/forms.ts';
+import { emptyRows } from '../../lib/rows.ts';
 import { button, formLabel, input, separator, textarea } from '../../lib/ui.ts';
 
 const ARRAY_LABEL = 'flex items-center gap-2 font-medium select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-data-disabled:cursor-not-allowed peer-data-disabled:opacity-50 text-muted-foreground text-sm';
@@ -114,7 +116,10 @@ export function CompanyInputs({ company, sales, sectors, formId }: { company: Ro
 						<label data-slot="form-label" class={formLabel()} data-error="false" for={`${formId}-description`}><span>Description</span></label>
 						<textarea data-slot="form-control" class={textarea()} name="description" id={`${formId}-description`} aria-invalid="false" value={company.description ?? ''}></textarea>
 					</div>
-					<div data-slot="form-item" class="ra-input ra-input-context_links w-full flex flex-col gap-2" role="group" aria-labelledby={`${formId}-links-label`}>
+					<div data-slot="form-item" id={`${formId}-links`} class="ra-input ra-input-context_links w-full flex flex-col gap-2" role="group" onRowsclear={() => {
+						emptyRows(document.querySelector(`#${formId}-links ul`));
+						links = 0;
+					}} aria-labelledby={`${formId}-links-label`}>
 						<label data-slot="label" class={ARRAY_LABEL} id={`${formId}-links-label`}><span>Context links</span></label>
 						<div class="w-full">
 							<ul class="p-0 m-0 flex flex-col gap-2">
@@ -140,6 +145,7 @@ export function CompanyInputs({ company, sales, sectors, formId }: { company: Ro
 								<button type="button" tabindex="0" data-slot="tooltip-trigger" aria-label="Add" data-tip-plain="" class={button('ghost', 'icon', 'button-add button-add-context_links')} onClick={() => (links = Math.min(LINK_SLOTS.length, links + 1))}>
 									<CirclePlusIcon cls="h-5 w-5" />
 								</button>
+								<div hidden={!links}><ClearRows list={`${formId}-links`} /></div>
 							</div>
 						</div>
 					</div>

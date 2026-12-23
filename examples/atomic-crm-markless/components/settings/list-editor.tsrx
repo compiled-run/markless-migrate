@@ -18,6 +18,9 @@ const COLOR = 'w-9 h-9 shrink-0 cursor-pointer appearance-none rounded border bg
 function at(items: Item[], i: number, key: 'value' | 'label' | 'color'): string {
 	return items[i]?.[key] ?? (key === 'color' ? '#000000' : '');
 }
+/** No line under the last row shown: `last:` counts the hidden ones after it. From here on `showRows` sees to it. */
+const line = (items: Item[], i: number) => (i === items.length - 1 ? 'border-bottom-width: 0px;' : '');
+
 export function ListEditor({ name, items, reorder, color }: { name: string; items: Item[]; reorder: boolean; color: boolean }) @{
 	let count = state(items.length);
 	<div data-slot="form-item" class={`ra-input ra-input-${name} w-full flex flex-col gap-2`} role="group" aria-labelledby={`${name}-label`}>
@@ -25,7 +28,7 @@ export function ListEditor({ name, items, reorder, color }: { name: string; item
 		<div class="w-full">
 			<ul class="p-0 m-0 flex flex-col gap-2" data-list={name} attach={showRows(count)} onClick={(event: MouseEvent) => moveRow(event)}>
 				@for (const i of ROWS; key i) {
-					<li class={LI} hidden={i >= count}>
+					<li class={LI} hidden={i >= count} style={line(items, i)}>
 						<div class={color ? 'flex flex-1 flex-col sm:flex-row gap-2' : 'flex flex-1 gap-2 flex-col'}>
 							<div data-slot="form-item" class={color ? 'grid gap-2 flex-1' : 'grid gap-2'} role="group">
 								<input data-slot="form-control" aria-invalid="false" class={input()} name={`${name}.${i}.label`} value={at(items, i, 'label')} />

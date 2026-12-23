@@ -84,6 +84,8 @@ export const menuKeys = (_el: HTMLElement) => {
 		const item = (event.target as Element).closest?.<HTMLElement>(ITEM);
 		for (const other of document.querySelectorAll('[data-highlighted]')) if (other !== item) other.removeAttribute('data-highlighted');
 		if (item?.closest(POPUP) && document.activeElement === item) item.setAttribute('data-highlighted', '');
+		// In a select the tab key has one way in, the option last on.
+		if (item?.matches('[data-slot="select-item"]')) for (const option of item.parentElement!.children) option.setAttribute('tabindex', option === item ? '0' : '-1');
 	};
 	/** The item the pointer brought the focus to: as it leaves, the focus goes to the list and nothing is highlighted. */
 	let pointed: HTMLElement | undefined;
