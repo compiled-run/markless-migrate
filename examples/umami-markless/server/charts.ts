@@ -17,12 +17,16 @@ export type Series = {
 	readonly titles: readonly string[];
 	/** `r, g, b`, for a series that is not one of the traffic chart's own. */
 	readonly color?: string;
+	/** Drawn as a line, as one with the area under it filled, or as bars of the full colour. */
+	readonly drawn?: 'line' | 'area' | 'solid';
 	/** What the label over a bar says, where that is not a plain count and the series' name. */
 	readonly tips?: readonly string[];
 };
 export type ChartView = {
 	readonly unit: string;
 	readonly stacked: boolean;
+	/** What the axis counts in, where that is not a plain number. */
+	readonly axis?: 'percent' | 'time' | 'score';
 	/** The start of each bar's time, as a clock time; and what the axis writes under it. */
 	readonly times: readonly string[];
 	readonly labels: readonly string[];
@@ -54,20 +58,21 @@ export function timeline({ startDate, endDate }: Omit<Span, 'unit'>, unit: strin
 	return times;
 }
 
-export type Line = { readonly kind: string; readonly label: string; readonly rows: readonly any[]; readonly color?: string; readonly tip?: (value: number) => string };
+export type Line = { readonly kind: string; readonly label: string; readonly rows: readonly any[]; readonly color?: string; readonly drawn?: Series['drawn']; readonly tip?: (value: number) => string };
 
 /** Rows of `x` (a time) and `y` as bars; `opens` when a press on a bar narrows the page to its time. */
-export function barChart({ unit, startDate, endDate }: Span, lines: readonly Line[], { stacked = false, opens = false } = {}): ChartView {
+export function barChart({ unit, startDate, endDate }: Span, lines: readonly Line[], { stacked = false, opens = false, axis }: { stacked?: boolean; opens?: boolean; axis?: ChartView['axis'] } = {}): ChartView {
 	const { locale } = prefs();
 	const times = timeline({ startDate, endDate }, unit);
 	const { start, end } = functions(unit);
 	return {
 		unit,
 		stacked,
+		axis,
 		times: times.map((time) => formatDate(time, "yyyy-MM-dd'T'HH:mm:ss")),
 		labels: times.map((time) => axisLabel(time, unit, locale)),
 		opens: opens && unit !== 'hour' && unit !== 'minute' ? times.map((time) => rangeValue(start(time), end(time))) : [],
-		series: (lines.length ? lines : [{ kind: 'none', label: '', rows: [] }]).map(({ kind, label, rows, color, tip }: Line): Series => {
+		series: (lines.length ? lines : [{ kind: 'none', label: '', rows: [] }]).map(({ kind, label, rows, color, drawn, tip }: Line): Series => {
 			const filled = generateTimeSeries(rows as any[], startDate, endDate, unit, 'en-US') as { x: string; y: number | null; d?: string }[];
 			return {
 				kind,
@@ -75,6 +80,7 @@ export function barChart({ unit, startDate, endDate }: Span, lines: readonly Lin
 				values: filled.map(({ y }) => (y === null ? null : Number(y))),
 				titles: filled.map(({ d }, i) => formatDate(d ? new Date(String(d).replace(/Z$/, '')) : times[i]!, TITLES[unit], locale)),
 				...(color && { color: rgb(color) }),
+				...(drawn && { drawn }),
 				...(tip && { tips: filled.map(({ y }) => tip(Number(y))) }),
 			};
 		}),

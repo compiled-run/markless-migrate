@@ -18,7 +18,7 @@ export function Overview({ view, search, readonly }: { view: OverviewView; searc
 		<div class={card} style="min-height:520px">
 			<div class="flex flex-row justify-end" style="min-height:0">
 				<div hidden={!view.controls.date.units}>
-					<Choose value={view.controls.date.units?.value ?? ''} options={view.controls.date.units?.options ?? []} name={t('label.unit')} width="100px" end onChange={(unit: string) => go({ unit })} />
+					<Choose value={view.controls.date.units?.value ?? ''} options={view.controls.date.units?.options ?? []} name="Unit" width="100px" end onChange={(unit: string) => go({ unit })} />
 				</div>
 			</div>
 			<ChartNotes chart={view.chart} websiteId={view.header.id} readonly={readonly} />

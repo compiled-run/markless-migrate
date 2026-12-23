@@ -86,7 +86,7 @@ export function UserField({ name, label, error = '', without = '' }: { name: str
 }
 
 /** A value to take away: read only, with a button that copies it. */
-export function CopyField({ name, label = '', value, area = false, test }: { name: string; label?: string; value: string; area?: boolean; test?: string }) @{
+export function CopyField({ name = 'copy', label = '', value, area = false, test }: { name?: string; label?: string; value: string; area?: boolean; test?: string }) @{
 	let copied = state(false);
 	<div data-test={test} class="flex flex-col gap-2" style="flex:1">
 		<label for={`field-${name}`} class={labelLook} hidden={!label}>{label}</label>

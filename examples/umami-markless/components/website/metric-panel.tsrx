@@ -19,6 +19,8 @@ export function MetricPanel({ panel, websiteId, path, search }: { panel: Panel; 
 	const type = computed(() => chosen || first);
 	const column = computed(() => panel.tabs.find((one) => one.type === type)?.column ?? '');
 	const other = computed(async ({ signal }) => (chosen && chosen !== first ? (await loadRows({ website: websiteId, type: chosen, path, query: search }, signal)).rows : null));
+	const rows = computed(() => other ?? panel.rows);
+	const none = computed(() => (other ?? panel.rows).length === 0);
 	<div class={card}>
 		<h2 class="font-semibold tracking-tight text-2xl">{panel.title}</h2>
 		<tabs.root value={type} onChange={(next: string) => (chosen = next)} class="relative w-full gap-6 flex flex-col">
@@ -27,11 +29,12 @@ export function MetricPanel({ panel, websiteId, path, search }: { panel: Panel; 
 					<tabs.trigger value={one.type} class={tabLook}>{one.label}</tabs.trigger>
 				}
 			</tabs.list>
-			<div class="panel-body p-2 grid" style="min-height:400px;align-content:start">
+			<div class="panel-body p-2 grid" style="align-content:start">
 				@try {
 					<div>
-						<MetricList rows={other ?? panel.rows} title={column} metric={t('label.visitors')} />
-						<div class="pt-4 flex flex-row justify-center items-end">
+						<div hidden={none}><MetricList rows={rows} title={column} metric={t('label.visitors')} /></div>
+						<div class="text-fg-muted flex flex-row justify-center items-center" style="width:100%;min-height:70px" hidden={!none}>{t('message.no-data-available')}</div>
+						<div class="pt-4 flex flex-row justify-center items-end" hidden={none}>
 							<button type="button" class={button('quiet')} onClick={() => {
 								full.over = new URLSearchParams(location.search).get('view') ?? '';
 								full.type = type;

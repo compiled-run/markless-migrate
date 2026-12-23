@@ -26,6 +26,7 @@ export function DateFilter({ date, compare, onPick }: { date: DateControl; compa
 	const waiting = computed(() => asked.value !== '' && asked.over === current);
 	const value = computed(() => (picking ? 'picking' : waiting ? asked.value : date.selected));
 	const text = computed(() => (waiting ? (date.options.find((one) => one.value === asked.value)?.label ?? '') : date.text));
+	const comparing = computed(() => (compare && !date.isAllTime ? [{ key: 'compare', value: date.compare }] : []));
 	const icon = computed(() => (!waiting && date.calendar ? 'calendar' : ''));
 	const choose = (next: string) => {
 		if (next === 'custom') {
@@ -45,7 +46,7 @@ export function DateFilter({ date, compare, onPick }: { date: DateControl; compa
 	}}><div class="flex flex-row flex-wrap gap-[var(--zen-gap)]">
 		<div class="flex flex-row gap-1" hidden={!date.arrows}>
 			<button type="button" class={button('outline')} aria-label={t('label.previous')} onClick={() => go({ offset: date.offset - 1 })}><lucide.chevronleft class="w-4 h-4" /></button>
-			<button type="button" class={button('outline')} aria-label={t('label.next')} disabled={date.last} onClick={() => go({ offset: date.offset + 1 })}><lucide.chevronright class="w-4 h-4" /></button>
+			<button type="button" class={button('outline')} aria-label="Next" disabled={date.last} onClick={() => go({ offset: date.offset + 1 })}><lucide.chevronright class="w-4 h-4" /></button>
 		</div>
 		<div class="min-w-[140px] date-choice">
 			<select.root value={value} onChange={choose} class="choose">
@@ -70,12 +71,14 @@ export function DateFilter({ date, compare, onPick }: { date: DateControl; compa
 				</select.content>
 			</select.root>
 		</div>
-		@if (compare && !date.isAllTime) {
+		<div class="contents">
+		@for (const one of comparing; key one.key) {
 			<div class="flex flex-row items-center gap-[var(--zen-gap)]">
 				<span class="text-sm font-bold">VS</span>
-				<Choose value={date.compare} name={t('label.compare')} width="200px" options={[{ value: 'prev', label: t('label.previous-period') }, { value: 'yoy', label: t('label.previous-year') }]} onChange={(next: string) => go({ compare: next })} />
+				<Choose value={one.value} name={t('label.compare')} width="200px" options={[{ value: 'prev', label: t('label.previous-period') }, { value: 'yoy', label: t('label.previous-year') }]} onChange={(next: string) => go({ compare: next })} />
 			</div>
 		}
+		</div>
 	</div>
 		<Dialog title={t('label.custom-range')} quiet width="auto" open={picking} onChange={(next) => (picking = next)}>
 			<RangeForm days={days} onDays={(next: Days) => (days = next)} onClose={() => (picking = false)} onPick={(value: string) => {

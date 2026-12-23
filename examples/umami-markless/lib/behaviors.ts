@@ -75,3 +75,10 @@ export function openBeside(id: string, button: HTMLElement | undefined): void {
 	observer.observe(box);
 	box.addEventListener('toggle', (event) => (event as ToggleEvent).newState === 'closed' && observer.disconnect());
 }
+
+/** Tells an element (`escaped`) that Escape was pressed anywhere on the page. */
+export const onEscape = (element: HTMLElement): (() => void) => {
+	const tell = (event: KeyboardEvent) => event.key === 'Escape' && element.dispatchEvent(new CustomEvent('escaped'));
+	document.addEventListener('keydown', tell);
+	return () => document.removeEventListener('keydown', tell);
+};

@@ -8,6 +8,10 @@ const OPEN = /^\/(login|logout|sso|share|api|q|p|mcp|i18n|_[^/]*)(\/|$)|\.[a-z0-
 const MOVED: readonly (readonly [RegExp, string])[] = [
 	[/^\/settings$/, '/settings/preferences'],
 	[/^\/admin$/, '/admin/users'],
+	// Two addresses of the original that nothing links to and that show what these show
+	[/^\/settings\/websites$/, '/websites'],
+	[/^\/settings\/websites\/([^/]+)$/, '/websites/$1/settings'],
+	[/^((?:\/teams\/[^/]+)?\/boards)\/create$/, '$1'],
 	[/^\/teams\/([^/]+)$/, '/teams/$1/websites'],
 	[/^\/teams\/([^/]+)\/settings$/, '/teams/$1/settings/preferences'],
 	[/^\/teams\/[^/]+\/dashboard$/, '/dashboard'],

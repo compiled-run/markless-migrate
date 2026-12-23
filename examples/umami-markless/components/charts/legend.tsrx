@@ -7,7 +7,7 @@ const ORDER = (series: readonly Series[]) => [...series.filter(({ kind }) => kin
 
 /** What each colour of a chart stands for; a press hides and shows it. `hidden` holds the kinds that are off. */
 export function ChartLegend({ series, hidden, onChange }: { series: readonly Series[]; hidden: string; onChange: (hidden: string) => void }) @{
-	const legend = computed(() => ORDER(series.filter(({ label }) => label)).map(({ kind, label, color }) => ({ kind, label, off: hidden.split(' ').includes(kind), dot: color ? `rgba(${color}, 0.8)` : (DOTS[kind] ?? '') })));
+	const legend = computed(() => ORDER(series.filter(({ label }) => label)).map(({ kind, label, color, drawn }) => ({ kind, label, off: hidden.split(' ').includes(kind), dot: color ? `rgba(${color}, ${drawn === 'line' ? 0.3 : 0.8})` : (DOTS[kind] ?? '') })));
 	<div class="flex flex-row flex-wrap justify-center gap-[var(--zen-gap)]" onClick={(event: MouseEvent) => {
 		const kind = (event.target as HTMLElement).closest('button')?.dataset.kind;
 		if (!kind) return;

@@ -85,6 +85,15 @@ Each was met writing ordinary code. "Repro" says whether a small neutral app sho
 | 37 | A `@try` whose async value is `null` at first, inside another component's `@try`, draws its list once more beside the old one with every answer: 20 rows, 40, 60. Moving the value up under the outer `@try` cures it. | not reproduced small: four tries |
 | 38 | A component and a server module of the same file name (`zz.tsrx`, `zz.ts`) can stop the server build: `Duplicated export 'init_zz'`. | the port |
 | 39 | A `computed` that only picks a field (`computed(() => view.chart)`) and is handed on as a prop is `undefined` while the page wakes; the field handed on directly is there. | the port |
+| 40 | A handler that writes to two `shared()` states shows only one of them on the first press; the other appears with the second. No error: a dialog did not open, and a segment was posted to `/api/websites//segments`. The port keeps both in one shared state. | made: one page, one button |
+| 41 | `@markless/ui`'s combobox: a `value` given to the root never shows in its input, nor does the input's `placeholder`; in rows drawn later its items throw ("reading 'includes'"). The port has its own small one, `components/combo.tsrx`. | the port |
+| 42 | A field of an awaited value handed to a form inside a dialog is `undefined` in that form's submit handler, though the form shows it: a link was posted to `/api/undefined`. A named `computed` in the parent cures it. Close to 34. | tried small: see the port |
+| 43 | An `@if` or `@switch` that draws components is refused (`MARKLESS_BRANCH_ARM_UPDATE_UNSUPPORTED`) once its test comes through props from an awaited value. The advice given, to hold the state in the component itself, leads to the same refusal with a `computed`. The same content in a `@for` over a list of none or one is accepted and works. A board of eleven kinds of tiles is therefore eleven small lists (`components/boards/tile.tsrx`). | the port |
+| 44 | Two `@for` beside each other in one element are refused; each needs an element of its own. The error says so. | the port |
+| 45 | A page's component and one it imports under another name, both called `Dashboard` in their own files, share one id: the page throws "reading 'read'" on waking. Renaming one cures it. | the port |
+| 46 | `data.map(({ id, name }: { id: string; name: string }) => …)` in a function where `id` is also a `state` fails the build in the emitted code (`MARKLESS_TYPE_STRIP_FAILED`): the parameter is taken for the state. | the port |
+| 47 | A `@try` inside a row that arrives later draws its content twice. | the port |
+| 48 | A type cast in an attribute (`href={view.first as '/websites'}`, needed for typed links) is refused as an expression that cannot be kept current; the cast has to move into a `computed`. | the port |
 
 The callback props of a component take one parameter only (the error says so), and `navigate()` is done before the new
 values show; both cost time but are clear once known.

@@ -10,20 +10,22 @@ export type Cell = {
 	readonly href: string;
 	/** Its link leads to another site. */
 	readonly out: boolean;
-	readonly look: '' | 'muted' | 'code' | 'bold';
+	readonly look: '' | 'muted' | 'code' | 'bold' | 'whole' | 'whole-bold' | 'state' | 'state-good' | 'state-warning';
 	readonly icon: string;
 	/** Words before the text with their own sign: what kind of thing happened. */
-	readonly glyph: '' | 'event' | 'view' | 'help';
+	readonly glyph: '' | 'event' | 'view' | 'help' | 'out';
 	readonly lead: string;
 	/** A visitor's face, by their session; it leads to `href` instead of the text. */
 	readonly face: string;
+	/** The points of a small line of the last days, drawn in the text's place; `title` says its total. */
+	readonly line: string;
 	/** The event whose data a button beside the text shows. */
 	readonly data: string;
 	readonly label: string;
 	readonly end: boolean;
 };
 /** What a row offers: the words of its edit and delete, and where its edit goes when that is a page. */
-export type Actions = { readonly edit?: string; readonly remove?: string; readonly href?: string };
+export type Actions = { /** Where a board is laid out. */ readonly design?: string; readonly edit?: string; readonly remove?: string; readonly href?: string };
 export type GridRow = { readonly key: string; readonly cells: readonly Cell[]; readonly menu: boolean } & Required<Actions>;
 export type Column = { readonly key: string; readonly label: string; readonly sort: string; readonly first: 'asc' | 'desc'; readonly sorted: string; readonly end: boolean };
 export type GridView = { readonly search: string; readonly canSearch: boolean; readonly cards: boolean; readonly template: string; readonly columns: readonly Column[]; readonly rows: readonly GridRow[]; readonly empty: string; readonly pager: PagerView | null };
@@ -47,6 +49,7 @@ export function gridOf(list: { data: any[]; count?: number; page?: number; pageS
 			return {
 				key: String(row.id ?? i),
 				menu,
+				design: '',
 				edit: '',
 				remove: '',
 				href: '',
@@ -55,7 +58,7 @@ export function gridOf(list: { data: any[]; count?: number; page?: number; pageS
 					const value = shown[key];
 					const cell = value && typeof value === 'object' ? value : { text: String(value ?? '') };
 					const { date, ...rest } = cell as Partial<Cell> & { date?: string | Date };
-					return { key, label, end, text: '', href: '', out: false, look: '', icon: '', glyph: '', lead: '', face: '', data: '', title: '', ...rest, ...(date && when(date)) };
+					return { key, label, end, text: '', href: '', out: false, look: '', icon: '', glyph: '', lead: '', face: '', line: '', data: '', title: '', ...rest, ...(date && when(date)) };
 				}),
 			};
 		}),

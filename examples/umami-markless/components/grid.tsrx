@@ -56,7 +56,9 @@ export function Grid({ grid, onAction, bare = false, children }: { grid: GridVie
 										<a href={item.face ? item.href : undefined} class="shrink-0" hidden={!item.face}><img src={item.face ? `/api/view/avatar/${item.face}` : undefined} alt="Avatar" width="32" height="32" loading="lazy" style="border-radius:100%;width:32px" /></a>
 										<span class="inline-flex shrink-0" hidden={item.glyph !== 'help'}><lucide.circlequestionmark size={16} /></span>
 										<img src={item.icon || undefined} class={item.icon.includes('/country/') ? '' : 'grid-icon'} alt="" hidden={!item.icon} onError={(event: Event) => ((event.currentTarget as HTMLElement).style.visibility = 'hidden')} />
-										<span class="text-sm truncate grid-text" title={item.title || item.text} data-look={item.look} hidden={!!item.face}><a href={item.href || undefined} target={item.out ? '_blank' : undefined} rel={item.out ? 'noreferrer noopener' : undefined}>{item.text}</a></span>
+										<span class="text-sm truncate grid-text" title={item.title || item.text} data-look={item.look} hidden={!!item.face || !!item.line}><a href={item.href || undefined} target={item.out ? '_blank' : undefined} rel={item.out ? 'noreferrer noopener' : undefined}>{item.text}</a></span>
+										<a href={item.glyph === 'out' ? item.href : undefined} target="_blank" rel="noreferrer noopener" class="shrink-0 text-fg-muted" aria-label={item.text} hidden={item.glyph !== 'out'}><lucide.externallink class="w-4 h-4" /></a>
+										<div style="width:88px;max-width:100%;cursor:default" title={item.title} hidden={!item.line}><svg width="100%" height="24" viewBox="0 0 96 24" preserveAspectRatio="none" role="img" aria-label={item.title} style="display:block"><polyline points={item.line} fill="none" stroke="rgba(38,128,235,0.9)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polyline></svg></div>
 										<button type="button" class={button('quiet')} aria-label={t('label.properties')} data-action="data" data-row={item.data} hidden={!item.data}><lucide.filetext class="w-4 h-4" /></button>
 									</div>
 								</td>
@@ -64,7 +66,9 @@ export function Grid({ grid, onAction, bare = false, children }: { grid: GridVie
 							<td role="cell" class={cell} data-end="" hidden={!row.edit && !row.remove}>
 								<button type="button" class={button('quiet')} aria-label={t('label.actions')} data-action="menu" data-row={row.key} data-href={row.href} hidden={!row.menu}><lucide.ellipsis class="w-4 h-4" /></button>
 								<div class="flex flex-row items-center" hidden={row.menu}>
-									<button type="button" class={button('quiet')} title={row.edit} aria-label={row.edit} data-action="edit" data-row={row.key} hidden={!row.edit}><lucide.squarepen class="w-4 h-4" /></button>
+									<a class={button('quiet')} title={t('label.design')} aria-label={t('label.design')} href={row.design || undefined} hidden={!row.design}><lucide.layoutdashboard class="w-4 h-4" /></a>
+									<a class={button('quiet')} title={row.edit} aria-label={row.edit} data-test="link-button-edit" href={row.href || undefined} hidden={!row.edit || !row.href}><lucide.squarepen class="w-4 h-4" /></a>
+									<button type="button" class={button('quiet')} title={row.edit} aria-label={row.edit} data-action="edit" data-row={row.key} hidden={!row.edit || !!row.href}><lucide.squarepen class="w-4 h-4" /></button>
 									<button type="button" class={button('quiet')} title={row.remove} aria-label={row.remove} data-action="delete" data-row={row.key} hidden={!row.remove}><lucide.trash class="w-4 h-4" /></button>
 								</div>
 							</td>

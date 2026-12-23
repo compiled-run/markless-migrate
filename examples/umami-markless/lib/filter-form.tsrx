@@ -20,6 +20,14 @@ export const filterForm = shared(() => {
 		/** Filters of one property's own page: the event they are about, or the property every visit has to have. */
 		event: '',
 		scope: '',
+		/** The segment or cohort being written: whether its dialog is open, which one, what a cohort did and when (`dateText` is a range of days of its own, in words). */
+		writing: false,
+		id: '',
+		type: 'path',
+		value: '',
+		date: '30day',
+		dateText: '',
+		tried: false,
 	});
 	return form;
 });

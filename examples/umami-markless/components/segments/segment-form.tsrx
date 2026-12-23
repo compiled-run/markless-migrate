@@ -36,7 +36,7 @@ export function SegmentForm({ id = '', onClose }: { id?: string; onClose: () => 
 	}}>
 		<FormError text={failed} />
 		<div class="flex flex-col gap-4">
-			<TextField name="name" label={t('label.name')} value={form.name} error={error} autofocus={!id} />
+			<div onInput={(event: InputEvent) => (form.name = (event.target as HTMLInputElement).value)}><TextField name="name" label={t('label.name')} value={form.name} error={error} autofocus={!id} /></div>
 			<div class="flex flex-col gap-1">
 				<span class="font-bold">{t('label.filters')}</span>
 				<FieldFilters />

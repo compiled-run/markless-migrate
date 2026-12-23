@@ -38,14 +38,15 @@ export function SessionDialog({ session, website, search }: { session: string; w
 			</modal.backdrop>
 		</modal.root>
 		<Confirm open={deleting} title={t('label.confirm')} message={t('message.confirm-delete', { target: t('label.session') })} label={t('label.delete')} onConfirm={async () => {
-			await api.del(`/websites/${website}/sessions/${id}`);
+			await api.remove(`/websites/${website}/sessions/${id}`);
 			forgetParts();
 			close();
 		}} onClose={() => (deleting = false)} />
 	</div>
 }
 
-function SessionProfile({ id, website, search, onDelete, onClose }: { id: string; website: string; search: string; onDelete: () => void; onClose: () => void }) @{
+/** All about one visitor. `alone`: on a page of its own, with nothing to close and nothing to delete. */
+export function SessionProfile({ id, website, search, alone = false, onDelete, onClose }: { id: string; website: string; search: string; alone?: boolean; onDelete?: () => void; onClose?: () => void }) @{
 	let tab = state('activity');
 	let event = state('');
 	const visitor = computed(async () => (id ? loadPart('session', { website, query: '' }, { id }) : NOBODY));
@@ -55,9 +56,9 @@ function SessionProfile({ id, website, search, onDelete, onClose }: { id: string
 			<div style="min-height:inherit">
 				<div class="session-wait flex justify-center items-center" hidden={visitor.id === id}><Spinner /></div>
 				<div class="flex flex-col gap-6" style="width:100%;min-width:0" hidden={visitor.id !== id}>
-					<div class="flex flex-row justify-end gap-1" style="position:absolute;top:0;right:0;z-index:1">
-						<button type="button" class={button('quiet')} aria-label={t('label.delete')} data-test="button-delete-session" hidden={!visitor.canDelete} onClick={() => onDelete()}><lucide.trash class="w-4 h-4" /></button>
-						<button type="button" class={button('quiet')} aria-label={t('label.close')} onClick={() => onClose()}><lucide.x class="w-4 h-4" /></button>
+					<div class="flex flex-row justify-end gap-1" style="position:absolute;top:0;right:0;z-index:1" hidden={alone}>
+						<button type="button" class={button('quiet')} aria-label={t('label.delete')} data-test="button-delete-session" hidden={!visitor.canDelete} onClick={() => onDelete?.()}><lucide.trash class="w-4 h-4" /></button>
+						<button type="button" class={button('quiet')} aria-label={t('label.close')} onClick={() => onClose?.()}><lucide.x class="w-4 h-4" /></button>
 					</div>
 					<div class="session-head flex flex-row justify-center items-center gap-6">
 						<img src={visitor.id ? `/api/view/avatar/${visitor.id}` : undefined} alt="Avatar" class="session-face" />
@@ -93,7 +94,7 @@ function SessionProfile({ id, website, search, onDelete, onClose }: { id: string
 		} @pending {
 			<div class="session-wait flex justify-center items-center"><Spinner /></div>
 		} @catch {
-			<div class="flex flex-col gap-4"><div class="flex flex-row justify-end"><button type="button" class={button('quiet')} aria-label={t('label.close')} onClick={() => onClose()}><lucide.x class="w-4 h-4" /></button></div><p role="alert">{t('message.error')}</p></div>
+			<div class="flex flex-col gap-4"><div class="flex flex-row justify-end"><button type="button" class={button('quiet')} aria-label={t('label.close')} onClick={() => onClose?.()}><lucide.x class="w-4 h-4" /></button></div><p role="alert">{t('message.error')}</p></div>
 		}
 		<EventDataPopover id="visit-data" event={event} website={website} search={search} />
 	</div>

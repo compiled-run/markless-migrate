@@ -18,7 +18,7 @@ export function favicon(domain: string | null): string {
 	return (process.env.FAVICON_URL || FAVICON_URL).replace(/\{\{\s*domain\s*}}/, (GROUPED_DOMAINS as any)[host]?.domain || host);
 }
 
-function line(values: readonly number[]): string {
+export function sparkline(values: readonly number[]): string {
 	const top = Math.max(...values, 0);
 	const low = Math.min(...values, 0);
 	return values.map((value, i) => `${values.length === 1 ? 48 : (i / (values.length - 1)) * 96},${22 - ((value - low) / (top - low || 1)) * 20}`).join(' ');
@@ -62,7 +62,7 @@ export async function loadWebsites(teamId: string, search: string, userId = '') 
 				href: `${base}/${site.id}`,
 				edit: `${base}/${site.id}/settings`,
 				visitors: `${(chart?.total ?? 0).toLocaleString(locale)} ${t('label.visitors').toLocaleLowerCase()}`,
-				line: line(chart?.values ?? []),
+				line: sparkline(chart?.values ?? []),
 				created: created.text,
 				createdAt: created.title,
 			};

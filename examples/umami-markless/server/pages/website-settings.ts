@@ -2,20 +2,13 @@
 import { GET as sharesRoute } from '@/app/api/websites/[websiteId]/shares/route';
 import { GET as websiteRoute } from '@/app/api/websites/[websiteId]/route';
 import { GET as userTeamsRoute } from '@/app/api/users/[userId]/teams/route';
-import { useRequest } from 'nitro/context';
 import { ROLES } from '@/lib/constants';
 import { decodePunycodeDomain } from '@/lib/format';
 import { getRecorderConfig } from '@/lib/recorder';
-import { NEW_SHARE, SHARE_SECTIONS, type Share } from '../../lib/share-sections.ts';
 import { ask } from '../ask.ts';
+import { originOf } from '../origin.ts';
+import { shareRows } from '../shares.ts';
 import { signIn } from '../sign-in.ts';
-
-/** Where this installation answers from, as the visitor wrote it. */
-function originOf(): string {
-	const { headers } = useRequest();
-	const host = headers.get('x-forwarded-host') ?? headers.get('host') ?? 'localhost';
-	return `${headers.get('x-forwarded-proto') ?? (process.env.FORCE_SSL ? 'https' : 'http')}://${host}`;
-}
 
 export async function loadWebsiteSettings(websiteId: string, teamId: string, isAdminPage = false) {
 	const origin = originOf();
@@ -41,15 +34,7 @@ export async function loadWebsiteSettings(websiteId: string, teamId: string, isA
 		code: code(script.startsWith('http') ? script : `${origin}/${script}`),
 		recorderCode: code(`${origin}/recorder.js`),
 		recorder: { replayEnabled: config.replayEnabled === true, heatmapEnabled: config.heatmapEnabled === true, sampleRate: config.sampleRate ?? 0.15, heatmapSampleRate: config.heatmapSampleRate ?? 0.15, maskLevel: config.maskLevel ?? 'moderate', maxDuration: String(config.maxDuration ?? 300000), blockSelector: config.blockSelector ?? '' },
-		shares: shares.data.map(({ id, name, slug, parameters }: any): Share => ({
-			id,
-			name: name ?? '',
-			slug,
-			url: `${origin}/share/${slug}`,
-			canFilter: parameters?.allowFilter ?? true,
-			theme: parameters?.theme || 'system',
-			shown: SHARE_SECTIONS.flatMap(({ items }) => items.filter((section) => parameters?.[section] ?? NEW_SHARE.shown.includes(section))),
-		})) as readonly Share[],
+		shares: shareRows(shares.data),
 	};
 }
 export type WebsiteSettingsView = Awaited<ReturnType<typeof loadWebsiteSettings>>;

@@ -7,7 +7,8 @@ import { button } from '../../lib/ui.ts';
 import { Confirm } from '../confirm.tsrx';
 import { Dialog } from '../dialog.tsrx';
 import { FormError, SubmitButton } from '../fields.tsrx';
-import { CopyField, Switch } from '../form-fields.tsrx';
+import { CopyField } from '../form-fields.tsrx';
+import { ShareLook, SharesTable } from './shares-table.tsrx';
 import { fieldBox, fieldInput, label } from '../../lib/ui.ts';
 
 const COLUMNS = 'grid cols gap-3';
@@ -17,10 +18,8 @@ export function Shares({ websiteId, shares }: { websiteId: string; shares: reado
 	let open = state(false);
 	let draft = state<Share>(NEW_SHARE);
 	let removing = state({ id: '', slug: '' });
-	let copied = state('');
 	let failed = state('');
 	let busy = state(false);
-	const rows = computed(() => shares.map((share) => ({ ...share, copied: share.id === copied })));
 	const sections = computed(() => SHARE_SECTIONS.map(({ id, items }) => ({ id, name: t(`label.${id}`), items: items.map((item) => ({ id: item, name: t(`label.${item}`), on: draft.shown.includes(item) })) })));
 	const start = (share: Share) => {
 		draft = share;
@@ -34,34 +33,7 @@ export function Shares({ websiteId, shares }: { websiteId: string; shares: reado
 		</div>
 		<div class="text-fg-muted flex flex-row justify-center items-center" style="width:100%;min-height:70px" hidden={shares.length > 0}>{t('message.no-data-available')}</div>
 		<span hidden={shares.length === 0}>{t('message.share-url')}</span>
-		<div class="shares" hidden={shares.length === 0} onClick={async (event: MouseEvent) => {
-			const pressed = (event.target as HTMLElement).closest<HTMLElement>('[data-action]');
-			const share = shares.find((one) => one.id === pressed?.dataset.row);
-			if (!pressed || !share) return;
-			if (pressed.dataset.action === 'edit') start(share);
-			else if (pressed.dataset.action === 'delete') removing = { id: share.id, slug: share.slug };
-			else {
-				await navigator.clipboard.writeText(share.url);
-				copied = share.id;
-				setTimeout(() => (copied = ''), 2000);
-			}
-		}}>
-			<div class="share-row share-top"><span class="font-bold">{t('label.name')}</span><span class="font-bold">{t('label.share-url')}</span><div></div></div>
-			@for (const share of rows; key share.id) {
-				<div class="share-row">
-					<span class="share-name">{share.name}</span>
-					<div class="share-link flex flex-row items-center min-w-0">
-						<span class="truncate" style="min-width:0;flex:1" title={share.url}><a href={share.url} target="_blank" rel="noreferrer" class="underline decoration-edge underline-offset-4 hover:text-foreground-primary hover:decoration-primary">{share.url}</a></span>
-						<a class={button('quiet')} href={share.url} target="_blank" rel="noreferrer" aria-label="Open URL"><lucide.externallink class="w-4 h-4" /></a>
-						<button type="button" class={button('quiet')} aria-label="Copy URL" data-action="copy" data-row={share.id}><span class="inline-flex" hidden={share.copied}><lucide.copy class="w-4 h-4" /></span><span class="inline-flex" hidden={!share.copied}><lucide.check class="w-4 h-4" /></span></button>
-					</div>
-					<div class="share-do flex flex-row justify-end">
-						<button type="button" class={button('quiet')} aria-label={t('label.edit')} data-action="edit" data-row={share.id}><lucide.squarepen class="w-4 h-4" /></button>
-						<button type="button" class={button('quiet')} aria-label={t('label.delete')} data-action="delete" data-row={share.id}><lucide.trash class="w-4 h-4" /></button>
-					</div>
-				</div>
-			}
-		</div>
+		<SharesTable shares={shares} onEdit={start} onRemove={({ id, slug }: Share) => (removing = { id, slug })} />
 		<Dialog title={t('label.share')} width="600px" open={open} onChange={(next) => (open = next)}>
 			<form class="flex flex-col relative text-sm gap-6" novalidate onSubmit={async (event: SubmitEvent) => {
 				event.preventDefault();
@@ -84,18 +56,7 @@ export function Shares({ websiteId, shares }: { websiteId: string; shares: reado
 					<div class={fieldBox}><input id="field-share-name" name="name" class={fieldInput} autocomplete="off" autofocus value={draft.name} onInput={(event: InputEvent) => (draft = { ...draft, name: (event.currentTarget as HTMLInputElement).value })} /></div>
 				</div>
 				<div class={COLUMNS} style="--cols:repeat(2, 1fr);--cols-lg:repeat(3, 1fr)">
-					<div class="flex flex-col gap-2"><span class={label}>{t('label.filters')}</span><Switch on={draft.canFilter} label={t('label.filters-enabled')} onChange={(next) => (draft = { ...draft, canFilter: next })} /></div>
-					<div class="flex flex-col gap-2">
-						<span class={label}>{t('label.theme')}</span>
-						<div class="flex flex-row gap-[var(--zen-gap)]" onClick={(event: MouseEvent) => {
-							const theme = (event.target as HTMLElement).closest<HTMLElement>('[data-theme-id]')?.dataset.themeId;
-							if (theme) draft = { ...draft, theme };
-						}}>
-							<button type="button" class={button(draft.theme === 'light' ? 'primary' : 'default')} aria-label="Light" data-theme-id="light"><lucide.sun class="w-4 h-4" /></button>
-							<button type="button" class={button(draft.theme === 'system' ? 'primary' : 'default')} aria-label="System" data-theme-id="system"><lucide.monitor class="w-4 h-4" /></button>
-							<button type="button" class={button(draft.theme === 'dark' ? 'primary' : 'default')} aria-label="Dark" data-theme-id="dark"><lucide.moon class="w-4 h-4" /></button>
-						</div>
-					</div>
+					<ShareLook canFilter={draft.canFilter} theme={draft.theme} onChange={(next: { canFilter?: boolean; theme?: string }) => (draft = { ...draft, ...next })} />
 				</div>
 				<hr class="border-edge" />
 				<div class={COLUMNS} style="--cols:repeat(2, 1fr);--cols-lg:repeat(3, 1fr)" onChange={(event: Event) => {

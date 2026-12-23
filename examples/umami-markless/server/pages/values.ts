@@ -10,6 +10,7 @@ import { GET as valuesRoute } from '@/app/api/websites/[websiteId]/values/route'
 import { serializePropertyFilters } from '@/lib/params';
 import { ask } from '../ask.ts';
 import { datesOf } from '../dates.ts';
+import { errorValues } from './errors.ts';
 import { filterQuery } from '../filters.ts';
 import { queryOf } from '../lists.ts';
 import { codesOf, nameOf } from '../names.ts';
@@ -18,7 +19,7 @@ import { prefs } from '../prefs.ts';
 export type Offered = { readonly value: string; readonly text: string; readonly dataType?: number };
 
 export async function loadValues(params: URLSearchParams, shareToken?: string): Promise<Offered[]> {
-	const { website: websiteId = '', of = '', name = '', dataType, find = '', path = '', query: raw = '', event = '', scope = '', others = '' } = Object.fromEntries(params) as Record<string, string | undefined>;
+	const { website: websiteId = '', of = '', name = '', dataType, find = '', path = '', query: raw = '', event = '', scope = '', others = '', months = '' } = Object.fromEntries(params) as Record<string, string | undefined>;
 	const query = queryOf(raw);
 	if (of === 'segment' || of === 'cohort') {
 		const { data } = await ask(segmentsRoute, { websiteId }, { type: of }, shareToken);
@@ -31,13 +32,14 @@ export async function loadValues(params: URLSearchParams, shareToken?: string): 
 		const rows = await ask(valuesRoute, { websiteId }, { type: name, startAt: +fromZonedTime(subMonths(today, 6), timezone), endAt: +fromZonedTime(today, timezone), search }, shareToken);
 		return rows.filter(({ value }: any) => value).map(({ value }: any) => ({ value, text: nameOf(value, name) }));
 	}
+	if (of === 'error') return (await errorValues(websiteId, query, event, name, find, shareToken)).map((value) => ({ value, text: value }));
 	if (of === 'value') {
 		// The pages or events of the page's own range, for a step of a report
 		const { startAt, endAt } = datesOf(query).asked;
-		const rows = await ask(valuesRoute, { websiteId }, { type: name, startAt, endAt, search: find }, shareToken);
-		return rows.filter(({ value }: any) => value).map(({ value }: any) => ({ value, text: value }));
+		const lists = await Promise.all(name.split(',').map((type) => ask<{ value: string }[]>(valuesRoute, { websiteId }, { type, startAt, endAt, search: find }, shareToken)));
+		return [...new Set(lists.flat().map(({ value }) => value).filter(Boolean))].map((value) => ({ value, text: value }));
 	}
-	const asked = { ...datesOf(query).asked, ...filterQuery(query, { events: path.endsWith('/events') }), search: undefined, ...(event && { eventName: event }), ...(others && serializePropertyFilters(JSON.parse(others))) };
+	const asked = { ...(months ? { startAt: +subMonths(endOfDay(new Date()), Number(months)), endAt: +endOfDay(new Date()) } : datesOf(query).asked), ...filterQuery(query, { events: path.endsWith('/events') }), search: undefined, ...(event && { eventName: event }), ...(others && serializePropertyFilters(JSON.parse(others))) };
 	if (of === 'event-fields' || of === 'session-fields') {
 		const rows = await ask(of === 'event-fields' ? eventFieldsRoute : sessionFieldsRoute, { websiteId }, { ...asked, ...(scope && { propertyName: scope }) }, shareToken);
 		// A property can be stored under several types; the first is the commonest

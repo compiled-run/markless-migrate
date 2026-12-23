@@ -16,7 +16,18 @@ export function shortTime(value: number): string {
 	return `${value < 0 ? '-' : ''}${minutes ? `${minutes}m ` : ''}${seconds ? `${seconds}s ` : ''}`.trim() || '0s';
 }
 
-export const WRITE: Readonly<Record<string, (n: number) => string>> = {
+/** The original writes money the American way in every language. */
+function money(n: number, currency: string): string {
+	const [size, letter] = n >= 1e9 ? [1e9, 'b'] : n >= 1e6 ? [1e6, 'm'] : n >= 1000 ? [1000, 'k'] : [1, ''];
+	return `${new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(n / size)}${letter}`;
+}
+
+/** `unit`: the currency of money. */
+export const WRITE: Readonly<Record<string, (n: number, unit: string) => string>> = {
+	money,
+	ms: (n) => (n >= 1000 ? `${(n / 1000).toFixed(2)} s` : `${Math.round(n)} ms`),
+	seconds: (n) => `${(n / 1000).toFixed(2)} s`,
+	score: (n) => n.toFixed(3),
 	number: longNumber,
 	percent: (n) => `${Math.round(n)}%`,
 	whole: (n) => `${Math.abs(Math.trunc(n))}%`,

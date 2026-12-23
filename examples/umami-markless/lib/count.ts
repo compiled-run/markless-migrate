@@ -7,7 +7,7 @@ const SPEED = Math.sqrt(170);
 /** `onBeforeUpdate`: where the count is now. */
 export const countFrom = (element: HTMLElement): number => shown.get(element) ?? Number(element.dataset.count);
 
-/** `onAfterUpdate`: counts on from there. `data-count` is the number, `data-kind` how it is written. */
+/** `onAfterUpdate`: counts on from there. `data-count` is the number, `data-kind` how it is written, `data-unit` the currency. */
 export function countTo(element: HTMLElement, from: unknown): void {
 	const to = Number(element.dataset.count);
 	const text = element.firstChild as Text | null;
@@ -28,10 +28,10 @@ export function countTo(element: HTMLElement, from: unknown): void {
 			return;
 		}
 		shown.set(element, to + left);
-		text.data = write(to + left);
+		text.data = write(to + left, element.dataset.unit ?? '');
 		requestAnimationFrame(step);
 	};
 	shown.set(element, from);
-	text.data = write(from);
+	text.data = write(from, element.dataset.unit ?? '');
 	requestAnimationFrame(step);
 }

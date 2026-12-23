@@ -120,7 +120,7 @@ export async function loadShell(path: string, search: string): Promise<ShellView
 		entity,
 		back: isMain || (entity && entity.kind !== 'websites') ? '' : `${base}/websites`,
 		sections: menu(path, base, entity, Object.fromEntries(new URLSearchParams(search))),
-		passwordChange: !!auth.passwordChangeRequired,
-		twoFactorSetup: !!auth.twoFactorSetupPending,
+		passwordChange: 'passwordChangeRequired' in auth && !!auth.passwordChangeRequired,
+		twoFactorSetup: 'twoFactorSetupPending' in auth && !!auth.twoFactorSetupPending,
 	};
 }

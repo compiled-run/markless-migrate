@@ -11,3 +11,10 @@ export function rangeOfDays(from: string, to: string): string {
 export function startOfDayIn(day: string): string {
 	return fromZonedTime(`${day}T00:00:00`, getItem('umami.timezone') || Intl.DateTimeFormat().resolvedOptions().timeZone).toISOString();
 }
+
+/** How a range `rangeOfDays` made is shown, as the server writes one. */
+export function rangeText(range: string): string {
+	if (!range.startsWith('range:')) return '';
+	const [from = '', to = ''] = range.slice(6).split(':').map((time) => new Date(Number(time)).toLocaleDateString(document.documentElement.lang || 'en-US', { dateStyle: 'medium' }));
+	return from === to ? from : `${from} — ${to}`;
+}

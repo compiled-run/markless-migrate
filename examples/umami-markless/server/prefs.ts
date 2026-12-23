@@ -1,6 +1,6 @@
 // What a visitor chose in the browser and the server needs to draw their page: language, time zone, clock, default range.
 // The original keeps these in localStorage; the document's first script copies them into one cookie (document.tsrx).
-import { DEFAULT_DATE_RANGE_VALUE, DEFAULT_LOCALE, TIMEZONE_LEGACY } from '@/lib/constants';
+import { DEFAULT_CURRENCY, DEFAULT_DATE_RANGE_VALUE, DEFAULT_LOCALE, TIMEZONE_LEGACY } from '@/lib/constants';
 import { isValidTimezone } from '@/lib/date';
 import { getTextDirection, languages, setHour12 } from '@/lib/lang';
 import { provideMessages } from '../lib/i18n.ts';
@@ -16,6 +16,8 @@ export type Prefs = {
 	readonly clock: string;
 	readonly cards: boolean;
 	readonly mobile: boolean;
+	/** The currency the revenue pages count in. */
+	readonly currency: string;
 	/** The tab last chosen on a page that has tabs. */
 	readonly tabs: { readonly events: string; readonly sessions: string };
 };
@@ -41,12 +43,13 @@ export function prefs(): Prefs {
 		range: text('range') || DEFAULT_DATE_RANGE_VALUE,
 		clock,
 		cards: saved.cards === true,
+		currency: /^[A-Z]{3}$/.test(text('currency')) ? text('currency') : process.env.DEFAULT_CURRENCY || DEFAULT_CURRENCY,
 		mobile: saved.mobile === true,
 		tabs: { events: text('events'), sessions: text('sessions') },
 	};
 }
 
-export const direction = (locale: string): string => getTextDirection(locale);
+export const direction = (locale: string) => getTextDirection(locale) as "ltr" | "rtl";
 
 const loaded = new Map<string, any>();
 

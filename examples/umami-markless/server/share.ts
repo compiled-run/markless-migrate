@@ -34,7 +34,7 @@ export async function shareRedirect(path: string): Promise<string | undefined> {
 export async function loadShare(slug: string, section: string, search: string) {
 	const share = await openShare(slug);
 	if (section && !shows(share, section)) throw new AskError(404, 'Not found');
-	const { parameters, token, websiteId = '' } = share;
+	const { parameters, token, websiteId = '', linkId = '', pixelId = '', boardId = '' } = share;
 	const canFilter = allowShareFilter(parameters as never);
 	const query = Object.fromEntries([...new URLSearchParams(search)].filter(([key]) => canFilter || !excludeShareFilterParam(key)));
 	const base = `/share/${encodeURIComponent(slug)}`;
@@ -42,6 +42,9 @@ export async function loadShare(slug: string, section: string, search: string) {
 	return {
 		token,
 		websiteId,
+		/** A link, a pixel or a board is shown whole, without a menu. */
+		thing: share.shareType === ENTITY_TYPE.website ? '' : (linkId || pixelId || boardId),
+		kind: (linkId ? 'links' : pixelId ? 'pixels' : boardId ? 'boards' : '') as '' | 'links' | 'pixels' | 'boards',
 		base,
 		canFilter,
 		/** One visitor can be looked at only where the visitors are shared (the original's SessionModal). */

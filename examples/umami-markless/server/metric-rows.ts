@@ -19,6 +19,9 @@ export type MetricRow = {
 	readonly count: number;
 	readonly shown: string;
 	readonly percent: number;
+	/** How a count is written while it moves, where it is not a plain number. */
+	readonly kind?: string;
+	readonly unit?: string;
 	/** Against the range before, on the comparing page. */
 	readonly change?: { readonly text: string; readonly look: 'good' | 'bad'; readonly way: 'up' | 'down' | '' };
 };

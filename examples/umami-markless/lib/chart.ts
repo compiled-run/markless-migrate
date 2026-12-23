@@ -1,13 +1,13 @@
 // chart.js on a canvas of the page, as its own documentation has it: made when the canvas arrives, given new data when
 // the numbers change, destroyed when the canvas goes. Settings are the original's (Chart.tsx, BarChart.tsx).
-import { BarController, BarElement, Chart, LinearScale, LineController, LineElement, PointElement, TimeSeriesScale, Tooltip, type ChartConfiguration, type Plugin } from 'chart.js';
+import { BarController, BarElement, Chart, LinearScale, LineController, LineElement, PointElement, Filler, TimeSeriesScale, Tooltip, type ChartConfiguration, type Plugin } from 'chart.js';
 import 'chartjs-adapter-date-fns';
 import type { ChartView, Series } from '../server/charts.ts';
 import { go } from './address.ts';
 import { longNumber } from './numbers.ts';
 import { moveTip, showTip } from './tip.ts';
 
-Chart.register(BarController, BarElement, LineController, LineElement, PointElement, LinearScale, TimeSeriesScale, Tooltip);
+Chart.register(Filler, BarController, BarElement, LineController, LineElement, PointElement, LinearScale, TimeSeriesScale, Tooltip);
 Chart.defaults.font.family = 'Inter';
 
 const BLUE = (alpha: number) => `rgba(38, 128, 235, ${alpha})`;
@@ -17,8 +17,21 @@ const LOOKS: Readonly<Record<string, object>> = {
 	oldViews: { type: 'line', order: 1, borderWidth: 2, backgroundColor: '#8601B0', borderColor: '#8601B0' },
 	oldVisitors: { type: 'line', order: 2, borderWidth: 2, backgroundColor: '#f15bb5', borderColor: '#f15bb5' },
 };
+/** The area under a line, paler towards the bottom. */
+const fade = (color: string) => ({ chart: { ctx, chartArea } }: { chart: Chart }) => {
+	if (!chartArea) return `rgba(${color}, 0.18)`;
+	const paint = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+	paint.addColorStop(0, `rgba(${color}, 0.22)`);
+	paint.addColorStop(1, `rgba(${color}, 0.02)`);
+	return paint;
+};
+const AXIS: Readonly<Record<string, (value: number) => string>> = {
+	percent: (value) => `${Math.round(value)}%`,
+	score: (value) => value.toFixed(2),
+	time: (value) => (value >= 1000 ? `${(value / 1000).toFixed(2)} s` : `${Math.round(value)} ms`),
+};
 /** A series of its own colour, as every chart but the traffic's has them. */
-const lookOf = ({ kind, color }: Series): object => (color ? { backgroundColor: `rgba(${color}, 0.6)`, borderColor: `rgba(${color}, 0.7)` } : { barPercentage: 0.9, categoryPercentage: 0.9, ...LOOKS[kind] });
+const lookOf = ({ kind, color, drawn }: Series): object => (drawn === 'solid' ? { backgroundColor: `rgb(${color})`, borderColor: `rgb(${color})` } : drawn === 'area' ? { type: 'line', borderColor: `rgba(${color}, 0.95)`, backgroundColor: fade(color!), borderWidth: 2, fill: true, tension: 0.25, pointRadius: 2 } : drawn ? { type: 'line', borderColor: `rgba(${color}, 0.8)`, backgroundColor: `rgba(${color}, 0.1)`, borderWidth: 2, fill: false, tension: 0.3, pointRadius: 2 } : color ? { backgroundColor: `rgba(${color}, 0.6)`, borderColor: `rgba(${color}, 0.7)` } : { barPercentage: 0.9, categoryPercentage: 0.9, ...LOOKS[kind] });
 const colors = () => (document.documentElement.dataset.theme === 'dark' ? { text: '#7b7b7b', line: '#3a3a3a' } : { text: '#838383', line: '#d9d9d9' });
 
 export type Marker = { readonly x: number; readonly y: number; readonly at: number };
@@ -53,7 +66,7 @@ export const timeChart = (first: ChartView, firstHidden: string) => (canvas: HTM
 				border: { color: line },
 				ticks: { color: text, autoSkip: false, maxRotation: 0, callback: (_: unknown, i: number, all: { value: number }[]) => names.get(all[i]!.value) ?? '' },
 			},
-			y: { type: 'linear', min: 0, beginAtZero: true, stacked: view.stacked, grid: { color: line }, border: { color: line }, ticks: { color: text, callback: (value: number) => (value > 1000 ? longNumber(value) : value) } },
+			y: { type: 'linear', min: 0, beginAtZero: true, stacked: view.stacked, grid: { color: line }, border: { color: line }, ticks: { color: text, callback: (value: number) => (view.axis ? AXIS[view.axis]!(value) : value > 1000 ? longNumber(value) : value) } },
 		};
 	};
 	const markers: Plugin = {

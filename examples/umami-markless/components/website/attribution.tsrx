@@ -5,7 +5,7 @@ import { loadPart } from '../../lib/parts.ts';
 import { card } from '../../lib/ui.ts';
 import { Choose } from '../choice.tsrx';
 import { Dots } from '../loading.tsrx';
-import { ValueField } from '../value-field.tsrx';
+import { Combo } from '../combo.tsrx';
 import { Controls } from './controls.tsrx';
 import { MetricList } from './metric-list.tsrx';
 import { MetricsBar } from './metrics-bar.tsrx';
@@ -27,7 +27,7 @@ export function Attribution({ view, search }: { view: AttributionView; search: s
 				type = next;
 				step = '';
 			}} />
-			<ValueField label={t('label.conversion-step')} website={website} type={type} value={step} onChange={(next: string) => (step = next)} />
+			<Combo label={t('label.conversion-step')} placeholder="Select an item" of="value" type={type} value={step} onChange={(next: string) => (step = next)} />
 		</div>
 		<div class="text-fg-muted flex flex-row justify-center items-center" style="width:100%;min-height:70px" hidden={step !== ''}>{t('message.no-data-available')}</div>
 		<div hidden={step === ''} style="min-height:300px">

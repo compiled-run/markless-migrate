@@ -16,7 +16,7 @@ export function EntitySelect({ entity, base }: { entity: Entity; base: string })
 	let asked = state(0);
 	const options = computed(() => found ?? entity.options);
 	const some = computed(() => options.length > 0);
-	const field = element<HTMLInputElement>();
+	const field = element<HTMLInputElement | undefined>();
 	const search = async (value: string) => {
 		const mine = asked + 1;
 		asked = mine;
@@ -39,7 +39,10 @@ export function EntitySelect({ entity, base }: { entity: Entity; base: string })
 		}}>
 			<popover.trigger class={TRIGGER} style="min-width:200px;max-width:200px;gap:0" role="combobox">
 				<span class="flex flex-row items-center gap-[var(--zen-gap)]" style="min-width:0">
-					<lucide.globe class="w-4 h-4" />
+					<span class="inline-flex" hidden={entity.kind !== 'websites'}><lucide.globe class="w-4 h-4" /></span>
+					<span class="inline-flex" hidden={entity.kind !== 'links'}><lucide.link class="w-4 h-4" /></span>
+					<span class="inline-flex" hidden={entity.kind !== 'pixels'}><lucide.grid2x2 class="w-4 h-4" /></span>
+					<span class="inline-flex" hidden={entity.kind !== 'boards'}><lucide.layoutdashboard class="w-4 h-4" /></span>
 					<span class="text-sm truncate">{entity.name}</span>
 				</span>
 				<lucide.chevrondown class="w-4 h-4 text-fg-muted" />

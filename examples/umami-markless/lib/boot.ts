@@ -29,6 +29,7 @@ function boot(): void {
 			range: saved('umami.date-range') || '',
 			clock: saved('umami.timeFormat') || '',
 			cards: saved('umami.datagrid.displayMode') === 'cards',
+			currency: saved('umami.currency') || '',
 			mobile: small.matches,
 			events: saved('umami.events.tab') || '',
 			sessions: saved('umami.sessions.tab') || '',

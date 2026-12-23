@@ -10,7 +10,7 @@ export function WebsiteHeader({ header, actions = true, linked = true }: { heade
 	let now = state<number | null>(null);
 	const active = computed(() => now ?? header.active);
 	const words = computed(() => `${active} ${t('label.online')}`);
-	<div class="border-b border-edge py-6 mb-6 grid cols" style="--cols:1fr;--cols-md:1fr 1fr" attach={everyMinute(header.id)} onNow={(event: CustomEvent<number>) => (now = event.detail)}>
+	<div data-website={header.id} class="border-b border-edge py-6 mb-6 grid cols" style="--cols:1fr;--cols-md:1fr 1fr" attach={everyMinute(header.id)} onNow={(event: CustomEvent<number>) => (now = event.detail)}>
 		<div class="flex flex-col gap-2">
 			<div class="flex flex-row items-center gap-3">
 				@if (header.icon) {

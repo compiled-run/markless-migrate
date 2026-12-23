@@ -15,7 +15,7 @@ export function Retention({ view }: { view: RetentionView }) @{
 		<Controls controls={view.controls} date={false}>
 			<div class="flex flex-row gap-[var(--zen-gap)]">
 				<Choose value={view.month} options={view.months} name={t('label.month')} onChange={(date: string) => open(date)} />
-				<Choose value={view.month} options={view.years} name={t('label.year')} onChange={(date: string) => open(date)} />
+				<Choose value={view.month} options={view.years} name="Year" onChange={(date: string) => open(date)} />
 			</div>
 		</Controls>
 		<FullPanel height="900px">

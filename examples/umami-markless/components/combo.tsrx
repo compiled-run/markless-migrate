@@ -1,33 +1,86 @@
 import { computed, state } from '@markless/core';
-import { combobox, lucide } from '@markless/ui';
+import { lucide } from '@markless/ui';
+import { showList, walkList } from '../lib/combo.ts';
 import { t } from '../lib/i18n.ts';
+import { loadOffers } from '../lib/offers.ts';
 import { fieldBox, fieldInput, label as labelLook, option, popup } from '../lib/ui.ts';
 
-/** A field whose text is the value, with the known values under it, narrowed by what is typed (the kit's ComboBox). */
-export function Combo({ label, value, options, disabled = false, placeholder = '', onChange }: { label: string; value: string; options: readonly string[]; disabled?: boolean; placeholder?: string; onChange: (value: string) => void }) @{
+const MONTHS: Readonly<Record<string, string>> = { value: '', error: '' };
+
+/**
+ * A field whose text is the value, with the known values under it, narrowed by what is typed. They are given (`options`),
+ * or asked for: values of the page's range (`value`) or of six months (`field`), what an event's data holds
+ * (`event-fields`, `event`). `pick`: only a known value counts, and it can be cleared.
+ * Not the kit's combobox: that one leaves its field empty whatever value it is given (umami-LOG.md, finding 41).
+ */
+export function Combo({ label = '', name = '', error = '', placeholder = '', pick = false, disabled = false, options, of = '', type = '', eventName = '', value, onChange }: { label?: string; name?: string; error?: string; placeholder?: string; pick?: boolean; disabled?: boolean; options?: readonly string[]; of?: '' | 'value' | 'field' | 'event-fields' | 'event' | 'error'; type?: string; eventName?: string; value: string; onChange: (value: string) => void }) @{
 	let open = state(false);
 	let typed = state('');
-	const shown = computed(() => options.filter((one) => one.toLowerCase().includes(typed.toLowerCase())));
-	<combobox.root value={value} open={open} disabled={disabled} class="combo flex flex-col gap-2" onChange={(next) => {
-		typed = '';
-		onChange(String(next));
-	}} onInput={(text: string) => {
+	let offers = state<readonly string[]>([]);
+	let asked = state(0);
+	const shown = computed(() => (open ? [...new Set([value ?? '', ...(options ?? offers)])].filter((one) => one && one.toLowerCase().includes(typed.toLowerCase())).map((one) => ({ text: one, on: one === value })) : []));
+	const find = async (text: string) => {
 		typed = text;
-		onChange(text);
-	}} onOpenChange={(next: boolean) => {
-		open = next;
-		if (next) typed = '';
+		if (!of) return;
+		const mine = asked + 1;
+		asked = mine;
+		const found = await loadOffers({ of, name: type, event: eventName, find: of === 'event-fields' ? '' : text, months: MONTHS[of] ?? '6' });
+		if (asked === mine) offers = found.map((one) => one.text);
+	};
+	const take = (next: string) => {
+		open = false;
+		typed = '';
+		onChange(next);
+	};
+	<div class="combo flex flex-col gap-2" onFocusout={(event: FocusEvent) => {
+		const box = event.currentTarget as HTMLElement;
+		if (box.contains(event.relatedTarget as Node | null)) return;
+		open = false;
+		typed = '';
+		if (pick) box.querySelector('input')!.value = value;
 	}}>
-		<combobox.label class={labelLook}>{label}</combobox.label>
+		<span class={labelLook} hidden={!label}>{label}</span>
 		<div class={fieldBox}>
-			<combobox.input class={fieldInput} placeholder={placeholder} />
-			<combobox.trigger class="order-last px-2 h-full flex items-center bg-transparent border-0 cursor-pointer text-fg-muted"><lucide.chevrondown class="w-4 h-4" /></combobox.trigger>
+			<input type="text" role="combobox" class={fieldInput} autocomplete="off" value={value} placeholder={placeholder} disabled={disabled} aria-label={label || name} aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={open ? 'true' : 'false'} aria-invalid={error ? 'true' : undefined} onInput={(event: InputEvent) => {
+				const text = (event.currentTarget as HTMLInputElement).value;
+				open = true;
+				find(text);
+				if (!pick) onChange(text);
+			}} onKeydown={(event: KeyboardEvent) => {
+				if (event.key === 'Escape') {
+					if (!open) return;
+					event.preventDefault();
+					event.stopPropagation();
+					open = false;
+				} else if (event.key === 'Enter' && open) {
+					event.preventDefault();
+					const text = walkList(event);
+					if (text) take(text);
+				} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+					event.preventDefault();
+					if (open) walkList(event);
+					else {
+						open = true;
+						find('');
+					}
+				}
+			}} />
+			<button type="button" class="order-last flex items-center bg-transparent border-0 cursor-pointer text-fg-muted" aria-label={t('label.remove')} hidden={!pick || !value} onClick={() => take('')}><lucide.x class="w-4 h-4" /></button>
+			<button type="button" tabindex="-1" class="order-last px-2 h-full flex items-center bg-transparent border-0 cursor-pointer text-fg-muted" aria-label="Show options" disabled={disabled} onClick={(event: MouseEvent) => {
+				(event.currentTarget as HTMLElement).parentElement!.querySelector('input')!.focus();
+				open = !open;
+				if (open) find('');
+			}}><lucide.chevrondown class="w-4 h-4" /></button>
 		</div>
-		<combobox.content class={popup}>
-			@for (const one of shown; key one) {
-				<combobox.item value={one} class={option}><combobox.itemlabel>{one}</combobox.itemlabel></combobox.item>
+		<div popover="manual" role="listbox" class={popup} aria-label={label || name} attach={showList(open)} onPointerdown={(event: PointerEvent) => event.preventDefault()} onMousedown={(event: MouseEvent) => event.preventDefault()} onClick={(event: MouseEvent) => {
+			const text = (event.target as HTMLElement).closest<HTMLElement>('[role=option]')?.dataset.value;
+			if (text) take(text);
+		}}>
+			@for (const one of shown; key one.text) {
+				<div role="option" class={option} data-value={one.text} aria-selected={one.on ? 'true' : 'false'}>{one.text}</div>
 			}
 			<div class="px-2 py-8 text-center text-sm text-fg-muted" hidden={shown.length > 0}>{t('message.no-results-found')}</div>
-		</combobox.content>
-	</combobox.root>
+		</div>
+		<span role="alert" class="text-sm text-status-error" hidden={!error}>{error}</span>
+	</div>
 }

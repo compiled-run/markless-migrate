@@ -21,6 +21,9 @@ export type EventsPart = { readonly tab: string; readonly chart?: ChartView; rea
 
 const TOP = 50;
 
+/** The bars alone, for a tile of a board. */
+export const eventsChart = async (section: Section, limit: number | undefined): Promise<ChartView> => barChart(section.dates, linesOf(await section.get(seriesRoute, { ...section.asked, limit })), { stacked: true });
+
 async function chartPart(section: Section): Promise<EventsPart> {
 	const [series, names] = await Promise.all([section.get(seriesRoute, { ...section.asked, limit: TOP }), section.get(metricsRoute, { ...section.asked, type: 'event', limit: TOP })]);
 	return { tab: 'chart', chart: barChart(section.dates, linesOf(series), { stacked: true, opens: true }), rows: metricRows('event', names, section) };
@@ -66,17 +69,22 @@ export async function eventData(section: Section, eventId: string) {
 	return rows.map((row: any) => ({ key: row.dataKey as string, text: getDisplayValue(row) }));
 }
 
+export async function eventsMetrics(section: Section) {
+	const { data } = await section.get(statsRoute, section.asked);
+	const show = !section.dates.isAllTime && section.dates.hasComparison;
+	const number = (key: string, label: string) => metric(key, t(`label.${label}`), data[key], data.comparison[key], 'number', show);
+	return [number('visitors', 'visitors'), number('visits', 'visits'), number('events', 'events'), number('uniqueEvents', 'unique-events')];
+}
+
 export async function loadEvents(websiteId: string, home: string, search: string, { shareToken, canFilter }: { shareToken?: string; canFilter?: boolean } = {}) {
 	const section = sectionOf(websiteId, `${home}/events`, search, shareToken);
 	const { dates } = section;
-	const [header, controls, { data }, part] = await Promise.all([
+	const [header, controls, metrics, part] = await Promise.all([
 		loadHeader(websiteId, home, shareToken),
 		loadControls(websiteId, section.query, dates, { events: true, canFilter, shareToken }),
-		section.get(statsRoute, section.asked),
+		eventsMetrics(section),
 		eventsPart(section, prefs().tabs.events || 'chart'),
 	]);
-	const show = !dates.isAllTime && dates.hasComparison;
-	const number = (key: string, label: string) => metric(key, t(`label.${label}`), data[key], data.comparison[key], 'number', show);
-	return { header, controls, metrics: [number('visitors', 'visitors'), number('visits', 'visits'), number('events', 'events'), number('uniqueEvents', 'unique-events')], part };
+	return { header, controls, metrics, part };
 }
 export type EventsView = Awaited<ReturnType<typeof loadEvents>>;

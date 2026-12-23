@@ -9,8 +9,8 @@ import { ShareNav } from './share-nav.tsrx';
 
 /** The frame around a shared site. The requests its parts make by themselves carry the link's token (lib/api.ts). */
 export function ShareFrame({ share, children }: { share: ShareView; children?: Children }) @{
-	<div class="share-page grid" style="width:100%" data-share-token={share.token} data-theme={share.theme || undefined} attach={shareTheme}>
-		<div class="p-3 flex lg:hidden flex-row items-center gap-[var(--zen-gap)]">
+	<div class="share-page grid" style="width:100%" data-share-token={share.token} data-plain={share.kind ? '' : undefined} data-theme={share.theme || undefined} attach={shareTheme}>
+		<div class="share-menu p-3 flex lg:hidden flex-row items-center gap-[var(--zen-gap)]">
 			<modal.root>
 				<modal.trigger class={button('default')} aria-label="Menu"><lucide.menu class="w-4 h-4" /></modal.trigger>
 				<modal.backdrop class="dialog-back" style="justify-content:flex-start;padding:0">

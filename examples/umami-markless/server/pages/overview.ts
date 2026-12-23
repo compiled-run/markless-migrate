@@ -14,7 +14,7 @@ import { ISO_COUNTRIES } from '@/lib/constants';
 import onMap from '@/generated/countries.json';
 import { formatDate } from '@/lib/date';
 import { percentFilter } from '@/lib/filters';
-import { formatLongNumber, formatShortTime } from '@/lib/format';
+import { formatLongCurrency, formatLongNumber, formatShortTime } from '@/lib/format';
 import { getDateLocale } from '@/lib/lang';
 import { t } from '../../lib/i18n.ts';
 import { ask, askMaybe } from '../ask.ts';
@@ -32,18 +32,22 @@ export type Metric = {
 	readonly value: number;
 	readonly title: string;
 	readonly text: string;
-	readonly kind: 'number' | 'percent' | 'time';
+	readonly kind: 'number' | 'percent' | 'time' | 'money';
+	readonly unit?: string;
+	/** What the number is, where its name does not say it. */
+	readonly note?: string;
 	readonly change: { readonly percent: number; readonly text: string; readonly title: string; readonly look: 'good' | 'bad'; readonly way: 'up' | 'down' | '' } | null;
 };
 
 const WRITE = {
 	number: formatLongNumber,
 	percent: (n: number) => `${Math.round(+n)}%`,
+	money: (n: number, unit: string) => formatLongCurrency(n, unit),
 	time: (n: number) => `${+n < 0 ? '-' : ''}${formatShortTime(Math.abs(~~n), ['m', 's'], ' ')}`,
 };
 
 /** One card of the numbers bar, with how it changed against the period before (the original's MetricCard). */
-export function metric(key: string, label: string, value: number, before: number, kind: Metric['kind'], showChange: boolean, lessIsBetter = false): Metric {
+export function metric(key: string, label: string, value: number, before: number, kind: Metric['kind'], showChange: boolean, lessIsBetter = false, unit = ''): Metric {
 	const change = value - before;
 	const percent = Number(before !== 0 ? (change / before) * 100 : value !== 0 ? 100 : 0) || 0;
 	const good = lessIsBetter ? change < 0 : change >= 0;
@@ -52,10 +56,11 @@ export function metric(key: string, label: string, value: number, before: number
 		label,
 		value: Number(value) || 0,
 		title: String(value),
-		text: WRITE[kind](Number(value) || 0),
+		text: WRITE[kind](Number(value) || 0, unit),
 		kind,
+		...(unit && { unit }),
 		change: showChange
-			? { percent, text: `${Math.abs(~~percent)}%`, title: WRITE[kind](change), look: good ? 'good' : 'bad', way: change === 0 || Number.isNaN(change) ? '' : change > 0 ? 'up' : 'down' }
+			? { percent, text: `${Math.abs(~~percent)}%`, title: WRITE[kind](change, unit), look: good ? 'good' : 'bad', way: change === 0 || Number.isNaN(change) ? '' : change > 0 ? 'up' : 'down' }
 			: null,
 	};
 }
