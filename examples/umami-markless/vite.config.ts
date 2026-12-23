@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { markless } from '@markless/core/vite';
 import { router } from '@markless/router/vite';
+import { ui } from '@markless/ui/vite';
 import { defineConfig } from 'vite-plus';
 
 // The original's next.config.ts sends these with the tracker and the recorder, which other sites load.
@@ -9,7 +10,7 @@ const tracker = {
 };
 
 export default defineConfig({
-	plugins: [markless(), router()],
+	plugins: [ui(), markless(), router()],
 	resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
 	nitro: {
 		experimental: { asyncContext: true },

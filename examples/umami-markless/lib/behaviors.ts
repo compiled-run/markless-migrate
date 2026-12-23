@@ -1,0 +1,30 @@
+import { removeItem, setItem } from '@/lib/storage';
+
+/** `/` opens the team someone was last in. */
+export function rememberTeam(element: HTMLElement): void {
+	const { team } = element.dataset;
+	if (team) setItem('umami.last-team', team);
+	else removeItem('umami.last-team');
+}
+
+/** Shows the fade and the arrow at an edge the menu can still be scrolled to. */
+export function scrollHints(box: HTMLElement): () => void {
+	const view = box.querySelector<HTMLElement>('[data-scroll-view]')!;
+	const [up, down] = box.querySelectorAll<HTMLElement>('.scroll-hint');
+	const update = () => {
+		up!.toggleAttribute('data-visible', view.scrollTop > 1);
+		down!.toggleAttribute('data-visible', view.scrollTop + view.clientHeight < view.scrollHeight - 1);
+	};
+	update();
+	view.addEventListener('scroll', update, { passive: true });
+	const observer = new ResizeObserver(update);
+	observer.observe(view);
+	if (view.firstElementChild) observer.observe(view.firstElementChild);
+	return () => observer.disconnect();
+}
+
+export function scrollMenu(button: HTMLElement, direction: 1 | -1): void {
+	const view = button.closest('.overlay-scroll-box')?.querySelector<HTMLElement>('[data-scroll-view]');
+	const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	view?.scrollBy({ top: direction * view.clientHeight * 0.75, behavior: still ? 'auto' : 'smooth' });
+}

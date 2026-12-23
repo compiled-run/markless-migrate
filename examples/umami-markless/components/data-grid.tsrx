@@ -1,0 +1,57 @@
+// The parts around every list: search, table or cards, sorting, pages.
+import { lucide } from '@markless/ui';
+import { go, searchFor, sortBy } from '../lib/address.ts';
+import { t } from '../lib/i18n.ts';
+import { toggleCards } from '../lib/cards.ts';
+import { button, fieldBox, fieldInput } from '../lib/ui.ts';
+import type { PagerView } from '../server/lists.ts';
+
+const SEARCH = `${fieldInput} [&::-webkit-search-cancel-button]:hidden`;
+
+export function SearchField({ value, autofocus = false }: { value: string; autofocus?: boolean }) @{
+	<div class="w-full max-w-md">
+		<div role="search" data-slot="input-group" class={fieldBox}>
+			<div class="flex h-auto shrink-0 cursor-text select-none items-center justify-center gap-2 text-sm font-medium text-fg-muted order-first ps-3 py-0"><lucide.search class="w-4 h-4 text-fg-muted" /></div>
+			<input type="search" value={value} placeholder={t('label.search')} aria-label={t('label.search')} autofocus={autofocus} class={SEARCH} onInput={(event: InputEvent) => searchFor((event.currentTarget as HTMLInputElement).value)} />
+			<div class="order-last pe-2 flex items-center" hidden={!value}>
+				<button type="button" aria-label="Clear" class={button('quiet', 'icon-xs')} onClick={() => searchFor('')}><lucide.x class="w-4 h-4" /></button>
+			</div>
+		</div>
+	</div>
+}
+
+export function CardsButton() @{
+	<div class="cards-button flex flex-row items-center gap-[var(--zen-gap)]" style="margin-left:auto">
+		<button type="button" class={button('zero')} aria-label={t('label.switch-to-card-view')} onClick={(event: MouseEvent) => toggleCards(event.currentTarget as HTMLElement)}>
+			<span class="to-cards" title={t('label.switch-to-card-view')}><lucide.layoutgrid class="w-4 h-4" /></span>
+			<span class="to-table" title={t('label.switch-to-table-view')}><lucide.table2 class="w-4 h-4" /></span>
+		</button>
+	</div>
+}
+
+const ARROW = 'transform:scale(0.9);transform-origin:center;opacity:';
+
+export function SortLabel({ label, name, first = 'asc', sorted = '' }: { label: string; name: string; first?: 'asc' | 'desc'; sorted?: string }) @{
+	<button type="button" class="inline-flex appearance-none items-center gap-1 border-0 bg-transparent p-0 text-inherit cursor-pointer" aria-pressed={sorted ? 'true' : 'false'} onClick={() => sortBy(name, first)}>
+		<span>{label}</span>
+		<span aria-hidden="true" style="display:inline-flex;flex-direction:column;gap:0px;line-height:0;color:var(--zen-fg-muted);opacity:0.8">
+			<span style={`${ARROW}${sorted === 'asc' ? '1;color:var(--zen-fg)' : '0.55'}`}><lucide.chevronup class="w-4 h-4" /></span>
+			<span style={`margin-top:-6px;${ARROW}${sorted === 'desc' ? '1;color:var(--zen-fg)' : '0.55'}`}><lucide.chevrondown class="w-4 h-4" /></span>
+		</span>
+	</button>
+}
+
+export function Pager({ pager }: { pager: PagerView }) @{
+	<div class="mt-4 flex flex-row" hidden={!pager.records}>
+		<div class="flex flex-row flex-wrap justify-between items-center gap-3" style="flex-grow:1">
+			<span class="text-sm text-fg-muted">{pager.records}</span>
+			<div class="flex flex-row flex-nowrap justify-end items-center gap-3" style="white-space:nowrap" hidden={!pager.pages}>
+				<span class="text-sm text-fg-muted">{pager.pages}</span>
+				<div class="flex flex-row gap-1">
+					<button type="button" class={button('outline')} aria-label="Previous page" disabled={pager.first} onClick={() => go({ page: pager.page - 1 })}><lucide.chevronleft class="w-4 h-4" /></button>
+					<button type="button" class={button('outline')} aria-label="Next page" disabled={pager.last} onClick={() => go({ page: pager.page + 1 })}><lucide.chevronright class="w-4 h-4" /></button>
+				</div>
+			</div>
+		</div>
+	</div>
+}

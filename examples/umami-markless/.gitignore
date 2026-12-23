@@ -8,3 +8,4 @@ src/generated/
 *.db-*
 test-results/
 playwright-report/
+public/i18n/
