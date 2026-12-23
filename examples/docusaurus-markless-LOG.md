@@ -544,6 +544,11 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
 | "Expand sidebar" answered a click only | any key pressed on it opens the sidebar, as in the original |
 | Choosing a tab moved the page when a group of the same name above it changed height (146 px on /docs/blog) | the pressed tab stays where it is |
 | A playing video kept its button's name and its place in the Tab order | both go to the player, as in the original |
+| "Scroll back to top" used the browser's smooth scroll, 1.2 s from the foot of a page | it scrolls as the original does, in 0.7 s |
+| The version menu's label did nothing on a page it links to | it goes to the top of the page |
+| Choosing a tab hid the top bar when the page moved to keep the tab in place | the bar stays |
+| The debug pages' JSON trees | A tree reached by a link from another debug page did not open or close: the router keeps the tree's element, and the port took it for one already set up. It is now set up again when it gets new data. |
+| "Toggle word wrap" in closed details | A page reached by a link had no such button on long code lines inside a closed `<details>`; the original has one there, because it measures the code before it closes them. The port now measures them too. On a fresh load neither site has the button. |
 | The search page asked 300 ms after the last key | it asks 300 ms after each key, as in the original: about 170 ms sooner when typing "ann" |
 | The not-found page's own address was one the build had asked for | it is `/404.html`, as in the original |
 | Cloudflare sent `/docs/api/plugins/@docusaurus/...` on to `%40docusaurus`, one more trip and another address in the bar | a rule in `_redirects` with status 200 answers it in place (`deploy/static-port.mjs`) |

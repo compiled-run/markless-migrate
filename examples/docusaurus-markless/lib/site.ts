@@ -787,6 +787,22 @@ function updateWordWrap(): void {
 		if (!scrollable && button) button.remove();
 	}
 }
+// React renders a page reached by a link with its <details> laid out, and closes them after its code blocks were measured.
+function measureInDetails(): void {
+	const closed = [...document.querySelectorAll<HTMLDetailsElement>('details[data-collapsed="true"]:not([open])')].flatMap((details) => {
+		const content = details.querySelector<HTMLElement>(':scope > summary + div');
+		return content?.querySelector('.theme-code-block') ? [{ details, content, display: content.style.display }] : [];
+	});
+	for (const { details, content } of closed) {
+		details.open = true;
+		content.style.display = 'block';
+	}
+	if (closed.length) updateWordWrap();
+	for (const { details, content, display } of closed) {
+		details.open = false;
+		content.style.display = display;
+	}
+}
 function toggleWordWrap(button: HTMLElement): void {
 	const code = button.closest('.theme-code-block')?.querySelector('pre code') as HTMLElement | null;
 	if (!code) return;
@@ -806,10 +822,20 @@ let lastScrollY = 0;
 let navigationScroll = false;
 // Nor is the one that keeps a pressed tab in its place (useScrollPositionBlocker): the next scroll event is its own.
 let tabScroll = false;
+// smoothScrollPolyfill: each frame goes 15% of the way that is left, which is sooner there than the browser's own; a
+// scroll down by the reader stops it.
+let toTop = 0;
+function backToTop(): void {
+	const y = document.documentElement.scrollTop;
+	if (y <= 0) return;
+	toTop = requestAnimationFrame(backToTop);
+	window.scrollTo(0, Math.floor(y * 0.85));
+}
 // Scroll effects of the old theme: the hideable navbar, the sidebar's announcement-bar margin and back-to-top.
 function onScroll(): void {
 	if (tabScroll) return void (tabScroll = false);
 	const y = window.scrollY;
+	if (y > lastScrollY) cancelAnimationFrame(toTop);
 	const navbar = document.querySelector(`nav.${cls('Navbar/Layout', 'navbarHideable')}`) as HTMLElement | null;
 	const hidden = cls('Navbar/Layout', 'navbarHidden');
 	if (navbar && !navigationScroll) {
@@ -1283,7 +1309,7 @@ function siteClick(event: Event): void {
 	if (tab) return selectTab(tab);
 	const wrap = closest(event, '.theme-code-block button[aria-label="Toggle word wrap"]');
 	if (wrap) return toggleWordWrap(wrap);
-	if (closest(event, '.theme-back-to-top-button')) return window.scrollTo({ top: 0, behavior: 'smooth' });
+	if (closest(event, '.theme-back-to-top-button')) return backToTop();
 	const copy = closest(event, '.theme-code-block button[aria-label="Copy code to clipboard"]');
 	if (copy) return void copyCode(copy);
 	const summary = closest(event, 'details > summary');
@@ -1410,6 +1436,7 @@ function pageInit(navigation?: Event): void {
 	applyDocsVersions();
 	applyWindowSize();
 	queueMicrotask(checkLazyImages);
+	if (navigation) measureInDetails();
 	updateWordWrap();
 	lastScrollY = window.scrollY;
 	if (navigation) {
