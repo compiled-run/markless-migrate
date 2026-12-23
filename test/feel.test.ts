@@ -32,6 +32,7 @@ interface Faults {
 	readonly fillsInPieces?: boolean;
 	readonly deafEnter?: boolean;
 	readonly losesOther?: boolean;
+	readonly otherCount?: boolean;
 }
 
 const page = (f: Faults, only?: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Desk</title><style>
@@ -39,8 +40,8 @@ body{margin:0;font:16px sans-serif;height:3000px} header{height:48px;background:
 #shade{position:fixed;inset:0;background:#0008;transition:opacity .2s} [role=dialog]{position:fixed;left:300px;top:150px;width:300px;height:200px;background:#fff;transition:opacity .2s}
 .out{opacity:0} ${f.noFade ? '#shade,[role=dialog]{transition:none!important}' : ''} .spinner{width:20px;height:20px;background:#00f}
 </style></head><body><header><img src="/face.png" alt="Ada"></header><main><h1>Desk</h1>
-${[['New deal', 'deal'], ['Show more', 'more'], ['Refresh', 'fresh'], ['Next view', 'view'], ['Search', 'find'], ['Rows', 'rows'], ['Form', 'form'], ['Page two', 'two'], ['Account', 'menu']].filter(([name]) => !only || name === only).map(([name, id]) => (id === 'form' ? '<form id="form" novalidate><input aria-label="Title" value="Plans"><button type="button">Add image</button><p id="error"></p></form><button form="form">Save note</button><a href="/other" id="other">Other notes</a>' : id === 'rows' ? '<fieldset id="rows">' + ['Ann', 'Bo', 'Cy', 'Di', 'Ed'].map((x) => `<label><input type="checkbox">${x}</label>`).join('') + '</fieldset>' : id === 'find' ? '<input type="search" aria-label="Search" id="find">' : `<button id="${id}">${name}</button>`)).join('')}
-<p id="out">Nothing yet</p><p id="steady">Always here</p><p id="far" style="margin-top:1500px">Upcoming tasks</p></main>
+${[['New deal', 'deal'], ['Show more', 'more'], ['Refresh', 'fresh'], ['Next view', 'view'], ['Search', 'find'], ['Rows', 'rows'], ['Form', 'form'], ['Page two', 'two'], ['Account', 'menu'], ['1 task', 'tasks']].filter(([name]) => (only ? name === only : name !== '1 task')).map(([name, id]) => (id === 'form' ? '<form id="form" novalidate><input aria-label="Title" value="Plans"><button formnovalidate>Add image</button><p id="error"></p></form><button form="form">Save note</button><a href="/other" id="other">Other notes</a>' : id === 'rows' ? '<fieldset id="rows">' + ['Ann', 'Bo', 'Cy', 'Di', 'Ed'].map((x) => `<label><input type="checkbox">${x}</label>`).join('') + '</fieldset>' : id === 'find' ? '<input type="search" aria-label="Search" id="find">' : `<button id="${id}">${f.otherCount && id === 'tasks' ? '0 tasks' : name}</button>`)).join('')}
+<p id="out">Nothing yet</p><p id="steady">Always here</p><p id="far" style="margin-top:1500px">Upcoming tasks${only === '1 task' ? ': 3' : ''}</p></main>
 <script>
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -89,12 +90,17 @@ on('view', async () => {
 });
 $('form')?.addEventListener('submit', (e) => {
 	e.preventDefault();
+	if (e.submitter?.formNoValidate) return;
 	const empty = !e.target.elements[0].value;
 	$('error').textContent = empty ${f.mute ? '&& false' : ''} ? 'Required' : '';
 	if (empty) return void (e.target.elements[0].style.borderColor = 'red');
 	document.querySelector('[role=status]')?.remove();
 	const m = document.createElement('div'); m.setAttribute('role', 'status'); m.textContent = 'Note saved'; m.style.cssText = 'position:fixed;bottom:0;left:0'; document.body.append(m);
 	setTimeout(() => m.remove(), 4000);
+});
+on('tasks', () => {
+	$('out').textContent = 'Opened';
+	$('far').textContent = ${f.otherCount ? `'Upcoming tasks: 4'` : `'Upcoming tasks: 3'`};
 });
 on('two', async () => {
 	${f.movesLate ? `await fetch('/more');` : ''}
@@ -240,6 +246,13 @@ test('the check presses nothing before the press it times, also on a page that h
 test('a dialog that opens at once and fills in late and in pieces is red, with the steps of both sides', async () => {
 	const { told } = await felt({ fillsInPieces: true }, 'New deal');
 	assert.match(told, /press button "New deal"[^>]* -> .*fills in in 4 steps \([\d, ]+ ms; the last thing at \d{3} ms\), the original in 1 step \(\d+ ms;[^)]*\); last comes "Notes"/);
+});
+
+test('a count that is another because of what was pressed before is neither gone nor a control that cannot be used', async () => {
+	const { told, feel } = await felt({ otherCount: true }, '1 task');
+	assert.ok(feel.presses > 1);
+	assert.deepEqual(feel.notCompared, []);
+	assert.doesNotMatch(told, /gone from the page|cannot be used/);
 });
 
 test('a search that answers Enter late is red', async () => {

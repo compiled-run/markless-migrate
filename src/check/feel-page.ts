@@ -296,7 +296,11 @@ export function installFeel(): void {
 			const focus = !a || a === document.body || a === document.documentElement ? '' : `${a.getAttribute('role') ?? a.localName}${nameOf(a) || words(a.textContent, 40) ? ` "${nameOf(a) || words(a.textContent, 40)}"` : ''}`;
 			const value = a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement ? a.value : undefined;
 			const there = new Set(everything());
-			const whole = { gone: held.filter((x) => !there.has(x)), kept: held.filter((x) => there.has(x)).map(hash).join(' ') };
+			// A text whose number alone is another now has changed, not gone: "1 task" is "0 tasks".
+			const shape = (x: string) => x.replace(/\d+ (\p{L}+?)s?(?!\p{L})/gu, '# $1').replace(/\d+/g, '#');
+			const was = new Set(held);
+			const changed = new Set([...there].filter((x) => !was.has(x)).map(shape));
+			const whole = { gone: held.filter((x) => !there.has(x) && !(/\d/.test(x) && changed.has(shape(x)))), kept: held.filter((x) => there.has(x)).map(hash).join(' ') };
 			const opt = (k: string, v: number | undefined) => (v === undefined ? {} : { [k]: v });
 			return { pressedAt: pressed, tracks, ...opt('first', first), ...opt('last', last), ...opt('own', ownFirst), ...opt('ownLast', ownLast), kept, rebuilt, scroll: [scroll[0], scroll[1], scrollY], focus, reloaded, gap: Math.round(gap), frames, whole, boxes: [...boxed, ...boxes()], ...(value === undefined ? {} : { value }) };
 		},

@@ -421,7 +421,7 @@ A control the original has and the port cannot press (none there, another role o
 | The finished change comes later | over 100 ms and over a fifth of the original's own time |
 | The port waits for the network and the original does not | any: its time grows with the added delay by 0.6 round trips more than the original's |
 | What the press opens fills in in more steps than the original's, or its last content comes later: each moment text, a picture, a field or a layer appears or changes size, more than 50 ms after the one before | one step more; over 100 ms and over a fifth of the original's own time |
-| Something on the page before the press, anywhere on it, is gone after, and the original keeps it | any, in 3 runs of 5 |
+| Something on the page before the press, anywhere on it, is gone after, and the original keeps it (a text whose number alone is another has changed, not gone) | any, in 3 runs of 5 |
 | A fade or slide of the original's is missing, cut to under half, or starts late | drawn at once; 50 ms late |
 | A picture or text goes away and comes back, jumps, or is first drawn elsewhere; the page scrolls by itself; a spinner the original does not show | any, in 3 runs of 5, or in every run of one delay |
 | A header, sidebar or picture the original keeps is built again; the page is loaded again; focus or a typed letter is lost; the press ends elsewhere, scrolled elsewhere, or is not answered in 1.5 s | any, in 3 runs of 5, or in every run of one delay |

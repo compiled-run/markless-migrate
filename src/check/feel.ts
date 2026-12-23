@@ -183,6 +183,14 @@ const slowed = (v: Visit, latency: number) => ((v.latency = latency), v.cdp.send
 
 const find = (page: Page, target: Target, inLayer?: boolean): Locator => (inLayer ? page.locator(LAYERS).filter({ visible: true }).last().getByRole(target.role as 'button', { name: target.name, exact: true }).nth(target.nth) : locate(page, target));
 
+/** The control, or the one of its kind whose name differs in a number only: "1 task" is "0 tasks" where an earlier press left other data. */
+async function found(page: Page, target: Target, inLayer?: boolean): Promise<Locator> {
+	const own = find(page, target, inLayer);
+	if (!/\d/.test(target.name) || target.structure || inLayer || (await own.waitFor({ state: 'attached', timeout: ACT_MS }).then(() => true, () => false))) return own;
+	const like = page.getByRole(target.role as 'button', { name: new RegExp(`^${target.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\d+ (\p{L}+?)s?(?!\p{L})/gu, '\\d+ $1s?').replace(/(?<!\\)\d+/g, '\\d+')}$`, 'u') });
+	return (await like.count()) === 1 ? like : own;
+}
+
 async function middle(page: Page, control: Locator, touch: boolean): Promise<{ x: number; y: number }> {
 	// Not Playwright's trial click: a page that listens on the window from its first script hears it, and Atomic CRM's port
 	// opened its dialog by it before the press that is timed.
@@ -216,22 +224,22 @@ async function perform(v: Visit, act: Act, delay: number, touch: boolean): Promi
 		let own: Locator | undefined;
 		let go: () => Promise<unknown>;
 		if (act.do === 'press' || act.do === 'twice') {
-			own = find(page, act.target, act.do === 'press' && act.inLayer);
+			own = await found(page, act.target, act.do === 'press' && act.inLayer);
 			const p = await middle(page, own, touch);
 			go = act.do === 'press' ? () => press(p) : async () => {
 				await press(p);
 				for (let i = 1; i < (act.times ?? 2); i++) await sleep(FAST_MS), await press(p);
 			};
 		} else if (act.do === 'then') {
-			own = find(page, act.target);
+			own = await found(page, act.target);
 			const { next } = act;
-			const second = typeof next === 'string' ? undefined : await middle(page, find(page, next as Target), touch);
+			const second = typeof next === 'string' ? undefined : await middle(page, await found(page, next as Target), touch);
 			const p = await middle(page, own, touch);
 			go = async () => (await press(p), await sleep(FAST_MS), await (second ? press(second) : next === 'Back' ? page.evaluate(() => void setTimeout(() => history.back())).catch(() => {}) : page.keyboard.press('Escape')));
 		} else if (act.do === 'empty') {
 			await find(page, act.field).fill('', { timeout: ACT_MS });
 			await atRest(v);
-			own = find(page, act.target);
+			own = await found(page, act.target);
 			const p = await middle(page, own, touch);
 			go = () => press(p);
 		} else if (act.do === 'range') {
@@ -246,7 +254,7 @@ async function perform(v: Visit, act: Act, delay: number, touch: boolean): Promi
 			if (!touch) await page.mouse.move(act.x, act.y);
 			go = () => press(act);
 		} else if (act.do === 'type') {
-			own = find(page, act.target);
+			own = await found(page, act.target);
 			await press(await middle(page, own, touch));
 			await atRest(v);
 			if (act.enter) await page.keyboard.insertText(act.text);
@@ -261,7 +269,7 @@ async function perform(v: Visit, act: Act, delay: number, touch: boolean): Promi
 				await page.keyboard.type(act.text.slice(FIRST_LETTERS), { delay: TYPING_MS });
 			};
 		} else if (act.do === 'drag') {
-			own = find(page, act.target);
+			own = await found(page, act.target);
 			const p = await middle(page, own, false);
 			go = async () => {
 				await page.mouse.down();
@@ -467,11 +475,11 @@ async function emptyPlan(browser: Browser, env: SideEnv, route: string, viewport
 	const v = await visit(browser, env, route, viewport, options);
 	try {
 		const start = at(shownUrl(v.page));
-		// The button that sends the field's own form: Epic Stack's note form has "Add image" in it and its "Submit" outside.
+		// The button that sends the field's own form: Epic Stack's note form has its "Submit" outside, and in it "Add image", which sends it unchecked (formnovalidate).
 		const input = await find(v.page, field).elementHandle({ timeout: ACT_MS });
 		let target = named[0]!;
 		for (const t of named) {
-			if (!(await find(v.page, t).evaluate((b, i) => b instanceof HTMLButtonElement && b.type === 'submit' && !!b.form && b.form === (i as HTMLInputElement).form, input, { timeout: ACT_MS }).catch(() => false))) continue;
+			if (!(await find(v.page, t).evaluate((b, i) => b instanceof HTMLButtonElement && b.type === 'submit' && !b.formNoValidate && !!b.form && b.form === (i as HTMLInputElement).form, input, { timeout: ACT_MS }).catch(() => false))) continue;
 			target = t;
 			break;
 		}
