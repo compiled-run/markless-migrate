@@ -565,44 +565,124 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
 | "Reset code to original" of a live example took its colours away until twelve files had come, one after another: 3.7 s with 300 ms added to each request | the editor's file holds the highlighter, as the original's does: the colours stay, and nothing is fetched for them (`lib/prism-tsx.ts`; tried in three browsers) |
 | Cloudflare sent `/docs/api/plugins/@docusaurus/...` on to `%40docusaurus`, one more trip and another address in the bar | a rule in `_redirects` with status 200 answers it in place (`deploy/static-port.mjs`) |
 
-### Numbers (2026-12-23, build `f2b63658`)
+### The check (2026-12-23)
 
-Taken from the Cloudflare address beside https://docusaurus.io itself, by the same script on the same GitHub runner, in turns: `node deploy/live-numbers.mjs https://docusaurus.io https://mm-docusaurus-new.long-wildflower-ecf7.workers.dev <route> <out.json> --runs 9` ([run](https://github.com/compiled-run/markless-migrate/actions/runs/51373545747), 16:47 to 16:48 UTC). Medians of 9 visits, of 3 for JavaScript. The paints and the menu are a phone's, with a 4x slower processor and 1.6 Mbit/s; the JavaScript is a desktop visit's, until 3 s after load, from the site's own address.
+`check.yml` compared the files of the Cloudflare build with the pinned original in Chromium, Firefox and WebKit: [the full run](https://github.com/compiled-run/markless-migrate/actions/runs/51225202028) on build `7c8e51e3`. The build now deployed, `c4705cb4`, fixes the faults that run found, each marked "it was a fault" below. Two shorter runs on the build before it, `f2b63658`, took the pages with the most fixes again ([13 pages](https://github.com/compiled-run/markless-migrate/actions/runs/51384768096)) and the files the full run had no time for in Chromium ([14 files](https://github.com/compiled-run/markless-migrate/actions/runs/51384841892)); one on `c4705cb4` itself took the page it changed ([run](https://github.com/compiled-run/markless-migrate/actions/runs/51389342268)). In Chromium the test page of diagrams ran out of its hour in the run of 13 pages; the full run had finished it.
+
+All 576 routes of the pinned docusaurus.io are moved, and each has a verdict in all three browsers. 440 redirects and 11 other addresses are compared as well.
+
+- "Of the 576 routes of docusaurus.io, all are moved, and 11 pass every check in Chromium; 10 of those pass in Chromium, Firefox and WebKit."
+- Firefox and WebKit: 16 routes each, all of them files.
+- In Chromium the 11 are ten files (the feeds of the blog and the changelog, the sitemap, the manifest, a picture and a data file) and one HTML page, `/tests/pages/ideal-image`, which the reports of the other two mark as different without naming a difference: it is not counted there.
+
+An HTML page fails when one row of the hundreds it is compared on is red. What is red, and why:
+
+| Red | Where | Why |
+| --- | --- | --- |
+| "SearchCtrlK" is not on the page | 549 pages | The port's markup holds the key names of both a Mac and other computers and shows one of them; the original writes the one it needs. The visitor sees the same |
+| The "Canary" menu: "control: gone" | 363 pages | The label is also a link: on the original a press goes to its page, or to the top of the page it is on. The port did nothing on its own page; fixed in the deployed build. What stays red: after the press the original has made a new button, and the port has kept the old one |
+| A second press, or Back, "before the page has arrived" | 425 pages | The port's page has arrived already: it was fetched when its link came into view. Where it has not, Back leaves the page (finding 6) |
+| An animation of a list is missing | 182 pages | The original's lists fade from the browser's default colour while its stylesheet arrives; the port's first paint has the colour |
+| Canonical, `og:url` and `hreflang` of an unknown address | 85 pages | The checker's local server writes the asked address into the not-found page. docusaurus.io itself writes `/404.html`, as the port does |
+| An unknown address with `@` answers 307, then 404 | 27 pages | Cloudflare writes `@` as `%40` in any address before it answers. Addresses that exist are answered in place |
+| The first press fetches a file of links | 19 pages | Markless's list of link targets, 30 kB, asked for when a finger or pointer first comes to a link |
+| A page with a diagram has another height, by 1 to 18 px, or other letters in a Git graph | `/docs/advanced/routing`, `/blog/releases/3.0`, `/tests/pages/diagrams` and two more test pages | The diagram is drawn once, when the pages are made, with that computer's fonts, instead of by Mermaid in each browser; with other fonts its size differs a little (on the page of test diagrams up to 160 px for one diagram in WebKit). Mermaid makes up new commit numbers for a Git graph each time. `/docs/markdown-features/diagrams` is the same height in all three browsers |
+| `/changelog/authors`: the check stopped, "Invalid string length" | 1 page | The checker's own limit: the text it compares is too long for it. The route is not counted as passed |
+| A link of the sidebar opens a section and leaves the other open | pages whose links lead into another section | It was a fault; fixed in the deployed build |
+| The top bar hides when a tab is chosen | `/docs/blog` | It was a fault; fixed in the deployed build |
+| `/community/canary` is yellow where the original is green | 1 page | Both are yellow until npm's registry answers, then green; the check compared them on two sides of that moment |
+| A person's picture is there on the port and broken on the original | `/changelog` pages | GitHub refused some of the original's requests for pictures |
+| `/tests/docs/dummy.html` ends at `/tests/docs/dummy` | 1 link | Cloudflare leaves `.html` out of addresses |
+| A press on a link shows its page later on a processor 4x slower: by 18 to 88 ms (usually about 165 ms, the original 140 ms); the "Content" link of `/__docusaurus/debug` 976 ms, the original 523 ms | 23 pages | Slower, and left so: Markless's code for links is started by the first press, and the new page is put in place in one piece. By hand on the live sites, medians of 5 on a computer's processor slowed 4x: "Content" 246 ms, the original 218 ms; "Registry" 111 and 194 ms; "Routes" 81 and 96 ms |
+| The first press on Search answers after 66 ms on a desktop and 139 ms on a phone, the original after 16 and 38 ms | `/` and its shared header | Slower, and left so: the search box's code, 109 kB, is fetched when a pointer, focus or finger reaches the button, not at load |
+| "collapse JSON" does nothing after a link from another debug page | `/__docusaurus/debug` pages | It was a fault; fixed in the deployed build |
+| No "Toggle word wrap" in opened details after a link | `/docs/advanced/routing`, `/docs/migration/v3` | It was a fault; fixed in the deployed build |
+| "Toggle word wrap" is there on the Yarn tab after a reload, and not on the original | `/docs/typescript-support` | The original measures the line while npm's tab still shows, so its long Yarn line has no button until the window changes size. The port's has one, and it works |
+| One tab group follows and the other does not | `/docs/markdown-features/tabs` | It was a fault; fixed in the deployed build |
+| A frame that asks for the dark theme is light | `/blog/releases/2.4` | It was a fault; fixed in the deployed build |
+| Two posts of the feeds hold a script | `/blog/rss.xml`, `/blog/atom.xml` | It was a fault; fixed: the deployed feeds are the original's, byte for byte |
+| A section left open in the sidebar's list | `/docs/advanced` | It was a fault: closed for the eye, open for the keyboard; fixed in the deployed build |
+| Focus is on the link or the button that was pressed, where the original has it nowhere | `/__docusaurus/debug` pages, "Reset code to original" | The original makes the element again and loses the focus; the port keeps it |
+| "Skip to main content", "Copy code", a tab or a theme press "changes" the page on the original only, in WebKit or Firefox | most pages in WebKit, some in Firefox | Tried by hand in both browsers on ten pages: both sites scroll, focus and change alike. What the checker saw move is the homepage's logo, which grows in for two seconds, or the scroll of the step before |
+| Files of JavaScript asked for on a press by the original only, in WebKit | many pages | Docusaurus fetches the next pages' code as their links come into view; the port has fetched the pages already |
+| `/assets/js/98889….js` is not there | 3 pages | A file of the original's own diagram code, under the original's name; the port has no use for it |
+| `*.html` in a link's address is gone after the press | `/tests/blog/page/3` and its kind | Cloudflare leaves `.html` out of addresses |
+| A picture `/[object Object]` is not there | `/tests/blog/2021/10/08/...` | The original's own fault, carried over: it is missing there too |
+| Two pictures come late and move the page by 362 px, and that hides the top bar | `/tests/pages/markdown-tests-md` | A test page. Both sites mark the pictures as lazy, and they have no size. The original loads them at once, because the clock on that page makes React build the page again in the browser; the port loads them as the reader comes near |
+| The arrows of a carousel do nothing | `/blog/2022/08/01/announcing-docusaurus-2.0` | It was a fault; fixed in the deployed build |
+| The contents list marks another section after "Try again" | `/docs/docusaurus-core` | It was a fault; fixed in the deployed build |
+| Total Blocking Time 524 ms, the original 307 ms; Lighthouse score 86, the original 91 | `/changelog/authors` | Slower by that measure, and left so. It is the site's largest page, 11,000 elements. Its largest text comes sooner (1.7 s, the original 2.0 s) and the page takes less work in all (2.0 s, the original 2.7 s), but more of it comes in one piece after the first paint |
+| A clock on a test page shows another second | `/tests/pages/markdown-tests-md` | It is a clock |
+| 2 kB of JavaScript on a page that had none | `/dogfooding/javadoc` and its kind | Markless's code for links |
+| "Scroll back to top" takes longer | `/docs/blog` | It was a fault; fixed in the deployed build |
+| `/search` downloads 264 kB of JavaScript, the original 254 kB, by the checker's count | 1 page | The checker leaves out what the original fetches ahead |
+| 488 to 573 pixels differ, a few letters by a shade | `/blog/archive`, `/__docusaurus/debug` | React splits a line of text with `<!-- -->` and the port does not, so some letters start a fraction of a pixel elsewhere |
+| "404. Image not found" in place of StackBlitz's picture | `/docs/playground` | It was a fault; fixed in the deployed build |
+| A tab in code is one space; "Toggle word wrap" missing on a phone | `/tests/pages/code-block-tests` | It was a fault; fixed in the deployed build |
+| Only the first line of a diagram's error | `/tests/pages/diagrams` | It was a fault; fixed in the deployed build |
+| Buttons do nothing | `/tests/pages/markdown-tests-mdx` | It was a fault; fixed in the deployed build |
+| The unlisted page the reader is on is not in the sidebar after a link | 4 unlisted test pages | It was a fault; fixed in the deployed build |
+| The site's green is another green after a press on the theme button and a link | 7 pages | The original does the same, on docusaurus.io too: its theme button puts the colour generator's green in place of the site's. The checker compared the page with a fresh load |
+| "Loading..." for about 0.15 s where a live example will be, after a link, in WebKit | `/docs/markdown-features/code-blocks` | The code editor is fetched when the page needs it. The original shows a gap there for about 0.2 s. The longer times in the report are the page's own clock, which ticks |
+| Enter or Space on a summary, or Ctrl+K, "changes nothing" or changes less, in WebKit | `/docs/search`, `/tests/docs/tests/import-bad-package` and six more | Tried by hand on both live sites in WebKit and Firefox: the summary opens and closes to the same height, and the search box opens with the focus in it, alike |
+| Taps on a phone: "the old page answered 5 of 5 taps, the new page 0 of 5" | 28 on `/docs/markdown-features/code-blocks`, 12 on `/docs/deployment/github-pages`, 19 on six test pages | The checker counts a tap as answered when every changed line is the original's. The first page has a clock whose seconds are in those lines; `/tests/pages/diagrams` has drawings the original makes in the browser; `x/y/z.html` loses its `.html`. Tapped by hand as an iPhone in WebKit and an Android phone in Chromium: "Yarn", "tab-b" and "GitHub action files" change the same lines on both sites, but for the clock |
+| A section of the sidebar "jumps" or moves other parts; a picture of the homepage is 208 px wide, not 200 | `/docs`, `/docs/advanced`, `/` | Measured frame by frame on both sites: the sections open and close over the same 270 to 390 ms, at the same heights to a few pixels. The picture bounces in, on both, and was measured on the way |
+| The sidebar's other section is closed after a link, and open on a fresh load | `/docs/advanced/architecture`, `/docs/playground` | So it is on the original: a link into another section closes the one that was open |
+| `/someFile.xyz` downloads on the port only, in WebKit | `/tests/pages/markdown-tests-mdx` | Pressed by hand three times each on the port, docusaurus.io and the pinned original: the file downloads every time, on all of them |
+| A Word file, a PDF and `someFile.xyz` have another type | `/assets/files/...` | The checker's local server of the original names no type for them. docusaurus.io itself and the port send the same types and the same bytes |
+| Footnote links in the test blog's feeds end in another id | `/tests/blog/rss.xml`, `/tests/blog/atom.xml`, `/tests/blog/feed.json` | Left so: Docusaurus makes the id from the folder a site is built in. The port's pages were made in one folder and its feeds in another, so from a feed reader such a link opens the right post at its top, not at the footnote. Three posts of the test blog; the feeds of the blog and the changelog have no footnotes |
+
+**The feel stage** ran in Chromium over twelve pages of build `9171db10` ([run](https://github.com/compiled-run/markless-migrate/actions/runs/51235361611)): 169 findings; and over the homepage of build `d719568d` ([run](https://github.com/compiled-run/markless-migrate/actions/runs/51358897463)): 11, of the same kinds. The 169:
+
+- 72: Back fetches the page again or waits for the network, where the original keeps it.
+- 54: the page has arrived before the second press, so that press meets the new page and not the old one.
+- 25: while two presses follow each other, a picture's place is empty or the first page shows for up to 0.5 s on the way; or a page comes in more steps than the original's.
+- 6: "Home page", then another link at once, on a phone: the homepage is there before the second tap, so its pictures are still arriving when the original has already gone on. The checker counts them as up to 0.7 s later.
+- 4: "Reset code to original" took a live example's colours away for up to 3.8 s on a slow network. It was a fault; fixed in the deployed build.
+- 3: the first tap on a tab or "Copy code" fetches a file of Markless's first (one round trip).
+- 3: the logo in the phone's top bar is made again when the page changes.
+- 2: Back, pressed while a page loads, leaves the site (finding 6).
+
+On the deployed build it ran once more for `/docs/markdown-features/code-blocks` ([run](https://github.com/compiled-run/markless-migrate/actions/runs/51389420180)): 8 findings, where that page had 15. "Reset code to original" now changes the page 53 to 86 ms after the press; it still asks for one file first. The other findings are Back, one picture that comes in another step, and one tap on a tab that answers 90 ms later.
+
+### Numbers (2026-12-23, build `c4705cb4`)
+
+Taken from the Cloudflare address beside https://docusaurus.io itself, by the same script on the same GitHub runner, in turns: `node deploy/live-numbers.mjs https://docusaurus.io https://mm-docusaurus-new.long-wildflower-ecf7.workers.dev <route> <out.json> --runs 9` ([run](https://github.com/compiled-run/markless-migrate/actions/runs/51387731445), 17:09 to 17:09 UTC). Medians of 9 visits, of 3 for JavaScript. The paints and the menu are a phone's, with a 4x slower processor and 1.6 Mbit/s; the JavaScript is a desktop visit's, until 3 s after load, from the site's own address.
 
 | Page | | docusaurus.io | The port |
 | --- | --- | --- | --- |
-| `/` | JavaScript run at load | 1,078.8 kB | 118.7 kB |
-| | JavaScript downloaded | 702.0 kB | 253.4 kB |
-| | first text or picture, slow phone | 1,428 ms | 756 ms |
-| | largest text or picture | 1,428 ms | 820 ms |
-| | page loaded | 4,046 ms | 1,565 ms |
-| | menu tapped as soon as it shows | never answered, 9 of 9 | 64 ms |
-| | menu tapped on a settled page | 50 ms | 50 ms |
+| `/` | JavaScript run at load | 1,078.4 kB | 119.3 kB |
+| | JavaScript downloaded | 701.7 kB | 253.4 kB |
+| | first text or picture, slow phone | 1,404 ms | 764 ms |
+| | largest text or picture | 1,404 ms | 764 ms |
+| | page loaded | 3,877 ms | 1,597 ms |
+| | menu tapped as soon as it shows | never answered, 9 of 9 | 53 ms |
+| | menu tapped on a settled page | 49 ms | 49 ms |
 | `/docs` | JavaScript run at load | 1,211.7 kB | 120.2 kB |
-| | JavaScript downloaded | 766.8 kB | 273.7 kB |
-| | first text or picture | 1,480 ms | 764 ms |
-| | largest text or picture | 1,480 ms | 852 ms |
-| | page loaded | 4,246 ms | 1,535 ms |
-| | menu tapped as soon as it shows | never answered, 9 of 9 | 49 ms |
-| | menu tapped on a settled page | 61 ms | 51 ms |
-| `/docs/installation` | JavaScript run at load | 1,210.2 kB | 119.8 kB |
-| | JavaScript downloaded | 941.7 kB | 276.7 kB |
-| | first text or picture | 1,272 ms | 804 ms |
-| | largest text or picture | 1,272 ms | 812 ms |
-| | page loaded | 3,898 ms | 1,097 ms |
-| | menu tapped as soon as it shows | never answered, 9 of 9 | 40 ms |
+| | JavaScript downloaded | 766.3 kB | 273.8 kB |
+| | first text or picture | 1,412 ms | 772 ms |
+| | largest text or picture | 1,412 ms | 836 ms |
+| | page loaded | 4,091 ms | 1,552 ms |
+| | menu tapped as soon as it shows | never answered, 9 of 9 | 41 ms |
+| | menu tapped on a settled page | 52 ms | 51 ms |
+| `/docs/installation` | JavaScript run at load | 1,210.3 kB | 123.8 kB |
+| | JavaScript downloaded | 942.0 kB | 276.6 kB |
+| | first text or picture | 1,256 ms | 760 ms |
+| | largest text or picture | 1,256 ms | 816 ms |
+| | page loaded | 3,919 ms | 1,061 ms |
+| | menu tapped as soon as it shows | never answered, 9 of 9 | 43 ms |
 | | menu tapped on a settled page | 51 ms | 51 ms |
 
 "Never answered" is no open menu within 8 s of the tap: the tap comes before Docusaurus's code does, and is not kept. docusaurus.io also fetches 184 kB from Google Tag Manager, its analytics, which the port does not carry. It is not in the table's JavaScript, but it does take part in the original's times; the original without it was not measured.
 
-On a settled homepage the menu answers equally fast on both: in five runs on this day the port was 2 ms later, 1 ms later, 2 ms sooner, 1 ms later, and the same.
+On a settled homepage the menu answers equally fast on both: in six runs on this day the port was 2 ms later, 1 ms later, 2 ms sooner, 1 ms later, and twice the same.
 
 To quote:
 
-- "At load the Markless port of docusaurus.io's homepage runs 119 kB of JavaScript, where docusaurus.io runs 1,079 kB."
+- "At load the Markless port of docusaurus.io's homepage runs 119 kB of JavaScript, where docusaurus.io runs 1,078 kB."
 - "The homepage downloads 253 kB of JavaScript, where docusaurus.io downloads 702 kB."
-- "On a slow phone the port's homepage shows its first content in 0.76 s, where docusaurus.io takes 1.43 s."
-- "A menu button tapped as soon as it shows on a slow phone opens in 64 ms; on docusaurus.io all nine such taps were lost."
+- "On a slow phone the port's homepage shows its first content in 0.76 s, where docusaurus.io takes 1.40 s."
+- "A menu button tapped as soon as it shows on a slow phone opens in 53 ms; on docusaurus.io all nine such taps were lost."
 
 ### Markless 0.25.0 findings
 
