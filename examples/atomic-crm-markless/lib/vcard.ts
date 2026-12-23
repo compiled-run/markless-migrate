@@ -80,7 +80,7 @@ export function exportToVCard(
 
   // Emails
   if (contact.email_jsonb && contact.email_jsonb.length > 0) {
-    contact.email_jsonb.forEach((emailObj) => {
+    contact.email_jsonb.forEach((emailObj: { email: string; type: string }) => {
       const type = emailObj.type.toUpperCase();
       lines.push(`EMAIL;TYPE=${type}:${emailObj.email}`);
     });
@@ -88,7 +88,7 @@ export function exportToVCard(
 
   // Phone numbers
   if (contact.phone_jsonb && contact.phone_jsonb.length > 0) {
-    contact.phone_jsonb.forEach((phoneObj) => {
+    contact.phone_jsonb.forEach((phoneObj: { number: string; type: string }) => {
       const type = phoneObj.type.toUpperCase();
       lines.push(`TEL;TYPE=${type}:${phoneObj.number}`);
     });

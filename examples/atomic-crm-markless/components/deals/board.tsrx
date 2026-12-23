@@ -61,31 +61,26 @@ export function DealsBoard({ search, path }: { search: string; path: string }) @
 	let archivedOpen = state(false);
 	let filterMenu = state(false);
 	// FilterButton: showing a filter adds it to `displayedFilters`; hiding it also drops its value
-	/** A filter just asked for, there before the server's page with it. */
-	let added = state('');
-	const toggleFilter = (key: string) => {
+	/** Filters shown or hidden here, and not in the page that was loaded yet. */
+	let asked = state<Record<string, boolean>>({});
+	const filters = computed(() => ({ company: asked.company_id ?? page.board.showCompany, categories: asked['categories@ov'] ?? page.board.showCategories }));
+	const showFilter = async (key: string, on: boolean) => {
 		filterMenu = false;
+		asked = { ...asked, [key]: on };
 		const p = current();
 		const shown = { ...(p.displayedFilters ?? {}) };
 		const filter = { ...p.filter };
-		if (shown[key]) {
+		if (on) shown[key] = true;
+		else {
 			delete shown[key];
 			delete filter[key];
-			document.querySelector<HTMLElement>(`.filter-field[data-source="${key}"]`)?.setAttribute('hidden', '');
-		} else {
-			shown[key] = true;
-			added = key;
 		}
-		void goTo('/deals', { ...p, displayedFilters: shown, filter, page: 1 });
-	};
-	const hideFilter = (key: string) => {
-		document.querySelector<HTMLElement>(`.filter-field[data-source="${key}"]`)?.setAttribute('hidden', '');
-		const p = current();
-		const shown = { ...(p.displayedFilters ?? {}) };
-		const filter = { ...p.filter };
-		delete shown[key];
-		delete filter[key];
-		void goTo('/deals', { ...p, displayedFilters: shown, filter, page: 1 });
+		try {
+			await goTo('/deals', { ...p, displayedFilters: shown, filter, page: 1 });
+		} finally {
+			const { [key]: _, ...rest } = asked;
+			asked = rest;
+		}
 	};
 	/** The board's own parameters, under a dialog too, whose address does not say them. */
 	const current = () => readParams(new URL(location.pathname === '/deals' ? location.href : listAddress('/deals'), location.href).search, DEAL_DEFAULTS);
@@ -128,32 +123,20 @@ export function DealsBoard({ search, path }: { search: string; path: string }) @
 				<div data-source="q" class="filter-field flex flex-row pointer-events-auto gap-2 relative">
 					<ListSearch id="deals-q" q={page.q} placeholder="Search" />
 				</div>
-				@if (page.board.showCompany) {
+				@if (filters.company) {
 					<div data-source="company_id" class="filter-field flex flex-row pointer-events-auto gap-2 relative">
 						<FilterCompany selectedName={page.board.companyFilterName} selectedId={page.companyId} />
-						<button type="button" tabindex="0" data-slot="button" data-key="company_id" title="Remove this filter" class={button('ghost', 'sm', HIDE)} onClick={() => hideFilter('company_id')}>
+						<button type="button" tabindex="0" data-slot="button" data-key="company_id" title="Remove this filter" class={button('ghost', 'sm', HIDE)} onClick={() => showFilter('company_id', false)}>
 							<CircleMinusIcon cls="h-4 w-4" />
 						</button>
 					</div>
 				}
-				@if (page.board.showCategories) {
+				@if (filters.categories) {
 					<div data-source="categories@ov" class="filter-field flex flex-row pointer-events-auto gap-2 relative">
 						<FilterCategories choices={page.board.categoryChoices} selected={page.board.categoriesFilter} />
-						<button type="button" tabindex="0" data-slot="button" data-key="categories@ov" title="Remove this filter" class={button('ghost', 'sm', HIDE)} onClick={() => hideFilter('categories@ov')}>
+						<button type="button" tabindex="0" data-slot="button" data-key="categories@ov" title="Remove this filter" class={button('ghost', 'sm', HIDE)} onClick={() => showFilter('categories@ov', false)}>
 							<CircleMinusIcon cls="h-4 w-4" />
 						</button>
-					</div>
-				}
-				@if (added === 'company_id') {
-					<div class="filter-field flex flex-row pointer-events-auto gap-2 relative">
-						<FilterCompany selectedName="" selectedId={null} />
-						<button type="button" tabindex="0" data-slot="button" title="Remove this filter" class={button('ghost', 'sm', HIDE)}><CircleMinusIcon cls="h-4 w-4" /></button>
-					</div>
-				}
-				@if (added === 'categories@ov') {
-					<div class="filter-field flex flex-row pointer-events-auto gap-2 relative">
-						<FilterCategories choices={page.board.categoryChoices} selected={[]} />
-						<button type="button" tabindex="0" data-slot="button" title="Remove this filter" class={button('ghost', 'sm', HIDE)}><CircleMinusIcon cls="h-4 w-4" /></button>
 					</div>
 				}
 				@if (page.admin) {
@@ -173,12 +156,12 @@ export function DealsBoard({ search, path }: { search: string; path: string }) @
 					<div role="presentation" style="position: fixed; inset: 0px; user-select: none; z-index: 50;" onClick={() => (filterMenu = false)}></div>
 					<div role="presentation" class="isolate z-50 outline-none" id="deals-add-filter-pos">
 						<div data-side="bottom" data-align="start" data-open="" tabindex="-1" role="menu" aria-labelledby="deals-add-filter" data-slot="dropdown-menu-content" class={menu.content('w-56')} onKeyDown={(event: KeyboardEvent) => event.key === 'Escape' && (filterMenu = false)}>
-							<div class={FILTER_ITEM} data-key="company_id" role="menuitemcheckbox" aria-checked={page.board.showCompany ? 'true' : 'false'} onClick={() => toggleFilter('company_id')}>
-								<div class="flex items-center justify-center w-4 h-4 mr-2">@if (page.board.showCompany) { <span><CheckIcon cls="h-4 w-4" /></span> }</div>
+							<div class={FILTER_ITEM} data-key="company_id" role="menuitemcheckbox" aria-checked={filters.company ? 'true' : 'false'} onClick={() => showFilter('company_id', !filters.company)}>
+								<div class="flex items-center justify-center w-4 h-4 mr-2">@if (filters.company) { <span><CheckIcon cls="h-4 w-4" /></span> }</div>
 								<div><span>Company</span></div>
 							</div>
-							<div class={FILTER_ITEM} data-key="categories@ov" role="menuitemcheckbox" aria-checked={page.board.showCategories ? 'true' : 'false'} onClick={() => toggleFilter('categories@ov')}>
-								<div class="flex items-center justify-center w-4 h-4 mr-2">@if (page.board.showCategories) { <span><CheckIcon cls="h-4 w-4" /></span> }</div>
+							<div class={FILTER_ITEM} data-key="categories@ov" role="menuitemcheckbox" aria-checked={filters.categories ? 'true' : 'false'} onClick={() => showFilter('categories@ov', !filters.categories)}>
+								<div class="flex items-center justify-center w-4 h-4 mr-2">@if (filters.categories) { <span><CheckIcon cls="h-4 w-4" /></span> }</div>
 								<div><span>Categories</span></div>
 							</div>
 						</div>

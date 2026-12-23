@@ -54,7 +54,7 @@ export function ContactsInput({ id, name, text, initial }: { id: string; name: s
 		// A search still waiting for the typing to stop would open the list again.
 		cancelDebounce(`${id}-contacts`);
 		if (item.dataset.create !== undefined) {
-			const form = closestHome(item, 'form');
+			const form = closestHome(item, 'form') as HTMLFormElement | null;
 			const company = (form?.elements.namedItem('company_id') as HTMLInputElement | null)?.value ?? '';
 			const sheet = document.querySelector('[data-contact-sheet]');
 			view = { ...view, open: false };

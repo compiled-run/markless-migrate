@@ -58,22 +58,21 @@ for (const [what, route, first, open] of CASES) {
 }
 {
 	const page = await start('/');
+	// A word of the page changed by hand: the page read again puts it right, under a task begun meanwhile.
+	const title = () => page.locator('main h2').first();
+	const said = await title().innerText();
+	await title().evaluate((el) => (el.textContent = 'By hand'));
 	await again(page);
 	await page.waitForTimeout(60);
 	await button('Create task')(page);
 	await page.waitForTimeout(200);
 	await page.getByRole('dialog').locator('textarea').first().fill('Written meanwhile');
 	await page.waitForTimeout(1200);
-	// A word of the page changed by hand: the server's page puts it right. (No request tells: the answer put off is still good.)
-	const title = () => page.locator('main h2').first();
-	const said = await title().innerText();
-	await title().evaluate((el) => (el.textContent = 'By hand'));
-	await page.waitForTimeout(500);
-	const waiting = await title().innerText();
 	say((await page.getByRole('dialog').locator('textarea').first().inputValue()) === 'Written meanwhile', 'a task begun keeps its text');
+	const now = await title().innerText();
 	await page.keyboard.press('Escape');
-	await page.waitForTimeout(1200);
-	say(waiting === 'By hand' && (await title().innerText()) === said && (await page.locator(OPEN).filter({ visible: true }).count()) === 0, 'and once it is closed the page is drawn again', `${waiting}, then ${await title().innerText()}`);
+	await page.waitForTimeout(600);
+	say(now === said && (await page.locator(OPEN).filter({ visible: true }).count()) === 0, 'and the page behind it is read again', `By hand, then ${now}`);
 	await page.context().close();
 }
 console.log(failed ? `${failed} failed` : 'all as it must be');

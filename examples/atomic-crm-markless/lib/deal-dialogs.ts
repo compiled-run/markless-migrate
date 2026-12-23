@@ -62,6 +62,8 @@ export const dealDialogs = (host: HTMLElement) => {
 		// The link itself goes on to the address.
 		if ((event.target as Element).closest('a[href="/deals/create"]')) put({ create: true });
 	};
+	// Back while the page is on its way: the router lets go of that page, and the dialog shown for it goes.
+	const back = () => host.dispatchEvent(new CustomEvent('dealleft'));
 	const stopAsking = askAhead();
 	const stopFilling = fillOpened(host);
 	if (!listening) addEventListener('keydown', escape);
@@ -69,11 +71,15 @@ export const dealDialogs = (host: HTMLElement) => {
 	addEventListener('click', hold, true);
 	addEventListener('click', click, true);
 	addEventListener('atomicawake', press);
+	// The page may have said so before this listened.
+	if (pressed) setTimeout(press, 60);
+	addEventListener('popstate', back);
 	return () => {
 		stopAsking();
 		stopFilling();
 		removeEventListener('click', hold, true);
 		removeEventListener('click', click, true);
 		removeEventListener('atomicawake', press);
+		removeEventListener('popstate', back);
 	};
 };

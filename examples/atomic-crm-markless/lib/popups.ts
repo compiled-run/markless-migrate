@@ -399,7 +399,7 @@ export const popups = (_el: HTMLElement) => {
 	const enter = (portal: HTMLElement) => {
 		if (placeOf.has(portal)) return;
 		if (portal.querySelector(HOLDS) && waits(portal)) {
-			const by = triggers.get(portal) ?? document.activeElement;
+			const by = triggers.get(portal) ?? openers.get(portal);
 			if (since && by instanceof HTMLElement && by !== document.body) since.set(portal, controlOf(by));
 		}
 		carry(portal);
@@ -549,7 +549,7 @@ export const popups = (_el: HTMLElement) => {
 	const outside = (event: PointerEvent) => {
 		finger = event.pointerType === 'touch';
 		for (const popover of document.querySelectorAll('[data-slot="popover-content"]')) {
-			const portal = popover.closest(PORTAL);
+			const portal = popover.closest<HTMLElement>(PORTAL);
 			if (!portal || !isOpen(popover) || portal.contains(event.target as Node) || triggers.get(portal)?.contains(event.target as Node)) continue;
 			portal.querySelector<HTMLElement>(':scope > [role="presentation"]')?.click();
 			// The press itself then takes the focus off the trigger; where it gives it to nothing else, the trigger has it (Base UI).

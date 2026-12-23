@@ -44,7 +44,7 @@ export async function saveMyField(event: Event): Promise<void> {
 	const [, index] = name.split('.');
 	if (index === undefined) change[name] = value;
 	else {
-		if (value && !EMAIL.test(value)) return notify('crm.profile.secondary_email_invalid', { type: 'error', messageArgs: { email: value } });
+		if (value && !EMAIL.test(value)) return void notify('crm.profile.secondary_email_invalid', { type: 'error', messageArgs: { email: value } });
 		const emails: string[] = [...(sale.secondary_emails ?? [])];
 		if (value) emails[Number(index)] = value;
 		else emails.splice(Number(index), 1);

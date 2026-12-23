@@ -617,11 +617,12 @@ server, and a finger does not rest on a link first), a user opened in `/sales` (
 | What | Cause | Now, 300 ms added to every request |
 | --- | --- | --- |
 | Ticking a task ended 1.5 s after the original (2.4 s on a contact's form) | after a handler's save Markless reads every value of the page again ("Load it again after a save", one request each), and `refresh` had the server draw the page beside that. The original reads nothing after a tick | the tick shows with the answer to its save and nothing is read: 317 to 336 ms (it was 1839; the original 322) |
-| "Postpone to tomorrow" filled in in two steps, 0.6 s late | the same, and the row went to its new group only with the server's page | the row goes there, with its new date, as the save is answered (`lib/task-rows.ts`), one step, 329 to 337 ms (it was 1536; the original 324 to 954); the server's page then says the same |
+| "Postpone to tomorrow" filled in in two steps, 0.6 s late | the same, and the row went to its new group only with the server's page | the row goes there, with its new date, as the save is answered (since 2026-12-23: at once), one step, 329 to 337 ms (it was 1536; the original 324 to 954); the server's page then says the same |
 | On a phone, "1 task" gone after Back | the page came back a round trip late, with the list still standing under its address: the router keeps no page | the browser keeps a page for 30 s, until this browser writes (`keepAWhile` in `middleware/request.ts`, taken from `preview/atomic-crm`), and a page left that it does not have, as one opened by its address, is asked for half a second after leaving it (`keepLeft` in `lib/at-once.ts`): Back shows after 2 to 15 ms (it was 316). After more than 30 s on the other page it waits a round trip again |
 
 Every other save had the first cause too: 2 to 9 reads beside the redraw for a note, a status, a tag, a task, a form, settings. A save now runs
-once its handler has returned (`detached` in `lib/refresh.ts`), which Markless does not count as one of the page's, so there is only the redraw.
+once its handler has returned (`detached` in `lib/refresh.ts`), which Markless does not count as one of the page's, so there is only the redraw. (Until 2026-12-23: see "The plain
+pattern after a save".)
 `tools/task-saves.mjs` (four places tasks are shown, also pressed twice in a row) and `tools/back.mjs` (and that a page changed since is not
 shown as it was) are part of every round. Keeping the page left costs a request for each page opened by its address or changed since: 86 in the walk of
 `tools/asks.mjs`, before 77, each after the new page is there.
@@ -706,6 +707,37 @@ Each key compared, in eight popups, with the original (`tools/popup-keys.mjs`, 2
 - Letters that find no item were kept, so that the next letter found nothing either.
 - **Tab went out of every open dialog** into the page behind it. It now goes round in the dialog, both ways (`tools/dialog-keys.mjs`: 13 dialogs and
   drawers, 30 presses each). No check had said so.
+
+### The plain pattern after a save (2026-12-23, `~/fleet/reports/after-save.md`)
+
+What makes a page fast after a save is written the ordinary way now, on `integration/ready-3` of Markless (see "Building on ready-3" below).
+
+- **Reads.** Each page asks one function of `server/pages.ts`, called in its `computed(async () => ...)`. Markless loads a page's values again by itself after
+  a save, in one request. `lib/refresh.ts` (with `detached`), `lib/page-memory.ts`, `lib/task-rows.ts` and `components/tasks-by-due-date.tsrx` are gone.
+- **What was changed and is not loaded yet** is state laid over the loaded value, and is taken away when the save ends: ticks and postponed or deleted
+  tasks (`components/task-list.tsrx`), a contact's tags, cards moved and deals edited (`lib/board-moves.ts`), filters shown or hidden on the board.
+- **Lists in forms** (a contact's e-mails and phones, a company's links, the profile's addresses, the settings' lists) were ten rows in the page with the
+  rest hidden. They are state, with a component each: `typed-list.tsrx`, `text-list.tsrx`, `settings/list-editor.tsrx`. There is no limit of ten any more,
+  as in the original. What is typed stays in its field: with a row's text in state, each key replaced the row's element.
+- **A deal's dialog** closes by `open = false` and then goes to the board.
+- **A card moved** is one request, `POST /api/functions/v1/move_deal`, which does what `updateDealStage` does in the original's browser: two reads and an
+  update a deal. Markless counts a save for its handler only when it is sent before the first `await`, so the reads in between made the card jump back for a
+  second. It also is one transaction now: two moves in a row cannot mix.
+- **A new picture** is uploaded straight from the handler, for the same reason: "upload, then save" had the page loaded again between the two, and it stayed
+  one picture behind.
+
+Kept, as nothing ordinary does it: `lib/again.ts` for the header's Refresh, a phone's pull, and a window that becomes a phone's (a value read on the server may
+not depend on a counter), and `goTo` in `lib/list-params.ts`, which keeps what is typed and open while a page for another address comes.
+
+| 300 ms added | before | now |
+|---|---|---|
+| a task ticked: shown | 316 | 11 to 29 |
+| the same: the page's last change | 316 | one step; loaded again quietly at about 630 |
+| a card put down elsewhere | at once | at once, and it stays |
+
+**Building on ready-3.** `package.json` still names the released 0.25.0, with which this branch does not build. Until a release has it: build Markless at
+`integration/ready-3` (with drafts #1848 and #1849 where it does not have them), `pnpm pack` its packages, and unpack them over `node_modules/@markless/*`.
+Nothing in this repository was patched, and no package is committed.
 
 ### Content that came in more than one step (2026-12-22, owner: "content arriving late in pieces")
 
@@ -898,7 +930,7 @@ with `MobileLayout`, a bottom navigation and its own screens; otherwise `Desktop
 after load. The port renders on the server, so the server decides: the boot script in `document.tsrx` writes the
 viewport to the cookie `atomic_mobile`, and the browser's time zone to `atomic_zone`, on every load; before the cookies
 exist the user agent decides the layout. When the window crosses 768 px, or a page was drawn before the cookies were
-right, the layout (`lib/layout-root.ts`) has the server draw the page again in place (`lib/refresh.ts`), with no
+right, the layout (`lib/layout-root.ts`) has the server draw the page again in place (`lib/again.ts`), with no
 document reload, as the original swaps its admins. Checked on `/`, `/contacts` (plain and filtered),
 `/contacts/17/show`, `/companies/52/show`, `/settings` and `/changelog`: the document stays, the address stays, the
 text after the switch equals a fresh load at that width, and going back gives the desktop page again. (Two earlier
@@ -970,6 +1002,11 @@ Markless 0.25.0. Each one names the build or runtime message and what the port d
 | M42 | No message. A prop written as an expression that never changes (`behind={path !== '/deals'}`), read by a `computed` that loads data: the browser runs the load again as the page wakes, though the server sent its result | every page of the board, seven requests each | the plain value as the prop, the comparison inside the component. Shown in the port with nothing else changed (`tools/asks.mjs`: 126 requests against 77); repro `~/.mm-pg/atomic-crm/markless-repro-prop-expression/`: it takes a second input to the load and any `attach` beside the component. Fixed in draft #1822 |
 | M43 | `MARKLESS_PRERENDER_BRANCH_MISSING: branch-site:4`, uncaught; in the small example the dialog also stays open | saving a new tag for the ticked contacts: one handler closed the dialog's `@if` and put back the state a nested `@if` in it tests, whose arm holds a component | the dialog is made as new when it opens, not when it closes. Small example `~/.mm-pg/atomic-crm/markless-repro-close-and-reset/`, also on `integration/ready`. Fixed in draft #1836 |
 | M45 | No message. A component opened by an `@if` whose `@try` loads something: the components in that `@try` keep their state from the last time it was open, while the opened component itself starts afresh | the phone's Create, Task: a task begun for a contact, closed, and opened again was offered for the same contact and type (the original: for nobody) | none: the port keeps the wrong start until the fix is released. Small example `~/.mm-pg/atomic-crm/markless-repro-dialog-list/`, also on `integration/ready`. Fixed in draft #1838 |
+| M46 | No message. A list inside an `@if` of a component that a press opened: its rows are right as it opens and never change again | found with a small example while looking for M47; the phone's Tasks tab has this shape | none. **Fix written**, draft #1843 |
+| M47 | No message at build; `Cannot read properties of undefined (reading 'read')` at run time, or no error and another use's value. A component exported from a file in which another component uses it too: a page in another file that passes constants gets the constants of that other use | the phone's contact, Tasks | none. **Fix written**, draft #1844 |
+| M48 | `Cannot read properties of undefined (reading 'map')`: one press opens two `@if`s inside a `@try`, each with a component in it; the second does not come | the profile's Edit: the form came, Cancel and Save did not | none. **Fix written**, draft #1848 |
+| M49 | No message. `<Picture src={me.picture?.src} />` in a component that has `me` from its caller does not follow the data; with `me.picture.src` it does | the picture in the header after a new one | none. **Fix written**, draft #1849 |
+| M50 | `MARKLESS_STATE_UNRESOLVED_WRITE` for `[next[i], next[j]] = [next[j], next[i]]` on a plain local array in a handler; `MARKLESS_CAPTURE_UNSUPPORTED_VALUE` for a local function that has the name of a constant prop written on a component beside it | the settings' lists; the activity log | `splice`; the function renamed. Both with a small example, to no-silent-failures |
 | M21 | No message. In the browser the attribute bindings (`hidden`, `aria-expanded`, `placeholder`) of every component passed as `children` to `Layout` stop updating (handlers and behaviours still run): the deal dialog's company popup never opened, so `createContactFromDeal` failed | `Layout`'s header holds `GlobalSearch`, whose `@if (icon)` arms (condition: a prop) hold `<SearchIcon>`, whose `class` is `cls ? '...' + cls : '...'` | A Markless defect, not worked around: minimal repro in `~/.mm-pg/atomic-crm/markless-repro-children-bindings/` (a layout whose header holds such an `@if`; `<Toggle>` passed as children never shows its panel); fixed on branch `fix/arm-child-class-children-bindings` (891570a4e, pushed, no PR) in compiled-run/markless: in `packages/web/src/resume-branches.ts` a branch decided at render (here by an absent prop) kept its arm-component list without an owner, so its gate matched the layout children's paths (`c0:…`) and blocked their attribute writes; test `packages/vitest-browser/browser/arm-child-class-children.test.ts`. Desktop `createContactFromDeal`, `globalSearch` and `onboarding` are red until then (all three pass with that `@if` taken out; 2026-12-21). Since the header's title moved into its own component (`components/brand.tsrx`, for the configuration), `globalSearch` passes: which children lose their updates depends on the components' numbering, so that is chance, not a fix; `createContactFromDeal` and `onboarding` stay red. It also keeps other popups in pages' content shut on the released build: the deals board's "Add filter" menu does not open (with the fix applied for one run it opens, and the Company and Categories filters narrow the board and keep `displayedFilters` in the address, 2026-12-21). |
 
 ## Open question (2026-12-21)

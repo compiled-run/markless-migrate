@@ -25,7 +25,7 @@ export function DealsPage({ path, search, children }: { path: string; search: st
 		} @pending {
 			<div id="root"></div>
 		}
-		<div id="deal-dialogs" style="display: contents;" attach={dealDialogs} onDealdialog={show}>
+		<div id="deal-dialogs" style="display: contents;" attach={dealDialogs} onDealdialog={show} onDealleft={() => (opening = null)}>
 			@if (opening?.card) {
 				<DealOpening id={opening.card.id} card={opening.card} />
 			}

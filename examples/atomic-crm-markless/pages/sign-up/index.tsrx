@@ -41,19 +41,19 @@ export default function SignUp() @{
 					<form class="space-y-4" onSubmit={submit} onInput={check}>
 						<div class="flex flex-col gap-2">
 							<label data-slot="label" class={label()} for="first_name">First name</label>
-							<input data-slot="input" class={input()} name="first_name" id="first_name" type="text" required="" />
+							<input data-slot="input" class={input()} name="first_name" id="first_name" type="text" required />
 						</div>
 						<div class="flex flex-col gap-2">
 							<label data-slot="label" class={label()} for="last_name">Last name</label>
-							<input data-slot="input" class={input()} name="last_name" id="last_name" type="text" required="" />
+							<input data-slot="input" class={input()} name="last_name" id="last_name" type="text" required />
 						</div>
 						<div class="flex flex-col gap-2">
 							<label data-slot="label" class={label()} for="email">Email</label>
-							<input data-slot="input" class={input()} name="email" id="email" type="email" required="" />
+							<input data-slot="input" class={input()} name="email" id="email" type="email" required />
 						</div>
 						<div class="flex flex-col gap-2">
 							<label data-slot="label" class={label()} for="password">Password</label>
-							<input data-slot="input" class={input()} name="password" id="password" type="password" required="" />
+							<input data-slot="input" class={input()} name="password" id="password" type="password" required />
 						</div>
 						<div class="flex flex-col gap-4 justify-between items-center mt-8">
 							<button type="submit" tabindex="0" data-slot="button" disabled={!valid || pending} data-disabled={(!valid || pending) ? '' : undefined} class={button('default', 'default', 'w-full')}>{pending ? 'Creating...' : 'Create account'}</button>
