@@ -751,6 +751,53 @@ Found by the rounds on the way, and mended:
 `integration/ready-3` (with drafts #1848 and #1849 where it does not have them), `pnpm pack` its packages, and unpack them over `node_modules/@markless/*`.
 Nothing in this repository was patched, and no package is committed.
 
+### Beside the original with 300 ms added to every request (2026-12-23, the rewrite)
+
+First reaction / done, in ms, the middle of three runs (`tools/feel.mjs --delay=300`, 96 things pressed on a desktop, 26 on a phone; the machine was busy).
+
+| What | Original | Port |
+|---|---|---|
+| /deals a deal opens | 36 / 204 fades | 18 / 190 fades |
+| /deals a deal: X | 33 / 138 fades | 12 / 126 fades |
+| /deals the same deal opens again | 42 / 210 fades | 15 / 194 fades |
+| /deals a deal: Edit | 41 / 183 | 351 / 374 |
+| /deals a deal let go over another column, the board | 356 / 356 | 347 / 347 |
+| / tab Contacts | 28 / 664 | 10 / 10 |
+| / tab Companies | 28 / 1863 | 10 / 727 |
+| / tab Deals | 28 / 995 | 9 / 643 |
+| / tab Dashboard | 252 / 570 | 13 / 230 |
+| / a task ticked, its box | 328 / 328 | 12 / 629 |
+| / a task: Postpone to tomorrow | 10 / 642 | 10 / 633 |
+| /contacts Sort by first name, the list | 10 / 658 | 13 / 627 |
+| /contacts page 3 | 25 / 657 | 8 / 633 |
+| /contacts/17/show status: Hot chosen, the field | 12 / 12 | 10 / 10 |
+| /contacts/17/show a tag added | 10 / 328 | 10 / 679 |
+| /contacts/17/show Edit contact | 38 / 655 | 229 / 229 |
+| /contacts/17 contact form: Save | 49 / 371 | 9 / 9 |
+| /companies/52/show company form: Save | 39 / 352 | 11 / 633 |
+| /settings settings: Save | 130 / 457 | 12 / 314 |
+| /sales a user opens | 27 / 27 | 576 / 576 |
+| /companies a company opens | 28 / 643 | 10 / 310 |
+| /companies Back to the list | 32 / 343 | 330 / 330 |
+| phone: / bar: Contacts | 31 / 650 | 16 / 334 |
+| phone: / bar: Tasks | 34 / 933 | 16 / 320 |
+| phone: / Create: Contact, its drawer | 35 / 67 at once | 24 / 468 fades |
+| phone: /contacts a contact opens | 34 / 350 | 921 / 1234 |
+| phone: /contacts/17/show tab Tasks | 31 / 332 | 16 / 16 |
+| phone: /contacts/17/show Edit, its drawer | 24 / 483 fades | 21 / 468 fades |
+| phone: /tasks a task ticked, its box | 330 / 330 | 17 / 630 |
+
+Later than the original, of all 122:
+
+- **A user opens** and **a contact opens on the phone** right after another press: Markless on ready-3 waits for the page's scripts before it shows a page that was not fetched
+  ahead (319 and 620 on 0.25.0). Given to the authors of those drafts with the numbers.
+- **Edit** on a contact, a company and a deal: a round trip, where the original has the record already. The form is now asked for as soon as its page rests
+  (`askedAhead` in `lib/at-once.ts`).
+- **Back to the list** from a company: a round trip when pressed at once.
+- "A note added" does not end on either side of a measurement in which nothing may be saved; really saved it is in `tools/answers.mjs`.
+
+The phone's search and filter sheets had lost their slide in the rewrite; they have it again (466 and 265 ms, as the original's).
+
 ### Content that came in more than one step (2026-12-22, owner: "content arriving late in pieces")
 
 `tools/feel.mjs --steps` (and `--phone`) records, frame by frame, each time the text, the number of elements or the height of what
@@ -918,6 +965,7 @@ have no rate limit (GoTrue's has).
 | 34 | 2026-12-22 21:09, both databases, what is typed or open while a page comes | as iteration 33, and `tools/typing.mjs` 17 and `tools/open-while.mjs` 10 on SQLite. On Postgres, with another project keeping the machine busy, `typing.mjs` failed in 3 of its 9 searches: the letters typed at the moment the results land go before the ones there (`nabelan` for `annabel`). Before this change letters were lost in every such search; to be mended next | run 28 stopped by hand: the port had moved on. It judged `/companies/52/show` 33 (129 before) and `/profile` 239 | |
 | 35 | 2026-12-23 00:50, both databases, the full feel list, the preview's commits merged, selects over their triggers | specs 15 passed, 3 skipped by the specs, both databases; scenarios 9 of 9; features 15, popups 47 (by their words), board filters 14, dragging 74, deletions 11, exports 7, rows 9, choices 17, forms 47, moves 108, saved forms 16, saved tasks 76, going back 10 and 30, reopening 6, typing 17, open while a page comes 10, quick presses 22, answers 18, lists of options 28. The last changes (the selects' place, a company's account managers, signing out) were run with the first eight and choices, forms, saved forms, answers and options, not with all. Page changes 44 to 48 ms after a pause, 46 to 47 ms at once (before 43 to 48, 47 to 49); a deal's dialog complete 20 to 34 ms, a contact's page 27 to 35 ms; `asks.mjs` 130 requests with the pages asked for ahead, none for data a page came with | run 28 stopped, see iteration 34 | |
 | 36 | 2026-12-23 01:35, both databases, the keyboard in menus, selects, pickers and dialogs | as iteration 35 but for the last part: choices 17, forms 47, saved forms 16, typing 17, open while a page comes 10, quick presses 22, keys in popups 24. The round in dialogs (`dialog-keys.mjs` 13) and the tabs' two attributes came after and were run on a trial build with SQLite, with forms, choices, quick presses and keys in popups | no page check | |
+| 37 | 2026-12-23 04:30, the rewrite to the plain pattern, on `integration/ready-3` a0f3404f with drafts #1848 and #1849 (branch `port/atomic-crm-plain`) | SQLite: specs 15 passed, 3 skipped by the specs; scenarios 9 of 9; features 15, popups 47, board filters 14, dragging 74, exports 7, rows 9, choices 17, forms 47, moves 108, saved forms 16, saved tasks 76, going back 10 and 30, reopening 6, typing 17, open while a page comes 10, quick presses 22, answers 18, lists of options 31, keys in popups 24 and dialogs 13; deletions 10 of 11 (a deal's Undo), 11 of 11 after it was mended. Postgres: the same counts, but moves 106 of 108: of two moves by keyboard in quick succession the second read the board before the first was committed; moves now lock the board (test "many at once"), and the same deletion. `asks.mjs` 123 requests, none twice (137 on the build before); page changes 44 to 47 ms after a pause, 43 to 48 ms at once (45 to 48 and 45 to 49 before) | CHECKROW | |
 
 ## Accepted differences
 

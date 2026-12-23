@@ -49,6 +49,13 @@ export function ahead(href: string): void {
 	link.remove();
 }
 
+/** On the link to what a page is most often left for, a record's form: asked for once the page is at rest, as the original has
+ * the record already. */
+export const askedAhead = (link: HTMLAnchorElement) => {
+	const wait = setTimeout(() => ahead(link.href), 250);
+	return () => clearTimeout(wait);
+};
+
 /** How long after leaving a page it is asked for, so that this does not compete with the page the visitor is waiting for. */
 const AFTER = 500;
 const address = () => location.pathname + location.search;

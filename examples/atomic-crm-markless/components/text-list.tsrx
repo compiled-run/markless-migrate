@@ -13,7 +13,7 @@ const LABEL = 'flex items-center gap-2 font-medium select-none group-data-[disab
 const named = (list: string, key: number, text: string) => ({ key, text, name: `${list}.${key}` });
 
 /** `wrong`: what a row says once the form has found it wrong. `edited`: a row was added or taken out. */
-export function TextList({ id, name, label, placeholder, items, inline, wrong, edited }: { id: string; name: string; label: string; placeholder: string; items: string[]; inline: boolean; wrong: string; edited: () => void }) @{
+export function TextList({ id, name, label, placeholder, items, wrong, edited }: { id: string; name: string; label: string; placeholder: string; items: string[]; wrong: string; edited: () => void }) @{
 	let rows = state(items.map((text, key) => named(name, key, text)));
 	let made = state(items.length);
 	const add = () => {
@@ -35,16 +35,16 @@ export function TextList({ id, name, label, placeholder, items, inline, wrong, e
 		<div class="w-full">
 			<ul class="p-0 m-0 flex flex-col gap-2" data-list={name}>
 				@for (const row of rows; key row.key) {
-					<li class="flex flex-row items-start justify-between gap-2">
-						<div class={inline ? 'flex flex-1 flex-col sm:flex-row gap-2' : 'flex flex-1 gap-2 flex-col'}>
-							<div data-slot="form-item" class={inline ? 'grid gap-2 w-full' : 'grid gap-2'} role="group">
+					<li class="flex flex-row items-start justify-between gap-2 pb-2 border-b border-border last:border-b-0 [&:has(label)>.simple-form-iterator-item-actions]:pt-10">
+						<div class="flex flex-1 gap-2 flex-col">
+							<div data-slot="form-item" class="grid gap-2" role="group">
 								<input data-slot="form-control" placeholder={placeholder || undefined} aria-invalid="false" class={input()} value={row.text} name={row.name} />
 								@if (wrong) {
 									<p class="text-sm text-destructive" data-wrong="" hidden={true}>{wrong}</p>
 								}
 							</div>
 						</div>
-						<div class={inline ? 'simple-form-iterator-item-actions flex flex-row items-center' : 'simple-form-iterator-item-actions flex flex-row h-9 items-center gap-1'}>
+						<div class="simple-form-iterator-item-actions flex flex-row h-9 items-center gap-1">
 							<button type="button" tabindex="0" data-slot="tooltip-trigger" data-tip="Remove" data-tip-plain="" class={button('ghost', 'icon', 'button-remove')} onClick={() => remove(row.key)}>
 								<CircleXIcon cls="h-5 w-5 text-red-500" />
 							</button>

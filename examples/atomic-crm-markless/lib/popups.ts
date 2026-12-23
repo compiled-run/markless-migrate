@@ -395,6 +395,12 @@ export const popups = (_el: HTMLElement) => {
 			else remove(portal);
 		}
 	};
+	/** A drawer or sheet slides in from its edge: put there before anything asks how it looks, or it would go there by its
+	 * transition. The phone's filter sheet, drawn again with the list behind it, was open already. */
+	const start = (portal: HTMLElement) => {
+		if (!portal.querySelector(SLIDES) || portal.hasAttribute('data-reopened')) return;
+		for (const part of portal.querySelectorAll('[data-open]')) part.setAttribute('data-starting-style', '');
+	};
 	/** A popup an `@if` put into the page. */
 	const enter = (portal: HTMLElement) => {
 		if (placeOf.has(portal)) return;
@@ -404,12 +410,9 @@ export const popups = (_el: HTMLElement) => {
 		}
 		carry(portal);
 		if (portal.querySelector(MODAL) && !portal.hasAttribute('data-reopened')) focusInside(portal);
-		// The phone's filter sheet, drawn again with the list behind it, was open already.
-		if (!portal.querySelector(SLIDES) || portal.hasAttribute('data-reopened')) return;
-		const parts = [...portal.querySelectorAll<HTMLElement>('[data-open]')];
-		for (const part of parts) part.setAttribute('data-starting-style', '');
+		// From the edge it was put at (`start`), before the first paint.
 		void portal.offsetWidth;
-		for (const part of parts) part.removeAttribute('data-starting-style');
+		for (const part of portal.querySelectorAll('[data-starting-style]')) part.removeAttribute('data-starting-style');
 	};
 	const close = (portal: HTMLElement) => {
 		leave(portal);
@@ -463,6 +466,7 @@ export const popups = (_el: HTMLElement) => {
 				for (const node of addedNodes) if (node instanceof HTMLElement && node.matches(PORTAL) && !leavers.has(node) && !placeOf.has(node)) {
 					entering.add(node);
 					openers.set(node, document.activeElement);
+					start(node);
 				}
 				// Only a popup taken out by itself: one that goes with its page goes at once.
 				for (const node of removedNodes)

@@ -96,7 +96,7 @@ export default function Profile({ url }: PageProps) @{
 												<label data-slot="form-label" class={formLabel()} data-error="false" for="profile-email"><span>Email</span></label>
 												<input id="profile-email" data-slot="form-control" aria-invalid="false" class={input()} name="email" value={page.sale.email ?? ''} />
 											</div>
-											<TextList id="profile-emails" name="secondary_emails" label="Secondary emails" placeholder="Email" items={page.emails} inline={false} wrong="Must be a valid email" edited={() => (dirty = true)} />
+											<TextList id="profile-emails" name="secondary_emails" label="Secondary emails" placeholder="Email" items={page.emails} wrong="Must be a valid email" edited={() => (dirty = true)} />
 										</>
 									} @else {
 										<>

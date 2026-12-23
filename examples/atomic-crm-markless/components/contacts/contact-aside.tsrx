@@ -12,6 +12,7 @@ import { ContactBackgroundInfo, ContactPersonalInfo, ContactTags } from './conta
 import { MergeButton } from './merge-dialog.tsrx';
 import { SelectField } from '../select-field.tsrx';
 import { TaskList } from '../task-list.tsrx';
+import { askedAhead } from '../../lib/at-once.ts';
 import type { contactPage } from '../../lib/contact-show.ts';
 import { update } from '../../lib/data.ts';
 import { deleted } from '../../lib/deleted.ts';
@@ -44,7 +45,7 @@ export function ContactAside({ link, view, meId }: { link: string; view: Awaited
 		<div class="hidden sm:block w-92 min-w-92 text-sm">
 			<div class="mb-4 -ml-1">
 				@if (link === 'edit') {
-					<a class={button('outline', 'default')} aria-label="Edit contact" href={`/contacts/${view.contact.id}`}>
+					<a class={button('outline', 'default')} aria-label="Edit contact" attach={askedAhead} href={`/contacts/${view.contact.id}`}>
 						<PencilIcon />
 						Edit contact
 					</a>

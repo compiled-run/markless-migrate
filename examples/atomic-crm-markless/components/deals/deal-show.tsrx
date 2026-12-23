@@ -12,6 +12,7 @@ import { PencilIcon } from '../icons/pencil.tsrx';
 import { SaveIcon } from '../icons/save.tsrx';
 import { TrashIcon } from '../icons/trash.tsrx';
 import { XIcon } from '../icons/x.tsrx';
+import { askedAhead } from '../../lib/at-once.ts';
 import { create, getList, update } from '../../lib/data.ts';
 import { deleted } from '../../lib/deleted.ts';
 import { field, fromLocalInput, toLocalInput } from '../../lib/forms.ts';
@@ -118,7 +119,7 @@ export function DealShow({ dealId }: { dealId: string }) @{
 										</button>
 									}
 									@if (!page.view.archived) {
-										<a class={button('outline')} href={`/deals/${id}`} aria-label="Edit">
+										<a class={button('outline')} href={`/deals/${id}`} aria-label="Edit" attach={askedAhead}>
 											<PencilIcon />
 											Edit
 										</a>

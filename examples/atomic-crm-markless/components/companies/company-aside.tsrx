@@ -7,6 +7,7 @@ import { LinkedinIcon } from '../icons/linkedin.tsrx';
 import { PencilIcon } from '../icons/pencil.tsrx';
 import { PhoneIcon } from '../icons/phone.tsrx';
 import { TrashIcon } from '../icons/trash.tsrx';
+import { askedAhead } from '../../lib/at-once.ts';
 import type { companyPage } from '../../lib/company-show.ts';
 import { deleted } from '../../lib/deleted.ts';
 import { button, separator } from '../../lib/ui.ts';
@@ -23,7 +24,7 @@ export function CompanyAside({ link, view }: { link: string; view: Awaited<Retur
 	<div class="hidden sm:block w-92 min-w-92 space-y-4">
 		<div class="flex flex-row space-x-1">
 			@if (link === 'edit') {
-				<a class={button('outline')} aria-label="Edit company" href={`/companies/${view.id}`}>
+				<a class={button('outline')} aria-label="Edit company" attach={askedAhead} href={`/companies/${view.id}`}>
 					<PencilIcon />
 					Edit company
 				</a>

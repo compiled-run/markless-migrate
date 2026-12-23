@@ -102,7 +102,7 @@ export function CompanyInputs({ company, sales, sectors, formId }: { company: Ro
 						<label data-slot="form-label" class={formLabel()} data-error="false" for={`${formId}-description`}><span>Description</span></label>
 						<textarea data-slot="form-control" class={textarea()} name="description" id={`${formId}-description`} aria-invalid="false" value={company.description ?? ''}></textarea>
 					</div>
-					<TextList id={`${formId}-links`} name="context_links" label="Context links" placeholder="" items={links} inline={true} wrong="" edited={() => {}} />
+					<TextList id={`${formId}-links`} name="context_links" label="Context links" placeholder="" items={links} wrong="" edited={() => {}} />
 					<SelectField id={`${formId}-sales`} name="sales_id" text="Account manager" required={false} options={sales} initial={company.sales_id != null ? String(company.sales_id) : ''} cls="grid gap-2 w-full min-w-20" clearable={true} />
 				</div>
 			</div>

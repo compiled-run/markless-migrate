@@ -186,6 +186,8 @@ export async function mergeContacts(db: Db, loserId: number, winnerId: number, s
  */
 export async function moveDeal(db: Db, dealId: number, toStage: string, at: number | null, sale: Sale): Promise<{ success: true }> {
 	return db.tx(async (tx) => {
+		// One move at a time: the next one counts from where this one leaves the cards. (SQLite takes its transactions one by one.)
+		if (tx.dialect === 'postgres') await tx.exec('lock table deals in share row exclusive mode');
 		const deal = await getById(tx, 'deals', dealId);
 		if (!deal) throw new FunctionError(404, 'Deal not found');
 		const column = async (stage: string) => (await list(tx, 'deals', new URLSearchParams({ select: 'id,index', stage: `eq.${stage}`, order: 'index.asc' }))).rows as { id: number; index: number }[];

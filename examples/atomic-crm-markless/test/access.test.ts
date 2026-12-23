@@ -213,6 +213,17 @@ describe('a deal moved on the board', () => {
 		expect(places.filter((one) => one.startsWith('lost')).map((one) => one.split(' ')[1])).toEqual(['0', '1', '2', '3', '4']);
 		expect(places.filter((one) => one.startsWith('won'))).toEqual(['won 0 c']);
 	});
+	it('many at once, too', async () => {
+		const names = Object.keys(deals);
+		for (let round = 0; round < 6; round++) {
+			await Promise.all(names.map((one, i) => put('member', deals[one], (round + i) % 2 ? 'won' : 'lost', deals[names[(i + round) % names.length]!])));
+			const places = await board();
+			for (const stage of ['won', 'lost']) {
+				const taken = places.filter((one) => one.startsWith(stage)).map((one) => Number(one.split(' ')[1]));
+				expect(new Set(taken).size, places.join()).toBe(taken.length);
+			}
+		}
+	});
 });
 
 describe('the file store', () => {
