@@ -7,6 +7,7 @@ import { showTab } from './at-once.ts';
 import { handOver, withoutMarks } from './drawn.ts';
 import { listAddress } from './list-memory.ts';
 import { cutMain, shownPath } from './only-rows.ts';
+import { keepPlace, takePlace } from './place-kept.ts';
 
 const TOGETHER = 6;
 const AT_ONCE = 2;
@@ -198,9 +199,12 @@ export const pagesAhead = (_root: HTMLElement) => {
 	const press = (event: MouseEvent) => {
 		if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 		const link = linkOf(event);
-		if (!link || !PAGES.test(link.pathname)) return;
+		if (!link) return;
 		const address = link.search ? link.pathname + link.search : listAddress(link.pathname);
-		if (address === location.pathname + location.search || link.pathname === location.pathname) return;
+		const another = PAGES.test(link.pathname) && address !== location.pathname + location.search && link.pathname !== location.pathname;
+		if (another) keepPlace();
+		takePlace(link);
+		if (!another) return;
 		const there = of(address);
 		if (there?.routers && Date.now() - there.at < ROUTERS) return;
 		if (there) return show(address, there.html);

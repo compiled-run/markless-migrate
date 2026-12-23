@@ -49,12 +49,17 @@ function insert(table: TableName, rows: Row[]) {
 	flush();
 }
 
+const made = ddl('sqlite').replace(/\n(?=\t|\))/g, ' ').split('\n');
+// Who is signed in stays so, as a deploy puts the data back under open tabs (the users' ids are the same each time). Set aside
+// first: dropping the users empties the sessions with them. The table may not be there yet.
+out.push('drop table if exists sessions_kept;', made.find((line) => line.includes('exists "sessions"'))!, 'create table sessions_kept as select id, user_id, created_at, expires_at from sessions;');
 for (const table of Object.keys(TABLES).reverse()) out.push(`drop table if exists "${table}";`);
 out.push('drop table if exists d1_version;');
-out.push(...ddl('sqlite').replace(/\n(?=\t|\))/g, ' ').split('\n'), ...D1_VERSION_DDL.split('\n'));
+out.push(...made, ...D1_VERSION_DDL.split('\n'));
 
 const hash = await pbkdf2Hash(SEED_PASSWORD);
 insert('users', db.sales.map((s: Row) => ({ id: userUuid(s.id + 1), email: s.email.toLowerCase(), password_hash: hash, created_at: time(db.now) })));
+out.push('insert into sessions (id, user_id, created_at, expires_at) select id, user_id, created_at, expires_at from sessions_kept where user_id in (select id from users);', 'drop table sessions_kept;');
 insert('sales', db.sales.map((s: Row) => ({ id: s.id + 1, first_name: s.first_name, last_name: s.last_name, email: s.email.toLowerCase(), administrator: s.administrator, user_id: userUuid(s.id + 1), avatar: json(s.avatar), disabled: s.disabled })));
 insert('sale_emails', db.sales.flatMap((s: Row) => (s.secondary_emails ?? []).map((email: string, position: number) => ({ sale_id: s.id + 1, email: email.toLowerCase(), position }))));
 insert('tags', db.tags.map((t: Row) => ({ id: t.id + 1, name: t.name, color: t.color })));

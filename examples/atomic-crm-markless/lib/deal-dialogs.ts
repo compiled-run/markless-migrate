@@ -13,6 +13,7 @@ import { update, type Row } from './data.ts';
 import { sumColumn } from './deal-drag.ts';
 import { categoryLabels, compactMoney, type DealCard } from './deals.ts';
 import { notify } from './notify.ts';
+import { keepPlace } from './place-kept.ts';
 import { refresh } from './refresh.ts';
 
 export interface DealDialog {
@@ -33,7 +34,10 @@ export function openDeal(card: DealCard): void {
 	put({ kind: 'show', id: card.id, card });
 	// Closed a moment ago, the board's page still on its way: the address is this deal's yet, and going there would do nothing.
 	if (location.pathname === `/deals/${card.id}/show`) void refresh();
-	else void navigate(`/deals/${card.id}/show`, { scroll: false });
+	else {
+		keepPlace();
+		void navigate(`/deals/${card.id}/show`, { replace: true, scroll: false });
+	}
 }
 const open = () => document.querySelector<HTMLElement>('#deal-dialogs [data-slot="dialog-portal"]:not([data-taken])');
 export const dialogOpen = (): boolean => open() !== null;
