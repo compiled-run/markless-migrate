@@ -20,9 +20,11 @@ In: home, collections, categories, subcategories (shelves), products, search as 
 sign-in, sign-out, order page, order history.
 
 Out, by the brief: generating products with AI, analytics (Vercel's two scripts).
-Out, not part of the shop: `/scan` (a load generator that opens every page) and `/api/debug`; `/api/prefetch-images` (Markless
-fetches pages ahead whole, so there is no list of pictures to ask for); the generated link-preview pictures of categories,
-shelves and products (`opengraph-image.tsx`): the words of the previews are ported to the page's title only, see "Differences".
+Out, not part of the shop: `/scan` (a load generator that opens every page) and `/api/debug`.
+
+Changed in form: the original's `<Link>` asks `/api/prefetch-images/<page>` once per link for the pictures of its page. The port
+asks once for all links on the screen (`/api/pictures-of`, `lib/ahead.ts`). Link previews have the original's words, sizes and
+layout; their picture comes from `/api/preview`, drawn with sharp.
 
 ## Running both on this machine
 
@@ -31,6 +33,7 @@ deploy/nextfaster/fetch-old.sh           # clone and install the original
 (cd deploy/nextfaster && npm ci)         # pg and sharp for the scripts
 deploy/nextfaster/local.sh data          # a Postgres cluster of its own (port 55462), 103,861 made-up products in both databases and in SQLite
 deploy/nextfaster/local.sh old-build && deploy/nextfaster/local.sh old        # http://localhost:47370
+deploy/nextfaster/pack-markless.sh <folder of a Markless checkout at 9ed31dbe8>   # into examples/nextfaster-markless/vendor (gitignored)
 (cd examples/nextfaster-markless && npm install && npm run build)
 deploy/nextfaster/local.sh new postgres  # http://localhost:47380
 deploy/nextfaster/local.sh new sqlite    # http://localhost:47381
@@ -66,6 +69,10 @@ other two differ in under 0.01% (text smoothing). The words, links and pictures 
 ## Differences on purpose
 
 - A category with an empty shelf: the original counts that shelf as one product (902, where 901 exist). The port says 901.
+- A sign in a search only parts words. The original hands it to `to_tsquery` as typed: "abc!" answers 500.
+- Searches on Postgres go by the index on the names. The original's query reads the whole table for a word nothing has (173 ms
+  with 103,861 products, 2 ms here); like the original, the port keeps each answer for two hours.
+- SQLite has no English word list, so it finds words Postgres leaves out as too common ("her").
 - Missing pages answer 404. The original answers 200.
 - A forged or broken session token is nobody; the original's page fails. Without `AUTH_SECRET` nobody can sign in; the original
   signs with an empty key.
@@ -88,9 +95,10 @@ stopped it, and each such place names its number.
 | 6 | **A change saved after the visitor moved on is lost.** Press a button that waits and then writes app-wide `shared()` state, follow a link: the next page never gets the write, nor does the first page on return. In the same way the page moved to is not read again when a save from the page before it lands | Not looked into | both |
 | 7 | **A dead button.** In a component, a child with a callback prop two `@if`s deep: pressing it throws `Unknown async symbol bound:…` and nothing happens. In a page itself it works | Not looked into | both |
 | 8 | Giving state to a server function (`computed(async () => load(asked))`) says "Node-only code is reachable from the browser". It does not say that the argument is the reason. And there is no way to ask a value again by hand | – | ready |
-| 9 | Back to the page a visit began on waits for the server, where the original answers at once | Pages reached in place are kept, the landing page is not; and the first Back loads one more code file (`carryKeptParts`) | both by reading |
+| 9 | **The first Back waits for the server.** Back to the page a visit began on takes a round trip (about 310 ms with 300 ms added); every later Back or Forward takes 4 ms, and so does the original's | Pages reached in place are kept, the page the visit landed on is not | both |
 | 10 | `{found.term === asked ? 'ready' : 'loading'}`, where `found` is a loading async value, stays "ready" after `asked` changed: an expression that mixes both is held as a whole | – | both |
 | 11 | **Wrong words.** In a component, a list's `@empty` text shows a value of the page around it once the list has been filled and emptied: the search box said "901 Products" | `composition.ts:928` and `instance-scope.ts:1187` give a list's row slots the component's own ids, and forget `emptyArm`, so its ids name the page's values | both |
+| 12 | **A page already fetched ahead still waits a round trip at the press.** With `prefetch: { viewport }` or the idle six: 58 ms while no `shared()` state has woken, about 325 ms (300 ms added) once anything has. Here the cart count wakes it on every page | The modules that carry `shared()` values over (`shared-swap`, `kept-swap`, 7.6 kB) are asked for only by a pointer resting on the link or the press (`preloadCode`, "a guess never"), and `fragment-entry.ts` awaits `import('@markless/web/shared-swap')` before it shows the page. A guess could fetch them once: they are the same for every page | both |
 
 Refused with a clear message, and easily written another way: `picture(x).src` in an attribute (a call may not be read from;
 `pictureSrc(x)` is fine), and an address built from `params` passed as a prop and read in a handler (read `location` there).
@@ -137,6 +145,11 @@ export function Parent() @{ // used by a page
 
 10: `let asked = state('a'); const found = computed(async () => find(asked));` (`find` answers `{ term }` after 500 ms), a button that
 sets `asked = 'b'`, and in a `@try` `<p>{found.term === asked ? 'ready' : 'loading'}</p>`.
+
+9 and 12: two pages, each with a link to the other and a header component holding `counter()` from 6 and
+`<button onClick={() => box.set(box.count + 1)}>set {box.count}</button>`. Open one, press the button, wait until the page is
+idle, add 300 ms to every request, press the link: two code files are asked for at the press and the page shows after 325 ms.
+Without the button press: 58 ms. Then Back: 315 ms. Forward and Back again: 4 ms each.
 
 11:
 

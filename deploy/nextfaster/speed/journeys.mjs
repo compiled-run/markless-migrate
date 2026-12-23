@@ -23,7 +23,7 @@ for (const [slug, , shelf] of rows('subcategories')) {
 // Every shelf of these categories holds 40 products.
 const usual = [...categories].filter(([, shelves]) => shelves.every((slug) => products.get(slug)?.length === 40));
 
-const home = { path: '/', selector: 'main div', text: `Explore ${count} products` };
+const home = { path: '/', selector: 'main div', text: `Explore ${count.toLocaleString('en-US')} products` };
 
 /** `n` changes from sample to sample, so no single page decides a number; every version gets the same n. */
 export function journey(name, n) {

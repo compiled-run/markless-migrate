@@ -162,7 +162,7 @@ const FOUND = `SELECT p.slug, p.name, p.image_url, s.category_slug, b.slug AS su
 /** The original's search: the start of the name for one or two letters, whole-word prefixes for more; five at most. */
 async function searchNow(asked: string): Promise<Found[]> {
 	const db = await database();
-	// The original hands `'`, `&` or `!` to to_tsquery as typed and answers 500; here they only part words.
+	// The original hands signs to to_tsquery as typed, and answers 500 to "abc!"; here they only part words.
 	const words = asked.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 	type Row = {
 		slug: string;

@@ -40,8 +40,10 @@ export const JOURNEYS = ['first-home', 'first-shelf', 'first-product', 'browse',
 export const PROFILES = {
 	smoke: () => [{ reps: 1, cells: JOURNEYS.map((j) => cell(j)) }],
 	full: () => [
-		{ reps: 20, cells: ['none', '4g'].flatMap((network) => JOURNEYS.map((j) => cell(j, { network, versions: j === 'browse' ? VERSIONS.map((v) => v.name) : PAIR }))) },
-		{ reps: 20, cells: ['none', '4g'].map((network) => cell('browse', { network, delay: 0, hover: false })) },
-		{ reps: 10, cells: [...['slow3g', '4g-urgent', 'slow3g-urgent'].flatMap((network) => ['first-home', 'first-shelf', 'first-product', 'browse', 'search', 'add'].map((j) => cell(j, { network }))), ...['first-shelf', 'browse'].map((j) => cell(j, { cpu: 4 }))] },
+		{ reps: 12, cells: ['none', '4g'].flatMap((network) => JOURNEYS.map((j) => cell(j, { network, versions: j === 'browse' ? VERSIONS.map((v) => v.name) : PAIR }))) },
+		{ reps: 12, cells: ['none', '4g'].map((network) => cell('browse', { network, delay: 0, hover: false })) },
+		{ reps: 6, cells: [...['first-home', 'first-shelf', 'first-product', 'browse', 'search', 'add'].map((j) => cell(j, { network: '4g-urgent' })), ...['first-shelf', 'browse'].map((j) => cell(j, { cpu: 4 }))] },
 	],
+	// Apart: one sample takes most of a minute.
+	slow: () => [{ reps: 5, cells: ['first-home', 'first-shelf', 'first-product', 'browse', 'search', 'add'].map((j) => cell(j, { network: 'slow3g' })) }],
 };
