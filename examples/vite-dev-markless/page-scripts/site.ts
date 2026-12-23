@@ -18,12 +18,14 @@ const isEditing = (target: EventTarget | null) =>
 	target instanceof HTMLElement && (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA');
 
 // The document's inline script opens search from the search buttons, so a click before this module runs is kept; the
-// box and its index load on intent (a pointer on the button, a held shortcut key; not focus, which only passes through), so that click fetches nothing.
+// box and its index load on intent (a pointer on the button, a held shortcut key), so that click fetches nothing.
 const openSearch = () => void import('./search.ts').then((search) => search.openSearch());
 const warmSearch = () => void import('./search.ts').then((search) => search.preloadIndex());
 const SEARCH_BUTTON = '.VPNavBarSearchButton, button[aria-label="Search"]';
 for (const type of ['pointerover', 'touchstart'])
 	document.addEventListener(type, (event) => (event.target as Element | null)?.closest?.(SEARCH_BUTTON) && warmSearch(), { passive: true });
+// Focus may only be passing through: it fetches the box, not the 139 kB index.
+document.addEventListener('focusin', (event) => (event.target as Element | null)?.closest?.(SEARCH_BUTTON) && void import('./search.ts'));
 // VitePress's useDark stores the appearance it starts with.
 if (localStorage.getItem('vitepress-theme-appearance') === null) localStorage.setItem('vitepress-theme-appearance', 'auto');
 

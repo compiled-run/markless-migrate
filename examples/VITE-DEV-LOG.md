@@ -560,7 +560,7 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
 | A press on a link waited for its page to be fetched; vite.dev fetches the page of every link in view | `router({ prefetch: { viewport: 'all' } })` does the same |
 | The aside's 18 sponsor pictures were made anew on each page | they are the same elements from page to page, as Vue keeps them (`page-scripts/docs.ts`) |
 | The search field showed once the 139 kB index had been read | it shows at once and the index follows, as VitePress's does |
-| Focus on the search button fetched the index | only a pointer on it, a touch or a held shortcut key does |
+| Focus on the search button fetched the index | focus fetches the 20 kB search box only; a pointer on it, a touch or a held shortcut key fetches the index too |
 | The phone menu's logo was a second copy of the file, fetched when the menu opened, and showed 190 ms after it on a slow network | it is the header's file (`page-scripts/docs-header.ts`); a `<template>` takes fixed addresses only, so the script sets it |
 | Typing a version on /releases changed nothing: `SupportedVersions.vue` had never been ported | it answers as the original does, for 14 versions tried on both (`page-scripts/releases.ts`) |
 
