@@ -248,8 +248,7 @@ export async function loadOverview(
 	const place: Place = { path: base, query };
 	const params = { websiteId };
 	const metrics = (type: string, limit?: number) => ask(metricsRoute, params, { ...asked, type, limit }, shareToken);
-	const [header, controls, stats, views, notes, week, world, ...lists] = await Promise.all([
-		loadHeader(websiteId, base, shareToken),
+	const [controls, stats, views, notes, week, world, ...lists] = await Promise.all([
 		loadControls(websiteId, query, dates, { shareToken, canFilter }),
 		ask(statsRoute, params, asked, shareToken),
 		ask(pageviewsRoute, params, asked, shareToken),
@@ -259,7 +258,7 @@ export async function loadOverview(
 		...PANELS.map(({ tabs }) => metrics(tabs[0][0], 10)),
 	]);
 	return {
-		header,
+		site: { id: websiteId, href: base },
 		controls,
 		metrics: metricsOf(stats, dates),
 		chart: chartOf(views, dates, notes?.data),

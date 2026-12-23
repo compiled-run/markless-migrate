@@ -16,7 +16,7 @@ import { nameOf, regionName } from '../names.ts';
 import { prefs } from '../prefs.ts';
 import { sectionOf, type Section } from '../section.ts';
 import { faceCell, typeCell } from '../session-cells.ts';
-import { loadControls, loadHeader, metric, type Metric } from './overview.ts';
+import { loadControls, metric, type Metric } from './overview.ts';
 import type { Field } from './properties.ts';
 import { favicon } from './websites.ts';
 
@@ -85,12 +85,11 @@ export async function loadSessions(
 	{ shareToken, canFilter }: { shareToken?: string; canFilter?: boolean } = {},
 ) {
 	const section = sectionOf(websiteId, `${home}/sessions`, search, shareToken);
-	const [header, controls, part] = await Promise.all([
-		loadHeader(websiteId, home, shareToken),
+	const [controls, part] = await Promise.all([
 		loadControls(websiteId, section.query, section.dates, { canFilter, shareToken }),
 		sessionsPart(section, prefs().tabs.sessions || 'activity'),
 	]);
-	return { header, controls, part };
+	return { site: { id: websiteId, href: home }, controls, part };
 }
 export type SessionsView = Awaited<ReturnType<typeof loadSessions>>;
 

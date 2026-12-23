@@ -22,7 +22,7 @@ export function Journeys({ view, search }: { view: JourneysView; search: string 
 	let startStep = state('');
 	let endStep = state('');
 	let kind = state('all');
-	const website = computed(() => view.header.id);
+	const website = computed(() => view.site.id);
 	const type = computed(() => TYPES[kind] ?? 'path');
 	const wanted = computed(() => ({ steps, startStep, endStep, view: kind }));
 	const own = computed(() => [steps, startStep, endStep, kind].join('\n') === view.part.of);

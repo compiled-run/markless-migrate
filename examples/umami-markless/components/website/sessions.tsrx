@@ -11,15 +11,12 @@ import { TabRow } from '../tabs.tsrx';
 import { Controls } from './controls.tsrx';
 import { Properties } from './properties.tsrx';
 
-const NONE: SessionsPart = { tab: '' };
-
 /** A site's visitors, and what the site says about them. */
 export function Sessions({ view, search }: { view: SessionsView; search: string }) @{
 	let chosen = state('');
-	const website = computed(() => view.header.id);
+	const website = computed(() => view.site.id);
 	const tab = computed(() => chosen || view.part.tab);
-	const other = computed(async () => (tab === view.part.tab ? NONE : loadPart('sessions', { website, query: search }, { tab })));
-	const part = computed(() => (other.tab === tab ? other : view.part));
+	const part = computed(async () => (tab === view.part.tab ? view.part : loadPart('sessions', { website, query: search }, { tab })));
 	const items = [{ id: 'activity', label: t('label.activity') }, { id: 'properties', label: t('label.properties') }];
 	<div class="flex flex-col gap-3">
 		<Controls controls={view.controls} />

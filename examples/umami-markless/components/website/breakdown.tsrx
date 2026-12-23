@@ -16,7 +16,7 @@ export function Breakdown({ view, search }: { view: BreakdownView; search: strin
 	let fields = state('path');
 	let choosing = state(false);
 	let draft = state('path');
-	const website = computed(() => view.header.id);
+	const website = computed(() => view.site.id);
 	const own = computed(() => fields === view.part.fields);
 	const other = computed(async () => (own ? null : loadPart('breakdown', { website, query: search }, { fields })));
 	const part = computed(() => other ?? view.part);

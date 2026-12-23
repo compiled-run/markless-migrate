@@ -21,12 +21,12 @@ export function Overview({ view, search, readonly }: { view: OverviewView; searc
 					<Choose value={view.controls.date.units?.value ?? ''} options={view.controls.date.units?.options ?? []} name="Unit" width="100px" end onChange={(unit: string) => go({ unit })} />
 				</div>
 			</div>
-			<ChartNotes chart={view.chart} websiteId={view.header.id} readonly={readonly} />
+			<ChartNotes chart={view.chart} websiteId={view.site.id} readonly={readonly} />
 		</div>
 		<div class="grid gap-3">
 			<div class="panel-pair grid gap-3">
 				@for (const panel of view.panels; key panel.key) {
-					<MetricPanel panel={panel} websiteId={view.header.id} path={view.header.href} search={search} />
+					<MetricPanel panel={panel} websiteId={view.site.id} path={view.site.href} search={search} />
 				}
 			</div>
 			<div class="panel-world grid gap-3" style="min-height:570px">

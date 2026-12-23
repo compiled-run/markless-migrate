@@ -23,13 +23,13 @@ export function Conversions({ view, search }: { view: ConversionsView; search: s
 	let chosen = state('');
 	let removing = state('');
 	let opened = state('');
-	const website = computed(() => view.header.id);
+	const website = computed(() => view.site.id);
 	const title = computed(() => t(view.of === 'goals' ? 'label.goal' : 'label.funnel'));
 	const name = computed(() => view.all.find((one) => one.id === chosen)?.name ?? '');
 	const write = (id: string) => {
 		const found = view.all.find((one) => one.id === id)?.definition;
 		form.of = view.of;
-		form.website = view.header.id;
+		form.website = view.site.id;
 		form.id = id;
 		form.name = found?.name ?? '';
 		form.description = found?.description ?? '';

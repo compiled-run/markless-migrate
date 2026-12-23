@@ -27,7 +27,7 @@ export function ErrorList({ view }: { view: ErrorsView }) @{
 		<ErrorTotals totals={view.totals} />
 		<div class={card}>
 			<h2 class={HEAD}>{view.title}</h2>
-			<ErrorFilters website={view.header.id} issue="" fields={view.fields} status={view.status} statuses={view.statuses} />
+			<ErrorFilters website={view.site.id} issue="" fields={view.fields} status={view.status} statuses={view.statuses} />
 			<div class="errors-list"><Grid grid={view.grid} /></div>
 		</div>
 	</div>
@@ -63,7 +63,7 @@ export function ErrorIssue({ view }: { view: IssueView }) @{
 						busy = true;
 						failed = '';
 						try {
-							await api.patch(`/websites/${view.header.id}/errors/${view.id}`, { status: one.status });
+							await api.patch(`/websites/${view.site.id}/errors/${view.id}`, { status: one.status });
 						} catch (error) {
 							failed = errorText(error);
 						} finally {
@@ -78,7 +78,7 @@ export function ErrorIssue({ view }: { view: IssueView }) @{
 		<ErrorTotals totals={view.totals} />
 		<div class={card}>
 			<h2 class={HEAD}>{view.occurrences}</h2>
-			<ErrorFilters website={view.header.id} issue={view.id} fields={view.fields} />
+			<ErrorFilters website={view.site.id} issue={view.id} fields={view.fields} />
 			<div class="errors-list"><Grid grid={view.grid} /></div>
 		</div>
 		@if (view.event) {

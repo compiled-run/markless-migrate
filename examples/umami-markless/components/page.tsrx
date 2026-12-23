@@ -1,4 +1,5 @@
 import type { Children } from '@markless/core';
+import { Spinner } from './loading.tsrx';
 
 export function PageBody({ width = '1320px', children }: { width?: string; children?: Children }) @{
 	<div class="px-3 md:px-6 pb-6 flex flex-col gap-[var(--zen-gap)]" style={{ margin: '0 auto', width: '100%', 'max-width': width, 'min-height': '100vh' }}>{children}</div>
@@ -12,6 +13,11 @@ export function PageHeader({ title, description = '', border = true, children }:
 		</div>
 		<div class="flex flex-row justify-end items-center">{children}</div>
 	</div>
+}
+
+/** Where a page's numbers will stand, while they are on their way: its header and the frame are there at once. */
+export function PageWait() @{
+	<div class="page-wait bg-surface border border-edge rounded-[var(--zen-radius)] flex justify-center items-center" style="min-height:520px"><Spinner /></div>
 }
 
 export function Empty({ text }: { text: string }) @{

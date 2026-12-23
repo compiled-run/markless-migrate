@@ -18,16 +18,13 @@ import { MetricList } from './metric-list.tsrx';
 import { MetricsBar } from './metrics-bar.tsrx';
 import { Properties } from './properties.tsrx';
 
-const NONE: EventsPart = { tab: '' };
-
 /** A site's events. The page brings the tab last chosen; another one is asked for when it is opened. */
 export function Events({ view, search }: { view: EventsView; search: string }) @{
 	let chosen = state('');
 	let kind = state('all');
-	const website = computed(() => view.header.id);
+	const website = computed(() => view.site.id);
 	const tab = computed(() => chosen || view.part.tab);
-	const other = computed(async () => (tab === view.part.tab ? NONE : loadPart('events', { website, query: search }, { tab })));
-	const part = computed(() => (other.tab === tab ? other : view.part));
+	const part = computed(async () => (tab === view.part.tab ? view.part : loadPart('events', { website, query: search }, { tab })));
 	const listed = computed(async () => (kind === 'all' || tab !== 'activity' ? null : loadPart('activity', { website, query: search }, { kind })));
 	const grid = computed(() => listed ?? part.grid ?? NO_GRID);
 	const items = [{ id: 'chart', label: t('label.chart') }, { id: 'activity', label: t('label.activity') }, { id: 'properties', label: t('label.properties') }];

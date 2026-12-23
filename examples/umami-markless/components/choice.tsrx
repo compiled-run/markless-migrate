@@ -19,7 +19,9 @@ export function Choose({ value, options, onChange, text = '', label = '', name =
 	icon?: string;
 }) @{
 	const shown = computed(() => text || (options.find((one) => one.value === value)?.label ?? ''));
-	<select.root value={value} onChange={onChange} disabled={disabled} class="choose" data-end={end ? '' : undefined}>
+	// onOpenChange does nothing here. Left out, a select in a part of the page that arrives late keeps that part from
+	// ever arriving (LOG 53).
+	<select.root value={value} onChange={onChange} onOpenChange={() => {}} disabled={disabled} class="choose" data-end={end ? '' : undefined}>
 		<select.label class={LABEL} hidden={!label}>{label}</select.label>
 		<select.trigger role="combobox" class={selectTrigger} style={width ? `width:${width}` : undefined} aria-label={label || name}>
 			<span class="flex flex-row items-center gap-3 truncate text-start">

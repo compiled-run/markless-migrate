@@ -7,7 +7,7 @@ import { gridOf, type GridView } from '../grid.ts';
 import { nameOf } from '../names.ts';
 import { prefs } from '../prefs.ts';
 import { sectionOf, type Section } from '../section.ts';
-import { loadControls, loadHeader } from './overview.ts';
+import { loadControls } from './overview.ts';
 
 export type BreakdownPart = {
 	readonly fields: string;
@@ -62,11 +62,10 @@ export async function loadBreakdown(
 	{ shareToken, canFilter }: { shareToken?: string; canFilter?: boolean } = {},
 ) {
 	const section = sectionOf(websiteId, `${home}/breakdown`, search, shareToken);
-	const [header, controls, part] = await Promise.all([
-		loadHeader(websiteId, home, shareToken),
+	const [controls, part] = await Promise.all([
 		loadControls(websiteId, section.query, section.dates, { canFilter, shareToken }),
 		breakdownPart(section, FIRST),
 	]);
-	return { header, controls, part };
+	return { site: { id: websiteId, href: home }, controls, part };
 }
 export type BreakdownView = Awaited<ReturnType<typeof loadBreakdown>>;

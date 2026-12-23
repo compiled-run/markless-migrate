@@ -3,6 +3,7 @@ import { GET as shareRoute } from '@/app/api/share/[slug]/route';
 import { ENTITY_TYPE } from '@/lib/constants';
 import { allowShareFilter, excludeShareFilterParam, getShareTheme } from '@/lib/share';
 import { ask, AskError } from './ask.ts';
+import { loadHeader } from './pages/overview.ts';
 import { loadPreferences } from './pages/preferences.ts';
 import { websiteSections } from './shell.ts';
 
@@ -85,3 +86,12 @@ export async function loadShare(slug: string, section: string, search: string) {
 	};
 }
 export type ShareView = Awaited<ReturnType<typeof loadShare>>;
+
+/**
+ * A shared page's frame with its site's header, which stand while the numbers are still being counted. The page's `view`
+ * asks for it too, before its own long reads: begun at once, they would take every connection and the frame would wait.
+ */
+export async function loadShareTop(slug: string, section: string, search: string) {
+	const share = await loadShare(slug, section, search);
+	return { share, header: await loadHeader(share.websiteId, share.base, share.token) };
+}

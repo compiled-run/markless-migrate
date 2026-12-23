@@ -6,7 +6,7 @@ import { formatLongNumber } from '@/lib/format';
 import { rangeValue } from '../dates.ts';
 import { prefs } from '../prefs.ts';
 import { sectionOf } from '../section.ts';
-import { loadControls, loadHeader } from './overview.ts';
+import { loadControls } from './overview.ts';
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7, 14, 21, 28];
 type Row = { date: string; day: number; visitors: number; percentage: number };
@@ -22,8 +22,7 @@ export async function loadRetention(
 	const { locale } = prefs();
 	const from = startOfMonth(dates.startDate);
 	const to = endOfMonth(dates.startDate);
-	const [header, controls, data] = await Promise.all([
-		loadHeader(websiteId, home, shareToken),
+	const [controls, data] = await Promise.all([
 		loadControls(websiteId, section.query, dates, { canFilter, shareToken }),
 		section.get<Row[]>(retentionRoute, { ...section.asked, startAt: +dates.toUtc(from), endAt: +dates.toUtc(to) }),
 	]);
@@ -50,7 +49,7 @@ export async function loadRetention(
 	const year = from.getFullYear();
 	// The square root keeps later days visible next to the first; at most 60% so that the text stays readable
 	return {
-		header,
+		site: { id: websiteId, href: home },
 		controls,
 		days: DAYS,
 		month: month(from),

@@ -9,7 +9,7 @@ import { spanText } from '../dates.ts';
 import { metricRows } from '../metric-rows.ts';
 import { prefs } from '../prefs.ts';
 import { sectionOf } from '../section.ts';
-import { loadControls, loadHeader, metricsOf } from './overview.ts';
+import { loadControls, metricsOf } from './overview.ts';
 
 /** What can be compared, with its words. */
 const KINDS = {
@@ -48,8 +48,7 @@ export async function loadCompare(
 	const kind = query.view ?? 'path';
 	const values = (more: Record<string, unknown> = {}) =>
 		section.get(metricsRoute, { ...asked, search: undefined, type: kind, limit: MOST, ...more });
-	const [header, controls, stats, views, now, before] = await Promise.all([
-		loadHeader(websiteId, home, shareToken),
+	const [controls, stats, views, now, before] = await Promise.all([
 		loadControls(websiteId, query, dates, { canFilter, shareToken }),
 		section.get(statsRoute, { ...asked, search: undefined, compare }),
 		section.get(pageviewsRoute, { ...asked, search: undefined, compare }),
@@ -58,7 +57,7 @@ export async function loadCompare(
 	]);
 	const { locale } = prefs();
 	return {
-		header,
+		site: { id: websiteId, href: home },
 		controls,
 		metrics: metricsOf(stats, dates),
 		chart: { ...chartOf(views, dates), opens: [] },

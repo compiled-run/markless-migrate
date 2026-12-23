@@ -1,6 +1,6 @@
 import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { PageBody } from '#components/page.tsrx';
+import { PageBody, PageWait } from '#components/page.tsrx';
 import { SessionDialog } from '#components/session-dialog.tsrx';
 import { Shell } from '#components/shell.tsrx';
 import { WebsiteHeader } from '#components/website/header.tsrx';
@@ -18,16 +18,23 @@ export default function RealtimePage({ params, url }: PageProps<{ websiteId: str
 	const websiteId = params.websiteId;
 	const base = `${params.teamId ? `/teams/${params.teamId}` : ''}/websites/${websiteId}`;
 	const shell = computed(async () => loadShell(`${base}/realtime`, search));
-	const page = computed(async () => {
-		const header = await loadHeader(websiteId, base);
-		return { header, first: await loadRealtime(websiteId, header.domain) };
+	const header = computed(async () => loadHeader(websiteId, base));
+	const first = computed(async () => {
+		const { domain } = await loadHeader(websiteId, base);
+		return loadRealtime(websiteId, domain);
 	});
 	@try {
 		<Shell shell={shell} search={search}>
-			<title>{`${page.header.name} | Umami`}</title>
+			<title>{`${header.name} | Umami`}</title>
 			<PageBody>
-				<WebsiteHeader header={page.header} />
-				<Realtime first={page.first} websiteId={websiteId} domain={page.header.domain} />
+				<WebsiteHeader header={header} />
+				@try {
+					<Realtime first={first} websiteId={websiteId} domain={header.domain} />
+				} @pending {
+					<PageWait />
+				} @catch {
+					<p role="alert" class="p-6">{t('message.error')}</p>
+				}
 			</PageBody>
 			<SessionDialog session={session} website={websiteId} search={search} />
 		</Shell>

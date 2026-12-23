@@ -25,7 +25,7 @@ export function SavedFilters({ view }: { view: SavedView }) @{
 	const gone = computed(() => t('message.confirm-remove', { target: view.saved.find(({ id }) => id === removing)?.name ?? '' }));
 	const write = (id: string) => {
 		const found = view.saved.find((one) => one.id === id) ?? NEW;
-		form.website = view.header.id;
+		form.website = view.site.id;
 		form.name = found.name;
 		form.rows = found.rows;
 		form.match = found.match;
@@ -60,7 +60,7 @@ export function SavedFilters({ view }: { view: SavedView }) @{
 			</div>
 		</Dialog>
 		<Confirm title={t('label.confirm')} label={t('label.delete')} open={removing !== ''} message={gone} onConfirm={async () => {
-			await api.remove(`/websites/${view.header.id}/segments/${removing}`);
+			await api.remove(`/websites/${view.site.id}/segments/${removing}`);
 			forgetOffers();
 		}} onClose={() => (removing = '')} />
 	</div>

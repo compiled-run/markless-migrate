@@ -10,7 +10,7 @@ import { barChart, linesOf, timeline, type ChartView } from '../charts.ts';
 import { metricLabel, type MetricRow } from '../metric-rows.ts';
 import { prefs } from '../prefs.ts';
 import { sectionOf, type Section } from '../section.ts';
-import { loadControls, loadHeader, metric, type Metric } from './overview.ts';
+import { loadControls, metric, type Metric } from './overview.ts';
 import { sessionsGrid } from './sessions.ts';
 
 type Point = { readonly x: string; readonly t: string; readonly y: number };
@@ -131,8 +131,7 @@ export async function loadRevenue(
 			listOf(section, 'country', currency, Number(sum) || 0),
 		]),
 	);
-	const [header, controls, total, { chart }, [sources, places], customers] = await Promise.all([
-		loadHeader(websiteId, home, shareToken),
+	const [controls, total, { chart }, [sources, places], customers] = await Promise.all([
 		loadControls(websiteId, query, dates, { canFilter, shareToken }),
 		stats,
 		section.get<{ chart: Point[] }>(chartRoute, { ...asked, currency }),
@@ -141,7 +140,7 @@ export async function loadRevenue(
 	]);
 	const mode = query.revenueChart === 'cumulative' ? 'cumulative' : 'period';
 	return {
-		header,
+		site: { id: websiteId, href: home },
 		controls,
 		currency,
 		currencies: CURRENCIES.map(({ id, name }) => ({ id, label: `${id} — ${name}` })),

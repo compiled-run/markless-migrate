@@ -14,7 +14,7 @@ import { nameOf } from '../names.ts';
 import { prefs } from '../prefs.ts';
 import { sectionOf, type Section } from '../section.ts';
 import { faceCell, typeCell } from '../session-cells.ts';
-import { loadControls, loadHeader, metric } from './overview.ts';
+import { loadControls, metric } from './overview.ts';
 import type { Field } from './properties.ts';
 
 export type EventsPart = {
@@ -127,12 +127,11 @@ export async function loadEvents(
 ) {
 	const section = sectionOf(websiteId, `${home}/events`, search, shareToken);
 	const { dates } = section;
-	const [header, controls, metrics, part] = await Promise.all([
-		loadHeader(websiteId, home, shareToken),
+	const [controls, metrics, part] = await Promise.all([
 		loadControls(websiteId, section.query, dates, { events: true, canFilter, shareToken }),
 		eventsMetrics(section),
 		eventsPart(section, prefs().tabs.events || 'chart'),
 	]);
-	return { header, controls, metrics, part };
+	return { site: { id: websiteId, href: home }, controls, metrics, part };
 }
 export type EventsView = Awaited<ReturnType<typeof loadEvents>>;

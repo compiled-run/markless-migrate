@@ -16,7 +16,7 @@ export function SelectField({ name, label, value = '', options, error = '', test
 	<div data-test={test} class="flex flex-col gap-2" attach={onReset} onReset={() => (chosen = null)}>
 		<span class={labelLook} hidden={!label}>{label}</span>
 		<input type="hidden" name={name} value={now} />
-		<select.root value={now} onChange={(next: string) => {
+		<select.root value={now} onOpenChange={() => {}} onChange={(next: string) => {
 			chosen = next;
 			onPick?.(next);
 		}} class="choose">

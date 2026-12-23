@@ -18,9 +18,9 @@ type Panel = PerformanceView['panels'][number];
 export function Performance({ view, search }: { view: PerformanceView; search: string }) @{
 	let metric = state('lcp');
 	let percentile = state<Percentile>('p75');
-	const website = computed(() => view.header.id);
+	const website = computed(() => view.site.id);
 	const vitals = computed(() => view.vitals.map((one) => ({ ...one, ...(percentile === 'p50' ? one.readings.p50 : percentile === 'p95' ? one.readings.p95 : one.readings.p75), on: one.key === metric })));
-	const other = computed(async () => (metric === 'lcp' ? null : loadPart('performance-chart', { website, query: search }, { metric })));
+	const shown = computed(async () => (metric === 'lcp' ? view.chart : loadPart('performance-chart', { website, query: search }, { metric })));
 	const choose = (event: Event) => {
 		const key = (event.target as HTMLElement).closest<HTMLElement>('[data-metric]')?.dataset.metric;
 		if (key) metric = key;
@@ -45,7 +45,7 @@ export function Performance({ view, search }: { view: PerformanceView; search: s
 		</div>
 		<div class={card}>
 			@try {
-				<Vital shown={other ?? view.chart} samples={view.samples} />
+				<Vital shown={shown} samples={view.samples} />
 			} @pending {
 				<div style="min-height:480px;position:relative"><Dots /></div>
 			} @catch {
@@ -70,13 +70,13 @@ function Vital({ shown, samples }: { shown: VitalChart; samples: string }) @{
 function VitalPanel({ panel, metric, percentile, website, search }: { panel: Panel; metric: string; percentile: Percentile; website: string; search: string }) @{
 	let chosen = state('');
 	const tab = computed(() => chosen || panel.first.type);
-	const other = computed(async () => (metric === 'lcp' && (!chosen || chosen === panel.first.type) ? null : loadPart('performance-rows', { website, query: search }, { metric, type: chosen || panel.first.type })));
+	const list = computed(async () => (metric === 'lcp' && (!chosen || chosen === panel.first.type) ? panel.first : loadPart('performance-rows', { website, query: search }, { metric, type: chosen || panel.first.type })));
 	<div class={card}>
 		<h2 class="font-semibold tracking-tight text-2xl">{panel.title}</h2>
 		<TabRow items={panel.tabs} value={tab} label={panel.title} onChange={(next: string) => (chosen = next)} />
 		<div style="min-height:100px;position:relative">
 			@try {
-				<VitalList list={other ?? panel.first} percentile={percentile} />
+				<VitalList list={list} percentile={percentile} />
 			} @pending {
 				<Dots />
 			} @catch {

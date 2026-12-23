@@ -5,7 +5,7 @@ import { t } from '../../lib/i18n.ts';
 import type { MetricRow } from '../metric-rows.ts';
 import { sectionOf, type Section } from '../section.ts';
 import { plainRows } from '../slices.ts';
-import { loadControls, loadHeader, metric, type Metric } from './overview.ts';
+import { loadControls, metric, type Metric } from './overview.ts';
 
 type Panel = { readonly key: string; readonly title: string; readonly rows: readonly MetricRow[] };
 export type AttributionPart = {
@@ -54,10 +54,9 @@ export async function loadAttribution(
 	{ shareToken, canFilter }: { shareToken?: string; canFilter?: boolean } = {},
 ) {
 	const section = sectionOf(websiteId, `${home}/attribution`, search, shareToken);
-	const [header, controls] = await Promise.all([
-		loadHeader(websiteId, home, shareToken),
+	const [controls] = await Promise.all([
 		loadControls(websiteId, section.query, section.dates, { canFilter, shareToken }),
 	]);
-	return { header, controls };
+	return { site: { id: websiteId, href: home }, controls };
 }
 export type AttributionView = Awaited<ReturnType<typeof loadAttribution>>;

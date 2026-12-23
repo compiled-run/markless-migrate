@@ -1,12 +1,13 @@
 // Written by scripts/team-pages.mjs from pages/websites/[websiteId]/cohorts/index.tsrx.
 import { computed } from '@markless/core';
 import type { PageProps } from '@markless/router';
-import { PageBody } from '#components/page.tsrx';
+import { PageBody, PageWait } from '#components/page.tsrx';
 import { Shell } from '#components/shell.tsrx';
 import { WebsiteHeader } from '#components/website/header.tsrx';
 import { SavedFilters } from '#components/website/saved-filters.tsrx';
 import { t } from '#lib/i18n.ts';
 import { loadSaved } from '#server/pages/saved-filters.ts';
+import { loadHeader } from '#server/pages/overview.ts';
 import { loadShell } from '#server/shell.ts';
 
 /** /websites/:websiteId/cohorts, and the same under a team. */
@@ -15,13 +16,20 @@ export default function WebsiteCohorts({ params, url }: PageProps<{ websiteId: s
 	const websiteId = params.websiteId;
 	const base = `${params.teamId ? `/teams/${params.teamId}` : ''}/websites/${websiteId}`;
 	const shell = computed(async () => loadShell(`${base}/cohorts`, search));
+	const header = computed(async () => loadHeader(websiteId, base));
 	const view = computed(async () => loadSaved('cohort', websiteId, base, search));
 	@try {
 		<Shell shell={shell}>
-			<title>{`${view.header.name} | Umami`}</title>
+			<title>{`${header.name} | Umami`}</title>
 			<PageBody>
-				<WebsiteHeader header={view.header} />
-				<SavedFilters view={view} />
+				<WebsiteHeader header={header} />
+				@try {
+					<SavedFilters view={view} />
+				} @pending {
+					<PageWait />
+				} @catch {
+					<p role="alert" class="p-6">{t('message.error')}</p>
+				}
 			</PageBody>
 		</Shell>
 	} @catch {

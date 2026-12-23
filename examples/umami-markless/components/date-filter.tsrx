@@ -49,7 +49,7 @@ export function DateFilter({ date, compare, onPick }: { date: DateControl; compa
 			<button type="button" class={button('outline')} aria-label="Next" disabled={date.last} onClick={() => go({ offset: date.offset + 1 })}><lucide.chevronright class="w-4 h-4" /></button>
 		</div>
 		<div class="min-w-[140px] date-choice">
-			<select.root value={value} onChange={choose} class="choose">
+			<select.root value={value} onChange={choose} onOpenChange={() => {}} class="choose">
 				<select.trigger role="combobox" class={selectTrigger} aria-label={t('label.date-range')}>
 					<span class="flex flex-row items-center gap-3 truncate text-start">
 						<span class="inline-flex items-center justify-center shrink-0" hidden={icon !== 'calendar'}><lucide.calendar class="w-4 h-4" /></span>

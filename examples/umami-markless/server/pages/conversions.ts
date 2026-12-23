@@ -20,7 +20,7 @@ import { barChart, type ChartView } from '../charts.ts';
 import { formatDuration, formatPercent } from '../percent.ts';
 import { sectionOf, type Section } from '../section.ts';
 import { typeCell } from '../session-cells.ts';
-import { loadControls, loadHeader } from './overview.ts';
+import { loadControls } from './overview.ts';
 
 export type Of = 'goals' | 'funnels';
 const ROUTES = {
@@ -210,12 +210,11 @@ export async function loadConversions(
 		const { data } = await section.get<{ data: any[] }>(ROUTES[of].list);
 		return Promise.all(data.map((one) => conversionOf(section, of, one)));
 	};
-	const [header, controls, all] = await Promise.all([
-		loadHeader(websiteId, home, shareToken),
+	const [controls, all] = await Promise.all([
 		loadControls(websiteId, section.query, section.dates, { canFilter, shareToken }),
 		list(),
 	]);
-	return { of, header, controls, all, canEdit: !shareToken };
+	return { of, site: { id: websiteId, href: home }, controls, all, canEdit: !shareToken };
 }
 export type ConversionsView = Awaited<ReturnType<typeof loadConversions>>;
 

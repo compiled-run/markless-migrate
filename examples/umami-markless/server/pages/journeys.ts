@@ -2,7 +2,7 @@
 import { GET as journeysRoute } from '@/app/api/websites/[websiteId]/journeys/route';
 import type { Path } from '../../lib/journey.ts';
 import { sectionOf, type Section } from '../section.ts';
-import { loadControls, loadHeader } from './overview.ts';
+import { loadControls } from './overview.ts';
 
 export type JourneyAsked = {
 	readonly steps?: string;
@@ -38,11 +38,10 @@ export async function loadJourneys(
 	{ shareToken, canFilter }: { shareToken?: string; canFilter?: boolean } = {},
 ) {
 	const section = sectionOf(websiteId, `${home}/journeys`, search, shareToken);
-	const [header, controls, part] = await Promise.all([
-		loadHeader(websiteId, home, shareToken),
+	const [controls, part] = await Promise.all([
 		loadControls(websiteId, section.query, section.dates, { canFilter, shareToken }),
 		journeyPaths(section, {}),
 	]);
-	return { header, controls, part };
+	return { site: { id: websiteId, href: home }, controls, part };
 }
 export type JourneysView = Awaited<ReturnType<typeof loadJourneys>>;

@@ -9,7 +9,7 @@ import { WRITE } from '../../lib/numbers.ts';
 import { barChart, type ChartView } from '../charts.ts';
 import { metricLabel, type MetricRow } from '../metric-rows.ts';
 import { sectionOf, type Section } from '../section.ts';
-import { loadControls, loadHeader } from './overview.ts';
+import { loadControls } from './overview.ts';
 
 const NAMES = {
 	lcp: 'Largest Contentful Paint',
@@ -117,8 +117,7 @@ export async function loadPerformance(
 	{ shareToken, canFilter }: { shareToken?: string; canFilter?: boolean } = {},
 ) {
 	const section = sectionOf(websiteId, `${home}/performance`, search, shareToken);
-	const [header, controls, stats, chart, pages, places] = await Promise.all([
-		loadHeader(websiteId, home, shareToken),
+	const [controls, stats, chart, pages, places] = await Promise.all([
 		loadControls(websiteId, section.query, section.dates, { canFilter, shareToken }),
 		section.get(statsRoute, section.asked),
 		performanceChart(section, 'lcp'),
@@ -126,7 +125,7 @@ export async function loadPerformance(
 		performanceRows(section, 'lcp', 'device'),
 	]);
 	return {
-		header,
+		site: { id: websiteId, href: home },
 		controls,
 		percentiles: PERCENTILES,
 		vitals: (Object.keys(NAMES) as Name[]).map((key): Vital => ({

@@ -8,7 +8,6 @@ import { gridOf } from '../grid.ts';
 import { when } from '../lists.ts';
 import { prefs } from '../prefs.ts';
 import { sectionOf } from '../section.ts';
-import { loadHeader } from './overview.ts';
 
 export type Kind = 'segment' | 'cohort';
 export type Saved = {
@@ -25,8 +24,7 @@ export type Saved = {
 export async function loadSaved(kind: Kind, websiteId: string, home: string, search: string) {
 	const section = sectionOf(websiteId, `${home}/${kind}s`, search);
 	const { search: find, page, pageSize } = section.query;
-	const [header, list] = await Promise.all([
-		loadHeader(websiteId, home),
+	const [list] = await Promise.all([
 		section.get(segmentsRoute, { type: kind, search: find, page, pageSize }),
 	]);
 	const { locale } = prefs();
@@ -36,7 +34,7 @@ export async function loadSaved(kind: Kind, websiteId: string, home: string, sea
 	};
 	return {
 		kind,
-		header,
+		site: { id: websiteId, href: home },
 		date: dateControl(datesOf({ date: '30day' }), { date: '30day' }, undefined),
 		saved: list.data.map(({ id, name, parameters }: any): Saved => {
 			const { filters, sessionPropertyFilters, match = 'all', dateRange = '30day', action } = parameters ?? {};

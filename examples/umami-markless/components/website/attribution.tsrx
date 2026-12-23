@@ -17,7 +17,7 @@ export function Attribution({ view, search }: { view: AttributionView; search: s
 	let model = state('first-click');
 	let type = state('path');
 	let step = state('');
-	const website = computed(() => view.header.id);
+	const website = computed(() => view.site.id);
 	const part = computed(async () => (step ? loadPart('attribution', { website, query: search }, { model, type, step }) : NONE));
 	<div class="flex flex-col gap-6">
 		<Controls controls={view.controls} />

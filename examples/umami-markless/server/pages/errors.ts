@@ -19,7 +19,7 @@ import { nameOf } from '../names.ts';
 import { prefs } from '../prefs.ts';
 import { sectionOf } from '../section.ts';
 import { typeCell } from '../session-cells.ts';
-import { loadControls, loadHeader, metric } from './overview.ts';
+import { loadControls, metric } from './overview.ts';
 
 const DAY = 86_400_000;
 const FIELDS = ['release', 'environment', 'browser', 'urlPath'] as const;
@@ -87,8 +87,7 @@ export async function loadErrors(websiteId: string, home: string, search: string
 	const section = sectionOf(websiteId, `${home}/errors`, search);
 	const { dates, query } = section;
 	const asked = askedOf(dates, query);
-	const [header, controls, stats, issues] = await Promise.all([
-		loadHeader(websiteId, home),
+	const [controls, stats, issues] = await Promise.all([
 		loadControls(websiteId, query, dates, { canFilter: false }),
 		section.get(statsRoute, asked),
 		section.get(issuesRoute, { ...asked, ...pageOf(query) }),
@@ -97,7 +96,7 @@ export async function loadErrors(websiteId: string, home: string, search: string
 	const left = new URLSearchParams(kept as Record<string, string>).toString();
 	const { locale } = prefs();
 	return {
-		header,
+		site: { id: websiteId, href: home },
 		controls,
 		totals: totalsOf(dates, stats),
 		status: query.status ?? '',
@@ -139,8 +138,7 @@ export async function loadIssue(websiteId: string, issueId: string, home: string
 	const { dates, query } = section;
 	const asked = askedOf(dates, query);
 	const { locale, timezone } = prefs();
-	const [header, controls, issue, events] = await Promise.all([
-		loadHeader(websiteId, home),
+	const [controls, issue, events] = await Promise.all([
 		loadControls(websiteId, query, dates, { canFilter: false }),
 		section.get(issueRoute, asked, { issueId }),
 		section.get(eventsRoute, { ...asked, ...pageOf(query) }, { issueId }),
@@ -160,7 +158,7 @@ export async function loadIssue(websiteId: string, issueId: string, home: string
 		icon: image,
 	});
 	return {
-		header,
+		site: { id: websiteId, href: home },
 		controls,
 		id: issueId,
 		title: issue.title as string,

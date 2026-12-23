@@ -1,10 +1,12 @@
-import { lucide, menu, popover } from '@markless/ui';
+import { Link } from '@markless/router';
+import { lucide, popover } from '@markless/ui';
 import type { ShareView } from '../../server/share.ts';
 import { t } from '../../lib/i18n.ts';
 import { LANGUAGES } from '../../lib/languages.ts';
 import { setLocale, setTheme } from '../../lib/preferences.ts';
+import { stepMenu } from '../../lib/row-menu.ts';
 import { foldShareMenu } from '../../lib/share.ts';
-import { button, menuItem, menuPopup, popup } from '../../lib/ui.ts';
+import { button, menuPopup, popup } from '../../lib/ui.ts';
 import { LogoIcon } from '../icons.tsrx';
 import { NavIcon } from '../nav-icon.tsrx';
 import { ClockSetting, RangeSetting, TimezoneSetting } from '../settings/preferences.tsrx';
@@ -26,14 +28,14 @@ export function ShareNav({ share, drawer }: { share: ShareView; drawer: boolean 
 				<div class="mb-1 flex flex-col gap-1">
 					<div class="px-3 mt-2 flex flex-row share-word"><span class="font-bold">{section.label}</span></div>
 					@for (const item of section.items; key item.id) {
-						<a href={item.href} title={item.label} aria-current={item.selected ? 'page' : undefined}>
+						<Link href={item.href as '/websites'} prefetch="intent" title={item.label} aria-current={item.selected ? 'page' : undefined}>
 							<div class={item.selected ? ON : ITEM} style="min-height:40px">
 								<div class="px-[var(--zen-padding-x)] py-[var(--zen-padding-y)] flex flex-row items-center gap-[var(--zen-gap)] share-label">
 									<NavIcon name={item.icon} />
 									<span class={item.selected ? 'font-bold share-word' : 'share-word'}>{item.label}</span>
 								</div>
 							</div>
-						</a>
+						</Link>
 					}
 				</div>
 			}
@@ -43,14 +45,19 @@ export function ShareNav({ share, drawer }: { share: ShareView; drawer: boolean 
 				<span class="theme-sun"><lucide.sun class="w-4 h-4" /></span>
 				<span class="theme-moon"><lucide.moon class="w-4 h-4" /></span>
 			</button>
-			<menu.root>
-				<menu.trigger class={button('quiet')} aria-label={t('label.language')}><lucide.globe class="w-4 h-4" /></menu.trigger>
-				<menu.content class={`${menuPopup} opens-up`} style="max-height:300px">
-					@for (const language of LANGUAGES; key language.id) {
-						<menu.item value={language.id} class={menuItem} onClick={() => setLocale(language.id)}><span class="text-sm" lang={language.id}>{language.label}</span></menu.item>
-					}
-				</menu.content>
-			</menu.root>
+			<popover.root>
+				<popover.trigger class={button('quiet')} aria-label={t('label.language')} aria-haspopup="menu"><lucide.globe class="w-4 h-4" /></popover.trigger>
+				<popover.content role="menu" class={`${menuPopup} opens-up`} style="max-height:300px" aria-label={t('label.language')}>
+					<div class="contents" onKeydown={(event: KeyboardEvent) => stepMenu(event)} onClick={(event: MouseEvent) => {
+						const chosen = (event.target as HTMLElement).closest<HTMLElement>('[data-language]')?.dataset.language;
+						if (chosen) setLocale(chosen);
+					}}>
+						@for (const language of LANGUAGES; key language.id) {
+							<button type="button" role="menuitem" tabindex="-1" class="language text-sm" data-language={language.id} lang={language.id}>{language.label}</button>
+						}
+					</div>
+				</popover.content>
+			</popover.root>
 			<popover.root>
 				<popover.trigger class={button('quiet')} aria-label={t('label.preferences')}><lucide.settings class="w-4 h-4" /></popover.trigger>
 				<popover.content class={`${popup} opens-up share-choices`} aria-label={t('label.preferences')}>

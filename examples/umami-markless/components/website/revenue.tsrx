@@ -30,7 +30,7 @@ export function Revenue({ view, search }: { view: RevenueView; search: string })
 		</div>
 		<div class="panel-pair grid gap-3">
 			@for (const panel of view.panels; key panel.key) {
-				<RevenuePanel panel={panel} website={view.header.id} search={search} />
+				<RevenuePanel panel={panel} website={view.site.id} search={search} />
 			}
 		</div>
 		<div class={card}>
