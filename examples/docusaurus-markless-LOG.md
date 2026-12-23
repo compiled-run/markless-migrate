@@ -567,3 +567,12 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
    ```
 
    and a press on a link, `mine` is `<p class="note">Note</p>`, the new page's own paragraph. `marklessrouterrendered` comes after it, and no event comes before, so a script cannot take its element out in time.
+
+### To take down on Vercel once the docs point here
+
+Nothing was taken down or changed. Neither port asks a Vercel address for anything. Each of these answered 200 on 2026-12-22:
+
+- https://mm-docusaurus-new.vercel.app: the October port.
+- https://mm-docusaurus-old.vercel.app: the copy of the original.
+- https://mm-docusaurus-embeds.vercel.app: the embeds' trial.
+- https://mm-docusaurus.vercel.app: the front door, with the report at `/_migrate/`; this one goes last.

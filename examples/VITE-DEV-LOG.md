@@ -591,3 +591,11 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
    ```
 
    and a press on a link, `mine` is `<p class="note">Note</p>`, the new page's own paragraph. `marklessrouterrendered` comes after it, and no event comes before, so a script cannot take its element out in time.
+
+### To take down on Vercel once the docs point here
+
+Nothing was taken down or changed. Neither port asks a Vercel address for anything. Each of these answered 200 on 2026-12-22:
+
+- https://vite-dev-markless.vercel.app and its second name https://mm-vite-dev-new.vercel.app: the October port.
+- https://vite-dev-old.vercel.app: the copy of the original.
+- https://markless-migrate-demo.vercel.app: the front door. The docs page reads this port's report from `deploy/vite-dev/front`, and sends readers to it here, so this one goes last.
