@@ -14,6 +14,8 @@ export function TrafficChart({ chart, children, onNotes }: { chart: ChartView; c
 	let hidden = state('');
 	let markers = state<readonly Marker[]>([]);
 	const notes = computed(() => noteMarks(chart, markers));
+	// Named: handed on as `chart.series` the legend loses it when the page's range changes (umami-LOG.md, 66)
+	const series = computed(() => chart.series);
 	const name = computed(() => chart.series.map((one) => one.label).join(', '));
 	<div class="flex flex-col gap-6">
 		<div style="height:400px">
@@ -33,7 +35,7 @@ export function TrafficChart({ chart, children, onNotes }: { chart: ChartView; c
 			</div>
 		</div>
 		<div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px">
-			<div style="grid-column:2"><ChartLegend series={chart.series} hidden={hidden} onChange={(next: string) => (hidden = next)} /></div>
+			<div style="grid-column:2"><ChartLegend series={series} hidden={hidden} onChange={(next: string) => (hidden = next)} /></div>
 			<div style="justify-self:end">{children}</div>
 		</div>
 	</div>

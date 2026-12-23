@@ -7,6 +7,8 @@ import { label as labelLook, option, popup, selectTrigger } from '../lib/ui.ts';
 
 /** The kit's Select with a search field, over a list the page holds. */
 export function ListSelect({ label, value, options, width, onChange }: { label: string; value: string; options: readonly Named[]; width: string; onChange: (id: string) => void }) @{
+	// Named: a prop read in a handler that also calls a callback is undefined when the parent only hands it on (umami-LOG.md, 72)
+	const now = computed(() => value);
 	let open = state(false);
 	let words = state('');
 	const text = computed(() => options.find(({ id }) => id === value)?.label ?? value);
@@ -31,7 +33,7 @@ export function ListSelect({ label, value, options, width, onChange }: { label: 
 					if (!id) return;
 					toButton(event);
 					open = false;
-					if (id !== value) onChange(id);
+					if (id !== now) onChange(id);
 				}}>
 					@for (const one of shown; key one.id) {
 						<div role="option" tabindex="-1" class={option} data-id={one.id} aria-selected={one.on ? 'true' : 'false'}>{one.label}<span class="mark-on"><lucide.check class="w-4 h-4" /></span></div>

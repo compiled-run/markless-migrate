@@ -78,13 +78,13 @@ export function Conversions({ view, search }: { view: ConversionsView; search: s
 				removing = chosen;
 			}}><span class="flex flex-row items-center gap-[var(--zen-gap)]"><lucide.trash class="w-4 h-4" />{t('label.delete')}</span></button>
 		</div>
-		<Dialog title={title} width={view.of === 'goals' ? 'min(567px, calc(100vw - 2rem))' : '700px'} open={writing} onChange={(next: boolean) => (writing = next)}>
+		<Dialog title={title} width={view.of === 'goals' ? '560px' : '700px'} least={view.of === 'goals' ? '300px' : '600px'} open={writing} onChange={(next: boolean) => (writing = next)}>
 			<DefinitionForm onClose={() => {
 				forgetParts();
 				writing = false;
 			}} />
 		</Dialog>
-		<Confirm title={t('label.delete')} label={t('label.delete')} open={removing !== ''} message={t('message.confirm-delete', { target: name })} onConfirm={() => api.remove(`/websites/${website}/${view.of}/${removing}`)} onClose={() => (removing = '')} />
+		<Confirm small title={t('label.delete')} label="Confirm" open={removing !== ''} message={t('message.confirm-delete', { target: name })} onConfirm={() => api.remove(`/websites/${website}/${view.of}/${removing}`)} onClose={() => (removing = '')} />
 		<ConversionFull of={view.of} all={view.all} opened={opened} website={website} search={search} onClose={() => (opened = '')} />
 	</div>
 }

@@ -143,7 +143,7 @@ export async function loadPerformance(
 				first: pages,
 				tabs: [
 					{ id: 'path', label: words('path') },
-					{ id: 'title', label: words('page-title') },
+					{ id: 'title', label: words('pageTitle') },
 				],
 			},
 			{

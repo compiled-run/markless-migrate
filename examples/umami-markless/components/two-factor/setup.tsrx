@@ -126,10 +126,10 @@ export function BackupCodes({ codes, onClose }: { codes: readonly string[]; onCl
 export function SetupDialog({ open, onClose }: { open: boolean; onClose: () => void }) @{
 	let codes = state<string[]>([]);
 	<div>
-		<Dialog title={t('label.two-factor-setup-title')} width="min(700px, 95vw)" open={open && codes.length === 0} onChange={(next) => next || codes.length > 0 || onClose()}>
+		<Dialog small title={t('label.two-factor-setup-title')} width="min(700px, 95vw)" open={open && codes.length === 0} onChange={(next) => next || codes.length > 0 || onClose()}>
 			<SetupSteps open={open} onDone={(given: string[]) => (codes = given)} onCancel={onClose} />
 		</Dialog>
-		<Dialog title={t('label.two-factor-success-title')} width="min(620px, 95vw)" open={codes.length > 0} onChange={(next) => next || (codes = [])}>
+		<Dialog small title={t('label.two-factor-success-title')} width="min(620px, 95vw)" open={codes.length > 0} onChange={(next) => next || (codes = [])}>
 			<BackupCodes codes={codes} onClose={() => {
 				codes = [];
 				onClose();

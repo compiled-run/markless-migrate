@@ -59,13 +59,13 @@ export function Team({ team }: { team: TeamView }) @{
 			<div class={card}><ActionRow label={t('label.delete-team')} text={t('message.delete-team-warning')}><button type="button" class={button('danger')} onClick={() => (deleting = true)}>{t('label.delete')}</button></ActionRow></div>
 		}
 		<FormDialog title={t('label.add-member')} open={adding} path={`/teams/${team.id}/users`} submit={t('label.save')} fields={[{ name: 'userId', label: t('label.username'), kind: 'user', without: team.memberIds }, { name: 'role', label: t('label.role'), kind: 'select', options: roles }]} onClose={() => (adding = false)} />
-		<FormDialog title={t('label.edit-member')} open={editing.id !== ''} path={`/teams/${team.id}/users/${editing.id}`} submit={t('label.save')} fields={roleField} onClose={() => (editing = { ...editing, id: '' })} />
+		<FormDialog small={false} title={t('label.edit-member')} open={editing.id !== ''} path={`/teams/${team.id}/users/${editing.id}`} submit={t('label.save')} fields={roleField} onClose={() => (editing = { ...editing, id: '' })} />
 		<Confirm title={t('label.confirm')} label={t('label.remove')} open={removing.id !== ''} message={t('message.confirm-remove', { target: removing.name })} onConfirm={() => api.remove(`/teams/${team.id}/users/${removing.id}`)} onClose={() => (removing = { ...removing, id: '' })} />
-		<Confirm title={t('label.leave-team')} label={t('label.leave')} danger={false} open={leaving} message={t('message.confirm-leave', { target: team.name })} onConfirm={async () => {
+		<Confirm small title={t('label.leave-team')} label={t('label.leave')} danger={false} open={leaving} message={t('message.confirm-leave', { target: team.name })} onConfirm={async () => {
 			await api.remove(`/teams/${team.id}/users/${team.me}`);
 			void navigate('/settings/teams');
 		}} onClose={() => (leaving = false)} />
-		<Confirm title={t('label.delete-team')} label={t('label.delete')} typed="DELETE" open={deleting} message={t('message.action-confirmation', { confirmation: 'DELETE' })} onConfirm={async () => {
+		<Confirm small title={t('label.delete-team')} label={t('label.delete')} typed="DELETE" open={deleting} message={t('message.action-confirmation', { confirmation: 'DELETE' })} onConfirm={async () => {
 			await api.remove(`/teams/${team.id}`);
 			void navigate('/settings/teams');
 		}} onClose={() => (deleting = false)} />

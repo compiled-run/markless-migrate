@@ -42,7 +42,7 @@ export function DefinitionForm({ onClose }: { onClose: () => void }) @{
 		}
 	}}>
 		<FormError text={failed} />
-		<div class="flex flex-col gap-4">
+		<div class="flex flex-col gap-3">
 			<div onInput={(event: InputEvent) => (form.name = (event.target as HTMLInputElement).value)}><TextField name="name" label={t('label.name')} value={form.name} error={nameError} autofocus={true} /></div>
 			<div hidden={!isFunnel} onInput={(event: InputEvent) => (form.window = (event.target as HTMLInputElement).value)}><TextField name="window" label={t('label.window')} value={form.window} error={windowError} /></div>
 			<div class="flex flex-col gap-2" hidden={!isFunnel}>

@@ -37,8 +37,8 @@ export function RecorderForm({ websiteId, code, saved }: { websiteId: string; co
 		save({});
 	}}>
 		<span class={label}>{`${t('label.replays')} & ${t('label.heatmaps')}`}</span>
-		<Switch on={replay} label={t('label.replays')} disabled={busy} onChange={(next) => save({ replayEnabled: next })} />
-		<Switch on={heat} label={t('label.heatmaps')} disabled={busy} onChange={(next) => save({ heatmapEnabled: next })} />
+		<Switch on={replay} label={t('label.replays')} onChange={(next) => busy || save({ replayEnabled: next })} />
+		<Switch on={heat} label={t('label.heatmaps')} onChange={(next) => busy || save({ heatmapEnabled: next })} />
 		<div class="flex flex-col gap-4" hidden={!replay && !heat}>
 			<span class={label}>{t('label.recorder-code')}</span>
 			<span class="text-fg-muted">{t('message.tracking-code')}</span>

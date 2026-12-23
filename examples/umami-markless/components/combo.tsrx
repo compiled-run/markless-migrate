@@ -19,12 +19,14 @@ export function Combo({ label = '', name = '', error = '', placeholder = '', pic
 	let offers = state<readonly string[]>([]);
 	let asked = state(0);
 	const shown = computed(() => (open ? [...new Set([value ?? '', ...(options ?? offers)])].filter((one) => one && one.toLowerCase().includes(typed.toLowerCase())).map((one) => ({ text: one, on: one === value })) : []));
+	// Named: a prop read in a handler that also calls a callback is undefined when the parent only hands it on (umami-LOG.md, 72)
+	const ask = computed(() => ({ of, name: type, event: eventName }));
 	const find = async (text: string) => {
 		typed = text;
-		if (!of) return;
+		if (!ask.of) return;
 		const mine = asked + 1;
 		asked = mine;
-		const found = await loadOffers({ of, name: type, event: eventName, find: of === 'event-fields' ? '' : text, months: MONTHS[of] ?? '6' });
+		const found = await loadOffers({ ...ask, find: ask.of === 'event-fields' ? '' : text, months: MONTHS[ask.of] ?? '6' });
 		if (asked === mine) offers = found.map((one) => one.text);
 	};
 	const take = (next: string) => {

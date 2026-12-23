@@ -15,7 +15,7 @@ export type Field = { readonly name: string; readonly label: string; readonly ki
  * A dialog with a form that saves to one address: some texts, a password, a user, a choice, in that order.
  * One list with an @switch over the kinds would do, but a page with such a list does not wake up (umami-LOG.md, finding 29).
  */
-export function FormDialog({ open, title, fields, path, submit, submitTest, onClose, onSaved }: { submitTest?: string; open: boolean; title: string; fields: readonly Field[]; path: string; submit: string; onClose: () => void; onSaved?: (answer: any) => void }) @{
+export function FormDialog({ open, title, width = '400px', small = true, fields, path, submit, submitTest, onClose, onSaved }: { submitTest?: string; width?: string; small?: boolean; open: boolean; title: string; fields: readonly Field[]; path: string; submit: string; onClose: () => void; onSaved?: (answer: any) => void }) @{
 	let errors = state<Errors>({});
 	let failed = state('');
 	let busy = state(false);
@@ -29,7 +29,7 @@ export function FormDialog({ open, title, fields, path, submit, submitTest, onCl
 		failed = '';
 		onClose();
 	};
-	<Dialog title={title} open={open} onChange={(next) => next || close()}>
+	<Dialog title={title} width={width} small={small} open={open} onChange={(next) => next || close()}>
 		<form class="flex flex-col relative text-sm gap-3" novalidate attach={cleanWhen(open)} onSubmit={async (event: SubmitEvent) => {
 			event.preventDefault();
 			const values = formValues(event);

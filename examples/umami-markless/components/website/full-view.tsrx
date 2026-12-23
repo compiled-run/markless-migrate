@@ -54,6 +54,8 @@ function FullList({ type, websiteId, path, search, without, onShow }: { type: st
 	const answer = computed(async ({ signal }) => (type === '' ? NONE : await loadRows({ website: websiteId, type, path, query: search, find: canFind(type) ? find : '', full: '1' }, signal)));
 	const rows = computed(() => answer.full.slice((page - 1) * PAGE, page * PAGE));
 	const count = computed(() => answer.full.length);
+	// Before the first answer the empty one of the closed dialog still stands: that is waiting, not "no data"
+	const waiting = computed(() => answer.type === '');
 	const pages = computed(() => Math.ceil(count / PAGE));
 	const pagesText = computed(() => (pages > 1 ? t('label.page-of', { current: String(page), total: String(pages) }) : ''));
 	const recordsText = computed(() => (count ? t('label.number-of-records', { x: count.toLocaleString() }) : ''));
@@ -85,7 +87,7 @@ function FullList({ type, websiteId, path, search, without, onShow }: { type: st
 				@try {
 					<div class="flex flex-col">
 						<div role="table" aria-label={title} class="grid w-full relative text-sm full-table" style={template}>
-							<div role="row" class="full-row border-b border-edge">
+							<div role="row" class="full-row border-b border-edge" hidden={waiting}>
 								<div role="columnheader" class={headCell}>{title}</div>
 								@for (const column of columns; key column) {
 									<div role="columnheader" class={headCell} style="justify-content:flex-end">{column}</div>
@@ -99,8 +101,9 @@ function FullList({ type, websiteId, path, search, without, onShow }: { type: st
 									}
 								</div>
 							}
-							<div class="text-fg-muted flex flex-row justify-center items-center" style="width:100%;min-height:70px" hidden={count > 0}>{t('message.no-data-available')}</div>
+							<div class="text-fg-muted flex flex-row justify-center items-center" style="width:100%;min-height:70px" hidden={count > 0 || waiting}>{t('message.no-data-available')}</div>
 						</div>
+						<div class="flex flex-row justify-center items-center" style="min-height:300px" hidden={!waiting}><Spinner /></div>
 					</div>
 				} @pending {
 					<div class="flex flex-row justify-center items-center" style="min-height:300px;height:100%"><Spinner /></div>

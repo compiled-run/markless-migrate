@@ -8,10 +8,12 @@ import { Switch } from '../form-fields.tsrx';
 
 export function SharesTable({ shares, onEdit, onRemove }: { shares: readonly Share[]; onEdit: (share: Share) => void; onRemove: (share: Share) => void }) @{
 	let copied = state('');
+	// Named: a prop read in a handler that also calls a callback is undefined when the parent only hands it on (umami-LOG.md, 72)
+	const all = computed(() => shares);
 	const rows = computed(() => shares.map((share) => ({ ...share, copied: share.id === copied })));
 	<div class="shares" hidden={shares.length === 0} onClick={async (event: MouseEvent) => {
 		const pressed = (event.target as HTMLElement).closest<HTMLElement>('[data-action]');
-		const share = shares.find((one) => one.id === pressed?.dataset.row);
+		const share = all.find((one) => one.id === pressed?.dataset.row);
 		if (!pressed || !share) return;
 		if (pressed.dataset.action === 'edit') onEdit(share);
 		else if (pressed.dataset.action === 'delete') onRemove(share);

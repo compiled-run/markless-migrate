@@ -47,7 +47,7 @@ export function SavedFilters({ view }: { view: SavedView }) @{
 		}}>
 			<button type="button" class={button('primary')} onClick={() => write('')}><span class="flex flex-row items-center gap-2"><lucide.plus class="w-4 h-4" />{title}</span></button>
 		</Grid>
-		<Dialog title={title} width="800px" tall open={form.writing} onChange={(next: boolean) => (form.writing = next)}>
+		<Dialog title={title} width="800px" open={form.writing} onChange={(next: boolean) => (form.writing = next)}>
 			<div class="contents">
 				@for (const kind of segments; key kind) {
 					<SegmentForm id={form.id} onClose={() => (form.writing = false)} />
@@ -59,7 +59,7 @@ export function SavedFilters({ view }: { view: SavedView }) @{
 				}
 			</div>
 		</Dialog>
-		<Confirm title={t('label.confirm')} label={t('label.delete')} open={removing !== ''} message={gone} onConfirm={async () => {
+		<Confirm width={view.kind === 'segment' ? '600px' : '400px'} title={t('label.confirm')} label={t('label.delete')} open={removing !== ''} message={gone} onConfirm={async () => {
 			await api.remove(`/websites/${view.site.id}/segments/${removing}`);
 			forgetOffers();
 		}} onClose={() => (removing = '')} />

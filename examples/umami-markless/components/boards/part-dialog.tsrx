@@ -71,7 +71,7 @@ export function PartDialog({ open, view, config, onSave, onClose }: { open: bool
 		about = '';
 		lists(type, id);
 	};
-	<Dialog title={t('label.select-component')} width="1200px" open={open} onChange={(next: boolean) => next || onClose()}>
+	<Dialog small title={t('label.select-component')} width="1200px" open={open} onChange={(next: boolean) => next || onClose()}>
 		<div class="flex flex-col gap-4" attach={onOpen(open)} onOpened={() => {
 			const start = config?.entityId ? { kind: config.entityType ?? 'website', id: config.entityId } : config?.websiteId ? { kind: 'website', id: config.websiteId } : { kind: view.entity.entityType || 'website', id: view.entity.entityId };
 			kind = start.kind;

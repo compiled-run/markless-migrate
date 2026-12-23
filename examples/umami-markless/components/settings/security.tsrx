@@ -37,7 +37,7 @@ export function Security({ security }: { security: SecurityView }) @{
 				<span class="text-sm text-fg-muted" hidden={!locked}>{t('message.two-factor-required-message')}</span>
 			</div>
 		</div>
-		<Dialog title={t('label.change-password')} open={changing} onChange={(next) => (changing = next)}><PasswordForm open={changing} onDone={() => (changing = false)} onCancel={() => (changing = false)} /></Dialog>
+		<Dialog small title={t('label.change-password')} open={changing} onChange={(next) => (changing = next)}><PasswordForm open={changing} onDone={() => (changing = false)} onCancel={() => (changing = false)} /></Dialog>
 		<SetupDialog open={starting} onClose={() => (starting = false)} />
 		<DisableDialog open={stopping} onClose={() => (stopping = false)} />
 	</div>

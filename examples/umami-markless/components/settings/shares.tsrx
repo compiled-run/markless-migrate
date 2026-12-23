@@ -80,6 +80,6 @@ export function Shares({ websiteId, shares }: { websiteId: string; shares: reado
 				</div>
 			</form>
 		</Dialog>
-		<Confirm title={t('label.confirm')} label={t('label.delete')} open={removing.id !== ''} message={t('message.confirm-remove', { target: removing.slug })} onConfirm={() => api.remove(`/share/id/${removing.id}`)} onClose={() => (removing = { id: '', slug: removing.slug })} />
+		<Confirm small title={t('label.confirm')} label={t('label.delete')} open={removing.id !== ''} message={t('message.confirm-remove', { target: removing.slug })} onConfirm={() => api.remove(`/share/id/${removing.id}`)} onClose={() => (removing = { id: '', slug: removing.slug })} />
 	</div>
 }

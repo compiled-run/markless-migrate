@@ -462,11 +462,11 @@ select:is(:-webkit-autofill, :autofill):focus {
 	}
 	/* On a phone a dialog is the whole screen: it fades in where it stands. */
 	@media (max-width: 768px) {
-		.dialog-box {
+		.dialog-box:not([data-small]) {
 			transition: opacity 0.3s ease;
 		}
 		@starting-style {
-			.dialog-back:not([hidden]) .dialog-box[role='dialog'] {
+			.dialog-back:not([hidden]) .dialog-box[role='dialog']:not([data-small]) {
 				scale: 1;
 				opacity: 0;
 			}
@@ -490,17 +490,24 @@ select:is(:-webkit-autofill, :autofill):focus {
 	width: var(--w, auto);
 	min-width: var(--min-w, auto);
 	height: var(--h, auto);
+	min-height: var(--least, 0);
 	max-height: var(--tall, min(80dvh, calc(100dvh - 40px)));
 	padding: 32px;
+}
+.dialog-box[data-small] {
+	max-width: 100%;
+	max-height: calc(100dvh - 2rem);
+	padding: 24px;
 }
 @media (max-width: 768px) {
 	.dialog-back {
 		padding: 0;
 	}
-	.dialog-box {
+	.dialog-box:not([data-small]) {
 		width: 100%;
 		height: 100%;
 		min-width: 0;
+		min-height: 0;
 		max-height: 100%;
 		border: 0;
 		border-radius: 0;

@@ -16,7 +16,7 @@ export function DisableDialog({ open, onClose }: { open: boolean; onClose: () =>
 		failed = '';
 		onClose();
 	};
-	<Dialog title={t('label.two-factor-disable-title')} width="420px" open={open} onChange={(next) => next || close()}>
+	<Dialog small title={t('label.two-factor-disable-title')} width="420px" open={open} onChange={(next) => next || close()}>
 		<div class="flex flex-col gap-4">
 			<span>{t('message.two-factor-disable-description')}</span>
 			<form class="flex flex-col relative text-sm gap-3" novalidate attach={cleanWhen(open)} onInput={() => (failed = '')} onSubmit={async (event: SubmitEvent) => {

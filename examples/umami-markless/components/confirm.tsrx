@@ -7,7 +7,7 @@ import { Dialog } from './dialog.tsrx';
 import { FormError, SubmitButton, TextField } from './fields.tsrx';
 
 /** Asks before something is done that cannot be taken back. `<b>` in the message is bold; `typed` is a word to type first. */
-export function Confirm({ open, title, message, label, danger = true, typed = '', onConfirm, onClose }: { open: boolean; title: string; message: string; label: string; danger?: boolean; typed?: string; onConfirm: () => Promise<unknown>; onClose: () => void }) @{
+export function Confirm({ open, title, message, label, danger = true, typed = '', small = false, width = '400px', onConfirm, onClose }: { open: boolean; title: string; message: string; label: string; danger?: boolean; typed?: string; small?: boolean; width?: string; onConfirm: () => Promise<unknown>; onClose: () => void }) @{
 	let busy = state(false);
 	let failed = state('');
 	let wrong = state('');
@@ -16,7 +16,7 @@ export function Confirm({ open, title, message, label, danger = true, typed = ''
 		wrong = '';
 		onClose();
 	};
-	<Dialog title={title} open={open} onChange={(next) => next || close()}>
+	<Dialog title={title} width={width} small={small} open={open} onChange={(next) => next || close()}>
 		<form class="flex flex-col relative text-sm gap-3" attach={cleanWhen(open)} onSubmit={async (event: SubmitEvent) => {
 			event.preventDefault();
 			if (typed && formValues(event).confirm !== typed) {

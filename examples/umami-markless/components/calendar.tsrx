@@ -15,10 +15,12 @@ export function Calendar({ from, to, range, today, min, max, onChange }: { today
 	const first = computed(() => (at.range === range ? at.first : start));
 	const turn = (months: number) => (at = { first: addMonths(first, months), range });
 	const months = computed(() => monthsOf({ today, first, count: range ? 2 : 1, from, to, min, max, locale: language, range }));
+	// Named: a prop read in a handler that also calls a callback is undefined when the parent only hands it on (umami-LOG.md, 72)
+	const chosen = computed(() => ({ from, to, range }));
 	const pick = (iso: string) => {
-		if (!range) onChange({ from: iso, to: iso });
-		else if (!from || to) onChange({ from: iso, to: '' });
-		else onChange(iso < from ? { from: iso, to: from } : { from, to: iso });
+		if (!chosen.range) onChange({ from: iso, to: iso });
+		else if (!chosen.from || chosen.to) onChange({ from: iso, to: '' });
+		else onChange(iso < chosen.from ? { from: iso, to: chosen.from } : { from: chosen.from, to: iso });
 	};
 	<div class="w-fit max-w-full text-sm" style="margin:0 auto;--cell-size:2rem" onKeydown={(event: KeyboardEvent) => stepDays(event)}>
 		<div class="relative flex flex-col gap-4 md:flex-row">

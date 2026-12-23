@@ -52,6 +52,13 @@ export const focusWhen =
 		return { update };
 	};
 
+const FIELDS = 'input:not([type=hidden]), textarea, button, a[href], [tabindex]:not([tabindex^="-"]), [role=listbox]';
+/** The first thing in a dialog the keyboard can go to. */
+const firstField = (element: HTMLElement) =>
+	[...element.querySelectorAll<HTMLElement>(FIELDS)].find(
+		(one) => one.tabIndex >= 0 && !(one as HTMLButtonElement).disabled && one.checkVisibility(),
+	);
+
 /**
  * An open dialog has the keyboard: its first field, or the dialog itself. Closed, it gives it back to what had it before.
  */
@@ -69,7 +76,9 @@ export const dialogFocus = (open: boolean) => (element: HTMLElement) => {
 			before = at && at !== document.body ? at : last;
 			requestAnimationFrame(() => {
 				const box = element.closest<HTMLElement>('[role=dialog]');
-				(element.querySelector<HTMLElement>('[autofocus]') ?? box)?.focus({ preventScroll: true });
+				(element.querySelector<HTMLElement>('[autofocus]') ?? firstField(element) ?? box)?.focus({
+					preventScroll: true,
+				});
 			});
 			return;
 		}

@@ -28,15 +28,17 @@ export function DateFilter({ date, compare, onPick }: { date: DateControl; compa
 	const text = computed(() => (waiting ? (date.options.find((one) => one.value === asked.value)?.label ?? '') : date.text));
 	const comparing = computed(() => (compare && !date.isAllTime ? [{ key: 'compare', value: date.compare }] : []));
 	const icon = computed(() => (!waiting && date.calendar ? 'calendar' : ''));
+	// Named: a prop read in a handler that also calls a callback is undefined when the parent only hands it on (umami-LOG.md, 72)
+	const given = computed(() => date);
 	const choose = (next: string) => {
 		if (next === 'custom') {
-			days = { mode: date.from === date.to ? 'day' : 'range', from: date.from, to: date.to, today: isoToday() };
+			days = { mode: given.from === given.to ? 'day' : 'range', from: given.from, to: given.to, today: isoToday() };
 			picking = true;
 			return;
 		}
 		asked = { value: next, over: current };
 		if (onPick) onPick(next);
-		else if (next === 'all') go({ date: date.all, offset: undefined, page: 1 });
+		else if (next === 'all') go({ date: given.all, offset: undefined, page: 1 });
 		else go({ date: next, offset: undefined, unit: undefined, page: 1 });
 	};
 	<div attach={() => {
@@ -80,7 +82,7 @@ export function DateFilter({ date, compare, onPick }: { date: DateControl; compa
 		}
 		</div>
 	</div>
-		<Dialog title={t('label.custom-range')} quiet width="auto" open={picking} onChange={(next) => (picking = next)}>
+		<Dialog small title={t('label.custom-range')} quiet width="auto" open={picking} onChange={(next) => (picking = next)}>
 			<RangeForm days={days} onDays={(next: Days) => (days = next)} onClose={() => (picking = false)} onPick={(value: string) => {
 				picking = false;
 				if (onPick) onPick(value);

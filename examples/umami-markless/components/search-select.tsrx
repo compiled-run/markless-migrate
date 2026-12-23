@@ -1,4 +1,4 @@
-import { state } from '@markless/core';
+import { computed, state } from '@markless/core';
 import { lucide, popover } from '@markless/ui';
 import { choicesOf, type Kind, type Named } from '../lib/choices.ts';
 import { t } from '../lib/i18n.ts';
@@ -7,6 +7,8 @@ import { option, popup, selectTrigger } from '../lib/ui.ts';
 
 /** The kit's Select with a search field: one of a long list. */
 export function SearchSelect({ kind, value, text, name, onChange }: { kind: Kind; value: string; text: string; name: string; onChange: (value: string) => void }) @{
+	// Named: a prop read in a handler that also calls a callback is undefined when the parent only hands it on (umami-LOG.md, 72)
+	const now = computed(() => value);
 	let open = state(false);
 	let words = state('');
 	let shown = state<readonly Named[]>([]);
@@ -33,9 +35,9 @@ export function SearchSelect({ kind, value, text, name, onChange }: { kind: Kind
 				if (!id) return;
 				toButton(event);
 				open = false;
-				if (id !== value) onChange(id);
+				if (id !== now) onChange(id);
 			}}>
-				@for (const one of shown.map((each) => ({ ...each, on: each.id === value })); key one.id) {
+				@for (const one of shown.map((each) => ({ ...each, on: each.id === now })); key one.id) {
 					<div role="option" tabindex="-1" class={option} data-id={one.id} aria-selected={one.on ? 'true' : 'false'}>{one.label}<span class="mark-on"><lucide.check class="w-4 h-4" /></span></div>
 				}
 				<div class="px-2 py-8 text-center text-sm text-fg-muted" hidden={shown.length > 0}>{t('message.no-results-found')}</div>

@@ -67,6 +67,6 @@ export function User({ user, sites }: { user: UserView; sites: WebsitesView }) @
 				</div>
 			</div>
 		</div>
-		<Confirm title={t('label.two-factor-reset')} label={t('label.reset')} typed="RESET" open={resetting} message={t('message.action-confirmation', { confirmation: 'RESET' })} onConfirm={() => api.remove(`/admin/users/${user.id}/2fa`)} onClose={() => (resetting = false)} />
+		<Confirm small title={t('label.two-factor-reset')} label={t('label.reset')} typed="RESET" open={resetting} message={t('message.action-confirmation', { confirmation: 'RESET' })} onConfirm={() => api.remove(`/admin/users/${user.id}/2fa`)} onClose={() => (resetting = false)} />
 	</div>
 }
