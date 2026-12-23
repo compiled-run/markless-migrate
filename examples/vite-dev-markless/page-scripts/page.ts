@@ -3,6 +3,7 @@
 import { onPage } from './site.ts';
 import './docs.ts';
 import './live.ts';
+import './releases.ts';
 
 // A build output, so an address and not a module of this source tree.
 const HOME: string = '/page-scripts/home.js';
