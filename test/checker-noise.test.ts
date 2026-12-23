@@ -434,6 +434,29 @@ test('a transition cancelled before the next frame paints is not motion: a route
 	}
 });
 
+test('an animation cancelled before any frame paints it is not motion: a dialog moved to its place in the page before it is first drawn', async () => {
+	const { armMotion } = await import('../src/check/motion.ts');
+	// The button's colour begins to change with the dialog's insertion, so the recorder looks for motion before the page moves the dialog.
+	const dialog = (move: string) => html('<button id="go">Go</button><p id="here"></p>', `<style>@keyframes enter { from { opacity: 0; } } #box { animation: enter 100ms ease; } #go { transition: color 100ms; } #go.on { color: red; }</style>`).replace('</body>', `<script>document.getElementById('go').onclick = (e) => { e.currentTarget.classList.add('on'); const box = document.createElement('div'); box.id = 'box'; box.textContent = 'Box'; document.getElementById('here').append(box); ${move} };</script></body>`);
+	const motions = async (move: string, pause: boolean) => {
+		const page = await browser.newPage({ reducedMotion: 'no-preference' });
+		try {
+			await page.goto(await serve(() => ({ body: dialog(move) })));
+			await page.evaluate(armMotion, pause);
+			await page.click('#go');
+			await page.waitForTimeout(300);
+			return (await page.evaluate(() => (window as unknown as { __mmMotionRecorder: { records(): { tag: string; name: string }[] } }).__mmMotionRecorder.records())).filter((r) => r.name === 'enter').length;
+		} finally {
+			await page.close();
+		}
+	};
+	for (const pause of [false, true]) {
+		assert.equal(await motions('', pause), 1);
+		assert.equal(await motions('void box.offsetWidth; box.getAnimations(); requestAnimationFrame(() => document.body.append(box));', pause), 1, 'only the one that shows');
+		assert.equal(await motions('setTimeout(() => document.body.append(box), 60);', pause), 2, 'started again after frames showed it');
+	}
+});
+
 test('what a poll\'s own follow-up timer changed is undone with the poll when it is held, so a page captured at another phase of it looks the same', async () => {
 	const { openPage } = await import('../src/check/browser.ts');
 	const { holdLoops } = await import('../src/check/loops.ts');
