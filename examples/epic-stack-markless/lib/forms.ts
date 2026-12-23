@@ -39,6 +39,29 @@ export function validate(form: HTMLFormElement, schema: z.ZodTypeAny): FieldErro
 
 export const hasErrors = (errors: FieldErrors) => Object.values(errors).some((list) => list.length > 0);
 
+function parsed(text: string): unknown {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The original's GeneralErrorBoundary for a save the server failed on. It stands where the nearest route with an error page of its own
+ * stood: a note beside the list, a page under the header, and for the settings and onboarding pages, which have none, everything.
+ */
+function showError(form: HTMLFormElement, message: string) {
+	const box = document.createElement('div');
+	box.className = 'text-h2 container flex items-center justify-center p-20';
+	box.append(Object.assign(document.createElement('p'), { textContent: message }));
+	const held = /^\/(settings|onboarding)\b/.test(location.pathname) ? null : form.closest('main .col-span-3, .flex-1.flex-col');
+	const place = held ?? document.body;
+	// Hidden, not taken out: the page may still be waking up, and looks its elements up.
+	for (const child of place.children) (child as HTMLElement).hidden = true;
+	place.append(box);
+}
+
 /** `fetcher`: the original sends this form with a fetcher, which its progress bar does not follow. */
 export type SendOptions = { readonly fetcher?: boolean };
 
@@ -50,12 +73,16 @@ export async function send(form: HTMLFormElement, submitter: HTMLElement | null,
 	const action = form.getAttribute('action') ?? location.pathname + location.search;
 	const sent = fetch(action, { method: 'POST', body, headers: { accept: 'application/json' } });
 	const response = await (fetcher ? sent : submitting(sent));
-	const json = (await response.json().catch(() => null)) as { redirect?: string; result?: Reply } | null;
+	const text = await response.text();
+	const json = parsed(text) as { redirect?: string; result?: Reply } | null;
 	if (json?.redirect) {
 		await go(json.redirect);
 		return null;
 	}
-	if (!response.ok && !json?.result) throw new Error(response.statusText || `Request failed with ${response.status}`);
+	if (!response.ok && !json?.result) {
+		showError(form, response.status === 500 ? 'Unexpected Server Error' : `${response.status} ${text}`);
+		return null;
+	}
 	const errors: FieldErrors = {};
 	for (const [key, list] of Object.entries(json?.result?.error ?? {})) if (list?.length) errors[keyOf(key)] = list;
 	return errors;

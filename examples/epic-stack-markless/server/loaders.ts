@@ -92,6 +92,7 @@ export async function runLoader<Name extends LoaderName>(
 		const settled = await settle(thrown, context);
 		return { ...settled, params, cookies: context.cookies, root: emptyRoot(url), data: null };
 	}
+	const rootCookies = context.cookies.length;
 	const loader = (loaders as Record<string, (context: Context) => Promise<unknown>>)[name];
 	if (!loader) return { status: 404, params, redirect: null, error: 'Not found', cookies: context.cookies, root, data: null };
 	try {
@@ -99,6 +100,8 @@ export async function runLoader<Name extends LoaderName>(
 		return { status: context.status, params, redirect: null, error: null, cookies: context.cookies, root, data };
 	} catch (thrown) {
 		const settled = await settle(thrown, context);
-		return { ...settled, params, cookies: context.cookies, root, data: null };
+		// A redirect carries its own cookies alone, as the original's: clearing the toast here would lose it before a page shows it.
+		const cookies = settled.redirect ? context.cookies.slice(rootCookies) : context.cookies;
+		return { ...settled, params, cookies, root, data: null };
 	}
 }
