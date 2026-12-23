@@ -134,6 +134,12 @@ export function styleString(style) {
 function attributes(type, props) {
 	const out = [];
 	for (const [name, value] of Object.entries(props)) {
+		if (type === 'button' && name === 'onClick' && typeof value === 'function' && !reactServerMarkup) {
+			// The two handlers the MDX pages' own buttons have; lib/site.ts runs them.
+			const alerting = /^\(\) => alert\((['"])(.*)\1\)$/.exec(String(value));
+			if (alerting) out.push(['data-mm-alert', alerting[2]]);
+			else if (/setBool\(\(\w+\) => !\w+\)$/.test(String(value))) out.push(['data-mm-flip', '']);
+		}
 		if (DROP.has(name) || /^on[A-Z]/.test(name) || value === undefined || value === null) continue;
 		if (reactServerMarkup && name.startsWith('data-mm-')) continue;
 		if (typeof value === 'function' || typeof value === 'symbol') continue;
@@ -313,7 +319,8 @@ export function toHtml(nodes) {
 }
 
 // TSRX markup. Text is written as text (entity-escaped) so it stays part of the static template; JSX-style
-// whitespace rules would drop or collapse text that contains a newline, so that text is a string expression, and an
+// whitespace rules would drop or collapse text that contains a newline, and a tab would become a space, so that text is
+// a string expression, and an
 // element holding text is written on one line (a line break next to text would be trimmed away). A `/` before `/` or
 // `*` is a reference, since `//` and `/*` start comments among template children.
 const escapeTsrxText = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\{/g, '&#123;').replace(/\}/g, '&#125;').replace(/\/(?=[/*])/g, '&#47;');
@@ -333,7 +340,7 @@ function styleScript(node) {
 function inline(nodes, options) {
 	return nodes
 		.map((node) => {
-			if (typeof node === 'string') return node === '' ? '' : node.includes('\n') ? `{${JSON.stringify(node)}}` : escapeTsrxText(node);
+			if (typeof node === 'string') return node === '' ? '' : /[\n\t]/.test(node) ? `{${JSON.stringify(node)}}` : escapeTsrxText(node);
 			if (node.expression !== undefined) return node.expression;
 			const attrs = node.attrs.map(([n, v]) => tsrxAttr(n, v)).join('') + (options.extra?.(node) ?? '');
 			if (VOID.has(node.tag)) return `<${node.tag}${attrs} />`;

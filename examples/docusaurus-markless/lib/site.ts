@@ -621,8 +621,37 @@ function markActiveWhenHovered(nav: Element): void {
 		});
 	});
 }
+// An unlisted page is in the sidebar only while the reader is on it, so a sidebar kept from page to page gains and loses its link.
+function syncUnlisted(list: Element, items: SidebarItem[], level: number, path: string): void {
+	let li = list.firstElementChild;
+	const label = (el: Element | null) => el?.querySelector(':scope > a, :scope > .menu__list-item-collapsible > a')?.textContent;
+	for (const item of items) {
+		const markup = itemsMarkup([item], level, 0, path);
+		const listed = li !== null && (item.type === 'html' ? label(li) === undefined : label(li) === item.label);
+		const isCategory = listed && li!.classList.contains('theme-doc-sidebar-item-category');
+		if (listed && markup && isCategory === markup.startsWith('<li class="theme-doc-sidebar-item-category')) {
+			const inner = isCategory && li!.querySelector(':scope > ul.menu__list');
+			if (inner) syncUnlisted(inner, item.items ?? [], level + 1, path);
+			li = li!.nextElementSibling;
+			continue;
+		}
+		if (markup) {
+			if (li) li.insertAdjacentHTML('beforebegin', markup);
+			else list.insertAdjacentHTML('beforeend', markup);
+		}
+		if (listed) {
+			const gone = li!;
+			li = gone.nextElementSibling;
+			gone.remove();
+		}
+	}
+}
+const hasUnlisted = (items: SidebarItem[]): boolean => items.some((item) => item.unlisted || item.linkUnlisted || hasUnlisted(item.items ?? []));
 function markActive(nav: Element): void {
 	const path = currentPath();
+	const all = sidebarOf(nav);
+	const list = nav.querySelector(':scope > ul.menu__list');
+	if (all && list && hasUnlisted(all)) syncUnlisted(list, all, 1, path);
 	for (const li of nav.querySelectorAll('li.theme-doc-sidebar-item-link')) {
 		const link = li.querySelector(':scope > a.menu__link');
 		if (!link || link.classList.contains(data.classes.menuExternalLink)) continue;
@@ -1384,6 +1413,11 @@ function siteClick(event: Event): void {
 	if (authors) return toggleChangelogAuthors(authors);
 	const alerting = closest(event, 'button');
 	if (alerting && hint(alerting, 'alert') !== undefined) return alert(hint(alerting, 'alert'));
+	if (alerting && hint(alerting, 'flip') !== undefined) {
+		const shown = alerting.parentElement?.previousElementSibling;
+		if (shown) shown.textContent = (shown.textContent ?? '').replace(/true|false/, (now) => String(now === 'false'));
+		return;
+	}
 	const boomButton = closest(event, 'button.button--danger');
 	if (boomButton && hint(boomButton, 'boom')) return boom(boomButton);
 	const dropdownToggle = closest(event, '.dropdown > a.navbar__link[role=button][href="#"]');

@@ -557,35 +557,40 @@ The port goes to Cloudflare Workers as files alone. `deploy/static-port.mjs` tak
 | The blog's feeds: the script of the colour button was in the text of two posts | The importer leaves it out of the feeds, as the original's have none |
 | The search page asked 300 ms after the last key | it asks 300 ms after each key, as in the original: about 170 ms sooner when typing "ann" |
 | The not-found page's own address was one the build had asked for | it is `/404.html`, as in the original |
+| `/docs/playground` showed "404. Image not found" for StackBlitz: GitHub's image library packs that picture 6 bytes larger, under another name than the committed page asks for | the build gives a remade picture the name its page asks for, and stops when one is missing (`namePictures`, `deploy/docusaurus/build.ts`) |
+| A tab in a code block came out as one space | the importer writes text with a tab as a string expression (`tooling/source/h.mjs`; finding 9) |
+| The two diagrams of `/tests/pages/diagrams` that cannot be drawn showed the first line of Mermaid's message | the whole message |
+| Three buttons of `/tests/pages/markdown-tests-mdx` did nothing | they alert and switch as in the original |
+| A sidebar kept from page to page lacked the unlisted page the reader had come to | the page's link comes and goes with it (`syncUnlisted`, `lib/site.ts`) |
 | Cloudflare sent `/docs/api/plugins/@docusaurus/...` on to `%40docusaurus`, one more trip and another address in the bar | a rule in `_redirects` with status 200 answers it in place (`deploy/static-port.mjs`) |
 
-### Numbers (2026-12-23, build `50df8671`)
+### Numbers (2026-12-23, build `d719568d`)
 
-Taken from the Cloudflare address beside https://docusaurus.io itself, by the same script on the same GitHub runner, in turns: `node deploy/live-numbers.mjs https://docusaurus.io https://mm-docusaurus-new.long-wildflower-ecf7.workers.dev <route> <out.json> --runs 9` ([run](https://github.com/compiled-run/markless-migrate/actions/runs/51308659962), 10:41 to 10:42 UTC). Medians of 9 visits, of 3 for JavaScript. The paints and the menu are a phone's, with a 4x slower processor and 1.6 Mbit/s; the JavaScript is a desktop visit's, until 3 s after load, from the site's own address.
+Taken from the Cloudflare address beside https://docusaurus.io itself, by the same script on the same GitHub runner, in turns: `node deploy/live-numbers.mjs https://docusaurus.io https://mm-docusaurus-new.long-wildflower-ecf7.workers.dev <route> <out.json> --runs 9` ([run](https://github.com/compiled-run/markless-migrate/actions/runs/51317478603), 11:27 to 11:29 UTC). Medians of 9 visits, of 3 for JavaScript. The paints and the menu are a phone's, with a 4x slower processor and 1.6 Mbit/s; the JavaScript is a desktop visit's, until 3 s after load, from the site's own address.
 
 | Page | | docusaurus.io | The port |
 | --- | --- | --- | --- |
-| `/` | JavaScript run at load | 1,078.8 kB | 119.1 kB |
-| | JavaScript downloaded | 701.8 kB | 253.0 kB |
-| | first text or picture, slow phone | 1,424 ms | 748 ms |
-| | largest text or picture | 1,424 ms | 808 ms |
-| | page loaded | 4,105 ms | 1,571 ms |
-| | menu tapped as soon as it shows | never answered, 9 of 9 | 65 ms |
-| | menu tapped on a settled page | 52 ms | 50 ms |
-| `/docs` | JavaScript run at load | 1,211.6 kB | 123.9 kB |
-| | JavaScript downloaded | 766.5 kB | 273.4 kB |
-| | first text or picture | 1,396 ms | 752 ms |
-| | largest text or picture | 1,396 ms | 816 ms |
-| | page loaded | 4,061 ms | 1,529 ms |
-| | menu tapped as soon as it shows | never answered, 9 of 9 | 40 ms |
+| `/` | JavaScript run at load | 1,078.8 kB | 119.4 kB |
+| | JavaScript downloaded | 702.0 kB | 253.2 kB |
+| | first text or picture, slow phone | 1,420 ms | 768 ms |
+| | largest text or picture | 1,420 ms | 768 ms |
+| | page loaded | 3,960 ms | 1,579 ms |
+| | menu tapped as soon as it shows | never answered, 9 of 9 | 59 ms |
+| | menu tapped on a settled page | 49 ms | 50 ms |
+| `/docs` | JavaScript run at load | 1,211.7 kB | 119.5 kB |
+| | JavaScript downloaded | 766.2 kB | 273.5 kB |
+| | first text or picture | 1,412 ms | 756 ms |
+| | largest text or picture | 1,412 ms | 832 ms |
+| | page loaded | 4,086 ms | 1,537 ms |
+| | menu tapped as soon as it shows | never answered, 9 of 9 | 44 ms |
+| | menu tapped on a settled page | 54 ms | 51 ms |
+| `/docs/installation` | JavaScript run at load | 1,210.5 kB | 119.8 kB |
+| | JavaScript downloaded | 941.9 kB | 276.3 kB |
+| | first text or picture | 1,268 ms | 736 ms |
+| | largest text or picture | 1,268 ms | 808 ms |
+| | page loaded | 3,949 ms | 1,042 ms |
+| | menu tapped as soon as it shows | never answered, 9 of 9 | 44 ms |
 | | menu tapped on a settled page | 51 ms | 51 ms |
-| `/docs/installation` | JavaScript run at load | 1,210.4 kB | 119.6 kB |
-| | JavaScript downloaded | 941.9 kB | 276.2 kB |
-| | first text or picture | 1,320 ms | 752 ms |
-| | largest text or picture | 1,320 ms | 816 ms |
-| | page loaded | 4,150 ms | 1,062 ms |
-| | menu tapped as soon as it shows | never answered, 9 of 9 | 56 ms |
-| | menu tapped on a settled page | 62 ms | 53 ms |
 
 "Never answered" is no open menu within 8 s of the tap: the tap comes before Docusaurus's code does, and is not kept. docusaurus.io also fetches 184 kB from Google Tag Manager, its analytics, which the port does not carry. It is not in the table's JavaScript, but it does take part in the original's times; the original without it was not measured.
 
@@ -595,8 +600,8 @@ To quote:
 
 - "At load the Markless port of docusaurus.io's homepage runs 119 kB of JavaScript, where docusaurus.io runs 1,079 kB."
 - "The homepage downloads 253 kB of JavaScript, where docusaurus.io downloads 702 kB."
-- "On a slow phone the port's homepage shows its first content in 0.75 s, where docusaurus.io takes 1.42 s."
-- "A menu button tapped as soon as it shows on a slow phone opens in 65 ms; on docusaurus.io all nine such taps were lost."
+- "On a slow phone the port's homepage shows its first content in 0.77 s, where docusaurus.io takes 1.42 s."
+- "A menu button tapped as soon as it shows on a slow phone opens in 59 ms; on docusaurus.io all nine such taps were lost."
 
 ### Markless 0.25.0 findings
 

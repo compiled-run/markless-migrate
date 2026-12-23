@@ -45,8 +45,8 @@ export async function drawMermaid(diagrams, themeConfig) {
 				},
 				{ text: diagram.value, config: { startOnLoad: false, ...themeConfig.options, theme: themeConfig.theme[mode] }, id: diagram.ids[mode] },
 			).catch((error) => {
-				// A diagram mermaid cannot draw shows the theme's error fallback, with mermaid's message.
-				result.error = error.message.replace(/^page\.evaluate: (?:\w*Error: )?/, '').split('\n')[0];
+				// A diagram mermaid cannot draw shows the theme's error fallback, with mermaid's whole message (the stack goes).
+				result.error = error.message.replace(/^page\.evaluate: (?:\w*Error: )?/, '').split(/\n\s+at /)[0];
 				return null;
 			});
 			result[mode] = drawn?.svg ?? null;
