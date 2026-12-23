@@ -336,14 +336,17 @@ select:is(:-webkit-autofill, :autofill):focus {
 [data-cards] .to-table { display: inline; }
 [data-cards] .data-table thead { display: none; }
 [data-cards] .data-table tbody { display: grid; gap: 1.5rem; }
-[data-cards] .data-table .grid-row { display: block; border: 1px solid var(--zen-edge); border-radius: var(--radius-lg, 0.5rem); padding: 1.5rem; }
-[data-cards] .data-table td { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; padding: 0.75rem 0; border-bottom: 1px solid var(--zen-edge); }
+[data-cards] .data-table .grid-row { display: block; border: 1px solid var(--zen-border); border-radius: var(--radius-lg, 0.5rem); padding: 1.5rem; }
+[data-cards] .data-table td { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; padding: 0.75rem 0; border-bottom: 1px solid var(--zen-border); }
 [data-cards] .data-table td::before { content: attr(data-label); font-weight: 700; padding-right: 1.5rem; }
 @media (max-width: 768px) {
   .cards-button { display: none; }
   .data-table thead { display: none; }
   .data-table tbody { display: grid; gap: 1.5rem; }
-  .data-table .grid-row { display: block; border: 1px solid var(--zen-edge); border-radius: var(--radius-lg, 0.5rem); padding: 1.5rem; }
-  .data-table td { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; padding: 0.75rem 0; border-bottom: 1px solid var(--zen-edge); }
+  .data-table .grid-row { display: block; border: 1px solid var(--zen-border); border-radius: var(--radius-lg, 0.5rem); padding: 1.5rem; }
+  .data-table td { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; padding: 0.75rem 0; border-bottom: 1px solid var(--zen-border); }
   .data-table td::before { content: attr(data-label); font-weight: 700; padding-right: 1.5rem; }
 }
+
+/* WORKAROUND: @markless/ui's own rule for this is on the menu's root and does not reach the items (LOG: finding 12). */
+[role^='menuitem'] { anchor-name: --ui-menu; anchor-scope: --ui-menu; }

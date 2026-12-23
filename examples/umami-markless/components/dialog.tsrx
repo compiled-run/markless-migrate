@@ -8,7 +8,7 @@ const BOX = `${dialog} dialog-box`;
 export function Dialog({ title, open, onChange, width = '400px', children }: { title: string; open: boolean; onChange: (open: boolean) => void; width?: string; children?: Children }) @{
 	<modal.root open={open} onChange={onChange}>
 		<modal.backdrop class="dialog-back">
-			<modal.content class={BOX} style={{ '--w': width }}>
+			<modal.content class={BOX} style={`--w:${width}`}>
 				<modal.title class="font-semibold tracking-tight text-lg mb-6">{title}</modal.title>
 				{children}
 			</modal.content>
